@@ -46,22 +46,29 @@ test.describe('Mini modal de alta', () => {
     await expect(tracker.transactionsEntryButton).toBeFocused()
   })
 
-  test('apunta cada tipo desde el botón «Apuntar» del móvil y sobrevive a recargar', async ({
+  test('guarda varios tipos seguidos desde «Apuntar» en el móvil y sobrevive a recargar', async ({
     page,
     tracker,
   }) => {
     await page.setViewportSize(MOBILE)
     await tracker.goto()
 
+    await page.locator('[data-fab-apuntar]').click()
     for (const { label, description } of TYPES) {
-      await page.locator('[data-fab-apuntar]').click()
       await expect(sheet(page)).toBeVisible()
-      await sheet(page).getByRole('radio', { name: label }).click()
-      // On a phone the amount comes from the sheet's own keypad.
+      await tracker.pickEntryType(label)
       await typeOnKeypad(sheet(page), '12,34')
+      await expect(sheet(page).getByRole('textbox', { name: 'Importe' })).toHaveValue('12,34')
       await sheet(page).getByLabel('Nota').fill(description)
-      await sheet(page).getByRole('button', { name: 'Guardar' }).click()
-      await expect(sheet(page)).toBeHidden()
+      if (label === 'Inversión') {
+        await tracker.entrySaveButton.click()
+        await expect(sheet(page)).toBeHidden()
+      } else {
+        await sheet(page).getByRole('button', { name: 'Guardar y añadir otro' }).click()
+        await expect(sheet(page)).toBeVisible()
+        await expect(sheet(page).getByLabel('Nota')).toHaveValue('')
+        await expect(sheet(page).getByRole('textbox', { name: 'Importe' })).toHaveValue('')
+      }
     }
 
     await tracker.reload()
@@ -81,34 +88,26 @@ test.describe('Mini modal de alta', () => {
     await tracker.dashboardEntryButton.click()
     await expect(sheet(page)).toBeVisible()
     await sheet(page).getByRole('textbox', { name: 'Importe' }).fill('7')
-    await sheet(page).getByLabel('Descripción').fill('Gasto escritorio')
-    await sheet(page).getByText('Fecha y mes contable').click()
-    const dateTrigger = sheet(page).getByRole('button', { name: 'Fecha', exact: true })
-    await dateTrigger.click()
-    const calendar = sheet(page).getByRole('dialog', { name: 'Fecha', exact: true })
-    const typedDate = calendar.getByRole('textbox', { name: 'Escribir fecha' })
+    await sheet(page).getByLabel('Nota').fill('Gasto escritorio')
+    const typedDate = sheet(page).getByRole('textbox', { name: 'Fecha', exact: true })
     await typedDate.fill('31/02/2026')
-    await typedDate.press('Enter')
-    await expect(calendar.getByRole('alert')).toBeVisible()
+    await tracker.entrySaveButton.click()
+    await expect(sheet(page).getByRole('alert')).toBeVisible()
+
     await typedDate.fill('12/07/2026')
     await typedDate.press('Enter')
-    await expect(calendar).toBeHidden()
-
-    await dateTrigger.click()
+    const calendar = tracker.entryCalendar
+    await tracker.openEntryCalendar()
     await calendar.getByRole('button', { name: '13 de julio de 2026', exact: true }).click()
-    await expect(calendar).toBeHidden()
+    await expect(typedDate).toHaveValue('13/07/2026')
 
-    await sheet(page).getByRole('button', { name: 'Cuenta en el mes' }).click()
-    await sheet(page)
-      .getByRole('dialog', { name: 'Cuenta en el mes' })
-      .getByRole('button', { name: 'Junio', exact: true })
-      .click()
+    await tracker.selectEntryAccountingMonth('Junio')
 
     const saved = expectSyncCommand(
       page,
       (command) => command.action === 'create' && command.entityType === 'transaction',
     )
-    await sheet(page).getByRole('button', { name: 'Guardar' }).click()
+    await tracker.entrySaveButton.click()
     await saved
     await expect(sheet(page)).toBeHidden()
 
@@ -121,14 +120,27 @@ test.describe('Mini modal de alta', () => {
     })
   })
 
+  test('el importe rechaza letras y admite decimales con miles agrupados', async ({
+    page,
+    tracker,
+  }) => {
+    await page.setViewportSize(DESKTOP)
+    await tracker.goto()
+    await tracker.dashboardSection.getByRole('button', { name: 'Apuntar', exact: true }).click()
+
+    const amount = sheet(page).getByRole('textbox', { name: 'Importe' })
+    await amount.pressSequentially('e1.234.567,89')
+    await expect(amount).toHaveValue('1.234.567,89')
+  })
+
   test('cancelar no guarda nada y la hoja reabre vacía y arriba', async ({ page, tracker }) => {
     await page.setViewportSize(MOBILE)
+    await page.clock.setFixedTime(new Date('2026-07-10T12:00:00Z'))
     await tracker.goto()
 
     await page.locator('[data-fab-apuntar]').click()
-    await sheet(page).getByRole('radio', { name: 'Ingreso' }).click()
+    await tracker.pickEntryType('Ingreso')
     await typeOnKeypad(sheet(page), '99')
-    await expect(sheet(page).locator('[data-entry-amount]')).toContainText('+99')
     await sheet(page).getByLabel('Nota').fill('Cancelado')
     const account = sheet(page).getByRole('button', { name: 'Cuenta', exact: true })
     const previousAccount = await account.innerText()
@@ -148,25 +160,21 @@ test.describe('Mini modal de alta', () => {
     await expect(categories).toBeHidden()
 
     // The date's panel also chooses the accounting month.
-    await sheet(page).getByRole('button', { name: 'Fecha', exact: true }).click()
-    const date = sheet(page).getByRole('dialog', { name: 'Fecha', exact: true })
+    await tracker.openEntryCalendar()
+    const date = tracker.entryCalendar
     await date.getByRole('combobox', { name: 'Cuenta en el mes' }).selectOption({ label: 'Abril' })
     await expect(date).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(sheet(page).getByRole('button', { name: 'Fecha', exact: true })).toContainText(
-      'Hoy · Abril',
-    )
+    // The calendar is only its icon: the chosen day reads over the figure.
+    await expect(sheet(page).getByText('Hoy, 10 de julio · Cuenta en abril')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(sheet(page)).toBeHidden()
 
     await page.locator('[data-fab-apuntar]').click()
     await expect(sheet(page)).toBeVisible()
-    await expect(sheet(page).locator('[data-entry-amount]')).toHaveText(/^0\s*€$/)
+    await expect(sheet(page).getByRole('textbox', { name: 'Importe' })).toHaveValue('')
     await expect(sheet(page).getByLabel('Nota')).toHaveValue('')
-    await expect(sheet(page).getByRole('radio', { name: 'Gasto' })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    )
+    await expect(tracker.entryTypeMenu).toHaveText('Gasto')
     const scrollTop = await sheet(page)
       .locator('form')
       .evaluate((form) => form.scrollTop)

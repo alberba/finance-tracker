@@ -106,7 +106,7 @@ test.describe('Presupuesto', () => {
       .getByRole('dialog', { name: 'Categoría', exact: true })
       .getByRole('button', { name: 'Regalo', exact: true })
       .click()
-    await sheet(page).getByLabel('Descripción').fill('Regalo de cumpleaños')
+    await sheet(page).getByLabel('Nota').fill('Regalo de cumpleaños')
     const saved = expectSyncCommand(
       page,
       (command) =>
@@ -114,7 +114,7 @@ test.describe('Presupuesto', () => {
         command.entityType === 'transaction' &&
         command.action === 'create',
     )
-    await sheet(page).getByRole('button', { name: 'Guardar' }).click()
+    await tracker.entrySaveButton.click()
     await saved
     await tracker.openBudget()
 

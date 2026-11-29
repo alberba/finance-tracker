@@ -16,7 +16,7 @@ let pinia: Pinia
 const wrappers: { unmount(): void }[] = []
 
 beforeEach(() => {
-  // The desktop: a phone opens new movements on the keypad sheet instead.
+  // The desktop: a phone opens new movements full screen instead.
   vi.stubGlobal('matchMedia', (media: string) => ({
     matches: media.includes('width >='),
     media,
@@ -92,13 +92,12 @@ describe('NeonEntrySheet', () => {
     expect(destination?.options.map((option) => option.value)).toEqual(['hucha'])
   })
 
-  it('saves nothing on cancel and reopens empty', async () => {
+  it('saves nothing on close and reopens empty', async () => {
     const wrapper = await openSheet()
     await wrapper.get('[data-entry-type="income"]').trigger('click')
     await wrapper.get('[name="amount"]').setValue('50')
     await wrapper.get('[name="description"]').setValue('Algo')
-    const cancel = wrapper.findAll('button').find((button) => button.text() === 'Cancelar')!
-    await cancel.trigger('click')
+    await wrapper.get('[aria-label="Cerrar"]').trigger('click')
     await nextTick()
     await nextTick()
 
@@ -215,5 +214,29 @@ describe('NeonEntrySheet: cuentas de inversión archivadas', () => {
     await wrapper.get('form').trigger('submit')
 
     expect(transactions()[0]).toMatchObject({ symbol: 'XYZ', destinationAccountId: 'tr' })
+  })
+})
+
+describe('NeonEntrySheet: teclado del móvil', () => {
+  beforeEach(() => {
+    // A phone: a new movement fills the screen and has its own keypad.
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      matches: false,
+      media,
+      addEventListener() {},
+      removeEventListener() {},
+    }))
+  })
+
+  it('una cuenta se resuelve al pulsar el siguiente operador y se guarda su resultado', async () => {
+    const wrapper = await openSheet()
+    // 2 + 3 × 4: «×» settles 2 + 3 first, so it comes to 20, not 14.
+    for (const key of ['2', 'Sumar', '3', 'Multiplicar', '4']) {
+      await wrapper.get(`button[aria-label="${key}"]`).trigger('click')
+    }
+    await wrapper.get('form').trigger('submit')
+
+    expect(transactions()).toHaveLength(1)
+    expect(transactions()[0]).toMatchObject({ type: 'expense', amount: 20 })
   })
 })

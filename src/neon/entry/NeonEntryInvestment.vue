@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue'
+import { computed, reactive, useTemplateRef, watch } from 'vue'
 
 import type { InvestmentEntryPreset } from '../../composables/useEntrySheet'
 
@@ -147,8 +147,11 @@ function asInput(text: string): string {
   return Number.isFinite(value) ? String(value) : ''
 }
 
+const datePicker = useTemplateRef<InstanceType<typeof NeonEntryDatePicker>>('datePicker')
+
 /** Saves the operation; the store says what is missing when it cannot. */
 function save(): boolean {
+  if (!datePicker.value?.validate()) return false
   return investmentStore.addMovement({
     date: form.date,
     time: form.time,
@@ -280,7 +283,7 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
   />
 
   <div class="grid grid-cols-2 items-end gap-2">
-    <NeonEntryDatePicker v-model="form.date" />
+    <NeonEntryDatePicker ref="datePicker" v-model="form.date" class="col-span-full" />
     <label :class="ENTRY_LABEL_CLASS">
       Hora
       <input

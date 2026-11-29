@@ -34,12 +34,12 @@ test('apuntar un gasto desde «Apuntar» baja «Te quedan» ese importe', async 
   await dashboard(page).getByRole('button', { name: 'Apuntar', exact: true }).click()
   const sheet = page.getByRole('dialog', { name: 'Nuevo movimiento' })
   await sheet.getByRole('textbox', { name: 'Importe' }).fill('12,34')
-  await sheet.getByLabel('Descripción').fill('Café del dashboard')
+  await sheet.getByLabel('Nota').fill('Café del dashboard')
   const created = expectSyncCommand(
     page,
     (command) => command.action === 'create' && command.entityType === 'transaction',
   )
-  await sheet.getByRole('button', { name: 'Guardar' }).click()
+  await tracker.entrySaveButton.click()
   await created
 
   await expect.poll(async () => amountOf(await left.innerText())).toBeCloseTo(before - 12.34, 2)
