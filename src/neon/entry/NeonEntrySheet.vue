@@ -376,9 +376,13 @@ const MORPH_EASE = 'cubic-bezier(0.2, 0, 0, 1)'
 const MORPH_MS = { mini: { in: 220, out: 180 }, sheet: { in: 380, out: 260 } }
 let morphing: Animation[] = []
 
-function morphKeyframes(
-  element: HTMLElement,
-): { shape: Keyframe[]; colour: Keyframe[]; content: Keyframe[] } | null {
+function morphKeyframes(element: HTMLElement): {
+  shape: Keyframe[]
+  colour: Keyframe[]
+  opener: string
+  panel: string
+  content: Keyframe[]
+} | null {
   const sidePanel = sheet.value && !narrow.value
   // Focus can rest on the page itself: that is no button to grow from.
   const origin = opener === document.body || opener === document.documentElement ? null : opener
@@ -412,6 +416,8 @@ function morphKeyframes(
       { backgroundColor: panel, offset: 0.4 },
       { backgroundColor: panel },
     ],
+    opener: colour,
+    panel,
     content: [{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }],
   }
 }
@@ -457,24 +463,24 @@ function morphOut(element: HTMLElement, done: () => void): boolean {
     fill: 'forwards',
   } as const
   const shape = element.animate(frames.shape.toReversed(), options)
-  // The box is the panel's colour while it still carries content, turns to the
-  // opener's early (the shape is eased: it is already small at half the time),
-  // and fades out over the real button at the end, so that neither its label
-  // nor its lack of shadow pop in when the dialog closes.
-  const toOpener = frames.colour[0]?.backgroundColor
-  const toPanel = frames.colour[2]?.backgroundColor
-  morphing = [
-    shape,
-    element.animate(
-      [
+  // The mini modal is the panel's colour while it still carries content, turns
+  // to the opener's early (the shape is eased: it is already small at half the
+  // time) and fades out over the real button at the end, so that neither its
+  // label nor its lack of shadow pop in when the dialog closes. The bottom
+  // sheet keeps the opening's colours, reversed.
+  const { opener: toOpener, panel: toPanel } = frames
+  const colour: Keyframe[] = sheet.value
+    ? frames.colour.toReversed()
+    : [
         { backgroundColor: toPanel, opacity: 1 },
         { backgroundColor: toPanel, opacity: 1, offset: 0.1 },
         { backgroundColor: toOpener, opacity: 1, offset: 0.6 },
         { backgroundColor: toOpener, opacity: 1, offset: 0.8 },
         { backgroundColor: toOpener, opacity: 0 },
-      ],
-      { ...options, easing: 'linear' },
-    ),
+      ]
+  morphing = [
+    shape,
+    element.animate(colour, { ...options, easing: 'linear' }),
     ...[...element.children].map((child) =>
       child.animate([{ opacity: 1 }, { opacity: 0, offset: 0.45 }, { opacity: 0 }], {
         ...options,
