@@ -125,6 +125,24 @@ export class FinanceTrackerPage {
     })
   }
 
+  /** On a phone the sheet's title is its type, a menu («Gasto ▾»). */
+  get entryTypeMenu(): Locator {
+    return this.entrySheet.locator('[data-entry-type-menu]')
+  }
+
+  /** Chooses the movement's type: four pills on the desktop, the title's menu on a phone. */
+  async pickEntryType(label: string) {
+    if (await this.entryTypeMenu.isVisible()) {
+      await this.entryTypeMenu.getByRole('button').click()
+      await this.entrySheet
+        .getByRole('menu', { name: 'Tipo de movimiento' })
+        .getByRole('menuitemradio', { name: label, exact: true })
+        .click()
+      return
+    }
+    await this.entrySheet.getByRole('radio', { name: label, exact: true }).click()
+  }
+
   get entryCalendar(): Locator {
     return this.entrySheet.getByRole('dialog', { name: 'Calendario', exact: true })
   }
@@ -341,14 +359,6 @@ export class FinanceTrackerPage {
     if (inPanel) await this.entryCalendar.press('Escape')
   }
 
-  /** Fills the entry's note; on a phone it sits behind the «Añadir nota» pill. */
-  private async fillEntryNote(description: string) {
-    const note = this.entrySheet.getByLabel('Nota')
-    if (!(await note.isVisible()))
-      await this.entrySheet.getByRole('button', { name: 'Añadir nota' }).click()
-    await note.fill(description)
-  }
-
   /**
    * Records a movement from the entry sheet, a modal on the desktop and a full
    * screen on a phone, with the same fields. `accountLabel` keeps the sheet's
@@ -366,11 +376,11 @@ export class FinanceTrackerPage {
     await this.openEntrySheet()
     const sheet = this.entrySheet
     const month = monthOptionLabel(params.monthLabel)
-    await sheet.getByRole('radio', { name: TX_TYPE_LABEL[params.type], exact: true }).click()
+    await this.pickEntryType(TX_TYPE_LABEL[params.type])
     await sheet.getByRole('textbox', { name: 'Importe' }).fill(String(params.amount))
     if (params.accountLabel) await this.pickEntryOption('Cuenta', params.accountLabel)
     await this.pickEntryOption('Categoría', params.categoryLabel)
-    await this.fillEntryNote(params.description)
+    await sheet.getByLabel('Nota').fill(params.description)
     await this.pickEntryDate(params.date)
     await this.selectEntryAccountingMonth(month)
     await this.entrySaveButton.click()

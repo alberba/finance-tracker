@@ -216,3 +216,27 @@ describe('NeonEntrySheet: cuentas de inversión archivadas', () => {
     expect(transactions()[0]).toMatchObject({ symbol: 'XYZ', destinationAccountId: 'tr' })
   })
 })
+
+describe('NeonEntrySheet: teclado del móvil', () => {
+  beforeEach(() => {
+    // A phone: a new movement fills the screen and has its own keypad.
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      matches: false,
+      media,
+      addEventListener() {},
+      removeEventListener() {},
+    }))
+  })
+
+  it('una cuenta se resuelve al pulsar el siguiente operador y se guarda su resultado', async () => {
+    const wrapper = await openSheet()
+    // 2 + 3 × 4: «×» settles 2 + 3 first, so it comes to 20, not 14.
+    for (const key of ['2', 'Sumar', '3', 'Multiplicar', '4']) {
+      await wrapper.get(`button[aria-label="${key}"]`).trigger('click')
+    }
+    await wrapper.get('form').trigger('submit')
+
+    expect(transactions()).toHaveLength(1)
+    expect(transactions()[0]).toMatchObject({ type: 'expense', amount: 20 })
+  })
+})

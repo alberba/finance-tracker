@@ -56,10 +56,9 @@ test.describe('Mini modal de alta', () => {
     await page.locator('[data-fab-apuntar]').click()
     for (const { label, description } of TYPES) {
       await expect(sheet(page)).toBeVisible()
-      await sheet(page).getByRole('radio', { name: label }).click()
+      await tracker.pickEntryType(label)
       await typeOnKeypad(sheet(page), '12,34')
       await expect(sheet(page).getByRole('textbox', { name: 'Importe' })).toHaveValue('12,34')
-      await sheet(page).getByRole('button', { name: 'Añadir nota' }).click()
       await sheet(page).getByLabel('Nota').fill(description)
       if (label === 'Inversión') {
         await tracker.entrySaveButton.click()
@@ -67,7 +66,7 @@ test.describe('Mini modal de alta', () => {
       } else {
         await sheet(page).getByRole('button', { name: 'Guardar y añadir otro' }).click()
         await expect(sheet(page)).toBeVisible()
-        await expect(sheet(page).getByRole('button', { name: 'Añadir nota' })).toBeVisible()
+        await expect(sheet(page).getByLabel('Nota')).toHaveValue('')
         await expect(sheet(page).getByRole('textbox', { name: 'Importe' })).toHaveValue('')
       }
     }
@@ -140,9 +139,8 @@ test.describe('Mini modal de alta', () => {
     await tracker.goto()
 
     await page.locator('[data-fab-apuntar]').click()
-    await sheet(page).getByRole('radio', { name: 'Ingreso' }).click()
+    await tracker.pickEntryType('Ingreso')
     await typeOnKeypad(sheet(page), '99')
-    await sheet(page).getByRole('button', { name: 'Añadir nota' }).click()
     await sheet(page).getByLabel('Nota').fill('Cancelado')
     const account = sheet(page).getByRole('button', { name: 'Cuenta', exact: true })
     const previousAccount = await account.innerText()
@@ -167,20 +165,16 @@ test.describe('Mini modal de alta', () => {
     await date.getByRole('combobox', { name: 'Cuenta en el mes' }).selectOption({ label: 'Abril' })
     await expect(date).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(
-      sheet(page).getByRole('button', { name: 'Calendario', exact: true }),
-    ).toContainText('Hoy · Abril')
+    // The calendar is only its icon: the chosen day reads over the figure.
+    await expect(sheet(page).getByText('Hoy, 10 de julio · Cuenta en abril')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(sheet(page)).toBeHidden()
 
     await page.locator('[data-fab-apuntar]').click()
     await expect(sheet(page)).toBeVisible()
     await expect(sheet(page).getByRole('textbox', { name: 'Importe' })).toHaveValue('')
-    await expect(sheet(page).getByRole('button', { name: 'Añadir nota' })).toBeVisible()
-    await expect(sheet(page).getByRole('radio', { name: 'Gasto' })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    )
+    await expect(sheet(page).getByLabel('Nota')).toHaveValue('')
+    await expect(tracker.entryTypeMenu).toHaveText('Gasto')
     const scrollTop = await sheet(page)
       .locator('form')
       .evaluate((form) => form.scrollTop)

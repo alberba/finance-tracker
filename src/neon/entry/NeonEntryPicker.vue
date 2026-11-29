@@ -17,6 +17,8 @@ const props = defineProps<{
   compact?: boolean
   /** A pill under the amount: the icon, the value and a chevron. The label is read, not shown. */
   chip?: boolean
+  /** A chip that shows its label above the value, without the chevron. */
+  tile?: boolean
   options?: ReadonlyArray<Option<T>>
   recent?: ReadonlyArray<Option<T>>
 }>()
@@ -24,7 +26,9 @@ const props = defineProps<{
 const value = defineModel<T>({ required: true })
 const emit = defineEmits<{ open: [] }>()
 // The icon and the label sit inside the trigger when it is a block of its own.
-const inline = computed(() => Boolean(props.icon) && !props.field && !props.compact && !props.chip)
+const inline = computed(
+  () => Boolean(props.icon) && !props.field && !props.compact && !props.chip && !props.tile,
+)
 const panelId = `neon-entry-picker-${useId()}`
 const panel = useTemplateRef<HTMLElement>('panel')
 const trigger = useTemplateRef<HTMLButtonElement>('trigger')
@@ -113,7 +117,7 @@ function moveOption(event: KeyboardEvent): void {
       v-if="!inline"
       :id="`${panelId}-label`"
       class="text-muted text-[13px] font-bold"
-      :class="(compact || chip) && 'sr-only'"
+      :class="(compact || chip || tile) && 'sr-only'"
     >
       {{ label }}
     </span>
@@ -122,15 +126,19 @@ function moveOption(event: KeyboardEvent): void {
       type="button"
       class="text-text rounded-field active:bg-panel2 flex min-w-0 items-center text-start font-bold underline-offset-4 focus-visible:underline focus-visible:outline-2 focus-visible:outline-transparent disabled:opacity-60"
       :class="
-        compact
-          ? 'bg-panel2 text-soft size-12 shrink-0 justify-center rounded-[16px] border border-transparent'
-          : chip
-            ? 'bg-panel2 rounded-pill min-h-11 max-w-full gap-2 ps-3.5 pe-3.5 text-[15px]'
-            : field
-              ? 'bg-panel2 focus-visible:border-accent/65 min-h-12 justify-between gap-2 rounded-[16px] border border-transparent ps-4 pe-3.5 text-[16px]'
-              : icon
-                ? 'bg-bg min-h-14 gap-2.5 px-3 py-2'
-                : 'bg-panel border-ctrl-line min-h-[46px] justify-between gap-1.5 border ps-3 pe-2.5 text-[16px]'
+        compact && chip
+          ? 'bg-sel-bg text-sel-text rounded-pill size-11 shrink-0 justify-center'
+          : tile
+            ? 'bg-panel2 rounded-pill min-h-12 w-full gap-2.5 ps-4 pe-3 text-[14px] leading-tight'
+            : compact
+              ? 'bg-panel2 text-soft size-12 shrink-0 justify-center rounded-[16px] border border-transparent'
+              : chip
+                ? 'bg-panel2 rounded-pill min-h-11 max-w-full gap-2 ps-3.5 pe-3.5 text-[15px]'
+                : field
+                  ? 'bg-panel2 focus-visible:border-accent/65 min-h-12 justify-between gap-2 rounded-[16px] border border-transparent ps-4 pe-3.5 text-[16px]'
+                  : icon
+                    ? 'bg-bg min-h-14 gap-2.5 px-3 py-2'
+                    : 'bg-panel border-ctrl-line min-h-[46px] justify-between gap-1.5 border ps-3 pe-2.5 text-[16px]'
       "
       :aria-labelledby="`${panelId}-label`"
       :aria-describedby="`${panelId}-value`"
@@ -143,9 +151,12 @@ function moveOption(event: KeyboardEvent): void {
       @keydown.down.up="openWithArrow"
     >
       <span
-        v-if="inline || compact || chip"
-        class="text-soft grid shrink-0 place-items-center"
-        :class="inline && 'bg-panel2 size-8 rounded-lg'"
+        v-if="inline || compact || chip || tile"
+        class="grid shrink-0 place-items-center"
+        :class="[
+          compact && chip ? 'text-sel-text' : 'text-soft',
+          inline && 'bg-panel2 size-8 rounded-lg',
+        ]"
         aria-hidden="true"
       >
         <svg
@@ -168,12 +179,19 @@ function moveOption(event: KeyboardEvent): void {
         >
           {{ label }}
         </span>
+        <span
+          v-if="tile"
+          class="text-muted mbe-0.5 block text-[11px] leading-none font-bold"
+          aria-hidden="true"
+        >
+          {{ label }}
+        </span>
         <span :id="`${panelId}-value`" class="block truncate">
           {{ text ?? options?.find((option) => option.value === value)?.label ?? 'Sin opciones' }}
         </span>
       </span>
       <svg
-        v-if="!compact"
+        v-if="!compact && !tile"
         class="text-muted size-4 shrink-0"
         viewBox="0 0 24 24"
         fill="none"
