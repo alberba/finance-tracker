@@ -3,6 +3,7 @@ import type { SectionId } from '../../scripts/types'
 import NeonBottomBar from './NeonBottomBar.astro'
 import NeonDemoBanner from './NeonDemoBanner.astro'
 import NeonEntrySheet from '../entry/NeonEntrySheet.vue'
+import NeonEntryShortcut from '../entry/NeonEntryShortcut.vue'
 import NeonFab from './NeonFab.vue'
 import NeonMoreSheet from './NeonMoreSheet.astro'
 import NeonSidebar from './NeonSidebar.astro'
@@ -40,6 +41,7 @@ const { activeSection, detail } = Astro.props
   </div>
   <NeonFab client:only="vue" />
   <NeonEntrySheet client:only="vue" />
+  <NeonEntryShortcut client:only="vue" />
 
   <div class="flex min-w-0 flex-col">
     <NeonDemoBanner />

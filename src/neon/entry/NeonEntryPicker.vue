@@ -66,6 +66,12 @@ function focusFirstOption(): void {
   panel.value?.querySelector<HTMLElement>('[data-picker-option]')?.focus()
 }
 
+function openWithArrow(event: KeyboardEvent): void {
+  if (!props.searchable || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  event.preventDefault()
+  trigger.value?.click()
+}
+
 function clearSearch(): void {
   query.value = ''
   searchInput.value?.focus()
@@ -116,8 +122,10 @@ function moveOption(event: KeyboardEvent): void {
       :aria-expanded="expanded"
       aria-haspopup="dialog"
       :aria-controls="panelId"
+      :aria-keyshortcuts="searchable ? 'ArrowDown ArrowUp' : undefined"
       :popovertarget="panelId"
       :disabled="options?.length === 0"
+      @keydown.down.up="openWithArrow"
     >
       <span
         v-if="icon"
