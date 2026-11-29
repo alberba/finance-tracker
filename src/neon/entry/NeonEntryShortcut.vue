@@ -18,7 +18,15 @@ const available = computed(
     uiStore.page === 'section' &&
     (uiStore.ui.activeSection === 'dashboard' || uiStore.ui.activeSection === 'transactions'),
 )
-const modifier = useEntryShortcut(() => available.value, openEntrySheet)
+const modifier = useEntryShortcut(() => available.value, openFromShortcut)
+
+function openFromShortcut(): void {
+  const buttons = document.querySelectorAll<HTMLButtonElement>(
+    ':is([data-dashboard-apuntar], [data-transactions-apuntar], [data-fab-apuntar]):enabled',
+  )
+  const trigger = Array.from(buttons).find((button) => button.getClientRects().length > 0)
+  openEntrySheet(trigger)
+}
 </script>
 
 <template>

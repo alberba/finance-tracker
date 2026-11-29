@@ -32,10 +32,11 @@ export function useEntrySheet() {
     pending,
     /** The asset and operation an investment opened from Comprar / Vender starts with. */
     investmentPreset,
-    openEntrySheet(event?: MouseEvent): void {
+    openEntrySheet(source?: MouseEvent | HTMLElement): void {
       pending.value = null
       investmentPreset.value = null
-      returnFocusTo = event?.currentTarget instanceof HTMLElement ? event.currentTarget : null
+      const trigger = source instanceof HTMLElement ? source : source?.currentTarget
+      returnFocusTo = trigger instanceof HTMLElement ? trigger : null
       open.value = true
     },
     /** Opens the sheet on a purchase or a sale of one asset, already filled in. */

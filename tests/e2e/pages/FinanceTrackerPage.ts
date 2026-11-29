@@ -104,6 +104,14 @@ export class FinanceTrackerPage {
     return this.page.getByRole('dialog', { name: /^(Nuevo movimiento|Nueva inversión)$/ })
   }
 
+  get dashboardEntryButton(): Locator {
+    return this.section('dashboard').getByRole('button', { name: 'Apuntar', exact: true })
+  }
+
+  get transactionsEntryButton(): Locator {
+    return this.transactionsSection.getByRole('button', { name: 'Nuevo movimiento', exact: true })
+  }
+
   entryPickerTrigger(label: string): Locator {
     return this.entrySheet.getByRole('button', { name: label, exact: true })
   }
@@ -285,7 +293,7 @@ export class FinanceTrackerPage {
       await this.investmentSection.getByRole('button', { name: 'Nueva operación' }).click()
     } else {
       await this.openTransactions()
-      await this.transactionsSection.getByRole('button', { name: 'Nuevo movimiento' }).click()
+      await this.transactionsEntryButton.click()
     }
     await expect(this.entrySheet).toBeVisible()
   }

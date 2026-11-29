@@ -34,6 +34,7 @@ test.describe('Mini modal de alta', () => {
     await expect(tracker.entrySheet).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(tracker.entrySheet).toBeHidden()
+    await expect(tracker.dashboardEntryButton).toBeFocused()
     await tracker.openTransactions()
     await page.keyboard.down('Control')
     await expect(hint).toContainText('Ctrl + Intro')
@@ -41,6 +42,8 @@ test.describe('Mini modal de alta', () => {
     await page.keyboard.up('Control')
     await expect(tracker.entrySheet).toBeVisible()
     await expect(hint).toBeHidden()
+    await page.keyboard.press('Escape')
+    await expect(tracker.transactionsEntryButton).toBeFocused()
   })
 
   test('apunta cada tipo desde el botón «Apuntar» del móvil y sobrevive a recargar', async ({
@@ -75,7 +78,7 @@ test.describe('Mini modal de alta', () => {
     await page.setViewportSize(DESKTOP)
     await tracker.goto()
 
-    await page.locator('#dashboard').getByRole('button', { name: 'Apuntar', exact: true }).click()
+    await tracker.dashboardEntryButton.click()
     await expect(sheet(page)).toBeVisible()
     await sheet(page).getByRole('textbox', { name: 'Importe' }).fill('7')
     await sheet(page).getByLabel('Descripción').fill('Gasto escritorio')
@@ -179,7 +182,7 @@ test.describe('Mini modal de alta', () => {
     await page.setViewportSize(DESKTOP)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await tracker.goto()
-    const opener = page.locator('#dashboard').getByRole('button', { name: 'Apuntar', exact: true })
+    const opener = tracker.dashboardEntryButton
     await opener.click()
     const amount = sheet(page).getByRole('textbox', { name: 'Importe' })
     await expect(amount).toBeFocused()
