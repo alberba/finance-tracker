@@ -333,8 +333,20 @@ export class FinanceTrackerPage {
   /** Types a date in the sheet's date picker. */
   private async pickEntryDate(isoDate: string) {
     const field = this.entrySheet.getByRole('textbox', { name: 'Fecha', exact: true })
+    // On a phone the typed field lives inside the calendar's panel, behind the day's pill.
+    const inPanel = !(await field.isVisible())
+    if (inPanel) await this.openEntryCalendar()
     await field.fill(typedDate(isoDate))
     await field.press('Enter')
+    if (inPanel) await this.entryCalendar.press('Escape')
+  }
+
+  /** Fills the entry's note; on a phone it sits behind the «Añadir nota» pill. */
+  private async fillEntryNote(description: string) {
+    const note = this.entrySheet.getByLabel('Nota')
+    if (!(await note.isVisible()))
+      await this.entrySheet.getByRole('button', { name: 'Añadir nota' }).click()
+    await note.fill(description)
   }
 
   /**
@@ -358,7 +370,7 @@ export class FinanceTrackerPage {
     await sheet.getByRole('textbox', { name: 'Importe' }).fill(String(params.amount))
     if (params.accountLabel) await this.pickEntryOption('Cuenta', params.accountLabel)
     await this.pickEntryOption('Categoría', params.categoryLabel)
-    await sheet.getByLabel('Nota').fill(params.description)
+    await this.fillEntryNote(params.description)
     await this.pickEntryDate(params.date)
     await this.selectEntryAccountingMonth(month)
     await this.entrySaveButton.click()

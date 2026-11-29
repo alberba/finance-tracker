@@ -13,6 +13,8 @@ const props = defineProps<{
   text?: string
   /** A note under the field, such as the accounting month when it is not the day's. */
   hint?: string
+  /** A pill that shows the day (`text`); the typed field moves into the calendar panel. */
+  chip?: boolean
   /** With them, the panel also chooses the accounting month (`v-model:accounting-month`). */
   months?: ReadonlyArray<{ value: number; label: string }>
 }>()
@@ -112,6 +114,11 @@ function pickDay(iso: string, pick: (value: string) => void): void {
 
 function validate(): boolean {
   if (applyTyped()) return true
+  // In the pill the typed field is out of sight: what does not parse is dropped.
+  if (props.chip) {
+    setDraft(value.value)
+    return true
+  }
   input.value?.focus()
   return false
 }
@@ -120,8 +127,11 @@ defineExpose({ validate })
 </script>
 
 <template>
-  <div class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-2 gap-y-1.5">
-    <label :class="ENTRY_LABEL_CLASS">
+  <div
+    class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-2 gap-y-1.5"
+    :class="chip && 'block'"
+  >
+    <label v-if="!chip" :class="ENTRY_LABEL_CLASS">
       Fecha
       <input
         ref="input"
@@ -140,12 +150,28 @@ defineExpose({ validate })
     <NeonEntryPicker
       v-model="value"
       label="Calendario"
-      compact
+      :compact="!chip"
+      :chip="chip"
       :icon="CALENDAR_ICON"
       :text="props.text ?? 'Elegir día'"
       @open="reset"
     >
       <template #default="{ pick }">
+        <label v-if="chip" :class="[ENTRY_LABEL_CLASS, 'mbe-2']">
+          Fecha
+          <input
+            ref="input"
+            v-model="typed"
+            type="text"
+            maxlength="10"
+            placeholder="DD/MM/AAAA"
+            :aria-invalid="invalid || undefined"
+            :class="ENTRY_FIELD_CLASS"
+            @input="invalid = false"
+            @change="applyTyped"
+            @keydown.enter.prevent="applyTyped"
+          />
+        </label>
         <div class="flex items-center justify-between gap-1">
           <button
             type="button"
@@ -237,7 +263,7 @@ defineExpose({ validate })
         </label>
       </template>
     </NeonEntryPicker>
-    <p v-if="hint" class="text-muted col-span-full text-[12px] font-bold">{{ hint }}</p>
+    <p v-if="hint && !chip" class="text-muted col-span-full text-[12px] font-bold">{{ hint }}</p>
     <p v-if="invalid" :id="errorId" class="text-loss col-span-full text-[12px]" role="alert">
       Escribe una fecha válida en formato DD/MM/AAAA.
     </p>

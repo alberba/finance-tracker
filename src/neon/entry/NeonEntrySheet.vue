@@ -76,14 +76,74 @@ const investmentOnly = ref(false)
 const investmentForm = useTemplateRef<InstanceType<typeof NeonEntryInvestment>>('investmentForm')
 // Each opening mounts the investment form afresh, so it starts empty.
 const openings = ref(0)
-// A new movement fills the screen on a phone (with the system keyboard for the
-// amount) and is a modal on the desktop. Reviewing a pending movement, and an
-// investment from Inversión on a phone, keep the bottom sheet.
+// A new movement fills the screen on a phone, with its own keypad for the amount
+// (no system keyboard), and is a modal on the desktop. Reviewing a pending
+// movement, and an investment from Inversión on a phone, keep the bottom sheet.
 const narrow = ref(false)
 const full = computed(() => narrow.value && !editing.value && !investmentOnly.value)
 const sheet = computed(() => editing.value || (narrow.value && !full.value))
 // Presentations that grow out of their opener by clipping to it, not by scaling.
 const clipped = computed(() => sheet.value || full.value)
+const PAD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'] as const
+const SAVE_LABEL: Record<TransactionType, string> = {
+  expense: 'Guardar gasto',
+  income: 'Guardar ingreso',
+  saving: 'Guardar ahorro',
+  investment: 'Guardar inversión',
+}
+// The full screen keeps the note out of sight until its pill is pressed.
+const noteOpen = ref(false)
+const noteInput = useTemplateRef<HTMLInputElement>('noteInput')
+/** The typed amount with its thousands grouped, as the full screen shows it. */
+const amountShown = computed(() => {
+  if (!form.amount) return ''
+  const [integer = '', decimals] = form.amount.replaceAll('.', '').split(',')
+  const grouped = integer.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+  return decimals === undefined ? grouped : `${grouped},${decimals}`
+})
+// The figure shrinks with its length so a big amount still fits the screen.
+const amountSize = computed(
+  () => `clamp(34px, calc(80px - ${amountShown.value.length} * 4.6px), 64px)`,
+)
+const accountName = computed(
+  () => accountOptions.value.find((option) => option.value === form.accountId)?.label ?? '',
+)
+const destinationName = computed(
+  () =>
+    destinationOptions.value.find((option) => option.value === form.destinationAccountId)?.label ??
+    '',
+)
+
+/** A key of the keypad: a digit, the decimal comma or erase. Two decimals at most. */
+function press(key: string): void {
+  const current = form.amount
+  if (key === '⌫') {
+    form.amount = current.slice(0, -1)
+    return
+  }
+  if (key === ',') {
+    if (!current.includes(',')) form.amount = `${current || '0'},`
+    return
+  }
+  const [whole = '', decimals] = current.split(',')
+  if (decimals !== undefined && decimals.length >= 2) return
+  if (decimals === undefined && whole.replace(/^0+/, '').length >= 7) return
+  form.amount = current === '0' ? key : current + key
+}
+
+function onPadKey(event: KeyboardEvent): void {
+  if (!full.value || event.target instanceof HTMLInputElement) return
+  if (event.metaKey || event.ctrlKey || event.altKey) return
+  const key = event.key === 'Backspace' ? '⌫' : event.key === '.' ? ',' : event.key
+  if (!(PAD_KEYS as readonly string[]).includes(key)) return
+  event.preventDefault()
+  press(key)
+}
+
+function toggleNote(): void {
+  noteOpen.value = !noteOpen.value
+  if (noteOpen.value) void nextTick(() => noteInput.value?.focus())
+}
 
 const typeIndex = computed(() => ENTRY_TYPES.findIndex((option) => option.value === form.type))
 const dateSummary = computed(() => {
@@ -216,6 +276,7 @@ function onDateChange(): void {
 }
 
 function resetForm(): void {
+  noteOpen.value = false
   form.type = investmentOnly.value ? 'investment' : 'expense'
   form.amount = ''
   form.description = ''
@@ -247,14 +308,21 @@ function fillFromPending(item: PendingMovement): void {
   void nextTick(() => (filling = false))
 }
 
+/** The amount as the store keeps it (no thousands dots) from what the full screen shows. */
+function fromShown(shown: string): string {
+  return /^\d{1,3}(?:\.\d{3})+(?:,\d*)?$/.test(shown)
+    ? shown.replaceAll('.', '')
+    : shown.replace('.', ',')
+}
+
 function updateAmount(event: Event): void {
   const input = event.target
   if (!(input instanceof HTMLInputElement)) return
   const compact = input.value.replace(/\s/g, '')
   if (/^\d*(?:[.,]\d*)?$|^\d{1,3}(?:\.\d{3})+(?:\.\d{0,3}|,\d*)?$/.test(compact)) {
-    form.amount = input.value
+    form.amount = full.value ? fromShown(compact) : input.value
   } else {
-    input.value = form.amount
+    input.value = full.value ? amountShown.value : form.amount
   }
 }
 
@@ -664,6 +732,7 @@ const labelClass = ENTRY_LABEL_CLASS
     aria-labelledby="neon-entry-title"
     @cancel="onCancel"
     @click="onScrimClick"
+    @keydown="onPadKey"
   >
     <div class="flex min-h-0 min-w-0 flex-1 flex-col" :class="full && 'mx-auto w-full max-w-140'">
       <div
@@ -686,7 +755,39 @@ const labelClass = ENTRY_LABEL_CLASS
           class="bg-ctrl-line frame:hidden rounded-pill mx-auto mbe-3.5 h-1 w-9"
           aria-hidden="true"
         ></div>
-        <header class="flex items-center justify-between gap-3" :class="sheet ? 'mbe-3' : 'mbe-2'">
+        <header v-if="full" class="grid grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-2">
+          <button
+            type="button"
+            class="text-soft outline-accent grid size-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:ease-out motion-safe:active:scale-[0.97]"
+            aria-label="Cerrar"
+            @click="closeEntrySheet"
+          >
+            <svg
+              class="size-5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </button>
+          <h2
+            id="neon-entry-title"
+            class="text-center text-[16px] leading-tight font-extrabold tracking-tight"
+          >
+            Nuevo movimiento
+          </h2>
+          <span aria-hidden="true"></span>
+        </header>
+        <header
+          v-else
+          class="flex items-center justify-between gap-3"
+          :class="sheet ? 'mbe-3' : 'mbe-2'"
+        >
           <div class="grid min-w-0 gap-1">
             <p v-if="editing" class="text-muted text-label tracking-label font-extrabold uppercase">
               Por confirmar
@@ -753,8 +854,122 @@ const labelClass = ENTRY_LABEL_CLASS
         novalidate
         @submit.prevent="save()"
       >
+        <template v-if="full">
+          <div
+            class="flex flex-wrap justify-center gap-1.5"
+            role="radiogroup"
+            aria-label="Tipo de movimiento"
+          >
+            <button
+              v-for="option in ENTRY_TYPES"
+              :key="option.value"
+              type="button"
+              role="radio"
+              :aria-checked="form.type === option.value"
+              :data-entry-type="option.value"
+              class="rounded-pill outline-accent min-h-10 px-4 text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-colors motion-safe:duration-180"
+              :class="form.type === option.value ? 'bg-sel-bg text-sel-text' : 'text-muted'"
+              @click="form.type = option.value"
+            >
+              {{ option.label }}
+            </button>
+          </div>
+
+          <!-- The figure is the screen: centred, and it shrinks as it grows. -->
+          <label
+            class="font-display mbs-auto flex w-full items-baseline justify-center gap-[0.12em] pbs-3 leading-[1.1] font-semibold tracking-[-0.04em] tabular-nums"
+            :style="{ fontSize: amountSize }"
+          >
+            <span aria-hidden="true" :class="form.amount ? 'text-text' : 'text-muted'">{{
+              financialStateStore.currency === 'EUR' ? '€' : financialStateStore.currency
+            }}</span>
+            <input
+              ref="amountInput"
+              :value="amountShown"
+              name="amount"
+              inputmode="none"
+              placeholder="0"
+              aria-label="Importe"
+              class="caret-accent placeholder:text-muted field-sizing-content max-w-full min-w-[0.62em] rounded-lg bg-transparent p-0 text-center outline-none"
+              @input="updateAmount"
+            />
+          </label>
+
+          <div class="mbe-auto grid justify-items-center gap-3">
+            <div class="flex flex-wrap justify-center gap-2">
+              <NeonEntryPicker
+                v-model="form.accountId"
+                chip
+                :icon="ACCOUNT_ICON"
+                :label="isSaving ? 'Cuenta origen' : 'Cuenta'"
+                :text="isSaving ? `De ${accountName}` : undefined"
+                :options="accountOptions"
+              />
+              <NeonEntryPicker
+                v-if="isSaving"
+                v-model="form.destinationAccountId"
+                chip
+                :icon="ACCOUNT_ICON"
+                label="Cuenta destino"
+                :text="`A ${destinationName}`"
+                :options="destinationOptions"
+              />
+              <NeonEntryPicker
+                v-model="form.category"
+                chip
+                label="Categoría"
+                searchable
+                :icon="categoryIcon(form.type, form.category)"
+                :options="categoryChoices"
+                :recent="recentCategoryChoices"
+              />
+              <NeonEntryDatePicker
+                :key="openings"
+                ref="datePicker"
+                v-model:accounting-month="form.month"
+                chip
+                :text="dateSummary"
+                :months="monthOptions"
+                :model-value="form.date"
+                @update:model-value="pickDate"
+              />
+              <button
+                type="button"
+                class="bg-panel2 rounded-pill outline-accent flex min-h-11 max-w-full items-center gap-2 ps-3.5 pe-4 text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.97]"
+                :aria-expanded="noteOpen"
+                @click="toggleNote"
+              >
+                <svg
+                  class="text-muted size-4.5 shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4" />
+                </svg>
+                <span class="min-w-0 truncate">{{ form.description || 'Añadir nota' }}</span>
+              </button>
+            </div>
+            <label v-if="noteOpen" class="w-full">
+              <span class="sr-only">Nota</span>
+              <input
+                ref="noteInput"
+                v-model="form.description"
+                name="description"
+                maxlength="140"
+                placeholder="Nota (opcional)"
+                class="bg-panel2 placeholder:text-muted rounded-pill outline-accent min-h-12 w-full px-5 text-center text-[16px] font-bold outline-2 outline-transparent focus-visible:outline-offset-2"
+              />
+            </label>
+          </div>
+        </template>
+
         <div
-          v-if="!investmentOnly"
+          v-if="!investmentOnly && !full"
           class="relative flex p-1"
           :class="editing ? 'bg-panel2 rounded-pill gap-[3px]' : 'bg-bg rounded-pill gap-0.5'"
           :style="editing ? undefined : { '--entry-type-index': typeIndex }"
@@ -802,7 +1017,7 @@ const labelClass = ENTRY_LABEL_CLASS
         />
 
         <label
-          v-if="!showOperation && !investmentOnly"
+          v-if="!showOperation && !investmentOnly && !full"
           class="grid grid-cols-[minmax(0,1fr)] gap-1"
           :class="!editing && 'group bg-bg rounded-[20px] px-5 pbs-4 pbe-5'"
         >
@@ -909,7 +1124,7 @@ const labelClass = ENTRY_LABEL_CLASS
           </label>
         </div>
 
-        <template v-else-if="!investmentOnly">
+        <template v-else-if="!investmentOnly && !full">
           <div class="grid grid-cols-1 gap-x-3 gap-y-3.5 @min-[24rem]:grid-cols-2">
             <NeonEntryPicker
               v-model="form.accountId"
@@ -1052,14 +1267,56 @@ const labelClass = ENTRY_LABEL_CLASS
           </button>
         </div>
         <div
+          v-else-if="full"
+          class="bg-panel sticky inset-be-0 z-1 mx-[calc(var(--entry-gutter)*-1)] grid gap-0.5 px-3 pbs-1 pbe-[max(12px,env(safe-area-inset-bottom,0px))]"
+        >
+          <div class="grid grid-cols-3" role="group" aria-label="Teclado del importe">
+            <button
+              v-for="key in PAD_KEYS"
+              :key="key"
+              type="button"
+              class="font-display active:bg-panel2 outline-accent grid min-h-[clamp(44px,7.4dvb,62px)] place-items-center rounded-2xl text-[26px] font-medium tabular-nums focus-visible:outline-2 focus-visible:outline-offset-[-2px] motion-safe:transition-colors motion-safe:duration-120"
+              :aria-label="key === '⌫' ? 'Borrar' : key === ',' ? 'Coma decimal' : key"
+              @click="press(key)"
+            >
+              <svg
+                v-if="key === '⌫'"
+                class="text-soft size-6.5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.9"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 5H9l-6 7 6 7h12zM17 9l-6 6M11 9l6 6" />
+              </svg>
+              <template v-else>{{ key }}</template>
+            </button>
+          </div>
+          <button
+            type="submit"
+            class="bg-accent text-on-accent font-display outline-text rounded-pill mbs-1.5 min-h-13.5 w-full px-6 text-[15px] font-bold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 active:brightness-90 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.98]"
+          >
+            {{ SAVE_LABEL[form.type] }}
+          </button>
+          <button
+            type="button"
+            class="text-soft decoration-soft/45 outline-accent rounded-pill min-h-11 text-[14px] font-bold underline underline-offset-[5px] focus-visible:outline-2 focus-visible:outline-offset-2"
+            @click="save(true)"
+          >
+            Guardar y añadir otro
+          </button>
+        </div>
+        <div
           v-else
           class="bg-panel border-line sticky inset-be-0 z-1 mx-[calc(var(--entry-gutter)*-1)] mbs-auto flex flex-col gap-1 border-bs px-(--entry-gutter) pbs-4 @min-[26rem]:flex-row-reverse @min-[26rem]:items-center @min-[26rem]:justify-start @min-[26rem]:gap-3"
-          :class="full ? 'pbe-[max(16px,env(safe-area-inset-bottom,0px))]' : 'pbe-6'"
+          :class="'pbe-6'"
         >
           <button
             type="submit"
             class="bg-accent text-on-accent font-display outline-text rounded-pill min-h-12 px-6 text-[14px] font-bold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 active:brightness-90 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.98] @min-[26rem]:min-h-12"
-            :class="full && 'min-h-13'"
           >
             {{
               !investmentOnly
@@ -1073,7 +1330,6 @@ const labelClass = ENTRY_LABEL_CLASS
             v-if="!investmentOnly"
             type="button"
             class="text-soft decoration-soft/45 outline-accent hover:text-text rounded-pill min-h-12 px-3.5 text-[14px] font-bold underline underline-offset-[5px] focus-visible:outline-2 focus-visible:outline-offset-2"
-            :class="full && 'no-underline'"
             @click="save(true)"
           >
             Guardar y añadir otro
