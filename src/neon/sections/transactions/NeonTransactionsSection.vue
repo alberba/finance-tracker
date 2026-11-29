@@ -101,7 +101,13 @@ function createNew(event: MouseEvent): void {
           Lo que entra, lo que sale y lo que inviertes, mes a mes.
         </p>
       </div>
-      <NeonButton v-if="desktopFrame" variant="primary" :disabled="needsAccount" @click="createNew">
+      <NeonButton
+        v-if="desktopFrame"
+        variant="primary"
+        :disabled="needsAccount"
+        data-transactions-apuntar
+        @click="createNew"
+      >
         <svg
           class="size-4"
           viewBox="0 0 24 24"

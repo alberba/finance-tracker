@@ -17,6 +17,35 @@ const TYPES = [
 ] as const
 
 test.describe('Mini modal de alta', () => {
+  test('muestra el atajo y abre el alta desde Dashboard y Movimientos', async ({
+    page,
+    tracker,
+  }) => {
+    await page.setViewportSize(DESKTOP)
+    await tracker.goto()
+
+    const hint = page.locator('[data-entry-shortcut]')
+    await page.keyboard.down('Meta')
+    await expect(hint).toBeVisible()
+    await page.keyboard.up('Meta')
+    await expect(hint).toBeHidden()
+    await page.keyboard.press('Meta+Enter')
+
+    await expect(tracker.entrySheet).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(tracker.entrySheet).toBeHidden()
+    await expect(tracker.dashboardEntryButton).toBeFocused()
+    await tracker.openTransactions()
+    await page.keyboard.down('Control')
+    await expect(hint).toContainText('Ctrl + Intro')
+    await page.keyboard.press('Enter')
+    await page.keyboard.up('Control')
+    await expect(tracker.entrySheet).toBeVisible()
+    await expect(hint).toBeHidden()
+    await page.keyboard.press('Escape')
+    await expect(tracker.transactionsEntryButton).toBeFocused()
+  })
+
   test('apunta cada tipo desde el botón «Apuntar» del móvil y sobrevive a recargar', async ({
     page,
     tracker,
@@ -49,7 +78,7 @@ test.describe('Mini modal de alta', () => {
     await page.setViewportSize(DESKTOP)
     await tracker.goto()
 
-    await page.locator('#dashboard').getByRole('button', { name: 'Apuntar', exact: true }).click()
+    await tracker.dashboardEntryButton.click()
     await expect(sheet(page)).toBeVisible()
     await sheet(page).getByRole('textbox', { name: 'Importe' }).fill('7')
     await sheet(page).getByLabel('Descripción').fill('Gasto escritorio')
@@ -112,8 +141,8 @@ test.describe('Mini modal de alta', () => {
     await expect(account).not.toHaveText(previousAccount)
     await expect(account).toBeFocused()
 
-    await sheet(page).getByRole('button', { name: 'Categoría', exact: true }).click()
-    const categories = sheet(page).getByRole('dialog', { name: 'Categoría', exact: true })
+    await tracker.entryPickerTrigger('Categoría').click()
+    const categories = tracker.entryPicker('Categoría')
     await expect(categories.getByRole('searchbox', { name: 'Buscar categoría' })).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(categories).toBeHidden()
@@ -153,7 +182,7 @@ test.describe('Mini modal de alta', () => {
     await page.setViewportSize(DESKTOP)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await tracker.goto()
-    const opener = page.locator('#dashboard').getByRole('button', { name: 'Apuntar', exact: true })
+    const opener = tracker.dashboardEntryButton
     await opener.click()
     const amount = sheet(page).getByRole('textbox', { name: 'Importe' })
     await expect(amount).toBeFocused()
@@ -161,9 +190,24 @@ test.describe('Mini modal de alta', () => {
     await page.keyboard.press('Shift+Tab')
     const type = sheet(page).getByRole('radio', { name: 'Inversión' })
     await expect(type).toBeFocused()
-    const category = sheet(page).getByRole('button', { name: 'Categoría', exact: true })
-    await category.click()
-    const categories = sheet(page).getByRole('dialog', { name: 'Categoría', exact: true })
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    const category = tracker.entryPickerTrigger('Categoría')
+    await expect(category).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    const categories = tracker.entryPicker('Categoría')
+    await expect(categories).toBeVisible()
+    const options = categories.getByRole('button')
+    await expect(options.first()).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await expect(options.nth(1)).toBeFocused()
+    const selected = await options.nth(1).innerText()
+    await page.keyboard.press('Enter')
+    await expect(category).toBeFocused()
+    await expect(category).toContainText(selected)
+
+    await page.keyboard.press('ArrowUp')
     await expect(categories).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(categories).toBeHidden()

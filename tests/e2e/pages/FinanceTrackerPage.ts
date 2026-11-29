@@ -104,6 +104,22 @@ export class FinanceTrackerPage {
     return this.page.getByRole('dialog', { name: /^(Nuevo movimiento|Nueva inversión)$/ })
   }
 
+  get dashboardEntryButton(): Locator {
+    return this.section('dashboard').getByRole('button', { name: 'Apuntar', exact: true })
+  }
+
+  get transactionsEntryButton(): Locator {
+    return this.transactionsSection.getByRole('button', { name: 'Nuevo movimiento', exact: true })
+  }
+
+  entryPickerTrigger(label: string): Locator {
+    return this.entrySheet.getByRole('button', { name: label, exact: true })
+  }
+
+  entryPicker(label: string): Locator {
+    return this.entrySheet.getByRole('dialog', { name: label, exact: true })
+  }
+
   /** Rows of the registry, every month shown. */
   get transactionRows(): Locator {
     return this.transactionsSection.locator('[data-tx-ledger] [data-tx-id]')
@@ -277,15 +293,15 @@ export class FinanceTrackerPage {
       await this.investmentSection.getByRole('button', { name: 'Nueva operación' }).click()
     } else {
       await this.openTransactions()
-      await this.transactionsSection.getByRole('button', { name: 'Nuevo movimiento' }).click()
+      await this.transactionsEntryButton.click()
     }
     await expect(this.entrySheet).toBeVisible()
   }
 
   /** Picks an option of one of the sheet's pickers (Cuenta, Categoría, Broker…). */
   private async pickEntryOption(label: string, option: string) {
-    await this.entrySheet.getByRole('button', { name: label, exact: true }).click()
-    const picker = this.entrySheet.getByRole('dialog', { name: label, exact: true })
+    await this.entryPickerTrigger(label).click()
+    const picker = this.entryPicker(label)
     await expect(picker).toBeVisible()
     // A category may also sit among the recent ones: the full list comes last.
     await picker.getByRole('button', { name: option, exact: true }).last().click()
