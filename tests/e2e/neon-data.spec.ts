@@ -141,7 +141,7 @@ test.describe('Datos', () => {
     const sheet = tracker.entrySheet
     await sheet.getByRole('textbox', { name: 'Importe' }).fill('12,5')
     await sheet.getByLabel('Descripción').fill('e2e-cola')
-    await sheet.getByRole('button', { name: 'Guardar' }).click()
+    await tracker.entrySaveButton.click()
     await expect(sheet).toBeHidden()
 
     // The sheet opens from Movimientos; the queue is back in Datos.

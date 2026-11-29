@@ -39,7 +39,7 @@ test('apuntar un gasto desde «Apuntar» baja «Te quedan» ese importe', async 
     page,
     (command) => command.action === 'create' && command.entityType === 'transaction',
   )
-  await sheet.getByRole('button', { name: 'Guardar' }).click()
+  await tracker.entrySaveButton.click()
   await created
 
   await expect.poll(async () => amountOf(await left.innerText())).toBeCloseTo(before - 12.34, 2)

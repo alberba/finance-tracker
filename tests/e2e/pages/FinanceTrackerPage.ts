@@ -120,6 +120,29 @@ export class FinanceTrackerPage {
     return this.entrySheet.getByRole('dialog', { name: label, exact: true })
   }
 
+  get entrySaveButton(): Locator {
+    return this.entrySheet.getByRole('button', {
+      name: /^Guardar (movimiento|gasto|ingreso|ahorro|inversión|compra|venta)$/,
+    })
+  }
+
+  get entryCalendar(): Locator {
+    return this.entrySheet.getByRole('dialog', { name: 'Calendario', exact: true })
+  }
+
+  async openEntryCalendar(): Promise<void> {
+    await this.entrySheet.getByRole('button', { name: 'Calendario', exact: true }).click()
+  }
+
+  async selectEntryAccountingMonth(month: string): Promise<void> {
+    await this.openEntryCalendar()
+    await this.entryCalendar.getByRole('combobox', { name: 'Cuenta en el mes' }).selectOption({
+      label: month,
+    })
+    await this.page.keyboard.press('Escape')
+    await expect(this.entryCalendar).toBeHidden()
+  }
+
   /** Rows of the registry, every month shown. */
   get transactionRows(): Locator {
     return this.transactionsSection.locator('[data-tx-ledger] [data-tx-id]')
@@ -310,15 +333,9 @@ export class FinanceTrackerPage {
 
   /** Types a date in the sheet's date picker. */
   private async pickEntryDate(isoDate: string) {
-    await this.entrySheet.getByRole('button', { name: 'Fecha', exact: true }).click()
-    const calendar = this.entrySheet.getByRole('dialog', { name: 'Fecha', exact: true })
-    const field = calendar.getByRole('textbox', { name: 'Escribir fecha' })
-    // Opening moves focus to the calendar's day; typing before that races with it.
-    await expect(calendar.locator('[data-picker-focus]')).toBeFocused()
+    const field = this.entrySheet.getByRole('textbox', { name: 'Fecha', exact: true })
     await field.fill(typedDate(isoDate))
-    await expect(field).toHaveValue(typedDate(isoDate))
     await field.press('Enter')
-    await expect(calendar).toBeHidden()
   }
 
   /**
@@ -348,22 +365,9 @@ export class FinanceTrackerPage {
     if (params.accountLabel) await this.pickEntryOption('Cuenta', params.accountLabel)
     await this.pickEntryOption('Categoría', params.categoryLabel)
     await sheet.getByLabel(pad ? 'Nota' : 'Descripción').fill(params.description)
-    if (pad) {
-      // The date block also holds the accounting month, after the date sets it.
-      await this.pickEntryDate(params.date)
-      await sheet.getByRole('button', { name: 'Fecha', exact: true }).click()
-      const calendar = sheet.getByRole('dialog', { name: 'Fecha', exact: true })
-      await calendar
-        .getByRole('combobox', { name: 'Cuenta en el mes' })
-        .selectOption({ label: month })
-      await this.page.keyboard.press('Escape')
-      await expect(calendar).toBeHidden()
-    } else {
-      await sheet.getByText('Fecha y mes contable').click()
-      await this.pickEntryDate(params.date)
-      await this.pickEntryOption('Cuenta en el mes', month)
-    }
-    await sheet.getByRole('button', { name: /^Guardar/ }).click()
+    await this.pickEntryDate(params.date)
+    await this.selectEntryAccountingMonth(month)
+    await this.entrySaveButton.click()
     await expect(sheet).toBeHidden()
   }
 

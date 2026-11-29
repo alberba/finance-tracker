@@ -49,7 +49,7 @@ const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 const scrollArea = useTemplateRef<HTMLElement>('scrollArea')
 const grip = useTemplateRef<HTMLElement>('grip')
 const amountInput = useTemplateRef<HTMLInputElement>('amountInput')
-const timing = useTemplateRef<HTMLDetailsElement>('timing')
+const datePicker = useTemplateRef<InstanceType<typeof NeonEntryDatePicker>>('datePicker')
 
 const form = reactive({
   type: 'expense' as TransactionType,
@@ -297,12 +297,25 @@ function fillFromPending(item: PendingMovement): void {
   void nextTick(() => (filling = false))
 }
 
-function save(): void {
+function updateAmount(event: Event): void {
+  const input = event.target
+  if (!(input instanceof HTMLInputElement)) return
+  const compact = input.value.replace(/\s/g, '')
+  if (/^\d*(?:[.,]\d*)?$|^\d{1,3}(?:\.\d{3})+(?:\.\d{0,3}|,\d*)?$/.test(compact)) {
+    form.amount = input.value
+  } else {
+    input.value = form.amount
+  }
+}
+
+function save(addAnother = false): void {
+  if (!open.value) return
   if (pending.value) return confirmPending(pending.value.id)
   if (investmentOnly.value) {
     if (investmentForm.value?.save()) closeEntrySheet()
     return
   }
+  if (!datePicker.value?.validate()) return
   const amount = parseDecimal(form.amount)
   const added = movementsStore.addTransaction({
     date: form.date || todayISO(),
@@ -316,7 +329,14 @@ function save(): void {
   })
   if (!added) return
   showToast('Movimiento guardado.')
-  closeEntrySheet()
+  if (!addAnother) {
+    closeEntrySheet()
+    return
+  }
+  resetForm()
+  if (scrollArea.value) scrollArea.value.scrollTop = 0
+  if (isPad.value) amountOutput.value?.focus({ preventScroll: true })
+  else amountInput.value?.focus({ preventScroll: true })
 }
 
 function confirmPending(id: string): void {
@@ -538,7 +558,6 @@ function present(): void {
     opener = returnTo
   }
   if (scrollArea.value) scrollArea.value.scrollTop = 0
-  if (timing.value) timing.value.open = false
   element.removeAttribute('data-morph')
   stopMorph()
   void nextTick(() => {
@@ -770,7 +789,7 @@ const labelClass = ENTRY_LABEL_CLASS
         "
         autocomplete="off"
         novalidate
-        @submit.prevent="save"
+        @submit.prevent="save()"
       >
         <div
           v-if="!investmentOnly && !isPad"
@@ -862,7 +881,7 @@ const labelClass = ENTRY_LABEL_CLASS
             </p>
           </div>
 
-          <!-- Category, accounts, date, month and note, all at hand as blocks. The
+          <!-- Category, accounts and note, all at hand as blocks. The
                category takes the whole width: it is the longest value, so it wraps. -->
           <div class="grid grid-cols-2 gap-1.5">
             <NeonEntryPicker
@@ -890,17 +909,9 @@ const labelClass = ENTRY_LABEL_CLASS
               label="Cuenta destino"
               :options="destinationOptions"
             />
-            <NeonEntryDatePicker
-              v-model:accounting-month="form.month"
-              tile
-              :text="dateSummary"
-              :months="monthOptions"
-              :model-value="form.date"
-              @update:model-value="pickDate"
-            />
             <label
               class="bg-panel2 flex min-h-[54px] min-w-0 cursor-text items-center gap-2.5 rounded-[16px] px-3 py-2 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-(--color-accent)"
-              :class="isSaving ? '' : 'col-span-2'"
+              :class="isSaving && 'col-span-full'"
             >
               <span
                 class="bg-panel text-soft grid size-[34px] shrink-0 place-items-center rounded-[11px]"
@@ -931,6 +942,17 @@ const labelClass = ENTRY_LABEL_CLASS
             </label>
           </div>
 
+          <NeonEntryDatePicker
+            :key="openings"
+            ref="datePicker"
+            v-model:accounting-month="form.month"
+            tile
+            :text="dateSummary"
+            :months="monthOptions"
+            :model-value="form.date"
+            @update:model-value="pickDate"
+          />
+
           <div class="grid grid-cols-3 gap-1.5" role="group" aria-label="Teclado del importe">
             <button
               v-for="key in PAD_KEYS"
@@ -957,12 +979,21 @@ const labelClass = ENTRY_LABEL_CLASS
             </button>
           </div>
 
-          <button
-            type="submit"
-            class="bg-accent text-on-accent outline-text min-h-[52px] rounded-2xl px-3 text-[15px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 active:brightness-90"
-          >
-            {{ SAVE_LABEL[form.type] }}
-          </button>
+          <div class="grid grid-cols-2 gap-2">
+            <button
+              type="submit"
+              class="bg-accent text-on-accent outline-text min-h-[52px] rounded-2xl px-3 text-[15px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 active:brightness-90"
+            >
+              {{ SAVE_LABEL[form.type] }}
+            </button>
+            <button
+              type="button"
+              class="bg-panel2 text-text outline-accent min-h-[52px] rounded-2xl px-3 text-[15px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 active:brightness-90"
+              @click="save(true)"
+            >
+              Guardar y añadir otro
+            </button>
+          </div>
         </template>
 
         <NeonEntryInvestment
@@ -986,7 +1017,7 @@ const labelClass = ENTRY_LABEL_CLASS
           >
             <input
               ref="amountInput"
-              v-model="form.amount"
+              :value="form.amount"
               name="amount"
               inputmode="decimal"
               placeholder="0,00"
@@ -997,6 +1028,7 @@ const labelClass = ENTRY_LABEL_CLASS
                   ? 'outline-accent focus-visible:outline-2 focus-visible:outline-offset-2'
                   : 'caret-accent outline-2 outline-transparent'
               "
+              @input="updateAmount"
             />
             <span
               aria-hidden="true"
@@ -1114,38 +1146,16 @@ const labelClass = ENTRY_LABEL_CLASS
           />
         </label>
 
-        <details
+        <NeonEntryDatePicker
           v-if="!editing && !investmentOnly && !isPad"
-          ref="timing"
-          class="group border-line border-y"
-        >
-          <summary
-            class="text-soft active:bg-panel2 flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-sm text-[13px] font-bold underline-offset-4 focus-visible:underline focus-visible:outline-2 focus-visible:outline-transparent"
-          >
-            <span class="text-text">Fecha y mes contable</span>
-            <span class="text-muted min-w-0 flex-1 text-end">{{ dateSummary }}</span>
-            <svg
-              class="size-4 shrink-0 group-open:rotate-180"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="m6 9 6 6 6-6" />
-            </svg>
-          </summary>
-          <div class="grid grid-cols-2 gap-2 pbe-2">
-            <NeonEntryDatePicker :model-value="form.date" @update:model-value="pickDate" />
-            <NeonEntryPicker
-              v-model="form.month"
-              label="Cuenta en el mes"
-              :options="monthOptions"
-            />
-          </div>
-        </details>
+          :key="openings"
+          ref="datePicker"
+          v-model:accounting-month="form.month"
+          :text="dateSummary"
+          :months="monthOptions"
+          :model-value="form.date"
+          @update:model-value="pickDate"
+        />
 
         <fieldset
           v-if="showOperation"
@@ -1237,7 +1247,7 @@ const labelClass = ENTRY_LABEL_CLASS
             Cancelar
           </button>
         </div>
-        <div v-else-if="!isPad" class="flex items-center gap-2 pbs-1">
+        <div v-else-if="!isPad" class="flex flex-wrap items-center gap-2 pbs-1">
           <button
             type="button"
             class="text-soft outline-accent active:bg-panel2 min-h-11 rounded-lg px-2.5 text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2"
@@ -1257,6 +1267,14 @@ const labelClass = ENTRY_LABEL_CLASS
                   : 'Guardar compra'
             }}
           </button>
+          <button
+            v-if="!investmentOnly"
+            type="button"
+            class="bg-panel2 text-text outline-accent min-h-11 w-full rounded-xl px-3 text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 active:brightness-90"
+            @click="save(true)"
+          >
+            Guardar y añadir otro
+          </button>
         </div>
       </form>
     </div>
@@ -1273,9 +1291,6 @@ const labelClass = ENTRY_LABEL_CLASS
   max-block-size: var(--entry-max-height, 80dvb);
   margin: 0;
   transform-origin: 0 0;
-}
-.entry-mini summary::-webkit-details-marker {
-  display: none;
 }
 
 .entry-type-indicator {
