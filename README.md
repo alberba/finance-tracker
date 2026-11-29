@@ -196,8 +196,8 @@ flujos de navegador están en [`docs/playwright.md`](docs/playwright.md).
 ## Reportes web
 
 Desde **Reportar** o desde la hoja «Más» en móvil se puede enviar un error o una mejora y
-revisar un diagnóstico opcional. El formulario avisa de que el resumen y la descripción se
-publican en GitHub junto con una referencia opaca. Las capturas, el diagnóstico y las
+revisar un diagnóstico opcional. El formulario avisa de que el resumen, la descripción y las
+capturas se publican en GitHub junto con una referencia opaca. El diagnóstico y las
 aclaraciones se guardan en la app.
 
 **Mis reportes** (`/reportes`) conserva el seguimiento del estado de GitHub y permite retirar un

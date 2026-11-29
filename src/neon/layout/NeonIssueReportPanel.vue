@@ -229,8 +229,8 @@ async function onSubmit(): Promise<void> {
     @closed="onClosed"
   >
     <p class="text-soft text-[15px] leading-relaxed">
-      El resumen y la descripción se publicarán en GitHub. Evita incluir datos personales o
-      financieros. Las capturas y el diagnóstico se guardan de forma privada.
+      El resumen, la descripción y las capturas se publicarán en GitHub. Evita incluir datos
+      personales o financieros. El diagnóstico se guarda de forma privada.
     </p>
 
     <p class="text-muted text-note">

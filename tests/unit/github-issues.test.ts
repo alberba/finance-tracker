@@ -67,6 +67,72 @@ describe('github issues service', () => {
     })
   })
 
+  it('sube las capturas publicadas y las enlaza en el cuerpo de la issue', async () => {
+    const fakeFetch = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/repos/org/repo')) return new Response(JSON.stringify({ id: 7 }))
+      if (url.startsWith('https://uploads.github.com/')) {
+        return new Response(
+          JSON.stringify({ href: 'https://github.com/user-attachments/assets/a' }),
+        )
+      }
+      return new Response(JSON.stringify({ number: 20, html_url: 'https://x/issues/20' }), {
+        status: 201,
+      })
+    })
+
+    await createIssueFromWebReport(
+      {
+        ...payload,
+        publicText: {
+          summary: 'Resumen',
+          description: 'Detalle',
+          attachments: [
+            { name: 'pantalla.png', contentType: 'image/png', bytes: new Uint8Array([1]) },
+          ],
+        },
+      },
+      { GITHUB_ISSUE_TOKEN: 'token', GITHUB_OWNER: 'org', GITHUB_REPO: 'repo' },
+      fakeFetch,
+    )
+
+    const issueCall = fakeFetch.mock.calls.find(([input]) => String(input).endsWith('/issues'))
+    const body = JSON.parse(String(issueCall?.[1]?.body))
+    expect(body.body).toContain(
+      '### Capturas\n![pantalla.png](https://github.com/user-attachments/assets/a)',
+    )
+  })
+
+  it('crea la issue aunque falle la subida de una captura', async () => {
+    const fakeFetch = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/repos/org/repo')) return new Response(JSON.stringify({ id: 7 }))
+      if (url.startsWith('https://uploads.github.com/')) return new Response('', { status: 500 })
+      return new Response(JSON.stringify({ number: 21, html_url: 'https://x/issues/21' }), {
+        status: 201,
+      })
+    })
+
+    const result = await createIssueFromWebReport(
+      {
+        ...payload,
+        publicText: {
+          summary: 'Resumen',
+          description: 'Detalle',
+          attachments: [
+            { name: 'pantalla.png', contentType: 'image/png', bytes: new Uint8Array([1]) },
+          ],
+        },
+      },
+      { GITHUB_ISSUE_TOKEN: 'token', GITHUB_OWNER: 'org', GITHUB_REPO: 'repo' },
+      fakeFetch,
+    )
+
+    expect(result.number).toBe(21)
+    const issueCall = fakeFetch.mock.calls.find(([input]) => String(input).endsWith('/issues'))
+    expect(JSON.parse(String(issueCall?.[1]?.body)).body).toContain('no se pudo subir a GitHub')
+  })
+
   it('mapea una mejora a label y tipo Feature', async () => {
     const fakeFetch = vi.fn<typeof fetch>(
       async () =>
