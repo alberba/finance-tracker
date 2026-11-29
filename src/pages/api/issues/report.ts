@@ -52,7 +52,11 @@ export const POST: APIRoute = async ({ request, locals }) =>
               reference,
               topic: payload.topic,
               publicText: payload.publishText
-                ? { summary: payload.summary, description: payload.description }
+                ? {
+                    summary: payload.summary,
+                    description: payload.description,
+                    attachments: payload.attachments,
+                  }
                 : undefined,
             },
             env,

@@ -14,8 +14,9 @@ import {
 import { sanitizeReporterText } from '../../domain/reports/reporter-comment'
 import type { RuntimeEnv } from './cloudflare-env'
 import { Http } from './http'
-import { GITHUB_API_BASE, githubConfig, githubHeaders } from './github-api'
-import type { IssueReportPayload } from './issue-report-schema'
+import { fetchRepositoryId, GITHUB_API_BASE, githubConfig, githubHeaders } from './github-api'
+import { uploadIssueAttachment } from './issue-attachments'
+import type { IssueReportPayload, ResolvedAttachment } from './issue-report-schema'
 
 const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504])
 const TYPE_RETRY_STATUS = new Set([400, 403, 404, 422])
@@ -67,13 +68,42 @@ function postWithRetry(
   })
 }
 
+/** Sube las capturas a GitHub y devuelve su bloque Markdown. Un fallo no impide crear el reporte. */
+function publishAttachments(
+  attachments: ResolvedAttachment[],
+  config: { token: string; owner: string; repo: string },
+) {
+  return Effect.gen(function* () {
+    if (attachments.length === 0) return ''
+    const http = yield* Http
+    const lines = ['### Capturas']
+    const repositoryId = yield* fetchRepositoryId(config).pipe(
+      Effect.orElseSucceed(() => null),
+    )
+    for (const attachment of attachments) {
+      // Los corchetes romperían la referencia Markdown; el nombre solo es alt text.
+      const alt = attachment.name.replace(/[[\]()]/g, '')
+      const url =
+        repositoryId === null
+          ? null
+          : yield* uploadIssueAttachment(attachment, {
+              fetch: http.request,
+              headers: githubHeaders(config.token),
+              repositoryId,
+            }).pipe(Effect.orElseSucceed(() => null))
+      lines.push(url ? `![${alt}](${url})` : `- ${alt}: no se pudo subir a GitHub.`)
+    }
+    return `${lines.join('\n')}\n\n`
+  })
+}
+
 export function createIssueFromWebReport(
   report: {
     type: ReportType
     screen: ReportScreen
     reference: string
     topic?: ReportTopic
-    publicText?: { summary: string; description: string }
+    publicText?: { summary: string; description: string; attachments?: ResolvedAttachment[] }
   },
   env: RuntimeEnv,
 ) {
@@ -88,9 +118,11 @@ export function createIssueFromWebReport(
     const description = report.publicText?.description
       ? sanitizeReporterText(report.publicText.description)
       : technicalSummary
+    const attachments = report.publicText?.attachments ?? []
+    const attachmentSection = yield* publishAttachments(attachments, { token, owner, repo })
     const base = {
       title,
-      body: `## Reporte desde la web\n\n${description}\n\nReferencia del caso: ${report.reference}\n\n<!-- web-report-private -->`,
+      body: `## Reporte desde la web\n\n${description}\n\n${attachmentSection}Referencia del caso: ${report.reference}\n\n<!-- web-report-private -->`,
       labels: ['source:web-report', 'needs-triage', type.toLowerCase()],
     }
     let response = yield* postWithRetry(request, token, owner, repo, { ...base, type })

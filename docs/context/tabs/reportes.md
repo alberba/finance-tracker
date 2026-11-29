@@ -32,7 +32,9 @@ Identificadores clave en UI:
 2. El formulario avisa de que el resumen y la descripción se publican en GitHub. El servidor
    envía ambos textos junto con una referencia opaca cuando el cliente indica que mostró ese aviso.
    Los clientes antiguos siguen enviando a GitHub solo un resumen técnico y la referencia.
-   Las capturas y el diagnóstico quedan en la app. En un fallo se conserva el borrador y se puede
+   Con ese aviso las capturas se suben a GitHub y se enlazan en la issue (si una subida falla, la
+   issue lo indica y se crea igual); también quedan copiadas en la app. El diagnóstico queda solo
+   en la app. En un fallo se conserva el borrador y se puede
    copiar el resumen técnico. Si GitHub creó la issue pero falló el
    guardado privado, el alta devuelve `tracked: false`. El formulario puede guardar el borrador
    en el mismo caso durante las 24 horas siguientes.

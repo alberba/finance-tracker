@@ -138,12 +138,13 @@ it('publishes only the report text and reference after the publication notice', 
     description: 'El registro no muestra el movimiento.\n\nSigue oculto al limpiar filtros.',
     publishText: true,
   })
-  expect(request).toHaveBeenCalledTimes(1)
-  const published = JSON.parse(String(request.mock.calls[0][1]?.body))
+  // La captura adjunta intenta subirse: lectura del repositorio y alta de la issue.
+  expect(request).toHaveBeenCalledTimes(2)
+  const published = JSON.parse(String(request.mock.calls[1][1]?.body))
   expect(published).toEqual({
     title: 'Falta el movimiento importado',
     body: expect.stringMatching(
-      /^## Reporte desde la web\n\nEl registro no muestra el movimiento\.\n\nSigue oculto al limpiar filtros\.\n\nReferencia del caso: [0-9a-f-]{36}\n\n<!-- web-report-private -->$/,
+      /^## Reporte desde la web\n\nEl registro no muestra el movimiento\.\n\nSigue oculto al limpiar filtros\.\n\n### Capturas\n- captura-privada\.png: no se pudo subir a GitHub\.\n\nReferencia del caso: [0-9a-f-]{36}\n\n<!-- web-report-private -->$/,
     ),
     labels: ['source:web-report', 'needs-triage', 'bug'],
     type: 'Bug',
