@@ -457,9 +457,24 @@ function morphOut(element: HTMLElement, done: () => void): boolean {
     fill: 'forwards',
   } as const
   const shape = element.animate(frames.shape.toReversed(), options)
+  // The box is the panel's colour while it still carries content, turns to the
+  // opener's early (the shape is eased: it is already small at half the time),
+  // and fades out over the real button at the end, so that neither its label
+  // nor its lack of shadow pop in when the dialog closes.
+  const toOpener = frames.colour[0]?.backgroundColor
+  const toPanel = frames.colour[2]?.backgroundColor
   morphing = [
     shape,
-    element.animate(frames.colour.toReversed(), { ...options, easing: 'linear' }),
+    element.animate(
+      [
+        { backgroundColor: toPanel, opacity: 1 },
+        { backgroundColor: toPanel, opacity: 1, offset: 0.1 },
+        { backgroundColor: toOpener, opacity: 1, offset: 0.6 },
+        { backgroundColor: toOpener, opacity: 1, offset: 0.8 },
+        { backgroundColor: toOpener, opacity: 0 },
+      ],
+      { ...options, easing: 'linear' },
+    ),
     ...[...element.children].map((child) =>
       child.animate([{ opacity: 1 }, { opacity: 0, offset: 0.45 }, { opacity: 0 }], {
         ...options,
