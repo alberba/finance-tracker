@@ -73,8 +73,11 @@ test.describe('Reports E2E', () => {
       const panel = tracker.issueReportDialog
       await panel.getByRole('checkbox', { name: /Adjuntar diagnóstico/ }).check()
       await panel.getByLabel('Resumen').fill('Arranque detenido')
+      await panel.getByLabel('Descripción').fill('La pantalla sigue cargando.')
       await panel.getByRole('button', { name: 'Crear reporte' }).click()
       expect(await submitted.promise).toMatchObject({
+        description: 'La pantalla sigue cargando.',
+        publishText: true,
         diagnostic: { load: 'starting', sync: null, section: { checks: ['insufficient'] } },
       })
     } finally {
@@ -127,7 +130,7 @@ test.describe('Reports E2E', () => {
     await expect(panel.getByLabel('Resultado esperado')).toHaveCount(0)
     await expect(panel.getByLabel('Resultado actual')).toHaveCount(0)
     await expect(
-      panel.getByText('GitHub recibirá este resumen técnico y la referencia del caso.'),
+      panel.getByText(/El resumen y la descripción se publicarán en GitHub/),
     ).toBeVisible()
     await expect(panel.getByRole('checkbox', { name: /Adjuntar diagnóstico/ })).not.toBeChecked()
     await panel.getByLabel('Resumen').fill('El filtro no guarda el valor')
@@ -138,6 +141,7 @@ test.describe('Reports E2E', () => {
     expect(submittedPayload).toMatchObject({
       type: 'bug',
       summary: 'El filtro no guarda el valor',
+      publishText: true,
     })
     expect(submittedPayload).not.toHaveProperty('description')
     expect(submittedPayload).not.toHaveProperty('diagnostic')

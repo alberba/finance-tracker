@@ -46,7 +46,15 @@ export const POST: APIRoute = async ({ request, locals }) =>
         recovered ??
         (await runHttp(
           createIssueFromWebReport(
-            { type: payload.type, screen, reference, topic: payload.topic },
+            {
+              type: payload.type,
+              screen,
+              reference,
+              topic: payload.topic,
+              publicText: payload.publishText
+                ? { summary: payload.summary, description: payload.description }
+                : undefined,
+            },
             env,
           ),
         ))

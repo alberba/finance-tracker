@@ -26,6 +26,17 @@ describe('describeReport', () => {
     expect(result.issueDescription).toBeNull()
   })
 
+  it('no repite el texto publicado con la referencia del caso', () => {
+    const body = [
+      '## Reporte desde la web',
+      'Hola @\u200bmantenedor',
+      'Referencia del caso: 00000000-0000-4000-8000-000000000100',
+      '<!-- web-report-private -->',
+    ].join('\n\n')
+
+    expect(describeReport('Hola @mantenedor', body).issueDescription).toBeNull()
+  })
+
   it('un encabezado ## posterior a una sección privada vuelve a ser visible', () => {
     const body = `${PRIVATE}\n\n## Notas\nVisible`
 

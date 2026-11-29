@@ -196,17 +196,17 @@ flujos de navegador están en [`docs/playwright.md`](docs/playwright.md).
 ## Reportes web
 
 Desde **Reportar** o desde la hoja «Más» en móvil se puede enviar un error o una mejora y
-revisar un diagnóstico opcional. GitHub recibe el tipo, el resumen técnico mostrado y una
-referencia opaca. El título, la descripción, las capturas y las aclaraciones se guardan en la
-app.
+revisar un diagnóstico opcional. El formulario avisa de que el resumen y la descripción se
+publican en GitHub junto con una referencia opaca. Las capturas, el diagnóstico y las
+aclaraciones se guardan en la app.
 
 **Mis reportes** (`/reportes`) conserva el seguimiento del estado de GitHub y permite retirar un
 diagnóstico. Las capturas caducan a los 30 días. El equipo de soporte consulta el caso por número
 desde `/soporte/reportes`, con un permiso explícito y registro de acceso. Consulta el
 [flujo y las operaciones de soporte](docs/context/tabs/reportes.md).
 
-El workflow **Analyze web report** se conserva para las issues históricas con texto público.
-Las issues privadas quedan fuera de su análisis y publicación.
+El workflow **Analyze web report** se conserva para las issues históricas. Los reportes
+con referencia de caso quedan fuera de su análisis y publicación.
 
 La skill `create-issue` se instala con `npx skills` en `.agents/skills/create-issue/` (fijada en
 `skills-lock.json`) y OpenCode la descubre desde ahí. Para adoptar cambios de la skill, actualízala

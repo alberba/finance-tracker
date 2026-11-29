@@ -6,7 +6,11 @@
  * contexto de ejecución ni los datos de quien reporta. Es puro: ni Effect ni red.
  */
 
+import { sanitizeReporterText } from './reporter-comment'
+
 const PRIVATE_HEADINGS = new Set(['### Contexto de ejecución', '### Reportero'])
+const CASE_FOOTER =
+  /\r?\n\r?\nReferencia del caso: [0-9a-f-]{36}\r?\n\r?\n<!-- web-report-private -->\s*$/i
 const TITLE_LINE = /^##\s+Reporte desde la web\s*$/
 const AUTOMATION_MARKER_LINE = /^\s*<!--\s*web-report-[\w-]+\s*-->\s*$/
 
@@ -44,9 +48,12 @@ export function describeReport(
   issueBody: string | null,
 ): ReportDescriptions {
   const original = originalBody === null ? '' : visibleBody(originalBody)
-  const current = issueBody === null ? '' : visibleBody(issueBody)
+  const current = issueBody === null ? '' : visibleBody(issueBody.replace(CASE_FOOTER, ''))
   return {
     original: original || null,
-    issueDescription: current && current !== original ? current : null,
+    issueDescription:
+      current && current !== original && current !== sanitizeReporterText(original)
+        ? current
+        : null,
   }
 }
