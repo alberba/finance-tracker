@@ -16,7 +16,7 @@ let pinia: Pinia
 const wrappers: { unmount(): void }[] = []
 
 beforeEach(() => {
-  // The desktop: a phone opens new movements on the keypad sheet instead.
+  // The desktop: a phone opens new movements full screen instead.
   vi.stubGlobal('matchMedia', (media: string) => ({
     matches: media.includes('width >='),
     media,
@@ -92,13 +92,12 @@ describe('NeonEntrySheet', () => {
     expect(destination?.options.map((option) => option.value)).toEqual(['hucha'])
   })
 
-  it('saves nothing on cancel and reopens empty', async () => {
+  it('saves nothing on close and reopens empty', async () => {
     const wrapper = await openSheet()
     await wrapper.get('[data-entry-type="income"]').trigger('click')
     await wrapper.get('[name="amount"]').setValue('50')
     await wrapper.get('[name="description"]').setValue('Algo')
-    const cancel = wrapper.findAll('button').find((button) => button.text() === 'Cancelar')!
-    await cancel.trigger('click')
+    await wrapper.get('[aria-label="Cerrar"]').trigger('click')
     await nextTick()
     await nextTick()
 

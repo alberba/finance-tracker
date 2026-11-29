@@ -83,7 +83,7 @@ test.describe('Objetivos', () => {
     await expect(option).toBeFocused()
     await option.press('Enter')
     await expect(categories).toBeHidden()
-    await sheet.getByLabel('Descripción').fill('e2e-aportacion')
+    await sheet.getByLabel('Nota').fill('e2e-aportacion')
     const saved = expectSyncCommand(
       page,
       (command) =>
@@ -91,7 +91,7 @@ test.describe('Objetivos', () => {
         command.entityType === 'transaction' &&
         command.data.description === 'e2e-aportacion',
     )
-    await sheet.getByRole('button', { name: 'Guardar' }).click()
+    await tracker.entrySaveButton.click()
     await expect(sheet).toBeHidden()
     await saved
     await tracker.openGoals()

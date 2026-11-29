@@ -140,7 +140,7 @@ test.describe('Datos', () => {
     await tracker.openEntrySheet()
     const sheet = tracker.entrySheet
     await sheet.getByRole('textbox', { name: 'Importe' }).fill('12,5')
-    await sheet.getByLabel('Descripción').fill('e2e-cola')
+    await sheet.getByLabel('Nota').fill('e2e-cola')
     await tracker.entrySaveButton.click()
     await expect(sheet).toBeHidden()
 

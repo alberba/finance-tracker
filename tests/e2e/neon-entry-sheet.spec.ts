@@ -2,7 +2,6 @@ import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { editScenarioState, readScenarioState } from './seed-sync-v2'
 import { expectSyncCommand } from './pages/sync'
-import { typeOnKeypad } from './entry-keypad'
 
 /** Alta y revisión de pendientes. */
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Nuevo movimiento' })
@@ -57,8 +56,7 @@ test.describe('Mini modal de alta', () => {
     for (const { label, description } of TYPES) {
       await expect(sheet(page)).toBeVisible()
       await sheet(page).getByRole('radio', { name: label }).click()
-      // On a phone the amount comes from the sheet's own keypad.
-      await typeOnKeypad(sheet(page), '12,34')
+      await sheet(page).getByRole('textbox', { name: 'Importe' }).fill('12,34')
       await sheet(page).getByLabel('Nota').fill(description)
       if (label === 'Inversión') {
         await tracker.entrySaveButton.click()
@@ -67,7 +65,7 @@ test.describe('Mini modal de alta', () => {
         await sheet(page).getByRole('button', { name: 'Guardar y añadir otro' }).click()
         await expect(sheet(page)).toBeVisible()
         await expect(sheet(page).getByLabel('Nota')).toHaveValue('')
-        await expect(sheet(page).locator('[data-entry-amount]')).toHaveText(/^0\s*€$/)
+        await expect(sheet(page).getByRole('textbox', { name: 'Importe' })).toHaveValue('')
       }
     }
 
@@ -88,7 +86,7 @@ test.describe('Mini modal de alta', () => {
     await tracker.dashboardEntryButton.click()
     await expect(sheet(page)).toBeVisible()
     await sheet(page).getByRole('textbox', { name: 'Importe' }).fill('7')
-    await sheet(page).getByLabel('Descripción').fill('Gasto escritorio')
+    await sheet(page).getByLabel('Nota').fill('Gasto escritorio')
     const typedDate = sheet(page).getByRole('textbox', { name: 'Fecha', exact: true })
     await typedDate.fill('31/02/2026')
     await tracker.entrySaveButton.click()
@@ -140,8 +138,7 @@ test.describe('Mini modal de alta', () => {
 
     await page.locator('[data-fab-apuntar]').click()
     await sheet(page).getByRole('radio', { name: 'Ingreso' }).click()
-    await typeOnKeypad(sheet(page), '99')
-    await expect(sheet(page).locator('[data-entry-amount]')).toContainText('+99')
+    await sheet(page).getByRole('textbox', { name: 'Importe' }).fill('99')
     await sheet(page).getByLabel('Nota').fill('Cancelado')
     const account = sheet(page).getByRole('button', { name: 'Cuenta', exact: true })
     const previousAccount = await account.innerText()
@@ -174,7 +171,7 @@ test.describe('Mini modal de alta', () => {
 
     await page.locator('[data-fab-apuntar]').click()
     await expect(sheet(page)).toBeVisible()
-    await expect(sheet(page).locator('[data-entry-amount]')).toHaveText(/^0\s*€$/)
+    await expect(sheet(page).getByRole('textbox', { name: 'Importe' })).toHaveValue('')
     await expect(sheet(page).getByLabel('Nota')).toHaveValue('')
     await expect(sheet(page).getByRole('radio', { name: 'Gasto' })).toHaveAttribute(
       'aria-checked',

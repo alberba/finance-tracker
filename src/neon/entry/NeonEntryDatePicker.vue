@@ -9,10 +9,10 @@ import NeonEntryPicker from './NeonEntryPicker.vue'
 const CALENDAR_ICON = 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5'
 
 const props = defineProps<{
-  /** A block of the mobile entry sheet (see NeonEntryPicker), with a calendar icon. */
-  tile?: boolean
-  /** Overrides the trigger's text. */
+  /** What the calendar button says to a screen reader about the chosen day. */
   text?: string
+  /** A note under the field, such as the accounting month when it is not the day's. */
+  hint?: string
   /** With them, the panel also chooses the accounting month (`v-model:accounting-month`). */
   months?: ReadonlyArray<{ value: number; label: string }>
 }>()
@@ -120,7 +120,7 @@ defineExpose({ validate })
 </script>
 
 <template>
-  <div class="grid grid-cols-2 items-end gap-2">
+  <div class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-2 gap-y-1.5">
     <label :class="ENTRY_LABEL_CLASS">
       Fecha
       <input
@@ -140,7 +140,7 @@ defineExpose({ validate })
     <NeonEntryPicker
       v-model="value"
       label="Calendario"
-      :tile="props.tile"
+      compact
       :icon="CALENDAR_ICON"
       :text="props.text ?? 'Elegir día'"
       @open="reset"
@@ -237,6 +237,7 @@ defineExpose({ validate })
         </label>
       </template>
     </NeonEntryPicker>
+    <p v-if="hint" class="text-muted col-span-full text-[12px] font-bold">{{ hint }}</p>
     <p v-if="invalid" :id="errorId" class="text-loss col-span-full text-[12px]" role="alert">
       Escribe una fecha válida en formato DD/MM/AAAA.
     </p>

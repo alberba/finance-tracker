@@ -9,16 +9,20 @@ const props = defineProps<{
   icon?: string
   searchable?: boolean
   /**
-   * A block of the mobile entry sheet: icon, label and a value that wraps
-   * instead of being cut. Needs an icon.
+   * A field of the entry sheet: the label above, the value and a chevron in a
+   * tonal box. The icon, if any, only marks the options of the panel.
    */
-  tile?: boolean
+  field?: boolean
+  /** Only the icon shows in the trigger; the label and the value are read, not shown. */
+  compact?: boolean
   options?: ReadonlyArray<Option<T>>
   recent?: ReadonlyArray<Option<T>>
 }>()
 
 const value = defineModel<T>({ required: true })
 const emit = defineEmits<{ open: [] }>()
+// The icon and the label sit inside the trigger when it is a block of its own.
+const inline = computed(() => Boolean(props.icon) && !props.field && !props.compact)
 const panelId = `neon-entry-picker-${useId()}`
 const panel = useTemplateRef<HTMLElement>('panel')
 const trigger = useTemplateRef<HTMLButtonElement>('trigger')
@@ -103,7 +107,12 @@ function moveOption(event: KeyboardEvent): void {
 
 <template>
   <div class="grid min-w-0 content-start gap-1.5">
-    <span v-if="!icon" :id="`${panelId}-label`" class="text-muted text-[13px] font-bold">
+    <span
+      v-if="!inline"
+      :id="`${panelId}-label`"
+      class="text-muted text-[13px] font-bold"
+      :class="compact && 'sr-only'"
+    >
       {{ label }}
     </span>
     <button
@@ -111,11 +120,13 @@ function moveOption(event: KeyboardEvent): void {
       type="button"
       class="text-text rounded-field active:bg-panel2 flex min-w-0 items-center text-start font-bold underline-offset-4 focus-visible:underline focus-visible:outline-2 focus-visible:outline-transparent disabled:opacity-60"
       :class="
-        tile
-          ? 'bg-panel2 min-h-[54px] gap-2.5 rounded-[16px] px-3 py-2'
-          : icon
-            ? 'bg-bg min-h-14 gap-2.5 px-3 py-2'
-            : 'bg-panel border-ctrl-line min-h-[46px] justify-between gap-1.5 border ps-3 pe-2.5 text-[16px]'
+        compact
+          ? 'bg-panel2 text-soft size-12 shrink-0 justify-center rounded-[16px] border border-transparent'
+          : field
+            ? 'bg-panel2 focus-visible:border-accent/65 min-h-12 justify-between gap-2 rounded-[16px] border border-transparent ps-4 pe-3.5 text-[16px]'
+            : icon
+              ? 'bg-bg min-h-14 gap-2.5 px-3 py-2'
+              : 'bg-panel border-ctrl-line min-h-[46px] justify-between gap-1.5 border ps-3 pe-2.5 text-[16px]'
       "
       :aria-labelledby="`${panelId}-label`"
       :aria-describedby="`${panelId}-value`"
@@ -128,9 +139,9 @@ function moveOption(event: KeyboardEvent): void {
       @keydown.down.up="openWithArrow"
     >
       <span
-        v-if="icon"
+        v-if="inline || compact"
         class="text-soft grid shrink-0 place-items-center"
-        :class="tile ? 'bg-panel size-[34px] rounded-[11px]' : 'bg-panel2 size-8 rounded-lg'"
+        :class="!compact && 'bg-panel2 size-8 rounded-lg'"
         aria-hidden="true"
       >
         <svg
@@ -145,25 +156,20 @@ function moveOption(event: KeyboardEvent): void {
           <path :d="icon" />
         </svg>
       </span>
-      <span :class="icon ? 'grid min-w-0 flex-1 gap-0.5' : 'min-w-0'">
+      <span :class="[inline ? 'grid min-w-0 flex-1 gap-0.5' : 'min-w-0', compact && 'sr-only']">
         <span
-          v-if="icon"
+          v-if="inline"
           :id="`${panelId}-label`"
-          class="text-muted leading-none font-bold"
-          :class="tile ? 'text-[12px]' : 'text-[11px]'"
+          class="text-muted text-[11px] leading-none font-bold"
         >
           {{ label }}
         </span>
-        <span
-          :id="`${panelId}-value`"
-          class="block"
-          :class="tile ? 'text-[15px] leading-tight font-extrabold text-balance' : 'truncate'"
-        >
+        <span :id="`${panelId}-value`" class="block truncate">
           {{ text ?? options?.find((option) => option.value === value)?.label ?? 'Sin opciones' }}
         </span>
       </span>
       <svg
-        v-if="!tile"
+        v-if="!compact"
         class="text-muted size-4 shrink-0"
         viewBox="0 0 24 24"
         fill="none"

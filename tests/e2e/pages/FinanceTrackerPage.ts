@@ -1,5 +1,4 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { typeOnKeypad } from '../entry-keypad'
 
 /** `--breakpoint-frame` in src/neon/styles/neon.css (61.3125rem): sidebar from here up. */
 const FRAME_BREAKPOINT_PX = 981
@@ -339,9 +338,9 @@ export class FinanceTrackerPage {
   }
 
   /**
-   * Records a movement from the entry sheet: on the mobile frame with its
-   * keypad and blocks, on desktop with its fields. `accountLabel` keeps the
-   * sheet's account when it is not given.
+   * Records a movement from the entry sheet, a modal on the desktop and a full
+   * screen on a phone, with the same fields. `accountLabel` keeps the sheet's
+   * account when it is not given.
    */
   async addCustomTransaction(params: {
     date: string
@@ -355,16 +354,11 @@ export class FinanceTrackerPage {
     await this.openEntrySheet()
     const sheet = this.entrySheet
     const month = monthOptionLabel(params.monthLabel)
-    const pad = await sheet.getByRole('group', { name: 'Teclado del importe' }).isVisible()
     await sheet.getByRole('radio', { name: TX_TYPE_LABEL[params.type], exact: true }).click()
-    if (pad) {
-      await typeOnKeypad(sheet, String(params.amount).replace('.', ','))
-    } else {
-      await sheet.getByRole('textbox', { name: 'Importe' }).fill(String(params.amount))
-    }
+    await sheet.getByRole('textbox', { name: 'Importe' }).fill(String(params.amount))
     if (params.accountLabel) await this.pickEntryOption('Cuenta', params.accountLabel)
     await this.pickEntryOption('Categoría', params.categoryLabel)
-    await sheet.getByLabel(pad ? 'Nota' : 'Descripción').fill(params.description)
+    await sheet.getByLabel('Nota').fill(params.description)
     await this.pickEntryDate(params.date)
     await this.selectEntryAccountingMonth(month)
     await this.entrySaveButton.click()
