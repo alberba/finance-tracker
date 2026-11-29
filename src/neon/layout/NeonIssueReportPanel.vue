@@ -166,6 +166,7 @@ async function onSubmit(): Promise<void> {
     summary,
     // Without a description the field is not sent: the server leaves it empty.
     description: description || undefined,
+    publishText: true,
     section: diagnostic.value?.screen ?? 'unknown',
     receipt: retryReceipt.value,
     topic: form.type === 'bug' ? form.topic || undefined : undefined,
@@ -228,7 +229,8 @@ async function onSubmit(): Promise<void> {
     @closed="onClosed"
   >
     <p class="text-soft text-[15px] leading-relaxed">
-      Describe el error o la mejora. Tu descripción y las capturas se guardan de forma privada.
+      El resumen y la descripción se publicarán en GitHub. Evita incluir datos personales o
+      financieros. Las capturas y el diagnóstico se guardan de forma privada.
     </p>
 
     <p class="text-muted text-note">
@@ -356,20 +358,8 @@ async function onSubmit(): Promise<void> {
         </label>
       </fieldset>
 
-      <div class="text-muted text-meta grid gap-1.5 leading-relaxed">
-        <p>
-          {{
-            publishedSummary
-              ? 'Resumen técnico enviado a GitHub.'
-              : 'GitHub recibirá este resumen técnico y la referencia del caso.'
-          }}
-        </p>
-        <p class="text-soft font-bold">{{ reviewedSummary }}</p>
-        <NeonButton
-          v-if="submissionFailed"
-          class="justify-self-start"
-          @click="copyText(reviewedSummary)"
-        >
+      <div v-if="submissionFailed" class="text-muted text-meta grid gap-1.5 leading-relaxed">
+        <NeonButton class="justify-self-start" @click="copyText(reviewedSummary)">
           Copiar resumen técnico
         </NeonButton>
         <p v-if="copyStatus" role="status">{{ copyStatus }}</p>

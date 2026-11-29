@@ -19,6 +19,7 @@ export interface ReportPayload {
   summary: string
   /** Opcional: se omite del payload cuando la persona no escribe nada. */
   description?: string
+  publishText?: boolean
   section: string
   context?: {
     userAgent: string

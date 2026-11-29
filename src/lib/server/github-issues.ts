@@ -11,6 +11,7 @@ import {
   type ReportScreen,
   type ReportTopic,
 } from '../../domain/reports/diagnostic'
+import { sanitizeReporterText } from '../../domain/reports/reporter-comment'
 import type { RuntimeEnv } from './cloudflare-env'
 import { Http } from './http'
 import { GITHUB_API_BASE, githubConfig, githubHeaders } from './github-api'
@@ -67,7 +68,13 @@ function postWithRetry(
 }
 
 export function createIssueFromWebReport(
-  report: { type: ReportType; screen: ReportScreen; reference: string; topic?: ReportTopic },
+  report: {
+    type: ReportType
+    screen: ReportScreen
+    reference: string
+    topic?: ReportTopic
+    publicText?: { summary: string; description: string }
+  },
   env: RuntimeEnv,
 ) {
   return Effect.gen(function* () {
@@ -76,10 +83,14 @@ export function createIssueFromWebReport(
       Effect.mapError((error) => new GithubIssueError({ message: error.message })),
     )
     const type = report.type === 'bug' ? 'Bug' : 'Feature'
-    const title = publicReportSummary(report.type, report.screen, report.topic)
+    const technicalSummary = publicReportSummary(report.type, report.screen, report.topic)
+    const title = report.publicText?.summary || technicalSummary
+    const description = report.publicText?.description
+      ? sanitizeReporterText(report.publicText.description)
+      : technicalSummary
     const base = {
       title,
-      body: `## Reporte desde la web\n\n${title}\n\nReferencia del caso: ${report.reference}\n\n<!-- web-report-private -->`,
+      body: `## Reporte desde la web\n\n${description}\n\nReferencia del caso: ${report.reference}\n\n<!-- web-report-private -->`,
       labels: ['source:web-report', 'needs-triage', type.toLowerCase()],
     }
     let response = yield* postWithRetry(request, token, owner, repo, { ...base, type })

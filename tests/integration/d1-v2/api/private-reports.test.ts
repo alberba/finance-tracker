@@ -117,7 +117,7 @@ const readGrantedCase = async () => {
   return (await response.json()).report
 }
 
-it('publishes only the reviewed summary and opaque reference to GitHub', async () => {
+it('keeps the original text private when the client did not show the publication notice', async () => {
   const request = await createCase()
   expect(request).toHaveBeenCalledTimes(1)
   const published = JSON.parse(String(request.mock.calls[0][1]?.body))
@@ -125,6 +125,25 @@ it('publishes only the reviewed summary and opaque reference to GitHub', async (
     title: 'Datos ausentes en Movimientos',
     body: expect.stringMatching(
       /^## Reporte desde la web\n\nDatos ausentes en Movimientos\n\nReferencia del caso: [0-9a-f-]{36}\n\n<!-- web-report-private -->$/,
+    ),
+    labels: ['source:web-report', 'needs-triage', 'bug'],
+    type: 'Bug',
+  })
+})
+
+it('publishes only the report text and reference after the publication notice', async () => {
+  const request = await createCase({
+    ...payload,
+    summary: 'Falta el movimiento importado',
+    description: 'El registro no muestra el movimiento.\n\nSigue oculto al limpiar filtros.',
+    publishText: true,
+  })
+  expect(request).toHaveBeenCalledTimes(1)
+  const published = JSON.parse(String(request.mock.calls[0][1]?.body))
+  expect(published).toEqual({
+    title: 'Falta el movimiento importado',
+    body: expect.stringMatching(
+      /^## Reporte desde la web\n\nEl registro no muestra el movimiento\.\n\nSigue oculto al limpiar filtros\.\n\nReferencia del caso: [0-9a-f-]{36}\n\n<!-- web-report-private -->$/,
     ),
     labels: ['source:web-report', 'needs-triage', 'bug'],
     type: 'Bug',

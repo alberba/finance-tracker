@@ -71,6 +71,7 @@ export const issueReportSchema = z
     // Opcional y sin mínimo: el resumen ya suele bastar. El máximo se mantiene
     // como cortafuegos contra payloads desmedidos.
     description: z.string().trim().max(8000).optional().default(''),
+    publishText: z.boolean().optional(),
     section: z.string().trim().min(1).max(64),
     diagnostic: diagnosticSchema.optional(),
     topic: reportTopicSchema.optional(),

@@ -29,9 +29,11 @@ Identificadores clave en UI:
 1. Al abrir **Reportar** se toma una captura en memoria. La persona puede revisar la sección,
    el periodo, las opciones activas, el estado de carga y de sincronización, las comprobaciones
    y los últimos pasos observados. La casilla de adjuntar viene desmarcada.
-2. `POST /api/issues/report` envía a GitHub el resumen técnico revisado y una referencia opaca.
-   El título escrito, la descripción y las capturas quedan en la app. En un fallo se conserva
-   el borrador y se puede copiar el resumen técnico. Si GitHub creó la issue pero falló el
+2. El formulario avisa de que el resumen y la descripción se publican en GitHub. El servidor
+   envía ambos textos junto con una referencia opaca cuando el cliente indica que mostró ese aviso.
+   Los clientes antiguos siguen enviando a GitHub solo un resumen técnico y la referencia.
+   Las capturas y el diagnóstico quedan en la app. En un fallo se conserva el borrador y se puede
+   copiar el resumen técnico. Si GitHub creó la issue pero falló el
    guardado privado, el alta devuelve `tracked: false`. El formulario puede guardar el borrador
    en el mismo caso durante las 24 horas siguientes.
 3. `GET /api/reports` sigue consultando el estado en GitHub y pagina de 20 en 20.
