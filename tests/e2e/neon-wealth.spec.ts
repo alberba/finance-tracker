@@ -164,3 +164,34 @@ test.describe('Cerrar un mes anterior', () => {
     await expect(section(page).getByRole('heading', { name: 'Cerrar diciembre' })).toBeVisible()
   })
 })
+
+/**
+ * The table is wider than the card on a desktop screen: the account column
+ * stays put while the months move under it, so the names never leave the row.
+ */
+test.describe('Balance por meses en horizontal', () => {
+  test.use({ fixedTime: '2026-12-05T12:00:00Z', viewport: { width: 1440, height: 900 } })
+
+  test('mantiene fija la columna de cuentas al desplazar los meses', async ({ page, tracker }) => {
+    await tracker.openWealth()
+    await section(page).getByRole('button', { name: 'Cerrar diciembre' }).click()
+
+    const scroll = section(page).getByRole('region', { name: 'Tabla de saldos por mes' })
+    await expect
+      .poll(() => scroll.evaluate((element) => element.scrollWidth - element.clientWidth))
+      .toBeGreaterThan(100)
+
+    const header = section(page).getByRole('columnheader', { name: 'Cuenta o activo' })
+    const rowHeader = section(page).getByRole('rowheader', { name: 'Revolut', exact: true })
+    const before = (await header.boundingBox())!.x
+    const rowBefore = (await rowHeader.boundingBox())!.x
+    await scroll.evaluate((element) => element.scrollTo({ left: 200 }))
+    await expect.poll(() => scroll.evaluate((element) => element.scrollLeft)).toBeGreaterThan(100)
+    await expect
+      .poll(async () => Math.abs((await header.boundingBox())!.x - before))
+      .toBeLessThan(1)
+    await expect
+      .poll(async () => Math.abs((await rowHeader.boundingBox())!.x - rowBefore))
+      .toBeLessThan(1)
+  })
+})

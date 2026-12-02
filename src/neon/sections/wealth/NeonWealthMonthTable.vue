@@ -37,7 +37,12 @@ const TONE_CLASS: Record<FigureTone, string> = {
     <p class="text-soft mt-3 text-[16px]">
       Saldo de cada cuenta al cierre de cada mes, en euros redondeados. Pulsa un mes para abrirlo.
     </p>
-    <div class="mt-5 min-w-0 overflow-x-auto">
+    <div
+      role="region"
+      aria-label="Tabla de saldos por mes"
+      tabindex="0"
+      class="outline-accent mt-5 min-w-0 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2"
+    >
       <div
         role="table"
         aria-label="Saldo de cada cuenta por mes, en euros redondeados"
@@ -49,7 +54,7 @@ const TONE_CLASS: Record<FigureTone, string> = {
         <div role="row" class="col-span-full grid grid-cols-subgrid items-end pb-1.5">
           <span
             role="columnheader"
-            class="text-muted text-label tracking-label self-end font-extrabold uppercase"
+            class="bg-panel text-muted text-label tracking-label sticky inset-s-0 z-10 flex items-end self-stretch border-e border-line font-extrabold uppercase"
             >Cuenta o activo</span
           >
           <span
@@ -62,7 +67,7 @@ const TONE_CLASS: Record<FigureTone, string> = {
               type="button"
               :aria-pressed="entry.month === month"
               :aria-label="entry.aria"
-              class="outline-accent text-note flex min-h-11 w-full items-center justify-end gap-1.5 border-b-2 px-0.5 font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2"
+              class="outline-accent text-note scroll-ms-52 flex min-h-11 w-full items-center justify-end gap-1.5 border-b-2 px-0.5 font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2"
               :class="
                 entry.month === month ? 'border-accent text-text' : 'text-muted border-transparent'
               "
@@ -93,7 +98,7 @@ const TONE_CLASS: Record<FigureTone, string> = {
         >
           <span
             role="rowheader"
-            class="flex min-w-0 items-center gap-2.5 truncate text-[15px]"
+            class="bg-panel sticky inset-s-0 z-[1] flex min-w-0 items-center gap-2.5 self-stretch truncate border-e border-line pe-2 text-[15px]"
             :class="row.kind === 'item' ? 'ps-[22px] font-semibold' : 'font-extrabold'"
           >
             <span
