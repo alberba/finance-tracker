@@ -348,9 +348,21 @@ export class FinanceTrackerPage {
     await expect(picker).toBeHidden()
   }
 
+  get entryDate() {
+    return this.entrySheet.getByRole('textbox', { name: 'Fecha', exact: true })
+  }
+
+  get entryAmount() {
+    return this.entrySheet.getByRole('textbox', { name: 'Importe' })
+  }
+
+  get entryNote() {
+    return this.entrySheet.getByLabel('Nota')
+  }
+
   /** Types a date in the sheet's date picker. */
   private async pickEntryDate(isoDate: string) {
-    const field = this.entrySheet.getByRole('textbox', { name: 'Fecha', exact: true })
+    const field = this.entryDate
     // On a phone the typed field lives inside the calendar's panel, behind the day's pill.
     const inPanel = !(await field.isVisible())
     if (inPanel) await this.openEntryCalendar()
@@ -377,10 +389,10 @@ export class FinanceTrackerPage {
     const sheet = this.entrySheet
     const month = monthOptionLabel(params.monthLabel)
     await this.pickEntryType(TX_TYPE_LABEL[params.type])
-    await sheet.getByRole('textbox', { name: 'Importe' }).fill(String(params.amount))
+    await this.entryAmount.fill(String(params.amount))
     if (params.accountLabel) await this.pickEntryOption('Cuenta', params.accountLabel)
     await this.pickEntryOption('Categoría', params.categoryLabel)
-    await sheet.getByLabel('Nota').fill(params.description)
+    await this.entryNote.fill(params.description)
     await this.pickEntryDate(params.date)
     await this.selectEntryAccountingMonth(month)
     await this.entrySaveButton.click()

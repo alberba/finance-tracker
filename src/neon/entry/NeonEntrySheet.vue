@@ -381,12 +381,12 @@ function onDateChange(): void {
   if (month !== null) form.month = month
 }
 
-function resetForm(): void {
+function resetForm(date = todayISO()): void {
   calcTerms.value = []
   form.type = investmentOnly.value ? 'investment' : 'expense'
   form.amount = ''
   form.description = ''
-  form.date = todayISO()
+  form.date = date
   onDateChange()
   form.accountId = movementsStore.accounts[0]?.id ?? ''
   form.category = categoryOptions.value[0] ?? ''
@@ -474,7 +474,7 @@ function save(addAnother = false): void {
     closeEntrySheet()
     return
   }
-  resetForm()
+  resetForm(form.date)
   if (scrollArea.value) scrollArea.value.scrollTop = 0
   amountInput.value?.focus({ preventScroll: true })
 }
