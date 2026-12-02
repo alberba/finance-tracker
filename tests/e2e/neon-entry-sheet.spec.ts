@@ -120,6 +120,33 @@ test.describe('Mini modal de alta', () => {
     })
   })
 
+  test('conserva la fecha al guardar y añadir otro gasto', async ({ page, tracker }) => {
+    await page.setViewportSize(DESKTOP)
+    await page.clock.setFixedTime(new Date('2026-07-10T12:00:00Z'))
+    await tracker.goto()
+    await tracker.dashboardEntryButton.click()
+
+    const date = tracker.entryDate
+    await date.fill('05/07/2026')
+    await date.press('Enter')
+    await tracker.entryAmount.fill('7')
+    await tracker.entryNote.fill('Primer gasto anterior')
+    await sheet(page).getByRole('button', { name: 'Guardar y añadir otro' }).click()
+    await expect(date).toHaveValue('05/07/2026')
+
+    await tracker.entryAmount.fill('8')
+    await tracker.entryNote.fill('Segundo gasto anterior')
+    await tracker.entrySaveButton.click()
+    await expect(sheet(page)).toBeHidden()
+    await tracker.reload()
+    const state = await readScenarioState(page)
+    for (const description of ['Primer gasto anterior', 'Segundo gasto anterior']) {
+      expect(state.transactions.find((tx) => tx.description === description)).toMatchObject({
+        date: '2026-07-05',
+      })
+    }
+  })
+
   test('el importe rechaza letras y admite decimales con miles agrupados', async ({
     page,
     tracker,
