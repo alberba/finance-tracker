@@ -133,3 +133,65 @@ test.describe('Patrimonio', () => {
     },
   )
 })
+
+/**
+ * December makes the gap visible: the cover talks about the month in progress,
+ * so «Cerrar diciembre» opens the form on December. The arrows of the close
+ * card are the way back to a previous month without hunting for the table
+ * header.
+ */
+test.describe('Cerrar un mes anterior', () => {
+  test.use({ fixedTime: '2026-12-05T12:00:00Z' })
+
+  test('las flechas del cierre vuelven a noviembre y lo cierran', async ({ page, tracker }) => {
+    await tracker.openWealth()
+    await expect(status(page)).toHaveText('Diciembre sin cerrar')
+
+    await section(page).getByRole('button', { name: 'Cerrar diciembre' }).click()
+    await expect(section(page).getByRole('heading', { name: 'Cerrar diciembre' })).toBeVisible()
+    const next = section(page).getByRole('button', { name: 'Mes siguiente' })
+    await expect(next).toHaveAttribute('aria-disabled', 'true')
+
+    await section(page).getByRole('button', { name: 'Mes anterior' }).click()
+    await expect(section(page).getByRole('heading', { name: 'Cerrar noviembre' })).toBeVisible()
+    await expect(next).not.toHaveAttribute('aria-disabled', 'true')
+
+    await section(page).getByRole('button', { name: 'Cerrar noviembre' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Noviembre cerrado.' })).toBeVisible()
+    await expect(status(page)).toHaveText('Noviembre cerrado')
+
+    await next.click()
+    await expect(section(page).getByRole('heading', { name: 'Cerrar diciembre' })).toBeVisible()
+  })
+})
+
+/**
+ * The table is wider than the card on a desktop screen: the account column
+ * stays put while the months move under it, so the names never leave the row.
+ */
+test.describe('Balance por meses en horizontal', () => {
+  test.use({ fixedTime: '2026-12-05T12:00:00Z', viewport: { width: 1440, height: 900 } })
+
+  test('mantiene fija la columna de cuentas al desplazar los meses', async ({ page, tracker }) => {
+    await tracker.openWealth()
+    await section(page).getByRole('button', { name: 'Cerrar diciembre' }).click()
+
+    const scroll = section(page).getByRole('region', { name: 'Tabla de saldos por mes' })
+    await expect
+      .poll(() => scroll.evaluate((element) => element.scrollWidth - element.clientWidth))
+      .toBeGreaterThan(100)
+
+    const header = section(page).getByRole('columnheader', { name: 'Cuenta o activo' })
+    const rowHeader = section(page).getByRole('rowheader', { name: 'Revolut', exact: true })
+    const before = (await header.boundingBox())!.x
+    const rowBefore = (await rowHeader.boundingBox())!.x
+    await scroll.evaluate((element) => element.scrollTo({ left: 200 }))
+    await expect.poll(() => scroll.evaluate((element) => element.scrollLeft)).toBeGreaterThan(100)
+    await expect
+      .poll(async () => Math.abs((await header.boundingBox())!.x - before))
+      .toBeLessThan(1)
+    await expect
+      .poll(async () => Math.abs((await rowHeader.boundingBox())!.x - rowBefore))
+      .toBeLessThan(1)
+  })
+})

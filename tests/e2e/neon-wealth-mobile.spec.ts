@@ -66,3 +66,24 @@ test('todos los controles de Patrimonio miden al menos 44 px con puntero táctil
   await expect(section(page).getByRole('heading', { name: 'Cada mes' })).toBeVisible()
   expect(await tooSmall(`#wealth :is(${CONTROLS})`)).toEqual([])
 })
+
+/**
+ * The mobile close screen has no table: before the arrows, December's form
+ * offered no way back to November except the «Historial» tab.
+ */
+test.describe('Cerrar un mes anterior', () => {
+  test.use({ fixedTime: '2026-12-05T12:00:00Z' })
+
+  test('las flechas del cierre vuelven a noviembre y lo cierran', async ({ page, tracker }) => {
+    await tracker.openWealth()
+    await section(page).getByRole('button', { name: 'Cerrar diciembre' }).click()
+    await expect(section(page).getByRole('heading', { name: 'Saldos de diciembre' })).toBeVisible()
+
+    await section(page).getByRole('button', { name: 'Mes anterior' }).click()
+    await expect(section(page).getByRole('heading', { name: 'Saldos de noviembre' })).toBeVisible()
+
+    await section(page).getByRole('button', { name: 'Cerrar noviembre' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Noviembre cerrado.' })).toBeVisible()
+    await expect(section(page).locator('[data-wealth-status]')).toHaveText('Noviembre cerrado')
+  })
+})

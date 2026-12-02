@@ -2,6 +2,7 @@
 import { formatMoney } from '../../../lib/format'
 import type { SnapshotKind } from '../../../scripts/types'
 import NeonButton from '../../ui/NeonButton.vue'
+import NeonMonthStepper from '../../ui/NeonMonthStepper.vue'
 import NeonWealthEquation from './NeonWealthEquation.vue'
 import NeonWealthMonthTable from './NeonWealthMonthTable.vue'
 import { useMonthClose } from './month-close'
@@ -20,6 +21,8 @@ const {
   snapshotMonth,
   monthName,
   monthLower,
+  previousMonth,
+  nextMonth,
   previousName,
   status,
   groups,
@@ -27,6 +30,7 @@ const {
   table,
   close,
   pick,
+  stepMonth,
 } = useMonthClose()
 
 const SWATCH: Record<SnapshotKind, string> = {
@@ -92,9 +96,16 @@ const SWATCH: Record<SnapshotKind, string> = {
         aria-labelledby="wealth-close-title"
         class="bg-panel border-line rounded-card flex min-w-0 flex-col border px-6 py-[22px]"
       >
-        <h2 id="wealth-close-title" class="text-block-title font-extrabold">
-          Cerrar {{ monthLower }}
-        </h2>
+        <div class="flex items-start justify-between gap-3">
+          <h2 id="wealth-close-title" class="text-block-title font-extrabold">
+            Cerrar {{ monthLower }}
+          </h2>
+          <NeonMonthStepper
+            :can-previous="previousMonth !== null"
+            :can-next="nextMonth !== null"
+            @step="stepMonth"
+          />
+        </div>
         <p class="text-soft mt-3 text-[16px]">
           Lo que dejes vacío toma el saldo calculado con tus movimientos.
         </p>

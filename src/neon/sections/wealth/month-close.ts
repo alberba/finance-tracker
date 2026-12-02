@@ -27,10 +27,23 @@ export function useMonthClose() {
 
   const monthName = computed(() => formatMonthName(snapshotMonth.value))
   const monthLower = computed(() => monthName.value.toLowerCase())
-  const previousName = computed(() => {
-    const index = viewModel.value.history.months.indexOf(snapshotMonth.value)
-    return index > 0 ? formatMonthName(viewModel.value.history.months[index - 1]) : '—'
-  })
+  // The months that can be closed (the year so far), and the neighbours of the
+  // one on screen: the arrows of «Cerrar {mes}» walk this list.
+  const closeMonths = computed(() =>
+    viewModel.value.months.filter((entry) => entry.available).map((entry) => entry.month),
+  )
+  const position = computed(() => closeMonths.value.indexOf(snapshotMonth.value))
+  const previousMonth = computed(() =>
+    position.value > 0 ? closeMonths.value[position.value - 1] : null,
+  )
+  const nextMonth = computed(() =>
+    position.value >= 0 && position.value < closeMonths.value.length - 1
+      ? closeMonths.value[position.value + 1]
+      : null,
+  )
+  const previousName = computed(() =>
+    previousMonth.value === null ? '—' : formatMonthName(previousMonth.value),
+  )
   const status = computed(() => closeStatus(viewModel.value, snapshotMonth.value))
   const groups = computed(() => ledgerGroups(viewModel.value, snapshotMonth.value))
   const action = computed(() =>
@@ -59,6 +72,11 @@ export function useMonthClose() {
     wealthStore.setMonth(month)
   }
 
+  function stepMonth(delta: -1 | 1): void {
+    const target = delta === -1 ? previousMonth.value : nextMonth.value
+    if (target !== null) pick(target)
+  }
+
   return {
     year: computed(() => financialStateStore.year),
     viewModel,
@@ -69,6 +87,8 @@ export function useMonthClose() {
     valid,
     monthName,
     monthLower,
+    previousMonth,
+    nextMonth,
     previousName,
     status,
     groups,
@@ -76,5 +96,6 @@ export function useMonthClose() {
     table,
     close,
     pick,
+    stepMonth,
   }
 }

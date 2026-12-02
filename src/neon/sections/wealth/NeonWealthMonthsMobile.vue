@@ -6,6 +6,7 @@ import { formatMoney, formatWholeAmount, splitDecimals } from '../../../lib/form
 import type { Month } from '../../../lib/month'
 import type { SnapshotKind } from '../../../scripts/types'
 import NeonButton from '../../ui/NeonButton.vue'
+import NeonMonthStepper from '../../ui/NeonMonthStepper.vue'
 import { monthHistory } from './mobile-view-model'
 import { useMonthClose } from './month-close'
 import { GROUP_TITLE } from './view-model'
@@ -27,12 +28,15 @@ const {
   snapshotMonth,
   monthName,
   monthLower,
+  previousMonth,
+  nextMonth,
   previousName,
   status,
   groups,
   action,
   close,
   pick,
+  stepMonth,
 } = useMonthClose()
 
 const net = computed(() => splitDecimals(formatMoney(totals.value.net)))
@@ -164,9 +168,16 @@ function open(month: Month): void {
         aria-labelledby="wealth-close-title"
         class="bg-panel border-line rounded-card grid min-w-0 gap-1 border px-3 py-4"
       >
-        <h2 id="wealth-close-title" class="text-block-title font-extrabold">
-          Saldos de {{ monthLower }}
-        </h2>
+        <div class="flex items-start justify-between gap-3">
+          <h2 id="wealth-close-title" class="text-block-title font-extrabold">
+            Saldos de {{ monthLower }}
+          </h2>
+          <NeonMonthStepper
+            :can-previous="previousMonth !== null"
+            :can-next="nextMonth !== null"
+            @step="stepMonth"
+          />
+        </div>
         <p class="text-soft text-note">
           Lo que dejes vacío toma el saldo calculado con tus movimientos.
         </p>
