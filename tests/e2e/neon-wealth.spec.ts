@@ -133,3 +133,34 @@ test.describe('Patrimonio', () => {
     },
   )
 })
+
+/**
+ * December makes the gap visible: the cover talks about the month in progress,
+ * so «Cerrar diciembre» opens the form on December. The arrows of the close
+ * card are the way back to a previous month without hunting for the table
+ * header.
+ */
+test.describe('Cerrar un mes anterior', () => {
+  test.use({ fixedTime: '2026-12-05T12:00:00Z' })
+
+  test('las flechas del cierre vuelven a noviembre y lo cierran', async ({ page, tracker }) => {
+    await tracker.openWealth()
+    await expect(status(page)).toHaveText('Diciembre sin cerrar')
+
+    await section(page).getByRole('button', { name: 'Cerrar diciembre' }).click()
+    await expect(section(page).getByRole('heading', { name: 'Cerrar diciembre' })).toBeVisible()
+    const next = section(page).getByRole('button', { name: 'Mes siguiente' })
+    await expect(next).toHaveAttribute('aria-disabled', 'true')
+
+    await section(page).getByRole('button', { name: 'Mes anterior' }).click()
+    await expect(section(page).getByRole('heading', { name: 'Cerrar noviembre' })).toBeVisible()
+    await expect(next).not.toHaveAttribute('aria-disabled', 'true')
+
+    await section(page).getByRole('button', { name: 'Cerrar noviembre' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Noviembre cerrado.' })).toBeVisible()
+    await expect(status(page)).toHaveText('Noviembre cerrado')
+
+    await next.click()
+    await expect(section(page).getByRole('heading', { name: 'Cerrar diciembre' })).toBeVisible()
+  })
+})
