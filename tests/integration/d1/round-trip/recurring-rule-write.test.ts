@@ -37,7 +37,7 @@ async function seedRows(
   const account = await runWithDb(
     db,
     accounts.create(userId, {
-      legacyId: ACCOUNT_LEGACY,
+      id: ACCOUNT_LEGACY,
       name: 'Cuenta',
       kind: 'cash',
       currency: 'EUR',
@@ -47,7 +47,6 @@ async function seedRows(
   const savings = await runWithDb(
     db,
     accounts.create(userId, {
-      legacyId: SAVINGS_LEGACY,
       name: 'Ahorro',
       kind: 'cash',
       currency: 'EUR',
@@ -57,7 +56,7 @@ async function seedRows(
   const broker = await runWithDb(
     db,
     accounts.create(userId, {
-      legacyId: 'rule-write-broker',
+      id: 'rule-write-broker',
       name: 'Broker',
       kind: 'investment',
       currency: 'EUR',
@@ -109,8 +108,7 @@ describe('regla recurrente durable (#493)', () => {
       await seedRows(db, userId)
     })
     await trip.reload()
-    // The local model addresses accounts by the id the bootstrap projects
-    // (the legacy id of a migrated row), so resolve them after the reload.
+    // Resolve account ids from the loaded state, by name, after the reload.
     const financial = useFinancialStateStore()
     const byName = (name: string) => financial.accounts.find((account) => account.name === name)!.id
     seeded = {

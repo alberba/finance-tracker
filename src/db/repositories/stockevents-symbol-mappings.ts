@@ -17,7 +17,6 @@ export type StockeventsSymbolMappingRow = typeof stockeventsSymbolMappings.$infe
 
 export interface CreateStockeventsSymbolMappingInput {
   id?: string
-  legacyId?: string | null
   categoryId?: string | null
   stockeventsSymbol: string
   sync?: boolean
@@ -93,7 +92,6 @@ async function createSql(
     .values({
       ...clientIdentity(input.id),
       userId,
-      legacyId: input.legacyId ?? null,
       categoryId: input.categoryId ?? null,
       stockeventsSymbol: input.stockeventsSymbol,
       sync: toFlag(input.sync),
@@ -178,7 +176,6 @@ async function bulkInsertSql(
       inputs.map((input) => ({
         ...clientIdentity(input.id),
         userId,
-        legacyId: input.legacyId ?? null,
         categoryId: input.categoryId ?? null,
         stockeventsSymbol: input.stockeventsSymbol,
         sync: toFlag(input.sync),

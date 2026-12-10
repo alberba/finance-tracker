@@ -28,7 +28,6 @@ export type RecurringRuleRow = Omit<
 export interface CreateRecurringRuleInput {
   /** Identity minted by the client (ADR 0001); optional for server-side writes. */
   id?: string
-  legacyId?: string | null
   name: string
   type: string
   accountId?: string | null
@@ -146,7 +145,6 @@ async function createSql(
     .values({
       ...clientIdentity(input.id),
       userId,
-      legacyId: input.legacyId ?? null,
       name: input.name,
       type: input.type,
       accountId: input.accountId ?? null,
@@ -292,7 +290,6 @@ async function bulkInsertSql(
       inputs.map((input) => ({
         ...clientIdentity(input.id),
         userId,
-        legacyId: input.legacyId ?? null,
         name: input.name,
         type: input.type,
         accountId: input.accountId ?? null,

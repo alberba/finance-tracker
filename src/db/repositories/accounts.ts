@@ -76,7 +76,6 @@ export type TwrLiquidityAccountRow = typeof twrLiquidityAccounts.$inferSelect
 export interface CreateAccountInput {
   /** Identity minted by the client (ADR 0001); optional for server-side writes. */
   id?: string
-  legacyId?: string | null
   name: string
   kind: string
   currency: string
@@ -122,7 +121,6 @@ async function createSql(db: Db, userId: string, input: CreateAccountInput): Pro
     .values({
       ...clientIdentity(input.id),
       userId,
-      legacyId: input.legacyId ?? null,
       name: input.name,
       kind: input.kind,
       currency: input.currency,
@@ -231,7 +229,6 @@ async function bulkInsertSql(
       inputs.map((input) => ({
         ...clientIdentity(input.id),
         userId,
-        legacyId: input.legacyId ?? null,
         name: input.name,
         kind: input.kind,
         currency: input.currency,
@@ -250,7 +247,6 @@ async function bulkInsertSql(
 export interface CreateCategoryInput {
   /** Identity minted by the client (ADR 0001); optional for server-side writes. */
   id?: string
-  legacyId?: string | null
   name: string
   kind: string
   sortOrder?: number
@@ -291,7 +287,6 @@ async function createCategorySql(
     .values({
       ...clientIdentity(input.id),
       userId,
-      legacyId: input.legacyId ?? null,
       name: input.name,
       kind: input.kind,
       sortOrder: input.sortOrder ?? 0,
@@ -391,7 +386,6 @@ async function bulkInsertCategoriesSql(
       inputs.map((input) => ({
         ...clientIdentity(input.id),
         userId,
-        legacyId: input.legacyId ?? null,
         name: input.name,
         kind: input.kind,
         sortOrder: input.sortOrder ?? 0,
@@ -406,7 +400,6 @@ async function bulkInsertCategoriesSql(
 // -- twr_liquidity_accounts -----------------------------------------------------
 
 export interface CreateTwrLiquidityAccountInput {
-  legacyId?: string | null
   accountId: string
   name: string
 }
@@ -441,7 +434,6 @@ async function createTwrLiquidityAccountSql(
     .insert(twrLiquidityAccounts)
     .values({
       userId,
-      legacyId: input.legacyId ?? null,
       accountId: input.accountId,
       name: input.name,
       createdAt: now,
@@ -479,7 +471,6 @@ async function bulkInsertTwrLiquidityAccountsSql(
     .values(
       inputs.map((input) => ({
         userId,
-        legacyId: input.legacyId ?? null,
         accountId: input.accountId,
         name: input.name,
         createdAt: now,

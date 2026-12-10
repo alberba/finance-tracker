@@ -28,7 +28,7 @@ beforeEach(async () => {
     await runWithDb(
       db,
       accounts.create(userId, {
-        legacyId: BROKER_LEGACY,
+        id: BROKER_LEGACY,
         name: 'Broker',
         kind: 'investment',
         currency: 'EUR',

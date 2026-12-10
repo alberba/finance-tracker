@@ -91,7 +91,7 @@ export function versionGuard(
  * Optional because the two writers differ: the client always sends one for an
  * entity it creates (the identity is its primary key from the first instant),
  * while imported entities may rely on the server-side UUIDv7 default for `id`
- * and remain reconcilable by their `legacyId`.
+ * and take a server-generated id.
  */
 export function clientIdentity(id: string | undefined): { id?: string } {
   return id ? { id } : {}

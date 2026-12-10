@@ -26,7 +26,6 @@ export const transactions = sqliteTable(
     userId: text('user_id')
       .notNull()
       .references(() => users.id),
-    legacyId: text('legacy_id'),
     accountId: text('account_id')
       .notNull()
       .references(() => accounts.id),
@@ -58,7 +57,6 @@ export const transactions = sqliteTable(
     index('transactions_user_id_date_idx').on(table.userId, table.date),
     // Per-account statement view.
     index('transactions_user_id_account_id_date_idx').on(table.userId, table.accountId, table.date),
-    uniqueIndex('transactions_user_id_legacy_id_idx').on(table.userId, table.legacyId),
     uniqueIndex('transactions_user_external_idx').on(table.userId, table.externalId),
   ],
 )

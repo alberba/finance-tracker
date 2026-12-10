@@ -29,7 +29,7 @@ describe('round trip: recurring rules and pending movements', () => {
           kind: 'cash',
           currency: 'EUR',
           openingBalance: 0,
-          legacyId: 'old-account',
+          id: 'old-account',
         }),
       )
       const category = await runWithDb(
@@ -37,7 +37,6 @@ describe('round trip: recurring rules and pending movements', () => {
         accounts.createCategory(userId, {
           name: 'Cuotas',
           kind: 'expense',
-          legacyId: 'expense:Cuotas',
         }),
       )
       const rule = await runWithDb(
@@ -53,7 +52,7 @@ describe('round trip: recurring rules and pending movements', () => {
           startDate: '2026-09-01',
           lastExecutionDate: '2026-09-01',
           nextRunDate: '2026-10-01',
-          legacyId: 'old-rule',
+          id: 'old-rule',
         }),
       )
       seededRuleId = rule.id
@@ -68,7 +67,7 @@ describe('round trip: recurring rules and pending movements', () => {
           dueDate: '2026-09-01',
           type: 'expense',
           description: 'Cuota',
-          legacyId: 'old-pending',
+          id: 'old-pending',
         }),
       )
       seededPendingId = seededPending.id
@@ -80,8 +79,7 @@ describe('round trip: recurring rules and pending movements', () => {
     expect(await recurring.refreshPending()).toBe(0)
     const reloaded = await trip.reload()
     // A migrated rule and pending are addressed by their server ids (#613),
-    // never by their legacyIds, and the generated occurrence hangs off the
-    // rule's server id.
+    // and the generated occurrence hangs off the rule's server id.
     expect(reloaded.recurringRules).toEqual([expect.objectContaining({ id: seededRuleId })])
     expect(reloaded.pendingMovements).toHaveLength(2)
     expect(reloaded.pendingMovements).toEqual(

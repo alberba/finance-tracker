@@ -390,7 +390,7 @@ export async function seedLinkMovement(db: TestDatabase['db'], userId: string): 
   await runWithDb(
     db,
     accountsRepository.create(userId, {
-      legacyId: LINK_ASSET_ID,
+      id: LINK_ASSET_ID,
       name: 'Link Asset',
       kind: 'investment',
       currency: 'EUR',
@@ -400,7 +400,6 @@ export async function seedLinkMovement(db: TestDatabase['db'], userId: string): 
   const cash = await runWithDb(
     db,
     accountsRepository.create(userId, {
-      legacyId: LINK_CASH_ID,
       name: 'Broker',
       kind: 'cash',
       currency: 'EUR',
@@ -474,7 +473,7 @@ export async function seedRentPending(
   const account = await runWithDb(
     db,
     accountsRepository.create(userId, {
-      legacyId: cashLegacyId,
+      id: cashLegacyId,
       name: 'Cuenta',
       kind: 'cash',
       currency: 'EUR',
@@ -489,7 +488,6 @@ export async function seedRentPending(
     db,
     recurringRulesRepository.create(userId, {
       id: 'rule-rent',
-      legacyId: 'rule-rent',
       name: 'Alquiler',
       type: 'expense',
       accountId: account.id,
@@ -506,7 +504,6 @@ export async function seedRentPending(
     db,
     pendingRepository.create(userId, {
       id: 'pending-rent',
-      legacyId: 'pending-rent',
       recurringRuleId: rule.id,
       accountId: account.id,
       categoryId: category.id,

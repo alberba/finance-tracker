@@ -15,7 +15,7 @@ describe('round trip: valores cero guardados en el servidor (#604)', () => {
       const account = await runWithDb(
         db,
         accounts.create(userId, {
-          legacyId: 'zero-account',
+          id: 'zero-account',
           name: 'Cuenta cero',
           kind: 'cash',
           currency: 'EUR',
@@ -29,7 +29,6 @@ describe('round trip: valores cero guardados en el servidor (#604)', () => {
       await runWithDb(
         db,
         transactions.create(userId, {
-          legacyId: 'zero-amount-movement',
           accountId: account.id,
           categoryId: category.id,
           type: 'expense',
@@ -42,7 +41,6 @@ describe('round trip: valores cero guardados en el servidor (#604)', () => {
       await runWithDb(
         db,
         contributions.create(userId, {
-          legacyId: 'zero-value-contribution',
           date: '2026-01-31',
           amount: 100,
           currency: 'EUR',
@@ -59,33 +57,29 @@ describe('round trip: valores cero guardados en el servidor (#604)', () => {
   it('muestra tras recargar un movimiento con importe 0 guardado en el servidor', async () => {
     const stored = await runWithDb(trip.testDb.db, transactions.listByUser(trip.userId))
     expect(stored).toEqual([
-      expect.objectContaining({ legacyId: 'zero-amount-movement', amount: 0 }),
+      expect.objectContaining({ amount: 0 }),
     ])
 
     const reloaded = await trip.reload()
 
-    // The State addresses the movement by the server row's id (#611), the
-    // same identity the stored row carries — not by its legacyId.
+    // The State addresses the movement by the server row's id (#611).
     expect(reloaded.transactions).toEqual([
       expect.objectContaining({ id: stored[0].id, amount: 0 }),
     ])
-    expect(reloaded.transactions[0]?.id).not.toBe('zero-amount-movement')
   })
 
   it('muestra tras recargar un aporte con valor liquidativo 0 guardado en el servidor', async () => {
     const stored = await runWithDb(trip.testDb.db, contributions.listByUser(trip.userId))
     expect(stored).toEqual([
-      expect.objectContaining({ legacyId: 'zero-value-contribution', portfolioValue: 0 }),
+      expect.objectContaining({ portfolioValue: 0 }),
     ])
 
     const reloaded = await trip.reload()
 
-    // The State addresses the contribution by the server row's id (#612), the
-    // same identity the stored row carries — not by its legacyId.
+    // The State addresses the contribution by the server row's id (#612).
     expect(reloaded.contributions).toEqual([
       expect.objectContaining({ id: stored[0].id, portfolioValue: 0 }),
     ])
-    expect(reloaded.contributions[0]?.id).not.toBe('zero-value-contribution')
   })
 })
 

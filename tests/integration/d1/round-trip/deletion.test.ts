@@ -159,7 +159,7 @@ describe('round trip: borrar avisa en vez de fallar', () => {
           kind: 'cash',
           currency: 'EUR',
           openingBalance: 0,
-          legacyId: 'revolut',
+          id: 'revolut',
         }),
       )
       const rule = await runWithDb(
@@ -171,7 +171,6 @@ describe('round trip: borrar avisa en vez de fallar', () => {
           amount: 200,
           currency: 'EUR',
           frequency: 'monthly',
-          legacyId: 'rule-1',
         }),
       )
       await runWithDb(

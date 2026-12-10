@@ -28,7 +28,6 @@ export type SnapshotBalanceRow = Omit<typeof snapshotBalances.$inferSelect, 'bal
 export interface CreateWealthSnapshotInput {
   /** Identity minted by the client (ADR 0001); optional for server-side writes. */
   id?: string
-  legacyId?: string | null
   snapshotDate: string
   year: number
   month: number
@@ -70,7 +69,6 @@ async function createSql(
     .values({
       ...clientIdentity(input.id),
       userId,
-      legacyId: input.legacyId ?? null,
       snapshotDate: input.snapshotDate,
       year: input.year,
       month: input.month,
@@ -150,7 +148,6 @@ async function bulkInsertSql(
       inputs.map((input) => ({
         ...clientIdentity(input.id),
         userId,
-        legacyId: input.legacyId ?? null,
         snapshotDate: input.snapshotDate,
         year: input.year,
         month: input.month,

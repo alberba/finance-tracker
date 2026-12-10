@@ -1,6 +1,6 @@
 /** Accounts and categories — the core reference tables transactions hang off. */
 
-import { sqliteTable, text, integer, index, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, index } from "drizzle-orm/sqlite-core";
 import {
   idColumn,
   createdAtColumn,
@@ -11,7 +11,7 @@ import {
 } from "./_helpers";
 import { users } from "./users";
 
-/** A cash/bank/broker/crypto account. `legacyId` maps to v1's account slug. */
+/** A cash/bank/broker/crypto account. */
 export const accounts = sqliteTable(
   "accounts",
   {
@@ -19,7 +19,6 @@ export const accounts = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id),
-    legacyId: text("legacy_id"),
     name: text("name").notNull(),
     kind: text("kind").notNull(),
     currency: currencyColumn(),
@@ -31,7 +30,6 @@ export const accounts = sqliteTable(
   },
   (table) => [
     index("accounts_user_id_idx").on(table.userId),
-    uniqueIndex("accounts_user_id_legacy_id_idx").on(table.userId, table.legacyId),
   ],
 );
 
@@ -43,7 +41,6 @@ export const categories = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id),
-    legacyId: text("legacy_id"),
     name: text("name").notNull(),
     kind: text("kind").notNull(),
     sortOrder: integer("sort_order").notNull().default(0),
@@ -56,7 +53,6 @@ export const categories = sqliteTable(
   (table) => [
     index("categories_user_id_idx").on(table.userId),
     index("categories_user_id_kind_idx").on(table.userId, table.kind),
-    uniqueIndex("categories_user_id_legacy_id_idx").on(table.userId, table.legacyId),
   ],
 );
 
@@ -72,7 +68,6 @@ export const twrLiquidityAccounts = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id),
-    legacyId: text("legacy_id"),
     accountId: text("account_id")
       .notNull()
       .references(() => accounts.id),
@@ -83,6 +78,5 @@ export const twrLiquidityAccounts = sqliteTable(
   },
   (table) => [
     index("twr_liquidity_accounts_user_id_idx").on(table.userId),
-    uniqueIndex("twr_liquidity_accounts_user_id_legacy_id_idx").on(table.userId, table.legacyId),
   ],
 );

@@ -77,7 +77,7 @@ async function seedSavingPending(db: SeedDb, userId: string, accountId: string) 
   const savings = await runWithDb(
     db,
     accounts.create(userId, {
-      legacyId: SAVINGS_LEGACY,
+      id: SAVINGS_LEGACY,
       name: 'Ahorro',
       kind: 'cash',
       currency: 'EUR',
@@ -87,7 +87,6 @@ async function seedSavingPending(db: SeedDb, userId: string, accountId: string) 
   await runWithDb(
     db,
     accounts.create(userId, {
-      legacyId: BROKER_LEGACY,
       name: 'Broker',
       kind: 'investment',
       currency: 'EUR',
@@ -103,7 +102,6 @@ async function seedSavingPending(db: SeedDb, userId: string, accountId: string) 
     db,
     rules.create(userId, {
       id: 'rule-saving',
-      legacyId: 'rule-saving',
       name: 'Ahorro mensual',
       type: 'saving',
       accountId,
@@ -121,7 +119,6 @@ async function seedSavingPending(db: SeedDb, userId: string, accountId: string) 
     db,
     pendingRepository.create(userId, {
       id: 'pending-saving',
-      legacyId: 'pending-saving',
       recurringRuleId: savingRule.id,
       accountId,
       destinationAccountId: savings.id,
