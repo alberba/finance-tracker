@@ -73,7 +73,9 @@ describe('round trip: shared movement commands (#263)', () => {
           currency: 'USD',
         }),
       )
-      instrumentId = 'legacy-vwce'
+      // A catalog instrument is addressed by its server id (#613), never by
+      // the legacyId of a migrated row.
+      instrumentId = instrument.id
       await runWithDb(
         db,
         market.createUserInstrument(userId, {
