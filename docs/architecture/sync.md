@@ -295,7 +295,9 @@ el compilador no siempre marca. Tras `bun run check`, busca el tipo con `grep -r
 fichero de su entidad.
 
 La distribución del inicio de escritorio viaja como un único ajuste JSON versionado,
-`dashboardLayout`. El comando `settingsUpdate` reemplaza el documento entero. `null` delega en
+`dashboardLayout`. El comando `settingsUpdate` reemplaza el documento entero. En el demo el mismo
+comando aterriza en su cola local (nunca se envía) y el modelo de lectura lo proyecta tras
+recargar, igual que el tema: ningún ajuste de UI vive solo en memoria. `null` delega en
 la distribución por defecto, mientras que `{ version: 1, items: [] }` conserva un inicio vacío.
 Cada elemento lleva su casilla (`id`, `col`, `row`, `w`, `h`) y, en los widgets con gráfica,
 un `chart: 'end'` opcional cuando la gráfica va después de las cifras; sin él va antes.

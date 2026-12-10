@@ -8,6 +8,9 @@ vi.mock('../../src/lib/client/command-mapping', () => ({
   syncSettingsUpdate: vi.fn(async () => {}),
 }))
 
+vi.mock('../../src/scripts/demo-mode', () => ({ isDemoMode: vi.fn(() => false) }))
+
+import { isDemoMode } from '../../src/scripts/demo-mode'
 import { defaultLayout } from '../../src/neon/dashboard/layout/default-layout'
 import { moveItem } from '../../src/neon/dashboard/layout/engine'
 import { useDashboardLayoutStore } from '../../src/neon/dashboard/layout/store'
@@ -15,6 +18,7 @@ import { useDashboardLayoutStore } from '../../src/neon/dashboard/layout/store'
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
+  vi.mocked(isDemoMode).mockReturnValue(false)
 })
 
 describe('dashboard layout store', () => {
@@ -121,6 +125,21 @@ describe('dashboard layout persistence', () => {
       draft.dashboardLayout = null
     })
     expect(store.layout).toEqual(defaultLayout())
+  })
+
+  it('in the demo a committed layout also lands in the shared snapshot and the local queue', () => {
+    vi.mocked(isDemoMode).mockReturnValue(true)
+    const financial = useFinancialStateStore()
+    const store = useDashboardLayoutStore()
+
+    store.remove('recent')
+
+    expect(financial.state.dashboardLayout?.items.some((item) => item.id === 'recent')).toBe(false)
+    expect(syncSettingsUpdate).toHaveBeenCalledWith({
+      dashboardLayout: expect.objectContaining({
+        items: expect.not.arrayContaining([expect.objectContaining({ id: 'recent' })]),
+      }),
+    })
   })
 
   it('only persists committed changes, including an empty layout and resetting to defaults', () => {
