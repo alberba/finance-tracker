@@ -8,6 +8,7 @@ import { formatMoney, formatShortDate, formatSignedMoney } from '../../../lib/fo
 import { parseDecimal } from '../../../lib/number'
 import { categoriesOfKind, categoryNameOf } from '../../../lib/categories'
 import { accountsOfKind } from '../../../lib/accounts'
+import { rulesThatGeneratePendings } from '../../../lib/recurring'
 import type { Account, Category, RecurringRule, State } from '../../../scripts/types'
 
 // Configuración (artboard «Configuración · 2560 px», #443):
@@ -235,7 +236,7 @@ export function rulesTable(
   accounts: readonly Account[],
   categories: readonly Category[] = [],
 ): RulesTable {
-  const own = rules.filter((rule) => rule.type !== 'investment')
+  const own = rulesThatGeneratePendings(rules)
   const rows = own.map((rule) => ({
     id: rule.id,
     name: rule.description,
@@ -272,7 +273,7 @@ export function partCounts(
       categoriesOfKind(state.categories, 'income').length +
       categoriesOfKind(state.categories, 'expense').length +
       categoriesOfKind(state.categories, 'investment').length,
-    recurrentes: state.recurringRules.filter((rule) => rule.type !== 'investment').length,
+    recurrentes: rulesThatGeneratePendings(state.recurringRules).length,
     preferencias: null,
     seguridad: null,
     conexiones: 2,

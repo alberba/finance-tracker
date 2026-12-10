@@ -13,6 +13,7 @@ import {
   type PendingMovementEdit,
 } from '../domain/recurring/pending'
 import { todayISO } from '../domain/recurring/occurrences'
+import { openPendingMovements as openPendingMovementsOf, pendingMovementsOfRule } from '../lib/recurring'
 import {
   confirmPendingMovement as confirmPendingMovementWrite,
   discardPendingConfirmation,
@@ -66,9 +67,7 @@ export const useRecurringStore = defineStore('recurring', () => {
   const { showToast } = useToast()
   const rules = computed(() => financialStateStore.state.recurringRules)
   const pendingMovements = computed(() => financialStateStore.state.pendingMovements)
-  const openPendingMovements = computed(() =>
-    pendingMovements.value.filter((item) => item.status === 'pending'),
-  )
+  const openPendingMovements = computed(() => openPendingMovementsOf(pendingMovements.value))
   const pendingCount = computed(() => openPendingMovements.value.length)
 
   function generateFor(rule: RecurringRule, pending: readonly PendingMovement[], today: string) {
@@ -127,7 +126,7 @@ export const useRecurringStore = defineStore('recurring', () => {
       await saveRecurringRule({
         action: 'refresh',
         rule: current,
-        pendings: newPendings.filter((pending) => pending.ruleId === calendar.id),
+        pendings: pendingMovementsOfRule(newPendings, calendar.id),
         calendar:
           current.lastExecutionDate !== calendar.lastExecutionDate ||
           current.nextOccurrenceDate !== calendar.nextOccurrenceDate
