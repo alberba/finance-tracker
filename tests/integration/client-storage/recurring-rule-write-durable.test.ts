@@ -42,7 +42,7 @@ function setupState(): ReturnType<typeof useRecurringStore> {
     ],
     transactions: [],
     snapshots: {},
-    budget: { income: {}, expense: {}, investment: {} },
+    budgetCells: [],
     goals: {},
     contributions: [],
     recurringRules: [],

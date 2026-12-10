@@ -39,7 +39,7 @@ function setup(pending: Array<ReturnType<typeof pendingMovement>>) {
     ],
     transactions: [],
     snapshots: {},
-    budget: { income: {}, expense: {}, investment: {} },
+    budgetCells: [],
     goals: {},
     contributions: [],
     recurringRules: [],

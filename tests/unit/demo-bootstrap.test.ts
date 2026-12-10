@@ -41,7 +41,7 @@ function visibleState(state: State) {
     })),
     subscriptions: state.subscriptions,
     snapshots: state.snapshots,
-    budget: state.budget,
+    budgetCells: state.budgetCells,
     goals: state.goals,
     savingGoals: state.savingGoals,
     contributions: state.contributions.map((contribution) => ({

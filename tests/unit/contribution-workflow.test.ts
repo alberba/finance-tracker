@@ -86,7 +86,7 @@ describe('contribution-workflow helpers', () => {
           liabilities: {},
         },
       },
-      budget: { income: {}, expense: {}, investment: {} },
+      budgetCells: [],
       goals: {},
       contributions: [
         {

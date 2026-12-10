@@ -23,8 +23,24 @@ import type { State, Transaction } from '../../src/scripts/types'
 /** 10 October 2026: January to September are closed, October is in progress. */
 const NOW = new Date(2026, 9, 10)
 
-function plan(value: number): number[] {
-  return Array.from({ length: 12 }, () => value)
+function planCells(categoryId: string, value: number): State['budgetCells'] {
+  return Array.from({ length: 12 }, (_, index) => ({
+    categoryId,
+    year: 2026,
+    month: (index + 1) as Month,
+    amount: value,
+  }))
+}
+
+function cellsFromPlans(budget: Record<string, number[]>): State['budgetCells'] {
+  return Object.entries(budget).flatMap(([categoryId, plan]) =>
+    plan.map((amount, index) => ({
+      categoryId,
+      year: 2026,
+      month: (index + 1) as Month,
+      amount,
+    })),
+  )
 }
 
 function tx(date: string, category: string, amount: number, type = 'expense'): Transaction {
@@ -51,12 +67,12 @@ function state(transactions: Transaction[], budget: Record<string, number[]> = {
       { id: 'Regalos', kind: 'expense', name: 'Regalos', sortOrder: 3 },
     ],
     categoryEmojis: {},
-    budget: {
-      income: {},
-      expense: { Súper: plan(400), Ocio: plan(200), Salud: plan(60), ...budget },
-      saving: {},
-      investment: {},
-    },
+    budgetCells: [
+      ...planCells('Súper', 400),
+      ...planCells('Ocio', 200),
+      ...planCells('Salud', 60),
+      ...cellsFromPlans(budget),
+    ],
     transactions,
   } as unknown as State
 }

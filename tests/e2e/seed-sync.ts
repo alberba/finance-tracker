@@ -36,20 +36,20 @@ function buildSeedExport(seed: State) {
 
   // Las celdas cuya categoría no forma parte del export se omiten: no
   // tienen destino en la importación.
-  const budgetEntries = Object.entries(seed.budget).flatMap(([, byCategory]) =>
-    Object.entries(byCategory).flatMap(([key, amounts]) => {
-      const categoryId = categoryIdFor(key)
-      if (!categoryId) return []
-      return amounts.map((amount, month) => ({
+  const budgetEntries = seed.budgetCells.flatMap((cell) => {
+    const categoryId = categoryIdFor(cell.categoryId)
+    if (!categoryId) return []
+    return [
+      {
         legacyId: null,
         categoryId,
-        year: seed.year,
-        month: month + 1,
-        amount,
+        year: cell.year,
+        month: cell.month,
+        amount: cell.amount,
         currency,
-      }))
-    }),
-  )
+      },
+    ]
+  })
 
   const wealthSnapshots = Object.values(seed.snapshots).map((snapshot) => ({
     id: `seed-snapshot-${snapshot.month}`,

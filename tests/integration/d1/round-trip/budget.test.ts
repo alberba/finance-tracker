@@ -1,13 +1,19 @@
 // @vitest-environment happy-dom
 /**
- * Round trip for Presupuesto and categorías — audit §4.4 (legacyId without a
+ * Round trip for Presupuesto y categorías — audit §4.4 (legacyId without a
  * year), §4.5 (month off-by-one, December lost) and §4.7 (category legacyId
  * mismatch leaking `categoryId: null` into everything).
+ *
+ * Since #609 the budget is stored as cells addressed by (categoryId, year,
+ * month) — the server's natural key — and each year's 12-month plan is a
+ * derived reading (`plannedYear`), never a stored array. Editing a cell
+ * carries its year explicitly, so it does not depend on the active year.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { startRoundTrip, type RoundTrip } from './harness'
 import { runWithDb } from '../../../../src/db/database'
+import { plannedAmount, plannedYear } from '../../../../src/lib/budget-cells'
 
 /** Seeds categories the way the v1 migration writes them: `legacyId = name`. */
 async function seedMigratedCategory(db: RoundTrip['testDb']['db'], userId: string, name: string) {
@@ -40,7 +46,8 @@ describe('round trip: presupuesto y categorías', () => {
       const comidaId = useFinancialStateStore().state.categories.find(
         (c) => c.name === 'Comida',
       )!.id
-      useBudgetStore().updateBudgetValue('expense', comidaId, 1, 300)
+      const year = useFinancialStateStore().state.year
+      useBudgetStore().updateBudgetValue(comidaId, year, 1, 300)
       await trip.reload()
 
       const accountsRepository = await import('../../../../src/db/repositories/accounts')
@@ -57,11 +64,12 @@ describe('round trip: presupuesto y categorías', () => {
       const comidaId = useFinancialStateStore().state.categories.find(
         (c) => c.name === 'Comida',
       )!.id
-      useBudgetStore().updateBudgetValue('expense', comidaId, 1, 300)
+      const year = useFinancialStateStore().state.year
+      useBudgetStore().updateBudgetValue(comidaId, year, 1, 300)
 
       const reloaded = await trip.reload()
 
-      expect(reloaded.budget.expense[comidaId]?.[0]).toBe(300)
+      expect(plannedAmount(reloaded.budgetCells, comidaId, year, 1)).toBe(300)
     })
   })
 
@@ -76,44 +84,43 @@ describe('round trip: presupuesto y categorías', () => {
 
     it('reads a budget amount back in the month the user typed it in (§4.5)', async () => {
       const { useBudgetStore } = await import('../../../../src/stores/budget')
-      // Enero — index 0 in the UI's 12-slot array.
-      useBudgetStore().updateBudgetValue('expense', ocioId, 1, 120)
+      const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
+      const year = useFinancialStateStore().state.year
+      // Enero, month 1 in every layer (ADR 0008).
+      useBudgetStore().updateBudgetValue(ocioId, year, 1, 120)
       await trip.reload()
-      useBudgetStore().updateBudgetValue('expense', ocioId, 1, 120)
+      useBudgetStore().updateBudgetValue(ocioId, year, 1, 120)
 
       const reloaded = await trip.reload()
 
-      expect(reloaded.budget.expense[ocioId]?.[0]).toBe(120)
-      expect(reloaded.budget.expense[ocioId]?.[1]).toBe(0)
+      expect(plannedAmount(reloaded.budgetCells, ocioId, year, 1)).toBe(120)
+      expect(plannedAmount(reloaded.budgetCells, ocioId, year, 2)).toBe(0)
+      // The round trip checks the server id, not the category name.
+      expect(reloaded.budgetCells).toContainEqual(
+        expect.objectContaining({ categoryId: ocioId, year, month: 1, amount: 120 }),
+      )
     })
 
     it('does not lose December (§4.5)', async () => {
       const { useBudgetStore } = await import('../../../../src/stores/budget')
-      useBudgetStore().updateBudgetValue('expense', ocioId, 12, 500)
+      const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
+      const year = useFinancialStateStore().state.year
+      useBudgetStore().updateBudgetValue(ocioId, year, 12, 500)
       await trip.reload()
-      useBudgetStore().updateBudgetValue('expense', ocioId, 12, 500)
+      useBudgetStore().updateBudgetValue(ocioId, year, 12, 500)
 
       const reloaded = await trip.reload()
 
-      expect(reloaded.budget.expense[ocioId]?.[11]).toBe(500)
+      expect(plannedAmount(reloaded.budgetCells, ocioId, year, 12)).toBe(500)
+      expect(plannedYear(reloaded.budgetCells, ocioId, year)[11]).toBe(500)
     })
 
     it("does not overwrite last year's amount when editing this year's (§4.4)", async () => {
-      const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
       const { useBudgetStore } = await import('../../../../src/stores/budget')
-      const budget = useBudgetStore()
-      const financialState = useFinancialStateStore()
-
-      financialState.commitState((draft) => {
-        draft.year = 2025
-      })
-      budget.updateBudgetValue('expense', ocioId, 1, 100)
+      useBudgetStore().updateBudgetValue(ocioId, 2025, 1, 100)
       await trip.reload()
 
-      useFinancialStateStore().commitState((draft) => {
-        draft.year = 2026
-      })
-      useBudgetStore().updateBudgetValue('expense', ocioId, 1, 250)
+      useBudgetStore().updateBudgetValue(ocioId, 2026, 1, 250)
       await trip.reload()
 
       const budgetEntriesRepository = await import('../../../../src/db/repositories/budget-entries')
@@ -121,10 +128,17 @@ describe('round trip: presupuesto y categorías', () => {
         trip.testDb.db,
         budgetEntriesRepository.listByUser(trip.userId),
       )
-      expect(entries.map((entry) => ({ year: entry.year, amount: entry.amount }))).toEqual(
+      expect(
+        entries.map((entry) => ({
+          categoryId: entry.categoryId,
+          year: entry.year,
+          month: entry.month,
+          amount: entry.amount,
+        })),
+      ).toEqual(
         expect.arrayContaining([
-          { year: 2025, amount: 100 },
-          { year: 2026, amount: 250 },
+          { categoryId: ocioId, year: 2025, month: 1, amount: 100 },
+          { categoryId: ocioId, year: 2026, month: 1, amount: 250 },
         ]),
       )
     })
@@ -137,49 +151,71 @@ describe('round trip: presupuesto y categorías', () => {
       const currentYear = new Date().getFullYear()
       const previousYear = currentYear - 1
 
-      useFinancialStateStore().commitState((draft) => {
-        draft.year = previousYear
-      })
-      useBudgetStore().updateBudgetValue('expense', ocioId, 1, 100)
+      useBudgetStore().updateBudgetValue(ocioId, previousYear, 1, 100)
 
       const reloadedWithoutCurrentCell = await trip.reload()
       expect(reloadedWithoutCurrentCell.year).toBe(currentYear)
       // No cell was saved for the active year yet: last year's amount must not leak in.
-      expect(reloadedWithoutCurrentCell.budget.expense[ocioId]?.[0]).toBe(0)
+      expect(plannedAmount(reloadedWithoutCurrentCell.budgetCells, ocioId, currentYear, 1)).toBe(0)
+      expect(plannedYear(reloadedWithoutCurrentCell.budgetCells, ocioId, previousYear)[0]).toBe(100)
 
-      // Switching the active year in the app swaps in that year's own plan.
+      // Switching the active year does not move cells between years: the
+      // collection is the same, and each year's derived plan reads its own.
+      const cellsBeforeSwitch = useFinancialStateStore().state.budgetCells
       useFinancialStateStore().commitState((draft) => {
         draft.year = previousYear
       })
-      expect(useFinancialStateStore().state.budget.expense[ocioId]?.[0]).toBe(100)
+      expect(useFinancialStateStore().state.budgetCells).toEqual(cellsBeforeSwitch)
+      expect(plannedYear(useFinancialStateStore().state.budgetCells, ocioId, previousYear)[0]).toBe(
+        100,
+      )
       useFinancialStateStore().commitState((draft) => {
         draft.year = currentYear
       })
-      expect(useFinancialStateStore().state.budget.expense[ocioId]?.[0]).toBe(0)
+      expect(
+        plannedAmount(useFinancialStateStore().state.budgetCells, ocioId, currentYear, 1),
+      ).toBe(0)
 
-      useBudgetStore().updateBudgetValue('expense', ocioId, 1, 250)
+      useBudgetStore().updateBudgetValue(ocioId, currentYear, 1, 250)
       const reloaded = await trip.reload()
-      expect(reloaded.budget.expense[ocioId]?.[0]).toBe(250)
+      expect(plannedAmount(reloaded.budgetCells, ocioId, currentYear, 1)).toBe(250)
 
       useFinancialStateStore().commitState((draft) => {
         draft.year = previousYear
       })
-      expect(useFinancialStateStore().state.budget.expense[ocioId]?.[0]).toBe(100)
+      expect(
+        plannedAmount(useFinancialStateStore().state.budgetCells, ocioId, previousYear, 1),
+      ).toBe(100)
+    })
+
+    it('edits another year’s cell without depending on the active year (#609)', async () => {
+      const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
+      const { useBudgetStore } = await import('../../../../src/stores/budget')
+      const otherYear = 2031
+      expect(useFinancialStateStore().state.year).not.toBe(otherYear)
+
+      useBudgetStore().updateBudgetValue(ocioId, otherYear, 3, 175)
+
+      const reloaded = await trip.reload()
+      expect(plannedAmount(reloaded.budgetCells, ocioId, otherYear, 3)).toBe(175)
+      expect(plannedYear(reloaded.budgetCells, ocioId, otherYear)[2]).toBe(175)
     })
 
     it('keeps both cells when two are edited back-to-back for a category that has never synced (§4.7)', async () => {
       const { useBudgetStore } = await import('../../../../src/stores/budget')
+      const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
       const budget = useBudgetStore()
+      const year = useFinancialStateStore().state.year
 
       // Neither call awaits the other — this is what filling in January then
       // February looks like before either edit's category-create has synced.
-      budget.updateBudgetValue('expense', ocioId, 1, 120)
-      budget.updateBudgetValue('expense', ocioId, 2, 80)
+      budget.updateBudgetValue(ocioId, year, 1, 120)
+      budget.updateBudgetValue(ocioId, year, 2, 80)
 
       const reloaded = await trip.reload()
 
-      expect(reloaded.budget.expense[ocioId]?.[0]).toBe(120)
-      expect(reloaded.budget.expense[ocioId]?.[1]).toBe(80)
+      expect(plannedAmount(reloaded.budgetCells, ocioId, year, 1)).toBe(120)
+      expect(plannedAmount(reloaded.budgetCells, ocioId, year, 2)).toBe(80)
     })
   })
 })

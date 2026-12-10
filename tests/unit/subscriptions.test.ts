@@ -41,7 +41,7 @@ function createState(subscription: Subscription): State {
     transactions: [],
     subscriptions: [subscription],
     snapshots: {},
-    budget: { income: {}, expense: {}, saving: {}, investment: {} },
+    budgetCells: [],
     savingGoals: [],
     goals: {
       short: { name: '', targetYear: 2026, targetAmount: 0 },

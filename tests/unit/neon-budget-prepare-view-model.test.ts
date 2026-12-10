@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { buildBudgetViewModel } from '../../src/domain/budget/view-model'
+import type { Month } from '../../src/lib/month'
 import {
   barLabel,
   buildPrepareGroups,
@@ -22,8 +23,17 @@ import type { State } from '../../src/scripts/types'
 /** 3 October 2026: January to September are closed, October is in progress. */
 const NOW = new Date(2026, 9, 3)
 
-function plan(value: number, overrides: Record<number, number> = {}): number[] {
-  return Array.from({ length: 12 }, (_, month) => overrides[month] ?? value)
+function planCells(
+  categoryId: string,
+  value: number,
+  overrides: Record<number, number> = {},
+): State['budgetCells'] {
+  return Array.from({ length: 12 }, (_, month) => ({
+    categoryId,
+    year: 2026,
+    month: (month + 1) as Month,
+    amount: overrides[month] ?? value,
+  }))
 }
 
 function tx(type: string, category: string, month: number, amount: number) {
@@ -40,12 +50,12 @@ function state(novemberPlanned: boolean, categories: Partial<State> = {}): State
       { id: 'Hucha', kind: 'saving', name: 'Hucha', sortOrder: 0 },
       { id: 'Fondos', kind: 'investment', name: 'Fondos', sortOrder: 0 },
     ],
-    budget: {
-      income: { Nómina: plan(2000, nov) },
-      expense: { Comida: plan(300, { 9: 310, ...nov }) },
-      saving: { Hucha: plan(150, nov) },
-      investment: { Fondos: plan(200, nov) },
-    },
+    budgetCells: [
+      ...planCells('Nómina', 2000, nov),
+      ...planCells('Comida', 300, { 9: 310, ...nov }),
+      ...planCells('Hucha', 150, nov),
+      ...planCells('Fondos', 200, nov),
+    ],
     transactions: [
       tx('expense', 'Comida', 1, 200),
       tx('expense', 'Comida', 2, 400),

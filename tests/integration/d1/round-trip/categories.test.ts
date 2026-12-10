@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { startRoundTrip, type RoundTrip } from './harness'
 import { categoriesOfKind } from '../../../../src/lib/categories'
+import { plannedAmount } from '../../../../src/lib/budget-cells'
 
 describe('round trip: categorías por id', () => {
   let trip: RoundTrip
@@ -44,7 +45,8 @@ describe('round trip: categorías por id', () => {
       description: 'Cine',
       amount: 12,
     })
-    useBudgetStore().updateBudgetValue('expense', expense!.id, 1, 100)
+    const budgetYear = useFinancialStateStore().state.year
+    useBudgetStore().updateBudgetValue(expense!.id, budgetYear, 1, 100)
     expect(
       useGoalsStore().addSavingGoal({
         name: 'Viaje',
@@ -56,7 +58,7 @@ describe('round trip: categorías por id', () => {
     const before = await trip.reload()
     const txBefore = before.transactions.find((tx) => tx.description === 'Cine')
     expect(txBefore?.categoryId).toBe(expense!.id)
-    expect(before.budget.expense[expense!.id]?.[0]).toBe(100)
+    expect(plannedAmount(before.budgetCells, expense!.id, budgetYear, 1)).toBe(100)
     expect(before.savingGoals[0]?.categoryId).toBe(saving!.id)
 
     // Reboot left a fresh Pinia: re-import the stores against it.
@@ -72,7 +74,7 @@ describe('round trip: categorías por id', () => {
     expect(reloaded.transactions.find((tx) => tx.description === 'Cine')?.categoryId).toBe(
       expense!.id,
     )
-    expect(reloaded.budget.expense[expense!.id]?.[0]).toBe(100)
+    expect(plannedAmount(reloaded.budgetCells, expense!.id, budgetYear, 1)).toBe(100)
     expect(reloaded.savingGoals[0]?.categoryId).toBe(saving!.id)
     expect(
       categoriesOfKind(reloaded.categories, 'saving').find((category) => category.id === saving!.id)

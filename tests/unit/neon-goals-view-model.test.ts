@@ -255,18 +255,25 @@ describe('split of the monthly saving', () => {
 })
 
 describe('monthly saving and a new goal', () => {
-  const budget = {
-    saving: {
-      Hucha: Array(12)
-        .fill(0)
-        .map((_, i) => (i === 9 ? 1200 : 900)),
-      Coche: Array(12).fill(150),
-    },
-  }
+  const planCells = (categoryId: string, amountForMonth: (monthIndex: number) => number) =>
+    Array.from({ length: 12 }, (_, index) => ({
+      categoryId,
+      year: 2026,
+      month: (index + 1) as Month,
+      amount: amountForMonth(index),
+    }))
+  const budgetCells = [
+    ...planCells('Hucha', (index) => (index === 9 ? 1200 : 900)),
+    ...planCells('Coche', () => 150),
+  ]
+  const categories = [
+    { id: 'Hucha', kind: 'saving' as const, name: 'Hucha', sortOrder: 0 },
+    { id: 'Coche', kind: 'saving' as const, name: 'Coche', sortOrder: 1 },
+  ]
 
   it('takes what the budget sets aside for saving this month', () => {
-    expect(monthlySaving({ budget } as unknown as State, 2026, NOW)).toBe(1350)
-    expect(monthlySaving({ budget } as unknown as State, 2025, NOW)).toBe(0)
+    expect(monthlySaving({ budgetCells, categories } as unknown as State, 2026, NOW)).toBe(1350)
+    expect(monthlySaving({ budgetCells, categories } as unknown as State, 2025, NOW)).toBe(0)
   })
 
   it('leaves free what the goals do not already take', () => {

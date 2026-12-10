@@ -25,8 +25,17 @@ import type { State } from '../../src/scripts/types'
 /** 3 October 2026: January to September are closed, October is in progress. */
 const NOW = new Date(2026, 9, 3)
 
-function plan(value: number, overrides: Record<number, number> = {}): number[] {
-  return Array.from({ length: 12 }, (_, month) => overrides[month] ?? value)
+function planCells(
+  categoryId: string,
+  value: number,
+  overrides: Record<number, number> = {},
+): State['budgetCells'] {
+  return Array.from({ length: 12 }, (_, month) => ({
+    categoryId,
+    year: 2026,
+    month: (month + 1) as Month,
+    amount: overrides[month] ?? value,
+  }))
 }
 
 function tx(type: string, category: string, month: number, amount: number) {
@@ -41,12 +50,11 @@ function state(): State {
       { id: 'Comida', kind: 'expense', name: 'Comida', sortOrder: 0 },
       { id: 'Ocio', kind: 'expense', name: 'Ocio', sortOrder: 1 },
     ],
-    budget: {
-      income: { Nómina: plan(2000) },
-      expense: { Comida: plan(300), Ocio: plan(100) },
-      saving: {},
-      investment: {},
-    },
+    budgetCells: [
+      ...planCells('Nómina', 2000),
+      ...planCells('Comida', 300),
+      ...planCells('Ocio', 100),
+    ],
     transactions: [
       tx('expense', 'Comida', 1, 280),
       tx('expense', 'Comida', 2, 320.5),

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { registerFinanceTools, type FinanceModelContext } from '../../src/lib/client/webmcp'
+import type { Month } from '../../src/lib/month'
 import { EMPTY_STATE_SEED, normalizeState } from '../../src/scripts/state'
 import type { State, Transaction } from '../../src/scripts/types'
 
@@ -112,7 +113,12 @@ describe('WebMCP finance queries', () => {
   it('returns the budget view model for the configured year', async () => {
     const { state, call } = await setup()
     state.categories = [{ id: 'Comida', kind: 'expense', name: 'Comida', sortOrder: 0 }]
-    state.budget.expense.Comida = Array(12).fill(50)
+    state.budgetCells = Array.from({ length: 12 }, (_, index) => ({
+      categoryId: 'Comida',
+      year: 2026,
+      month: (index + 1) as Month,
+      amount: 50,
+    }))
     expect(await call('get_budget', {})).toMatchObject({
       year: 2026,
       currency: 'EUR',

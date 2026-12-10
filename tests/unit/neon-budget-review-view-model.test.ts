@@ -17,10 +17,20 @@ import {
   type Decision,
 } from '../../src/neon/sections/budget/review-view-model'
 import { formatMoney } from '../../src/lib/format'
+import type { Month } from '../../src/lib/month'
 import type { State } from '../../src/scripts/types'
 
 /** 3 October 2026: January to September are closed. */
 const NOW = new Date(2026, 9, 3)
+
+function planCells(categoryId: string, year: number, value: number): State['budgetCells'] {
+  return Array.from({ length: 12 }, (_, index) => ({
+    categoryId,
+    year,
+    month: (index + 1) as Month,
+    amount: value,
+  }))
+}
 
 function tx(category: string, month: number, amount: number) {
   return { id: `${category}-${month}`, type: 'expense', categoryId: category, month, amount }
@@ -35,13 +45,11 @@ function build(now = NOW, year = 2026) {
       { id: 'Salud', kind: 'expense', name: 'Salud', sortOrder: 2 },
       { id: 'Sin plan', kind: 'expense', name: 'Sin plan', sortOrder: 3 },
     ],
-    budget: {
-      expense: {
-        Casa: Array(12).fill(650),
-        Súper: Array(12).fill(400),
-        Salud: Array(12).fill(60),
-      },
-    },
+    budgetCells: [
+      ...planCells('Casa', year, 650),
+      ...planCells('Súper', year, 400),
+      ...planCells('Salud', year, 60),
+    ],
     transactions: [
       ...Array.from({ length: 9 }, (_, i) => tx('Casa', i + 1, i === 2 ? 708 : 650)),
       ...Array.from({ length: 9 }, (_, i) => tx('Súper', i + 1, i < 5 ? 500 : 450)),
