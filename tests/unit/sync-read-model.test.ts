@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { applyRemoteChanges, emptyReadModel } from '../../src/lib/client/sync-read-model'
+import {
+  applyPendingCommands,
+  applyRemoteChanges,
+  emptyReadModel,
+  parseSyncBootstrap,
+  type RemoteChange,
+} from '../../src/lib/client/sync-read-model'
+import type { SyncCommandInput } from '../../src/lib/server/sync/command-schemas'
 
 describe('settings responses arriving out of order', () => {
   it('keeps newer welcome progress when an older acknowledgement arrives', () => {
@@ -35,5 +42,174 @@ describe('settings responses arriving out of order', () => {
       4,
     )
     expect(next.settings).toEqual({ version: 3, onboardingCompleted: 1 })
+  })
+})
+
+describe('pending commands over the read model (#605)', () => {
+  it('shows a queued investment purchase with its operation after a reload', () => {
+    const command: SyncCommandInput = {
+      commandId: 'pending-buy',
+      action: 'create',
+      entityType: 'transaction',
+      data: {
+        id: 'pending-transaction',
+        type: 'investment',
+        currency: 'EUR',
+        amount: -1206.2,
+        operation: {
+          symbol: 'VWCE',
+          instrumentId: 'instrument-1',
+          side: 'buy',
+          units: 10,
+          unitPrice: 120.5,
+          fee: 1.2,
+        },
+      },
+    }
+
+    const next = applyPendingCommands(emptyReadModel(), [command])
+
+    expect(next.transactions).toEqual([
+      expect.objectContaining({
+        id: 'pending-transaction',
+        tradeDetail: {
+          symbol: 'VWCE',
+          instrumentId: 'instrument-1',
+          side: 'buy',
+          quantity: '10',
+          price: 120.5,
+          fee: 1.2,
+          currency: 'EUR',
+        },
+      }),
+    ])
+  })
+
+  it('applies a queued update addressed by the local id and then its remove', () => {
+    const model = {
+      ...emptyReadModel(),
+      accounts: [{ id: 'server-account', legacyId: 'local-account', name: 'Vieja' }],
+    }
+    const commands: SyncCommandInput[] = [
+      {
+        commandId: 'pending-rename',
+        action: 'update',
+        entityType: 'account',
+        entityId: 'local-account',
+        baseVersion: 1,
+        patch: { name: 'Nueva' },
+      },
+      {
+        commandId: 'pending-remove',
+        action: 'remove',
+        entityType: 'account',
+        entityId: 'server-account',
+        baseVersion: 2,
+      },
+    ]
+
+    const renamed = applyPendingCommands(model, [commands[0]])
+    expect(renamed.accounts).toEqual([
+      expect.objectContaining({ id: 'server-account', name: 'Nueva' }),
+    ])
+    expect(applyPendingCommands(renamed, [commands[1]]).accounts).toEqual([])
+  })
+})
+
+describe('remote data is validated on entry (#605)', () => {
+  it('rejects a settings change whose payload is not an object', () => {
+    expect(() =>
+      applyRemoteChanges(
+        emptyReadModel(),
+        [
+          {
+            entityType: 'userSettings',
+            entityId: 'user',
+            changeType: 'update',
+            payload: '[1, 2]',
+          },
+        ],
+        1,
+      ),
+    ).toThrow('Ajustes remotos inválidos.')
+  })
+
+  it('rejects a change whose shape does not match the wire format', () => {
+    const malformed = {
+      entityType: 'account',
+      entityId: 7,
+      changeType: 'update',
+      payload: '{"id":"7"}',
+    } as unknown as RemoteChange
+
+    expect(() => applyRemoteChanges(emptyReadModel(), [malformed], 1)).toThrow(
+      'Cambio remoto inválido.',
+    )
+  })
+
+  it('rejects an entity-change payload that is not a row with its own id', () => {
+    expect(() =>
+      applyRemoteChanges(
+        emptyReadModel(),
+        [
+          {
+            entityType: 'account',
+            entityId: 'account-1',
+            changeType: 'update',
+            payload: '{"name":"Sin id"}',
+          },
+        ],
+        1,
+      ),
+    ).toThrow('Entidad remota inválida.')
+  })
+
+  it('accepts a server change row carrying its storage columns', () => {
+    const change = {
+      id: 'change-1',
+      userId: 'user-1',
+      revision: 3,
+      entityType: 'account',
+      entityId: 'account-1',
+      changeType: 'create',
+      payload: JSON.stringify({ id: 'account-1', name: 'Cuenta', version: 1 }),
+      createdAt: '2026-01-01T00:00:00.000Z',
+    } as unknown as RemoteChange
+
+    const next = applyRemoteChanges(emptyReadModel(), [change], 3)
+
+    expect(next.accounts).toEqual([{ id: 'account-1', name: 'Cuenta', version: 1 }])
+    expect(next.revision).toBe(3)
+  })
+
+  it('parses a bootstrap payload keeping every field of its rows', () => {
+    const payload = {
+      ...emptyReadModel(),
+      revision: 4,
+      year: 2026,
+      accounts: [{ id: 'account-1', legacyId: 'local-1', name: 'Cuenta', kind: 'cash' }],
+      instruments: [{ id: 'catalog-1', symbol: 'VWCE', quotes: [{ price: 120 }] }],
+    }
+
+    const parsed = parseSyncBootstrap(payload)
+
+    expect(parsed.accounts).toEqual(payload.accounts)
+    expect(parsed.instruments).toEqual(payload.instruments)
+    expect(parsed.revision).toBe(4)
+  })
+
+  it('rejects a bootstrap payload missing a collection or with a row without id', () => {
+    const missing = {
+      ...emptyReadModel(),
+      accounts: undefined,
+    }
+    expect(() => parseSyncBootstrap(missing)).toThrow('El bootstrap recibido no es válido.')
+
+    const rowWithoutId = { ...emptyReadModel(), accounts: [{ name: 'Sin id' }] }
+    expect(() => parseSyncBootstrap(rowWithoutId)).toThrow('El bootstrap recibido no es válido.')
+
+    expect(() => parseSyncBootstrap({ ...emptyReadModel(), revision: '4' })).toThrow(
+      'El bootstrap recibido no es válido.',
+    )
   })
 })

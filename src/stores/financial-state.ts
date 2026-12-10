@@ -33,11 +33,19 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
   const pendingMovements = computed(() => state.value.pendingMovements)
 
   function replaceState(nextState: unknown): State {
-    const normalized = normalizeState(nextState)
+    return replaceNormalizedState(normalizeState(nextState))
+  }
+
+  /**
+   * Installs a state that is already normalized (the sync reading path
+   * normalizes once, inside the projection) without paying for a second
+   * pass over data this same code just built (#605).
+   */
+  function replaceNormalizedState(nextState: State): State {
     // Integration credentials live encrypted server-side and must never be
     // retained in the client financial snapshot or its legacy persistence.
-    normalized.stockEvents.apiKey = ''
-    state.value = normalized
+    nextState.stockEvents.apiKey = ''
+    state.value = nextState
     errorMessage.value = null
     status.value = 'idle'
     return state.value
@@ -96,6 +104,7 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
     recurringRules,
     pendingMovements,
     replaceState,
+    replaceNormalizedState,
     failLoad,
     patchState,
     commitState,

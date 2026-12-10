@@ -70,9 +70,13 @@ import {
 import { resetLinkTargets } from '../lib/client/link-targets'
 import { createClientRuntime, type ClientRuntime } from '../lib/client/runtime'
 import { ClientStorage, type ClientStorageError } from '../lib/client/storage'
-import { applyRemoteChanges, type RemoteChange } from '../lib/client/sync-read-model'
+import {
+  applyPendingCommands,
+  applyRemoteChanges,
+  parseSyncBootstrap,
+  type RemoteChange,
+} from '../lib/client/sync-read-model'
 import { watchSyncConnection, withSyncLock } from '../lib/client/sync-connection'
-import { applyPendingCommands } from '../lib/client/pending-overlay'
 import { projectSyncV2State, type SyncV2Bootstrap } from '../lib/client/v2-state-projection'
 import { wipeAllClientData } from '../lib/client/wipe'
 import { quoteSourceKey } from '../domain/investment/symbol-matching'
@@ -235,7 +239,9 @@ export const useSyncStore = defineStore('sync', () => {
           if (quote && !nextState.quotes[instrument.id]) nextState.quotes[instrument.id] = quote
         }
       }
-      financialStateStore.replaceState(nextState)
+      // The projection already normalized this state once; installing it
+      // must not normalize it again (#605).
+      financialStateStore.replaceNormalizedState(nextState)
     })
   }
 
@@ -458,7 +464,15 @@ export const useSyncStore = defineStore('sync', () => {
           `No se pudieron cargar tus datos (${response.status}). Reintentando…`,
         )
       }
-      const bootstrap = (yield* readJson(response)) as SyncV2Bootstrap
+      const payload = yield* readJson(response)
+      const bootstrap = yield* Effect.try({
+        try: () => parseSyncBootstrap(payload),
+        catch: (error) =>
+          new SyncError({
+            message:
+              error instanceof Error ? error.message : 'El bootstrap recibido no es válido.',
+          }),
+      })
       readModel = yield* saveReadModel(bootstrap)
       readModelStale = false
       revision.value = readModel.revision

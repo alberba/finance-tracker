@@ -57,11 +57,16 @@ ellos, se pierde o el comando se rechaza; #205 fue un constructor que no lo llev
 ## Vuelta: de D1 al estado de la UI
 
 8. `src/lib/server/bootstrap-payload.ts` `buildBootstrapPayload` (`GET /api/bootstrap`).
-9. `src/lib/client/pending-overlay.ts`: aplica sobre el bootstrap los comandos aún en cola. Los
-   ajustes booleanos se declaran aquí. Reconstruye la operación de los comandos de movimientos
-   como `tradeDetail` para que también se vea tras reiniciar sin conexión; omitirla conserva la previa.
+9. `src/lib/client/sync-read-model.ts` `applyPendingCommands` (el mismo módulo que aplica los
+   cambios del servidor con `applyRemoteChanges`): aplica sobre el bootstrap los comandos aún
+   en cola. Los ajustes booleanos se declaran aquí. Reconstruye la operación de los comandos de
+   movimientos como `tradeDetail` para que también se vea tras reiniciar sin conexión; omitirla
+   conserva la previa. Los datos de red se validan una sola vez con Effect Schema al entrar en
+   este módulo (`parseSyncBootstrap` para el bootstrap; cada cambio y su payload en
+   `applyRemoteChanges`).
 10. `src/lib/client/v2-state-projection.ts` `projectSyncV2State`: filas relacionales → estado.
-11. `src/scripts/state.ts` `normalizeState` (valores por defecto y normalización) y
+11. `src/scripts/state.ts` `normalizeState`, una sola vez al final de la proyección (valores por
+    defecto y normalización), y
     `src/scripts/types.ts` (tipo `State`). Si la proyección emite un campo que `normalizeState`
     no conserva, se pierde. Moneda propia, hora y declarado se conservan para cualquier movimiento;
     solo los campos de operación se limpian cuando deja de ser inversión. No se inventan compra/venta,

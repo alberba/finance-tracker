@@ -7,9 +7,12 @@ import { seedAccount, seedUser } from '../repositories/fixtures'
 import { runWithDb } from '../../../../src/db/database'
 import * as syncRepository from '../../../../src/db/repositories/sync'
 import { projectSyncV2State } from '../../../../src/lib/client/v2-state-projection'
-import { applyPendingCommands } from '../../../../src/lib/client/pending-overlay'
 import { settingsUpdateCommandSchema } from '../../../../src/lib/server/sync/command-schemas'
-import { applyRemoteChanges, emptyReadModel } from '../../../../src/lib/client/sync-read-model'
+import {
+  applyPendingCommands,
+  applyRemoteChanges,
+  emptyReadModel,
+} from '../../../../src/lib/client/sync-read-model'
 
 /**
  * `user_settings` has no `entityId` to address, so `baseVersion` is its only
