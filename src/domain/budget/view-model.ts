@@ -6,6 +6,7 @@ import {
   monthIndex,
   type Month,
 } from '../../lib/month'
+import { plannedAmount } from '../../lib/budget-cells'
 import type { Tone } from '../../lib/tone'
 import { decorateCategoryLabel } from '../../scripts/category-emoji'
 import { MONTHS, type BudgetType, type State } from '../../scripts/types'
@@ -128,8 +129,9 @@ function buildType(state: State, type: BudgetType, current: number): BudgetTypeV
   const actuals = monthlyActuals(state, type)
   const empty = Array<number>(MONTHS.length).fill(0)
   const rows = getCategoriesForType(state, type).map((category): BudgetRow => {
+    // The year's plan is a derived reading of the cells (#609).
     const planned = ALL_MONTHS.map((month) =>
-      Number(state.budget[type]?.[category.id]?.[monthIndex(month)] || 0),
+      plannedAmount(state.budgetCells, category.id, state.year, month),
     )
     return {
       categoryId: category.id,

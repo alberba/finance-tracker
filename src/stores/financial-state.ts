@@ -28,7 +28,8 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
   const liabilityAccounts = computed(() => deriveLiabilityAccounts(state.value.accounts))
   const transactions = computed(() => state.value.transactions)
   const subscriptions = computed(() => state.value.subscriptions)
-  const budget = computed(() => state.value.budget)
+  /** Every budget cell, of every year (#609); a year's plan is derived from it. */
+  const budgetCells = computed(() => state.value.budgetCells)
   const goals = computed(() => state.value.goals)
   /** Investment accounts offered for new movements: the archived ones stay out. */
   const activeInvestmentAccounts = computed(() => activeEntities(investmentAccountsList.value))
@@ -73,16 +74,6 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
         draft.snapshots = draft.historicalSnapshots[draft.year] ?? {}
         delete draft.historicalSnapshots[draft.year]
       }
-      if (draft.historicalBudget) {
-        draft.historicalBudget[previousYear] = draft.budget
-        draft.budget = draft.historicalBudget[draft.year] ?? {
-          income: {},
-          expense: {},
-          saving: {},
-          investment: {},
-        }
-        delete draft.historicalBudget[draft.year]
-      }
     }
     return replaceState(draft)
   }
@@ -103,7 +94,7 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
     liabilityAccounts,
     transactions,
     subscriptions,
-    budget,
+    budgetCells,
     goals,
     activeInvestmentAccounts,
     contributions,

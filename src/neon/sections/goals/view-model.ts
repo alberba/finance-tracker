@@ -1,5 +1,5 @@
 import { buildSavingGoals } from '../../../domain/goals/view-model'
-import { categoryNameOf } from '../../../lib/categories'
+import { categoryById, categoryNameOf } from '../../../lib/categories'
 import { formatMonthName, formatNumber } from '../../../lib/format'
 import { asMonth } from '../../../lib/month'
 import { parseDecimal } from '../../../lib/number'
@@ -280,13 +280,21 @@ export function splitView(
 }
 
 /** What the budget sets aside for saving this month; 0 when it is another year's budget. */
-export function monthlySaving(state: Pick<State, 'budget'>, year: number, date: Date): number {
+export function monthlySaving(
+  state: Pick<State, 'budgetCells' | 'categories'>,
+  year: number,
+  date: Date,
+): number {
   if (year !== date.getFullYear()) return 0
-  const month = date.getMonth()
-  return Object.values(state.budget.saving ?? {}).reduce(
-    (sum, plan) => sum + Number(plan?.[month] ?? 0),
-    0,
-  )
+  const month = asMonth(date.getMonth() + 1) ?? 1
+  return (state.budgetCells ?? [])
+    .filter(
+      (cell) =>
+        cell.year === year &&
+        cell.month === month &&
+        categoryById(state.categories, cell.categoryId)?.kind === 'saving',
+    )
+    .reduce((sum, cell) => sum + Number(cell.amount || 0), 0)
 }
 
 /** The monthly saving the goals do not already take. */

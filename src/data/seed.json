@@ -570,350 +570,1736 @@
       "liabilities": {}
     }
   },
-  "budget": {
-    "income": {
-      "seed-category-income-0": [
-        2000,
-        2000,
-        2000,
-        2000,
-        2000,
-        2000,
-        2000,
-        2000,
-        2000,
-        2000,
-        2000,
-        2000
-      ],
-      "seed-category-income-1": [
-        40,
-        40,
-        40,
-        40,
-        40,
-        40,
-        40,
-        40,
-        40,
-        40,
-        40,
-        40
-      ],
-      "seed-category-income-2": [
-        20,
-        20,
-        20,
-        20,
-        20,
-        20,
-        20,
-        20,
-        20,
-        20,
-        20,
-        20
-      ]
+  "budgetCells": [
+    {
+      "categoryId": "seed-category-income-0",
+      "year": 2026,
+      "month": 1,
+      "amount": 2000
     },
-    "expense": {
-      "seed-category-expense-0": [
-        220,
-        220,
-        220,
-        220,
-        220,
-        220,
-        220,
-        220,
-        220,
-        220,
-        220,
-        220
-      ],
-      "seed-category-expense-1": [
-        70,
-        70,
-        70,
-        70,
-        70,
-        70,
-        70,
-        70,
-        70,
-        70,
-        70,
-        70
-      ],
-      "seed-category-expense-2": [
-        60,
-        60,
-        60,
-        60,
-        60,
-        60,
-        60,
-        60,
-        60,
-        60,
-        60,
-        60
-      ],
-      "seed-category-expense-3": [
-        50,
-        50,
-        50,
-        50,
-        50,
-        50,
-        50,
-        50,
-        50,
-        50,
-        50,
-        50
-      ],
-      "seed-category-expense-4": [
-        30,
-        30,
-        30,
-        30,
-        30,
-        30,
-        30,
-        30,
-        30,
-        30,
-        30,
-        30
-      ],
-      "seed-category-expense-5": [
-        15,
-        15,
-        15,
-        15,
-        15,
-        15,
-        15,
-        15,
-        15,
-        15,
-        15,
-        15
-      ],
-      "seed-category-expense-6": [
-        30,
-        30,
-        30,
-        30,
-        30,
-        30,
-        30,
-        30,
-        30,
-        30,
-        30,
-        30
-      ],
-      "seed-category-expense-7": [
-        60,
-        60,
-        60,
-        60,
-        60,
-        60,
-        60,
-        60,
-        60,
-        60,
-        60,
-        60
-      ],
-      "seed-category-expense-8": [
-        40,
-        40,
-        40,
-        40,
-        40,
-        40,
-        40,
-        40,
-        40,
-        40,
-        40,
-        40
-      ],
-      "seed-category-expense-9": [
-        20,
-        20,
-        20,
-        20,
-        20,
-        20,
-        20,
-        20,
-        20,
-        20,
-        20,
-        20
-      ],
-      "seed-category-expense-10": [
-        15,
-        15,
-        15,
-        15,
-        15,
-        15,
-        15,
-        15,
-        15,
-        15,
-        15,
-        15
-      ],
-      "seed-category-expense-11": [
-        30,
-        30,
-        30,
-        30,
-        30,
-        30,
-        30,
-        30,
-        30,
-        30,
-        30,
-        30
-      ]
+    {
+      "categoryId": "seed-category-income-0",
+      "year": 2026,
+      "month": 2,
+      "amount": 2000
     },
-    "investment": {
-      "seed-category-investment-0": [
-        200,
-        200,
-        200,
-        200,
-        200,
-        200,
-        200,
-        200,
-        200,
-        200,
-        200,
-        200
-      ],
-      "seed-category-investment-1": [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0
-      ],
-      "seed-category-investment-2": [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0
-      ],
-      "seed-category-investment-3": [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0
-      ],
-      "seed-category-investment-4": [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0
-      ],
-      "seed-category-investment-5": [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0
-      ],
-      "seed-category-investment-6": [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0
-      ],
-      "seed-category-investment-7": [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0
-      ],
-      "seed-category-investment-8": [
-        25,
-        25,
-        25,
-        25,
-        25,
-        25,
-        25,
-        25,
-        25,
-        25,
-        25,
-        25
-      ]
+    {
+      "categoryId": "seed-category-income-0",
+      "year": 2026,
+      "month": 3,
+      "amount": 2000
+    },
+    {
+      "categoryId": "seed-category-income-0",
+      "year": 2026,
+      "month": 4,
+      "amount": 2000
+    },
+    {
+      "categoryId": "seed-category-income-0",
+      "year": 2026,
+      "month": 5,
+      "amount": 2000
+    },
+    {
+      "categoryId": "seed-category-income-0",
+      "year": 2026,
+      "month": 6,
+      "amount": 2000
+    },
+    {
+      "categoryId": "seed-category-income-0",
+      "year": 2026,
+      "month": 7,
+      "amount": 2000
+    },
+    {
+      "categoryId": "seed-category-income-0",
+      "year": 2026,
+      "month": 8,
+      "amount": 2000
+    },
+    {
+      "categoryId": "seed-category-income-0",
+      "year": 2026,
+      "month": 9,
+      "amount": 2000
+    },
+    {
+      "categoryId": "seed-category-income-0",
+      "year": 2026,
+      "month": 10,
+      "amount": 2000
+    },
+    {
+      "categoryId": "seed-category-income-0",
+      "year": 2026,
+      "month": 11,
+      "amount": 2000
+    },
+    {
+      "categoryId": "seed-category-income-0",
+      "year": 2026,
+      "month": 12,
+      "amount": 2000
+    },
+    {
+      "categoryId": "seed-category-income-1",
+      "year": 2026,
+      "month": 1,
+      "amount": 40
+    },
+    {
+      "categoryId": "seed-category-income-1",
+      "year": 2026,
+      "month": 2,
+      "amount": 40
+    },
+    {
+      "categoryId": "seed-category-income-1",
+      "year": 2026,
+      "month": 3,
+      "amount": 40
+    },
+    {
+      "categoryId": "seed-category-income-1",
+      "year": 2026,
+      "month": 4,
+      "amount": 40
+    },
+    {
+      "categoryId": "seed-category-income-1",
+      "year": 2026,
+      "month": 5,
+      "amount": 40
+    },
+    {
+      "categoryId": "seed-category-income-1",
+      "year": 2026,
+      "month": 6,
+      "amount": 40
+    },
+    {
+      "categoryId": "seed-category-income-1",
+      "year": 2026,
+      "month": 7,
+      "amount": 40
+    },
+    {
+      "categoryId": "seed-category-income-1",
+      "year": 2026,
+      "month": 8,
+      "amount": 40
+    },
+    {
+      "categoryId": "seed-category-income-1",
+      "year": 2026,
+      "month": 9,
+      "amount": 40
+    },
+    {
+      "categoryId": "seed-category-income-1",
+      "year": 2026,
+      "month": 10,
+      "amount": 40
+    },
+    {
+      "categoryId": "seed-category-income-1",
+      "year": 2026,
+      "month": 11,
+      "amount": 40
+    },
+    {
+      "categoryId": "seed-category-income-1",
+      "year": 2026,
+      "month": 12,
+      "amount": 40
+    },
+    {
+      "categoryId": "seed-category-income-2",
+      "year": 2026,
+      "month": 1,
+      "amount": 20
+    },
+    {
+      "categoryId": "seed-category-income-2",
+      "year": 2026,
+      "month": 2,
+      "amount": 20
+    },
+    {
+      "categoryId": "seed-category-income-2",
+      "year": 2026,
+      "month": 3,
+      "amount": 20
+    },
+    {
+      "categoryId": "seed-category-income-2",
+      "year": 2026,
+      "month": 4,
+      "amount": 20
+    },
+    {
+      "categoryId": "seed-category-income-2",
+      "year": 2026,
+      "month": 5,
+      "amount": 20
+    },
+    {
+      "categoryId": "seed-category-income-2",
+      "year": 2026,
+      "month": 6,
+      "amount": 20
+    },
+    {
+      "categoryId": "seed-category-income-2",
+      "year": 2026,
+      "month": 7,
+      "amount": 20
+    },
+    {
+      "categoryId": "seed-category-income-2",
+      "year": 2026,
+      "month": 8,
+      "amount": 20
+    },
+    {
+      "categoryId": "seed-category-income-2",
+      "year": 2026,
+      "month": 9,
+      "amount": 20
+    },
+    {
+      "categoryId": "seed-category-income-2",
+      "year": 2026,
+      "month": 10,
+      "amount": 20
+    },
+    {
+      "categoryId": "seed-category-income-2",
+      "year": 2026,
+      "month": 11,
+      "amount": 20
+    },
+    {
+      "categoryId": "seed-category-income-2",
+      "year": 2026,
+      "month": 12,
+      "amount": 20
+    },
+    {
+      "categoryId": "seed-category-expense-0",
+      "year": 2026,
+      "month": 1,
+      "amount": 220
+    },
+    {
+      "categoryId": "seed-category-expense-0",
+      "year": 2026,
+      "month": 2,
+      "amount": 220
+    },
+    {
+      "categoryId": "seed-category-expense-0",
+      "year": 2026,
+      "month": 3,
+      "amount": 220
+    },
+    {
+      "categoryId": "seed-category-expense-0",
+      "year": 2026,
+      "month": 4,
+      "amount": 220
+    },
+    {
+      "categoryId": "seed-category-expense-0",
+      "year": 2026,
+      "month": 5,
+      "amount": 220
+    },
+    {
+      "categoryId": "seed-category-expense-0",
+      "year": 2026,
+      "month": 6,
+      "amount": 220
+    },
+    {
+      "categoryId": "seed-category-expense-0",
+      "year": 2026,
+      "month": 7,
+      "amount": 220
+    },
+    {
+      "categoryId": "seed-category-expense-0",
+      "year": 2026,
+      "month": 8,
+      "amount": 220
+    },
+    {
+      "categoryId": "seed-category-expense-0",
+      "year": 2026,
+      "month": 9,
+      "amount": 220
+    },
+    {
+      "categoryId": "seed-category-expense-0",
+      "year": 2026,
+      "month": 10,
+      "amount": 220
+    },
+    {
+      "categoryId": "seed-category-expense-0",
+      "year": 2026,
+      "month": 11,
+      "amount": 220
+    },
+    {
+      "categoryId": "seed-category-expense-0",
+      "year": 2026,
+      "month": 12,
+      "amount": 220
+    },
+    {
+      "categoryId": "seed-category-expense-1",
+      "year": 2026,
+      "month": 1,
+      "amount": 70
+    },
+    {
+      "categoryId": "seed-category-expense-1",
+      "year": 2026,
+      "month": 2,
+      "amount": 70
+    },
+    {
+      "categoryId": "seed-category-expense-1",
+      "year": 2026,
+      "month": 3,
+      "amount": 70
+    },
+    {
+      "categoryId": "seed-category-expense-1",
+      "year": 2026,
+      "month": 4,
+      "amount": 70
+    },
+    {
+      "categoryId": "seed-category-expense-1",
+      "year": 2026,
+      "month": 5,
+      "amount": 70
+    },
+    {
+      "categoryId": "seed-category-expense-1",
+      "year": 2026,
+      "month": 6,
+      "amount": 70
+    },
+    {
+      "categoryId": "seed-category-expense-1",
+      "year": 2026,
+      "month": 7,
+      "amount": 70
+    },
+    {
+      "categoryId": "seed-category-expense-1",
+      "year": 2026,
+      "month": 8,
+      "amount": 70
+    },
+    {
+      "categoryId": "seed-category-expense-1",
+      "year": 2026,
+      "month": 9,
+      "amount": 70
+    },
+    {
+      "categoryId": "seed-category-expense-1",
+      "year": 2026,
+      "month": 10,
+      "amount": 70
+    },
+    {
+      "categoryId": "seed-category-expense-1",
+      "year": 2026,
+      "month": 11,
+      "amount": 70
+    },
+    {
+      "categoryId": "seed-category-expense-1",
+      "year": 2026,
+      "month": 12,
+      "amount": 70
+    },
+    {
+      "categoryId": "seed-category-expense-2",
+      "year": 2026,
+      "month": 1,
+      "amount": 60
+    },
+    {
+      "categoryId": "seed-category-expense-2",
+      "year": 2026,
+      "month": 2,
+      "amount": 60
+    },
+    {
+      "categoryId": "seed-category-expense-2",
+      "year": 2026,
+      "month": 3,
+      "amount": 60
+    },
+    {
+      "categoryId": "seed-category-expense-2",
+      "year": 2026,
+      "month": 4,
+      "amount": 60
+    },
+    {
+      "categoryId": "seed-category-expense-2",
+      "year": 2026,
+      "month": 5,
+      "amount": 60
+    },
+    {
+      "categoryId": "seed-category-expense-2",
+      "year": 2026,
+      "month": 6,
+      "amount": 60
+    },
+    {
+      "categoryId": "seed-category-expense-2",
+      "year": 2026,
+      "month": 7,
+      "amount": 60
+    },
+    {
+      "categoryId": "seed-category-expense-2",
+      "year": 2026,
+      "month": 8,
+      "amount": 60
+    },
+    {
+      "categoryId": "seed-category-expense-2",
+      "year": 2026,
+      "month": 9,
+      "amount": 60
+    },
+    {
+      "categoryId": "seed-category-expense-2",
+      "year": 2026,
+      "month": 10,
+      "amount": 60
+    },
+    {
+      "categoryId": "seed-category-expense-2",
+      "year": 2026,
+      "month": 11,
+      "amount": 60
+    },
+    {
+      "categoryId": "seed-category-expense-2",
+      "year": 2026,
+      "month": 12,
+      "amount": 60
+    },
+    {
+      "categoryId": "seed-category-expense-3",
+      "year": 2026,
+      "month": 1,
+      "amount": 50
+    },
+    {
+      "categoryId": "seed-category-expense-3",
+      "year": 2026,
+      "month": 2,
+      "amount": 50
+    },
+    {
+      "categoryId": "seed-category-expense-3",
+      "year": 2026,
+      "month": 3,
+      "amount": 50
+    },
+    {
+      "categoryId": "seed-category-expense-3",
+      "year": 2026,
+      "month": 4,
+      "amount": 50
+    },
+    {
+      "categoryId": "seed-category-expense-3",
+      "year": 2026,
+      "month": 5,
+      "amount": 50
+    },
+    {
+      "categoryId": "seed-category-expense-3",
+      "year": 2026,
+      "month": 6,
+      "amount": 50
+    },
+    {
+      "categoryId": "seed-category-expense-3",
+      "year": 2026,
+      "month": 7,
+      "amount": 50
+    },
+    {
+      "categoryId": "seed-category-expense-3",
+      "year": 2026,
+      "month": 8,
+      "amount": 50
+    },
+    {
+      "categoryId": "seed-category-expense-3",
+      "year": 2026,
+      "month": 9,
+      "amount": 50
+    },
+    {
+      "categoryId": "seed-category-expense-3",
+      "year": 2026,
+      "month": 10,
+      "amount": 50
+    },
+    {
+      "categoryId": "seed-category-expense-3",
+      "year": 2026,
+      "month": 11,
+      "amount": 50
+    },
+    {
+      "categoryId": "seed-category-expense-3",
+      "year": 2026,
+      "month": 12,
+      "amount": 50
+    },
+    {
+      "categoryId": "seed-category-expense-4",
+      "year": 2026,
+      "month": 1,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-4",
+      "year": 2026,
+      "month": 2,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-4",
+      "year": 2026,
+      "month": 3,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-4",
+      "year": 2026,
+      "month": 4,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-4",
+      "year": 2026,
+      "month": 5,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-4",
+      "year": 2026,
+      "month": 6,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-4",
+      "year": 2026,
+      "month": 7,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-4",
+      "year": 2026,
+      "month": 8,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-4",
+      "year": 2026,
+      "month": 9,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-4",
+      "year": 2026,
+      "month": 10,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-4",
+      "year": 2026,
+      "month": 11,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-4",
+      "year": 2026,
+      "month": 12,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-5",
+      "year": 2026,
+      "month": 1,
+      "amount": 15
+    },
+    {
+      "categoryId": "seed-category-expense-5",
+      "year": 2026,
+      "month": 2,
+      "amount": 15
+    },
+    {
+      "categoryId": "seed-category-expense-5",
+      "year": 2026,
+      "month": 3,
+      "amount": 15
+    },
+    {
+      "categoryId": "seed-category-expense-5",
+      "year": 2026,
+      "month": 4,
+      "amount": 15
+    },
+    {
+      "categoryId": "seed-category-expense-5",
+      "year": 2026,
+      "month": 5,
+      "amount": 15
+    },
+    {
+      "categoryId": "seed-category-expense-5",
+      "year": 2026,
+      "month": 6,
+      "amount": 15
+    },
+    {
+      "categoryId": "seed-category-expense-5",
+      "year": 2026,
+      "month": 7,
+      "amount": 15
+    },
+    {
+      "categoryId": "seed-category-expense-5",
+      "year": 2026,
+      "month": 8,
+      "amount": 15
+    },
+    {
+      "categoryId": "seed-category-expense-5",
+      "year": 2026,
+      "month": 9,
+      "amount": 15
+    },
+    {
+      "categoryId": "seed-category-expense-5",
+      "year": 2026,
+      "month": 10,
+      "amount": 15
+    },
+    {
+      "categoryId": "seed-category-expense-5",
+      "year": 2026,
+      "month": 11,
+      "amount": 15
+    },
+    {
+      "categoryId": "seed-category-expense-5",
+      "year": 2026,
+      "month": 12,
+      "amount": 15
+    },
+    {
+      "categoryId": "seed-category-expense-6",
+      "year": 2026,
+      "month": 1,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-6",
+      "year": 2026,
+      "month": 2,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-6",
+      "year": 2026,
+      "month": 3,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-6",
+      "year": 2026,
+      "month": 4,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-6",
+      "year": 2026,
+      "month": 5,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-6",
+      "year": 2026,
+      "month": 6,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-6",
+      "year": 2026,
+      "month": 7,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-6",
+      "year": 2026,
+      "month": 8,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-6",
+      "year": 2026,
+      "month": 9,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-6",
+      "year": 2026,
+      "month": 10,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-6",
+      "year": 2026,
+      "month": 11,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-6",
+      "year": 2026,
+      "month": 12,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-7",
+      "year": 2026,
+      "month": 1,
+      "amount": 60
+    },
+    {
+      "categoryId": "seed-category-expense-7",
+      "year": 2026,
+      "month": 2,
+      "amount": 60
+    },
+    {
+      "categoryId": "seed-category-expense-7",
+      "year": 2026,
+      "month": 3,
+      "amount": 60
+    },
+    {
+      "categoryId": "seed-category-expense-7",
+      "year": 2026,
+      "month": 4,
+      "amount": 60
+    },
+    {
+      "categoryId": "seed-category-expense-7",
+      "year": 2026,
+      "month": 5,
+      "amount": 60
+    },
+    {
+      "categoryId": "seed-category-expense-7",
+      "year": 2026,
+      "month": 6,
+      "amount": 60
+    },
+    {
+      "categoryId": "seed-category-expense-7",
+      "year": 2026,
+      "month": 7,
+      "amount": 60
+    },
+    {
+      "categoryId": "seed-category-expense-7",
+      "year": 2026,
+      "month": 8,
+      "amount": 60
+    },
+    {
+      "categoryId": "seed-category-expense-7",
+      "year": 2026,
+      "month": 9,
+      "amount": 60
+    },
+    {
+      "categoryId": "seed-category-expense-7",
+      "year": 2026,
+      "month": 10,
+      "amount": 60
+    },
+    {
+      "categoryId": "seed-category-expense-7",
+      "year": 2026,
+      "month": 11,
+      "amount": 60
+    },
+    {
+      "categoryId": "seed-category-expense-7",
+      "year": 2026,
+      "month": 12,
+      "amount": 60
+    },
+    {
+      "categoryId": "seed-category-expense-8",
+      "year": 2026,
+      "month": 1,
+      "amount": 40
+    },
+    {
+      "categoryId": "seed-category-expense-8",
+      "year": 2026,
+      "month": 2,
+      "amount": 40
+    },
+    {
+      "categoryId": "seed-category-expense-8",
+      "year": 2026,
+      "month": 3,
+      "amount": 40
+    },
+    {
+      "categoryId": "seed-category-expense-8",
+      "year": 2026,
+      "month": 4,
+      "amount": 40
+    },
+    {
+      "categoryId": "seed-category-expense-8",
+      "year": 2026,
+      "month": 5,
+      "amount": 40
+    },
+    {
+      "categoryId": "seed-category-expense-8",
+      "year": 2026,
+      "month": 6,
+      "amount": 40
+    },
+    {
+      "categoryId": "seed-category-expense-8",
+      "year": 2026,
+      "month": 7,
+      "amount": 40
+    },
+    {
+      "categoryId": "seed-category-expense-8",
+      "year": 2026,
+      "month": 8,
+      "amount": 40
+    },
+    {
+      "categoryId": "seed-category-expense-8",
+      "year": 2026,
+      "month": 9,
+      "amount": 40
+    },
+    {
+      "categoryId": "seed-category-expense-8",
+      "year": 2026,
+      "month": 10,
+      "amount": 40
+    },
+    {
+      "categoryId": "seed-category-expense-8",
+      "year": 2026,
+      "month": 11,
+      "amount": 40
+    },
+    {
+      "categoryId": "seed-category-expense-8",
+      "year": 2026,
+      "month": 12,
+      "amount": 40
+    },
+    {
+      "categoryId": "seed-category-expense-9",
+      "year": 2026,
+      "month": 1,
+      "amount": 20
+    },
+    {
+      "categoryId": "seed-category-expense-9",
+      "year": 2026,
+      "month": 2,
+      "amount": 20
+    },
+    {
+      "categoryId": "seed-category-expense-9",
+      "year": 2026,
+      "month": 3,
+      "amount": 20
+    },
+    {
+      "categoryId": "seed-category-expense-9",
+      "year": 2026,
+      "month": 4,
+      "amount": 20
+    },
+    {
+      "categoryId": "seed-category-expense-9",
+      "year": 2026,
+      "month": 5,
+      "amount": 20
+    },
+    {
+      "categoryId": "seed-category-expense-9",
+      "year": 2026,
+      "month": 6,
+      "amount": 20
+    },
+    {
+      "categoryId": "seed-category-expense-9",
+      "year": 2026,
+      "month": 7,
+      "amount": 20
+    },
+    {
+      "categoryId": "seed-category-expense-9",
+      "year": 2026,
+      "month": 8,
+      "amount": 20
+    },
+    {
+      "categoryId": "seed-category-expense-9",
+      "year": 2026,
+      "month": 9,
+      "amount": 20
+    },
+    {
+      "categoryId": "seed-category-expense-9",
+      "year": 2026,
+      "month": 10,
+      "amount": 20
+    },
+    {
+      "categoryId": "seed-category-expense-9",
+      "year": 2026,
+      "month": 11,
+      "amount": 20
+    },
+    {
+      "categoryId": "seed-category-expense-9",
+      "year": 2026,
+      "month": 12,
+      "amount": 20
+    },
+    {
+      "categoryId": "seed-category-expense-10",
+      "year": 2026,
+      "month": 1,
+      "amount": 15
+    },
+    {
+      "categoryId": "seed-category-expense-10",
+      "year": 2026,
+      "month": 2,
+      "amount": 15
+    },
+    {
+      "categoryId": "seed-category-expense-10",
+      "year": 2026,
+      "month": 3,
+      "amount": 15
+    },
+    {
+      "categoryId": "seed-category-expense-10",
+      "year": 2026,
+      "month": 4,
+      "amount": 15
+    },
+    {
+      "categoryId": "seed-category-expense-10",
+      "year": 2026,
+      "month": 5,
+      "amount": 15
+    },
+    {
+      "categoryId": "seed-category-expense-10",
+      "year": 2026,
+      "month": 6,
+      "amount": 15
+    },
+    {
+      "categoryId": "seed-category-expense-10",
+      "year": 2026,
+      "month": 7,
+      "amount": 15
+    },
+    {
+      "categoryId": "seed-category-expense-10",
+      "year": 2026,
+      "month": 8,
+      "amount": 15
+    },
+    {
+      "categoryId": "seed-category-expense-10",
+      "year": 2026,
+      "month": 9,
+      "amount": 15
+    },
+    {
+      "categoryId": "seed-category-expense-10",
+      "year": 2026,
+      "month": 10,
+      "amount": 15
+    },
+    {
+      "categoryId": "seed-category-expense-10",
+      "year": 2026,
+      "month": 11,
+      "amount": 15
+    },
+    {
+      "categoryId": "seed-category-expense-10",
+      "year": 2026,
+      "month": 12,
+      "amount": 15
+    },
+    {
+      "categoryId": "seed-category-expense-11",
+      "year": 2026,
+      "month": 1,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-11",
+      "year": 2026,
+      "month": 2,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-11",
+      "year": 2026,
+      "month": 3,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-11",
+      "year": 2026,
+      "month": 4,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-11",
+      "year": 2026,
+      "month": 5,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-11",
+      "year": 2026,
+      "month": 6,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-11",
+      "year": 2026,
+      "month": 7,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-11",
+      "year": 2026,
+      "month": 8,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-11",
+      "year": 2026,
+      "month": 9,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-11",
+      "year": 2026,
+      "month": 10,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-11",
+      "year": 2026,
+      "month": 11,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-expense-11",
+      "year": 2026,
+      "month": 12,
+      "amount": 30
+    },
+    {
+      "categoryId": "seed-category-investment-0",
+      "year": 2026,
+      "month": 1,
+      "amount": 200
+    },
+    {
+      "categoryId": "seed-category-investment-0",
+      "year": 2026,
+      "month": 2,
+      "amount": 200
+    },
+    {
+      "categoryId": "seed-category-investment-0",
+      "year": 2026,
+      "month": 3,
+      "amount": 200
+    },
+    {
+      "categoryId": "seed-category-investment-0",
+      "year": 2026,
+      "month": 4,
+      "amount": 200
+    },
+    {
+      "categoryId": "seed-category-investment-0",
+      "year": 2026,
+      "month": 5,
+      "amount": 200
+    },
+    {
+      "categoryId": "seed-category-investment-0",
+      "year": 2026,
+      "month": 6,
+      "amount": 200
+    },
+    {
+      "categoryId": "seed-category-investment-0",
+      "year": 2026,
+      "month": 7,
+      "amount": 200
+    },
+    {
+      "categoryId": "seed-category-investment-0",
+      "year": 2026,
+      "month": 8,
+      "amount": 200
+    },
+    {
+      "categoryId": "seed-category-investment-0",
+      "year": 2026,
+      "month": 9,
+      "amount": 200
+    },
+    {
+      "categoryId": "seed-category-investment-0",
+      "year": 2026,
+      "month": 10,
+      "amount": 200
+    },
+    {
+      "categoryId": "seed-category-investment-0",
+      "year": 2026,
+      "month": 11,
+      "amount": 200
+    },
+    {
+      "categoryId": "seed-category-investment-0",
+      "year": 2026,
+      "month": 12,
+      "amount": 200
+    },
+    {
+      "categoryId": "seed-category-investment-1",
+      "year": 2026,
+      "month": 1,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-1",
+      "year": 2026,
+      "month": 2,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-1",
+      "year": 2026,
+      "month": 3,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-1",
+      "year": 2026,
+      "month": 4,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-1",
+      "year": 2026,
+      "month": 5,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-1",
+      "year": 2026,
+      "month": 6,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-1",
+      "year": 2026,
+      "month": 7,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-1",
+      "year": 2026,
+      "month": 8,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-1",
+      "year": 2026,
+      "month": 9,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-1",
+      "year": 2026,
+      "month": 10,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-1",
+      "year": 2026,
+      "month": 11,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-1",
+      "year": 2026,
+      "month": 12,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-2",
+      "year": 2026,
+      "month": 1,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-2",
+      "year": 2026,
+      "month": 2,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-2",
+      "year": 2026,
+      "month": 3,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-2",
+      "year": 2026,
+      "month": 4,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-2",
+      "year": 2026,
+      "month": 5,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-2",
+      "year": 2026,
+      "month": 6,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-2",
+      "year": 2026,
+      "month": 7,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-2",
+      "year": 2026,
+      "month": 8,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-2",
+      "year": 2026,
+      "month": 9,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-2",
+      "year": 2026,
+      "month": 10,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-2",
+      "year": 2026,
+      "month": 11,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-2",
+      "year": 2026,
+      "month": 12,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-3",
+      "year": 2026,
+      "month": 1,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-3",
+      "year": 2026,
+      "month": 2,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-3",
+      "year": 2026,
+      "month": 3,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-3",
+      "year": 2026,
+      "month": 4,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-3",
+      "year": 2026,
+      "month": 5,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-3",
+      "year": 2026,
+      "month": 6,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-3",
+      "year": 2026,
+      "month": 7,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-3",
+      "year": 2026,
+      "month": 8,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-3",
+      "year": 2026,
+      "month": 9,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-3",
+      "year": 2026,
+      "month": 10,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-3",
+      "year": 2026,
+      "month": 11,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-3",
+      "year": 2026,
+      "month": 12,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-4",
+      "year": 2026,
+      "month": 1,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-4",
+      "year": 2026,
+      "month": 2,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-4",
+      "year": 2026,
+      "month": 3,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-4",
+      "year": 2026,
+      "month": 4,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-4",
+      "year": 2026,
+      "month": 5,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-4",
+      "year": 2026,
+      "month": 6,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-4",
+      "year": 2026,
+      "month": 7,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-4",
+      "year": 2026,
+      "month": 8,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-4",
+      "year": 2026,
+      "month": 9,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-4",
+      "year": 2026,
+      "month": 10,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-4",
+      "year": 2026,
+      "month": 11,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-4",
+      "year": 2026,
+      "month": 12,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-5",
+      "year": 2026,
+      "month": 1,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-5",
+      "year": 2026,
+      "month": 2,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-5",
+      "year": 2026,
+      "month": 3,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-5",
+      "year": 2026,
+      "month": 4,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-5",
+      "year": 2026,
+      "month": 5,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-5",
+      "year": 2026,
+      "month": 6,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-5",
+      "year": 2026,
+      "month": 7,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-5",
+      "year": 2026,
+      "month": 8,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-5",
+      "year": 2026,
+      "month": 9,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-5",
+      "year": 2026,
+      "month": 10,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-5",
+      "year": 2026,
+      "month": 11,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-5",
+      "year": 2026,
+      "month": 12,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-6",
+      "year": 2026,
+      "month": 1,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-6",
+      "year": 2026,
+      "month": 2,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-6",
+      "year": 2026,
+      "month": 3,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-6",
+      "year": 2026,
+      "month": 4,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-6",
+      "year": 2026,
+      "month": 5,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-6",
+      "year": 2026,
+      "month": 6,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-6",
+      "year": 2026,
+      "month": 7,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-6",
+      "year": 2026,
+      "month": 8,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-6",
+      "year": 2026,
+      "month": 9,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-6",
+      "year": 2026,
+      "month": 10,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-6",
+      "year": 2026,
+      "month": 11,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-6",
+      "year": 2026,
+      "month": 12,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-7",
+      "year": 2026,
+      "month": 1,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-7",
+      "year": 2026,
+      "month": 2,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-7",
+      "year": 2026,
+      "month": 3,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-7",
+      "year": 2026,
+      "month": 4,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-7",
+      "year": 2026,
+      "month": 5,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-7",
+      "year": 2026,
+      "month": 6,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-7",
+      "year": 2026,
+      "month": 7,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-7",
+      "year": 2026,
+      "month": 8,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-7",
+      "year": 2026,
+      "month": 9,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-7",
+      "year": 2026,
+      "month": 10,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-7",
+      "year": 2026,
+      "month": 11,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-7",
+      "year": 2026,
+      "month": 12,
+      "amount": 0
+    },
+    {
+      "categoryId": "seed-category-investment-8",
+      "year": 2026,
+      "month": 1,
+      "amount": 25
+    },
+    {
+      "categoryId": "seed-category-investment-8",
+      "year": 2026,
+      "month": 2,
+      "amount": 25
+    },
+    {
+      "categoryId": "seed-category-investment-8",
+      "year": 2026,
+      "month": 3,
+      "amount": 25
+    },
+    {
+      "categoryId": "seed-category-investment-8",
+      "year": 2026,
+      "month": 4,
+      "amount": 25
+    },
+    {
+      "categoryId": "seed-category-investment-8",
+      "year": 2026,
+      "month": 5,
+      "amount": 25
+    },
+    {
+      "categoryId": "seed-category-investment-8",
+      "year": 2026,
+      "month": 6,
+      "amount": 25
+    },
+    {
+      "categoryId": "seed-category-investment-8",
+      "year": 2026,
+      "month": 7,
+      "amount": 25
+    },
+    {
+      "categoryId": "seed-category-investment-8",
+      "year": 2026,
+      "month": 8,
+      "amount": 25
+    },
+    {
+      "categoryId": "seed-category-investment-8",
+      "year": 2026,
+      "month": 9,
+      "amount": 25
+    },
+    {
+      "categoryId": "seed-category-investment-8",
+      "year": 2026,
+      "month": 10,
+      "amount": 25
+    },
+    {
+      "categoryId": "seed-category-investment-8",
+      "year": 2026,
+      "month": 11,
+      "amount": 25
+    },
+    {
+      "categoryId": "seed-category-investment-8",
+      "year": 2026,
+      "month": 12,
+      "amount": 25
     }
-  },
+  ],
   "goals": {
     "short": {
       "name": "Objetivo a corto plazo",

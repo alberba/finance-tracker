@@ -80,7 +80,7 @@ function openPlan(categoryId: string): void {
 
 function savePlan(plan: number[]): void {
   if (planCategoryId.value && !needsCategories.value) {
-    budgetStore.saveBudgetPlan(type.value, planCategoryId.value, plan)
+    budgetStore.saveBudgetPlan(planCategoryId.value, viewModel.value.year, plan)
   }
   planOpen.value = false
 }

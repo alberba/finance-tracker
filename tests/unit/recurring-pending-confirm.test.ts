@@ -67,7 +67,7 @@ function setupState(pendingMovements: PendingMovement[]) {
     ],
     transactions: [],
     snapshots: {},
-    budget: { income: {}, expense: {}, investment: {} },
+    budgetCells: [],
     goals: {},
     contributions: [],
     recurringRules: [],

@@ -4,6 +4,7 @@ import {
   buildNeonDashboardViewModel,
   parseDashboardRange,
 } from '../../src/neon/dashboard/view-model'
+import type { Month } from '../../src/lib/month'
 import type { PendingMovement, State, Transaction } from '../../src/scripts/types'
 
 /** Thursday 9 October 2026: a month of 31 days, 9 of them gone. */
@@ -37,7 +38,7 @@ function state(overrides: Partial<State> = {}): State {
     accounts: [{ kind: 'cash', id: 'bank', name: 'Banco', openingBalance: 10000 }],
     transactions: [],
     snapshots: {},
-    budget: { income: {}, expense: {}, saving: {}, investment: {} },
+    budgetCells: [],
     goals: Object.fromEntries(
       ['short', 'medium', 'long', 'investmentTotal', 'investmentFunds', 'investmentCrypto'].map(
         (key) => [key, { name: '', targetYear: 2026, targetAmount: 0 }],
@@ -414,21 +415,18 @@ describe('the recent movements', () => {
 })
 
 describe('Gasto por categoría', () => {
-  const budget = (expense: Record<string, number>) => ({
-    income: {},
-    saving: {},
-    investment: {},
-    expense: Object.fromEntries(
-      Object.entries(expense).map(([category, limit]) => [
-        category,
-        Array.from({ length: 12 }, (_, index) => (index === 9 ? limit : 0)),
-      ]),
-    ),
-  })
+  // October 2026 is the dashboard period these limits are read against.
+  const budget = (expense: Record<string, number>): State['budgetCells'] =>
+    Object.entries(expense).map(([categoryId, limit]) => ({
+      categoryId,
+      year: 2026,
+      month: 10 as Month,
+      amount: limit,
+    }))
 
   it('measures what each category spent against its limit, biggest first', () => {
     const vm = build({
-      budget: budget({ Súper: 400, Casa: 650, Ocio: 100 }),
+      budgetCells: budget({ Súper: 400, Casa: 650, Ocio: 100 }),
       transactions: [
         tx('2026-10-02', 'expense', 214.8, { categoryId: 'Súper' }),
         tx('2026-10-01', 'expense', 650, { categoryId: 'Casa' }),

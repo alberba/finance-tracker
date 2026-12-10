@@ -26,7 +26,17 @@ async function resetCategory(
   await editScenarioState(page, (state) => {
     const categoryId =
       state.categories.find((c) => c.kind === 'expense' && c.name === category)?.id ?? null
-    if (categoryId) state.budget.expense[categoryId] = Array<number>(12).fill(plan)
+    if (categoryId) {
+      state.budgetCells = [
+        ...state.budgetCells.filter((cell) => cell.categoryId !== categoryId),
+        ...Array.from({ length: 12 }, (_, index) => ({
+          categoryId,
+          year: state.year,
+          month: (index + 1) as Month,
+          amount: plan,
+        })),
+      ]
+    }
     state.transactions = state.transactions.filter(
       (tx) => !(tx.type === 'expense' && tx.categoryId === categoryId),
     )
