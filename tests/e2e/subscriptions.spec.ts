@@ -126,6 +126,112 @@ test.describe('suscripciones de gastos', () => {
     await expect(await registryRows(tracker, 'E2E Pausable')).toHaveCount(1)
   })
 
+  test('editar el próximo cobro lo muestra en el detalle, la lista y los próximos cobros y persiste al recargar', async ({
+    page,
+    tracker,
+  }) => {
+    const today = todayLocal()
+    const initial = addDays(today, 10)
+    const edited = addDays(today, 20)
+
+    await tracker.addSubscription({
+      name: 'E2E Editable',
+      amount: 9,
+      categoryLabel: 'Comida',
+      frequency: 'monthly',
+      firstChargeDate: initial,
+    })
+
+    await row(page, 'E2E Editable').click()
+    const panel = tracker.subscriptionPanel('E2E Editable')
+    await expect(panel).toContainText(`Próximo cobro${dayMonth(initial)}`)
+
+    await panel.getByRole('button', { name: 'Editar' }).click()
+    const editPanel = tracker.subscriptionPanel('Editar suscripción')
+    await expect(editPanel.getByLabel('Próximo cobro')).toHaveValue(initial)
+
+    await editPanel.getByLabel('Próximo cobro').fill('')
+    await editPanel.getByRole('button', { name: 'Guardar' }).click()
+    await expect(tracker.toast).toContainText('fecha')
+    await expect(editPanel).toBeVisible()
+
+    await editPanel.getByLabel('Próximo cobro').fill(edited)
+    await editPanel.getByRole('button', { name: 'Guardar' }).click()
+    await expect(panel).toContainText(`Próximo cobro${dayMonth(edited)}`)
+    await page.keyboard.press('Escape')
+    await expect(panel).toBeHidden()
+
+    await tracker.reload()
+    await tracker.openSubscriptionsTab()
+    await expect(row(page, 'E2E Editable')).toContainText(dayMonth(edited))
+    await expect(tracker.transactionsSection).toContainText(dayMonth(edited))
+  })
+
+  test('editar a una fecha pasada muestra el primer cobro futuro semanal sin generar gastos retroactivos', async ({
+    page,
+    tracker,
+  }) => {
+    const today = todayLocal()
+
+    await tracker.addSubscription({
+      name: 'E2E Pasada',
+      amount: 9,
+      categoryLabel: 'Comida',
+      frequency: 'monthly',
+      firstChargeDate: addDays(today, 10),
+    })
+
+    await row(page, 'E2E Pasada').click()
+    const panel = tracker.subscriptionPanel('E2E Pasada')
+    await panel.getByRole('button', { name: 'Editar' }).click()
+    const editPanel = tracker.subscriptionPanel('Editar suscripción')
+    await editPanel.getByLabel('Frecuencia').selectOption('weekly')
+    await editPanel.getByLabel('Próximo cobro').fill(addDays(today, -10))
+    await editPanel.getByRole('button', { name: 'Guardar' }).click()
+
+    await expect(panel).toContainText(`Próximo cobro${dayMonth(addDays(today, 4))}`)
+
+    await tracker.reload()
+    await tracker.openSubscriptionsTab()
+    await expect(await registryRows(tracker, 'E2E Pasada')).toHaveCount(0)
+  })
+
+  test('una suscripción en pausa puede editar su próximo cobro y sigue en pausa', async ({
+    page,
+    tracker,
+  }) => {
+    const today = todayLocal()
+    const initial = addDays(today, 10)
+    const edited = addDays(today, 20)
+
+    await tracker.addSubscription({
+      name: 'E2E Pausable Editable',
+      amount: 9,
+      categoryLabel: 'Comida',
+      frequency: 'monthly',
+      firstChargeDate: initial,
+    })
+
+    await row(page, 'E2E Pausable Editable').click()
+    const panel = tracker.subscriptionPanel('E2E Pausable Editable')
+    await panel.getByRole('button', { name: 'Pausar' }).click()
+    await expect(panel).toContainText('En pausa: no genera gastos.')
+
+    await panel.getByRole('button', { name: 'Editar' }).click()
+    const editPanel = tracker.subscriptionPanel('Editar suscripción')
+    await expect(editPanel.getByLabel('Próximo cobro')).toHaveValue(initial)
+    await editPanel.getByLabel('Próximo cobro').fill(edited)
+    await editPanel.getByRole('button', { name: 'Guardar' }).click()
+
+    await expect(panel).toContainText('En pausa: no genera gastos.')
+    await expect(panel).toContainText('Próximo cobro—')
+
+    await panel.getByRole('button', { name: 'Editar' }).click()
+    await expect(
+      tracker.subscriptionPanel('Editar suscripción').getByLabel('Próximo cobro'),
+    ).toHaveValue(edited)
+  })
+
   test('al reactivar una suscripción descarta el periodo pausado', async ({ page, tracker }) => {
     const today = todayLocal()
     const pausedDate = addDays(today, -10)

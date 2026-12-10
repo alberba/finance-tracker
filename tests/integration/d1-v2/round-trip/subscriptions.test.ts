@@ -103,6 +103,7 @@ describe("round trip: subscriptions", () => {
         accountId,
         category: "Ocio",
         frequency: "quarterly",
+        nextChargeDate: "2026-09-20",
       }),
     ).toBe(true);
 
@@ -110,7 +111,292 @@ describe("round trip: subscriptions", () => {
     expect(reloaded.subscriptions[0]).toMatchObject({
       name: "Netflix Premium",
       startDate: "2026-09-20",
+      nextChargeDate: "2026-09-20",
       frequency: "quarterly",
+    });
+  });
+
+  async function createNetflix(firstChargeDate: string) {
+    const { useFinancialStateStore } = await import("../../../../src/stores/financial-state");
+    const { useSettingsStore } = await import("../../../../src/stores/settings");
+    const { useMovementsStore } = await import("../../../../src/stores/movements");
+
+    const financialState = useFinancialStateStore();
+    financialState.commitState((draft) => {
+      draft.expenseCategories = ["Ocio"];
+    });
+    useSettingsStore().addEntity("accounts", "Revolut", "0");
+    await trip.reload();
+
+    const accountId = financialState.accounts[0].id;
+    useMovementsStore().addSubscription({
+      name: "Netflix",
+      amount: 13.99,
+      accountId,
+      category: "Ocio",
+      frequency: "monthly",
+      firstChargeDate,
+    });
+    await trip.reload();
+    return { accountId, subscription: useFinancialStateStore().subscriptions[0] };
+  }
+
+  it("al editar el próximo cobro, la nueva fecha es el ancla y persiste tras recargar", async () => {
+    const { useMovementsStore } = await import("../../../../src/stores/movements");
+
+    const { accountId, subscription } = await createNetflix("2026-10-10");
+    expect(subscription).toMatchObject({ startDate: "2026-10-10", nextChargeDate: "2026-10-10" });
+    expect(
+      useMovementsStore().updateSubscription(subscription.id, {
+        name: "Netflix",
+        amount: 13.99,
+        accountId,
+        category: "Ocio",
+        frequency: "monthly",
+        nextChargeDate: "2026-10-15",
+      }),
+    ).toBe(true);
+
+    const reloaded = await trip.reload();
+    expect(reloaded.subscriptions[0]).toMatchObject({
+      startDate: "2026-10-15",
+      nextChargeDate: "2026-10-15",
+    });
+
+    vi.setSystemTime("2026-11-16T10:00:00Z");
+    const afterDue = await trip.reload();
+    expect(
+      afterDue.transactions
+        .filter((transaction) => transaction.description === "Netflix")
+        .map((transaction) => transaction.date)
+        .toSorted(),
+    ).toEqual(["2026-10-15", "2026-11-15"]);
+    expect(afterDue.subscriptions[0].nextChargeDate).toBe("2026-12-15");
+  });
+
+  it("guardar sin cambiar la fecha conserva el ancla del día 31 aunque el próximo cobro sea el 28 de febrero", async () => {
+    const { useFinancialStateStore } = await import("../../../../src/stores/financial-state");
+    const { useMovementsStore } = await import("../../../../src/stores/movements");
+    const accounts = await import("../../../../src/db/repositories/accounts");
+    const subscriptions = await import("../../../../src/db/repositories/subscriptions");
+
+    const account = await runWithDb(trip.testDb.db, accounts.create(trip.userId, {
+      legacyId: "revolut",
+      name: "Revolut",
+      kind: "cash",
+      currency: "EUR",
+      openingBalance: 0,
+    }));
+    await runWithDb(trip.testDb.db, accounts.createCategory(trip.userId, {
+      legacyId: "expense:Ocio",
+      name: "Ocio",
+      kind: "expense",
+    }));
+    await runWithDb(trip.testDb.db, subscriptions.create(trip.userId, {
+      legacyId: "legacy-netflix",
+      name: "Netflix",
+      accountId: account.id,
+      amount: 13.99,
+      currency: "EUR",
+      frequency: "monthly",
+      startDate: "2026-01-31",
+      nextChargeDate: "2026-02-28",
+      isActive: false,
+    }));
+    await trip.reload();
+
+    const financialState = useFinancialStateStore();
+    const subscription = financialState.subscriptions[0];
+    expect(subscription).toMatchObject({
+      startDate: "2026-01-31",
+      nextChargeDate: "2026-02-28",
+    });
+    expect(
+      useMovementsStore().updateSubscription(subscription.id, {
+        name: "Netflix Premium",
+        amount: 15.99,
+        accountId: subscription.accountId,
+        category: "Ocio",
+        frequency: "monthly",
+        nextChargeDate: "2026-02-28",
+      }),
+    ).toBe(true);
+
+    const reloaded = await trip.reload();
+    expect(reloaded.subscriptions[0]).toMatchObject({
+      name: "Netflix Premium",
+      startDate: "2026-01-31",
+      nextChargeDate: "2026-02-28",
+    });
+  });
+
+  it("una edición al día 31 mantiene el ajuste de fin de mes en los cobros siguientes", async () => {
+    const { useMovementsStore } = await import("../../../../src/stores/movements");
+
+    const { accountId, subscription } = await createNetflix("2026-10-10");
+    expect(
+      useMovementsStore().updateSubscription(subscription.id, {
+        name: "Netflix",
+        amount: 13.99,
+        accountId,
+        category: "Ocio",
+        frequency: "monthly",
+        nextChargeDate: "2027-01-31",
+      }),
+    ).toBe(true);
+
+    vi.setSystemTime("2027-03-05T10:00:00Z");
+    const afterDue = await trip.reload();
+    expect(
+      afterDue.transactions
+        .filter((transaction) => transaction.description === "Netflix")
+        .map((transaction) => transaction.date)
+        .toSorted(),
+    ).toEqual(["2027-01-31", "2027-02-28"]);
+    expect(afterDue.subscriptions[0]).toMatchObject({
+      startDate: "2027-01-31",
+      nextChargeDate: "2027-03-31",
+    });
+  });
+
+  it("una fecha pasada con cambio de frecuencia deja el primer cobro futuro y no genera gastos retroactivos", async () => {
+    const { useMovementsStore } = await import("../../../../src/stores/movements");
+
+    const { accountId, subscription } = await createNetflix("2026-09-13");
+    expect(
+      useMovementsStore().updateSubscription(subscription.id, {
+        name: "Netflix",
+        amount: 13.99,
+        accountId,
+        category: "Ocio",
+        frequency: "quarterly",
+        nextChargeDate: "2026-08-10",
+      }),
+    ).toBe(true);
+
+    const reloaded = await trip.reload();
+    expect(reloaded.subscriptions[0]).toMatchObject({
+      frequency: "quarterly",
+      startDate: "2026-08-10",
+      nextChargeDate: "2026-11-10",
+    });
+    expect(
+      reloaded.transactions
+        .filter((transaction) => transaction.description === "Netflix")
+        .map((transaction) => transaction.date),
+    ).toEqual(["2026-09-13"]);
+  });
+
+  it("una suscripción en pausa puede editar su fecha, sigue en pausa y al reactivarse cobra en la primera fecha futura del ancla editada", async () => {
+    const { useMovementsStore } = await import("../../../../src/stores/movements");
+
+    const { accountId, subscription } = await createNetflix("2026-10-10");
+    useMovementsStore().setSubscriptionActive(subscription.id, false);
+    await trip.reload();
+
+    expect(
+      useMovementsStore().updateSubscription(subscription.id, {
+        name: "Netflix",
+        amount: 13.99,
+        accountId,
+        category: "Ocio",
+        frequency: "monthly",
+        nextChargeDate: "2026-08-20",
+      }),
+    ).toBe(true);
+
+    const reloaded = await trip.reload();
+    expect(reloaded.subscriptions[0]).toMatchObject({
+      active: false,
+      startDate: "2026-08-20",
+      nextChargeDate: "2026-09-20",
+    });
+    expect(
+      reloaded.transactions.filter((transaction) => transaction.description === "Netflix"),
+    ).toEqual([]);
+
+    useMovementsStore().setSubscriptionActive(reloaded.subscriptions[0].id, true);
+    const reactivated = await trip.reload();
+    expect(reactivated.subscriptions[0]).toMatchObject({
+      active: true,
+      nextChargeDate: "2026-09-20",
+    });
+    expect(
+      reactivated.transactions.filter((transaction) => transaction.description === "Netflix"),
+    ).toEqual([]);
+
+    vi.setSystemTime("2026-09-21T10:00:00Z");
+    const afterCharge = await trip.reload();
+    expect(
+      afterCharge.transactions
+        .filter((transaction) => transaction.description === "Netflix")
+        .map((transaction) => transaction.date),
+    ).toEqual(["2026-09-20"]);
+    expect(afterCharge.subscriptions[0].nextChargeDate).toBe("2026-10-20");
+  });
+
+  it("editar solo la frecuencia de una activa con el próximo cobro ya pasado lo avanza al primer futuro sin generar gastos", async () => {
+    const { useFinancialStateStore } = await import("../../../../src/stores/financial-state");
+    const { useMovementsStore } = await import("../../../../src/stores/movements");
+
+    const { accountId, subscription } = await createNetflix("2026-01-31");
+
+    // Un próximo cobro pasado en una suscripción activa (p. ej. cuenta borrada
+    // mientras tanto): el arranque lo materializa todo y deja el siguiente en
+    // 2026-09-30; se retrocede a mano para fijar el estado heredado.
+    const generatedBefore = useFinancialStateStore().transactions.filter(
+      (transaction) => transaction.description === "Netflix",
+    ).length;
+    useFinancialStateStore().commitState((draft) => {
+      draft.subscriptions[0].nextChargeDate = "2026-08-15";
+    });
+
+    expect(
+      useMovementsStore().updateSubscription(subscription.id, {
+        name: "Netflix",
+        amount: 13.99,
+        accountId,
+        category: "Ocio",
+        frequency: "yearly",
+        nextChargeDate: "2026-08-15",
+      }),
+    ).toBe(true);
+
+    const reloaded = await trip.reload();
+    expect(reloaded.subscriptions[0]).toMatchObject({
+      frequency: "yearly",
+      startDate: "2026-01-31",
+      nextChargeDate: "2027-08-31",
+    });
+    expect(
+      reloaded.transactions.filter((transaction) => transaction.description === "Netflix"),
+    ).toHaveLength(generatedBefore);
+  });
+
+  it("una fecha vacía o inválida impide guardar y no altera la suscripción", async () => {
+    const { useMovementsStore } = await import("../../../../src/stores/movements");
+
+    const { accountId, subscription } = await createNetflix("2026-10-10");
+    for (const nextChargeDate of ["", "2026-02-31", "10/10/2026"]) {
+      expect(
+        useMovementsStore().updateSubscription(subscription.id, {
+          name: "Netflix cambiado",
+          amount: 99.99,
+          accountId,
+          category: "Ocio",
+          frequency: "yearly",
+          nextChargeDate,
+        }),
+      ).toBe(false);
+    }
+
+    const reloaded = await trip.reload();
+    expect(reloaded.subscriptions[0]).toMatchObject({
+      name: "Netflix",
+      amount: 13.99,
+      frequency: "monthly",
+      startDate: "2026-10-10",
+      nextChargeDate: "2026-10-10",
     });
   });
 

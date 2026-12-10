@@ -17,6 +17,10 @@ function parseIsoDate(value: string): Date | null {
     : null
 }
 
+export function isValidIsoDate(value: string): boolean {
+  return parseIsoDate(value) !== null
+}
+
 function formatIsoDate(date: Date): string {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(
     date.getUTCDate(),

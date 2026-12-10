@@ -555,6 +555,11 @@ export class FinanceTrackerPage {
     return this.page.locator('#sidebar-sync-status')
   }
 
+  /** The toast that confirms or rejects the last action. */
+  get toast(): Locator {
+    return this.page.locator('#toast')
+  }
+
   /** «Por confirmar» in the app bar of whichever frame is showing. */
   get pendingTrigger(): Locator {
     return this.page.locator('[data-pending-trigger]:visible')

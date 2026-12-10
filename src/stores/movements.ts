@@ -16,7 +16,11 @@ import {
   type Subscription,
   type SubscriptionFrequency,
 } from '../scripts/types'
-import { getFirstUpcomingChargeDate, materializeDueSubscriptions } from '../scripts/subscriptions'
+import {
+  getFirstUpcomingChargeDate,
+  isValidIsoDate,
+  materializeDueSubscriptions,
+} from '../scripts/subscriptions'
 import { monthFromISO, parseFloatSafe, round2, todayISO, uid } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
 import { useUiStore } from './ui'
@@ -87,6 +91,7 @@ export interface EditedSubscriptionInput {
   accountId: string
   category: string
   frequency: SubscriptionFrequency
+  nextChargeDate: string
 }
 
 const SAVING_ACCOUNTS_MESSAGE =
@@ -484,8 +489,14 @@ export const useMovementsStore = defineStore('movements', () => {
 
   function updateSubscription(id: string, input: EditedSubscriptionInput): boolean {
     const name = input.name.trim()
-    if (!name || input.amount <= 0 || !input.accountId || !input.category) {
-      showToast('Completa nombre, cuenta, categoría e importe válido.')
+    if (
+      !name ||
+      input.amount <= 0 ||
+      !input.accountId ||
+      !input.category ||
+      !isValidIsoDate(input.nextChargeDate)
+    ) {
+      showToast('Completa nombre, cuenta, categoría, fecha e importe válido.')
       return false
     }
 
@@ -500,6 +511,19 @@ export const useMovementsStore = defineStore('movements', () => {
       subscription.accountId = input.accountId
       subscription.category = input.category
       subscription.frequency = input.frequency
+      if (input.nextChargeDate !== subscription.nextChargeDate) {
+        // La fecha editada es la nueva ancla; si ya pasó, rige su primer avance futuro.
+        const candidate = {
+          frequency: subscription.frequency,
+          startDate: input.nextChargeDate,
+          nextChargeDate: input.nextChargeDate,
+        }
+        subscription.startDate = candidate.startDate
+        subscription.nextChargeDate = getFirstUpcomingChargeDate(candidate, todayISO())
+      } else if (subscription.active && subscription.nextChargeDate < todayISO()) {
+        // Sin cambio de fecha se conserva el ancla, pero una activa no guarda un cobro pasado.
+        subscription.nextChargeDate = getFirstUpcomingChargeDate(subscription, todayISO())
+      }
     })
     void syncListDiff('subscription', before, financialStateStore.subscriptions, (subscription) =>
       buildSubscriptionData(subscription, financialStateStore.currency),
