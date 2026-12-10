@@ -35,7 +35,7 @@ Respetar el sistema visual ya documentado en `DESIGN.md` (neón de garaje: carb�
 
 ## Evidence on Hand
 
-`src/data/seed.json` con datos semilla sintéticos y neutros; demo en `/?demo=1`. No hay testimonios, clientes ni métricas de uso que citar.
+`tests/fixtures/seed.json` (fixture de tests) con datos semilla sintéticos y neutros; demo en `/?demo=1`. No hay testimonios, clientes ni métricas de uso que citar.
 
 ## Product Principles
 

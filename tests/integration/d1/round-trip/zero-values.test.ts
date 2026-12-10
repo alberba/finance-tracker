@@ -3,7 +3,7 @@ import * as accounts from '../../../../src/db/repositories/accounts'
 import * as contributions from '../../../../src/db/repositories/contributions'
 import * as transactions from '../../../../src/db/repositories/transactions'
 import { runWithDb } from '../../../../src/db/database'
-import seedJson from '../../../../src/data/seed.json'
+import seedJson from '../../../fixtures/seed.json'
 import { accountsOfKind } from '../../../../src/lib/accounts'
 import { startRoundTrip, type RoundTrip } from './harness'
 

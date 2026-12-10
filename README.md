@@ -21,8 +21,8 @@ Tracker financiero web para presupuestos, patrimonio, inversiones y objetivos.
 - `src/pages/index.astro`: página principal de Astro
 - `src/scripts/app.ts`: runtime del tracker (TypeScript)
 - `src/lib/finance-core.ts`: lógica financiera tipada (TypeScript)
-- `src/data/seed.json`: datos semilla sintéticos y neutros
-- `src/data/seed.ts`: wrapper TypeScript para importar el seed desde cliente y servidor
+- `tests/fixtures/seed.json`: fixture de tests con datos semilla sintéticos y neutros (la app no lo importa)
+- `src/data/demo-seed.ts` y `src/data/demo-bootstrap.json`: datos del modo demo
 - `src/styles/`: `global.css` (entrada) y `common.css` (fuentes, reset); los tokens, en `src/neon/styles/neon.css`
 
 ## Ejecutar en OrbStack (Docker)

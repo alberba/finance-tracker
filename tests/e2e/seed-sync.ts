@@ -7,7 +7,7 @@ import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { monthFromISO } from '../../src/scripts/utils'
 
 const require = createRequire(import.meta.url)
-const seedJson = require('../../src/data/seed.json') as Partial<State> & {
+const seedJson = require('../fixtures/seed.json') as Partial<State> & {
   transactions: Array<State['transactions'][number]>
   contributions: Array<State['contributions'][number]>
 }
