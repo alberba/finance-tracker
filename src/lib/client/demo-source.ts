@@ -18,7 +18,8 @@ export const DEMO_USER_ID = 'demo'
 
 /**
  * True en modo demo. Lo usan los flujos que en el demo no tienen servidor
- * (intenciones durables, mercado, layout): quedan en memoria del navegador.
+ * (intenciones durables, mercado): quedan en memoria del navegador. Los
+ * ajustes de UI (layout, agrupación, tema) no: viajan por la cola local.
  */
 export function isReadOnlyDemoActive(): boolean {
   return isDemoMode()

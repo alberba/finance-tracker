@@ -254,6 +254,11 @@ export class FinanceTrackerPage {
     await this.open('data')
   }
 
+  /** «Restablecer demo» (#606): vacía la cola local del demo desde Datos. */
+  async resetDemo() {
+    await this.section('data').getByRole('button', { name: 'Restablecer demo' }).click()
+  }
+
   section(sectionId: FinanceSectionId): Locator {
     return this.page.locator(`#${sectionId}`)
   }

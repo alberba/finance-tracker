@@ -7,13 +7,16 @@ import type { State, Transaction } from '../../src/scripts/types'
 
 type Tool = Parameters<FinanceModelContext['registerTool']>[0]
 
+/** The fixture owns this category's id; the empty state mints its own (ADR 0001). */
+const COMIDA_CATEGORY_ID = 'test-category-comida'
+
 function movement(overrides: Partial<Transaction> = {}): Transaction {
   return {
     id: 'expense',
     date: '2026-01-02',
     month: 1,
     type: 'expense',
-    categoryId: 'category-comida',
+    categoryId: COMIDA_CATEGORY_ID,
     description: 'Compra semanal',
     amount: 42,
     accountId: 'account',
@@ -23,6 +26,9 @@ function movement(overrides: Partial<Transaction> = {}): Transaction {
 
 async function setup() {
   let state: State = makeState()
+  state.categories = state.categories.map((category) =>
+    category.name === 'Comida' ? { ...category, id: COMIDA_CATEGORY_ID } : category,
+  )
   state.year = 2026
   state.currency = 'EUR'
   const tools = new Map<string, Tool>()

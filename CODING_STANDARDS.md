@@ -45,8 +45,8 @@ Fuente: `docs/architecture/frontend.md`.
   autoalojadas viven en `public/fonts` y se sirven desde el propio dominio.
 - Tailwind entra por `src/styles/global.css` con `@import "tailwindcss"` y el plugin Vite
   `@tailwindcss/vite`.
-- Los datos semilla generados desde Excel viven en `src/data/seed.json`; `src/data/seed.ts` es solo
-  un wrapper tipado. No se versionan payloads generados como TypeScript largo.
+- La semilla generada desde Excel es un fixture de tests: vive en `tests/fixtures/seed.json` y
+  la app no la importa. No se versionan payloads generados como TypeScript largo.
 
 ## Effect
 

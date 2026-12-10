@@ -45,6 +45,14 @@ ellos, se pierde o el comando se rechaza; #205 fue un constructor que no lo llev
    `*-write.ts` de `src/lib/client/` (#607–#613) y se construyen desde el estado vivo por el id
    propio; ya no se comparan listas antes/después (el antiguo `syncListDiff` se borró en #612 al
    quedarse sin llamadores).
+
+   **`syncCreate`/`syncUpdate`/`getEntityRef` son primitivas internas de las intenciones**, no
+   una vía de escritura paralela: la decisión de la épica prohíbe escribir _por diff_ (deducir
+   comandos comparando listas antes/después, o resolver entidades por nombre), no usar la
+   primitiva de comando dentro de una intención por verbo que ya fijó el id al aceptar y
+   reconstruye su payload desde el estado vivo. `getEntityRef` (en `src/stores/sync.ts`) es la
+   resolución de la referencia ya fijada —su versión para el `update`/`remove` y para esperar
+   al `create` aún en cola (`settled*Id`)—, nunca una correlación que inventar al publicar.
 3. `src/stores/sync.ts` `enqueueCommand` / `publishMovementCommands` → `src/lib/client/outbox.ts`
    `enqueue` y `src/lib/client/movement-publication.ts`: validan contra los esquemas Effect Schema
    y guardan en IndexedDB. La base `finance-tracker-outbox:<usuario>` es la versión 3: cada subida solo
@@ -142,9 +150,14 @@ lecturas derivadas de esa única colección (`src/lib/categories.ts` para catego
 paralelas guardadas. La escritura es una intención de dominio por verbo (`createCategory`,
 `renameCategory`, `removeCategory`, `reorderCategories`, `setCategoryEmoji` en
 `src/lib/client/category-write.ts`): el id se fija al aceptar en el store, el comando se reconstruye
-desde el estado vivo (un renombre es un solo `update` de la misma fila, no un borrado y un alta; un
-reorden publica solo los `sortOrder` que cambian, en una sola intención) y ninguna escritura
-resuelve la entidad por nombre. Quien referencie una entidad recién creada espera a que su
+desde el estado vivo (un renombre es un solo `update` de la misma fila, no un borrado y un alta) y
+ninguna escritura resuelve la entidad por nombre. El reorden es una sola intención de cliente
+(`publishCategoryOrder`, una llamada): el servidor no tiene comando de orden en bloque, así que
+publica un `update` de `sortOrder` por cada categoría que cambia, encolados en orden por la vía
+ordinaria de la cola. No es una transacción única de IndexedDB —el único seam atómico
+multi-comando (`publishIntentCommands`) exige una intención durable con pasos que reanudar, y
+montar esa maquinaria para un reorden sería desproporcionado—; la intención es la unidad, no el
+lote. Quien referencie una entidad recién creada espera a que su
 `create` aterrice en la cola (`settledCategoryId`) para no adelantarlo. La vuelta borra su tramo de
 proyección en la misma hija, y los tests de ida y vuelta comprueban ids. La proyección de
 categorías conserva el `id` del servidor.
@@ -231,6 +244,10 @@ en la fila (con índice único por usuario y clave), y el catálogo de dominio �
 grupo y qué slots son partes de la cartera— vive en `src/domain/goals/view-model.ts`
 (`SLOTS`). Un slot sin fila se lee como no definido (importe 0): no cuenta en los ritmos ni en
 el bloque de objetivos del Dashboard, y ningún importe del JSON antiguo sobrevive en el cliente.
+Es un **cambio visible deliberado**, no un descuido: antes, un slot sin fila mostraba en el
+Dashboard los importes que `DEFAULT_GOALS` inventaba; ahora no muestra ninguno hasta que el
+usuario lo define. Se mantiene por decisión expresa —no inventar datos—, aunque la portada se
+vea más vacía en las cuentas nuevas.
 La clave de un objetivo de ahorro sigue siendo `saving:<id>`, ahora derivada del id que el
 propio objetivo acuña al crearse.
 
@@ -295,7 +312,9 @@ el compilador no siempre marca. Tras `bun run check`, busca el tipo con `grep -r
 fichero de su entidad.
 
 La distribución del inicio de escritorio viaja como un único ajuste JSON versionado,
-`dashboardLayout`. El comando `settingsUpdate` reemplaza el documento entero. `null` delega en
+`dashboardLayout`. El comando `settingsUpdate` reemplaza el documento entero. En el demo el mismo
+comando aterriza en su cola local (nunca se envía) y el modelo de lectura lo proyecta tras
+recargar, igual que el tema: ningún ajuste de UI vive solo en memoria. `null` delega en
 la distribución por defecto, mientras que `{ version: 1, items: [] }` conserva un inicio vacío.
 Cada elemento lleva su casilla (`id`, `col`, `row`, `w`, `h`) y, en los widgets con gráfica,
 un `chart: 'end'` opcional cuando la gráfica va después de las cifras; sin él va antes.

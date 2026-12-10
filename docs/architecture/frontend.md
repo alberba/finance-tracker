@@ -67,8 +67,7 @@ El informe mensual tampoco es una sección ni una página: «Exportar» en los f
 
 ## Datos semilla
 
-- Los datos generados desde Excel viven en `src/data/seed.json`.
-- `src/data/seed.ts` es solo un wrapper tipado para mantener imports estables desde runtime cliente y servidor.
+- Los datos generados desde Excel viven en `tests/fixtures/seed.json`: son un fixture de los tests (la siembra E2E y el round trip de valores cero), no un dato de la app. El único dato versionado en `src/data/` es el bootstrap del demo (`demo-seed.ts`/`demo-bootstrap.json`).
 - El extractor debe regenerar JSON cuando el volumen de datos sea grande; no conviene versionar payloads generados como TypeScript largo.
 
 ## Store compartido

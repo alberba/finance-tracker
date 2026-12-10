@@ -14,7 +14,7 @@ import {
 } from '../../scripts/types'
 import { DEFAULT_INVESTMENT_GROUPING } from '../investment-grouping'
 import { asMonth } from '../month'
-import { monthFromISO, todayISO } from '../../scripts/utils'
+import { isValidISODate, monthFromISO, todayISO } from '../../scripts/utils'
 import type { CachedEntity } from './idb-cache'
 
 export interface SyncBootstrap {
@@ -84,14 +84,14 @@ function accountIdOf(entity: CachedEntity, field = 'accountId'): string {
   return String(entity[field] || '')
 }
 
-const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
-
 function subscriptionStartDate(subscription: CachedEntity): string {
   const startDate = String(subscription.startDate || '').slice(0, 10)
-  if (ISO_DATE_PATTERN.test(startDate)) return startDate
+  // La única validación ISO del cliente vive en utils (CODING_STANDARDS):
+  // una fecha imposible (30 de febrero) no vale como fecha.
+  if (isValidISODate(startDate)) return startDate
 
   const createdDate = String(subscription.createdAt || '').slice(0, 10)
-  return ISO_DATE_PATTERN.test(createdDate) ? createdDate : ''
+  return isValidISODate(createdDate) ? createdDate : ''
 }
 
 /** Projects the relational sync read model into the UI's current State model. */
@@ -101,7 +101,9 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
   // server's typed model, so nothing completes the state again afterwards.
   const projected: State = {
     year,
-    currency: String(bootstrap.settings?.currency || 'EUR').toUpperCase().slice(0, 3),
+    currency: String(bootstrap.settings?.currency || 'EUR')
+      .toUpperCase()
+      .slice(0, 3),
     onboardingPresented: bootstrap.settings?.onboardingPresented === 1,
     onboardingDismissed: bootstrap.settings?.onboardingDismissed === 1,
     onboardingCompleted: bootstrap.settings?.onboardingCompleted === 1,
@@ -231,49 +233,56 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     }
   })
 
-  projected.subscriptions = bootstrap.subscriptions.map((subscription) => {
-    const frequencyCandidate = String(subscription.frequency)
-    const frequency = isSubscriptionFrequency(frequencyCandidate) ? frequencyCandidate : 'monthly'
-    const startDate = subscriptionStartDate(subscription)
-    const storedNextChargeDate = String(subscription.nextChargeDate || '')
-    const nextChargeDate = ISO_DATE_PATTERN.test(storedNextChargeDate)
-      ? storedNextChargeDate
-      : getFirstUpcomingChargeDate({ frequency, startDate, nextChargeDate: startDate }, todayISO())
+  projected.subscriptions = bootstrap.subscriptions
+    .map((subscription) => {
+      const frequencyCandidate = String(subscription.frequency)
+      const frequency = isSubscriptionFrequency(frequencyCandidate) ? frequencyCandidate : 'monthly'
+      const startDate = subscriptionStartDate(subscription)
+      const storedNextChargeDate = String(subscription.nextChargeDate || '')
+      const nextChargeDate = isValidISODate(storedNextChargeDate)
+        ? storedNextChargeDate
+        : getFirstUpcomingChargeDate(
+            { frequency, startDate, nextChargeDate: startDate },
+            todayISO(),
+          )
 
-    return {
-      // Subscriptions keep the server's own id (#612).
-      id: String(subscription.id),
-      name: String(subscription.name || ''),
-      amount: Number(subscription.amount || 0),
-      accountId: accountIdOf(subscription),
-      categoryId: projectedCategoryId(subscription),
-      frequency,
-      startDate,
-      nextChargeDate,
-      active: subscription.isActive !== false,
-    }
-  }).filter(
-    (subscription) =>
-      subscription.name &&
-      subscription.amount > 0 &&
-      ISO_DATE_PATTERN.test(subscription.startDate) &&
-      ISO_DATE_PATTERN.test(subscription.nextChargeDate),
-  )
+      return {
+        // Subscriptions keep the server's own id (#612).
+        id: String(subscription.id),
+        name: String(subscription.name || ''),
+        amount: Number(subscription.amount || 0),
+        accountId: accountIdOf(subscription),
+        categoryId: projectedCategoryId(subscription),
+        frequency,
+        startDate,
+        nextChargeDate,
+        active: subscription.isActive !== false,
+      }
+    })
+    .filter(
+      (subscription) =>
+        subscription.name &&
+        subscription.amount > 0 &&
+        isValidISODate(subscription.startDate) &&
+        isValidISODate(subscription.nextChargeDate),
+    )
 
   // Budget cells keep their own (categoryId, year, month) identity (#609):
   // every year's cells coexist in one collection, and a year's plan is a
   // derived reading of it. A cell whose category is gone has no home.
-  projected.budgetCells = bootstrap.budgetEntries.flatMap((entry) => {
-    const categoryId = String(entry.categoryId || '')
-    if (!categoryId || !categoryKinds.has(categoryId)) return []
-    // `entry.month` is 1-12, like everywhere else (ADR 0008).
-    const month = asMonth(Number(entry.month))
-    if (!month) return []
-    const year = Number.isInteger(Number(entry.year)) ? Number(entry.year) : projected.year
-    return [{ categoryId, year, month, amount: Number(entry.amount || 0) }]
-  }).sort(
-    (a, b) => a.year - b.year || a.month - b.month || a.categoryId.localeCompare(b.categoryId),
-  )
+  projected.budgetCells = bootstrap.budgetEntries
+    .flatMap((entry) => {
+      const categoryId = String(entry.categoryId || '')
+      if (!categoryId || !categoryKinds.has(categoryId)) return []
+      // `entry.month` is 1-12, like everywhere else (ADR 0008).
+      const month = asMonth(Number(entry.month))
+      if (!month) return []
+      const year = Number.isInteger(Number(entry.year)) ? Number(entry.year) : projected.year
+      return [{ categoryId, year, month, amount: Number(entry.amount || 0) }]
+    })
+    .sort(
+      (a, b) => a.year - b.year || a.month - b.month || a.categoryId.localeCompare(b.categoryId),
+    )
 
   // Goals keep the server's own id and key (#612): every stored row, wealth
   // slot or savings goal, in one collection; a slot with no row does not
@@ -347,18 +356,20 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
   // snapshots coexist in one collection, one balance per account, and «the
   // active year's» is a derived reading (`src/lib/wealth-snapshots.ts`). The
   // type of an account is read from its `kind` (#608), never from a bucket.
-  projected.wealthSnapshots = bootstrap.wealthSnapshots.flatMap((snapshot) => {
-    const year = Number(snapshot.year)
-    const month = asMonth(Number(snapshot.month))
-    if (!month || !Number.isInteger(year)) return []
-    const balances: Record<string, number> = {}
-    for (const balance of snapshot.balances || []) {
-      const accountId = accountIdOf(balance)
-      if (!accountId) continue
-      balances[accountId] = Number(balance.balance || 0)
-    }
-    return [{ id: String(snapshot.id), year, month, balances }]
-  }).sort((a, b) => a.year - b.year || a.month - b.month)
+  projected.wealthSnapshots = bootstrap.wealthSnapshots
+    .flatMap((snapshot) => {
+      const year = Number(snapshot.year)
+      const month = asMonth(Number(snapshot.month))
+      if (!month || !Number.isInteger(year)) return []
+      const balances: Record<string, number> = {}
+      for (const balance of snapshot.balances || []) {
+        const accountId = accountIdOf(balance)
+        if (!accountId) continue
+        balances[accountId] = Number(balance.balance || 0)
+      }
+      return [{ id: String(snapshot.id), year, month, balances }]
+    })
+    .sort((a, b) => a.year - b.year || a.month - b.month)
 
   // Recurring rules and their pendings keep the server's own ids (#613), and
   // a pending's occurrence key is built from its rule's server id — the same
@@ -516,7 +527,8 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
   )
 
   projected.transactions.sort(
-    (a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)),
+    (a, b) =>
+      String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)),
   )
   projected.contributions.sort(
     (a, b) =>
