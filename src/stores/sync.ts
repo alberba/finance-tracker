@@ -239,7 +239,9 @@ export const useSyncStore = defineStore('sync', () => {
           if (quote && !nextState.quotes[instrument.id]) nextState.quotes[instrument.id] = quote
         }
       }
-      financialStateStore.replaceState(nextState)
+      // The projection already normalized this state once; installing it
+      // must not normalize it again (#605).
+      financialStateStore.replaceNormalizedState(nextState)
     })
   }
 
