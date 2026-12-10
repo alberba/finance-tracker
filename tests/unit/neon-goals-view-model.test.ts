@@ -14,7 +14,7 @@ import {
   selectedGoal,
   splitView,
 } from '../../src/neon/sections/goals/view-model'
-import type { SavingGoal, State, Transaction } from '../../src/scripts/types'
+import type { Goal, State, Transaction } from '../../src/scripts/types'
 
 /** 9 October 2026, the day the artboard is drawn on. */
 const NOW = new Date(2026, 9, 9)
@@ -33,12 +33,12 @@ function saving(date: string, category: string, amount: number): Transaction {
   }
 }
 
-function goal(id: string, targetAmount: number, plan: Partial<SavingGoal> = {}): SavingGoal {
-  return { id, name: id, categoryId: id, targetAmount, ...plan }
+function goal(id: string, targetAmount: number, plan: Partial<Goal> = {}): Goal {
+  return { id, key: `saving:${id}`, name: id, categoryId: id, targetAmount, ...plan }
 }
 
-function state(goals: SavingGoal[], transactions: Transaction[]): State {
-  return { savingGoals: goals, transactions } as unknown as State
+function state(goals: Goal[], transactions: Transaction[]): State {
+  return { goals, transactions } as unknown as State
 }
 
 // The four goals of the artboard, each with what it has saved so far.

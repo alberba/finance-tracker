@@ -839,7 +839,7 @@ function goalsBlock(
   money: (value: number) => string,
   today: string,
 ): NeonDashboardViewModel['goals'] {
-  if (!state.goals) return []
+  if (!state.goals?.length) return []
   const now = new Date(`${today}T12:00:00`)
   return buildGoalsViewModel(state, period.month, now)
     .net.rows.filter((row) => row.defined)

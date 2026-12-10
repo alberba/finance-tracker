@@ -10,6 +10,7 @@ import type { Goal, GoalKey, State } from '../../scripts/types'
 import { round2 } from '../../scripts/utils'
 import { accountsOfKind } from '../../lib/accounts'
 import { categoryNameOf } from '../../lib/categories'
+import { savingGoals as deriveSavingGoals, wealthGoalOf } from '../../lib/goals'
 import { snapshotsByMonth } from '../../lib/wealth-snapshots'
 import { getInvestmentBuckets } from '../investment/buckets'
 
@@ -151,16 +152,26 @@ function monthsUntilGoal(targetYear: number, now: Date): number {
 
 function measure(
   key: GoalKey,
-  goal: Goal,
+  stored: Goal | null,
   current: number,
   now: Date,
 ): Omit<GoalRowViewModel, 'track'> {
+  // A slot with no stored row (#612) measures as undefined: no amount is
+  // invented for it, and its name is the slot's own title.
+  const goal: Goal = stored ?? {
+    id: '',
+    key,
+    categoryId: null,
+    name: '',
+    targetYear: now.getFullYear(),
+    targetAmount: 0,
+  }
   const target = Math.max(round2(goal.targetAmount || 0), 0)
   const defined = target > 0
   const progress = defined ? Math.min((current / target) * 100, 100) : 0
   const remaining = round2(target - current)
   const met = defined && remaining <= 0
-  const monthsLeft = monthsUntilGoal(goal.targetYear, now)
+  const monthsLeft = monthsUntilGoal(goal.targetYear ?? now.getFullYear(), now)
 
   const slot = SLOTS[key]
 
@@ -231,7 +242,7 @@ export function buildSavingGoals(state: State): SavingGoalRowViewModel[] {
       (savedByCategory.get(tx.categoryId) ?? 0) + Number(tx.amount || 0),
     )
   }
-  return state.savingGoals.map((goal) => {
+  return deriveSavingGoals(state.goals).map((goal) => {
     const saved = round2(savedByCategory.get(goal.categoryId ?? '') ?? 0)
     const target = Math.max(round2(goal.targetAmount || 0), 0)
     const remaining = round2(target - saved)
@@ -253,7 +264,7 @@ export function buildGoalsViewModel(state: State, month: Month, now = new Date()
   const currentMap = buildCurrentMap(state, month)
   const measured = ORDER.map((key) => ({
     group: SLOTS[key].group,
-    row: measure(key, state.goals[key], currentMap[key], now),
+    row: measure(key, wealthGoalOf(state.goals, key), currentMap[key], now),
   }))
 
   const netCurrent = round2(currentMap.short)
@@ -269,11 +280,13 @@ export function buildGoalsViewModel(state: State, month: Month, now = new Date()
   const all = [...netRows, ...investmentRows]
   const defined = all.filter((row) => row.defined)
   const pending = defined.filter((row) => !row.met)
-  const nextYear = pending.length ? Math.min(...pending.map((row) => row.goal.targetYear)) : null
+  const nextYear = pending.length
+    ? Math.min(...pending.map((row) => row.goal.targetYear ?? now.getFullYear()))
+    : null
 
-  const funds = state.goals.investmentFunds.targetAmount || 0
-  const crypto = state.goals.investmentCrypto.targetAmount || 0
-  const total = state.goals.investmentTotal.targetAmount || 0
+  const funds = wealthGoalOf(state.goals, 'investmentFunds')?.targetAmount || 0
+  const crypto = wealthGoalOf(state.goals, 'investmentCrypto')?.targetAmount || 0
+  const total = wealthGoalOf(state.goals, 'investmentTotal')?.targetAmount || 0
 
   return {
     net: { rows: netRows, current: netCurrent, scaleMax, cursor: onScale(netCurrent) },
@@ -298,21 +311,36 @@ export interface GoalEditPreview {
   names: Record<GoalKey, string>
 }
 
+/** What a draft of one wealth goal would show: its editable fields. */
+export interface GoalDraft {
+  name: string
+  targetYear: number
+  targetAmount: number
+}
+
 /** What a draft of one goal would show, to read it before saving. */
 export function previewGoalEdit(
   state: State,
   month: Month,
   key: GoalKey,
-  draft: Goal,
+  draft: GoalDraft,
   now = new Date(),
 ): GoalEditPreview {
   const group = goalGroup(key)
   const before = buildGoalsViewModel(state, month, now)
-  const after = buildGoalsViewModel(
-    { ...state, goals: { ...state.goals, [key]: draft } },
-    month,
-    now,
-  )
+  const existing = wealthGoalOf(state.goals, key)
+  const applied: Goal = {
+    id: existing?.id ?? '',
+    key,
+    categoryId: null,
+    name: draft.name,
+    targetYear: draft.targetYear,
+    targetAmount: draft.targetAmount,
+  }
+  const goals = existing
+    ? state.goals.map((goal) => (goal.id === existing.id ? applied : goal))
+    : [...state.goals, applied]
+  const after = buildGoalsViewModel({ ...state, goals }, month, now)
   const rows = [...after.net.rows, ...after.investment.rows]
   const row = rows.find((item) => item.key === key)!
   const names = Object.fromEntries(rows.map((item) => [item.key, item.name])) as Record<

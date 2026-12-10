@@ -39,12 +39,7 @@ function state(overrides: Partial<State> = {}): State {
     transactions: [],
     wealthSnapshots: [],
     budgetCells: [],
-    goals: Object.fromEntries(
-      ['short', 'medium', 'long', 'investmentTotal', 'investmentFunds', 'investmentCrypto'].map(
-        (key) => [key, { name: '', targetYear: 2026, targetAmount: 0 }],
-      ),
-    ),
-    savingGoals: [],
+    goals: [],
     contributions: [],
     instruments: [],
     quotes: {},
@@ -467,11 +462,24 @@ describe('Gasto por categoría', () => {
 describe('Objetivos', () => {
   it('lists the defined net worth goals with progress and what is left', () => {
     const vm = build({
-      goals: {
-        ...state().goals,
-        short: { name: 'Fondo de emergencia', targetYear: 2027, targetAmount: 20000 },
-        medium: { name: 'Colchón', targetYear: 2026, targetAmount: 5000 },
-      },
+      goals: [
+        {
+          id: 'goal-short',
+          key: 'short',
+          categoryId: null,
+          name: 'Fondo de emergencia',
+          targetYear: 2027,
+          targetAmount: 20000,
+        },
+        {
+          id: 'goal-medium',
+          key: 'medium',
+          categoryId: null,
+          name: 'Colchón',
+          targetYear: 2026,
+          targetAmount: 5000,
+        },
+      ],
     })
     expect(
       vm.goals.map(({ name, progress, width, detail }) => [name, progress, width, detail]),

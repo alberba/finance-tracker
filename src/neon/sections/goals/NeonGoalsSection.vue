@@ -3,7 +3,8 @@ import { getCategoriesForType } from '../../../domain/transactions/categories'
 import { useScreenDiagnostic } from '../../reports/use-report-diagnostic'
 import { computed, ref, watch } from 'vue'
 
-import type { SavingGoal } from '../../../scripts/types'
+import { savingGoals } from '../../../lib/goals'
+import type { Goal } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useGoalsStore } from '../../../stores/goals'
 import NeonButton from '../../ui/NeonButton.vue'
@@ -125,15 +126,15 @@ function openForm(id: string | null): void {
   formOpen.value = true
 }
 
-function create(input: Omit<SavingGoal, 'id'> & { newCategoryName?: string }): void {
+function create(input: Omit<Goal, 'id' | 'key'> & { newCategoryName?: string }): void {
   const due = monthNumber(input.targetYear ?? 0, input.targetMonth ?? 1)
   const message = `Creado «${input.name}»: ${wholeEuros(input.monthlyAmount ?? 0)} al mes hasta ${monthLabel(due)}.`
   if (!goalsStore.addSavingGoal(input, { message })) return
-  selectedId.value = financialStateStore.state.savingGoals.at(-1)?.id ?? null
+  selectedId.value = savingGoals(financialStateStore.state.goals).at(-1)?.id ?? null
   formOpen.value = false
 }
 
-function update(id: string, input: Omit<SavingGoal, 'id'>): void {
+function update(id: string, input: Omit<Goal, 'id' | 'key'>): void {
   if (goalsStore.updateSavingGoal(id, input)) formOpen.value = false
 }
 

@@ -59,7 +59,7 @@ describe('round trip: categorías por id', () => {
     const txBefore = before.transactions.find((tx) => tx.description === 'Cine')
     expect(txBefore?.categoryId).toBe(expense!.id)
     expect(plannedAmount(before.budgetCells, expense!.id, budgetYear, 1)).toBe(100)
-    expect(before.savingGoals[0]?.categoryId).toBe(saving!.id)
+    expect(before.goals[0]?.categoryId).toBe(saving!.id)
 
     // Reboot left a fresh Pinia: re-import the stores against it.
     const freshSettings = (await import('../../../../src/stores/settings')).useSettingsStore()
@@ -75,7 +75,7 @@ describe('round trip: categorías por id', () => {
       expense!.id,
     )
     expect(plannedAmount(reloaded.budgetCells, expense!.id, budgetYear, 1)).toBe(100)
-    expect(reloaded.savingGoals[0]?.categoryId).toBe(saving!.id)
+    expect(reloaded.goals[0]?.categoryId).toBe(saving!.id)
     expect(
       categoriesOfKind(reloaded.categories, 'saving').find((category) => category.id === saving!.id)
         ?.name,

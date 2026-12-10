@@ -417,7 +417,7 @@ export const useSettingsStore = defineStore('settings', () => {
     const current = financialStateStore.state.categories.find((category) => category.id === id)
     if (!current) return
     if (current.kind === 'saving') {
-      const goal = financialStateStore.state.savingGoals.find((item) => item.categoryId === id)
+      const goal = financialStateStore.state.goals.find((item) => item.categoryId === id)
       if (goal) {
         showToast(
           `No se puede eliminar «${current.name}»: la usa el objetivo de ahorro «${goal.name}».`,

@@ -116,7 +116,7 @@ describe('projectSyncState', () => {
     expect('historicalSnapshots' in state).toBe(false)
   })
 
-  it('hands the UI a normalized state: currency cleaned and the goal slots filled', () => {
+  it('hands the UI a normalized state: currency cleaned and only the stored goals, by id (#612)', () => {
     const b = bootstrap()
     b.settings = { currency: 'usd' }
     b.goals = [
@@ -126,12 +126,18 @@ describe('projectSyncState', () => {
     const state = projectSyncState(b, 2026)
 
     expect(state.currency).toBe('USD')
-    expect(state.goals.short).toEqual({
-      name: 'Mi objetivo',
-      targetYear: 2027,
-      targetAmount: 5000,
-    })
-    expect(state.goals.long).toMatchObject({ targetYear: 2030 })
+    // No slot is invented: a goal the server does not store does not exist (#612).
+    expect(state.goals).toEqual([
+      {
+        id: 'goal-short',
+        key: 'short',
+        categoryId: null,
+        name: 'Mi objetivo',
+        targetYear: 2027,
+        targetAmount: 5000,
+      },
+    ])
+    expect('savingGoals' in state).toBe(false)
   })
 
   it('counts a movement in its persisted accounting month, else in the month of its date', () => {

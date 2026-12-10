@@ -20,9 +20,15 @@ function saving(id: string, category: string, amount: number, date = '2026-03-10
 function state(transactions: Transaction[]): State {
   return {
     transactions,
-    savingGoals: [
-      { id: 'g1', name: 'Fondo de emergencia', categoryId: 'Emergencia', targetAmount: 1000 },
-      { id: 'g2', name: 'Viaje', categoryId: 'Viaje', targetAmount: 500 },
+    goals: [
+      {
+        id: 'g1',
+        key: 'saving:g1',
+        name: 'Fondo de emergencia',
+        categoryId: 'Emergencia',
+        targetAmount: 1000,
+      },
+      { id: 'g2', key: 'saving:g2', name: 'Viaje', categoryId: 'Viaje', targetAmount: 500 },
     ],
   } as unknown as State
 }
