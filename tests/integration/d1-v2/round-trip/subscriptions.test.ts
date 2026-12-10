@@ -172,6 +172,31 @@ describe("round trip: subscriptions", () => {
         .toSorted(),
     ).toEqual(["2026-10-15", "2026-11-15"]);
     expect(afterDue.subscriptions[0].nextChargeDate).toBe("2026-12-15");
+
+    // Con una fecha de fin de mes el ajuste se conserva en los cobros siguientes.
+    expect(
+      useMovementsStore().updateSubscription(afterDue.subscriptions[0].id, {
+        name: "Netflix",
+        amount: 13.99,
+        accountId,
+        category: "Ocio",
+        frequency: "monthly",
+        nextChargeDate: "2027-01-31",
+      }),
+    ).toBe(true);
+
+    vi.setSystemTime("2027-03-05T10:00:00Z");
+    const afterMonthEnd = await trip.reload();
+    expect(
+      afterMonthEnd.transactions
+        .filter((transaction) => transaction.description === "Netflix")
+        .map((transaction) => transaction.date)
+        .toSorted(),
+    ).toEqual(["2026-10-15", "2026-11-15", "2027-01-31", "2027-02-28"]);
+    expect(afterMonthEnd.subscriptions[0]).toMatchObject({
+      startDate: "2027-01-31",
+      nextChargeDate: "2027-03-31",
+    });
   });
 
   it("guardar sin cambiar la fecha conserva el ancla del día 31 aunque el próximo cobro sea el 28 de febrero", async () => {
@@ -230,41 +255,39 @@ describe("round trip: subscriptions", () => {
     });
   });
 
-  it("una edición al día 31 mantiene el ajuste de fin de mes en los cobros siguientes", async () => {
+  it("al guardar, una activa nunca queda con un cobro pasado ni genera gastos retroactivos", async () => {
+    const { useFinancialStateStore } = await import("../../../../src/stores/financial-state");
     const { useMovementsStore } = await import("../../../../src/stores/movements");
 
-    const { accountId, subscription } = await createNetflix("2026-10-10");
+    const { accountId, subscription } = await createNetflix("2026-09-13");
+
+    // Solo cambia la frecuencia, pero el próximo cobro guardado ya pasó
+    // (estado heredado, p. ej. cuenta borrada mientras tanto): se conserva el
+    // ancla y rige el primer avance futuro con la nueva frecuencia.
+    useFinancialStateStore().commitState((draft) => {
+      draft.subscriptions[0].nextChargeDate = "2026-08-15";
+    });
     expect(
       useMovementsStore().updateSubscription(subscription.id, {
         name: "Netflix",
         amount: 13.99,
         accountId,
         category: "Ocio",
-        frequency: "monthly",
-        nextChargeDate: "2027-01-31",
+        frequency: "quarterly",
+        nextChargeDate: "2026-08-15",
       }),
     ).toBe(true);
 
-    vi.setSystemTime("2027-03-05T10:00:00Z");
-    const afterDue = await trip.reload();
-    expect(
-      afterDue.transactions
-        .filter((transaction) => transaction.description === "Netflix")
-        .map((transaction) => transaction.date)
-        .toSorted(),
-    ).toEqual(["2027-01-31", "2027-02-28"]);
-    expect(afterDue.subscriptions[0]).toMatchObject({
-      startDate: "2027-01-31",
-      nextChargeDate: "2027-03-31",
+    const afterFrequencyOnly = await trip.reload();
+    expect(afterFrequencyOnly.subscriptions[0]).toMatchObject({
+      frequency: "quarterly",
+      startDate: "2026-09-13",
+      nextChargeDate: "2026-11-13",
     });
-  });
 
-  it("una fecha pasada con cambio de frecuencia deja el primer cobro futuro y no genera gastos retroactivos", async () => {
-    const { useMovementsStore } = await import("../../../../src/stores/movements");
-
-    const { accountId, subscription } = await createNetflix("2026-09-13");
+    // Una fecha pasada elegida ahora es la nueva ancla y tampoco se materializa.
     expect(
-      useMovementsStore().updateSubscription(subscription.id, {
+      useMovementsStore().updateSubscription(afterFrequencyOnly.subscriptions[0].id, {
         name: "Netflix",
         amount: 13.99,
         accountId,
@@ -333,44 +356,6 @@ describe("round trip: subscriptions", () => {
         .map((transaction) => transaction.date),
     ).toEqual(["2026-09-20"]);
     expect(afterCharge.subscriptions[0].nextChargeDate).toBe("2026-10-20");
-  });
-
-  it("editar solo la frecuencia de una activa con el próximo cobro ya pasado lo avanza al primer futuro sin generar gastos", async () => {
-    const { useFinancialStateStore } = await import("../../../../src/stores/financial-state");
-    const { useMovementsStore } = await import("../../../../src/stores/movements");
-
-    const { accountId, subscription } = await createNetflix("2026-01-31");
-
-    // Un próximo cobro pasado en una suscripción activa (p. ej. cuenta borrada
-    // mientras tanto): el arranque lo materializa todo y deja el siguiente en
-    // 2026-09-30; se retrocede a mano para fijar el estado heredado.
-    const generatedBefore = useFinancialStateStore().transactions.filter(
-      (transaction) => transaction.description === "Netflix",
-    ).length;
-    useFinancialStateStore().commitState((draft) => {
-      draft.subscriptions[0].nextChargeDate = "2026-08-15";
-    });
-
-    expect(
-      useMovementsStore().updateSubscription(subscription.id, {
-        name: "Netflix",
-        amount: 13.99,
-        accountId,
-        category: "Ocio",
-        frequency: "yearly",
-        nextChargeDate: "2026-08-15",
-      }),
-    ).toBe(true);
-
-    const reloaded = await trip.reload();
-    expect(reloaded.subscriptions[0]).toMatchObject({
-      frequency: "yearly",
-      startDate: "2026-01-31",
-      nextChargeDate: "2027-08-31",
-    });
-    expect(
-      reloaded.transactions.filter((transaction) => transaction.description === "Netflix"),
-    ).toHaveLength(generatedBefore);
   });
 
   it("una fecha vacía o inválida impide guardar y no altera la suscripción", async () => {

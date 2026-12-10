@@ -16,12 +16,15 @@ import {
   type Subscription,
   type SubscriptionFrequency,
 } from '../scripts/types'
+import { getFirstUpcomingChargeDate, materializeDueSubscriptions } from '../scripts/subscriptions'
 import {
-  getFirstUpcomingChargeDate,
-  isValidIsoDate,
-  materializeDueSubscriptions,
-} from '../scripts/subscriptions'
-import { monthFromISO, parseFloatSafe, round2, todayISO, uid } from '../scripts/utils'
+  isValidISODate,
+  monthFromISO,
+  parseFloatSafe,
+  round2,
+  todayISO,
+  uid,
+} from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
 import { useUiStore } from './ui'
 
@@ -43,6 +46,33 @@ async function buildSubscriptionData(subscription: Subscription, currency: strin
     nextChargeDate: subscription.nextChargeDate,
     frequency: subscription.frequency,
     isActive: subscription.active,
+  }
+}
+
+/**
+ * Fechas tras editar una suscripción, con su frecuencia ya aplicada. Cambiar la
+ * fecha la convierte en ancla y, si ya pasó, en su primer avance futuro; sin
+ * cambio se conserva el ancla y una activa tampoco guarda un cobro pasado.
+ */
+function editedSubscriptionDates(
+  subscription: Pick<Subscription, 'active' | 'frequency' | 'startDate' | 'nextChargeDate'>,
+  nextChargeDate: string,
+  today: string,
+): Pick<Subscription, 'startDate' | 'nextChargeDate'> {
+  if (nextChargeDate !== subscription.nextChargeDate) {
+    return {
+      startDate: nextChargeDate,
+      nextChargeDate: getFirstUpcomingChargeDate(
+        { frequency: subscription.frequency, startDate: nextChargeDate, nextChargeDate },
+        today,
+      ),
+    }
+  }
+  return {
+    startDate: subscription.startDate,
+    nextChargeDate: subscription.active
+      ? getFirstUpcomingChargeDate(subscription, today)
+      : subscription.nextChargeDate,
   }
 }
 
@@ -494,7 +524,7 @@ export const useMovementsStore = defineStore('movements', () => {
       input.amount <= 0 ||
       !input.accountId ||
       !input.category ||
-      !isValidIsoDate(input.nextChargeDate)
+      !isValidISODate(input.nextChargeDate)
     ) {
       showToast('Completa nombre, cuenta, categoría, fecha e importe válido.')
       return false
@@ -511,19 +541,9 @@ export const useMovementsStore = defineStore('movements', () => {
       subscription.accountId = input.accountId
       subscription.category = input.category
       subscription.frequency = input.frequency
-      if (input.nextChargeDate !== subscription.nextChargeDate) {
-        // La fecha editada es la nueva ancla; si ya pasó, rige su primer avance futuro.
-        const candidate = {
-          frequency: subscription.frequency,
-          startDate: input.nextChargeDate,
-          nextChargeDate: input.nextChargeDate,
-        }
-        subscription.startDate = candidate.startDate
-        subscription.nextChargeDate = getFirstUpcomingChargeDate(candidate, todayISO())
-      } else if (subscription.active && subscription.nextChargeDate < todayISO()) {
-        // Sin cambio de fecha se conserva el ancla, pero una activa no guarda un cobro pasado.
-        subscription.nextChargeDate = getFirstUpcomingChargeDate(subscription, todayISO())
-      }
+      const dates = editedSubscriptionDates(subscription, input.nextChargeDate, todayISO())
+      subscription.startDate = dates.startDate
+      subscription.nextChargeDate = dates.nextChargeDate
     })
     void syncListDiff('subscription', before, financialStateStore.subscriptions, (subscription) =>
       buildSubscriptionData(subscription, financialStateStore.currency),

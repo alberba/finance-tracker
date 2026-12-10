@@ -165,35 +165,18 @@ test.describe('suscripciones de gastos', () => {
     await tracker.openSubscriptionsTab()
     await expect(row(page, 'E2E Editable')).toContainText(dayMonth(edited))
     await expect(tracker.transactionsSection).toContainText(dayMonth(edited))
-  })
 
-  test('editar a una fecha pasada muestra el primer cobro futuro semanal sin generar gastos retroactivos', async ({
-    page,
-    tracker,
-  }) => {
-    const today = todayLocal()
-
-    await tracker.addSubscription({
-      name: 'E2E Pasada',
-      amount: 9,
-      categoryLabel: 'Comida',
-      frequency: 'monthly',
-      firstChargeDate: addDays(today, 10),
-    })
-
-    await row(page, 'E2E Pasada').click()
-    const panel = tracker.subscriptionPanel('E2E Pasada')
+    // Una fecha pasada también se guarda: rige su primer avance futuro semanal.
+    await row(page, 'E2E Editable').click()
     await panel.getByRole('button', { name: 'Editar' }).click()
-    const editPanel = tracker.subscriptionPanel('Editar suscripción')
     await editPanel.getByLabel('Frecuencia').selectOption('weekly')
     await editPanel.getByLabel('Próximo cobro').fill(addDays(today, -10))
     await editPanel.getByRole('button', { name: 'Guardar' }).click()
-
     await expect(panel).toContainText(`Próximo cobro${dayMonth(addDays(today, 4))}`)
 
     await tracker.reload()
     await tracker.openSubscriptionsTab()
-    await expect(await registryRows(tracker, 'E2E Pasada')).toHaveCount(0)
+    await expect(await registryRows(tracker, 'E2E Editable')).toHaveCount(0)
   })
 
   test('una suscripción en pausa puede editar su próximo cobro y sigue en pausa', async ({
