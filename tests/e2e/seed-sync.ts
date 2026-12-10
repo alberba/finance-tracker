@@ -236,7 +236,7 @@ export async function holdVwceInFondos(page: Page): Promise<void> {
     state.instruments = [
       {
         id: 'e2e-vwce',
-        investmentAssetId: 'fondos-indexados',
+        investmentAssetId: state.accounts.find((a) => a.name === 'Fondos Indexados')!.id,
         type: 'etf',
         symbol: 'VWCE',
         market: 'XETRA',
