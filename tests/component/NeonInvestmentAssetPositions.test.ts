@@ -47,9 +47,10 @@ function cryptoDetail(withEvolution = false) {
   const state = normalizeState({
     year: 2026,
     currency: 'EUR',
-    accounts: [{ id: 'cash', name: 'Cuenta', openingBalance: 0 }],
-    investmentAssets: [{ id: 'crypto', name: 'Crypto', openingBalance: 0 }],
-    liabilities: [],
+    accounts: [
+      { kind: 'cash', id: 'cash', name: 'Cuenta', openingBalance: 0 },
+      { kind: 'investment', id: 'crypto', name: 'Crypto', openingBalance: 0 },
+    ],
     instruments: [instrument('i-btc', 'BTC'), instrument('i-eth', 'ETH')],
     // Only BTC has a quote: ETH is an estimate.
     quotes: {

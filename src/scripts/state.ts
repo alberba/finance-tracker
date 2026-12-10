@@ -4,12 +4,13 @@ import { remoteOperationSchema } from '../lib/bitvavo-types'
 import { asMonth } from '../lib/month'
 import {
   DEFAULT_GOALS,
+  isAccountKind,
   isInvestmentSide,
   isTransactionType,
   type BudgetType,
   type Category,
+  type Account,
   type Contribution,
-  type Entity,
   type Goal,
   type GoalKey,
   type Instrument,
@@ -57,8 +58,6 @@ export const EMPTY_STATE_SEED = {
   currency: 'EUR',
   twrLiquidityAccountIds: [],
   accounts: [],
-  investmentAssets: [],
-  liabilities: [],
   categories: [
     { id: 'category-nomina', kind: 'income', name: 'Nómina', sortOrder: 0 },
     { id: 'category-extra', kind: 'income', name: 'Extra', sortOrder: 1 },
@@ -109,10 +108,10 @@ export function normalizeState(candidate: unknown): State {
   const base = asRecord(BASE_SEED)
   const inputMeta = asRecord(input.meta)
   const baseMeta = asRecord(base.meta)
-  const accounts = normalizeEntities(input?.accounts || base.accounts || [])
+  const accounts = normalizeAccounts(input?.accounts || base.accounts || [])
   const twrLiquidityAccountIds = normalizeTwrLiquidityAccountIds(
     input?.twrLiquidityAccountIds ?? base?.twrLiquidityAccountIds,
-    accounts,
+    accounts.filter((account) => account.kind === 'cash'),
   )
 
   const baseYear = parseIntSafe(base.year, new Date().getFullYear())
@@ -141,8 +140,6 @@ export function normalizeState(candidate: unknown): State {
       parseInvestmentGrouping(input?.investmentGrouping) ?? DEFAULT_INVESTMENT_GROUPING,
     twrLiquidityAccountIds,
     accounts,
-    investmentAssets: normalizeEntities(input?.investmentAssets || base.investmentAssets || []),
-    liabilities: normalizeEntities(input?.liabilities || base.liabilities || []),
     categories: normalizeCategories(input?.categories ?? base.categories ?? []),
     transactions: normalizeTransactions(input?.transactions || base.transactions || []),
     subscriptions: normalizeSubscriptions(input?.subscriptions || base.subscriptions || []),
@@ -182,12 +179,14 @@ export function normalizeState(candidate: unknown): State {
   // category per asset, named after it (the movement form's choices).
   if (!safe.categories.some((category) => category.kind === 'investment')) {
     safe.categories.push(
-      ...safe.investmentAssets.map((asset, sortOrder) => ({
-        id: `category-${slug(asset.name)}`,
-        kind: 'investment' as const,
-        name: asset.name,
-        sortOrder,
-      })),
+      ...safe.accounts
+        .filter((account) => account.kind === 'investment')
+        .map((asset, sortOrder) => ({
+          id: `category-${slug(asset.name)}`,
+          kind: 'investment' as const,
+          name: asset.name,
+          sortOrder,
+        })),
     )
   }
 
@@ -244,19 +243,34 @@ export function sortContributionsInState(targetState: State): void {
   })
 }
 
-function normalizeEntities(list: unknown): Entity[] {
+/**
+ * Accounts by the server's own id and with their kind on the account itself
+ * (#608). An idless row is a hand-built fixture, never a server row: it
+ * mints one rather than deriving an identity from the name (ADR 0001). A
+ * missing or unknown kind reads as cash, the kind of the accounts a
+ * hand-built state means by its `accounts` list.
+ */
+function normalizeAccounts(list: unknown): Account[] {
   const items = Array.isArray(list) ? list : []
-  return items
-    .map((item) => {
-      const rawItem = asRecord(item)
-      return {
-        id: slug(rawItem.id || rawItem.name || uid('item')),
-        name: String(rawItem.name || rawItem.id || 'Item'),
-        openingBalance: round2(parseFloatSafe(rawItem.openingBalance, 0)),
-        ...(rawItem.archived === true ? { archived: true } : {}),
-      }
+  const seen = new Set<string>()
+  const accounts: Account[] = []
+  items.forEach((item) => {
+    const rawItem = asRecord(item)
+    const name = String(rawItem.name || rawItem.id || 'Item')
+    if (!name) return
+    const id = String(rawItem.id || '').trim() || uid('account')
+    if (seen.has(id)) return
+    seen.add(id)
+    const kindCandidate = String(rawItem.kind || '')
+    accounts.push({
+      id,
+      kind: isAccountKind(kindCandidate) ? kindCandidate : 'cash',
+      name,
+      openingBalance: round2(parseFloatSafe(rawItem.openingBalance, 0)),
+      ...(rawItem.archived === true ? { archived: true } : {}),
     })
-    .filter((item) => item.name)
+  })
+  return accounts
 }
 
 function normalizeInstruments(list: unknown): Instrument[] {

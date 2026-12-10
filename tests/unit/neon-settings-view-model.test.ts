@@ -150,7 +150,9 @@ describe('tabla de activos', () => {
 })
 
 describe('tabla de reglas recurrentes', () => {
-  const accounts = [{ id: 'nomina', name: 'Cuenta nómina', openingBalance: 0 }]
+  const accounts = [
+    { id: 'nomina', kind: 'cash' as const, name: 'Cuenta nómina', openingBalance: 0 },
+  ]
 
   it('deja fuera las compras recurrentes de inversión', () => {
     const table = rulesTable([rule({}), rule({ id: 'inv', type: 'investment' })], accounts)
@@ -195,9 +197,7 @@ describe('tabla de reglas recurrentes', () => {
 describe('contadores del índice', () => {
   it('cuenta cada apartado y deja sin cifra los que no son una lista', () => {
     const counts = partCounts({
-      accounts: [{ id: 'a', name: 'A', openingBalance: 0 }],
-      investmentAssets: [],
-      liabilities: [],
+      accounts: [{ kind: 'cash', id: 'a', name: 'A', openingBalance: 0 }],
       categories: [
         { id: 'Nómina', kind: 'income', name: 'Nómina', sortOrder: 0 },
         { id: 'Súper', kind: 'expense', name: 'Súper', sortOrder: 0 },
@@ -220,12 +220,10 @@ describe('contadores del índice', () => {
 describe('contadores del índice con cuentas archivadas', () => {
   it('no cuenta los activos archivados', () => {
     const counts = partCounts({
-      accounts: [],
-      investmentAssets: [
-        { id: 'tr', name: 'Trade Republic', openingBalance: 0 },
-        { id: 'etf', name: 'ETF', openingBalance: 0, archived: true },
+      accounts: [
+        { kind: 'investment', id: 'tr', name: 'Trade Republic', openingBalance: 0 },
+        { kind: 'investment', id: 'etf', name: 'ETF', openingBalance: 0, archived: true },
       ],
-      liabilities: [],
       categories: [],
       recurringRules: [],
     })

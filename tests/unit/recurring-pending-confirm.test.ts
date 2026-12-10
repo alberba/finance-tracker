@@ -56,11 +56,10 @@ function setupState(pendingMovements: PendingMovement[]) {
     year: 2024,
     currency: 'EUR',
     accounts: [
-      { id: 'checking', name: 'Cuenta', openingBalance: 1000 },
-      { id: 'savings', name: 'Ahorro', openingBalance: 0 },
+      { kind: 'cash', id: 'checking', name: 'Cuenta', openingBalance: 1000 },
+      { kind: 'cash', id: 'savings', name: 'Ahorro', openingBalance: 0 },
+      { kind: 'investment', id: 'broker', name: 'Binance', openingBalance: 500 },
     ],
-    investmentAssets: [{ id: 'broker', name: 'Binance', openingBalance: 500 }],
-    liabilities: [],
     categories: [
       { id: 'Vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 },
       { id: 'Ocio', kind: 'expense', name: 'Ocio', sortOrder: 1 },

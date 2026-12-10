@@ -1,6 +1,11 @@
 import { defineStore } from 'pinia'
 import { computed, shallowRef } from 'vue'
 
+import {
+  cashAccounts as deriveCashAccounts,
+  investmentAccounts as deriveInvestmentAccounts,
+  liabilityAccounts as deriveLiabilityAccounts,
+} from '../lib/accounts'
 import { activeEntities } from '../lib/finance-core'
 import { EMPTY_STATE_SEED, normalizeState } from '../scripts/state'
 import type { State } from '../scripts/types'
@@ -16,14 +21,17 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
 
   const currency = computed(() => state.value.currency)
   const year = computed(() => state.value.year)
+  /** Every account, by id and kind (#608); the by-kind lists below are derived from it. */
   const accounts = computed(() => state.value.accounts)
+  const cashAccounts = computed(() => deriveCashAccounts(state.value.accounts))
+  const investmentAccountsList = computed(() => deriveInvestmentAccounts(state.value.accounts))
+  const liabilityAccounts = computed(() => deriveLiabilityAccounts(state.value.accounts))
   const transactions = computed(() => state.value.transactions)
   const subscriptions = computed(() => state.value.subscriptions)
   const budget = computed(() => state.value.budget)
   const goals = computed(() => state.value.goals)
-  const investmentAssets = computed(() => state.value.investmentAssets)
   /** Investment accounts offered for new movements: the archived ones stay out. */
-  const activeInvestmentAssets = computed(() => activeEntities(state.value.investmentAssets))
+  const activeInvestmentAccounts = computed(() => activeEntities(investmentAccountsList.value))
   const contributions = computed(() => state.value.contributions)
   const instruments = computed(() => state.value.instruments)
   const quotes = computed(() => state.value.quotes)
@@ -90,12 +98,14 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
     currency,
     year,
     accounts,
+    cashAccounts,
+    investmentAccounts: investmentAccountsList,
+    liabilityAccounts,
     transactions,
     subscriptions,
     budget,
     goals,
-    investmentAssets,
-    activeInvestmentAssets,
+    activeInvestmentAccounts,
     contributions,
     instruments,
     quotes,

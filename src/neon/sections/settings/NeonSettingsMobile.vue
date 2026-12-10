@@ -117,20 +117,20 @@ const liabilityRows = computed(() =>
 )
 
 const ENTITY_PARTS = [
-  { part: 'cuentas', kind: 'accounts', rows: accountRows, totalLabel: 'Saldo inicial total' },
-  { part: 'activos', kind: 'investmentAssets', rows: assetRows, totalLabel: 'Valor inicial total' },
-  { part: 'pasivos', kind: 'liabilities', rows: liabilityRows, totalLabel: 'Deuda inicial total' },
+  { part: 'cuentas', kind: 'cash', rows: accountRows, totalLabel: 'Saldo inicial total' },
+  { part: 'activos', kind: 'investment', rows: assetRows, totalLabel: 'Valor inicial total' },
+  { part: 'pasivos', kind: 'liability', rows: liabilityRows, totalLabel: 'Deuda inicial total' },
 ] as const
 const TOTALS: Record<EntityKind, () => number> = {
-  accounts: () => props.accounts.total,
-  investmentAssets: () => props.assets.total,
-  liabilities: () => props.liabilities.total,
+  cash: () => props.accounts.total,
+  investment: () => props.assets.total,
+  liability: () => props.liabilities.total,
 }
 const entityPart = computed(() => ENTITY_PARTS.find((entry) => entry.part === view.value))
 const actions = {
-  accounts: useEntityActions('accounts'),
-  investmentAssets: useEntityActions('investmentAssets'),
-  liabilities: useEntityActions('liabilities'),
+  cash: useEntityActions('cash'),
+  investment: useEntityActions('investment'),
+  liability: useEntityActions('liability'),
 }
 
 type EntityRow = { id: string; name: string; openingBalance: number }

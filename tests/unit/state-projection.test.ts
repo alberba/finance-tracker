@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { accountsOfKind } from '../../src/lib/accounts'
 import { projectSyncState, type SyncBootstrap } from '../../src/lib/client/state-projection'
 
 function bootstrap(): SyncBootstrap {
@@ -48,18 +49,20 @@ function bootstrap(): SyncBootstrap {
 }
 
 describe('projectSyncState', () => {
-  it('preserves legacy ids and resolves relational ids for the current UI model', () => {
+  it('accounts keep the server id and kind; other entities keep their current model', () => {
     const state = projectSyncState(bootstrap())
 
     expect(state.currency).toBe('USD')
-    expect(state.accounts).toEqual([{ id: 'local-account', name: 'Cuenta', openingBalance: 250 }])
+    expect(state.accounts).toEqual([
+      { id: 'server-account', kind: 'cash', name: 'Cuenta', openingBalance: 250 },
+    ])
     expect(state.categories).toEqual([
       expect.objectContaining({ id: 'server-category', kind: 'income', name: 'Nómina' }),
     ])
     expect(state.transactions).toEqual([
       expect.objectContaining({
         id: 'local-transaction',
-        accountId: 'local-account',
+        accountId: 'server-account',
         categoryId: 'server-category',
         month: 1,
       }),
@@ -89,9 +92,9 @@ describe('projectSyncState', () => {
 
     const state = projectSyncState(b)
 
-    expect(state.investmentAssets).toEqual([
-      { id: 'etf', name: 'ETF', openingBalance: 0, archived: true },
-      { id: 'tr', name: 'Trade Republic', openingBalance: 0 },
+    expect(accountsOfKind(state.accounts, 'investment')).toEqual([
+      { id: 'server-etf', kind: 'investment', name: 'ETF', openingBalance: 0, archived: true },
+      { id: 'server-tr', kind: 'investment', name: 'Trade Republic', openingBalance: 0 },
     ])
   })
 
@@ -106,8 +109,8 @@ describe('projectSyncState', () => {
 
     const state = projectSyncState(data, 2026)
 
-    expect(state.snapshots[1].accounts).toEqual({ 'local-account': 2026 })
-    expect(state.historicalSnapshots?.[2025][1].accounts).toEqual({ 'local-account': 2025 })
+    expect(state.snapshots[1].accounts).toEqual({ 'server-account': 2026 })
+    expect(state.historicalSnapshots?.[2025][1].accounts).toEqual({ 'server-account': 2025 })
   })
 
   it('hands the UI a normalized state: currency cleaned and the goal slots filled', () => {
@@ -187,7 +190,7 @@ describe('projectSyncState', () => {
         id: 'local-pm-inv',
         ruleId: 'local-rule',
         type: 'investment',
-        accountId: 'local-asset',
+        accountId: 'server-asset',
         categoryId: 'server-inv-cat',
         symbol: 'AAPL',
         side: 'buy',

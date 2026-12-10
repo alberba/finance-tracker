@@ -1,4 +1,4 @@
-import { syncTwrLiquidityAccounts } from '../../../../src/lib/client/command-mapping'
+import { syncTwrLiquidityAccounts } from '../../../../src/lib/client/account-write'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 
 /** Marks an account as portfolio liquidity and syncs the whole selection, as the settings do. */

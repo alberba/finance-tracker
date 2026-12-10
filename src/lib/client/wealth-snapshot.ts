@@ -1,5 +1,6 @@
 import type { SnapshotKind, SnapshotRow } from '../../scripts/types'
-import { resolveEntityId, syncWealthSnapshot } from './command-mapping'
+import { settledAccountId } from './account-write'
+import { syncWealthSnapshot } from './command-mapping'
 
 const SNAPSHOT_KINDS: SnapshotKind[] = ['accounts', 'investments', 'liabilities']
 
@@ -23,13 +24,8 @@ async function buildSnapshotBalances(
   const balances: SnapshotBalanceCommand[] = []
   for (const kind of SNAPSHOT_KINDS) {
     for (const [id, value] of Object.entries(snapshot[kind])) {
-      const accountId = await resolveEntityId('account', id)
-      if (!accountId) {
-        console.warn(
-          `[sync] No se pudo incluir el saldo de la cuenta local "${id}" en el snapshot: todavía no se ha sincronizado con el servidor.`,
-        )
-        continue
-      }
+      const accountId = await settledAccountId(id)
+      if (!accountId) continue
       balances.push({ accountId, balance: value, currency })
     }
   }

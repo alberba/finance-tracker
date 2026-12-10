@@ -391,8 +391,6 @@ function historicalChartPoints(state: State, period: Period, range: ChartRange):
       const { net, investment } = getWealthByMonth(
         month,
         state.accounts,
-        state.investmentAssets,
-        state.liabilities,
         transactions,
         snapshots,
         state.instruments,
@@ -615,8 +613,6 @@ function wealthBlock(
         getWealthByMonth(
           month,
           state.accounts,
-          state.investmentAssets,
-          state.liabilities,
           transactions,
           state.snapshots,
           state.instruments,

@@ -28,7 +28,7 @@ describe('round trip: categorías por id', () => {
     const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
 
     const settings = useSettingsStore()
-    settings.addEntity('accounts', 'Revolut', '100')
+    settings.addEntity('cash', 'Revolut', '100')
     const accountId = useFinancialStateStore().state.accounts[0].id
     const expense = settings.addCategory('expense', 'Ocio')
     const saving = settings.addCategory('saving', 'Colchón')

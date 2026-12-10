@@ -15,16 +15,15 @@ import {
 } from '../../src/lib/finance-core'
 
 const accounts: Entity[] = [
-  { id: 'revolut', name: 'Revolut', openingBalance: 1000 },
-  { id: 'santander', name: 'Santander', openingBalance: 500 },
+  { id: 'revolut', kind: 'cash', name: 'Revolut', openingBalance: 1000 },
+  { id: 'santander', kind: 'cash', name: 'Santander', openingBalance: 500 },
+  { id: 'fondos-indexados', kind: 'investment', name: 'Fondos Indexados', openingBalance: 2000 },
+  { id: 'crypto', kind: 'investment', name: 'Crypto', openingBalance: 300 },
+  { id: 'hipoteca', kind: 'liability', name: 'Hipoteca', openingBalance: 90000 },
 ]
 
-const investments: Entity[] = [
-  { id: 'fondos-indexados', name: 'Fondos Indexados', openingBalance: 2000 },
-  { id: 'crypto', name: 'Crypto', openingBalance: 300 },
-]
-
-const liabilities: Entity[] = [{ id: 'hipoteca', name: 'Hipoteca', openingBalance: 90000 }]
+const investments = accounts.filter((account) => account.kind === 'investment')
+const liabilities = accounts.filter((account) => account.kind === 'liability')
 
 const transactions: Transaction[] = [
   {
@@ -180,8 +179,7 @@ describe('finance-core helpers', () => {
     expect(origin(withSaving)).toBe(origin(transactions) - 300)
     expect(destination(withSaving)).toBe(destination(transactions) + 300)
 
-    const liquidity = (list: Transaction[]) =>
-      getWealthByMonth(1, accounts, investments, liabilities, list, {}).liquidity
+    const liquidity = (list: Transaction[]) => getWealthByMonth(1, accounts, list, {}).liquidity
     expect(liquidity(withSaving)).toBe(liquidity(transactions))
   })
 
@@ -189,8 +187,6 @@ describe('finance-core helpers', () => {
     const wealthMonth1 = getWealthByMonth(
       2,
       accounts,
-      investments,
-      liabilities,
       transactions,
       snapshots,
       undefined,

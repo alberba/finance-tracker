@@ -11,11 +11,11 @@ function initialState(): State {
   return {
     year: 2020,
     accounts: [
-      { id: 'bank', name: 'Banco', openingBalance: 1000 },
-      { id: 'cash', name: 'Efectivo', openingBalance: 50 },
+      { kind: 'cash', id: 'bank', name: 'Banco', openingBalance: 1000 },
+      { kind: 'cash', id: 'cash', name: 'Efectivo', openingBalance: 50 },
+      { kind: 'investment', id: 'fund', name: 'Fondo', openingBalance: 2000 },
+      { kind: 'liability', id: 'car', name: 'Coche', openingBalance: 500 },
     ],
-    investmentAssets: [{ id: 'fund', name: 'Fondo', openingBalance: 2000 }],
-    liabilities: [{ id: 'car', name: 'Coche', openingBalance: 500 }],
     transactions: [],
     snapshots: {
       '2': { month: 2, accounts: { bank: 1200 }, investments: {}, liabilities: {} },

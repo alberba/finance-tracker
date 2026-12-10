@@ -211,7 +211,7 @@ function pickMonth(month: Month): void {
 }
 
 function accountName(id: string): string {
-  const asset = financialStateStore.investmentAssets.find((candidate) => candidate.id === id)
+  const asset = financialStateStore.investmentAccounts.find((candidate) => candidate.id === id)
   return asset?.name ?? movementsStore.getAccountName(id)
 }
 

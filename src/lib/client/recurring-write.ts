@@ -47,6 +47,7 @@ import type { InvestmentSide, Transaction } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
 import { settledCategoryId } from './category-write'
+import { settledAccountId } from './account-write'
 import { resolveEntityId } from './command-mapping'
 import { isReadOnlyDemoActive } from './demo-source'
 import {
@@ -594,12 +595,12 @@ async function buildPendingConfirmationCommand(
   if (!ref) return null
   const recurringRuleId = await resolveEntityId('recurringRule', decision.ruleId)
   if (!recurringRuleId) return null
-  const accountId = await resolveEntityId('account', decision.resolved.accountId)
+  const accountId = await settledAccountId(decision.resolved.accountId)
   if (!accountId) return null
   let destinationAccountId: string | null = null
   if (decision.resolved.type === 'saving') {
     if (!decision.resolved.destinationAccountId) return null
-    destinationAccountId = await resolveEntityId('account', decision.resolved.destinationAccountId)
+    destinationAccountId = await settledAccountId(decision.resolved.destinationAccountId)
     if (!destinationAccountId) return null
   }
   const categoryId = await settledCategoryId(decision.resolved.categoryId)

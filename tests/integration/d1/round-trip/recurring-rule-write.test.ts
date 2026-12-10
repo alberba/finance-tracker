@@ -112,10 +112,7 @@ describe('regla recurrente durable (#493)', () => {
     // The local model addresses accounts by the id the bootstrap projects
     // (the legacy id of a migrated row), so resolve them after the reload.
     const financial = useFinancialStateStore()
-    const byName = (name: string) =>
-      [...financial.accounts, ...financial.investmentAssets].find(
-        (account) => account.name === name,
-      )!.id
+    const byName = (name: string) => financial.accounts.find((account) => account.name === name)!.id
     seeded = {
       accountId: byName('Cuenta'),
       savingsId: byName('Ahorro'),

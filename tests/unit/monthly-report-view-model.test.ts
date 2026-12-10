@@ -51,8 +51,6 @@ function stateOf(transactions: Transaction[]): MonthlyReportState {
   return {
     currency: 'EUR',
     accounts: [entity('bbva', 'BBVA'), entity('ahorro', 'Ahorro')],
-    investmentAssets: [],
-    liabilities: [],
     snapshots: {},
     transactions,
     categories,

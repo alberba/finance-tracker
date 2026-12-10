@@ -1,7 +1,7 @@
 import { ALL_MONTHS, monthFromDate, type Month } from '../lib/month'
 import type {
+  Account,
   Contribution,
-  Entity,
   SnapshotRow,
   State,
   Subscription,
@@ -51,17 +51,18 @@ export function buildDemoSeed(now: Date = new Date()): State {
 
   const between = (min: number, max: number): number => round2(min + random() * (max - min))
 
-  const accounts: Entity[] = [
-    { id: 'cuenta-corriente', name: 'Cuenta Corriente', openingBalance: 1850.75 },
-    { id: 'cuenta-ahorro', name: 'Cuenta Ahorro', openingBalance: 9500 },
-    { id: 'efectivo', name: 'Efectivo', openingBalance: 120 },
-  ]
-  const investmentAssets: Entity[] = [
-    { id: 'fondos-indexados', name: 'Fondos Indexados', openingBalance: 14200 },
-    { id: 'criptomonedas', name: 'Criptomonedas', openingBalance: 1650 },
-  ]
-  const liabilities: Entity[] = [
-    { id: 'prestamo-coche', name: 'Préstamo Coche', openingBalance: 5400 },
+  const accounts: Account[] = [
+    { id: 'cuenta-corriente', kind: 'cash', name: 'Cuenta Corriente', openingBalance: 1850.75 },
+    { id: 'cuenta-ahorro', kind: 'cash', name: 'Cuenta Ahorro', openingBalance: 9500 },
+    { id: 'efectivo', kind: 'cash', name: 'Efectivo', openingBalance: 120 },
+    {
+      id: 'fondos-indexados',
+      kind: 'investment',
+      name: 'Fondos Indexados',
+      openingBalance: 14200,
+    },
+    { id: 'criptomonedas', kind: 'investment', name: 'Criptomonedas', openingBalance: 1650 },
+    { id: 'prestamo-coche', kind: 'liability', name: 'Préstamo Coche', openingBalance: 5400 },
   ]
 
   const transactions: Transaction[] = []
@@ -329,8 +330,6 @@ export function buildDemoSeed(now: Date = new Date()): State {
     // contributions of the 3rd, and the TWR would swing every month.
     twrLiquidityAccountIds: [],
     accounts,
-    investmentAssets,
-    liabilities,
     categories: [
       { id: 'demo-category-income-1', kind: 'income', name: 'Nómina', sortOrder: 0 },
       { id: 'demo-category-income-2', kind: 'income', name: 'Extra', sortOrder: 1 },

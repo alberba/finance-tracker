@@ -36,14 +36,11 @@ function buy(partial: Partial<Transaction>): Transaction {
 function state(overrides: Partial<State> = {}): State {
   return {
     accounts: [
-      { id: 'bank', name: 'Banco', openingBalance: 1000 },
-      { id: 'broker', name: 'Bróker · efectivo', openingBalance: 50 },
+      { kind: 'cash', id: 'bank', name: 'Banco', openingBalance: 1000 },
+      { kind: 'cash', id: 'broker', name: 'Bróker · efectivo', openingBalance: 50 },
+      { kind: 'investment', id: 'fund', name: 'Fondo', openingBalance: 2000 },
+      { kind: 'investment', id: 'gold', name: 'Oro', openingBalance: 300 },
     ],
-    investmentAssets: [
-      { id: 'fund', name: 'Fondo', openingBalance: 2000 },
-      { id: 'gold', name: 'Oro', openingBalance: 300 },
-    ],
-    liabilities: [],
     categories: [
       { id: 'Fondo', kind: 'investment', name: 'Fondo', sortOrder: 0 },
       { id: 'Oro', kind: 'investment', name: 'Oro', sortOrder: 1 },
@@ -112,9 +109,11 @@ describe('buildAssetsViewModel', () => {
   it('does not list an archived asset but still lets it own its symbols', () => {
     const vm = buildAssetsViewModel(
       state({
-        investmentAssets: [
-          { id: 'fund', name: 'Fondo', openingBalance: 0 },
-          { id: 'old', name: 'Viejo', openingBalance: 0, archived: true },
+        accounts: [
+          { id: 'bank', kind: 'cash', name: 'Banco', openingBalance: 1000 },
+          { id: 'broker', kind: 'cash', name: 'Bróker · efectivo', openingBalance: 50 },
+          { id: 'fund', kind: 'investment', name: 'Fondo', openingBalance: 0 },
+          { id: 'old', kind: 'investment', name: 'Viejo', openingBalance: 0, archived: true },
         ],
         instruments: [instrument({ id: 'vwce', symbol: 'VWCE', investmentAssetId: 'old' })],
       }),

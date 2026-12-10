@@ -7,7 +7,8 @@ import { useToast } from '../composables/useToast'
 import { getOrderedCategoriesForType } from '../domain/transactions/categories'
 import { categoryNameOf } from '../lib/categories'
 import { settledCategoryId } from '../lib/client/category-write'
-import { resolveEntityId, syncListDiff } from '../lib/client/command-mapping'
+import { settledAccountId } from '../lib/client/account-write'
+import { syncListDiff } from '../lib/client/command-mapping'
 import { syncMovements } from '../lib/client/movement-commands'
 import { accountingYear, buildMonthGroups, registryYears } from '../domain/transactions/registry'
 import {
@@ -33,14 +34,10 @@ import { useUiStore } from './ui'
 
 /** Maps a subscription, skipping commands whose required account is unresolved. */
 async function buildSubscriptionData(subscription: Subscription, currency: string) {
-  const accountId = await resolveEntityId('account', subscription.accountId)
-  if (!accountId) {
-    return null
-  }
   return {
     name: subscription.name,
     categoryId: await settledCategoryId(subscription.categoryId),
-    accountId,
+    accountId: await settledAccountId(subscription.accountId),
     amount: subscription.amount,
     currency,
     startDate: subscription.startDate,
@@ -147,7 +144,7 @@ export const useMovementsStore = defineStore('movements', () => {
     accountId: string
     destinationAccountId?: string
   }): boolean {
-    const cash = new Set(financialStateStore.accounts.map((account) => account.id))
+    const cash = new Set(financialStateStore.cashAccounts.map((account) => account.id))
     return (
       Boolean(input.destinationAccountId) &&
       input.destinationAccountId !== input.accountId &&
@@ -166,7 +163,8 @@ export const useMovementsStore = defineStore('movements', () => {
     return accountNameById.value.get(accountId) || accountId || '-'
   }
 
-  const accounts = computed(() => financialStateStore.accounts)
+  /** The cash accounts a movement can be paid from: a derived reading (#608). */
+  const cashAccounts = computed(() => financialStateStore.cashAccounts)
   const subscriptions = computed(() => financialStateStore.subscriptions)
 
   const years = computed(() => registryYears(financialStateStore.transactions, currentYear()))
@@ -584,7 +582,7 @@ export const useMovementsStore = defineStore('movements', () => {
   }
 
   return {
-    accounts,
+    cashAccounts,
     subscriptions,
     years,
     monthGroups,

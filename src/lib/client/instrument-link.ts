@@ -27,7 +27,7 @@ import { unlinkedMovementIdsForInstrument } from '../../domain/investment/symbol
 import type { Instrument, Transaction } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
-import { resolveEntityId } from './command-mapping'
+import { settledAccountId } from './account-write'
 import { isReadOnlyDemoActive } from './demo-source'
 import {
   isUnresolvedIntent,
@@ -74,7 +74,7 @@ export async function linkInstrumentMovements(
   const syncStore = useSyncStore()
   const instrument = financialStore.instruments.find((item) => item.id === request.instrumentId)
   if (!instrument) return { targets: 0, accepted: false }
-  const assetName = financialStore.investmentAssets.find(
+  const assetName = financialStore.investmentAccounts.find(
     (asset) => asset.id === instrument.investmentAssetId,
   )?.name
   const targetIds = unlinkedMovementIdsForInstrument(
@@ -207,7 +207,7 @@ async function buildConfigurationCommand(
   source: ConfigurationSource,
 ): Promise<OutboxCommandInput | null> {
   const syncStore = useSyncStore()
-  const alias = await resolveEntityId('account', source.investmentAssetId)
+  const alias = await settledAccountId(source.investmentAssetId)
   if (!alias) return null
   const trackingId = await syncStore.getUserInstrumentId(source.instrumentId)
   if (!trackingId) {

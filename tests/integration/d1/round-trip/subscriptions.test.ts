@@ -31,7 +31,7 @@ describe('round trip: subscriptions', () => {
 
     const financialState = useFinancialStateStore()
     const ocioId = useSettingsStore().addCategory('expense', 'Ocio')!.id
-    useSettingsStore().addEntity('accounts', 'Revolut', '0')
+    useSettingsStore().addEntity('cash', 'Revolut', '0')
     await trip.reload()
 
     const accountId = financialState.accounts[0].id
@@ -75,7 +75,7 @@ describe('round trip: subscriptions', () => {
 
     const financialState = useFinancialStateStore()
     const ocioId = useSettingsStore().addCategory('expense', 'Ocio')!.id
-    useSettingsStore().addEntity('accounts', 'Revolut', '0')
+    useSettingsStore().addEntity('cash', 'Revolut', '0')
     await trip.reload()
 
     const accountId = financialState.accounts[0].id
@@ -119,7 +119,7 @@ describe('round trip: subscriptions', () => {
 
     const financialState = useFinancialStateStore()
     const ocioId = useSettingsStore().addCategory('expense', 'Ocio')!.id
-    useSettingsStore().addEntity('accounts', 'Revolut', '0')
+    useSettingsStore().addEntity('cash', 'Revolut', '0')
     await trip.reload()
 
     const accountId = financialState.accounts[0].id

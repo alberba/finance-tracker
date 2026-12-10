@@ -63,12 +63,11 @@ function portfolio() {
   return normalizeState({
     year: 2026,
     currency: 'EUR',
-    accounts: [{ id: 'cash', name: 'Cuenta', openingBalance: 0 }],
-    investmentAssets: [
-      { id: 'bitvavo', name: 'Bitvavo', openingBalance: 0 },
-      { id: 'tr', name: 'Trade Republic', openingBalance: 0 },
+    accounts: [
+      { kind: 'cash', id: 'cash', name: 'Cuenta', openingBalance: 0 },
+      { kind: 'investment', id: 'bitvavo', name: 'Bitvavo', openingBalance: 0 },
+      { kind: 'investment', id: 'tr', name: 'Trade Republic', openingBalance: 0 },
     ],
-    liabilities: [],
     instruments: [
       instrument('i-btc', 'bitvavo', 'BTC', 'crypto'),
       instrument('i-eth', 'bitvavo', 'ETH', 'crypto'),

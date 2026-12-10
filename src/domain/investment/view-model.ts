@@ -11,6 +11,7 @@ import {
   type RecurringRule,
   type State,
 } from '../../scripts/types'
+import { accountsOfKind } from '../../lib/accounts'
 import { round2 } from '../../scripts/utils'
 import {
   computeInvestedCapital,
@@ -111,7 +112,7 @@ export function buildInvestmentDashboardViewModel(
   const chartLabels = ['01/01', ...chartMonths.map((m) => atMonth(MONTHS, m))]
 
   const investedCapitalTotal = (targetMonth: MonthOrStart): number =>
-    state.investmentAssets.reduce(
+    accountsOfKind(state.accounts, 'investment').reduce(
       (sum, asset) => sum + computeInvestedCapitalByAsset(state, asset.id, targetMonth),
       0,
     )
@@ -126,7 +127,7 @@ export function buildInvestmentDashboardViewModel(
       )
     : portfolioTotalValues.map((value, idx) => toGainPercent(value, portfolioInvestedCapital[idx]))
 
-  const valued = state.investmentAssets
+  const valued = accountsOfKind(state.accounts, 'investment')
     .map((asset) => ({ asset, value: positionValue(state, asset, month) }))
     .filter(({ value }) => value > 0)
     .sort((a, b) => b.value - a.value)

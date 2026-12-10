@@ -79,8 +79,6 @@ export function wealthTimeline(
       const { net } = getWealthByMonth(
         month,
         state.accounts,
-        state.investmentAssets,
-        state.liabilities,
         transactions,
         snapshots,
         state.instruments,

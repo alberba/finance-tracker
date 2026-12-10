@@ -140,7 +140,11 @@ const selectClass =
       </select>
       <select v-model="bulk.accountId" aria-label="Mover a cuenta" :class="selectClass">
         <option value="">Cuenta</option>
-        <option v-for="account in movementsStore.accounts" :key="account.id" :value="account.id">
+        <option
+          v-for="account in movementsStore.cashAccounts"
+          :key="account.id"
+          :value="account.id"
+        >
           {{ account.name }}
         </option>
       </select>

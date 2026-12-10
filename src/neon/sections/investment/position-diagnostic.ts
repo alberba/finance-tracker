@@ -1,5 +1,6 @@
 import type { DiagnosticCode } from '../../../domain/reports/diagnostic'
 import { positionValue } from '../../../domain/investment/view-model'
+import { accountsOfKind } from '../../../lib/accounts'
 import { categoryNameOf } from '../../../lib/categories'
 import { movementBelongsToInvestmentAsset } from '../../../lib/finance-core'
 import { ALL_MONTHS, type Month } from '../../../lib/month'
@@ -11,9 +12,10 @@ export function diagnosePositions(
   visibleIds: readonly string[],
   selectedId?: string | null,
 ): DiagnosticCode[] {
+  const investmentAccounts = accountsOfKind(state.accounts, 'investment')
   const selected = selectedId
-    ? state.investmentAssets.filter((asset) => asset.id === selectedId)
-    : state.investmentAssets
+    ? investmentAccounts.filter((asset) => asset.id === selectedId)
+    : investmentAccounts
   const visible = selected.filter((asset) => visibleIds.includes(asset.id))
   const checks: DiagnosticCode[] = [visible.length ? 'position-visible' : 'position-empty']
   const later = ALL_MONTHS.filter((candidate) => candidate > month)
@@ -29,7 +31,7 @@ export function diagnosePositions(
         !movementBelongsToInvestmentAsset(
           tx,
           asset,
-          state.investmentAssets,
+          investmentAccounts,
           state.instruments,
           categoryNameOf(state.categories, tx.categoryId),
         )

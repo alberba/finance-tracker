@@ -4,6 +4,8 @@ import { inferInstrumentType } from '../../../domain/investment/symbol-matching'
 import { formatMoney } from '../../../lib/format'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMarketStore } from '../../../stores/market'
+import { accountsOfKind } from '../../../lib/accounts'
+import type { AccountKind } from '../../../scripts/types'
 import { useSettingsStore } from '../../../stores/settings'
 import type { PendingDeletion } from './deletion'
 import { openingBalanceText, parseAmount } from './view-model'
@@ -11,7 +13,14 @@ import { openingBalanceText, parseAmount } from './view-model'
 // What Cuentas, Activos and Pasivos do with one of their rows, the same from
 // the desktop table (edited in place) as from the mobile sheet.
 
-export type EntityKind = 'accounts' | 'investmentAssets' | 'liabilities'
+/** The kind of account a settings block edits: read from the account itself (#608). */
+export type EntityKind = AccountKind
+
+const SUBVIEW: Record<EntityKind, 'accounts' | 'assets' | 'liabilities'> = {
+  cash: 'accounts',
+  investment: 'assets',
+  liability: 'liabilities',
+}
 
 interface EntityRef {
   id: string
@@ -24,21 +33,21 @@ export const ENTITY_WORDS: Record<
   EntityKind,
   { one: string; the: string; fresh: string; edit: string; balance: string }
 > = {
-  accounts: {
+  cash: {
     one: 'cuenta',
     the: 'esta cuenta',
     fresh: 'Nueva cuenta',
     edit: 'Editar cuenta',
     balance: 'Saldo inicial',
   },
-  investmentAssets: {
+  investment: {
     one: 'activo',
     the: 'este activo',
     fresh: 'Nuevo activo',
     edit: 'Editar activo',
     balance: 'Valor inicial',
   },
-  liabilities: {
+  liability: {
     one: 'pasivo',
     the: 'este pasivo',
     fresh: 'Nuevo pasivo',
@@ -48,10 +57,9 @@ export const ENTITY_WORDS: Record<
 }
 
 const CONSEQUENCES: Record<EntityKind, string> = {
-  accounts: 'Se eliminan también sus movimientos y suscripciones. ',
-  investmentAssets:
-    'Se quitan también sus instrumentos de cotización; sus movimientos se conservan. ',
-  liabilities: '',
+  cash: 'Se eliminan también sus movimientos y suscripciones. ',
+  investment: 'Se quitan también sus instrumentos de cotización; sus movimientos se conservan. ',
+  liability: '',
 }
 
 export function useEntityActions(kind: EntityKind) {
@@ -65,15 +73,11 @@ export function useEntityActions(kind: EntityKind) {
   function save(row: EntityRef, name: string, balanceText: string): boolean {
     const value = parseAmount(balanceText)
     if (value === null) {
-      observeReportOutcome(
-        'settings',
-        'settings-rejected',
-        kind === 'investmentAssets' ? 'assets' : kind,
-      )
+      observeReportOutcome('settings', 'settings-rejected', SUBVIEW[kind])
       showToast(`El ${words.balance.toLowerCase()} no es un número.`)
       return false
     }
-    return settingsStore.saveEntity(kind, row.id, name, value)
+    return settingsStore.saveEntity(row.id, name, value)
   }
 
   /**
@@ -83,18 +87,16 @@ export function useEntityActions(kind: EntityKind) {
   function add(name: string, balanceText: string, symbol = ''): boolean {
     const opening = openingBalanceText(balanceText)
     if (opening === null) {
-      observeReportOutcome(
-        'settings',
-        'settings-rejected',
-        kind === 'investmentAssets' ? 'assets' : kind,
-      )
+      observeReportOutcome('settings', 'settings-rejected', SUBVIEW[kind])
       showToast(`El ${words.balance.toLowerCase()} no es un número.`)
       return false
     }
     if (!settingsStore.addEntity(kind, name, opening)) return false
-    if (kind === 'investmentAssets' && symbol.trim()) {
+    if (kind === 'investment' && symbol.trim()) {
       const trimmed = name.trim()
-      const asset = financialStateStore.state.investmentAssets.find((item) => item.name === trimmed)
+      const asset = accountsOfKind(financialStateStore.state.accounts, 'investment').find(
+        (item) => item.name === trimmed,
+      )
       if (asset) {
         marketStore.addInstrument({
           investmentAssetId: asset.id,
@@ -140,7 +142,7 @@ export function useEntityActions(kind: EntityKind) {
       title: `¿Eliminar ${words.the}?`,
       confirmLabel: `Eliminar ${words.one}`,
       message: `${row.name}, con su ${words.balance.toLowerCase()} de ${formatMoney(row.openingBalance)}. ${CONSEQUENCES[kind]}No se puede deshacer.`,
-      run: () => settingsStore.removeEntity(kind, row.id),
+      run: () => settingsStore.removeEntity(row.id),
     }
   }
 

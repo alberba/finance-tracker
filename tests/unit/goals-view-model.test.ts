@@ -19,13 +19,12 @@ const GOALS: Record<GoalKey, Goal> = {
 function state(goals: Partial<Record<GoalKey, Goal>> = {}): State {
   return {
     year: 2026,
-    accounts: [{ id: 'bank', name: 'Banco', openingBalance: 12840 }],
-    investmentAssets: [
-      { id: 'funds', name: 'Fondos indexados', openingBalance: 11420 },
-      { id: 'crypto', name: 'Crypto', openingBalance: 1640 },
-      { id: 'gold', name: 'Oro', openingBalance: 5580 },
+    accounts: [
+      { kind: 'cash', id: 'bank', name: 'Banco', openingBalance: 12840 },
+      { kind: 'investment', id: 'funds', name: 'Fondos indexados', openingBalance: 11420 },
+      { kind: 'investment', id: 'crypto', name: 'Crypto', openingBalance: 1640 },
+      { kind: 'investment', id: 'gold', name: 'Oro', openingBalance: 5580 },
     ],
-    liabilities: [],
     transactions: [],
     snapshots: {},
     goals: { ...GOALS, ...goals },

@@ -67,12 +67,11 @@ function crypto(overrides: Record<string, unknown> = {}): State {
   return normalizeState({
     year: 2026,
     currency: 'EUR',
-    accounts: [{ id: 'cash', name: 'Cuenta', openingBalance: 0 }],
-    investmentAssets: [
-      { id: 'crypto', name: 'Crypto', openingBalance: 0 },
-      { id: 'oro', name: 'Oro', openingBalance: 0 },
+    accounts: [
+      { kind: 'cash', id: 'cash', name: 'Cuenta', openingBalance: 0 },
+      { kind: 'investment', id: 'crypto', name: 'Crypto', openingBalance: 0 },
+      { kind: 'investment', id: 'oro', name: 'Oro', openingBalance: 0 },
     ],
-    liabilities: [],
     categories: [
       { id: 'Crypto', kind: 'investment', name: 'Crypto', sortOrder: 0 },
       { id: 'Oro', kind: 'investment', name: 'Oro', sortOrder: 1 },
@@ -281,10 +280,11 @@ describe('buildAccountPositions', () => {
 describe('cuenta de inversión destino del movimiento', () => {
   const withBitvavo = (transactions: Record<string, unknown>[]) =>
     crypto({
-      investmentAssets: [
-        { id: 'crypto', name: 'Crypto', openingBalance: 0 },
-        { id: 'bitvavo', name: 'Bitvavo', openingBalance: 0 },
-        { id: 'oro', name: 'Oro', openingBalance: 0 },
+      accounts: [
+        { id: 'cash', kind: 'cash', name: 'Cuenta', openingBalance: 0 },
+        { id: 'crypto', kind: 'investment', name: 'Crypto', openingBalance: 0 },
+        { id: 'bitvavo', kind: 'investment', name: 'Bitvavo', openingBalance: 0 },
+        { id: 'oro', kind: 'investment', name: 'Oro', openingBalance: 0 },
       ],
       categories: [
         { id: 'Crypto', kind: 'investment', name: 'Crypto', sortOrder: 0 },

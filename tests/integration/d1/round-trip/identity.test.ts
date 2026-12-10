@@ -97,7 +97,7 @@ describe('round trip: identidad propia para entidades nuevas', () => {
     const { useSettingsStore } = await import('../../../../src/stores/settings')
     const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
 
-    useSettingsStore().addEntity('accounts', 'Revolut', '285.67')
+    useSettingsStore().addEntity('cash', 'Revolut', '285.67')
     const accountId = useFinancialStateStore().accounts[0].id
 
     await trip.reload()
@@ -119,11 +119,11 @@ describe('round trip: identidad propia para entidades nuevas', () => {
     const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
     const settings = useSettingsStore()
 
-    settings.addEntity('accounts', 'Revolut', '0')
+    settings.addEntity('cash', 'Revolut', '0')
     const accountId = useFinancialStateStore().accounts[0].id
     await trip.reload()
 
-    useSettingsStore().updateEntityField('accounts', accountId, 'name', 'Revolut Nómina')
+    useSettingsStore().updateEntityField(accountId, 'name', 'Revolut Nómina')
     const reloaded = await trip.reload()
 
     const rows = await trip.testDb.db

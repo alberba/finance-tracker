@@ -13,12 +13,16 @@ import {
   publishCategoryRename,
 } from '../lib/client/category-write'
 import {
-  syncListDiff,
-  syncSettingsUpdate,
+  publishAccountCreate,
+  publishAccountKindChange,
+  publishAccountRemove,
+  publishAccountUpdate,
   syncTwrLiquidityAccounts,
-} from '../lib/client/command-mapping'
+} from '../lib/client/account-write'
+import { syncSettingsUpdate } from '../lib/client/command-mapping'
+import { accountsOfKind } from '../lib/accounts'
 import { categoriesOfKind } from '../lib/categories'
-import type { BudgetType, Category, Entity, EntityKey, State } from '../scripts/types'
+import type { Account, AccountKind, BudgetType, Category, State } from '../scripts/types'
 import { parseFloatSafe, parseIntSafe, round2, slug } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
 import { useMarketStore } from './market'
@@ -27,40 +31,14 @@ export type ReorderDirection = 'up' | 'down'
 
 export type EntityField = 'name' | 'openingBalance'
 
-const ACCOUNT_KIND_BY_KEY: Record<EntityKey, 'cash' | 'investment' | 'liability'> = {
-  accounts: 'cash',
-  investmentAssets: 'investment',
-  liabilities: 'liability',
-}
-
-function buildAccountData(key: EntityKey, currency: string) {
-  return (entity: Entity, previous?: Entity): Record<string, unknown> => {
-    if (previous) {
-      return {
-        ...(entity.name !== previous.name ? { name: entity.name } : {}),
-        ...(entity.openingBalance !== previous.openingBalance
-          ? { openingBalance: entity.openingBalance }
-          : {}),
-      }
-    }
-
-    return {
-      name: entity.name,
-      kind: ACCOUNT_KIND_BY_KEY[key],
-      currency,
-      openingBalance: entity.openingBalance,
-    }
-  }
-}
-
 /**
- * One investment category per investment asset, named after it: the choices
+ * One investment category per investment account, named after it: the choices
  * the investment movement form offers. Returns the categories it created so
  * the caller can publish their creates after the commit.
  */
 function syncInvestmentCategoriesWithAssets(draft: State): Category[] {
   const created: Category[] = []
-  for (const asset of draft.investmentAssets) {
+  for (const asset of accountsOfKind(draft.accounts, 'investment')) {
     const exists = draft.categories.some(
       (category) => category.kind === 'investment' && category.name === asset.name,
     )
@@ -83,11 +61,11 @@ function publishCreatedCategories(categories: readonly Category[]): void {
   }
 }
 
-const ENTITY_SUBVIEW = {
-  accounts: 'accounts',
-  investmentAssets: 'assets',
-  liabilities: 'liabilities',
-} as const
+const ENTITY_SUBVIEW: Record<AccountKind, 'accounts' | 'assets' | 'liabilities'> = {
+  cash: 'accounts',
+  investment: 'assets',
+  liability: 'liabilities',
+}
 
 export const useSettingsStore = defineStore('settings', () => {
   const financialStateStore = useFinancialStateStore()
@@ -124,21 +102,13 @@ export const useSettingsStore = defineStore('settings', () => {
     void syncTwrLiquidityAccounts(financialStateStore.state.twrLiquidityAccountIds)
   }
 
-  function syncEntities(key: EntityKey, before: readonly Entity[]): void {
-    void syncListDiff(
-      'account',
-      before,
-      financialStateStore.state[key],
-      buildAccountData(key, financialStateStore.currency),
-    )
-  }
-
   /**
-   * The trimmed name if it is usable for an entity of `key`, else null after
-   * telling why. The duplicate check compares normalized names, so `Revolut`
-   * and `revolut` keep colliding exactly as they did when the slug was the id.
+   * The trimmed name if it is usable for an account of `kind`, else null after
+   * telling why. The duplicate check compares normalized names among the
+   * accounts of that kind, so `Revolut` and `revolut` keep colliding exactly
+   * as they did when the slug was the id.
    */
-  function usableName(key: EntityKey, name: string, exceptId?: string): string | null {
+  function usableName(kind: AccountKind, name: string, exceptId?: string): string | null {
     const trimmedName = name.trim()
     if (!trimmedName) {
       showToast('Indica un nombre.')
@@ -146,7 +116,7 @@ export const useSettingsStore = defineStore('settings', () => {
     }
     const normalized = slug(trimmedName)
     if (
-      financialStateStore.state[key].some(
+      accountsOfKind(financialStateStore.state.accounts, kind).some(
         (item) => item.id !== exceptId && slug(item.name) === normalized,
       )
     ) {
@@ -156,41 +126,48 @@ export const useSettingsStore = defineStore('settings', () => {
     return trimmedName
   }
 
-  function addEntity(key: EntityKey, name: string, openingBalance: string): boolean {
-    const trimmedName = usableName(key, name)
+  function liveAccount(id: string): Account | null {
+    return financialStateStore.state.accounts.find((account) => account.id === id) ?? null
+  }
+
+  /**
+   * Adds an account of `kind`, minted with its own id at acceptance: the id
+   * is the server row's primary key, and the kind travels on the account
+   * itself (#608) instead of being read from the list it was added to.
+   */
+  function addEntity(kind: AccountKind, name: string, openingBalance: string): boolean {
+    const trimmedName = usableName(kind, name)
     if (!trimmedName) {
-      observeReportOutcome('settings', 'settings-rejected', ENTITY_SUBVIEW[key])
+      observeReportOutcome('settings', 'settings-rejected', ENTITY_SUBVIEW[kind])
       return false
     }
 
-    // The entity's identity is minted here and never derived from its name
-    // (ADR 0001): renaming it later leaves the identity — and the row — alone.
-    const id = newId()
+    const account: Account = {
+      id: newId(),
+      kind,
+      name: trimmedName,
+      openingBalance: round2(parseFloatSafe(openingBalance, 0)),
+    }
 
-    const before = financialStateStore.state[key]
     let createdCategories: Category[] = []
     financialStateStore.commitState((draft) => {
-      draft[key].push({
-        id,
-        name: trimmedName,
-        openingBalance: round2(parseFloatSafe(openingBalance, 0)),
-      })
-      if (key === 'investmentAssets') {
+      draft.accounts.push(account)
+      if (kind === 'investment') {
         createdCategories = syncInvestmentCategoriesWithAssets(draft)
       }
     })
     publishCreatedCategories(createdCategories)
-    syncEntities(key, before)
-    observeReportOutcome('settings', 'settings-saved', ENTITY_SUBVIEW[key])
+    void publishAccountCreate(account)
+    observeReportOutcome('settings', 'settings-saved', ENTITY_SUBVIEW[kind])
     showToast('Elemento agregado.')
     return true
   }
 
-  function updateEntityField(key: EntityKey, id: string, field: EntityField, value: string): void {
-    const before = financialStateStore.state[key]
+  function updateEntityField(id: string, field: EntityField, value: string): void {
+    const account = liveAccount(id)
     let createdCategories: Category[] = []
     financialStateStore.commitState((draft) => {
-      const item = draft[key].find((entry) => entry.id === id)
+      const item = draft.accounts.find((entry) => entry.id === id)
       if (!item) {
         return
       }
@@ -201,37 +178,59 @@ export const useSettingsStore = defineStore('settings', () => {
         item.openingBalance = round2(parseFloatSafe(value, 0))
       }
 
-      if (key === 'investmentAssets') {
+      if (item.kind === 'investment') {
         createdCategories = syncInvestmentCategoriesWithAssets(draft)
       }
     })
     publishCreatedCategories(createdCategories)
-    syncEntities(key, before)
+    if (account) void publishAccountUpdate(id)
   }
 
-  /** Saves the name and opening balance of an entity's card at once. */
-  function saveEntity(key: EntityKey, id: string, name: string, openingBalance: number): boolean {
-    const trimmedName = usableName(key, name, id)
+  /** Saves the name and opening balance of an account's card at once. */
+  function saveEntity(id: string, name: string, openingBalance: number): boolean {
+    const account = liveAccount(id)
+    if (!account) return false
+    const trimmedName = usableName(account.kind, name, id)
     if (!trimmedName) {
-      observeReportOutcome('settings', 'settings-rejected', ENTITY_SUBVIEW[key])
+      observeReportOutcome('settings', 'settings-rejected', ENTITY_SUBVIEW[account.kind])
       return false
     }
 
-    const before = financialStateStore.state[key]
     let createdCategories: Category[] = []
     financialStateStore.commitState((draft) => {
-      const item = draft[key].find((entry) => entry.id === id)
+      const item = draft.accounts.find((entry) => entry.id === id)
       if (!item) return
       item.name = trimmedName
       item.openingBalance = round2(Number.isFinite(openingBalance) ? openingBalance : 0)
-      if (key === 'investmentAssets') {
+      if (item.kind === 'investment') {
         createdCategories = syncInvestmentCategoriesWithAssets(draft)
       }
     })
     publishCreatedCategories(createdCategories)
-    syncEntities(key, before)
-    observeReportOutcome('settings', 'settings-saved', ENTITY_SUBVIEW[key])
+    void publishAccountUpdate(id)
+    observeReportOutcome('settings', 'settings-saved', ENTITY_SUBVIEW[account.kind])
     showToast('Cambios guardados.')
+    return true
+  }
+
+  /**
+   * Changes an account's kind in place: same id, one `update` intention, so
+   * its movements, snapshots and instruments keep hanging off it (#608). The
+   * account leaves the derived list of its old kind and joins the new one —
+   * nothing moves it between stored lists, because there is only one.
+   */
+  function changeEntityKind(id: string, kind: AccountKind): boolean {
+    const account = liveAccount(id)
+    if (!account) return false
+    if (account.kind === kind) return true
+
+    financialStateStore.commitState((draft) => {
+      const item = draft.accounts.find((entry) => entry.id === id)
+      if (item) item.kind = kind
+    })
+    void publishAccountKindChange(id)
+    observeReportOutcome('settings', 'settings-saved', ENTITY_SUBVIEW[kind])
+    showToast('Tipo actualizado.')
     return true
   }
 
@@ -280,41 +279,42 @@ export const useSettingsStore = defineStore('settings', () => {
       : ''
   }
 
-  function removeEntity(key: EntityKey, id: string): void {
-    if (key === 'investmentAssets') {
+  function removeEntity(id: string): void {
+    const account = liveAccount(id)
+    if (!account) return
+    const name = account.name
+    if (account.kind === 'investment') {
       const use = investmentDestinationUse(id)
       if (use) {
-        const name = financialStateStore.state.investmentAssets.find((item) => item.id === id)?.name
         showToast(
           `No se puede eliminar${name ? ` «${name}»` : ''}: es la cuenta destino de ${use}.`,
         )
         return
       }
     }
-    if (key === 'accounts') {
+    if (account.kind === 'cash') {
       const use = savingDestinationUse(id)
       if (use) {
-        const name = financialStateStore.state.accounts.find((item) => item.id === id)?.name
         showToast(
           `No se puede eliminar${name ? ` «${name}»` : ''}: es la cuenta destino de ${use}.`,
         )
         return
       }
     }
-    const before = financialStateStore.state[key]
     const quoteIds =
-      key === 'investmentAssets'
+      account.kind === 'investment'
         ? financialStateStore.instruments
             .filter((instrument) => instrument.investmentAssetId === id)
             .map((instrument) => instrument.id)
         : []
     const wasTwrLiquidity =
-      key === 'accounts' && (financialStateStore.state.twrLiquidityAccountIds || []).includes(id)
+      account.kind === 'cash' &&
+      (financialStateStore.state.twrLiquidityAccountIds || []).includes(id)
     let createdCategories: Category[] = []
     financialStateStore.commitState((draft) => {
-      draft[key] = draft[key].filter((item) => item.id !== id)
+      draft.accounts = draft.accounts.filter((item) => item.id !== id)
 
-      if (key === 'accounts') {
+      if (account.kind === 'cash') {
         draft.transactions = draft.transactions.filter((tx) => tx.accountId !== id)
         draft.subscriptions = draft.subscriptions.filter(
           (subscription) => subscription.accountId !== id,
@@ -323,7 +323,7 @@ export const useSettingsStore = defineStore('settings', () => {
           (accountId) => accountId !== id,
         )
       }
-      if (key === 'investmentAssets') {
+      if (account.kind === 'investment') {
         // Its quote instruments only show on its card: they go with it.
         const gone = new Set(
           draft.instruments.filter((item) => item.investmentAssetId === id).map((item) => item.id),
@@ -343,10 +343,10 @@ export const useSettingsStore = defineStore('settings', () => {
     if (wasTwrLiquidity) {
       // The liquidity mark references the account, so it goes first.
       void syncTwrLiquidityAccounts(financialStateStore.state.twrLiquidityAccountIds).then(() =>
-        syncEntities(key, before),
+        publishAccountRemove(id),
       )
     } else {
-      syncEntities(key, before)
+      void publishAccountRemove(id)
     }
     showToast('Elemento eliminado.')
   }
@@ -487,6 +487,7 @@ export const useSettingsStore = defineStore('settings', () => {
     setLiquidity,
     saveEntity,
     removeEntity,
+    changeEntityKind,
     addCategory,
     renameCategory,
     removeCategory,

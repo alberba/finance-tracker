@@ -143,6 +143,20 @@ proyección en la misma hija, y los tests de ida y vuelta comprueban ids. La pro
 categorías conserva el `id` del servidor y no el `legacyId` (las demás entidades siguen con su
 proyección actual hasta su hija).
 
+Las cuentas siguen el mismo patrón (#608): una sola colección en el `State` con el `id` y el
+`kind` del servidor (`cash`, `investment`, `liability`), y las listas de efectivo, inversión y
+pasivo son lecturas derivadas (`src/lib/accounts.ts`). La escritura es por intención en
+`src/lib/client/account-write.ts` (alta, edición, archivado, cambio de tipo y borrado;
+`stores/settings.ts` ya no usa `syncListDiff` para cuentas): cambiar el tipo es un solo
+`update` del `kind` de la misma fila, así que la cuenta sale de la lectura de un tipo y entra en
+la del otro sin moverse de colección. Quien referencie una cuenta —movimientos, snapshots,
+instrumentos, reglas— la resuelve con `settledAccountId`, que espera a su `create` en cola y
+devuelve `null` si aún no consta, para que las intenciones durables sigan pendientes hasta que la
+referencia aparezca. La proyección deja de traducir el id de la cuenta al `legacyId`: todas las
+referencias (`accountId`, destinos, liquidez TWR, instrumentos, asignaciones) llevan el id del
+servidor, y el reparto de los saldos de un snapshot entre `accounts`/`investments`/`liabilities`
+se decide con el `kind` de la cuenta en el bootstrap, no con la lista en la que estaba.
+
 Los módulos `recurring-write.ts`, `recurring-rule-write.ts` e `instrument-link.ts` son el borde de
 acciones de Pinia que ejecuta las promesas (ADR 0006); los primitivos `Effect` —transacciones,
 reservas y publicación atómica— permanecen en `durable-intents.ts`, `movement-publication.ts` y

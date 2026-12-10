@@ -28,7 +28,7 @@ beforeEach(() => {
   pinia = createPinia()
   setActivePinia(pinia)
   useFinancialStateStore().patchState((draft) => {
-    draft.accounts = [{ id: 'corriente', name: 'Corriente', openingBalance: 0 }]
+    draft.accounts = [{ id: 'corriente', kind: 'cash', name: 'Corriente', openingBalance: 0 }]
     draft.categories = [
       { id: 'Nómina', kind: 'income', name: 'Nómina', sortOrder: 0 },
       { id: 'Comida', kind: 'expense', name: 'Comida', sortOrder: 0 },

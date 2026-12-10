@@ -33,13 +33,12 @@ function portfolio(overrides: Record<string, unknown> = {}): State {
   return normalizeState({
     year: 2026,
     currency: 'EUR',
-    accounts: [{ id: 'broker', name: 'Broker', openingBalance: 0 }],
-    investmentAssets: [
-      { id: 'fondos', name: 'Fondos', openingBalance: 0 },
-      { id: 'oro', name: 'Oro', openingBalance: 0 },
-      { id: 'vacio', name: 'Vacío', openingBalance: 0 },
+    accounts: [
+      { kind: 'cash', id: 'broker', name: 'Broker', openingBalance: 0 },
+      { kind: 'investment', id: 'fondos', name: 'Fondos', openingBalance: 0 },
+      { kind: 'investment', id: 'oro', name: 'Oro', openingBalance: 0 },
+      { kind: 'investment', id: 'vacio', name: 'Vacío', openingBalance: 0 },
     ],
-    liabilities: [],
     categories: [
       { id: 'Fondos', kind: 'investment', name: 'Fondos', sortOrder: 0 },
       { id: 'Oro', kind: 'investment', name: 'Oro', sortOrder: 1 },
@@ -72,7 +71,10 @@ describe('buildInvestmentDashboardViewModel · posiciones', () => {
 
   it('atribuye el movimiento por instrumentId aunque la categoría no coincida', () => {
     const state = portfolio({
-      investmentAssets: [{ id: 'acciones', name: 'Acciones', openingBalance: 0 }],
+      accounts: [
+        { id: 'broker', kind: 'cash', name: 'Broker', openingBalance: 0 },
+        { id: 'acciones', kind: 'investment', name: 'Acciones', openingBalance: 0 },
+      ],
       instruments: [
         {
           id: 'inst-aapl',

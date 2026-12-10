@@ -21,8 +21,10 @@ describe('TWR desde snapshots guardados', () => {
     })
     const state = normalizeState({
       year: 2026,
-      accounts: [{ id: 'cash', name: 'MyInvestor', openingBalance: 1200 }],
-      investmentAssets: [{ id: 'fund', name: 'Fund', openingBalance: 1000 }],
+      accounts: [
+        { kind: 'cash', id: 'cash', name: 'MyInvestor', openingBalance: 1200 },
+        { kind: 'investment', id: 'fund', name: 'Fund', openingBalance: 1000 },
+      ],
       twrLiquidityAccountIds: ['cash'],
       transactions: [],
       contributions: [contribution('2026-01-31', 2200, 100), contribution('2026-02-28', 2300, 0)],

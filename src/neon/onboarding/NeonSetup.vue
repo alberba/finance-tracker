@@ -27,7 +27,7 @@ const current = computed(() => SETUP_STEPS[setup.step.value]!)
 const numbered = SETUP_STEPS.slice(1)
 const total = numbered.length
 
-const accounts = computed(() => financial.accounts.length)
+const accounts = computed(() => financial.cashAccounts.length)
 
 /** Whether an optional step has something in it: «Siguiente» then, else «Saltar». */
 const filled = computed(() => {
@@ -35,7 +35,7 @@ const filled = computed(() => {
     case 3:
       return financial.state.recurringRules.length > 0
     case 4:
-      return financial.state.investmentAssets.length > 0 || financial.state.stockEvents.enabled
+      return financial.investmentAccounts.length > 0 || financial.state.stockEvents.enabled
     default:
       return true
   }

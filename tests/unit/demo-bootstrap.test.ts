@@ -16,8 +16,6 @@ const DEMO_SEED_NOW = new Date('2026-12-10T10:00:00.000Z')
 function visibleState(state: State) {
   return {
     accounts: state.accounts,
-    investmentAssets: state.investmentAssets,
-    liabilities: state.liabilities,
     categories: [...state.categories].sort(
       (a, b) =>
         ['income', 'expense', 'saving', 'investment'].indexOf(a.kind) -

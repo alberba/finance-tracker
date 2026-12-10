@@ -55,12 +55,11 @@ function portfolio(overrides: Record<string, unknown> = {}): State {
   return normalizeState({
     year: 2026,
     currency: 'EUR',
-    accounts: [{ id: 'broker', name: 'Broker', openingBalance: 0 }],
-    investmentAssets: [
-      { id: 'fondos', name: 'Fondos', openingBalance: 0 },
-      { id: 'oro', name: 'Oro', openingBalance: 0 },
+    accounts: [
+      { kind: 'cash', id: 'broker', name: 'Broker', openingBalance: 0 },
+      { kind: 'investment', id: 'fondos', name: 'Fondos', openingBalance: 0 },
+      { kind: 'investment', id: 'oro', name: 'Oro', openingBalance: 0 },
     ],
-    liabilities: [],
     categories: [
       { id: 'Fondos', kind: 'investment', name: 'Fondos', sortOrder: 0 },
       { id: 'Oro', kind: 'investment', name: 'Oro', sortOrder: 1 },
@@ -95,8 +94,10 @@ const simple = (state = portfolio(), month = 3 as Month) =>
 it('distinguishes broker movements grouped into one row from an asset outside the selected period', () => {
   const state = portfolio({
     accounts: [
-      { id: 'broker', name: 'Broker A', openingBalance: 0 },
-      { id: 'second', name: 'Broker B', openingBalance: 0 },
+      { id: 'broker', kind: 'cash', name: 'Broker A', openingBalance: 0 },
+      { id: 'second', kind: 'cash', name: 'Broker B', openingBalance: 0 },
+      { id: 'fondos', kind: 'investment', name: 'Fondos', openingBalance: 0 },
+      { id: 'oro', kind: 'investment', name: 'Oro', openingBalance: 0 },
     ],
     transactions: [
       buy('t1', 'Fondos', '2026-01-10', 10, 100),
@@ -326,7 +327,10 @@ describe('accountRows y sortByKey', () => {
 
   it('la evolución del periodo descuenta lo aportado y parte de lo que valía al empezar', () => {
     const state = portfolio({
-      investmentAssets: [{ id: 'fondos', name: 'Fondos', openingBalance: 1000 }],
+      accounts: [
+        { id: 'broker', kind: 'cash', name: 'Broker', openingBalance: 0 },
+        { id: 'fondos', kind: 'investment', name: 'Fondos', openingBalance: 1000 },
+      ],
       transactions: [buy('t1', 'Fondos', '2026-02-10', 5, 100, 'VWCE')],
       snapshots: { '3': { month: 3, investments: { fondos: 1650 }, accounts: {} } },
     })

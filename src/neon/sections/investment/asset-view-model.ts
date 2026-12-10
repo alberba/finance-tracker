@@ -6,6 +6,7 @@ import type {
   InvestmentAccount,
   InvestmentDashboardViewModel,
 } from '../../../domain/investment/view-model'
+import { accountsOfKind } from '../../../lib/accounts'
 import { categoryNameOf } from '../../../lib/categories'
 import { movementBelongsToInvestmentAsset } from '../../../lib/finance-core'
 import {
@@ -186,7 +187,8 @@ const share = (value: number, total: number) => Math.round((value / total) * 100
 
 /** The asset's movements, newest first. */
 function assetMovements(state: State, position: InvestmentAccount): Transaction[] {
-  const asset = state.investmentAssets.find((candidate) => candidate.id === position.id)
+  const investmentAccounts = accountsOfKind(state.accounts, 'investment')
+  const asset = investmentAccounts.find((candidate) => candidate.id === position.id)
   if (!asset) return []
   return state.transactions
     .filter(
@@ -195,7 +197,7 @@ function assetMovements(state: State, position: InvestmentAccount): Transaction[
         movementBelongsToInvestmentAsset(
           tx,
           asset,
-          state.investmentAssets,
+          investmentAccounts,
           state.instruments,
           categoryNameOf(state.categories, tx.categoryId),
         ),

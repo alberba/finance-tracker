@@ -5,6 +5,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { accountsOfKind } from '../../../../src/lib/accounts'
 import { startRoundTrip, type RoundTrip } from './harness'
 import { setTwrLiquidity } from './twr-liquidity'
 import { runWithDb } from '../../../../src/db/database'
@@ -22,7 +23,7 @@ describe('round trip: cuentas, activos y pasivos', () => {
 
   it('an account the user creates is still visible after a reload (§4.1)', async () => {
     const { useSettingsStore } = await import('../../../../src/stores/settings')
-    useSettingsStore().addEntity('accounts', 'Revolut', '285.67')
+    useSettingsStore().addEntity('cash', 'Revolut', '285.67')
 
     const reloaded = await trip.reload()
 
@@ -49,7 +50,9 @@ describe('round trip: cuentas, activos y pasivos', () => {
     await trip.reload()
 
     const { useSettingsStore } = await import('../../../../src/stores/settings')
-    useSettingsStore().updateEntityField('accounts', 'santander', 'name', 'Santander Nómina')
+    const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
+    const accountId = useFinancialStateStore().state.accounts[0].id
+    useSettingsStore().updateEntityField(accountId, 'name', 'Santander Nómina')
 
     const reloaded = await trip.reload()
 
@@ -59,20 +62,20 @@ describe('round trip: cuentas, activos y pasivos', () => {
 
   it('an investment asset the user creates survives a reload (§4.8)', async () => {
     const { useSettingsStore } = await import('../../../../src/stores/settings')
-    useSettingsStore().addEntity('investmentAssets', 'Indexa', '500')
+    useSettingsStore().addEntity('investment', 'Indexa', '500')
 
     const reloaded = await trip.reload()
 
-    expect(reloaded.investmentAssets).toHaveLength(1)
+    expect(accountsOfKind(reloaded.accounts, 'investment')).toHaveLength(1)
   })
 
   it('a liability the user creates survives a reload (§4.8)', async () => {
     const { useSettingsStore } = await import('../../../../src/stores/settings')
-    useSettingsStore().addEntity('liabilities', 'Hipoteca', '120000')
+    useSettingsStore().addEntity('liability', 'Hipoteca', '120000')
 
     const reloaded = await trip.reload()
 
-    expect(reloaded.liabilities).toHaveLength(1)
+    expect(accountsOfKind(reloaded.accounts, 'liability')).toHaveLength(1)
   })
 
   it("a category's emoji is still there after a reload (§5)", async () => {
@@ -129,13 +132,16 @@ describe('round trip: cuentas, activos y pasivos', () => {
     const { computeTwrLiquidityValue } =
       await import('../../../../src/domain/investment/calculations')
 
-    setTwrLiquidity('revolut', true)
+    const revolutId = useFinancialStateStore().state.accounts.find(
+      (account) => account.name === 'Revolut',
+    )!.id
+    setTwrLiquidity(revolutId, true)
     const before = computeTwrLiquidityValue(useFinancialStateStore().state, 11)
 
     const reloaded = await trip.reload()
     const again = await trip.reload()
 
-    expect(reloaded.twrLiquidityAccountIds).toEqual(['revolut'])
+    expect(reloaded.twrLiquidityAccountIds).toEqual([revolutId])
     expect(before).toBe(285.67)
     expect(computeTwrLiquidityValue(reloaded, 11)).toBe(before)
     expect(computeTwrLiquidityValue(again, 11)).toBe(before)

@@ -18,11 +18,11 @@ function state(): State {
   return {
     year: 2020,
     accounts: [
-      { id: 'bank', name: 'Banco', openingBalance: 1000 },
-      { id: 'cash', name: 'Efectivo en mano', openingBalance: 50 },
+      { kind: 'cash', id: 'bank', name: 'Banco', openingBalance: 1000 },
+      { kind: 'cash', id: 'cash', name: 'Efectivo en mano', openingBalance: 50 },
+      { kind: 'investment', id: 'fund', name: 'Fondo', openingBalance: 2000 },
+      { kind: 'liability', id: 'car', name: 'Coche', openingBalance: 500 },
     ],
-    investmentAssets: [{ id: 'fund', name: 'Fondo', openingBalance: 2000 }],
-    liabilities: [{ id: 'car', name: 'Coche', openingBalance: 500 }],
     transactions: [
       {
         id: 'pay',
@@ -76,7 +76,7 @@ describe('mobileAccountGroups', () => {
 
   it('leaves out a group without accounts', () => {
     const empty = state()
-    empty.liabilities = []
+    empty.accounts = empty.accounts.filter((account) => account.kind !== 'liability')
     const view = buildWealthViewModel(empty, 3)
     expect(mobileAccountGroups(view, 3, 'all').map((group) => group.kind)).toEqual([
       'accounts',

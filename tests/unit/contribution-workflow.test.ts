@@ -41,9 +41,9 @@ describe('contribution-workflow helpers', () => {
 
   it('encuentra cuentas objetivo con tolerancia de nombre', () => {
     const result = findLiquidityTargets([
-      { id: 'acc-1', name: 'MyInvestor', openingBalance: 0 },
-      { id: 'acc-2', name: 'Trading212', openingBalance: 0 },
-      { id: 'acc-3', name: 'Trade Republic', openingBalance: 0 },
+      { id: 'acc-1', kind: 'cash', name: 'MyInvestor', openingBalance: 0 },
+      { id: 'acc-2', kind: 'cash', name: 'Trading212', openingBalance: 0 },
+      { id: 'acc-3', kind: 'cash', name: 'Trade Republic', openingBalance: 0 },
     ])
 
     expect(result.missing).toEqual([])
@@ -53,9 +53,9 @@ describe('contribution-workflow helpers', () => {
   it('respeta la configuración explícita de cuentas de liquidez', () => {
     const result = findLiquidityTargets(
       [
-        { id: 'acc-1', name: 'MyInvestor', openingBalance: 0 },
-        { id: 'acc-2', name: 'Trading212', openingBalance: 0 },
-        { id: 'acc-3', name: 'Trade Republic', openingBalance: 0 },
+        { id: 'acc-1', kind: 'cash', name: 'MyInvestor', openingBalance: 0 },
+        { id: 'acc-2', kind: 'cash', name: 'Trading212', openingBalance: 0 },
+        { id: 'acc-3', kind: 'cash', name: 'Trade Republic', openingBalance: 0 },
       ],
       ['acc-2', 'acc-1'],
     )
@@ -68,9 +68,10 @@ describe('contribution-workflow helpers', () => {
     const normalized = normalizeState({
       year: 2026,
       currency: 'EUR',
-      accounts: [{ id: 'myinvestor', name: 'MyInvestor', openingBalance: 0 }],
-      investmentAssets: [{ id: 'fondos-indexados', name: 'Fondos Indexados', openingBalance: 0 }],
-      liabilities: [],
+      accounts: [
+        { kind: 'cash', id: 'myinvestor', name: 'MyInvestor', openingBalance: 0 },
+        { kind: 'investment', id: 'fondos-indexados', name: 'Fondos Indexados', openingBalance: 0 },
+      ],
       categories: [
         { id: 'Nomina', kind: 'income', name: 'Nomina', sortOrder: 0 },
         { id: 'Comida', kind: 'expense', name: 'Comida', sortOrder: 0 },

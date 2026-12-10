@@ -118,7 +118,7 @@ function openNew(): void {
   selected.value = null
   form.name = ''
   form.amount = ''
-  form.accountId = movementsStore.accounts[0]?.id ?? ''
+  form.accountId = movementsStore.cashAccounts[0]?.id ?? ''
   form.categoryId = movementsStore.orderedCategories('expense')[0]?.id ?? ''
   form.frequency = 'monthly'
   form.firstChargeDate = todayISO()
@@ -460,7 +460,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
             Cuenta
             <select v-model="form.accountId" name="accountId" :class="fieldClass">
               <option
-                v-for="account in movementsStore.accounts"
+                v-for="account in movementsStore.cashAccounts"
                 :key="account.id"
                 :value="account.id"
               >

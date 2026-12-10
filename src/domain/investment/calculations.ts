@@ -10,6 +10,7 @@ import {
   type Transaction,
   type WealthSnapshot,
 } from '../../lib/finance-core'
+import { accountsOfKind } from '../../lib/accounts'
 import { categoryNameOf } from '../../lib/categories'
 import { findLiquidityTargets } from '../../scripts/contribution-workflow'
 import type { State } from '../../scripts/types'
@@ -17,14 +18,12 @@ import { round2 } from '../../scripts/utils'
 
 export { matchesInvestmentAsset }
 
+/** The investment accounts of the one collection (#608): a derived reading. */
 function assets(state: State): Entity[] {
-  return state.investmentAssets as Entity[]
+  return accountsOfKind(state.accounts, 'investment') as Entity[]
 }
 function accounts(state: State): Entity[] {
   return state.accounts as Entity[]
-}
-function liabilities(state: State): Entity[] {
-  return state.liabilities as Entity[]
 }
 function transactions(state: State): Transaction[] {
   return state.transactions as Transaction[]
@@ -63,8 +62,6 @@ export function wealthByMonth(state: State, month: MonthOrStart): WealthSnapshot
   return coreWealthByMonth(
     month,
     accounts(state),
-    assets(state),
-    liabilities(state),
     transactions(state),
     snapshots(state),
     state.instruments,
@@ -101,7 +98,7 @@ export function resolveInvestmentCategory(
 }
 
 export function computeInvestedCapital(state: State, month: Month): number {
-  const openingCapital = state.investmentAssets.reduce(
+  const openingCapital = assets(state).reduce(
     (sum, item) => sum + Number(item.openingBalance || 0),
     0,
   )
@@ -116,7 +113,7 @@ export function computeInvestedCapitalByAsset(
   assetId: string,
   month: MonthOrStart,
 ): number {
-  const asset = state.investmentAssets.find((item) => item.id === assetId)
+  const asset = assets(state).find((item) => item.id === assetId)
   if (!asset) {
     return 0
   }

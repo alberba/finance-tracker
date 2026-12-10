@@ -54,9 +54,7 @@ function dueLabel(item: PendingMovement): string {
 }
 
 function accountName(item: PendingMovement): string {
-  const account = [...financialStateStore.accounts, ...financialStateStore.investmentAssets].find(
-    (candidate) => candidate.id === item.accountId,
-  )
+  const account = financialStateStore.accounts.find((candidate) => candidate.id === item.accountId)
   return account?.name ?? item.accountId
 }
 

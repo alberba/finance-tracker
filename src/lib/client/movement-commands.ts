@@ -4,7 +4,7 @@ import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
 import { linkTargetFor } from './link-targets'
 import { settledCategoryId } from './category-write'
-import { resolveEntityId } from './command-mapping'
+import { settledAccountId } from './account-write'
 import type { MovementCommandPlan, MovementPublicationInput } from './movement-publication'
 
 /**
@@ -135,13 +135,13 @@ export async function buildMovementData(
   if (movement.remoteOperation) {
     return { declared: Boolean(movement.declared), description: movement.description }
   }
-  const accountId = await resolveEntityId('account', movement.accountId)
+  const accountId = await settledAccountId(movement.accountId)
   if (!accountId) return null
   // A saving is meaningless without a resolvable destination: skip until it resolves.
   // An investment may carry the investment account it lands in; unresolved, it waits too.
   const destinationAccountId =
     (movement.type === 'saving' || movement.type === 'investment') && movement.destinationAccountId
-      ? await resolveEntityId('account', movement.destinationAccountId)
+      ? await settledAccountId(movement.destinationAccountId)
       : null
   if (movement.type === 'saving' && !destinationAccountId) return null
   if (movement.type === 'investment' && movement.destinationAccountId && !destinationAccountId)

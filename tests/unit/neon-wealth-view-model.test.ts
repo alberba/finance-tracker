@@ -32,11 +32,11 @@ function state(): State {
   return {
     year: 2020,
     accounts: [
-      { id: 'bank', name: 'Banco', openingBalance: 1000 },
-      { id: 'cash', name: 'Efectivo en mano', openingBalance: 50 },
+      { kind: 'cash', id: 'bank', name: 'Banco', openingBalance: 1000 },
+      { kind: 'cash', id: 'cash', name: 'Efectivo en mano', openingBalance: 50 },
+      { kind: 'investment', id: 'fund', name: 'Fondo', openingBalance: 2000 },
+      { kind: 'liability', id: 'car', name: 'Coche', openingBalance: 500 },
     ],
-    investmentAssets: [{ id: 'fund', name: 'Fondo', openingBalance: 2000 }],
-    liabilities: [{ id: 'car', name: 'Coche', openingBalance: 500 }],
     transactions: [
       {
         id: 'pay',
@@ -118,8 +118,8 @@ describe('composition', () => {
   it('folds everything past the third biggest into one «Resto»', () => {
     const many = state()
     many.accounts.push(
-      { id: 'd', name: 'Hucha', openingBalance: 30 },
-      { id: 'e', name: 'Monedero', openingBalance: 20 },
+      { id: 'd', kind: 'cash', name: 'Hucha', openingBalance: 30 },
+      { id: 'e', kind: 'cash', name: 'Monedero', openingBalance: 20 },
     )
     const mix = composition(vm(3, many), 3)
 

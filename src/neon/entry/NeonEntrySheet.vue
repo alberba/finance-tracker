@@ -285,10 +285,10 @@ const SIDE_OPTIONS: ReadonlyArray<{ value: InvestmentSide; label: string }> = [
   { value: 'sell', label: 'Venta' },
 ]
 const accountOptions = computed(() =>
-  movementsStore.accounts.map((account) => ({ value: account.id, label: account.name })),
+  movementsStore.cashAccounts.map((account) => ({ value: account.id, label: account.name })),
 )
 const assetOptions = computed(() =>
-  financialStateStore.activeInvestmentAssets.map((asset) => ({
+  financialStateStore.activeInvestmentAccounts.map((asset) => ({
     value: asset.id,
     label: asset.name,
   })),
@@ -421,7 +421,7 @@ function resetForm(date = todayISO()): void {
   form.description = ''
   form.date = date
   onDateChange()
-  form.accountId = movementsStore.accounts[0]?.id ?? ''
+  form.accountId = movementsStore.cashAccounts[0]?.id ?? ''
   form.categoryId = categoryOptions.value[0]?.id ?? ''
   form.destinationAccountId = ''
   ensureDestination()

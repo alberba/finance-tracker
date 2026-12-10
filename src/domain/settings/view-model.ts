@@ -7,7 +7,8 @@ import {
 import { categoriesOfKind, categoryNameOf } from '../../lib/categories'
 import { activeEntities } from '../../lib/finance-core'
 import { getCategoryEmoji } from '../../scripts/category-emoji'
-import type { BudgetType, Entity, Instrument, State } from '../../scripts/types'
+import { accountsOfKind, cashAccounts } from '../../lib/accounts'
+import type { Account, BudgetType, Instrument, State } from '../../scripts/types'
 
 export interface CategoryTagViewModel {
   id: string
@@ -20,9 +21,9 @@ export interface CategoryTagViewModel {
 export interface SettingsViewModel {
   year: number
   currency: string
-  accounts: Entity[]
-  investmentAssets: Entity[]
-  liabilities: Entity[]
+  cashAccounts: Account[]
+  investmentAccounts: Account[]
+  liabilityAccounts: Account[]
   incomeCategories: CategoryTagViewModel[]
   expenseCategories: CategoryTagViewModel[]
   savingCategories: CategoryTagViewModel[]
@@ -42,9 +43,9 @@ export function buildSettingsViewModel(state: State): SettingsViewModel {
   return {
     year: state.year,
     currency: state.currency || 'EUR',
-    accounts: state.accounts,
-    investmentAssets: state.investmentAssets,
-    liabilities: state.liabilities,
+    cashAccounts: cashAccounts(state.accounts),
+    investmentAccounts: accountsOfKind(state.accounts, 'investment'),
+    liabilityAccounts: accountsOfKind(state.accounts, 'liability'),
     incomeCategories: buildCategoryTags(state, 'income'),
     expenseCategories: buildCategoryTags(state, 'expense'),
     savingCategories: buildCategoryTags(state, 'saving'),
@@ -71,7 +72,7 @@ export function buildAccountRows(state: State): AccountRowViewModel[] {
       mapping.watchlistId,
     ]),
   )
-  return state.accounts.map((account) => {
+  return cashAccounts(state.accounts).map((account) => {
     const twrLiquidity = liquidity.has(account.id)
     return {
       id: account.id,
@@ -125,8 +126,9 @@ export function buildAssetsViewModel(state: State): AssetsViewModel {
   const assetByInstrument = new Map(
     state.instruments.map((instrument) => [instrument.id, instrument.investmentAssetId]),
   )
-  const assetIdByName = new Map(state.investmentAssets.map((asset) => [asset.name, asset.id]))
-  const assetIds = new Set(state.investmentAssets.map((asset) => asset.id))
+  const investmentAccounts = accountsOfKind(state.accounts, 'investment')
+  const assetIdByName = new Map(investmentAccounts.map((asset) => [asset.name, asset.id]))
+  const assetIds = new Set(investmentAccounts.map((asset) => asset.id))
   const symbolsByAsset = new Map<string, Set<string>>()
   const orphans = new Set<string>()
 
@@ -154,7 +156,7 @@ export function buildAssetsViewModel(state: State): AssetsViewModel {
   })
   symbolsByAsset.forEach((symbols) => symbols.forEach((symbol) => orphans.delete(symbol)))
 
-  const assets = activeEntities(state.investmentAssets).map((asset) => {
+  const assets = activeEntities(investmentAccounts).map((asset) => {
     const instruments = state.instruments
       .filter((instrument) => instrument.investmentAssetId === asset.id)
       .map((instrument) => ({
