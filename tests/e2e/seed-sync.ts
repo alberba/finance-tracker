@@ -113,7 +113,8 @@ function buildSeedExport(seed: State) {
       })),
     subscriptions: seed.subscriptions.map((s) => ({
       ...s,
-      legacyId: s.id,
+      // Subscriptions are addressed by their server id (#612).
+      legacyId: null,
       categoryId: categoryIdFor(s.categoryId),
       isActive: s.active,
       currency,
@@ -151,7 +152,8 @@ function buildSeedExport(seed: State) {
     wealthSnapshots,
     contributions: seed.contributions.map((contribution) => ({
       ...contribution,
-      legacyId: contribution.id,
+      // Contributions are addressed by their server id (#612).
+      legacyId: null,
       currency,
       allocations: (contribution.flowAllocations ?? [])
         .filter((a) => accountIds.has(a.accountId))

@@ -273,8 +273,9 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     })
   }
 
+  // Contributions keep the server's own id (#612), allocations by account id.
   projected.contributions = bootstrap.contributions.map((contribution) => ({
-    id: legacyId(contribution),
+    id: String(contribution.id),
     date: String(contribution.date),
     amount: Number(contribution.amount || 0),
     portfolioDate: String(contribution.portfolioDate || contribution.date),

@@ -140,6 +140,32 @@ describe('projectSyncState', () => {
     expect('savingGoals' in state).toBe(false)
   })
 
+  it('keeps contributions by the server id, allocations included (#612)', () => {
+    const b = bootstrap()
+    b.contributions = [
+      {
+        id: 'contrib-server',
+        legacyId: 'contrib-legacy',
+        date: '2026-01-31',
+        amount: 300,
+        portfolioDate: '2026-01-31',
+        portfolioValue: 15000,
+        flow: 300,
+        allocations: [{ id: 'allocation-1', accountId: 'server-account', amount: 300 }],
+      },
+    ]
+
+    const state = projectSyncState(b, 2026)
+
+    expect(state.contributions).toEqual([
+      expect.objectContaining({
+        id: 'contrib-server',
+        flowAllocations: [{ accountId: 'server-account', amount: 300 }],
+        flowSource: 'allocations',
+      }),
+    ])
+  })
+
   it('counts a movement in its persisted accounting month, else in the month of its date', () => {
     const b = bootstrap()
     b.transactions[0] = { ...b.transactions[0], date: '2026-01-31', accountingMonth: 2 }

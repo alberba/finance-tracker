@@ -138,7 +138,7 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
 
   const contributions = state.contributions.map((contribution) => ({
     id: contribution.id,
-    legacyId: contribution.id,
+    legacyId: null,
     date: contribution.date,
     amount: contribution.amount,
     portfolioDate: contribution.portfolioDate,

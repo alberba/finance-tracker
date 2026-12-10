@@ -267,7 +267,12 @@ export interface Contribution {
     accountId: string
     amount: number
   }>
-  flowSource?: 'legacy' | 'allocations'
+  /**
+   * Where `flow` comes from (#612): the sum of its per-account allocations
+   * (`allocations`), or the flow stored directly on the contribution
+   * (`direct`). Derived at read time, never stored on the server.
+   */
+  flowSource?: 'allocations' | 'direct'
   warnings?: string[]
 }
 

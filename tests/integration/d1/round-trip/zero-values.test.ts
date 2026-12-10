@@ -80,9 +80,12 @@ describe('round trip: valores cero guardados en el servidor (#604)', () => {
 
     const reloaded = await trip.reload()
 
+    // The State addresses the contribution by the server row's id (#612), the
+    // same identity the stored row carries — not by its legacyId.
     expect(reloaded.contributions).toEqual([
-      expect.objectContaining({ id: 'zero-value-contribution', portfolioValue: 0 }),
+      expect.objectContaining({ id: stored[0].id, portfolioValue: 0 }),
     ])
+    expect(reloaded.contributions[0]?.id).not.toBe('zero-value-contribution')
   })
 })
 

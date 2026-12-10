@@ -4894,7 +4894,7 @@
   "contributions": [
     {
       "id": "demo-contrib-01",
-      "legacyId": "demo-contrib-01",
+      "legacyId": null,
       "date": "2026-01-03",
       "amount": 300,
       "portfolioDate": "2026-01-03",
@@ -4911,7 +4911,7 @@
     },
     {
       "id": "demo-contrib-02",
-      "legacyId": "demo-contrib-02",
+      "legacyId": null,
       "date": "2026-02-03",
       "amount": 300,
       "portfolioDate": "2026-02-03",
@@ -4928,7 +4928,7 @@
     },
     {
       "id": "demo-contrib-03",
-      "legacyId": "demo-contrib-03",
+      "legacyId": null,
       "date": "2026-03-03",
       "amount": 300,
       "portfolioDate": "2026-03-03",
@@ -4945,7 +4945,7 @@
     },
     {
       "id": "demo-contrib-04",
-      "legacyId": "demo-contrib-04",
+      "legacyId": null,
       "date": "2026-04-03",
       "amount": 300,
       "portfolioDate": "2026-04-03",
@@ -4962,7 +4962,7 @@
     },
     {
       "id": "demo-contrib-05",
-      "legacyId": "demo-contrib-05",
+      "legacyId": null,
       "date": "2026-05-03",
       "amount": 300,
       "portfolioDate": "2026-05-03",
@@ -4979,7 +4979,7 @@
     },
     {
       "id": "demo-contrib-06",
-      "legacyId": "demo-contrib-06",
+      "legacyId": null,
       "date": "2026-06-03",
       "amount": 300,
       "portfolioDate": "2026-06-03",
@@ -4996,7 +4996,7 @@
     },
     {
       "id": "demo-contrib-07",
-      "legacyId": "demo-contrib-07",
+      "legacyId": null,
       "date": "2026-07-03",
       "amount": 300,
       "portfolioDate": "2026-07-03",
@@ -5013,7 +5013,7 @@
     },
     {
       "id": "demo-contrib-08",
-      "legacyId": "demo-contrib-08",
+      "legacyId": null,
       "date": "2026-08-03",
       "amount": 300,
       "portfolioDate": "2026-08-03",
@@ -5030,7 +5030,7 @@
     },
     {
       "id": "demo-contrib-09",
-      "legacyId": "demo-contrib-09",
+      "legacyId": null,
       "date": "2026-09-03",
       "amount": 300,
       "portfolioDate": "2026-09-03",
@@ -5047,7 +5047,7 @@
     },
     {
       "id": "demo-contrib-10",
-      "legacyId": "demo-contrib-10",
+      "legacyId": null,
       "date": "2026-10-03",
       "amount": 300,
       "portfolioDate": "2026-10-03",
@@ -5064,7 +5064,7 @@
     },
     {
       "id": "demo-contrib-11",
-      "legacyId": "demo-contrib-11",
+      "legacyId": null,
       "date": "2026-11-03",
       "amount": 300,
       "portfolioDate": "2026-11-03",
@@ -5081,7 +5081,7 @@
     },
     {
       "id": "demo-contrib-12",
-      "legacyId": "demo-contrib-12",
+      "legacyId": null,
       "date": "2026-12-03",
       "amount": 300,
       "portfolioDate": "2026-12-03",
