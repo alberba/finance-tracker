@@ -38,7 +38,11 @@
  *   grow without bound.
  */
 
-import { applyPendingEdit, type ResolvedPendingEdit } from '../../domain/recurring/pending'
+import {
+  applyPendingEdit,
+  distinctAccountingMonth,
+  type ResolvedPendingEdit,
+} from '../../domain/recurring/pending'
 import type { InvestmentSide, Transaction } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
@@ -618,6 +622,7 @@ async function buildPendingConfirmationCommand(
       amount: decision.resolved.amount,
       currency: useFinancialStateStore().currency,
       dueDate: decision.resolved.occurrenceDate,
+      accountingMonth: decision.resolved.accountingMonth ?? null,
       type: decision.resolved.type,
       description: decision.resolved.description,
       ...operationData(decision.resolved),
@@ -690,9 +695,11 @@ function decodeDecision(payload: IntentPayload): StoredDecision | null {
     !pendingUpdatedAt
   )
     return null
+  const accountingMonth = distinctAccountingMonth(occurrenceDate, month)
   const resolved: ResolvedPendingEdit = {
     type: type as ResolvedPendingEdit['type'],
     occurrenceDate,
+    ...(accountingMonth ? { accountingMonth } : {}),
     accountId,
     ...(payloadText(payload, 'destinationAccountId')
       ? { destinationAccountId: payloadText(payload, 'destinationAccountId')! }

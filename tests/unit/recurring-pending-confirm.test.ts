@@ -269,6 +269,36 @@ describe('confirmPending — editing and confirming in one step (issue #408)', (
     expectInvalidEdit(financialStore, recurringStore)
   })
 
+  it('counts the confirmed movement in the accounting month chosen while editing (#573)', async () => {
+    const { financialStore, recurringStore } = setupState([expensePending()])
+
+    expect(
+      (
+        await recurringStore.confirmPending('pm-exp', {
+          date: '2024-02-01',
+          accountId: 'checking',
+          category: 'Vivienda',
+          description: 'Alquiler',
+          amount: 900,
+          accountingMonth: 3,
+        })
+      ).accepted,
+    ).toBe(true)
+
+    expect(financialStore.transactions[0]).toMatchObject({ date: '2024-02-01', month: 3 })
+    expect(recurringStore.pendingMovements[0]).toMatchObject({ accountingMonth: 3 })
+  })
+
+  it('keeps the pending row accounting month when confirming without editing (#573)', async () => {
+    const { financialStore, recurringStore } = setupState([
+      expensePending({ accountingMonth: 3 }),
+    ])
+
+    expect((await recurringStore.confirmPending('pm-exp')).accepted).toBe(true)
+
+    expect(financialStore.transactions[0]).toMatchObject({ date: '2024-02-01', month: 3 })
+  })
+
   it('confirms without editing exactly as before', async () => {
     const { financialStore, recurringStore } = setupState([
       expensePending({ description: '  Alquiler  ' }),

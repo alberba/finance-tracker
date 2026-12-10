@@ -1,4 +1,4 @@
-import type { Month } from '../lib/month'
+import { asMonth, type Month } from '../lib/month'
 import { defineStore } from 'pinia'
 
 import { computed } from 'vue'
@@ -24,6 +24,8 @@ import { useUiStore } from './ui'
 
 export interface NewInvestmentMovementInput {
   date: string
+  /** The month it counts in; defaults to the month of the date (#573). */
+  month?: Month
   time: string
   side: string
   symbol: string
@@ -152,7 +154,7 @@ export const useInvestmentStore = defineStore('investment', () => {
     const transaction: Transaction = {
       id: uid('tx'),
       date,
-      month: monthFromISO(date) ?? ui.investmentMonth,
+      month: asMonth(input.month) ?? monthFromISO(date) ?? ui.investmentMonth,
       type: 'investment',
       accountId,
       ...(destinationAccountId ? { destinationAccountId } : {}),

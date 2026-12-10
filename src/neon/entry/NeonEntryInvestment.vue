@@ -4,16 +4,23 @@ import { computed, reactive, useTemplateRef, watch } from 'vue'
 import type { InvestmentEntryPreset } from '../../composables/useEntrySheet'
 
 import { useMoneyFormatter } from '../../composables/useMoneyFormatter'
+import type { Month } from '../../lib/month'
 import { parseDecimal } from '../../lib/number'
 import { computeInvestmentMovement } from '../../scripts/investment-movements'
 import type { InvestmentSide } from '../../scripts/types'
-import { todayISO } from '../../scripts/utils'
+import { monthFromISO, todayISO } from '../../scripts/utils'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useInvestmentStore } from '../../stores/investment'
 import { useStockEventsStore } from '../../stores/stockevents'
 import NeonSwitch from '../ui/NeonSwitch.vue'
 import { categoryIcon } from '../ui/category-icons'
-import { ACCOUNT_ICON, ENTRY_FIELD_CLASS, ENTRY_LABEL_CLASS } from './entry-types'
+import {
+  ACCOUNT_ICON,
+  ENTRY_FIELD_CLASS,
+  ENTRY_LABEL_CLASS,
+  MONTH_OPTIONS,
+  nextAccountingMonth,
+} from './entry-types'
 import NeonEntryDatePicker from './NeonEntryDatePicker.vue'
 import NeonEntryPicker from './NeonEntryPicker.vue'
 
@@ -66,6 +73,7 @@ const form = reactive({
   fee: '',
   movementCurrency: (props.preset?.currency || financialStateStore.currency || 'EUR').toUpperCase(),
   date: todayISO(),
+  month: (monthFromISO(todayISO()) ?? 1) as Month,
   time: nowTime(),
   declared: false,
   toCash: false,
@@ -148,12 +156,18 @@ function asInput(text: string): string {
 }
 
 const datePicker = useTemplateRef<InstanceType<typeof NeonEntryDatePicker>>('datePicker')
+// A new day carries its own month only when the month was still following it.
+function pickDate(date: string): void {
+  form.month = nextAccountingMonth(form.date, form.month, date)
+  form.date = date
+}
 
 /** Saves the operation; the store says what is missing when it cannot. */
 function save(): boolean {
   if (!datePicker.value?.validate()) return false
   return investmentStore.addMovement({
     date: form.date,
+    month: form.month,
     time: form.time,
     side: form.side,
     symbol: form.symbol,
@@ -283,7 +297,14 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
   />
 
   <div class="grid grid-cols-2 items-end gap-2">
-    <NeonEntryDatePicker ref="datePicker" v-model="form.date" class="col-span-full" />
+    <NeonEntryDatePicker
+      ref="datePicker"
+      v-model:accounting-month="form.month"
+      :months="MONTH_OPTIONS"
+      :model-value="form.date"
+      class="col-span-full"
+      @update:model-value="pickDate"
+    />
     <label :class="ENTRY_LABEL_CLASS">
       Hora
       <input

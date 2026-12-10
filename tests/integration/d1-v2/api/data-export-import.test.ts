@@ -201,6 +201,7 @@ async function seedFullDataset(db: TestDatabase['db'], userId: string): Promise<
       amount: 200,
       currency: 'EUR',
       dueDate: '2026-05-05',
+      accountingMonth: 6,
       type: 'investment',
       description: 'Aporte',
       symbol: 'VWCE',

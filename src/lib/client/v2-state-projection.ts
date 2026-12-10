@@ -359,6 +359,13 @@ export function projectSyncV2State(
     ruleId:
       recurringRuleIds.get(String(pending.recurringRuleId)) || String(pending.recurringRuleId),
     occurrenceDate: String(pending.dueDate),
+    ...(asMonth(pending.accountingMonth) &&
+    asMonth(pending.accountingMonth) !== monthFromISO(String(pending.dueDate))
+      ? {
+          accountingMonth: asMonth(pending.accountingMonth) as
+            State['pendingMovements'][number]['accountingMonth'],
+        }
+      : {}),
     type: String(pending.type || 'expense') as State['pendingMovements'][number]['type'],
     accountId: accountIds.get(String(pending.accountId)) || '',
     ...projectDestination(pending, accountIds),

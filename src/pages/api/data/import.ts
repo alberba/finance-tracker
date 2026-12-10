@@ -31,6 +31,8 @@ import * as pendingMovementsRepository from '../../../db/repositories/pending-mo
 import * as budgetEntriesRepository from '../../../db/repositories/budget-entries'
 import * as goalsRepository from '../../../db/repositories/goals'
 import { parseDashboardLayout } from '../../../lib/dashboard-layout'
+import { asMonth } from '../../../lib/month'
+import { monthFromISO } from '../../../scripts/utils'
 import { parseInvestmentGrouping } from '../../../lib/investment-grouping'
 import { runServer } from '../../../lib/server/runtime'
 import type { Db } from '../../../db/repositories/shared'
@@ -320,6 +322,8 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
           bump(skipped, 'pendingMovements')
           continue
         }
+        const dueDate = String(row.dueDate ?? '')
+        const accountingMonth = asMonth(row.accountingMonth)
         await runServer(
           tx,
           pendingMovementsRepository.create(userId, {
@@ -330,7 +334,9 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
             categoryId: categoryId ?? null,
             amount: typeof row.amount === 'number' ? row.amount : 0,
             currency: String(row.currency ?? 'EUR'),
-            dueDate: String(row.dueDate ?? ''),
+            dueDate,
+            accountingMonth:
+              accountingMonth && accountingMonth !== monthFromISO(dueDate) ? accountingMonth : null,
             type: optionalString(row.type),
             description: optionalString(row.description),
             symbol: optionalString(row.symbol),

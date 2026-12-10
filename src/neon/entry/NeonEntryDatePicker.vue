@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 
 import { formatLongDate } from '../../lib/format'
+import type { Month } from '../../lib/month'
 import { todayISO } from '../../scripts/utils'
 import { ENTRY_FIELD_CLASS, ENTRY_LABEL_CLASS } from './entry-types'
 import NeonEntryPicker from './NeonEntryPicker.vue'
@@ -11,17 +12,15 @@ const CALENDAR_ICON = 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5'
 const props = defineProps<{
   /** What the calendar button says to a screen reader about the chosen day. */
   text?: string
-  /** A note under the field, such as the accounting month when it is not the day's. */
-  hint?: string
   /** A pill that shows the day (`text`); the typed field moves into the calendar panel. */
   chip?: boolean
   /** With `chip`, the pill shows only the calendar icon; the day is read, not shown. */
   iconOnly?: boolean
-  /** With them, the panel also chooses the accounting month (`v-model:accounting-month`). */
-  months?: ReadonlyArray<{ value: number; label: string }>
+  /** With them, the form also chooses the accounting month (`v-model:accounting-month`). */
+  months?: ReadonlyArray<{ value: Month; label: string }>
 }>()
 const value = defineModel<string>({ required: true })
-const accountingMonth = defineModel<number>('accountingMonth')
+const accountingMonth = defineModel<Month>('accountingMonth')
 const view = ref(new Date())
 const active = ref('')
 const typed = ref('')
@@ -250,7 +249,7 @@ defineExpose({ validate })
           </button>
         </div>
         <label
-          v-if="props.months"
+          v-if="props.months && chip"
           class="border-line text-muted mbs-2 flex items-center justify-between gap-3 border-bs pbs-2 text-[13px] font-bold"
         >
           Cuenta en el mes
@@ -265,7 +264,20 @@ defineExpose({ validate })
         </label>
       </template>
     </NeonEntryPicker>
-    <p v-if="hint && !chip" class="text-muted col-span-full text-[12px] font-bold">{{ hint }}</p>
+    <label
+      v-if="props.months && !chip"
+      class="text-muted col-span-full flex items-center justify-between gap-3 text-[13px] font-bold"
+    >
+      Cuenta en el mes
+      <select
+        v-model="accountingMonth"
+        class="text-text bg-panel border-ctrl-line rounded-field min-h-11 border px-2.5 text-[16px] font-bold"
+      >
+        <option v-for="option in props.months" :key="option.value" :value="option.value">
+          {{ option.label }}
+        </option>
+      </select>
+    </label>
     <p v-if="invalid" :id="errorId" class="text-loss col-span-full text-[12px]" role="alert">
       Escribe una fecha válida en formato DD/MM/AAAA.
     </p>
