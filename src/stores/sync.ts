@@ -522,7 +522,7 @@ export const useSyncStore = defineStore('sync', () => {
       yield* renderReadModel()
       const recoveredSubscriptionIds = bootstrap.subscriptions
         .filter((subscription) => !subscription.startDate || !subscription.nextChargeDate)
-        .map((subscription) => String(subscription.legacyId || subscription.id))
+        .map((subscription) => String(subscription.id))
       if (bootstrap.subscriptions.length) {
         const { useMovementsStore } = yield* Effect.promise(() => import('./movements'))
         yield* Effect.promise(() =>

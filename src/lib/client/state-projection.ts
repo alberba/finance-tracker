@@ -229,7 +229,9 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       : getFirstUpcomingChargeDate({ frequency, startDate, nextChargeDate: startDate }, todayISO())
 
     return {
-      id: legacyId(subscription),
+      // Subscriptions keep the server's own id (#612): a migrated row is
+      // addressed by its row id, never by its legacyId.
+      id: String(subscription.id),
       name: String(subscription.name || ''),
       amount: Number(subscription.amount || 0),
       accountId: accountIdOf(subscription),

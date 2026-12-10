@@ -2833,7 +2833,7 @@
   "subscriptions": [
     {
       "id": "demo-sub-streaming",
-      "legacyId": "demo-sub-streaming",
+      "legacyId": null,
       "name": "Streaming Video",
       "amount": 13.99,
       "accountId": "cuenta-corriente",
@@ -2847,7 +2847,7 @@
     },
     {
       "id": "demo-sub-musica",
-      "legacyId": "demo-sub-musica",
+      "legacyId": null,
       "name": "Streaming Música",
       "amount": 11.99,
       "accountId": "cuenta-corriente",
@@ -2861,7 +2861,7 @@
     },
     {
       "id": "demo-sub-gimnasio",
-      "legacyId": "demo-sub-gimnasio",
+      "legacyId": null,
       "name": "Gimnasio",
       "amount": 34.9,
       "accountId": "cuenta-corriente",

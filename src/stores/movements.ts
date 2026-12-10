@@ -6,9 +6,12 @@ import { computed, watch } from 'vue'
 import { useToast } from '../composables/useToast'
 import { getOrderedCategoriesForType } from '../domain/transactions/categories'
 import { categoryNameOf } from '../lib/categories'
-import { settledCategoryId } from '../lib/client/category-write'
-import { settledAccountId } from '../lib/client/account-write'
-import { syncListDiff } from '../lib/client/command-mapping'
+import { newId } from '../lib/client/ids'
+import {
+  publishSubscriptionCreate,
+  publishSubscriptionRemove,
+  publishSubscriptionUpdate,
+} from '../lib/client/subscription-write'
 import {
   publishMovementCreate,
   publishMovementRemove,
@@ -39,21 +42,6 @@ import {
 } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
 import { useUiStore } from './ui'
-
-/** Maps a subscription, skipping commands whose required account is unresolved. */
-async function buildSubscriptionData(subscription: Subscription, currency: string) {
-  return {
-    name: subscription.name,
-    categoryId: await settledCategoryId(subscription.categoryId),
-    accountId: await settledAccountId(subscription.accountId),
-    amount: subscription.amount,
-    currency,
-    startDate: subscription.startDate,
-    nextChargeDate: subscription.nextChargeDate,
-    frequency: subscription.frequency,
-    isActive: subscription.active,
-  }
-}
 
 /**
  * Fechas tras editar una suscripción, con su frecuencia ya aplicada. Cambiar la
@@ -146,6 +134,17 @@ export const useMovementsStore = defineStore('movements', () => {
   const uiStore = useUiStore()
   const { showToast } = useToast()
   const ui = uiStore.ui
+
+  /**
+   * A subscription save that cannot be queued (an unresolved account, above
+   * all) must not pass as saved: the success notice already shown is
+   * replaced by the failure (#612).
+   */
+  function warnIfSubscriptionNotSaved(published: Promise<boolean>): void {
+    void published.then((saved) => {
+      if (!saved) showToast('No se pudo guardar la suscripción.')
+    })
+  }
 
   /** A saving moves money between two different cash accounts. */
   function isValidSavingAccounts(input: {
@@ -452,23 +451,21 @@ export const useMovementsStore = defineStore('movements', () => {
   }
 
   async function refreshSubscriptions(recoveredIds: readonly string[] = []): Promise<void> {
-    // Recovered dates must be saved even when their first charge is still in the future.
-    const beforeSubscriptions = financialStateStore.subscriptions.map((subscription) =>
-      recoveredIds.includes(subscription.id)
-        ? { ...subscription, startDate: '', nextChargeDate: '' }
-        : subscription,
-    )
     let generatedIds: string[] = []
+    let advancedIds: string[] = []
     financialStateStore.commitState((draft) => {
-      generatedIds = materializeDueSubscriptions(draft, todayISO()).generatedIds
+      const materialized = materializeDueSubscriptions(draft, todayISO())
+      generatedIds = materialized.generatedIds
+      advancedIds = materialized.advancedIds
     })
     await publishMovementsCreate(generatedIds)
-    await syncListDiff(
-      'subscription',
-      beforeSubscriptions,
-      financialStateStore.subscriptions,
-      (subscription) => buildSubscriptionData(subscription, financialStateStore.currency),
-    )
+    // Recovered dates must be saved even when their first charge is still in
+    // the future; advanced ones carry their new next charge (#612).
+    for (const id of new Set([...recoveredIds, ...advancedIds])) {
+      if (!(await publishSubscriptionUpdate(id))) {
+        showToast('No se pudo guardar la suscripción.')
+      }
+    }
   }
 
   function addSubscription(input: NewSubscriptionInput): boolean {
@@ -486,10 +483,10 @@ export const useMovementsStore = defineStore('movements', () => {
 
     let generatedCount = 0
     let generatedIds: string[] = []
-    const beforeSubscriptions = financialStateStore.subscriptions
+    let subscriptionId = ''
     financialStateStore.commitState((draft) => {
       const subscription: Subscription = {
-        id: uid('subscription'),
+        id: newId(),
         name,
         amount: round2(input.amount),
         accountId: input.accountId,
@@ -500,17 +497,13 @@ export const useMovementsStore = defineStore('movements', () => {
         active: true,
       }
       subscription.nextChargeDate = getFirstUpcomingChargeDate(subscription, todayISO())
+      subscriptionId = subscription.id
       draft.subscriptions.push(subscription)
       const generated = materializeDueSubscriptions(draft, todayISO())
       generatedCount = generated.generatedCount
       generatedIds = generated.generatedIds
     })
-    void syncListDiff(
-      'subscription',
-      beforeSubscriptions,
-      financialStateStore.subscriptions,
-      (subscription) => buildSubscriptionData(subscription, financialStateStore.currency),
-    )
+    warnIfSubscriptionNotSaved(publishSubscriptionCreate(subscriptionId))
     // `materializeDueSubscriptions` may also push already-due charges as
     // ordinary transactions in the same commit — publish those creates too.
     void publishMovementsCreate(generatedIds)
@@ -535,7 +528,6 @@ export const useMovementsStore = defineStore('movements', () => {
       return false
     }
 
-    const before = financialStateStore.subscriptions
     financialStateStore.commitState((draft) => {
       const subscription = draft.subscriptions.find((item) => item.id === id)
       if (!subscription) {
@@ -550,15 +542,12 @@ export const useMovementsStore = defineStore('movements', () => {
       subscription.startDate = dates.startDate
       subscription.nextChargeDate = dates.nextChargeDate
     })
-    void syncListDiff('subscription', before, financialStateStore.subscriptions, (subscription) =>
-      buildSubscriptionData(subscription, financialStateStore.currency),
-    )
+    warnIfSubscriptionNotSaved(publishSubscriptionUpdate(id))
     showToast('Suscripción actualizada.')
     return true
   }
 
   function setSubscriptionActive(id: string, active: boolean): void {
-    const before = financialStateStore.subscriptions
     financialStateStore.commitState((draft) => {
       const subscription = draft.subscriptions.find((item) => item.id === id)
       if (subscription) {
@@ -568,20 +557,15 @@ export const useMovementsStore = defineStore('movements', () => {
         subscription.active = active
       }
     })
-    void syncListDiff('subscription', before, financialStateStore.subscriptions, (subscription) =>
-      buildSubscriptionData(subscription, financialStateStore.currency),
-    )
+    warnIfSubscriptionNotSaved(publishSubscriptionUpdate(id))
     showToast(active ? 'Suscripción reactivada.' : 'Suscripción pausada.')
   }
 
   function deleteSubscription(id: string): void {
-    const before = financialStateStore.subscriptions
     financialStateStore.commitState((draft) => {
       draft.subscriptions = draft.subscriptions.filter((item) => item.id !== id)
     })
-    void syncListDiff('subscription', before, financialStateStore.subscriptions, (subscription) =>
-      buildSubscriptionData(subscription, financialStateStore.currency),
-    )
+    warnIfSubscriptionNotSaved(publishSubscriptionRemove(id))
     showToast('Suscripción eliminada. Sus gastos ya creados se conservan.')
   }
 
