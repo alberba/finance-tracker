@@ -125,7 +125,9 @@ describe('migración que rellena los símbolos y borra el id de correlación', (
     ).toEqual({ symbol: 'BTC' })
     expect(
       sqlite
-        .prepare('SELECT stockevents_symbol AS symbol FROM stockevents_symbol_mappings WHERE id = ?')
+        .prepare(
+          'SELECT stockevents_symbol AS symbol FROM stockevents_symbol_mappings WHERE id = ?',
+        )
         .get('mapping-1'),
     ).toEqual({ symbol: 'VWCE' })
     expect(

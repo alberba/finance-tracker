@@ -30,24 +30,24 @@ function bannedMessages(file: string, code: string): string[] {
 describe('banned history terms lint (#614)', () => {
   it('rejects the banned words in identifiers, strings and comments', () => {
     expect(bannedMessages('src/lib/x.ts', 'const legacyId = 1')).toHaveLength(1)
-    expect(bannedMessages('src/lib/x.ts', "const key = 'finance-tracker-outbox-v2:x'")).toHaveLength(
-      1,
-    )
+    expect(
+      bannedMessages('src/lib/x.ts', "const key = 'finance-tracker-outbox-v2:x'"),
+    ).toHaveLength(1)
     expect(bannedMessages('src/lib/x.ts', '// vendor v1 shape\nconst a = 1')).toHaveLength(1)
     expect(bannedMessages('src/lib/x.ts', "const path = '/sync-v2/entities'")).toHaveLength(1)
     expect(bannedMessages('src/lib/x.ts', 'const t = `db-${name}-v2`')).toHaveLength(1)
   })
 
   it('lets third-party service URLs through', () => {
-    expect(
-      bannedMessages(
-        'src/lib/x.ts',
-        "const url = 'https://stockevents.app/api/v1'",
-      ),
-    ).toEqual([])
+    expect(bannedMessages('src/lib/x.ts', "const url = 'https://stockevents.app/api/v1'")).toEqual(
+      [],
+    )
     expect(bannedMessages('src/lib/x.ts', "const path = '/v2/account/history'")).toEqual([])
     expect(
-      bannedMessages('tests/e2e/auth.spec.ts', "const u = 'https://accounts.google.com/o/oauth2/v2/auth**'"),
+      bannedMessages(
+        'tests/e2e/auth.spec.ts',
+        "const u = 'https://accounts.google.com/o/oauth2/v2/auth**'",
+      ),
     ).toEqual([])
   })
 

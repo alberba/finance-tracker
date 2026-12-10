@@ -44,7 +44,12 @@ export function createEmptyState(year = new Date().getFullYear()): State {
         name: 'Fondo de emergencia',
         sortOrder: 0,
       },
-      { id: 'category-fondos-indexados', kind: 'investment', name: 'Fondos Indexados', sortOrder: 0 },
+      {
+        id: 'category-fondos-indexados',
+        kind: 'investment',
+        name: 'Fondos Indexados',
+        sortOrder: 0,
+      },
     ],
     transactions: [],
     subscriptions: [],
