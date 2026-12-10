@@ -35,10 +35,10 @@ function setupState(): ReturnType<typeof useRecurringStore> {
   financialStore.replaceState({
     year: 2026,
     currency: 'EUR',
-    accounts: [{ kind: 'cash', id: 'checking', name: 'Cuenta', openingBalance: 1000 }],
+    accounts: [{ kind: 'cash', id: 'srv-account', name: 'Cuenta', openingBalance: 1000 }],
     categories: [
-      { id: 'Vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 },
-      { id: 'Ocio', kind: 'expense', name: 'Ocio', sortOrder: 1 },
+      { id: 'srv-cat-vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 },
+      { id: 'srv-cat-ocio', kind: 'expense', name: 'Ocio', sortOrder: 1 },
     ],
     transactions: [],
     wealthSnapshots: [],
@@ -65,7 +65,7 @@ async function startSync(): Promise<ReturnType<typeof useSyncStore>> {
 async function seedRefs(options: { account?: boolean } = {}): Promise<void> {
   const cacheDb = await openStorage(USER_ID)
   if (options.account !== false) {
-    await putEntity(cacheDb, 'account', { id: 'srv-account', legacyId: 'checking', version: 0 })
+    await putEntity(cacheDb, 'account', { id: 'srv-account', version: 0 })
   }
   await putEntity(cacheDb, 'category', {
     id: 'srv-cat-vivienda',
@@ -137,8 +137,8 @@ const isPublicationTransaction = (stores: string[], mode: IDBTransactionMode): b
 function ruleInput(overrides: Record<string, unknown> = {}) {
   return {
     type: 'expense' as const,
-    accountId: 'checking',
-    categoryId: 'Vivienda',
+    accountId: 'srv-account',
+    categoryId: 'srv-cat-vivienda',
     description: 'Alquiler',
     amount: 900,
     frequency: 'monthly' as const,
@@ -201,7 +201,7 @@ describe('regla recurrente — fases durables y reanudación (#493)', () => {
     // A later boot learns the account; the resume publishes the rule first,
     // then the occurrence, then the calendar.
     const cacheDb = await openStorage(USER_ID)
-    await putEntity(cacheDb, 'account', { id: 'srv-account', legacyId: 'checking', version: 0 })
+    await putEntity(cacheDb, 'account', { id: 'srv-account', version: 0 })
     cacheDb.close()
     await resumeRecurringRuleWrites()
 

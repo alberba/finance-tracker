@@ -191,6 +191,12 @@ export interface Quote {
 
 export type InstrumentQuoteConfig = Omit<Instrument, 'id' | 'investmentAssetId'>
 
+/**
+ * A recurring rule as the server stores it (#613): its own id — the primary
+ * key minted at creation — and a movement template plus a calendar. The
+ * State keeps one collection of these; its pendings hang off the rule by
+ * this id, never by a local correlation id.
+ */
 export interface RecurringRule {
   id: string
   type: TransactionType
@@ -214,6 +220,12 @@ export interface RecurringRule {
   nextOccurrenceDate: string | null
 }
 
+/**
+ * A pending movement as the server stores it (#613): its own id, the id of
+ * the rule that generated it, and the movement template it will record when
+ * confirmed. «The open pendings» are a derived reading of this one
+ * collection (`src/lib/recurring.ts`), never a parallel list.
+ */
 export interface PendingMovement {
   id: string
   occurrenceKey: string

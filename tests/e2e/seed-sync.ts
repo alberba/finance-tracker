@@ -121,7 +121,8 @@ function buildSeedExport(seed: State) {
     })),
     recurringRules: seed.recurringRules.map((r) => ({
       ...r,
-      legacyId: r.id,
+      // Rules are addressed by their server id (#613).
+      legacyId: null,
       name: r.description,
       categoryId: categoryIdFor(r.categoryId),
       nextRunDate: r.nextOccurrenceDate,
@@ -130,7 +131,8 @@ function buildSeedExport(seed: State) {
     })),
     pendingMovements: seed.pendingMovements.map((p) => ({
       ...p,
-      legacyId: p.id,
+      // Pendings are addressed by their server id (#613).
+      legacyId: null,
       recurringRuleId: p.ruleId,
       categoryId: categoryIdFor(p.categoryId),
       dueDate: p.occurrenceDate,

@@ -8,6 +8,8 @@ import { seedRentPending } from './harness'
 
 describe('round trip: recurring rules and pending movements', () => {
   let trip: RoundTrip | undefined
+  let seededRuleId = ''
+  let seededPendingId = ''
 
   afterEach(() => {
     trip?.cleanup()
@@ -54,7 +56,8 @@ describe('round trip: recurring rules and pending movements', () => {
           legacyId: 'old-rule',
         }),
       )
-      await runWithDb(
+      seededRuleId = rule.id
+      const seededPending = await runWithDb(
         db,
         pending.create(userId, {
           recurringRuleId: rule.id,
@@ -68,6 +71,7 @@ describe('round trip: recurring rules and pending movements', () => {
           legacyId: 'old-pending',
         }),
       )
+      seededPendingId = seededPending.id
       // The app constructs the recurring store before sync.init hydrates its state.
       useRecurringStore()
     })
@@ -75,8 +79,24 @@ describe('round trip: recurring rules and pending movements', () => {
     expect(await recurring.refreshPending()).toBe(1)
     expect(await recurring.refreshPending()).toBe(0)
     const reloaded = await trip.reload()
-    expect(reloaded.recurringRules).toHaveLength(1)
+    // A migrated rule and pending are addressed by their server ids (#613),
+    // never by their legacyIds, and the generated occurrence hangs off the
+    // rule's server id.
+    expect(reloaded.recurringRules).toEqual([expect.objectContaining({ id: seededRuleId })])
     expect(reloaded.pendingMovements).toHaveLength(2)
+    expect(reloaded.pendingMovements).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: seededPendingId,
+          ruleId: seededRuleId,
+          occurrenceKey: `${seededRuleId}:2026-09-01`,
+        }),
+        expect.objectContaining({
+          ruleId: seededRuleId,
+          occurrenceKey: `${seededRuleId}:2026-10-01`,
+        }),
+      ]),
+    )
     expect(await trip.pending()).toEqual([])
   })
 

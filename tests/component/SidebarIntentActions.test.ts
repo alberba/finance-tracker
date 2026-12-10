@@ -57,11 +57,10 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
   activeStore = syncStore
 
   const cacheDb = await openStorage(USER_ID)
-  await putEntity(cacheDb, 'account', { id: 'srv-account', legacyId: 'checking', version: 0 })
-  await putEntity(cacheDb, 'recurringRule', { id: 'srv-rule', legacyId: 'rule-exp', version: 0 })
+  await putEntity(cacheDb, 'account', { id: 'srv-account', version: 0 })
+  await putEntity(cacheDb, 'recurringRule', { id: 'srv-rule', version: 0 })
   await putEntity(cacheDb, 'pendingMovement', {
     id: 'srv-pending',
-    legacyId: 'pm-exp',
     version: 1,
   })
   await putEntity(cacheDb, 'category', {
@@ -75,8 +74,8 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
   useFinancialStateStore().replaceState({
     year: 2024,
     currency: 'EUR',
-    accounts: [{ kind: 'cash', id: 'checking', name: 'Cuenta', openingBalance: 1000 }],
-    categories: [{ id: 'Vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 }],
+    accounts: [{ kind: 'cash', id: 'srv-account', name: 'Cuenta', openingBalance: 1000 }],
+    categories: [{ id: 'srv-cat-vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 }],
     transactions: [],
     wealthSnapshots: [],
     budgetCells: [],
@@ -85,13 +84,13 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
     recurringRules: [],
     pendingMovements: [
       {
-        id: 'pm-exp',
-        occurrenceKey: 'rule-exp:2024-02-01',
-        ruleId: 'rule-exp',
+        id: 'srv-pending',
+        occurrenceKey: 'srv-rule:2024-02-01',
+        ruleId: 'srv-rule',
         occurrenceDate: '2024-02-01',
         type: 'expense',
-        accountId: 'checking',
-        categoryId: 'Vivienda',
+        accountId: 'srv-account',
+        categoryId: 'srv-cat-vivienda',
         description: 'Alquiler',
         amount: 900,
         status: 'pending',
@@ -104,7 +103,7 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
     quotes: {},
   })
 
-  const outcome = await useRecurringStore().confirmPending('pm-exp')
+  const outcome = await useRecurringStore().confirmPending('srv-pending')
   expect(outcome.accepted).toBe(true)
   if (!outcome.accepted) throw new Error('No se aceptó la confirmación')
 
@@ -139,7 +138,7 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
     pendingDb.close()
   }
   await syncStore.listIntents()
-  return { pendingId: 'pm-exp', transactionId: outcome.transactionId }
+  return { pendingId: 'srv-pending', transactionId: outcome.transactionId }
 }
 
 describe('sidebar — retry/discard de intenciones recurrentes', () => {

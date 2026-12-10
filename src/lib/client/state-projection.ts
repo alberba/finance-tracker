@@ -66,10 +66,6 @@ function projectOperation(entity: CachedEntity): Record<string, unknown> {
   }
 }
 
-function legacyId(entity: CachedEntity): string {
-  return String(entity.legacyId || entity.id)
-}
-
 function categoryKindsById(entities: CachedEntity[]): Map<string, string> {
   return new Map(entities.map((entity) => [String(entity.id), String(entity.kind || '')]))
 }
@@ -206,7 +202,10 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
               : {}),
             ...(instrument
               ? {
-                  instrumentId: tracking?.quoteConfig ? tracking.id : legacyId(instrument),
+                  // A catalog instrument without private configuration is
+                  // addressed by its own server id (#613), like every other
+                  // instrument reference; a configured one by its tracking row.
+                  instrumentId: tracking?.quoteConfig ? tracking.id : String(instrument.id),
                 }
               : {}),
           }
@@ -304,11 +303,12 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     return [{ id: String(snapshot.id), year, month, balances }]
   })
 
-  const recurringRuleIds = new Map(
-    bootstrap.recurringRules.map((rule) => [rule.id, legacyId(rule)]),
-  )
+  // Recurring rules and their pendings keep the server's own ids (#613): a
+  // migrated row is addressed by its row id, never by its legacyId, and a
+  // pending's occurrence key is built from its rule's server id — the same
+  // key the domain generator builds from the rule it holds.
   projected.recurringRules = bootstrap.recurringRules.map((rule) => ({
-    id: legacyId(rule),
+    id: String(rule.id),
     type: String(rule.type) as State['recurringRules'][number]['type'],
     accountId: accountIdOf(rule),
     ...projectDestination(rule),
@@ -325,10 +325,9 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     nextOccurrenceDate: rule.nextRunDate ? String(rule.nextRunDate) : null,
   }))
   projected.pendingMovements = bootstrap.pendingMovements.map((pending) => ({
-    id: legacyId(pending),
-    occurrenceKey: `${recurringRuleIds.get(String(pending.recurringRuleId)) || pending.recurringRuleId}:${pending.dueDate}`,
-    ruleId:
-      recurringRuleIds.get(String(pending.recurringRuleId)) || String(pending.recurringRuleId),
+    id: String(pending.id),
+    occurrenceKey: `${pending.recurringRuleId}:${pending.dueDate}`,
+    ruleId: String(pending.recurringRuleId),
     occurrenceDate: String(pending.dueDate),
     ...(asMonth(pending.accountingMonth) &&
     asMonth(pending.accountingMonth) !== monthFromISO(String(pending.dueDate))
@@ -370,7 +369,9 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
         return tracking && !tracking.quoteConfig
       })
       .map((instrument) => ({
-        id: legacyId(instrument),
+        // A catalog instrument with no private configuration is addressed by
+        // its own server id (#613), never by its legacyId.
+        id: String(instrument.id),
         investmentAssetId: String(instrument.userInstrument.alias || ''),
         type: String(instrument.assetClass || 'stock') as State['instruments'][number]['type'],
         symbol: String(instrument.symbol),
@@ -394,7 +395,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
         .toSorted((left, right) => String(left.quotedAt).localeCompare(String(right.quotedAt)))
         .at(-1)
       if (!latest) return []
-      const instrumentId = legacyId(instrument)
+      const instrumentId = String(instrument.id)
       return [
         [
           instrumentId,

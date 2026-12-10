@@ -101,7 +101,13 @@ test('confirma un pendiente uno a uno y luego todos a la vez', async ({ page, tr
     card(page, 'Por confirmar').getByText('Nada por confirmar.', { exact: false }),
   ).toBeVisible()
   const state = await readScenarioState(page)
-  const ours = state.pendingMovements.filter((item) => item.ruleId.endsWith('-rule'))
+  // Our pendings hang off the rules added above, by their server ids (#613).
+  const ourRuleIds = new Set(
+    state.recurringRules
+      .filter((rule) => ['Alquiler', 'Gimnasio', 'Música'].includes(rule.description))
+      .map((rule) => rule.id),
+  )
+  const ours = state.pendingMovements.filter((item) => ourRuleIds.has(item.ruleId))
   expect(ours.map((item) => item.status)).toEqual(['confirmed', 'confirmed', 'confirmed'])
   const created = new Set(ours.map((item) => item.transactionId))
   expect(state.transactions.filter((tx) => created.has(tx.id))).toHaveLength(3)

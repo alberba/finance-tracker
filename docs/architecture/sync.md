@@ -247,6 +247,24 @@ en la aportación. Es el mismo cálculo de siempre (`deriveContributionFlow` en
 `src/scripts/contribution-workflow.ts`); solo cambia la etiqueta, y ya no se conserva ninguna
 leída de datos antiguos.
 
+Las reglas recurrentes, los pendientes y los vínculos de instrumento siguen el mismo patrón
+(#613): una sola colección en el `State` por entidad (`recurringRules`, `pendingMovements`) con
+el `id` del servidor, y los pendientes de una regla, los pendientes abiertos y las reglas que
+generan pendientes —todas menos las de inversión, que viven en Inversión— son lecturas derivadas
+(`src/lib/recurring.ts`), nunca listas paralelas guardadas. La clave de ocurrencia se construye
+desde el id del servidor de la regla (`<ruleId>:<fecha>`), la misma que el generador del dominio
+construye desde la regla que tiene en el `State`. Las intenciones durables de confirmación y de
+regla ya fijaban sus ids al aceptarse; ahora fijan ids del servidor, y ninguna resolución de
+cuenta, categoría, regla, pendiente o movimiento necesita el `legacyId` de una fila migrada: la
+confirmación reconstruye su comando desde el estado vivo tras el acuse del movimiento, resolviendo
+la regla y el movimiento por su id propio. Un instrumento de catálogo sin configuración privada se
+direcciona por el id del servidor de su fila —como hacen las cotizaciones y la referencia del
+movimiento—, no por su id de correlación de migración. Quedan, para #614, los fallbacks genéricos
+de `legacyId` del store de sync (`getEntityRef`, `getInstrumentId`, `getUserInstrumentId`), el
+emparejamiento por `legacyId` de la cola en el modelo de lectura y el símbolo completado desde
+`legacyId` en las filas migradas de Stock Events: describen filas del servidor, no identidades del
+cliente, y desaparecen con la columna.
+
 Los módulos `recurring-write.ts`, `recurring-rule-write.ts` e `instrument-link.ts` son el borde de
 acciones de Pinia que ejecuta las promesas (ADR 0006); los primitivos `Effect` —transacciones,
 reservas y publicación atómica— permanecen en `durable-intents.ts`, `movement-publication.ts` y

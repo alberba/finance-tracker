@@ -219,11 +219,16 @@ describe('projectSyncState', () => {
     ]
 
     const state = projectSyncState(b)
+    // Rules and pendings keep the server's own ids (#613): a migrated row is
+    // addressed by its row id, never by its legacyId, and the occurrence key
+    // is built from the rule's server id like the domain generator does.
+    expect(state.recurringRules).toEqual([expect.objectContaining({ id: 'server-rule' })])
     expect(state.pendingMovements).toHaveLength(1)
     expect(state.pendingMovements[0]).toEqual(
       expect.objectContaining({
-        id: 'local-pm-inv',
-        ruleId: 'local-rule',
+        id: 'server-pm-inv',
+        occurrenceKey: 'server-rule:2026-02-15',
+        ruleId: 'server-rule',
         type: 'investment',
         accountId: 'server-asset',
         categoryId: 'server-inv-cat',
@@ -236,5 +241,51 @@ describe('projectSyncState', () => {
         status: 'pending',
       }),
     )
+  })
+
+  it('projects a catalog instrument without quote config by its server id, quotes included (#613)', () => {
+    const b = bootstrap()
+    b.userInstruments = [{ id: 'tracking-1', instrumentId: 'catalog-1', alias: 'server-account' }]
+    b.instruments = [
+      {
+        id: 'catalog-1',
+        legacyId: 'local-catalog',
+        symbol: 'VUSA',
+        assetClass: 'etf',
+        currency: 'EUR',
+        provider: 'yahoo',
+        userInstrument: { id: 'tracking-1', alias: 'server-account' },
+        quotes: [
+          { id: 'quote-1', price: 42.5, currency: 'EUR', quotedAt: '2026-01-10T10:00:00.000Z' },
+        ],
+      },
+    ]
+    b.transactions[0] = {
+      ...b.transactions[0],
+      type: 'investment',
+      tradeDetail: {
+        instrumentId: 'catalog-1',
+        side: 'buy',
+        quantity: 2,
+        price: 40,
+        fee: 0,
+        currency: 'EUR',
+      },
+    }
+
+    const state = projectSyncState(b)
+
+    expect(state.instruments).toEqual([
+      expect.objectContaining({
+        id: 'catalog-1',
+        symbol: 'VUSA',
+        investmentAssetId: 'server-account',
+      }),
+    ])
+    expect(state.quotes['catalog-1']).toEqual(
+      expect.objectContaining({ instrumentId: 'catalog-1', price: 42.5 }),
+    )
+    expect(state.quotes['local-catalog']).toBeUndefined()
+    expect(state.transactions[0].instrumentId).toBe('catalog-1')
   })
 })
