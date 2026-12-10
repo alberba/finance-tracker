@@ -42,11 +42,9 @@ test.describe('Modo demo', () => {
 
     await tracker.expectTransactionDescriptionVisible('Cambio local de demo')
 
-    // La persistencia es la cola de IndexedDB, no el blob de localStorage (#606).
-    expect(
-      await page.evaluate(() => localStorage.getItem('finance-tracker-state::demo')),
-    ).toBeNull()
-
+    // La persistencia se prueba por la interfaz pública (#606): el cambio
+    // sobrevive a la recarga sin petición remota alguna (abajo), sin leer
+    // ninguna clave interna de almacenamiento.
     await tracker.reload()
     await tracker.expectTransactionDescriptionVisible('Cambio local de demo')
 
@@ -82,7 +80,7 @@ test.describe('Modo demo', () => {
     await tracker.expectTransactionDescriptionVisible('Gasto que se restablece')
 
     await tracker.openData()
-    await page.getByRole('button', { name: 'Restablecer demo' }).click()
+    await tracker.resetDemo()
 
     await tracker.openTransactions()
     await expect(tracker.transactionRow('Gasto que se restablece')).toBeHidden()
