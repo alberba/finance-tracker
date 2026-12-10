@@ -15,7 +15,7 @@ const payroll: Transaction = {
   month: 8,
   type: 'income',
   accountId: 'corriente',
-  category: 'Nómina',
+  categoryId: 'Nómina',
   description: 'Nómina de agosto',
   amount: 2000,
   createdAt: '2026-08-28T00:00:00.000Z',
@@ -29,8 +29,10 @@ beforeEach(() => {
   setActivePinia(pinia)
   useFinancialStateStore().patchState((draft) => {
     draft.accounts = [{ id: 'corriente', name: 'Corriente', openingBalance: 0 }]
-    draft.incomeCategories = ['Nómina']
-    draft.expenseCategories = ['Comida']
+    draft.categories = [
+      { id: 'Nómina', kind: 'income', name: 'Nómina', sortOrder: 0 },
+      { id: 'Comida', kind: 'expense', name: 'Comida', sortOrder: 0 },
+    ]
     draft.transactions = [{ ...payroll }]
   })
 })
@@ -49,9 +51,7 @@ const dateInput = (wrapper: Wrapper) =>
 const accountingMonthSelect = (wrapper: Wrapper) =>
   wrapper
     .findAll('select')
-    .find((select) =>
-      select.element.closest('label')?.textContent?.includes('Cuenta en el mes'),
-    )
+    .find((select) => select.element.closest('label')?.textContent?.includes('Cuenta en el mes'))
 
 async function typeDate(wrapper: Wrapper, text: string) {
   const input = dateInput(wrapper)
@@ -71,6 +71,7 @@ async function openEditor() {
       movement,
       detail: movementDetail(movement, financialStore.transactions, {
         currency: 'EUR',
+        categories: financialStore.state.categories,
         accountName: () => 'Corriente',
         plannedFor: () => 0,
       }),

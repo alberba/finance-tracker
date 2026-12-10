@@ -14,30 +14,28 @@ async function seed(trip: RoundTrip) {
   const { useSettingsStore } = await import('../../../../src/stores/settings')
   const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
   const financialState = useFinancialStateStore()
-  financialState.commitState((draft) => {
-    draft.savingCategories = ['Fondo de emergencia']
-    draft.expenseCategories = ['Ocio']
-  })
   const settings = useSettingsStore()
+  const fondo = settings.addCategory('saving', 'Fondo de emergencia')!
+  const ocio = settings.addCategory('expense', 'Ocio')!
   settings.addEntity('accounts', 'Corriente', '1000')
   settings.addEntity('accounts', 'Hucha', '0')
   settings.addEntity('investmentAssets', 'Broker', '0')
   const [origin, destination] = financialState.accounts.map((account) => account.id)
   const broker = financialState.investmentAssets[0].id
   await trip.reload()
-  return { origin, destination, broker }
+  return { origin, destination, broker, fondoId: fondo.id, ocioId: ocio.id }
 }
 
 /** The user creating the category in Configuración, which is what a goal needs first. */
 async function createSavingCategory(trip: RoundTrip, name: string) {
   const { useSettingsStore } = await import('../../../../src/stores/settings')
-  useSettingsStore().addCategory('savingCategories', name)
+  useSettingsStore().addCategory('saving', name)
   await trip.reload()
 }
 
 describe('round trip: ahorro', () => {
   let trip: RoundTrip
-  let ids: { origin: string; destination: string; broker: string }
+  let ids: { origin: string; destination: string; broker: string; fondoId: string; ocioId: string }
 
   beforeEach(async () => {
     trip = await startRoundTrip()
@@ -57,7 +55,7 @@ describe('round trip: ahorro', () => {
       type: 'saving',
       accountId: ids.origin,
       destinationAccountId: ids.destination,
-      category: 'Fondo de emergencia',
+      categoryId: ids.fondoId,
       description: 'Ahorro',
       amount,
     })
@@ -83,7 +81,7 @@ describe('round trip: ahorro', () => {
       month: 9 as const,
       type: 'saving' as const,
       accountId: ids.origin,
-      category: 'Fondo de emergencia',
+      categoryId: ids.fondoId,
       description: 'Ahorro',
       amount: 50,
     }
@@ -126,7 +124,7 @@ describe('round trip: ahorro', () => {
       date: '2026-09-12',
       accountId: ids.origin,
       type: 'expense',
-      category: 'Ocio',
+      categoryId: ids.ocioId,
       description: 'Ya no es ahorro',
       amount: '200',
     })
@@ -151,7 +149,7 @@ describe('round trip: ahorro', () => {
       accountId: ids.origin,
       destinationAccountId: other,
       type: 'saving',
-      category: 'Fondo de emergencia',
+      categoryId: ids.fondoId,
       description: 'Ahorro',
       amount: '200',
     })
@@ -169,7 +167,7 @@ describe('round trip: ahorro', () => {
         type: 'saving',
         accountId: ids.origin,
         destinationAccountId: ids.destination,
-        category: 'Fondo de emergencia',
+        categoryId: ids.fondoId,
         description: 'Ahorro mensual',
         amount: 100,
         frequency: 'monthly',
@@ -232,7 +230,7 @@ describe('round trip: ahorro', () => {
     await createSavingCategory(trip, 'Fondo de emergencia')
     useGoalsStore().addSavingGoal({
       name: 'Colchón',
-      category: 'Fondo de emergencia',
+      categoryId: ids.fondoId,
       targetAmount: 1000,
     })
     const reloaded = await trip.reload()
@@ -272,15 +270,15 @@ describe('round trip: ahorro', () => {
     await createSavingCategory(trip, 'Fondo de emergencia')
     useGoalsStore().addSavingGoal({
       name: 'Colchón',
-      category: 'Fondo de emergencia',
+      categoryId: ids.fondoId,
       targetAmount: 1000,
     })
     await trip.reload()
 
-    useSettingsStore().removeCategory('savingCategories', 'Fondo de emergencia')
+    useSettingsStore().removeCategory(ids.fondoId)
 
     const reloaded = await trip.reload()
-    expect(reloaded.savingCategories).toContain('Fondo de emergencia')
+    expect(reloaded.categories.map((c) => c.name)).toContain('Fondo de emergencia')
   })
 
   it('keeps a savings goal edit and its deletion through sync', async () => {
@@ -289,7 +287,7 @@ describe('round trip: ahorro', () => {
     expect(
       useGoalsStore().addSavingGoal({
         name: 'Colchón',
-        category: 'Fondo de emergencia',
+        categoryId: ids.fondoId,
         targetAmount: 1000,
       }),
     ).toBe(true)
@@ -298,12 +296,12 @@ describe('round trip: ahorro', () => {
 
     useGoalsStore().updateSavingGoal(id, {
       name: 'Colchón de dos meses',
-      category: 'Fondo de emergencia',
+      categoryId: ids.fondoId,
       targetAmount: 2400,
     })
     const edited = await trip.reload()
     expect(edited.savingGoals).toMatchObject([
-      { name: 'Colchón de dos meses', category: 'Fondo de emergencia', targetAmount: 2400 },
+      { name: 'Colchón de dos meses', categoryId: ids.fondoId, targetAmount: 2400 },
     ])
 
     useGoalsStore().removeSavingGoal(id)
@@ -316,7 +314,7 @@ describe('round trip: ahorro', () => {
     await createSavingCategory(trip, 'Fondo de emergencia')
     useGoalsStore().addSavingGoal({
       name: 'Viaje a Japón',
-      category: 'Fondo de emergencia',
+      categoryId: ids.fondoId,
       targetAmount: 4500,
       targetYear: 2027,
       targetMonth: 3,
@@ -334,7 +332,7 @@ describe('round trip: ahorro', () => {
     // An edit that does not carry the plan (an older client) keeps it.
     useGoalsStore().updateSavingGoal(id, {
       name: 'Japón',
-      category: 'Fondo de emergencia',
+      categoryId: ids.fondoId,
       targetAmount: 5000,
     })
     expect((await trip.reload()).savingGoals).toMatchObject([
@@ -345,16 +343,19 @@ describe('round trip: ahorro', () => {
   it('creates a savings goal together with a saving category of its own', async () => {
     const { useGoalsStore } = await import('../../../../src/stores/goals')
     expect(
-      useGoalsStore().addSavingGoal(
-        { name: 'Viaje a Islandia', category: 'Viaje a Islandia', targetAmount: 3600 },
-        { newCategory: true },
-      ),
+      useGoalsStore().addSavingGoal({
+        name: 'Viaje a Islandia',
+        categoryId: null,
+        newCategoryName: 'Viaje a Islandia',
+        targetAmount: 3600,
+      }),
     ).toBe(true)
 
     const reloaded = await trip.reload()
-    expect(reloaded.savingCategories.filter((name) => name === 'Viaje a Islandia')).toHaveLength(1)
+    const islandia = reloaded.categories.filter((c) => c.name === 'Viaje a Islandia')
+    expect(islandia).toHaveLength(1)
     expect(reloaded.savingGoals).toMatchObject([
-      { name: 'Viaje a Islandia', category: 'Viaje a Islandia', targetAmount: 3600 },
+      { name: 'Viaje a Islandia', categoryId: islandia[0].id, targetAmount: 3600 },
     ])
   })
 

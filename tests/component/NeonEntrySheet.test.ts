@@ -31,10 +31,12 @@ beforeEach(() => {
       { id: 'corriente', name: 'Corriente', openingBalance: 0 },
       { id: 'hucha', name: 'Hucha', openingBalance: 0 },
     ]
-    draft.expenseCategories = ['Comida']
-    draft.incomeCategories = ['Nómina']
-    draft.savingCategories = ['Fondo de emergencia']
-    draft.investmentCategories = ['Fondos']
+    draft.categories = [
+      { id: 'Comida', kind: 'expense', name: 'Comida', sortOrder: 0 },
+      { id: 'Nómina', kind: 'income', name: 'Nómina', sortOrder: 0 },
+      { id: 'Fondo de emergencia', kind: 'saving', name: 'Fondo de emergencia', sortOrder: 0 },
+      { id: 'Fondos', kind: 'investment', name: 'Fondos', sortOrder: 0 },
+    ]
     draft.transactions = []
   })
 })
@@ -68,7 +70,7 @@ describe('NeonEntrySheet', () => {
     await wrapper.get('form').trigger('submit')
 
     expect(transactions()).toHaveLength(1)
-    expect(transactions()[0]).toMatchObject({ type, category, amount: 12.5 })
+    expect(transactions()[0]).toMatchObject({ type, categoryId: category, amount: 12.5 })
     expect(useEntrySheet().open.value).toBe(false)
   })
 
@@ -245,9 +247,7 @@ describe('NeonEntrySheet: mes contable visible y en todos los flujos (#573)', ()
   const accountingMonthSelect = (wrapper: Awaited<ReturnType<typeof openSheet>>) =>
     wrapper
       .findAll('select')
-      .find((select) =>
-        select.element.closest('label')?.textContent?.includes('Cuenta en el mes'),
-      )
+      .find((select) => select.element.closest('label')?.textContent?.includes('Cuenta en el mes'))
 
   it('el alta muestra el selector de mes contable sin abrir el calendario y lo guarda', async () => {
     const wrapper = await openSheet()
@@ -268,7 +268,7 @@ describe('NeonEntrySheet: mes contable visible y en todos los flujos (#573)', ()
   it('el alta de inversión guarda un mes contable distinto del de la fecha', async () => {
     useFinancialStateStore().patchState((draft) => {
       draft.investmentAssets = [{ id: 'crypto', name: 'Crypto', openingBalance: 0 }]
-      draft.investmentCategories = ['Fondos']
+      draft.categories = [{ id: 'Fondos', kind: 'investment', name: 'Fondos', sortOrder: 0 }]
     })
     useUiStore().ui.activeSection = 'investment'
     const wrapper = await openSheet()
@@ -296,7 +296,7 @@ describe('NeonEntrySheet: mes contable visible y en todos los flujos (#573)', ()
           occurrenceDate: '2026-02-01',
           type: 'expense',
           accountId: 'corriente',
-          category: 'Comida',
+          categoryId: 'Comida',
           description: 'Compra',
           amount: 50,
           status: 'pending',

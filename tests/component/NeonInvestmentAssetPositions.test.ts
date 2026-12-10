@@ -22,7 +22,7 @@ function buy(
     month,
     type: 'investment',
     accountId: 'cash',
-    category: 'Crypto',
+    categoryId: 'Crypto',
     description: `Compra ${symbol}`,
     amount: units * price,
     side: 'buy',

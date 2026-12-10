@@ -27,14 +27,14 @@ function saving(date: string, category: string, amount: number): Transaction {
     type: 'saving',
     accountId: 'nomina',
     destinationAccountId: 'hucha',
-    category,
+    categoryId: category,
     description: category,
     amount,
   }
 }
 
 function goal(id: string, targetAmount: number, plan: Partial<SavingGoal> = {}): SavingGoal {
-  return { id, name: id, category: id, targetAmount, ...plan }
+  return { id, name: id, categoryId: id, targetAmount, ...plan }
 }
 
 function state(goals: SavingGoal[], transactions: Transaction[]): State {

@@ -14,7 +14,7 @@ function buy(id: string, month: Month, units: number, price: number, extra = {})
     month,
     type: 'investment',
     accountId: 'cash',
-    category: 'Crypto',
+    categoryId: 'Crypto',
     description: 'Compra ETH',
     amount: units * price,
     side: 'buy',
@@ -36,6 +36,10 @@ function ethDetail() {
       { id: 'bitvavo', name: 'Bitvavo', openingBalance: 0 },
     ],
     liabilities: [],
+    categories: [
+      { id: 'Crypto', kind: 'investment', name: 'Crypto', sortOrder: 0 },
+      { id: 'Bitvavo', kind: 'investment', name: 'Bitvavo', sortOrder: 1 },
+    ],
     instruments: [
       {
         id: 'i-eth',
@@ -51,7 +55,7 @@ function ethDetail() {
     quotes: {},
     transactions: [
       buy('t1', 1, 10, 100, { instrumentId: 'i-eth' }),
-      buy('t2', 2, 4, 120, { category: 'Bitvavo' }),
+      buy('t2', 2, 4, 120, { categoryId: 'Bitvavo' }),
     ],
     snapshots: {
       '3': { month: 3, accounts: {}, investments: { crypto: 1200, bitvavo: 600 }, liabilities: {} },

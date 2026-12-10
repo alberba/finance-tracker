@@ -31,7 +31,7 @@ function buy(
     month: Number(date.slice(5, 7)) as Month,
     type: 'investment',
     accountId: 'cash',
-    category: 'Inversión',
+    categoryId: 'Inversión',
     description: `buy ${units}`,
     amount: units * unitPrice,
     side: 'buy',

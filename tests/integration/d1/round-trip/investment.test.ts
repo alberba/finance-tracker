@@ -13,25 +13,25 @@ async function seedAccountAndCategory(trip: RoundTrip) {
   const { useSettingsStore } = await import('../../../../src/stores/settings')
   const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
   const financialState = useFinancialStateStore()
-  financialState.commitState((draft) => {
-    draft.investmentCategories = ['Acciones']
-    draft.expenseCategories = ['Ocio']
-  })
+  const accionesId = useSettingsStore().addCategory('investment', 'Acciones')!.id
+  const ocioId = useSettingsStore().addCategory('expense', 'Ocio')!.id
   useSettingsStore().addEntity('accounts', 'MyInvestor', '0')
   // The account's own identity, read from the state instead of assumed from
   // its name: a new entity carries the id the client minted (ADR 0001).
   const accountId = financialState.accounts[0].id
   await trip.reload()
-  return accountId
+  return { accountId, accionesId, ocioId }
 }
 
 describe('round trip: inversión', () => {
   let trip: RoundTrip
   let accountId: string
+  let accionesId: string
+  let ocioId: string
 
   beforeEach(async () => {
     trip = await startRoundTrip()
-    accountId = await seedAccountAndCategory(trip)
+    ;({ accountId, accionesId, ocioId } = await seedAccountAndCategory(trip))
   })
 
   afterEach(() => {
@@ -47,7 +47,7 @@ describe('round trip: inversión', () => {
         time: '10:30',
         side: 'buy',
         symbol: 'VWCE',
-        category: 'Acciones',
+        categoryId: accionesId,
         unitPrice: '120.50',
         units: '10',
         fee: '1.20',
@@ -76,7 +76,7 @@ describe('round trip: inversión', () => {
       await useRecurringStore().addRule({
         type: 'investment',
         accountId,
-        category: 'Acciones',
+        categoryId: accionesId,
         description: 'Aportación mensual VWCE',
         amount: 200,
         symbol: 'VWCE',
@@ -114,7 +114,7 @@ describe('round trip: inversión', () => {
       await useRecurringStore().addRule({
         type: 'expense',
         accountId,
-        category: 'Ocio',
+        categoryId: ocioId,
         description: 'Cuota mensual',
         amount: 25,
         frequency: 'monthly',
@@ -165,7 +165,7 @@ describe('round trip: inversión', () => {
       await recurring.addRule({
         type: 'expense',
         accountId,
-        category: 'Ocio',
+        categoryId: ocioId,
         description: 'Cuota recuperable',
         amount: 25,
         frequency: 'monthly',
@@ -216,7 +216,7 @@ describe('round trip: inversión', () => {
     await useRecurringStore().addRule({
       type: 'expense',
       accountId,
-      category: 'Ocio',
+      categoryId: ocioId,
       description: 'Cuota con fallo local',
       amount: 25,
       frequency: 'monthly',
@@ -267,7 +267,7 @@ describe('round trip: inversión', () => {
         await recurring.addRule({
           type: 'expense',
           accountId,
-          category: 'Ocio',
+          categoryId: ocioId,
           description,
           amount: 25,
           frequency: 'monthly',
@@ -299,7 +299,7 @@ describe('round trip: inversión', () => {
     await useRecurringStore().addRule({
       type: 'investment',
       accountId,
-      category: 'Acciones',
+      categoryId: accionesId,
       description: 'Aportación mensual VWCE',
       amount: 200,
       symbol: 'VWCE',
@@ -328,7 +328,7 @@ describe('round trip: inversión', () => {
     await recurring.addRule({
       type: 'expense',
       accountId,
-      category: 'Ocio',
+      categoryId: ocioId,
       description: 'Gasto original',
       amount: 100,
       frequency: 'monthly',
@@ -345,7 +345,7 @@ describe('round trip: inversión', () => {
       type: 'investment',
       date: '2026-09-02',
       accountId,
-      category: 'Acciones',
+      categoryId: accionesId,
       description: 'Reclasificado a Inversión',
       amount: 250,
       symbol: 'VWCE',
@@ -362,7 +362,7 @@ describe('round trip: inversión', () => {
     expect(reloaded.pendingMovements[0]).toMatchObject({
       type: 'investment',
       description: 'Reclasificado a Inversión',
-      category: 'Acciones',
+      categoryId: accionesId,
       symbol: 'VWCE',
       side: 'buy',
       units: 2,
@@ -382,9 +382,6 @@ describe('round trip: cuenta de inversión destino', () => {
     const { useSettingsStore } = await import('../../../../src/stores/settings')
     const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
     const financialState = useFinancialStateStore()
-    financialState.commitState((draft) => {
-      draft.investmentCategories = ['Crypto']
-    })
     const settings = useSettingsStore()
     settings.addEntity('accounts', 'Corriente', '0')
     settings.addEntity('investmentAssets', 'Crypto', '0')
@@ -398,12 +395,16 @@ describe('round trip: cuenta de inversión destino', () => {
 
   async function buy(destinationAccountId?: string) {
     const { useInvestmentStore } = await import('../../../../src/stores/investment')
+    const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
+    const cryptoCategoryId = useFinancialStateStore().state.categories.find(
+      (category) => category.kind === 'investment' && category.name === 'Crypto',
+    )!.id
     return useInvestmentStore().addMovement({
       date: '2026-09-12',
       time: '10:30',
       side: 'buy',
       symbol: 'ETH',
-      category: 'Crypto',
+      categoryId: cryptoCategoryId,
       unitPrice: '100',
       units: '2',
       fee: '0',
@@ -431,11 +432,14 @@ describe('round trip: cuenta de inversión destino', () => {
     const first = await trip.reload()
     const movement = first.transactions.find((tx) => tx.type === 'investment')!
 
+    const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
     useMovementsStore().saveEdit(movement.id, {
       date: '2026-09-13',
       accountId: ids.cash,
       type: 'investment',
-      category: 'Crypto',
+      categoryId: useFinancialStateStore().state.categories.find(
+        (category) => category.kind === 'investment' && category.name === 'Crypto',
+      )!.id,
       description: 'Compra editada',
       amount: '200',
     })

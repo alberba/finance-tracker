@@ -3,7 +3,8 @@ import { monthFromISO } from '../../scripts/utils'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
 import { linkTargetFor } from './link-targets'
-import { resolveEntityId, resolveOrCreateCategoryId } from './command-mapping'
+import { settledCategoryId } from './category-write'
+import { resolveEntityId } from './command-mapping'
 import type { MovementCommandPlan, MovementPublicationInput } from './movement-publication'
 
 /**
@@ -145,8 +146,10 @@ export async function buildMovementData(
   if (movement.type === 'saving' && !destinationAccountId) return null
   if (movement.type === 'investment' && movement.destinationAccountId && !destinationAccountId)
     return null
-  const categoryId = await resolveOrCreateCategoryId(movement.type, movement.category)
-  if (movement.category && !categoryId) return null
+  // The movement already carries its category's own id (#607); wait for a
+  // just-created category's own create to land in the queue first, so the
+  // two commands reach the server in order.
+  const categoryId = await settledCategoryId(movement.categoryId)
   const operation = await buildOperation(movement)
   return {
     accountId,
@@ -202,7 +205,7 @@ export function movementFingerprint(movement: Transaction): string {
     movement.month,
     movement.accountId,
     movement.destinationAccountId ?? null,
-    movement.category,
+    movement.categoryId,
     movement.description,
     movement.amount,
     movement.movementCurrency ?? null,

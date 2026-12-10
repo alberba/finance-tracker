@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest'
+import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useRecurringStore } from '../../../../src/stores/recurring'
 import { startRoundTrip, type RoundTrip } from './harness'
 import { runWithDb } from '../../../../src/db/database'
@@ -19,42 +20,54 @@ describe('round trip: recurring rules and pending movements', () => {
       const accounts = await import('../../../../src/db/repositories/accounts')
       const rules = await import('../../../../src/db/repositories/recurring-rules')
       const pending = await import('../../../../src/db/repositories/pending-movements')
-      const account = await runWithDb(db, accounts.create(userId, {
-        name: 'Cuenta',
-        kind: 'cash',
-        currency: 'EUR',
-        openingBalance: 0,
-        legacyId: 'old-account',
-      }))
-      const category = await runWithDb(db, accounts.createCategory(userId, {
-        name: 'Cuotas',
-        kind: 'expense',
-        legacyId: 'expense:Cuotas',
-      }))
-      const rule = await runWithDb(db, rules.create(userId, {
-        name: 'Cuota',
-        type: 'expense',
-        accountId: account.id,
-        categoryId: category.id,
-        amount: 25,
-        currency: 'EUR',
-        frequency: 'monthly',
-        startDate: '2026-09-01',
-        lastExecutionDate: '2026-09-01',
-        nextRunDate: '2026-10-01',
-        legacyId: 'old-rule',
-      }))
-      await runWithDb(db, pending.create(userId, {
-        recurringRuleId: rule.id,
-        accountId: account.id,
-        categoryId: category.id,
-        amount: 25,
-        currency: 'EUR',
-        dueDate: '2026-09-01',
-        type: 'expense',
-        description: 'Cuota',
-        legacyId: 'old-pending',
-      }))
+      const account = await runWithDb(
+        db,
+        accounts.create(userId, {
+          name: 'Cuenta',
+          kind: 'cash',
+          currency: 'EUR',
+          openingBalance: 0,
+          legacyId: 'old-account',
+        }),
+      )
+      const category = await runWithDb(
+        db,
+        accounts.createCategory(userId, {
+          name: 'Cuotas',
+          kind: 'expense',
+          legacyId: 'expense:Cuotas',
+        }),
+      )
+      const rule = await runWithDb(
+        db,
+        rules.create(userId, {
+          name: 'Cuota',
+          type: 'expense',
+          accountId: account.id,
+          categoryId: category.id,
+          amount: 25,
+          currency: 'EUR',
+          frequency: 'monthly',
+          startDate: '2026-09-01',
+          lastExecutionDate: '2026-09-01',
+          nextRunDate: '2026-10-01',
+          legacyId: 'old-rule',
+        }),
+      )
+      await runWithDb(
+        db,
+        pending.create(userId, {
+          recurringRuleId: rule.id,
+          accountId: account.id,
+          categoryId: category.id,
+          amount: 25,
+          currency: 'EUR',
+          dueDate: '2026-09-01',
+          type: 'expense',
+          description: 'Cuota',
+          legacyId: 'old-pending',
+        }),
+      )
       // The app constructs the recurring store before sync.init hydrates its state.
       useRecurringStore()
     })
@@ -77,7 +90,8 @@ describe('round trip: recurring rules and pending movements', () => {
         date: '2026-02-01',
         accountingMonth: 3,
         accountId: 'cash-rent',
-        category: 'Vivienda',
+        categoryId: useFinancialStateStore().state.categories.find((c) => c.name === 'Vivienda')!
+          .id,
         description: 'Alquiler',
         amount: 900,
       }),
@@ -108,7 +122,8 @@ describe('round trip: recurring rules and pending movements', () => {
         date: '2026-02-01',
         accountingMonth: 2,
         accountId: 'cash-rent',
-        category: 'Vivienda',
+        categoryId: useFinancialStateStore().state.categories.find((c) => c.name === 'Vivienda')!
+          .id,
         description: 'Alquiler',
         amount: 900,
       }),

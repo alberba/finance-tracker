@@ -23,7 +23,7 @@ function tx(
     month: Number(date.slice(5, 7)) as Transaction['month'],
     type,
     accountId: 'bank',
-    category: type === 'expense' ? 'Súper' : type === 'income' ? 'Nómina' : 'Fondos',
+    categoryId: type === 'expense' ? 'Súper' : type === 'income' ? 'Nómina' : 'Fondos',
     description: `${type} ${date}`,
     amount,
     ...extra,
@@ -49,10 +49,13 @@ function state(overrides: Partial<State> = {}): State {
     contributions: [],
     instruments: [],
     quotes: {},
-    expenseCategories: ['Súper', 'Casa', 'Ocio'],
-    incomeCategories: ['Nómina'],
-    savingCategories: [],
-    investmentCategories: ['Fondos'],
+    categories: [
+      { id: 'Súper', kind: 'expense', name: 'Súper', sortOrder: 0 },
+      { id: 'Casa', kind: 'expense', name: 'Casa', sortOrder: 1 },
+      { id: 'Ocio', kind: 'expense', name: 'Ocio', sortOrder: 2 },
+      { id: 'Nómina', kind: 'income', name: 'Nómina', sortOrder: 0 },
+      { id: 'Fondos', kind: 'investment', name: 'Fondos', sortOrder: 0 },
+    ],
     ...overrides,
   } as unknown as State
 }
@@ -391,7 +394,7 @@ describe('Patrimonio', () => {
 
 describe('the recent movements', () => {
   const transactions = [
-    tx('2026-10-01', 'expense', 650, { description: 'Alquiler', category: 'Casa' }),
+    tx('2026-10-01', 'expense', 650, { description: 'Alquiler', categoryId: 'Casa' }),
     tx('2026-10-03', 'income', 3420, { description: 'Nómina' }),
     tx('2026-10-08', 'investment', 300, { description: 'Compra IWDA' }),
     tx('2026-10-07', 'saving', 200, { description: 'Hucha' }),
@@ -426,9 +429,9 @@ describe('Gasto por categoría', () => {
     const vm = build({
       budget: budget({ Súper: 400, Casa: 650, Ocio: 100 }),
       transactions: [
-        tx('2026-10-02', 'expense', 214.8, { category: 'Súper' }),
-        tx('2026-10-01', 'expense', 650, { category: 'Casa' }),
-        tx('2026-10-04', 'expense', 125, { category: 'Ocio' }),
+        tx('2026-10-02', 'expense', 214.8, { categoryId: 'Súper' }),
+        tx('2026-10-01', 'expense', 650, { categoryId: 'Casa' }),
+        tx('2026-10-04', 'expense', 125, { categoryId: 'Ocio' }),
       ],
     } as Partial<State>)
     expect(
@@ -447,7 +450,7 @@ describe('Gasto por categoría', () => {
   })
 
   it('keeps a category without a limit, with no bar', () => {
-    const vm = build({ transactions: [tx('2026-10-02', 'expense', 20, { category: 'Ocio' })] })
+    const vm = build({ transactions: [tx('2026-10-02', 'expense', 20, { categoryId: 'Ocio' })] })
     expect(vm.categories).toEqual([
       { category: 'Ocio', spent: '20,00 €', limit: null, width: 0, over: false },
     ])

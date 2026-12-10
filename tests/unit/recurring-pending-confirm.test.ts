@@ -14,7 +14,7 @@ function expensePending(overrides: Partial<PendingMovement> = {}): PendingMoveme
     occurrenceDate: '2024-02-01',
     type: 'expense',
     accountId: 'checking',
-    category: 'Vivienda',
+    categoryId: 'Vivienda',
     description: 'Alquiler',
     amount: 900,
     status: 'pending',
@@ -33,7 +33,7 @@ function investmentPending(overrides: Partial<PendingMovement> = {}): PendingMov
     occurrenceDate: '2024-02-01',
     type: 'investment',
     accountId: 'broker',
-    category: 'Cripto',
+    categoryId: 'Cripto',
     description: 'Aportación BTC',
     amount: 100,
     symbol: 'BTC',
@@ -61,9 +61,11 @@ function setupState(pendingMovements: PendingMovement[]) {
     ],
     investmentAssets: [{ id: 'broker', name: 'Binance', openingBalance: 500 }],
     liabilities: [],
-    incomeCategories: [],
-    expenseCategories: ['Vivienda', 'Ocio'],
-    investmentCategories: ['Cripto'],
+    categories: [
+      { id: 'Vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 },
+      { id: 'Ocio', kind: 'expense', name: 'Ocio', sortOrder: 1 },
+      { id: 'Cripto', kind: 'investment', name: 'Cripto', sortOrder: 0 },
+    ],
     transactions: [],
     snapshots: {},
     budget: { income: {}, expense: {}, investment: {} },
@@ -94,7 +96,7 @@ describe('confirmPending — editing and confirming in one step (issue #408)', (
         await recurringStore.confirmPending('pm-exp', {
           date: '2024-02-03',
           accountId: 'checking',
-          category: 'Ocio',
+          categoryId: 'Ocio',
           description: 'Alquiler ajustado',
           amount: 925,
         })
@@ -113,7 +115,7 @@ describe('confirmPending — editing and confirming in one step (issue #408)', (
       type: 'expense',
       date: '2024-02-03',
       accountId: 'checking',
-      category: 'Ocio',
+      categoryId: 'Ocio',
       description: 'Alquiler ajustado',
       amount: 925,
     })
@@ -127,7 +129,7 @@ describe('confirmPending — editing and confirming in one step (issue #408)', (
         await recurringStore.confirmPending('pm-inv', {
           date: '2024-02-02',
           accountId: 'broker',
-          category: 'Cripto',
+          categoryId: 'Cripto',
           description: 'Compra BTC',
           amount: 999,
           symbol: 'btc',
@@ -162,7 +164,7 @@ describe('confirmPending — editing and confirming in one step (issue #408)', (
         await recurringStore.confirmPending('pm-inv', {
           date: '2024-02-02',
           accountId: 'broker',
-          category: 'Cripto',
+          categoryId: 'Cripto',
           description: 'Venta BTC',
           amount: 1,
           symbol: 'BTC',
@@ -190,7 +192,7 @@ describe('confirmPending — editing and confirming in one step (issue #408)', (
         await recurringStore.confirmPending('pm-exp', {
           date: '2024-02-02',
           accountId: 'broker',
-          category: 'Cripto',
+          categoryId: 'Cripto',
           description: 'Compra ETH',
           amount: 50,
           type: 'investment',
@@ -223,7 +225,7 @@ describe('confirmPending — editing and confirming in one step (issue #408)', (
           accountId: 'checking',
           type: 'saving',
           destinationAccountId: 'checking',
-          category: 'Vivienda',
+          categoryId: 'Vivienda',
           description: 'Alquiler',
           amount: 900,
         })
@@ -241,7 +243,7 @@ describe('confirmPending — editing and confirming in one step (issue #408)', (
         await recurringStore.confirmPending('pm-exp', {
           date: '2024-02-01',
           accountId: 'checking',
-          category: 'Vivienda',
+          categoryId: 'Vivienda',
           description: 'Alquiler',
           amount: 0,
         })
@@ -259,7 +261,7 @@ describe('confirmPending — editing and confirming in one step (issue #408)', (
         await recurringStore.confirmPending('pm-exp', {
           date: '2024-02-01',
           accountId: 'checking',
-          category: 'Vivienda',
+          categoryId: 'Vivienda',
           description: '   ',
           amount: 900,
         })
@@ -277,7 +279,7 @@ describe('confirmPending — editing and confirming in one step (issue #408)', (
         await recurringStore.confirmPending('pm-exp', {
           date: '2024-02-01',
           accountId: 'checking',
-          category: 'Vivienda',
+          categoryId: 'Vivienda',
           description: 'Alquiler',
           amount: 900,
           accountingMonth: 3,
@@ -290,9 +292,7 @@ describe('confirmPending — editing and confirming in one step (issue #408)', (
   })
 
   it('keeps the pending row accounting month when confirming without editing (#573)', async () => {
-    const { financialStore, recurringStore } = setupState([
-      expensePending({ accountingMonth: 3 }),
-    ])
+    const { financialStore, recurringStore } = setupState([expensePending({ accountingMonth: 3 })])
 
     expect((await recurringStore.confirmPending('pm-exp')).accepted).toBe(true)
 

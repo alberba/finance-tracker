@@ -1,3 +1,5 @@
+import type { Category } from '../scripts/types'
+import { categoryNameOf } from './categories'
 import { ALL_MONTHS, type Month, type MonthOrStart } from './month'
 import { round2 } from './number'
 
@@ -13,10 +15,10 @@ export interface Transaction {
   accountId: string
   /** A saving's cash account, or the investment account an investment lands in. */
   destinationAccountId?: string
-  category: string
+  categoryId: string | null
   description?: string
   amount: number
-  /** Explicit link to an instrument; wins over `category` for asset matching. */
+  /** Explicit link to an instrument; wins over the category for asset matching. */
   instrumentId?: string
 }
 
@@ -187,15 +189,16 @@ export function matchesInvestmentAsset(
  * the accounts does not decide, so the movement is not orphaned by it.
  */
 export function movementBelongsToInvestmentAsset(
-  tx: Pick<Transaction, 'category' | 'instrumentId' | 'destinationAccountId'>,
+  tx: Pick<Transaction, 'categoryId' | 'instrumentId' | 'destinationAccountId'>,
   asset: Entity,
   assets: Entity[],
   instruments?: InstrumentAssetLink[],
+  categoryName?: string,
 ): boolean {
   if (tx.destinationAccountId && assets.some((item) => item.id === tx.destinationAccountId)) {
     return tx.destinationAccountId === asset.id
   }
-  return matchesInvestmentAsset(tx.category, asset, tx.instrumentId, instruments)
+  return matchesInvestmentAsset(categoryName ?? '', asset, tx.instrumentId, instruments)
 }
 
 export function computeInvestmentValue(
@@ -205,6 +208,7 @@ export function computeInvestmentValue(
   transactions: Transaction[],
   snapshots: Record<string, Snapshot>,
   instruments?: InstrumentAssetLink[],
+  categories: readonly Category[] = [],
 ): number {
   const asset = assets.find((item) => item.id === assetId)
   if (!asset) {
@@ -228,7 +232,15 @@ export function computeInvestmentValue(
     if (txMonth <= startMonth || txMonth > month) {
       return
     }
-    if (!movementBelongsToInvestmentAsset(item, asset, assets, instruments)) {
+    if (
+      !movementBelongsToInvestmentAsset(
+        item,
+        asset,
+        assets,
+        instruments,
+        categoryNameOf(categories, item.categoryId),
+      )
+    ) {
       return
     }
     value += Number(item.amount || 0)
@@ -264,6 +276,7 @@ export function getWealthByMonth(
   transactions: Transaction[],
   snapshots: Record<string, Snapshot>,
   instruments?: InstrumentAssetLink[],
+  categories: readonly Category[] = [],
 ): WealthSnapshot {
   const liquidity = accounts.reduce(
     (sum, item) => sum + computeAccountBalance(item.id, month, accounts, transactions, snapshots),
@@ -279,6 +292,7 @@ export function getWealthByMonth(
         transactions,
         snapshots,
         instruments,
+        categories,
       ),
     0,
   )

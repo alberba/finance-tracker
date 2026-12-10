@@ -18,10 +18,12 @@ function visibleState(state: State) {
     accounts: state.accounts,
     investmentAssets: state.investmentAssets,
     liabilities: state.liabilities,
-    incomeCategories: state.incomeCategories,
-    expenseCategories: state.expenseCategories,
-    savingCategories: state.savingCategories,
-    investmentCategories: state.investmentCategories,
+    categories: [...state.categories].sort(
+      (a, b) =>
+        ['income', 'expense', 'saving', 'investment'].indexOf(a.kind) -
+          ['income', 'expense', 'saving', 'investment'].indexOf(b.kind) ||
+        a.sortOrder - b.sortOrder,
+    ),
     transactions: state.transactions.map((transaction) => ({
       id: transaction.id,
       date: transaction.date,
@@ -29,7 +31,7 @@ function visibleState(state: State) {
       type: transaction.type,
       accountId: transaction.accountId,
       destinationAccountId: transaction.destinationAccountId ?? null,
-      category: transaction.category,
+      categoryId: transaction.categoryId,
       description: transaction.description,
       amount: transaction.amount,
       declared: transaction.declared,

@@ -18,17 +18,19 @@ function plan(value: number, overrides: Record<number, number> = {}): number[] {
 }
 
 function tx(type: string, category: string, month: number, amount: number) {
-  return { id: `${type}-${category}-${month}-${amount}`, type, category, month, amount }
+  return { id: `${type}-${category}-${month}-${amount}`, type, categoryId: category, month, amount }
 }
 
 function state(overrides: Partial<State> = {}): State {
   return {
     year: 2026,
-    incomeCategories: ['Nómina'],
-    expenseCategories: ['Comida', 'Ocio'],
-    savingCategories: ['Hucha'],
-    investmentCategories: ['Fondos'],
-    categoryEmojis: {},
+    categories: [
+      { id: 'Nómina', kind: 'income', name: 'Nómina', sortOrder: 0 },
+      { id: 'Comida', kind: 'expense', name: 'Comida', sortOrder: 0 },
+      { id: 'Ocio', kind: 'expense', name: 'Ocio', sortOrder: 1 },
+      { id: 'Hucha', kind: 'saving', name: 'Hucha', sortOrder: 0 },
+      { id: 'Fondos', kind: 'investment', name: 'Fondos', sortOrder: 0 },
+    ],
     budget: {
       income: { Nómina: plan(2000) },
       expense: { Comida: plan(300), Ocio: plan(100, { 11: 250 }) },
@@ -101,7 +103,7 @@ describe('buildBudgetViewModel', () => {
   it('leaves out movements of a category that is not in the list', () => {
     const vm = buildBudgetViewModel(
       state({
-        expenseCategories: ['Comida'],
+        categories: [{ id: 'Comida', kind: 'expense', name: 'Comida', sortOrder: 0 }],
         transactions: [tx('expense', 'Viajes', 1, 90)] as unknown as State['transactions'],
       }),
       NOW,

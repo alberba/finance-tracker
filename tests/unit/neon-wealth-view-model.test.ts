@@ -44,7 +44,7 @@ function state(): State {
         month: 3,
         type: 'income',
         accountId: 'bank',
-        category: 'Nómina',
+        categoryId: 'Nómina',
         description: 'Nómina',
         amount: 400,
       },

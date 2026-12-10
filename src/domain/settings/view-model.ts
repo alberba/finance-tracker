@@ -4,11 +4,13 @@ import {
   normalizeSymbol,
   symbolsMatchInstrument,
 } from '../investment/symbol-matching'
+import { categoriesOfKind, categoryNameOf } from '../../lib/categories'
 import { activeEntities } from '../../lib/finance-core'
-import { categoryEmojiKey, getCategoryEmoji } from '../../scripts/category-emoji'
-import type { BudgetType, CategoryKey, Entity, Instrument, State } from '../../scripts/types'
+import { getCategoryEmoji } from '../../scripts/category-emoji'
+import type { BudgetType, Entity, Instrument, State } from '../../scripts/types'
 
 export interface CategoryTagViewModel {
+  id: string
   name: string
   emoji: string
   /** Whether `emoji` comes from a user-chosen override rather than the default map. */
@@ -27,29 +29,12 @@ export interface SettingsViewModel {
   investmentCategories: CategoryTagViewModel[]
 }
 
-export function categoryKeyToType(key: CategoryKey): BudgetType {
-  if (key === 'incomeCategories') {
-    return 'income'
-  }
-  if (key === 'expenseCategories') {
-    return 'expense'
-  }
-  if (key === 'savingCategories') {
-    return 'saving'
-  }
-  return 'investment'
-}
-
-function buildCategoryTags(
-  key: CategoryKey,
-  names: string[],
-  categoryEmojis: Record<string, string>,
-): CategoryTagViewModel[] {
-  const type = categoryKeyToType(key)
-  return names.map((name) => ({
-    name,
-    emoji: getCategoryEmoji(type, name, categoryEmojis),
-    isCustomEmoji: Boolean(categoryEmojis[categoryEmojiKey(type, name)]),
+function buildCategoryTags(state: State, kind: BudgetType): CategoryTagViewModel[] {
+  return categoriesOfKind(state.categories, kind).map((category) => ({
+    id: category.id,
+    name: category.name,
+    emoji: getCategoryEmoji(kind, category.name, category.emoji),
+    isCustomEmoji: Boolean(category.emoji),
   }))
 }
 
@@ -60,26 +45,10 @@ export function buildSettingsViewModel(state: State): SettingsViewModel {
     accounts: state.accounts,
     investmentAssets: state.investmentAssets,
     liabilities: state.liabilities,
-    incomeCategories: buildCategoryTags(
-      'incomeCategories',
-      state.incomeCategories || [],
-      state.categoryEmojis,
-    ),
-    expenseCategories: buildCategoryTags(
-      'expenseCategories',
-      state.expenseCategories || [],
-      state.categoryEmojis,
-    ),
-    savingCategories: buildCategoryTags(
-      'savingCategories',
-      state.savingCategories || [],
-      state.categoryEmojis,
-    ),
-    investmentCategories: buildCategoryTags(
-      'investmentCategories',
-      state.investmentCategories || [],
-      state.categoryEmojis,
-    ),
+    incomeCategories: buildCategoryTags(state, 'income'),
+    expenseCategories: buildCategoryTags(state, 'expense'),
+    savingCategories: buildCategoryTags(state, 'saving'),
+    investmentCategories: buildCategoryTags(state, 'investment'),
   }
 }
 
@@ -180,7 +149,7 @@ export function buildAssetsViewModel(state: State): AssetsViewModel {
       (tx.instrumentId && assetByInstrument.get(tx.instrumentId)) ||
       state.instruments.find((instrument) => symbolsMatchInstrument(symbol, instrument))
         ?.investmentAssetId ||
-      assetIdByName.get(tx.category)
+      assetIdByName.get(categoryNameOf(state.categories, tx.categoryId))
     if (!claim(owner, symbol)) orphans.add(symbol)
   })
   symbolsByAsset.forEach((symbols) => symbols.forEach((symbol) => orphans.delete(symbol)))
@@ -198,7 +167,7 @@ export function buildAssetsViewModel(state: State): AssetsViewModel {
         provider: instrument.provider,
         linked: investments.filter((tx) => tx.instrumentId === instrument.id).length,
         pending: investments.filter((tx) =>
-          isUnlinkedMovementForInstrument(tx, instrument, asset.name),
+          isUnlinkedMovementForInstrument(tx, instrument, asset.name, state.categories),
         ).length,
       }))
     return {

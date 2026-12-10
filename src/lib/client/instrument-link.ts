@@ -81,6 +81,7 @@ export async function linkInstrumentMovements(
     financialStore.transactions,
     instrument,
     assetName,
+    financialStore.state.categories,
   )
   if (targetIds.length === 0) return { targets: 0, accepted: false }
 

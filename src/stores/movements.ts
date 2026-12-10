@@ -5,12 +5,15 @@ import { computed, watch } from 'vue'
 
 import { useToast } from '../composables/useToast'
 import { getOrderedCategoriesForType } from '../domain/transactions/categories'
-import { resolveCategoryId, resolveEntityId, syncListDiff } from '../lib/client/command-mapping'
+import { categoryNameOf } from '../lib/categories'
+import { settledCategoryId } from '../lib/client/category-write'
+import { resolveEntityId, syncListDiff } from '../lib/client/command-mapping'
 import { syncMovements } from '../lib/client/movement-commands'
 import { accountingYear, buildMonthGroups, registryYears } from '../domain/transactions/registry'
 import {
   isTransactionType,
   type BudgetType,
+  type Category,
   type Transaction,
   type TransactionType,
   type Subscription,
@@ -34,11 +37,9 @@ async function buildSubscriptionData(subscription: Subscription, currency: strin
   if (!accountId) {
     return null
   }
-  const categoryId = await resolveCategoryId('expense', subscription.category)
   return {
     name: subscription.name,
-    categoryId,
-    categoryName: subscription.category,
+    categoryId: await settledCategoryId(subscription.categoryId),
     accountId,
     amount: subscription.amount,
     currency,
@@ -83,7 +84,7 @@ export interface NewTransactionInput {
   accountId: string
   /** Required for a saving: the cash account the money moves to. */
   destinationAccountId?: string
-  category: string
+  categoryId: string | null
   description: string
   amount: number
 }
@@ -95,7 +96,7 @@ export interface EditedTransactionInput {
   accountId: string
   destinationAccountId?: string
   type: string
-  category: string
+  categoryId: string | null
   description: string
   amount: string
 }
@@ -103,14 +104,14 @@ export interface EditedTransactionInput {
 export interface BulkTransactionChanges {
   type: string
   accountId: string
-  category: string
+  categoryId: string
 }
 
 export interface NewSubscriptionInput {
   name: string
   amount: number
   accountId: string
-  category: string
+  categoryId: string | null
   frequency: SubscriptionFrequency
   firstChargeDate: string
 }
@@ -119,7 +120,7 @@ export interface EditedSubscriptionInput {
   name: string
   amount: number
   accountId: string
-  category: string
+  categoryId: string | null
   frequency: SubscriptionFrequency
   nextChargeDate: string
 }
@@ -172,7 +173,9 @@ export const useMovementsStore = defineStore('movements', () => {
 
   /** The selected year's movements under the toolbar filters, by month. */
   const monthGroups = computed(() =>
-    buildMonthGroups(financialStateStore.transactions, ui.txYear, ui.txFilters, ui.txSort),
+    buildMonthGroups(financialStateStore.transactions, ui.txYear, ui.txFilters, ui.txSort, (tx) =>
+      categoryNameOf(financialStateStore.state.categories, tx.categoryId),
+    ),
   )
 
   /** Movements of the selected year, whatever the filters (the tab's count). */
@@ -206,14 +209,14 @@ export const useMovementsStore = defineStore('movements', () => {
   )
 
   /** One ordered list per type, rebuilt only when the financial state changes. */
-  const orderedCategoriesByType = computed<Record<BudgetType, string[]>>(() => ({
+  const orderedCategoriesByType = computed<Record<BudgetType, Category[]>>(() => ({
     income: getOrderedCategoriesForType(financialStateStore.state, 'income'),
     expense: getOrderedCategoriesForType(financialStateStore.state, 'expense'),
     saving: getOrderedCategoriesForType(financialStateStore.state, 'saving'),
     investment: getOrderedCategoriesForType(financialStateStore.state, 'investment'),
   }))
 
-  function orderedCategories(type: BudgetType): string[] {
+  function orderedCategories(type: BudgetType): Category[] {
     return orderedCategoriesByType.value[type]
   }
 
@@ -279,7 +282,7 @@ export const useMovementsStore = defineStore('movements', () => {
         type: input.type,
         accountId: input.accountId,
         ...(input.type === 'saving' ? { destinationAccountId: input.destinationAccountId } : {}),
-        category: input.category || 'Sin categoría',
+        categoryId: input.categoryId || null,
         description: input.description.trim(),
         amount: round2(input.amount),
       })
@@ -293,15 +296,15 @@ export const useMovementsStore = defineStore('movements', () => {
     const date = fields.date.trim()
     const accountId = fields.accountId.trim()
     const type = fields.type.trim()
-    const category = fields.category.trim()
+    const categoryId = fields.categoryId?.trim() || null
     const description = fields.description.trim()
     const amount = parseFloatSafe(fields.amount, 0)
 
     const requiresPositiveAmount = type !== 'investment'
     const invalidAmount = requiresPositiveAmount ? amount <= 0 : amount === 0
 
-    if (!date || !accountId || !type || !category || invalidAmount || !isTransactionType(type)) {
-      showToast('Completa fecha, cuenta, tipo, categoría e importe válido.')
+    if (!date || !accountId || !type || invalidAmount || !isTransactionType(type)) {
+      showToast('Completa fecha, cuenta, tipo e importe válido.')
       return false
     }
     const destinationAccountId = fields.destinationAccountId?.trim() ?? ''
@@ -327,7 +330,7 @@ export const useMovementsStore = defineStore('movements', () => {
       else if (type === 'investment' && destinationAccountId)
         tx.destinationAccountId = destinationAccountId
       else if (!(type === 'investment' && wasInvestment)) delete tx.destinationAccountId
-      tx.category = category
+      tx.categoryId = categoryId
       tx.description = description
       tx.amount = round2(amount)
     })
@@ -377,9 +380,9 @@ export const useMovementsStore = defineStore('movements', () => {
 
     const newType = changes.type.trim()
     const newAccountId = changes.accountId.trim()
-    const newCategory = changes.category.trim()
+    const newCategoryId = changes.categoryId.trim()
 
-    if (!newType && !newAccountId && !newCategory) {
+    if (!newType && !newAccountId && !newCategoryId) {
       showToast('Define al menos un cambio de lote.')
       return
     }
@@ -412,8 +415,8 @@ export const useMovementsStore = defineStore('movements', () => {
         if (newAccountId) {
           item.accountId = newAccountId
         }
-        if (newCategory) {
-          item.category = newCategory
+        if (newCategoryId) {
+          item.categoryId = newCategoryId
         }
       })
     })
@@ -470,7 +473,7 @@ export const useMovementsStore = defineStore('movements', () => {
       !name ||
       input.amount <= 0 ||
       !input.accountId ||
-      !input.category ||
+      !input.categoryId ||
       !input.firstChargeDate
     ) {
       showToast('Completa nombre, cuenta, categoría, fecha e importe válido.')
@@ -486,7 +489,7 @@ export const useMovementsStore = defineStore('movements', () => {
         name,
         amount: round2(input.amount),
         accountId: input.accountId,
-        category: input.category,
+        categoryId: input.categoryId,
         frequency: input.frequency,
         startDate: input.firstChargeDate,
         nextChargeDate: input.firstChargeDate,
@@ -523,7 +526,7 @@ export const useMovementsStore = defineStore('movements', () => {
       !name ||
       input.amount <= 0 ||
       !input.accountId ||
-      !input.category ||
+      !input.categoryId ||
       !isValidISODate(input.nextChargeDate)
     ) {
       showToast('Completa nombre, cuenta, categoría, fecha e importe válido.')
@@ -539,7 +542,7 @@ export const useMovementsStore = defineStore('movements', () => {
       subscription.name = name
       subscription.amount = round2(input.amount)
       subscription.accountId = input.accountId
-      subscription.category = input.category
+      subscription.categoryId = input.categoryId
       subscription.frequency = input.frequency
       const dates = editedSubscriptionDates(subscription, input.nextChargeDate, todayISO())
       subscription.startDate = dates.startDate

@@ -22,21 +22,21 @@ const { viewModel } = storeToRefs(useSettingsStore())
       <NeonCategoryList
         title="Ingresos"
         noun="de ingresos"
-        category-key="incomeCategories"
+        kind="income"
         :tags="viewModel.incomeCategories"
         @ask="emit('ask', $event)"
       />
       <NeonCategoryList
         title="Gastos"
         noun="de gastos"
-        category-key="expenseCategories"
+        kind="expense"
         :tags="viewModel.expenseCategories"
         @ask="emit('ask', $event)"
       />
       <NeonCategoryList
         title="Inversión"
         noun="de inversión"
-        category-key="investmentCategories"
+        kind="investment"
         :tags="viewModel.investmentCategories"
         @ask="emit('ask', $event)"
       />

@@ -12,7 +12,7 @@ function movement(overrides: Partial<Transaction> = {}): Transaction {
     date: '2026-01-02',
     month: 1,
     type: 'expense',
-    category: 'Comida',
+    categoryId: 'category-comida',
     description: 'Compra semanal',
     amount: 42,
     accountId: 'account',
@@ -111,7 +111,7 @@ describe('WebMCP finance queries', () => {
 
   it('returns the budget view model for the configured year', async () => {
     const { state, call } = await setup()
-    state.expenseCategories = ['Comida']
+    state.categories = [{ id: 'Comida', kind: 'expense', name: 'Comida', sortOrder: 0 }]
     state.budget.expense.Comida = Array(12).fill(50)
     expect(await call('get_budget', {})).toMatchObject({
       year: 2026,

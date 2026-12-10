@@ -19,7 +19,7 @@ const emit = defineEmits<{ selectAll: []; done: [] }>()
 const movementsStore = useMovementsStore()
 const financialStateStore = useFinancialStateStore()
 
-const bulk = reactive({ type: '' as TransactionType | '', accountId: '', category: '' })
+const bulk = reactive({ type: '' as TransactionType | '', accountId: '', categoryId: '' })
 const selected = computed(() => movementsStore.selectedTransactions)
 const summary = computed(() =>
   selectionSummary(selected.value, financialStateStore.currency || 'EUR'),
@@ -28,10 +28,10 @@ const categoryType = computed(() => bulkCategoryType(selected.value, bulk.type))
 const categories = computed(() =>
   categoryType.value ? movementsStore.orderedCategories(categoryType.value) : [],
 )
-const hasChange = computed(() => Boolean(bulk.type || bulk.accountId || bulk.category))
+const hasChange = computed(() => Boolean(bulk.type || bulk.accountId || bulk.categoryId))
 
-watch(categories, (names) => {
-  if (!names.includes(bulk.category)) bulk.category = ''
+watch(categories, (options) => {
+  if (!options.some((category) => category.id === bulk.categoryId)) bulk.categoryId = ''
 })
 
 // The confirmation keeps the figures it asked with.
@@ -61,7 +61,7 @@ function apply(): void {
   movementsStore.applyBulkChanges({ ...bulk })
   bulk.type = ''
   bulk.accountId = ''
-  bulk.category = ''
+  bulk.categoryId = ''
 }
 
 const selectClass =
@@ -145,13 +145,15 @@ const selectClass =
         </option>
       </select>
       <select
-        v-model="bulk.category"
+        v-model="bulk.categoryId"
         aria-label="Cambiar categoría"
         :disabled="!categoryType"
         :class="selectClass"
       >
         <option value="">Categoría</option>
-        <option v-for="name in categories" :key="name" :value="name">{{ name }}</option>
+        <option v-for="category in categories" :key="category.id" :value="category.id">
+          {{ category.name }}
+        </option>
       </select>
       <div class="ms-auto flex items-center gap-1">
         <NeonButton danger :disabled="!selected.length" @click="askDelete"> Eliminar </NeonButton>

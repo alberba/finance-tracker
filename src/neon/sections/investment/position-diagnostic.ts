@@ -1,5 +1,6 @@
 import type { DiagnosticCode } from '../../../domain/reports/diagnostic'
 import { positionValue } from '../../../domain/investment/view-model'
+import { categoryNameOf } from '../../../lib/categories'
 import { movementBelongsToInvestmentAsset } from '../../../lib/finance-core'
 import { ALL_MONTHS, type Month } from '../../../lib/month'
 import type { State } from '../../../scripts/types'
@@ -25,7 +26,13 @@ export function diagnosePositions(
     for (const tx of moves) {
       if (
         tx.month > month ||
-        !movementBelongsToInvestmentAsset(tx, asset, state.investmentAssets, state.instruments)
+        !movementBelongsToInvestmentAsset(
+          tx,
+          asset,
+          state.investmentAssets,
+          state.instruments,
+          categoryNameOf(state.categories, tx.categoryId),
+        )
       )
         continue
       if (tx.accountId) accounts.add(tx.accountId)

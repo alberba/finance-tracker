@@ -78,9 +78,7 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
     accounts: [{ id: 'checking', name: 'Cuenta', openingBalance: 1000 }],
     investmentAssets: [],
     liabilities: [],
-    incomeCategories: [],
-    expenseCategories: ['Vivienda'],
-    investmentCategories: [],
+    categories: [{ id: 'Vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 }],
     transactions: [],
     snapshots: {},
     budget: { income: {}, expense: {}, investment: {} },
@@ -95,7 +93,7 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
         occurrenceDate: '2024-02-01',
         type: 'expense',
         accountId: 'checking',
-        category: 'Vivienda',
+        categoryId: 'Vivienda',
         description: 'Alquiler',
         amount: 900,
         status: 'pending',
@@ -117,8 +115,7 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
   const db = await openStorage(USER_ID)
   try {
     const movement = ((await listAll(db)) as OutboxEntry[]).find(
-      (entry) =>
-        entry.command.action === 'create' && entry.command.entityType === 'transaction',
+      (entry) => entry.command.action === 'create' && entry.command.entityType === 'transaction',
     )!
     await commitDurableIntentCommands(db, {
       plainSeqs: [],

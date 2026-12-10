@@ -3,7 +3,9 @@ import { computed, reactive, ref, useTemplateRef, watch } from 'vue'
 
 import type { Month } from '../../../lib/month'
 import { formatDecimalInput, parseDecimal } from '../../../lib/number'
+import { categoryNameOf } from '../../../lib/categories'
 import type { Transaction } from '../../../scripts/types'
+import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMovementsStore } from '../../../stores/movements'
 import { MONTH_OPTIONS, nextAccountingMonth } from '../../entry/entry-types'
 import NeonEntryDatePicker from '../../entry/NeonEntryDatePicker.vue'
@@ -28,7 +30,8 @@ const emit = defineEmits<{ delete: [movement: Transaction] }>()
 
 const movementsStore = useMovementsStore()
 const editing = ref(false)
-const form = reactive({ amount: '', description: '', category: '', date: '', month: 1 as Month })
+const form = reactive({ amount: '', description: '', categoryId: '', date: '', month: 1 as Month })
+const financialStateStore = useFinancialStateStore()
 const datePicker = useTemplateRef<InstanceType<typeof NeonEntryDatePicker>>('datePicker')
 
 const TONE: Record<AmountTone, string> = {
@@ -41,10 +44,18 @@ const locked = computed(() => Boolean(props.movement?.remoteOperation))
 const categories = computed(() => {
   const movement = props.movement
   if (!movement) return []
-  const names = movementsStore.orderedCategories(movement.type)
-  return movement.category && !names.includes(movement.category)
-    ? [movement.category, ...names]
-    : names
+  const ordered = movementsStore.orderedCategories(movement.type)
+  return movement.categoryId && !ordered.some((category) => category.id === movement.categoryId)
+    ? [
+        {
+          id: movement.categoryId,
+          kind: movement.type,
+          name: categoryNameOf(financialStateStore.state.categories, movement.categoryId),
+          sortOrder: -1,
+        },
+        ...ordered,
+      ]
+    : ordered
 })
 
 // Every opening starts in reading mode.
@@ -60,7 +71,7 @@ function startEdit(): void {
   if (!movement) return
   form.amount = formatDecimalInput(Math.abs(Number(movement.amount) || 0))
   form.description = movement.description
-  form.category = movement.category
+  form.categoryId = movement.categoryId ?? ''
   form.date = movement.date
   form.month = movement.month
   editing.value = true
@@ -83,7 +94,7 @@ function save(): void {
     accountId: movement.accountId,
     destinationAccountId: movement.destinationAccountId,
     type: movement.type,
-    category: form.category,
+    categoryId: form.categoryId || null,
     description: form.description,
     amount: Number.isFinite(amount) ? String(amount) : '',
   })
@@ -134,19 +145,19 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
           >
           <div class="flex flex-wrap gap-2" role="group" aria-labelledby="neon-movement-category">
             <button
-              v-for="name in categories"
-              :key="name"
+              v-for="category in categories"
+              :key="category.id"
               type="button"
-              :aria-pressed="form.category === name"
+              :aria-pressed="form.categoryId === category.id"
               class="outline-accent rounded-pill min-h-[38px] border px-3.5 text-[13px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11"
               :class="
-                form.category === name
+                form.categoryId === category.id
                   ? 'bg-sel-bg border-sel-border text-sel-text'
                   : 'border-ctrl-line text-soft'
               "
-              @click="form.category = name"
+              @click="form.categoryId = category.id"
             >
-              {{ name }}
+              {{ category.name }}
             </button>
           </div>
         </div>

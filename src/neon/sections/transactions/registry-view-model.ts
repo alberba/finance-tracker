@@ -10,7 +10,13 @@ import {
 } from '../../../lib/format'
 import { ALL_MONTHS, type Month } from '../../../lib/month'
 import { parseDecimal, round2 } from '../../../lib/number'
-import { TRANSACTION_TYPES, type Transaction, type TransactionType } from '../../../scripts/types'
+import { categoryNameOf as resolveCategoryName } from '../../../lib/categories'
+import {
+  TRANSACTION_TYPES,
+  type Category,
+  type Transaction,
+  type TransactionType,
+} from '../../../scripts/types'
 
 // What Movimientos registry shows (artboard «Movimientos · 2560 px»):
 // the ledger by month and day, the filter summary in the aside and the detail
@@ -24,15 +30,19 @@ export interface ExtraFilters {
   /** Lowest and highest amount, as typed («12,50»). */
   min: string
   max: string
-  /** One category, picked from the summary's split («Sin categoría» for none). */
-  category: string
+  /** One category, picked from the summary's split: an id, `null` for «Sin categoría», absent for none. */
+  categoryId?: string | null
 }
 
-export const NO_EXTRA_FILTERS: ExtraFilters = { date: '', min: '', max: '', category: '' }
+export const NO_EXTRA_FILTERS: ExtraFilters = { date: '', min: '', max: '' }
+
+function categoryNameOfKey(key: string, categories: readonly Category[]): string {
+  return resolveCategoryName(categories, key || null)
+}
 
 /** A movement's category as the split names it. */
-export function categoryName(tx: Transaction): string {
-  return tx.category || 'Sin categoría'
+export function categoryName(tx: Transaction, categories: readonly Category[] = []): string {
+  return resolveCategoryName(categories, tx.categoryId)
 }
 
 function amountBound(text: string): number | null {
@@ -50,7 +60,7 @@ export function extraMatcher(extra: ExtraFilters): (tx: Transaction) => boolean 
     if (extra.date && tx.date !== extra.date) return false
     if (min !== null && amount < min) return false
     if (max !== null && amount > max) return false
-    if (extra.category && categoryName(tx) !== extra.category) return false
+    if (extra.categoryId !== undefined && tx.categoryId !== extra.categoryId) return false
     return true
   }
 }
@@ -89,7 +99,9 @@ export function amountFilterLabel(extra: ExtraFilters, currency = 'EUR'): string
 }
 
 export function hasExtraFilters(extra: ExtraFilters): boolean {
-  return Boolean(extra.date || extra.min.trim() || extra.max.trim() || extra.category)
+  return Boolean(
+    extra.date || extra.min.trim() || extra.max.trim() || extra.categoryId !== undefined,
+  )
 }
 
 /** The type chips: one type at a time, none chosen means every type. */
@@ -194,12 +206,14 @@ export interface LedgerContext {
   year: number
   today: string
   currency: string
+  categories: readonly Category[]
   accountName: (id: string) => string
 }
 
 /** One movement as a ledger row. */
 export function ledgerRow(tx: Transaction, context: LedgerContext): LedgerRowView {
-  const description = tx.description || tx.category || '—'
+  const name = categoryName(tx, context.categories)
+  const description = tx.description || name
   const amount = movementAmount(tx, context.currency)
   const account =
     tx.type === 'saving' && tx.destinationAccountId
@@ -209,7 +223,7 @@ export function ledgerRow(tx: Transaction, context: LedgerContext): LedgerRowVie
     id: tx.id,
     description,
     meta: account,
-    category: tx.category || 'Sin categoría',
+    category: name,
     type: tx.type,
     amount,
     tone: amountTone(tx.type),
@@ -279,6 +293,7 @@ export function filterSummary(
 }
 
 export interface BreakdownRow {
+  categoryId: string | null
   name: string
   /** How many movements it sums. */
   count: number
@@ -305,26 +320,32 @@ export function categoryBreakdown(
   rows: Transaction[],
   types: string[],
   currency = 'EUR',
+  categories: readonly Category[] = [],
 ): Breakdown {
   const type = chosenType(types) ?? 'expense'
   const totals = new Map<string, number>()
   const counts = new Map<string, number>()
   rows.forEach((tx) => {
     if (tx.type !== type) return
-    const name = categoryName(tx)
-    totals.set(name, (totals.get(name) ?? 0) + Math.abs(Number(tx.amount) || 0))
-    counts.set(name, (counts.get(name) ?? 0) + 1)
+    const key = tx.categoryId ?? ''
+    totals.set(key, (totals.get(key) ?? 0) + Math.abs(Number(tx.amount) || 0))
+    counts.set(key, (counts.get(key) ?? 0) + 1)
   })
   const total = Array.from(totals.values()).reduce((sum, amount) => sum + amount, 0)
   return {
     title: BREAKDOWN_TITLE[type],
-    rows: Array.from(totals, ([name, amount]) => ({ name, amount }))
+    rows: Array.from(totals, ([key, amount]) => ({
+      categoryId: key || null,
+      name: categoryNameOfKey(key, categories),
+      amount,
+    }))
       .sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name, 'es'))
-      .map(({ name, amount }) => {
+      .map(({ categoryId, name, amount }) => {
         const share = total > 0 ? (amount / total) * 100 : 0
         return {
+          categoryId,
           name,
-          count: counts.get(name) ?? 0,
+          count: counts.get(categoryId ?? '') ?? 0,
           amount: formatMoney(round2(amount), currency),
           share: formatPercent(share, { digits: 1 }),
           width: Math.round(share * 10) / 10,
@@ -368,6 +389,7 @@ export interface MovementDetail {
 
 export interface DetailContext {
   currency: string
+  categories: readonly Category[]
   accountName: (id: string) => string
   /** The planned amount of the movement's category for its month, or 0. */
   plannedFor: (tx: Transaction) => number
@@ -394,7 +416,7 @@ export function movementDetail(
     fields.push({ label: 'Cuenta destino', value: context.accountName(tx.destinationAccountId) })
   }
   fields.push(
-    { label: 'Categoría', value: tx.category || 'Sin categoría' },
+    { label: 'Categoría', value: categoryName(tx, context.categories) },
     { label: 'Tipo', value: TYPE_LABEL[tx.type] },
   )
   const dateMonth = Number(tx.date.slice(5, 7))
@@ -411,14 +433,14 @@ export function movementDetail(
         .filter(
           (other) =>
             other.type === 'expense' &&
-            other.category === tx.category &&
+            other.categoryId === tx.categoryId &&
             Number(other.month) === Number(tx.month) &&
             other.date.slice(0, 4) === year,
         )
         .reduce((sum, other) => sum + Math.abs(Number(other.amount) || 0), 0),
     )
     budget = {
-      title: `${tx.category} · ${formatMonthName(tx.month).toLowerCase()}`,
+      title: `${categoryName(tx, context.categories)} · ${formatMonthName(tx.month).toLowerCase()}`,
       spent: formatMoney(spent, context.currency),
       planned: formatMoney(planned, context.currency),
       width: Math.min(100, Math.round((spent / planned) * 100)),
@@ -439,7 +461,7 @@ export function movementDetail(
     : []
 
   return {
-    title: tx.description || tx.category || 'Movimiento',
+    title: tx.description || categoryName(tx, context.categories),
     kicker: TYPE_LABEL[tx.type],
     amount: movementAmount(tx, context.currency),
     tone: amountTone(tx.type),

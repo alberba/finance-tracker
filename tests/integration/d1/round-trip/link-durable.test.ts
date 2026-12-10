@@ -161,7 +161,8 @@ describe('vinculación durable y recuperable (#490)', () => {
       month: 1,
       type: 'investment',
       accountId: CASH_ID,
-      category: 'Link Asset',
+      categoryId: useFinancialStateStore().state.categories.find((c) => c.name === 'Link Asset')!
+        .id,
       description: 'Compra tardía',
       amount: 50,
     })

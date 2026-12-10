@@ -6,6 +6,7 @@ import * as accounts from '../../../../src/db/repositories/accounts'
 import { runWithDb } from '../../../../src/db/database'
 import { categories, pendingMovements, transactions } from '../../../../src/db/schema'
 import { useRecurringStore } from '../../../../src/stores/recurring'
+import { useSettingsStore } from '../../../../src/stores/settings'
 import { seedRentPending, startRoundTrip, type RoundTrip } from './harness'
 
 /**
@@ -43,12 +44,13 @@ afterEach(() => {
   trip.cleanup()
 })
 
-/** The pending becomes a crypto purchase in a category that exists nowhere yet. */
+/** The pending becomes a crypto purchase in a category created in this same offline session. */
 function confirmAsNewCategoryInvestment() {
+  const category = useSettingsStore().addCategory('investment', 'Cripto')!
   return useRecurringStore().confirmPending(pendingId, {
     type: 'investment',
     accountId: BROKER_LEGACY,
-    category: 'Cripto',
+    categoryId: category.id,
     description: 'Compra ETH',
     amount: 1,
     symbol: 'eth',
@@ -94,7 +96,7 @@ describe('confirmar un pendiente de inversión con una categoría nueva (#283)',
     })
     expect(synced.pendingMovements[0]).toMatchObject({
       status: 'confirmed',
-      category: 'Cripto',
+      categoryId: cripto[0].id,
       transactionId: outcome.transactionId,
     })
     expect(await trip.pending()).toHaveLength(0)

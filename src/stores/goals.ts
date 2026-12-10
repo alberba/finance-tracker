@@ -3,8 +3,10 @@ import { computed } from 'vue'
 
 import { useToast } from '../composables/useToast'
 import { buildGoalsViewModel, previewGoalEdit } from '../domain/goals/view-model'
-import { resolveOrCreateCategoryId, syncListDiff } from '../lib/client/command-mapping'
-import type { Goal, GoalKey, SavingGoal } from '../scripts/types'
+import { publishCategoryCreate, settledCategoryId } from '../lib/client/category-write'
+import { syncListDiff } from '../lib/client/command-mapping'
+import { newId } from '../lib/client/ids'
+import type { Category, Goal, GoalKey, SavingGoal } from '../scripts/types'
 import { round2, uid } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
 import { useUiStore } from './ui'
@@ -22,9 +24,9 @@ export const useGoalsStore = defineStore('goals', () => {
     return previewGoalEdit(financialStateStore.state, month.value, key, draft)
   }
 
-  /** A savings goal travels as a `goal` row tied to its saving category. */
+  /** A savings goal travels as a `goal` row tied to its saving category, by id. */
   async function buildSavingGoalData(goal: SavingGoal) {
-    const categoryId = await resolveOrCreateCategoryId('saving', goal.category)
+    const categoryId = await settledCategoryId(goal.categoryId)
     if (!categoryId) return null
     return {
       key: `saving:${goal.id}`,
@@ -59,36 +61,59 @@ export const useGoalsStore = defineStore('goals', () => {
     showToast(message)
   }
 
-  function validSavingGoal(input: Omit<SavingGoal, 'id'>, newCategory = false): boolean {
+  function savingCategoryExists(categoryId: string | null): boolean {
+    return financialStateStore.state.categories.some(
+      (category) => category.id === categoryId && category.kind === 'saving',
+    )
+  }
+
+  function validSavingGoal(input: Omit<SavingGoal, 'id'>, newCategoryName?: string): boolean {
     return (
       Boolean(input.name.trim()) &&
-      Boolean(input.category.trim()) &&
-      (newCategory || financialStateStore.state.savingCategories.includes(input.category)) &&
+      (Boolean(newCategoryName?.trim()) || savingCategoryExists(input.categoryId)) &&
       Number.isFinite(input.targetAmount) &&
       input.targetAmount > 0
     )
   }
 
+  /** Mints the saving category a new goal sums, or reuses the one with that name. */
+  function createSavingCategory(name: string): Category | null {
+    const trimmedName = name.trim()
+    if (!trimmedName) return null
+    const existing = financialStateStore.state.categories.find(
+      (category) => category.kind === 'saving' && category.name === trimmedName,
+    )
+    if (existing) return existing
+    const category: Category = {
+      id: newId(),
+      kind: 'saving',
+      name: trimmedName,
+      sortOrder: financialStateStore.state.categories.filter((item) => item.kind === 'saving')
+        .length,
+    }
+    financialStateStore.commitState((draft) => {
+      draft.categories.push(category)
+    })
+    void publishCategoryCreate(category)
+    return category
+  }
+
   /**
-   * `newCategory` creates the saving category the goal sums along with it: the
-   * goal's own command mints it on the server, so the two never race.
+   * `newCategoryName` creates the saving category the goal sums along with
+   * it: its `create` is queued ahead of the goal's, so the two never race.
    */
   function addSavingGoal(
-    input: Omit<SavingGoal, 'id'>,
-    { message = 'Objetivo de ahorro guardado.', newCategory = false } = {},
+    input: Omit<SavingGoal, 'id'> & { newCategoryName?: string },
+    { message = 'Objetivo de ahorro guardado.' } = {},
   ): boolean {
-    if (!validSavingGoal(input, newCategory)) return false
-    const category = input.category.trim()
-    if (newCategory && !financialStateStore.state.savingCategories.includes(category)) {
-      financialStateStore.commitState((draft) => {
-        draft.savingCategories.push(category)
-      })
-    }
+    if (!validSavingGoal(input, input.newCategoryName)) return false
+    const created = input.newCategoryName ? createSavingCategory(input.newCategoryName) : null
+    const categoryId = created?.id ?? input.categoryId
     commitSavingGoals((goals) => {
       goals.push({
         id: uid('saving-goal'),
         name: input.name.trim(),
-        category,
+        categoryId,
         targetAmount: round2(input.targetAmount),
         ...savingGoalPlan(input),
       })
@@ -102,7 +127,7 @@ export const useGoalsStore = defineStore('goals', () => {
       const goal = goals.find((item) => item.id === id)
       if (!goal) return
       goal.name = input.name.trim()
-      goal.category = input.category
+      goal.categoryId = input.categoryId
       goal.targetAmount = round2(input.targetAmount)
       Object.assign(goal, savingGoalPlan(input))
     }, 'Objetivo de ahorro guardado.')

@@ -15,6 +15,7 @@ import {
   normalizeInvestmentSymbol,
 } from '../scripts/investment-movements'
 import { symbolsMatchInstrument } from '../domain/investment/symbol-matching'
+import { categoriesOfKind } from '../lib/categories'
 import { syncMovements } from '../lib/client/movement-commands'
 import type { Transaction } from '../scripts/types'
 import { monthFromISO, todayISO, uid } from '../scripts/utils'
@@ -29,7 +30,7 @@ export interface NewInvestmentMovementInput {
   time: string
   side: string
   symbol: string
-  category: string
+  categoryId: string | null
   unitPrice: string
   units: string
   fee: string
@@ -49,7 +50,9 @@ export const useInvestmentStore = defineStore('investment', () => {
   const ui = uiStore.ui
 
   const accounts = computed(() => financialStateStore.accounts)
-  const investmentCategories = computed(() => financialStateStore.state.investmentCategories)
+  const investmentCategories = computed(() =>
+    categoriesOfKind(financialStateStore.state.categories, 'investment'),
+  )
 
   /** The instrument a symbol names; with several, the one in the destination account. */
   function findInstrumentId(symbol: string, destinationAccountId?: string): string | undefined {
@@ -77,10 +80,10 @@ export const useInvestmentStore = defineStore('investment', () => {
 
   function resolveInvestmentCategory(
     accountId: string,
-    rawCategory: string,
+    categoryId: string | null,
     fallback: string,
-  ): string {
-    return resolveCategory(financialStateStore.state, accountId, rawCategory, fallback)
+  ): string | null {
+    return resolveCategory(financialStateStore.state, accountId, categoryId, fallback)
   }
 
   const dashboardViewModel = computed(() =>
@@ -140,9 +143,9 @@ export const useInvestmentStore = defineStore('investment', () => {
       return false
     }
 
-    const category = resolveInvestmentCategory(
+    const categoryId = resolveInvestmentCategory(
       accountId,
-      input.category.trim(),
+      input.categoryId,
       computed.normalizedSymbol,
     )
     const destinationAccountId = resolveDestination(
@@ -158,7 +161,7 @@ export const useInvestmentStore = defineStore('investment', () => {
       type: 'investment',
       accountId,
       ...(destinationAccountId ? { destinationAccountId } : {}),
-      category,
+      categoryId,
       description: computed.description,
       amount: computed.signedAmount,
       time,

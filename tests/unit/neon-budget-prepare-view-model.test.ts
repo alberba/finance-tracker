@@ -27,18 +27,19 @@ function plan(value: number, overrides: Record<number, number> = {}): number[] {
 }
 
 function tx(type: string, category: string, month: number, amount: number) {
-  return { id: `${type}-${category}-${month}-${amount}`, type, category, month, amount }
+  return { id: `${type}-${category}-${month}-${amount}`, type, categoryId: category, month, amount }
 }
 
 function state(novemberPlanned: boolean, categories: Partial<State> = {}): State {
   const nov: Record<number, number> = novemberPlanned ? {} : { 10: 0 }
   return {
     year: 2026,
-    incomeCategories: ['Nómina'],
-    expenseCategories: ['Comida'],
-    savingCategories: ['Hucha'],
-    investmentCategories: ['Fondos'],
-    categoryEmojis: {},
+    categories: [
+      { id: 'Nómina', kind: 'income', name: 'Nómina', sortOrder: 0 },
+      { id: 'Comida', kind: 'expense', name: 'Comida', sortOrder: 0 },
+      { id: 'Hucha', kind: 'saving', name: 'Hucha', sortOrder: 0 },
+      { id: 'Fondos', kind: 'investment', name: 'Fondos', sortOrder: 0 },
+    ],
     budget: {
       income: { Nómina: plan(2000, nov) },
       expense: { Comida: plan(300, { 9: 310, ...nov }) },
@@ -79,7 +80,13 @@ describe('groups and rows', () => {
 
   it('keeps an empty group for a type without categories', () => {
     const empty = buildBudgetViewModel(
-      state(false, { savingCategories: [] } as Partial<State>),
+      state(false, {
+        categories: [
+          { id: 'Nómina', kind: 'income', name: 'Nómina', sortOrder: 0 },
+          { id: 'Comida', kind: 'expense', name: 'Comida', sortOrder: 0 },
+          { id: 'Fondos', kind: 'investment', name: 'Fondos', sortOrder: 0 },
+        ],
+      } as Partial<State>),
       NOW,
     )
     expect(buildPrepareGroups(empty, 11)[2].rows).toEqual([])
@@ -180,16 +187,16 @@ describe('what is saved', () => {
 
   it('writes only the target month when it differs from the stored plan', () => {
     expect(cellsToWrite(view, groups, values, 11, false)).toEqual([
-      { type: 'income', category: 'Nómina', month: 11, value: 2000 },
-      { type: 'expense', category: 'Comida', month: 11, value: 320 },
+      { type: 'income', categoryId: 'Nómina', month: 11, value: 2000 },
+      { type: 'expense', categoryId: 'Comida', month: 11, value: 320 },
     ])
   })
 
   it('repeats through December where the plan differs', () => {
     const writes = cellsToWrite(view, groups, values, 11, true)
-    expect(writes.filter((w) => w.category === 'Comida').map((w) => w.month)).toEqual([11, 12])
+    expect(writes.filter((w) => w.categoryId === 'Comida').map((w) => w.month)).toEqual([11, 12])
     // Hucha is 150 in December, so 0 is written there but not in November (already 0).
-    expect(writes.filter((w) => w.category === 'Hucha').map((w) => w.month)).toEqual([12])
+    expect(writes.filter((w) => w.categoryId === 'Hucha').map((w) => w.month)).toEqual([12])
   })
 
   it('writes nothing when nothing changed', () => {

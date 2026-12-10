@@ -53,12 +53,14 @@ describe('projectSyncState', () => {
 
     expect(state.currency).toBe('USD')
     expect(state.accounts).toEqual([{ id: 'local-account', name: 'Cuenta', openingBalance: 250 }])
-    expect(state.incomeCategories).toEqual(['Nómina'])
+    expect(state.categories).toEqual([
+      expect.objectContaining({ id: 'server-category', kind: 'income', name: 'Nómina' }),
+    ])
     expect(state.transactions).toEqual([
       expect.objectContaining({
         id: 'local-transaction',
         accountId: 'local-account',
-        category: 'Nómina',
+        categoryId: 'server-category',
         month: 1,
       }),
     ])
@@ -186,7 +188,7 @@ describe('projectSyncState', () => {
         ruleId: 'local-rule',
         type: 'investment',
         accountId: 'local-asset',
-        category: 'Acciones',
+        categoryId: 'server-inv-cat',
         symbol: 'AAPL',
         side: 'buy',
         units: 3,

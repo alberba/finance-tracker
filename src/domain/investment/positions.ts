@@ -1,3 +1,4 @@
+import { categoryNameOf } from '../../lib/categories'
 import { round2, round8 } from '../../lib/number'
 import { movementBelongsToInvestmentAsset, type Entity } from '../../lib/finance-core'
 import type { MonthOrStart } from '../../lib/month'
@@ -81,7 +82,13 @@ interface Holding {
 export function accountOfMovement(state: State, tx: Transaction): string | null {
   const assets = state.investmentAssets as Entity[]
   const account = assets.find((asset) =>
-    movementBelongsToInvestmentAsset(tx, asset, assets, state.instruments),
+    movementBelongsToInvestmentAsset(
+      tx,
+      asset,
+      assets,
+      state.instruments,
+      categoryNameOf(state.categories, tx.categoryId),
+    ),
   )
   return account?.id ?? null
 }

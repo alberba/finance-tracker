@@ -79,7 +79,7 @@ describe('wealthTimeline con años anteriores', () => {
     month: Number(date.slice(5, 7)) as Month,
     type,
     accountId: 'a',
-    category: '',
+    categoryId: '',
     description: '',
     amount,
   })

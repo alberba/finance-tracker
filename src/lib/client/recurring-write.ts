@@ -46,7 +46,8 @@ import {
 import type { InvestmentSide, Transaction } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
-import { resolveEntityId, resolveOrCreateCategoryId, type CategoryKind } from './command-mapping'
+import { settledCategoryId } from './category-write'
+import { resolveEntityId } from './command-mapping'
 import { isReadOnlyDemoActive } from './demo-source'
 import {
   isUnresolvedIntent,
@@ -120,8 +121,7 @@ const INTENT_PREFIX = 'pendingConfirmation:'
  * The reservation's durable name. Derived from the pending's own identity
  * (ADR 0001), so two tabs confirming the same pending agree on one record.
  */
-const pendingConfirmationIntentId = (pendingId: string): string =>
-  `${INTENT_PREFIX}${pendingId}`
+const pendingConfirmationIntentId = (pendingId: string): string => `${INTENT_PREFIX}${pendingId}`
 
 export const PARTIAL_CONFIRMATION_MESSAGE =
   'El movimiento se guardó, pero el pendiente no se pudo enlazar. Reintenta para completarlo sin duplicar el movimiento.'
@@ -602,10 +602,7 @@ async function buildPendingConfirmationCommand(
     destinationAccountId = await resolveEntityId('account', decision.resolved.destinationAccountId)
     if (!destinationAccountId) return null
   }
-  const categoryId = await resolveOrCreateCategoryId(
-    decision.resolved.type as CategoryKind,
-    decision.resolved.category,
-  )
+  const categoryId = await settledCategoryId(decision.resolved.categoryId)
   if (!categoryId) return null
   const transactionId = await resolveEntityId('transaction', decision.transaction.id)
   if (!transactionId) return null
@@ -644,7 +641,7 @@ function encodeDecision(request: PendingConfirmationRequest): IntentPayload {
     type: resolved.type,
     accountId: resolved.accountId,
     destinationAccountId: resolved.destinationAccountId ?? null,
-    category: resolved.category,
+    categoryId: resolved.categoryId,
     description: resolved.description,
     amount: resolved.amount,
     signedAmount: resolved.signedAmount,
@@ -670,7 +667,7 @@ function decodeDecision(payload: IntentPayload): StoredDecision | null {
   const occurrenceDate = payloadText(payload, 'occurrenceDate')
   const type = payloadText(payload, 'type')
   const accountId = payloadText(payload, 'accountId')
-  const category = payloadText(payload, 'category')
+  const categoryId = payloadText(payload, 'categoryId')
   const description = payloadText(payload, 'description')
   const amount = payloadNumber(payload, 'amount')
   const signedAmount = payloadNumber(payload, 'signedAmount')
@@ -685,7 +682,7 @@ function decodeDecision(payload: IntentPayload): StoredDecision | null {
     !occurrenceDate ||
     !type ||
     !accountId ||
-    !category ||
+    !categoryId ||
     description === null ||
     amount === null ||
     signedAmount === null ||
@@ -704,14 +701,20 @@ function decodeDecision(payload: IntentPayload): StoredDecision | null {
     ...(payloadText(payload, 'destinationAccountId')
       ? { destinationAccountId: payloadText(payload, 'destinationAccountId')! }
       : {}),
-    category,
+    categoryId,
     description,
     amount,
     signedAmount,
     ...(payloadText(payload, 'symbol') ? { symbol: payloadText(payload, 'symbol')! } : {}),
-    ...(payloadText(payload, 'side') ? { side: payloadText(payload, 'side') as InvestmentSide } : {}),
-    ...(payloadNumber(payload, 'units') !== null ? { units: payloadNumber(payload, 'units')! } : {}),
-    ...(payloadNumber(payload, 'unitPrice') !== null ? { unitPrice: payloadNumber(payload, 'unitPrice')! } : {}),
+    ...(payloadText(payload, 'side')
+      ? { side: payloadText(payload, 'side') as InvestmentSide }
+      : {}),
+    ...(payloadNumber(payload, 'units') !== null
+      ? { units: payloadNumber(payload, 'units')! }
+      : {}),
+    ...(payloadNumber(payload, 'unitPrice') !== null
+      ? { unitPrice: payloadNumber(payload, 'unitPrice')! }
+      : {}),
     ...(payloadNumber(payload, 'fee') !== null ? { fee: payloadNumber(payload, 'fee')! } : {}),
     ...(payloadText(payload, 'time') ? { time: payloadText(payload, 'time')! } : {}),
   }
@@ -724,7 +727,7 @@ function decodeDecision(payload: IntentPayload): StoredDecision | null {
     ...(resolved.destinationAccountId
       ? { destinationAccountId: resolved.destinationAccountId }
       : {}),
-    category,
+    categoryId,
     description,
     amount: signedAmount,
     ...(resolved.symbol ? { symbol: resolved.symbol } : {}),
@@ -785,9 +788,8 @@ export async function runRecurringIntentAction(
   if (intent.kind === 'recurringRuleWrite') {
     const ruleId = payloadText(intent.payload, 'ruleId') ?? intent.targetIds[0] ?? null
     if (!ruleId) return false
-    const { retryRecurringRuleWrites, discardRecurringRuleWrites } = await import(
-      './recurring-rule-write'
-    )
+    const { retryRecurringRuleWrites, discardRecurringRuleWrites } =
+      await import('./recurring-rule-write')
     if (action === 'retry') return (await retryRecurringRuleWrites(ruleId)).accepted
     return (await discardRecurringRuleWrites(ruleId)).discarded
   }

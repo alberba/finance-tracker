@@ -24,7 +24,6 @@ const movementsStore = useMovementsStore()
 const recurringStore = useRecurringStore()
 
 const FORM_ID = 'neon-rule-form'
-const UNCATEGORIZED = 'Sin categoría'
 const TYPES: ReadonlyArray<{ value: RuleType; label: string }> = [
   { value: 'income', label: 'Ingreso' },
   { value: 'expense', label: 'Gasto' },
@@ -41,7 +40,7 @@ const FREQUENCIES: ReadonlyArray<{ value: RecurringFrequency; label: string }> =
 const form = reactive({
   type: 'expense' as RuleType,
   description: '',
-  category: '',
+  categoryId: '',
   accountId: '',
   destinationAccountId: '',
   amount: '',
@@ -51,16 +50,15 @@ const form = reactive({
 })
 
 const accounts = computed(() => financialStateStore.accounts)
-const categories = computed(() => {
-  const list = movementsStore.orderedCategories(form.type)
-  return list.length ? list : [UNCATEGORIZED]
-})
+const categories = computed(() => movementsStore.orderedCategories(form.type))
 // A saving never lands in the account it leaves.
 const destinations = computed(() => accounts.value.filter((a) => a.id !== form.accountId))
 const isSaving = computed(() => form.type === 'saving')
 
 function settle(): void {
-  if (!categories.value.includes(form.category)) form.category = categories.value[0]
+  if (!categories.value.some((category) => category.id === form.categoryId)) {
+    form.categoryId = categories.value[0]?.id ?? ''
+  }
   if (isSaving.value && !destinations.value.some((a) => a.id === form.destinationAccountId)) {
     form.destinationAccountId = destinations.value[0]?.id ?? ''
   }
@@ -74,7 +72,7 @@ watch(
     Object.assign(form, {
       type: 'expense',
       description: props.description.trim(),
-      category: '',
+      categoryId: '',
       accountId: accounts.value[0]?.id ?? '',
       destinationAccountId: '',
       amount: '',
@@ -91,7 +89,7 @@ const amount = computed(() => parseAmount(form.amount))
 const interval = computed(() => Math.max(1, Math.floor(Number(form.interval)) || 1))
 const valid = computed(
   () =>
-    Boolean(form.description.trim() && form.accountId && form.startDate) &&
+    Boolean(form.description.trim() && form.accountId && form.categoryId && form.startDate) &&
     amount.value !== null &&
     amount.value > 0 &&
     (!isSaving.value || Boolean(form.destinationAccountId)),
@@ -103,7 +101,7 @@ function save(): void {
     type: form.type,
     accountId: form.accountId,
     destinationAccountId: isSaving.value ? form.destinationAccountId : undefined,
-    category: form.category,
+    categoryId: form.categoryId || null,
     description: form.description.trim(),
     amount: amount.value ?? 0,
     frequency: form.frequency,
@@ -172,9 +170,9 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
 
       <label :class="labelClass">
         Categoría
-        <select v-model="form.category" name="category" :class="fieldClass">
-          <option v-for="category in categories" :key="category" :value="category">
-            {{ category }}
+        <select v-model="form.categoryId" name="category" :class="fieldClass">
+          <option v-for="category in categories" :key="category.id" :value="category.id">
+            {{ category.name }}
           </option>
         </select>
       </label>

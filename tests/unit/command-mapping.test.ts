@@ -15,9 +15,7 @@ import {
   wipeOutbox,
 } from '../helpers/client-storage'
 import {
-  resolveCategoryId,
   resolveEntityId,
-  resolveOrCreateCategoryId,
   syncCreate,
   syncListDiff,
   syncRemove,
@@ -211,84 +209,6 @@ describe('command-mapping (WP7b)', () => {
         action: 'settingsUpdate',
         patch: { currency: 'USD' },
       })
-      outboxDb.close()
-    })
-
-    it("resolveCategoryId lazily create-syncs an unknown category and returns null until it's cached", async () => {
-      await initSyncStore()
-      const first = await resolveCategoryId('expense', 'Comida')
-      expect(first).toBeNull()
-
-      const outboxDb = await openStorage(USER_ID)
-      const entries = await listAll(outboxDb)
-      expect(entries).toHaveLength(1)
-      expect(entries[0]?.command).toMatchObject({
-        action: 'create',
-        entityType: 'category',
-        data: { name: 'Comida', kind: 'expense', id: expect.any(String) },
-      })
-      outboxDb.close()
-
-      // Calling again must not enqueue a second create (folds into the pending one).
-      const second = await resolveCategoryId('expense', 'Comida')
-      expect(second).toBeNull()
-      const outboxDb2 = await openStorage(USER_ID)
-      expect(await listAll(outboxDb2)).toHaveLength(1)
-      outboxDb2.close()
-
-      // Once the category is cached (server round-trip), it resolves — found
-      // by its real name+kind, not by a derived correlation id (ADR 0001).
-      const cacheDb = await openStorage(USER_ID)
-      await putEntity(cacheDb, 'category', {
-        id: 'server-cat-1',
-        name: 'Comida',
-        kind: 'expense',
-        version: 0,
-      })
-      cacheDb.close()
-
-      const third = await resolveCategoryId('expense', 'Comida')
-      expect(third).toBe('server-cat-1')
-    })
-
-    it('resolveOrCreateCategoryId mints an id for an unknown category instead of returning null (audit §4.7)', async () => {
-      await initSyncStore()
-      const first = await resolveOrCreateCategoryId('expense', 'Ocio')
-      expect(first).toEqual(expect.any(String))
-
-      const outboxDb = await openStorage(USER_ID)
-      const entries = await listAll(outboxDb)
-      expect(entries).toHaveLength(1)
-      expect(entries[0]?.command).toMatchObject({
-        action: 'create',
-        entityType: 'category',
-        data: { name: 'Ocio', kind: 'expense', id: first },
-      })
-      outboxDb.close()
-
-      // A second reference before the create has synced reuses the same
-      // minted id instead of minting (and creating) a second category.
-      const second = await resolveOrCreateCategoryId('expense', 'Ocio')
-      expect(second).toBe(first)
-      const outboxDb2 = await openStorage(USER_ID)
-      expect(await listAll(outboxDb2)).toHaveLength(1)
-      outboxDb2.close()
-    })
-
-    it('resolveOrCreateCategoryId resolves an already-cached category without minting a new id', async () => {
-      await initSyncStore()
-      const cacheDb = await openStorage(USER_ID)
-      await putEntity(cacheDb, 'category', {
-        id: 'server-cat-2',
-        name: 'Comida',
-        kind: 'expense',
-        version: 0,
-      })
-      cacheDb.close()
-
-      expect(await resolveOrCreateCategoryId('expense', 'Comida')).toBe('server-cat-2')
-      const outboxDb = await openStorage(USER_ID)
-      expect(await listAll(outboxDb)).toHaveLength(0)
       outboxDb.close()
     })
 

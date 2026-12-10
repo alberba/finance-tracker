@@ -39,11 +39,11 @@ const {
 } = review
 
 const showInOrder = ref(false)
-const sheetName = ref<string | null>(null)
+const sheetCategoryId = ref<string | null>(null)
 const sheetOpen = computed({
-  get: () => sheetName.value !== null,
+  get: () => sheetCategoryId.value !== null,
   set: (open) => {
-    if (!open) sheetName.value = null
+    if (!open) sheetCategoryId.value = null
   },
 })
 // The sheet keeps the last category while it slides out.
@@ -51,7 +51,7 @@ const shown = ref<ReviewCategory | null>(null)
 
 function openSheet(category: ReviewCategory): void {
   shown.value = category
-  sheetName.value = category.category
+  sheetCategoryId.value = category.categoryId
 }
 
 const verdict = computed(() => {
@@ -67,7 +67,7 @@ const verdict = computed(() => {
 })
 
 function decided(category: ReviewCategory): string | null {
-  const decision = decisions[category.category]
+  const decision = decisions[category.categoryId]
   if (!decision) return null
   if (decision.mode === 'keep') return `Se queda en ${formatMoney(category.plan)}`
   return `${formatMoney(category.plan)} → ${formatMoney(decisionAmount(category, decision))}`
@@ -155,7 +155,7 @@ const segment =
       <ul class="grid gap-3">
         <li
           v-for="category in exceptions"
-          :key="category.category"
+          :key="category.categoryId"
           class="bg-panel border-line grid rounded-[22px] border px-3 py-4"
         >
           <button
@@ -266,7 +266,7 @@ const segment =
           }}</span>
         </button>
         <ol v-if="showInOrder" class="grid">
-          <li v-for="category in inOrder" :key="category.category" class="border-line border-t">
+          <li v-for="category in inOrder" :key="category.categoryId" class="border-line border-t">
             <button
               type="button"
               class="text-text outline-accent grid min-h-15 w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 py-2 text-start focus-visible:outline-2 focus-visible:-outline-offset-2"

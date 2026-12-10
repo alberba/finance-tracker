@@ -17,6 +17,7 @@ import { useToast } from '../../composables/useToast'
 import { formatMonthName, formatShortDate, formatWeekdayDate } from '../../lib/format'
 import { monthFromDate } from '../../lib/month'
 import { parseDecimal } from '../../lib/number'
+import { categoryNameOf } from '../../lib/categories'
 import { computeInvestmentMovement } from '../../scripts/investment-movements'
 import type { InvestmentSide, PendingMovement, TransactionType } from '../../scripts/types'
 import { monthFromISO, todayISO } from '../../scripts/utils'
@@ -64,7 +65,7 @@ const form = reactive({
   type: 'expense' as TransactionType,
   amount: '',
   description: '',
-  category: '',
+  categoryId: '',
   accountId: '',
   destinationAccountId: '',
   date: '',
@@ -308,24 +309,42 @@ const investmentTotal = computed(() => {
 const destinationOptions = computed(() =>
   accountOptions.value.filter((option) => option.value !== form.accountId),
 )
-const categoryOptions = computed(() => {
-  const names = movementsStore.orderedCategories(form.type)
+interface CategoryOption {
+  id: string
+  label: string
+}
+
+const categoryOptions = computed<CategoryOption[]>(() => {
+  const options = movementsStore.orderedCategories(form.type).map((category) => ({
+    id: category.id,
+    label: category.name,
+  }))
   // A pending movement keeps its category even if it is no longer in the list.
   const original = pending.value
-  if (original && original.type === form.type && original.category) {
-    if (!names.includes(original.category)) return [original.category, ...names]
+  if (original && original.type === form.type && original.categoryId) {
+    if (!options.some((option) => option.id === original.categoryId)) {
+      options.unshift({
+        id: original.categoryId,
+        label: categoryNameOf(financialStateStore.state.categories, original.categoryId),
+      })
+    }
   }
-  return names.length ? names : ['Sin categoría']
+  return options.length ? options : [{ id: '', label: 'Sin categoría' }]
 })
 
 const categoryChoices = computed(() =>
   categoryOptions.value
-    .toSorted((a, b) => a.localeCompare(b, 'es'))
-    .map((label) => ({
-      label,
-      value: label,
-      icon: categoryIcon(form.type, label),
+    .toSorted((a, b) => a.label.localeCompare(b.label, 'es'))
+    .map((option) => ({
+      label: option.label,
+      value: option.id,
+      icon: categoryIcon(form.type, option.label),
     })),
+)
+
+const selectedCategoryLabel = computed(
+  () =>
+    categoryOptions.value.find((option) => option.id === form.categoryId)?.label ?? 'Sin categoría',
 )
 
 const recentCategoryChoices = computed(() => {
@@ -333,7 +352,8 @@ const recentCategoryChoices = computed(() => {
   for (const movement of financialStateStore.transactions) {
     if (movement.type !== form.type) continue
     const key = `${movement.date} ${movement.time ?? ''} ${movement.createdAt ?? ''}`
-    if (key > (lastUse.get(movement.category) ?? '')) lastUse.set(movement.category, key)
+    if (!movement.categoryId) continue
+    if (key > (lastUse.get(movement.categoryId) ?? '')) lastUse.set(movement.categoryId, key)
   }
   return categoryChoices.value
     .filter(({ value }) => lastUse.has(value))
@@ -354,8 +374,8 @@ watch(
   () => form.type,
   (type, previous) => {
     if (filling) return
-    if (!categoryOptions.value.includes(form.category)) {
-      form.category = categoryOptions.value[0] ?? ''
+    if (!categoryOptions.value.some((option) => option.id === form.categoryId)) {
+      form.categoryId = categoryOptions.value[0]?.id ?? ''
     }
     if (editing.value) adaptAccountToType(type, previous)
     ensureDestination()
@@ -402,7 +422,7 @@ function resetForm(date = todayISO()): void {
   form.date = date
   onDateChange()
   form.accountId = movementsStore.accounts[0]?.id ?? ''
-  form.category = categoryOptions.value[0] ?? ''
+  form.categoryId = categoryOptions.value[0]?.id ?? ''
   form.destinationAccountId = ''
   ensureDestination()
 }
@@ -412,7 +432,7 @@ function fillFromPending(item: PendingMovement): void {
   form.type = item.type || 'expense'
   form.amount = String(item.amount)
   form.description = item.description
-  form.category = item.category
+  form.categoryId = item.categoryId ?? ''
   form.accountId = item.accountId
   form.destinationAccountId = item.destinationAccountId ?? ''
   form.date = item.occurrenceDate
@@ -477,7 +497,7 @@ function save(addAnother = false): void {
     type: form.type,
     accountId: form.accountId,
     destinationAccountId: form.destinationAccountId,
-    category: form.category,
+    categoryId: form.categoryId || null,
     description: form.description,
     amount: Number.isFinite(amount) ? amount : 0,
   })
@@ -506,7 +526,7 @@ function confirmPending(id: string): void {
     accountingMonth: form.month,
     accountId: form.accountId,
     destinationAccountId: form.destinationAccountId,
-    category: form.category,
+    categoryId: form.categoryId || null,
     description: form.description,
     amount: Number.isFinite(amount) ? amount : 0,
     symbol: form.symbol,
@@ -1082,12 +1102,12 @@ const labelClass = ENTRY_LABEL_CLASS
               :options="destinationOptions"
             />
             <NeonEntryPicker
-              v-model="form.category"
+              v-model="form.categoryId"
               tile
               label="Categoría"
               searchable
               :class="isSaving && 'col-span-full'"
-              :icon="categoryIcon(form.type, form.category)"
+              :icon="categoryIcon(form.type, selectedCategoryLabel)"
               :options="categoryChoices"
               :recent="recentCategoryChoices"
             />
@@ -1230,8 +1250,14 @@ const labelClass = ENTRY_LABEL_CLASS
         <div v-if="editing" class="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3">
           <label :class="labelClass">
             Categoría
-            <select v-model="form.category" name="category" :class="fieldClass">
-              <option v-for="name in categoryOptions" :key="name" :value="name">{{ name }}</option>
+            <select v-model="form.categoryId" name="category" :class="fieldClass">
+              <option
+                v-for="option in categoryOptions"
+                :key="option.id || 'none'"
+                :value="option.id"
+              >
+                {{ option.label }}
+              </option>
             </select>
           </label>
           <label :class="labelClass">
@@ -1305,12 +1331,12 @@ const labelClass = ENTRY_LABEL_CLASS
               :options="destinationOptions"
             />
             <NeonEntryPicker
-              v-model="form.category"
+              v-model="form.categoryId"
               field
               :class="isSaving && 'col-span-full'"
               label="Categoría"
               searchable
-              :icon="categoryIcon(form.type, form.category)"
+              :icon="categoryIcon(form.type, selectedCategoryLabel)"
               :options="categoryChoices"
               :recent="recentCategoryChoices"
             />

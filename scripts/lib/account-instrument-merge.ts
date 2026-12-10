@@ -495,17 +495,19 @@ function legacyOwnerResolver(
     destinationAccountId: string | null
     instrumentId: string | null
   }): AccountRow | null => {
+    const categoryName =
+      (movement.categoryId && categoryById.get(movement.categoryId)?.name) || 'Sin categoría'
     const tx = {
-      category:
-        (movement.categoryId && categoryById.get(movement.categoryId)?.name) || 'Sin categoría',
+      categoryId: movement.categoryId ?? null,
       instrumentId: movement.instrumentId ?? undefined,
       destinationAccountId:
         (movement.destinationAccountId && clientIdOf.get(movement.destinationAccountId)) ||
         undefined,
     }
     return (
-      legacy.find(({ asset }) => movementBelongsToInvestmentAsset(tx, asset, assets, links))?.row ??
-      null
+      legacy.find(({ asset }) =>
+        movementBelongsToInvestmentAsset(tx, asset, assets, links, categoryName),
+      )?.row ?? null
     )
   }
 }

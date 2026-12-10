@@ -29,7 +29,7 @@ describe('símbolos de cripto y pares de cotización Yahoo', () => {
       month: 7,
       type: 'investment',
       accountId: 'broker',
-      category: 'Crypto',
+      categoryId: 'Crypto',
       description: 'Compra BTC',
       amount: 100,
       symbol: 'BTC',

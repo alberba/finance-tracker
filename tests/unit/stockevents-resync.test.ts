@@ -33,7 +33,7 @@ const ethBuy: Transaction = {
   month: 7,
   type: 'investment',
   accountId: 'broker',
-  category: 'Crypto',
+  categoryId: 'Crypto',
   description: 'Compra 0.0047 ETH',
   amount: 9.92,
   time: '10:30',
@@ -57,7 +57,7 @@ function seedState(transactions: Transaction[], tradesToCash = false): void {
   useFinancialStateStore().replaceState(
     normalizeState({
       accounts: [{ id: 'broker', name: 'Broker', openingBalance: 0 }],
-      investmentCategories: ['Crypto'],
+      categories: [{ id: 'Crypto', kind: 'investment', name: 'Crypto', sortOrder: 0 }],
       transactions,
       stockEvents: {
         enabled: true,

@@ -30,7 +30,7 @@ function tx(
     month: Number(date.slice(5, 7)) as Month,
     type,
     accountId: 'bbva',
-    category: 'Varios',
+    categoryId: 'Varios',
     description: id,
     amount,
     ...extra,
@@ -38,6 +38,16 @@ function tx(
 }
 
 function stateOf(transactions: Transaction[]): MonthlyReportState {
+  const categories = [
+    ...new Map(
+      transactions
+        .filter((tx) => tx.categoryId)
+        .map((tx) => [
+          tx.categoryId!,
+          { id: tx.categoryId!, kind: tx.type, name: tx.categoryId!, sortOrder: 0 },
+        ]),
+    ).values(),
+  ]
   return {
     currency: 'EUR',
     accounts: [entity('bbva', 'BBVA'), entity('ahorro', 'Ahorro')],
@@ -45,6 +55,7 @@ function stateOf(transactions: Transaction[]): MonthlyReportState {
     liabilities: [],
     snapshots: {},
     transactions,
+    categories,
   }
 }
 
@@ -147,10 +158,10 @@ describe('buildMonthlyReportViewModel', () => {
 
   it('groups expenses by category, largest first, with count and share of the total', () => {
     const report = build([
-      tx('a', '2026-09-01', 'expense', 100, { category: 'Hogar' }),
-      tx('b', '2026-09-02', 'expense', 25, { category: 'Supermercado' }),
-      tx('c', '2026-09-03', 'expense', 75, { category: 'Supermercado' }),
-      tx('d', '2026-09-04', 'income', 900, { category: 'Nómina' }),
+      tx('a', '2026-09-01', 'expense', 100, { categoryId: 'Hogar' }),
+      tx('b', '2026-09-02', 'expense', 25, { categoryId: 'Supermercado' }),
+      tx('c', '2026-09-03', 'expense', 75, { categoryId: 'Supermercado' }),
+      tx('d', '2026-09-04', 'income', 900, { categoryId: 'Nómina' }),
     ])
 
     expect(report.expenseCategories).toEqual([
@@ -164,9 +175,9 @@ describe('buildMonthlyReportViewModel', () => {
 
   it('breaks ties by category name and files a blank category under «Sin categoría»', () => {
     const report = build([
-      tx('a', '2026-09-01', 'expense', 10, { category: 'Zumos' }),
-      tx('b', '2026-09-02', 'expense', 10, { category: 'Agua' }),
-      tx('c', '2026-09-03', 'expense', 5, { category: '' }),
+      tx('a', '2026-09-01', 'expense', 10, { categoryId: 'Zumos' }),
+      tx('b', '2026-09-02', 'expense', 10, { categoryId: 'Agua' }),
+      tx('c', '2026-09-03', 'expense', 5, { categoryId: '' }),
     ])
 
     expect(report.expenseCategories.map((row) => row.category)).toEqual([
@@ -178,8 +189,8 @@ describe('buildMonthlyReportViewModel', () => {
 
   it('leaves out categories with no amount', () => {
     const report = build([
-      tx('a', '2026-09-01', 'expense', 0, { category: 'Nada' }),
-      tx('b', '2026-09-02', 'expense', 10, { category: 'Algo' }),
+      tx('a', '2026-09-01', 'expense', 0, { categoryId: 'Nada' }),
+      tx('b', '2026-09-02', 'expense', 10, { categoryId: 'Algo' }),
     ])
 
     expect(report.expenseCategories.map((row) => row.category)).toEqual(['Algo'])

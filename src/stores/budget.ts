@@ -4,12 +4,10 @@ import { computed } from 'vue'
 
 import { useToast } from '../composables/useToast'
 import { buildBudgetViewModel } from '../domain/budget/view-model'
-import {
-  resolveOrCreateCategoryId,
-  syncBudgetEntry,
-  type CategoryKind,
-} from '../lib/client/command-mapping'
-import type { BudgetType, State } from '../scripts/types'
+import { categoriesOfKind, categoryNameOf } from '../lib/categories'
+import { settledCategoryId } from '../lib/client/category-write'
+import { syncBudgetEntry } from '../lib/client/command-mapping'
+import type { BudgetType, Category, State } from '../scripts/types'
 import { round2 } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
 
@@ -19,75 +17,59 @@ export const useBudgetStore = defineStore('budget', () => {
 
   const viewModel = computed(() => buildBudgetViewModel(financialStateStore.state))
   const budget = computed(() => financialStateStore.budget)
-  const incomeCategories = computed(() => financialStateStore.state.incomeCategories)
-  const expenseCategories = computed(() => financialStateStore.state.expenseCategories)
-  const savingCategories = computed(() => financialStateStore.state.savingCategories)
-  const investmentCategories = computed(() => financialStateStore.state.investmentCategories)
 
-  function getCategoriesForType(type: BudgetType): string[] {
-    if (type === 'income') {
-      return incomeCategories.value
-    }
-    if (type === 'expense') {
-      return expenseCategories.value
-    }
-    if (type === 'saving') {
-      return savingCategories.value
-    }
-    return investmentCategories.value
+  function getCategoriesForType(type: BudgetType): Category[] {
+    return categoriesOfKind(financialStateStore.state.categories, type)
   }
 
-  function ensureRow(draft: State, type: BudgetType, category: string): number[] {
+  function ensureRow(draft: State, type: BudgetType, categoryId: string): number[] {
     draft.budget[type] ??= {}
-    const row = (draft.budget[type][category] ??= [])
+    const row = (draft.budget[type][categoryId] ??= [])
     while (row.length < 12) row.push(0)
     return row
   }
 
-  function syncMonths(type: BudgetType, category: string, amounts: Map<Month, number>): void {
-    if (!amounts.size) return
+  function syncMonths(categoryId: string, amounts: Map<Month, number>): void {
+    if (!amounts.size || !categoryId) return
     const year = financialStateStore.year
     const currency = financialStateStore.currency
     void (async () => {
-      // `resolveOrCreateCategoryId`, not `resolveCategoryId`: a cell's
-      // `categoryId` is required, so a category that hasn't synced yet must
-      // not make this drop the cell's first edit (audit §4.7).
-      const categoryId = await resolveOrCreateCategoryId(type as CategoryKind, category)
-      if (!categoryId) {
-        return
-      }
       // Addressed by the cell's own natural key — category, year, month
       // (ADR 0001; audit §4.4 — a year-less key let a same-month edit in
-      // another year resolve to last year's row).
+      // another year resolve to last year's row). The category id is the
+      // one the row already carries; its create, if still queued, lands
+      // first in the same flush.
+      const settledId = await settledCategoryId(categoryId)
+      if (!settledId) return
       for (const [month, amount] of amounts) {
-        await syncBudgetEntry(categoryId, year, month, amount, currency)
+        await syncBudgetEntry(settledId, year, month, amount, currency)
       }
     })()
   }
 
   function updateBudgetValue(
     type: BudgetType,
-    category: string,
+    categoryId: string,
     month: Month,
     value: number,
   ): void {
     const amount = round2(value)
     financialStateStore.commitState((draft) => {
-      ensureRow(draft, type, category)[monthIndex(month)] = amount
+      ensureRow(draft, type, categoryId)[monthIndex(month)] = amount
     })
-    syncMonths(type, category, new Map([[month, amount]]))
+    syncMonths(categoryId, new Map([[month, amount]]))
   }
 
   /** The twelve months of a category at once: one commit, a sync per month that changed. */
   function saveBudgetPlan(
     type: BudgetType,
-    category: string,
+    categoryId: string,
     plan: readonly number[],
     { notify = true }: { notify?: boolean } = {},
   ): void {
     const changed = new Map<Month, number>()
     financialStateStore.commitState((draft) => {
-      const row = ensureRow(draft, type, category)
+      const row = ensureRow(draft, type, categoryId)
       for (const month of ALL_MONTHS) {
         const amount = round2(atMonth(plan, month) ?? 0)
         if (row[monthIndex(month)] === amount) continue
@@ -95,17 +77,16 @@ export const useBudgetStore = defineStore('budget', () => {
         changed.set(month, amount)
       }
     })
-    syncMonths(type, category, changed)
-    if (notify) showToast(`Plan de ${category} guardado.`)
+    syncMonths(categoryId, changed)
+    if (notify) {
+      const name = categoryNameOf(financialStateStore.state.categories, categoryId)
+      showToast(`Plan de ${name} guardado.`)
+    }
   }
 
   return {
     viewModel,
     budget,
-    incomeCategories,
-    expenseCategories,
-    savingCategories,
-    investmentCategories,
     getCategoriesForType,
     updateBudgetValue,
     saveBudgetPlan,

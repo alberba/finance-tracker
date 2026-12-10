@@ -34,7 +34,7 @@ function expensePending(overrides: Partial<PendingMovement> = {}): PendingMoveme
     occurrenceDate: '2024-02-01',
     type: 'expense',
     accountId: 'checking',
-    category: 'Vivienda',
+    categoryId: 'Vivienda',
     description: 'Alquiler',
     amount: 900,
     status: 'pending',
@@ -54,9 +54,10 @@ function setupState(pendingMovements: PendingMovement[]) {
     accounts: [{ id: 'checking', name: 'Cuenta', openingBalance: 1000 }],
     investmentAssets: [],
     liabilities: [],
-    incomeCategories: [],
-    expenseCategories: ['Vivienda', 'Ocio'],
-    investmentCategories: [],
+    categories: [
+      { id: 'Vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 },
+      { id: 'Ocio', kind: 'expense', name: 'Ocio', sortOrder: 1 },
+    ],
     transactions: [],
     snapshots: {},
     budget: { income: {}, expense: {}, investment: {} },
@@ -193,7 +194,7 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
     const outcome = await recurringStore.confirmPending('pm-exp', {
       date: '2024-02-03',
       accountId: 'checking',
-      category: 'Ocio',
+      categoryId: 'Ocio',
       description: 'Alquiler ajustado',
       amount: 925,
     })
@@ -206,7 +207,7 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
       type: 'expense',
       date: '2024-02-03',
       accountId: 'checking',
-      category: 'Ocio',
+      categoryId: 'Ocio',
       description: 'Alquiler ajustado',
       amount: 925,
     })

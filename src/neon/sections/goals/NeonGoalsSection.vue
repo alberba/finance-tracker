@@ -64,7 +64,9 @@ useScreenDiagnostic('goals', () => {
   if (!plan) return { subview: 'home', checks: ['insufficient'] }
   const start = plan.start !== null ? yearMonth(plan.start) : null
   const due = plan.due !== null ? yearMonth(plan.due) : null
-  const linked = getCategoriesForType(financialStateStore.state, 'saving').includes(plan.category)
+  const linked = getCategoriesForType(financialStateStore.state, 'saving').some(
+    (category) => category.id === plan.categoryId,
+  )
   return {
     subview: 'detail',
     year: due?.year,
@@ -123,10 +125,10 @@ function openForm(id: string | null): void {
   formOpen.value = true
 }
 
-function create(input: Omit<SavingGoal, 'id'>, newCategory: boolean): void {
+function create(input: Omit<SavingGoal, 'id'> & { newCategoryName?: string }): void {
   const due = monthNumber(input.targetYear ?? 0, input.targetMonth ?? 1)
   const message = `Creado «${input.name}»: ${wholeEuros(input.monthlyAmount ?? 0)} al mes hasta ${monthLabel(due)}.`
-  if (!goalsStore.addSavingGoal(input, { message, newCategory })) return
+  if (!goalsStore.addSavingGoal(input, { message })) return
   selectedId.value = financialStateStore.state.savingGoals.at(-1)?.id ?? null
   formOpen.value = false
 }
@@ -211,7 +213,7 @@ function remove(id: string): void {
     <NeonGoalFormPanel
       v-model:open="formOpen"
       :goal="formPlan"
-      :categories="financialStateStore.state.savingCategories"
+      :categories="getCategoriesForType(financialStateStore.state, 'saving')"
       :free="formFree"
       :now="now"
       @create="create"

@@ -96,12 +96,12 @@ export function useMonthCover() {
     },
   })
 
-  function showCategory(category: string): void {
-    openCategory.value = shownCategory.value = category
+  function showCategory(categoryId: string): void {
+    openCategory.value = shownCategory.value = categoryId
   }
 
   const detail = computed(() => {
-    const row = expenseRows.value.find((candidate) => candidate.category === shownCategory.value)
+    const row = expenseRows.value.find((candidate) => candidate.categoryId === shownCategory.value)
     return row ? categoryDetail(row, position.value) : null
   })
 
