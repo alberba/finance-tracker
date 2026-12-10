@@ -52,11 +52,23 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
     const draft = clone(state.value)
     const previousYear = draft.year
     mutator(draft)
-    if (draft.year !== previousYear && draft.historicalSnapshots) {
-      if (Object.keys(draft.snapshots).length)
-        draft.historicalSnapshots[previousYear] = draft.snapshots
-      draft.snapshots = draft.historicalSnapshots[draft.year] ?? {}
-      delete draft.historicalSnapshots[draft.year]
+    if (draft.year !== previousYear) {
+      if (draft.historicalSnapshots) {
+        if (Object.keys(draft.snapshots).length)
+          draft.historicalSnapshots[previousYear] = draft.snapshots
+        draft.snapshots = draft.historicalSnapshots[draft.year] ?? {}
+        delete draft.historicalSnapshots[draft.year]
+      }
+      if (draft.historicalBudget) {
+        draft.historicalBudget[previousYear] = draft.budget
+        draft.budget = draft.historicalBudget[draft.year] ?? {
+          income: {},
+          expense: {},
+          saving: {},
+          investment: {},
+        }
+        delete draft.historicalBudget[draft.year]
+      }
     }
     return replaceState(draft)
   }

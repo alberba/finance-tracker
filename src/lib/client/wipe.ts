@@ -15,6 +15,7 @@ import { wipeIdbCache } from './idb-cache'
 import { wipeOutbox } from './outbox'
 import type { ClientStorageError } from './storage'
 
+// Dead keys only — the current demo key must never be added here.
 const LEGACY_STORAGE_KEYS = [
   'finance-tracker-state-v1',
   'finance-tracker-state-v2',

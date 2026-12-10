@@ -291,6 +291,8 @@ export interface State {
   /** Sync snapshots outside the active accounting year, grouped by year and month. */
   historicalSnapshots?: Record<string, Record<string, SnapshotRow>>
   budget: Record<BudgetType, Record<string, number[]>>
+  /** Budget plans outside the active year, grouped by year (like `historicalSnapshots`). */
+  historicalBudget?: Record<string, Record<BudgetType, Record<string, number[]>>>
   goals: Record<GoalKey, Goal>
   savingGoals: SavingGoal[]
   contributions: Contribution[]
