@@ -97,6 +97,12 @@ export interface Account {
 /** An account, under its old name in code that only needs identity and balance. */
 export type Entity = Account
 
+/**
+ * A movement as the server stores it (#611): its own id — the primary key
+ * minted at creation — and the nested operation flattened into the fields
+ * below (see the decision in `docs/architecture/sync.md`). References to
+ * accounts, categories and instruments are ids, never names.
+ */
 export interface Transaction {
   remoteOperation?: import('../lib/bitvavo-types').RemoteOperation
   id: string

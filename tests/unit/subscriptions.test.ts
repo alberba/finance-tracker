@@ -67,6 +67,9 @@ describe('suscripciones', () => {
     const result = materializeDueSubscriptions(state, '2026-05-31')
 
     expect(result.generatedCount).toBe(3)
+    // The ids of the generated charges are the create intentions the caller
+    // publishes (#611): no before/after diff may rediscover them.
+    expect(result.generatedIds).toEqual(state.transactions.map((transaction) => transaction.id))
     expect(state.transactions.map((transaction) => transaction.date)).toEqual([
       '2026-03-31',
       '2026-04-30',

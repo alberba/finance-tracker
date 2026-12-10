@@ -4,6 +4,8 @@ import { monthFromISO, parseISODate, round2, uid } from './utils'
 export interface DueSubscriptionsResult {
   generatedCount: number
   advancedCount: number
+  /** Ids of the transactions this call created, in creation order (#611). */
+  generatedIds: string[]
 }
 
 function formatIsoDate(date: Date): string {
@@ -78,6 +80,7 @@ export function getFirstUpcomingChargeDate(
 export function materializeDueSubscriptions(state: State, today: string): DueSubscriptionsResult {
   let generatedCount = 0
   let advancedCount = 0
+  const generatedIds: string[] = []
 
   state.subscriptions.forEach((subscription) => {
     const accountExists = state.accounts.some(
@@ -95,8 +98,10 @@ export function materializeDueSubscriptions(state: State, today: string): DueSub
           transaction.subscriptionChargeDate === chargeDate,
       )
       if (!alreadyExists) {
+        const generatedId = uid('tx')
+        generatedIds.push(generatedId)
         state.transactions.push({
-          id: uid('tx'),
+          id: generatedId,
           date: chargeDate,
           month: monthFromISO(chargeDate) ?? 1,
           type: 'expense',
@@ -119,5 +124,5 @@ export function materializeDueSubscriptions(state: State, today: string): DueSub
     }
   })
 
-  return { generatedCount, advancedCount }
+  return { generatedCount, advancedCount, generatedIds }
 }

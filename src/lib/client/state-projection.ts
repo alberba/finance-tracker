@@ -181,7 +181,10 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       (row) => row.instrumentId === trade?.instrumentId,
     )
     return {
-      id: legacyId(transaction),
+      // Movements keep the server's own id (#611): the local id the client
+      // minted at creation already is that primary key (ADR 0001), and a
+      // migrated row is addressed by its row id, never by its legacyId.
+      id: String(transaction.id),
       date: String(transaction.date),
       month: asMonth(transaction.accountingMonth) ?? monthFromISO(String(transaction.date)) ?? 1,
       type: String(transaction.type) as State['transactions'][number]['type'],

@@ -199,7 +199,7 @@
   "transactions": [
     {
       "id": "demo-tx-001",
-      "legacyId": "demo-tx-001",
+      "legacyId": null,
       "type": "income",
       "date": "2026-01-01",
       "accountingMonth": null,
@@ -216,7 +216,7 @@
     },
     {
       "id": "demo-tx-002",
-      "legacyId": "demo-tx-002",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-01-02",
       "accountingMonth": null,
@@ -233,7 +233,7 @@
     },
     {
       "id": "demo-tx-003",
-      "legacyId": "demo-tx-003",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-01-05",
       "accountingMonth": null,
@@ -250,7 +250,7 @@
     },
     {
       "id": "demo-tx-004",
-      "legacyId": "demo-tx-004",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-01-06",
       "accountingMonth": null,
@@ -267,7 +267,7 @@
     },
     {
       "id": "demo-tx-005",
-      "legacyId": "demo-tx-005",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-01-04",
       "accountingMonth": null,
@@ -284,7 +284,7 @@
     },
     {
       "id": "demo-tx-006",
-      "legacyId": "demo-tx-006",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-01-11",
       "accountingMonth": null,
@@ -301,7 +301,7 @@
     },
     {
       "id": "demo-tx-007",
-      "legacyId": "demo-tx-007",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-01-18",
       "accountingMonth": null,
@@ -318,7 +318,7 @@
     },
     {
       "id": "demo-tx-008",
-      "legacyId": "demo-tx-008",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-01-25",
       "accountingMonth": null,
@@ -335,7 +335,7 @@
     },
     {
       "id": "demo-tx-009",
-      "legacyId": "demo-tx-009",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-01-09",
       "accountingMonth": null,
@@ -352,7 +352,7 @@
     },
     {
       "id": "demo-tx-010",
-      "legacyId": "demo-tx-010",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-01-18",
       "accountingMonth": null,
@@ -369,7 +369,7 @@
     },
     {
       "id": "demo-tx-011",
-      "legacyId": "demo-tx-011",
+      "legacyId": null,
       "type": "investment",
       "date": "2026-01-03",
       "accountingMonth": null,
@@ -394,7 +394,7 @@
     },
     {
       "id": "demo-tx-012",
-      "legacyId": "demo-tx-012",
+      "legacyId": null,
       "type": "investment",
       "date": "2026-01-15",
       "accountingMonth": null,
@@ -419,7 +419,7 @@
     },
     {
       "id": "demo-tx-013",
-      "legacyId": "demo-tx-013",
+      "legacyId": null,
       "type": "income",
       "date": "2026-02-01",
       "accountingMonth": null,
@@ -436,7 +436,7 @@
     },
     {
       "id": "demo-tx-014",
-      "legacyId": "demo-tx-014",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-02-02",
       "accountingMonth": null,
@@ -453,7 +453,7 @@
     },
     {
       "id": "demo-tx-015",
-      "legacyId": "demo-tx-015",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-02-05",
       "accountingMonth": null,
@@ -470,7 +470,7 @@
     },
     {
       "id": "demo-tx-016",
-      "legacyId": "demo-tx-016",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-02-06",
       "accountingMonth": null,
@@ -487,7 +487,7 @@
     },
     {
       "id": "demo-tx-017",
-      "legacyId": "demo-tx-017",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-02-04",
       "accountingMonth": null,
@@ -504,7 +504,7 @@
     },
     {
       "id": "demo-tx-018",
-      "legacyId": "demo-tx-018",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-02-11",
       "accountingMonth": null,
@@ -521,7 +521,7 @@
     },
     {
       "id": "demo-tx-019",
-      "legacyId": "demo-tx-019",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-02-18",
       "accountingMonth": null,
@@ -538,7 +538,7 @@
     },
     {
       "id": "demo-tx-020",
-      "legacyId": "demo-tx-020",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-02-25",
       "accountingMonth": null,
@@ -555,7 +555,7 @@
     },
     {
       "id": "demo-tx-021",
-      "legacyId": "demo-tx-021",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-02-09",
       "accountingMonth": null,
@@ -572,7 +572,7 @@
     },
     {
       "id": "demo-tx-022",
-      "legacyId": "demo-tx-022",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-02-18",
       "accountingMonth": null,
@@ -589,7 +589,7 @@
     },
     {
       "id": "demo-tx-023",
-      "legacyId": "demo-tx-023",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-02-17",
       "accountingMonth": null,
@@ -606,7 +606,7 @@
     },
     {
       "id": "demo-tx-024",
-      "legacyId": "demo-tx-024",
+      "legacyId": null,
       "type": "investment",
       "date": "2026-02-03",
       "accountingMonth": null,
@@ -631,7 +631,7 @@
     },
     {
       "id": "demo-tx-025",
-      "legacyId": "demo-tx-025",
+      "legacyId": null,
       "type": "investment",
       "date": "2026-02-16",
       "accountingMonth": null,
@@ -656,7 +656,7 @@
     },
     {
       "id": "demo-tx-026",
-      "legacyId": "demo-tx-026",
+      "legacyId": null,
       "type": "income",
       "date": "2026-03-01",
       "accountingMonth": null,
@@ -673,7 +673,7 @@
     },
     {
       "id": "demo-tx-027",
-      "legacyId": "demo-tx-027",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-03-02",
       "accountingMonth": null,
@@ -690,7 +690,7 @@
     },
     {
       "id": "demo-tx-028",
-      "legacyId": "demo-tx-028",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-03-05",
       "accountingMonth": null,
@@ -707,7 +707,7 @@
     },
     {
       "id": "demo-tx-029",
-      "legacyId": "demo-tx-029",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-03-06",
       "accountingMonth": null,
@@ -724,7 +724,7 @@
     },
     {
       "id": "demo-tx-030",
-      "legacyId": "demo-tx-030",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-03-04",
       "accountingMonth": null,
@@ -741,7 +741,7 @@
     },
     {
       "id": "demo-tx-031",
-      "legacyId": "demo-tx-031",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-03-11",
       "accountingMonth": null,
@@ -758,7 +758,7 @@
     },
     {
       "id": "demo-tx-032",
-      "legacyId": "demo-tx-032",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-03-18",
       "accountingMonth": null,
@@ -775,7 +775,7 @@
     },
     {
       "id": "demo-tx-033",
-      "legacyId": "demo-tx-033",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-03-25",
       "accountingMonth": null,
@@ -792,7 +792,7 @@
     },
     {
       "id": "demo-tx-034",
-      "legacyId": "demo-tx-034",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-03-09",
       "accountingMonth": null,
@@ -809,7 +809,7 @@
     },
     {
       "id": "demo-tx-035",
-      "legacyId": "demo-tx-035",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-03-18",
       "accountingMonth": null,
@@ -826,7 +826,7 @@
     },
     {
       "id": "demo-tx-036",
-      "legacyId": "demo-tx-036",
+      "legacyId": null,
       "type": "investment",
       "date": "2026-03-03",
       "accountingMonth": null,
@@ -851,7 +851,7 @@
     },
     {
       "id": "demo-tx-037",
-      "legacyId": "demo-tx-037",
+      "legacyId": null,
       "type": "investment",
       "date": "2026-03-15",
       "accountingMonth": null,
@@ -876,7 +876,7 @@
     },
     {
       "id": "demo-tx-038",
-      "legacyId": "demo-tx-038",
+      "legacyId": null,
       "type": "income",
       "date": "2026-04-01",
       "accountingMonth": null,
@@ -893,7 +893,7 @@
     },
     {
       "id": "demo-tx-039",
-      "legacyId": "demo-tx-039",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-04-02",
       "accountingMonth": null,
@@ -910,7 +910,7 @@
     },
     {
       "id": "demo-tx-040",
-      "legacyId": "demo-tx-040",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-04-05",
       "accountingMonth": null,
@@ -927,7 +927,7 @@
     },
     {
       "id": "demo-tx-041",
-      "legacyId": "demo-tx-041",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-04-06",
       "accountingMonth": null,
@@ -944,7 +944,7 @@
     },
     {
       "id": "demo-tx-042",
-      "legacyId": "demo-tx-042",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-04-04",
       "accountingMonth": null,
@@ -961,7 +961,7 @@
     },
     {
       "id": "demo-tx-043",
-      "legacyId": "demo-tx-043",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-04-11",
       "accountingMonth": null,
@@ -978,7 +978,7 @@
     },
     {
       "id": "demo-tx-044",
-      "legacyId": "demo-tx-044",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-04-18",
       "accountingMonth": null,
@@ -995,7 +995,7 @@
     },
     {
       "id": "demo-tx-045",
-      "legacyId": "demo-tx-045",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-04-25",
       "accountingMonth": null,
@@ -1012,7 +1012,7 @@
     },
     {
       "id": "demo-tx-046",
-      "legacyId": "demo-tx-046",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-04-09",
       "accountingMonth": null,
@@ -1029,7 +1029,7 @@
     },
     {
       "id": "demo-tx-047",
-      "legacyId": "demo-tx-047",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-04-18",
       "accountingMonth": null,
@@ -1046,7 +1046,7 @@
     },
     {
       "id": "demo-tx-048",
-      "legacyId": "demo-tx-048",
+      "legacyId": null,
       "type": "investment",
       "date": "2026-04-03",
       "accountingMonth": null,
@@ -1071,7 +1071,7 @@
     },
     {
       "id": "demo-tx-049",
-      "legacyId": "demo-tx-049",
+      "legacyId": null,
       "type": "investment",
       "date": "2026-04-16",
       "accountingMonth": null,
@@ -1096,7 +1096,7 @@
     },
     {
       "id": "demo-tx-050",
-      "legacyId": "demo-tx-050",
+      "legacyId": null,
       "type": "income",
       "date": "2026-05-01",
       "accountingMonth": null,
@@ -1113,7 +1113,7 @@
     },
     {
       "id": "demo-tx-051",
-      "legacyId": "demo-tx-051",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-05-02",
       "accountingMonth": null,
@@ -1130,7 +1130,7 @@
     },
     {
       "id": "demo-tx-052",
-      "legacyId": "demo-tx-052",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-05-05",
       "accountingMonth": null,
@@ -1147,7 +1147,7 @@
     },
     {
       "id": "demo-tx-053",
-      "legacyId": "demo-tx-053",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-05-06",
       "accountingMonth": null,
@@ -1164,7 +1164,7 @@
     },
     {
       "id": "demo-tx-054",
-      "legacyId": "demo-tx-054",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-05-04",
       "accountingMonth": null,
@@ -1181,7 +1181,7 @@
     },
     {
       "id": "demo-tx-055",
-      "legacyId": "demo-tx-055",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-05-11",
       "accountingMonth": null,
@@ -1198,7 +1198,7 @@
     },
     {
       "id": "demo-tx-056",
-      "legacyId": "demo-tx-056",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-05-18",
       "accountingMonth": null,
@@ -1215,7 +1215,7 @@
     },
     {
       "id": "demo-tx-057",
-      "legacyId": "demo-tx-057",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-05-25",
       "accountingMonth": null,
@@ -1232,7 +1232,7 @@
     },
     {
       "id": "demo-tx-058",
-      "legacyId": "demo-tx-058",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-05-09",
       "accountingMonth": null,
@@ -1249,7 +1249,7 @@
     },
     {
       "id": "demo-tx-059",
-      "legacyId": "demo-tx-059",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-05-18",
       "accountingMonth": null,
@@ -1266,7 +1266,7 @@
     },
     {
       "id": "demo-tx-060",
-      "legacyId": "demo-tx-060",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-05-17",
       "accountingMonth": null,
@@ -1283,7 +1283,7 @@
     },
     {
       "id": "demo-tx-061",
-      "legacyId": "demo-tx-061",
+      "legacyId": null,
       "type": "investment",
       "date": "2026-05-03",
       "accountingMonth": null,
@@ -1308,7 +1308,7 @@
     },
     {
       "id": "demo-tx-062",
-      "legacyId": "demo-tx-062",
+      "legacyId": null,
       "type": "investment",
       "date": "2026-05-15",
       "accountingMonth": null,
@@ -1333,7 +1333,7 @@
     },
     {
       "id": "demo-tx-063",
-      "legacyId": "demo-tx-063",
+      "legacyId": null,
       "type": "income",
       "date": "2026-06-01",
       "accountingMonth": null,
@@ -1350,7 +1350,7 @@
     },
     {
       "id": "demo-tx-064",
-      "legacyId": "demo-tx-064",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-06-02",
       "accountingMonth": null,
@@ -1367,7 +1367,7 @@
     },
     {
       "id": "demo-tx-065",
-      "legacyId": "demo-tx-065",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-06-05",
       "accountingMonth": null,
@@ -1384,7 +1384,7 @@
     },
     {
       "id": "demo-tx-066",
-      "legacyId": "demo-tx-066",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-06-06",
       "accountingMonth": null,
@@ -1401,7 +1401,7 @@
     },
     {
       "id": "demo-tx-067",
-      "legacyId": "demo-tx-067",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-06-04",
       "accountingMonth": null,
@@ -1418,7 +1418,7 @@
     },
     {
       "id": "demo-tx-068",
-      "legacyId": "demo-tx-068",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-06-11",
       "accountingMonth": null,
@@ -1435,7 +1435,7 @@
     },
     {
       "id": "demo-tx-069",
-      "legacyId": "demo-tx-069",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-06-18",
       "accountingMonth": null,
@@ -1452,7 +1452,7 @@
     },
     {
       "id": "demo-tx-070",
-      "legacyId": "demo-tx-070",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-06-25",
       "accountingMonth": null,
@@ -1469,7 +1469,7 @@
     },
     {
       "id": "demo-tx-071",
-      "legacyId": "demo-tx-071",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-06-09",
       "accountingMonth": null,
@@ -1486,7 +1486,7 @@
     },
     {
       "id": "demo-tx-072",
-      "legacyId": "demo-tx-072",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-06-18",
       "accountingMonth": null,
@@ -1503,7 +1503,7 @@
     },
     {
       "id": "demo-tx-073",
-      "legacyId": "demo-tx-073",
+      "legacyId": null,
       "type": "investment",
       "date": "2026-06-03",
       "accountingMonth": null,
@@ -1528,7 +1528,7 @@
     },
     {
       "id": "demo-tx-074",
-      "legacyId": "demo-tx-074",
+      "legacyId": null,
       "type": "investment",
       "date": "2026-06-16",
       "accountingMonth": null,
@@ -1553,7 +1553,7 @@
     },
     {
       "id": "demo-tx-075",
-      "legacyId": "demo-tx-075",
+      "legacyId": null,
       "type": "income",
       "date": "2026-07-01",
       "accountingMonth": null,
@@ -1570,7 +1570,7 @@
     },
     {
       "id": "demo-tx-076",
-      "legacyId": "demo-tx-076",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-07-02",
       "accountingMonth": null,
@@ -1587,7 +1587,7 @@
     },
     {
       "id": "demo-tx-077",
-      "legacyId": "demo-tx-077",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-07-05",
       "accountingMonth": null,
@@ -1604,7 +1604,7 @@
     },
     {
       "id": "demo-tx-078",
-      "legacyId": "demo-tx-078",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-07-06",
       "accountingMonth": null,
@@ -1621,7 +1621,7 @@
     },
     {
       "id": "demo-tx-079",
-      "legacyId": "demo-tx-079",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-07-04",
       "accountingMonth": null,
@@ -1638,7 +1638,7 @@
     },
     {
       "id": "demo-tx-080",
-      "legacyId": "demo-tx-080",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-07-11",
       "accountingMonth": null,
@@ -1655,7 +1655,7 @@
     },
     {
       "id": "demo-tx-081",
-      "legacyId": "demo-tx-081",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-07-18",
       "accountingMonth": null,
@@ -1672,7 +1672,7 @@
     },
     {
       "id": "demo-tx-082",
-      "legacyId": "demo-tx-082",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-07-25",
       "accountingMonth": null,
@@ -1689,7 +1689,7 @@
     },
     {
       "id": "demo-tx-083",
-      "legacyId": "demo-tx-083",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-07-09",
       "accountingMonth": null,
@@ -1706,7 +1706,7 @@
     },
     {
       "id": "demo-tx-084",
-      "legacyId": "demo-tx-084",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-07-18",
       "accountingMonth": null,
@@ -1723,7 +1723,7 @@
     },
     {
       "id": "demo-tx-085",
-      "legacyId": "demo-tx-085",
+      "legacyId": null,
       "type": "investment",
       "date": "2026-07-03",
       "accountingMonth": null,
@@ -1748,7 +1748,7 @@
     },
     {
       "id": "demo-tx-086",
-      "legacyId": "demo-tx-086",
+      "legacyId": null,
       "type": "investment",
       "date": "2026-07-15",
       "accountingMonth": null,
@@ -1773,7 +1773,7 @@
     },
     {
       "id": "demo-tx-087",
-      "legacyId": "demo-tx-087",
+      "legacyId": null,
       "type": "income",
       "date": "2026-08-01",
       "accountingMonth": null,
@@ -1790,7 +1790,7 @@
     },
     {
       "id": "demo-tx-088",
-      "legacyId": "demo-tx-088",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-08-02",
       "accountingMonth": null,
@@ -1807,7 +1807,7 @@
     },
     {
       "id": "demo-tx-089",
-      "legacyId": "demo-tx-089",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-08-05",
       "accountingMonth": null,
@@ -1824,7 +1824,7 @@
     },
     {
       "id": "demo-tx-090",
-      "legacyId": "demo-tx-090",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-08-06",
       "accountingMonth": null,
@@ -1841,7 +1841,7 @@
     },
     {
       "id": "demo-tx-091",
-      "legacyId": "demo-tx-091",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-08-04",
       "accountingMonth": null,
@@ -1858,7 +1858,7 @@
     },
     {
       "id": "demo-tx-092",
-      "legacyId": "demo-tx-092",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-08-11",
       "accountingMonth": null,
@@ -1875,7 +1875,7 @@
     },
     {
       "id": "demo-tx-093",
-      "legacyId": "demo-tx-093",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-08-18",
       "accountingMonth": null,
@@ -1892,7 +1892,7 @@
     },
     {
       "id": "demo-tx-094",
-      "legacyId": "demo-tx-094",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-08-25",
       "accountingMonth": null,
@@ -1909,7 +1909,7 @@
     },
     {
       "id": "demo-tx-095",
-      "legacyId": "demo-tx-095",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-08-09",
       "accountingMonth": null,
@@ -1926,7 +1926,7 @@
     },
     {
       "id": "demo-tx-096",
-      "legacyId": "demo-tx-096",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-08-18",
       "accountingMonth": null,
@@ -1943,7 +1943,7 @@
     },
     {
       "id": "demo-tx-097",
-      "legacyId": "demo-tx-097",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-08-17",
       "accountingMonth": null,
@@ -1960,7 +1960,7 @@
     },
     {
       "id": "demo-tx-098",
-      "legacyId": "demo-tx-098",
+      "legacyId": null,
       "type": "investment",
       "date": "2026-08-03",
       "accountingMonth": null,
@@ -1985,7 +1985,7 @@
     },
     {
       "id": "demo-tx-099",
-      "legacyId": "demo-tx-099",
+      "legacyId": null,
       "type": "investment",
       "date": "2026-08-16",
       "accountingMonth": null,
@@ -2010,7 +2010,7 @@
     },
     {
       "id": "demo-tx-100",
-      "legacyId": "demo-tx-100",
+      "legacyId": null,
       "type": "income",
       "date": "2026-09-01",
       "accountingMonth": null,
@@ -2027,7 +2027,7 @@
     },
     {
       "id": "demo-tx-101",
-      "legacyId": "demo-tx-101",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-09-02",
       "accountingMonth": null,
@@ -2044,7 +2044,7 @@
     },
     {
       "id": "demo-tx-102",
-      "legacyId": "demo-tx-102",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-09-05",
       "accountingMonth": null,
@@ -2061,7 +2061,7 @@
     },
     {
       "id": "demo-tx-103",
-      "legacyId": "demo-tx-103",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-09-06",
       "accountingMonth": null,
@@ -2078,7 +2078,7 @@
     },
     {
       "id": "demo-tx-104",
-      "legacyId": "demo-tx-104",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-09-04",
       "accountingMonth": null,
@@ -2095,7 +2095,7 @@
     },
     {
       "id": "demo-tx-105",
-      "legacyId": "demo-tx-105",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-09-11",
       "accountingMonth": null,
@@ -2112,7 +2112,7 @@
     },
     {
       "id": "demo-tx-106",
-      "legacyId": "demo-tx-106",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-09-18",
       "accountingMonth": null,
@@ -2129,7 +2129,7 @@
     },
     {
       "id": "demo-tx-107",
-      "legacyId": "demo-tx-107",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-09-25",
       "accountingMonth": null,
@@ -2146,7 +2146,7 @@
     },
     {
       "id": "demo-tx-108",
-      "legacyId": "demo-tx-108",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-09-09",
       "accountingMonth": null,
@@ -2163,7 +2163,7 @@
     },
     {
       "id": "demo-tx-109",
-      "legacyId": "demo-tx-109",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-09-18",
       "accountingMonth": null,
@@ -2180,7 +2180,7 @@
     },
     {
       "id": "demo-tx-110",
-      "legacyId": "demo-tx-110",
+      "legacyId": null,
       "type": "investment",
       "date": "2026-09-03",
       "accountingMonth": null,
@@ -2205,7 +2205,7 @@
     },
     {
       "id": "demo-tx-111",
-      "legacyId": "demo-tx-111",
+      "legacyId": null,
       "type": "investment",
       "date": "2026-09-15",
       "accountingMonth": null,
@@ -2230,7 +2230,7 @@
     },
     {
       "id": "demo-tx-112",
-      "legacyId": "demo-tx-112",
+      "legacyId": null,
       "type": "income",
       "date": "2026-10-01",
       "accountingMonth": null,
@@ -2247,7 +2247,7 @@
     },
     {
       "id": "demo-tx-113",
-      "legacyId": "demo-tx-113",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-10-02",
       "accountingMonth": null,
@@ -2264,7 +2264,7 @@
     },
     {
       "id": "demo-tx-114",
-      "legacyId": "demo-tx-114",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-10-05",
       "accountingMonth": null,
@@ -2281,7 +2281,7 @@
     },
     {
       "id": "demo-tx-115",
-      "legacyId": "demo-tx-115",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-10-06",
       "accountingMonth": null,
@@ -2298,7 +2298,7 @@
     },
     {
       "id": "demo-tx-116",
-      "legacyId": "demo-tx-116",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-10-04",
       "accountingMonth": null,
@@ -2315,7 +2315,7 @@
     },
     {
       "id": "demo-tx-117",
-      "legacyId": "demo-tx-117",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-10-11",
       "accountingMonth": null,
@@ -2332,7 +2332,7 @@
     },
     {
       "id": "demo-tx-118",
-      "legacyId": "demo-tx-118",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-10-18",
       "accountingMonth": null,
@@ -2349,7 +2349,7 @@
     },
     {
       "id": "demo-tx-119",
-      "legacyId": "demo-tx-119",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-10-25",
       "accountingMonth": null,
@@ -2366,7 +2366,7 @@
     },
     {
       "id": "demo-tx-120",
-      "legacyId": "demo-tx-120",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-10-09",
       "accountingMonth": null,
@@ -2383,7 +2383,7 @@
     },
     {
       "id": "demo-tx-121",
-      "legacyId": "demo-tx-121",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-10-18",
       "accountingMonth": null,
@@ -2400,7 +2400,7 @@
     },
     {
       "id": "demo-tx-122",
-      "legacyId": "demo-tx-122",
+      "legacyId": null,
       "type": "investment",
       "date": "2026-10-03",
       "accountingMonth": null,
@@ -2425,7 +2425,7 @@
     },
     {
       "id": "demo-tx-123",
-      "legacyId": "demo-tx-123",
+      "legacyId": null,
       "type": "investment",
       "date": "2026-10-16",
       "accountingMonth": null,
@@ -2450,7 +2450,7 @@
     },
     {
       "id": "demo-tx-124",
-      "legacyId": "demo-tx-124",
+      "legacyId": null,
       "type": "income",
       "date": "2026-11-01",
       "accountingMonth": null,
@@ -2467,7 +2467,7 @@
     },
     {
       "id": "demo-tx-125",
-      "legacyId": "demo-tx-125",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-11-02",
       "accountingMonth": null,
@@ -2484,7 +2484,7 @@
     },
     {
       "id": "demo-tx-126",
-      "legacyId": "demo-tx-126",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-11-05",
       "accountingMonth": null,
@@ -2501,7 +2501,7 @@
     },
     {
       "id": "demo-tx-127",
-      "legacyId": "demo-tx-127",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-11-06",
       "accountingMonth": null,
@@ -2518,7 +2518,7 @@
     },
     {
       "id": "demo-tx-128",
-      "legacyId": "demo-tx-128",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-11-04",
       "accountingMonth": null,
@@ -2535,7 +2535,7 @@
     },
     {
       "id": "demo-tx-129",
-      "legacyId": "demo-tx-129",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-11-11",
       "accountingMonth": null,
@@ -2552,7 +2552,7 @@
     },
     {
       "id": "demo-tx-130",
-      "legacyId": "demo-tx-130",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-11-18",
       "accountingMonth": null,
@@ -2569,7 +2569,7 @@
     },
     {
       "id": "demo-tx-131",
-      "legacyId": "demo-tx-131",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-11-25",
       "accountingMonth": null,
@@ -2586,7 +2586,7 @@
     },
     {
       "id": "demo-tx-132",
-      "legacyId": "demo-tx-132",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-11-09",
       "accountingMonth": null,
@@ -2603,7 +2603,7 @@
     },
     {
       "id": "demo-tx-133",
-      "legacyId": "demo-tx-133",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-11-18",
       "accountingMonth": null,
@@ -2620,7 +2620,7 @@
     },
     {
       "id": "demo-tx-134",
-      "legacyId": "demo-tx-134",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-11-17",
       "accountingMonth": null,
@@ -2637,7 +2637,7 @@
     },
     {
       "id": "demo-tx-135",
-      "legacyId": "demo-tx-135",
+      "legacyId": null,
       "type": "investment",
       "date": "2026-11-03",
       "accountingMonth": null,
@@ -2662,7 +2662,7 @@
     },
     {
       "id": "demo-tx-136",
-      "legacyId": "demo-tx-136",
+      "legacyId": null,
       "type": "investment",
       "date": "2026-11-15",
       "accountingMonth": null,
@@ -2687,7 +2687,7 @@
     },
     {
       "id": "demo-tx-137",
-      "legacyId": "demo-tx-137",
+      "legacyId": null,
       "type": "income",
       "date": "2026-12-01",
       "accountingMonth": null,
@@ -2704,7 +2704,7 @@
     },
     {
       "id": "demo-tx-138",
-      "legacyId": "demo-tx-138",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-12-02",
       "accountingMonth": null,
@@ -2721,7 +2721,7 @@
     },
     {
       "id": "demo-tx-139",
-      "legacyId": "demo-tx-139",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-12-05",
       "accountingMonth": null,
@@ -2738,7 +2738,7 @@
     },
     {
       "id": "demo-tx-140",
-      "legacyId": "demo-tx-140",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-12-06",
       "accountingMonth": null,
@@ -2755,7 +2755,7 @@
     },
     {
       "id": "demo-tx-141",
-      "legacyId": "demo-tx-141",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-12-04",
       "accountingMonth": null,
@@ -2772,7 +2772,7 @@
     },
     {
       "id": "demo-tx-145",
-      "legacyId": "demo-tx-145",
+      "legacyId": null,
       "type": "expense",
       "date": "2026-12-09",
       "accountingMonth": null,
@@ -2789,7 +2789,7 @@
     },
     {
       "id": "demo-tx-147",
-      "legacyId": "demo-tx-147",
+      "legacyId": null,
       "type": "investment",
       "date": "2026-12-03",
       "accountingMonth": null,
@@ -2814,7 +2814,7 @@
     },
     {
       "id": "demo-tx-149",
-      "legacyId": "demo-tx-149",
+      "legacyId": null,
       "type": "income",
       "date": "2026-05-22",
       "accountingMonth": null,

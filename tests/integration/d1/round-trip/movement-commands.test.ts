@@ -530,6 +530,56 @@ describe('round trip: shared movement commands (#263)', () => {
     expect((await trip.reload()).transactions[0]).toMatchObject(offline.transactions[0])
   })
 
+  it('addresses a migrated movement by its server id, not its legacyId (#611)', async () => {
+    const transactionsRepository = await import('../../../../src/db/repositories/transactions')
+    await runWithDb(
+      trip.testDb.db as unknown as Db,
+      transactionsRepository.create(trip.userId, {
+        id: 'server-tx-1',
+        legacyId: 'legacy-tx-1',
+        accountId,
+        categoryId: categoryIds.Ocio,
+        type: 'expense',
+        date: '2026-09-12',
+        description: 'Gasto migrado',
+        amount: 33,
+        currency: 'EUR',
+      }),
+    )
+
+    const loaded = await trip.reload()
+    expect(loaded.transactions).toHaveLength(1)
+    expect(loaded.transactions[0]).toMatchObject({
+      id: 'server-tx-1',
+      description: 'Gasto migrado',
+    })
+
+    expect(
+      useMovementsStore().saveEdit('server-tx-1', {
+        date: '2026-09-13',
+        accountId,
+        type: 'expense',
+        categoryId: categoryIds.Ocio,
+        description: 'Gasto migrado editado',
+        amount: '44',
+      }),
+    ).toBe(true)
+
+    const reloaded = await trip.reload()
+    expect(reloaded.transactions[0]).toMatchObject({
+      id: 'server-tx-1',
+      description: 'Gasto migrado editado',
+      amount: 44,
+    })
+    const rows = await trip.testDb.db.select().from(transactions)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ id: 'server-tx-1', legacyId: 'legacy-tx-1' })
+
+    expect(useMovementsStore().deleteTransaction('server-tx-1')).toBe(true)
+    expect((await trip.reload()).transactions).toEqual([])
+    expect(await trip.testDb.db.select().from(transactions)).toEqual([])
+  })
+
   it('edits an ordinary income', async () => {
     const type = 'income'
     useMovementsStore().addTransaction({
