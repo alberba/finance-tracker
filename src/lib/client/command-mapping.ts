@@ -16,7 +16,7 @@
  * - Money amounts are NOT converted to minor units here. `entityCreateSchemas`
  *   /`entityUpdateSchemas` (`command-schemas.ts`) declare `amount` etc. as
  *   plain decimal `z.number()` — the same shape the domain layer already
- *   uses — because the v2 repository layer (`src/db/repositories/*`, WP6)
+ *   uses — because the repository layer (`src/db/repositories/*`, WP6)
  *   does the integer-minor-unit conversion at the D1 read/write boundary,
  *   not at the API/command boundary. `src/lib/money.ts`'s own doc comment
  *   confirms this ("this module does not change any existing call site").
@@ -28,11 +28,7 @@
  * it — a UUID sent as `data.id` in its `create`, which is its primary key in
  * D1 too (ADR 0001). The write path never invents a correlation id from the
  * entity's own data: `syncUpdate`/`syncRemove` address that same id, and
- * `getEntityRef` finds it directly in the local IndexedDB cache. The one
- * remaining use of the data-derived identifier is recognising a row that
- * came from v1, whose `legacyId` column still holds the v1 id the local
- * `State` knows it by — `getEntityRef` falls back to it only when no row
- * carries the requested id.
+ * `getEntityRef` finds it directly in the local IndexedDB cache by that id.
  *
  * Aggregates whose identity is a real natural key are matched on those
  * attributes instead (`syncUpsertByKey`): a goal on its key, a budget cell
@@ -70,7 +66,7 @@
  * - Accounts are addressed by their own id since #608 — see
  *   `account-write.ts`, which publishes their intentions; the kind travels
  *   on the account itself, not on the list the UI showed it in.
- * - `data.ts`'s JSON restore and "empezar de cero" call their own v2
+ * - `data.ts`'s JSON restore and "empezar de cero" call their own
  *   endpoints (`/api/data/import`, `/api/state/initialize`) and reload —
  *   intentionally not routed through the sync command outbox.
  */

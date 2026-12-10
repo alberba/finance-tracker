@@ -211,7 +211,7 @@ export function applyRemoteChanges(
 }
 
 function matches(entity: CachedEntity, reference: string): boolean {
-  return entity.id === reference || entity.legacyId === reference
+  return entity.id === reference
 }
 
 /** A queued operation uses the command shape; the read model expects a trade detail. */

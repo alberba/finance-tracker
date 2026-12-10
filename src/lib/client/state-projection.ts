@@ -173,8 +173,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     )
     return {
       // Movements keep the server's own id (#611): the local id the client
-      // minted at creation already is that primary key (ADR 0001), and a
-      // migrated row is addressed by its row id, never by its legacyId.
+      // minted at creation already is that primary key (ADR 0001).
       id: String(transaction.id),
       date: String(transaction.date),
       month: asMonth(transaction.accountingMonth) ?? monthFromISO(String(transaction.date)) ?? 1,
@@ -195,11 +194,8 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
             units: Number(trade.quantity || 0),
             unitPrice: Number(trade.price || 0),
             fee: Number(trade.fee || 0),
-            // The stored ticker is what the user typed; the instrument is only a
-            // fallback for rows migrated from v1, which have no `symbol` column.
-            ...(trade.symbol || instrument
-              ? { symbol: String(trade.symbol || instrument?.symbol) }
-              : {}),
+            // The stored ticker is what the user typed.
+            ...(trade.symbol ? { symbol: String(trade.symbol) } : {}),
             ...(instrument
               ? {
                   // A catalog instrument without private configuration is
@@ -223,8 +219,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       : getFirstUpcomingChargeDate({ frequency, startDate, nextChargeDate: startDate }, todayISO())
 
     return {
-      // Subscriptions keep the server's own id (#612): a migrated row is
-      // addressed by its row id, never by its legacyId.
+      // Subscriptions keep the server's own id (#612).
       id: String(subscription.id),
       name: String(subscription.name || ''),
       amount: Number(subscription.amount || 0),
@@ -303,9 +298,8 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     return [{ id: String(snapshot.id), year, month, balances }]
   })
 
-  // Recurring rules and their pendings keep the server's own ids (#613): a
-  // migrated row is addressed by its row id, never by its legacyId, and a
-  // pending's occurrence key is built from its rule's server id — the same
+  // Recurring rules and their pendings keep the server's own ids (#613), and
+  // a pending's occurrence key is built from its rule's server id — the same
   // key the domain generator builds from the rule it holds.
   projected.recurringRules = bootstrap.recurringRules.map((rule) => ({
     id: String(rule.id),
@@ -370,7 +364,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       })
       .map((instrument) => ({
         // A catalog instrument with no private configuration is addressed by
-        // its own server id (#613), never by its legacyId.
+        // its own server id (#613).
         id: String(instrument.id),
         investmentAssetId: String(instrument.userInstrument.alias || ''),
         type: String(instrument.assetClass || 'stock') as State['instruments'][number]['type'],
@@ -428,7 +422,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
   projected.stockEvents.tradesToCash = tradesToCashRaw === true || tradesToCashRaw === 1
   projected.stockEvents.symbolMappings = (bootstrap.stockeventsSymbolMappings || []).map(
     (mapping) => ({
-      symbol: String(mapping.legacyId || mapping.stockeventsSymbol).toUpperCase(),
+      symbol: String(mapping.stockeventsSymbol || '').toUpperCase(),
       sync: mapping.sync === true || mapping.sync === 1,
       watchlistId: String(mapping.watchlistId || ''),
       targetSymbol: String(mapping.stockeventsSymbol || '').toUpperCase(),

@@ -1368,13 +1368,9 @@ export const useSyncStore = defineStore('sync', () => {
    * the local IndexedDB cache (populated by bootstrap/pull and by prior
    * successful `create`/`update` sync results — see `applyResultToCache`).
    *
-   * The entity's own id is tried first: an entity created from now on carries
-   * the identity the client minted for it (ADR 0001) as its primary key in
-   * D1 too, so the local id *is* the server id and no correlation is needed.
-   * Only when no row carries that id does the `legacyId` column come into
-   * play — the one remaining use of the identifier derived from v1's data,
-   * kept so a row migrated from v1 stays addressable by the id the local
-   * `State` still knows it by.
+   * An entity carries the identity the client minted for it (ADR 0001) as
+   * its primary key in D1 too, so the local id *is* the server id and the
+   * row is found by that id directly.
    *
    * Returns `null` when sync isn't ready or the entity hasn't
    * synced/been created server-side yet — `src/lib/client/command-mapping.ts`
@@ -1389,9 +1385,7 @@ export const useSyncStore = defineStore('sync', () => {
     return run(
       Effect.gen(function* () {
         const entities = yield* getAllEntities(entityType)
-        const match =
-          entities.find((entity) => entity.id === localId) ??
-          entities.find((entity) => (entity as { legacyId?: unknown }).legacyId === localId)
+        const match = entities.find((entity) => entity.id === localId)
         if (!match) return null
         return { entityId: match.id, version: versionOf(match) }
       }),
@@ -1431,23 +1425,19 @@ export const useSyncStore = defineStore('sync', () => {
         )
         if (configured) return String(configured.instrumentId)
         const instruments = bootstrap?.instruments ?? []
-        const instrument =
-          instruments.find((row) => row.id === localId) ??
-          instruments.find((row) => row.legacyId === localId)
+        const instrument = instruments.find((row) => row.id === localId)
         return instrument?.id ?? null
       }),
     )
   }
 
-  /** Resolves a legacy catalog identity to this user's tracking row. */
+  /** Resolves a catalog instrument to this user's tracking row. */
   async function getUserInstrumentId(localId: string): Promise<string | null> {
     if (!isReady()) return null
     return run(
       Effect.gen(function* () {
         const bootstrap = yield* getCachedBootstrap<SyncBootstrap>()
-        const instrument = bootstrap?.instruments?.find(
-          (row) => row.id === localId || row.legacyId === localId,
-        )
+        const instrument = bootstrap?.instruments?.find((row) => row.id === localId)
         return instrument?.userInstrument.id ?? null
       }),
     )
