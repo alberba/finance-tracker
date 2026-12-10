@@ -142,9 +142,14 @@ lecturas derivadas de esa única colección (`src/lib/categories.ts` para catego
 paralelas guardadas. La escritura es una intención de dominio por verbo (`createCategory`,
 `renameCategory`, `removeCategory`, `reorderCategories`, `setCategoryEmoji` en
 `src/lib/client/category-write.ts`): el id se fija al aceptar en el store, el comando se reconstruye
-desde el estado vivo (un renombre es un solo `update` de la misma fila, no un borrado y un alta; un
-reorden publica solo los `sortOrder` que cambian, en una sola intención) y ninguna escritura
-resuelve la entidad por nombre. Quien referencie una entidad recién creada espera a que su
+desde el estado vivo (un renombre es un solo `update` de la misma fila, no un borrado y un alta) y
+ninguna escritura resuelve la entidad por nombre. El reorden es una sola intención de cliente
+(`publishCategoryOrder`, una llamada): el servidor no tiene comando de orden en bloque, así que
+publica un `update` de `sortOrder` por cada categoría que cambia, encolados en orden por la vía
+ordinaria de la cola. No es una transacción única de IndexedDB —el único seam atómico
+multi-comando (`publishIntentCommands`) exige una intención durable con pasos que reanudar, y
+montar esa maquinaria para un reorden sería desproporcionado—; la intención es la unidad, no el
+lote. Quien referencie una entidad recién creada espera a que su
 `create` aterrice en la cola (`settledCategoryId`) para no adelantarlo. La vuelta borra su tramo de
 proyección en la misma hija, y los tests de ida y vuelta comprueban ids. La proyección de
 categorías conserva el `id` del servidor.
