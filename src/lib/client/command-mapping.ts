@@ -333,27 +333,6 @@ async function resolveStoredEntityId(
 }
 
 /**
- * Upserts one budget cell, addressed by the natural key that identifies it in
- * `budget_entries`: its category, year and month (ADR 0001). Its identity
- * never travels in the update patch — `entityUpdateSchemas.budgetEntry` only
- * declares `amount`/`currency`.
- */
-export async function syncBudgetEntry(
-  categoryId: string,
-  year: number,
-  month: Month,
-  amount: number,
-  currency: string,
-): Promise<void> {
-  await syncUpsertByKey(
-    'budgetEntry',
-    (entry) => entry.categoryId === categoryId && entry.year === year && entry.month === month,
-    { categoryId, year, month, amount, currency },
-    { amount, currency },
-  )
-}
-
-/**
  * Upserts a wealth snapshot, addressed by the year and month it belongs to
  * (ADR 0001). The snapshot's date is derived from those two, so they cannot
  * drift apart.

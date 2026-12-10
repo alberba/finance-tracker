@@ -11,7 +11,7 @@ import {
   type State,
 } from '../../scripts/types'
 import { DEFAULT_INVESTMENT_GROUPING } from '../investment-grouping'
-import { asMonth, monthIndex } from '../month'
+import { asMonth } from '../month'
 import { monthFromISO, todayISO } from '../../scripts/utils'
 import type { CachedEntity } from './idb-cache'
 
@@ -125,7 +125,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     transactions: [],
     subscriptions: [],
     snapshots: {},
-    budget: { income: {}, expense: {}, saving: {}, investment: {} },
+    budgetCells: [],
     // The goal slots come filled: a stored goal is kept only when its key is
     // one of them, and the final normalizeState merges them back anyway.
     goals: DEFAULT_GOALS(year),
@@ -243,31 +243,18 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     }
   })
 
-  projected.budget = { income: {}, expense: {}, saving: {}, investment: {} }
-  // A cell belongs to its own year (§4.4): the active year's cells fill the
-  // plan, the rest are preserved per year like the snapshots below instead
-  // of overwriting the same month's slot. A cell without a year can only
-  // belong to the active plan.
-  const historicalBudget: NonNullable<State['historicalBudget']> = {}
-  for (const entry of bootstrap.budgetEntries) {
-    const kind = categoryKinds.get(String(entry.categoryId)) as keyof State['budget']
-    if (!(kind in projected.budget)) continue
-    // `entry.month` is 1-12, like everywhere else (ADR 0008); the plan's
-    // 12-slot array is addressed through its one index helper.
-    const month = asMonth(Number(entry.month))
-    if (!month) continue
-    const entryYear = Number.isInteger(Number(entry.year)) ? Number(entry.year) : projected.year
-    const budget =
-      entryYear === projected.year
-        ? projected.budget
-        : (historicalBudget[entryYear] ??= { income: {}, expense: {}, saving: {}, investment: {} })
+  // Budget cells keep their own (categoryId, year, month) identity (#609):
+  // every year's cells coexist in one collection, and a year's plan is a
+  // derived reading of it. A cell whose category is gone has no home.
+  projected.budgetCells = bootstrap.budgetEntries.flatMap((entry) => {
     const categoryId = String(entry.categoryId || '')
-    if (!categoryId) continue
-    const amounts = budget[kind][categoryId] || Array(12).fill(0)
-    amounts[monthIndex(month)] = Number(entry.amount || 0)
-    budget[kind][categoryId] = amounts
-  }
-  projected.historicalBudget = historicalBudget
+    if (!categoryId || !categoryKinds.has(categoryId)) return []
+    // `entry.month` is 1-12, like everywhere else (ADR 0008).
+    const month = asMonth(Number(entry.month))
+    if (!month) return []
+    const year = Number.isInteger(Number(entry.year)) ? Number(entry.year) : projected.year
+    return [{ categoryId, year, month, amount: Number(entry.amount || 0) }]
+  })
 
   for (const goal of bootstrap.goals) {
     // A goal tied to a saving category is an objetivo de ahorro, not one of the fixed slots.

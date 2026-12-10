@@ -7,6 +7,7 @@ import {
   isAccountKind,
   isInvestmentSide,
   isTransactionType,
+  type BudgetCell,
   type BudgetType,
   type Category,
   type Account,
@@ -74,7 +75,7 @@ export const EMPTY_STATE_SEED = {
   transactions: [],
   subscriptions: [],
   snapshots: {},
-  budget: { income: {}, expense: {}, saving: {}, investment: {} },
+  budgetCells: [],
   goals: {},
   savingGoals: [],
   contributions: [],
@@ -153,16 +154,7 @@ export function normalizeState(candidate: unknown): State {
           ),
         }
       : {}),
-    budget: normalizeBudget(input?.budget || base.budget || {}),
-    ...(input.historicalBudget
-      ? {
-          historicalBudget: Object.fromEntries(
-            Object.entries(asRecord(input.historicalBudget))
-              .filter(([key]) => /^[1-9][0-9]{3}$/.test(key) && Number(key) !== year)
-              .map(([key, budget]) => [key, normalizeBudget(budget)]),
-          ),
-        }
-      : {}),
+    budgetCells: normalizeBudgetCells(input?.budgetCells ?? base.budgetCells ?? []),
     goals: normalizeGoals(input?.goals || base.goals || {}, year),
     savingGoals: normalizeSavingGoals(input?.savingGoals || base.savingGoals || []),
     contributions: normalizeContributions(input?.contributions || base.contributions || []),
@@ -190,7 +182,6 @@ export function normalizeState(candidate: unknown): State {
     )
   }
 
-  syncBudgetFromCategories(safe)
   sortTransactionsInState(safe)
   sortContributionsInState(safe)
 
@@ -753,25 +744,31 @@ function normalizeNumberMap(map: unknown): Record<string, number> {
   return output
 }
 
-function normalizeBudget(budget: unknown): State['budget'] {
-  const rawBudget = asRecord(budget)
-  const safe: State['budget'] = {
-    income: {},
-    expense: {},
-    saving: {},
-    investment: {},
-  }
-
-  ;(['income', 'expense', 'saving', 'investment'] as BudgetType[]).forEach((type) => {
-    Object.entries(asRecord(rawBudget[type])).forEach(([category, values]) => {
-      const monthlyValues = Array.isArray(values) ? values : []
-      safe[type][category] = Array.from({ length: 12 }, (_, month) =>
-        round2(parseFloatSafe(monthlyValues?.[month], 0)),
-      )
+/**
+ * The budget cells as stored (#609): one per (categoryId, year, month),
+ * deduplicated by that natural key and in a canonical order. A category
+ * without a cell simply reads as 0 in the derived readings — no zero-filled
+ * rows are invented here.
+ */
+function normalizeBudgetCells(cells: unknown): BudgetCell[] {
+  const byKey = new Map<string, BudgetCell>()
+  const items = Array.isArray(cells) ? cells : []
+  for (const item of items) {
+    const raw = asRecord(item)
+    const categoryId = String(raw.categoryId || '').trim()
+    const month = asMonth(Number(raw.month))
+    const year = Number(raw.year)
+    if (!categoryId || !month || !Number.isInteger(year) || year < 1000 || year > 9999) continue
+    byKey.set(`${categoryId}:${year}:${month}`, {
+      categoryId,
+      year,
+      month,
+      amount: round2(parseFloatSafe(raw.amount, 0)),
     })
-  })
-
-  return safe
+  }
+  return [...byKey.values()].sort(
+    (a, b) => a.year - b.year || a.month - b.month || a.categoryId.localeCompare(b.categoryId),
+  )
 }
 
 function normalizeSavingGoals(list: unknown): SavingGoal[] {
@@ -858,22 +855,4 @@ function normalizeContributions(list: unknown): Contribution[] {
       } satisfies Contribution
     })
     .filter((item) => item.portfolioValue >= 0)
-}
-
-function syncBudgetFromCategories(targetState: State): void {
-  ;(['income', 'expense', 'saving', 'investment'] as BudgetType[]).forEach((type) => {
-    targetState.categories
-      .filter((category) => category.kind === type)
-      .forEach((category) => {
-        if (!targetState.budget[type][category.id]) {
-          targetState.budget[type][category.id] = Array.from({ length: 12 }, () => 0)
-        }
-      })
-
-    Object.keys(targetState.budget[type]).forEach((categoryId) => {
-      targetState.budget[type][categoryId] = Array.from({ length: 12 }, (_, idx) =>
-        round2(parseFloatSafe(targetState.budget[type][categoryId][idx], 0)),
-      )
-    })
-  })
 }

@@ -43,6 +43,19 @@ export interface Category {
   /** User-chosen emoji override; absent falls back to the built-in map. */
   emoji?: string | null
 }
+
+/**
+ * One budget cell: the planned amount for a category in a year and month
+ * (GLOSSARY). Its identity is those three together — there is no row id of
+ * its own in the client model (#609).
+ */
+export interface BudgetCell {
+  categoryId: string
+  year: number
+  /** 1-12, like everywhere else (ADR 0008). */
+  month: Month
+  amount: number
+}
 export type GoalKey =
   'short' | 'medium' | 'long' | 'investmentTotal' | 'investmentFunds' | 'investmentCrypto'
 
@@ -304,10 +317,12 @@ export interface State {
   snapshots: Record<string, SnapshotRow>
   /** Sync snapshots outside the active accounting year, grouped by year and month. */
   historicalSnapshots?: Record<string, Record<string, SnapshotRow>>
-  /** Planned amounts per type, keyed by category id (#607; #609 will give cells their own shape). */
-  budget: Record<BudgetType, Record<string, number[]>>
-  /** Budget plans outside the active year, grouped by year (like `historicalSnapshots`). */
-  historicalBudget?: Record<string, Record<BudgetType, Record<string, number[]>>>
+  /**
+   * Every budget cell, of every year, as the server stores them (#609).
+   * One year's 12-month plan per category is a derived reading
+   * (`src/lib/budget-cells.ts`), never a stored array.
+   */
+  budgetCells: BudgetCell[]
   goals: Record<GoalKey, Goal>
   savingGoals: SavingGoal[]
   contributions: Contribution[]

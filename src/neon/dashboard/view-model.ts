@@ -9,7 +9,8 @@ import {
   formatSignedMoney as formatSignedMoneyIn,
   formatWeekdayDate,
 } from '../../lib/format'
-import { categoryNameOf } from '../../lib/categories'
+import { plannedAmount } from '../../lib/budget-cells'
+import { categoriesOfKind, categoryNameOf } from '../../lib/categories'
 import type {
   Category,
   PendingMovement,
@@ -807,11 +808,12 @@ function categoriesBlock(
       const key = tx.categoryId ?? ''
       spent.set(key, (spent.get(key) ?? 0) + Number(tx.amount || 0))
     })
+  // The limit of a category that month is a derived reading of its cells (#609).
   const limits = new Map<string, number>()
-  Object.entries(state.budget?.expense ?? {}).forEach(([category, months]) => {
-    const limit = Number(months?.[monthIndex(period.month)] || 0)
-    if (limit > 0) limits.set(category, limit)
-  })
+  for (const category of categoriesOfKind(state.categories, 'expense')) {
+    const limit = plannedAmount(state.budgetCells, category.id, period.year, period.month)
+    if (limit > 0) limits.set(category.id, limit)
+  }
 
   return [...new Set([...spent.keys(), ...limits.keys()])]
     .map((key) => ({

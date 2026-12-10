@@ -117,7 +117,7 @@ function updateCell(categoryId: string, month: Month, value: number): void {
   if (needsCategories.value) return
   const row = current.value.rows.find((candidate) => candidate.categoryId === categoryId)
   if (row && !isChange(atMonth(row.cells, month).planned, value)) return
-  budgetStore.updateBudgetValue(type.value, categoryId, month, value)
+  budgetStore.updateBudgetValue(categoryId, viewModel.value.year, month, value)
 }
 
 function openPlan(categoryId: string): void {
@@ -128,7 +128,7 @@ function openPlan(categoryId: string): void {
 
 function savePlan(plan: number[]): void {
   if (planCategoryId.value && !needsCategories.value) {
-    budgetStore.saveBudgetPlan(type.value, planCategoryId.value, plan)
+    budgetStore.saveBudgetPlan(planCategoryId.value, viewModel.value.year, plan)
   }
   planOpen.value = false
 }

@@ -10,6 +10,7 @@ import {
   foldMonthGroups,
   hasTypeRestriction,
 } from '../../../domain/transactions/registry'
+import { plannedAmount } from '../../../lib/budget-cells'
 import { categoryNameOf } from '../../../lib/categories'
 import { formatMonthYear } from '../../../lib/format'
 import { atMonth, type Month } from '../../../lib/month'
@@ -232,11 +233,16 @@ const detailMovement = shallowRef<Transaction | null>(null)
 const detailOpen = ref(false)
 const openId = computed(() => (detailOpen.value ? (detailMovement.value?.id ?? null) : null))
 
-// The budget is the current year's: only that year's movements compare with it.
+// The comparison is against this year's budget: only this year's movements compare with it.
 function plannedFor(tx: Transaction): number {
   if (tx.date.slice(0, 4) !== today.slice(0, 4)) return 0
-  const slots = tx.categoryId ? financialStateStore.budget.expense?.[tx.categoryId] : undefined
-  return slots ? Number(atMonth(slots, tx.month)) || 0 : 0
+  if (!tx.categoryId) return 0
+  return plannedAmount(
+    financialStateStore.budgetCells,
+    tx.categoryId,
+    Number(tx.date.slice(0, 4)),
+    tx.month,
+  )
 }
 
 const detail = computed(() =>

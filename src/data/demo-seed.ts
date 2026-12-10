@@ -295,7 +295,8 @@ export function buildDemoSeed(now: Date = new Date()): State {
     },
   ]
 
-  const budgetMonths = (value: number): number[] => Array.from({ length: 12 }, () => value)
+  const budgetCellsOf = (categoryId: string, value: number) =>
+    ALL_MONTHS.map((month) => ({ categoryId, year, month, amount: value }))
 
   const nextMonthFirst = toISODate(new Date(year, currentMonth + 1, 1))
   // El día 1 del mes la "última ejecución" del alquiler (día 2) aún no ocurrió.
@@ -353,27 +354,20 @@ export function buildDemoSeed(now: Date = new Date()): State {
     transactions,
     subscriptions,
     snapshots,
-    budget: {
-      income: {
-        'demo-category-income-1': budgetMonths(2350),
-        'demo-category-income-2': budgetMonths(50),
-        'demo-category-income-3': budgetMonths(10),
-      },
-      expense: {
-        'demo-category-expense-1': budgetMonths(1060),
-        'demo-category-expense-2': budgetMonths(320),
-        'demo-category-expense-3': budgetMonths(60),
-        'demo-category-expense-4': budgetMonths(120),
-        'demo-category-expense-5': budgetMonths(65),
-        'demo-category-expense-6': budgetMonths(30),
-        'demo-category-expense-7': budgetMonths(50),
-      },
-      saving: {},
-      investment: {
-        'demo-category-investment-1': budgetMonths(300),
-        'demo-category-investment-2': budgetMonths(25),
-      },
-    },
+    budgetCells: [
+      ...budgetCellsOf('demo-category-income-1', 2350),
+      ...budgetCellsOf('demo-category-income-2', 50),
+      ...budgetCellsOf('demo-category-income-3', 10),
+      ...budgetCellsOf('demo-category-expense-1', 1060),
+      ...budgetCellsOf('demo-category-expense-2', 320),
+      ...budgetCellsOf('demo-category-expense-3', 60),
+      ...budgetCellsOf('demo-category-expense-4', 120),
+      ...budgetCellsOf('demo-category-expense-5', 65),
+      ...budgetCellsOf('demo-category-expense-6', 30),
+      ...budgetCellsOf('demo-category-expense-7', 50),
+      ...budgetCellsOf('demo-category-investment-1', 300),
+      ...budgetCellsOf('demo-category-investment-2', 25),
+    ],
     goals: {
       short: { name: 'Fondo de emergencia', targetYear: year, targetAmount: 12000 },
       medium: { name: 'Entrada piso', targetYear: year + 3, targetAmount: 40000 },

@@ -90,14 +90,16 @@ export function useReviewSession() {
     if (!start || !current || !canApply.value) return
     const writes = applyPlan(rows.value, changes.value, start)
     for (const write of writes) {
-      budgetStore.saveBudgetPlan('expense', write.categoryId, write.after, { notify: false })
+      budgetStore.saveBudgetPlan(write.categoryId, current.year, write.after, { notify: false })
     }
     screens.reviewed = {
       month: current.closed,
       summary: `Cambios aplicados a ${applyRange(start)}`,
       undo() {
         for (const write of writes) {
-          budgetStore.saveBudgetPlan('expense', write.categoryId, write.before, { notify: false })
+          budgetStore.saveBudgetPlan(write.categoryId, current.year, write.before, {
+            notify: false,
+          })
         }
         screens.reviewed = null
       },

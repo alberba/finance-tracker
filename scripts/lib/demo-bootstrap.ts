@@ -91,24 +91,22 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
   }))
 
   let budgetCounter = 0
-  const budgetEntries = (
-    Object.entries(state.budget) as Array<[BudgetType, State['budget'][BudgetType]]>
-  ).flatMap(([, byCategory]) =>
-    Object.entries(byCategory).flatMap(([categoryIdKey, amounts]) => {
-      const categoryId = categoryIdFor(categoryIdKey)
-      if (!categoryId) return []
-      return amounts.map((amount, month) => ({
+  const budgetEntries = state.budgetCells.flatMap((cell) => {
+    const categoryId = categoryIdFor(cell.categoryId)
+    if (!categoryId) return []
+    return [
+      {
         id: `demo-budget-${(budgetCounter += 1)}`,
         legacyId: null,
         categoryId,
-        year: state.year,
-        month: month + 1,
-        amount,
+        year: cell.year,
+        month: cell.month,
+        amount: cell.amount,
         currency,
         version: 1,
-      }))
-    }),
-  )
+      },
+    ]
+  })
 
   const goals = [
     ...Object.entries(state.goals).map(([key, goal]) => ({
