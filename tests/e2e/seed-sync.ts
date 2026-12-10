@@ -4,7 +4,6 @@ import { normalizeState } from '../../src/scripts/state'
 import type { State } from '../../src/scripts/types'
 import { projectSyncState } from '../../src/lib/client/state-projection'
 import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
-import { categoryEmojiKey } from '../../src/scripts/category-emoji'
 import { monthFromISO } from '../../src/scripts/utils'
 
 const require = createRequire(import.meta.url)
@@ -29,33 +28,23 @@ function buildSeedExport(seed: State) {
     isArchived: false,
   }))
 
-  const categories = [
-    ...seed.incomeCategories.map((name, sortOrder) => ({ name, kind: 'income', sortOrder })),
-    ...seed.expenseCategories.map((name, sortOrder) => ({ name, kind: 'expense', sortOrder })),
-    ...seed.investmentCategories.map((name, sortOrder) => ({
-      name,
-      kind: 'investment',
-      sortOrder,
-    })),
-  ].map((category, index) => ({
-    ...category,
-    id: `seed-category-${index}`,
+  const categories = seed.categories.map((category) => ({
+    id: category.id,
     legacyId: null,
-    emoji:
-      seed.categoryEmojis[
-        categoryEmojiKey(category.kind as 'income' | 'expense' | 'investment', category.name)
-      ],
+    name: category.name,
+    kind: category.kind,
+    sortOrder: category.sortOrder,
+    emoji: category.emoji ?? undefined,
   }))
-  const categoryIds = new Map(
-    categories.map((category) => [`${category.kind}:${category.name}`, category.id]),
-  )
+  const knownCategoryIds = new Set(categories.map((category) => category.id))
+  const categoryIdFor = (categoryId: string | null): string | null =>
+    categoryId && knownCategoryIds.has(categoryId) ? categoryId : null
 
-  // La normalización sintetiza las celdas de la categoría de ahorro por
-  // defecto (#604), pero el export de la semilla no la lleva como categoría:
-  // esas celdas no tienen destino en la importación y se omiten aquí.
-  const budgetEntries = Object.entries(seed.budget).flatMap(([kind, byCategory]) =>
-    Object.entries(byCategory).flatMap(([name, amounts]) => {
-      const categoryId = categoryIds.get(`${kind}:${name}`)
+  // Las celdas cuya categoría no forma parte del export se omiten: no
+  // tienen destino en la importación.
+  const budgetEntries = Object.entries(seed.budget).flatMap(([, byCategory]) =>
+    Object.entries(byCategory).flatMap(([key, amounts]) => {
+      const categoryId = categoryIdFor(key)
       if (!categoryId) return []
       return amounts.map((amount, month) => ({
         legacyId: null,
@@ -109,7 +98,7 @@ function buildSeedExport(seed: State) {
         id: transaction.id,
         legacyId: transaction.id,
         accountId: transaction.accountId,
-        categoryId: categoryIds.get(`${transaction.type}:${transaction.category}`) ?? null,
+        categoryId: categoryIdFor(transaction.categoryId),
         type: transaction.type,
         date: transaction.date,
         description: transaction.description,
@@ -133,7 +122,7 @@ function buildSeedExport(seed: State) {
     subscriptions: seed.subscriptions.map((s) => ({
       ...s,
       legacyId: s.id,
-      categoryId: categoryIds.get(`expense:${s.category}`),
+      categoryId: categoryIdFor(s.categoryId),
       isActive: s.active,
       currency,
     })),
@@ -141,7 +130,7 @@ function buildSeedExport(seed: State) {
       ...r,
       legacyId: r.id,
       name: r.description,
-      categoryId: categoryIds.get(`${r.type}:${r.category}`),
+      categoryId: categoryIdFor(r.categoryId),
       nextRunDate: r.nextOccurrenceDate,
       status: r.active ? 'active' : 'paused',
       currency,
@@ -150,7 +139,7 @@ function buildSeedExport(seed: State) {
       ...p,
       legacyId: p.id,
       recurringRuleId: p.ruleId,
-      categoryId: categoryIds.get(`${p.type}:${p.category}`),
+      categoryId: categoryIdFor(p.categoryId),
       dueDate: p.occurrenceDate,
       currency,
     })),
@@ -274,7 +263,10 @@ export async function holdVwceInFondos(page: Page): Promise<void> {
         month,
         type: 'investment' as const,
         accountId: state.accounts[0].id,
-        category: 'Fondos Indexados',
+        categoryId:
+          state.categories.find(
+            (category) => category.kind === 'investment' && category.name === 'Fondos Indexados',
+          )?.id ?? null,
         description: `Compra ${units} VWCE`,
         amount: units * unitPrice,
         side: 'buy' as const,

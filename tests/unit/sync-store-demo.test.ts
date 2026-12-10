@@ -120,7 +120,7 @@ describe('useSyncStore — adapter local del demo (#606)', () => {
       month: 12,
       type: 'expense',
       accountId: 'cuenta-corriente',
-      category: 'Comida',
+      categoryId: 'Comida',
       description: 'Compra del demo desde el store',
       amount: 21.4,
     })

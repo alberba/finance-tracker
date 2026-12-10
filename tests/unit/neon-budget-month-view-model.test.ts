@@ -34,7 +34,7 @@ function tx(date: string, category: string, amount: number, type = 'expense'): T
     month: Number(date.slice(5, 7)) as Month,
     type: type as Transaction['type'],
     accountId: 'nomina',
-    category,
+    categoryId: category,
     description: category,
     amount,
   }
@@ -43,10 +43,13 @@ function tx(date: string, category: string, amount: number, type = 'expense'): T
 function state(transactions: Transaction[], budget: Record<string, number[]> = {}): State {
   return {
     year: 2026,
-    incomeCategories: ['Nómina'],
-    expenseCategories: ['Súper', 'Ocio', 'Salud', 'Regalos'],
-    savingCategories: [],
-    investmentCategories: [],
+    categories: [
+      { id: 'Nómina', kind: 'income', name: 'Nómina', sortOrder: 0 },
+      { id: 'Súper', kind: 'expense', name: 'Súper', sortOrder: 0 },
+      { id: 'Ocio', kind: 'expense', name: 'Ocio', sortOrder: 1 },
+      { id: 'Salud', kind: 'expense', name: 'Salud', sortOrder: 2 },
+      { id: 'Regalos', kind: 'expense', name: 'Regalos', sortOrder: 3 },
+    ],
     categoryEmojis: {},
     budget: {
       income: {},

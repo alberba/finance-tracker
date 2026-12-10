@@ -22,6 +22,11 @@ function report(transactions: Transaction[], search = ''): MonthlyReportViewMode
       liabilities: [],
       snapshots: {},
       transactions,
+      categories: transactions.flatMap((tx) =>
+        tx.categoryId
+          ? [{ id: tx.categoryId, kind: tx.type, name: tx.categoryId, sortOrder: 0 }]
+          : [],
+      ),
     },
     period: { from: '2026-09-01', to: '2026-09-30' },
     filters: { search, types: [], accountIds: [] },
@@ -35,7 +40,7 @@ const movement = (id: string, type: Transaction['type'], amount: number): Transa
   month: 9,
   type,
   accountId: 'bbva',
-  category: 'Niño',
+  categoryId: 'Niño',
   description: id,
   amount,
 })

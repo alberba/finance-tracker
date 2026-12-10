@@ -21,7 +21,7 @@ function movement(overrides: Partial<Transaction> = {}): Transaction {
     month: 1,
     type: 'investment',
     accountId: 'checking',
-    category: 'Cripto',
+    categoryId: 'Cripto',
     description: 'Compra',
     amount: 100,
     // An imported operation publishes only its declaration and description,

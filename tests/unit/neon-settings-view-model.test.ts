@@ -21,7 +21,7 @@ function rule(overrides: Partial<RecurringRule>): RecurringRule {
     id: 'r1',
     type: 'expense',
     accountId: 'nomina',
-    category: 'Ocio',
+    categoryId: 'Ocio',
     description: 'Spotify',
     amount: 10,
     frequency: 'monthly',
@@ -181,6 +181,7 @@ describe('tabla de reglas recurrentes', () => {
         rule({ id: 'c', type: 'saving', amount: 80, nextOccurrenceDate: null }),
       ],
       accounts,
+      [{ id: 'Ocio', kind: 'expense', name: 'Ocio', sortOrder: 0 }],
     ).rows
     expect(rows[0].amount).toMatch(/^\+50,00/)
     expect(rows[1].amount).toMatch(/^−20,00/)
@@ -197,9 +198,12 @@ describe('contadores del índice', () => {
       accounts: [{ id: 'a', name: 'A', openingBalance: 0 }],
       investmentAssets: [],
       liabilities: [],
-      incomeCategories: ['Nómina'],
-      expenseCategories: ['Súper', 'Casa'],
-      investmentCategories: ['VWCE'],
+      categories: [
+        { id: 'Nómina', kind: 'income', name: 'Nómina', sortOrder: 0 },
+        { id: 'Súper', kind: 'expense', name: 'Súper', sortOrder: 0 },
+        { id: 'Casa', kind: 'expense', name: 'Casa', sortOrder: 1 },
+        { id: 'VWCE', kind: 'investment', name: 'VWCE', sortOrder: 0 },
+      ],
       recurringRules: [rule({}), rule({ id: 'i', type: 'investment' })],
     })
     expect(counts).toMatchObject({
@@ -222,9 +226,7 @@ describe('contadores del índice con cuentas archivadas', () => {
         { id: 'etf', name: 'ETF', openingBalance: 0, archived: true },
       ],
       liabilities: [],
-      incomeCategories: [],
-      expenseCategories: [],
-      investmentCategories: [],
+      categories: [],
       recurringRules: [],
     })
     expect(counts.activos).toBe(1)

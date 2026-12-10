@@ -32,7 +32,7 @@ async function addMonthlyRules(page: Page, rules: Array<[string, string, number]
         id,
         type: 'expense',
         accountId: state.accounts[0].id,
-        category: state.expenseCategories[0],
+        categoryId: state.categories.find((c) => c.kind === 'expense')!.id,
         description,
         amount,
         frequency: 'monthly',

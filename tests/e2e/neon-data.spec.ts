@@ -21,7 +21,7 @@ async function seedMovement(page: Page): Promise<void> {
       month: 3 as Month,
       type: 'expense',
       accountId: state.accounts[0].id,
-      category: 'Comida',
+      categoryId: 'Comida',
       description: MOVEMENT,
       amount: 7.5,
     })

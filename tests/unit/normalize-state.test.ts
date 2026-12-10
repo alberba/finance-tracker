@@ -28,7 +28,9 @@ describe('normalizeState fuera del demo (#604)', () => {
     expect(
       state.contributions.map((item) => item.id).filter((id) => seedContributionIds.has(id)),
     ).toEqual([])
-    expect(state.incomeCategories).not.toContain('Reventa')
+    expect(state.categories.filter((c) => c.kind === 'income').map((c) => c.name)).not.toContain(
+      'Reventa',
+    )
     expect(state.snapshots).toEqual({})
   })
 })

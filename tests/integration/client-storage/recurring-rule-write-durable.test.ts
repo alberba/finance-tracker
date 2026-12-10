@@ -23,7 +23,11 @@ const USER_ID = 'user-recurring-rule-write-durable'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test-only store handle, closed in afterEach
 let activeStore: any = null
-let clock: { __FINANCE_TODAY__: string; addEventListener: () => void; removeEventListener: () => void }
+let clock: {
+  __FINANCE_TODAY__: string
+  addEventListener: () => void
+  removeEventListener: () => void
+}
 
 function setupState(): ReturnType<typeof useRecurringStore> {
   setActivePinia(createTestPinia())
@@ -34,9 +38,10 @@ function setupState(): ReturnType<typeof useRecurringStore> {
     accounts: [{ id: 'checking', name: 'Cuenta', openingBalance: 1000 }],
     investmentAssets: [],
     liabilities: [],
-    incomeCategories: [],
-    expenseCategories: ['Vivienda', 'Ocio'],
-    investmentCategories: [],
+    categories: [
+      { id: 'Vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 },
+      { id: 'Ocio', kind: 'expense', name: 'Ocio', sortOrder: 1 },
+    ],
     transactions: [],
     snapshots: {},
     budget: { income: {}, expense: {}, investment: {} },
@@ -135,7 +140,7 @@ function ruleInput(overrides: Record<string, unknown> = {}) {
   return {
     type: 'expense' as const,
     accountId: 'checking',
-    category: 'Vivienda',
+    categoryId: 'Vivienda',
     description: 'Alquiler',
     amount: 900,
     frequency: 'monthly' as const,
@@ -152,8 +157,7 @@ function commandLabel(entry: OutboxEntry): string {
 
 function pendingCreates(entries: OutboxEntry[]) {
   return entries.filter(
-    (entry) =>
-      entry.command.action === 'create' && entry.command.entityType === 'pendingMovement',
+    (entry) => entry.command.action === 'create' && entry.command.entityType === 'pendingMovement',
   )
 }
 
@@ -238,7 +242,9 @@ describe('regla recurrente — fases durables y reanudación (#493)', () => {
     // The rule is durable and the first occurrence was published; the second
     // publication failed, so only the rule command exists.
     const interrupted = await readCommands()
-    expect(interrupted.map((entry) => (entry.command as { entityType?: string }).entityType)).toEqual(['recurringRule'])
+    expect(
+      interrupted.map((entry) => (entry.command as { entityType?: string }).entityType),
+    ).toEqual(['recurringRule'])
     const ruleId = (interrupted[0].command as unknown as { data: { id: string } }).data.id
     expect((await readIntents())[0].intent.payload.ruleId).toBe(ruleId)
 
@@ -273,9 +279,10 @@ describe('regla recurrente — fases durables y reanudación (#493)', () => {
       restore()
     }
     const interrupted = await readCommands()
-    expect(interrupted.map(commandLabel)).toEqual(
-      ['recurringRule:create', 'pendingMovement:create'],
-    )
+    expect(interrupted.map(commandLabel)).toEqual([
+      'recurringRule:create',
+      'pendingMovement:create',
+    ])
     const calendarStep = (await readIntents())[0].steps.find((step) => step.step === 'calendar')
     expect(calendarStep?.state).toBe('pending')
 

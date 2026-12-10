@@ -50,7 +50,12 @@ async function addMovements(
         month: Number(movement.date.slice(5, 7)) as Month,
         type: movement.type,
         accountId: state.accounts[0].id,
-        category: movement.type === 'income' ? 'Nómina' : 'Comida',
+        categoryId:
+          state.categories.find(
+            (c) =>
+              c.name === (movement.type === 'income' ? 'Nómina' : 'Comida') &&
+              c.kind === movement.type,
+          )?.id ?? null,
         description: movement.id,
         amount: movement.amount,
       })

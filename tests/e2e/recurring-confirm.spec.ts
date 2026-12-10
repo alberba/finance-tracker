@@ -22,12 +22,12 @@ test.describe('confirmación recurrente tras recargar (#492)', () => {
   test('recupera la confirmación editada y crea un solo movimiento', async ({ page, tracker }) => {
     await editScenarioState(page, (state) => {
       const account = state.accounts[0]
-      const category = state.expenseCategories[0]
+      const categoryId = state.categories.find((c) => c.kind === 'expense')!.id
       state.recurringRules.push({
         id: 'e2e-confirm-rule',
         type: 'expense',
         accountId: account.id,
-        category,
+        categoryId,
         description: 'Alquiler E2E',
         amount: 900,
         frequency: 'monthly',
@@ -45,7 +45,7 @@ test.describe('confirmación recurrente tras recargar (#492)', () => {
         occurrenceDate: DUE_DATE,
         type: 'expense',
         accountId: account.id,
-        category,
+        categoryId,
         description: 'Alquiler E2E',
         amount: 900,
         status: 'pending',

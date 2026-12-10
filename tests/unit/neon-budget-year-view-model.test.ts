@@ -30,17 +30,17 @@ function plan(value: number, overrides: Record<number, number> = {}): number[] {
 }
 
 function tx(type: string, category: string, month: number, amount: number) {
-  return { id: `${type}-${category}-${month}-${amount}`, type, category, month, amount }
+  return { id: `${type}-${category}-${month}-${amount}`, type, categoryId: category, month, amount }
 }
 
 function state(): State {
   return {
     year: 2026,
-    incomeCategories: ['Nómina'],
-    expenseCategories: ['Comida', 'Ocio'],
-    savingCategories: [],
-    investmentCategories: [],
-    categoryEmojis: {},
+    categories: [
+      { id: 'Nómina', kind: 'income', name: 'Nómina', sortOrder: 0 },
+      { id: 'Comida', kind: 'expense', name: 'Comida', sortOrder: 0 },
+      { id: 'Ocio', kind: 'expense', name: 'Ocio', sortOrder: 1 },
+    ],
     budget: {
       income: { Nómina: plan(2000) },
       expense: { Comida: plan(300), Ocio: plan(100) },
@@ -76,7 +76,7 @@ it('reports evidence from the chosen category and accounting window in the annua
       subview: 'year-quarter',
       months: [1, 2, 3],
       type: 'expense',
-      category: 'Comida',
+      categoryId: 'Comida',
     }),
   ).toMatchObject({
     fromYear: 2026,
@@ -91,7 +91,7 @@ it('reports evidence from the chosen category and accounting window in the annua
       subview: 'year-month',
       months: [2],
       type: 'expense',
-      category: 'Ocio',
+      categoryId: 'Ocio',
     }).checks,
   ).toContain('insufficient')
 })

@@ -34,7 +34,7 @@ function operation(
     month: Number(date.slice(5, 7)) as Month,
     type: 'investment',
     accountId: 'cash',
-    category: 'Crypto',
+    categoryId: 'Crypto',
     description: `${side} ${symbol}`,
     amount: side === 'buy' ? total : -total,
     side,
@@ -57,6 +57,7 @@ function crypto(overrides: Record<string, unknown> = {}): State {
     accounts: [{ id: 'cash', name: 'Cuenta', openingBalance: 0 }],
     investmentAssets: [{ id: 'crypto', name: 'Crypto', openingBalance: 0 }],
     liabilities: [],
+    categories: [{ id: 'Crypto', kind: 'investment', name: 'Crypto', sortOrder: 0 }],
     instruments: [instrument('i-btc', 'BTC'), instrument('i-eth', 'ETH')],
     quotes: {},
     transactions: [

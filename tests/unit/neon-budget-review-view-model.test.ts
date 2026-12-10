@@ -23,17 +23,18 @@ import type { State } from '../../src/scripts/types'
 const NOW = new Date(2026, 9, 3)
 
 function tx(category: string, month: number, amount: number) {
-  return { id: `${category}-${month}`, type: 'expense', category, month, amount }
+  return { id: `${category}-${month}`, type: 'expense', categoryId: category, month, amount }
 }
 
 function build(now = NOW, year = 2026) {
   const state = {
     year,
-    incomeCategories: [],
-    expenseCategories: ['Casa', 'Súper', 'Salud', 'Sin plan'],
-    savingCategories: [],
-    investmentCategories: [],
-    categoryEmojis: {},
+    categories: [
+      { id: 'Casa', kind: 'expense', name: 'Casa', sortOrder: 0 },
+      { id: 'Súper', kind: 'expense', name: 'Súper', sortOrder: 1 },
+      { id: 'Salud', kind: 'expense', name: 'Salud', sortOrder: 2 },
+      { id: 'Sin plan', kind: 'expense', name: 'Sin plan', sortOrder: 3 },
+    ],
     budget: {
       expense: {
         Casa: Array(12).fill(650),
@@ -149,7 +150,7 @@ describe('decisions', () => {
     }
     const changes = reviewChanges(categories, decisions)
     expect(changes).toHaveLength(1)
-    expect(changes[0]).toMatchObject({ category: 'Súper', before: 400, after: 450 })
+    expect(changes[0]).toMatchObject({ categoryId: 'Súper', before: 400, after: 450 })
     expect(reviewTotals(categories, decisions)).toEqual({
       reviewed: 2,
       total: 3,
@@ -176,7 +177,7 @@ describe('applyPlan', () => {
     const categories = reviewCategories(rows, reviewPosition(view)!)
     const changes = reviewChanges(categories, { Súper: { mode: 'up', draft: '450' } })
     const [write] = applyPlan(rows, changes, 10)
-    expect(write.category).toBe('Súper')
+    expect(write.categoryId).toBe('Súper')
     expect(write.before).toEqual(Array(12).fill(400))
     expect(write.after).toEqual([...Array(9).fill(400), 450, 450, 450])
   })

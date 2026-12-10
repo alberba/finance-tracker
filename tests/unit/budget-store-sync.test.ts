@@ -57,9 +57,8 @@ describe('budget store — sync wiring keeps identity out of the update patch (i
     syncStore.connection = 'offline'
     activeStore = syncStore
 
-    // The category has already synced, so `resolveOrCreateCategoryId`
-    // resolves it (by its real name+kind, ADR 0001) immediately instead of
-    // minting and creating it again.
+    // The category has already synced under its own id (#607): the cell
+    // carries that id directly instead of resolving it by name.
     const cacheDb = await openStorage(USER_ID)
     try {
       await putEntity(cacheDb, 'category', {
@@ -73,11 +72,11 @@ describe('budget store — sync wiring keeps identity out of the update patch (i
     }
 
     useFinancialStateStore().commitState((draft) => {
-      draft.expenseCategories = ['Ocio']
+      draft.categories = [{ id: 'server-cat-1', kind: 'expense', name: 'Ocio', sortOrder: 0 }]
     })
 
     const budgetStore = useBudgetStore()
-    budgetStore.updateBudgetValue('expense', 'Ocio', 1, 100)
+    budgetStore.updateBudgetValue('expense', 'server-cat-1', 1, 100)
 
     const outboxDb = await openStorage(USER_ID)
     let created: OutboxEntry['command'] | undefined
@@ -126,7 +125,7 @@ describe('budget store — sync wiring keeps identity out of the update patch (i
       cacheDb2.close()
     }
 
-    budgetStore.updateBudgetValue('expense', 'Ocio', 1, 250)
+    budgetStore.updateBudgetValue('expense', 'server-cat-1', 1, 250)
 
     const outboxDb2 = await openStorage(USER_ID)
     try {
@@ -173,17 +172,17 @@ describe('budget store — sync wiring keeps identity out of the update patch (i
 
     const financialState = useFinancialStateStore()
     financialState.commitState((draft) => {
-      draft.expenseCategories = ['Ocio']
-      draft.budget.expense = { Ocio: Array.from({ length: 12 }, () => 100) }
+      draft.categories = [{ id: 'server-cat-2', kind: 'expense', name: 'Ocio', sortOrder: 0 }]
+      draft.budget.expense = { 'server-cat-2': Array.from({ length: 12 }, () => 100) }
     })
 
     const plan = Array.from({ length: 12 }, () => 100)
     plan[3] = 150
     plan[11] = 250.555
-    useBudgetStore().saveBudgetPlan('expense', 'Ocio', plan)
+    useBudgetStore().saveBudgetPlan('expense', 'server-cat-2', plan)
 
-    expect(financialState.state.budget.expense.Ocio[3]).toBe(150)
-    expect(financialState.state.budget.expense.Ocio[11]).toBe(250.56)
+    expect(financialState.state.budget.expense['server-cat-2'][3]).toBe(150)
+    expect(financialState.state.budget.expense['server-cat-2'][11]).toBe(250.56)
 
     // Each changed month syncs in turn, so wait until both are queued.
     const outboxDb = await openStorage(USER_ID)

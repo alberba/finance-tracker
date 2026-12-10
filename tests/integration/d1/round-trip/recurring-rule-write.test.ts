@@ -17,6 +17,9 @@ interface Seeded {
   accountId: string
   savingsId: string
   brokerId: string
+  viviendaId: string
+  criptoId: string
+  fondoId: string
 }
 
 let trip: RoundTrip
@@ -61,14 +64,27 @@ async function seedRows(
       openingBalance: 500,
     }),
   )
-  await runWithDb(db, accounts.createCategory(userId, { name: 'Vivienda', kind: 'expense' }))
+  const vivienda = await runWithDb(
+    db,
+    accounts.createCategory(userId, { name: 'Vivienda', kind: 'expense' }),
+  )
   await runWithDb(db, accounts.createCategory(userId, { name: 'Ocio', kind: 'expense' }))
-  await runWithDb(db, accounts.createCategory(userId, { name: 'Cripto', kind: 'investment' }))
-  await runWithDb(
+  const cripto = await runWithDb(
+    db,
+    accounts.createCategory(userId, { name: 'Cripto', kind: 'investment' }),
+  )
+  const fondo = await runWithDb(
     db,
     accounts.createCategory(userId, { name: 'Fondo de emergencia', kind: 'saving' }),
   )
-  return { accountId: account.id, savingsId: savings.id, brokerId: broker.id }
+  return {
+    accountId: account.id,
+    savingsId: savings.id,
+    brokerId: broker.id,
+    viviendaId: vivienda.id,
+    criptoId: cripto.id,
+    fondoId: fondo.id,
+  }
 }
 
 function queueView(entries: Awaited<ReturnType<RoundTrip['pending']>>) {
@@ -104,6 +120,9 @@ describe('regla recurrente durable (#493)', () => {
       accountId: byName('Cuenta'),
       savingsId: byName('Ahorro'),
       brokerId: byName('Broker'),
+      viviendaId: financial.state.categories.find((c) => c.name === 'Vivienda')!.id,
+      criptoId: financial.state.categories.find((c) => c.name === 'Cripto')!.id,
+      fondoId: financial.state.categories.find((c) => c.name === 'Fondo de emergencia')!.id,
     }
   })
 
@@ -120,7 +139,7 @@ describe('regla recurrente durable (#493)', () => {
     const accepted = await recurring.addRule({
       type: 'expense',
       accountId: seeded.accountId,
-      category: 'Vivienda',
+      categoryId: seeded.viviendaId,
       description: 'Alquiler',
       amount: 900,
       frequency: 'monthly',
@@ -210,7 +229,7 @@ describe('regla recurrente durable (#493)', () => {
       await recurring.addRule({
         type: 'expense',
         accountId: seeded.accountId,
-        category: 'Vivienda',
+        categoryId: seeded.viviendaId,
         description: 'Alquiler',
         amount: 900,
         frequency: 'monthly',
@@ -270,7 +289,7 @@ describe('regla recurrente durable (#493)', () => {
       rule: (ids: Seeded) => ({
         type: 'investment' as const,
         accountId: ids.brokerId,
-        category: 'Cripto',
+        categoryId: seeded.criptoId,
         description: 'Compra BTC',
         amount: 10010,
         symbol: 'btc',
@@ -297,7 +316,7 @@ describe('regla recurrente durable (#493)', () => {
         type: 'saving' as const,
         accountId: ids.accountId,
         destinationAccountId: ids.savingsId,
-        category: 'Fondo de emergencia',
+        categoryId: seeded.fondoId,
         description: 'Ahorro mensual',
         amount: 200,
       }),
@@ -361,7 +380,7 @@ describe('regla recurrente durable (#493)', () => {
       await useRecurringStore().addRule({
         type: 'expense',
         accountId: seeded.accountId,
-        category: 'Vivienda',
+        categoryId: seeded.viviendaId,
         description: 'Cuota rechazada',
         amount: 50,
         frequency: 'monthly',
@@ -407,7 +426,7 @@ describe('regla recurrente durable (#493)', () => {
       await useRecurringStore().addRule({
         type: 'expense',
         accountId: seeded.accountId,
-        category: 'Vivienda',
+        categoryId: seeded.viviendaId,
         description: 'Cuota descartada',
         amount: 50,
         frequency: 'monthly',
@@ -436,7 +455,7 @@ describe('regla recurrente durable (#493)', () => {
       await useRecurringStore().addRule({
         type: 'expense',
         accountId: seeded.accountId,
-        category: 'Vivienda',
+        categoryId: seeded.viviendaId,
         description: 'Alquiler',
         amount: 900,
         frequency: 'monthly',
@@ -514,7 +533,7 @@ describe('regla recurrente durable (#493)', () => {
     const created = await recurring.addRule({
       type: 'expense',
       accountId: seeded.accountId,
-      category: 'Vivienda',
+      categoryId: seeded.viviendaId,
       description: 'Alquiler',
       amount: 900,
       frequency: 'monthly',

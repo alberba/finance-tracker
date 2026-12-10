@@ -13,7 +13,8 @@ ellos, se pierde o el comando se rechaza; #205 fue un constructor que no lo llev
    (`src/lib/client/movement-publication.ts`): así una edición o un borrado posterior —también
    desde otra pestaña, sin Web Locks— no se sobrescribe con una instantánea antigua. Su promesa
    termina al publicar, antes de que el servidor confirme:
-   - Resuelve cuenta y categoría; conserva las cuentas con identidad pendiente y omite el comando
+   - Resuelve la cuenta; la categoría viaja por su propio id (#607), esperando si hace falta a que
+     su `create` —recién encolado en esta sesión— aterrice antes en la cola. Omite el comando
      si la cuenta requerida no se puede resolver.
    - Resuelve los instrumentos del bootstrap en caché por su id propio o su id de correlación de
      migración; incluye la referencia cuando está disponible sin exigir un instrumento de catálogo.
@@ -126,6 +127,21 @@ transacción que publica el comando, no con una lectura previa, de modo que dos 
 encolar dos pendientes para el mismo vencimiento. Las acciones de reintentar/descartar de la barra
 lateral enrutan las intenciones recurrentes al módulo recurrente; el descarte parcial conserva el
 pendiente confirmado, su enlace y el reintento visible.
+
+El patrón por entidad que fijan las categorías (#607) y siguen las hijas siguientes (#608–#613):
+el `State` guarda la entidad tal como la define el servidor, con su id propio, y las demás
+entidades la referencian por ese id (`categoryId`); «por tipo», «por año» o el nombre visible son
+lecturas derivadas de esa única colección (`src/lib/categories.ts` para categorías), nunca listas
+paralelas guardadas. La escritura es una intención de dominio por verbo (`createCategory`,
+`renameCategory`, `removeCategory`, `reorderCategories`, `setCategoryEmoji` en
+`src/lib/client/category-write.ts`): el id se fija al aceptar en el store, el comando se reconstruye
+desde el estado vivo (un renombre es un solo `update` de la misma fila, no un borrado y un alta; un
+reorden publica solo los `sortOrder` que cambian, en una sola intención) y ninguna escritura
+resuelve la entidad por nombre. Quien referencie una entidad recién creada espera a que su
+`create` aterrice en la cola (`settledCategoryId`) para no adelantarlo. La vuelta borra su tramo de
+proyección en la misma hija, y los tests de ida y vuelta comprueban ids. La proyección de
+categorías conserva el `id` del servidor y no el `legacyId` (las demás entidades siguen con su
+proyección actual hasta su hija).
 
 Los módulos `recurring-write.ts`, `recurring-rule-write.ts` e `instrument-link.ts` son el borde de
 acciones de Pinia que ejecuta las promesas (ADR 0006); los primitivos `Effect` —transacciones,

@@ -25,7 +25,7 @@ function buy(partial: Partial<Transaction>): Transaction {
     type: 'investment',
     date: '2026-07-01',
     amount: 100,
-    category: 'Fondo',
+    categoryId: 'Fondo',
     description: '',
     accountId: 'bank',
     ...partial,
@@ -44,6 +44,11 @@ function state(overrides: Partial<State> = {}): State {
       { id: 'gold', name: 'Oro', openingBalance: 300 },
     ],
     liabilities: [],
+    categories: [
+      { id: 'Fondo', kind: 'investment', name: 'Fondo', sortOrder: 0 },
+      { id: 'Oro', kind: 'investment', name: 'Oro', sortOrder: 1 },
+      { id: 'Otra', kind: 'investment', name: 'Otra', sortOrder: 2 },
+    ],
     instruments: [],
     transactions: [],
     twrLiquidityAccountIds: ['broker'],
@@ -123,7 +128,7 @@ describe('buildAssetsViewModel', () => {
     const vm = buildAssetsViewModel(
       state({
         instruments: [instrument({ id: 'vwce', symbol: 'VWCE' })],
-        transactions: [buy({ category: 'Fondo' })],
+        transactions: [buy({ categoryId: 'Fondo' })],
       }),
     )
 
@@ -141,7 +146,7 @@ describe('buildAssetsViewModel', () => {
             investmentAssetId: 'gold',
           }),
         ],
-        transactions: [buy({ symbol: 'AGED', category: 'Otra' })],
+        transactions: [buy({ symbol: 'AGED', categoryId: 'Otra' })],
       }),
     )
 
@@ -151,7 +156,7 @@ describe('buildAssetsViewModel', () => {
 
   it('assigns a symbol by the category of its movements when no instrument matches', () => {
     const vm = buildAssetsViewModel(
-      state({ transactions: [buy({ symbol: 'sgln', category: 'Oro' })] }),
+      state({ transactions: [buy({ symbol: 'sgln', categoryId: 'Oro' })] }),
     )
 
     expect(vm.assets.find((asset) => asset.id === 'gold')?.symbols).toEqual(['SGLN'])
@@ -159,7 +164,7 @@ describe('buildAssetsViewModel', () => {
 
   it('leaves apart the symbols that belong to no asset', () => {
     const vm = buildAssetsViewModel(
-      state({ transactions: [buy({ symbol: 'SXRS', category: 'Sin activo' })] }),
+      state({ transactions: [buy({ symbol: 'SXRS', categoryId: 'Sin activo' })] }),
     )
 
     expect(vm.orphanSymbols).toEqual(['SXRS'])
@@ -172,7 +177,7 @@ describe('buildAssetsViewModel · activos que ya no existen', () => {
     const vm = buildAssetsViewModel(
       state({
         instruments: [instrument({ id: 'old', symbol: 'OLD', investmentAssetId: 'deleted' })],
-        transactions: [buy({ symbol: 'OLD', instrumentId: 'old', category: 'Borrado' })],
+        transactions: [buy({ symbol: 'OLD', instrumentId: 'old', categoryId: 'Borrado' })],
       }),
     )
 

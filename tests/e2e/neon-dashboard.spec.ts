@@ -55,7 +55,7 @@ test('confirma un pendiente uno a uno y luego todos a la vez', async ({ page, tr
       id,
       type: 'expense',
       accountId: state.accounts[0].id,
-      category: state.expenseCategories[0],
+      categoryId: state.categories.find((c) => c.kind === 'expense')!.id,
       description,
       amount,
       frequency: 'monthly',

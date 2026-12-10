@@ -36,7 +36,7 @@ function buy(
     month: Number(date.slice(5, 7)) as Month,
     type: 'investment',
     accountId: 'broker',
-    category,
+    categoryId: category,
     description: `Compra ${units} ${symbol ?? ''}`.trim(),
     amount: units * unitPrice,
     side: 'buy',
@@ -61,6 +61,10 @@ function portfolio(overrides: Record<string, unknown> = {}): State {
       { id: 'oro', name: 'Oro', openingBalance: 0 },
     ],
     liabilities: [],
+    categories: [
+      { id: 'Fondos', kind: 'investment', name: 'Fondos', sortOrder: 0 },
+      { id: 'Oro', kind: 'investment', name: 'Oro', sortOrder: 1 },
+    ],
     transactions: [
       buy('t1', 'Fondos', '2026-01-10', 10, 100, 'VWCE', 1.5),
       buy('t2', 'Fondos', '2026-02-15', 10, 120, 'VWCE'),

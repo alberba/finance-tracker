@@ -39,7 +39,8 @@ describe('vinculación que respeta las ediciones posteriores (#489)', () => {
       date: '2026-01-15',
       accountId: CASH_ID,
       type: 'investment',
-      category: 'Link Asset',
+      categoryId: useFinancialStateStore().state.categories.find((c) => c.name === 'Link Asset')!
+        .id,
       description: 'Compra editada',
       amount: '205',
     })
@@ -50,7 +51,8 @@ describe('vinculación que respeta las ediciones posteriores (#489)', () => {
       month: 1,
       type: 'investment',
       accountId: CASH_ID,
-      category: 'Link Asset',
+      categoryId: useFinancialStateStore().state.categories.find((c) => c.name === 'Link Asset')!
+        .id,
       description: 'Compra tardía',
       amount: 50,
     })
@@ -93,7 +95,8 @@ describe('vinculación que respeta las ediciones posteriores (#489)', () => {
       month: 1,
       accountId: CASH_ID,
       type: 'expense',
-      category: 'Link Asset',
+      categoryId: useFinancialStateStore().state.categories.find((c) => c.name === 'Link Asset')!
+        .id,
       description: 'Gasto reclasificado',
       amount: '90',
     })
@@ -163,7 +166,8 @@ describe('vinculación que respeta las ediciones posteriores (#489)', () => {
       month: 1,
       type: 'expense',
       accountId: CASH_ID,
-      category: 'Link Asset',
+      categoryId: useFinancialStateStore().state.categories.find((c) => c.name === 'Link Asset')!
+        .id,
       description: 'Gasto',
       amount: 10,
     })
@@ -184,7 +188,8 @@ describe('vinculación que respeta las ediciones posteriores (#489)', () => {
       month: 1,
       accountId: CASH_ID,
       type: 'expense',
-      category: 'Link Asset',
+      categoryId: useFinancialStateStore().state.categories.find((c) => c.name === 'Link Asset')!
+        .id,
       description: 'Gasto editado',
       amount: '11',
     })
@@ -193,7 +198,8 @@ describe('vinculación que respeta las ediciones posteriores (#489)', () => {
       time: '10:00',
       side: 'buy',
       symbol: 'LINK',
-      category: 'Link Asset',
+      categoryId: useFinancialStateStore().state.categories.find((c) => c.name === 'Link Asset')!
+        .id,
       unitPrice: '100',
       units: '1',
       fee: '0',
@@ -208,7 +214,7 @@ describe('vinculación que respeta las ediciones posteriores (#489)', () => {
       date: investment.date,
       accountId: investment.accountId,
       type: 'investment',
-      category: investment.category,
+      categoryId: investment.categoryId,
       description: 'Compra editada',
       amount: String(investment.amount),
     })

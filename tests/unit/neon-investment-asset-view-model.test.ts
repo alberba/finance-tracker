@@ -22,7 +22,7 @@ function operation(
     month: Number(date.slice(5, 7)) as Month,
     type: 'investment',
     accountId: 'broker',
-    category,
+    categoryId: category,
     description: `${side === 'buy' ? 'Compra' : 'Venta'} ${units} VWCE`,
     amount: side === 'buy' ? gross + fee : gross - fee,
     side,
@@ -49,6 +49,10 @@ function portfolio(overrides: Record<string, unknown> = {}): State {
       { id: 'oro', name: 'Oro', openingBalance: 0 },
     ],
     liabilities: [],
+    categories: [
+      { id: 'Fondos', kind: 'investment', name: 'Fondos', sortOrder: 0 },
+      { id: 'Oro', kind: 'investment', name: 'Oro', sortOrder: 1 },
+    ],
     transactions: [
       operation('t1', 'Fondos', '2026-01-10', 'buy', 10, 100, { fee: 1.5, declared: false }),
       operation('t2', 'Fondos', '2026-02-15', 'buy', 10, 120),
@@ -59,7 +63,7 @@ function portfolio(overrides: Record<string, unknown> = {}): State {
         month: 2,
         type: 'investment',
         accountId: 'broker',
-        category: 'Oro',
+        categoryId: 'Oro',
         description: 'Aportación oro',
         amount: 200,
       },

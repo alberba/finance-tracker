@@ -13,7 +13,7 @@ function subscription(overrides: Partial<Subscription> = {}): Subscription {
     name: 'Streaming',
     amount: 10,
     accountId: 'revolut',
-    category: 'Ocio',
+    categoryId: 'Ocio',
     frequency: 'monthly',
     startDate: '2026-01-01',
     nextChargeDate: '2026-08-20',
@@ -39,12 +39,16 @@ describe('análisis de suscripciones', () => {
           amount: 120,
           frequency: 'yearly',
           accountId: 'santander',
-          category: 'Software',
+          categoryId: 'Software',
           nextChargeDate: '2026-10-01',
         }),
         subscription({ id: 'subscription-3', amount: 30, frequency: 'quarterly', active: false }),
       ],
       '2026-08-12',
+      [
+        { id: 'Ocio', kind: 'expense', name: 'Ocio', sortOrder: 0 },
+        { id: 'Software', kind: 'expense', name: 'Software', sortOrder: 1 },
+      ],
     )
 
     expect(analysis).toMatchObject({

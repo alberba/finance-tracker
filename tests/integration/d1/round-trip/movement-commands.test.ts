@@ -16,12 +16,13 @@ import { startRoundTrip, type RoundTrip } from './harness'
 import { runWithDb } from '../../../../src/db/database'
 
 const accountId = 'movement-account'
-const investmentInput = {
+const categoryIds = { Acciones: '', Fondos: '', Ocio: '', Nómina: '' }
+let investmentInput = {
   date: '2026-09-12',
   time: '10:30',
   side: 'buy',
   symbol: 'VWCE',
-  category: 'Acciones',
+  categoryId: categoryIds.Acciones,
   unitPrice: '120.50',
   units: '10',
   fee: '1.20',
@@ -46,10 +47,22 @@ describe('round trip: shared movement commands (#263)', () => {
           openingBalance: 0,
         }),
       )
-      await runWithDb(db, accounts.createCategory(userId, { name: 'Acciones', kind: 'investment' }))
-      await runWithDb(db, accounts.createCategory(userId, { name: 'Fondos', kind: 'investment' }))
-      await runWithDb(db, accounts.createCategory(userId, { name: 'Ocio', kind: 'expense' }))
-      await runWithDb(db, accounts.createCategory(userId, { name: 'Nómina', kind: 'income' }))
+      categoryIds.Acciones = (
+        await runWithDb(
+          db,
+          accounts.createCategory(userId, { name: 'Acciones', kind: 'investment' }),
+        )
+      ).id
+      categoryIds.Fondos = (
+        await runWithDb(db, accounts.createCategory(userId, { name: 'Fondos', kind: 'investment' }))
+      ).id
+      categoryIds.Ocio = (
+        await runWithDb(db, accounts.createCategory(userId, { name: 'Ocio', kind: 'expense' }))
+      ).id
+      categoryIds.Nómina = (
+        await runWithDb(db, accounts.createCategory(userId, { name: 'Nómina', kind: 'income' }))
+      ).id
+      investmentInput = { ...investmentInput, categoryId: categoryIds.Acciones }
       const instrument = await runWithDb(
         db,
         market.createInstrument({
@@ -96,7 +109,7 @@ describe('round trip: shared movement commands (#263)', () => {
         month: 2,
         type: 'expense',
         accountId,
-        category: 'Ocio',
+        categoryId: categoryIds.Ocio,
         description: 'Cena',
         amount: 40,
       }),
@@ -111,7 +124,7 @@ describe('round trip: shared movement commands (#263)', () => {
         month: 1,
         accountId,
         type: 'expense',
-        category: 'Ocio',
+        categoryId: categoryIds.Ocio,
         description: 'Cena',
         amount: '40',
       }),
@@ -128,7 +141,7 @@ describe('round trip: shared movement commands (#263)', () => {
         month: 12,
         type: 'expense',
         accountId,
-        category: 'Ocio',
+        categoryId: categoryIds.Ocio,
         description: 'Regalo',
         amount: 20,
       }),
@@ -186,7 +199,7 @@ describe('round trip: shared movement commands (#263)', () => {
         date: '2026-09-13',
         accountId,
         type: 'investment',
-        category: 'Acciones',
+        categoryId: categoryIds.Acciones,
         description: 'Compra revisada',
         amount: '1206.20',
       }),
@@ -217,7 +230,7 @@ describe('round trip: shared movement commands (#263)', () => {
         date: '2026-09-12',
         accountId,
         type: 'expense',
-        category: 'Ocio',
+        categoryId: categoryIds.Ocio,
         description: 'Gasto reclasificado',
         amount: '1206.20',
       }),
@@ -264,7 +277,7 @@ describe('round trip: shared movement commands (#263)', () => {
         date: '2026-09-12',
         accountId,
         type: 'investment',
-        category: 'Acciones',
+        categoryId: categoryIds.Acciones,
         description: 'Compra sin información local completa',
         amount: '1206.20',
       })
@@ -286,7 +299,7 @@ describe('round trip: shared movement commands (#263)', () => {
       month: 9,
       type: 'investment',
       accountId,
-      category: 'Acciones',
+      categoryId: categoryIds.Acciones,
       description: 'Inversión sin operación',
       amount: 100,
     })
@@ -298,7 +311,7 @@ describe('round trip: shared movement commands (#263)', () => {
       date: '2026-09-12',
       accountId,
       type: 'investment',
-      category: 'Acciones',
+      categoryId: categoryIds.Acciones,
       description: 'Inversión revisada sin operación',
       amount: '100',
     })
@@ -316,7 +329,7 @@ describe('round trip: shared movement commands (#263)', () => {
       month: 9,
       type: 'expense',
       accountId,
-      category: 'Ocio',
+      categoryId: categoryIds.Ocio,
       description: 'Gasto',
       amount: 100,
     })
@@ -325,7 +338,7 @@ describe('round trip: shared movement commands (#263)', () => {
       date: '2026-09-12',
       accountId,
       type: 'investment',
-      category: 'Acciones',
+      categoryId: categoryIds.Acciones,
       description: 'Inversión sin compra',
       amount: '100',
     })
@@ -350,7 +363,7 @@ describe('round trip: shared movement commands (#263)', () => {
     useMovementsStore().applyBulkChanges({
       type: '',
       accountId: targetAccount.id,
-      category: 'Fondos',
+      categoryId: categoryIds.Fondos,
     })
 
     const reloaded = await trip.reload()
@@ -358,7 +371,7 @@ describe('round trip: shared movement commands (#263)', () => {
     for (const original of first.transactions) {
       expect(reloaded.transactions.find((movement) => movement.id === original.id)).toMatchObject({
         accountId: targetAccount.id,
-        category: 'Fondos',
+        categoryId: categoryIds.Fondos,
         symbol: original.symbol,
         instrumentId: original.instrumentId,
         side: original.side,
@@ -383,6 +396,7 @@ describe('round trip: shared movement commands (#263)', () => {
           name: 'Compra recurrente',
           type: 'investment',
           accountId,
+          categoryId: categoryIds.Acciones,
           amount: 1206.2,
           currency: 'EUR',
           frequency: 'monthly',
@@ -402,6 +416,7 @@ describe('round trip: shared movement commands (#263)', () => {
           currency: 'EUR',
           dueDate: '2026-09-12',
           type: 'investment',
+          categoryId: categoryIds.Acciones,
           description: 'Compra recurrente',
           symbol: 'VWCE',
           side: 'buy',
@@ -435,7 +450,7 @@ describe('round trip: shared movement commands (#263)', () => {
       date: '2026-09-12',
       accountId,
       type: 'investment',
-      category: 'Acciones',
+      categoryId: categoryIds.Acciones,
       description: 'Compra editada sin conexión',
       amount: '1206.20',
     })
@@ -496,7 +511,7 @@ describe('round trip: shared movement commands (#263)', () => {
       date: movement.date,
       accountId,
       type: 'investment',
-      category: 'Acciones',
+      categoryId: categoryIds.Acciones,
       description: 'Compra actualizada sin conexión',
       amount: '1206.20',
     })
@@ -522,7 +537,7 @@ describe('round trip: shared movement commands (#263)', () => {
       month: 9,
       type,
       accountId,
-      category: type === 'income' ? 'Nómina' : 'Ocio',
+      categoryId: type === 'income' ? categoryIds.Nómina : categoryIds.Ocio,
       description: 'Movimiento ordinario',
       amount: 100,
     })
@@ -532,7 +547,7 @@ describe('round trip: shared movement commands (#263)', () => {
       date: '2026-09-13',
       accountId,
       type,
-      category: type === 'income' ? 'Nómina' : 'Ocio',
+      categoryId: type === 'income' ? categoryIds.Nómina : categoryIds.Ocio,
       description: 'Movimiento corregido',
       amount: '200',
     })
@@ -590,7 +605,7 @@ describe('round trip: imported movement protections (#263)', () => {
           date: '2026-09-12',
           accountId,
           type: 'expense',
-          category: 'Ocio',
+          categoryId: categoryIds.Ocio,
           description: 'Forbidden edit',
           amount: '100',
         }),
@@ -605,7 +620,11 @@ describe('round trip: imported movement protections (#263)', () => {
       expectedResult: undefined,
       run: (id: string) => {
         useUiStore().ui.txSelectedIds = [id]
-        useMovementsStore().applyBulkChanges({ type: 'expense', accountId: '', category: 'Ocio' })
+        useMovementsStore().applyBulkChanges({
+          type: 'expense',
+          accountId: '',
+          categoryId: categoryIds.Ocio,
+        })
       },
     },
     {

@@ -37,7 +37,7 @@ function operation(
     month: Number(date.slice(5, 7)) as Month,
     type: 'investment',
     accountId: 'cash',
-    category: 'Crypto',
+    categoryId: 'Crypto',
     description: `${side} ${units}`,
     amount: side === 'buy' ? total : -total,
     side,
@@ -73,6 +73,10 @@ function crypto(overrides: Record<string, unknown> = {}): State {
       { id: 'oro', name: 'Oro', openingBalance: 0 },
     ],
     liabilities: [],
+    categories: [
+      { id: 'Crypto', kind: 'investment', name: 'Crypto', sortOrder: 0 },
+      { id: 'Oro', kind: 'investment', name: 'Oro', sortOrder: 1 },
+    ],
     instruments: [instrument('i-btc', 'crypto', 'BTC'), instrument('i-eth', 'crypto', 'ETH')],
     quotes: {},
     transactions: [
@@ -184,7 +188,7 @@ describe('buildAccountPositions', () => {
           month: 2,
           type: 'investment',
           accountId: 'cash',
-          category: 'Crypto',
+          categoryId: 'Crypto',
           description: 'Aportación por importe',
           amount: 500,
           instrumentId: 'i-btc',
@@ -260,7 +264,7 @@ describe('buildAccountPositions', () => {
         operation('t1', '2026-01-10', 'buy', 1, 1000, { instrumentId: 'i-btc' }),
         operation('t2', '2026-01-11', 'buy', 4, 50, {
           instrumentId: 'i-sgln',
-          category: 'Oro',
+          categoryId: 'Oro',
         }),
       ],
     })
@@ -281,6 +285,11 @@ describe('cuenta de inversión destino del movimiento', () => {
         { id: 'crypto', name: 'Crypto', openingBalance: 0 },
         { id: 'bitvavo', name: 'Bitvavo', openingBalance: 0 },
         { id: 'oro', name: 'Oro', openingBalance: 0 },
+      ],
+      categories: [
+        { id: 'Crypto', kind: 'investment', name: 'Crypto', sortOrder: 0 },
+        { id: 'Bitvavo', kind: 'investment', name: 'Bitvavo', sortOrder: 1 },
+        { id: 'Oro', kind: 'investment', name: 'Oro', sortOrder: 2 },
       ],
       transactions,
     })
@@ -324,7 +333,7 @@ describe('cuenta de inversión destino del movimiento', () => {
 
   it('sin cuenta destino, manda la cuenta del instrumento sobre la categoría', () => {
     const state = withBitvavo([
-      operation('t1', '2026-01-10', 'buy', 1, 100, { instrumentId: 'i-eth', category: 'Oro' }),
+      operation('t1', '2026-01-10', 'buy', 1, 100, { instrumentId: 'i-eth', categoryId: 'Oro' }),
     ])
 
     expect(buildAccountPositions(state, 3).map((position) => position.accountId)).toEqual([
@@ -334,7 +343,7 @@ describe('cuenta de inversión destino del movimiento', () => {
   })
 
   it('sin cuenta destino ni instrumento, la categoría atribuye el movimiento (legacy)', () => {
-    const state = withBitvavo([operation('t1', '2026-01-10', 'buy', 1, 100, { category: 'Oro' })])
+    const state = withBitvavo([operation('t1', '2026-01-10', 'buy', 1, 100, { categoryId: 'Oro' })])
 
     expect(computeInvestmentValue(state, 'oro', 3)).toBe(100)
   })
@@ -359,7 +368,7 @@ describe('buildUninstrumentedHoldings', () => {
     type: 'investment',
     accountId: 'cash',
     destinationAccountId: accountId,
-    category: 'Crypto',
+    categoryId: 'Crypto',
     description: 'Aportación por importe',
     amount,
   })

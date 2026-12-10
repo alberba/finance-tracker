@@ -3,10 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { buildWealthViewModel } from '../../src/domain/wealth/view-model'
 import type { Month } from '../../src/lib/month'
 import type { State } from '../../src/scripts/types'
-import {
-  mobileAccountGroups,
-  monthHistory,
-} from '../../src/neon/sections/wealth/mobile-view-model'
+import { mobileAccountGroups, monthHistory } from '../../src/neon/sections/wealth/mobile-view-model'
 
 /**
  * A past year, so every month is available: January is closed in full,
@@ -33,7 +30,7 @@ function state(): State {
         month: 3,
         type: 'income',
         accountId: 'bank',
-        category: 'Nómina',
+        categoryId: 'Nómina',
         description: 'Nómina',
         amount: 400,
       },
