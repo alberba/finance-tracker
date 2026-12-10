@@ -537,10 +537,9 @@ export const useSyncStore = defineStore('sync', () => {
    * by `enqueue`/`amendPendingCreate`'s per-entity validation, or any other
    * write failure) the same visible way an already-queued command the
    * server rejects is (`lastError`/`showToast`) — never left to reject a
-   * caller's promise. Every domain-store call site fires the command-mapping
-   * functions fire-and-forget (`void syncListDiff(...)`, `void
-   * syncUpsert(...)`, …), so an unhandled rejection here would reach the
-   * user as nothing at all (audit's transversal guardrail, issue #138).
+   * caller's promise. Every domain-store call site fires its intention
+   * fire-and-forget, so an unhandled rejection here would reach the user as
+   * nothing at all (audit's transversal guardrail, issue #138).
    */
   function surfaceEnqueueError(error: unknown): void {
     const message =

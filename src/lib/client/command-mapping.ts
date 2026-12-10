@@ -9,12 +9,10 @@
  * - The authenticated client always uses sync; the demo enqueues into
  *   its local queue through the same calls and never sends them (#606).
  * - Domain stores keep mutating `financialStateStore.state` via
- *   `commitState` exactly as before; call sites call into this module
- *   *alongside* that (usually by snapshotting the relevant array
- *   before/after the `commitState` call and diffing — see
- *   `syncListDiff`), never instead of it. This is additive rather than a
- *   rewrite of the store layer — the least-invasive shape the assignment
- *   asked to prefer.
+ *   `commitState` exactly as before; the per-entity intention modules
+ *   (`category-write.ts`, `account-write.ts`, …, since #607) call into this
+ *   module *alongside* that, addressed by each entity's own id and rebuilt
+ *   from the live state — never by diffing before/after lists.
  * - Money amounts are NOT converted to minor units here. `entityCreateSchemas`
  *   /`entityUpdateSchemas` (`command-schemas.ts`) declare `amount` etc. as
  *   plain decimal `z.number()` — the same shape the domain layer already
@@ -330,53 +328,4 @@ async function resolveStoredEntityId(
 ): Promise<string | null> {
   const ref = await syncStore.getEntityRef(entityType, localId)
   return ref?.entityId ?? (await syncStore.peekPendingCreateId(entityType, identityMatch(localId)))
-}
-
-/**
- * Diffs a `{id}`-keyed array snapshot taken before/after a `commitState`
- * mutation and emits the corresponding `create`/`update`/`remove`
- * commands — the generic case for every list-shaped aggregate
- * (transactions, subscriptions, recurring rules, pending movements,
- * contributions). Bulk operations (multi-row edit/delete, subscription/
- * recurring-rule materialization) fall out of this for free: every row
- * that actually changed between the two snapshots gets its own command.
- *
- * `buildData` receives the current item and, for updates, its previous value
- * so callers can emit a minimal patch. It may return `null` to skip an item
- * (used when a required cross-entity reference — e.g. a pending movement's parent recurring rule
- * — hasn't synced yet) and otherwise must return plain JSON-serializable
- * data matching `entityCreateSchemas`/`entityUpdateSchemas` for
- * `entityType`.
- */
-export async function syncListDiff<T extends { id: string }>(
-  entityType: SyncEntityType,
-  before: readonly T[],
-  after: readonly T[],
-  buildData: (item: T, previous?: T) => Promise<JsonRecord | null> | JsonRecord | null,
-): Promise<boolean | void> {
-  const beforeById = new Map(before.map((item) => [item.id, item]))
-  const afterIds = new Set(after.map((item) => item.id))
-
-  for (const id of beforeById.keys()) {
-    if (!afterIds.has(id)) {
-      if (!(await syncRemove(entityType, id))) return false
-    }
-  }
-
-  for (const item of after) {
-    const prev = beforeById.get(item.id)
-    if (prev && JSON.stringify(prev) === JSON.stringify(item)) {
-      continue
-    }
-    const data = await buildData(item, prev)
-    if (data === null) {
-      return false
-    }
-    if (prev) {
-      if (!(await syncUpdate(entityType, item.id, data))) return false
-    } else {
-      if (!(await syncCreate(entityType, item.id, data))) return false
-    }
-  }
-  return true
 }

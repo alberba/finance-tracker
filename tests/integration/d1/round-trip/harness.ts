@@ -102,10 +102,10 @@ export interface RoundTrip {
 }
 
 /**
- * Yields to the event loop so the stores' floating enqueues (`void
- * syncListDiff(...)`, which have no observable completion signal) can reach
- * the outbox. It is a turn of the loop, not a wait on the clock: no timer, so
- * it keeps working under fake timers.
+ * Yields to the event loop so the stores' floating enqueues (the
+ * fire-and-forget per-entity intentions) can reach the outbox. It is a turn
+ * of the loop, not a wait on the clock: no timer, so it keeps working under
+ * fake timers.
  */
 async function yieldToEventLoop(): Promise<void> {
   for (let i = 0; i < 5; i += 1) {
@@ -361,9 +361,9 @@ export async function startRoundTrip(
     },
     reload: async () => {
       // Store mutations enqueue their commands from floating promises
-      // (`void syncListDiff(...)`), so wait until the client is quiet — the
-      // queue stable and, online, drained — instead of a fixed number of
-      // ticks, which is not enough under full-suite load.
+      // (the `void`-published intentions), so wait until the client is
+      // quiet — the queue stable and, online, drained — instead of a fixed
+      // number of ticks, which is not enough under full-suite load.
       await quiesce()
       // Then do what an F5 does: a brand-new client that re-reads everything
       // through the app's own bootstrap path. Projecting the payload by hand

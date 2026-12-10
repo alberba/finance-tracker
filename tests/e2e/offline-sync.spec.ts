@@ -50,7 +50,7 @@ function uniqueEmail(label: string): string {
  * `syncStore.init()` → `/api/changes` (pull) → `/api/sync` (flush) chain —
  * `syncStatus` defaults to `'idle'` ("Sincronizado" with no "N
  * pendiente(s)" suffix) *before* that chain has even started, and a
- * fire-and-forget mutation (`void syncListDiff(...)`, called from a
+ * fire-and-forget mutation (a `void`-published intention, called from a
  * form-save handler that resolves synchronously with the save itself) can
  * likewise not have reached its first `await` yet. Waiting for
  * `networkidle` (no in-flight requests for 500ms) after the first sighting
