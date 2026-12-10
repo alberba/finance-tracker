@@ -16,7 +16,7 @@ import {
 } from '../scripts/investment-movements'
 import { symbolsMatchInstrument } from '../domain/investment/symbol-matching'
 import { categoriesOfKind } from '../lib/categories'
-import { syncMovements } from '../lib/client/movement-commands'
+import { publishMovementCreate } from '../lib/client/movement-commands'
 import type { Transaction } from '../scripts/types'
 import { monthFromISO, todayISO, uid } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
@@ -176,11 +176,10 @@ export const useInvestmentStore = defineStore('investment', () => {
       declared: input.declared,
       createdAt: new Date().toISOString(),
     }
-    const before = financialStateStore.transactions
     financialStateStore.commitState((draft) => {
       draft.transactions.push(transaction)
     })
-    void syncMovements(before, financialStateStore.transactions, financialStateStore.currency)
+    void publishMovementCreate(transaction.id, transaction)
     showToast('Movimiento de inversión guardado.')
     void stockEventsStore.syncMovement(transaction, { toCash: input.toCash })
     return true

@@ -9,7 +9,15 @@ import { categoryNameOf } from '../lib/categories'
 import { settledCategoryId } from '../lib/client/category-write'
 import { settledAccountId } from '../lib/client/account-write'
 import { syncListDiff } from '../lib/client/command-mapping'
-import { syncMovements } from '../lib/client/movement-commands'
+import {
+  publishMovementCreate,
+  publishMovementRemove,
+  publishMovementUpdate,
+  publishMovementsCreate,
+  publishMovementsRemove,
+  publishMovementsUpdate,
+  type MovementRemoval,
+} from '../lib/client/movement-commands'
 import { accountingYear, buildMonthGroups, registryYears } from '../domain/transactions/registry'
 import {
   isTransactionType,
@@ -271,21 +279,21 @@ export const useMovementsStore = defineStore('movements', () => {
       return false
     }
 
-    const before = financialStateStore.transactions
+    const transaction: Transaction = {
+      id: uid('tx'),
+      date: input.date,
+      month: input.month,
+      type: input.type,
+      accountId: input.accountId,
+      ...(input.type === 'saving' ? { destinationAccountId: input.destinationAccountId } : {}),
+      categoryId: input.categoryId || null,
+      description: input.description.trim(),
+      amount: round2(input.amount),
+    }
     financialStateStore.commitState((draft) => {
-      draft.transactions.push({
-        id: uid('tx'),
-        date: input.date,
-        month: input.month,
-        type: input.type,
-        accountId: input.accountId,
-        ...(input.type === 'saving' ? { destinationAccountId: input.destinationAccountId } : {}),
-        categoryId: input.categoryId || null,
-        description: input.description.trim(),
-        amount: round2(input.amount),
-      })
+      draft.transactions.push(transaction)
     })
-    void syncMovements(before, financialStateStore.transactions, financialStateStore.currency)
+    void publishMovementCreate(transaction.id, transaction)
     return true
   }
 
@@ -311,7 +319,7 @@ export const useMovementsStore = defineStore('movements', () => {
       return false
     }
 
-    const before = financialStateStore.transactions
+    const known = financialStateStore.transactions.find((item) => item.id === id)
     financialStateStore.commitState((draft) => {
       const tx = draft.transactions.find((item): item is Transaction => item.id === id)
       if (!tx) {
@@ -332,7 +340,7 @@ export const useMovementsStore = defineStore('movements', () => {
       tx.description = description
       tx.amount = round2(amount)
     })
-    void syncMovements(before, financialStateStore.transactions, financialStateStore.currency)
+    void publishMovementUpdate(id, known)
     showToast('Movimiento actualizado.')
     return true
   }
@@ -344,11 +352,10 @@ export const useMovementsStore = defineStore('movements', () => {
   function deleteTransaction(id: string, { notify = true }: { notify?: boolean } = {}): boolean {
     const target = financialStateStore.transactions.find((tx) => tx.id === id)
     if (!target || target.remoteOperation) return false
-    const before = financialStateStore.transactions
     financialStateStore.commitState((draft) => {
       draft.transactions = draft.transactions.filter((item) => item.id !== id)
     })
-    void syncMovements(before, financialStateStore.transactions, financialStateStore.currency)
+    void publishMovementRemove({ id, lastKnown: target })
     ui.txSelectedIds = ui.txSelectedIds.filter((itemId) => itemId !== id)
     if (notify) showToast('Movimiento eliminado.')
     return true
@@ -361,11 +368,11 @@ export const useMovementsStore = defineStore('movements', () => {
    */
   function restoreTransaction(movement: Transaction): string {
     const id = uid('tx')
-    const before = financialStateStore.transactions
+    const restored = { ...movement, id }
     financialStateStore.commitState((draft) => {
-      draft.transactions.push({ ...movement, id })
+      draft.transactions.push(restored)
     })
-    void syncMovements(before, financialStateStore.transactions, financialStateStore.currency)
+    void publishMovementCreate(id, restored)
     return id
   }
 
@@ -394,7 +401,7 @@ export const useMovementsStore = defineStore('movements', () => {
     }
 
     let updated = 0
-    const before = financialStateStore.transactions
+    const knownById = new Map<string, Transaction>()
     financialStateStore.commitState((draft) => {
       draft.transactions.forEach((item) => {
         if (item.remoteOperation || !selectedIds.has(item.id)) {
@@ -405,6 +412,7 @@ export const useMovementsStore = defineStore('movements', () => {
           return
         }
         updated += 1
+        knownById.set(item.id, { ...item })
         if (newType && isTransactionType(newType)) {
           // Staying an investment keeps its investment account; any other change drops it.
           if (newType !== item.type) delete item.destinationAccountId
@@ -418,7 +426,7 @@ export const useMovementsStore = defineStore('movements', () => {
         }
       })
     })
-    void syncMovements(before, financialStateStore.transactions, financialStateStore.currency)
+    void publishMovementsUpdate([...knownById.keys()], knownById)
     showToast(`Actualizadas ${updated} filas.`)
   }
 
@@ -429,34 +437,32 @@ export const useMovementsStore = defineStore('movements', () => {
       return
     }
 
+    const removals: MovementRemoval[] = financialStateStore.transactions
+      .filter((item) => !item.remoteOperation && selectedIds.has(item.id))
+      .map((item) => ({ id: item.id, lastKnown: item }))
     const removed = selectedIds.size
-    const before = financialStateStore.transactions
     financialStateStore.commitState((draft) => {
       draft.transactions = draft.transactions.filter(
         (item) => item.remoteOperation || !selectedIds.has(item.id),
       )
     })
-    void syncMovements(before, financialStateStore.transactions, financialStateStore.currency)
+    void publishMovementsRemove(removals)
     ui.txSelectedIds = []
     showToast(`Eliminadas ${removed} filas.`)
   }
 
   async function refreshSubscriptions(recoveredIds: readonly string[] = []): Promise<void> {
-    const beforeTransactions = financialStateStore.transactions
     // Recovered dates must be saved even when their first charge is still in the future.
     const beforeSubscriptions = financialStateStore.subscriptions.map((subscription) =>
       recoveredIds.includes(subscription.id)
         ? { ...subscription, startDate: '', nextChargeDate: '' }
         : subscription,
     )
+    let generatedIds: string[] = []
     financialStateStore.commitState((draft) => {
-      materializeDueSubscriptions(draft, todayISO())
+      generatedIds = materializeDueSubscriptions(draft, todayISO()).generatedIds
     })
-    await syncMovements(
-      beforeTransactions,
-      financialStateStore.transactions,
-      financialStateStore.currency,
-    )
+    await publishMovementsCreate(generatedIds)
     await syncListDiff(
       'subscription',
       beforeSubscriptions,
@@ -479,8 +485,8 @@ export const useMovementsStore = defineStore('movements', () => {
     }
 
     let generatedCount = 0
+    let generatedIds: string[] = []
     const beforeSubscriptions = financialStateStore.subscriptions
-    const beforeTransactions = financialStateStore.transactions
     financialStateStore.commitState((draft) => {
       const subscription: Subscription = {
         id: uid('subscription'),
@@ -495,7 +501,9 @@ export const useMovementsStore = defineStore('movements', () => {
       }
       subscription.nextChargeDate = getFirstUpcomingChargeDate(subscription, todayISO())
       draft.subscriptions.push(subscription)
-      generatedCount = materializeDueSubscriptions(draft, todayISO()).generatedCount
+      const generated = materializeDueSubscriptions(draft, todayISO())
+      generatedCount = generated.generatedCount
+      generatedIds = generated.generatedIds
     })
     void syncListDiff(
       'subscription',
@@ -504,12 +512,8 @@ export const useMovementsStore = defineStore('movements', () => {
       (subscription) => buildSubscriptionData(subscription, financialStateStore.currency),
     )
     // `materializeDueSubscriptions` may also push already-due charges as
-    // ordinary transactions in the same commit — diff those too.
-    void syncMovements(
-      beforeTransactions,
-      financialStateStore.transactions,
-      financialStateStore.currency,
-    )
+    // ordinary transactions in the same commit — publish those creates too.
+    void publishMovementsCreate(generatedIds)
     showToast(
       generatedCount > 0
         ? `Suscripción guardada y ${generatedCount} gasto generado.`

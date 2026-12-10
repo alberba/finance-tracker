@@ -10,7 +10,17 @@ import { useUiStore } from '../../src/stores/ui'
 
 const showToast = vi.hoisted(() => vi.fn())
 vi.mock('../../src/scripts/toast', () => ({ showToast }))
-vi.mock('../../src/lib/client/movement-commands', () => ({ syncMovements: vi.fn() }))
+vi.mock('../../src/lib/client/movement-commands', () => ({
+  publishMovementCreate: vi.fn(),
+  publishMovementUpdate: vi.fn(),
+  publishMovementRemove: vi.fn(),
+  publishMovementsCreate: vi.fn(),
+  publishMovementsUpdate: vi.fn(),
+  publishMovementsRemove: vi.fn(),
+  buildMovementSavePublication: vi.fn(),
+  buildMovementData: vi.fn(),
+  movementFingerprint: vi.fn(),
+}))
 
 let pinia: Pinia
 const wrappers: { unmount(): void }[] = []

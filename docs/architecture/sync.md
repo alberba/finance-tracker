@@ -5,14 +5,17 @@ ellos, se pierde o el comando se rechaza; #205 fue un constructor que no lo llev
 
 ## Ida: de la UI a D1
 
-1. **Comando del movimiento**: `syncMovements` (`src/lib/client/movement-commands.ts`) recibe
-   las listas antes/después y la moneda general. Inversión, Movimientos, confirmación de
-   pendientes y `Vincular movimientos` usan la misma conversión y publicación. Cada comando se
-   construye releyendo el movimiento actual, no la copia de la lista, y se escribe junto a su
+1. **Comando del movimiento**: las intenciones de `src/lib/client/movement-commands.ts`
+   (`publishMovementCreate` / `publishMovementUpdate` / `publishMovementRemove` y sus
+   equivalentes en lote) reciben el id del movimiento fijado al aceptar la acción. Inversión,
+   Movimientos, confirmación de pendientes y `Vincular movimientos` usan la misma conversión
+   (`buildMovementData`) y publicación. Cada comando se construye releyendo el movimiento
+   actual del estado vivo —nunca una lista antes/después— y se escribe junto a su
    **generación persistida** en una sola transacción de IndexedDB de la cola
    (`src/lib/client/movement-publication.ts`): así una edición o un borrado posterior —también
-   desde otra pestaña, sin Web Locks— no se sobrescribe con una instantánea antigua. Su promesa
-   termina al publicar, antes de que el servidor confirme:
+   desde otra pestaña, sin Web Locks— no se sobrescribe con una instantánea antigua, y la
+   continuación tardía de un vínculo o una confirmación recurrente no resucita un movimiento
+   borrado. Su promesa termina al publicar, antes de que el servidor confirme:
    - Resuelve la cuenta; la categoría viaja por su propio id (#607), esperando si hace falta a que
      su `create` —recién encolado en esta sesión— aterrice antes en la cola. Omite el comando
      si la cuenta requerida no se puede resolver.
@@ -176,6 +179,29 @@ con el año explícito en el snapshot: guardar el de otro año no cambia el año
 año activo no intercambia nada en `financial-state`. La proyección deja de recortar los snapshots
 del año activo en un mapa por mes y de repartir sus saldos entre `accounts`/`investments`/
 `liabilities` según el tipo de cuenta del bootstrap.
+
+Los movimientos siguen el mismo patrón (#611): una sola colección en el `State`
+(`transactions`) con el `id` del servidor —el que el cliente acuñó al crear—, y las lecturas
+por año, mes contable o cuenta son derivadas (`domain/transactions/registry.ts` y los
+view-models de Movimientos e Inversión). Escribir es una intención por verbo en
+`src/lib/client/movement-commands.ts` (alta, edición, borrado, restauración, edición y borrado
+en lote, y los cargos materializados de suscripciones, cuyos ids devuelve
+`materializeDueSubscriptions`): el id se fija al aceptar en el store y el comando se reconstruye
+desde el estado vivo en el momento de publicar, sin comparar listas antes y después. La
+publicación conserva la disciplina de generaciones y huellas de `movement-publication.ts` para
+las continuaciones durables (vínculo de instrumento y confirmación de pendientes comparten
+conversión y publicación). La proyección devuelve el `id` de la fila y ya no el `legacyId`.
+
+**Decisión (#611): la Operación sigue aplanada en el cliente.** En el `State`, un movimiento de
+inversión lleva `side`, `units`, `unitPrice`, `fee`, `symbol` e `instrumentId` como campos
+propios, y la proyección los reconstruye desde el `tradeDetail` del servidor. La ADR 0002 manda
+sobre el _comando_ —la operación viaja anidada dentro del comando del movimiento, nunca como
+entidad aparte—, no sobre la representación en memoria: anidar también en el cliente obligaría
+a reescribir todos los lectores del dominio (posiciones, valoración, formularios y las
+plantillas de reglas y pendientes, que son de #613) sin cambiar ningún comportamiento, y
+perdería el estado «operación incompleta» que los campos opcionales representan y que la
+escritura debe preservar omitiendo la operación en vez de borrarla. Al escribir, el comando
+vuelve a anidar (`operation` en `buildMovementData`, `null` solo al salir de inversión).
 
 Los módulos `recurring-write.ts`, `recurring-rule-write.ts` e `instrument-link.ts` son el borde de
 acciones de Pinia que ejecuta las promesas (ADR 0006); los primitivos `Effect` —transacciones,
