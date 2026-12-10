@@ -11,7 +11,8 @@ import {
 import { accountsOfKind, cashAccounts } from '../../lib/accounts'
 import { formatMonthName } from '../../lib/format'
 import { round2 } from '../../lib/number'
-import type { SnapshotKind, State } from '../../scripts/types'
+import { hasSnapshotBalances, snapshotsByMonth, wealthSnapshotOf } from '../../lib/wealth-snapshots'
+import type { AccountKind, State } from '../../scripts/types'
 
 export interface SnapshotRowViewModel {
   id: string
@@ -22,7 +23,7 @@ export interface SnapshotRowViewModel {
 }
 
 export interface SnapshotGroupViewModel {
-  kind: SnapshotKind
+  kind: AccountKind
   title: string
   /** Singular and plural noun for the row count ("1 cuenta", "3 cuentas"). */
   unit: [string, string]
@@ -45,7 +46,7 @@ export interface WealthHistoryRow {
   key: string
   kind: 'group' | 'item' | 'total'
   /** Group the row belongs to; none for the total. */
-  group?: SnapshotKind
+  group?: AccountKind
   label: string
   /** One value per month of `history.months`; debt reads negative. */
   values: number[]
@@ -57,22 +58,22 @@ export interface WealthViewModel {
   history: { months: Month[]; rows: WealthHistoryRow[] }
 }
 
-export type SnapshotTotals = Record<SnapshotKind, number> & { net: number }
+export type SnapshotTotals = Record<AccountKind, number> & { net: number }
 
-const GROUPS: Array<{ kind: SnapshotKind; title: string; unit: [string, string] }> = [
-  { kind: 'accounts', title: 'Liquidez', unit: ['cuenta', 'cuentas'] },
-  { kind: 'investments', title: 'Inversión', unit: ['activo', 'activos'] },
-  { kind: 'liabilities', title: 'Deuda', unit: ['pasivo', 'pasivos'] },
+const GROUPS: Array<{ kind: AccountKind; title: string; unit: [string, string] }> = [
+  { kind: 'cash', title: 'Liquidez', unit: ['cuenta', 'cuentas'] },
+  { kind: 'investment', title: 'Inversión', unit: ['activo', 'activos'] },
+  { kind: 'liability', title: 'Deuda', unit: ['pasivo', 'pasivos'] },
 ]
 
 /** Debt subtracts from the net worth. */
-export const GROUP_SIGN: Record<SnapshotKind, 1 | -1> = {
-  accounts: 1,
-  investments: 1,
-  liabilities: -1,
+export const GROUP_SIGN: Record<AccountKind, 1 | -1> = {
+  cash: 1,
+  investment: 1,
+  liability: -1,
 }
 
-export function snapshotKey(kind: SnapshotKind, id: string): string {
+export function snapshotKey(kind: AccountKind, id: string): string {
   return `${kind}:${id}`
 }
 
@@ -99,28 +100,32 @@ function visibleMonthLimit(year: number): Month {
   return year === now.getFullYear() ? monthFromDate(now) : 12
 }
 
-function hasSnapshot(snapshot: Snapshot | undefined): boolean {
-  if (!snapshot) return false
-  return GROUPS.some(({ kind }) => Object.keys(snapshot[kind] ?? {}).length > 0)
-}
-
-export function buildWealthViewModel(state: State, month: Month): WealthViewModel {
+/**
+ * The wealth of one year (`state.year` by default): its snapshots are the
+ * derived reading of that year's slice of the one collection (#610), and
+ * each balance is read per account — its type comes from the account's kind.
+ */
+export function buildWealthViewModel(
+  state: State,
+  month: Month,
+  year: number = state.year,
+): WealthViewModel {
   const accounts = cashAccounts(state.accounts) as Entity[]
   const investmentAssets = accountsOfKind(state.accounts, 'investment') as Entity[]
   const liabilities = accountsOfKind(state.accounts, 'liability') as Entity[]
   const transactions = state.transactions as Transaction[]
-  const snapshots = state.snapshots as Record<string, Snapshot>
+  const snapshots: Record<string, Snapshot> = snapshotsByMonth(state.wealthSnapshots, year)
 
-  const entities: Record<SnapshotKind, Entity[]> = {
-    accounts,
-    investments: investmentAssets,
-    liabilities,
+  const entities: Record<AccountKind, Entity[]> = {
+    cash: accounts,
+    investment: investmentAssets,
+    liability: liabilities,
   }
   const balanceWith = (
     from: Record<string, Snapshot>,
-  ): Record<SnapshotKind, (id: string, month: Month) => number> => ({
-    accounts: (id, m) => computeAccountBalance(id, m, accounts, transactions, from),
-    investments: (id, m) =>
+  ): Record<AccountKind, (id: string, month: Month) => number> => ({
+    cash: (id, m) => computeAccountBalance(id, m, accounts, transactions, from),
+    investment: (id, m) =>
       computeInvestmentValue(
         id,
         m,
@@ -130,7 +135,7 @@ export function buildWealthViewModel(state: State, month: Month): WealthViewMode
         undefined,
         state.categories,
       ),
-    liabilities: (id, m) => computeLiabilityValue(id, m, liabilities, from),
+    liability: (id, m) => computeLiabilityValue(id, m, liabilities, from),
   })
   const balance = balanceWith(snapshots)
   // The calculated balance of the month leaves its own snapshot out: it is what
@@ -148,18 +153,18 @@ export function buildWealthViewModel(state: State, month: Month): WealthViewMode
       name: item.name,
       opening: round2(item.openingBalance || 0),
       calculated: round2(calculated[kind](item.id, month)),
-      snapshot: getSnapshotValue(snapshots, kind, month, item.id),
+      snapshot: getSnapshotValue(snapshots, month, item.id),
     })),
   }))
 
-  const limit = visibleMonthLimit(state.year)
+  const limit = visibleMonthLimit(year)
   const months: WealthMonthViewModel[] = ALL_MONTHS.map((entryMonth) => {
     const name = formatMonthName(entryMonth)
     return {
       month: entryMonth,
       label: name.slice(0, 3),
       name: name.toLowerCase(),
-      saved: hasSnapshot(snapshots[String(entryMonth)]),
+      saved: hasSnapshotBalances(wealthSnapshotOf(state.wealthSnapshots, year, entryMonth)),
       available: entryMonth <= limit,
     }
   })

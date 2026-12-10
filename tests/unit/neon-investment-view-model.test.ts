@@ -69,7 +69,9 @@ function portfolio(overrides: Record<string, unknown> = {}): State {
       buy('t2', 'Fondos', '2026-02-15', 10, 120, 'VWCE'),
       buy('t3', 'Oro', '2026-02-20', 4, 50, undefined, 2),
     ],
-    snapshots: { '3': { month: 3, investments: { fondos: 2640, oro: 180 }, accounts: {} } },
+    wealthSnapshots: [
+      { id: 'snap-2026-03', year: 2026, month: 3, balances: { fondos: 2640, oro: 180 } },
+    ],
     contributions: [],
     instruments: [
       {
@@ -141,7 +143,9 @@ describe('periodFigures', () => {
 
   it('una pérdida lleva el tono de pérdida y el menos tipográfico', () => {
     const state = portfolio({
-      snapshots: { '3': { month: 3, investments: { fondos: 2000, oro: 100 }, accounts: {} } },
+      wealthSnapshots: [
+        { id: 'snap-2026-03', year: 2026, month: 3, balances: { fondos: 2000, oro: 100 } },
+      ],
     })
     const [first] = periodFigures(simple(state), 'simple', { latest: true, twr: 0 })
     expect(first).toMatchObject({ value: '−12,5 %', sub: '−300,00 €', tone: 'loss' })
@@ -205,7 +209,9 @@ describe('compactChart', () => {
 
   it('con más de seis meses escribe uno sí y otro no, acabando siempre en el último', () => {
     const state = portfolio({
-      snapshots: { '9': { month: 9, investments: { fondos: 2640, oro: 180 }, accounts: {} } },
+      wealthSnapshots: [
+        { id: 'snap-2026-09', year: 2026, month: 9, balances: { fondos: 2640, oro: 180 } },
+      ],
     })
     const vm = buildInvestmentDashboardViewModel(state, 9, 'simple')
     const { months } = compactChart(vm, 'simple', [])
@@ -255,7 +261,9 @@ describe('leadFigure', () => {
 
   it('una pérdida lleva el tono de pérdida, el menos tipográfico y la flecha hacia abajo', () => {
     const state = portfolio({
-      snapshots: { '3': { month: 3, investments: { fondos: 2000, oro: 100 }, accounts: {} } },
+      wealthSnapshots: [
+        { id: 'snap-2026-03', year: 2026, month: 3, balances: { fondos: 2000, oro: 100 } },
+      ],
     })
     expect(leadFigure(simple(state), 'simple', twr, 2026, null)).toMatchObject({
       gain: '−300\u00a0€',
@@ -332,7 +340,7 @@ describe('accountRows y sortByKey', () => {
         { id: 'fondos', kind: 'investment', name: 'Fondos', openingBalance: 1000 },
       ],
       transactions: [buy('t1', 'Fondos', '2026-02-10', 5, 100, 'VWCE')],
-      snapshots: { '3': { month: 3, investments: { fondos: 1650 }, accounts: {} } },
+      wealthSnapshots: [{ id: 'snap-2026-03', year: 2026, month: 3, balances: { fondos: 1650 } }],
     })
     const [fondos] = accountRows(state, simple(state), 3)
     // 1.000 € at the start plus 500 € put in: 1.500 € that became 1.650 €.
@@ -424,10 +432,10 @@ describe('twrSeries', () => {
   // one, with nothing put in: +20 % by March. February has no close.
   const closes = () =>
     portfolio({
-      snapshots: {
-        '1': { month: 1, investments: { fondos: 1000, oro: 0 }, accounts: {} },
-        '3': { month: 3, investments: { fondos: 1200, oro: 0 }, accounts: {} },
-      },
+      wealthSnapshots: [
+        { id: 'snap-2026-01', year: 2026, month: 1, balances: { fondos: 1000, oro: 0 } },
+        { id: 'snap-2026-03', year: 2026, month: 3, balances: { fondos: 1200, oro: 0 } },
+      ],
     })
 
   it('da la TWR acumulada en cada cierre y arrastra la última a los meses sin cierre', () => {

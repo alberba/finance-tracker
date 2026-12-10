@@ -56,9 +56,9 @@ function ethDetail() {
       buy('t1', 1, 10, 100, { instrumentId: 'i-eth' }),
       buy('t2', 2, 4, 120, { categoryId: 'Bitvavo' }),
     ],
-    snapshots: {
-      '3': { month: 3, accounts: {}, investments: { crypto: 1200, bitvavo: 600 }, liabilities: {} },
-    },
+    wealthSnapshots: [
+      { id: 'snap-2026-03', year: 2026, month: 3, balances: { crypto: 1200, bitvavo: 600 } },
+    ],
     contributions: [],
   })
   const vm = buildInvestmentDashboardViewModel(state, 3, 'simple', { quotes: true })

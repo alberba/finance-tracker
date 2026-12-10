@@ -37,7 +37,7 @@ function state(overrides: Partial<State> = {}): State {
     currency: 'EUR',
     accounts: [{ kind: 'cash', id: 'bank', name: 'Banco', openingBalance: 10000 }],
     transactions: [],
-    snapshots: {},
+    wealthSnapshots: [],
     budgetCells: [],
     goals: Object.fromEntries(
       ['short', 'medium', 'long', 'investmentTotal', 'investmentFunds', 'investmentCrypto'].map(
@@ -272,16 +272,18 @@ describe('«Por confirmar»', () => {
 })
 
 describe('Patrimonio', () => {
-  const months = (values: number[]): State['snapshots'] =>
-    Object.fromEntries(
-      values.map((value, index) => [
-        String(index + 1),
-        { month: index + 1, accounts: { bank: value } } as unknown as State['snapshots'][string],
-      ]),
-    )
+  const months = (values: number[]): State['wealthSnapshots'] =>
+    values.map((value, index) => ({
+      id: `snap-2026-${String(index + 1).padStart(2, '0')}`,
+      year: 2026,
+      month: (index + 1) as State['wealthSnapshots'][number]['month'],
+      balances: { bank: value },
+    }))
 
   it('gives the net worth with its change this month and since the start of the range', () => {
-    const vm = build({ snapshots: months([100000, 0, 0, 0, 0, 0, 0, 0, 146180.37, 148320.57]) })
+    const vm = build({
+      wealthSnapshots: months([100000, 0, 0, 0, 0, 0, 0, 0, 146180.37, 148320.57]),
+    })
     expect(vm.wealth.value).toBe('148.320,57 €')
     expect(vm.wealth.monthChange).toEqual({ text: '+2.140,20 € (+1,5 %)', tone: 'gain' })
     expect(vm.wealth.periodChange).toEqual({
@@ -292,20 +294,22 @@ describe('Patrimonio', () => {
   })
 
   it('measures the change from the first month the range draws, and drops it on «1m»', () => {
-    const snapshots = months([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => n * 1000))
+    const wealthSnapshots = months([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => n * 1000))
     // 3m: July (7.000) to October (10.000).
-    expect(build({ snapshots }, { range: '3m' }).wealth.periodChange).toEqual({
+    expect(build({ wealthSnapshots }, { range: '3m' }).wealth.periodChange).toEqual({
       text: '+42,9 %',
       tone: 'gain',
       label: 'en 3 meses',
     })
-    expect(build({ snapshots }, { range: '6m' }).wealth.periodChange?.label).toBe('en 6 meses')
-    expect(build({ snapshots }, { range: '1m' }).wealth.periodChange).toBeNull()
+    expect(build({ wealthSnapshots }, { range: '6m' }).wealth.periodChange?.label).toBe(
+      'en 6 meses',
+    )
+    expect(build({ wealthSnapshots }, { range: '1m' }).wealth.periodChange).toBeNull()
   })
 
   it('gives each point its own two changes, also for a screen reader', () => {
-    const snapshots = months([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => n * 1000))
-    const { steps, chart } = build({ snapshots }, { range: '3m' }).wealth
+    const wealthSnapshots = months([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => n * 1000))
+    const { steps, chart } = build({ wealthSnapshots }, { range: '3m' }).wealth
     // July opens the range: its month change is against June, nothing since July yet.
     expect(steps[0]).toEqual({
       month: { text: '+1.000,00 € (+16,7 %)', tone: 'gain', label: 'en julio' },
@@ -316,26 +320,26 @@ describe('Patrimonio', () => {
   })
 
   it('tones a change of zero as neutral', () => {
-    const vm = build({ snapshots: months([1000, 1000]) })
+    const vm = build({ wealthSnapshots: months([1000, 1000]) })
     expect(vm.wealth.monthChange?.tone).toBe('neutral')
   })
 
   it('draws the range picked: two months, four, seven or the year so far', () => {
-    const snapshots = months([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => n * 1000))
-    expect(build({ snapshots }, { range: '1m' }).wealth.chart.labels).toEqual(['sep', 'oct'])
-    expect(build({ snapshots }, { range: '3m' }).wealth.chart.labels).toEqual([
+    const wealthSnapshots = months([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => n * 1000))
+    expect(build({ wealthSnapshots }, { range: '1m' }).wealth.chart.labels).toEqual(['sep', 'oct'])
+    expect(build({ wealthSnapshots }, { range: '3m' }).wealth.chart.labels).toEqual([
       'jul',
       'ago',
       'sep',
       'oct',
     ])
-    expect(build({ snapshots }, { range: '6m' }).wealth.chart.labels).toHaveLength(7)
-    expect(build({ snapshots }, { range: '1a' }).wealth.chart.labels).toHaveLength(10)
+    expect(build({ wealthSnapshots }, { range: '6m' }).wealth.chart.labels).toHaveLength(7)
+    expect(build({ wealthSnapshots }, { range: '1a' }).wealth.chart.labels).toHaveLength(10)
   })
 
   it('starts the range at a month picked by hand, up to today', () => {
-    const snapshots = months([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => n * 1000))
-    const vm = build({ snapshots }, { range: 'from-2026-5' })
+    const wealthSnapshots = months([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => n * 1000))
+    const vm = build({ wealthSnapshots }, { range: 'from-2026-5' })
     expect(vm.rangeLabel).toBe('desde mayo')
     expect(vm.rangeSpan).toBe('may – oct 2026')
     expect(vm.wealth.chart.labels).toEqual(['may', 'jun', 'jul', 'ago', 'sep', 'oct'])
@@ -355,14 +359,15 @@ describe('Patrimonio', () => {
   it('uses each year’s balances and movements for both charts across January', () => {
     const vm = build(
       {
-        historicalSnapshots: {
-          2025: {
-            12: { month: 12, accounts: { bank: 450 }, investments: { fund: 100 }, liabilities: {} },
+        wealthSnapshots: [
+          {
+            id: 'snap-2025-12',
+            year: 2025,
+            month: 12,
+            balances: { bank: 450, fund: 100 },
           },
-        },
-        snapshots: {
-          1: { month: 1, accounts: { bank: 600 }, investments: { fund: 150 }, liabilities: {} },
-        },
+          { id: 'snap-2026-01', year: 2026, month: 1, balances: { bank: 600, fund: 150 } },
+        ],
         accounts: [
           { id: 'bank', kind: 'cash', name: 'Banco', openingBalance: 10000 },
           { id: 'fund', kind: 'investment', name: 'Fondo', openingBalance: 0 },
@@ -387,7 +392,10 @@ describe('Patrimonio', () => {
   })
 
   it('names the evolution for screen readers', () => {
-    const vm = build({ snapshots: months([1000, 1500]) }, { today: '2026-02-10', range: '1m' })
+    const vm = build(
+      { wealthSnapshots: months([1000, 1500]) },
+      { today: '2026-02-10', range: '1m' },
+    )
     expect(vm.wealth.chart.label).toBe(
       'Evolución del patrimonio de enero a febrero: de 1.000,00 € a 1.500,00 €',
     )

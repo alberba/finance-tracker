@@ -57,10 +57,11 @@
  * - `settings.ts`'s TWR liquidity toggle sends the whole selection through
  *   `syncTwrLiquidityAccounts` in `account-write.ts` (a `settingsUpdate`),
  *   resolved to server `account` ids.
- * - `wealth.ts`'s `saveSnapshot` sync-upserts the `wealthSnapshot` row with
- *   its balances nested under `data.balances` (resolved to server `account`
- *   ids via `settledAccountId`) — see `command-schemas.ts`'s doc comment for
- *   why `snapshot_balances` travels nested instead of as its own command.
+ * - `wealth.ts`'s `saveSnapshot` publishes the snapshot by its own id
+ *   (`publishWealthSnapshotSave` in `wealth-snapshot.ts`), with its balances
+ *   nested under `data.balances` (resolved to server `account` ids via
+ *   `settledAccountId`) — see `command-schemas.ts`'s doc comment for why
+ *   `snapshot_balances` travels nested instead of as its own command.
  * - `market.ts` syncs private quote configuration and holdings through
  *   `userInstrument.quoteConfig`. Its creation materializes the shared
  *   catalog reference; editing a quote source never edits another user's row.
@@ -78,7 +79,6 @@
 
 import type { DashboardLayoutPreference } from '../dashboard-layout'
 import type { InvestmentGrouping } from '../investment-grouping'
-import type { Month } from '../month'
 import { useSyncStore } from '../../stores/sync'
 import type { SyncEntityType } from '../server/sync/command-schemas'
 import { newId } from './ids'
@@ -236,9 +236,9 @@ export async function syncRemove(
 /**
  * Create-if-absent, update-otherwise — for aggregates whose identity is a
  * real natural key (`matches` over the row's own columns) rather than the
- * UI-visible "add"/"edit" distinction: a category (name+kind), a goal
- * (key), a budget cell `(categoryId, year, month)`, a snapshot
- * `(year, month)`.
+ * UI-visible "add"/"edit" distinction: a goal (key), a budget cell
+ * `(categoryId, year, month)`. (Snapshots carry their own id since #610 —
+ * see `wealth-snapshot.ts`.)
  *
  * `updateData` (defaults to `data`) is what's sent as the `update` patch —
  * distinct from `data` for an entity whose identity is a natural key that
@@ -330,23 +330,6 @@ async function resolveStoredEntityId(
 ): Promise<string | null> {
   const ref = await syncStore.getEntityRef(entityType, localId)
   return ref?.entityId ?? (await syncStore.peekPendingCreateId(entityType, identityMatch(localId)))
-}
-
-/**
- * Upserts a wealth snapshot, addressed by the year and month it belongs to
- * (ADR 0001). The snapshot's date is derived from those two, so they cannot
- * drift apart.
- */
-export async function syncWealthSnapshot(
-  year: number,
-  month: Month,
-  balances: unknown,
-): Promise<void> {
-  await syncUpsertByKey(
-    'wealthSnapshot',
-    (snapshot) => snapshot.year === year && snapshot.month === month,
-    { snapshotDate: `${year}-${String(month).padStart(2, '0')}-01`, year, month, balances },
-  )
 }
 
 /**

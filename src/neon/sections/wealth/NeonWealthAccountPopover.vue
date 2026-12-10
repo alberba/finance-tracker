@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 
 import type { WealthViewModel } from '../../../domain/wealth/view-model'
 import type { Month } from '../../../lib/month'
-import type { SnapshotKind } from '../../../scripts/types'
+import type { AccountKind } from '../../../scripts/types'
 import NeonRowPopover from '../../ui/NeonRowPopover.vue'
 import NeonWealthAccountBody from './NeonWealthAccountBody.vue'
 import { accountDetail } from './view-model'
@@ -12,7 +12,7 @@ import { accountDetail } from './view-model'
 // beside its row of «Lo que tienes». The phone shows it in a detail panel.
 const props = defineProps<{
   view: WealthViewModel
-  target: { kind: SnapshotKind; id: string } | null
+  target: { kind: AccountKind; id: string } | null
   /** The month it opens on: the cover's. */
   month: Month
 }>()

@@ -24,7 +24,7 @@ import {
   type QuoteStatus,
   type RecurringFrequency,
   type RecurringRule,
-  type SnapshotRow,
+  type WealthSnapshot,
   type State,
   type StockEventsSettings,
   type StockEventsSymbolMapping,
@@ -74,7 +74,7 @@ export const EMPTY_STATE_SEED = {
   ],
   transactions: [],
   subscriptions: [],
-  snapshots: {},
+  wealthSnapshots: [],
   budgetCells: [],
   goals: {},
   savingGoals: [],
@@ -144,16 +144,7 @@ export function normalizeState(candidate: unknown): State {
     categories: normalizeCategories(input?.categories ?? base.categories ?? []),
     transactions: normalizeTransactions(input?.transactions || base.transactions || []),
     subscriptions: normalizeSubscriptions(input?.subscriptions || base.subscriptions || []),
-    snapshots: normalizeSnapshots(input?.snapshots || base.snapshots || {}),
-    ...(input.historicalSnapshots
-      ? {
-          historicalSnapshots: Object.fromEntries(
-            Object.entries(asRecord(input.historicalSnapshots))
-              .filter(([key]) => /^[1-9][0-9]{3}$/.test(key) && Number(key) !== year)
-              .map(([key, snapshots]) => [key, normalizeSnapshots(snapshots)]),
-          ),
-        }
-      : {}),
+    wealthSnapshots: normalizeWealthSnapshots(input?.wealthSnapshots ?? base.wealthSnapshots ?? []),
     budgetCells: normalizeBudgetCells(input?.budgetCells ?? base.budgetCells ?? []),
     goals: normalizeGoals(input?.goals || base.goals || {}, year),
     savingGoals: normalizeSavingGoals(input?.savingGoals || base.savingGoals || []),
@@ -714,23 +705,30 @@ function normalizeTime(value: unknown): string {
   return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`
 }
 
-function normalizeSnapshots(input: unknown): Record<string, SnapshotRow> {
-  const rawInput = (input || {}) as Record<string, unknown>
-  const output: Record<string, SnapshotRow> = {}
-
-  Object.entries(rawInput).forEach(([monthKey, snapshotRaw]) => {
-    const month = asMonth(parseIntSafe(monthKey, 0))
-    if (!month) return
-    const snapshot = (snapshotRaw || {}) as Partial<SnapshotRow>
-    output[String(month)] = {
+/**
+ * The wealth snapshots as stored (#610): one per (year, month), by the
+ * server's own id, with one balance per account. Every year coexists in this
+ * one list — «the snapshots of the active year» is a derived reading
+ * (`src/lib/wealth-snapshots.ts`), so normalizing never splits by year. An
+ * idless row is a hand-built fixture, never a server row: it mints one
+ * rather than deriving an identity from its date.
+ */
+function normalizeWealthSnapshots(input: unknown): WealthSnapshot[] {
+  const byYearMonth = new Map<string, WealthSnapshot>()
+  const items = Array.isArray(input) ? input : []
+  for (const item of items) {
+    const raw = asRecord(item)
+    const month = asMonth(Number(raw.month))
+    const year = Number(raw.year)
+    if (!month || !Number.isInteger(year) || year < 1000 || year > 9999) continue
+    byYearMonth.set(`${year}:${month}`, {
+      id: String(raw.id || '').trim() || uid('snapshot'),
+      year,
       month,
-      accounts: normalizeNumberMap(snapshot?.accounts || {}),
-      investments: normalizeNumberMap(snapshot?.investments || {}),
-      liabilities: normalizeNumberMap(snapshot?.liabilities || {}),
-    }
-  })
-
-  return output
+      balances: normalizeNumberMap(raw.balances || {}),
+    })
+  }
+  return [...byYearMonth.values()].sort((a, b) => a.year - b.year || a.month - b.month)
 }
 
 function normalizeNumberMap(map: unknown): Record<string, number> {

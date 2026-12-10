@@ -46,7 +46,12 @@ function operation(
 }
 
 function snapshot(month: number, value: number) {
-  return { month, accounts: {}, investments: { crypto: value }, liabilities: {} }
+  return {
+    id: `snap-2026-${String(month).padStart(2, '0')}`,
+    year: 2026,
+    month: month as Month,
+    balances: { crypto: value },
+  }
 }
 
 // BTC: 1 unit in January, a second in February. ETH: 10 units in February.
@@ -66,11 +71,7 @@ function crypto(overrides: Record<string, unknown> = {}): State {
       operation('t2', '2026-02-10', 'buy', 1, 3000, 'i-btc', 'BTC'),
       operation('t3', '2026-02-12', 'buy', 10, 100, 'i-eth', 'ETH'),
     ],
-    snapshots: {
-      '1': snapshot(1, 1100),
-      '2': snapshot(2, 6200),
-      '3': snapshot(3, 6800),
-    },
+    wealthSnapshots: [snapshot(1, 1100), snapshot(2, 6200), snapshot(3, 6800)],
     contributions: [],
     ...overrides,
   })

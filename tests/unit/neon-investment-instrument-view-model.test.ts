@@ -87,7 +87,7 @@ function portfolio(overrides: Record<string, unknown> = {}): State {
       operation('t4', '2026-02-20', 'sell', 2, 130, { instrumentId: 'i-eth', symbol: 'ETH' }),
       operation('t5', '2026-03-02', 'buy', 4, 120, { categoryId: 'Bitvavo', symbol: 'ETH' }),
     ],
-    snapshots: {},
+    wealthSnapshots: [],
     contributions: [],
     ...overrides,
   })

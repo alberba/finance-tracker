@@ -514,10 +514,12 @@
       "categoryId": "seed-category-investment-8"
     }
   ],
-  "snapshots": {
-    "1": {
+  "wealthSnapshots": [
+    {
+      "id": "seed-snapshot-1",
+      "year": 2026,
       "month": 1,
-      "accounts": {
+      "balances": {
         "revolut": 1267.56,
         "santander": 834.72,
         "trade-republic": 537.61,
@@ -527,9 +529,7 @@
         "revolut-ahorros": 3089.98,
         "efectivo": 155.95,
         "matchbetting": 75.34,
-        "bitvavo": 243.83
-      },
-      "investments": {
+        "bitvavo": 243.83,
         "fondos-indexados": 5037.87,
         "oro": 424.61,
         "etf-plata": 282.87,
@@ -539,12 +539,13 @@
         "etf-iqqi": 291.24,
         "acciones": 945.54,
         "crypto": 628.18
-      },
-      "liabilities": {}
+      }
     },
-    "2": {
+    {
+      "id": "seed-snapshot-2",
+      "year": 2026,
       "month": 2,
-      "accounts": {
+      "balances": {
         "revolut": 1299.11,
         "santander": 895.83,
         "trade-republic": 622.0,
@@ -554,9 +555,7 @@
         "revolut-ahorros": 3145.02,
         "efectivo": 224.02,
         "matchbetting": 158.74,
-        "bitvavo": 368.35
-      },
-      "investments": {
+        "bitvavo": 368.35,
         "fondos-indexados": 5045.86,
         "oro": 462.0,
         "etf-plata": 362.62,
@@ -566,10 +565,9 @@
         "etf-iqqi": 322.45,
         "acciones": 932.9,
         "crypto": 624.89
-      },
-      "liabilities": {}
+      }
     }
-  },
+  ],
   "budgetCells": [
     {
       "categoryId": "seed-category-income-0",

@@ -78,14 +78,7 @@ describe('contribution-workflow helpers', () => {
         { id: 'Fondos Indexados', kind: 'investment', name: 'Fondos Indexados', sortOrder: 0 },
       ],
       transactions: [],
-      snapshots: {
-        0: {
-          month: 0,
-          accounts: {},
-          investments: { 'fondos-indexados': 12000 },
-          liabilities: {},
-        },
-      },
+      wealthSnapshots: [],
       budgetCells: [],
       goals: {},
       contributions: [

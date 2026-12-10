@@ -94,7 +94,7 @@ function state() {
       buy('t3', '2026-01-12', 3, 100, 'tr', 'i-eth'),
       buy('t4', '2026-02-01', 10, 100, 'tr', 'i-xdwh'),
     ],
-    snapshots: {},
+    wealthSnapshots: [],
     contributions: [],
   })
 }

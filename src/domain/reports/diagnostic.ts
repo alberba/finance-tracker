@@ -97,9 +97,9 @@ export const DIAGNOSTIC_OPTIONS = [
   '3y',
   '5y',
   'all',
-  'accounts',
-  'investments',
-  'liabilities',
+  'cash',
+  'investment',
+  'liability',
   'custom',
 ] as const
 

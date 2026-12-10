@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { formatMoney } from '../../../lib/format'
-import type { SnapshotKind } from '../../../scripts/types'
+import type { AccountKind } from '../../../scripts/types'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonMonthStepper from '../../ui/NeonMonthStepper.vue'
 import NeonWealthEquation from './NeonWealthEquation.vue'
@@ -33,10 +33,10 @@ const {
   stepMonth,
 } = useMonthClose()
 
-const SWATCH: Record<SnapshotKind, string> = {
-  accounts: 'bg-faint',
-  investments: 'bg-lilac',
-  liabilities: 'bg-peach',
+const SWATCH: Record<AccountKind, string> = {
+  cash: 'bg-faint',
+  investment: 'bg-lilac',
+  liability: 'bg-peach',
 }
 </script>
 

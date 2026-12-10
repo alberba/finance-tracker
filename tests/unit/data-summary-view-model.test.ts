@@ -7,7 +7,7 @@ describe('buildDataSummaryViewModel', () => {
   it('resume los totales sin la línea de origen ni de último guardado local', () => {
     const state = {
       transactions: [{}, {}],
-      snapshots: { '2026-1': {} },
+      wealthSnapshots: [{ id: 'snap-2026-01', year: 2026, month: 1, balances: {} }],
       contributions: [{}, {}, {}],
       meta: { source: 'sync', savedAt: '2026-01-01T00:00:00.000Z' },
     } as unknown as State

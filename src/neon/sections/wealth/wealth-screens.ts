@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
-import type { SnapshotKind } from '../../../scripts/types'
+import type { AccountKind } from '../../../scripts/types'
 import type { EvolutionRange } from './evolution-range'
 
 // Presentation state of Patrimonio (#435, #436): which of its two
@@ -16,7 +16,7 @@ export type WealthScreen = 'home' | 'months'
 export type WealthTab = 'accounts' | 'mix'
 /** Mobile «Balance por meses»: write down the month, or read every month. */
 export type MonthsView = 'close' | 'history'
-export type AccountFilter = 'all' | SnapshotKind
+export type AccountFilter = 'all' | AccountKind
 
 export const useNeonWealthScreens = defineStore('neon-wealth-screens', () => {
   const screen = ref<WealthScreen>('home')

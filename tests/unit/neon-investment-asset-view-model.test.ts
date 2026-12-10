@@ -67,7 +67,9 @@ function portfolio(overrides: Record<string, unknown> = {}): State {
         amount: 200,
       },
     ],
-    snapshots: { '3': { month: 3, investments: { fondos: 1980, oro: 180 }, accounts: {} } },
+    wealthSnapshots: [
+      { id: 'snap-2026-03', year: 2026, month: 3, balances: { fondos: 1980, oro: 180 } },
+    ],
     contributions: [],
     instruments: [
       {

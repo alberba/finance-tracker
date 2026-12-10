@@ -1,6 +1,7 @@
 import { accountingYear } from '../../../domain/transactions/registry'
 import { getWealthByMonth } from '../../../lib/finance-core'
 import { ALL_MONTHS, type Month } from '../../../lib/month'
+import { snapshotsByMonth, wealthSnapshotYears } from '../../../lib/wealth-snapshots'
 import type { State, Transaction } from '../../../scripts/types'
 import type { EvolutionPoint } from './view-model'
 
@@ -65,16 +66,14 @@ export function wealthTimeline(
   }
   const pastYears = new Set([
     ...years.keys(),
-    ...Object.keys(state.historicalSnapshots ?? {})
-      .map(Number)
-      .filter((past) => past < year),
+    ...wealthSnapshotYears(state.wealthSnapshots).filter((past) => past < year),
   ])
   const first = Math.min(year, ...pastYears)
 
   const past: TimelinePoint[] = []
   for (let pastYear = first; pastYear < year; pastYear++) {
     const transactions = years.get(pastYear) ?? []
-    const snapshots = state.historicalSnapshots?.[pastYear] ?? {}
+    const snapshots = snapshotsByMonth(state.wealthSnapshots, pastYear)
     for (const month of ALL_MONTHS) {
       const { net } = getWealthByMonth(
         month,

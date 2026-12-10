@@ -40,7 +40,7 @@ function createState(subscription: Subscription): State {
     categories: [{ id: 'Ocio', kind: 'expense', name: 'Ocio', sortOrder: 0 }],
     transactions: [],
     subscriptions: [subscription],
-    snapshots: {},
+    wealthSnapshots: [],
     budgetCells: [],
     savingGoals: [],
     goals: {

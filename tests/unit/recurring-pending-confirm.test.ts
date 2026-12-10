@@ -66,7 +66,7 @@ function setupState(pendingMovements: PendingMovement[]) {
       { id: 'Cripto', kind: 'investment', name: 'Cripto', sortOrder: 0 },
     ],
     transactions: [],
-    snapshots: {},
+    wealthSnapshots: [],
     budgetCells: [],
     goals: {},
     contributions: [],

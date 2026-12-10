@@ -40,7 +40,7 @@ function visibleState(state: State) {
       unitPrice: transaction.unitPrice ?? null,
     })),
     subscriptions: state.subscriptions,
-    snapshots: state.snapshots,
+    wealthSnapshots: state.wealthSnapshots,
     budgetCells: state.budgetCells,
     goals: state.goals,
     savingGoals: state.savingGoals,

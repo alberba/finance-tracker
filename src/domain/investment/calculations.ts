@@ -8,9 +8,10 @@ import {
   type Entity,
   type Snapshot,
   type Transaction,
-  type WealthSnapshot,
+  type WealthTotals,
 } from '../../lib/finance-core'
 import { accountsOfKind } from '../../lib/accounts'
+import { snapshotsByMonth } from '../../lib/wealth-snapshots'
 import { categoryNameOf } from '../../lib/categories'
 import { findLiquidityTargets } from '../../scripts/contribution-workflow'
 import type { State } from '../../scripts/types'
@@ -28,8 +29,9 @@ function accounts(state: State): Entity[] {
 function transactions(state: State): Transaction[] {
   return state.transactions as Transaction[]
 }
+/** The active year's snapshots by month: a derived reading of the one collection (#610). */
 function snapshots(state: State): Record<string, Snapshot> {
-  return state.snapshots as Record<string, Snapshot>
+  return snapshotsByMonth(state.wealthSnapshots, state.year)
 }
 
 export function computeInvestmentValue(state: State, assetId: string, month: MonthOrStart): number {
@@ -58,7 +60,7 @@ export function computeAccountBalance(
   )
 }
 
-export function wealthByMonth(state: State, month: MonthOrStart): WealthSnapshot {
+export function wealthByMonth(state: State, month: MonthOrStart): WealthTotals {
   return coreWealthByMonth(
     month,
     accounts(state),

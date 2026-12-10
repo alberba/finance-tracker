@@ -35,15 +35,15 @@ function state(): State {
         amount: 400,
       },
     ],
-    snapshots: {
-      '1': {
+    wealthSnapshots: [
+      {
+        id: 'snap-2020-01',
+        year: 2020,
         month: 1,
-        accounts: { bank: 1000, cash: 50 },
-        investments: { fund: 2000 },
-        liabilities: { car: 500 },
+        balances: { bank: 1000, cash: 50, fund: 2000, car: 500 },
       },
-      '2': { month: 2, accounts: { bank: 1200 }, investments: {}, liabilities: {} },
-    },
+      { id: 'snap-2020-02', year: 2020, month: 2, balances: { bank: 1200 } },
+    ],
   } as unknown as State
 }
 
@@ -62,7 +62,7 @@ describe('mobileAccountGroups', () => {
       ['Banco', '1.600\u00a0€'],
       ['Efectivo en mano', '50\u00a0€'],
     ])
-    expect(groups[0].tiles[0]).toMatchObject({ id: 'bank', kind: 'accounts' })
+    expect(groups[0].tiles[0]).toMatchObject({ id: 'bank', kind: 'cash' })
   })
 
   it('tells what each account moved since the month before, coloured only when it is big', () => {
@@ -79,10 +79,10 @@ describe('mobileAccountGroups', () => {
     empty.accounts = empty.accounts.filter((account) => account.kind !== 'liability')
     const view = buildWealthViewModel(empty, 3)
     expect(mobileAccountGroups(view, 3, 'all').map((group) => group.kind)).toEqual([
-      'accounts',
-      'investments',
+      'cash',
+      'investment',
     ])
-    expect(mobileAccountGroups(view, 3, 'liabilities')).toEqual([])
+    expect(mobileAccountGroups(view, 3, 'liability')).toEqual([])
   })
 
   it('has no month before in January', () => {
@@ -91,10 +91,10 @@ describe('mobileAccountGroups', () => {
   })
 
   it('keeps only the group that was picked', () => {
-    expect(mobileAccountGroups(vm(), 3, 'investments').map((group) => group.title)).toEqual([
+    expect(mobileAccountGroups(vm(), 3, 'investment').map((group) => group.title)).toEqual([
       'Inversión',
     ])
-    expect(mobileAccountGroups(vm(), 3, 'liabilities')[0].tiles[0].value).toBe('−500\u00a0€')
+    expect(mobileAccountGroups(vm(), 3, 'liability')[0].tiles[0].value).toBe('−500\u00a0€')
   })
 })
 

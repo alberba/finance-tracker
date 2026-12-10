@@ -55,7 +55,7 @@ describe('wealthTimeline', () => {
   it('is the current year alone when there is nothing earlier', () => {
     const state = {
       transactions: [],
-      historicalSnapshots: {},
+      wealthSnapshots: [],
       accounts: [],
     } as unknown as State
     const current = [
@@ -89,7 +89,7 @@ describe('wealthTimeline con años anteriores', () => {
     const state = {
       ...base,
       transactions: [tx('t1', '2025-03-10', 'income', 100), tx('t2', '2025-05-02', 'expense', 40)],
-      historicalSnapshots: {},
+      wealthSnapshots: [],
     } as unknown as State
     const points = wealthTimeline(state, current, 2026)
     expect(points[0]).toEqual({ year: 2025, month: 3, value: 100, open: false })
@@ -102,9 +102,7 @@ describe('wealthTimeline con años anteriores', () => {
     const state = {
       ...base,
       transactions: [],
-      historicalSnapshots: {
-        2024: { 6: { month: 6, accounts: { a: 500 }, investments: {}, liabilities: {} } },
-      },
+      wealthSnapshots: [{ id: 'snap-2024-06', year: 2024, month: 6, balances: { a: 500 } }],
     } as unknown as State
     const points = wealthTimeline(state, current, 2026)
     expect(points[0]).toEqual({ year: 2024, month: 6, value: 500, open: false })
@@ -120,7 +118,7 @@ describe('wealthTimeline con años anteriores', () => {
         tx('t2', '2027-02-01', 'income', 100),
         { ...tx('t3', 'sin-fecha', 'income', 100), month: 1 as Month },
       ],
-      historicalSnapshots: { 2026: {}, 2030: {} },
+      wealthSnapshots: [{ id: 'snap-2030-01', year: 2030, month: 1, balances: { a: 1 } }],
     } as unknown as State
     expect(wealthTimeline(state, current, 2026)).toEqual([
       { year: 2026, month: 1, value: 700, open: false },

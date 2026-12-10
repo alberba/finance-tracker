@@ -57,7 +57,7 @@ function setupState(pendingMovements: PendingMovement[]) {
       { id: 'Ocio', kind: 'expense', name: 'Ocio', sortOrder: 1 },
     ],
     transactions: [],
-    snapshots: {},
+    wealthSnapshots: [],
     budgetCells: [],
     goals: {},
     contributions: [],

@@ -4,7 +4,7 @@ import { computed } from 'vue'
 
 import { formatMoney, formatWholeAmount, splitDecimals } from '../../../lib/format'
 import type { Month } from '../../../lib/month'
-import type { SnapshotKind } from '../../../scripts/types'
+import type { AccountKind } from '../../../scripts/types'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonMonthStepper from '../../ui/NeonMonthStepper.vue'
 import { monthHistory } from './mobile-view-model'
@@ -42,17 +42,17 @@ const {
 const net = computed(() => splitDecimals(formatMoney(totals.value.net)))
 const netSize = computed(() => (net.value.whole.length > 7 ? 'text-[34px]' : 'text-[40px]'))
 const history = computed(() => monthHistory(viewModel.value))
-const COLUMNS: SnapshotKind[] = ['accounts', 'investments', 'liabilities']
+const COLUMNS: AccountKind[] = ['cash', 'investment', 'liability']
 
 const VIEWS: { value: MonthsView; label: string }[] = [
   { value: 'close', label: 'Cerrar mes' },
   { value: 'history', label: 'Historial' },
 ]
 
-const SWATCH: Record<SnapshotKind, string> = {
-  accounts: 'bg-faint',
-  investments: 'bg-lilac',
-  liabilities: 'bg-peach',
+const SWATCH: Record<AccountKind, string> = {
+  cash: 'bg-faint',
+  investment: 'bg-lilac',
+  liability: 'bg-peach',
 }
 
 function open(month: Month): void {

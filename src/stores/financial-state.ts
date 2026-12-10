@@ -30,6 +30,8 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
   const subscriptions = computed(() => state.value.subscriptions)
   /** Every budget cell, of every year (#609); a year's plan is derived from it. */
   const budgetCells = computed(() => state.value.budgetCells)
+  /** Every wealth snapshot, of every year (#610); a year's snapshots are derived from it. */
+  const wealthSnapshots = computed(() => state.value.wealthSnapshots)
   const goals = computed(() => state.value.goals)
   /** Investment accounts offered for new movements: the archived ones stay out. */
   const activeInvestmentAccounts = computed(() => activeEntities(investmentAccountsList.value))
@@ -65,16 +67,9 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
 
   function patchState(mutator: (draft: State) => void): State {
     const draft = clone(state.value)
-    const previousYear = draft.year
     mutator(draft)
-    if (draft.year !== previousYear) {
-      if (draft.historicalSnapshots) {
-        if (Object.keys(draft.snapshots).length)
-          draft.historicalSnapshots[previousYear] = draft.snapshots
-        draft.snapshots = draft.historicalSnapshots[draft.year] ?? {}
-        delete draft.historicalSnapshots[draft.year]
-      }
-    }
+    // Changing the active year moves nothing here (#610): the snapshots of
+    // every year stay in the one collection, and the year's reading is derived.
     return replaceState(draft)
   }
 
@@ -95,6 +90,7 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
     transactions,
     subscriptions,
     budgetCells,
+    wealthSnapshots,
     goals,
     activeInvestmentAccounts,
     contributions,

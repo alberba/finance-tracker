@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SnapshotKind } from '../../../scripts/types'
+import type { AccountKind } from '../../../scripts/types'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonEmptyState from '../../ui/NeonEmptyState.vue'
 import NeonWealthAccountPopover from './NeonWealthAccountPopover.vue'
@@ -33,7 +33,7 @@ const {
 } = useWealthCover()
 
 // The same row closes its popover; another one moves it there.
-function toggleAccount(kind: SnapshotKind, id: string): void {
+function toggleAccount(kind: AccountKind, id: string): void {
   const shown = shownAccount.value
   if (detailOpen.value && shown?.kind === kind && shown.id === id) detailOpen.value = false
   else showAccount(kind, id)

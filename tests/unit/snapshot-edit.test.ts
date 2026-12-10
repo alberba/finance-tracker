@@ -17,9 +17,7 @@ function initialState(): State {
       { kind: 'liability', id: 'car', name: 'Coche', openingBalance: 500 },
     ],
     transactions: [],
-    snapshots: {
-      '2': { month: 2, accounts: { bank: 1200 }, investments: {}, liabilities: {} },
-    },
+    wealthSnapshots: [{ id: 'snap-2020-02', year: 2020, month: 2, balances: { bank: 1200 } }],
   } as unknown as State
 }
 
@@ -40,12 +38,12 @@ describe('useSnapshotEdit', () => {
   it('starts from what the month has stored', () => {
     const { edit } = setup()
 
-    expect(edit.field('accounts', 'bank')).toMatchObject({ text: '1200', effective: 1200 })
-    expect(edit.field('accounts', 'cash')).toMatchObject({ text: '', effective: 50 })
+    expect(edit.field('cash', 'bank')).toMatchObject({ text: '1200', effective: 1200 })
+    expect(edit.field('cash', 'cash')).toMatchObject({ text: '', effective: 50 })
     expect(edit.totals.value).toEqual({
-      accounts: 1250,
-      investments: 2000,
-      liabilities: 500,
+      cash: 1250,
+      investment: 2000,
+      liability: 500,
       net: 1250 + 2000 - 500,
     })
     expect(edit.changes.value).toBe(0)
@@ -54,95 +52,95 @@ describe('useSnapshotEdit', () => {
   it('previews an emptied field with the calculated balance, without the correction it removes', () => {
     const { edit, commits } = setup()
 
-    edit.set('accounts', 'bank', '')
+    edit.set('cash', 'bank', '')
 
-    expect(edit.field('accounts', 'bank')?.effective).toBe(1000)
-    expect(edit.totals.value.accounts).toBe(1050)
+    expect(edit.field('cash', 'bank')?.effective).toBe(1000)
+    expect(edit.totals.value.cash).toBe(1050)
     expect(edit.save()).toBe(true)
-    expect(commits[0]).toContainEqual({ kind: 'accounts', id: 'bank', value: null })
+    expect(commits[0]).toContainEqual({ id: 'bank', value: null })
   })
 
   it('keeps an invalid field as typed, keeps the stored balance and refuses to save', () => {
     const { edit, commits } = setup()
 
-    edit.set('accounts', 'cash', '70')
-    edit.set('accounts', 'bank', '12x')
+    edit.set('cash', 'cash', '70')
+    edit.set('cash', 'bank', '12x')
 
-    expect(edit.field('accounts', 'bank')).toMatchObject({
+    expect(edit.field('cash', 'bank')).toMatchObject({
       text: '12x',
       invalid: true,
       effective: 1200,
     })
     expect(edit.valid.value).toBe(false)
-    expect(edit.totals.value.accounts).toBe(1200 + 70)
+    expect(edit.totals.value.cash).toBe(1200 + 70)
     expect(edit.save()).toBe(false)
     expect(commits).toHaveLength(0)
 
-    edit.set('accounts', 'bank', '1.300,5')
+    edit.set('cash', 'bank', '1.300,5')
     expect(edit.save()).toBe(true)
     expect(commits[0]).toEqual([
-      { kind: 'accounts', id: 'bank', value: 1300.5 },
-      { kind: 'accounts', id: 'cash', value: 70 },
-      { kind: 'investments', id: 'fund', value: null },
-      { kind: 'liabilities', id: 'car', value: null },
+      { id: 'bank', value: 1300.5 },
+      { id: 'cash', value: 70 },
+      { id: 'fund', value: null },
+      { id: 'car', value: null },
     ])
   })
 
   it('reads zero as an explicit balance and debt as a subtraction', () => {
     const { edit } = setup()
 
-    edit.set('accounts', 'bank', '0')
-    edit.set('liabilities', 'car', '800,25')
+    edit.set('cash', 'bank', '0')
+    edit.set('liability', 'car', '800,25')
 
-    expect(edit.field('accounts', 'bank')).toMatchObject({ parsed: 0, effective: 0 })
-    expect(edit.totals.value).toMatchObject({ accounts: 50, liabilities: 800.25 })
+    expect(edit.field('cash', 'bank')).toMatchObject({ parsed: 0, effective: 0 })
+    expect(edit.totals.value).toMatchObject({ cash: 50, liability: 800.25 })
     expect(edit.totals.value.net).toBe(50 + 2000 - 800.25)
   })
 
   it('counts the changes, and a field typed back to its stored value is no change', () => {
     const { edit } = setup()
 
-    edit.set('accounts', 'cash', '70')
-    edit.set('accounts', 'bank', '1300')
+    edit.set('cash', 'cash', '70')
+    edit.set('cash', 'bank', '1300')
     expect(edit.changes.value).toBe(2)
 
-    edit.set('accounts', 'bank', '1200')
+    edit.set('cash', 'bank', '1200')
     expect(edit.changes.value).toBe(1)
 
     edit.discard()
     expect(edit.changes.value).toBe(0)
-    expect(edit.field('accounts', 'cash')?.text).toBe('')
+    expect(edit.field('cash', 'cash')?.text).toBe('')
   })
 
   it('keeps what the user is typing through a refresh of the same month', async () => {
     const { state, edit } = setup()
-    edit.set('accounts', 'bank', '1500')
+    edit.set('cash', 'bank', '1500')
 
     const next = initialState()
-    next.snapshots['2'].accounts = { bank: 1250, cash: 60 }
+    next.wealthSnapshots[0].balances = { bank: 1250, cash: 60 }
     state.value = next
     await nextTick()
 
-    expect(edit.field('accounts', 'bank')).toMatchObject({ text: '1500', edited: true })
-    expect(edit.field('accounts', 'cash')).toMatchObject({ text: '60', edited: false })
+    expect(edit.field('cash', 'bank')).toMatchObject({ text: '1500', edited: true })
+    expect(edit.field('cash', 'cash')).toMatchObject({ text: '60', edited: false })
     expect(edit.changes.value).toBe(1)
 
     edit.discard()
-    expect(edit.field('accounts', 'bank')?.text).toBe('1250')
+    expect(edit.field('cash', 'bank')?.text).toBe('1250')
   })
 
   it('starts a fresh edit when the month or the year changes', async () => {
     const { state, month, edit } = setup()
-    edit.set('accounts', 'bank', '1500')
+    edit.set('cash', 'bank', '1500')
 
     month.value = 3
     await nextTick()
-    expect(edit.field('accounts', 'bank')?.text).toBe('')
+    expect(edit.field('cash', 'bank')?.text).toBe('')
     expect(edit.changes.value).toBe(0)
 
     month.value = 2
     await nextTick()
-    edit.set('accounts', 'bank', '1500')
+    edit.set('cash', 'bank', '1500')
     state.value = { ...state.value, year: 2021 }
     await nextTick()
     expect(edit.changes.value).toBe(0)

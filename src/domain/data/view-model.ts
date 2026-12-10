@@ -31,7 +31,7 @@ type CsvField = string | number | undefined
 export function buildDataSummaryViewModel(state: State): DataSummaryViewModel {
   return {
     totalTransactions: state.transactions.length,
-    totalSnapshots: Object.keys(state.snapshots || {}).length,
+    totalSnapshots: state.wealthSnapshots?.length ?? 0,
     totalContributions: state.contributions.length,
   }
 }

@@ -51,17 +51,13 @@ function buildSeedExport(seed: State) {
     ]
   })
 
-  const wealthSnapshots = Object.values(seed.snapshots).map((snapshot) => ({
-    id: `seed-snapshot-${snapshot.month}`,
+  const wealthSnapshots = seed.wealthSnapshots.map((snapshot) => ({
+    id: snapshot.id,
     legacyId: null,
-    snapshotDate: `${seed.year}-${String(snapshot.month).padStart(2, '0')}-01`,
-    year: seed.year,
+    snapshotDate: `${snapshot.year}-${String(snapshot.month).padStart(2, '0')}-01`,
+    year: snapshot.year,
     month: snapshot.month,
-    balances: Object.entries({
-      ...snapshot.accounts,
-      ...snapshot.investments,
-      ...snapshot.liabilities,
-    })
+    balances: Object.entries(snapshot.balances)
       .filter(([id]) => accountIds.has(id))
       .map(([accountId, balance]) => ({
         accountId,

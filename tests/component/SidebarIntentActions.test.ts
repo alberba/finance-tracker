@@ -78,7 +78,7 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
     accounts: [{ kind: 'cash', id: 'checking', name: 'Cuenta', openingBalance: 1000 }],
     categories: [{ id: 'Vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 }],
     transactions: [],
-    snapshots: {},
+    wealthSnapshots: [],
     budgetCells: [],
     goals: {},
     contributions: [],
