@@ -86,7 +86,9 @@ function buildSeedExport(seed: State) {
       .filter((t) => accountIds.has(t.accountId))
       .map((transaction) => ({
         id: transaction.id,
-        legacyId: transaction.id,
+        // Movements are addressed by their server id (#611); the seed needs
+        // no legacyId to be found back.
+        legacyId: null,
         accountId: transaction.accountId,
         categoryId: categoryIdFor(transaction.categoryId),
         type: transaction.type,

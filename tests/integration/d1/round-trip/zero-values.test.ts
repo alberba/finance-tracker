@@ -64,9 +64,12 @@ describe('round trip: valores cero guardados en el servidor (#604)', () => {
 
     const reloaded = await trip.reload()
 
+    // The State addresses the movement by the server row's id (#611), the
+    // same identity the stored row carries — not by its legacyId.
     expect(reloaded.transactions).toEqual([
-      expect.objectContaining({ id: 'zero-amount-movement', amount: 0 }),
+      expect.objectContaining({ id: stored[0].id, amount: 0 }),
     ])
+    expect(reloaded.transactions[0]?.id).not.toBe('zero-amount-movement')
   })
 
   it('muestra tras recargar un aporte con valor liquidativo 0 guardado en el servidor', async () => {
