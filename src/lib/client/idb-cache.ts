@@ -1,9 +1,8 @@
 /**
  * IndexedDB-backed local cache, keyed per authenticated identity.
  *
- * Cache of the authenticated v2 sync path. The `localStorage` blob in
- * `src/scripts/state.ts` only persists demo mode; that module still owns
- * `normalizeState`. One database per `userId`, one object store per
+ * Cache of the sync path, for authenticated identities and for the local
+ * demo identity (`demo`, #606). One database per `userId`, one object store per
  * `SyncEntityType` (see `src/lib/server/sync/command-schemas.ts`, imported
  * here read-only so the entity list can never drift from the server
  * contract), plus a small `__meta` store for the sync revision cursor and

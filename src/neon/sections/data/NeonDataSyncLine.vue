@@ -8,7 +8,7 @@ import { queueToggleLabel } from './view-model'
 // one line above everything else with the state, its meta and a round button
 // that syncs now; the queue folds under a text toggle. Same state as the
 // desktop card (NeonDataSync).
-const { demo, view, queue, syncing, syncNow } = useDataSync()
+const { demo, view, queue, syncing, syncNow, resetDemo } = useDataSync()
 const queueOpen = ref(false)
 </script>
 
@@ -85,5 +85,15 @@ const queueOpen = ref(false)
         </li>
       </ul>
     </template>
+
+    <button
+      v-if="demo"
+      type="button"
+      class="text-text outline-accent rounded-pill text-note inline-flex min-h-11 items-center self-start px-4 font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
+      data-demo-reset
+      @click="resetDemo"
+    >
+      Restablecer demo
+    </button>
   </div>
 </template>

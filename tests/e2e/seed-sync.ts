@@ -50,17 +50,22 @@ function buildSeedExport(seed: State) {
     categories.map((category) => [`${category.kind}:${category.name}`, category.id]),
   )
 
+  // La normalización sintetiza las celdas de la categoría de ahorro por
+  // defecto (#604), pero el export de la semilla no la lleva como categoría:
+  // esas celdas no tienen destino en la importación y se omiten aquí.
   const budgetEntries = Object.entries(seed.budget).flatMap(([kind, byCategory]) =>
-    Object.entries(byCategory).flatMap(([name, amounts]) =>
-      amounts.map((amount, month) => ({
+    Object.entries(byCategory).flatMap(([name, amounts]) => {
+      const categoryId = categoryIds.get(`${kind}:${name}`)
+      if (!categoryId) return []
+      return amounts.map((amount, month) => ({
         legacyId: null,
-        categoryId: categoryIds.get(`${kind}:${name}`),
+        categoryId,
         year: seed.year,
         month: month + 1,
         amount,
         currency,
-      })),
-    ),
+      }))
+    }),
   )
 
   const wealthSnapshots = Object.values(seed.snapshots).map((snapshot) => ({

@@ -2,8 +2,6 @@ import { parseDashboardLayout } from '../lib/dashboard-layout'
 import { DEFAULT_INVESTMENT_GROUPING, parseInvestmentGrouping } from '../lib/investment-grouping'
 import { remoteOperationSchema } from '../lib/bitvavo-types'
 import { asMonth } from '../lib/month'
-import { FINANCE_TRACKER_DEMO_SEED } from '../data/demo-seed'
-import { isDemoMode } from './demo-mode'
 import {
   DEFAULT_GOALS,
   isInvestmentSide,
@@ -37,9 +35,6 @@ import {
   deriveDefaultLiquidityAccountIds,
   sanitizeFlowAllocations,
 } from './contribution-workflow'
-
-// The month is 1-12 (ADR 0008); a former demo blob is discarded, not migrated.
-export const STORAGE_KEY = 'finance-tracker-state'
 
 export const EMPTY_STATE_SEED = {
   meta: {
@@ -89,51 +84,15 @@ export const EMPTY_STATE_SEED = {
   },
 }
 
-// Fuera del demo la base es el estado vacío: una cuenta real nunca se rellena
-// con los datos sintéticos de seed.json si a un candidato le falta un campo (#604).
-export const BASE_SEED: unknown = isDemoMode() ? FINANCE_TRACKER_DEMO_SEED : EMPTY_STATE_SEED
-
-/**
- * En modo demo cada clave de localStorage lleva un sufijo propio: así ni se
- * lee la caché con datos reales ni las ediciones de la demo la contaminan.
- */
-function storageKey(base: string): string {
-  return isDemoMode() ? `${base}::demo` : base
-}
+// La base es el estado vacío: ningún candidato se rellena con datos de
+// ejemplo si le falta un campo (#604). La demo ya no nace de aquí: arranca
+// de su bootstrap versionado en el almacén de sincronización (#606).
+export const BASE_SEED: unknown = EMPTY_STATE_SEED
 
 type UnknownRecord = Record<string, unknown>
 
 function asRecord(value: unknown): UnknownRecord {
   return typeof value === 'object' && value !== null ? (value as UnknownRecord) : {}
-}
-
-export function loadPersistedState(): unknown | null {
-  if (!isDemoMode()) return null
-  try {
-    const raw = localStorage.getItem(storageKey(STORAGE_KEY))
-    if (!raw) {
-      return null
-    }
-    return JSON.parse(raw)
-  } catch {
-    return null
-  }
-}
-
-export function persistState(state: State): string {
-  if (!isDemoMode()) return ''
-  state.meta = state.meta || {
-    source: 'manual',
-    generatedAt: new Date().toISOString(),
-    version: 1,
-    savedAt: null,
-  }
-
-  state.meta.savedAt = new Date().toISOString()
-  // The StockEvents API key is a secret: never write it to localStorage.
-  const persisted = { ...state, stockEvents: { ...state.stockEvents, apiKey: '' } }
-  localStorage.setItem(storageKey(STORAGE_KEY), JSON.stringify(persisted))
-  return state.meta.savedAt
 }
 
 export function normalizeState(candidate: unknown): State {

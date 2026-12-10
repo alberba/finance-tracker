@@ -2,17 +2,15 @@ import { defineStore } from 'pinia'
 import { computed, shallowRef } from 'vue'
 
 import { activeEntities } from '../lib/finance-core'
-import { BASE_SEED, EMPTY_STATE_SEED, normalizeState } from '../scripts/state'
+import { EMPTY_STATE_SEED, normalizeState } from '../scripts/state'
 import type { State } from '../scripts/types'
-import { isDemoMode } from '../scripts/demo-mode'
 import { clone } from '../scripts/utils'
 
 type FinanceStoreStatus = 'idle' | 'loading' | 'saving' | 'error'
 
 export const useFinancialStateStore = defineStore('financial-state', () => {
-  const state = shallowRef<State>(
-    normalizeState(clone(isDemoMode() ? BASE_SEED : EMPTY_STATE_SEED)),
-  )
+  // La sesión o el demo reemplazan este vacío al hidratar (#606).
+  const state = shallowRef<State>(normalizeState(clone(EMPTY_STATE_SEED)))
   const status = shallowRef<FinanceStoreStatus>('idle')
   const errorMessage = shallowRef<string | null>(null)
 

@@ -149,7 +149,7 @@ el compilador no siempre marca. Tras `bun run check`, busca el tipo con `grep -r
 - `src/domain/transactions/registry.ts`, `src/neon/entry/` (tipos de la hoja de alta,
   `entry-types.ts`) y `src/neon/sections/transactions/`: etiquetas y formulario.
 - `src/stores/recurring.ts` y `src/domain/recurring/pending.ts`: reglas y pendientes.
-- `src/data/demo-seed.ts` y `src/lib/client/webmcp.ts`.
+- `src/data/demo-seed.ts` (y regenerar `src/data/demo-bootstrap.json` con `bunx tsx scripts/generate-demo-bootstrap.ts`) y `src/lib/client/webmcp.ts`.
 - `tests/unit/finance-core.test.ts` y `tests/unit/neon-dashboard-view-model.test.ts`.
 
 ## Test

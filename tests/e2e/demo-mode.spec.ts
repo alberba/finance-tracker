@@ -42,6 +42,14 @@ test.describe('Modo demo', () => {
 
     await tracker.expectTransactionDescriptionVisible('Cambio local de demo')
 
+    // La persistencia es la cola de IndexedDB, no el blob de localStorage (#606).
+    expect(
+      await page.evaluate(() => localStorage.getItem('finance-tracker-state-v2::demo')),
+    ).toBeNull()
+
+    await tracker.reload()
+    await tracker.expectTransactionDescriptionVisible('Cambio local de demo')
+
     await tracker.submitIssueReport({
       type: 'bug',
       summary: 'Reporte desde demo',
@@ -52,6 +60,32 @@ test.describe('Modo demo', () => {
     )
 
     expect(remoteRequests).toEqual([])
+  })
+
+  test('restablecer demo vacía la cola local y vuelve al bootstrap de ejemplo', async ({
+    page,
+  }) => {
+    const tracker = new FinanceTrackerPage(page)
+    await page.goto('/demo')
+    await expect(page.locator('html[data-finance-ready="true"]')).toBeVisible()
+    await page.goto('/movimientos')
+    await expect(page.locator('html[data-finance-ready="true"]')).toBeVisible()
+
+    await tracker.addCustomTransaction({
+      date: '2026-08-12',
+      monthLabel: 'AGOSTO',
+      type: 'expense',
+      categoryLabel: 'Comida',
+      amount: 7.5,
+      description: 'Gasto que se restablece',
+    })
+    await tracker.expectTransactionDescriptionVisible('Gasto que se restablece')
+
+    await tracker.openData()
+    await page.getByRole('button', { name: 'Restablecer demo' }).click()
+
+    await tracker.openTransactions()
+    await expect(tracker.transactionRow('Gasto que se restablece')).toBeHidden()
   })
 
   test('se activa y desactiva desde el menú de usuario sin mezclar la caché real', async ({

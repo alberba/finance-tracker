@@ -2,7 +2,6 @@ import type { Transaction } from '../../scripts/types'
 import { monthFromISO } from '../../scripts/utils'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
-import { isReadOnlyDemoActive } from './demo-source'
 import { linkTargetFor } from './link-targets'
 import { resolveEntityId, resolveOrCreateCategoryId } from './command-mapping'
 import type { MovementCommandPlan, MovementPublicationInput } from './movement-publication'
@@ -23,7 +22,6 @@ export async function syncMovements(
   after: readonly Transaction[],
   currency: string,
 ): Promise<boolean | void> {
-  if (isReadOnlyDemoActive()) return
   const syncStore = useSyncStore()
   const publications = await buildMovementPublications(before, after, currency)
   if (publications === null) return false
