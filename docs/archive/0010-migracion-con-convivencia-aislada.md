@@ -58,7 +58,7 @@ Consecuencias que no se ven en el código:
   use, y el guard exige que ese nombre no exista ya en el diseño antiguo.
 - Los dos diseños se distribuyen en el mismo bundle de CSS. Los tokens nuevos pesan unos pocos KB
   y mientras no haya `data-ui` en `<html>` no aplican a nada.
-- La ADR [0004](0004-estilos-hibridos-tailwind-y-componentes-base.md) sigue vigente (utilidades en
+- La ADR [0004](../adr/0004-estilos-hibridos-tailwind-y-componentes-base.md) sigue vigente (utilidades en
   la plantilla, componentes base, `scoped` solo estructural) para cada árbol. Solo cambia que el
   CSS global ya no es una hoja, sino tres.
 - `src/pages/` (las rutas de Astro) queda por encima de los dos diseños y no está sujeto a la regla:
