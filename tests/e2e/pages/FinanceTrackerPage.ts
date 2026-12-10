@@ -152,10 +152,17 @@ export class FinanceTrackerPage {
   }
 
   async selectEntryAccountingMonth(month: string): Promise<void> {
-    // Visible en el alta de escritorio sin abrir el calendario (#573); en móvil su panel.
+    // Visible en el alta de escritorio sin abrir el calendario (#573); en móvil vive en el
+    // panel de fecha, así que hay que abrirlo para elegir y cerrarlo después: abierto, tapa el
+    // botón de guardar de la pantalla completa móvil.
     const select = this.entrySheet.getByRole('combobox', { name: 'Cuenta en el mes' })
-    if (!(await select.isVisible())) await this.openEntryCalendar()
+    const openedHere = !(await select.isVisible())
+    if (openedHere) await this.openEntryCalendar()
     await select.selectOption({ label: month })
+    if (openedHere) {
+      await this.entryCalendar.press('Escape')
+      await expect(this.entryCalendar).toBeHidden()
+    }
   }
 
   /** Rows of the registry, every month shown. */
