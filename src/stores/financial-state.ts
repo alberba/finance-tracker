@@ -8,6 +8,7 @@ import {
 } from '../lib/accounts'
 import { DEFAULT_INVESTMENT_GROUPING } from '../lib/investment-grouping'
 import { activeEntities } from '../lib/finance-core'
+import { newId } from '../lib/client/ids'
 import type { State } from '../scripts/types'
 import { clone } from '../scripts/utils'
 
@@ -33,19 +34,25 @@ export function createEmptyState(year = new Date().getFullYear()): State {
     investmentGrouping: DEFAULT_INVESTMENT_GROUPING,
     twrLiquidityAccountIds: [],
     accounts: [],
+    // The starter categories mint their own identity like every other entity
+    // (ADR 0001): a name-derived id would collide across workspaces on the
+    // global categories PK, and nothing may recognise a row by its content.
+    // A real workspace never publishes these placeholders — onboarding is
+    // provisioned server-side and the demo has its own versioned bootstrap —
+    // but if one ever travels, it travels under the id minted here.
     categories: [
-      { id: 'category-nomina', kind: 'income', name: 'Nómina', sortOrder: 0 },
-      { id: 'category-extra', kind: 'income', name: 'Extra', sortOrder: 1 },
-      { id: 'category-comida', kind: 'expense', name: 'Comida', sortOrder: 0 },
-      { id: 'category-vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 1 },
+      { id: newId(), kind: 'income', name: 'Nómina', sortOrder: 0 },
+      { id: newId(), kind: 'income', name: 'Extra', sortOrder: 1 },
+      { id: newId(), kind: 'expense', name: 'Comida', sortOrder: 0 },
+      { id: newId(), kind: 'expense', name: 'Vivienda', sortOrder: 1 },
       {
-        id: 'category-fondo-de-emergencia',
+        id: newId(),
         kind: 'saving',
         name: 'Fondo de emergencia',
         sortOrder: 0,
       },
       {
-        id: 'category-fondos-indexados',
+        id: newId(),
         kind: 'investment',
         name: 'Fondos Indexados',
         sortOrder: 0,
