@@ -470,7 +470,7 @@ describe("round trip: subscriptions", () => {
     },
   )
 
-  it("recovers a subscription created before start dates were stored", async () => {
+  it("falls back to the creation date when a subscription has no start date stored", async () => {
     const subscriptionsRepository = await import(
       "../../../../src/db/repositories/subscriptions"
     );
@@ -483,7 +483,7 @@ describe("round trip: subscriptions", () => {
     }));
     trip.testDb.sqlite
       .prepare(
-        "UPDATE subscriptions SET billing_day = 31, start_date = NULL, next_charge_date = NULL, created_at = ? WHERE id = ?",
+        "UPDATE subscriptions SET start_date = NULL, next_charge_date = NULL, created_at = ? WHERE id = ?",
       )
       .run("2026-02-10T10:00:00.000Z", created.id);
 
@@ -491,8 +491,8 @@ describe("round trip: subscriptions", () => {
     expect(reloaded.subscriptions[0]).toMatchObject({
       id: "legacy-netflix",
       name: "Netflix",
-      startDate: "2026-02-28",
-      nextChargeDate: "2026-09-28",
+      startDate: "2026-02-10",
+      nextChargeDate: "2026-10-10",
     });
   });
 });

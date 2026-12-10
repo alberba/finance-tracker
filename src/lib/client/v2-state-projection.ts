@@ -95,14 +95,7 @@ function subscriptionStartDate(subscription: CachedEntity): string {
   if (ISO_DATE_PATTERN.test(startDate)) return startDate
 
   const createdDate = String(subscription.createdAt || '').slice(0, 10)
-  if (!ISO_DATE_PATTERN.test(createdDate)) return ''
-
-  const billingDay = Number(subscription.legacyBillingDay)
-  if (!Number.isInteger(billingDay) || billingDay < 1 || billingDay > 31) return createdDate
-
-  const [year, month] = createdDate.split('-').map(Number)
-  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate()
-  return `${createdDate.slice(0, 8)}${String(Math.min(billingDay, lastDay)).padStart(2, '0')}`
+  return ISO_DATE_PATTERN.test(createdDate) ? createdDate : ''
 }
 
 /** Projects the relational sync-v2 read model into the UI's current State model. */
