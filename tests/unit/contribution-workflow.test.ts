@@ -4,7 +4,6 @@ import {
   findLiquidityTargets,
   sanitizeFlowAllocations,
 } from '../../src/scripts/contribution-workflow'
-import { normalizeState } from '../../src/scripts/state'
 
 describe('contribution-workflow helpers', () => {
   it('deriva flow desde allocations y redondea', () => {
@@ -64,52 +63,18 @@ describe('contribution-workflow helpers', () => {
     expect(result.matched.map((account) => account.id)).toEqual(['acc-2', 'acc-1'])
   })
 
-  it('normaliza contributions sin allocations como flujo directo', () => {
-    const normalized = normalizeState({
-      year: 2026,
-      currency: 'EUR',
-      accounts: [
-        { kind: 'cash', id: 'myinvestor', name: 'MyInvestor', openingBalance: 0 },
-        { kind: 'investment', id: 'fondos-indexados', name: 'Fondos Indexados', openingBalance: 0 },
-      ],
-      categories: [
-        { id: 'Nomina', kind: 'income', name: 'Nomina', sortOrder: 0 },
-        { id: 'Comida', kind: 'expense', name: 'Comida', sortOrder: 0 },
-        { id: 'Fondos Indexados', kind: 'investment', name: 'Fondos Indexados', sortOrder: 0 },
-      ],
-      transactions: [],
-      wealthSnapshots: [],
-      budgetCells: [],
-      goals: {},
-      contributions: [
-        {
-          id: 'direct',
-          date: '2026-01-31',
-          portfolioDate: '2026-01-31',
-          portfolioValue: 12000,
-          amount: 50,
-          flow: 50,
-        },
-        {
-          id: 'alloc',
-          date: '2026-02-28',
-          portfolioDate: '2026-02-28',
-          portfolioValue: 12500,
-          amount: 0,
-          flow: 0,
-          flowAllocations: [{ accountId: 'myinvestor', amount: 80 }],
-          flowSource: 'allocations',
-        },
-      ],
+  it('deriva el flujo directo cuando no hay allocations y el de allocations cuando las hay', () => {
+    const direct = deriveContributionFlow({ flow: 50, amount: 50, flowAllocations: [] })
+    expect(direct.flowSource).toBe('direct')
+    expect(direct.flow).toBe(50)
+
+    const allocation = deriveContributionFlow({
+      flow: 0,
+      amount: 0,
+      flowAllocations: [{ accountId: 'myinvestor', amount: 80 }],
     })
-
-    const direct = normalized.contributions.find((item) => item.id === 'direct')
-    const allocation = normalized.contributions.find((item) => item.id === 'alloc')
-
-    expect(direct?.flowSource).toBe('direct')
-    expect(direct?.flow).toBe(50)
-    expect(allocation?.flowSource).toBe('allocations')
-    expect(allocation?.flow).toBe(80)
-    expect(allocation?.flowAllocations).toEqual([{ accountId: 'myinvestor', amount: 80 }])
+    expect(allocation.flowSource).toBe('allocations')
+    expect(allocation.flow).toBe(80)
+    expect(allocation.allocations).toEqual([{ accountId: 'myinvestor', amount: 80 }])
   })
 })

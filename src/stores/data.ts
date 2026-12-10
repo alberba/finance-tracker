@@ -11,7 +11,7 @@ import { downloadBlob } from '../lib/client/download'
 import { readJson, sendRequest, type ClientHttp } from '../lib/client/http'
 import { runClientHttp } from '../lib/client/runtime'
 import { isDemoMode } from '../scripts/demo-mode'
-import { useFinancialStateStore } from './financial-state'
+import { createEmptyState, useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
 
 interface InitializeFreshResult {
@@ -118,6 +118,9 @@ export const useDataStore = defineStore('data', () => {
             tourMobileSeen,
           } = financialStateStore.state
           financialStateStore.replaceState({
+            // A demo export is a whole State; the empty state only fills
+            // fields a file from before the server model may not carry.
+            ...createEmptyState(),
             ...data,
             onboardingPresented,
             onboardingDismissed,

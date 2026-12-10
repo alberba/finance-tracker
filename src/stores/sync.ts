@@ -255,7 +255,7 @@ export const useSyncStore = defineStore('sync', () => {
       }
       // The projection already normalized this state once; installing it
       // must not normalize it again (#605).
-      financialStateStore.replaceNormalizedState(nextState)
+      financialStateStore.replaceState(nextState)
     })
   }
 

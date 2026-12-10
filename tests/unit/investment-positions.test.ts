@@ -6,10 +6,10 @@ import {
   buildUninstrumentedHoldings,
 } from '../../src/domain/investment/positions'
 import type { Month } from '../../src/lib/month'
-import { normalizeState } from '../../src/scripts/state'
-import type { State } from '../../src/scripts/types'
+import { makeState } from '../helpers/state'
+import type { Instrument, Quote, State, Transaction } from '../../src/scripts/types'
 
-function instrument(id: string, accountId: string, symbol: string, type = 'crypto') {
+function instrument(id: string, accountId: string, symbol: string, type: Instrument['type'] = 'crypto'): Instrument {
   return {
     id,
     investmentAssetId: accountId,
@@ -28,8 +28,8 @@ function operation(
   side: 'buy' | 'sell',
   units: number,
   unitPrice: number,
-  extra: Record<string, unknown> = {},
-) {
+  extra: Partial<Transaction> = {},
+): Transaction {
   const total = units * unitPrice
   return {
     id,
@@ -47,7 +47,7 @@ function operation(
   }
 }
 
-function quote(instrumentId: string, price: number, status = 'fresh') {
+function quote(instrumentId: string, price: number, status: Quote['status'] = 'fresh'): Quote {
   return {
     instrumentId,
     price,
@@ -64,7 +64,7 @@ function quote(instrumentId: string, price: number, status = 'fresh') {
 }
 
 function crypto(overrides: Record<string, unknown> = {}): State {
-  return normalizeState({
+  return makeState({
     year: 2026,
     currency: 'EUR',
     accounts: [
@@ -274,7 +274,7 @@ describe('buildAccountPositions', () => {
 })
 
 describe('cuenta de inversión destino del movimiento', () => {
-  const withBitvavo = (transactions: Record<string, unknown>[]) =>
+  const withBitvavo = (transactions: Transaction[]) =>
     crypto({
       accounts: [
         { id: 'cash', kind: 'cash', name: 'Cuenta', openingBalance: 0 },
@@ -338,7 +338,7 @@ describe('cuenta de inversión destino del movimiento', () => {
     expect(computeInvestmentValue(state, 'oro', 3)).toBe(0)
   })
 
-  it('sin cuenta destino ni instrumento, la categoría atribuye el movimiento (legacy)', () => {
+  it('sin cuenta destino ni instrumento, la categoría atribuye el movimiento', () => {
     const state = withBitvavo([operation('t1', '2026-01-10', 'buy', 1, 100, { categoryId: 'Oro' })])
 
     expect(computeInvestmentValue(state, 'oro', 3)).toBe(100)

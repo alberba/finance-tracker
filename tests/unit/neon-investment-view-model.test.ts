@@ -18,8 +18,8 @@ import {
   sortByKey,
   twrSeries,
 } from '../../src/neon/sections/investment/view-model'
-import { normalizeState } from '../../src/scripts/state'
-import type { State } from '../../src/scripts/types'
+import { makeState } from '../helpers/state'
+import type { State, Transaction } from '../../src/scripts/types'
 
 function buy(
   id: string,
@@ -29,7 +29,7 @@ function buy(
   unitPrice: number,
   symbol?: string,
   fee = 0,
-) {
+): Transaction {
   return {
     id,
     date,
@@ -52,7 +52,7 @@ function buy(
  * The March close values them at 2.640 € and 180 €: 2.820 € against 2.400 €.
  */
 function portfolio(overrides: Record<string, unknown> = {}): State {
-  return normalizeState({
+  return makeState({
     year: 2026,
     currency: 'EUR',
     accounts: [

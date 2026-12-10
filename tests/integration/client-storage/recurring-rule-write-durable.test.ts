@@ -1,3 +1,4 @@
+import { makeState } from '../../helpers/state'
 import 'fake-indexeddb/auto'
 import { setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -32,7 +33,7 @@ let clock: {
 function setupState(): ReturnType<typeof useRecurringStore> {
   setActivePinia(createTestPinia())
   const financialStore = useFinancialStateStore()
-  financialStore.replaceState({
+  financialStore.replaceState(makeState({
     year: 2026,
     currency: 'EUR',
     accounts: [{ kind: 'cash', id: 'srv-account', name: 'Cuenta', openingBalance: 1000 }],
@@ -43,13 +44,13 @@ function setupState(): ReturnType<typeof useRecurringStore> {
     transactions: [],
     wealthSnapshots: [],
     budgetCells: [],
-    goals: {},
+    goals: [],
     contributions: [],
     recurringRules: [],
     pendingMovements: [],
     instruments: [],
     quotes: {},
-  })
+  }))
   return useRecurringStore()
 }
 

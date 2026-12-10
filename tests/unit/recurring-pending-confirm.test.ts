@@ -1,3 +1,4 @@
+import { makeState } from '../helpers/state'
 import { setActivePinia } from 'pinia'
 import { describe, expect, it } from 'vitest'
 
@@ -52,7 +53,7 @@ function investmentPending(overrides: Partial<PendingMovement> = {}): PendingMov
 function setupState(pendingMovements: PendingMovement[]) {
   setActivePinia(createTestPinia())
   const financialStore = useFinancialStateStore()
-  financialStore.replaceState({
+  financialStore.replaceState(makeState({
     year: 2024,
     currency: 'EUR',
     accounts: [
@@ -68,13 +69,13 @@ function setupState(pendingMovements: PendingMovement[]) {
     transactions: [],
     wealthSnapshots: [],
     budgetCells: [],
-    goals: {},
+    goals: [],
     contributions: [],
     recurringRules: [],
     pendingMovements,
     instruments: [],
     quotes: {},
-  })
+  }))
   return { financialStore, recurringStore: useRecurringStore() }
 }
 

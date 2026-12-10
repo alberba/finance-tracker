@@ -5,9 +5,10 @@ import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/v
 import type { Month } from '../../src/lib/month'
 import { instrumentDetail } from '../../src/neon/sections/investment/instrument-view-model'
 import NeonInvestmentInstrumentPositions from '../../src/neon/sections/investment/NeonInvestmentInstrumentPositions.vue'
-import { normalizeState } from '../../src/scripts/state'
+import { makeState } from '../helpers/state'
+import type { Transaction } from '../../src/scripts/types'
 
-function buy(id: string, month: Month, units: number, price: number, extra = {}) {
+function buy(id: string, month: Month, units: number, price: number, extra: Partial<Transaction> = {}): Transaction {
   return {
     id,
     date: `2026-0${month}-10`,
@@ -27,7 +28,7 @@ function buy(id: string, month: Month, units: number, price: number, extra = {})
 
 /** ETH in Crypto (10 at 100 €) and in Bitvavo (4 at 120 €); no quote for it. */
 function ethDetail() {
-  const state = normalizeState({
+  const state = makeState({
     year: 2026,
     currency: 'EUR',
     accounts: [

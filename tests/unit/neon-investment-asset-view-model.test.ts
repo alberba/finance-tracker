@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/view-model'
 import type { Month } from '../../src/lib/month'
 import { assetDetail } from '../../src/neon/sections/investment/asset-view-model'
-import { normalizeState } from '../../src/scripts/state'
-import type { State } from '../../src/scripts/types'
+import { makeState } from '../helpers/state'
+import type { State, Transaction } from '../../src/scripts/types'
 
 function operation(
   id: string,
@@ -14,7 +14,7 @@ function operation(
   units: number,
   unitPrice: number,
   { fee = 0, declared = true }: { fee?: number; declared?: boolean } = {},
-) {
+): Transaction {
   const gross = units * unitPrice
   return {
     id,
@@ -40,7 +40,7 @@ function operation(
  * 1.980 €, 132 € each. Oro has no operation with units.
  */
 function portfolio(overrides: Record<string, unknown> = {}): State {
-  return normalizeState({
+  return makeState({
     year: 2026,
     currency: 'EUR',
     accounts: [

@@ -7,7 +7,7 @@ import {
   wealthSnapshotOf,
   wealthSnapshotsOfYear,
 } from '../../src/lib/wealth-snapshots'
-import { normalizeState } from '../../src/scripts/state'
+import { makeState } from '../helpers/state'
 import type { Account, WealthSnapshot } from '../../src/scripts/types'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 
@@ -57,8 +57,8 @@ describe('lecturas derivadas de los snapshots de patrimonio (#610)', () => {
     })
   })
 
-  it('normalizeState conserva todos los años por id y sin histórico aparte', () => {
-    const state = normalizeState({
+  it('conserva todos los años por id y sin histórico aparte', () => {
+    const state = makeState({
       year: 2026,
       accounts,
       wealthSnapshots: snapshots,
@@ -76,7 +76,7 @@ describe('lecturas derivadas de los snapshots de patrimonio (#610)', () => {
 
     it('no modifica el store: solo cambian las lecturas derivadas', () => {
       const financial = useFinancialStateStore()
-      financial.replaceState(normalizeState({ year: 2026, accounts, wealthSnapshots: snapshots }))
+      financial.replaceState(makeState({ year: 2026, accounts, wealthSnapshots: snapshots }))
       const before = financial.state.wealthSnapshots
 
       financial.commitState((draft) => {

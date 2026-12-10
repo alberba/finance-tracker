@@ -1,3 +1,4 @@
+import { makeState } from '../helpers/state'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -29,7 +30,7 @@ function pendingMovement(id: string, description: string, amount: number) {
 
 function setup(pending: Array<ReturnType<typeof pendingMovement>>) {
   setActivePinia(createPinia())
-  useFinancialStateStore().replaceState({
+  useFinancialStateStore().replaceState(makeState({
     year: 2026,
     currency: 'EUR',
     accounts: [{ kind: 'cash', id: 'acc-cash', name: 'Cuenta Principal', openingBalance: 1000 }],
@@ -40,13 +41,13 @@ function setup(pending: Array<ReturnType<typeof pendingMovement>>) {
     transactions: [],
     wealthSnapshots: [],
     budgetCells: [],
-    goals: {},
+    goals: [],
     contributions: [],
     recurringRules: [],
     pendingMovements: pending,
     instruments: [],
     quotes: {},
-  } as never)
+  }) as never)
   const wrapper = mount(NeonPendingMenu, { attachTo: document.body })
   wrappers.push(wrapper)
   return { wrapper, recurringStore: useRecurringStore() }
