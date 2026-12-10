@@ -82,11 +82,11 @@ El campo editable `Títulos` de `Valoración actual de cartera` fija el saldo re
 
 `wrangler.toml` declara únicamente la base D1 relacional:
 
-| Binding                 | Base                    | Migraciones      | Contenido                                        |
-| ----------------------- | ----------------------- | ---------------- | ------------------------------------------------ |
+| Binding              | Base                 | Migraciones   | Contenido                                     |
+| -------------------- | -------------------- | ------------- | --------------------------------------------- |
 | `finance_tracker_db` | `finance-tracker-db` | `migrations/` | Modelo relacional (_sync_), el que usa la app |
 
-Al cambiar `src/db/schema/`, la migración se escribe a mano en `migrations/` con el siguiente número libre (`meta/` solo guarda el snapshot inicial de Drizzle); wrangler las aplica por orden de nombre.
+Al cambiar `src/db/schema/`, la migración se escribe a mano en `migrations/` con el siguiente número libre tras la base (`0000_base.sql` contiene el esquema completo); wrangler y el arranque local las aplican por orden de nombre.
 
 Aplicar migraciones:
 
@@ -266,4 +266,3 @@ omita el análisis. La versión de OpenCode está fijada en el workflow.
 - `bug`, `feature`
 - `priority:low`, `priority:med`, `priority:high`
 - `area:frontend`, `area:backend`, `area:infra`, `area:data`
-

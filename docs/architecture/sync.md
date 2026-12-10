@@ -59,7 +59,9 @@ ellos, se pierde o el comando se rechaza; #205 fue un constructor que no lo llev
 5. `src/lib/server/sync/apply-command.ts`: `applyOneCommand`, un `case` por entidad.
 6. `src/db/repositories/<entidad>.ts`: escritura. `undefined` deja el valor, `null` lo borra.
 7. `src/db/schema/*.ts` (Drizzle) + migración en `migrations/`, escrita a mano con el
-   siguiente número libre.
+   siguiente número libre tras la base (`0000_base.sql` contiene el esquema completo,
+   incluido el trigger de admisión de auth y su fila semilla de `auth_policy`; las
+   siguientes se añaden a mano, no se regenera la base).
 
 ## Vuelta: de D1 al estado de la UI
 
