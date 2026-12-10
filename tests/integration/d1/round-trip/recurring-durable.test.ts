@@ -12,9 +12,9 @@ import { useRecurringStore } from '../../../../src/stores/recurring'
 import { useSyncStore } from '../../../../src/stores/sync'
 import { seedRentPending, startRoundTrip, type RoundTrip } from './harness'
 
-const ACCOUNT_LEGACY = 'confirm-checking'
-const SAVINGS_LEGACY = 'confirm-savings'
-const BROKER_LEGACY = 'confirm-broker'
+const ACCOUNT_ID = 'confirm-checking'
+const SAVINGS_ID = 'confirm-savings'
+const BROKER_ID = 'confirm-broker'
 
 interface Seeded {
   accountId: string
@@ -77,7 +77,7 @@ async function seedSavingPending(db: SeedDb, userId: string, accountId: string) 
   const savings = await runWithDb(
     db,
     accounts.create(userId, {
-      id: SAVINGS_LEGACY,
+      id: SAVINGS_ID,
       name: 'Ahorro',
       kind: 'cash',
       currency: 'EUR',
@@ -140,9 +140,9 @@ async function seedSavingPending(db: SeedDb, userId: string, accountId: string) 
  */
 async function bootConfirmationTrip(withSavings: boolean): Promise<void> {
   secondTab = null
-  let savingsId = SAVINGS_LEGACY
+  let savingsId = SAVINGS_ID
   trip = await startRoundTrip(async (db, userId) => {
-    const rent = await seedRentPending(db, userId, ACCOUNT_LEGACY)
+    const rent = await seedRentPending(db, userId, ACCOUNT_ID)
     if (withSavings) savingsId = await seedSavingPending(db, userId, rent.accountId)
     seededAccountId = rent.accountId
   })
@@ -543,7 +543,7 @@ describe('confirmación recurrente durable con ahorro e inversión (#492)', () =
     trip.setOffline(true)
     const investment = await useRecurringStore().confirmPending(seeded.pendingId, {
       type: 'investment',
-      accountId: BROKER_LEGACY,
+      accountId: BROKER_ID,
       categoryId: useFinancialStateStore().state.categories.find((c) => c.name === 'Cripto')!.id,
       description: 'Compra BTC',
       amount: 1,

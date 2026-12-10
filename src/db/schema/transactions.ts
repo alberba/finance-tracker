@@ -16,7 +16,7 @@ import type { RemoteOperation } from '../../lib/bitvavo-types'
 
 /**
  * A single ledger movement (income/expense/investment/transfer). Query
- * patterns from the v1 UI (monthly views, per-account statements) drive the
+ * patterns of the UI (monthly views, per-account statements) drive the
  * two composite indexes below.
  */
 export const transactions = sqliteTable(

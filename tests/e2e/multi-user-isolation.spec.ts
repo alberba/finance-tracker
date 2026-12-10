@@ -9,7 +9,7 @@ import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
  * WP3/WP8 — only honored when `TEST_AUTH_ENABLED=true` and
  * `AUTH_ENFORCED` is off, this repo's CI/dev-only configuration).
  *
- * Each test user is provisioned only in v2 and sync isolation follows the
+ * Each test user is provisioned only in the relational store and sync isolation follows the
  * authenticated principal resolved by the server.
  */
 

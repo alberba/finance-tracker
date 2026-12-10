@@ -38,7 +38,7 @@ import {
 } from './shared'
 
 /**
- * No FK in the v2 DDL cascades and D1 always enforces them, so deleting a
+ * No FK in the DDL cascades and D1 always enforces them, so deleting a
  * still-referenced account/category would fail with a raw constraint error.
  * Rejecting it up front keeps the sync queue moving (audit §2.6).
  */

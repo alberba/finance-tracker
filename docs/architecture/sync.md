@@ -19,8 +19,8 @@ ellos, se pierde o el comando se rechaza; #205 fue un constructor que no lo llev
    - Resuelve la cuenta; la categoría viaja por su propio id (#607), esperando si hace falta a que
      su `create` —recién encolado en esta sesión— aterrice antes en la cola. Omite el comando
      si la cuenta requerida no se puede resolver.
-   - Resuelve los instrumentos del bootstrap en caché por su id propio o su id de correlación de
-     migración; incluye la referencia cuando está disponible sin exigir un instrumento de catálogo.
+   - Resuelve los instrumentos del bootstrap en caché por su id propio; incluye la referencia
+     cuando está disponible sin exigir un instrumento de catálogo.
    - Prioriza la moneda propia, sin convertir importes, y envía hora y declarado para cualquier tipo.
    - Incluye la operación anidada solo con compra/venta explícita y títulos/precio finitos presentes.
      Una operación insuficiente se omite para conservar la previa en D1 o en un alta aún en cola. Cambiar a un tipo distinto
@@ -47,9 +47,9 @@ ellos, se pierde o el comando se rechaza; #205 fue un constructor que no lo llev
    quedarse sin llamadores).
 3. `src/stores/sync.ts` `enqueueCommand` / `publishMovementCommands` → `src/lib/client/outbox.ts`
    `enqueue` y `src/lib/client/movement-publication.ts`: validan contra los esquemas Effect Schema
-   y guardan en IndexedDB. La base `finance-tracker-outbox-v2` es la versión 3: cada subida solo
+   y guardan en IndexedDB. La base `finance-tracker-outbox:<usuario>` es la versión 3: cada subida solo
    añade tiendas (`movementPublications`, `intents`, `intentProgress`) sin tocar `commands`, de
-   modo que una cola pendiente de la versión anterior sobrevive; una conexión antigua que bloquee
+   modo que una cola pendiente de una subida anterior de la misma base sobrevive; una conexión antigua que bloquee
    la subida produce un error tipado y visible en vez de esperar indefinidamente. Los comandos
    siguen siendo byte-compatibles con `/api/sync`: la intención viaja solo en la entrada de la cola.
    `flush` envía a `POST /api/sync`.
@@ -71,11 +71,11 @@ ellos, se pierde o el comando se rechaza; #205 fue un constructor que no lo llev
    conserva la previa. Los datos de red se validan una sola vez con Effect Schema al entrar en
    este módulo (`parseSyncBootstrap` para el bootstrap; cada cambio y su payload en
    `applyRemoteChanges`).
-10. `src/lib/client/state-projection.ts` `projectSyncState`: filas relacionales → estado.
-11. `src/scripts/state.ts` `normalizeState`, una sola vez al final de la proyección (valores por
-    defecto y normalización), y
-    `src/scripts/types.ts` (tipo `State`). Si la proyección emite un campo que `normalizeState`
-    no conserva, se pierde. Moneda propia, hora y declarado se conservan para cualquier movimiento;
+10. `src/lib/client/state-projection.ts` `projectSyncState`: filas relacionales → estado, ya
+    completo en una sola pasada, y `src/scripts/types.ts` (tipo `State`) es su forma. La
+    proyección decodifica las filas tal cual las guarda el servidor, con los comandos aún en
+    cola ya aplicados por el modelo de lectura (#605): no hay un paso posterior que complete ni
+    traduzca el estado. Moneda propia, hora y declarado se conservan para cualquier movimiento;
     solo los campos de operación se limpian cuando deja de ser inversión. No se inventan compra/venta,
     títulos ni precio cuando faltan.
 
@@ -120,8 +120,7 @@ crecer sin límite.
 El guardado de una regla (`src/lib/client/recurring-rule-write.ts`) usa el mismo protocolo con pasos
 nombrados: publica el comando de la regla, después un paso por cada ocurrencia generada y solo al
 final el avance del calendario; una recarga retoma el paso pendiente con los ids ya aceptados y sin
-esperar confirmación remota. La regla se direcciona por su id propio o por el `legacyId` de una
-fila migrada. Las escrituras de una misma regla se publican en orden de aceptación y ninguna edición
+esperar confirmación remota. La regla se direcciona por su id propio. Las escrituras de una misma regla se publican en orden de aceptación y ninguna edición
 se publica mientras otra anterior siga sin resolver, para que un comando antiguo reenviado no pise
 la edición aceptada (ADR 0003 solo rebasa contra la versión, no contra una edición posterior).
 Eliminar una regla publica únicamente su `remove` —el servidor borra sus pendientes en cascada— y
@@ -146,8 +145,7 @@ reorden publica solo los `sortOrder` que cambian, en una sola intención) y ning
 resuelve la entidad por nombre. Quien referencie una entidad recién creada espera a que su
 `create` aterrice en la cola (`settledCategoryId`) para no adelantarlo. La vuelta borra su tramo de
 proyección en la misma hija, y los tests de ida y vuelta comprueban ids. La proyección de
-categorías conserva el `id` del servidor y no el `legacyId` (las demás entidades siguen con su
-proyección actual hasta su hija).
+categorías conserva el `id` del servidor.
 
 Las celdas de presupuesto siguen el mismo patrón (#609): una sola colección en el `State`
 (`budgetCells`) con la clave natural del servidor — `categoryId`, año y mes (1-12) — y el plan de
@@ -156,7 +154,7 @@ un año por categoría es una lectura derivada (`src/lib/budget-cells.ts`: `plan
 explícito (`publishBudgetCellSet` en `src/lib/client/budget-write.ts`, tras esperar al `create`
 de la categoría con `settledCategoryId`): ya no depende del año activo al encolar, y guardar un
 plan sincroniza solo los meses que cambian. La proyección deja de repartir las celdas entre el
-plan activo y un histórico por año, y `normalizeState` ya no rellena filas a cero para las
+plan activo y un histórico por año, y la proyección no rellena filas a cero para las
 categorías sin presupuesto: celda ausente es cero en la lectura.
 
 Las cuentas siguen el mismo patrón (#608): una sola colección en el `State` con el `id` y el
@@ -168,9 +166,8 @@ pasivo son lecturas derivadas (`src/lib/accounts.ts`). La escritura es por inten
 la del otro sin moverse de colección. Quien referencie una cuenta —movimientos, snapshots,
 instrumentos, reglas— la resuelve con `settledAccountId`, que espera a su `create` en cola y
 devuelve `null` si aún no consta, para que las intenciones durables sigan pendientes hasta que la
-referencia aparezca. La proyección deja de traducir el id de la cuenta al `legacyId`: todas las
-referencias (`accountId`, destinos, liquidez TWR, instrumentos, asignaciones) llevan el id del
-servidor. El reparto de los saldos de un snapshot por tipo se eliminó en su propia hija (#610): se
+referencia aparezca. Todas las referencias (`accountId`, destinos, liquidez TWR, instrumentos,
+asignaciones) llevan el id del servidor, sin traducción. El reparto de los saldos de un snapshot por tipo se eliminó en su propia hija (#610): se
 lee del `kind` de la cuenta en cada lectura, no de la lista en la que estaba.
 
 Los snapshots de patrimonio siguen el mismo patrón (#610): una sola colección en el `State`
@@ -193,7 +190,7 @@ en lote, y los cargos materializados de suscripciones, cuyos ids devuelve
 desde el estado vivo en el momento de publicar, sin comparar listas antes y después. La
 publicación conserva la disciplina de generaciones y huellas de `movement-publication.ts` para
 las continuaciones durables (vínculo de instrumento y confirmación de pendientes comparten
-conversión y publicación). La proyección devuelve el `id` de la fila y ya no el `legacyId`.
+conversión y publicación). La proyección devuelve el `id` de la fila.
 
 **Decisión (#611): la Operación sigue aplanada en el cliente.** En el `State`, un movimiento de
 inversión lleva `side`, `units`, `unitPrice`, `fee`, `symbol` e `instrumentId` como campos
@@ -216,7 +213,7 @@ desde el estado vivo, resolviendo cuenta y categoría con `settledAccountId` /
 recuperadas (sin fecha guardada) y de las que avanzaron al materializar cobros, por esos ids.
 Si una referencia requerida no resuelve, la intención devuelve `false` y el store sustituye el
 aviso de éxito por el fallo («No se pudo guardar la suscripción»): ningún guardado de estas
-entidades pasa en silencio. La proyección devuelve el `id` de la fila y ya no el `legacyId`.
+entidades pasa en silencio. La proyección devuelve el `id` de la fila.
 
 Los objetivos siguen el mismo patrón (#612): una sola colección en el `State` (`goals`) con el
 `id` y la `key` del servidor, y «los objetivos de ahorro» —con `categoryId`, la categoría de
@@ -231,7 +228,7 @@ predefinidos han desaparecido. La clave de slot es ahora solo el `key` que el se
 en la fila (con índice único por usuario y clave), y el catálogo de dominio —títulos, orden,
 grupo y qué slots son partes de la cartera— vive en `src/domain/goals/view-model.ts`
 (`SLOTS`). Un slot sin fila se lee como no definido (importe 0): no cuenta en los ritmos ni en
-el bloque de objetivos del Dashboard, y ningún importe del JSON de v1 sobrevive en el cliente.
+el bloque de objetivos del Dashboard, y ningún importe del JSON antiguo sobrevive en el cliente.
 La clave de un objetivo de ahorro sigue siendo `saving:<id>`, ahora derivada del id que el
 propio objetivo acuña al crearse.
 
@@ -240,7 +237,7 @@ con el `id` del servidor y el reparto de su flujo por cuenta. No tienen escritur
 llegan del servidor (importación de datos) y la lectura `getContributionEntriesFromSnapshots`
 los cruza con los snapshots de patrimonio para el TWR.
 
-**Decisión (#612): el origen del flujo deja de llamarse «legacy».** `flowSource` es ahora un
+**Decisión (#612): el origen del flujo es una lectura derivada.** `flowSource` es un
 concepto del dominio derivado al leer, nunca guardado en el servidor: `allocations` cuando el
 flujo es la suma del reparto por cuentas, y `direct` cuando el flujo va guardado directamente
 en la aportación. Es el mismo cálculo de siempre (`deriveContributionFlow` en
@@ -255,15 +252,14 @@ generan pendientes —todas menos las de inversión, que viven en Inversión— 
 desde el id del servidor de la regla (`<ruleId>:<fecha>`), la misma que el generador del dominio
 construye desde la regla que tiene en el `State`. Las intenciones durables de confirmación y de
 regla ya fijaban sus ids al aceptarse; ahora fijan ids del servidor, y ninguna resolución de
-cuenta, categoría, regla, pendiente o movimiento necesita el `legacyId` de una fila migrada: la
+cuenta, categoría, regla, pendiente o movimiento necesita correlación alguna: la
 confirmación reconstruye su comando desde el estado vivo tras el acuse del movimiento, resolviendo
 la regla y el movimiento por su id propio. Un instrumento de catálogo sin configuración privada se
 direcciona por el id del servidor de su fila —como hacen las cotizaciones y la referencia del
-movimiento—, no por su id de correlación de migración. Quedan, para #614, los fallbacks genéricos
-de `legacyId` del store de sync (`getEntityRef`, `getInstrumentId`, `getUserInstrumentId`), el
-emparejamiento por `legacyId` de la cola en el modelo de lectura y el símbolo completado desde
-`legacyId` en las filas migradas de Stock Events: describen filas del servidor, no identidades del
-cliente, y desaparecen con la columna.
+movimiento—. Los fallbacks genéricos de resolución del store de sync (`getEntityRef`,
+`getInstrumentId`, `getUserInstrumentId`) buscan solo por ese id, el emparejamiento de la cola en
+el modelo de lectura igual, y el símbolo de un mapeo de Stock Events sale de su columna
+`stockevents_symbol`, completada por la migración que retiró la columna de correlación (#614).
 
 Los módulos `recurring-write.ts`, `recurring-rule-write.ts` e `instrument-link.ts` son el borde de
 acciones de Pinia que ejecuta las promesas (ADR 0006); los primitivos `Effect` —transacciones,

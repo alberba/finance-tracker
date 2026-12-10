@@ -33,7 +33,7 @@ export const accounts = sqliteTable(
   ],
 );
 
-/** Income/expense/investment category, per-user (v1 categories are strings). */
+/** Income/expense/investment category, per-user. */
 export const categories = sqliteTable(
   "categories",
   {

@@ -3,7 +3,7 @@
  * Round trip for el primer paso del refactor de identidad (ADR 0001,
  * expandir): el servidor acepta que la identidad de una entidad nueva la
  * fije el cliente, y la correlación por identificador derivado de los datos
- * sigue viva para las filas migradas de v1 (audit §4.4, §4.6, §4.7).
+ * sigue viva para las filas migradas antiguas (audit §4.4, §4.6, §4.7).
  */
 
 import { and, eq } from 'drizzle-orm'

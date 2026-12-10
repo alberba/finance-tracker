@@ -47,7 +47,7 @@ bun run dev
 ```
 
 `bun run setup:worktree` crea `.dev.vars` (con el atajo de autenticación de test) y aplica las
-migraciones D1 locales de v2. Sirve igual en el checkout principal que en un worktree.
+migraciones D1 locales. Sirve igual en el checkout principal que en un worktree.
 
 En local `http://localhost:4321` carga, pero sus llamadas a `/api/*` responden 401 sin sesión de
 Better Auth (los contratos están en [autenticación](docs/operations/authentication.md)). Para entrar:
@@ -86,12 +86,12 @@ El campo editable `Títulos` de `Valoración actual de cartera` fija el saldo re
 | ----------------------- | ----------------------- | ---------------- | ------------------------------------------------ |
 | `finance_tracker_db` | `finance-tracker-db` | `migrations/` | Modelo relacional (_sync_), el que usa la app |
 
-Al cambiar `src/db/schema/`, la migración v2 se escribe a mano en `migrations/` con el siguiente número libre (`meta/` solo guarda el snapshot inicial de Drizzle); wrangler las aplica por orden de nombre.
+Al cambiar `src/db/schema/`, la migración se escribe a mano en `migrations/` con el siguiente número libre (`meta/` solo guarda el snapshot inicial de Drizzle); wrangler las aplica por orden de nombre.
 
 Aplicar migraciones:
 
 ```bash
-bun run d1:migrate:local    # v2, local (tests y E2E)
+bun run d1:migrate:local    # local (tests y E2E)
 ```
 
 Si cambias `wrangler.toml`, regenera tipos:
@@ -174,7 +174,7 @@ bun run test:e2e
 # Smoke rápido durante desarrollo
 bun run test:e2e:smoke
 
-# Sincronización v2
+# Sincronización
 bun run test:e2e:sync
 ```
 

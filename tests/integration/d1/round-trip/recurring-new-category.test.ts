@@ -16,19 +16,19 @@ import { seedRentPending, startRoundTrip, type RoundTrip } from './harness'
  * never gets created (issue #283).
  */
 
-const CASH_LEGACY = 'new-category-cash'
-const BROKER_LEGACY = 'new-category-broker'
+const CASH_ID = 'new-category-cash'
+const BROKER_ID = 'new-category-broker'
 
 let trip: RoundTrip
 let pendingId: string
 
 beforeEach(async () => {
   trip = await startRoundTrip(async (db, userId) => {
-    await seedRentPending(db, userId, CASH_LEGACY)
+    await seedRentPending(db, userId, CASH_ID)
     await runWithDb(
       db,
       accounts.create(userId, {
-        id: BROKER_LEGACY,
+        id: BROKER_ID,
         name: 'Broker',
         kind: 'investment',
         currency: 'EUR',
@@ -49,7 +49,7 @@ function confirmAsNewCategoryInvestment() {
   const category = useSettingsStore().addCategory('investment', 'Cripto')!
   return useRecurringStore().confirmPending(pendingId, {
     type: 'investment',
-    accountId: BROKER_LEGACY,
+    accountId: BROKER_ID,
     categoryId: category.id,
     description: 'Compra ETH',
     amount: 1,

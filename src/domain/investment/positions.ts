@@ -77,7 +77,7 @@ interface Holding {
 
 /**
  * The investment account a movement belongs to: its explicit destination
- * account, then its instrument's account, then its category (legacy). The rule
+ * account, then its instrument's account, then its category. The rule
  * lives in `movementBelongsToInvestmentAsset`, shared with the account's value.
  */
 export function accountOfMovement(state: State, tx: Transaction): string | null {

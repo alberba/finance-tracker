@@ -10,8 +10,7 @@ import { useSyncStore } from '../../../../src/stores/sync'
 import { createTestPinia } from '../../../helpers/pinia'
 import { startRoundTrip, type RoundTrip } from './harness'
 
-const ACCOUNT_LEGACY = 'rule-write-checking'
-const SAVINGS_LEGACY = 'rule-write-savings'
+const ACCOUNT_ID = 'rule-write-checking'
 
 interface Seeded {
   accountId: string
@@ -37,7 +36,7 @@ async function seedRows(
   const account = await runWithDb(
     db,
     accounts.create(userId, {
-      id: ACCOUNT_LEGACY,
+      id: ACCOUNT_ID,
       name: 'Cuenta',
       kind: 'cash',
       currency: 'EUR',

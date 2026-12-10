@@ -64,7 +64,7 @@ cliente se deja para el final, y solo con una medición de `pnpm benchmark:perfo
 - Astro 7 con salida `server` en Cloudflare Workers (`astro.config.ts:12-20`), Vue 3.5.41 en
   islas, Pinia 4 y Tailwind 4 (`package.json:83-98`). La entrada del Worker la envuelve Sentry
   (`wrangler.toml:3-4`) con `nodejs_compat` (`wrangler.toml:6`).
-- D1 con dos bases (v1 y v2, `wrangler.toml:8-21`) a través de Drizzle 0.45.2 (`src/db/client.ts`).
+- D1 con dos bases (la retirada y la actual, `wrangler.toml:8-21`) a través de Drizzle 0.45.2 (`src/db/client.ts`).
   Las rutas API solo pasan por repositorios (`src/db/client.ts:7-10`).
 - Validación: **zod 4.4.3**, usado en 3 ficheros. El principal es
   `src/lib/server/sync/command-schemas.ts` (430 líneas, objetos `.strict()`, unión discriminada
@@ -501,7 +501,7 @@ pérdida es un módulo, y su interfaz Promise permite reescribirlo.
 
 ## 7. Preguntas abiertas
 
-1. ¿Va Bitvavo antes que el resto del rediseño v2 (#211-#228)? Si se retrasa, el piloto
+1. ¿Va Bitvavo antes que el resto del rediseño de persistencia (#211-#228)? Si se retrasa, el piloto
    natural pasa a ser `stockevents.ts`, que tiene menos valor demostrativo.
 2. ¿Hay plan de subir a Vitest 5? Eso habilitaría `@effect/vitest` (`it.effect`, `TestClock`
    para probar backoff sin esperas reales) y cambia el coste del piloto.

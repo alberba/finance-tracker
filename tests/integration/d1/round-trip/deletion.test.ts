@@ -139,7 +139,7 @@ describe('round trip: borrar avisa en vez de fallar', () => {
   })
 
   it('deleting a recurring rule with a pending occurrence does not fail (§2.6)', async () => {
-    // Seeded directly (like a row the v1 migration would have written)
+    // Seeded directly (like a row older production data would have written)
     // instead of through `addRule` + `refreshPending`, whose occurrence
     // generation depends on the real clock — this test only cares that
     // *removing* a rule that already has a pending occurrence attached to

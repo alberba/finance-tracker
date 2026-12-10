@@ -230,4 +230,3 @@ export const wipeEncryptionKey = (userId: string) =>
 export const wipeAllClientData = (userId: string) =>
   Effect.runPromise(wipe.wipeAllClientData(userId))
 
-export { wipeLegacyClientData } from '../../src/lib/client/wipe'

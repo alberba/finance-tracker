@@ -178,7 +178,7 @@ describe('buildAccountPositions', () => {
       transactions: [
         ...crypto().transactions,
         {
-          id: 'legacy',
+          id: 'sin-instrumento',
           date: '2026-02-20',
           month: 2,
           type: 'investment',
@@ -357,8 +357,8 @@ describe('cuenta de inversión destino del movimiento', () => {
 })
 
 describe('buildUninstrumentedHoldings', () => {
-  const legacy = (amount: number, accountId = 'crypto') => ({
-    id: `legacy-${accountId}-${amount}`,
+  const uninstrumented = (amount: number, accountId = 'crypto') => ({
+    id: `sin-instrumento-${accountId}-${amount}`,
     date: '2026-02-20',
     month: 2,
     type: 'investment',
@@ -370,7 +370,7 @@ describe('buildUninstrumentedHoldings', () => {
   })
 
   it('da lo que una cuenta tiene sin instrumento: el importe de esos movimientos y la parte de su valor', () => {
-    const state = crypto({ transactions: [...crypto().transactions, legacy(500)] })
+    const state = crypto({ transactions: [...crypto().transactions, uninstrumented(500)] })
 
     expect(buildUninstrumentedHoldings(state, 3)).toEqual([
       { accountId: 'crypto', invested: 500, value: 500 },
@@ -378,7 +378,7 @@ describe('buildUninstrumentedHoldings', () => {
   })
 
   it('incluye una cuenta que solo tiene movimientos sin instrumento', () => {
-    const state = crypto({ transactions: [...crypto().transactions, legacy(200, 'oro')] })
+    const state = crypto({ transactions: [...crypto().transactions, uninstrumented(200, 'oro')] })
 
     expect(buildUninstrumentedHoldings(state, 3)).toEqual([
       { accountId: 'oro', invested: 200, value: 200 },
@@ -387,7 +387,7 @@ describe('buildUninstrumentedHoldings', () => {
 
   it('no lista un importe despreciable ni una cuenta cuyas posiciones lo explican todo', () => {
     expect(buildUninstrumentedHoldings(crypto(), 3)).toEqual([])
-    const dust = crypto({ transactions: [...crypto().transactions, legacy(0.2)] })
+    const dust = crypto({ transactions: [...crypto().transactions, uninstrumented(0.2)] })
     expect(buildUninstrumentedHoldings(dust, 3)).toEqual([])
   })
 })

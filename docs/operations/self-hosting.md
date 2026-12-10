@@ -53,8 +53,8 @@ La primera creación de la imagen descarga y prepara las dependencias y puede su
 Para probar la compilación de producción con el mismo puerto y volumen, usa `bun run local:up:prod`. Para volver al hot reload, usa `bun run local:up`.
 
 El servidor usa Astro con Node y SQLite local; no consulta D1 ni requiere Cloudflare
-Access. La sincronización v2 está activada en ambos modos de Docker. Los datos empiezan vacíos,
-independientes de producción. El importador de Datos admite la copia JSON v2 de la
+Access. La sincronización está activada en ambos modos de Docker. Los datos empiezan vacíos,
+independientes de producción. El importador de Datos admite la copia JSON de la
 aplicación; esto no migra las cuentas de autenticación de Cloudflare.
 
 ```sh

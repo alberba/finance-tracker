@@ -13,7 +13,7 @@ describe('restoreBackup — identificador de formato', () => {
     const request = vi.fn(async () => new Response(JSON.stringify({ ok: true, skipped: {} })))
 
     const result = await runRestore(
-      '{"format":"finance-tracker/v2-export"}',
+      '{"format":"finance-tracker/export-anterior"}',
       request as unknown as typeof fetch,
     )
 

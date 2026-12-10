@@ -43,7 +43,7 @@ export const budgetEntries = sqliteTable(
   ],
 );
 
-/** A savings/investment target (e.g. "short", "investmentTotal" in v1). */
+/** A savings/investment target (e.g. "short", "investmentTotal"). */
 export const goals = sqliteTable(
   "goals",
   {

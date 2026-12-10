@@ -177,7 +177,7 @@ describe('settingsUpdate carries optimistic concurrency (audit §6.4)', () => {
     const result = await runWithDb(
       testDb.db,
       applySyncBatch(userId, [
-        { commandId: 'settings-legacy', action: 'settingsUpdate', patch: { currency: 'USD' } },
+        { commandId: 'settings-anterior', action: 'settingsUpdate', patch: { currency: 'USD' } },
       ]),
     )
 

@@ -44,7 +44,7 @@ test.describe('Modo demo', () => {
 
     // La persistencia es la cola de IndexedDB, no el blob de localStorage (#606).
     expect(
-      await page.evaluate(() => localStorage.getItem('finance-tracker-state-v2::demo')),
+      await page.evaluate(() => localStorage.getItem('finance-tracker-state::demo')),
     ).toBeNull()
 
     await tracker.reload()

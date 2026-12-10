@@ -66,7 +66,7 @@ comparten los escenarios de desktop.
 ## Estabilidad
 
 - Cada escenario crea un usuario aislado, inicializa su espacio por la API y carga los datos de
-  prueba mediante el formato de backup v2. Los runners de CI tienen bases SQLite/D1 independientes.
+  prueba mediante el formato de backup de la aplicación. Los runners de CI tienen bases SQLite/D1 independientes.
 - La navegación espera `html[data-finance-ready="true"]`, que señala hidratación y bindings completos.
   Para recargar, `tracker.reload()`; lint rechaza `page.reload()` en los specs.
 - Funcional paraleliza escenarios sobre usuarios y contextos propios. Autenticación conserva

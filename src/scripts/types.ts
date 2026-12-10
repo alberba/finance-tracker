@@ -99,7 +99,7 @@ export interface Account {
   name: string
   openingBalance: number
   /**
-   * Retired (e.g. a legacy ETF account merged into an instrument). It stays in
+   * Retired (e.g. an ETF account merged into an instrument). It stays in
    * the state so its history still resolves, but is not offered for new movements.
    */
   archived?: boolean

@@ -167,7 +167,7 @@ type InstrumentAssetLink = { id: string; investmentAssetId: string }
  * Whether a movement belongs to an investment asset. An explicit
  * `instrumentId` wins over the category: the category is a label the user can
  * rename, while the instrument carries the real asset link. Category matching
- * stays as the fallback for legacy movements without an instrument.
+ * stays as the fallback for movements without an instrument.
  */
 export function matchesInvestmentAsset(
   category: string,
@@ -193,7 +193,7 @@ export function matchesInvestmentAsset(
 /**
  * Whether an investment movement belongs to an investment account. The rule:
  * the explicit destination account first (ADR 0007), then the instrument's
- * account, then the category (legacy). A destination that is no longer one of
+ * account, then the category. A destination that is no longer one of
  * the accounts does not decide, so the movement is not orphaned by it.
  */
 export function movementBelongsToInvestmentAsset(

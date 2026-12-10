@@ -33,7 +33,7 @@ async function provisionUser(
   const tracker = new FinanceTrackerPage(page)
   await tracker.goto()
   // `goto()` waits for the app's explicit post-hydration readiness marker.
-  // Sync-v2 can keep network work in flight, so `networkidle` is not a safe
+  // Sync can keep network work in flight, so `networkidle` is not a safe
   // proxy for readiness here.
   return { tracker, page }
 }
@@ -124,7 +124,7 @@ test.describe('Sincronización offline (sync)', () => {
       await deviceOne.addAccount({ name: 'Cuenta Compartida', openingBalance: 0 })
       // Wait for the account's own `create` command to sync before
       // referencing it from a transaction: `resolveEntityId` only resolves
-      // an account that already has its v2 row, so the transaction's own
+      // an account that already has its server row, so the transaction's own
       // sync create would otherwise be skipped.
       await waitForSynced(pageOne)
       await deviceOne.addCustomTransaction({

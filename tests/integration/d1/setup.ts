@@ -41,7 +41,7 @@ function readMigrationFiles(): string[] {
 /**
  * drizzle-kit separates statements within a migration file with this
  * marker; `wrangler d1 migrations apply` splits on it internally, and so
- * does `tests/unit/schema-v2.test.ts` — mirrored here so both tiers stay
+ * does `tests/unit/schema.test.ts` — mirrored here so both tiers stay
  * consistent with how the migration is actually replayed against D1.
  */
 function splitStatements(sql: string): string[] {

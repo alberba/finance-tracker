@@ -30,7 +30,7 @@ function stubDom() {
 
 const backupFile = { text: async () => '{"format":"finance-tracker/export"}' } as File
 
-describe('useDataStore — JSON backup on sync v2', () => {
+describe('useDataStore — JSON backup through sync', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.mocked(fetchBackup).mockReset()

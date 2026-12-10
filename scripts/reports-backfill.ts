@@ -225,7 +225,7 @@ Recupera la propiedad de los reportes web anteriores a issue_reports leyendo el
 bloque «### Reportero» de cada issue con label ${LABEL}.
 
 Opciones:
-  --sqlite=<ruta>    Base SQLite v2 (por defecto: .data/finance-tracker.sqlite)
+  --sqlite=<ruta>    Base SQLite (por defecto: .data/finance-tracker.sqlite)
   --execute             Aplica el plan (por defecto solo simula)
   --dry-run             Fuerza la simulación (sin escrituras)
   --json                Emite el plan en JSON; el texto humano va a stderr
