@@ -1,0 +1,121 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import * as accounts from '../../../../src/db/repositories/accounts'
+import * as contributions from '../../../../src/db/repositories/contributions'
+import * as transactions from '../../../../src/db/repositories/transactions'
+import { runWithDb } from '../../../../src/db/database'
+import seedJson from '../../../../src/data/seed.json'
+import { startRoundTrip, type RoundTrip } from './harness'
+
+describe('round trip: valores cero guardados en el servidor (#604)', () => {
+  let trip: RoundTrip
+
+  beforeEach(async () => {
+    trip = await startRoundTrip(async (db, userId) => {
+      const account = await runWithDb(
+        db,
+        accounts.create(userId, {
+          legacyId: 'zero-account',
+          name: 'Cuenta cero',
+          kind: 'cash',
+          currency: 'EUR',
+          openingBalance: 0,
+        }),
+      )
+      const category = await runWithDb(
+        db,
+        accounts.createCategory(userId, { name: 'Ajuste', kind: 'expense' }),
+      )
+      await runWithDb(
+        db,
+        transactions.create(userId, {
+          legacyId: 'zero-amount-movement',
+          accountId: account.id,
+          categoryId: category.id,
+          type: 'expense',
+          date: '2026-01-10',
+          description: 'Movimiento a cero',
+          amount: 0,
+          currency: 'EUR',
+        }),
+      )
+      await runWithDb(
+        db,
+        contributions.create(userId, {
+          legacyId: 'zero-value-contribution',
+          date: '2026-01-31',
+          amount: 100,
+          currency: 'EUR',
+          portfolioDate: '2026-01-31',
+          portfolioValue: 0,
+          flow: 100,
+        }),
+      )
+    })
+  })
+
+  afterEach(() => trip.cleanup())
+
+  it('muestra tras recargar un movimiento con importe 0 guardado en el servidor', async () => {
+    const stored = await runWithDb(trip.testDb.db, transactions.listByUser(trip.userId))
+    expect(stored).toEqual([
+      expect.objectContaining({ legacyId: 'zero-amount-movement', amount: 0 }),
+    ])
+
+    const reloaded = await trip.reload()
+
+    expect(reloaded.transactions).toEqual([
+      expect.objectContaining({ id: 'zero-amount-movement', amount: 0 }),
+    ])
+  })
+
+  it('muestra tras recargar un aporte con valor liquidativo 0 guardado en el servidor', async () => {
+    const stored = await runWithDb(trip.testDb.db, contributions.listByUser(trip.userId))
+    expect(stored).toEqual([
+      expect.objectContaining({ legacyId: 'zero-value-contribution', portfolioValue: 0 }),
+    ])
+
+    const reloaded = await trip.reload()
+
+    expect(reloaded.contributions).toEqual([
+      expect.objectContaining({ id: 'zero-value-contribution', portfolioValue: 0 }),
+    ])
+  })
+})
+
+describe('round trip: cuenta real vacía sin datos del seed (#604)', () => {
+  let trip: RoundTrip
+
+  beforeEach(async () => {
+    trip = await startRoundTrip()
+  })
+
+  afterEach(() => trip.cleanup())
+
+  it('no contiene nada de seed.json tras recargar', async () => {
+    const reloaded = await trip.reload()
+
+    const seedAccountIds = new Set(seedJson.accounts.map((account) => account.id))
+    const seedAssetIds = new Set(seedJson.investmentAssets.map((asset) => asset.id))
+    const seedTransactionIds = new Set(seedJson.transactions.map((tx) => tx.id))
+    const seedContributionIds = new Set(seedJson.contributions.map((item) => item.id))
+
+    expect(reloaded.accounts).toEqual([])
+    expect(reloaded.investmentAssets).toEqual([])
+    expect(reloaded.transactions).toEqual([])
+    expect(reloaded.contributions).toEqual([])
+    expect(
+      reloaded.accounts.map((account) => account.id).filter((id) => seedAccountIds.has(id)),
+    ).toEqual([])
+    expect(
+      reloaded.investmentAssets.map((asset) => asset.id).filter((id) => seedAssetIds.has(id)),
+    ).toEqual([])
+    expect(
+      reloaded.transactions.map((tx) => tx.id).filter((id) => seedTransactionIds.has(id)),
+    ).toEqual([])
+    expect(
+      reloaded.contributions.map((item) => item.id).filter((id) => seedContributionIds.has(id)),
+    ).toEqual([])
+    expect(reloaded.incomeCategories).not.toContain('Reventa')
+    expect(reloaded.snapshots).toEqual({})
+  })
+})
