@@ -157,7 +157,7 @@ fechas son constantes y sirven de fixtures para la E2E.
   de `tests/e2e/pages/reports-api.ts`, compartida con `reports.spec.ts`).
 - `tests/unit/report-status.test.ts`, `reporter-comment.test.ts`, `report-updates.test.ts`,
   `report-markdown.test.ts`, `reports-backfill-plan.test.ts`, `report-diagnostic.test.ts`.
-- `tests/integration/d1-v2/repositories/issue-reports.test.ts`, `api/reports.test.ts`,
+- `tests/integration/d1/repositories/issue-reports.test.ts`, `api/reports.test.ts`,
   `reports-backfill.test.ts`, `api/private-reports.test.ts`.
 - `tests/e2e/reports.spec.ts`: acuse y recarga, cierre como duplicada, hilo completo, solo lectura,
   error que conserva el texto, demo sin API y lista vacía real.

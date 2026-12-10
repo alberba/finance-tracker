@@ -3,7 +3,7 @@ import type { Month } from '../../src/lib/month'
 import { test, expect } from './fixtures'
 import type { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { expectSyncCommand } from './pages/sync'
-import { editScenarioState } from './seed-sync-v2'
+import { editScenarioState } from './seed-sync'
 
 /**
  * Presupuesto (#433), desktop. The clock sits on 20 March 2026, the newest month of the seed.

@@ -35,5 +35,5 @@ node scripts/dev-worktree.mjs --sync-url
 
 bun install --frozen-lockfile
 
-bun run d1:migrate:local:v2 >/dev/null
-echo "setup-worktree: migraciones D1 locales (v2) aplicadas"
+bun run d1:migrate:local >/dev/null
+echo "setup-worktree: migraciones D1 locales aplicadas"

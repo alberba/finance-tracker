@@ -77,7 +77,7 @@ import {
   type RemoteChange,
 } from '../lib/client/sync-read-model'
 import { watchSyncConnection, withSyncLock } from '../lib/client/sync-connection'
-import { projectSyncV2State, type SyncV2Bootstrap } from '../lib/client/v2-state-projection'
+import { projectSyncState, type SyncBootstrap } from '../lib/client/state-projection'
 import { wipeAllClientData } from '../lib/client/wipe'
 import { quoteSourceKey } from '../domain/investment/symbol-matching'
 import { useFinancialStateStore } from './financial-state'
@@ -169,7 +169,7 @@ export const useSyncStore = defineStore('sync', () => {
   let initializing: Promise<void> | null = null
   let synchronizing: Promise<void> | null = null
   let syncAgainRequested = false
-  let readModel: SyncV2Bootstrap | null = null
+  let readModel: SyncBootstrap | null = null
   /** A fresh client re-reads the full model once; the cache only covers failures. */
   let readModelStale = false
   /** A batch just confirmed a private quote configuration (#491). */
@@ -229,7 +229,7 @@ export const useSyncStore = defineStore('sync', () => {
           )
         : readModel
       const financialStateStore = useFinancialStateStore(ownPinia)
-      const nextState = projectSyncV2State(projected, financialStateStore.year)
+      const nextState = projectSyncState(projected, financialStateStore.year)
       // Live prices are transient; a settings acknowledgement must not erase
       // them. Carry them only while the source still identifies the same quote.
       for (const instrument of nextState.instruments) {
@@ -427,7 +427,7 @@ export const useSyncStore = defineStore('sync', () => {
       }
       const cached = await run(
         Effect.gen(function* () {
-          const bootstrap = yield* getCachedBootstrap<SyncV2Bootstrap>()
+          const bootstrap = yield* getCachedBootstrap<SyncBootstrap>()
           const cachedRevision = yield* getCachedRevision()
           const pending = yield* countDurableWork()
           return { bootstrap, cachedRevision, pending }
@@ -1337,7 +1337,7 @@ export const useSyncStore = defineStore('sync', () => {
    * kept so a row migrated from v1 stays addressable by the id the local
    * `State` still knows it by.
    *
-   * Returns `null` when sync-v2 isn't ready or the entity hasn't
+   * Returns `null` when sync isn't ready or the entity hasn't
    * synced/been created server-side yet — `src/lib/client/command-mapping.ts`
    * (WP7b) falls back to `mergeIntoPendingCreate`/`cancelPendingCreate` in
    * that case.
@@ -1386,7 +1386,7 @@ export const useSyncStore = defineStore('sync', () => {
     if (!isReady()) return null
     return run(
       Effect.gen(function* () {
-        const bootstrap = yield* getCachedBootstrap<SyncV2Bootstrap>()
+        const bootstrap = yield* getCachedBootstrap<SyncBootstrap>()
         const configured = bootstrap?.userInstruments.find(
           (row) => row.id === localId && row.quoteConfig,
         )
@@ -1405,7 +1405,7 @@ export const useSyncStore = defineStore('sync', () => {
     if (!isReady()) return null
     return run(
       Effect.gen(function* () {
-        const bootstrap = yield* getCachedBootstrap<SyncV2Bootstrap>()
+        const bootstrap = yield* getCachedBootstrap<SyncBootstrap>()
         const instrument = bootstrap?.instruments?.find(
           (row) => row.id === localId || row.legacyId === localId,
         )

@@ -26,7 +26,7 @@ export type SnapshotBalanceRow = Omit<typeof snapshotBalances.$inferSelect, 'bal
 }
 
 export interface CreateWealthSnapshotInput {
-  /** Identity minted by the client (ADR 0001); omitted by v1-migrated writes. */
+  /** Identity minted by the client (ADR 0001); optional for server-side writes. */
   id?: string
   legacyId?: string | null
   snapshotDate: string

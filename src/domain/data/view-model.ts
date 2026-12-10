@@ -4,7 +4,6 @@ export interface DataSummaryViewModel {
   totalTransactions: number
   totalSnapshots: number
   totalContributions: number
-  meta: string
 }
 
 const CSV_HEADER = [
@@ -28,24 +27,11 @@ const CSV_HEADER = [
 
 type CsvField = string | number | undefined
 
-const SAVED_AT_FORMAT = new Intl.DateTimeFormat('es-ES', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-})
-
-function formatSavedAt(savedAt: string | null | undefined): string {
-  const date = savedAt ? new Date(savedAt) : null
-  return date && !Number.isNaN(date.getTime()) ? SAVED_AT_FORMAT.format(date) : 'nunca'
-}
-
 export function buildDataSummaryViewModel(state: State): DataSummaryViewModel {
-  const source = state.meta?.source || 'desconocido'
-
   return {
     totalTransactions: state.transactions.length,
     totalSnapshots: Object.keys(state.snapshots || {}).length,
     totalContributions: state.contributions.length,
-    meta: `Origen: ${source} · Último guardado local: ${formatSavedAt(state.meta?.savedAt)}`,
   }
 }
 

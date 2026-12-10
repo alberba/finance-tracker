@@ -41,11 +41,11 @@ describe('cierre de sesión desde el demo', () => {
     const state = normalizeState(BASE_SEED)
     state.year = 1999
     persistState(state)
-    const demoBeforeLogout = localStorage.getItem('finance-tracker-state-v2::demo')
+    const demoBeforeLogout = localStorage.getItem('finance-tracker-state::demo')
     expect(demoBeforeLogout).not.toBeNull()
 
     await logOut(null)
 
-    expect(localStorage.getItem('finance-tracker-state-v2::demo')).toBe(demoBeforeLogout)
+    expect(localStorage.getItem('finance-tracker-state::demo')).toBe(demoBeforeLogout)
   })
 })

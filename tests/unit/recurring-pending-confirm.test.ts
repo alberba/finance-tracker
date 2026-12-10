@@ -83,7 +83,7 @@ function setupState(pendingMovements: PendingMovement[]) {
  * reservation, so the calls below await it. The durable acceptance, restart,
  * publication-order and repeat coverage moved to
  * `tests/integration/client-storage/recurring-confirm-durable.test.ts` and
- * `tests/integration/d1-v2/round-trip/recurring-durable.test.ts`.
+ * `tests/integration/d1/round-trip/recurring-durable.test.ts`.
  */
 describe('confirmPending — editing and confirming in one step (issue #408)', () => {
   it('applies the edit and the confirmation together', async () => {

@@ -1,0 +1,708 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AuthPrincipal } from '../../../../src/lib/server/auth/principal'
+import * as accountsRepository from '../../../../src/db/repositories/accounts'
+import * as transactionsRepository from '../../../../src/db/repositories/transactions'
+import * as integrationCredentialsRepository from '../../../../src/db/repositories/integration-credentials'
+import * as recurringRulesRepository from '../../../../src/db/repositories/recurring-rules'
+import * as pendingMovementsRepository from '../../../../src/db/repositories/pending-movements'
+import * as subscriptionsRepository from '../../../../src/db/repositories/subscriptions'
+import * as budgetEntriesRepository from '../../../../src/db/repositories/budget-entries'
+import { runWithDb } from '../../../../src/db/database'
+import * as goalsRepository from '../../../../src/db/repositories/goals'
+import * as wealthRepository from '../../../../src/db/repositories/wealth'
+import * as contributionsRepository from '../../../../src/db/repositories/contributions'
+import * as marketRepository from '../../../../src/db/repositories/market'
+import * as stockeventsSymbolMappingsRepository from '../../../../src/db/repositories/stockevents-symbol-mappings'
+import * as stockeventsCashMappingsRepository from '../../../../src/db/repositories/stockevents-cash-mappings'
+import * as syncRepository from '../../../../src/db/repositories/sync'
+import * as userSettingsRepository from '../../../../src/db/repositories/user-settings'
+import { createTestDb, type TestDatabase } from '../setup'
+import { seedUser } from '../repositories/fixtures'
+
+let currentDb: TestDatabase['db']
+vi.mock('../../../../src/db/client', () => ({
+  getDb: () => currentDb,
+}))
+
+type Row = Record<string, unknown>
+
+const VOLATILE_KEYS = new Set(['id', 'userId', 'createdAt', 'updatedAt', 'version', 'exportedAt'])
+
+/**
+ * An export with every server-minted id and timestamp removed and each
+ * foreign key replaced by the name of the row it points at, so two exports
+ * of the same data held by different users compare equal.
+ */
+function comparable(exported: Row): Row {
+  const names = new Map<string, string>()
+  for (const key of ['accounts', 'categories', 'recurringRules']) {
+    for (const row of exported[key] as Row[]) names.set(String(row.id), String(row.name))
+  }
+  const strip = (value: unknown): unknown => {
+    if (Array.isArray(value)) {
+      return value.map(strip).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
+    }
+    if (!value || typeof value !== 'object') return value
+    const out: Row = {}
+    for (const [key, field] of Object.entries(value as Row)) {
+      if (VOLATILE_KEYS.has(key) || key === 'snapshotId' || key === 'contributionId') continue
+      out[key] =
+        (['accountId', 'destinationAccountId', 'categoryId', 'recurringRuleId'].includes(key) ||
+          (key === 'alias' && names.has(String(field)))) &&
+        typeof field === 'string'
+          ? `→${names.get(field) ?? '?'}`
+          : strip(field)
+    }
+    return out
+  }
+  return strip(exported) as Row
+}
+
+/** One row in every collection the export carries, with the optional fields filled in. */
+async function seedFullDataset(db: TestDatabase['db'], userId: string): Promise<void> {
+  const account = await runWithDb(
+    db,
+    accountsRepository.create(userId, {
+      name: 'Broker',
+      kind: 'investment',
+      currency: 'EUR',
+      openingBalance: 100,
+      isArchived: true,
+    }),
+  )
+  const category = await runWithDb(
+    db,
+    accountsRepository.createCategory(userId, {
+      name: 'Ocio',
+      kind: 'expense',
+      sortOrder: 3,
+      emoji: '🎬',
+    }),
+  )
+  await runWithDb(
+    db,
+    accountsRepository.createTwrLiquidityAccount(userId, {
+      accountId: account.id,
+      name: 'Liquidez',
+    }),
+  )
+  const instrument = await runWithDb(
+    db,
+    marketRepository.createInstrument({
+      symbol: 'VWCE',
+      normalizedSymbol: 'VWCE',
+      provider: 'test',
+      currency: 'EUR',
+    }),
+  )
+  await runWithDb(
+    db,
+    marketRepository.createUserInstrument(userId, {
+      instrumentId: instrument.id,
+      categoryId: category.id,
+      alias: account.id,
+      quoteConfig: {
+        symbol: 'VWCE',
+        quoteSymbol: 'VWCE.DE',
+        type: 'etf',
+        provider: 'test',
+        currency: 'EUR',
+        market: 'XETRA',
+        active: true,
+        holdingUnits: 2.5,
+        holdingsSource: 'manual',
+        holdingsAsOf: '2026-04-01',
+        holdingsUpdatedAt: '2026-04-01T10:00:00Z',
+      },
+    }),
+  )
+  await runWithDb(
+    db,
+    transactionsRepository.create(userId, {
+      legacyId: 'tx-1',
+      accountId: account.id,
+      destinationAccountId: account.id,
+      categoryId: category.id,
+      type: 'investment',
+      date: '2026-03-02',
+      description: 'Compra',
+      amount: -250.5,
+      currency: 'EUR',
+      time: '09:30',
+      declared: true,
+      accountingMonth: 4,
+      operation: {
+        instrumentId: instrument.id,
+        symbol: 'VWCE',
+        side: 'buy',
+        units: 2.5,
+        unitPrice: 100,
+        fee: 0.5,
+      },
+      externalId: 'bitvavo-1',
+      remoteOperation: {
+        provider: 'bitvavo',
+        externalId: 'bitvavo-1',
+        executedAt: '2026-03-02T08:30:00Z',
+        timeZone: 'Europe/Madrid',
+        date: '2026-03-02',
+        time: '09:30',
+        side: 'buy',
+        symbol: 'VWCE',
+        quantity: '2.5',
+        unitPrice: '100',
+      } as never,
+    }),
+  )
+  await runWithDb(
+    db,
+    subscriptionsRepository.create(userId, {
+      name: 'Cine',
+      accountId: account.id,
+      categoryId: category.id,
+      amount: 9.99,
+      currency: 'EUR',
+      startDate: '2026-01-01',
+      nextChargeDate: '2026-04-01',
+      frequency: 'monthly',
+      isActive: false,
+    }),
+  )
+  const rule = await runWithDb(
+    db,
+    recurringRulesRepository.create(userId, {
+      name: 'Aporte mensual',
+      type: 'investment',
+      accountId: account.id,
+      categoryId: category.id,
+      amount: 200,
+      currency: 'EUR',
+      frequency: 'monthly',
+      interval: 2,
+      startDate: '2026-01-05',
+      endDate: '2027-01-05',
+      lastExecutionDate: '2026-03-05',
+      nextRunDate: '2026-05-05',
+      symbol: 'VWCE',
+      side: 'buy',
+      units: 2,
+      unitPrice: 100,
+      fee: 1,
+      time: '10:00',
+      status: 'paused',
+    }),
+  )
+  await runWithDb(
+    db,
+    pendingMovementsRepository.create(userId, {
+      recurringRuleId: rule.id,
+      accountId: account.id,
+      categoryId: category.id,
+      amount: 200,
+      currency: 'EUR',
+      dueDate: '2026-05-05',
+      accountingMonth: 6,
+      type: 'investment',
+      description: 'Aporte',
+      symbol: 'VWCE',
+      side: 'buy',
+      units: 2,
+      unitPrice: 100,
+      fee: 1,
+      time: '10:00',
+      transactionId: 'tx-1',
+      status: 'confirmed',
+    }),
+  )
+  await runWithDb(
+    db,
+    budgetEntriesRepository.create(userId, {
+      categoryId: category.id,
+      year: 2026,
+      month: 4,
+      amount: 50,
+      currency: 'EUR',
+    }),
+  )
+  const savingCategory = await runWithDb(
+    db,
+    accountsRepository.createCategory(userId, {
+      name: 'Fondo de emergencia',
+      kind: 'saving',
+    }),
+  )
+  const origin = await runWithDb(
+    db,
+    accountsRepository.create(userId, {
+      name: 'Corriente',
+      kind: 'cash',
+      currency: 'EUR',
+      openingBalance: 1000,
+    }),
+  )
+  const destination = await runWithDb(
+    db,
+    accountsRepository.create(userId, {
+      name: 'Hucha',
+      kind: 'cash',
+      currency: 'EUR',
+      openingBalance: 0,
+    }),
+  )
+  await runWithDb(
+    db,
+    transactionsRepository.create(userId, {
+      legacyId: 'tx-saving',
+      accountId: origin.id,
+      destinationAccountId: destination.id,
+      categoryId: savingCategory.id,
+      type: 'saving',
+      date: '2026-03-03',
+      description: 'Ahorro',
+      amount: 150,
+      currency: 'EUR',
+    }),
+  )
+  // A prior-year movement: the export is never year-filtered, so it must
+  // survive export → import → export along with this year's rows.
+  await runWithDb(
+    db,
+    transactionsRepository.create(userId, {
+      legacyId: 'tx-2025',
+      accountId: account.id,
+      categoryId: category.id,
+      type: 'expense',
+      date: '2025-12-31',
+      amount: -7.5,
+      currency: 'EUR',
+    }),
+  )
+  const savingRule = await runWithDb(
+    db,
+    recurringRulesRepository.create(userId, {
+      name: 'Ahorro mensual',
+      type: 'saving',
+      accountId: origin.id,
+      destinationAccountId: destination.id,
+      categoryId: savingCategory.id,
+      amount: 100,
+      currency: 'EUR',
+      frequency: 'monthly',
+    }),
+  )
+  await runWithDb(
+    db,
+    pendingMovementsRepository.create(userId, {
+      recurringRuleId: savingRule.id,
+      accountId: origin.id,
+      destinationAccountId: destination.id,
+      categoryId: savingCategory.id,
+      amount: 100,
+      currency: 'EUR',
+      dueDate: '2026-05-05',
+      type: 'saving',
+      description: 'Ahorro',
+    }),
+  )
+  await runWithDb(
+    db,
+    goalsRepository.create(userId, {
+      key: 'saving:emergencia',
+      categoryId: savingCategory.id,
+      name: 'Colchón',
+      targetAmount: 3000,
+      targetYear: 2027,
+      targetMonth: 6,
+      monthlyAmount: 125.5,
+      currency: 'EUR',
+    }),
+  )
+  await runWithDb(
+    db,
+    goalsRepository.create(userId, {
+      key: 'fire',
+      name: 'Independencia',
+      targetYear: 2040,
+      targetAmount: 500000,
+      currency: 'EUR',
+    }),
+  )
+  const snapshot = await runWithDb(
+    db,
+    wealthRepository.create(userId, {
+      snapshotDate: '2026-03-31',
+      year: 2026,
+      month: 3,
+    }),
+  )
+  await runWithDb(
+    db,
+    wealthRepository.createBalance(userId, {
+      snapshotId: snapshot.id,
+      accountId: account.id,
+      balance: 1234.56,
+      currency: 'EUR',
+    }),
+  )
+  const contribution = await runWithDb(
+    db,
+    contributionsRepository.create(userId, {
+      date: '2026-03-10',
+      amount: 300,
+      currency: 'EUR',
+      portfolioDate: '2026-03-09',
+      portfolioValue: 10000,
+      flow: 300,
+    }),
+  )
+  await runWithDb(
+    db,
+    contributionsRepository.createAllocation(userId, {
+      contributionId: contribution.id,
+      accountId: account.id,
+      amount: 300,
+      currency: 'EUR',
+    }),
+  )
+  await runWithDb(
+    db,
+    stockeventsSymbolMappingsRepository.create(userId, {
+      categoryId: category.id,
+      stockeventsSymbol: 'VWCE.DE',
+      sync: true,
+      watchlistId: 'wl-1',
+      hidden: true,
+    }),
+  )
+  await runWithDb(
+    db,
+    stockeventsCashMappingsRepository.upsertMapping(userId, {
+      accountId: account.id,
+      watchlistId: 'wl-1',
+    }),
+  )
+  await runWithDb(
+    db,
+    stockeventsCashMappingsRepository.upsertSyncEntry(userId, {
+      contributionDate: '2026-03-10',
+      accountId: account.id,
+      watchlistId: 'wl-1',
+      syncedAmount: 300,
+      currency: 'EUR',
+    }),
+  )
+  await runWithDb(
+    db,
+    userSettingsRepository.create(userId, {
+      onboardingPresented: true,
+      onboardingDismissed: true,
+      onboardingCompleted: true,
+      onboardingStep: 6,
+      currency: 'EUR',
+      locale: 'es-ES',
+      theme: 'dark',
+      dashboardLayout: { version: 1, items: [{ id: 'goals', col: 0, row: 0, w: 2, h: 3 }] },
+      stockeventsEnabled: true,
+      stockeventsTradesToCash: false,
+    }),
+  )
+}
+
+function postJson(url: string, body: unknown): Request {
+  return new Request(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+describe('GET /api/data/export + POST /api/data/import', () => {
+  let testDb: TestDatabase
+  let principal: AuthPrincipal
+
+  beforeEach(async () => {
+    testDb = createTestDb()
+    currentDb = testDb.db
+    const user = await seedUser(testDb.db, 'export-user@example.com')
+    principal = {
+      userId: user.id,
+      email: user.email,
+      provider: 'better-auth',
+      subject: 'sub-1',
+    }
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    testDb.close()
+  })
+
+  it('returns 401 without a principal', async () => {
+    const { GET } = await import('../../../../src/pages/api/data/export')
+    const response = await GET({ locals: {} } as never)
+    expect(response.status).toBe(401)
+  })
+
+  it('never includes integration_credentials, even when the user has one configured', async () => {
+    const testEnv = { DATA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64') }
+    await runWithDb(
+      testDb.db,
+      integrationCredentialsRepository.create(
+        principal.userId,
+        { provider: 'stockevents', secret: 'super-secret-plaintext-key' },
+        testEnv,
+      ),
+    )
+
+    const { GET } = await import('../../../../src/pages/api/data/export')
+    const response = await GET({ locals: { principal } } as never)
+    const bodyText = await response.text()
+    expect(bodyText).not.toContain('super-secret-plaintext-key')
+    expect(bodyText).not.toContain('integrationCredentials')
+    expect(bodyText).not.toContain('integration_credentials')
+  })
+
+  it.each(['append', 'replace'])(
+    'advances the sync cursor and requests a full refresh after %s import',
+    async (mode) => {
+      await runWithDb(testDb.db, syncRepository.ensureRevision(principal.userId))
+      for (let i = 0; i < 3; i++)
+        await runWithDb(testDb.db, syncRepository.bumpRevision(principal.userId))
+      const { POST } = await import('../../../../src/pages/api/data/import')
+      const url = new URL(`https://example.test/api/data/import?mode=${mode}`)
+      const response = await POST({
+        request: postJson(url.href, {}),
+        locals: { principal },
+        url,
+      } as never)
+      expect(response.status).toBe(200)
+      expect(
+        await runWithDb(testDb.db, syncRepository.getRevision(principal.userId)),
+      ).toMatchObject({
+        revision: 4,
+      })
+      expect(
+        await runWithDb(testDb.db, syncRepository.listChangesSince(principal.userId, 3)),
+      ).toMatchObject([{ revision: 4, entityType: 'reset' }])
+    },
+  )
+
+  it.each(['append', 'replace'])(
+    'preserves receiving user onboarding during %s import',
+    async (mode) => {
+      await runWithDb(
+        testDb.db,
+        userSettingsRepository.create(principal.userId, {
+          onboardingPresented: true,
+          onboardingDismissed: false,
+          onboardingCompleted: true,
+          onboardingStep: 6,
+          tourDesktopSeen: true,
+        }),
+      )
+      const { POST } = await import('../../../../src/pages/api/data/import')
+      const url = new URL(`https://example.test/api/data/import?mode=${mode}`)
+      const response = await POST({
+        request: postJson(url.href, {
+          settings: {
+            currency: 'USD',
+            onboardingPresented: 0,
+            onboardingDismissed: 1,
+            onboardingCompleted: 0,
+            onboardingStep: 1,
+            tourDesktopSeen: 0,
+            tourMobileSeen: 1,
+          },
+        }),
+        locals: { principal },
+        url,
+      } as never)
+      expect(response.status).toBe(200)
+      expect(
+        await runWithDb(testDb.db, userSettingsRepository.get(principal.userId)),
+      ).toMatchObject({
+        currency: 'USD',
+        onboardingPresented: 1,
+        onboardingDismissed: 0,
+        onboardingCompleted: 1,
+        onboardingStep: 6,
+        tourDesktopSeen: 1,
+        tourMobileSeen: 0,
+      })
+    },
+  )
+
+  it('restores how the cover of Inversión is grouped, and drops a grouping that does not exist', async () => {
+    const { POST } = await import('../../../../src/pages/api/data/import')
+    const url = new URL('https://example.test/api/data/import?mode=replace')
+    const restore = (investmentGrouping: string) =>
+      POST({
+        request: postJson(url.href, { settings: { investmentGrouping } }),
+        locals: { principal },
+        url,
+      } as never)
+
+    expect((await restore('instrument')).status).toBe(200)
+    expect(
+      (await runWithDb(testDb.db, userSettingsRepository.get(principal.userId)))
+        ?.investmentGrouping,
+    ).toBe('instrument')
+
+    expect((await restore('broker')).status).toBe(200)
+    expect(
+      (await runWithDb(testDb.db, userSettingsRepository.get(principal.userId)))
+        ?.investmentGrouping,
+    ).toBeNull()
+  })
+
+  it('preserves completed onboarding when replacement has no settings', async () => {
+    await runWithDb(
+      testDb.db,
+      userSettingsRepository.create(principal.userId, { onboardingCompleted: true }),
+    )
+    const { POST } = await import('../../../../src/pages/api/data/import')
+    const url = new URL('https://example.test/api/data/import?mode=replace')
+    const response = await POST({
+      request: postJson(url.href, {}),
+      locals: { principal },
+      url,
+    } as never)
+    expect(response.status).toBe(200)
+    expect(
+      (await runWithDb(testDb.db, userSettingsRepository.get(principal.userId)))
+        ?.onboardingCompleted,
+    ).toBe(1)
+  })
+
+  it('restores a full export with ?mode=replace: the target ends up with exactly the backup', async () => {
+    await seedFullDataset(testDb.db, principal.userId)
+    const { GET: exportGET } = await import('../../../../src/pages/api/data/export')
+    const exported = await (await exportGET({ locals: { principal } } as never)).json()
+    expect(exported.format).toBe('finance-tracker/export')
+    // The backup keeps its top-level field names.
+    expect(Object.keys(exported).sort()).toEqual([
+      'accounts',
+      'budgetEntries',
+      'categories',
+      'contributions',
+      'exportedAt',
+      'format',
+      'goals',
+      'pendingMovements',
+      'recurringRules',
+      'settings',
+      'stockeventsCashMappings',
+      'stockeventsCashSyncEntries',
+      'stockeventsSymbolMappings',
+      'subscriptions',
+      'transactions',
+      'twrLiquidityAccounts',
+      'userId',
+      'userInstruments',
+      'wealthSnapshots',
+    ])
+    // Both nested relations and the export's own `operation` projection are
+    // present; the raw bootstrap `tradeDetail` must not leak into the backup.
+    const investment = exported.transactions.find(
+      (transaction: Row) => transaction.legacyId === 'tx-1',
+    )
+    expect(investment.destinationAccountId).toEqual(expect.any(String))
+    expect(investment.operation).toEqual({
+      instrumentId: expect.any(String),
+      symbol: 'VWCE',
+      side: 'buy',
+      units: 2.5,
+      unitPrice: 100,
+      fee: 0.5,
+    })
+    expect(exported.transactions.every((transaction: Row) => !('tradeDetail' in transaction))).toBe(
+      true,
+    )
+    // An array matcher also fixes the length: exactly one balance / allocation.
+    expect(exported.wealthSnapshots[0].balances).toMatchObject([
+      { balance: 1234.56, currency: 'EUR' },
+    ])
+    expect(exported.contributions[0].allocations).toMatchObject([{ amount: 300, currency: 'EUR' }])
+    // The export has no year scope: the 2025 movement travels in the backup.
+    expect(
+      exported.transactions.some((transaction: Row) => transaction.legacyId === 'tx-2025'),
+    ).toBe(true)
+
+    // The target already has data of its own, which the restore must remove.
+    const target = await seedUser(testDb.db, 'restore-target@example.com')
+    const targetPrincipal: AuthPrincipal = { ...principal, userId: target.id, email: target.email }
+    const stale = await runWithDb(
+      testDb.db,
+      accountsRepository.create(target.id, {
+        name: 'Cuenta vieja',
+        kind: 'cash',
+        currency: 'EUR',
+        openingBalance: 0,
+      }),
+    )
+    await runWithDb(
+      testDb.db,
+      transactionsRepository.create(target.id, {
+        accountId: stale.id,
+        type: 'expense',
+        date: '2025-01-01',
+        amount: -1,
+        currency: 'EUR',
+      }),
+    )
+
+    const { POST: importPOST } = await import('../../../../src/pages/api/data/import')
+    const importResponse = await importPOST({
+      request: postJson('https://example.test/api/data/import?mode=replace', exported),
+      locals: { principal: targetPrincipal },
+      url: new URL('https://example.test/api/data/import?mode=replace'),
+    } as never)
+    expect(importResponse.status).toBe(200)
+    const importBody = await importResponse.json()
+    expect(importBody.skipped).toEqual({})
+
+    const restored = await (
+      await exportGET({ locals: { principal: targetPrincipal } } as never)
+    ).json()
+    expect(comparable(restored)).toEqual(comparable(exported))
+  })
+
+  it('rejects a backup with the old format identifier with a clear message', async () => {
+    const { POST: importPOST } = await import('../../../../src/pages/api/data/import')
+    const url = new URL('https://example.test/api/data/import?mode=replace')
+    const response = await importPOST({
+      request: postJson(url.href, { format: 'finance-tracker/v2-export', accounts: [] }),
+      locals: { principal },
+      url,
+    } as never)
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({
+      error:
+        'El archivo no es una copia exportada desde esta versión. Exporta de nuevo desde Datos.',
+    })
+  })
+
+  it('without ?mode=replace the import adds to the existing rows', async () => {
+    await runWithDb(
+      testDb.db,
+      accountsRepository.create(principal.userId, {
+        name: 'Existente',
+        kind: 'cash',
+        currency: 'EUR',
+        openingBalance: 0,
+      }),
+    )
+    const { POST: importPOST } = await import('../../../../src/pages/api/data/import')
+    const response = await importPOST({
+      request: postJson('https://example.test/api/data/import', {
+        accounts: [{ id: 'old', name: 'Nueva', kind: 'cash', currency: 'EUR', openingBalance: 0 }],
+      }),
+      locals: { principal },
+      url: new URL('https://example.test/api/data/import'),
+    } as never)
+    expect(response.status).toBe(200)
+    expect(
+      await runWithDb(testDb.db, accountsRepository.listByUser(principal.userId)),
+    ).toHaveLength(2)
+  })
+})

@@ -2,7 +2,7 @@ import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 
 /**
- * WP10 — multi-user isolation E2E through the authenticated sync-v2 flow.
+ * WP10 — multi-user isolation E2E through the authenticated sync flow.
  *
  * Two independent browser contexts stand in for "user A" and "user B",
  * each authenticated via the `X-Test-User-Email` shim (`src/middleware.ts`,
@@ -30,7 +30,7 @@ async function provisionUser(
   await tracker.goto()
   // `goto()` waits for `data-finance-ready=true`, which the application
   // publishes only after state hydration and event binding. Do not wait for
-  // `networkidle`: sync-v2 may legitimately keep network work in flight.
+  // `networkidle`: sync may legitimately keep network work in flight.
   return { tracker, page }
 }
 
@@ -38,7 +38,7 @@ function uniqueEmail(label: string): string {
   return `pw-${label}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@e2e.test`
 }
 
-test.describe('Aislamiento multiusuario (sync v2)', () => {
+test.describe('Aislamiento multiusuario (sync)', () => {
   let contextA: BrowserContext
   let contextB: BrowserContext
 

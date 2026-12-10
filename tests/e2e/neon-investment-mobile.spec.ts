@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures'
 import type { FinanceTrackerPage } from './pages/FinanceTrackerPage'
-import { holdVwceInFondos } from './seed-sync-v2'
+import { holdVwceInFondos } from './seed-sync'
 
 /**
  * The cover of Inversión in the mobile frame (#438), and an

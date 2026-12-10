@@ -1,4 +1,4 @@
-import { editScenarioState } from './seed-sync-v2'
+import { editScenarioState } from './seed-sync'
 import { test, expect } from './fixtures'
 import { blockSyncApi, expectSyncCommand } from './pages/sync'
 

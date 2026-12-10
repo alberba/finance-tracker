@@ -47,6 +47,7 @@ import * as syncRepository from '../../../db/repositories/sync'
 import { runInTransaction } from '../../../db/repositories/shared'
 import type { MovementOperationInput } from '../../../db/repositories/transactions'
 import type { RemoteOperation } from '../../../lib/bitvavo-types'
+import { DATA_EXPORT_FORMAT } from '../../../lib/data-export-format'
 import { wipeUserData } from '../../../lib/server/wipe-user-data'
 import { quoteConfigurationSchema } from '../../../lib/server/sync/command-schemas'
 
@@ -92,6 +93,16 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
       body = parsedBody as Row
     } catch {
       return jsonResponse({ error: 'Cuerpo JSON inválido.' }, 400)
+    }
+
+    if (body.format !== undefined && body.format !== DATA_EXPORT_FORMAT) {
+      return jsonResponse(
+        {
+          error:
+            'El archivo no es una copia exportada desde esta versión. Exporta de nuevo desde Datos.',
+        },
+        400,
+      )
     }
 
     const db = getDb(locals)
