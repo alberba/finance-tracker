@@ -70,9 +70,12 @@ import {
 import { resetLinkTargets } from '../lib/client/link-targets'
 import { createClientRuntime, type ClientRuntime } from '../lib/client/runtime'
 import { ClientStorage, type ClientStorageError } from '../lib/client/storage'
-import { applyRemoteChanges, type RemoteChange } from '../lib/client/sync-read-model'
+import {
+  applyPendingCommands,
+  applyRemoteChanges,
+  type RemoteChange,
+} from '../lib/client/sync-read-model'
 import { watchSyncConnection, withSyncLock } from '../lib/client/sync-connection'
-import { applyPendingCommands } from '../lib/client/pending-overlay'
 import { projectSyncV2State, type SyncV2Bootstrap } from '../lib/client/v2-state-projection'
 import { wipeAllClientData } from '../lib/client/wipe'
 import { quoteSourceKey } from '../domain/investment/symbol-matching'
