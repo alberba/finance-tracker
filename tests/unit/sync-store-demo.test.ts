@@ -14,7 +14,7 @@ import { useSyncStore } from '../../src/stores/sync'
 
 const DEMO_USER_ID = 'demo'
 const DEMO_DATABASES = [
-  `finance-tracker-cache-v2:${DEMO_USER_ID}`,
+  `finance-tracker-cache:${DEMO_USER_ID}`,
   `finance-tracker-outbox-v2:${DEMO_USER_ID}`,
 ]
 

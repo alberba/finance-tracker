@@ -17,8 +17,8 @@ package-lock.json
 # Playwright
 /playwright-report/
 /blob-report/
-/blob-report-sync-v2/
-/playwright-report-sync-v2/
+/blob-report-sync/
+/playwright-report-sync/
 /playwright/.cache/
 /playwright/.auth/
 backup.sql

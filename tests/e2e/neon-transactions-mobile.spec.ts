@@ -3,7 +3,7 @@ import type { Month } from '../../src/lib/month'
 import type { TransactionType } from '../../src/scripts/types'
 import { test, expect } from './fixtures'
 import type { FinanceTrackerPage } from './pages/FinanceTrackerPage'
-import { editScenarioState } from './seed-sync-v2'
+import { editScenarioState } from './seed-sync'
 
 /**
  * Movimientos en el marco móvil (#432), en el proyecto móvil.

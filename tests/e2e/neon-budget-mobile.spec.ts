@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { expectSyncCommand } from './pages/sync'
-import { editScenarioState } from './seed-sync-v2'
+import { editScenarioState } from './seed-sync'
 
 /**
  * Presupuesto en el marco móvil (#434), en el proyecto móvil.

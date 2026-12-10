@@ -82,69 +82,6 @@ interface ContributionAllocationsField {
   >[]
 }
 
-/**
- * Looks a row up by the identifier derived from its v1 data.
- *
- * The only remaining use of that identifier (ADR 0001): a `create` that
- * carries no client-minted `id` — a row coming from the v1 migration, or a
- * client that has not migrated that section yet — must reconcile against the
- * row already there instead of duplicating it. Everything created from now on
- * is found by its own `id` instead (`findByClientId`).
- */
-function findByLegacyId(
-  userId: string,
-  entityType: SyncEntityType,
-  value: unknown,
-): Effect.Effect<VersionedRow | undefined, DatabaseError, Database> {
-  return Effect.gen(function* () {
-    if (typeof value !== 'string' || !value) return undefined
-    if (entityType === 'transaction') {
-      const row = (yield* transactionsRepository.listByUser(userId)).find(
-        (candidate) => candidate.legacyId === value,
-      )
-      return row ? yield* transactionWithTradeDetail(userId, row) : undefined
-    }
-    let rows: VersionedRow[] = []
-    switch (entityType) {
-      case 'account':
-        rows = (yield* accountsRepository.listByUser(userId)) as VersionedRow[]
-        break
-      case 'category':
-        rows = (yield* accountsRepository.listCategoriesByUser(userId)) as VersionedRow[]
-        break
-      case 'subscription':
-        rows = (yield* subscriptionsRepository.listByUser(userId)) as VersionedRow[]
-        break
-      case 'recurringRule':
-        rows = (yield* recurringRulesRepository.listByUser(userId)) as VersionedRow[]
-        break
-      case 'pendingMovement':
-        rows = (yield* pendingMovementsRepository.listByUser(userId)) as VersionedRow[]
-        break
-      case 'budgetEntry':
-        rows = (yield* budgetEntriesRepository.listByUser(userId)) as VersionedRow[]
-        break
-      case 'goal':
-        rows = (yield* goalsRepository.listByUser(userId)) as VersionedRow[]
-        break
-      case 'contribution':
-        rows = (yield* contributionsRepository.listByUser(userId)) as VersionedRow[]
-        break
-      case 'wealthSnapshot':
-        rows = (yield* wealthRepository.listByUser(userId)) as VersionedRow[]
-        break
-      case 'userInstrument':
-        return undefined
-      case 'stockeventsMapping':
-        rows = (yield* stockeventsSymbolMappingsRepository.listByUser(userId)) as VersionedRow[]
-        break
-      case 'stockeventsCashEntry':
-        return undefined
-    }
-    return rows.find((row) => row.legacyId === value)
-  })
-}
-
 function includesPatch(row: VersionedRow, patch: Record<string, unknown>): boolean {
   return Object.entries(patch).every(
     ([key, value]) => JSON.stringify(row[key]) === JSON.stringify(value),
@@ -265,7 +202,6 @@ function createEntity(
       case 'stockeventsMapping':
         return (yield* stockeventsSymbolMappingsRepository.create(userId, {
           id: typeof data.id === 'string' ? data.id : undefined,
-          legacyId: data.legacyId ?? null,
           categoryId: data.categoryId ?? null,
           stockeventsSymbol: String(data.stockeventsSymbol),
           sync: data.sync === true,
@@ -629,13 +565,7 @@ function performMutation(
         // other device applies it as a whole and needs `version` to keep its
         // optimistic-concurrency guard (a patch has no version, so
         // `applyRemoteChanges` would discard it).
-        const revision = yield* recordChange(
-          userId,
-          'userSettings',
-          userId,
-          'update',
-          entity,
-        )
+        const revision = yield* recordChange(userId, 'userSettings', userId, 'update', entity)
         return {
           status: 'applied',
           entityType: 'userSettings',
@@ -652,15 +582,12 @@ function performMutation(
         const parsed = validation.data
         // The client's own identity wins when it sent one: re-sending a `create`
         // is then a no-op instead of a duplicate, even under a fresh commandId
-        // that `sync_commands`'s replay guard no longer recognises. Falling back
-        // to the derived identifier keeps the rows migrated from v1 reconcilable.
-        const existing =
-          (yield* findByClientId(userId, command.entityType, (parsed as { id?: unknown }).id)) ??
-          (yield* findByLegacyId(
-            userId,
-            command.entityType,
-            (parsed as { legacyId?: unknown }).legacyId,
-          ))
+        // that `sync_commands`'s replay guard no longer recognises.
+        const existing = yield* findByClientId(
+          userId,
+          command.entityType,
+          (parsed as { id?: unknown }).id,
+        )
         if (existing)
           return {
             status: 'noop',

@@ -19,7 +19,7 @@ import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useSyncStore } from '../../src/stores/sync'
 
 const DEMO_DATABASES = [
-  `finance-tracker-cache-v2:${DEMO_USER_ID}`,
+  `finance-tracker-cache:${DEMO_USER_ID}`,
   `finance-tracker-outbox-v2:${DEMO_USER_ID}`,
 ]
 
@@ -94,7 +94,7 @@ describe('cierre de sesión desde el demo', () => {
     await logOut(null)
 
     // Sin blob en localStorage: la persistencia del demo es su cola (#606).
-    expect(localStorage.getItem('finance-tracker-state-v2::demo')).toBeNull()
+    expect(localStorage.getItem('finance-tracker-state::demo')).toBeNull()
     expect(fetch).not.toHaveBeenCalled()
 
     // Al volver a entrar en el demo, el cambio sigue en su cola.

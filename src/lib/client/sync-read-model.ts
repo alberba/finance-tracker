@@ -24,7 +24,7 @@ import {
   type SyncEntityType,
 } from '../server/sync/command-schemas'
 import type { CachedEntity } from './idb-cache'
-import type { SyncV2Bootstrap } from './v2-state-projection'
+import type { SyncBootstrap } from './state-projection'
 
 export const SYNC_COLLECTIONS = {
   account: 'accounts',
@@ -40,7 +40,7 @@ export const SYNC_COLLECTIONS = {
   wealthSnapshot: 'wealthSnapshots',
   stockeventsMapping: 'stockeventsSymbolMappings',
   stockeventsCashEntry: 'stockeventsCashSyncEntries',
-} as const satisfies Record<SyncEntityType, keyof SyncV2Bootstrap>
+} as const satisfies Record<SyncEntityType, keyof SyncBootstrap>
 
 export interface RemoteChange {
   revision?: number
@@ -103,11 +103,11 @@ const syncBootstrapShape = validator(
 )
 
 /** Validates a bootstrap payload as it enters the read model; throws when it is not one. */
-export function parseSyncBootstrap(input: unknown): SyncV2Bootstrap {
+export function parseSyncBootstrap(input: unknown): SyncBootstrap {
   if (!syncBootstrapShape.safeParse(input).success) {
     throw new Error('El bootstrap recibido no es válido.')
   }
-  return input as SyncV2Bootstrap
+  return input as SyncBootstrap
 }
 
 function parseRemoteChange(change: unknown): RemoteChange {
@@ -134,7 +134,7 @@ function parseEntityPayload(change: RemoteChange): CachedEntity {
   return row
 }
 
-export function emptyReadModel(): SyncV2Bootstrap {
+export function emptyReadModel(): SyncBootstrap {
   return {
     revision: 0,
     settings: null,
@@ -154,10 +154,10 @@ export function emptyReadModel(): SyncV2Bootstrap {
 
 /** Advances the projection only after every change can be represented. */
 export function applyRemoteChanges(
-  model: SyncV2Bootstrap,
+  model: SyncBootstrap,
   changes: RemoteChange[],
   revision: number,
-): SyncV2Bootstrap {
+): SyncBootstrap {
   const validated = changes.map(parseRemoteChange)
   let next = { ...model }
   for (const change of validated) {
@@ -246,10 +246,10 @@ function overlayEntity(
  * order. Never mutates its arguments; unknown command shapes are skipped.
  */
 export function applyPendingCommands(
-  model: SyncV2Bootstrap,
+  model: SyncBootstrap,
   commands: SyncCommandInput[],
-): SyncV2Bootstrap {
-  const next: SyncV2Bootstrap = { ...model }
+): SyncBootstrap {
+  const next: SyncBootstrap = { ...model }
 
   for (const command of commands) {
     if (command.action === 'settingsUpdate') {
@@ -274,7 +274,7 @@ export function applyPendingCommands(
           settings[key] = value
         }
       }
-      next.settings = settings as SyncV2Bootstrap['settings']
+      next.settings = settings as SyncBootstrap['settings']
       continue
     }
     if (!('entityType' in command)) {

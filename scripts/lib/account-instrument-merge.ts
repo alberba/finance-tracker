@@ -46,7 +46,7 @@ import {
 } from './repair-shared'
 import { normalizeSymbol } from '../../src/domain/investment/symbol-matching'
 import { buildBootstrapPayload } from '../../src/lib/server/bootstrap-payload'
-import { projectSyncV2State, type SyncV2Bootstrap } from '../../src/lib/client/v2-state-projection'
+import { projectSyncState, type SyncBootstrap } from '../../src/lib/client/state-projection'
 import {
   computeInvestmentValue,
   getWealthByMonth,
@@ -208,7 +208,7 @@ function resolveMerges(rows: readonly AccountRow[], merges: readonly AccountMerg
 
 async function loadYearState(db: Db, userId: string, year: number): Promise<State> {
   const bootstrap = await runWithDb(db, buildBootstrapPayload(userId, year))
-  return projectSyncV2State(bootstrap as unknown as SyncV2Bootstrap, year)
+  return projectSyncState(bootstrap as unknown as SyncBootstrap, year)
 }
 
 async function snapshotYears(db: Db, userId: string): Promise<number[]> {
@@ -468,7 +468,7 @@ export async function buildAccountMergePlan(
 /**
  * Resuelve la cuenta heredada a la que pertenece un movimiento de inversión con la regla del
  * cliente (`movementBelongsToInvestmentAsset`), no con una copia a mano: las filas se pasan al
- * espacio de ids del cliente (el `legacyId` de cada cuenta, como hace `projectSyncV2State`).
+ * espacio de ids del cliente (el `legacyId` de cada cuenta, como hace `projectSyncState`).
  */
 function legacyOwnerResolver(
   accountRows: readonly AccountRow[],

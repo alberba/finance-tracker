@@ -26,7 +26,7 @@ async function buildSnapshotBalances(
       const accountId = await resolveEntityId('account', id)
       if (!accountId) {
         console.warn(
-          `[sync-v2] No se pudo incluir el saldo de la cuenta local "${id}" en el snapshot: todavía no se ha sincronizado con el servidor.`,
+          `[sync] No se pudo incluir el saldo de la cuenta local "${id}" en el snapshot: todavía no se ha sincronizado con el servidor.`,
         )
         continue
       }

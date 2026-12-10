@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
-import { editScenarioState, readScenarioState } from './seed-sync-v2'
+import { editScenarioState, readScenarioState } from './seed-sync'
 import { expectSyncCommand } from './pages/sync'
 import { typeOnKeypad } from './entry-keypad'
 

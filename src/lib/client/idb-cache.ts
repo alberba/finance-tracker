@@ -18,7 +18,7 @@
 import { Effect } from 'effect'
 
 import { SYNC_COLLECTIONS } from './sync-read-model'
-import type { SyncV2Bootstrap } from './v2-state-projection'
+import type { SyncBootstrap } from './state-projection'
 import { attemptStorage, ClientStorage, type ClientStorageError } from './storage'
 
 import { SYNC_ENTITY_TYPES, type SyncEntityType } from '../server/sync/command-schemas'
@@ -35,7 +35,7 @@ export interface CachedEntity {
 }
 
 function dbNameFor(userId: string): string {
-  return `finance-tracker-cache-v2:${userId}`
+  return `finance-tracker-cache:${userId}`
 }
 
 /** Opens (creating/upgrading if needed) the per-user cache database. */
@@ -266,15 +266,15 @@ export const wipeIdbCache = (userId: string): Effect.Effect<void, ClientStorageE
  * so a stale tab can never roll the shared cache back.
  */
 export const saveReadModel = (
-  model: SyncV2Bootstrap,
-): Effect.Effect<SyncV2Bootstrap, ClientStorageError, ClientStorage> =>
+  model: SyncBootstrap,
+): Effect.Effect<SyncBootstrap, ClientStorageError, ClientStorage> =>
   withCache('No se pudo guardar el modelo en la caché.', async (db) => {
     const tx = db.transaction([...SYNC_ENTITY_TYPES, META_STORE], 'readwrite')
     const done = txDone(tx)
     const meta = tx.objectStore(META_STORE)
     let stored = model
     const current = meta.get(BOOTSTRAP_KEY) as IDBRequest<
-      { key: string; value: SyncV2Bootstrap } | undefined
+      { key: string; value: SyncBootstrap } | undefined
     >
     current.onsuccess = () => {
       const cached = current.result?.value

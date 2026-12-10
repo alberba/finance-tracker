@@ -23,7 +23,7 @@ import { WIDGET_IDS, WIDGETS, type WidgetId } from './widgets'
 /**
  * The home's layout and its edit mode (DESIGN.md, «Inicio en escritorio»). A
  * store, not component state, so it survives leaving the section. The layout
- * is stored as a sync-v2 user preference in the shared financial snapshot.
+ * is stored as a sync user preference in the shared financial snapshot.
  *
  * While a widget is dragged or resized the grid shows `preview`; nothing is
  * kept until the gesture ends and `commit` settles it.

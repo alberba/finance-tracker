@@ -37,7 +37,7 @@ se pueden interpretar o son negativos.
    `src/lib/client/command-mapping.ts`. La clave de la celda incluye categoría, año y mes;
    el índice cliente `0..11` se convierte a mes `1..12` para el comando.
 6. En una sesión autenticada, la cola envía los comandos al servidor y la proyección recupera
-   el estado persistido. El recorrido completo está en [sync v2](../../architecture/sync-v2.md).
+   el estado persistido. El recorrido completo está en [sync](../../architecture/sync.md).
    El demo mantiene su persistencia local aislada en `src/scripts/app.ts`.
 
 El estado que consume la UI guarda el plan en `state.budget[type][category][month]`, donde
@@ -52,7 +52,7 @@ El estado que consume la UI guarda el plan en `state.budget[type][category][mont
   estados y etiquetas de «Este mes», Revisar, Preparar y El año.
 - `tests/unit/budget-view-model.test.ts`: estados de mes, tonos, ventanas y barras.
 - `tests/unit/budget-store-sync.test.ts`: edición y encolado desde el store.
-- `tests/integration/d1-v2/round-trip/budget.test.ts`: persistencia con el store real y SQLite,
+- `tests/integration/d1/round-trip/budget.test.ts`: persistencia con el store real y SQLite,
   incluida la primera edición, el mes y el aislamiento entre años.
 
 Los locators usan roles y etiquetas, además de `data-budget-type`, `data-budget-months`,

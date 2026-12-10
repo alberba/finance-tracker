@@ -65,7 +65,7 @@ de la última operación ni que el feed bursátil sea live. No se registran aqu�
 - `src/lib/server/market-data.ts` implementa Twelve Data, Yahoo y CoinGecko, con caché de 120 segundos por defecto. Tener el adaptador no demuestra que haya credenciales configuradas ni cobertura de la cartera del usuario.
 - `src/composables/useLiveQuotes.ts` refresca al montar y cambiar instrumentos. El reloj compartido actualiza la antigüedad del dato; no solicita precios periódicamente.
 - El conector CoinGecko no solicita `include_last_updated_at`; la normalización puede usar la hora local como timestamp. Habría que distinguir hora del precio y hora de consulta.
-- `src/stores/market.ts` documenta que las mutaciones de instrumentos no están conectadas a los comandos de sync v2. Debe resolverse para mantener la configuración entre dispositivos.
+- `src/stores/market.ts` documenta que las mutaciones de instrumentos no están conectadas a los comandos de sync. Debe resolverse para mantener la configuración entre dispositivos.
 - `src/domain/investment/valuation.ts` admite tipos de cambio, pero el store llama sin ellos. Para sumar posiciones en monedas distintas hay que suministrarlos; el fallback actual es 1.
 
 La propuesta inicial es validar 2–3 tickers o ISIN reales y decidir proveedor por clase de activo, con actualización mientras la vista esté abierta, cuotas controladas, hora del dato visible y valoración en EUR. Actualizar precios no importa compras o ventas del bróker: esa sincronización necesita una integración aparte. No se ha cambiado código ni configuración en esta investigación.

@@ -10,5 +10,5 @@ const binding = createSqliteBinding(sqlite)
 
 export const env: RuntimeEnv = {
   ...process.env,
-  finance_tracker_db_v2: binding,
+  finance_tracker_db: binding,
 }

@@ -85,17 +85,17 @@ variables de GitHub que usa el servidor (`GITHUB_ISSUE_TOKEN` o `GITHUB_TOKEN`, 
 
 ```sh
 # 1) Simulación: no escribe nada. Revisa el recuento y las issues saltadas.
-bun run reports:backfill --v2-sqlite=/ruta/a/finance-tracker-v2.sqlite
+bun run reports:backfill --sqlite=/ruta/a/finance-tracker.sqlite
 
 # 2) Aplicación: inserta solo las filas que faltan.
-bun run reports:backfill --v2-sqlite=/ruta/a/finance-tracker-v2.sqlite --execute
+bun run reports:backfill --sqlite=/ruta/a/finance-tracker.sqlite --execute
 
 # 3) Opcional: deja el SQL para aplicarlo a D1 con wrangler.
 bun run reports:backfill --execute --remote-sql-out=.data/reports-backfill.sql
 ```
 
 En el paso 3 la lista de usuarios contra la que se valida el plan sigue siendo la de
-`--v2-sqlite`, no la de D1. Usa una copia reciente de producción. Además, cada `INSERT`
+`--sqlite`, no la de D1. Usa una copia reciente de producción. Además, cada `INSERT`
 del fichero lleva una guarda `WHERE EXISTS (SELECT 1 FROM users …)`: si una cuenta ya no
 existe en D1, esa fila se omite en lugar de romper la clave foránea y abortar el resto.
 
@@ -127,7 +127,7 @@ con el mismo procedimiento que la restauración de copias:
 #    movimientos de BTC y ETH sin instrumento, las tres compras de ETH que apuntan a BTC y las
 #    compras de ETH que no constan en Bitvavo; nada más.
 scp servidor:/var/backups/finance/<última copia>.gz . && gunzip -c <última copia>.gz > finance.sqlite
-bun run db:repair-links --v2-sqlite=./finance.sqlite --email=<email>
+bun run db:repair-links --sqlite=./finance.sqlite --email=<email>
 
 # 2) Ventana de mantenimiento: parar la app, copiar la base del volumen y repararla.
 ssh servidor 'cd ~/finance-prod && docker compose stop'
@@ -135,12 +135,12 @@ ssh servidor 'cd ~/finance-prod && docker compose stop'
 #    siendo el revisado.
 ssh servidor 'docker run --rm -v finance-data:/data -v "$PWD":/out alpine cp /data/finance.sqlite /out/finance.sqlite'
 scp servidor:finance.sqlite ./finance.sqlite
-bun run db:repair-links --v2-sqlite=./finance.sqlite --email=<email>
-bun run db:repair-links --v2-sqlite=./finance.sqlite --email=<email> --execute
+bun run db:repair-links --sqlite=./finance.sqlite --email=<email>
+bun run db:repair-links --sqlite=./finance.sqlite --email=<email> --execute
 
 # 3) Comprobar que repetirlo no cambia nada (plan vacío) y devolver la base al volumen:
 #    propietario UID 1000, borrar finance.sqlite-wal y -shm, y arrancar.
-bun run db:repair-links --v2-sqlite=./finance.sqlite --email=<email>
+bun run db:repair-links --sqlite=./finance.sqlite --email=<email>
 scp ./finance.sqlite servidor:finance.sqlite
 ssh servidor 'docker run --rm -v finance-data:/data -v "$PWD":/in alpine sh -c "cp /in/finance.sqlite /data/finance.sqlite && rm -f /data/finance.sqlite-wal /data/finance.sqlite-shm && chown 1000:1000 /data/finance.sqlite"'
 ssh servidor 'cd ~/finance-prod && docker compose up -d'
@@ -183,18 +183,18 @@ sobre una copia de la base, con la app parada, y devolviéndola al volumen.
 # 1) Copia de producción y simulación (la app puede seguir en marcha). Revisa el plan: las cinco
 #    cuentas, un cierre por mes con su saldo en Trade Republic y los movimientos reasignados.
 scp servidor:/var/backups/finance/<última copia>.gz . && gunzip -c <última copia>.gz > finance.sqlite
-bun run db:merge-accounts --v2-sqlite=./finance.sqlite --email=<email>
+bun run db:merge-accounts --sqlite=./finance.sqlite --email=<email>
 
 # 2) Ventana de mantenimiento: parar la app, copiar la base del volumen y fusionar.
 ssh servidor 'cd ~/finance-prod && docker compose stop'
 ssh servidor 'docker run --rm -v finance-data:/data -v "$PWD":/out alpine cp /data/finance.sqlite /out/finance.sqlite'
 scp servidor:finance.sqlite ./finance.sqlite
-bun run db:merge-accounts --v2-sqlite=./finance.sqlite --email=<email>            # el plan revisado
-bun run db:merge-accounts --v2-sqlite=./finance.sqlite --email=<email> --execute  # lo aplica
+bun run db:merge-accounts --sqlite=./finance.sqlite --email=<email>            # el plan revisado
+bun run db:merge-accounts --sqlite=./finance.sqlite --email=<email> --execute  # lo aplica
 
 # 3) Comprobar que repetirlo no cambia nada (plan sin cuentas) y devolver la base al volumen:
 #    propietario UID 1000, borrar finance.sqlite-wal y -shm, y arrancar.
-bun run db:merge-accounts --v2-sqlite=./finance.sqlite --email=<email>
+bun run db:merge-accounts --sqlite=./finance.sqlite --email=<email>
 scp ./finance.sqlite servidor:finance.sqlite
 ssh servidor 'docker run --rm -v finance-data:/data -v "$PWD":/in alpine sh -c "cp /in/finance.sqlite /data/finance.sqlite && rm -f /data/finance.sqlite-wal /data/finance.sqlite-shm && chown 1000:1000 /data/finance.sqlite"'
 ssh servidor 'cd ~/finance-prod && docker compose up -d'

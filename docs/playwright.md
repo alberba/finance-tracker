@@ -4,15 +4,15 @@ Las reglas de test y E2E están en [TESTING_STANDARDS.md](../TESTING_STANDARDS.m
 este documento es el runbook de la suite de navegador. Si hay contradicción, manda el estándar.
 
 La suite de navegador se divide en recorridos funcionales, smoke y escenarios especializados
-de sync v2. Todo cliente autenticado usa sync v2. Funcional ejecuta el
-build Node + SQLite de producción; sync-v2 ejecuta el Worker compilado con D1 local, y autenticación
+de sync. Todo cliente autenticado usa sync. Funcional ejecuta el
+build Node + SQLite de producción; sync ejecuta el Worker compilado con D1 local, y autenticación
 ejecuta otro Worker compilado con proveedores simulados. `playwright.shared.ts` configura los dos primeros
 runtimes. Los tres conservan usuarios aislados y las APIs reales de inicialización/importación.
 
 ## Comandos
 
 ```bash
-bun run test:all               # Vitest + funcional + sync-v2 + auth; máximo 360 s
+bun run test:all               # Vitest + funcional + sync + auth; máximo 360 s
 bun run test:e2e:install       # instala Chromium una vez
 bun run test:e2e:smoke         # recorridos críticos etiquetados @smoke
 bun run test:e2e               # funcional
@@ -21,7 +21,7 @@ bun run test:e2e:install:all   # instala también Firefox y WebKit
 bun run test:e2e:cross-browser # smoke opcional en Firefox y WebKit
 bun run test:e2e:webmcp       # herramientas de la app, en Chromium experimental
 bun run test:e2e:shard 1/4    # shard funcional equilibrado por tiempos históricos
-bun run test:e2e:sync-v2       # offline, multiusuario y comandos de sync
+bun run test:e2e:sync       # offline, multiusuario y comandos de sync
 bun run test:e2e:headed        # navegador visible sobre el build Node
 bun run test:e2e:ui            # interfaz interactiva de Playwright
 ```
@@ -70,7 +70,7 @@ comparten los escenarios de desktop.
 - La navegación espera `html[data-finance-ready="true"]`, que señala hidratación y bindings completos.
   Para recargar, `tracker.reload()`; lint rechaza `page.reload()` en los specs.
 - Funcional paraleliza escenarios sobre usuarios y contextos propios. Autenticación conserva
-  un worker porque sus pruebas modifican la política global; sync-v2 conserva su planificación serial.
+  un worker porque sus pruebas modifican la política global; sync conserva su planificación serial.
   Trace y vídeo conservan su función diagnóstica.
 - En CI, un caso que solo pasa al reintentarlo también falla el gate (`failOnFlakyTests`).
   El reintento conserva su función diagnóstica; no convierte una carrera en un resultado verde.
@@ -107,7 +107,7 @@ el CI verde del push (validación reutilizada o checks de respaldo), sin repetir
 Una ejecución manual de **CI** ejecuta calidad y build y no dispara despliegue.
 
 **Browser regression** (`browser-regression.yml`) ejecuta Vitest, autenticación, funcional en cuatro
-shards y sync-v2, los lunes a las 05:00 UTC y bajo demanda con
+shards y sync, los lunes a las 05:00 UTC y bajo demanda con
 `workflow_dispatch` sobre la rama seleccionada. No forma parte del gate de entrega ni dispara
 el despliegue. Para cambios de riesgo, ejecuta este workflow en la rama de la PR antes de mezclar;
 los fallos programados quedan visibles en Actions y en las notificaciones de GitHub del workflow.
@@ -159,7 +159,7 @@ repetidos, la capa de prueba y el aislamiento antes de modificar concurrencia.
   Sin `TEST_AUTH_ENABLED`, las llamadas de autenticación de test no inicializan el usuario aislado.
   Las identidades de prueba no tienen privilegios especiales de propietario.
 - `bun run test:e2e` arranca su propio servidor (`reuseExistingServer: false`) en un puerto derivado
-  de la ruta del worktree. En CI usa 4321 (4322 para sync-v2). Para un servidor ya arrancado,
+  de la ruta del worktree. En CI usa 4321 (4322 para sync). Para un servidor ya arrancado,
   pásalo con `PLAYWRIGHT_BASE_URL`.
 - Las compilaciones y las cachés Vite de los tests viven en `.scratch/`, separadas de `dist/` y
   del dev server del usuario. Las bases de datos son temporales por invocación y se borran al salir.

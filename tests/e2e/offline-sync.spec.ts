@@ -2,8 +2,8 @@ import { test, expect, devices, type BrowserContext, type Page } from '@playwrig
 import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 
 /**
- * WP10 — offline CRUD + sync-on-reconnect E2E, sync-v2 flow
- * (`playwright.sync-v2.config.ts`).
+ * WP10 — offline CRUD + sync-on-reconnect E2E, sync flow
+ * (`playwright.sync.config.ts`).
  *
  * The engine under test is `src/stores/sync.ts` (WP7): every domain
  * mutation is optimistic (written to IndexedDB immediately, queued in the
@@ -64,7 +64,7 @@ async function waitForSynced(page: Page): Promise<void> {
   await expect(page.locator(SYNC_STATUS)).toContainText('Sincronizado', { timeout: 15000 })
 }
 
-test.describe('Sincronización offline (sync v2)', () => {
+test.describe('Sincronización offline (sync)', () => {
   test('CRUD sin conexión persiste localmente y se sincroniza al reconectar, sin duplicados', async ({
     browser,
   }) => {
@@ -125,7 +125,7 @@ test.describe('Sincronización offline (sync v2)', () => {
       // Wait for the account's own `create` command to sync before
       // referencing it from a transaction: `resolveEntityId` only resolves
       // an account that already has its v2 row, so the transaction's own
-      // sync-v2 create would otherwise be skipped.
+      // sync create would otherwise be skipped.
       await waitForSynced(pageOne)
       await deviceOne.addCustomTransaction({
         date: '2026-02-05',

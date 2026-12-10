@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { generateKeyPair, exportJWK, SignJWT } from 'jose'
-import { createTestDb, type TestDatabase } from '../d1-v2/setup'
+import { createTestDb, type TestDatabase } from '../d1/setup'
 import type { Db } from '../../../src/db/client'
 import { createAuthentication } from '../../../src/lib/server/auth/better-auth'
 import {

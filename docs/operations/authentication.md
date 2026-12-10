@@ -55,7 +55,7 @@ conservan las claves financieras.
 ## Configuración del operador
 
 1. Elegir el origen HTTPS canónico. Escribir `BETTER_AUTH_URL` y `RESEND_FROM`
-   en el `.env` del servidor (`~/finance-prod/.env`, chmod 600; ver self-hosting). El cliente autenticado usa sync v2 sin una variable de
+   en el `.env` del servidor (`~/finance-prod/.env`, chmod 600; ver self-hosting). El cliente autenticado usa sync sin una variable de
    selección de protocolo; los usuarios invitados usan el modelo multiusuario
    y las colas separadas.
 2. Crear una clave aleatoria de al menos 32 caracteres, por ejemplo
