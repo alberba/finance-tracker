@@ -108,6 +108,24 @@ describe('projectSyncState', () => {
     expect(state.historicalSnapshots?.[2025][1].accounts).toEqual({ 'local-account': 2025 })
   })
 
+  it('hands the UI a normalized state: currency cleaned and the goal slots filled', () => {
+    const b = bootstrap()
+    b.settings = { currency: 'usd' }
+    b.goals = [
+      { id: 'goal-short', key: 'short', name: 'Mi objetivo', targetYear: 2027, targetAmount: 5000 },
+    ]
+
+    const state = projectSyncState(b, 2026)
+
+    expect(state.currency).toBe('USD')
+    expect(state.goals.short).toEqual({
+      name: 'Mi objetivo',
+      targetYear: 2027,
+      targetAmount: 5000,
+    })
+    expect(state.goals.long).toMatchObject({ targetYear: 2030 })
+  })
+
   it('counts a movement in its persisted accounting month, else in the month of its date', () => {
     const b = bootstrap()
     b.transactions[0] = { ...b.transactions[0], date: '2026-01-31', accountingMonth: 2 }

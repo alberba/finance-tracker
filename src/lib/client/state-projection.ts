@@ -3,6 +3,7 @@ import { categoryEmojiKey } from '../../scripts/category-emoji'
 import { normalizeState } from '../../scripts/state'
 import { getFirstUpcomingChargeDate } from '../../scripts/subscriptions'
 import {
+  DEFAULT_GOALS,
   isSubscriptionFrequency,
   type GoalKey,
   type InvestmentSide,
@@ -103,19 +104,23 @@ export function projectSyncState(
   bootstrap: SyncBootstrap,
   year = new Date().getFullYear(),
 ): State {
-  const projected = normalizeState({
+  // The skeleton is built plain, not normalized: the projection reads a few
+  // of these fields while it fills the rest, and the single normalizeState
+  // at the return is the only one on the reading path (#605).
+  const projected: State = {
     meta: { source: 'sync', generatedAt: new Date().toISOString(), version: 1, savedAt: null },
     year,
-    currency: bootstrap.settings?.currency || 'EUR',
+    currency: String(bootstrap.settings?.currency || 'EUR'),
     onboardingPresented: bootstrap.settings?.onboardingPresented === 1,
     onboardingDismissed: bootstrap.settings?.onboardingDismissed === 1,
     onboardingCompleted: bootstrap.settings?.onboardingCompleted === 1,
-    onboardingStep: bootstrap.settings?.onboardingStep ?? 0,
+    onboardingStep: bootstrap.settings?.onboardingStep as number,
     tourDesktopSeen: bootstrap.settings?.tourDesktopSeen === 1,
     tourMobileSeen: bootstrap.settings?.tourMobileSeen === 1,
-    theme: bootstrap.settings?.theme ?? null,
-    dashboardLayout: bootstrap.settings?.dashboardLayout ?? null,
-    investmentGrouping: bootstrap.settings?.investmentGrouping ?? DEFAULT_INVESTMENT_GROUPING,
+    theme: (bootstrap.settings?.theme ?? null) as State['theme'],
+    dashboardLayout: (bootstrap.settings?.dashboardLayout ?? null) as State['dashboardLayout'],
+    investmentGrouping: (bootstrap.settings?.investmentGrouping ??
+      DEFAULT_INVESTMENT_GROUPING) as State['investmentGrouping'],
     twrLiquidityAccountIds: [],
     accounts: [],
     investmentAssets: [],
@@ -129,15 +134,24 @@ export function projectSyncState(
     subscriptions: [],
     snapshots: {},
     budget: { income: {}, expense: {}, saving: {}, investment: {} },
-    goals: {},
+    // The goal slots come filled: a stored goal is kept only when its key is
+    // one of them, and the final normalizeState merges them back anyway.
+    goals: DEFAULT_GOALS(year),
     savingGoals: [],
     contributions: [],
     instruments: [],
     quotes: {},
     recurringRules: [],
     pendingMovements: [],
-    stockEvents: { enabled: false, apiKey: '', symbolMappings: [] },
-  })
+    stockEvents: {
+      enabled: false,
+      apiKey: '',
+      tradesToCash: false,
+      symbolMappings: [],
+      cashMappings: [],
+      cashSyncEntries: [],
+    },
+  }
   const categories = categoryNamesById(bootstrap.categories)
   const accountIds = accountLegacyIdsById(bootstrap.accounts)
 
@@ -366,8 +380,9 @@ export function projectSyncState(
     ...(asMonth(pending.accountingMonth) &&
     asMonth(pending.accountingMonth) !== monthFromISO(String(pending.dueDate))
       ? {
-          accountingMonth: asMonth(pending.accountingMonth) as
-            State['pendingMovements'][number]['accountingMonth'],
+          accountingMonth: asMonth(
+            pending.accountingMonth,
+          ) as State['pendingMovements'][number]['accountingMonth'],
         }
       : {}),
     type: String(pending.type || 'expense') as State['pendingMovements'][number]['type'],

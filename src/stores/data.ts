@@ -1,5 +1,6 @@
 import { carryImportThroughReload } from '../lib/client/report-observations'
 /** JSON backups use the authenticated relational export; demo remains local. */
+import { Effect } from 'effect'
 import { defineStore } from 'pinia'
 import { computed } from 'vue'
 
@@ -7,11 +8,54 @@ import { buildDataSummaryViewModel, buildTransactionsCsv } from '../domain/data/
 import { useToast } from '../composables/useToast'
 import { fetchBackup, restoreBackup } from '../lib/client/data-backup'
 import { downloadBlob } from '../lib/client/download'
+import { readJson, sendRequest, type ClientHttp } from '../lib/client/http'
 import { runClientHttp } from '../lib/client/runtime'
-import { initializeFreshState } from '../lib/client/state-initialize'
 import { isDemoMode } from '../scripts/demo-mode'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
+
+interface InitializeFreshResult {
+  ok: boolean
+  alreadyInitialized?: boolean
+  error?: string
+}
+
+/**
+ * "Empezar de cero" provisions a brand-new private space for the
+ * authenticated user (#605: this lived in its own one-caller module; demo
+ * mode never reaches it because `startFresh` returns earlier).
+ */
+const initializeFreshState = (): Effect.Effect<InitializeFreshResult, never, ClientHttp> =>
+  Effect.gen(function* () {
+    const attempt = yield* sendRequest('/api/state/initialize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    }).pipe(
+      Effect.match({
+        onSuccess: (response) => ({ ok: true as const, response }),
+        onFailure: (cause) => ({
+          ok: false as const,
+          error: cause.cause instanceof Error ? cause.cause.message : 'Error de red',
+        }),
+      }),
+    )
+
+    if (!attempt.ok) return attempt
+    const response = attempt.response
+
+    const body = (yield* readJson(response).pipe(Effect.orElseSucceed(() => null))) as {
+      ok?: boolean
+      alreadyInitialized?: boolean
+      error?: string
+    } | null
+
+    if (!response.ok || !body?.ok) {
+      return { ok: false, error: body?.error ?? `El servidor respondió ${response.status}` }
+    }
+
+    return { ok: true, alreadyInitialized: Boolean(body.alreadyInitialized) }
+  })
 
 export const useDataStore = defineStore('data', () => {
   const financialStateStore = useFinancialStateStore()
