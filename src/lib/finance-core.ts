@@ -27,22 +27,13 @@ export interface Entity {
   name: string
   openingBalance: number
   /**
-   * The account's own kind (#608): its snapshot balance is read from the
-   * bucket of this kind. Absent in hand-built fixtures, where the function
-   * being called already says which kind of account it was handed.
+   * The account's own kind (#608): which totals its balance counts towards.
+   * Absent in hand-built fixtures, where the function being called already
+   * says which kind of account it was handed.
    */
   kind?: 'cash' | 'investment' | 'liability'
   /** Retired: kept so its history resolves, never offered for new movements. */
   archived?: boolean
-}
-
-type SnapshotBucket = 'accounts' | 'investments' | 'liabilities'
-
-function snapshotBucketOf(entity: Entity, fallback: SnapshotBucket): SnapshotBucket {
-  if (entity.kind === 'investment') return 'investments'
-  if (entity.kind === 'liability') return 'liabilities'
-  if (entity.kind === 'cash') return 'accounts'
-  return fallback
 }
 
 /** The accounts still offered for new movements: the archived ones stay out. */
@@ -50,11 +41,15 @@ export function activeEntities<T extends Pick<Entity, 'archived'>>(entities: rea
   return entities.filter((entity) => !entity.archived)
 }
 
+/**
+ * One month's snapshot balances, flat per account id (#610): the derived
+ * reading `snapshotsByMonth` (`src/lib/wealth-snapshots.ts`) builds for one
+ * year. Which kind of account a balance belongs to is read from the account,
+ * never from a bucket on the snapshot.
+ */
 export interface Snapshot {
   month: Month
-  accounts: Record<string, number>
-  investments: Record<string, number>
-  liabilities: Record<string, number>
+  balances: Record<string, number>
 }
 
 export interface ContributionEntry {
@@ -74,7 +69,7 @@ export interface ContributionMetric extends ContributionEntry {
   cumulativeReturn: number | null
 }
 
-export interface WealthSnapshot {
+export interface WealthTotals {
   liquidity: number
   investment: number
   liabilities: number
@@ -93,26 +88,24 @@ export function slug(value: string): string {
 
 export function getSnapshotValue(
   snapshots: Record<string, Snapshot>,
-  kind: 'accounts' | 'investments' | 'liabilities',
   month: Month,
   itemId: string,
 ): number | null {
   const snapshot = snapshots[String(month)]
-  if (!snapshot || !snapshot[kind]) {
+  if (!snapshot || !snapshot.balances) {
     return null
   }
-  const raw = snapshot[kind][itemId]
+  const raw = snapshot.balances[itemId]
   return Number.isFinite(Number(raw)) ? Number(raw) : null
 }
 
 function getLatestSnapshotValue(
   snapshots: Record<string, Snapshot>,
-  kind: 'accounts' | 'investments' | 'liabilities',
   itemId: string,
   month: MonthOrStart,
 ): { month: Month; value: number } | null {
   for (const m of ALL_MONTHS.filter((candidate) => candidate <= month).reverse()) {
-    const value = getSnapshotValue(snapshots, kind, m, itemId)
+    const value = getSnapshotValue(snapshots, m, itemId)
     if (value !== null) {
       return { month: m, value }
     }
@@ -132,12 +125,7 @@ export function computeAccountBalance(
     return 0
   }
 
-  const latestSnapshot = getLatestSnapshotValue(
-    snapshots,
-    snapshotBucketOf(account, 'accounts'),
-    accountId,
-    month,
-  )
+  const latestSnapshot = getLatestSnapshotValue(snapshots, accountId, month)
   let startMonth = 0 // before January: no snapshot yet
   let balance = Number(account.openingBalance || 0)
 
@@ -235,12 +223,7 @@ export function computeInvestmentValue(
     return 0
   }
 
-  const latestSnapshot = getLatestSnapshotValue(
-    snapshots,
-    snapshotBucketOf(asset, 'investments'),
-    assetId,
-    month,
-  )
+  const latestSnapshot = getLatestSnapshotValue(snapshots, assetId, month)
   let startMonth = 0 // before January: no snapshot yet
   let value = Number(asset.openingBalance || 0)
 
@@ -285,12 +268,7 @@ export function computeLiabilityValue(
     return 0
   }
 
-  const latestSnapshot = getLatestSnapshotValue(
-    snapshots,
-    snapshotBucketOf(liability, 'liabilities'),
-    liabilityId,
-    month,
-  )
+  const latestSnapshot = getLatestSnapshotValue(snapshots, liabilityId, month)
   if (latestSnapshot) {
     return round2(latestSnapshot.value)
   }
@@ -310,7 +288,7 @@ export function getWealthByMonth(
   snapshots: Record<string, Snapshot>,
   instruments?: InstrumentAssetLink[],
   categories: readonly Category[] = [],
-): WealthSnapshot {
+): WealthTotals {
   const investmentAssets = accounts.filter((item) => item.kind === 'investment')
   const liquidity = accounts
     .filter((item) => item.kind === 'cash' || item.kind === undefined)

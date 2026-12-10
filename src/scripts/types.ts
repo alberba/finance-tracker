@@ -12,7 +12,6 @@ export type BudgetType = TransactionType
 export type TxSortColumn = 'date' | 'amount' | 'account' | 'type' | 'category' | 'description'
 export type SortDirection = 'asc' | 'desc'
 export type TransactionsSubTab = 'registry' | 'subscriptions'
-export type SnapshotKind = 'accounts' | 'investments' | 'liabilities'
 export const ACCOUNT_KINDS = ['cash', 'investment', 'liability'] as const
 export type AccountKind = (typeof ACCOUNT_KINDS)[number]
 export const INSTRUMENT_TYPES = ['stock', 'etf', 'fund', 'crypto'] as const
@@ -223,11 +222,21 @@ export interface PendingMovement {
   transactionId: string | null
 }
 
-export interface SnapshotRow {
+/**
+ * A wealth snapshot as the server stores it (#610): its own id, its year and
+ * month, and one balance per account, keyed by account id. The State keeps
+ * every snapshot of every year in this one collection; «the snapshots of the
+ * active year» and «the balances of the cash accounts» are derived readings
+ * of it (`src/lib/wealth-snapshots.ts`), never stored apart — an account's
+ * type is the `kind` it carries (#608), not a bucket of the snapshot.
+ */
+export interface WealthSnapshot {
+  id: string
+  year: number
+  /** 1-12, like everywhere else (ADR 0008). */
   month: Month
-  accounts: Record<string, number>
-  investments: Record<string, number>
-  liabilities: Record<string, number>
+  /** Balance of each account in this snapshot, by the account's own id. */
+  balances: Record<string, number>
 }
 
 export interface Goal {
@@ -314,9 +323,8 @@ export interface State {
   categories: Category[]
   transactions: Transaction[]
   subscriptions: Subscription[]
-  snapshots: Record<string, SnapshotRow>
-  /** Sync snapshots outside the active accounting year, grouped by year and month. */
-  historicalSnapshots?: Record<string, Record<string, SnapshotRow>>
+  /** Every wealth snapshot, of every year, by the server's id (#610). */
+  wealthSnapshots: WealthSnapshot[]
   /**
    * Every budget cell, of every year, as the server stores them (#609).
    * One year's 12-month plan per category is a derived reading
@@ -387,7 +395,6 @@ const GOAL_KEYS = [
   'investmentCrypto',
 ] as const
 const ENTITY_KEYS = ACCOUNT_KINDS
-const SNAPSHOT_KINDS = ['accounts', 'investments', 'liabilities'] as const
 
 export const DEFAULT_GOALS = (year: number): Record<GoalKey, Goal> => ({
   short: {
@@ -432,10 +439,6 @@ export function isAccountKind(value: string): value is AccountKind {
 
 export function isBudgetType(value: string): value is BudgetType {
   return (TRANSACTION_TYPES as readonly string[]).includes(value)
-}
-
-export function isSnapshotKind(value: string): value is SnapshotKind {
-  return (SNAPSHOT_KINDS as readonly string[]).includes(value)
 }
 
 export function isTransactionType(value: string): value is TransactionType {

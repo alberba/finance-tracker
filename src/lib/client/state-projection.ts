@@ -86,10 +86,6 @@ function accountIdOf(entity: CachedEntity, field = 'accountId'): string {
   return String(entity[field] || '')
 }
 
-function accountKindsById(entities: CachedEntity[]): Map<string, string> {
-  return new Map(entities.map((entity) => [String(entity.id), String(entity.kind || '')]))
-}
-
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
 function subscriptionStartDate(subscription: CachedEntity): string {
@@ -124,7 +120,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     categories: [],
     transactions: [],
     subscriptions: [],
-    snapshots: {},
+    wealthSnapshots: [],
     budgetCells: [],
     // The goal slots come filled: a stored goal is kept only when its key is
     // one of them, and the final normalizeState merges them back anyway.
@@ -145,7 +141,6 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     },
   }
   const categoryKinds = categoryKindsById(bootstrap.categories)
-  const accountKinds = accountKindsById(bootstrap.accounts)
 
   projected.currency = String(bootstrap.settings?.currency || projected.currency || 'EUR')
   // Accounts keep the server's own id and kind (#608): one collection, and
@@ -296,33 +291,22 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     })),
   }))
 
-  // Preserve history without mixing years in the active year's month-keyed map.
-  const historicalSnapshots: NonNullable<State['historicalSnapshots']> = {}
-  for (const snapshot of bootstrap.wealthSnapshots) {
-    const snapshotYear = Number(snapshot.year)
+  // Wealth snapshots keep the server's own id and year (#610): every year's
+  // snapshots coexist in one collection, one balance per account, and «the
+  // active year's» is a derived reading (`src/lib/wealth-snapshots.ts`). The
+  // type of an account is read from its `kind` (#608), never from a bucket.
+  projected.wealthSnapshots = bootstrap.wealthSnapshots.flatMap((snapshot) => {
+    const year = Number(snapshot.year)
     const month = asMonth(Number(snapshot.month))
-    if (!month) continue
-    const balances: State['snapshots'][string] = {
-      month,
-      accounts: {},
-      investments: {},
-      liabilities: {},
-    }
+    if (!month || !Number.isInteger(year)) return []
+    const balances: Record<string, number> = {}
     for (const balance of snapshot.balances || []) {
       const accountId = accountIdOf(balance)
       if (!accountId) continue
-      const kind = accountKinds.get(String(balance.accountId))
-      if (kind === 'investment') balances.investments[accountId] = Number(balance.balance || 0)
-      else if (kind === 'liability') balances.liabilities[accountId] = Number(balance.balance || 0)
-      else balances.accounts[accountId] = Number(balance.balance || 0)
+      balances[accountId] = Number(balance.balance || 0)
     }
-    const snapshots =
-      snapshotYear === projected.year
-        ? projected.snapshots
-        : (historicalSnapshots[snapshotYear] ??= {})
-    snapshots[month] = balances
-  }
-  projected.historicalSnapshots = historicalSnapshots
+    return [{ id: String(snapshot.id), year, month, balances }]
+  })
 
   const recurringRuleIds = new Map(
     bootstrap.recurringRules.map((rule) => [rule.id, legacyId(rule)]),

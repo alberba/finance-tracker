@@ -98,9 +98,9 @@ describe('projectSyncState', () => {
     ])
   })
 
-  it('preserves snapshots from other years outside the active month map', () => {
+  it('keeps every year’s snapshots in one collection by id, balances per account (#610)', () => {
     const data = bootstrap()
-    data.wealthSnapshots = [2025, 2026].map((year) => ({
+    data.wealthSnapshots = [2026, 2025].map((year) => ({
       id: `snapshot-${year}`,
       year,
       month: 1,
@@ -109,8 +109,11 @@ describe('projectSyncState', () => {
 
     const state = projectSyncState(data, 2026)
 
-    expect(state.snapshots[1].accounts).toEqual({ 'server-account': 2026 })
-    expect(state.historicalSnapshots?.[2025][1].accounts).toEqual({ 'server-account': 2025 })
+    expect(state.wealthSnapshots).toEqual([
+      { id: 'snapshot-2025', year: 2025, month: 1, balances: { 'server-account': 2025 } },
+      { id: 'snapshot-2026', year: 2026, month: 1, balances: { 'server-account': 2026 } },
+    ])
+    expect('historicalSnapshots' in state).toBe(false)
   })
 
   it('hands the UI a normalized state: currency cleaned and the goal slots filled', () => {
