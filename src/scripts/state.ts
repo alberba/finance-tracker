@@ -198,6 +198,15 @@ export function normalizeState(candidate: unknown): State {
         }
       : {}),
     budget: normalizeBudget(input?.budget || base.budget || {}),
+    ...(input.historicalBudget
+      ? {
+          historicalBudget: Object.fromEntries(
+            Object.entries(asRecord(input.historicalBudget))
+              .filter(([key]) => /^[1-9][0-9]{3}$/.test(key) && Number(key) !== year)
+              .map(([key, budget]) => [key, normalizeBudget(budget)]),
+          ),
+        }
+      : {}),
     goals: normalizeGoals(input?.goals || base.goals || {}, year),
     savingGoals: normalizeSavingGoals(input?.savingGoals || base.savingGoals || []),
     contributions: normalizeContributions(input?.contributions || base.contributions || []),

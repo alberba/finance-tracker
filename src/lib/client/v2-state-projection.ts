@@ -251,19 +251,30 @@ export function projectSyncV2State(
   })
 
   projected.budget = { income: {}, expense: {}, saving: {}, investment: {} }
+  // A cell belongs to its own year (§4.4): the active year's cells fill the
+  // plan, the rest are preserved per year like the snapshots below instead
+  // of overwriting the same month's slot. A cell without a year can only
+  // belong to the active plan.
+  const historicalBudget: NonNullable<State['historicalBudget']> = {}
   for (const entry of bootstrap.budgetEntries) {
     const kind = bootstrap.categories.find((category) => category.id === entry.categoryId)
       ?.kind as keyof State['budget']
     if (!(kind in projected.budget)) continue
-    const category = categories.get(String(entry.categoryId)) || 'Sin categoría'
-    const amounts = projected.budget[kind][category] || Array(12).fill(0)
     // `entry.month` is 1-12, like everywhere else (ADR 0008); the plan's
     // 12-slot array is addressed through its one index helper.
     const month = asMonth(Number(entry.month))
     if (!month) continue
+    const entryYear = Number.isInteger(Number(entry.year)) ? Number(entry.year) : projected.year
+    const budget =
+      entryYear === projected.year
+        ? projected.budget
+        : (historicalBudget[entryYear] ??= { income: {}, expense: {}, saving: {}, investment: {} })
+    const category = categories.get(String(entry.categoryId)) || 'Sin categoría'
+    const amounts = budget[kind][category] || Array(12).fill(0)
     amounts[monthIndex(month)] = Number(entry.amount || 0)
-    projected.budget[kind][category] = amounts
+    budget[kind][category] = amounts
   }
+  projected.historicalBudget = historicalBudget
 
   for (const goal of bootstrap.goals) {
     // A goal tied to a saving category is an objetivo de ahorro, not one of the fixed slots.

@@ -112,6 +112,44 @@ describe("round trip: presupuesto y categorías", () => {
       );
     });
 
+    it("shows each year's plan with only its own cells after reload (§4.4)", async () => {
+      const { useFinancialStateStore } = await import("../../../../src/stores/financial-state");
+      const { useBudgetStore } = await import("../../../../src/stores/budget");
+      // The rebooted client starts on the current calendar year; the other
+      // cell lives in the year before it.
+      const currentYear = new Date().getFullYear();
+      const previousYear = currentYear - 1;
+
+      useFinancialStateStore().commitState((draft) => {
+        draft.year = previousYear;
+      });
+      useBudgetStore().updateBudgetValue("expense", "Ocio", 1, 100);
+
+      const reloadedWithoutCurrentCell = await trip.reload();
+      expect(reloadedWithoutCurrentCell.year).toBe(currentYear);
+      // No cell was saved for the active year yet: last year's amount must not leak in.
+      expect(reloadedWithoutCurrentCell.budget.expense.Ocio?.[0]).toBe(0);
+
+      // Switching the active year in the app swaps in that year's own plan.
+      useFinancialStateStore().commitState((draft) => {
+        draft.year = previousYear;
+      });
+      expect(useFinancialStateStore().state.budget.expense.Ocio?.[0]).toBe(100);
+      useFinancialStateStore().commitState((draft) => {
+        draft.year = currentYear;
+      });
+      expect(useFinancialStateStore().state.budget.expense.Ocio?.[0]).toBe(0);
+
+      useBudgetStore().updateBudgetValue("expense", "Ocio", 1, 250);
+      const reloaded = await trip.reload();
+      expect(reloaded.budget.expense.Ocio?.[0]).toBe(250);
+
+      useFinancialStateStore().commitState((draft) => {
+        draft.year = previousYear;
+      });
+      expect(useFinancialStateStore().state.budget.expense.Ocio?.[0]).toBe(100);
+    });
+
     it("keeps both cells when two are edited back-to-back for a category that has never synced (§4.7)", async () => {
       const { useBudgetStore } = await import("../../../../src/stores/budget");
       const budget = useBudgetStore();
