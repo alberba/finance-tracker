@@ -83,7 +83,7 @@ function crypto(overrides: Record<string, unknown> = {}): State {
       operation('t2', '2026-02-10', 'buy', 1, 3000, { instrumentId: 'i-btc', symbol: 'BTC' }),
       operation('t3', '2026-02-12', 'buy', 10, 100, { instrumentId: 'i-eth', symbol: 'ETH' }),
     ],
-    snapshots: {},
+    wealthSnapshots: [],
     contributions: [],
     ...overrides,
   })
@@ -116,9 +116,7 @@ describe('buildAccountPositions', () => {
   it('sin cotización, reparte el valor de la cuenta en proporción a lo invertido y lo marca sin precio', () => {
     // La cuenta vale 5.200 según su cierre: 4.000 de BTC y 1.000 de ETH invertidos.
     const state = crypto({
-      snapshots: {
-        '3': { month: 3, accounts: {}, investments: { crypto: 5200 }, liabilities: {} },
-      },
+      wealthSnapshots: [{ id: 'snap-2026-03', year: 2026, month: 3, balances: { crypto: 5200 } }],
     })
 
     const positions = inAccount(buildAccountPositions(state, 3), 'crypto')
@@ -150,9 +148,7 @@ describe('buildAccountPositions', () => {
     // BTC cotiza a 5.000 (10.000 con 2 títulos). La cuenta vale 12.000: ETH recoge los 2.000 restantes.
     const state = crypto({
       quotes: { 'i-btc': quote('i-btc', 5000) },
-      snapshots: {
-        '3': { month: 3, accounts: {}, investments: { crypto: 12000 }, liabilities: {} },
-      },
+      wealthSnapshots: [{ id: 'snap-2026-03', year: 2026, month: 3, balances: { crypto: 12000 } }],
     })
 
     const positions = inAccount(buildAccountPositions(state, 3, { quotes: true }), 'crypto')

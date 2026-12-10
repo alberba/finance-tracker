@@ -38,7 +38,7 @@ function setup(pending: Array<ReturnType<typeof pendingMovement>>) {
       { id: 'Vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 },
     ],
     transactions: [],
-    snapshots: {},
+    wealthSnapshots: [],
     budgetCells: [],
     goals: {},
     contributions: [],

@@ -87,7 +87,7 @@ function portfolio() {
       buy('t4', '2026-02-01', 10, 100, { instrumentId: 'i-xdwh', destinationAccountId: 'tr' }),
       buy('t5', '2026-02-02', 4, 100, { instrumentId: 'i-aapl', destinationAccountId: 'tr' }),
     ],
-    snapshots: {},
+    wealthSnapshots: [],
     contributions: [],
   })
 }

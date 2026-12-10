@@ -28,10 +28,10 @@ describe('TWR desde snapshots guardados', () => {
       twrLiquidityAccountIds: ['cash'],
       transactions: [],
       contributions: [contribution('2026-01-31', 2200, 100), contribution('2026-02-28', 2300, 0)],
-      snapshots: {
-        1: { month: 1, accounts: { cash: 1300 }, investments: { fund: 1000 }, liabilities: {} },
-        2: { month: 2, accounts: { cash: 1300 }, investments: { fund: 1000 }, liabilities: {} },
-      },
+      wealthSnapshots: [
+        { id: 'snap-2026-01', year: 2026, month: 1, balances: { cash: 1300, fund: 1000 } },
+        { id: 'snap-2026-02', year: 2026, month: 2, balances: { cash: 1300, fund: 1000 } },
+      ],
     })
 
     const rows = computeContributionMetrics(

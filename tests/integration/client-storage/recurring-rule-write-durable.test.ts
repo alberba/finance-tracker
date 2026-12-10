@@ -41,7 +41,7 @@ function setupState(): ReturnType<typeof useRecurringStore> {
       { id: 'Ocio', kind: 'expense', name: 'Ocio', sortOrder: 1 },
     ],
     transactions: [],
-    snapshots: {},
+    wealthSnapshots: [],
     budgetCells: [],
     goals: {},
     contributions: [],

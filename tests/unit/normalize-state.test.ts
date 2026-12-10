@@ -26,6 +26,6 @@ describe('normalizeState fuera del demo (#604)', () => {
     expect(state.categories.filter((c) => c.kind === 'income').map((c) => c.name)).not.toContain(
       'Reventa',
     )
-    expect(state.snapshots).toEqual({})
+    expect(state.wealthSnapshots).toEqual([])
   })
 })

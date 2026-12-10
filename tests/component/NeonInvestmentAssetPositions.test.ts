@@ -69,7 +69,7 @@ function cryptoDetail(withEvolution = false) {
       },
     },
     transactions: [buy('t1', 1, 'i-btc', 'BTC', 2, 2000), buy('t2', 2, 'i-eth', 'ETH', 10, 100)],
-    snapshots: { '3': { month: 3, accounts: {}, investments: { crypto: 12000 }, liabilities: {} } },
+    wealthSnapshots: [{ id: 'snap-2026-03', year: 2026, month: 3, balances: { crypto: 12000 } }],
     contributions: [],
   })
   const vm = buildInvestmentDashboardViewModel(state, 3, 'simple', { quotes: true })

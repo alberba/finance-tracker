@@ -9,6 +9,7 @@ import { buildBootstrapPayload } from '../../../../src/lib/server/bootstrap-payl
 import { projectSyncState } from '../../../../src/lib/client/state-projection'
 import { buildAccountPositions } from '../../../../src/domain/investment/positions'
 import { getWealthByMonth } from '../../../../src/lib/finance-core'
+import { snapshotsByMonth } from '../../../../src/lib/wealth-snapshots'
 import { runWithDb } from '../../../../src/db/database'
 import { createTestDb, type TestDatabase } from '../setup'
 import { ETF_MERGES, USER, seedEtfAccounts } from './etf-merge-fixtures'
@@ -184,7 +185,7 @@ describe('fusión de las cuentas-ETF en instrumentos de Trade Republic', () => {
         month as never,
         state.accounts,
         state.transactions,
-        state.snapshots,
+        snapshotsByMonth(state.wealthSnapshots, 2026),
         state.instruments,
       ).net
     // Corriente + Acciones + las cinco cuentas-ETF (saldo arrastrado y movimientos incluidos).

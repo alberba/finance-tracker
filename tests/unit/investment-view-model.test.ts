@@ -49,7 +49,7 @@ function portfolio(overrides: Record<string, unknown> = {}): State {
       buy('t3', 'Oro', '2026-02-20', 4, 50, 'SGLN'),
       buy('t4', 'Oro', '2026-05-02', 2, 60, 'SGLN'),
     ],
-    snapshots: {},
+    wealthSnapshots: [],
     contributions: [],
     instruments: [],
     quotes: {},
@@ -117,9 +117,7 @@ describe('buildInvestmentDashboardViewModel · posiciones', () => {
   it('calcula resultado y rentabilidad con el valor del snapshot', () => {
     const vm = buildInvestmentDashboardViewModel(
       portfolio({
-        snapshots: {
-          '3': { month: 3, accounts: {}, investments: { fondos: 2420 }, liabilities: {} },
-        },
+        wealthSnapshots: [{ id: 'snap-2026-03', year: 2026, month: 3, balances: { fondos: 2420 } }],
       }),
       3,
       'simple',

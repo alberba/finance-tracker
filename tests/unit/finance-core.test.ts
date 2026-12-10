@@ -81,9 +81,7 @@ const categories = [
 const snapshots: Record<string, Snapshot> = {
   '2': {
     month: 2,
-    accounts: { revolut: 1800 },
-    investments: { 'fondos-indexados': 2800 },
-    liabilities: { hipoteca: 89000 },
+    balances: { revolut: 1800, 'fondos-indexados': 2800, hipoteca: 89000 },
   },
 }
 
@@ -94,8 +92,8 @@ describe('finance-core helpers', () => {
   })
 
   it('resuelve snapshots y coincidencias de activos desde los helpers compartidos', () => {
-    expect(getSnapshotValue(snapshots, 'accounts', 2, 'revolut')).toBe(1800)
-    expect(getSnapshotValue(snapshots, 'accounts', 1, 'revolut')).toBeNull()
+    expect(getSnapshotValue(snapshots, 2, 'revolut')).toBe(1800)
+    expect(getSnapshotValue(snapshots, 1, 'revolut')).toBeNull()
     expect(matchesInvestmentAsset('Fondos Indexados', investments[0])).toBe(true)
     expect(matchesInvestmentAsset('fondos-indexados', investments[0])).toBe(true)
     expect(matchesInvestmentAsset('Crypto', investments[0])).toBe(false)

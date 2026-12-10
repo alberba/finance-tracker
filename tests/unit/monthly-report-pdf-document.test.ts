@@ -17,8 +17,9 @@ function report(transactions: Transaction[], search = ''): MonthlyReportViewMode
   return buildMonthlyReportViewModel({
     state: {
       currency: 'EUR',
+      year: 2026,
       accounts,
-      snapshots: {},
+      wealthSnapshots: [],
       transactions,
       categories: transactions.flatMap((tx) =>
         tx.categoryId

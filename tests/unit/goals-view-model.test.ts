@@ -26,7 +26,7 @@ function state(goals: Partial<Record<GoalKey, Goal>> = {}): State {
       { kind: 'investment', id: 'gold', name: 'Oro', openingBalance: 5580 },
     ],
     transactions: [],
-    snapshots: {},
+    wealthSnapshots: [],
     goals: { ...GOALS, ...goals },
     savingGoals: [],
   } as unknown as State

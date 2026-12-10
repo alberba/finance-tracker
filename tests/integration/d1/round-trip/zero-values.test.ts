@@ -123,6 +123,6 @@ describe('round trip: cuenta real vacía sin datos del seed (#604)', () => {
     expect(reloaded.categories.filter((c) => c.kind === 'income').map((c) => c.name)).not.toContain(
       'Reventa',
     )
-    expect(reloaded.snapshots).toEqual({})
+    expect(reloaded.wealthSnapshots).toEqual([])
   })
 })
