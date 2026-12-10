@@ -21,7 +21,7 @@ import * as schema from '../schema'
  *
  * Deliberately driver-agnostic (`BaseSQLiteDatabase<any, any, ...>` rather
  * than `DrizzleD1Database`, which `src/db/client.ts#getDb` returns in
- * production): WP5's integration tier (`tests/integration/d1-v2/setup.ts`)
+ * production): WP5's integration tier (`tests/integration/d1/setup.ts`)
  * exercises these same repository functions against a `better-sqlite3`
  * (`'sync'`) driver instead of D1's (`'async'`) one, and both concrete
  * classes structurally satisfy this looser type. Every call site still

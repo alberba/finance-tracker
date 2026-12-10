@@ -71,7 +71,7 @@ import { registerFinanceTools, type FinanceModelContext } from '../lib/client/we
     document.documentElement.dataset.financeReady = 'true'
   }
 
-  /** Authenticated sessions hydrate from sync v2; only demo uses localStorage. */
+  /** Authenticated sessions hydrate from sync; only demo uses localStorage. */
   async function hydrateState() {
     if (!isDemoMode()) {
       const session = await loadSession()

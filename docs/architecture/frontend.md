@@ -24,7 +24,7 @@ Esta app combina Astro, Vue, Tailwind y TypeScript. El objetivo es que cada capa
 | Convertir rutas a secciones                     | `src/scripts/app/dashboard-section-routing.ts`.                                                             |
 | Rango del dashboard                             | `src/neon/dashboard/store.ts`; mes y sección activa en `src/stores/ui.ts`.                                  |
 | Edición y cálculos de Presupuesto               | [Guía de Presupuesto](../context/tabs/presupuesto.md).                                                      |
-| Persistencia autenticada y recuperación offline | [Sync v2](sync-v2.md).                                                                                      |
+| Persistencia autenticada y recuperación offline | [Sync](sync.md).                                                                                      |
 | Importación y conexión de Bitvavo               | [Bitvavo](bitvavo.md).                                                                                      |
 
 ## Secciones: nombre en la UI → ficheros

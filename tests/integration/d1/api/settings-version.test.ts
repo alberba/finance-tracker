@@ -6,7 +6,7 @@ import { createTestDb, type TestDatabase } from '../setup'
 import { seedAccount, seedUser } from '../repositories/fixtures'
 import { runWithDb } from '../../../../src/db/database'
 import * as syncRepository from '../../../../src/db/repositories/sync'
-import { projectSyncV2State } from '../../../../src/lib/client/v2-state-projection'
+import { projectSyncState } from '../../../../src/lib/client/state-projection'
 import { applyPendingCommands } from '../../../../src/lib/client/pending-overlay'
 import { settingsUpdateCommandSchema } from '../../../../src/lib/server/sync/command-schemas'
 import { applyRemoteChanges, emptyReadModel } from '../../../../src/lib/client/sync-read-model'
@@ -195,7 +195,7 @@ describe('dashboard layout through sync', () => {
         patch: { dashboardLayout: layout },
       })
       expect(
-        projectSyncV2State(applyPendingCommands(emptyReadModel(), [command])).dashboardLayout,
+        projectSyncState(applyPendingCommands(emptyReadModel(), [command])).dashboardLayout,
       ).toEqual(layout)
       const result = await runWithDb(database.db, applySyncBatch(user.id, [command]))
       expect(result.results[0].status).toBe('applied')
@@ -204,13 +204,13 @@ describe('dashboard layout through sync', () => {
       ).toEqual(layout)
       const changes = await runWithDb(database.db, syncRepository.listChangesSince(user.id, 0))
       const remote = applyRemoteChanges(emptyReadModel(), changes, result.revision)
-      expect(projectSyncV2State(remote).dashboardLayout).toEqual(layout)
+      expect(projectSyncState(remote).dashboardLayout).toEqual(layout)
       const reset = settingsUpdateCommandSchema.parse({
         commandId: 'layout-reset',
         action: 'settingsUpdate',
         patch: { dashboardLayout: null },
       })
-      expect(projectSyncV2State(applyPendingCommands(remote, [reset])).dashboardLayout).toBeNull()
+      expect(projectSyncState(applyPendingCommands(remote, [reset])).dashboardLayout).toBeNull()
       await runWithDb(database.db, applySyncBatch(user.id, [reset]))
       expect(
         (await runWithDb(database.db, userSettingsRepository.get(user.id)))?.dashboardLayout,
@@ -232,7 +232,7 @@ describe('investment grouping through sync', () => {
         patch: { investmentGrouping: 'type' },
       })
       expect(
-        projectSyncV2State(applyPendingCommands(emptyReadModel(), [command])).investmentGrouping,
+        projectSyncState(applyPendingCommands(emptyReadModel(), [command])).investmentGrouping,
       ).toBe('type')
       const result = await runWithDb(database.db, applySyncBatch(user.id, [command]))
       expect(result.results[0].status).toBe('applied')
@@ -241,14 +241,14 @@ describe('investment grouping through sync', () => {
       ).toBe('type')
       const changes = await runWithDb(database.db, syncRepository.listChangesSince(user.id, 0))
       const remote = applyRemoteChanges(emptyReadModel(), changes, result.revision)
-      expect(projectSyncV2State(remote).investmentGrouping).toBe('type')
+      expect(projectSyncState(remote).investmentGrouping).toBe('type')
     } finally {
       database.close()
     }
   })
 
   it('is by account until someone chooses otherwise, and rejects a grouping that does not exist', () => {
-    expect(projectSyncV2State(emptyReadModel()).investmentGrouping).toBe('account')
+    expect(projectSyncState(emptyReadModel()).investmentGrouping).toBe('account')
     expect(() =>
       settingsUpdateCommandSchema.parse({
         commandId: 'grouping-bad',

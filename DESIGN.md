@@ -809,4 +809,4 @@ Los valores de `@theme` son los del tema por defecto. Las utilidades de Tailwind
 }
 ```
 
-La distribución del inicio se guarda como `dashboardLayout` en los ajustes del usuario mediante sync v2, incluidos los cambios sin conexión. Solo se guarda al terminar un gesto o una acción; las previsualizaciones no se persisten. `null` usa la distribución por defecto y una lista vacía conserva el inicio sin widgets. Restablecer vuelve a `null`. La copia JSON incluye la distribución. En la demo, los cambios viven en memoria.
+La distribución del inicio se guarda como `dashboardLayout` en los ajustes del usuario mediante sync, incluidos los cambios sin conexión. Solo se guarda al terminar un gesto o una acción; las previsualizaciones no se persisten. `null` usa la distribución por defecto y una lista vacía conserva el inicio sin widgets. Restablecer vuelve a `null`. La copia JSON incluye la distribución. En la demo, los cambios viven en memoria.

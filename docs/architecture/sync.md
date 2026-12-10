@@ -1,4 +1,4 @@
-# Camino de un campo en sync v2
+# Camino de un campo en sync
 
 Un campo nuevo o cambiado cruza estos ficheros, en este orden. Si un campo falta en uno de
 ellos, se pierde o el comando se rechaza; #205 fue un constructor que no lo llevaba.
@@ -23,7 +23,7 @@ ellos, se pierde o el comando se rechaza; #205 fue un constructor que no lo llev
      de inversión envía `null`, eliminando solo la operación.
    - Envía `accountingMonth` (1-12) solo cuando el mes elegido difiere del de la fecha; si no,
      `null` y el mes sigue a la fecha. Es ya el mismo número que `Transaction.month` (ADR 0008):
-     la proyección (`projectSyncV2State`) lo copia tal cual y, si es `null`, lo deriva de `date`.
+     la proyección (`projectSyncState`) lo copia tal cual y, si es `null`, lo deriva de `date`.
    - Envía `destinationAccountId` en un ahorro (cuenta de efectivo, obligatoria) y en una inversión
      (cuenta de inversión donde queda el instrumento, opcional; ADR 0011). Si el destino consta pero
      no se puede resolver, el comando se omite hasta que resuelva. En los demás tipos va `null`, que
@@ -51,7 +51,7 @@ ellos, se pierde o el comando se rechaza; #205 fue un constructor que no lo llev
    comando al encolarlo.
 5. `src/lib/server/sync/apply-command.ts`: `applyOneCommand`, un `case` por entidad.
 6. `src/db/repositories/<entidad>.ts`: escritura. `undefined` deja el valor, `null` lo borra.
-7. `src/db/schema/*.ts` (Drizzle) + migración en `migrations-v2/`, escrita a mano con el
+7. `src/db/schema/*.ts` (Drizzle) + migración en `migrations/`, escrita a mano con el
    siguiente número libre.
 
 ## Vuelta: de D1 al estado de la UI
@@ -60,7 +60,7 @@ ellos, se pierde o el comando se rechaza; #205 fue un constructor que no lo llev
 9. `src/lib/client/pending-overlay.ts`: aplica sobre el bootstrap los comandos aún en cola. Los
    ajustes booleanos se declaran aquí. Reconstruye la operación de los comandos de movimientos
    como `tradeDetail` para que también se vea tras reiniciar sin conexión; omitirla conserva la previa.
-10. `src/lib/client/v2-state-projection.ts` `projectSyncV2State`: filas relacionales → estado.
+10. `src/lib/client/state-projection.ts` `projectSyncState`: filas relacionales → estado.
 11. `src/scripts/state.ts` `normalizeState` (valores por defecto y normalización) y
     `src/scripts/types.ts` (tipo `State`). Si la proyección emite un campo que `normalizeState`
     no conserva, se pierde. Moneda propia, hora y declarado se conservan para cualquier movimiento;
@@ -69,7 +69,7 @@ ellos, se pierde o el comando se rechaza; #205 fue un constructor que no lo llev
 
 **Fuera de la cadena**: la copia JSON de Datos. `src/pages/api/data/export.ts` vuelca las filas
 y `src/pages/api/data/import.ts` las recrea campo a campo, así que un campo nuevo también se
-añade ahí. `tests/integration/d1-v2/api/data-export-import.test.ts` (`seedFullDataset`) comprueba
+añade ahí. `tests/integration/d1/api/data-export-import.test.ts` (`seedFullDataset`) comprueba
 que exportar → importar → exportar no pierde nada: rellena el campo nuevo en la semilla.
 
 La vinculación de movimientos a una cotización fija sus ids objetivo al pulsar Vincular
@@ -149,8 +149,8 @@ el compilador no siempre marca. Tras `bun run check`, busca el tipo con `grep -r
 
 ## Test
 
-`tests/integration/d1-v2/round-trip/` ejecuta los stores reales contra SQLite con
-`migrations-v2/` aplicadas y cubre la ida y la vuelta completas. Un campo nuevo lleva su caso en el
+`tests/integration/d1/round-trip/` ejecuta los stores reales contra SQLite con
+`migrations/` aplicadas y cubre la ida y la vuelta completas. Un campo nuevo lleva su caso en el
 fichero de su entidad.
 
 La distribución del inicio de escritorio viaja como un único ajuste JSON versionado,

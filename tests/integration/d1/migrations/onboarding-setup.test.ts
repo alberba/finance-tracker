@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-const MIGRATIONS_DIR = resolve(process.cwd(), 'migrations-v2')
+const MIGRATIONS_DIR = resolve(process.cwd(), 'migrations')
 const SETUP = '0020_onboarding_setup.sql'
 const NOW = '2026-11-28T00:00:00.000Z'
 

@@ -2,7 +2,7 @@ import { createRequire } from 'node:module'
 import { expect, type APIRequestContext, type Page } from '@playwright/test'
 import { normalizeState } from '../../src/scripts/state'
 import type { State } from '../../src/scripts/types'
-import { projectSyncV2State } from '../../src/lib/client/v2-state-projection'
+import { projectSyncState } from '../../src/lib/client/state-projection'
 import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { categoryEmojiKey } from '../../src/scripts/category-emoji'
 import { monthFromISO } from '../../src/scripts/utils'
@@ -194,7 +194,7 @@ function buildSeedExport(seed: State) {
 const seedExport = buildSeedExport(seed)
 
 /** Headers for direct test API writes, matching the client's authenticated sync request. */
-export async function syncV2TestHeaders(
+export async function syncTestHeaders(
   request: APIRequestContext,
   email: string,
 ): Promise<Record<string, string>> {
@@ -210,7 +210,7 @@ export async function syncV2TestHeaders(
 }
 
 /** Restores the app's existing finance scenario through the supported backup import API. */
-export async function seedSyncV2User(request: APIRequestContext, email: string): Promise<void> {
+export async function seedSyncUser(request: APIRequestContext, email: string): Promise<void> {
   const response = await request.post('/api/data/import?mode=replace', {
     headers: { 'X-Test-User-Email': email },
     data: seedExport,
@@ -224,7 +224,7 @@ export async function readScenarioState(page: Page): Promise<State> {
   await new FinanceTrackerPage(page).waitForSync()
   const response = await page.request.get('/api/bootstrap')
   expect(response.ok()).toBe(true)
-  return projectSyncV2State(await response.json())
+  return projectSyncState(await response.json())
 }
 
 /** Installs scenario edits through the existing backup contract, then reloads the app. */

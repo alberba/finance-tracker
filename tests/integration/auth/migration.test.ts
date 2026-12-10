@@ -17,7 +17,7 @@ afterEach(() => sqlite?.close())
 it('preserves the migrated financial identity and explicit administrator role at login', async () => {
   sqlite = new Database(':memory:')
   sqlite.pragma('foreign_keys = ON')
-  for (const filename of readdirSync('migrations-v2')
+  for (const filename of readdirSync('migrations')
     .filter((name) => name.endsWith('.sql'))
     .sort()) {
     if (filename === '0008_authentication.sql') {
@@ -25,7 +25,7 @@ it('preserves the migrated financial identity and explicit administrator role at
 INSERT INTO user_identities(id,user_id,provider,subject,email,created_at) VALUES('known-access','existing-owner','cf-access','access-subject','owner@example.com','2026-01-01T00:00:00Z');`)
     }
     sqlite.exec(
-      readFileSync(`migrations-v2/${filename}`, 'utf8').replaceAll('--> statement-breakpoint', ''),
+      readFileSync(`migrations/${filename}`, 'utf8').replaceAll('--> statement-breakpoint', ''),
     )
   }
   const db = drizzle(sqlite, { schema }) as unknown as Db

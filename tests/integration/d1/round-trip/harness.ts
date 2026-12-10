@@ -1,20 +1,20 @@
 /**
  * Round-trip harness — the missing test tier the persistence audit asks for
- * (`docs/archive/d1-v2-persistence-audit.md` §9).
+ * (`docs/archive/d1-persistence-audit.md` §9).
  *
  * Every bug in that audit lives in a *seam* between layers, which is exactly
  * what the existing tiers don't cross: repository tests stop at the row,
  * projection tests start from a hand-written bootstrap, and the E2E suite runs
- * through the sync-v2 store. So a field can be dropped by a Zod schema, never
+ * through the sync store. So a field can be dropped by a Zod schema, never
  * given a column, or read back from the wrong place, and every tier stays green.
  *
  * This harness closes the loop:
  *
  *   store mutation → command → outbox → applySyncBatch → real SQLite
- *     → buildBootstrapPayload → projectSyncV2State → normalizeState
+ *     → buildBootstrapPayload → projectSyncState → normalizeState
  *
  * It runs the *real* client stores against a *real* SQLite database with
- * `migrations-v2/*.sql` applied, by stubbing `fetch` so `/api/sync` and
+ * `migrations/*.sql` applied, by stubbing `fetch` so `/api/sync` and
  * `/api/bootstrap` hit the server code in-process instead of the network.
  * A test therefore asserts the only thing that matters to the user: "I typed
  * this, I reloaded, do I still see it?"

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runRepairLinksCli } from '../../../../scripts/repair-instrument-links'
-import { openLocalV2Db } from '../../../../scripts/lib/local-v2-db'
+import { openLocalDb } from '../../../../scripts/lib/local-db'
 import { USER, seedProductionShape } from './instrument-link-fixtures'
 
 function unlinkedMovements(dbPath: string): number {
@@ -29,7 +29,7 @@ describe('db:repair-links', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     dir = mkdtempSync(join(tmpdir(), 'repair-links-'))
     dbPath = join(dir, 'finance.sqlite')
-    const local = openLocalV2Db(dbPath)
+    const local = openLocalDb(dbPath)
     seedProductionShape(local.sqlite)
     local.close()
   })
@@ -39,7 +39,7 @@ describe('db:repair-links', () => {
   })
 
   it('por defecto simula: lista el plan y no toca la base', async () => {
-    const result = await runRepairLinksCli([`--v2-sqlite=${dbPath}`, `--user-id=${USER}`])
+    const result = await runRepairLinksCli([`--sqlite=${dbPath}`, `--user-id=${USER}`])
 
     expect(result.executed).toBe(false)
     expect(result.plan.movements).toHaveLength(5)
@@ -49,7 +49,7 @@ describe('db:repair-links', () => {
 
   it('con --execute deja una copia de la base y repara; repetirlo no cambia nada', async () => {
     const first = await runRepairLinksCli([
-      `--v2-sqlite=${dbPath}`,
+      `--sqlite=${dbPath}`,
       `--user-id=${USER}`,
       '--execute',
     ])
@@ -59,7 +59,7 @@ describe('db:repair-links', () => {
     expect(unlinkedMovements(first.backupPath!)).toBe(2)
 
     const second = await runRepairLinksCli([
-      `--v2-sqlite=${dbPath}`,
+      `--sqlite=${dbPath}`,
       `--user-id=${USER}`,
       '--execute',
     ])
@@ -71,7 +71,7 @@ describe('db:repair-links', () => {
     const missing = join(dir, 'no-existe.sqlite')
 
     await expect(
-      runRepairLinksCli([`--v2-sqlite=${missing}`, `--user-id=${USER}`]),
+      runRepairLinksCli([`--sqlite=${missing}`, `--user-id=${USER}`]),
     ).rejects.toThrow(/no existe/)
     expect(existsSync(missing)).toBe(false)
   })

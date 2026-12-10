@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { test, expect } from './fixtures'
-import { syncV2TestHeaders } from './seed-sync-v2'
+import { syncTestHeaders } from './seed-sync'
 
 test('sin cuentas no se apuntan movimientos, y crear una lo desbloquea', async ({
   page,
@@ -15,7 +15,7 @@ test('sin cuentas no se apuntan movimientos, y crear una lo desbloquea', async (
   const reset = await page.request.post('/api/state/reset', { headers, data: {} })
   expect(reset.ok(), await reset.text()).toBe(true)
   const completed = await page.request.post('/api/sync', {
-    headers: await syncV2TestHeaders(page.request, testUserEmail),
+    headers: await syncTestHeaders(page.request, testUserEmail),
     data: {
       commands: [
         {

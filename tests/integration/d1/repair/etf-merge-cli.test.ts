@@ -7,7 +7,7 @@ import {
   parseMerges,
   runMergeAccountsCli,
 } from '../../../../scripts/merge-accounts-into-instruments'
-import { openLocalV2Db } from '../../../../scripts/lib/local-v2-db'
+import { openLocalDb } from '../../../../scripts/lib/local-db'
 import { USER, seedEtfAccounts } from './etf-merge-fixtures'
 
 function count(dbPath: string, query: string): number {
@@ -29,7 +29,7 @@ describe('db:merge-accounts', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     dir = mkdtempSync(join(tmpdir(), 'merge-accounts-'))
     dbPath = join(dir, 'finance.sqlite')
-    const local = openLocalV2Db(dbPath)
+    const local = openLocalDb(dbPath)
     seedEtfAccounts(local.sqlite)
     local.close()
   })
@@ -39,7 +39,7 @@ describe('db:merge-accounts', () => {
   })
 
   it('por defecto simula las cinco cuentas-ETF → Trade Republic y no toca la base', async () => {
-    const result = await runMergeAccountsCli([`--v2-sqlite=${dbPath}`, `--user-id=${USER}`])
+    const result = await runMergeAccountsCli([`--sqlite=${dbPath}`, `--user-id=${USER}`])
 
     expect(result.executed).toBe(false)
     expect(result.plan.accounts.map((account) => account.name)).toEqual([
@@ -56,7 +56,7 @@ describe('db:merge-accounts', () => {
 
   it('con --execute deja una copia de la base y fusiona; repetirlo no cambia nada', async () => {
     const first = await runMergeAccountsCli([
-      `--v2-sqlite=${dbPath}`,
+      `--sqlite=${dbPath}`,
       `--user-id=${USER}`,
       '--execute',
     ])
@@ -66,7 +66,7 @@ describe('db:merge-accounts', () => {
     expect(count(first.backupPath!, ARCHIVED)).toBe(0)
 
     const second = await runMergeAccountsCli([
-      `--v2-sqlite=${dbPath}`,
+      `--sqlite=${dbPath}`,
       `--user-id=${USER}`,
       '--execute',
     ])
@@ -77,7 +77,7 @@ describe('db:merge-accounts', () => {
 
   it('la correspondencia cuenta → broker es un argumento, no algo fijo', async () => {
     const result = await runMergeAccountsCli([
-      `--v2-sqlite=${dbPath}`,
+      `--sqlite=${dbPath}`,
       `--user-id=${USER}`,
       '--merge=ETF XDWH=Broker Uno',
       '--merge=ETF IQQI=Broker Uno',
@@ -98,7 +98,7 @@ describe('db:merge-accounts', () => {
     const missing = join(dir, 'no-existe.sqlite')
 
     await expect(
-      runMergeAccountsCli([`--v2-sqlite=${missing}`, `--user-id=${USER}`]),
+      runMergeAccountsCli([`--sqlite=${missing}`, `--user-id=${USER}`]),
     ).rejects.toThrow(/no existe/)
     expect(existsSync(missing)).toBe(false)
   })

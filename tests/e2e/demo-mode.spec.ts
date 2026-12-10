@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures'
 import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
-import { readScenarioState } from './seed-sync-v2'
+import { readScenarioState } from './seed-sync'
 
 test.describe('Modo demo', () => {
   test('entra por la ruta pública y mantiene los cambios fuera de las APIs persistentes', async ({

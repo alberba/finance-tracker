@@ -6,7 +6,7 @@
  * Design (documented per the WP7b assignment, "wire domain stores to
  * per-entity sync commands"):
  *
- * - The authenticated client always uses sync v2; demo calls are no-ops
+ * - The authenticated client always uses sync; demo calls are no-ops
  *   before touching its isolated local state.
  * - Domain stores keep mutating `financialStateStore.state` via
  *   `commitState` exactly as before; call sites call into this module
@@ -112,7 +112,7 @@ function identityMatch(id: string): EntityMatch {
 function warn(entityType: SyncEntityType, localId: string, verb: string): void {
   if (typeof console !== 'undefined') {
     console.warn(
-      `[sync-v2] No se pudo ${verb} "${entityType}" (id local "${localId}"): todavía no se ha sincronizado con el servidor.`,
+      `[sync] No se pudo ${verb} "${entityType}" (id local "${localId}"): todavía no se ha sincronizado con el servidor.`,
     )
   }
 }
@@ -407,7 +407,7 @@ function categoryMatches(kind: CategoryKind, name: string): EntityMatch {
 /**
  * Resolves a cached row to its server entity id only, by attributes rather
  * than by id — the match-based counterpart of `resolveEntityId`. Returns
- * `null` when nothing matches, or when sync-v2 isn't ready.
+ * `null` when nothing matches, or when sync isn't ready.
  */
 async function resolveEntityIdByMatch(
   entityType: SyncEntityType,

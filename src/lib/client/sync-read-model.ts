@@ -1,6 +1,6 @@
 import type { SyncEntityType } from '../server/sync/command-schemas'
 import type { CachedEntity } from './idb-cache'
-import type { SyncV2Bootstrap } from './v2-state-projection'
+import type { SyncBootstrap } from './state-projection'
 
 export const SYNC_COLLECTIONS = {
   account: 'accounts',
@@ -16,7 +16,7 @@ export const SYNC_COLLECTIONS = {
   wealthSnapshot: 'wealthSnapshots',
   stockeventsMapping: 'stockeventsSymbolMappings',
   stockeventsCashEntry: 'stockeventsCashSyncEntries',
-} as const satisfies Record<SyncEntityType, keyof SyncV2Bootstrap>
+} as const satisfies Record<SyncEntityType, keyof SyncBootstrap>
 
 export interface RemoteChange {
   revision?: number
@@ -26,7 +26,7 @@ export interface RemoteChange {
   payload: string | null
 }
 
-export function emptyReadModel(): SyncV2Bootstrap {
+export function emptyReadModel(): SyncBootstrap {
   return {
     revision: 0,
     settings: null,
@@ -46,10 +46,10 @@ export function emptyReadModel(): SyncV2Bootstrap {
 
 /** Advances the projection only after every change can be represented. */
 export function applyRemoteChanges(
-  model: SyncV2Bootstrap,
+  model: SyncBootstrap,
   changes: RemoteChange[],
   revision: number,
-): SyncV2Bootstrap {
+): SyncBootstrap {
   let next = { ...model }
   for (const change of changes) {
     if (change.entityType === 'userSettings') {

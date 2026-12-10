@@ -1,7 +1,7 @@
 /**
  * Assembles the full private dataset a client needs to initialize its local
  * cache. Extracted from `GET /api/bootstrap` so the round-trip test harness
- * (`tests/integration/d1-v2/round-trip/`) can exercise the *same* assembly the
+ * (`tests/integration/d1/round-trip/`) can exercise the *same* assembly the
  * route serves without going through HTTP — the read half of
  * store → command → repository → bootstrap → projection → normalizeState.
  *

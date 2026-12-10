@@ -4,14 +4,14 @@ import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 /**
- * WP1 acceptance criterion: every v2 table has a `user_id` column and money
+ * WP1 acceptance criterion: every table has a `user_id` column and money
  * columns use `INTEGER` (minimal unit), never `REAL`. Runs the generated
- * `migrations-v2/0001_init_v2.sql` against a real in-memory SQLite engine
+ * `migrations/0001_init.sql` against a real in-memory SQLite engine
  * (via Node's built-in `node:sqlite`) and inspects `PRAGMA table_info`,
  * mirroring the `node:sqlite`-based pattern used by local database tooling.
  */
 
-const MIGRATION_PATH = resolve(process.cwd(), "migrations-v2/0001_init_v2.sql");
+const MIGRATION_PATH = resolve(process.cwd(), "migrations/0001_init.sql");
 
 /**
  * Tables intentionally without a `user_id` column: `users` itself (its `id`
@@ -59,7 +59,7 @@ function columnsOf(table: string): ColumnInfo[] {
   return db.prepare(`PRAGMA table_info(${table})`).all() as ColumnInfo[];
 }
 
-describe("v2 schema — migrations-v2/0001_init_v2.sql", () => {
+describe("esquema relacional — migrations/0001_init.sql", () => {
   it("gives every table (except declared global reference tables) a user_id column", () => {
     for (const table of tableNames) {
       const columns = columnsOf(table);

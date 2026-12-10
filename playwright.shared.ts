@@ -68,7 +68,7 @@ function localWorkerConfig(port: number, baseURL: string): string {
       compatibility_flags: config.compatibility_flags,
       d1_databases: config.d1_databases.map((database: { migrations_dir?: string }) => ({
         ...database,
-        migrations_dir: resolve(database.migrations_dir ?? 'migrations-v2'),
+        migrations_dir: resolve(database.migrations_dir ?? 'migrations'),
       })),
       vars: { ...config.vars, BETTER_AUTH_URL: baseURL },
     }),

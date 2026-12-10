@@ -4,7 +4,7 @@ import { dirname, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { hashPassword } from 'better-auth/crypto'
 
-export function migrateLocalDatabase(sqlite, directory = resolve('migrations-v2')) {
+export function migrateLocalDatabase(sqlite, directory = resolve('migrations')) {
   sqlite.pragma('foreign_keys = ON')
   sqlite.pragma('journal_mode = WAL')
   sqlite.exec('CREATE TABLE IF NOT EXISTS local_migrations (name TEXT PRIMARY KEY)')

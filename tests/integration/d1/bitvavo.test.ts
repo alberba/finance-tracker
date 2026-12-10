@@ -14,7 +14,7 @@ import * as bitvavo from '../../../src/db/repositories/bitvavo'
 import * as sync from '../../../src/db/repositories/sync'
 import * as market from '../../../src/db/repositories/market'
 import { applySyncBatch } from '../../../src/lib/server/sync/apply-command'
-import { projectSyncV2State } from '../../../src/lib/client/v2-state-projection'
+import { projectSyncState } from '../../../src/lib/client/state-projection'
 import { runWithDb } from '../../../src/db/database'
 import { runServer } from '../../../src/lib/server/runtime'
 
@@ -52,7 +52,7 @@ it('retains exact remote operations through bootstrap and projection', async () 
     remoteOperation: { provider: 'bitvavo', unitPrice: '76953', fee: '0.01789334395' },
   })
   expect(bootstrap.transactions[1].amount).toBe(-58.33)
-  expect(projectSyncV2State(bootstrap).transactions[0].remoteOperation?.fee).toBe('0.01789334395')
+  expect(projectSyncState(bootstrap).transactions[0].remoteOperation?.fee).toBe('0.01789334395')
 })
 
 it('does not expose credentials in the synchronized bootstrap', async () => {

@@ -76,13 +76,13 @@ pnpm test:unit tests/unit/sync-store-read-model-review.test.ts
 Para reproducir los cuatro casos de navegador ampliados sobre Astro dev:
 
 ```bash
-pnpm test:e2e:sync-v2 tests/e2e/offline-sync.spec.ts --grep 'revisión' --max-failures=0
+pnpm test:e2e:sync tests/e2e/offline-sync.spec.ts --grep 'revisión' --max-failures=0
 ```
 
 La comprobación adicional del build usó Wrangler local en el puerto 4662 y:
 
 ```bash
-PLAYWRIGHT_BASE_URL=http://127.0.0.1:4662 pnpm test:e2e:sync-v2 tests/e2e/offline-sync.spec.ts --grep 'revisión|una edición concurrente' --max-failures=0
+PLAYWRIGHT_BASE_URL=http://127.0.0.1:4662 pnpm test:e2e:sync tests/e2e/offline-sync.spec.ts --grep 'revisión|una edición concurrente' --max-failures=0
 ```
 
 **Alcance de la conclusión:** estas pruebas verifican el código actual, las API y el build en

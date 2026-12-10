@@ -20,9 +20,9 @@ import {
   type SyncEntityType,
 } from '../server/sync/command-schemas'
 import type { CachedEntity } from './idb-cache'
-import type { SyncV2Bootstrap } from './v2-state-projection'
+import type { SyncBootstrap } from './state-projection'
 
-const COLLECTION_BY_ENTITY: Record<SyncEntityType, keyof SyncV2Bootstrap> = {
+const COLLECTION_BY_ENTITY: Record<SyncEntityType, keyof SyncBootstrap> = {
   account: 'accounts',
   category: 'categories',
   transaction: 'transactions',
@@ -74,10 +74,10 @@ function overlayEntity(
  * order. Never mutates its arguments; unknown command shapes are skipped.
  */
 export function applyPendingCommands(
-  bootstrap: SyncV2Bootstrap,
+  bootstrap: SyncBootstrap,
   commands: SyncCommandInput[],
-): SyncV2Bootstrap {
-  const next: SyncV2Bootstrap = { ...bootstrap }
+): SyncBootstrap {
+  const next: SyncBootstrap = { ...bootstrap }
 
   for (const command of commands) {
     if (command.action === 'settingsUpdate') {
@@ -102,7 +102,7 @@ export function applyPendingCommands(
           settings[key] = value
         }
       }
-      next.settings = settings as SyncV2Bootstrap['settings']
+      next.settings = settings as SyncBootstrap['settings']
       continue
     }
     if (!('entityType' in command)) {

@@ -11,10 +11,10 @@
  *
  * Uso:
  *   bun run db:repair-links --user-id=<id>
- *   bun run db:repair-links --email=<email> --v2-sqlite=/ruta/finance.sqlite --execute
+ *   bun run db:repair-links --email=<email> --sqlite=/ruta/finance.sqlite --execute
  *
  * Opciones:
- *   --v2-sqlite=<ruta>   Base SQLite (por defecto: .data/finance-tracker-v2.sqlite); debe existir
+ *   --sqlite=<ruta>   Base SQLite (por defecto: .data/finance-tracker.sqlite); debe existir
  *   --email=<email>      Usuario a reparar (o --user-id)
  *   --user-id=<id>       Id del usuario a reparar
  *   --move=<SÍMBOLO>=<cuenta>
@@ -46,7 +46,7 @@ Vincula los movimientos de inversión a su instrumento y pasa las compras de un
 símbolo a su cuenta. Por defecto solo simula.
 
 Opciones:
-  --v2-sqlite=<ruta>   Base SQLite (por defecto: .data/finance-tracker-v2.sqlite); debe existir
+  --sqlite=<ruta>   Base SQLite (por defecto: .data/finance-tracker.sqlite); debe existir
   --email=<email>      Usuario a reparar
   --user-id=<id>       Id del usuario a reparar
   --move=<SÍMBOLO>=<cuenta>

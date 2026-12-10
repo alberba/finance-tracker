@@ -2,7 +2,7 @@ import { test, expect, type APIRequestContext } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import fixture from '../unit/fixtures/bitvavo-real-sanitized.json' with { type: 'json' }
 import { BitvavoPage } from './pages/BitvavoPage'
-import { syncV2TestHeaders } from './seed-sync-v2'
+import { syncTestHeaders } from './seed-sync'
 
 // Real D1 and server routes, with only the external Bitvavo HTTP boundary replaced.
 test('imports a closed preview, retains exact data after reload and synchronizes another client @smoke', async ({
@@ -16,7 +16,7 @@ test('imports a closed preview, retains exact data after reload and synchronizes
   const context = await browser.newContext({ extraHTTPHeaders: headers })
   const accountId = randomUUID()
   try {
-    const syncHeaders = await syncV2TestHeaders(context.request, email)
+    const syncHeaders = await syncTestHeaders(context.request, email)
     const seeded = await context.request.post('/api/sync', {
       headers: syncHeaders,
       data: {
@@ -98,7 +98,7 @@ test('keeps synchronizing after the first import and recovers from a revoked key
   const accountId = randomUUID()
   try {
     const seeded = await context.request.post('/api/sync', {
-      headers: await syncV2TestHeaders(context.request, email),
+      headers: await syncTestHeaders(context.request, email),
       data: {
         commands: [
           {

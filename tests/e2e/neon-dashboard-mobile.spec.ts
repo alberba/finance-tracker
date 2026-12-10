@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { expectSyncCommand } from './pages/sync'
-import { editScenarioState, readScenarioState } from './seed-sync-v2'
+import { editScenarioState, readScenarioState } from './seed-sync'
 import type { RecurringRule } from '../../src/scripts/types'
 
 /**

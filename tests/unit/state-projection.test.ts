@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { projectSyncV2State, type SyncV2Bootstrap } from '../../src/lib/client/v2-state-projection'
+import { projectSyncState, type SyncBootstrap } from '../../src/lib/client/state-projection'
 
-function bootstrap(): SyncV2Bootstrap {
+function bootstrap(): SyncBootstrap {
   return {
     revision: 7,
     settings: { currency: 'USD' },
@@ -47,9 +47,9 @@ function bootstrap(): SyncV2Bootstrap {
   }
 }
 
-describe('projectSyncV2State', () => {
+describe('projectSyncState', () => {
   it('preserves legacy ids and resolves relational ids for the current UI model', () => {
-    const state = projectSyncV2State(bootstrap())
+    const state = projectSyncState(bootstrap())
 
     expect(state.currency).toBe('USD')
     expect(state.accounts).toEqual([{ id: 'local-account', name: 'Cuenta', openingBalance: 250 }])
@@ -85,7 +85,7 @@ describe('projectSyncV2State', () => {
       },
     )
 
-    const state = projectSyncV2State(b)
+    const state = projectSyncState(b)
 
     expect(state.investmentAssets).toEqual([
       { id: 'etf', name: 'ETF', openingBalance: 0, archived: true },
@@ -102,7 +102,7 @@ describe('projectSyncV2State', () => {
       balances: [{ id: `balance-${year}`, accountId: 'server-account', balance: year }],
     }))
 
-    const state = projectSyncV2State(data, 2026)
+    const state = projectSyncState(data, 2026)
 
     expect(state.snapshots[1].accounts).toEqual({ 'local-account': 2026 })
     expect(state.historicalSnapshots?.[2025][1].accounts).toEqual({ 'local-account': 2025 })
@@ -112,9 +112,9 @@ describe('projectSyncV2State', () => {
     const b = bootstrap()
     b.transactions[0] = { ...b.transactions[0], date: '2026-01-31', accountingMonth: 2 }
 
-    expect(projectSyncV2State(b).transactions[0].month).toBe(2)
+    expect(projectSyncState(b).transactions[0].month).toBe(2)
     b.transactions[0] = { ...b.transactions[0], accountingMonth: null }
-    expect(projectSyncV2State(b).transactions[0].month).toBe(1)
+    expect(projectSyncState(b).transactions[0].month).toBe(1)
   })
 
   it('projects pending movements including investment operation fields and investment accounts', () => {
@@ -160,7 +160,7 @@ describe('projectSyncV2State', () => {
       },
     ]
 
-    const state = projectSyncV2State(b)
+    const state = projectSyncState(b)
     expect(state.pendingMovements).toHaveLength(1)
     expect(state.pendingMovements[0]).toEqual(
       expect.objectContaining({

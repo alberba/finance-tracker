@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-const MIGRATIONS_DIR = resolve(process.cwd(), 'migrations-v2')
+const MIGRATIONS_DIR = resolve(process.cwd(), 'migrations')
 const MONTHS = '0003_months_canonical.sql'
 const CLOSING = '0004_close_schema.sql'
 const NOW = '2026-09-13T00:00:00.000Z'
@@ -16,7 +16,7 @@ function migrationFiles(): string[] {
     .sort()
 }
 
-/** Mirrors `tests/integration/d1-v2/setup.ts`'s statement splitting. */
+/** Mirrors `tests/integration/d1/setup.ts`'s statement splitting. */
 function statements(file: string): string[] {
   return readFileSync(resolve(MIGRATIONS_DIR, file), 'utf8')
     .split('--> statement-breakpoint')

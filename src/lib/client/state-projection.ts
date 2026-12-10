@@ -15,7 +15,7 @@ import { asMonth, monthIndex } from '../month'
 import { monthFromISO, todayISO } from '../../scripts/utils'
 import type { CachedEntity } from './idb-cache'
 
-export interface SyncV2Bootstrap {
+export interface SyncBootstrap {
   revision: number
   settings: ({ currency?: string } & Record<string, unknown>) | null
   accounts: CachedEntity[]
@@ -98,13 +98,13 @@ function subscriptionStartDate(subscription: CachedEntity): string {
   return ISO_DATE_PATTERN.test(createdDate) ? createdDate : ''
 }
 
-/** Projects the relational sync-v2 read model into the UI's current State model. */
-export function projectSyncV2State(
-  bootstrap: SyncV2Bootstrap,
+/** Projects the relational sync read model into the UI's current State model. */
+export function projectSyncState(
+  bootstrap: SyncBootstrap,
   year = new Date().getFullYear(),
 ): State {
   const projected = normalizeState({
-    meta: { source: 'sync-v2', generatedAt: new Date().toISOString(), version: 1, savedAt: null },
+    meta: { source: 'sync', generatedAt: new Date().toISOString(), version: 1, savedAt: null },
     year,
     currency: bootstrap.settings?.currency || 'EUR',
     onboardingPresented: bootstrap.settings?.onboardingPresented === 1,
@@ -422,7 +422,7 @@ export function projectSyncV2State(
             timestamp: String(latest.quotedAt),
             fetchedAt: String(latest.quotedAt),
             dataType: 'unknown',
-            source: 'sync-v2',
+            source: 'sync',
             status: 'fresh' as const,
             isStale: false,
             previousClose: null,

@@ -8,7 +8,7 @@ export default defineConfig(
     runtime: 'node',
     htmlOutputFolder: 'playwright-report',
     blobOutputDir: 'blob-report',
-    tag: '@sync-v2',
+    tag: '@sync',
   }),
   {
     // A scenario owns its isolated user; each CI shard has its own D1.

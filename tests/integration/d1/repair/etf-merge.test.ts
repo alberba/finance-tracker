@@ -5,7 +5,7 @@ import {
   formatAccountMergePlan,
 } from '../../../../scripts/lib/account-instrument-merge'
 import { buildBootstrapPayload } from '../../../../src/lib/server/bootstrap-payload'
-import { projectSyncV2State } from '../../../../src/lib/client/v2-state-projection'
+import { projectSyncState } from '../../../../src/lib/client/state-projection'
 import { buildAccountPositions } from '../../../../src/domain/investment/positions'
 import { getWealthByMonth } from '../../../../src/lib/finance-core'
 import { runWithDb } from '../../../../src/db/database'
@@ -31,7 +31,7 @@ function tablesSnapshot(testDb: TestDatabase) {
 
 async function loadState(testDb: TestDatabase) {
   const bootstrap = await runWithDb(testDb.db, buildBootstrapPayload(USER, 2026))
-  return projectSyncV2State(bootstrap as never, 2026)
+  return projectSyncState(bootstrap as never, 2026)
 }
 
 describe('fusión de las cuentas-ETF en instrumentos de Trade Republic', () => {

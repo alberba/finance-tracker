@@ -1,7 +1,7 @@
 /**
  * WP5 — real D1 test tier.
  *
- * This tier applies the real `migrations-v2/*.sql` files against an
+ * This tier applies the real `migrations/*.sql` files against an
  * actual SQLite engine (`better-sqlite3`) — the same dialect D1 runs on —
  * and wraps it with the *same* Drizzle schema (`src/db/schema`) that
  * `src/db/client.ts#getDb` binds to the real D1 binding in production.
@@ -28,9 +28,9 @@ import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import * as schema from "../../../src/db/schema";
 
-const MIGRATIONS_DIR = resolve(process.cwd(), "migrations-v2");
+const MIGRATIONS_DIR = resolve(process.cwd(), "migrations");
 
-/** Reads every `NNNN_*.sql` file in `migrations-v2/`, in order. */
+/** Reads every `NNNN_*.sql` file in `migrations/`, in order. */
 function readMigrationFiles(): string[] {
   return readdirSync(MIGRATIONS_DIR)
     .filter((name) => name.endsWith(".sql"))
@@ -95,7 +95,7 @@ export function createStatementRecorder() {
 }
 
 /**
- * Spins up a fresh in-memory SQLite database with `migrations-v2/*.sql`
+ * Spins up a fresh in-memory SQLite database with `migrations/*.sql`
  * applied and foreign-key enforcement turned on (SQLite defaults it off,
  * unlike D1 which enforces it), ready for repository/API-route tests.
  */

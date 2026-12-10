@@ -10,7 +10,6 @@ import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { accounts, categories, subscriptions } from "../../../../src/db/schema";
 import { startRoundTrip, type RoundTrip } from "./harness";
-import { runWithDb } from '../../../../src/db/database'
 
 describe("round trip: identidad propia para entidades nuevas", () => {
   let trip: RoundTrip;

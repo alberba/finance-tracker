@@ -10,7 +10,7 @@ import * as schema from '../../../../src/db/schema'
 
 it('keeps reports created before migration 0023 readable by their original owner', async () => {
   const sqlite = new Database(':memory:')
-  const folder = resolve('migrations-v2')
+  const folder = resolve('migrations')
   const migration = '0023_private_report_diagnostics.sql'
   const apply = (file: string) => sqlite.exec(readFileSync(resolve(folder, file), 'utf8'))
   const now = '2026-08-01T00:00:00.000Z'

@@ -5,9 +5,9 @@ import { createPlaywrightRuntime } from './playwright.shared'
 export default defineConfig(
   createPlaywrightRuntime({
     port: 4322,
-    htmlOutputFolder: 'playwright-report-sync-v2',
-    blobOutputDir: 'blob-report-sync-v2',
-    tag: '@sync-v2',
+    htmlOutputFolder: 'playwright-report-sync',
+    blobOutputDir: 'blob-report-sync',
+    tag: '@sync',
   }),
   {
     fullyParallel: false,

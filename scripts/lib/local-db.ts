@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import * as schema from '../../src/db/schema'
 
-const MIGRATIONS_DIR = resolve(process.cwd(), 'migrations-v2')
+const MIGRATIONS_DIR = resolve(process.cwd(), 'migrations')
 
 function readMigrationFiles(): string[] {
   return readdirSync(MIGRATIONS_DIR)
@@ -18,7 +18,7 @@ function readMigrationFiles(): string[] {
     .map((name) => readFileSync(resolve(MIGRATIONS_DIR, name), 'utf8'))
 }
 
-/** Mirrors `tests/integration/d1-v2/setup.ts`'s statement splitting. */
+/** Mirrors `tests/integration/d1/setup.ts`'s statement splitting. */
 function splitStatements(sql: string): string[] {
   return sql
     .split('--> statement-breakpoint')
@@ -26,16 +26,16 @@ function splitStatements(sql: string): string[] {
     .filter(Boolean)
 }
 
-export type V2Db = BetterSQLite3Database<typeof schema>
+export type LocalDb = BetterSQLite3Database<typeof schema>
 
-export interface LocalV2Database {
-  db: V2Db
+export interface LocalDatabase {
+  db: LocalDb
   sqlite: Database.Database
   close: () => void
 }
 
 /** Opens a persistent local v2 SQLite file, applying v2 migrations when new. */
-export function openLocalV2Db(path: string): LocalV2Database {
+export function openLocalDb(path: string): LocalDatabase {
   const isNew = !existsSync(path)
   mkdirSync(dirname(path), { recursive: true })
   const sqlite = new Database(path)
