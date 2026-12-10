@@ -23,7 +23,7 @@ const accounts: Account[] = [
 ]
 
 const snapshots: WealthSnapshot[] = [
-  { id: 'snap-2025-01', year: 2025, month: 1, balances: { bank: 900 } },
+  { id: 'snap-2025-02', year: 2025, month: 2, balances: { bank: 900 } },
   {
     id: 'snap-2026-01',
     year: 2026,
@@ -35,7 +35,7 @@ const snapshots: WealthSnapshot[] = [
 describe('lecturas derivadas de los snapshots de patrimonio (#610)', () => {
   it('«los del año» filtra la colección única sin tocarla', () => {
     expect(wealthSnapshotsOfYear(snapshots, 2026)).toEqual([snapshots[1]])
-    expect(wealthSnapshotOf(snapshots, 2025, 1)?.id).toBe('snap-2025-01')
+    expect(wealthSnapshotOf(snapshots, 2025, 2)?.id).toBe('snap-2025-02')
     expect(snapshotsByMonth(snapshots, 2026)).toEqual({
       '1': { month: 1, balances: { bank: 1000, funds: 2000, loan: 300 } },
     })
