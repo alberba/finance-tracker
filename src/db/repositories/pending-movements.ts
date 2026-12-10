@@ -36,6 +36,7 @@ export interface CreatePendingMovementInput {
   amount: number
   currency: string
   dueDate: string
+  accountingMonth?: number | null
   type?: string | null
   description?: string | null
   symbol?: string | null
@@ -55,6 +56,7 @@ export interface UpdatePendingMovementInput {
   amount?: number
   currency?: string
   dueDate?: string
+  accountingMonth?: number | null
   type?: string | null
   description?: string | null
   symbol?: string | null
@@ -154,6 +156,7 @@ async function createSql(
       amountMinor: toMinorUnits(input.amount, input.currency),
       currency: input.currency,
       dueDate: input.dueDate,
+      accountingMonth: input.accountingMonth ?? null,
       ...templateValues(input, input.currency),
       status: input.status ?? 'pending',
       createdAt: now,
@@ -206,6 +209,8 @@ async function updateSql(
       amountMinor: toMinorUnits(nextAmount, nextCurrency),
       currency: nextCurrency,
       dueDate: input.dueDate ?? existing.dueDate,
+      accountingMonth:
+        input.accountingMonth === undefined ? existing.accountingMonth : input.accountingMonth,
       ...templateValues(
         {
           type: nextType,
@@ -281,6 +286,7 @@ async function bulkInsertSql(
         amountMinor: toMinorUnits(input.amount, input.currency),
         currency: input.currency,
         dueDate: input.dueDate,
+        accountingMonth: input.accountingMonth ?? null,
         ...templateValues(input, input.currency),
         status: input.status ?? 'pending',
         createdAt: now,

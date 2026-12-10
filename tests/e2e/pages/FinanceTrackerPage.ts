@@ -152,12 +152,10 @@ export class FinanceTrackerPage {
   }
 
   async selectEntryAccountingMonth(month: string): Promise<void> {
-    await this.openEntryCalendar()
-    await this.entryCalendar.getByRole('combobox', { name: 'Cuenta en el mes' }).selectOption({
-      label: month,
-    })
-    await this.page.keyboard.press('Escape')
-    await expect(this.entryCalendar).toBeHidden()
+    // Visible en el alta de escritorio sin abrir el calendario (#573); en móvil su panel.
+    const select = this.entrySheet.getByRole('combobox', { name: 'Cuenta en el mes' })
+    if (!(await select.isVisible())) await this.openEntryCalendar()
+    await select.selectOption({ label: month })
   }
 
   /** Rows of the registry, every month shown. */
@@ -553,6 +551,11 @@ export class FinanceTrackerPage {
    */
   get syncStatus(): Locator {
     return this.page.locator('#sidebar-sync-status')
+  }
+
+  /** The toast that confirms or rejects the last action. */
+  get toast(): Locator {
+    return this.page.locator('#toast')
   }
 
   /** «Por confirmar» in the app bar of whichever frame is showing. */

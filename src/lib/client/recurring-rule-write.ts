@@ -35,6 +35,7 @@
  */
 
 import type { PendingMovement, RecurringRule, TransactionType } from '../../scripts/types'
+import { distinctAccountingMonth } from '../../domain/recurring/pending'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
 import {
@@ -885,6 +886,10 @@ async function buildPendingData(
     amount: pending.amount,
     currency,
     dueDate: pending.occurrenceDate,
+    accountingMonth:
+      pending.accountingMonth !== undefined
+        ? (distinctAccountingMonth(pending.occurrenceDate, pending.accountingMonth) ?? null)
+        : null,
     type: pending.type,
     description: pending.description,
     ...operationData(pending),

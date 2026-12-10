@@ -119,6 +119,7 @@ export const pendingMovements = sqliteTable(
     amountMinor: moneyMinorColumn("amount_minor"),
     currency: currencyColumn(),
     dueDate: text("due_date").notNull(),
+    accountingMonth: integer("accounting_month"),
     type: text("type"),
     description: text("description"),
     symbol: text("symbol"),

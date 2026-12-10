@@ -1,20 +1,9 @@
 import type { State, Subscription, SubscriptionFrequency } from './types'
-import { monthFromISO, round2, uid } from './utils'
+import { monthFromISO, parseISODate, round2, uid } from './utils'
 
 export interface DueSubscriptionsResult {
   generatedCount: number
   advancedCount: number
-}
-
-function parseIsoDate(value: string): Date | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return null
-  }
-  const [year, month, day] = value.split('-').map(Number)
-  const date = new Date(Date.UTC(year, month - 1, day))
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
-    ? date
-    : null
 }
 
 function formatIsoDate(date: Date): string {
@@ -35,8 +24,8 @@ function addMonths(date: Date, months: number, anchorDay: number): Date {
 }
 
 export function advanceSubscriptionDate(subscription: Subscription): string {
-  const current = parseIsoDate(subscription.nextChargeDate)
-  const start = parseIsoDate(subscription.startDate)
+  const current = parseISODate(subscription.nextChargeDate)
+  const start = parseISODate(subscription.startDate)
   if (!current || !start) {
     return subscription.nextChargeDate
   }

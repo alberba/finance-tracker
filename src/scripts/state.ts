@@ -421,6 +421,12 @@ function normalizePendingMovements(list: unknown): PendingMovement[] {
     const unitPrice = normalizeNonNegativeNumber(raw.unitPrice, 6)
     const fee = normalizeNonNegativeNumber(raw.fee, 2)
     const time = normalizeTime(raw.time)
+    const accountingMonthCandidate = asMonth(raw.accountingMonth)
+    const occurrenceDate = String(raw.occurrenceDate || todayISO())
+    const accountingMonth =
+      accountingMonthCandidate && accountingMonthCandidate !== monthFromISO(occurrenceDate)
+        ? accountingMonthCandidate
+        : undefined
     const type = isTransactionType(String(raw.type || 'expense'))
       ? (String(raw.type) as PendingMovement['type'])
       : 'expense'
@@ -430,7 +436,8 @@ function normalizePendingMovements(list: unknown): PendingMovement[] {
         raw.occurrenceKey || `${raw.ruleId || 'rule'}:${raw.occurrenceDate || todayISO()}`,
       ),
       ruleId: String(raw.ruleId || ''),
-      occurrenceDate: String(raw.occurrenceDate || todayISO()),
+      occurrenceDate,
+      ...(accountingMonth ? { accountingMonth } : {}),
       type,
       accountId: String(raw.accountId || ''),
       ...(type === 'saving' && String(raw.destinationAccountId || '').trim()

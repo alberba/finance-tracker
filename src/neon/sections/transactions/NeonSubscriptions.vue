@@ -66,6 +66,7 @@ const form = reactive({
   category: '',
   frequency: 'monthly' as SubscriptionFrequency,
   firstChargeDate: '',
+  nextChargeDate: '',
 })
 
 const fields = computed(() =>
@@ -99,6 +100,7 @@ function openNew(): void {
   form.category = movementsStore.orderedCategories('expense')[0] ?? ''
   form.frequency = 'monthly'
   form.firstChargeDate = todayISO()
+  form.nextChargeDate = ''
   mode.value = 'new'
   panelOpen.value = true
 }
@@ -111,6 +113,7 @@ function startEdit(): void {
   form.accountId = subscription.accountId
   form.category = subscription.category
   form.frequency = subscription.frequency
+  form.nextChargeDate = subscription.nextChargeDate
   mode.value = 'edit'
 }
 
@@ -140,6 +143,7 @@ function save(): void {
     accountId: form.accountId,
     category: form.category,
     frequency: form.frequency,
+    nextChargeDate: form.nextChargeDate,
   })
   if (!updated) return
   refreshSelected(subscription.id)
@@ -440,6 +444,15 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
             <input
               v-model="form.firstChargeDate"
               name="firstChargeDate"
+              type="date"
+              :class="fieldClass"
+            />
+          </label>
+          <label v-else :class="[labelClass, 'col-span-full']">
+            Próximo cobro
+            <input
+              v-model="form.nextChargeDate"
+              name="nextChargeDate"
               type="date"
               :class="fieldClass"
             />
