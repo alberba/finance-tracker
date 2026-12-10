@@ -143,6 +143,16 @@ proyección en la misma hija, y los tests de ida y vuelta comprueban ids. La pro
 categorías conserva el `id` del servidor y no el `legacyId` (las demás entidades siguen con su
 proyección actual hasta su hija).
 
+Las celdas de presupuesto siguen el mismo patrón (#609): una sola colección en el `State`
+(`budgetCells`) con la clave natural del servidor — `categoryId`, año y mes (1-12) — y el plan de
+un año por categoría es una lectura derivada (`src/lib/budget-cells.ts`: `plannedAmount`,
+`plannedYear`), nunca un array de 12 meses guardado. Fijar un importe es una intención con el año
+explícito (`publishBudgetCellSet` en `src/lib/client/budget-write.ts`, tras esperar al `create`
+de la categoría con `settledCategoryId`): ya no depende del año activo al encolar, y guardar un
+plan sincroniza solo los meses que cambian. La proyección deja de repartir las celdas entre el
+plan activo y un histórico por año, y `normalizeState` ya no rellena filas a cero para las
+categorías sin presupuesto: celda ausente es cero en la lectura.
+
 Las cuentas siguen el mismo patrón (#608): una sola colección en el `State` con el `id` y el
 `kind` del servidor (`cash`, `investment`, `liability`), y las listas de efectivo, inversión y
 pasivo son lecturas derivadas (`src/lib/accounts.ts`). La escritura es por intención en
