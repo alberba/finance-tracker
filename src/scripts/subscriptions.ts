@@ -6,6 +6,8 @@ export interface DueSubscriptionsResult {
   advancedCount: number
   /** Ids of the transactions this call created, in creation order (#611). */
   generatedIds: string[]
+  /** Ids of the subscriptions whose next charge date advanced (#612). */
+  advancedIds: string[]
 }
 
 function formatIsoDate(date: Date): string {
@@ -81,6 +83,7 @@ export function materializeDueSubscriptions(state: State, today: string): DueSub
   let generatedCount = 0
   let advancedCount = 0
   const generatedIds: string[] = []
+  const advancedIds: string[] = []
 
   state.subscriptions.forEach((subscription) => {
     const accountExists = state.accounts.some(
@@ -121,8 +124,9 @@ export function materializeDueSubscriptions(state: State, today: string): DueSub
       }
       subscription.nextChargeDate = nextChargeDate
       advancedCount += 1
+      if (!advancedIds.includes(subscription.id)) advancedIds.push(subscription.id)
     }
   })
 
-  return { generatedCount, advancedCount, generatedIds }
+  return { generatedCount, advancedCount, advancedIds, generatedIds }
 }

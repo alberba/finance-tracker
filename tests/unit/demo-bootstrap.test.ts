@@ -43,7 +43,6 @@ function visibleState(state: State) {
     wealthSnapshots: state.wealthSnapshots,
     budgetCells: state.budgetCells,
     goals: state.goals,
-    savingGoals: state.savingGoals,
     contributions: state.contributions.map((contribution) => ({
       id: contribution.id,
       date: contribution.date,

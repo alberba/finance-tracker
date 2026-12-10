@@ -4,7 +4,7 @@ import { computed, reactive, watch } from 'vue'
 import { formatNumber } from '../../../lib/format'
 import { round2 } from '../../../lib/number'
 
-import type { Category, SavingGoal } from '../../../scripts/types'
+import type { Category, Goal } from '../../../scripts/types'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
 import {
@@ -32,8 +32,8 @@ const props = defineProps<{
   now: number
 }>()
 const emit = defineEmits<{
-  create: [input: Omit<SavingGoal, 'id'> & { newCategoryName?: string }]
-  update: [id: string, input: Omit<SavingGoal, 'id'>]
+  create: [input: Omit<Goal, 'id' | 'key'> & { newCategoryName?: string }]
+  update: [id: string, input: Omit<Goal, 'id' | 'key'>]
   remove: [id: string]
 }>()
 

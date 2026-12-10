@@ -2,9 +2,7 @@ import { remoteOperationSchema } from '../bitvavo-types'
 import { normalizeState } from '../../scripts/state'
 import { getFirstUpcomingChargeDate } from '../../scripts/subscriptions'
 import {
-  DEFAULT_GOALS,
   isSubscriptionFrequency,
-  type GoalKey,
   type InvestmentSide,
   type Instrument,
   type InstrumentQuoteConfig,
@@ -122,10 +120,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     subscriptions: [],
     wealthSnapshots: [],
     budgetCells: [],
-    // The goal slots come filled: a stored goal is kept only when its key is
-    // one of them, and the final normalizeState merges them back anyway.
-    goals: DEFAULT_GOALS(year),
-    savingGoals: [],
+    goals: [],
     contributions: [],
     instruments: [],
     quotes: {},
@@ -229,7 +224,9 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       : getFirstUpcomingChargeDate({ frequency, startDate, nextChargeDate: startDate }, todayISO())
 
     return {
-      id: legacyId(subscription),
+      // Subscriptions keep the server's own id (#612): a migrated row is
+      // addressed by its row id, never by its legacyId.
+      id: String(subscription.id),
       name: String(subscription.name || ''),
       amount: Number(subscription.amount || 0),
       accountId: accountIdOf(subscription),
@@ -254,35 +251,31 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     return [{ categoryId, year, month, amount: Number(entry.amount || 0) }]
   })
 
+  // Goals keep the server's own id and key (#612): every stored row, wealth
+  // slot or savings goal, in one collection; a slot with no row does not
+  // exist. A goal tied to a saving category is an objetivo de ahorro.
   for (const goal of bootstrap.goals) {
-    // A goal tied to a saving category is an objetivo de ahorro, not one of the fixed slots.
-    if (goal.categoryId) {
-      const categoryId = projectedCategoryId(goal)
-      if (categoryId) {
-        projected.savingGoals.push({
-          id: legacyId(goal),
-          name: String(goal.name || ''),
-          targetAmount: Number(goal.targetAmount || 0),
-          categoryId,
-          // normalizeState keeps the plan only when it is whole and valid.
-          ...(goal.targetYear != null && { targetYear: Number(goal.targetYear) }),
-          ...(goal.targetMonth != null && { targetMonth: Number(goal.targetMonth) }),
-          ...(goal.monthlyAmount != null && { monthlyAmount: Number(goal.monthlyAmount) }),
-        })
-      }
-      continue
-    }
-    const key = String(goal.key) as GoalKey
-    if (!(key in projected.goals)) continue
-    projected.goals[key] = {
+    const categoryId = projectedCategoryId(goal)
+    projected.goals.push({
+      id: String(goal.id),
+      key: String(goal.key || (categoryId ? `saving:${goal.id}` : '')),
+      categoryId,
       name: String(goal.name || ''),
-      targetYear: Number(goal.targetYear || projected.year),
       targetAmount: Number(goal.targetAmount || 0),
-    }
+      ...(categoryId
+        ? {
+            // normalizeState keeps the plan only when it is whole and valid.
+            ...(goal.targetYear != null && { targetYear: Number(goal.targetYear) }),
+            ...(goal.targetMonth != null && { targetMonth: Number(goal.targetMonth) }),
+            ...(goal.monthlyAmount != null && { monthlyAmount: Number(goal.monthlyAmount) }),
+          }
+        : { targetYear: Number(goal.targetYear || projected.year) }),
+    })
   }
 
+  // Contributions keep the server's own id (#612), allocations by account id.
   projected.contributions = bootstrap.contributions.map((contribution) => ({
-    id: legacyId(contribution),
+    id: String(contribution.id),
     date: String(contribution.date),
     amount: Number(contribution.amount || 0),
     portfolioDate: String(contribution.portfolioDate || contribution.date),

@@ -113,7 +113,8 @@ function buildSeedExport(seed: State) {
       })),
     subscriptions: seed.subscriptions.map((s) => ({
       ...s,
-      legacyId: s.id,
+      // Subscriptions are addressed by their server id (#612).
+      legacyId: null,
       categoryId: categoryIdFor(s.categoryId),
       isActive: s.active,
       currency,
@@ -136,16 +137,23 @@ function buildSeedExport(seed: State) {
       currency,
     })),
     budgetEntries,
-    goals: Object.entries(seed.goals).map(([key, goal]) => ({
+    goals: seed.goals.map((goal) => ({
+      id: goal.id,
       legacyId: null,
-      key,
-      ...goal,
+      key: goal.key,
+      categoryId: goal.categoryId,
+      name: goal.name,
+      targetYear: goal.targetYear ?? null,
+      targetMonth: goal.targetMonth ?? null,
+      monthlyAmount: goal.monthlyAmount ?? null,
+      targetAmount: goal.targetAmount,
       currency,
     })),
     wealthSnapshots,
     contributions: seed.contributions.map((contribution) => ({
       ...contribution,
-      legacyId: contribution.id,
+      // Contributions are addressed by their server id (#612).
+      legacyId: null,
       currency,
       allocations: (contribution.flowAllocations ?? [])
         .filter((a) => accountIds.has(a.accountId))

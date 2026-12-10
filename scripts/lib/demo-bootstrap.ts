@@ -77,7 +77,7 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
 
   const subscriptions = state.subscriptions.map((subscription) => ({
     id: subscription.id,
-    legacyId: subscription.id,
+    legacyId: null,
     name: subscription.name,
     amount: subscription.amount,
     accountId: subscription.accountId,
@@ -108,30 +108,19 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
     ]
   })
 
-  const goals = [
-    ...Object.entries(state.goals).map(([key, goal]) => ({
-      id: `demo-goal-${key}`,
-      legacyId: null,
-      key,
-      name: goal.name,
-      targetYear: goal.targetYear,
-      targetAmount: goal.targetAmount,
-      currency,
-      version: 1,
-    })),
-    ...state.savingGoals.map((goal) => ({
-      id: goal.id,
-      legacyId: goal.id,
-      categoryId: categoryIdFor(goal.categoryId),
-      name: goal.name,
-      targetYear: goal.targetYear ?? null,
-      targetMonth: goal.targetMonth ?? null,
-      monthlyAmount: goal.monthlyAmount ?? null,
-      targetAmount: goal.targetAmount,
-      currency,
-      version: 1,
-    })),
-  ]
+  const goals = state.goals.map((goal) => ({
+    id: goal.id,
+    legacyId: null,
+    key: goal.key,
+    categoryId: categoryIdFor(goal.categoryId),
+    name: goal.name,
+    targetYear: goal.targetYear ?? null,
+    targetMonth: goal.targetMonth ?? null,
+    monthlyAmount: goal.monthlyAmount ?? null,
+    targetAmount: goal.targetAmount,
+    currency,
+    version: 1,
+  }))
 
   const wealthSnapshots = state.wealthSnapshots.map((snapshot) => ({
     id: snapshot.id,
@@ -149,7 +138,7 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
 
   const contributions = state.contributions.map((contribution) => ({
     id: contribution.id,
-    legacyId: contribution.id,
+    legacyId: null,
     date: contribution.date,
     amount: contribution.amount,
     portfolioDate: contribution.portfolioDate,

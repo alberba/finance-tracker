@@ -28,14 +28,14 @@ describe('contribution-workflow helpers', () => {
     expect(derived.flow).toBe(15.35)
   })
 
-  it('mantiene fallback legacy cuando no hay allocations', () => {
+  it('mantiene el flujo directo cuando no hay allocations', () => {
     const derived = deriveContributionFlow({
       flow: 123.45,
       amount: 120,
       flowAllocations: [],
     })
 
-    expect(derived.flowSource).toBe('legacy')
+    expect(derived.flowSource).toBe('direct')
     expect(derived.flow).toBe(123.45)
   })
 
@@ -64,7 +64,7 @@ describe('contribution-workflow helpers', () => {
     expect(result.matched.map((account) => account.id)).toEqual(['acc-2', 'acc-1'])
   })
 
-  it('normaliza contributions nuevos sin romper legacy', () => {
+  it('normaliza contributions sin allocations como flujo directo', () => {
     const normalized = normalizeState({
       year: 2026,
       currency: 'EUR',
@@ -83,7 +83,7 @@ describe('contribution-workflow helpers', () => {
       goals: {},
       contributions: [
         {
-          id: 'legacy',
+          id: 'direct',
           date: '2026-01-31',
           portfolioDate: '2026-01-31',
           portfolioValue: 12000,
@@ -103,11 +103,11 @@ describe('contribution-workflow helpers', () => {
       ],
     })
 
-    const legacy = normalized.contributions.find((item) => item.id === 'legacy')
+    const direct = normalized.contributions.find((item) => item.id === 'direct')
     const allocation = normalized.contributions.find((item) => item.id === 'alloc')
 
-    expect(legacy?.flowSource).toBe('legacy')
-    expect(legacy?.flow).toBe(50)
+    expect(direct?.flowSource).toBe('direct')
+    expect(direct?.flow).toBe(50)
     expect(allocation?.flowSource).toBe('allocations')
     expect(allocation?.flow).toBe(80)
     expect(allocation?.flowAllocations).toEqual([{ accountId: 'myinvestor', amount: 80 }])

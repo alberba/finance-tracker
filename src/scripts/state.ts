@@ -3,8 +3,8 @@ import { DEFAULT_INVESTMENT_GROUPING, parseInvestmentGrouping } from '../lib/inv
 import { remoteOperationSchema } from '../lib/bitvavo-types'
 import { asMonth } from '../lib/month'
 import {
-  DEFAULT_GOALS,
   isAccountKind,
+  isGoalKey,
   isInvestmentSide,
   isTransactionType,
   type BudgetCell,
@@ -13,13 +13,11 @@ import {
   type Account,
   type Contribution,
   type Goal,
-  type GoalKey,
   type Instrument,
   type InstrumentType,
   type PendingMovement,
   type PendingMovementStatus,
   type Quote,
-  type SavingGoal,
   type QuoteDataType,
   type QuoteStatus,
   type RecurringFrequency,
@@ -76,8 +74,7 @@ export const EMPTY_STATE_SEED = {
   subscriptions: [],
   wealthSnapshots: [],
   budgetCells: [],
-  goals: {},
-  savingGoals: [],
+  goals: [],
   contributions: [],
   instruments: [],
   quotes: {},
@@ -146,8 +143,7 @@ export function normalizeState(candidate: unknown): State {
     subscriptions: normalizeSubscriptions(input?.subscriptions || base.subscriptions || []),
     wealthSnapshots: normalizeWealthSnapshots(input?.wealthSnapshots ?? base.wealthSnapshots ?? []),
     budgetCells: normalizeBudgetCells(input?.budgetCells ?? base.budgetCells ?? []),
-    goals: normalizeGoals(input?.goals || base.goals || {}, year),
-    savingGoals: normalizeSavingGoals(input?.savingGoals || base.savingGoals || []),
+    goals: normalizeGoals(input?.goals ?? base.goals ?? [], year),
     contributions: normalizeContributions(input?.contributions || base.contributions || []),
     instruments: normalizeInstruments(input?.instruments || base.instruments || []),
     quotes: normalizeQuotes(input?.quotes || base.quotes || {}),
@@ -769,29 +765,41 @@ function normalizeBudgetCells(cells: unknown): BudgetCell[] {
   )
 }
 
-function normalizeSavingGoals(list: unknown): SavingGoal[] {
+/**
+ * Every goal as stored (#612): one list by the server's id and key, savings
+ * goals (tied to a category) and wealth goals (under a slot key) together.
+ * A savings goal needs a name and its category; a wealth goal is kept by
+ * its slot key alone — no amount is invented for a slot the server does
+ * not store. Deduplicated by key, the server's own unique identity.
+ */
+function normalizeGoals(list: unknown, year: number): Goal[] {
   const items = Array.isArray(list) ? list : []
-  return items.flatMap((item) => {
+  const byKey = new Map<string, Goal>()
+  for (const item of items) {
     const raw = asRecord(item)
     const name = String(raw.name || '').trim()
     const categoryId = normalizeCategoryId(raw.categoryId)
-    if (!name || !categoryId) return []
-    return [
-      {
-        id: String(raw.id || uid('saving-goal')),
-        name,
-        targetAmount: round2(Math.max(parseFloatSafe(raw.targetAmount, 0), 0)),
-        categoryId,
-        ...normalizeSavingGoalPlan(raw),
-      },
-    ]
-  })
+    const id = String(raw.id || '').trim() || uid('goal')
+    const key = String(raw.key || '').trim() || (categoryId ? `saving:${id}` : '')
+    if (categoryId ? !name : !isGoalKey(key)) continue
+    byKey.set(key, {
+      id,
+      key,
+      categoryId,
+      name,
+      targetAmount: round2(Math.max(parseFloatSafe(raw.targetAmount, 0), 0)),
+      ...(categoryId
+        ? normalizeSavingGoalPlan(raw)
+        : { targetYear: parseIntSafe(raw.targetYear, year) }),
+    })
+  }
+  return [...byKey.values()]
 }
 
 /** A deadline needs both a year and a month (1-12); a monthly amount, a non-negative number. */
 function normalizeSavingGoalPlan(
   raw: Record<string, unknown>,
-): Pick<SavingGoal, 'targetYear' | 'targetMonth' | 'monthlyAmount'> {
+): Pick<Goal, 'targetYear' | 'targetMonth' | 'monthlyAmount'> {
   const year = Number(raw.targetYear)
   const month = Number(raw.targetMonth)
   const amount = Number(raw.monthlyAmount)
@@ -808,23 +816,6 @@ function normalizeSavingGoalPlan(
       Number.isFinite(amount) &&
       amount >= 0 && { monthlyAmount: round2(amount) }),
   }
-}
-
-function normalizeGoals(goals: unknown, year: number): Record<GoalKey, Goal> {
-  const rawGoals = asRecord(goals)
-  const defaults = DEFAULT_GOALS(year)
-  const safe = {} as Record<GoalKey, Goal>
-
-  ;(Object.keys(defaults) as GoalKey[]).forEach((key) => {
-    const rawGoal = asRecord(rawGoals[key])
-    safe[key] = {
-      name: String(rawGoal.name || defaults[key].name),
-      targetYear: parseIntSafe(rawGoal.targetYear, defaults[key].targetYear),
-      targetAmount: round2(parseFloatSafe(rawGoal.targetAmount, defaults[key].targetAmount)),
-    }
-  })
-
-  return safe
 }
 
 function normalizeContributions(list: unknown): Contribution[] {

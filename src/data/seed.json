@@ -2298,38 +2298,56 @@
       "amount": 25
     }
   ],
-  "goals": {
-    "short": {
+  "goals": [
+    {
+      "id": "seed-goal-short",
+      "key": "short",
+      "categoryId": null,
       "name": "Objetivo a corto plazo",
       "targetYear": 2026,
       "targetAmount": 10000
     },
-    "medium": {
+    {
+      "id": "seed-goal-medium",
+      "key": "medium",
+      "categoryId": null,
       "name": "Objetivo a medio plazo",
       "targetYear": 2027,
       "targetAmount": 50000
     },
-    "long": {
+    {
+      "id": "seed-goal-long",
+      "key": "long",
+      "categoryId": null,
       "name": "Objetivo a largo plazo",
       "targetYear": 2030,
       "targetAmount": 150000
     },
-    "investmentTotal": {
+    {
+      "id": "seed-goal-investmentTotal",
+      "key": "investmentTotal",
+      "categoryId": null,
       "name": "Objetivo inversión total",
       "targetYear": 2027,
       "targetAmount": 20000
     },
-    "investmentFunds": {
+    {
+      "id": "seed-goal-investmentFunds",
+      "key": "investmentFunds",
+      "categoryId": null,
       "name": "Objetivo fondos indexados",
       "targetYear": 2027,
       "targetAmount": 15000
     },
-    "investmentCrypto": {
+    {
+      "id": "seed-goal-investmentCrypto",
+      "key": "investmentCrypto",
+      "categoryId": null,
       "name": "Objetivo criptomonedas",
       "targetYear": 2027,
       "targetAmount": 3000
     }
-  },
+  ],
   "contributions": [
     {
       "id": "seed-contrib-01",

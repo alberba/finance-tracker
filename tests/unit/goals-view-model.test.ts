@@ -6,17 +6,61 @@ import type { Goal, GoalKey, State } from '../../src/scripts/types'
 /** 3 October 2026: the deadlines are the end of each target year. */
 const NOW = new Date(2026, 9, 3)
 
-const GOALS: Record<GoalKey, Goal> = {
-  short: { name: 'Fondo de emergencia', targetYear: 2026, targetAmount: 12000 },
-  medium: { name: 'Entrada piso', targetYear: 2029, targetAmount: 40000 },
-  long: { name: 'Libertad financiera', targetYear: 2036, targetAmount: 150000 },
-  investmentTotal: { name: 'Cartera total', targetYear: 2028, targetAmount: 25000 },
-  investmentFunds: { name: 'Fondos indexados', targetYear: 2028, targetAmount: 20000 },
-  investmentCrypto: { name: 'Criptomonedas', targetYear: 2028, targetAmount: 4000 },
-}
+const GOALS: Goal[] = [
+  {
+    id: 'goal-short',
+    key: 'short',
+    categoryId: null,
+    name: 'Fondo de emergencia',
+    targetYear: 2026,
+    targetAmount: 12000,
+  },
+  {
+    id: 'goal-medium',
+    key: 'medium',
+    categoryId: null,
+    name: 'Entrada piso',
+    targetYear: 2029,
+    targetAmount: 40000,
+  },
+  {
+    id: 'goal-long',
+    key: 'long',
+    categoryId: null,
+    name: 'Libertad financiera',
+    targetYear: 2036,
+    targetAmount: 150000,
+  },
+  {
+    id: 'goal-investmentTotal',
+    key: 'investmentTotal',
+    categoryId: null,
+    name: 'Cartera total',
+    targetYear: 2028,
+    targetAmount: 25000,
+  },
+  {
+    id: 'goal-investmentFunds',
+    key: 'investmentFunds',
+    categoryId: null,
+    name: 'Fondos indexados',
+    targetYear: 2028,
+    targetAmount: 20000,
+  },
+  {
+    id: 'goal-investmentCrypto',
+    key: 'investmentCrypto',
+    categoryId: null,
+    name: 'Criptomonedas',
+    targetYear: 2028,
+    targetAmount: 4000,
+  },
+]
+
+const goalOf = (key: GoalKey): Goal => GOALS.find((goal) => goal.key === key)!
 
 /** Net worth 31.480 €: 12.840 € in the bank plus a 18.640 € portfolio. */
-function state(goals: Partial<Record<GoalKey, Goal>> = {}): State {
+function state(overrides: Partial<Record<GoalKey, Partial<Goal>>> = {}): State {
   return {
     year: 2026,
     accounts: [
@@ -27,8 +71,10 @@ function state(goals: Partial<Record<GoalKey, Goal>> = {}): State {
     ],
     transactions: [],
     wealthSnapshots: [],
-    goals: { ...GOALS, ...goals },
-    savingGoals: [],
+    goals: GOALS.map((goal) => {
+      const override = overrides[goal.key as GoalKey]
+      return override ? { ...goal, ...override } : goal
+    }),
   } as unknown as State
 }
 
@@ -75,8 +121,8 @@ describe('buildGoalsViewModel', () => {
   it('stretches the scale to net worth when it is past every goal', () => {
     const { net } = buildGoalsViewModel(
       state({
-        medium: { ...GOALS.medium, targetAmount: 30000 },
-        long: { ...GOALS.long, targetAmount: 20000 },
+        medium: { ...goalOf('medium'), targetAmount: 30000 },
+        long: { ...goalOf('long'), targetAmount: 20000 },
       }),
       SEPTEMBER,
       NOW,
@@ -103,7 +149,7 @@ describe('buildGoalsViewModel', () => {
 
   it('sets the portfolio pace by the total when it needs more than its parts', () => {
     const { pace } = buildGoalsViewModel(
-      state({ investmentTotal: { ...GOALS.investmentTotal, targetAmount: 40000 } }),
+      state({ investmentTotal: { ...goalOf('investmentTotal'), targetAmount: 40000 } }),
       SEPTEMBER,
       NOW,
     )
@@ -141,7 +187,7 @@ describe('buildGoalsViewModel', () => {
 
   it('names a goal by its slot title when it has none, telling the portfolio parts apart', () => {
     const vm = buildGoalsViewModel(
-      state({ medium: { ...GOALS.medium, name: '  ' } }),
+      state({ medium: { ...goalOf('medium'), name: '  ' } }),
       SEPTEMBER,
       NOW,
     )
@@ -150,8 +196,8 @@ describe('buildGoalsViewModel', () => {
 
     const parts = buildGoalsViewModel(
       state({
-        investmentFunds: { ...GOALS.investmentFunds, name: '' },
-        investmentCrypto: { ...GOALS.investmentCrypto, name: '' },
+        investmentFunds: { ...goalOf('investmentFunds'), name: '' },
+        investmentCrypto: { ...goalOf('investmentCrypto'), name: '' },
       }),
       SEPTEMBER,
       NOW,
@@ -186,7 +232,7 @@ describe('previewGoalEdit', () => {
       state(),
       SEPTEMBER,
       'investmentCrypto',
-      { ...GOALS.investmentCrypto, targetAmount: 1000 },
+      { name: 'Criptomonedas', targetYear: 2028, targetAmount: 1000 },
       NOW,
     )
 

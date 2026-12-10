@@ -40,8 +40,11 @@ ellos, se pierde o el comando se rechaza; #205 fue un constructor que no lo llev
    - Para operaciones importadas de Bitvavo, emite únicamente declarado y descripción. Los stores
      mantienen las restricciones de edición y borrado.
    - Los ajustes van por `syncSettingsUpdate` (`src/lib/client/command-mapping.ts`).
-2. `src/lib/client/command-mapping.ts`: `syncListDiff` / `syncCreate` / `syncUpdate` convierten el
-   antes/después en comandos.
+2. `src/lib/client/command-mapping.ts`: `syncCreate` / `syncUpdate` / `syncRemove` convierten la
+   intención de cada entidad en comando. Las intenciones por verbo viven en los módulos
+   `*-write.ts` de `src/lib/client/` (#607–#613) y se construyen desde el estado vivo por el id
+   propio; ya no se comparan listas antes/después (el antiguo `syncListDiff` se borró en #612 al
+   quedarse sin llamadores).
 3. `src/stores/sync.ts` `enqueueCommand` / `publishMovementCommands` → `src/lib/client/outbox.ts`
    `enqueue` y `src/lib/client/movement-publication.ts`: validan contra los esquemas Effect Schema
    y guardan en IndexedDB. La base `finance-tracker-outbox-v2` es la versión 3: cada subida solo
@@ -202,6 +205,47 @@ plantillas de reglas y pendientes, que son de #613) sin cambiar ningún comporta
 perdería el estado «operación incompleta» que los campos opcionales representan y que la
 escritura debe preservar omitiendo la operación en vez de borrarla. Al escribir, el comando
 vuelve a anidar (`operation` en `buildMovementData`, `null` solo al salir de inversión).
+
+Las suscripciones siguen el mismo patrón (#612): una sola colección en el `State`
+(`subscriptions`) con el `id` del servidor, y las activas, las pausadas y los próximos cobros
+son lecturas derivadas del análisis de suscripciones. Escribir es una intención por verbo en
+`src/lib/client/subscription-write.ts` (alta, edición con su ancla de fechas, pausa o
+reactivación y borrado): el id se acuña al aceptar con `newId()` y el comando se reconstruye
+desde el estado vivo, resolviendo cuenta y categoría con `settledAccountId` /
+`settledCategoryId`. El refresco del arranque publica la edición de las suscripciones
+recuperadas (sin fecha guardada) y de las que avanzaron al materializar cobros, por esos ids.
+Si una referencia requerida no resuelve, la intención devuelve `false` y el store sustituye el
+aviso de éxito por el fallo («No se pudo guardar la suscripción»): ningún guardado de estas
+entidades pasa en silencio. La proyección devuelve el `id` de la fila y ya no el `legacyId`.
+
+Los objetivos siguen el mismo patrón (#612): una sola colección en el `State` (`goals`) con el
+`id` y la `key` del servidor, y «los objetivos de ahorro» —con `categoryId`, la categoría de
+ahorro que suman— y «el objetivo de patrimonio de un slot» —sin categoría, bajo su clave
+(`short` … `investmentCrypto`)— son lecturas derivadas (`src/lib/goals.ts`: `savingGoals`,
+`wealthGoalOf`). Escribir un objetivo de ahorro es una intención por verbo en
+`src/lib/client/saving-goal-write.ts` (alta, edición, plan mensual y borrado), con el mismo
+aviso visible si el comando no se puede encolar.
+
+**Decisión (#612): los slots ya no se inventan.** `DEFAULT_GOALS` y sus nombres e importes
+predefinidos han desaparecido. La clave de slot es ahora solo el `key` que el servidor guarda
+en la fila (con índice único por usuario y clave), y el catálogo de dominio —títulos, orden,
+grupo y qué slots son partes de la cartera— vive en `src/domain/goals/view-model.ts`
+(`SLOTS`). Un slot sin fila se lee como no definido (importe 0): no cuenta en los ritmos ni en
+el bloque de objetivos del Dashboard, y ningún importe del JSON de v1 sobrevive en el cliente.
+La clave de un objetivo de ahorro sigue siendo `saving:<id>`, ahora derivada del id que el
+propio objetivo acuña al crearse.
+
+Los aportes siguen el mismo patrón (#612): una sola colección en el `State` (`contributions`)
+con el `id` del servidor y el reparto de su flujo por cuenta. No tienen escritura desde la UI:
+llegan del servidor (importación de datos) y la lectura `getContributionEntriesFromSnapshots`
+los cruza con los snapshots de patrimonio para el TWR.
+
+**Decisión (#612): el origen del flujo deja de llamarse «legacy».** `flowSource` es ahora un
+concepto del dominio derivado al leer, nunca guardado en el servidor: `allocations` cuando el
+flujo es la suma del reparto por cuentas, y `direct` cuando el flujo va guardado directamente
+en la aportación. Es el mismo cálculo de siempre (`deriveContributionFlow` en
+`src/scripts/contribution-workflow.ts`); solo cambia la etiqueta, y ya no se conserva ninguna
+leída de datos antiguos.
 
 Los módulos `recurring-write.ts`, `recurring-rule-write.ts` e `instrument-link.ts` son el borde de
 acciones de Pinia que ejecuta las promesas (ADR 0006); los primitivos `Effect` —transacciones,

@@ -55,23 +55,34 @@ export interface BudgetCell {
   month: Month
   amount: number
 }
+/**
+ * The slot keys a wealth goal (objetivo de patrimonio) is stored under: its
+ * `key` on the server. They are a domain catalogue (#612) — the titles,
+ * group and order live in `src/domain/goals/view-model.ts` — not a set of
+ * goals the client invents: a slot with no stored row does not exist.
+ */
 export type GoalKey =
   'short' | 'medium' | 'long' | 'investmentTotal' | 'investmentFunds' | 'investmentCrypto'
 
 /**
- * A savings goal (objetivo de ahorro): its progress is the sum of the savings of its category,
- * including the ones before it existed. Unlike the wealth goals it is created by the user.
+ * A goal as the server stores it (#612): its own id and its `key` — a slot
+ * key on a wealth goal, `saving:<id>` on a savings goal (objetivo de
+ * ahorro), whose progress is the sum of the savings of its category. One
+ * collection; «the savings goals» and «the wealth goal of a slot» are
+ * derived readings of it (`src/lib/goals.ts`), never parallel lists.
  */
-export interface SavingGoal {
+export interface Goal {
   id: string
+  key: string
+  /** Id of the saving category a savings goal sums; null on a wealth goal. */
+  categoryId: string | null
   name: string
   targetAmount: number
-  /** Id of the saving category it sums. */
-  categoryId: string | null
-  /** The month it is due (year and 1-12, ADR 0008); a goal without them has no deadline. */
+  /** A wealth goal's target year; a savings goal's deadline year (with `targetMonth`). */
   targetYear?: number
+  /** A savings goal's deadline month (1-12, ADR 0008); absent means no deadline. */
   targetMonth?: number
-  /** What the user plans to put into it each month; absent when never planned. */
+  /** What the user plans to put into a savings goal each month; absent when never planned. */
   monthlyAmount?: number
 }
 
@@ -245,12 +256,6 @@ export interface WealthSnapshot {
   balances: Record<string, number>
 }
 
-export interface Goal {
-  name: string
-  targetYear: number
-  targetAmount: number
-}
-
 export interface Contribution {
   id: string
   date: string
@@ -262,7 +267,12 @@ export interface Contribution {
     accountId: string
     amount: number
   }>
-  flowSource?: 'legacy' | 'allocations'
+  /**
+   * Where `flow` comes from (#612): the sum of its per-account allocations
+   * (`allocations`), or the flow stored directly on the contribution
+   * (`direct`). Derived at read time, never stored on the server.
+   */
+  flowSource?: 'allocations' | 'direct'
   warnings?: string[]
 }
 
@@ -337,8 +347,8 @@ export interface State {
    * (`src/lib/budget-cells.ts`), never a stored array.
    */
   budgetCells: BudgetCell[]
-  goals: Record<GoalKey, Goal>
-  savingGoals: SavingGoal[]
+  /** Every goal, by the server's id and key (#612): wealth and savings goals together. */
+  goals: Goal[]
   contributions: Contribution[]
   instruments: Instrument[]
   quotes: Record<string, Quote>
@@ -401,39 +411,6 @@ const GOAL_KEYS = [
   'investmentCrypto',
 ] as const
 const ENTITY_KEYS = ACCOUNT_KINDS
-
-export const DEFAULT_GOALS = (year: number): Record<GoalKey, Goal> => ({
-  short: {
-    name: 'Objetivo corto plazo',
-    targetYear: year,
-    targetAmount: 10000,
-  },
-  medium: {
-    name: 'Objetivo medio plazo',
-    targetYear: year + 1,
-    targetAmount: 50000,
-  },
-  long: {
-    name: 'Objetivo largo plazo',
-    targetYear: year + 4,
-    targetAmount: 150000,
-  },
-  investmentTotal: {
-    name: 'Objetivo inversión total',
-    targetYear: year + 1,
-    targetAmount: 50000,
-  },
-  investmentFunds: {
-    name: 'Objetivo fondos indexados',
-    targetYear: year + 1,
-    targetAmount: 50000,
-  },
-  investmentCrypto: {
-    name: 'Objetivo criptomonedas',
-    targetYear: year + 1,
-    targetAmount: 15000,
-  },
-})
 
 export function isSectionId(value: string): value is SectionId {
   return Object.prototype.hasOwnProperty.call(SECTION_ROUTE_MAP, value)

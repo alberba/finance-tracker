@@ -2833,7 +2833,7 @@
   "subscriptions": [
     {
       "id": "demo-sub-streaming",
-      "legacyId": "demo-sub-streaming",
+      "legacyId": null,
       "name": "Streaming Video",
       "amount": 13.99,
       "accountId": "cuenta-corriente",
@@ -2847,7 +2847,7 @@
     },
     {
       "id": "demo-sub-musica",
-      "legacyId": "demo-sub-musica",
+      "legacyId": null,
       "name": "Streaming Música",
       "amount": 11.99,
       "accountId": "cuenta-corriente",
@@ -2861,7 +2861,7 @@
     },
     {
       "id": "demo-sub-gimnasio",
-      "legacyId": "demo-sub-gimnasio",
+      "legacyId": null,
       "name": "Gimnasio",
       "amount": 34.9,
       "accountId": "cuenta-corriente",
@@ -4374,8 +4374,11 @@
       "id": "demo-goal-short",
       "legacyId": null,
       "key": "short",
+      "categoryId": null,
       "name": "Fondo de emergencia",
       "targetYear": 2026,
+      "targetMonth": null,
+      "monthlyAmount": null,
       "targetAmount": 12000,
       "currency": "EUR",
       "version": 1
@@ -4384,8 +4387,11 @@
       "id": "demo-goal-medium",
       "legacyId": null,
       "key": "medium",
+      "categoryId": null,
       "name": "Entrada piso",
       "targetYear": 2029,
+      "targetMonth": null,
+      "monthlyAmount": null,
       "targetAmount": 40000,
       "currency": "EUR",
       "version": 1
@@ -4394,8 +4400,11 @@
       "id": "demo-goal-long",
       "legacyId": null,
       "key": "long",
+      "categoryId": null,
       "name": "Libertad financiera",
       "targetYear": 2036,
+      "targetMonth": null,
+      "monthlyAmount": null,
       "targetAmount": 150000,
       "currency": "EUR",
       "version": 1
@@ -4404,8 +4413,11 @@
       "id": "demo-goal-investmentTotal",
       "legacyId": null,
       "key": "investmentTotal",
+      "categoryId": null,
       "name": "Cartera total",
       "targetYear": 2028,
+      "targetMonth": null,
+      "monthlyAmount": null,
       "targetAmount": 25000,
       "currency": "EUR",
       "version": 1
@@ -4414,8 +4426,11 @@
       "id": "demo-goal-investmentFunds",
       "legacyId": null,
       "key": "investmentFunds",
+      "categoryId": null,
       "name": "Fondos indexados",
       "targetYear": 2028,
+      "targetMonth": null,
+      "monthlyAmount": null,
       "targetAmount": 20000,
       "currency": "EUR",
       "version": 1
@@ -4424,8 +4439,11 @@
       "id": "demo-goal-investmentCrypto",
       "legacyId": null,
       "key": "investmentCrypto",
+      "categoryId": null,
       "name": "Criptomonedas",
       "targetYear": 2028,
+      "targetMonth": null,
+      "monthlyAmount": null,
       "targetAmount": 4000,
       "currency": "EUR",
       "version": 1
@@ -4876,7 +4894,7 @@
   "contributions": [
     {
       "id": "demo-contrib-01",
-      "legacyId": "demo-contrib-01",
+      "legacyId": null,
       "date": "2026-01-03",
       "amount": 300,
       "portfolioDate": "2026-01-03",
@@ -4893,7 +4911,7 @@
     },
     {
       "id": "demo-contrib-02",
-      "legacyId": "demo-contrib-02",
+      "legacyId": null,
       "date": "2026-02-03",
       "amount": 300,
       "portfolioDate": "2026-02-03",
@@ -4910,7 +4928,7 @@
     },
     {
       "id": "demo-contrib-03",
-      "legacyId": "demo-contrib-03",
+      "legacyId": null,
       "date": "2026-03-03",
       "amount": 300,
       "portfolioDate": "2026-03-03",
@@ -4927,7 +4945,7 @@
     },
     {
       "id": "demo-contrib-04",
-      "legacyId": "demo-contrib-04",
+      "legacyId": null,
       "date": "2026-04-03",
       "amount": 300,
       "portfolioDate": "2026-04-03",
@@ -4944,7 +4962,7 @@
     },
     {
       "id": "demo-contrib-05",
-      "legacyId": "demo-contrib-05",
+      "legacyId": null,
       "date": "2026-05-03",
       "amount": 300,
       "portfolioDate": "2026-05-03",
@@ -4961,7 +4979,7 @@
     },
     {
       "id": "demo-contrib-06",
-      "legacyId": "demo-contrib-06",
+      "legacyId": null,
       "date": "2026-06-03",
       "amount": 300,
       "portfolioDate": "2026-06-03",
@@ -4978,7 +4996,7 @@
     },
     {
       "id": "demo-contrib-07",
-      "legacyId": "demo-contrib-07",
+      "legacyId": null,
       "date": "2026-07-03",
       "amount": 300,
       "portfolioDate": "2026-07-03",
@@ -4995,7 +5013,7 @@
     },
     {
       "id": "demo-contrib-08",
-      "legacyId": "demo-contrib-08",
+      "legacyId": null,
       "date": "2026-08-03",
       "amount": 300,
       "portfolioDate": "2026-08-03",
@@ -5012,7 +5030,7 @@
     },
     {
       "id": "demo-contrib-09",
-      "legacyId": "demo-contrib-09",
+      "legacyId": null,
       "date": "2026-09-03",
       "amount": 300,
       "portfolioDate": "2026-09-03",
@@ -5029,7 +5047,7 @@
     },
     {
       "id": "demo-contrib-10",
-      "legacyId": "demo-contrib-10",
+      "legacyId": null,
       "date": "2026-10-03",
       "amount": 300,
       "portfolioDate": "2026-10-03",
@@ -5046,7 +5064,7 @@
     },
     {
       "id": "demo-contrib-11",
-      "legacyId": "demo-contrib-11",
+      "legacyId": null,
       "date": "2026-11-03",
       "amount": 300,
       "portfolioDate": "2026-11-03",
@@ -5063,7 +5081,7 @@
     },
     {
       "id": "demo-contrib-12",
-      "legacyId": "demo-contrib-12",
+      "legacyId": null,
       "date": "2026-12-03",
       "amount": 300,
       "portfolioDate": "2026-12-03",

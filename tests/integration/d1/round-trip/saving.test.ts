@@ -234,8 +234,14 @@ describe('round trip: ahorro', () => {
       targetAmount: 1000,
     })
     const reloaded = await trip.reload()
-    expect(Object.keys(reloaded.goals)).not.toContain('saving')
-    expect(reloaded.savingGoals).toHaveLength(1)
+    // One collection by id (#612): the savings goal is the only goal stored,
+    // and no wealth slot is invented for it.
+    expect(reloaded.goals).toHaveLength(1)
+    expect(reloaded.goals[0]).toMatchObject({ name: 'Colchón', categoryId: ids.fondoId })
+    expect(reloaded.goals[0].key).toBe(`saving:${reloaded.goals[0].id}`)
+    const goalsRepository = await import('../../../../src/db/repositories/goals')
+    const stored = await runWithDb(trip.testDb.db as never, goalsRepository.listByUser(trip.userId))
+    expect(stored.map((row) => row.id)).toEqual([reloaded.goals[0].id])
   })
 
   it('refuses a goal whose category is not a saving category on the server', async () => {
@@ -292,7 +298,7 @@ describe('round trip: ahorro', () => {
       }),
     ).toBe(true)
     const created = await trip.reload()
-    const id = created.savingGoals[0].id
+    const id = created.goals[0].id
 
     useGoalsStore().updateSavingGoal(id, {
       name: 'Colchón de dos meses',
@@ -300,13 +306,13 @@ describe('round trip: ahorro', () => {
       targetAmount: 2400,
     })
     const edited = await trip.reload()
-    expect(edited.savingGoals).toMatchObject([
+    expect(edited.goals).toMatchObject([
       { name: 'Colchón de dos meses', categoryId: ids.fondoId, targetAmount: 2400 },
     ])
 
     useGoalsStore().removeSavingGoal(id)
     const removed = await trip.reload()
-    expect(removed.savingGoals).toHaveLength(0)
+    expect(removed.goals).toHaveLength(0)
   })
 
   it('keeps the deadline and the monthly amount of a savings goal through sync', async () => {
@@ -321,13 +327,13 @@ describe('round trip: ahorro', () => {
       monthlyAmount: 250,
     })
     const created = await trip.reload()
-    expect(created.savingGoals).toMatchObject([
+    expect(created.goals).toMatchObject([
       { name: 'Viaje a Japón', targetYear: 2027, targetMonth: 3, monthlyAmount: 250 },
     ])
-    const id = created.savingGoals[0].id
+    const id = created.goals[0].id
 
     useGoalsStore().setSavingGoalMonthlyAmounts({ [id]: 310.5 })
-    expect((await trip.reload()).savingGoals[0].monthlyAmount).toBe(310.5)
+    expect((await trip.reload()).goals[0].monthlyAmount).toBe(310.5)
 
     // An edit that does not carry the plan (an older client) keeps it.
     useGoalsStore().updateSavingGoal(id, {
@@ -335,7 +341,7 @@ describe('round trip: ahorro', () => {
       categoryId: ids.fondoId,
       targetAmount: 5000,
     })
-    expect((await trip.reload()).savingGoals).toMatchObject([
+    expect((await trip.reload()).goals).toMatchObject([
       { name: 'Japón', targetAmount: 5000, targetYear: 2027, targetMonth: 3, monthlyAmount: 310.5 },
     ])
   })
@@ -354,9 +360,43 @@ describe('round trip: ahorro', () => {
     const reloaded = await trip.reload()
     const islandia = reloaded.categories.filter((c) => c.name === 'Viaje a Islandia')
     expect(islandia).toHaveLength(1)
-    expect(reloaded.savingGoals).toMatchObject([
+    expect(reloaded.goals).toMatchObject([
       { name: 'Viaje a Islandia', categoryId: islandia[0].id, targetAmount: 3600 },
     ])
+  })
+
+  it('un fallo al guardar un objetivo de ahorro se muestra al usuario y no se guarda nada', async () => {
+    const { useGoalsStore } = await import('../../../../src/stores/goals')
+    const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
+    const toast = document.createElement('div')
+    toast.id = 'toast'
+    document.body.append(toast)
+    try {
+      await createSavingCategory(trip, 'Fondo de emergencia')
+      // Una categoría que está en el estado local pero cuyo alta nunca llegó
+      // al servidor: el objetivo no puede guardarse contra ella.
+      useFinancialStateStore().commitState((draft) => {
+        draft.categories.push({
+          id: 'categoria-fantasma',
+          kind: 'saving',
+          name: 'Fantasma',
+          sortOrder: 99,
+        })
+      })
+      expect(
+        useGoalsStore().addSavingGoal({
+          name: 'Colchón',
+          categoryId: 'categoria-fantasma',
+          targetAmount: 1000,
+        }),
+      ).toBe(true)
+
+      const reloaded = await trip.reload()
+      expect(toast.textContent).toContain('No se pudo guardar')
+      expect(reloaded.goals).toHaveLength(0)
+    } finally {
+      toast.remove()
+    }
   })
 
   it('refuses a saving rule or pending without a destination on the server', async () => {
