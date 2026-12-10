@@ -11,6 +11,7 @@ import {
 } from '../../lib/format'
 import { plannedAmount } from '../../lib/budget-cells'
 import { categoriesOfKind, categoryNameOf } from '../../lib/categories'
+import { snapshotsByMonth, wealthSnapshotYears } from '../../lib/wealth-snapshots'
 import type {
   Category,
   PendingMovement,
@@ -299,8 +300,8 @@ export function buildNeonDashboardViewModel({
   let firstYear = period.year
   for (const tx of state.transactions)
     firstYear = Math.min(firstYear, accountingYear(tx) ?? firstYear)
-  for (const year of Object.keys(state.historicalSnapshots ?? {}))
-    firstYear = Math.min(firstYear, Number(year))
+  for (const year of wealthSnapshotYears(state.wealthSnapshots))
+    firstYear = Math.min(firstYear, year)
   const rangeBounds = { firstYear, endYear: period.year, endMonth: period.month }
   const start = customStart(range)
   if (start && !parseDashboardRange(`${start.month}/${start.year}`, rangeBounds)) range = '1a'
@@ -387,7 +388,7 @@ function historicalChartPoints(state: State, period: Period, range: ChartRange):
   const points: HistoricalPoint[] = []
   for (let year = start.year; year < period.year; year++) {
     const transactions = years.get(year) ?? []
-    const snapshots = state.historicalSnapshots?.[year] ?? {}
+    const snapshots = snapshotsByMonth(state.wealthSnapshots, year)
     for (const month of ALL_MONTHS.slice(year === start.year ? monthIndex(start.month) : 0)) {
       const { net, investment } = getWealthByMonth(
         month,
@@ -615,7 +616,7 @@ function wealthBlock(
           month,
           state.accounts,
           transactions,
-          state.snapshots,
+          snapshotsByMonth(state.wealthSnapshots, period.year),
           state.instruments,
           state.categories,
         ).net,

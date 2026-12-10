@@ -3,6 +3,7 @@ import { getWealthByMonth } from '../../lib/finance-core'
 import { formatLongDate, formatShortDate } from '../../lib/format'
 import { asMonth } from '../../lib/month'
 import { round2 } from '../../lib/number'
+import { snapshotsByMonth } from '../../lib/wealth-snapshots'
 import type { State, Transaction, TransactionType } from '../../scripts/types'
 import { hasTypeRestriction, registryMatcher, type RegistryFilters } from '../transactions/registry'
 import type { MonthlyReportPeriod } from './period'
@@ -10,7 +11,7 @@ import type { MonthlyReportPeriod } from './period'
 /** What a report reads: movements, account names and what the position is built from. */
 export type MonthlyReportState = Pick<
   State,
-  'currency' | 'accounts' | 'snapshots' | 'transactions' | 'categories'
+  'currency' | 'accounts' | 'year' | 'wealthSnapshots' | 'transactions' | 'categories'
 >
 
 /** How many of the period's latest movements the report lists. */
@@ -202,7 +203,7 @@ export function buildMonthlyReportViewModel(input: {
     month,
     state.accounts,
     state.transactions,
-    state.snapshots,
+    snapshotsByMonth(state.wealthSnapshots, state.year),
     undefined,
     state.categories,
   )

@@ -2,10 +2,10 @@ import { ALL_MONTHS, monthFromDate, type Month } from '../lib/month'
 import type {
   Account,
   Contribution,
-  SnapshotRow,
   State,
   Subscription,
   Transaction,
+  WealthSnapshot,
 } from '../scripts/types'
 import { round2 } from '../lib/number'
 
@@ -219,24 +219,22 @@ export function buildDemoSeed(now: Date = new Date()): State {
     amount: 140,
   })
 
-  const snapshots: Record<string, SnapshotRow> = {}
+  const wealthSnapshots: WealthSnapshot[] = []
   for (let slot = 0; slot < currentMonth; slot += 1) {
     const month = ALL_MONTHS[slot]
-    snapshots[String(month)] = {
+    wealthSnapshots.push({
+      id: `demo-snapshot-${month}`,
+      year,
       month,
-      accounts: {
+      balances: {
         'cuenta-corriente': round2(1850 + month * 130 + between(-60, 60)),
         'cuenta-ahorro': round2(9500 + month * 150),
         efectivo: round2(120 - slot * 4),
-      },
-      investments: {
         'fondos-indexados': round2(14200 + month * 340 + between(-120, 180)),
         criptomonedas: round2(1650 + between(-140, 190)),
-      },
-      liabilities: {
         'prestamo-coche': round2(Math.max(0, 5400 - month * 185)),
       },
-    }
+    })
   }
 
   const contributions: Contribution[] = []
@@ -353,7 +351,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
     ],
     transactions,
     subscriptions,
-    snapshots,
+    wealthSnapshots,
     budgetCells: [
       ...budgetCellsOf('demo-category-income-1', 2350),
       ...budgetCellsOf('demo-category-income-2', 50),

@@ -1,33 +1,38 @@
-import { asMonth } from '../../lib/month'
 import {
   deriveContributionFlow,
   findLiquidityTargets,
   toSnapshotDate,
 } from '../../scripts/contribution-workflow'
-import type { Contribution, SnapshotRow, State } from '../../scripts/types'
-import { parseFloatSafe, parseIntSafe, round2 } from '../../scripts/utils'
+import { snapshotBalancesOfKind, wealthSnapshotsOfYear } from '../../lib/wealth-snapshots'
+import type { Account, Contribution, State, WealthSnapshot } from '../../scripts/types'
+import { parseFloatSafe, round2 } from '../../scripts/utils'
 
-function getInvestmentValueFromSnapshot(snapshot: SnapshotRow | undefined): number {
-  return round2(
-    Object.values(snapshot?.investments || {}).reduce(
+/**
+ * The portfolio value a snapshot states (#610): its investment balances plus
+ * the liquidity accounts', both read by the kind each account carries — the
+ * same totals the old per-kind buckets held, now derived from the accounts.
+ */
+function getPortfolioValueFromSnapshot(
+  snapshot: WealthSnapshot,
+  accounts: readonly Account[],
+  liquidityAccountIds: Set<string>,
+): number {
+  const investmentValue = round2(
+    Object.values(snapshotBalancesOfKind(snapshot, accounts, 'investment')).reduce(
       (sum, value) => sum + parseFloatSafe(value, 0),
       0,
     ),
   )
-}
-
-function getPortfolioValueFromSnapshot(
-  snapshot: SnapshotRow | undefined,
-  liquidityAccountIds: Set<string>,
-): number {
-  const investmentValue = getInvestmentValueFromSnapshot(snapshot)
   const liquidityValue = round2(
-    Object.entries(snapshot?.accounts || {}).reduce((sum: number, [accountId, value]) => {
-      if (!liquidityAccountIds.has(String(accountId))) {
-        return sum
-      }
-      return sum + parseFloatSafe(value, 0)
-    }, 0),
+    Object.entries(snapshotBalancesOfKind(snapshot, accounts, 'cash')).reduce(
+      (sum: number, [accountId, value]) => {
+        if (!liquidityAccountIds.has(String(accountId))) {
+          return sum
+        }
+        return sum + parseFloatSafe(value, 0)
+      },
+      0,
+    ),
   )
   return round2(investmentValue + liquidityValue)
 }
@@ -40,12 +45,11 @@ export function getContributionEntriesFromSnapshots(state: State): Contribution[
   )
   const rowsByDate = new Map<string, Contribution>()
 
-  Object.entries(state.snapshots || {}).forEach(([monthKey, snapshot]) => {
-    const month = asMonth(parseIntSafe(monthKey, 0))
-    if (!month) {
-      return
-    }
-    const date = toSnapshotDate(state.year, month)
+  // The active year's snapshots: the derived reading this TWR entry point has
+  // always used (#610); other years' closes are their own contributions rows.
+  wealthSnapshotsOfYear(state.wealthSnapshots, state.year).forEach((snapshot) => {
+    const month = snapshot.month
+    const date = toSnapshotDate(snapshot.year, month)
     const existing = state.contributions.find(
       (item) => String(item.portfolioDate || item.date) === date,
     )
@@ -53,13 +57,11 @@ export function getContributionEntriesFromSnapshots(state: State): Contribution[
     // The snapshot itself is already post-flow, so prefer the saved value:
     // using the snapshot total and adding the flow again double-counts it and
     // turns a flat month into a fake loss.
-    const savedPortfolioValue = existing
-      ? round2(parseFloatSafe(existing.portfolioValue, 0))
-      : 0
+    const savedPortfolioValue = existing ? round2(parseFloatSafe(existing.portfolioValue, 0)) : 0
     const portfolioValue =
       savedPortfolioValue > 0
         ? savedPortfolioValue
-        : getPortfolioValueFromSnapshot(snapshot, liquidityTargetIds)
+        : getPortfolioValueFromSnapshot(snapshot, state.accounts, liquidityTargetIds)
     if (portfolioValue <= 0) {
       return
     }

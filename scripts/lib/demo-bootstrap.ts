@@ -133,29 +133,17 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
     })),
   ]
 
-  const wealthSnapshots = Object.values(state.snapshots).map((snapshot) => ({
-    id: `demo-snapshot-${snapshot.month}`,
+  const wealthSnapshots = state.wealthSnapshots.map((snapshot) => ({
+    id: snapshot.id,
     legacyId: null,
-    snapshotDate: `${state.year}-${String(snapshot.month).padStart(2, '0')}-01`,
-    year: state.year,
+    snapshotDate: `${snapshot.year}-${String(snapshot.month).padStart(2, '0')}-01`,
+    year: snapshot.year,
     month: snapshot.month,
-    balances: [
-      ...Object.entries(snapshot.accounts).map(([accountId, balance]) => ({
-        accountId,
-        balance,
-        currency,
-      })),
-      ...Object.entries(snapshot.investments).map(([accountId, balance]) => ({
-        accountId,
-        balance,
-        currency,
-      })),
-      ...Object.entries(snapshot.liabilities).map(([accountId, balance]) => ({
-        accountId,
-        balance,
-        currency,
-      })),
-    ],
+    balances: Object.entries(snapshot.balances).map(([accountId, balance]) => ({
+      accountId,
+      balance,
+      currency,
+    })),
     version: 1,
   }))
 

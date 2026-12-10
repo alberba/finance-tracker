@@ -46,6 +46,7 @@ import {
 } from './repair-shared'
 import { normalizeSymbol } from '../../src/domain/investment/symbol-matching'
 import { accountsOfKind } from '../../src/lib/accounts'
+import { snapshotsByMonth } from '../../src/lib/wealth-snapshots'
 import { buildBootstrapPayload } from '../../src/lib/server/bootstrap-payload'
 import { projectSyncState, type SyncBootstrap } from '../../src/lib/client/state-projection'
 import {
@@ -343,7 +344,7 @@ export async function buildAccountMergePlan(
         month as Month,
         accountsOfKind(state.accounts, 'investment'),
         state.transactions,
-        state.snapshots,
+        snapshotsByMonth(state.wealthSnapshots, year),
         state.instruments,
       )
     }
@@ -581,7 +582,7 @@ export async function measureMergeInvariants(db: Db, userId: string): Promise<Me
         month as Month,
         state.accounts,
         state.transactions,
-        state.snapshots,
+        snapshotsByMonth(state.wealthSnapshots, year),
         state.instruments,
       )
       netWorthMinor[`${year}-${String(month).padStart(2, '0')}`] = toMinorUnits(net, state.currency)

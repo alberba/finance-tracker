@@ -10,6 +10,7 @@ import type { Goal, GoalKey, State } from '../../scripts/types'
 import { round2 } from '../../scripts/utils'
 import { accountsOfKind } from '../../lib/accounts'
 import { categoryNameOf } from '../../lib/categories'
+import { snapshotsByMonth } from '../../lib/wealth-snapshots'
 import { getInvestmentBuckets } from '../investment/buckets'
 
 export type GoalGroup = 'net' | 'investment'
@@ -103,11 +104,16 @@ export function goalGroup(key: GoalKey): GoalGroup {
 
 function buildCurrentMap(state: State, month: Month): Record<GoalKey, number> {
   const investmentAccounts = accountsOfKind(state.accounts, 'investment') as Entity[]
+  // The active year's snapshots by month: a derived reading (#610).
+  const monthlySnapshots: Record<string, Snapshot> = snapshotsByMonth(
+    state.wealthSnapshots,
+    state.year,
+  )
   const wealth = getWealthByMonth(
     month,
     state.accounts as Entity[],
     state.transactions as Transaction[],
-    state.snapshots as Record<string, Snapshot>,
+    monthlySnapshots,
     state.instruments,
     state.categories,
   )
@@ -120,7 +126,7 @@ function buildCurrentMap(state: State, month: Month): Record<GoalKey, number> {
         targetMonth,
         investmentAccounts,
         state.transactions as Transaction[],
-        state.snapshots as Record<string, Snapshot>,
+        monthlySnapshots,
         state.instruments,
         state.categories,
       ),
