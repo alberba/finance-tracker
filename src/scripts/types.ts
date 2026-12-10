@@ -167,6 +167,8 @@ export interface PendingMovement {
   occurrenceKey: string
   ruleId: string
   occurrenceDate: string
+  /** Mes en el que cuenta al confirmarse, si difiere del de `occurrenceDate` (#573). */
+  accountingMonth?: Month
   type: TransactionType
   accountId: string
   destinationAccountId?: string

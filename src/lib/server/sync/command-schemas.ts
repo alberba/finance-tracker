@@ -230,6 +230,8 @@ const entityCreateFields = {
     amount: finite,
     currency: nonEmpty,
     dueDate: nonEmpty,
+    // 1-12; `null` counts the pending in the month of its due date (#573).
+    accountingMonth: Schema.optional(Schema.NullOr(intInRange(1, 12))),
     type: optionalText,
     description: optionalText,
     ...operationFields,

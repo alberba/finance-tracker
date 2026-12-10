@@ -240,3 +240,87 @@ describe('NeonEntrySheet: teclado del móvil', () => {
     expect(transactions()[0]).toMatchObject({ type: 'expense', amount: 20 })
   })
 })
+
+describe('NeonEntrySheet: mes contable visible y en todos los flujos (#573)', () => {
+  const accountingMonthSelect = (wrapper: Awaited<ReturnType<typeof openSheet>>) =>
+    wrapper
+      .findAll('select')
+      .find((select) =>
+        select.element.closest('label')?.textContent?.includes('Cuenta en el mes'),
+      )
+
+  it('el alta muestra el selector de mes contable sin abrir el calendario y lo guarda', async () => {
+    const wrapper = await openSheet()
+
+    // Sin abrir el calendario en ningún momento: el selector está en el alta.
+    const select = accountingMonthSelect(wrapper)
+    expect(select).toBeDefined()
+
+    await wrapper.get('input[placeholder="DD/MM/AAAA"]').setValue('28/08/2026')
+    await wrapper.get('input[placeholder="DD/MM/AAAA"]').trigger('change')
+    await select!.setValue('9')
+    await wrapper.get('[name="amount"]').setValue('50')
+    await wrapper.get('form').trigger('submit')
+
+    expect(transactions()[0]).toMatchObject({ date: '2026-08-28', month: 9 })
+  })
+
+  it('el alta de inversión guarda un mes contable distinto del de la fecha', async () => {
+    useFinancialStateStore().patchState((draft) => {
+      draft.investmentAssets = [{ id: 'crypto', name: 'Crypto', openingBalance: 0 }]
+      draft.investmentCategories = ['Fondos']
+    })
+    useUiStore().ui.activeSection = 'investment'
+    const wrapper = await openSheet()
+
+    await wrapper.get('[name="symbol"]').setValue('VWCE')
+    await wrapper.get('[name="units"]').setValue('2')
+    await wrapper.get('[name="unitPrice"]').setValue('100')
+    await wrapper.get('input[placeholder="DD/MM/AAAA"]').setValue('28/08/2026')
+    await wrapper.get('input[placeholder="DD/MM/AAAA"]').trigger('change')
+    const select = accountingMonthSelect(wrapper)
+    expect(select).toBeDefined()
+    await select!.setValue('9')
+    await wrapper.get('form').trigger('submit')
+
+    expect(transactions()[0]).toMatchObject({ type: 'investment', date: '2026-08-28', month: 9 })
+  })
+
+  it('al confirmar un pendiente desde la hoja, el movimiento cuenta en el mes elegido', async () => {
+    useFinancialStateStore().patchState((draft) => {
+      draft.pendingMovements = [
+        {
+          id: 'pm-exp',
+          occurrenceKey: 'rule-exp:2026-02-01',
+          ruleId: 'rule-exp',
+          occurrenceDate: '2026-02-01',
+          type: 'expense',
+          accountId: 'corriente',
+          category: 'Comida',
+          description: 'Compra',
+          amount: 50,
+          status: 'pending',
+          createdAt: '2026-02-01T00:00:00.000Z',
+          updatedAt: '2026-02-01T00:00:00.000Z',
+          transactionId: null,
+        },
+      ]
+    })
+    const wrapper = mount(NeonEntrySheet, {
+      attachTo: document.body,
+      global: { plugins: [pinia] },
+    })
+    wrappers.push(wrapper)
+    useEntrySheet().openPendingEdit(useFinancialStateStore().state.pendingMovements[0])
+    await nextTick()
+    await nextTick()
+
+    const select = accountingMonthSelect(wrapper)
+    expect(select).toBeDefined()
+    await select!.setValue('3')
+    await wrapper.get('form').trigger('submit')
+
+    await vi.waitFor(() => expect(transactions()).toHaveLength(1))
+    expect(transactions()[0]).toMatchObject({ date: '2026-02-01', month: 3 })
+  })
+})

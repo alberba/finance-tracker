@@ -15,7 +15,7 @@ import { useMoneyFormatter } from '../../composables/useMoneyFormatter'
 import { useSectionNavigation } from '../../composables/useSectionNavigation'
 import { useToast } from '../../composables/useToast'
 import { formatMonthName, formatShortDate, formatWeekdayDate } from '../../lib/format'
-import { ALL_MONTHS, monthFromDate } from '../../lib/month'
+import { monthFromDate } from '../../lib/month'
 import { parseDecimal } from '../../lib/number'
 import { computeInvestmentMovement } from '../../scripts/investment-movements'
 import type { InvestmentSide, PendingMovement, TransactionType } from '../../scripts/types'
@@ -25,7 +25,14 @@ import { useMovementsStore } from '../../stores/movements'
 import { useRecurringStore } from '../../stores/recurring'
 import { useUiStore } from '../../stores/ui'
 import { categoryIcon } from '../ui/category-icons'
-import { ACCOUNT_ICON, ENTRY_FIELD_CLASS, ENTRY_LABEL_CLASS, ENTRY_TYPES } from './entry-types'
+import {
+  ACCOUNT_ICON,
+  ENTRY_FIELD_CLASS,
+  ENTRY_LABEL_CLASS,
+  ENTRY_TYPES,
+  MONTH_OPTIONS,
+  nextAccountingMonth,
+} from './entry-types'
 import NeonEntryDatePicker from './NeonEntryDatePicker.vue'
 import NeonEntryInvestment from './NeonEntryInvestment.vue'
 import NeonEntryPicker from './NeonEntryPicker.vue'
@@ -257,6 +264,13 @@ const dateSummary = computed(() => {
   const label = date === todayISO() ? 'Hoy' : formatShortDate(date)
   return monthFromISO(date) === form.month ? label : `${label} · ${formatMonthName(form.month)}`
 })
+// The phone pill always names the month it counts in, so the entry point to
+// «Cuenta en el mes» is visible before opening its panel (#573).
+const dateChipText = computed(() =>
+  monthFromISO(form.date || todayISO()) === form.month
+    ? `${dateSummary.value} · ${formatMonthName(form.month)}`
+    : dateSummary.value,
+)
 // The accounting month only needs saying when it is not the day's own.
 const accountingMonthHint = computed(() =>
   monthFromISO(form.date || todayISO()) === form.month
@@ -265,7 +279,6 @@ const accountingMonthHint = computed(() =>
 )
 const isSaving = computed(() => form.type === 'saving')
 const showOperation = computed(() => editing.value && form.type === 'investment')
-const monthOptions = ALL_MONTHS.map((month) => ({ value: month, label: formatMonthName(month) }))
 const SIDE_OPTIONS: ReadonlyArray<{ value: InvestmentSide; label: string }> = [
   { value: 'buy', label: 'Compra' },
   { value: 'sell', label: 'Venta' },
@@ -329,8 +342,8 @@ const recentCategoryChoices = computed(() => {
 })
 
 function pickDate(date: string): void {
+  form.month = nextAccountingMonth(form.date, form.month, date)
   form.date = date
-  onDateChange()
 }
 
 // While the form is filled from a pending movement the watchers below stay
@@ -403,7 +416,7 @@ function fillFromPending(item: PendingMovement): void {
   form.accountId = item.accountId
   form.destinationAccountId = item.destinationAccountId ?? ''
   form.date = item.occurrenceDate
-  onDateChange()
+  form.month = item.accountingMonth ?? monthFromISO(item.occurrenceDate) ?? form.month
   form.side = item.side ?? 'buy'
   form.symbol = item.symbol ?? ''
   form.units = String(item.units ?? 0)
@@ -480,6 +493,7 @@ function save(addAnother = false): void {
 }
 
 function confirmPending(id: string): void {
+  if (!datePicker.value?.validate()) return
   if (!recurringStore.openPendingMovements.some((item) => item.id === id)) {
     showToast('Este movimiento ya no está por confirmar.')
     closeEntrySheet()
@@ -489,6 +503,7 @@ function confirmPending(id: string): void {
   const confirmed = recurringStore.confirmPending(id, {
     type: form.type,
     date: form.date,
+    accountingMonth: form.month,
     accountId: form.accountId,
     destinationAccountId: form.destinationAccountId,
     category: form.category,
@@ -1108,9 +1123,8 @@ const labelClass = ENTRY_LABEL_CLASS
                 ref="datePicker"
                 v-model:accounting-month="form.month"
                 chip
-                icon-only
-                :text="dateSummary"
-                :months="monthOptions"
+                :text="dateChipText"
+                :months="MONTH_OPTIONS"
                 :model-value="form.date"
                 @update:model-value="pickDate"
               />
@@ -1262,16 +1276,15 @@ const labelClass = ENTRY_LABEL_CLASS
               </option>
             </select>
           </label>
-          <label v-if="editing" :class="[labelClass, 'col-span-full']">
-            Fecha
-            <input
-              v-model="form.date"
-              name="date"
-              type="date"
-              :class="fieldClass"
-              @change="onDateChange"
-            />
-          </label>
+          <NeonEntryDatePicker
+            v-if="editing"
+            ref="datePicker"
+            v-model:accounting-month="form.month"
+            :months="MONTH_OPTIONS"
+            :model-value="form.date"
+            class="col-span-full"
+            @update:model-value="pickDate"
+          />
         </div>
 
         <template v-else-if="!investmentOnly && !full">
@@ -1308,8 +1321,7 @@ const labelClass = ENTRY_LABEL_CLASS
             ref="datePicker"
             v-model:accounting-month="form.month"
             :text="dateSummary"
-            :hint="accountingMonthHint"
-            :months="monthOptions"
+            :months="MONTH_OPTIONS"
             :model-value="form.date"
             @update:model-value="pickDate"
           />

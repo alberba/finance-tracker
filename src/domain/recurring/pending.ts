@@ -7,6 +7,7 @@ import type {
   Transaction,
   TransactionType,
 } from '../../scripts/types'
+import { asMonth, type Month } from '../../lib/month'
 import { monthFromISO, round2, uid } from '../../scripts/utils'
 import {
   buildOccurrenceKey,
@@ -93,6 +94,8 @@ function createPendingMovement(
 /** An edit to a pending movement, as the confirmation panel sends it. */
 export interface PendingMovementEdit {
   date: string
+  /** Mes en el que cuenta el movimiento al confirmarse; `null` es el de la fecha. */
+  accountingMonth?: Month | null
   accountId: string
   destinationAccountId?: string
   category: string
@@ -115,6 +118,8 @@ export interface PendingMovementEdit {
 export interface ResolvedPendingEdit {
   type: TransactionType
   occurrenceDate: string
+  /** Solo presente cuando difiere del mes de `occurrenceDate` (#573). */
+  accountingMonth?: Month
   accountId: string
   destinationAccountId?: string
   category: string
@@ -148,9 +153,24 @@ export function resolvePendingEdit(
   const amount = investment
     ? Math.abs(investment.signedAmount)
     : round2(edit.amount ?? pending.amount)
+  const occurrenceDate = edit.date ?? pending.occurrenceDate
+  const accountingMonthCandidate =
+    edit.accountingMonth === undefined ? pending.accountingMonth : edit.accountingMonth
+  if (
+    accountingMonthCandidate !== undefined &&
+    accountingMonthCandidate !== null &&
+    asMonth(accountingMonthCandidate) === null
+  ) {
+    return null
+  }
+  const accountingMonth =
+    accountingMonthCandidate != null
+      ? distinctAccountingMonth(occurrenceDate, accountingMonthCandidate)
+      : undefined
   const fields: ResolvedPendingEdit = {
     type,
-    occurrenceDate: edit.date ?? pending.occurrenceDate,
+    occurrenceDate,
+    ...(accountingMonth ? { accountingMonth } : {}),
     accountId: edit.accountId ?? pending.accountId,
     destinationAccountId:
       type === 'saving' ? (edit.destinationAccountId ?? pending.destinationAccountId) : undefined,
@@ -175,6 +195,7 @@ export function resolvePendingEdit(
 export function isValidPendingEdit(fields: ResolvedPendingEdit): boolean {
   return Boolean(
     fields.occurrenceDate &&
+    (fields.accountingMonth === undefined || asMonth(fields.accountingMonth) !== null) &&
     fields.accountId &&
     isValidSaving(fields) &&
     fields.category &&
@@ -185,12 +206,31 @@ export function isValidPendingEdit(fields: ResolvedPendingEdit): boolean {
   )
 }
 
+/**
+ * El mes contable elegido, o ninguno si es el de la fecha: no se guarda lo
+ * mismo dos veces. Es la única normalización del mes contable de un pendiente;
+ * la comparten el dominio, los comandos de sync y la proyección.
+ */
+export function distinctAccountingMonth(
+  occurrenceDate: string,
+  candidate: number,
+): Month | undefined {
+  const month = asMonth(candidate)
+  return month && month !== monthFromISO(occurrenceDate) ? month : undefined
+}
+
 /** A confirmation without edits keeps the pending row exactly as it is. */
+
 export function confirmFieldsFromPending(pending: PendingMovement): ResolvedPendingEdit {
   const amount = Math.abs(pending.amount)
+  const accountingMonth =
+    pending.accountingMonth !== undefined
+      ? distinctAccountingMonth(pending.occurrenceDate, pending.accountingMonth)
+      : undefined
   return {
     type: pending.type,
     occurrenceDate: pending.occurrenceDate,
+    ...(accountingMonth ? { accountingMonth } : {}),
     accountId: pending.accountId,
     destinationAccountId: pending.type === 'saving' ? pending.destinationAccountId : undefined,
     category: pending.category,
@@ -214,6 +254,8 @@ export function applyPendingEdit(
 ): void {
   current.type = fields.type
   current.occurrenceDate = fields.occurrenceDate
+  if (fields.accountingMonth) current.accountingMonth = fields.accountingMonth
+  else delete current.accountingMonth
   current.accountId = fields.accountId
   if (fields.type === 'saving' && fields.destinationAccountId) {
     current.destinationAccountId = fields.destinationAccountId
@@ -262,7 +304,7 @@ export function buildPendingTransaction(
   return {
     id: transactionId,
     date: fields.occurrenceDate,
-    month: monthFromISO(fields.occurrenceDate) ?? 1,
+    month: fields.accountingMonth ?? monthFromISO(fields.occurrenceDate) ?? 1,
     type: fields.type,
     accountId: fields.accountId,
     ...(fields.destinationAccountId ? { destinationAccountId: fields.destinationAccountId } : {}),

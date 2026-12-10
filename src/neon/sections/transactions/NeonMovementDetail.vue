@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, useTemplateRef, watch } from 'vue'
 
+import type { Month } from '../../../lib/month'
 import { formatDecimalInput, parseDecimal } from '../../../lib/number'
 import type { Transaction } from '../../../scripts/types'
 import { useMovementsStore } from '../../../stores/movements'
+import { MONTH_OPTIONS, nextAccountingMonth } from '../../entry/entry-types'
+import NeonEntryDatePicker from '../../entry/NeonEntryDatePicker.vue'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
 import type { AmountTone, MovementDetail } from './registry-view-model'
@@ -11,9 +14,10 @@ import type { AmountTone, MovementDetail } from './registry-view-model'
 // The detail of one movement in the shared detail panel: its data, how its
 // category stands against the budget and the latest movements with the same
 // description (artboard «Movimientos», open row). «Editar» turns it into the
-// form of the artboard (amount, description, category) and «Guardar» saves
-// through the movements store, with its validations. A Bitvavo operation is
-// read only. «Eliminar» is left to the registry, which offers to undo it.
+// form of the artboard (amount, description, category, date and the month it
+// counts in) and «Guardar» saves through the movements store, with its
+// validations. A Bitvavo operation is read only. «Eliminar» is left to the
+// registry, which offers to undo it.
 const props = defineProps<{
   movement: Transaction | null
   detail: MovementDetail | null
@@ -24,7 +28,8 @@ const emit = defineEmits<{ delete: [movement: Transaction] }>()
 
 const movementsStore = useMovementsStore()
 const editing = ref(false)
-const form = reactive({ amount: '', description: '', category: '' })
+const form = reactive({ amount: '', description: '', category: '', date: '', month: 1 as Month })
+const datePicker = useTemplateRef<InstanceType<typeof NeonEntryDatePicker>>('datePicker')
 
 const TONE: Record<AmountTone, string> = {
   gain: 'text-gain',
@@ -56,16 +61,25 @@ function startEdit(): void {
   form.amount = formatDecimalInput(Math.abs(Number(movement.amount) || 0))
   form.description = movement.description
   form.category = movement.category
+  form.date = movement.date
+  form.month = movement.month
   editing.value = true
+}
+
+// A new day carries its own month only when the month was still following it.
+function pickDate(date: string): void {
+  form.month = nextAccountingMonth(form.date, form.month, date)
+  form.date = date
 }
 
 function save(): void {
   const movement = props.movement
   if (!movement) return
+  if (!datePicker.value?.validate()) return
   const amount = parseDecimal(form.amount)
   const saved = movementsStore.saveEdit(movement.id, {
-    date: movement.date,
-    month: movement.month,
+    date: form.date,
+    month: form.month,
     accountId: movement.accountId,
     destinationAccountId: movement.destinationAccountId,
     type: movement.type,
@@ -136,6 +150,13 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
             </button>
           </div>
         </div>
+        <NeonEntryDatePicker
+          ref="datePicker"
+          v-model:accounting-month="form.month"
+          :months="MONTH_OPTIONS"
+          :model-value="form.date"
+          @update:model-value="pickDate"
+        />
       </form>
 
       <template v-else>
