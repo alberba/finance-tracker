@@ -160,6 +160,36 @@ describe('projectSyncState', () => {
     ])
   })
 
+  it('does not accept an impossible calendar date as a subscription start', () => {
+    const b = bootstrap()
+    b.subscriptions = [
+      {
+        id: 'sub-1',
+        name: 'Streaming',
+        amount: 10,
+        accountId: 'server-account',
+        categoryId: 'server-category',
+        frequency: 'monthly',
+        // 30 de febrero no existe: la única validación ISO (utils) lo rechaza
+        // y la proyección cae a la fecha de creación, como con cualquier
+        // valor que no sea una fecha.
+        startDate: '2026-02-30',
+        createdAt: '2026-01-15T10:00:00.000Z',
+        nextChargeDate: '2026-03-01',
+      },
+    ]
+
+    const state = projectSyncState(b, 2026)
+
+    expect(state.subscriptions).toEqual([
+      expect.objectContaining({
+        id: 'sub-1',
+        startDate: '2026-01-15',
+        nextChargeDate: '2026-03-01',
+      }),
+    ])
+  })
+
   it('counts a movement in its persisted accounting month, else in the month of its date', () => {
     const b = bootstrap()
     b.transactions[0] = { ...b.transactions[0], date: '2026-01-31', accountingMonth: 2 }
