@@ -38,6 +38,9 @@ Fuente: `docs/architecture/frontend.md`.
   orden en el shell.
 - El comportamiento global del shell vive en `src/scripts`, no en bloques inline grandes dentro de
   Astro. Solo queda inline lo crítico antes del primer render, como la selección inicial del tema.
+- Las primitivas de fecha de `src/scripts` viven en `utils.ts`, única implementación del formato ISO
+  de esa capa: ningún módulo construye fechas desde su propia regex. Al añadir una primitiva, su
+  `grep` no debe dejar otro parser ISO en `src/scripts`.
 - Las dependencias cliente entran por npm y Vite. Nada de CDN en el shell: las fuentes
   autoalojadas viven en `public/fonts` y se sirven desde el propio dominio.
 - Tailwind entra por `src/styles/global.css` con `@import "tailwindcss"` y el plugin Vite
