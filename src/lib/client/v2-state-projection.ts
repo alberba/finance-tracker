@@ -430,10 +430,16 @@ export function projectSyncV2State(
           String(instrument.userInstrument.alias || ''),
         type: String(instrument.assetClass || 'stock') as State['instruments'][number]['type'],
         symbol: String(instrument.symbol),
-        market: '',
+        // El catálogo real no lleva mercado ni unidades de apertura (viven en
+        // la configuración privada); el bootstrap de ejemplo del demo sí los
+        // trae en la fila, y se conservan cuando están (#606).
+        market: String(instrument.market || ''),
         currency: String(instrument.currency),
         provider: String(instrument.provider),
         active: true,
+        ...(typeof instrument.openingUnits === 'number'
+          ? { openingUnits: Number(instrument.openingUnits) }
+          : {}),
       })),
   )
   projected.quotes = Object.fromEntries(
@@ -458,8 +464,12 @@ export function projectSyncV2State(
             source: 'sync-v2',
             status: 'fresh' as const,
             isStale: false,
-            previousClose: null,
-            changePercent: null,
+            // Las filas reales de cotización no traen variación diaria; la del
+            // ejemplo del demo sí, y se conserva cuando está (#606).
+            previousClose:
+              typeof latest.previousClose === 'number' ? Number(latest.previousClose) : null,
+            changePercent:
+              typeof latest.changePercent === 'number' ? Number(latest.changePercent) : null,
           },
         ],
       ]
