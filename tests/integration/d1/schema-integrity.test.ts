@@ -30,21 +30,21 @@ function insertBudget(
   sqlite
     .prepare(
       `INSERT INTO budget_entries
-        (id, user_id, legacy_id, category_id, year, month, amount_minor, currency,
+        (id, user_id, category_id, year, month, amount_minor, currency,
          created_at, updated_at, version)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(values.id, values.userId, null, values.categoryId, 2026, 3, 1000, 'EUR', NOW, NOW, 1)
+    .run(values.id, values.userId, values.categoryId, 2026, 3, 1000, 'EUR', NOW, NOW, 1)
 }
 
 function insertSnapshot(sqlite: Sqlite, values: { id: string; userId: string }): void {
   sqlite
     .prepare(
       `INSERT INTO wealth_snapshots
-        (id, user_id, legacy_id, snapshot_date, year, month, created_at, updated_at, version)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (id, user_id, snapshot_date, year, month, created_at, updated_at, version)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(values.id, values.userId, null, '2026-03-31', 2026, 3, NOW, NOW, 1)
+    .run(values.id, values.userId, '2026-03-31', 2026, 3, NOW, NOW, 1)
 }
 
 function insertTransaction(
@@ -54,14 +54,13 @@ function insertTransaction(
   sqlite
     .prepare(
       `INSERT INTO transactions
-        (id, user_id, legacy_id, account_id, category_id, type, date, description,
+        (id, user_id, account_id, category_id, type, date, description,
          amount_minor, currency, created_at, updated_at, version)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       values.id,
       values.userId,
-      null,
       values.accountId,
       values.categoryId ?? null,
       'expense',
@@ -75,7 +74,7 @@ function insertTransaction(
     )
 }
 
-describe('v2 schema integrity contract', () => {
+describe('schema integrity contract', () => {
   let testDb: TestDatabase
 
   beforeEach(() => {
@@ -114,25 +113,13 @@ describe('v2 schema integrity contract', () => {
     }
   })
 
-  it('declares every natural and migration-correlation key as UNIQUE', () => {
+  it('declares every natural key as UNIQUE', () => {
     const expectedUniqueKeys: Array<[string, readonly string[]]> = [
       ['user_identities', ['provider', 'subject']],
-      ['accounts', ['user_id', 'legacy_id']],
-      ['categories', ['user_id', 'legacy_id']],
-      ['twr_liquidity_accounts', ['user_id', 'legacy_id']],
-      ['transactions', ['user_id', 'legacy_id']],
-      ['subscriptions', ['user_id', 'legacy_id']],
-      ['recurring_rules', ['user_id', 'legacy_id']],
-      ['pending_movements', ['user_id', 'legacy_id']],
-      ['budget_entries', ['user_id', 'legacy_id']],
       ['budget_entries', ['user_id', 'category_id', 'year', 'month']],
-      ['goals', ['user_id', 'legacy_id']],
       ['goals', ['user_id', 'key']],
-      ['wealth_snapshots', ['user_id', 'legacy_id']],
       ['wealth_snapshots', ['user_id', 'year', 'month']],
-      ['contributions', ['user_id', 'legacy_id']],
       ['integration_credentials', ['user_id', 'provider']],
-      ['stockevents_symbol_mappings', ['user_id', 'legacy_id']],
       ['stockevents_symbol_mappings', ['user_id', 'stockevents_symbol']],
       ['user_instruments', ['user_id', 'instrument_id']],
       ['market_instruments', ['provider', 'normalized_symbol']],
@@ -240,14 +227,13 @@ describe('v2 schema integrity contract', () => {
     testDb.sqlite
       .prepare(
         `INSERT INTO contributions
-          (id, user_id, legacy_id, date, amount_minor, currency, portfolio_date,
+          (id, user_id, date, amount_minor, currency, portfolio_date,
            portfolio_value_minor, flow_minor, created_at, updated_at, version)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         'contribution-cascade',
         user.id,
-        null,
         '2026-03-01',
         1000,
         'EUR',
@@ -282,14 +268,13 @@ describe('v2 schema integrity contract', () => {
     testDb.sqlite
       .prepare(
         `INSERT INTO recurring_rules
-          (id, user_id, legacy_id, name, type, account_id, category_id, amount_minor,
+          (id, user_id, name, type, account_id, category_id, amount_minor,
            currency, frequency, next_run_date, status, created_at, updated_at, version)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         'rule-cascade',
         user.id,
-        null,
         'Regla',
         'expense',
         account.id,
@@ -306,14 +291,13 @@ describe('v2 schema integrity contract', () => {
     testDb.sqlite
       .prepare(
         `INSERT INTO pending_movements
-          (id, user_id, legacy_id, recurring_rule_id, account_id, category_id,
+          (id, user_id, recurring_rule_id, account_id, category_id,
            amount_minor, currency, due_date, status, created_at, updated_at, version)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         'pending-cascade',
         user.id,
-        null,
         'rule-cascade',
         account.id,
         null,

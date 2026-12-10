@@ -18,7 +18,6 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
   const currency = state.currency
   const accounts = state.accounts.map((account) => ({
     id: account.id,
-    legacyId: account.id,
     name: account.name,
     kind: account.kind,
     currency,
@@ -34,7 +33,6 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
       .toSorted((a, b) => a.sortOrder - b.sortOrder)
       .map((category) => ({
         id: category.id,
-        legacyId: null,
         name: category.name,
         kind: category.kind,
         sortOrder: category.sortOrder,
@@ -47,7 +45,6 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
 
   const transactions = state.transactions.map((transaction) => ({
     id: transaction.id,
-    legacyId: null,
     type: transaction.type,
     date: transaction.date,
     accountingMonth:
@@ -77,7 +74,6 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
 
   const subscriptions = state.subscriptions.map((subscription) => ({
     id: subscription.id,
-    legacyId: null,
     name: subscription.name,
     amount: subscription.amount,
     accountId: subscription.accountId,
@@ -97,7 +93,6 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
     return [
       {
         id: `demo-budget-${(budgetCounter += 1)}`,
-        legacyId: null,
         categoryId,
         year: cell.year,
         month: cell.month,
@@ -110,7 +105,6 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
 
   const goals = state.goals.map((goal) => ({
     id: goal.id,
-    legacyId: null,
     key: goal.key,
     categoryId: categoryIdFor(goal.categoryId),
     name: goal.name,
@@ -124,7 +118,6 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
 
   const wealthSnapshots = state.wealthSnapshots.map((snapshot) => ({
     id: snapshot.id,
-    legacyId: null,
     snapshotDate: `${snapshot.year}-${String(snapshot.month).padStart(2, '0')}-01`,
     year: snapshot.year,
     month: snapshot.month,
@@ -138,7 +131,6 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
 
   const contributions = state.contributions.map((contribution) => ({
     id: contribution.id,
-    legacyId: null,
     date: contribution.date,
     amount: contribution.amount,
     portfolioDate: contribution.portfolioDate,
@@ -154,7 +146,6 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
 
   const recurringRules = state.recurringRules.map((rule) => ({
     id: rule.id,
-    legacyId: rule.id,
     type: rule.type,
     accountId: rule.accountId,
     destinationAccountId: rule.destinationAccountId ?? null,
@@ -188,7 +179,6 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
     const quote = state.quotes[instrument.id]
     return {
       id: instrument.id,
-      legacyId: instrument.id,
       symbol: instrument.symbol,
       assetClass: instrument.type,
       currency: instrument.currency,

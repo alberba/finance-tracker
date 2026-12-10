@@ -71,7 +71,7 @@ function setupState(pendingMovements: PendingMovement[]) {
 }
 
 // The State and the cache agree on the server's own ids (#613): no
-// legacyId correlation stands between a local reference and its row.
+// correlation stands between a local reference and its row.
 async function seedServerRefs(): Promise<void> {
   const cacheDb = await openStorage(USER_ID)
   await putEntity(cacheDb, 'account', { id: 'srv-account', version: 0 })
