@@ -130,9 +130,9 @@ describe("POST /api/sync", () => {
 
   it("recovers a stale processing create without duplicating a partially applied entity", async () => {
     const commandId = "recover-partial-create";
-    const legacyId = "local-account-recovery";
+    const clientId = "local-account-recovery";
     await runWithDb(testDb.db, accountsRepository.create(principal.userId, {
-      legacyId, name: "Ya aplicada", kind: "cash", currency: "EUR", openingBalance: 25,
+      id: clientId, name: "Ya aplicada", kind: "cash", currency: "EUR", openingBalance: 25,
     }));
     await runWithDb(testDb.db, syncRepository.createCommand(principal.userId, {
       id: commandId, commandType: "create", status: "processing", result: null,
@@ -144,12 +144,22 @@ describe("POST /api/sync", () => {
 
     const outcome = await runWithDb(testDb.db, applyOneCommand(principal.userId, {
       commandId, action: "create", entityType: "account",
-      data: { legacyId, name: "Ya aplicada", kind: "cash", currency: "EUR", openingBalance: 25 },
+      data: { id: clientId, name: "Ya aplicada", kind: "cash", currency: "EUR", openingBalance: 25 },
     }));
 
     expect(outcome.status).toBe("noop");
     expect(await runWithDb(testDb.db, accountsRepository.listByUser(principal.userId))).toHaveLength(1);
     expect((await runWithDb(testDb.db, syncRepository.getCommand(principal.userId, commandId)))?.result).not.toBeNull();
+  });
+
+  it("rejects a create that carries legacyId instead of reconciling by it", async () => {
+    const outcome = await runWithDb(testDb.db, applyOneCommand(principal.userId, {
+      commandId: "create-with-legacy-id", action: "create", entityType: "account",
+      data: { legacyId: "local-account", name: "Cuenta", kind: "cash", currency: "EUR", openingBalance: 0 },
+    }));
+
+    expect(outcome.status).toBe("rejected");
+    expect(await runWithDb(testDb.db, accountsRepository.listByUser(principal.userId))).toHaveLength(0);
   });
 
   it("answers a command still inside its processing lease with in_progress and halts the batch, not a 500 (issue #202)", async () => {

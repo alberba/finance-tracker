@@ -92,37 +92,6 @@ describe("round trip: identidad propia para entidades nuevas", () => {
     expect(rows[0].id).toBe(id);
   });
 
-  it("la identidad del cliente convive con la correlación por identificador derivado", async () => {
-    trip.cleanup();
-    trip = await startRoundTrip(async (db, userId) => {
-      const accountsRepository = await import("../../../../src/db/repositories/accounts");
-      // Una fila como la escribe la migración de v1: sin identidad propia,
-      // reconciliable sólo por su identificador derivado de los datos.
-      await runWithDb(db, accountsRepository.createCategory(userId, {
-        name: "Comida",
-        kind: "expense",
-        legacyId: "expense:Comida",
-      }));
-    });
-
-    // El cliente que todavía no ha migrado esta sección reenvía su `create`
-    // derivado: sigue siendo un no-op contra la fila migrada.
-    await trip.asOtherDevice([
-      {
-        commandId: crypto.randomUUID(),
-        action: "create",
-        entityType: "category",
-        data: { name: "Comida", kind: "expense", legacyId: "expense:Comida" },
-      },
-    ]);
-
-    const rows = await trip.testDb.db
-      .select()
-      .from(categories)
-      .where(and(eq(categories.userId, trip.userId), eq(categories.legacyId, "expense:Comida")));
-    expect(rows).toHaveLength(1);
-  });
-
   // -- contraer: el camino de escritura deja de correlacionar por datos ----
 
   it("una entidad nueva se almacena con la identidad que le dio el cliente, no con una derivada de sus datos", async () => {

@@ -27,7 +27,7 @@ describe("round trip: sincronización", () => {
         commandId: crypto.randomUUID(),
         action: "create",
         entityType: "account",
-        data: { name: "Desde el móvil", kind: "cash", currency: "EUR", openingBalance: 10, legacyId: "movil" },
+        data: { id: "movil", name: "Desde el móvil", kind: "cash", currency: "EUR", openingBalance: 10 },
       },
     ]);
 
