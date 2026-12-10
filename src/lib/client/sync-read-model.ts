@@ -15,6 +15,9 @@
  * it supplies a model and a queue, and these operations do the rest.
  */
 
+import { Schema } from 'effect'
+
+import { validator } from '../schema'
 import {
   transactionOperationSchema,
   type SyncCommandInput,
@@ -47,6 +50,90 @@ export interface RemoteChange {
   payload: string | null
 }
 
+/**
+ * Wire shapes as they enter this module. Network data is validated here,
+ * once, with Effect Schema — never again downstream. Excess properties are
+ * ignored because server rows carry storage columns (`id`, `userId`,
+ * `createdAt` on a change; `year` on a bootstrap) that are not part of the
+ * read model. Entity rows keep every field: the schema only gates their
+ * shape, so the parsed original is what gets applied.
+ */
+const nonEmptyString = Schema.String.check(Schema.isMinLength(1))
+const nonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+const cachedEntityShape = validator(Schema.Struct({ id: nonEmptyString }), {
+  onExcessProperty: 'ignore',
+})
+const recordShape = validator(Schema.Record(Schema.String, Schema.Unknown), {
+  onExcessProperty: 'ignore',
+})
+const remoteChangeShape = validator(
+  Schema.Struct({
+    revision: Schema.optional(nonNegativeInt),
+    entityType: nonEmptyString,
+    entityId: Schema.String,
+    changeType: nonEmptyString,
+    payload: Schema.optional(Schema.NullOr(Schema.String)),
+  }),
+  { onExcessProperty: 'ignore' },
+)
+const entityListShape = Schema.Array(cachedEntityShape.schema)
+const recordListShape = Schema.Array(Schema.Record(Schema.String, Schema.Unknown))
+const syncBootstrapShape = validator(
+  Schema.Struct({
+    revision: nonNegativeInt,
+    settings: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
+    accounts: entityListShape,
+    categories: entityListShape,
+    transactions: entityListShape,
+    subscriptions: entityListShape,
+    recurringRules: entityListShape,
+    pendingMovements: entityListShape,
+    budgetEntries: entityListShape,
+    goals: entityListShape,
+    contributions: entityListShape,
+    userInstruments: entityListShape,
+    wealthSnapshots: entityListShape,
+    instruments: Schema.optional(recordListShape),
+    twrLiquidityAccounts: Schema.optional(recordListShape),
+    stockeventsSymbolMappings: Schema.optional(recordListShape),
+    stockeventsCashMappings: Schema.optional(recordListShape),
+    stockeventsCashSyncEntries: Schema.optional(recordListShape),
+  }),
+  { onExcessProperty: 'ignore' },
+)
+
+/** Validates a bootstrap payload as it enters the read model; throws when it is not one. */
+export function parseSyncBootstrap(input: unknown): SyncV2Bootstrap {
+  if (!syncBootstrapShape.safeParse(input).success) {
+    throw new Error('El bootstrap recibido no es válido.')
+  }
+  return input as SyncV2Bootstrap
+}
+
+function parseRemoteChange(change: unknown): RemoteChange {
+  const parsed = remoteChangeShape.safeParse(change)
+  if (!parsed.success) throw new Error('Cambio remoto inválido.')
+  return { ...parsed.data, payload: parsed.data.payload ?? null }
+}
+
+function parseJsonPayload(payload: string | null, invalidMessage: string): unknown {
+  try {
+    return JSON.parse(payload ?? 'null') as unknown
+  } catch {
+    throw new Error(invalidMessage)
+  }
+}
+
+function parseEntityPayload(change: RemoteChange): CachedEntity {
+  const parsed = parseJsonPayload(change.payload, 'Entidad remota inválida.')
+  if (!cachedEntityShape.safeParse(parsed).success) {
+    throw new Error('Entidad remota inválida.')
+  }
+  const row = parsed as CachedEntity
+  if (row.id !== change.entityId) throw new Error('Entidad remota inválida.')
+  return row
+}
+
 export function emptyReadModel(): SyncV2Bootstrap {
   return {
     revision: 0,
@@ -71,11 +158,19 @@ export function applyRemoteChanges(
   changes: RemoteChange[],
   revision: number,
 ): SyncV2Bootstrap {
+  const validated = changes.map(parseRemoteChange)
   let next = { ...model }
-  for (const change of changes) {
+  for (const change of validated) {
     if (change.entityType === 'userSettings') {
-      const settings = JSON.parse(change.payload ?? 'null')
-      if (!settings || typeof settings !== 'object') throw new Error('Ajustes remotos inválidos.')
+      const parsed = parseJsonPayload(change.payload, 'Ajustes remotos inválidos.')
+      if (!recordShape.safeParse(parsed).success || Array.isArray(parsed)) {
+        throw new Error('Ajustes remotos inválidos.')
+      }
+      const settings = parsed as {
+        version?: unknown
+        twrLiquidityAccounts?: CachedEntity[]
+        stockeventsCashMappings?: CachedEntity[]
+      } & Record<string, unknown>
       if (Number(settings.version ?? 0) < Number(next.settings?.version ?? 0)) continue
       next = {
         ...next,
@@ -94,8 +189,7 @@ export function applyRemoteChanges(
     if (change.changeType === 'remove') {
       if (index >= 0) rows.splice(index, 1)
     } else {
-      const row = JSON.parse(change.payload ?? 'null') as CachedEntity | null
-      if (!row || row.id !== change.entityId) throw new Error('Entidad remota inválida.')
+      const row = parseEntityPayload(change)
       if (index < 0) rows.push(row)
       else if (Number(row.version ?? 0) >= Number(rows[index].version ?? 0)) {
         const previous = rows[index]

@@ -73,6 +73,7 @@ import { ClientStorage, type ClientStorageError } from '../lib/client/storage'
 import {
   applyPendingCommands,
   applyRemoteChanges,
+  parseSyncBootstrap,
   type RemoteChange,
 } from '../lib/client/sync-read-model'
 import { watchSyncConnection, withSyncLock } from '../lib/client/sync-connection'
@@ -461,7 +462,15 @@ export const useSyncStore = defineStore('sync', () => {
           `No se pudieron cargar tus datos (${response.status}). Reintentando…`,
         )
       }
-      const bootstrap = (yield* readJson(response)) as SyncV2Bootstrap
+      const payload = yield* readJson(response)
+      const bootstrap = yield* Effect.try({
+        try: () => parseSyncBootstrap(payload),
+        catch: (error) =>
+          new SyncError({
+            message:
+              error instanceof Error ? error.message : 'El bootstrap recibido no es válido.',
+          }),
+      })
       readModel = yield* saveReadModel(bootstrap)
       readModelStale = false
       revision.value = readModel.revision
