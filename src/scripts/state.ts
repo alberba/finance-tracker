@@ -2,7 +2,6 @@ import { parseDashboardLayout } from '../lib/dashboard-layout'
 import { DEFAULT_INVESTMENT_GROUPING, parseInvestmentGrouping } from '../lib/investment-grouping'
 import { remoteOperationSchema } from '../lib/bitvavo-types'
 import { asMonth } from '../lib/month'
-import { FINANCE_TRACKER_SEED } from '../data/seed'
 import { FINANCE_TRACKER_DEMO_SEED } from '../data/demo-seed'
 import { isDemoMode } from './demo-mode'
 import {
@@ -90,9 +89,9 @@ export const EMPTY_STATE_SEED = {
   },
 }
 
-export const BASE_SEED: unknown = isDemoMode()
-  ? FINANCE_TRACKER_DEMO_SEED
-  : FINANCE_TRACKER_SEED || EMPTY_STATE_SEED
+// Fuera del demo la base es el estado vacío: una cuenta real nunca se rellena
+// con los datos sintéticos de seed.json si a un candidato le falta un campo (#604).
+export const BASE_SEED: unknown = isDemoMode() ? FINANCE_TRACKER_DEMO_SEED : EMPTY_STATE_SEED
 
 /**
  * En modo demo cada clave de localStorage lleva un sufijo propio: así ni se
