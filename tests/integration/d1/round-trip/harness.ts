@@ -400,6 +400,7 @@ export async function seedLinkMovement(db: TestDatabase['db'], userId: string): 
   const cash = await runWithDb(
     db,
     accountsRepository.create(userId, {
+      id: LINK_CASH_ID,
       name: 'Broker',
       kind: 'cash',
       currency: 'EUR',

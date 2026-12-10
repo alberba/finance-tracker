@@ -77,7 +77,7 @@ export const noBannedTerms: Rule.RuleModule = {
     return {
       Program(node) {
         for (const comment of context.sourceCode.getAllComments()) {
-          check(comment.value, comment as Rule.Node, false)
+          check(comment.value, comment as unknown as Rule.Node, false)
         }
         void node
       },

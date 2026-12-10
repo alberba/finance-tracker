@@ -205,7 +205,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       categoryId: projectedCategoryId(transaction),
       description: String(transaction.description || ''),
       amount: Number(transaction.amount || 0),
-      createdAt: String(transaction.createdAt || ''),
+      ...(transaction.createdAt ? { createdAt: String(transaction.createdAt) } : {}),
       ...(transaction.time ? { time: String(transaction.time) } : {}),
       declared: Boolean(transaction.declared),
       movementCurrency: String(transaction.currency || trade?.currency || projected.currency),
