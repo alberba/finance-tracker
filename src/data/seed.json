@@ -9,103 +9,119 @@
   "accounts": [
     {
       "id": "revolut",
+      "kind": "cash",
       "name": "Revolut",
       "openingBalance": 1200.0
     },
     {
       "id": "santander",
+      "kind": "cash",
       "name": "Santander",
       "openingBalance": 800.0
     },
     {
       "id": "trade-republic",
+      "kind": "cash",
       "name": "Trade Republic",
       "openingBalance": 500.0
     },
     {
       "id": "myinvestor",
+      "kind": "cash",
       "name": "MyInvestor",
       "openingBalance": 1500.0
     },
     {
       "id": "trading-212",
+      "kind": "cash",
       "name": "Trading 212",
       "openingBalance": 300.0
     },
     {
       "id": "openbank",
+      "kind": "cash",
       "name": "Openbank",
       "openingBalance": 950.0
     },
     {
       "id": "revolut-ahorros",
+      "kind": "cash",
       "name": "Revolut Ahorros",
       "openingBalance": 3000.0
     },
     {
       "id": "efectivo",
+      "kind": "cash",
       "name": "Efectivo",
       "openingBalance": 100.0
     },
     {
       "id": "matchbetting",
+      "kind": "cash",
       "name": "Matchbetting",
       "openingBalance": 50.0
     },
     {
       "id": "bitvavo",
+      "kind": "cash",
       "name": "Bitvavo",
       "openingBalance": 200.0
-    }
-  ],
-  "investmentAssets": [
+    },
     {
       "id": "fondos-indexados",
+      "kind": "investment",
       "name": "Fondos Indexados",
       "openingBalance": 5000.0
     },
     {
       "id": "oro",
+      "kind": "investment",
       "name": "Oro",
       "openingBalance": 400.0
     },
     {
       "id": "etf-plata",
+      "kind": "investment",
       "name": "ETF Plata",
       "openingBalance": 250.0
     },
     {
       "id": "etf-aged",
+      "kind": "investment",
       "name": "ETF AGED",
       "openingBalance": 300.0
     },
     {
       "id": "etf-xdwh",
+      "kind": "investment",
       "name": "ETF XDWH",
       "openingBalance": 350.0
     },
     {
       "id": "etf-sxrs",
+      "kind": "investment",
       "name": "ETF SXRS",
       "openingBalance": 300.0
     },
     {
       "id": "etf-iqqi",
+      "kind": "investment",
       "name": "ETF IQQI",
       "openingBalance": 280.0
     },
     {
       "id": "acciones",
+      "kind": "investment",
       "name": "Acciones",
       "openingBalance": 900.0
     },
     {
       "id": "crypto",
+      "kind": "investment",
       "name": "Crypto",
       "openingBalance": 600.0
     }
   ],
-  "liabilities": [],
   "transactions": [
     {
       "id": "seed-tx-001",

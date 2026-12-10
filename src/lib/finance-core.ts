@@ -26,8 +26,23 @@ export interface Entity {
   id: string
   name: string
   openingBalance: number
+  /**
+   * The account's own kind (#608): its snapshot balance is read from the
+   * bucket of this kind. Absent in hand-built fixtures, where the function
+   * being called already says which kind of account it was handed.
+   */
+  kind?: 'cash' | 'investment' | 'liability'
   /** Retired: kept so its history resolves, never offered for new movements. */
   archived?: boolean
+}
+
+type SnapshotBucket = 'accounts' | 'investments' | 'liabilities'
+
+function snapshotBucketOf(entity: Entity, fallback: SnapshotBucket): SnapshotBucket {
+  if (entity.kind === 'investment') return 'investments'
+  if (entity.kind === 'liability') return 'liabilities'
+  if (entity.kind === 'cash') return 'accounts'
+  return fallback
 }
 
 /** The accounts still offered for new movements: the archived ones stay out. */
@@ -117,7 +132,12 @@ export function computeAccountBalance(
     return 0
   }
 
-  const latestSnapshot = getLatestSnapshotValue(snapshots, 'accounts', accountId, month)
+  const latestSnapshot = getLatestSnapshotValue(
+    snapshots,
+    snapshotBucketOf(account, 'accounts'),
+    accountId,
+    month,
+  )
   let startMonth = 0 // before January: no snapshot yet
   let balance = Number(account.openingBalance || 0)
 
@@ -215,7 +235,12 @@ export function computeInvestmentValue(
     return 0
   }
 
-  const latestSnapshot = getLatestSnapshotValue(snapshots, 'investments', assetId, month)
+  const latestSnapshot = getLatestSnapshotValue(
+    snapshots,
+    snapshotBucketOf(asset, 'investments'),
+    assetId,
+    month,
+  )
   let startMonth = 0 // before January: no snapshot yet
   let value = Number(asset.openingBalance || 0)
 
@@ -260,7 +285,12 @@ export function computeLiabilityValue(
     return 0
   }
 
-  const latestSnapshot = getLatestSnapshotValue(snapshots, 'liabilities', liabilityId, month)
+  const latestSnapshot = getLatestSnapshotValue(
+    snapshots,
+    snapshotBucketOf(liability, 'liabilities'),
+    liabilityId,
+    month,
+  )
   if (latestSnapshot) {
     return round2(latestSnapshot.value)
   }
@@ -268,20 +298,26 @@ export function computeLiabilityValue(
   return round2(Number(liability.openingBalance || 0))
 }
 
+/**
+ * The wealth of a month over the one account collection (#608): each
+ * account contributes by the `kind` it carries, so a kind change moves its
+ * balance between the totals without any list to move it between.
+ */
 export function getWealthByMonth(
   month: MonthOrStart,
   accounts: Entity[],
-  investmentAssets: Entity[],
-  liabilities: Entity[],
   transactions: Transaction[],
   snapshots: Record<string, Snapshot>,
   instruments?: InstrumentAssetLink[],
   categories: readonly Category[] = [],
 ): WealthSnapshot {
-  const liquidity = accounts.reduce(
-    (sum, item) => sum + computeAccountBalance(item.id, month, accounts, transactions, snapshots),
-    0,
-  )
+  const investmentAssets = accounts.filter((item) => item.kind === 'investment')
+  const liquidity = accounts
+    .filter((item) => item.kind === 'cash' || item.kind === undefined)
+    .reduce(
+      (sum, item) => sum + computeAccountBalance(item.id, month, accounts, transactions, snapshots),
+      0,
+    )
   const investment = investmentAssets.reduce(
     (sum, item) =>
       sum +
@@ -296,10 +332,9 @@ export function getWealthByMonth(
       ),
     0,
   )
-  const liabilitiesValue = liabilities.reduce(
-    (sum, item) => sum + computeLiabilityValue(item.id, month, liabilities, snapshots),
-    0,
-  )
+  const liabilitiesValue = accounts
+    .filter((item) => item.kind === 'liability')
+    .reduce((sum, item) => sum + computeLiabilityValue(item.id, month, accounts, snapshots), 0)
 
   return {
     liquidity: round2(liquidity),

@@ -49,7 +49,8 @@ export const useInvestmentStore = defineStore('investment', () => {
   const { showToast } = useToast()
   const ui = uiStore.ui
 
-  const accounts = computed(() => financialStateStore.accounts)
+  /** The cash accounts an investment movement is paid from: a derived reading (#608). */
+  const cashAccounts = computed(() => financialStateStore.cashAccounts)
   const investmentCategories = computed(() =>
     categoriesOfKind(financialStateStore.state.categories, 'investment'),
   )
@@ -107,7 +108,7 @@ export const useInvestmentStore = defineStore('investment', () => {
   /** The chosen investment account when it exists, otherwise the one of the symbol's instrument. */
   function resolveDestination(chosen: string | undefined, symbol: string): string | undefined {
     const known = (id: string | undefined) =>
-      financialStateStore.activeInvestmentAssets.some((asset) => asset.id === id) ? id : undefined
+      financialStateStore.activeInvestmentAccounts.some((asset) => asset.id === id) ? id : undefined
     return known(chosen?.trim()) ?? known(defaultInvestmentAccountId(symbol))
   }
 
@@ -186,7 +187,7 @@ export const useInvestmentStore = defineStore('investment', () => {
   }
 
   return {
-    accounts,
+    cashAccounts,
     investmentCategories,
     dashboardViewModel,
     isBitvavoBrokerAccount,

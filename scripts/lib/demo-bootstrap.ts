@@ -16,12 +16,7 @@ const CATEGORY_KIND_ORDER: BudgetType[] = ['income', 'expense', 'saving', 'inves
 
 export function buildDemoBootstrap(state: State): Record<string, unknown> {
   const currency = state.currency
-  const accountKinds = [
-    ...state.accounts.map((account) => ({ ...account, kind: 'cash' })),
-    ...state.investmentAssets.map((account) => ({ ...account, kind: 'investment' })),
-    ...state.liabilities.map((account) => ({ ...account, kind: 'liability' })),
-  ]
-  const accounts = accountKinds.map((account) => ({
+  const accounts = state.accounts.map((account) => ({
     id: account.id,
     legacyId: account.id,
     name: account.name,

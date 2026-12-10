@@ -8,6 +8,7 @@ import {
   type Snapshot,
   type Transaction,
 } from '../../lib/finance-core'
+import { accountsOfKind, cashAccounts } from '../../lib/accounts'
 import { formatMonthName } from '../../lib/format'
 import { round2 } from '../../lib/number'
 import type { SnapshotKind, State } from '../../scripts/types'
@@ -104,9 +105,9 @@ function hasSnapshot(snapshot: Snapshot | undefined): boolean {
 }
 
 export function buildWealthViewModel(state: State, month: Month): WealthViewModel {
-  const accounts = state.accounts as Entity[]
-  const investmentAssets = state.investmentAssets as Entity[]
-  const liabilities = state.liabilities as Entity[]
+  const accounts = cashAccounts(state.accounts) as Entity[]
+  const investmentAssets = accountsOfKind(state.accounts, 'investment') as Entity[]
+  const liabilities = accountsOfKind(state.accounts, 'liability') as Entity[]
   const transactions = state.transactions as Transaction[]
   const snapshots = state.snapshots as Record<string, Snapshot>
 

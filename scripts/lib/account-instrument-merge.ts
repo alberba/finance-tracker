@@ -45,6 +45,7 @@ import {
   sameName,
 } from './repair-shared'
 import { normalizeSymbol } from '../../src/domain/investment/symbol-matching'
+import { accountsOfKind } from '../../src/lib/accounts'
 import { buildBootstrapPayload } from '../../src/lib/server/bootstrap-payload'
 import { projectSyncState, type SyncBootstrap } from '../../src/lib/client/state-projection'
 import {
@@ -333,12 +334,14 @@ export async function buildAccountMergePlan(
     if (!touchedYears.has(year)) continue
     const state = await loadYearState(db, userId, year)
     const valueOf = (accountName: string, month: number): number => {
-      const asset = state.investmentAssets.find((item) => item.name === accountName)
+      const asset = accountsOfKind(state.accounts, 'investment').find(
+        (item) => item.name === accountName,
+      )
       if (!asset) return 0
       return computeInvestmentValue(
         asset.id,
         month as Month,
-        state.investmentAssets,
+        accountsOfKind(state.accounts, 'investment'),
         state.transactions,
         state.snapshots,
         state.instruments,
@@ -577,8 +580,6 @@ export async function measureMergeInvariants(db: Db, userId: string): Promise<Me
       const { net } = getWealthByMonth(
         month as Month,
         state.accounts,
-        state.investmentAssets,
-        state.liabilities,
         state.transactions,
         state.snapshots,
         state.instruments,

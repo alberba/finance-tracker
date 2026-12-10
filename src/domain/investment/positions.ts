@@ -1,3 +1,4 @@
+import { accountsOfKind } from '../../lib/accounts'
 import { categoryNameOf } from '../../lib/categories'
 import { round2, round8 } from '../../lib/number'
 import { movementBelongsToInvestmentAsset, type Entity } from '../../lib/finance-core'
@@ -13,8 +14,8 @@ import { quoteUnitPrice } from './valuation'
 //
 // La clave es (cuenta, instrumento). Este módulo es la base de las vistas por
 // cuenta, por instrumento y por tipo: devuelve la lista plana y cada vista
-// agrupa o filtra sobre ella. «Cuenta de inversión» es hoy una entrada de
-// `state.investmentAssets`.
+// agrupa o filtra sobre ella. «Cuenta de inversión» es una lectura derivada
+// de la colección única de cuentas por su `kind` (#608).
 
 export interface AccountPosition {
   accountId: string
@@ -80,7 +81,7 @@ interface Holding {
  * lives in `movementBelongsToInvestmentAsset`, shared with the account's value.
  */
 export function accountOfMovement(state: State, tx: Transaction): string | null {
-  const assets = state.investmentAssets as Entity[]
+  const assets = accountsOfKind(state.accounts, 'investment') as Entity[]
   const account = assets.find((asset) =>
     movementBelongsToInvestmentAsset(
       tx,
@@ -127,7 +128,10 @@ interface AccountMovements {
 /** One pass over the movements up to the month: what each account holds and what went into it. */
 function collectMovements(state: State, month: MonthOrStart): AccountMovements {
   const invested = new Map<string, number>(
-    state.investmentAssets.map((asset) => [asset.id, Number(asset.openingBalance || 0)]),
+    accountsOfKind(state.accounts, 'investment').map((asset) => [
+      asset.id,
+      Number(asset.openingBalance || 0),
+    ]),
   )
   const owned = state.transactions
     .filter((tx) => tx.type === 'investment' && Number(tx.month) <= month)
@@ -193,7 +197,7 @@ function breakdownAccounts(
   const { holdings, invested } = collectMovements(state, month)
   const breakdowns: AccountBreakdown[] = []
 
-  for (const account of state.investmentAssets) {
+  for (const account of accountsOfKind(state.accounts, 'investment')) {
     if (options.accountId !== undefined && account.id !== options.accountId) continue
     const own = holdings.filter((holding) => holding.accountId === account.id)
 

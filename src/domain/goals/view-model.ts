@@ -8,6 +8,7 @@ import {
 } from '../../lib/finance-core'
 import type { Goal, GoalKey, State } from '../../scripts/types'
 import { round2 } from '../../scripts/utils'
+import { accountsOfKind } from '../../lib/accounts'
 import { categoryNameOf } from '../../lib/categories'
 import { getInvestmentBuckets } from '../investment/buckets'
 
@@ -101,24 +102,23 @@ export function goalGroup(key: GoalKey): GoalGroup {
 }
 
 function buildCurrentMap(state: State, month: Month): Record<GoalKey, number> {
+  const investmentAccounts = accountsOfKind(state.accounts, 'investment') as Entity[]
   const wealth = getWealthByMonth(
     month,
     state.accounts as Entity[],
-    state.investmentAssets as Entity[],
-    state.liabilities as Entity[],
     state.transactions as Transaction[],
     state.snapshots as Record<string, Snapshot>,
     state.instruments,
     state.categories,
   )
   const { fundsValue, cryptoValue } = getInvestmentBuckets(
-    state.investmentAssets,
+    investmentAccounts,
     month,
     (assetId, targetMonth) =>
       computeInvestmentValue(
         assetId,
         targetMonth,
-        state.investmentAssets as Entity[],
+        investmentAccounts,
         state.transactions as Transaction[],
         state.snapshots as Record<string, Snapshot>,
         state.instruments,

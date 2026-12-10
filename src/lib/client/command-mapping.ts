@@ -55,11 +55,11 @@
  *   pending movements. A pending movement whose recurring-rule reference
  *   remains unresolved is not enqueued and returns failure.
  * - `settings.ts`'s TWR liquidity toggle sends the whole selection through
- *   `syncTwrLiquidityAccounts` (a `settingsUpdate`), resolved to server
- *   `account` ids.
+ *   `syncTwrLiquidityAccounts` in `account-write.ts` (a `settingsUpdate`),
+ *   resolved to server `account` ids.
  * - `wealth.ts`'s `saveSnapshot` sync-upserts the `wealthSnapshot` row with
  *   its balances nested under `data.balances` (resolved to server `account`
- *   ids via `resolveEntityId`) — see `command-schemas.ts`'s doc comment for
+ *   ids via `settledAccountId`) — see `command-schemas.ts`'s doc comment for
  *   why `snapshot_balances` travels nested instead of as its own command.
  * - `market.ts` syncs private quote configuration and holdings through
  *   `userInstrument.quoteConfig`. Its creation materializes the shared
@@ -68,8 +68,9 @@
  *   (`stockeventsEnabled`, `stockeventsCashMappings`) and its symbol/cash
  *   rows through the `stockeventsMapping`/`stockeventsCashEntry` entities.
  *   Only `integration_credentials` stays excluded (WP12 owns encryption).
- * - `settings.ts`'s three `EntityKey` values all map to the single v2
- *   `account` entity; the list shown in the UI determines its `kind`.
+ * - Accounts are addressed by their own id since #608 — see
+ *   `account-write.ts`, which publishes their intentions; the kind travels
+ *   on the account itself, not on the list the UI showed it in.
  * - `data.ts`'s JSON restore and "empezar de cero" call their own v2
  *   endpoints (`/api/data/import`, `/api/state/initialize`) and reload —
  *   intentionally not routed through the sync command outbox.
@@ -329,24 +330,6 @@ async function resolveStoredEntityId(
 ): Promise<string | null> {
   const ref = await syncStore.getEntityRef(entityType, localId)
   return ref?.entityId ?? (await syncStore.peekPendingCreateId(entityType, identityMatch(localId)))
-}
-
-/**
- * Sends the whole TWR liquidity selection, resolved to server `account` ids.
- * An account that hasn't synced yet is left out with a warning; the next
- * toggle sends it once it has.
- */
-export async function syncTwrLiquidityAccounts(localAccountIds: readonly string[]): Promise<void> {
-  const twrLiquidityAccountIds: string[] = []
-  for (const localId of localAccountIds) {
-    const accountId = await resolveEntityId('account', localId)
-    if (accountId) {
-      twrLiquidityAccountIds.push(accountId)
-    } else {
-      warn('account', localId, 'marcar como liquidez TWR')
-    }
-  }
-  await syncSettingsUpdate({ twrLiquidityAccountIds })
 }
 
 /**

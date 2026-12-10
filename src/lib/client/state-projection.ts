@@ -43,10 +43,9 @@ export interface SyncBootstrap {
  */
 function projectDestination(
   entity: CachedEntity,
-  accountIds: Map<string, string>,
   { investment = false }: { investment?: boolean } = {},
 ): { destinationAccountId?: string } {
-  const destination = accountIds.get(String(entity.destinationAccountId))
+  const destination = String(entity.destinationAccountId || '')
   const carries = entity.type === 'saving' || (investment && entity.type === 'investment')
   return carries && destination ? { destinationAccountId: destination } : {}
 }
@@ -82,8 +81,13 @@ function projectedCategoryId(entity: CachedEntity): string | null {
   return id || null
 }
 
-function accountLegacyIdsById(entities: CachedEntity[]): Map<string, string> {
-  return new Map(entities.map((entity) => [entity.id, legacyId(entity)]))
+/** The account reference of a server row: the account's own id (#608). */
+function accountIdOf(entity: CachedEntity, field = 'accountId'): string {
+  return String(entity[field] || '')
+}
+
+function accountKindsById(entities: CachedEntity[]): Map<string, string> {
+  return new Map(entities.map((entity) => [String(entity.id), String(entity.kind || '')]))
 }
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
@@ -117,8 +121,6 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       DEFAULT_INVESTMENT_GROUPING) as State['investmentGrouping'],
     twrLiquidityAccountIds: [],
     accounts: [],
-    investmentAssets: [],
-    liabilities: [],
     categories: [],
     transactions: [],
     subscriptions: [],
@@ -143,26 +145,20 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     },
   }
   const categoryKinds = categoryKindsById(bootstrap.categories)
-  const accountIds = accountLegacyIdsById(bootstrap.accounts)
+  const accountKinds = accountKindsById(bootstrap.accounts)
 
   projected.currency = String(bootstrap.settings?.currency || projected.currency || 'EUR')
-  const projectAccount = (account: CachedEntity) => ({
-    id: legacyId(account),
+  // Accounts keep the server's own id and kind (#608): one collection, and
+  // the cash/investment/liability lists are derived readings of it.
+  projected.accounts = bootstrap.accounts.map((account) => ({
+    id: String(account.id),
+    kind: String(account.kind) as State['accounts'][number]['kind'],
     name: String(account.name || ''),
     openingBalance: Number(account.openingBalance || 0),
     ...(account.isArchived ? { archived: true } : {}),
-  })
-  projected.accounts = bootstrap.accounts
-    .filter((account) => account.kind === 'cash')
-    .map(projectAccount)
-  projected.investmentAssets = bootstrap.accounts
-    .filter((account) => account.kind === 'investment')
-    .map(projectAccount)
-  projected.liabilities = bootstrap.accounts
-    .filter((account) => account.kind === 'liability')
-    .map(projectAccount)
+  }))
   projected.twrLiquidityAccountIds = (bootstrap.twrLiquidityAccounts || [])
-    .map((entry) => accountIds.get(String(entry.accountId)) || String(entry.legacyId || ''))
+    .map((entry) => String(entry.accountId || ''))
     .filter(Boolean)
 
   // Categories keep the server's own id (#607): the lists by type and the
@@ -194,9 +190,8 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       date: String(transaction.date),
       month: asMonth(transaction.accountingMonth) ?? monthFromISO(String(transaction.date)) ?? 1,
       type: String(transaction.type) as State['transactions'][number]['type'],
-      accountId:
-        accountIds.get(String(transaction.accountId)) || String(transaction.accountId || ''),
-      ...projectDestination(transaction, accountIds, { investment: true }),
+      accountId: accountIdOf(transaction),
+      ...projectDestination(transaction, { investment: true }),
       categoryId: projectedCategoryId(transaction),
       description: String(transaction.description || ''),
       amount: Number(transaction.amount || 0),
@@ -239,7 +234,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       id: legacyId(subscription),
       name: String(subscription.name || ''),
       amount: Number(subscription.amount || 0),
-      accountId: accountIds.get(String(subscription.accountId)) || '',
+      accountId: accountIdOf(subscription),
       categoryId: projectedCategoryId(subscription),
       frequency,
       startDate,
@@ -309,7 +304,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     portfolioValue: Number(contribution.portfolioValue || 0),
     flow: Number(contribution.flow || 0),
     flowAllocations: (contribution.allocations || []).map((allocation) => ({
-      accountId: accountIds.get(String(allocation.accountId)) || String(allocation.accountId || ''),
+      accountId: accountIdOf(allocation),
       amount: Number(allocation.amount || 0),
     })),
   }))
@@ -327,9 +322,9 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       liabilities: {},
     }
     for (const balance of snapshot.balances || []) {
-      const accountId = accountIds.get(String(balance.accountId)) || String(balance.accountId || '')
+      const accountId = accountIdOf(balance)
       if (!accountId) continue
-      const kind = bootstrap.accounts.find((account) => account.id === balance.accountId)?.kind
+      const kind = accountKinds.get(String(balance.accountId))
       if (kind === 'investment') balances.investments[accountId] = Number(balance.balance || 0)
       else if (kind === 'liability') balances.liabilities[accountId] = Number(balance.balance || 0)
       else balances.accounts[accountId] = Number(balance.balance || 0)
@@ -348,8 +343,8 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
   projected.recurringRules = bootstrap.recurringRules.map((rule) => ({
     id: legacyId(rule),
     type: String(rule.type) as State['recurringRules'][number]['type'],
-    accountId: accountIds.get(String(rule.accountId)) || '',
-    ...projectDestination(rule, accountIds),
+    accountId: accountIdOf(rule),
+    ...projectDestination(rule),
     categoryId: projectedCategoryId(rule),
     description: String(rule.name || ''),
     amount: Number(rule.amount || 0),
@@ -377,8 +372,8 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
         }
       : {}),
     type: String(pending.type || 'expense') as State['pendingMovements'][number]['type'],
-    accountId: accountIds.get(String(pending.accountId)) || '',
-    ...projectDestination(pending, accountIds),
+    accountId: accountIdOf(pending),
+    ...projectDestination(pending),
     categoryId: projectedCategoryId(pending),
     description: String(pending.description || ''),
     amount: Number(pending.amount || 0),
@@ -398,7 +393,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       ({
         ...(row.quoteConfig as InstrumentQuoteConfig),
         id: row.id,
-        investmentAssetId: accountIds.get(String(row.alias)) || String(row.alias || ''),
+        investmentAssetId: String(row.alias || ''),
       }) satisfies Instrument,
   )
   projected.instruments.push(
@@ -409,9 +404,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       })
       .map((instrument) => ({
         id: legacyId(instrument),
-        investmentAssetId:
-          accountIds.get(String(instrument.userInstrument.alias)) ||
-          String(instrument.userInstrument.alias || ''),
+        investmentAssetId: String(instrument.userInstrument.alias || ''),
         type: String(instrument.assetClass || 'stock') as State['instruments'][number]['type'],
         symbol: String(instrument.symbol),
         // El catálogo real no lleva mercado ni unidades de apertura (viven en
@@ -475,11 +468,8 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     }),
   )
   // Server rows (and queued `settingsUpdate` overlays) address accounts by
-  // their server id; the UI model addresses them by legacy id.
-  const toLocalAccountId = (serverId: unknown): string => {
-    const key = String(serverId || '')
-    return accountIds.get(key) || key
-  }
+  // their server id, and so does the State now (#608).
+  const toLocalAccountId = (serverId: unknown): string => String(serverId || '')
   const queuedCashMappings = (bootstrap.settings as Record<string, unknown> | null)
     ?.stockeventsCashMappings
   const cashSource = Array.isArray(queuedCashMappings)

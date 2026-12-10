@@ -39,6 +39,7 @@ import { distinctAccountingMonth } from '../../domain/recurring/pending'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
 import { settledCategoryId } from './category-write'
+import { settledAccountId } from './account-write'
 import { resolveEntityId, syncUpdate } from './command-mapping'
 import { isReadOnlyDemoActive } from './demo-source'
 import {
@@ -827,7 +828,7 @@ async function buildRuleStepCommand(
 
 async function buildRuleData(stored: StoredRuleWrite): Promise<Record<string, unknown> | null> {
   const rule = stored.rule
-  const accountId = await resolveEntityId('account', rule.accountId)
+  const accountId = await settledAccountId(rule.accountId)
   if (!accountId) return null
   const destinationAccountId = await resolveDestination(rule)
   if (destinationAccountId === undefined) return null
@@ -857,7 +858,7 @@ async function buildPendingData(
   currency: string,
   recurringRuleId: string,
 ): Promise<Record<string, unknown> | null> {
-  const accountId = await resolveEntityId('account', pending.accountId)
+  const accountId = await settledAccountId(pending.accountId)
   if (!accountId) return null
   const destinationAccountId = await resolveDestination(pending)
   if (destinationAccountId === undefined) return null
@@ -898,7 +899,7 @@ async function resolveDestination(template: {
 }): Promise<string | null | undefined> {
   if (template.type !== 'saving') return null
   if (!template.destinationAccountId) return undefined
-  return (await resolveEntityId('account', template.destinationAccountId)) ?? undefined
+  return (await settledAccountId(template.destinationAccountId)) ?? undefined
 }
 
 // -- projection ----------------------------------------------------------------

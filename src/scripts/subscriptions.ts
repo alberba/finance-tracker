@@ -80,7 +80,9 @@ export function materializeDueSubscriptions(state: State, today: string): DueSub
   let advancedCount = 0
 
   state.subscriptions.forEach((subscription) => {
-    const accountExists = state.accounts.some((account) => account.id === subscription.accountId)
+    const accountExists = state.accounts.some(
+      (account) => account.kind === 'cash' && account.id === subscription.accountId,
+    )
     if (!subscription.active || !accountExists) {
       return
     }

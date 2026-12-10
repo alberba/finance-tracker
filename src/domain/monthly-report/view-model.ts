@@ -10,13 +10,7 @@ import type { MonthlyReportPeriod } from './period'
 /** What a report reads: movements, account names and what the position is built from. */
 export type MonthlyReportState = Pick<
   State,
-  | 'currency'
-  | 'accounts'
-  | 'investmentAssets'
-  | 'liabilities'
-  | 'snapshots'
-  | 'transactions'
-  | 'categories'
+  'currency' | 'accounts' | 'snapshots' | 'transactions' | 'categories'
 >
 
 /** How many of the period's latest movements the report lists. */
@@ -207,8 +201,6 @@ export function buildMonthlyReportViewModel(input: {
   const wealth = getWealthByMonth(
     month,
     state.accounts,
-    state.investmentAssets,
-    state.liabilities,
     state.transactions,
     state.snapshots,
     undefined,

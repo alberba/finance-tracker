@@ -13,7 +13,8 @@ export type TxSortColumn = 'date' | 'amount' | 'account' | 'type' | 'category' |
 export type SortDirection = 'asc' | 'desc'
 export type TransactionsSubTab = 'registry' | 'subscriptions'
 export type SnapshotKind = 'accounts' | 'investments' | 'liabilities'
-export type EntityKey = 'accounts' | 'investmentAssets' | 'liabilities'
+export const ACCOUNT_KINDS = ['cash', 'investment', 'liability'] as const
+export type AccountKind = (typeof ACCOUNT_KINDS)[number]
 export const INSTRUMENT_TYPES = ['stock', 'etf', 'fund', 'crypto'] as const
 export type InstrumentType = (typeof INSTRUMENT_TYPES)[number]
 export type QuoteStatus = 'fresh' | 'stale' | 'unavailable'
@@ -62,8 +63,16 @@ export interface SavingGoal {
   monthlyAmount?: number
 }
 
-export interface Entity {
+/**
+ * An account as the server stores it (#608): its own id and its `kind` —
+ * cash, investment or liability. The State keeps one collection of these;
+ * «the cash accounts», «the investment accounts» and friends are derived
+ * readings of it (`src/lib/accounts.ts`), never parallel lists. An account
+ * is a place where money is (ADR 0011): it has no symbol.
+ */
+export interface Account {
   id: string
+  kind: AccountKind
   name: string
   openingBalance: number
   /**
@@ -72,6 +81,9 @@ export interface Entity {
    */
   archived?: boolean
 }
+
+/** An account, under its old name in code that only needs identity and balance. */
+export type Entity = Account
 
 export interface Transaction {
   remoteOperation?: import('../lib/bitvavo-types').RemoteOperation
@@ -283,9 +295,8 @@ export interface State {
   year: number
   currency: string
   twrLiquidityAccountIds: string[]
-  accounts: Entity[]
-  investmentAssets: Entity[]
-  liabilities: Entity[]
+  /** Every account, by the server's id and with its kind (#608). */
+  accounts: Account[]
   /** The user's categories, by the server's own id (#607). */
   categories: Category[]
   transactions: Transaction[]
@@ -360,7 +371,7 @@ const GOAL_KEYS = [
   'investmentFunds',
   'investmentCrypto',
 ] as const
-const ENTITY_KEYS = ['accounts', 'investmentAssets', 'liabilities'] as const
+const ENTITY_KEYS = ACCOUNT_KINDS
 const SNAPSHOT_KINDS = ['accounts', 'investments', 'liabilities'] as const
 
 export const DEFAULT_GOALS = (year: number): Record<GoalKey, Goal> => ({
@@ -400,7 +411,7 @@ export function isSectionId(value: string): value is SectionId {
   return Object.prototype.hasOwnProperty.call(SECTION_ROUTE_MAP, value)
 }
 
-export function isEntityKey(value: string): value is EntityKey {
+export function isAccountKind(value: string): value is AccountKind {
   return (ENTITY_KEYS as readonly string[]).includes(value)
 }
 
