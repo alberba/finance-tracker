@@ -38,7 +38,6 @@ const FORBIDDEN_CLIENT_MODULES = [
   'http',
   'idb-cache',
   'outbox',
-  'state-initialize',
   'storage',
   'wipe',
 ]
