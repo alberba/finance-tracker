@@ -244,6 +244,10 @@ en la fila (con índice único por usuario y clave), y el catálogo de dominio �
 grupo y qué slots son partes de la cartera— vive en `src/domain/goals/view-model.ts`
 (`SLOTS`). Un slot sin fila se lee como no definido (importe 0): no cuenta en los ritmos ni en
 el bloque de objetivos del Dashboard, y ningún importe del JSON antiguo sobrevive en el cliente.
+Es un **cambio visible deliberado**, no un descuido: antes, un slot sin fila mostraba en el
+Dashboard los importes que `DEFAULT_GOALS` inventaba; ahora no muestra ninguno hasta que el
+usuario lo define. Se mantiene por decisión expresa —no inventar datos—, aunque la portada se
+vea más vacía en las cuentas nuevas.
 La clave de un objetivo de ahorro sigue siendo `saving:<id>`, ahora derivada del id que el
 propio objetivo acuña al crearse.
 
