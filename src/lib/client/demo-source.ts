@@ -1,23 +1,25 @@
 /**
- * Global, read-only demo dataset for the sync-v2 client path (WP8).
+ * El demo como segundo adapter del seam de sincronización (#606).
  *
- * Demo is code-generated and global regardless of the sync feature flag.
- * It never opens a per-user cache/outbox or talks to D1. Mutations remain
- * local to the isolated demo cache so visitors can explore the interface.
+ * Arranca de un bootstrap de ejemplo versionado (`src/data/demo-bootstrap.json`)
+ * y sus cambios son comandos en la cola de IndexedDB del usuario `demo`, que
+ * nunca se envía al servidor: el almacén de sincronización los aplica sobre
+ * el bootstrap con el modelo de lectura, igual que una cuenta real.
+ *
+ * Los flujos de intenciones durables (confirmaciones recurrentes, vínculos,
+ * configuración de instrumentos) siguen en memoria en el demo, como hasta
+ * ahora: dependen de confirmaciones del servidor que aquí nunca llegan.
  */
 
-import { buildDemoSeed } from "../../data/demo-seed";
-import { isDemoMode } from "../../scripts/demo-mode";
-import type { State } from "../../scripts/types";
+import { isDemoMode } from '../../scripts/demo-mode'
+
+/** Identidad local de la cola y la caché del demo en IndexedDB. */
+export const DEMO_USER_ID = 'demo'
 
 /**
- * True whenever demo mode is active, independently of the sync rollout flag.
+ * True en modo demo. Lo usan los flujos que en el demo no tienen servidor
+ * (intenciones durables, mercado, layout): quedan en memoria del navegador.
  */
 export function isReadOnlyDemoActive(): boolean {
-  return isDemoMode();
-}
-
-/** The deterministic, synthetic demo dataset — never fetched from the server. */
-export function getGlobalDemoState(now: Date = new Date()): State {
-  return buildDemoSeed(now);
+  return isDemoMode()
 }

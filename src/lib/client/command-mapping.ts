@@ -6,8 +6,8 @@
  * Design (documented per the WP7b assignment, "wire domain stores to
  * per-entity sync commands"):
  *
- * - The authenticated client always uses sync v2; demo calls are no-ops
- *   before touching its isolated local state.
+ * - The authenticated client always uses sync v2; the demo enqueues into
+ *   its local queue through the same calls and never sends them (#606).
  * - Domain stores keep mutating `financialStateStore.state` via
  *   `commitState` exactly as before; call sites call into this module
  *   *alongside* that (usually by snapshotting the relevant array
@@ -79,7 +79,6 @@ import type { InvestmentGrouping } from '../investment-grouping'
 import type { Month } from '../month'
 import { useSyncStore } from '../../stores/sync'
 import type { SyncEntityType } from '../server/sync/command-schemas'
-import { isReadOnlyDemoActive } from './demo-source'
 import { newId } from './ids'
 import type { PendingCreateMatch } from './outbox'
 
@@ -150,7 +149,8 @@ function enqueueRemove(
 /**
  * Enqueues a `create` command carrying the entity's own identity (`id`),
  * which the server stores as the row's primary key (ADR 0001) — re-sending
- * it is a no-op instead of a duplicate. Demo state never enters the outbox.
+ * it is a no-op instead of a duplicate. In the demo the same create lands in
+ * its local queue and is never sent (#606).
  *
  * `data.id` wins over the `id` argument when the caller already minted one
  * (e.g. a category that another command in the same batch has to reference).
@@ -160,9 +160,6 @@ export async function syncCreate(
   id: string,
   data: JsonRecord,
 ): Promise<boolean | void> {
-  if (isReadOnlyDemoActive()) {
-    return
-  }
   const syncStore = useSyncStore()
   const entityId = typeof data.id === 'string' && data.id ? data.id : id
   const key = entityCreateKey(syncStore.userId, entityType, entityId)
@@ -197,9 +194,6 @@ export async function syncUpdate(
   localId: string,
   patch: JsonRecord,
 ): Promise<boolean | void> {
-  if (isReadOnlyDemoActive()) {
-    return
-  }
   const syncStore = useSyncStore()
   const ref = await syncStore.getEntityRef(entityType, localId)
   if (ref) {
@@ -225,9 +219,6 @@ export async function syncRemove(
   entityType: SyncEntityType,
   localId: string,
 ): Promise<boolean | void> {
-  if (isReadOnlyDemoActive()) {
-    return
-  }
   const syncStore = useSyncStore()
   const ref = await syncStore.getEntityRef(entityType, localId)
   if (ref) {
@@ -264,9 +255,6 @@ export async function syncUpsertByKey(
   data: JsonRecord,
   updateData: JsonRecord = data,
 ): Promise<void> {
-  if (isReadOnlyDemoActive()) {
-    return
-  }
   const syncStore = useSyncStore()
   const ref = await syncStore.findEntityRef(entityType, matches)
   if (ref) {
@@ -289,9 +277,6 @@ export async function syncRemoveByKey(
   matches: EntityMatch,
   label: string,
 ): Promise<void> {
-  if (isReadOnlyDemoActive()) {
-    return
-  }
   const syncStore = useSyncStore()
   const ref = await syncStore.findEntityRef(entityType, matches)
   if (ref) {
@@ -327,9 +312,6 @@ export async function syncSettingsUpdate(patch: {
   stockeventsTradesToCash?: boolean
   stockeventsCashMappings?: Array<{ accountId: string | null; watchlistId: string }>
 }): Promise<void> {
-  if (isReadOnlyDemoActive()) {
-    return
-  }
   const syncStore = useSyncStore()
   const baseVersion = await syncStore.getSettingsVersion()
   await syncStore.enqueueCommand({
@@ -351,9 +333,6 @@ export async function resolveEntityId(
   entityType: SyncEntityType,
   localId: string,
 ): Promise<string | null> {
-  if (isReadOnlyDemoActive()) {
-    return null
-  }
   const syncStore = useSyncStore()
   const key = entityCreateKey(syncStore.userId, entityType, localId)
   const creating = pendingEntityCreates.get(key)
@@ -378,9 +357,6 @@ async function resolveStoredEntityId(
  * toggle sends it once it has.
  */
 export async function syncTwrLiquidityAccounts(localAccountIds: readonly string[]): Promise<void> {
-  if (isReadOnlyDemoActive()) {
-    return
-  }
   const twrLiquidityAccountIds: string[] = []
   for (const localId of localAccountIds) {
     const accountId = await resolveEntityId('account', localId)
@@ -413,9 +389,6 @@ async function resolveEntityIdByMatch(
   entityType: SyncEntityType,
   matches: EntityMatch,
 ): Promise<string | null> {
-  if (isReadOnlyDemoActive()) {
-    return null
-  }
   const ref = await useSyncStore().findEntityRef(entityType, matches)
   return ref?.entityId ?? null
 }
@@ -429,9 +402,6 @@ async function resolveEntityIdByMatch(
  * `resolveOrCreateCategoryId` instead.
  */
 export async function resolveCategoryId(kind: CategoryKind, name: string): Promise<string | null> {
-  if (isReadOnlyDemoActive()) {
-    return null
-  }
   const existing = await resolveEntityIdByMatch('category', categoryMatches(kind, name))
   if (existing) {
     return existing
@@ -471,9 +441,6 @@ export async function resolveOrCreateCategoryId(
   kind: CategoryKind,
   name: string,
 ): Promise<string | null> {
-  if (isReadOnlyDemoActive()) {
-    return null
-  }
   const existing = await resolveEntityIdByMatch('category', categoryMatches(kind, name))
   if (existing) {
     return existing
@@ -592,9 +559,6 @@ export async function syncListDiff<T extends { id: string }>(
   after: readonly T[],
   buildData: (item: T, previous?: T) => Promise<JsonRecord | null> | JsonRecord | null,
 ): Promise<boolean | void> {
-  if (isReadOnlyDemoActive()) {
-    return
-  }
   const beforeById = new Map(before.map((item) => [item.id, item]))
   const afterIds = new Set(after.map((item) => item.id))
 

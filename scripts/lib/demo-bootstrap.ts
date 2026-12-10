@@ -182,7 +182,7 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
     portfolioValue: contribution.portfolioValue,
     flow: contribution.flow,
     currency,
-    allocations: contribution.flowAllocations.map((allocation) => ({
+    allocations: (contribution.flowAllocations ?? []).map((allocation) => ({
       accountId: allocation.accountId,
       amount: allocation.amount,
     })),
@@ -267,7 +267,7 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
       dashboardLayout: state.dashboardLayout,
       investmentGrouping: state.investmentGrouping,
       stockeventsEnabled: flag(state.stockEvents.enabled),
-      stockeventsTradesToCash: flag(state.stockEvents.tradesToCash),
+      stockeventsTradesToCash: flag(state.stockEvents.tradesToCash ?? false),
     },
     accounts,
     categories,
