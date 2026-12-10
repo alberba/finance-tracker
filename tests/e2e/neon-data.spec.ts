@@ -21,7 +21,7 @@ async function seedMovement(page: Page): Promise<void> {
       month: 3 as Month,
       type: 'expense',
       accountId: state.accounts[0].id,
-      categoryId: 'Comida',
+      categoryId: state.categories.find((c) => c.kind === 'expense' && c.name === 'Comida')!.id,
       description: MOVEMENT,
       amount: 7.5,
     })

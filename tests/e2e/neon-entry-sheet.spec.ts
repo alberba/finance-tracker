@@ -302,7 +302,9 @@ test.describe('Editar y confirmar un pendiente', () => {
         id: 'vwce-rule',
         type: 'investment',
         accountId: state.accounts[0].id,
-        categoryId: 'Fondos Indexados',
+        categoryId: state.categories.find(
+          (c) => c.kind === 'investment' && c.name === 'Fondos Indexados',
+        )!.id,
         description: 'Compra VWCE',
         amount: 100,
         frequency: 'monthly',
