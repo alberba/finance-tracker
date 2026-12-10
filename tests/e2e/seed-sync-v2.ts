@@ -83,7 +83,7 @@ function buildSeedExport(seed: State) {
   }))
 
   return {
-    format: 'finance-tracker/v2-export',
+    format: 'finance-tracker/export',
     exportedAt: '2026-01-01T00:00:00.000Z',
     userId: 'e2e-seed',
     settings: {

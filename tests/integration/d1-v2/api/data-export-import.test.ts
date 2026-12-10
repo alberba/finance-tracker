@@ -578,7 +578,7 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     await seedFullDataset(testDb.db, principal.userId)
     const { GET: exportGET } = await import('../../../../src/pages/api/data/export')
     const exported = await (await exportGET({ locals: { principal } } as never)).json()
-    expect(exported.format).toBe('finance-tracker/v2-export')
+    expect(exported.format).toBe('finance-tracker/export')
     // The backup keeps its top-level field names.
     expect(Object.keys(exported).sort()).toEqual([
       'accounts',
@@ -665,6 +665,21 @@ describe('GET /api/data/export + POST /api/data/import', () => {
       await exportGET({ locals: { principal: targetPrincipal } } as never)
     ).json()
     expect(comparable(restored)).toEqual(comparable(exported))
+  })
+
+  it('rejects a backup with the old format identifier with a clear message', async () => {
+    const { POST: importPOST } = await import('../../../../src/pages/api/data/import')
+    const url = new URL('https://example.test/api/data/import?mode=replace')
+    const response = await importPOST({
+      request: postJson(url.href, { format: 'finance-tracker/v2-export', accounts: [] }),
+      locals: { principal },
+      url,
+    } as never)
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({
+      error:
+        'El archivo no es una copia exportada desde esta versión. Exporta de nuevo desde Datos.',
+    })
   })
 
   it('without ?mode=replace the import adds to the existing rows', async () => {
