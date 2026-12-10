@@ -1,4 +1,5 @@
-import type { State, Transaction } from '../../scripts/types'
+import { categoryNameOf } from '../../lib/categories'
+import type { Category, State, Transaction } from '../../scripts/types'
 
 export interface DataSummaryViewModel {
   totalTransactions: number
@@ -36,18 +37,21 @@ export function buildDataSummaryViewModel(state: State): DataSummaryViewModel {
 }
 
 export function buildTransactionsCsv(state: State): string {
-  return transactionsToCsv(state.transactions)
+  return transactionsToCsv(state.transactions, state.categories)
 }
 
 /** The CSV of any list of movements, with the header the full export uses. */
-export function transactionsToCsv(transactions: Transaction[]): string {
+export function transactionsToCsv(
+  transactions: Transaction[],
+  categories: readonly Category[] = [],
+): string {
   const rows = transactions.map((item: Transaction) => [
     item.id,
     item.date,
     item.month,
     item.type,
     item.accountId,
-    item.category,
+    categoryNameOf(categories, item.categoryId),
     item.description,
     item.amount,
     item.time || '',

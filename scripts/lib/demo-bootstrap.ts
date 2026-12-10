@@ -6,19 +6,13 @@
  * cada arranque. El test `demo-bootstrap.test.ts` compara la proyección del
  * fichero con la semilla para que ambos no se separen.
  */
-import { categoryEmojiKey } from '../../src/scripts/category-emoji'
 import { monthFromISO } from '../../src/scripts/utils'
 import type { BudgetType, State } from '../../src/scripts/types'
 
 /** Fecha fija del ejemplo: la misma que compara el test del bootstrap. */
 export const DEMO_BOOTSTRAP_DATE = '2026-12-10T10:00:00.000Z'
 
-const CATEGORY_KINDS: Array<{ kind: BudgetType; names: (state: State) => string[] }> = [
-  { kind: 'income', names: (state) => state.incomeCategories },
-  { kind: 'expense', names: (state) => state.expenseCategories },
-  { kind: 'saving', names: (state) => state.savingCategories },
-  { kind: 'investment', names: (state) => state.investmentCategories },
-]
+const CATEGORY_KIND_ORDER: BudgetType[] = ['income', 'expense', 'saving', 'investment']
 
 export function buildDemoBootstrap(state: State): Record<string, unknown> {
   const currency = state.currency
@@ -38,24 +32,23 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
     version: 1,
   }))
 
-  const categoryIds = new Map<string, string>()
-  const categories = CATEGORY_KINDS.flatMap(({ kind, names }) =>
-    names(state).map((name, sortOrder) => {
-      const id = `demo-category-${kind}-${sortOrder + 1}`
-      categoryIds.set(`${kind}:${name}`, id)
-      return {
-        id,
+  const knownCategoryIds = new Set(state.categories.map((category) => category.id))
+  const categories = CATEGORY_KIND_ORDER.flatMap((kind) =>
+    state.categories
+      .filter((category) => category.kind === kind)
+      .toSorted((a, b) => a.sortOrder - b.sortOrder)
+      .map((category) => ({
+        id: category.id,
         legacyId: null,
-        name,
-        kind,
-        sortOrder,
-        emoji: state.categoryEmojis[categoryEmojiKey(kind, name)] ?? null,
+        name: category.name,
+        kind: category.kind,
+        sortOrder: category.sortOrder,
+        emoji: category.emoji ?? null,
         version: 1,
-      }
-    }),
+      })),
   )
-  const categoryIdFor = (kind: string, name: string): string | null =>
-    categoryIds.get(`${kind}:${name}`) ?? null
+  const categoryIdFor = (categoryId: string | null): string | null =>
+    categoryId && knownCategoryIds.has(categoryId) ? categoryId : null
 
   const transactions = state.transactions.map((transaction) => ({
     id: transaction.id,
@@ -66,7 +59,7 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
       transaction.month === monthFromISO(transaction.date) ? null : transaction.month,
     accountId: transaction.accountId,
     destinationAccountId: transaction.destinationAccountId ?? null,
-    categoryId: categoryIdFor(transaction.type, transaction.category),
+    categoryId: categoryIdFor(transaction.categoryId),
     description: transaction.description,
     amount: transaction.amount,
     currency: transaction.movementCurrency ?? currency,
@@ -93,7 +86,7 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
     name: subscription.name,
     amount: subscription.amount,
     accountId: subscription.accountId,
-    categoryId: categoryIdFor('expense', subscription.category),
+    categoryId: categoryIdFor(subscription.categoryId),
     currency,
     frequency: subscription.frequency,
     startDate: subscription.startDate,
@@ -105,9 +98,9 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
   let budgetCounter = 0
   const budgetEntries = (
     Object.entries(state.budget) as Array<[BudgetType, State['budget'][BudgetType]]>
-  ).flatMap(([kind, byCategory]) =>
-    Object.entries(byCategory).flatMap(([name, amounts]) => {
-      const categoryId = categoryIdFor(kind, name)
+  ).flatMap(([, byCategory]) =>
+    Object.entries(byCategory).flatMap(([categoryIdKey, amounts]) => {
+      const categoryId = categoryIdFor(categoryIdKey)
       if (!categoryId) return []
       return amounts.map((amount, month) => ({
         id: `demo-budget-${(budgetCounter += 1)}`,
@@ -136,7 +129,7 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
     ...state.savingGoals.map((goal) => ({
       id: goal.id,
       legacyId: goal.id,
-      categoryId: categoryIdFor('saving', goal.category),
+      categoryId: categoryIdFor(goal.categoryId),
       name: goal.name,
       targetYear: goal.targetYear ?? null,
       targetMonth: goal.targetMonth ?? null,
@@ -195,7 +188,7 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
     type: rule.type,
     accountId: rule.accountId,
     destinationAccountId: rule.destinationAccountId ?? null,
-    categoryId: categoryIdFor(rule.type, rule.category),
+    categoryId: categoryIdFor(rule.categoryId),
     name: rule.description,
     amount: rule.amount,
     currency,

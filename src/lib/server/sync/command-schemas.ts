@@ -190,7 +190,6 @@ const entityCreateFields = {
   subscription: {
     name: nonEmpty,
     categoryId: optionalText,
-    categoryName: Schema.optional(nonEmpty),
     accountId: optionalText,
     amount: finite,
     currency: nonEmpty,

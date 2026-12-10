@@ -8,6 +8,7 @@ import {
 } from '../../lib/finance-core'
 import type { Goal, GoalKey, State } from '../../scripts/types'
 import { round2 } from '../../scripts/utils'
+import { categoryNameOf } from '../../lib/categories'
 import { getInvestmentBuckets } from '../investment/buckets'
 
 export type GoalGroup = 'net' | 'investment'
@@ -107,6 +108,8 @@ function buildCurrentMap(state: State, month: Month): Record<GoalKey, number> {
     state.liabilities as Entity[],
     state.transactions as Transaction[],
     state.snapshots as Record<string, Snapshot>,
+    state.instruments,
+    state.categories,
   )
   const { fundsValue, cryptoValue } = getInvestmentBuckets(
     state.investmentAssets,
@@ -118,6 +121,8 @@ function buildCurrentMap(state: State, month: Month): Record<GoalKey, number> {
         state.investmentAssets as Entity[],
         state.transactions as Transaction[],
         state.snapshots as Record<string, Snapshot>,
+        state.instruments,
+        state.categories,
       ),
   )
 
@@ -198,6 +203,7 @@ function investmentPace(rows: GoalRowViewModel[]): GoalPace {
 export interface SavingGoalRowViewModel {
   id: string
   name: string
+  categoryId: string | null
   category: string
   /** Everything saved in the category, including savings made before the goal existed. */
   saved: number
@@ -213,20 +219,21 @@ export interface SavingGoalRowViewModel {
 export function buildSavingGoals(state: State): SavingGoalRowViewModel[] {
   const savedByCategory = new Map<string, number>()
   for (const tx of state.transactions) {
-    if (tx.type !== 'saving') continue
+    if (tx.type !== 'saving' || !tx.categoryId) continue
     savedByCategory.set(
-      tx.category,
-      (savedByCategory.get(tx.category) ?? 0) + Number(tx.amount || 0),
+      tx.categoryId,
+      (savedByCategory.get(tx.categoryId) ?? 0) + Number(tx.amount || 0),
     )
   }
   return state.savingGoals.map((goal) => {
-    const saved = round2(savedByCategory.get(goal.category) ?? 0)
+    const saved = round2(savedByCategory.get(goal.categoryId ?? '') ?? 0)
     const target = Math.max(round2(goal.targetAmount || 0), 0)
     const remaining = round2(target - saved)
     return {
       id: goal.id,
       name: goal.name,
-      category: goal.category,
+      categoryId: goal.categoryId,
+      category: categoryNameOf(state.categories, goal.categoryId),
       saved,
       target,
       progress: target > 0 ? Math.min((saved / target) * 100, 100) : 0,

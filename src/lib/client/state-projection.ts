@@ -1,5 +1,4 @@
 import { remoteOperationSchema } from '../bitvavo-types'
-import { categoryEmojiKey } from '../../scripts/category-emoji'
 import { normalizeState } from '../../scripts/state'
 import { getFirstUpcomingChargeDate } from '../../scripts/subscriptions'
 import {
@@ -36,13 +35,6 @@ export interface SyncBootstrap {
   stockeventsCashMappings?: CachedEntity[]
   stockeventsCashSyncEntries?: CachedEntity[]
 }
-
-const CATEGORY_STATE_KEYS = {
-  income: 'incomeCategories',
-  expense: 'expenseCategories',
-  saving: 'savingCategories',
-  investment: 'investmentCategories',
-} as const
 
 /**
  * The destination account of a movement, as the local id of that account: the
@@ -81,8 +73,13 @@ function legacyId(entity: CachedEntity): string {
   return String(entity.legacyId || entity.id)
 }
 
-function categoryNamesById(entities: CachedEntity[]): Map<string, string> {
-  return new Map(entities.map((entity) => [entity.id, String(entity.name || 'Sin categoría')]))
+function categoryKindsById(entities: CachedEntity[]): Map<string, string> {
+  return new Map(entities.map((entity) => [String(entity.id), String(entity.kind || '')]))
+}
+
+function projectedCategoryId(entity: CachedEntity): string | null {
+  const id = String(entity.categoryId || '').trim()
+  return id || null
 }
 
 function accountLegacyIdsById(entities: CachedEntity[]): Map<string, string> {
@@ -100,10 +97,7 @@ function subscriptionStartDate(subscription: CachedEntity): string {
 }
 
 /** Projects the relational sync read model into the UI's current State model. */
-export function projectSyncState(
-  bootstrap: SyncBootstrap,
-  year = new Date().getFullYear(),
-): State {
+export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().getFullYear()): State {
   // The skeleton is built plain, not normalized: the projection reads a few
   // of these fields while it fills the rest, and the single normalizeState
   // at the return is the only one on the reading path (#605).
@@ -125,11 +119,7 @@ export function projectSyncState(
     accounts: [],
     investmentAssets: [],
     liabilities: [],
-    incomeCategories: [],
-    expenseCategories: [],
-    savingCategories: [],
-    investmentCategories: [],
-    categoryEmojis: {},
+    categories: [],
     transactions: [],
     subscriptions: [],
     snapshots: {},
@@ -152,7 +142,7 @@ export function projectSyncState(
       cashSyncEntries: [],
     },
   }
-  const categories = categoryNamesById(bootstrap.categories)
+  const categoryKinds = categoryKindsById(bootstrap.categories)
   const accountIds = accountLegacyIdsById(bootstrap.accounts)
 
   projected.currency = String(bootstrap.settings?.currency || projected.currency || 'EUR')
@@ -175,21 +165,22 @@ export function projectSyncState(
     .map((entry) => accountIds.get(String(entry.accountId)) || String(entry.legacyId || ''))
     .filter(Boolean)
 
-  const categoryEmojis: Record<string, string> = {}
-  for (const [kind, stateKey] of Object.entries(CATEGORY_STATE_KEYS)) {
-    const categoriesOfKind = bootstrap.categories
-      .filter((category) => category.kind === kind)
-      .sort((left, right) => Number(left.sortOrder || 0) - Number(right.sortOrder || 0))
-    projected[stateKey] = categoriesOfKind.map((category) => String(category.name))
-    for (const category of categoriesOfKind) {
-      if (category.emoji) {
-        categoryEmojis[
-          categoryEmojiKey(kind as keyof typeof CATEGORY_STATE_KEYS, String(category.name))
-        ] = String(category.emoji)
-      }
-    }
-  }
-  projected.categoryEmojis = categoryEmojis
+  // Categories keep the server's own id (#607): the lists by type and the
+  // displayed names are derived readings (`src/lib/categories.ts`).
+  projected.categories = [...bootstrap.categories]
+    .sort(
+      (left, right) =>
+        Number(left.sortOrder || 0) - Number(right.sortOrder || 0) ||
+        String(left.id).localeCompare(String(right.id)),
+    )
+    .map((category) => ({
+      id: String(category.id),
+      kind: String(category.kind) as State['categories'][number]['kind'],
+      name: String(category.name || ''),
+      sortOrder: Number(category.sortOrder || 0),
+      ...(category.emoji ? { emoji: String(category.emoji) } : {}),
+    }))
+    .filter((category) => category.name)
 
   projected.transactions = bootstrap.transactions.map((transaction) => {
     const remote = remoteOperationSchema.safeParse(transaction.remoteOperation)
@@ -206,7 +197,7 @@ export function projectSyncState(
       accountId:
         accountIds.get(String(transaction.accountId)) || String(transaction.accountId || ''),
       ...projectDestination(transaction, accountIds, { investment: true }),
-      category: categories.get(String(transaction.categoryId)) || 'Sin categoría',
+      categoryId: projectedCategoryId(transaction),
       description: String(transaction.description || ''),
       amount: Number(transaction.amount || 0),
       createdAt: String(transaction.createdAt || ''),
@@ -249,7 +240,7 @@ export function projectSyncState(
       name: String(subscription.name || ''),
       amount: Number(subscription.amount || 0),
       accountId: accountIds.get(String(subscription.accountId)) || '',
-      category: categories.get(String(subscription.categoryId)) || 'Sin categoría',
+      categoryId: projectedCategoryId(subscription),
       frequency,
       startDate,
       nextChargeDate,
@@ -264,8 +255,7 @@ export function projectSyncState(
   // belong to the active plan.
   const historicalBudget: NonNullable<State['historicalBudget']> = {}
   for (const entry of bootstrap.budgetEntries) {
-    const kind = bootstrap.categories.find((category) => category.id === entry.categoryId)
-      ?.kind as keyof State['budget']
+    const kind = categoryKinds.get(String(entry.categoryId)) as keyof State['budget']
     if (!(kind in projected.budget)) continue
     // `entry.month` is 1-12, like everywhere else (ADR 0008); the plan's
     // 12-slot array is addressed through its one index helper.
@@ -276,23 +266,24 @@ export function projectSyncState(
       entryYear === projected.year
         ? projected.budget
         : (historicalBudget[entryYear] ??= { income: {}, expense: {}, saving: {}, investment: {} })
-    const category = categories.get(String(entry.categoryId)) || 'Sin categoría'
-    const amounts = budget[kind][category] || Array(12).fill(0)
+    const categoryId = String(entry.categoryId || '')
+    if (!categoryId) continue
+    const amounts = budget[kind][categoryId] || Array(12).fill(0)
     amounts[monthIndex(month)] = Number(entry.amount || 0)
-    budget[kind][category] = amounts
+    budget[kind][categoryId] = amounts
   }
   projected.historicalBudget = historicalBudget
 
   for (const goal of bootstrap.goals) {
     // A goal tied to a saving category is an objetivo de ahorro, not one of the fixed slots.
     if (goal.categoryId) {
-      const category = categories.get(String(goal.categoryId))
-      if (category) {
+      const categoryId = projectedCategoryId(goal)
+      if (categoryId) {
         projected.savingGoals.push({
           id: legacyId(goal),
           name: String(goal.name || ''),
           targetAmount: Number(goal.targetAmount || 0),
-          category,
+          categoryId,
           // normalizeState keeps the plan only when it is whole and valid.
           ...(goal.targetYear != null && { targetYear: Number(goal.targetYear) }),
           ...(goal.targetMonth != null && { targetMonth: Number(goal.targetMonth) }),
@@ -359,7 +350,7 @@ export function projectSyncState(
     type: String(rule.type) as State['recurringRules'][number]['type'],
     accountId: accountIds.get(String(rule.accountId)) || '',
     ...projectDestination(rule, accountIds),
-    category: categories.get(String(rule.categoryId)) || 'Sin categoría',
+    categoryId: projectedCategoryId(rule),
     description: String(rule.name || ''),
     amount: Number(rule.amount || 0),
     ...projectOperation(rule),
@@ -388,7 +379,7 @@ export function projectSyncState(
     type: String(pending.type || 'expense') as State['pendingMovements'][number]['type'],
     accountId: accountIds.get(String(pending.accountId)) || '',
     ...projectDestination(pending, accountIds),
-    category: categories.get(String(pending.categoryId)) || 'Sin categoría',
+    categoryId: projectedCategoryId(pending),
     description: String(pending.description || ''),
     amount: Number(pending.amount || 0),
     ...projectOperation(pending),

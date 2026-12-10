@@ -75,7 +75,7 @@ function createPendingMovement(
     type: rule.type,
     accountId: rule.accountId,
     ...(rule.destinationAccountId ? { destinationAccountId: rule.destinationAccountId } : {}),
-    category: rule.category,
+    categoryId: rule.categoryId,
     description: rule.description,
     amount: rule.amount,
     ...(rule.symbol ? { symbol: rule.symbol } : {}),
@@ -98,7 +98,7 @@ export interface PendingMovementEdit {
   accountingMonth?: Month | null
   accountId: string
   destinationAccountId?: string
-  category: string
+  categoryId: string | null
   description: string
   amount: number
   type?: TransactionType
@@ -122,7 +122,7 @@ export interface ResolvedPendingEdit {
   accountingMonth?: Month
   accountId: string
   destinationAccountId?: string
-  category: string
+  categoryId: string | null
   description: string
   amount: number
   signedAmount: number
@@ -174,7 +174,7 @@ export function resolvePendingEdit(
     accountId: edit.accountId ?? pending.accountId,
     destinationAccountId:
       type === 'saving' ? (edit.destinationAccountId ?? pending.destinationAccountId) : undefined,
-    category: edit.category ?? pending.category,
+    categoryId: edit.categoryId ?? pending.categoryId,
     description: (edit.description ?? pending.description).trim(),
     amount,
     signedAmount: investment ? investment.signedAmount : amount,
@@ -198,7 +198,7 @@ export function isValidPendingEdit(fields: ResolvedPendingEdit): boolean {
     (fields.accountingMonth === undefined || asMonth(fields.accountingMonth) !== null) &&
     fields.accountId &&
     isValidSaving(fields) &&
-    fields.category &&
+    fields.categoryId &&
     fields.description &&
     fields.amount > 0 &&
     (fields.type !== 'investment' ||
@@ -233,7 +233,7 @@ export function confirmFieldsFromPending(pending: PendingMovement): ResolvedPend
     ...(accountingMonth ? { accountingMonth } : {}),
     accountId: pending.accountId,
     destinationAccountId: pending.type === 'saving' ? pending.destinationAccountId : undefined,
-    category: pending.category,
+    categoryId: pending.categoryId,
     description: pending.description.trim(),
     amount: pending.amount,
     signedAmount: pending.type === 'investment' && pending.side === 'sell' ? -amount : amount,
@@ -262,7 +262,7 @@ export function applyPendingEdit(
   } else {
     delete current.destinationAccountId
   }
-  current.category = fields.category
+  current.categoryId = fields.categoryId
   current.description = fields.description
   current.amount = fields.amount
   if (fields.type === 'investment') {
@@ -308,7 +308,7 @@ export function buildPendingTransaction(
     type: fields.type,
     accountId: fields.accountId,
     ...(fields.destinationAccountId ? { destinationAccountId: fields.destinationAccountId } : {}),
-    category: fields.category,
+    categoryId: fields.categoryId,
     description: fields.description,
     amount: fields.signedAmount,
     ...(fields.symbol ? { symbol: fields.symbol } : {}),

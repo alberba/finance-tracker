@@ -7,6 +7,7 @@ import {
   isInvestmentSide,
   isTransactionType,
   type BudgetType,
+  type Category,
   type Contribution,
   type Entity,
   type Goal,
@@ -58,11 +59,19 @@ export const EMPTY_STATE_SEED = {
   accounts: [],
   investmentAssets: [],
   liabilities: [],
-  incomeCategories: ['Nómina', 'Extra'],
-  expenseCategories: ['Comida', 'Vivienda'],
-  savingCategories: ['Fondo de emergencia'],
-  investmentCategories: ['Fondos Indexados'],
-  categoryEmojis: {},
+  categories: [
+    { id: 'category-nomina', kind: 'income', name: 'Nómina', sortOrder: 0 },
+    { id: 'category-extra', kind: 'income', name: 'Extra', sortOrder: 1 },
+    { id: 'category-comida', kind: 'expense', name: 'Comida', sortOrder: 0 },
+    { id: 'category-vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 1 },
+    {
+      id: 'category-fondo-de-emergencia',
+      kind: 'saving',
+      name: 'Fondo de emergencia',
+      sortOrder: 0,
+    },
+    { id: 'category-fondos-indexados', kind: 'investment', name: 'Fondos Indexados', sortOrder: 0 },
+  ],
   transactions: [],
   subscriptions: [],
   snapshots: {},
@@ -134,15 +143,7 @@ export function normalizeState(candidate: unknown): State {
     accounts,
     investmentAssets: normalizeEntities(input?.investmentAssets || base.investmentAssets || []),
     liabilities: normalizeEntities(input?.liabilities || base.liabilities || []),
-    incomeCategories: normalizeStringList(input?.incomeCategories || base.incomeCategories || []),
-    expenseCategories: normalizeStringList(
-      input?.expenseCategories || base.expenseCategories || [],
-    ),
-    savingCategories: normalizeStringList(input?.savingCategories || base.savingCategories || []),
-    investmentCategories: normalizeStringList(
-      input?.investmentCategories || base.investmentCategories || [],
-    ),
-    categoryEmojis: normalizeCategoryEmojis(input?.categoryEmojis || base.categoryEmojis || {}),
+    categories: normalizeCategories(input?.categories ?? base.categories ?? []),
     transactions: normalizeTransactions(input?.transactions || base.transactions || []),
     subscriptions: normalizeSubscriptions(input?.subscriptions || base.subscriptions || []),
     snapshots: normalizeSnapshots(input?.snapshots || base.snapshots || {}),
@@ -177,8 +178,17 @@ export function normalizeState(candidate: unknown): State {
     stockEvents: normalizeStockEvents(input?.stockEvents || base.stockEvents),
   }
 
-  if (!safe.investmentCategories.length) {
-    safe.investmentCategories = safe.investmentAssets.map((asset) => asset.name)
+  // An investment asset without any investment category still offers one
+  // category per asset, named after it (the movement form's choices).
+  if (!safe.categories.some((category) => category.kind === 'investment')) {
+    safe.categories.push(
+      ...safe.investmentAssets.map((asset, sortOrder) => ({
+        id: `category-${slug(asset.name)}`,
+        kind: 'investment' as const,
+        name: asset.name,
+        sortOrder,
+      })),
+    )
   }
 
   syncBudgetFromCategories(safe)
@@ -349,7 +359,7 @@ function normalizeRecurringRules(list: unknown): RecurringRule[] {
       ...(type === 'saving' && String(raw.destinationAccountId || '').trim()
         ? { destinationAccountId: String(raw.destinationAccountId).trim() }
         : {}),
-      category: String(raw.category || 'Sin categoría'),
+      categoryId: normalizeCategoryId(raw.categoryId),
       description: String(raw.description || ''),
       amount: round2(parseFloatSafe(raw.amount, 0)),
       ...(String(raw.symbol || '').trim()
@@ -410,7 +420,7 @@ function normalizePendingMovements(list: unknown): PendingMovement[] {
       ...(type === 'saving' && String(raw.destinationAccountId || '').trim()
         ? { destinationAccountId: String(raw.destinationAccountId).trim() }
         : {}),
-      category: String(raw.category || 'Sin categoría'),
+      categoryId: normalizeCategoryId(raw.categoryId),
       description: String(raw.description || ''),
       amount: round2(parseFloatSafe(raw.amount, 0)),
       ...(String(raw.symbol || '').trim()
@@ -518,30 +528,40 @@ function normalizeQuoteDataType(value: unknown): QuoteDataType {
   return value === 'live' || value === 'delayed' || value === 'eod' ? value : 'unknown'
 }
 
-function normalizeStringList(list: unknown): string[] {
-  const items = Array.isArray(list) ? list : []
-  return Array.from(
-    new Set(items.map((item) => String(item || '').trim()).filter((item: string) => Boolean(item))),
-  )
-}
-
 const MAX_CATEGORY_EMOJI_LENGTH = 8
 
-function normalizeCategoryEmojis(input: unknown): Record<string, string> {
-  const record = asRecord(input)
-  const result: Record<string, string> = {}
+const CATEGORY_KINDS: BudgetType[] = ['income', 'expense', 'saving', 'investment']
 
-  for (const [key, value] of Object.entries(record)) {
-    const cleanKey = String(key || '').trim()
-    const cleanValue = String(value || '')
+function normalizeCategories(list: unknown): Category[] {
+  const items = Array.isArray(list) ? list : []
+  const seen = new Set<string>()
+  const categories: Category[] = []
+  items.forEach((item, index) => {
+    const raw = asRecord(item)
+    const kind = String(raw.kind || '') as BudgetType
+    const name = String(raw.name || '').trim()
+    if (!CATEGORY_KINDS.includes(kind) || !name) return
+    const id = String(raw.id || '').trim() || uid('category')
+    if (seen.has(id)) return
+    seen.add(id)
+    const emoji = String(raw.emoji || '')
       .trim()
       .slice(0, MAX_CATEGORY_EMOJI_LENGTH)
-    if (cleanKey && cleanValue) {
-      result[cleanKey] = cleanValue
-    }
-  }
+    categories.push({
+      id,
+      kind,
+      name,
+      sortOrder: Math.max(0, parseIntSafe(raw.sortOrder, index)),
+      ...(emoji ? { emoji } : {}),
+    })
+  })
+  return categories
+}
 
-  return result
+/** A category reference as stored on an entity: its id, or none. */
+function normalizeCategoryId(value: unknown): string | null {
+  const id = String(value || '').trim()
+  return id || null
 }
 
 function normalizeTransactions(list: unknown): Transaction[] {
@@ -559,7 +579,7 @@ function normalizeTransactions(list: unknown): Transaction[] {
           asMonth(parseIntSafe(rawItem.month, 0)) ?? monthFromISO(String(rawItem.date || '')) ?? 1,
         type,
         accountId: String(rawItem.accountId || ''),
-        category: String(rawItem.category || 'Sin categoría'),
+        categoryId: normalizeCategoryId(rawItem.categoryId),
         description: String(rawItem.description || ''),
         amount,
       }
@@ -646,7 +666,7 @@ function normalizeSubscriptions(list: unknown): Subscription[] {
         name: String(rawItem.name || 'Suscripción').trim(),
         amount: round2(parseFloatSafe(rawItem.amount, 0)),
         accountId: String(rawItem.accountId || '').trim(),
-        category: String(rawItem.category || 'Sin categoría').trim(),
+        categoryId: normalizeCategoryId(rawItem.categoryId),
         frequency,
         startDate,
         nextChargeDate,
@@ -745,14 +765,14 @@ function normalizeSavingGoals(list: unknown): SavingGoal[] {
   return items.flatMap((item) => {
     const raw = asRecord(item)
     const name = String(raw.name || '').trim()
-    const category = String(raw.category || '').trim()
-    if (!name || !category) return []
+    const categoryId = normalizeCategoryId(raw.categoryId)
+    if (!name || !categoryId) return []
     return [
       {
         id: String(raw.id || uid('saving-goal')),
         name,
         targetAmount: round2(Math.max(parseFloatSafe(raw.targetAmount, 0), 0)),
-        category,
+        categoryId,
         ...normalizeSavingGoalPlan(raw),
       },
     ]
@@ -828,24 +848,17 @@ function normalizeContributions(list: unknown): Contribution[] {
 
 function syncBudgetFromCategories(targetState: State): void {
   ;(['income', 'expense', 'saving', 'investment'] as BudgetType[]).forEach((type) => {
-    const categories =
-      type === 'income'
-        ? targetState.incomeCategories
-        : type === 'expense'
-          ? targetState.expenseCategories
-          : type === 'saving'
-            ? targetState.savingCategories
-            : targetState.investmentCategories
+    targetState.categories
+      .filter((category) => category.kind === type)
+      .forEach((category) => {
+        if (!targetState.budget[type][category.id]) {
+          targetState.budget[type][category.id] = Array.from({ length: 12 }, () => 0)
+        }
+      })
 
-    categories.forEach((category) => {
-      if (!targetState.budget[type][category]) {
-        targetState.budget[type][category] = Array.from({ length: 12 }, () => 0)
-      }
-    })
-
-    Object.keys(targetState.budget[type]).forEach((category) => {
-      targetState.budget[type][category] = Array.from({ length: 12 }, (_, idx) =>
-        round2(parseFloatSafe(targetState.budget[type][category][idx], 0)),
+    Object.keys(targetState.budget[type]).forEach((categoryId) => {
+      targetState.budget[type][categoryId] = Array.from({ length: 12 }, (_, idx) =>
+        round2(parseFloatSafe(targetState.budget[type][categoryId][idx], 0)),
       )
     })
   })

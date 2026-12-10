@@ -29,8 +29,19 @@ export type QuoteProvider = 'yahoo' | 'coingecko'
 export type QuoteDataType = 'live' | 'delayed' | 'eod' | 'unknown'
 export type RecurringFrequency = 'daily' | 'weekly' | 'monthly' | 'monthEnd' | 'yearly'
 export type PendingMovementStatus = 'pending' | 'confirmed' | 'skipped' | 'cancelled'
-export type CategoryKey =
-  'incomeCategories' | 'expenseCategories' | 'savingCategories' | 'investmentCategories'
+/**
+ * A category as the server stores it (#607): its own id, kind, name, order
+ * and emoji override. The lists "by type" the UI shows are derived readings
+ * of this one collection (`src/lib/categories.ts`), never stored apart.
+ */
+export interface Category {
+  id: string
+  kind: BudgetType
+  name: string
+  sortOrder: number
+  /** User-chosen emoji override; absent falls back to the built-in map. */
+  emoji?: string | null
+}
 export type GoalKey =
   'short' | 'medium' | 'long' | 'investmentTotal' | 'investmentFunds' | 'investmentCrypto'
 
@@ -42,8 +53,8 @@ export interface SavingGoal {
   id: string
   name: string
   targetAmount: number
-  /** Name of the saving category it sums. */
-  category: string
+  /** Id of the saving category it sums. */
+  categoryId: string | null
   /** The month it is due (year and 1-12, ADR 0008); a goal without them has no deadline. */
   targetYear?: number
   targetMonth?: number
@@ -71,7 +82,7 @@ export interface Transaction {
   accountId: string
   /** Only a saving (ahorro) has one: the cash account the money moves to. */
   destinationAccountId?: string
-  category: string
+  categoryId: string | null
   description: string
   amount: number
   time?: string
@@ -93,7 +104,7 @@ export interface Subscription {
   name: string
   amount: number
   accountId: string
-  category: string
+  categoryId: string | null
   frequency: SubscriptionFrequency
   startDate: string
   nextChargeDate: string
@@ -144,7 +155,7 @@ export interface RecurringRule {
   type: TransactionType
   accountId: string
   destinationAccountId?: string
-  category: string
+  categoryId: string | null
   description: string
   amount: number
   symbol?: string
@@ -172,7 +183,7 @@ export interface PendingMovement {
   type: TransactionType
   accountId: string
   destinationAccountId?: string
-  category: string
+  categoryId: string | null
   description: string
   amount: number
   symbol?: string
@@ -275,21 +286,14 @@ export interface State {
   accounts: Entity[]
   investmentAssets: Entity[]
   liabilities: Entity[]
-  incomeCategories: string[]
-  expenseCategories: string[]
-  savingCategories: string[]
-  investmentCategories: string[]
-  /**
-   * User-chosen emoji overrides, keyed by `categoryEmojiKey(type, category)`.
-   * Categories without an entry here fall back to the built-in map/defaults
-   * in `scripts/category-emoji.ts`.
-   */
-  categoryEmojis: Record<string, string>
+  /** The user's categories, by the server's own id (#607). */
+  categories: Category[]
   transactions: Transaction[]
   subscriptions: Subscription[]
   snapshots: Record<string, SnapshotRow>
   /** Sync snapshots outside the active accounting year, grouped by year and month. */
   historicalSnapshots?: Record<string, Record<string, SnapshotRow>>
+  /** Planned amounts per type, keyed by category id (#607; #609 will give cells their own shape). */
   budget: Record<BudgetType, Record<string, number[]>>
   /** Budget plans outside the active year, grouped by year (like `historicalSnapshots`). */
   historicalBudget?: Record<string, Record<BudgetType, Record<string, number[]>>>
@@ -357,12 +361,6 @@ const GOAL_KEYS = [
   'investmentCrypto',
 ] as const
 const ENTITY_KEYS = ['accounts', 'investmentAssets', 'liabilities'] as const
-const CATEGORY_KEYS = [
-  'incomeCategories',
-  'expenseCategories',
-  'savingCategories',
-  'investmentCategories',
-] as const
 const SNAPSHOT_KINDS = ['accounts', 'investments', 'liabilities'] as const
 
 export const DEFAULT_GOALS = (year: number): Record<GoalKey, Goal> => ({
@@ -404,10 +402,6 @@ export function isSectionId(value: string): value is SectionId {
 
 export function isEntityKey(value: string): value is EntityKey {
   return (ENTITY_KEYS as readonly string[]).includes(value)
-}
-
-export function isCategoryKey(value: string): value is CategoryKey {
-  return (CATEGORY_KEYS as readonly string[]).includes(value)
 }
 
 export function isBudgetType(value: string): value is BudgetType {

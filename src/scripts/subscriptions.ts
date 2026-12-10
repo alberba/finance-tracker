@@ -20,7 +20,13 @@ function addMonths(date: Date, months: number, anchorDay: number): Date {
   const targetMonth = date.getUTCMonth() + months
   const targetYear = date.getUTCFullYear() + Math.floor(targetMonth / 12)
   const normalizedMonth = ((targetMonth % 12) + 12) % 12
-  return new Date(Date.UTC(targetYear, normalizedMonth, Math.min(anchorDay, daysInMonth(targetYear, normalizedMonth))))
+  return new Date(
+    Date.UTC(
+      targetYear,
+      normalizedMonth,
+      Math.min(anchorDay, daysInMonth(targetYear, normalizedMonth)),
+    ),
+  )
 }
 
 export function advanceSubscriptionDate(subscription: Subscription): string {
@@ -40,7 +46,9 @@ export function advanceSubscriptionDate(subscription: Subscription): string {
     quarterly: 3,
     yearly: 12,
   }
-  return formatIsoDate(addMonths(current, monthsByFrequency[subscription.frequency], start.getUTCDate()))
+  return formatIsoDate(
+    addMonths(current, monthsByFrequency[subscription.frequency], start.getUTCDate()),
+  )
 }
 
 export function getFirstUpcomingChargeDate(
@@ -53,7 +61,7 @@ export function getFirstUpcomingChargeDate(
     name: '',
     amount: 0,
     accountId: '',
-    category: '',
+    categoryId: null,
     active: true,
   }
   let candidate = normalized.nextChargeDate
@@ -91,7 +99,7 @@ export function materializeDueSubscriptions(state: State, today: string): DueSub
           month: monthFromISO(chargeDate) ?? 1,
           type: 'expense',
           accountId: subscription.accountId,
-          category: subscription.category,
+          categoryId: subscription.categoryId,
           description: subscription.name,
           amount: round2(subscription.amount),
           subscriptionId: subscription.id,

@@ -1,3 +1,4 @@
+import { categoryNameOf } from '../../lib/categories'
 import { getWealthByMonth } from '../../lib/finance-core'
 import { formatLongDate, formatShortDate } from '../../lib/format'
 import { asMonth } from '../../lib/month'
@@ -9,7 +10,13 @@ import type { MonthlyReportPeriod } from './period'
 /** What a report reads: movements, account names and what the position is built from. */
 export type MonthlyReportState = Pick<
   State,
-  'currency' | 'accounts' | 'investmentAssets' | 'liabilities' | 'snapshots' | 'transactions'
+  | 'currency'
+  | 'accounts'
+  | 'investmentAssets'
+  | 'liabilities'
+  | 'snapshots'
+  | 'transactions'
+  | 'categories'
 >
 
 /** How many of the period's latest movements the report lists. */
@@ -89,8 +96,11 @@ export function selectReportTransactions(input: {
   transactions: Transaction[]
   period: MonthlyReportPeriod
   filters: RegistryFilters
+  categories?: MonthlyReportState['categories']
 }): Transaction[] {
-  const matches = registryMatcher(input.filters)
+  const matches = registryMatcher(input.filters, (tx) =>
+    categoryNameOf(input.categories ?? [], tx.categoryId),
+  )
   return input.transactions.filter((tx) => {
     const date = datePart(tx)
     return date >= input.period.from && date <= input.period.to && matches(tx)
@@ -100,11 +110,12 @@ export function selectReportTransactions(input: {
 function categoryRows(
   transactions: Transaction[],
   type: TransactionType,
+  categories: MonthlyReportState['categories'],
 ): MonthlyReportCategoryRow[] {
   const byCategory = new Map<string, { count: number; amount: number }>()
   transactions.forEach((tx) => {
     if (tx.type !== type) return
-    const category = tx.category?.trim() || 'Sin categoría'
+    const category = categoryNameOf(categories, tx.categoryId)
     const row = byCategory.get(category) ?? { count: 0, amount: 0 }
     row.count += 1
     row.amount += Number(tx.amount || 0)
@@ -166,7 +177,12 @@ export function buildMonthlyReportViewModel(input: {
   const { state, period, filters, today } = input
   const accountName = (id: string): string =>
     state.accounts.find((account) => account.id === id)?.name ?? id
-  const inPeriod = selectReportTransactions({ transactions: state.transactions, period, filters })
+  const inPeriod = selectReportTransactions({
+    transactions: state.transactions,
+    period,
+    filters,
+    categories: state.categories,
+  })
 
   const income = total(inPeriod, 'income')
   const expense = total(inPeriod, 'expense')
@@ -177,7 +193,7 @@ export function buildMonthlyReportViewModel(input: {
     id: tx.id,
     date: datePart(tx),
     description: tx.description,
-    category: tx.category?.trim() || 'Sin categoría',
+    category: categoryNameOf(state.categories, tx.categoryId),
     account:
       tx.type === 'saving' && tx.destinationAccountId
         ? `${accountName(tx.accountId)} → ${accountName(tx.destinationAccountId)}`
@@ -195,6 +211,8 @@ export function buildMonthlyReportViewModel(input: {
     state.liabilities,
     state.transactions,
     state.snapshots,
+    undefined,
+    state.categories,
   )
 
   return {
@@ -209,8 +227,8 @@ export function buildMonthlyReportViewModel(input: {
       saving: total(inPeriod, 'saving'),
       investment: total(inPeriod, 'investment'),
     },
-    expenseCategories: categoryRows(inPeriod, 'expense'),
-    incomeCategories: categoryRows(inPeriod, 'income'),
+    expenseCategories: categoryRows(inPeriod, 'expense', state.categories),
+    incomeCategories: categoryRows(inPeriod, 'income', state.categories),
     movements,
     movementCount: inPeriod.length,
     movementsNote: movementsNote(inPeriod.length - movements.length),

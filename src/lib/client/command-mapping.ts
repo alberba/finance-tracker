@@ -37,10 +37,11 @@
  * carries the requested id.
  *
  * Aggregates whose identity is a real natural key are matched on those
- * attributes instead (`syncUpsertByKey`): a category on its name+kind, a goal
- * on its key, a budget cell on `(categoryId, year, month)`, a snapshot on
- * `(year, month)`. Those are the entity's own columns, not a string agreed
- * between the client and the migrator.
+ * attributes instead (`syncUpsertByKey`): a goal on its key, a budget cell
+ * on `(categoryId, year, month)`, a snapshot on `(year, month)`. Those are
+ * the entity's own columns, not a string agreed between the client and the
+ * migrator. Categories are addressed by their own id since #607 — see
+ * `category-write.ts`, which publishes their intentions.
  *
  * Anything not yet acknowledged is folded into its still-queued `create`
  * (`mergeIntoPendingCreate`/`cancelPendingCreate`) — see those functions' doc
@@ -269,27 +270,6 @@ export async function syncUpsertByKey(
 }
 
 /**
- * Removes an entity addressed by its natural key: the synced row, or its
- * still-queued `create` if it never crossed. Warns if neither is found.
- */
-export async function syncRemoveByKey(
-  entityType: SyncEntityType,
-  matches: EntityMatch,
-  label: string,
-): Promise<void> {
-  const syncStore = useSyncStore()
-  const ref = await syncStore.findEntityRef(entityType, matches)
-  if (ref) {
-    await enqueueRemove(syncStore, entityType, ref)
-    return
-  }
-  const cancelled = await syncStore.cancelPendingCreate(entityType, matches)
-  if (!cancelled) {
-    warn(entityType, label, 'eliminar')
-  }
-}
-
-/**
  * `user_settings` singleton update. There is no entity id to resolve, so the
  * cached row's `version` is the only optimistic-concurrency guard this command
  * carries (audit §6.4); `null` means this device has never seen the row, which
@@ -367,136 +347,6 @@ export async function syncTwrLiquidityAccounts(localAccountIds: readonly string[
     }
   }
   await syncSettingsUpdate({ twrLiquidityAccountIds })
-}
-
-export type CategoryKind = 'income' | 'expense' | 'saving' | 'investment'
-
-/**
- * Matches a cached category by the attributes that identify it: its name
- * within its kind. Those are the row's own columns, not the
- * `${kind}:${name}` string the write path used to correlate by (ADR 0001).
- */
-function categoryMatches(kind: CategoryKind, name: string): EntityMatch {
-  return (category) => category.kind === kind && category.name === name
-}
-
-/**
- * Resolves a cached row to its server entity id only, by attributes rather
- * than by id — the match-based counterpart of `resolveEntityId`. Returns
- * `null` when nothing matches, or when sync isn't ready.
- */
-async function resolveEntityIdByMatch(
-  entityType: SyncEntityType,
-  matches: EntityMatch,
-): Promise<string | null> {
-  const ref = await useSyncStore().findEntityRef(entityType, matches)
-  return ref?.entityId ?? null
-}
-
-/**
- * Resolves (lazily create-syncing if necessary) the server `category` row
- * id for a legacy category *name* + kind. Returns `null` when the category
- * hasn't synced yet (freshly referenced in this same batch, or offline) —
- * see the module doc comment's "known leftovers" for how required-field
- * callers (`budgetEntry`) must handle that; those use
- * `resolveOrCreateCategoryId` instead.
- */
-export async function resolveCategoryId(kind: CategoryKind, name: string): Promise<string | null> {
-  const existing = await resolveEntityIdByMatch('category', categoryMatches(kind, name))
-  if (existing) {
-    return existing
-  }
-  await syncUpsertByKey('category', categoryMatches(kind, name), { name, kind })
-  return null
-}
-
-/**
- * In-flight mints of a not-yet-synced category, keyed by its local id.
- * `resolveOrCreateCategoryId`'s own "is one already pending?" check
- * (`peekPendingCreateId`) only sees a mint once its `create` command has
- * actually been written to the outbox — an `await` away. Two budget cells
- * for the *same* brand-new category, edited back-to-back (e.g. filling in
- * January then February before either has synced), would otherwise both
- * observe "nothing pending yet" and each mint its own id, corrupting
- * whichever create actually lands. Every caller within this session awaits
- * the same in-flight mint instead.
- */
-const pendingCategoryMints = new Map<string, Promise<string | null>>()
-
-/**
- * Like `resolveCategoryId`, but never returns `null` for a genuinely new
- * category: `entityCreateSchemas.budgetEntry.categoryId` is required, so a
- * `null` here means silently dropping the edit (audit §4.7 — "la primera
- * edición de cada celda de presupuesto se pierde entera"), which is exactly
- * ticket #145's first acceptance criterion. Mints the category's id itself
- * (ADR 0001, "sin esperar al ack") instead of waiting for a round trip, so
- * the category's `create` and the budget entry's `create` land in the same
- * outbox flush — the category row exists by the time the entry references
- * it. A second reference before either has synced reuses the id already
- * minted for the pending category create (via the outbox, or — before that
- * create has even been written — via `pendingCategoryMints`) instead of
- * minting (and creating) a second one.
- */
-export async function resolveOrCreateCategoryId(
-  kind: CategoryKind,
-  name: string,
-): Promise<string | null> {
-  const existing = await resolveEntityIdByMatch('category', categoryMatches(kind, name))
-  if (existing) {
-    return existing
-  }
-  const matches = categoryMatches(kind, name)
-  const syncStore = useSyncStore()
-  const pendingId = await syncStore.peekPendingCreateId('category', matches)
-  if (pendingId) {
-    return pendingId
-  }
-  // Memo key for the in-flight mint below. Purely local (never sent) — the
-  // category's identity is the UUID minted here.
-  const memoKey = `${kind}:${name}`
-  const memoKeyForUser = JSON.stringify([syncStore.userId, memoKey])
-  const inFlight = pendingCategoryMints.get(memoKeyForUser)
-  if (inFlight) {
-    return inFlight
-  }
-  const mint = (async () => {
-    const id = newId()
-    await syncUpsertByKey('category', matches, { name, kind, id })
-    return (
-      (await resolveEntityIdByMatch('category', matches)) ??
-      (await syncStore.peekPendingCreateId('category', matches))
-    )
-  })()
-  pendingCategoryMints.set(memoKeyForUser, mint)
-  try {
-    return await mint
-  } finally {
-    pendingCategoryMints.delete(memoKeyForUser)
-  }
-}
-
-/**
- * Create-if-absent / update-otherwise for a category, addressed by its real
- * name+kind.
- *
- * The name is the only key the local `State` model carries for a category
- * (`expenseCategories` is a plain name array, `CONTEXT.md`'s "Cuenta"/category
- * vocabulary), so a rename would still read as a new entity here — latent,
- * since no rename path exists (`settings.ts` exposes add/remove/reorder/emoji).
- * The row's *identity* is not name-derived: it is the id the client minted on
- * create (ADR 0001), and that id is what `update`/`remove` address.
- */
-export async function syncCategoryUpsert(
-  kind: CategoryKind,
-  name: string,
-  data: JsonRecord = {},
-): Promise<void> {
-  await syncUpsertByKey('category', categoryMatches(kind, name), { name, kind, ...data })
-}
-
-/** Removes a category addressed by its real name+kind. */
-export async function syncCategoryRemove(kind: CategoryKind, name: string): Promise<void> {
-  await syncRemoveByKey('category', categoryMatches(kind, name), name)
 }
 
 /**

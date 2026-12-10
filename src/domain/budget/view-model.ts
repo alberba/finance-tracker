@@ -40,6 +40,7 @@ export interface BudgetLine {
 }
 
 export interface BudgetRow extends BudgetLine {
+  categoryId: string
   category: string
   label: string
 }
@@ -86,9 +87,10 @@ function monthlyActuals(state: State, type: BudgetType): Map<string, number[]> {
     if (transaction.type !== type) continue
     const month = asMonth(Number(transaction.month))
     if (!month) continue
-    const row = actuals.get(transaction.category) ?? Array<number>(MONTHS.length).fill(0)
+    const categoryId = transaction.categoryId ?? ''
+    const row = actuals.get(categoryId) ?? Array<number>(MONTHS.length).fill(0)
     row[monthIndex(month)] += Number(transaction.amount || 0)
-    actuals.set(transaction.category, row)
+    actuals.set(categoryId, row)
   }
   return actuals
 }
@@ -127,12 +129,13 @@ function buildType(state: State, type: BudgetType, current: number): BudgetTypeV
   const empty = Array<number>(MONTHS.length).fill(0)
   const rows = getCategoriesForType(state, type).map((category): BudgetRow => {
     const planned = ALL_MONTHS.map((month) =>
-      Number(state.budget[type]?.[category]?.[monthIndex(month)] || 0),
+      Number(state.budget[type]?.[category.id]?.[monthIndex(month)] || 0),
     )
     return {
-      category,
-      label: decorateCategoryLabel(type, category, state.categoryEmojis),
-      ...buildLine(type, current, planned, actuals.get(category) ?? empty),
+      categoryId: category.id,
+      category: category.name,
+      label: decorateCategoryLabel(type, category.name, category.emoji),
+      ...buildLine(type, current, planned, actuals.get(category.id) ?? empty),
     }
   })
   const sum = (pick: (cell: BudgetCell) => number) =>
