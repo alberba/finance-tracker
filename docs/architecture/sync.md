@@ -45,6 +45,14 @@ ellos, se pierde o el comando se rechaza; #205 fue un constructor que no lo llev
    `*-write.ts` de `src/lib/client/` (#607–#613) y se construyen desde el estado vivo por el id
    propio; ya no se comparan listas antes/después (el antiguo `syncListDiff` se borró en #612 al
    quedarse sin llamadores).
+
+   **`syncCreate`/`syncUpdate`/`getEntityRef` son primitivas internas de las intenciones**, no
+   una vía de escritura paralela: la decisión de la épica prohíbe escribir _por diff_ (deducir
+   comandos comparando listas antes/después, o resolver entidades por nombre), no usar la
+   primitiva de comando dentro de una intención por verbo que ya fijó el id al aceptar y
+   reconstruye su payload desde el estado vivo. `getEntityRef` (en `src/stores/sync.ts`) es la
+   resolución de la referencia ya fijada —su versión para el `update`/`remove` y para esperar
+   al `create` aún en cola (`settled*Id`)—, nunca una correlación que inventar al publicar.
 3. `src/stores/sync.ts` `enqueueCommand` / `publishMovementCommands` → `src/lib/client/outbox.ts`
    `enqueue` y `src/lib/client/movement-publication.ts`: validan contra los esquemas Effect Schema
    y guardan en IndexedDB. La base `finance-tracker-outbox:<usuario>` es la versión 3: cada subida solo
