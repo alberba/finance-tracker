@@ -164,8 +164,18 @@ instrumentos, reglas— la resuelve con `settledAccountId`, que espera a su `cre
 devuelve `null` si aún no consta, para que las intenciones durables sigan pendientes hasta que la
 referencia aparezca. La proyección deja de traducir el id de la cuenta al `legacyId`: todas las
 referencias (`accountId`, destinos, liquidez TWR, instrumentos, asignaciones) llevan el id del
-servidor, y el reparto de los saldos de un snapshot entre `accounts`/`investments`/`liabilities`
-se decide con el `kind` de la cuenta en el bootstrap, no con la lista en la que estaba.
+servidor. El reparto de los saldos de un snapshot por tipo se eliminó en su propia hija (#610): se
+lee del `kind` de la cuenta en cada lectura, no de la lista en la que estaba.
+
+Los snapshots de patrimonio siguen el mismo patrón (#610): una sola colección en el `State`
+(`wealthSnapshots`) con el `id`, el año y el mes del servidor y un saldo por cuenta, y «los del año
+activo» y «los saldos de este tipo de cuenta» son lecturas derivadas
+(`src/lib/wealth-snapshots.ts`: `snapshotsByMonth`, `snapshotBalancesOfKind`). Guardar un snapshot
+es una intención por su id (`publishWealthSnapshotSave` en `src/lib/client/wealth-snapshot.ts`),
+con el año explícito en el snapshot: guardar el de otro año no cambia el año activo, y cambiar el
+año activo no intercambia nada en `financial-state`. La proyección deja de recortar los snapshots
+del año activo en un mapa por mes y de repartir sus saldos entre `accounts`/`investments`/
+`liabilities` según el tipo de cuenta del bootstrap.
 
 Los módulos `recurring-write.ts`, `recurring-rule-write.ts` e `instrument-link.ts` son el borde de
 acciones de Pinia que ejecuta las promesas (ADR 0006); los primitivos `Effect` —transacciones,
