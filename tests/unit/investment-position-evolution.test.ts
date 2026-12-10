@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 
 import { buildPositionEvolution } from '../../src/domain/investment/position-evolution'
 import type { Month } from '../../src/lib/month'
-import { normalizeState } from '../../src/scripts/state'
-import type { State } from '../../src/scripts/types'
+import { makeState } from '../helpers/state'
+import type { Instrument, State, Transaction } from '../../src/scripts/types'
 
-function instrument(id: string, symbol: string, currency = 'EUR') {
+function instrument(id: string, symbol: string, currency = 'EUR'): Instrument {
   return {
     id,
     investmentAssetId: 'crypto',
@@ -26,7 +26,7 @@ function operation(
   unitPrice: number,
   instrumentId: string,
   symbol: string,
-) {
+): Transaction {
   const total = units * unitPrice
   return {
     id,
@@ -56,7 +56,7 @@ function snapshot(month: number, value: number) {
 
 // BTC: 1 unit in January, a second in February. ETH: 10 units in February.
 function crypto(overrides: Record<string, unknown> = {}): State {
-  return normalizeState({
+  return makeState({
     year: 2026,
     currency: 'EUR',
     accounts: [

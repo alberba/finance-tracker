@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { registerFinanceTools, type FinanceModelContext } from '../../src/lib/client/webmcp'
 import type { Month } from '../../src/lib/month'
-import { EMPTY_STATE_SEED, normalizeState } from '../../src/scripts/state'
+import { makeState } from '../helpers/state'
 import type { State, Transaction } from '../../src/scripts/types'
 
 type Tool = Parameters<FinanceModelContext['registerTool']>[0]
@@ -22,7 +22,7 @@ function movement(overrides: Partial<Transaction> = {}): Transaction {
 }
 
 async function setup() {
-  let state: State = normalizeState(structuredClone(EMPTY_STATE_SEED))
+  let state: State = makeState()
   state.year = 2026
   state.currency = 'EUR'
   const tools = new Map<string, Tool>()

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { computeContributionMetrics, type ContributionEntry } from '../../src/lib/finance-core'
 import { getContributionEntriesFromSnapshots } from '../../src/domain/investment/contributions'
-import { normalizeState } from '../../src/scripts/state'
+import { makeState } from '../helpers/state'
 
 describe('TWR desde snapshots guardados', () => {
   it('no cuenta dos veces el flujo cuando el mercado no se mueve', () => {
@@ -19,7 +19,7 @@ describe('TWR desde snapshots guardados', () => {
       flowSource: 'allocations' as const,
       warnings: [],
     })
-    const state = normalizeState({
+    const state = makeState({
       year: 2026,
       accounts: [
         { kind: 'cash', id: 'cash', name: 'MyInvestor', openingBalance: 1200 },

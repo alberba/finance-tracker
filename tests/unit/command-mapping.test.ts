@@ -108,13 +108,12 @@ describe('command-mapping (WP7b)', () => {
       const cacheDb = await openStorage(USER_ID)
       await putEntity(cacheDb, 'account', {
         id: 'server-acc-1',
-        legacyId: 'local-acc-1',
         version: 3,
         name: 'Cuenta',
       })
       cacheDb.close()
 
-      await syncUpdate('account', 'local-acc-1', { name: 'Nueva' })
+      await syncUpdate('account', 'server-acc-1', { name: 'Nueva' })
 
       const outboxDb = await openStorage(USER_ID)
       const entries = await listAll(outboxDb)
@@ -165,12 +164,11 @@ describe('command-mapping (WP7b)', () => {
       const cacheDb = await openStorage(USER_ID)
       await putEntity(cacheDb, 'account', {
         id: 'server-acc-3',
-        legacyId: 'local-acc-3',
         version: 1,
       })
       cacheDb.close()
 
-      await syncRemove('account', 'local-acc-3')
+      await syncRemove('account', 'server-acc-3')
 
       const outboxDb = await openStorage(USER_ID)
       const entries = await listAll(outboxDb)
@@ -218,12 +216,11 @@ describe('command-mapping (WP7b)', () => {
       const cacheDb = await openStorage(USER_ID)
       await putEntity(cacheDb, 'recurringRule', {
         id: 'server-rule-1',
-        legacyId: 'rule-1',
         version: 2,
       })
       cacheDb.close()
 
-      expect(await resolveEntityId('recurringRule', 'rule-1')).toBe('server-rule-1')
+      expect(await resolveEntityId('recurringRule', 'server-rule-1')).toBe('server-rule-1')
     })
 
     it("resolves a queued account's own id without changing its create command", async () => {

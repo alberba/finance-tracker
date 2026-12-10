@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/view-model'
 import type { Month } from '../../src/lib/month'
-import { normalizeState } from '../../src/scripts/state'
-import type { State } from '../../src/scripts/types'
+import { makeState } from '../helpers/state'
+import type { State, Transaction } from '../../src/scripts/types'
 
 function buy(
   id: string,
@@ -12,7 +12,7 @@ function buy(
   units: number,
   unitPrice: number,
   symbol?: string,
-) {
+): Transaction {
   return {
     id,
     date,
@@ -30,7 +30,7 @@ function buy(
 }
 
 function portfolio(overrides: Record<string, unknown> = {}): State {
-  return normalizeState({
+  return makeState({
     year: 2026,
     currency: 'EUR',
     accounts: [

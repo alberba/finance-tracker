@@ -1,3 +1,4 @@
+import { makeState } from '../helpers/state'
 import 'fake-indexeddb/auto'
 import { createApp } from 'vue'
 import { setActivePinia } from 'pinia'
@@ -71,7 +72,7 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
   })
   cacheDb.close()
 
-  useFinancialStateStore().replaceState({
+  useFinancialStateStore().replaceState(makeState({
     year: 2024,
     currency: 'EUR',
     accounts: [{ kind: 'cash', id: 'srv-account', name: 'Cuenta', openingBalance: 1000 }],
@@ -79,7 +80,7 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
     transactions: [],
     wealthSnapshots: [],
     budgetCells: [],
-    goals: {},
+    goals: [],
     contributions: [],
     recurringRules: [],
     pendingMovements: [
@@ -101,7 +102,7 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
     ],
     instruments: [],
     quotes: {},
-  })
+  }))
 
   const outcome = await useRecurringStore().confirmPending('srv-pending')
   expect(outcome.accepted).toBe(true)

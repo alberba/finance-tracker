@@ -20,7 +20,7 @@ import { useSyncStore } from '../../src/stores/sync'
 
 const DEMO_DATABASES = [
   `finance-tracker-cache:${DEMO_USER_ID}`,
-  `finance-tracker-outbox-v2:${DEMO_USER_ID}`,
+  `finance-tracker-outbox:${DEMO_USER_ID}`,
 ]
 
 function deleteDatabase(name: string): Promise<void> {

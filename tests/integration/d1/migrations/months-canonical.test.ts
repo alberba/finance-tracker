@@ -47,29 +47,29 @@ function applyAllExcept(sqlite: Database.Database, excluded: readonly string[]):
  * A year written the way production holds it today: 0-based months, one budget
  * cell per month and eight monthly snapshots.
  */
-function seedLegacyMonths(sqlite: Database.Database): void {
+function seedShiftedMonths(sqlite: Database.Database): void {
   sqlite
     .prepare('INSERT INTO users (id, email, created_at, updated_at) VALUES (?, ?, ?, ?)')
     .run(USER, 'months@example.com', NOW, NOW)
   sqlite
     .prepare(
-      `INSERT INTO categories (id, user_id, legacy_id, name, kind, sort_order, created_at, updated_at, version)
-       VALUES (?, ?, ?, ?, ?, 0, ?, ?, 1)`,
+      `INSERT INTO categories (id, user_id, name, kind, sort_order, created_at, updated_at, version)
+       VALUES (?, ?, ?, ?, 0, ?, ?, 1)`,
     )
-    .run(CATEGORY, USER, 'Comida', 'Comida', 'expense', NOW, NOW)
+    .run(CATEGORY, USER, 'Comida', 'expense', NOW, NOW)
   for (let month = 0; month < 12; month += 1) {
     sqlite
       .prepare(
-        `INSERT INTO budget_entries (id, user_id, legacy_id, category_id, year, month, amount_minor, currency, created_at, updated_at, version)
-         VALUES (?, ?, NULL, ?, 2026, ?, ?, 'EUR', ?, ?, 1)`,
+        `INSERT INTO budget_entries (id, user_id, category_id, year, month, amount_minor, currency, created_at, updated_at, version)
+         VALUES (?, ?, ?, 2026, ?, ?, 'EUR', ?, ?, 1)`,
       )
       .run(`months-budget-${month}`, USER, CATEGORY, month, 10000 + month, NOW, NOW)
   }
   for (let month = 0; month < 8; month += 1) {
     sqlite
       .prepare(
-        `INSERT INTO wealth_snapshots (id, user_id, legacy_id, snapshot_date, year, month, created_at, updated_at, version)
-         VALUES (?, ?, NULL, ?, 2026, ?, ?, ?, 1)`,
+        `INSERT INTO wealth_snapshots (id, user_id, snapshot_date, year, month, created_at, updated_at, version)
+         VALUES (?, ?, ?, 2026, ?, ?, ?, 1)`,
       )
       .run(
         `months-snapshot-${month}`,
@@ -94,9 +94,9 @@ describe('0003_months_canonical', () => {
     sqlite.close()
   })
 
-  it("shifts every stored month from v1's 0-11 to the canonical 1-12", () => {
+  it("shifts every stored month from the former 0-11 to the canonical 1-12", () => {
     applyAllExcept(sqlite, [MONTHS, CLOSING])
-    seedLegacyMonths(sqlite)
+    seedShiftedMonths(sqlite)
 
     run(sqlite, MONTHS)
 
@@ -119,7 +119,7 @@ describe('0003_months_canonical', () => {
 
   it('lets the closing migration create its UNIQUE indexes afterwards', () => {
     applyAllExcept(sqlite, [MONTHS, CLOSING])
-    seedLegacyMonths(sqlite)
+    seedShiftedMonths(sqlite)
     run(sqlite, MONTHS)
 
     expect(() => run(sqlite, CLOSING)).not.toThrow()
@@ -127,7 +127,7 @@ describe('0003_months_canonical', () => {
 
   it('has to run first: the closing UNIQUE indexes reject the shift', () => {
     applyAllExcept(sqlite, [MONTHS])
-    seedLegacyMonths(sqlite)
+    seedShiftedMonths(sqlite)
 
     // The closing migration on its own is happy with 0-based months: it even
     // got as far as creating the index the shift will trip over.

@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { groupByInstrument, groupByType } from '../../src/domain/investment/grouping'
 import { buildAccountPositions } from '../../src/domain/investment/positions'
 import type { Month } from '../../src/lib/month'
-import { normalizeState } from '../../src/scripts/state'
+import { makeState } from '../helpers/state'
+import type { Instrument, Quote, Transaction } from '../../src/scripts/types'
 
-function instrument(id: string, accountId: string, symbol: string, type: string) {
+function instrument(id: string, accountId: string, symbol: string, type: Instrument['type']): Instrument {
   return {
     id,
     investmentAssetId: accountId,
@@ -23,8 +24,8 @@ function buy(
   date: string,
   units: number,
   unitPrice: number,
-  extra: Record<string, unknown>,
-) {
+  extra: Partial<Transaction> = {},
+): Transaction {
   return {
     id,
     date,
@@ -41,7 +42,7 @@ function buy(
   }
 }
 
-function quote(instrumentId: string, price: number) {
+function quote(instrumentId: string, price: number): Quote {
   return {
     instrumentId,
     price,
@@ -60,7 +61,7 @@ function quote(instrumentId: string, price: number) {
 // ETH en dos cuentas (Bitvavo y Trade Republic), BTC en Bitvavo, un ETF y una
 // acción en Trade Republic. Cotizan todos.
 function portfolio() {
-  return normalizeState({
+  return makeState({
     year: 2026,
     currency: 'EUR',
     accounts: [

@@ -10,7 +10,6 @@ function bootstrap(): SyncBootstrap {
     accounts: [
       {
         id: 'server-account',
-        legacyId: 'local-account',
         name: 'Cuenta',
         kind: 'cash',
         openingBalance: 250,
@@ -19,7 +18,6 @@ function bootstrap(): SyncBootstrap {
     categories: [
       {
         id: 'server-category',
-        legacyId: 'income:Nómina',
         name: 'Nómina',
         kind: 'income',
         sortOrder: 0,
@@ -28,7 +26,6 @@ function bootstrap(): SyncBootstrap {
     transactions: [
       {
         id: 'server-transaction',
-        legacyId: 'local-transaction',
         accountId: 'server-account',
         categoryId: 'server-category',
         type: 'income',
@@ -74,7 +71,6 @@ describe('projectSyncState', () => {
     b.accounts.push(
       {
         id: 'server-etf',
-        legacyId: 'etf',
         name: 'ETF',
         kind: 'investment',
         openingBalance: 0,
@@ -82,7 +78,6 @@ describe('projectSyncState', () => {
       },
       {
         id: 'server-tr',
-        legacyId: 'tr',
         name: 'Trade Republic',
         kind: 'investment',
         openingBalance: 0,
@@ -145,7 +140,6 @@ describe('projectSyncState', () => {
     b.contributions = [
       {
         id: 'contrib-server',
-        legacyId: 'contrib-legacy',
         date: '2026-01-31',
         amount: 300,
         portfolioDate: '2026-01-31',
@@ -179,21 +173,18 @@ describe('projectSyncState', () => {
     const b = bootstrap()
     b.accounts.push({
       id: 'server-asset',
-      legacyId: 'local-asset',
       name: 'Broker',
       kind: 'investment',
       openingBalance: 0,
     })
     b.categories.push({
       id: 'server-inv-cat',
-      legacyId: 'investment:Acciones',
       name: 'Acciones',
       kind: 'investment',
       sortOrder: 0,
     })
     b.recurringRules.push({
       id: 'server-rule',
-      legacyId: 'local-rule',
       name: 'Regla',
       type: 'investment',
       frequency: 'monthly',
@@ -201,7 +192,6 @@ describe('projectSyncState', () => {
     b.pendingMovements = [
       {
         id: 'server-pm-inv',
-        legacyId: 'local-pm-inv',
         recurringRuleId: 'server-rule',
         accountId: 'server-asset',
         categoryId: 'server-inv-cat',
@@ -219,9 +209,8 @@ describe('projectSyncState', () => {
     ]
 
     const state = projectSyncState(b)
-    // Rules and pendings keep the server's own ids (#613): a migrated row is
-    // addressed by its row id, never by its legacyId, and the occurrence key
-    // is built from the rule's server id like the domain generator does.
+    // Rules and pendings keep the server's own ids (#613), and the occurrence
+    // key is built from the rule's server id like the domain generator does.
     expect(state.recurringRules).toEqual([expect.objectContaining({ id: 'server-rule' })])
     expect(state.pendingMovements).toHaveLength(1)
     expect(state.pendingMovements[0]).toEqual(
@@ -249,7 +238,6 @@ describe('projectSyncState', () => {
     b.instruments = [
       {
         id: 'catalog-1',
-        legacyId: 'local-catalog',
         symbol: 'VUSA',
         assetClass: 'etf',
         currency: 'EUR',

@@ -1,20 +1,70 @@
 import { createRequire } from 'node:module'
 import { expect, type APIRequestContext, type Page } from '@playwright/test'
-import { normalizeState } from '../../src/scripts/state'
+import { DEFAULT_INVESTMENT_GROUPING } from '../../src/lib/investment-grouping'
 import type { State } from '../../src/scripts/types'
 import { projectSyncState } from '../../src/lib/client/state-projection'
 import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { monthFromISO } from '../../src/scripts/utils'
 
 const require = createRequire(import.meta.url)
-const seed = normalizeState(require('../../src/data/seed.json'))
+const seedJson = require('../../src/data/seed.json') as Partial<State> & {
+  transactions: Array<State['transactions'][number]>
+  contributions: Array<State['contributions'][number]>
+}
+
+/**
+ * The Excel seed is a partial State: the collections it doesn't carry are
+ * empty, and each movement and contribution takes the defaults the export
+ * builder below reads (declared, flow source). There is no completion pass
+ * after this — the seed is test input, written whole here.
+ */
+const seed: State = {
+  dashboardLayout: seedJson.dashboardLayout ?? null,
+  investmentGrouping: seedJson.investmentGrouping ?? DEFAULT_INVESTMENT_GROUPING,
+  onboardingPresented: false,
+  onboardingDismissed: false,
+  onboardingCompleted: false,
+  onboardingStep: 0,
+  tourDesktopSeen: false,
+  tourMobileSeen: false,
+  theme: null,
+  year: seedJson.year ?? new Date().getFullYear(),
+  currency: seedJson.currency ?? 'EUR',
+  twrLiquidityAccountIds: seedJson.twrLiquidityAccountIds ?? [],
+  accounts: seedJson.accounts ?? [],
+  categories: seedJson.categories ?? [],
+  transactions: (seedJson.transactions ?? []).map((transaction) => ({
+    declared: false,
+    ...transaction,
+  })),
+  subscriptions: seedJson.subscriptions ?? [],
+  wealthSnapshots: seedJson.wealthSnapshots ?? [],
+  budgetCells: seedJson.budgetCells ?? [],
+  goals: seedJson.goals ?? [],
+  contributions: (seedJson.contributions ?? []).map((contribution) => ({
+    flowSource: 'allocations' as const,
+    warnings: [] as string[],
+    ...contribution,
+  })),
+  instruments: seedJson.instruments ?? [],
+  quotes: seedJson.quotes ?? {},
+  recurringRules: seedJson.recurringRules ?? [],
+  pendingMovements: seedJson.pendingMovements ?? [],
+  stockEvents: seedJson.stockEvents ?? {
+    enabled: false,
+    apiKey: '',
+    tradesToCash: false,
+    symbolMappings: [],
+    cashMappings: [],
+    cashSyncEntries: [],
+  },
+}
 
 function buildSeedExport(seed: State) {
   const currency = seed.currency
   const accountIds = new Set(seed.accounts.map((a) => a.id))
   const accounts = seed.accounts.map((account) => ({
     id: account.id,
-    legacyId: account.id,
     name: account.name,
     kind: account.kind,
     currency,
@@ -24,7 +74,6 @@ function buildSeedExport(seed: State) {
 
   const categories = seed.categories.map((category) => ({
     id: category.id,
-    legacyId: null,
     name: category.name,
     kind: category.kind,
     sortOrder: category.sortOrder,
@@ -41,7 +90,6 @@ function buildSeedExport(seed: State) {
     if (!categoryId) return []
     return [
       {
-        legacyId: null,
         categoryId,
         year: cell.year,
         month: cell.month,
@@ -53,7 +101,6 @@ function buildSeedExport(seed: State) {
 
   const wealthSnapshots = seed.wealthSnapshots.map((snapshot) => ({
     id: snapshot.id,
-    legacyId: null,
     snapshotDate: `${snapshot.year}-${String(snapshot.month).padStart(2, '0')}-01`,
     year: snapshot.year,
     month: snapshot.month,
@@ -86,9 +133,6 @@ function buildSeedExport(seed: State) {
       .filter((t) => accountIds.has(t.accountId))
       .map((transaction) => ({
         id: transaction.id,
-        // Movements are addressed by their server id (#611); the seed needs
-        // no legacyId to be found back.
-        legacyId: null,
         accountId: transaction.accountId,
         categoryId: categoryIdFor(transaction.categoryId),
         type: transaction.type,
@@ -113,16 +157,12 @@ function buildSeedExport(seed: State) {
       })),
     subscriptions: seed.subscriptions.map((s) => ({
       ...s,
-      // Subscriptions are addressed by their server id (#612).
-      legacyId: null,
       categoryId: categoryIdFor(s.categoryId),
       isActive: s.active,
       currency,
     })),
     recurringRules: seed.recurringRules.map((r) => ({
       ...r,
-      // Rules are addressed by their server id (#613).
-      legacyId: null,
       name: r.description,
       categoryId: categoryIdFor(r.categoryId),
       nextRunDate: r.nextOccurrenceDate,
@@ -131,8 +171,6 @@ function buildSeedExport(seed: State) {
     })),
     pendingMovements: seed.pendingMovements.map((p) => ({
       ...p,
-      // Pendings are addressed by their server id (#613).
-      legacyId: null,
       recurringRuleId: p.ruleId,
       categoryId: categoryIdFor(p.categoryId),
       dueDate: p.occurrenceDate,
@@ -141,7 +179,6 @@ function buildSeedExport(seed: State) {
     budgetEntries,
     goals: seed.goals.map((goal) => ({
       id: goal.id,
-      legacyId: null,
       key: goal.key,
       categoryId: goal.categoryId,
       name: goal.name,
@@ -154,8 +191,6 @@ function buildSeedExport(seed: State) {
     wealthSnapshots,
     contributions: seed.contributions.map((contribution) => ({
       ...contribution,
-      // Contributions are addressed by their server id (#612).
-      legacyId: null,
       currency,
       allocations: (contribution.flowAllocations ?? [])
         .filter((a) => accountIds.has(a.accountId))
@@ -179,7 +214,6 @@ function buildSeedExport(seed: State) {
     })),
     stockeventsSymbolMappings: seed.stockEvents.symbolMappings.map((m) => ({
       ...m,
-      legacyId: m.symbol,
       stockeventsSymbol: m.targetSymbol || m.symbol,
     })),
     stockeventsCashMappings: seed.stockEvents.cashMappings,

@@ -44,7 +44,7 @@ test.describe('Modo demo', () => {
 
     // La persistencia es la cola de IndexedDB, no el blob de localStorage (#606).
     expect(
-      await page.evaluate(() => localStorage.getItem('finance-tracker-state-v2::demo')),
+      await page.evaluate(() => localStorage.getItem('finance-tracker-state::demo')),
     ).toBeNull()
 
     await tracker.reload()
@@ -93,7 +93,6 @@ test.describe('Modo demo', () => {
     tracker,
   }) => {
     const authenticatedState = await readScenarioState(page)
-    authenticatedState.meta.generatedAt = ''
 
     const userMenuButton = page.getByRole('button', { name: 'Abrir menú de usuario' })
     await userMenuButton.click()
@@ -122,7 +121,6 @@ test.describe('Modo demo', () => {
     await expect(page.getByText('Modo demo · datos ficticios')).toBeHidden()
     await expect(page.locator('html[data-finance-ready="true"]')).toBeVisible()
     const currentState = await readScenarioState(page)
-    currentState.meta.generatedAt = ''
     expect(currentState).toEqual(authenticatedState)
   })
 })

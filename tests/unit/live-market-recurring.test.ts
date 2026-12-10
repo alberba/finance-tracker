@@ -1,3 +1,4 @@
+import { makeState } from '../helpers/state'
 import { setActivePinia } from 'pinia'
 import { createTestPinia } from '../helpers/pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -9,7 +10,6 @@ import {
   getNextRuleDate,
   nextOccurrenceDate,
 } from '../../src/domain/recurring/occurrences'
-import { normalizeState } from '../../src/scripts/state'
 import type { RecurringRule, State } from '../../src/scripts/types'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useMarketStore } from '../../src/stores/market'
@@ -142,29 +142,8 @@ describe('reglas recurrentes y pendientes', () => {
     expect(second.pendingMovements).toHaveLength(3)
   })
 
-  it('migra estados antiguos y normaliza las nuevas colecciones', () => {
-    const state = normalizeState({
-      year: 2024,
-      currency: 'eur',
-      accounts: [
-        { kind: 'cash', id: 'checking', name: 'Cuenta', openingBalance: 0 },
-        { kind: 'investment', id: 'fund', name: 'Fondo', openingBalance: 0 },
-      ],
-      transactions: [],
-      instruments: [{ investmentAssetId: 'fund', type: 'etf', symbol: 'vwce', currency: 'eur' }],
-      quotes: {
-        'fund-vwce-': { price: '100', currency: 'EUR', timestamp: '2024-01-01T00:00:00Z' },
-      },
-    })
-    expect(state.currency).toBe('EUR')
-    expect(state.instruments[0].symbol).toBe('VWCE')
-    expect(state.quotes['fund-vwce-'].price).toBe(100)
-    expect(state.recurringRules).toEqual([])
-    expect(state.pendingMovements).toEqual([])
-  })
-
   it('conserva la precisión de títulos y precios en inversiones automatizadas', () => {
-    const state = normalizeState({
+    const state = makeState({
       year: 2024,
       accounts: [
         { kind: 'cash', id: 'broker', name: 'Broker', openingBalance: 0 },
@@ -188,6 +167,7 @@ describe('reglas recurrentes y pendientes', () => {
           active: true,
           lastExecutionDate: null,
           nextOccurrenceDate: '2024-02-01',
+          endDate: null,
         },
       ],
       pendingMovements: [
@@ -236,7 +216,7 @@ describe('reglas recurrentes y pendientes', () => {
     vi.stubGlobal('document', { getElementById: () => null })
     try {
       const financialStore = useFinancialStateStore()
-      financialStore.replaceState({
+      financialStore.replaceState(makeState({
         year: 2024,
         currency: 'EUR',
         accounts: [{ kind: 'cash', id: 'broker', name: 'Broker', openingBalance: 0 }],
@@ -246,7 +226,7 @@ describe('reglas recurrentes y pendientes', () => {
         transactions: [],
         wealthSnapshots: [],
         budgetCells: [],
-        goals: {},
+        goals: [],
         contributions: [],
         recurringRules: [],
         pendingMovements: [],
@@ -259,7 +239,7 @@ describe('reglas recurrentes y pendientes', () => {
             { symbol: 'VWCE', sync: true, watchlistId: 'wl-1', targetSymbol: '', hidden: false },
           ],
         },
-      })
+      }))
 
       const store = useRecurringStore()
       expect(
@@ -309,7 +289,7 @@ describe('reglas recurrentes y pendientes', () => {
 describe('valoración de cartera', () => {
   it('corrige snapshots antiguos cuando los movimientos ya estaban enlazados', () => {
     const financialStore = useFinancialStateStore()
-    financialStore.replaceState({
+    financialStore.replaceState(makeState({
       year: 2024,
       currency: 'EUR',
       accounts: [
@@ -336,7 +316,7 @@ describe('valoración de cartera', () => {
       ],
       wealthSnapshots: [],
       budgetCells: [],
-      goals: {},
+      goals: [],
       contributions: [],
       recurringRules: [],
       pendingMovements: [],
@@ -356,14 +336,14 @@ describe('valoración de cartera', () => {
         },
       ],
       quotes: {},
-    })
+    }))
     const marketStore = useMarketStore()
     expect(marketStore.valuation.instruments[0].units).toBe(1)
   })
 
   it('suma los títulos de AGED con el ticker AGED.MI sin vincular el movimiento', () => {
     const financialStore = useFinancialStateStore()
-    financialStore.replaceState({
+    financialStore.replaceState(makeState({
       year: 2024,
       currency: 'EUR',
       accounts: [
@@ -388,7 +368,7 @@ describe('valoración de cartera', () => {
       ],
       wealthSnapshots: [],
       budgetCells: [],
-      goals: {},
+      goals: [],
       contributions: [],
       recurringRules: [],
       pendingMovements: [],
@@ -405,7 +385,7 @@ describe('valoración de cartera', () => {
         },
       ],
       quotes: {},
-    })
+    }))
 
     const marketStore = useMarketStore()
     expect(marketStore.valuation.instruments[0].units).toBe(5)

@@ -23,7 +23,6 @@ function createSubscription(overrides: Partial<Subscription> = {}): Subscription
 
 function createState(subscription: Subscription): State {
   return {
-    meta: { source: 'test', generatedAt: '2026-01-01T00:00:00.000Z', version: 1, savedAt: null },
     onboardingPresented: false,
     dashboardLayout: null,
     investmentGrouping: 'account',

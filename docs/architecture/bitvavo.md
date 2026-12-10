@@ -94,7 +94,7 @@ de D1. Las pruebas Vitest 4 ejecutan la frontera Promise con HTTP falso y su cap
 `@effect/vitest`.
 
 Medición local de `wrangler check startup` en esta máquina (2026-10-04), comparando
-`v2` (`056f29a`) con la integración y las mismas versiones de dependencias:
+la versión integrada (`056f29a`) y las mismas versiones de dependencias:
 
 | Medida                |        Base | Con Bitvavo |
 | --------------------- | ----------: | ----------: |

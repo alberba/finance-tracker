@@ -10,8 +10,8 @@ import {
   createStockEventsTransaction,
 } from '../../src/lib/server/stockevents'
 import { Http } from '../../src/lib/server/http'
-import { normalizeState } from '../../src/scripts/state'
 import type { StockEventsSettings, Transaction } from '../../src/scripts/types'
+import { createEmptyState } from '../../src/stores/financial-state'
 
 const buyMovement: Transaction = {
   id: 'tx-1',
@@ -121,10 +121,9 @@ describe('resolución del mapeo de símbolos', () => {
   })
 })
 
-describe('normalización del estado de Stock Events', () => {
+describe('estado de Stock Events por defecto', () => {
   it('aplica valores por defecto cuando no existe configuración', () => {
-    const state = normalizeState({})
-    expect(state.stockEvents).toEqual({
+    expect(createEmptyState().stockEvents).toEqual({
       enabled: false,
       apiKey: '',
       tradesToCash: false,
@@ -132,69 +131,6 @@ describe('normalización del estado de Stock Events', () => {
       cashMappings: [],
       cashSyncEntries: [],
     })
-  })
-
-  it('sanea símbolos duplicados y campos inválidos', () => {
-    const state = normalizeState({
-      stockEvents: {
-        enabled: true,
-        apiKey: ' se_live_key ',
-        symbolMappings: [
-          {
-            symbol: 'vwce',
-            sync: true,
-            watchlistId: 'wl-1',
-            targetSymbol: 'vwce.de ',
-            hidden: true,
-          },
-          { symbol: 'VWCE', sync: false, watchlistId: 'wl-2' },
-          { symbol: '', sync: true, watchlistId: 'wl-3' },
-          { symbol: 'btc', sync: 'yes', watchlistId: 42 },
-        ],
-        cashMappings: [
-          { accountId: 'myinvestor', watchlistId: ' wl-cash ' },
-          { accountId: 'myinvestor', watchlistId: 'duplicate' },
-          { accountId: '', watchlistId: 'invalid' },
-        ],
-        cashSyncEntries: [
-          {
-            contributionDate: '2026-07-19',
-            accountId: 'myinvestor',
-            watchlistId: 'wl-cash',
-            syncedAmount: 125.505,
-          },
-          {
-            contributionDate: 'invalid',
-            accountId: 'myinvestor',
-            watchlistId: 'wl-cash',
-            syncedAmount: 100,
-          },
-        ],
-      },
-    })
-    expect(state.stockEvents.enabled).toBe(true)
-    expect(state.stockEvents.apiKey).toBe('se_live_key')
-    expect(state.stockEvents.symbolMappings).toEqual([
-      {
-        symbol: 'VWCE',
-        sync: true,
-        watchlistId: 'wl-1',
-        targetSymbol: 'VWCE.DE',
-        hidden: true,
-      },
-      { symbol: 'BTC', sync: false, watchlistId: '42', targetSymbol: '', hidden: false },
-    ])
-    expect(state.stockEvents.cashMappings).toEqual([
-      { accountId: 'myinvestor', watchlistId: 'wl-cash' },
-    ])
-    expect(state.stockEvents.cashSyncEntries).toEqual([
-      {
-        contributionDate: '2026-07-19',
-        accountId: 'myinvestor',
-        watchlistId: 'wl-cash',
-        syncedAmount: 125.51,
-      },
-    ])
   })
 })
 

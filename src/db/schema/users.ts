@@ -3,7 +3,7 @@
  *
  * `users` and `user_settings` are the only tables in this file without a
  * `userId` FK column pointing at *another* table — `users.id` IS the user
- * identity, and `userSettings` FKs to it 1:1. Every other v2 table carries
+ * identity, and `userSettings` FKs to it 1:1. Every other table carries
  * an explicit `user_id` FK, per WP1's design decision.
  */
 

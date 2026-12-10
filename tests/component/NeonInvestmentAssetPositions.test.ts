@@ -6,7 +6,8 @@ import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/v
 import type { Month } from '../../src/lib/month'
 import { assetDetail } from '../../src/neon/sections/investment/asset-view-model'
 import NeonInvestmentAssetPositions from '../../src/neon/sections/investment/NeonInvestmentAssetPositions.vue'
-import { normalizeState } from '../../src/scripts/state'
+import { makeState } from '../helpers/state'
+import type { Instrument, Transaction } from '../../src/scripts/types'
 
 function buy(
   id: string,
@@ -15,7 +16,7 @@ function buy(
   symbol: string,
   units: number,
   price: number,
-) {
+): Transaction {
   return {
     id,
     date: `2026-0${month}-10`,
@@ -34,7 +35,7 @@ function buy(
 }
 
 function cryptoDetail(withEvolution = false) {
-  const instrument = (id: string, symbol: string) => ({
+  const instrument = (id: string, symbol: string): Instrument => ({
     id,
     investmentAssetId: 'crypto',
     type: 'crypto',
@@ -44,7 +45,7 @@ function cryptoDetail(withEvolution = false) {
     provider: 'yahoo',
     active: true,
   })
-  const state = normalizeState({
+  const state = makeState({
     year: 2026,
     currency: 'EUR',
     accounts: [

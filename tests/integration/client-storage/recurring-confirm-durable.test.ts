@@ -1,3 +1,4 @@
+import { makeState } from '../../helpers/state'
 import 'fake-indexeddb/auto'
 import { setActivePinia } from 'pinia'
 import { createTestPinia } from '../../helpers/pinia'
@@ -48,7 +49,7 @@ function expensePending(overrides: Partial<PendingMovement> = {}): PendingMoveme
 function setupState(pendingMovements: PendingMovement[]) {
   setActivePinia(createTestPinia())
   const financialStore = useFinancialStateStore()
-  financialStore.replaceState({
+  financialStore.replaceState(makeState({
     year: 2024,
     currency: 'EUR',
     accounts: [{ kind: 'cash', id: 'srv-account', name: 'Cuenta', openingBalance: 1000 }],
@@ -59,18 +60,18 @@ function setupState(pendingMovements: PendingMovement[]) {
     transactions: [],
     wealthSnapshots: [],
     budgetCells: [],
-    goals: {},
+    goals: [],
     contributions: [],
     recurringRules: [],
     pendingMovements,
     instruments: [],
     quotes: {},
-  })
+  }))
   return { financialStore, recurringStore: useRecurringStore() }
 }
 
 // The State and the cache agree on the server's own ids (#613): no
-// legacyId correlation stands between a local reference and its row.
+// correlation stands between a local reference and its row.
 async function seedServerRefs(): Promise<void> {
   const cacheDb = await openStorage(USER_ID)
   await putEntity(cacheDb, 'account', { id: 'srv-account', version: 0 })

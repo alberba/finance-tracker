@@ -307,12 +307,6 @@ export function buildDemoSeed(now: Date = new Date()): State {
     : toISODate(new Date(year, currentMonth, 2))
 
   return {
-    meta: {
-      source: 'demo',
-      generatedAt,
-      version: 1,
-      savedAt: null,
-    },
     dashboardLayout: null,
     investmentGrouping: 'account',
     onboardingPresented: false,

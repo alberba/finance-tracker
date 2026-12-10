@@ -132,8 +132,8 @@ function json(body: unknown, status = 200): Response {
  */
 export async function startRoundTrip(
   /**
-   * Rows to create *before* the client boots — use it for anything the v1
-   * migration would have written, since the local cache only learns about
+   * Rows to create *before* the client boots — use it for anything that must
+   * already be on the server, since the local cache only learns about
    * pre-existing rows through the initial bootstrap.
    */
   seed?: (db: TestDatabase['db'], userId: string) => Promise<void>,
@@ -378,7 +378,7 @@ export async function startRoundTrip(
   }
 }
 
-/** Legacy ids of the investment asset and the broker cash account of the link scenario. */
+/** Ids of the investment asset and the broker cash account of the link scenario. */
 export const LINK_ASSET_ID = 'link-asset'
 export const LINK_CASH_ID = 'link-broker'
 
@@ -390,7 +390,7 @@ export async function seedLinkMovement(db: TestDatabase['db'], userId: string): 
   await runWithDb(
     db,
     accountsRepository.create(userId, {
-      legacyId: LINK_ASSET_ID,
+      id: LINK_ASSET_ID,
       name: 'Link Asset',
       kind: 'investment',
       currency: 'EUR',
@@ -400,7 +400,7 @@ export async function seedLinkMovement(db: TestDatabase['db'], userId: string): 
   const cash = await runWithDb(
     db,
     accountsRepository.create(userId, {
-      legacyId: LINK_CASH_ID,
+      id: LINK_CASH_ID,
       name: 'Broker',
       kind: 'cash',
       currency: 'EUR',
@@ -469,12 +469,12 @@ export async function waitForIntent(
 export async function seedRentPending(
   db: TestDatabase['db'],
   userId: string,
-  cashLegacyId: string,
+  cashAccountId: string,
 ): Promise<{ accountId: string; categoryId: string; ruleId: string; pendingId: string }> {
   const account = await runWithDb(
     db,
     accountsRepository.create(userId, {
-      legacyId: cashLegacyId,
+      id: cashAccountId,
       name: 'Cuenta',
       kind: 'cash',
       currency: 'EUR',
@@ -489,7 +489,6 @@ export async function seedRentPending(
     db,
     recurringRulesRepository.create(userId, {
       id: 'rule-rent',
-      legacyId: 'rule-rent',
       name: 'Alquiler',
       type: 'expense',
       accountId: account.id,
@@ -506,7 +505,6 @@ export async function seedRentPending(
     db,
     pendingRepository.create(userId, {
       id: 'pending-rent',
-      legacyId: 'pending-rent',
       recurringRuleId: rule.id,
       accountId: account.id,
       categoryId: category.id,

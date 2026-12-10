@@ -22,7 +22,6 @@ export type SubscriptionRow = Omit<
 export interface CreateSubscriptionInput {
   /** Identity minted by the client (ADR 0001); optional for server-side writes. */
   id?: string
-  legacyId?: string | null
   name: string
   categoryId?: string | null
   accountId?: string | null
@@ -80,7 +79,6 @@ async function createSql(
     .values({
       ...clientIdentity(input.id),
       userId,
-      legacyId: input.legacyId ?? null,
       name: input.name,
       categoryId,
       accountId: input.accountId ?? null,
@@ -177,7 +175,6 @@ async function bulkInsertSql(
       inputs.map((input) => ({
         ...clientIdentity(input.id),
         userId,
-        legacyId: input.legacyId ?? null,
         name: input.name,
         categoryId: input.categoryId ?? null,
         accountId: input.accountId ?? null,

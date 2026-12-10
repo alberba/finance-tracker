@@ -1,5 +1,5 @@
 /**
- * Opens a persistent local v2 SQLite database with the v2 schema available to
+ * Opens a persistent local SQLite database with the schema available to
  * the repair tooling.
  */
 
@@ -34,7 +34,7 @@ export interface LocalDatabase {
   close: () => void
 }
 
-/** Opens a persistent local v2 SQLite file, applying v2 migrations when new. */
+/** Opens a persistent local SQLite file, applying migrations when new. */
 export function openLocalDb(path: string): LocalDatabase {
   const isNew = !existsSync(path)
   mkdirSync(dirname(path), { recursive: true })

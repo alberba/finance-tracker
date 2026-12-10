@@ -99,7 +99,7 @@ export interface Account {
   name: string
   openingBalance: number
   /**
-   * Retired (e.g. a legacy ETF account merged into an instrument). It stays in
+   * Retired (e.g. an ETF account merged into an instrument). It stays in
    * the state so its history still resolves, but is not offered for new movements.
    */
   archived?: boolean
@@ -319,13 +319,6 @@ export interface StockEventsSettings {
   cashSyncEntries?: StockEventsCashSyncEntry[]
 }
 
-export interface StateMeta {
-  source: string
-  generatedAt: string
-  version: number
-  savedAt: string | null
-}
-
 export interface State {
   dashboardLayout: DashboardLayoutPreference | null
   /** How the cover of Inversión groups its positions (#562). */
@@ -341,7 +334,6 @@ export interface State {
   /** The theme chosen by the user, shared by their devices; `null` lets each device decide. */
   theme: string | null
 
-  meta: StateMeta
   year: number
   currency: string
   twrLiquidityAccountIds: string[]

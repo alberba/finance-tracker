@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { buildDemoSeed } from '../../src/data/demo-seed'
 import demoBootstrap from '../../src/data/demo-bootstrap.json'
 import { projectSyncState } from '../../src/lib/client/state-projection'
-import { normalizeState } from '../../src/scripts/state'
 import type { State } from '../../src/scripts/types'
 
 /**
@@ -22,36 +21,44 @@ function visibleState(state: State) {
           ['income', 'expense', 'saving', 'investment'].indexOf(b.kind) ||
         a.sortOrder - b.sortOrder,
     ),
-    transactions: state.transactions.map((transaction) => ({
-      id: transaction.id,
-      date: transaction.date,
-      month: transaction.month,
-      type: transaction.type,
-      accountId: transaction.accountId,
-      destinationAccountId: transaction.destinationAccountId ?? null,
-      categoryId: transaction.categoryId,
-      description: transaction.description,
-      amount: transaction.amount,
-      declared: transaction.declared,
-      symbol: transaction.symbol ?? null,
-      instrumentId: transaction.instrumentId ?? null,
-      side: transaction.side ?? null,
-      units: transaction.units ?? null,
-      unitPrice: transaction.unitPrice ?? null,
-    })),
+    transactions: [...state.transactions]
+      .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
+      .map((transaction) => ({
+        id: transaction.id,
+        date: transaction.date,
+        month: transaction.month,
+        type: transaction.type,
+        accountId: transaction.accountId,
+        destinationAccountId: transaction.destinationAccountId ?? null,
+        categoryId: transaction.categoryId,
+        description: transaction.description,
+        amount: transaction.amount,
+        declared: transaction.declared ?? false,
+        symbol: transaction.symbol ?? null,
+        instrumentId: transaction.instrumentId ?? null,
+        side: transaction.side ?? null,
+        units: transaction.units ?? null,
+        unitPrice: transaction.unitPrice ?? null,
+      })),
     subscriptions: state.subscriptions,
-    wealthSnapshots: state.wealthSnapshots,
-    budgetCells: state.budgetCells,
+    wealthSnapshots: [...state.wealthSnapshots].sort(
+      (a, b) => a.year - b.year || a.month - b.month,
+    ),
+    budgetCells: [...state.budgetCells].sort(
+      (a, b) => a.year - b.year || a.month - b.month || a.categoryId.localeCompare(b.categoryId),
+    ),
     goals: state.goals,
-    contributions: state.contributions.map((contribution) => ({
-      id: contribution.id,
-      date: contribution.date,
-      amount: contribution.amount,
-      portfolioDate: contribution.portfolioDate,
-      portfolioValue: contribution.portfolioValue,
-      flow: contribution.flow,
-      flowAllocations: contribution.flowAllocations,
-    })),
+    contributions: [...state.contributions]
+      .sort((a, b) => (a.portfolioDate || a.date).localeCompare(b.portfolioDate || b.date))
+      .map((contribution) => ({
+        id: contribution.id,
+        date: contribution.date,
+        amount: contribution.amount,
+        portfolioDate: contribution.portfolioDate,
+        portfolioValue: contribution.portfolioValue,
+        flow: contribution.flow,
+        flowAllocations: contribution.flowAllocations,
+      })),
     instruments: state.instruments.map((instrument) => ({
       id: instrument.id,
       investmentAssetId: instrument.investmentAssetId,
@@ -61,7 +68,7 @@ function visibleState(state: State) {
       currency: instrument.currency,
       provider: instrument.provider,
       active: instrument.active,
-      openingUnits: instrument.openingUnits,
+      openingUnits: instrument.openingUnits ?? 0,
     })),
     quotes: Object.fromEntries(
       Object.entries(state.quotes).map(([id, quote]) => [
@@ -77,7 +84,7 @@ function visibleState(state: State) {
 }
 
 describe('bootstrap de ejemplo del demo', () => {
-  const expected = normalizeState(buildDemoSeed(DEMO_SEED_NOW))
+  const expected = buildDemoSeed(DEMO_SEED_NOW)
   const projected = projectSyncState(JSON.parse(JSON.stringify(demoBootstrap)), expected.year)
 
   it('proyecta los mismos datos visibles que la semilla demo', () => {

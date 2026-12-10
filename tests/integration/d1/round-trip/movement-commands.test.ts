@@ -66,15 +66,13 @@ describe('round trip: shared movement commands (#263)', () => {
       const instrument = await runWithDb(
         db,
         market.createInstrument({
-          legacyId: 'legacy-vwce',
           symbol: 'VWCE',
           normalizedSymbol: 'VWCE',
           provider: 'yahoo',
           currency: 'USD',
         }),
       )
-      // A catalog instrument is addressed by its server id (#613), never by
-      // the legacyId of a migrated row.
+      // A catalog instrument is addressed by its server id (#613).
       instrumentId = instrument.id
       await runWithDb(
         db,
@@ -532,13 +530,12 @@ describe('round trip: shared movement commands (#263)', () => {
     expect((await trip.reload()).transactions[0]).toMatchObject(offline.transactions[0])
   })
 
-  it('addresses a migrated movement by its server id, not its legacyId (#611)', async () => {
+  it('addresses a migrated movement by its server id (#611)', async () => {
     const transactionsRepository = await import('../../../../src/db/repositories/transactions')
     await runWithDb(
       trip.testDb.db as unknown as Db,
       transactionsRepository.create(trip.userId, {
         id: 'server-tx-1',
-        legacyId: 'legacy-tx-1',
         accountId,
         categoryId: categoryIds.Ocio,
         type: 'expense',
@@ -575,7 +572,7 @@ describe('round trip: shared movement commands (#263)', () => {
     })
     const rows = await trip.testDb.db.select().from(transactions)
     expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ id: 'server-tx-1', legacyId: 'legacy-tx-1' })
+    expect(rows[0]).toMatchObject({ id: 'server-tx-1' })
 
     expect(useMovementsStore().deleteTransaction('server-tx-1')).toBe(true)
     expect((await trip.reload()).transactions).toEqual([])

@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/view-model'
 import type { Month } from '../../src/lib/month'
 import { instrumentDetail } from '../../src/neon/sections/investment/instrument-view-model'
-import { normalizeState } from '../../src/scripts/state'
-import type { State } from '../../src/scripts/types'
+import { makeState } from '../helpers/state'
+import type { Instrument, Quote, State, Transaction } from '../../src/scripts/types'
 
-function instrument(id: string, accountId: string, symbol: string) {
+function instrument(id: string, accountId: string, symbol: string): Instrument {
   return {
     id,
     investmentAssetId: accountId,
@@ -25,8 +25,8 @@ function operation(
   side: 'buy' | 'sell',
   units: number,
   unitPrice: number,
-  extra: Record<string, unknown> = {},
-) {
+  extra: Partial<Transaction> = {},
+): Transaction {
   const total = units * unitPrice
   return {
     id,
@@ -44,7 +44,7 @@ function operation(
   }
 }
 
-const ethQuote = (price: number) => ({
+const ethQuote = (price: number): Record<string, Quote> => ({
   'i-eth': {
     instrumentId: 'i-eth',
     price,
@@ -66,7 +66,7 @@ const ethQuote = (price: number) => ({
  * BTC, in Crypto only, must stay out of ETH's detail.
  */
 function portfolio(overrides: Record<string, unknown> = {}): State {
-  return normalizeState({
+  return makeState({
     year: 2026,
     currency: 'EUR',
     accounts: [

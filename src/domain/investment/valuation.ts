@@ -52,7 +52,7 @@ export function calculateInstrumentUnits(
 function hasCurrentHoldingsSnapshot(instrument: Instrument, transactions: Transaction[]): boolean {
   if (instrument.holdingUnits === undefined || !instrument.holdingsUpdatedAt) return false
   if (instrument.holdingsSource === 'manual') return true
-  // Snapshots without source are legacy data. If movements already exist for
+  // Snapshots without source are older data. If movements already exist for
   // the instrument, prefer those movements to avoid double counting them.
   return !transactions.some(
     (transaction) =>

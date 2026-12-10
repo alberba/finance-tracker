@@ -9,7 +9,7 @@ vi.mock('../../src/services/stockevents-api', () => ({
   checkStockEventsSymbols: vi.fn(),
 }))
 
-import { normalizeState } from '../../src/scripts/state'
+import { makeState } from '../helpers/state'
 import type { Transaction } from '../../src/scripts/types'
 import {
   createStockEventsTransaction,
@@ -55,8 +55,8 @@ const btcBuy: Transaction = {
 
 function seedState(transactions: Transaction[], tradesToCash = false): void {
   useFinancialStateStore().replaceState(
-    normalizeState({
-      accounts: [{ id: 'broker', name: 'Broker', openingBalance: 0 }],
+    makeState({
+      accounts: [{ id: 'broker', kind: 'cash', name: 'Broker', openingBalance: 0 }],
       categories: [{ id: 'Crypto', kind: 'investment', name: 'Crypto', sortOrder: 0 }],
       transactions,
       stockEvents: {

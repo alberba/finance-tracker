@@ -16,7 +16,7 @@ describe('configuración de cotizaciones persistente', () => {
       await runWithDb(
         db,
         accountsRepository.create(userId, {
-          legacyId: 'crypto',
+          id: 'crypto',
           name: 'Crypto',
           kind: 'investment',
           currency: 'EUR',

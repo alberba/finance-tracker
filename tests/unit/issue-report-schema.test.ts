@@ -19,7 +19,7 @@ describe('issue report schema', () => {
     expect(parsed.description).toBe('El sistema no guarda al recargar.')
   })
 
-  it('normaliza enhancement legacy a feature', () => {
+  it('normaliza el tipo enhancement anterior a feature', () => {
     const parsed = parseIssueReportPayload({
       type: 'enhancement',
       summary: 'Mejorar el resumen de incidencias',

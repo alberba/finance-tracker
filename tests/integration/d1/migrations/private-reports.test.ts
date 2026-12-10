@@ -29,7 +29,7 @@ it('keeps reports created before migration 0023 readable by their original owner
       .prepare(
         'insert into issue_reports (id, user_id, issue_number, submitted_at, last_seen_at, original_body) values (?, ?, ?, ?, ?, ?)',
       )
-      .run('legacy', 'owner', 42, now, now, 'Legacy description')
+      .run('old-report', 'owner', 42, now, now, 'Descripción anterior')
     apply(migration)
 
     const db = drizzle(sqlite, { schema })
@@ -37,7 +37,7 @@ it('keeps reports created before migration 0023 readable by their original owner
     expect(result).toMatchObject({
       issueNumber: 42,
       lastSeenAt: now,
-      originalBody: 'Legacy description',
+      originalBody: 'Descripción anterior',
       privateTitle: null,
       caseReference: null,
     })

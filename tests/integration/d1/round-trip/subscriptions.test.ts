@@ -208,7 +208,7 @@ describe('round trip: subscriptions', () => {
     const account = await runWithDb(
       trip.testDb.db,
       accounts.create(trip.userId, {
-        legacyId: 'revolut',
+        id: 'revolut',
         name: 'Revolut',
         kind: 'cash',
         currency: 'EUR',
@@ -218,7 +218,6 @@ describe('round trip: subscriptions', () => {
     await runWithDb(
       trip.testDb.db,
       accounts.createCategory(trip.userId, {
-        legacyId: 'expense:Ocio',
         name: 'Ocio',
         kind: 'expense',
       }),
@@ -226,7 +225,7 @@ describe('round trip: subscriptions', () => {
     await runWithDb(
       trip.testDb.db,
       subscriptions.create(trip.userId, {
-        legacyId: 'legacy-netflix',
+        id: 'netflix-subscription',
         name: 'Netflix',
         accountId: account.id,
         amount: 13.99,
@@ -403,7 +402,7 @@ describe('round trip: subscriptions', () => {
     await runWithDb(
       trip.testDb.db,
       accountsRepository.create(trip.userId, {
-        legacyId: 'revolut',
+        id: 'revolut',
         name: 'Revolut',
         kind: 'cash',
         currency: 'EUR',
@@ -413,7 +412,6 @@ describe('round trip: subscriptions', () => {
     await runWithDb(
       trip.testDb.db,
       accountsRepository.createCategory(trip.userId, {
-        legacyId: 'expense:Ocio',
         name: 'Ocio',
         kind: 'expense',
       }),
@@ -451,7 +449,7 @@ describe('round trip: subscriptions', () => {
         const account = await runWithDb(
           db,
           accounts.create(userId, {
-            legacyId: 'legacy-account',
+            id: 'cuenta-netflix',
             name: 'Cuenta',
             kind: 'cash',
             currency: 'EUR',
@@ -461,7 +459,6 @@ describe('round trip: subscriptions', () => {
         await runWithDb(
           db,
           subscriptions.create(userId, {
-            legacyId: 'legacy-todoist',
             name: 'Todoist',
             accountId: account.id,
             amount: 48,
@@ -501,7 +498,7 @@ describe('round trip: subscriptions', () => {
     const created = await runWithDb(
       trip.testDb.db,
       subscriptionsRepository.create(trip.userId, {
-        legacyId: 'legacy-netflix',
+        id: 'netflix-subscription',
         name: 'Netflix',
         amount: 13.99,
         currency: 'EUR',
@@ -516,7 +513,7 @@ describe('round trip: subscriptions', () => {
 
     const reloaded = await trip.reload()
     expect(reloaded.subscriptions[0]).toMatchObject({
-      // A migrated row is addressed by its own id, never by its legacyId (#612).
+      // A migrated row is addressed by its own id (#612).
       id: created.id,
       name: 'Netflix',
       startDate: '2026-02-10',

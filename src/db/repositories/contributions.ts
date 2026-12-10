@@ -36,7 +36,6 @@ export type ContributionAllocationRow = Omit<
 export interface CreateContributionInput {
   /** Identity minted by the client (ADR 0001); optional for server-side writes. */
   id?: string
-  legacyId?: string | null
   date: string
   amount: number
   currency: string
@@ -105,7 +104,6 @@ async function createSql(
     .values({
       ...clientIdentity(input.id),
       userId,
-      legacyId: input.legacyId ?? null,
       date: input.date,
       amountMinor: toMinorUnits(input.amount, input.currency),
       currency: input.currency,
@@ -199,7 +197,6 @@ async function bulkInsertSql(
       inputs.map((input) => ({
         ...clientIdentity(input.id),
         userId,
-        legacyId: input.legacyId ?? null,
         date: input.date,
         amountMinor: toMinorUnits(input.amount, input.currency),
         currency: input.currency,

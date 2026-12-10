@@ -85,17 +85,17 @@ describe('pending commands over the read model (#605)', () => {
     ])
   })
 
-  it('applies a queued update addressed by the local id and then its remove', () => {
+  it('applies a queued update addressed by the server id and then its remove', () => {
     const model = {
       ...emptyReadModel(),
-      accounts: [{ id: 'server-account', legacyId: 'local-account', name: 'Vieja' }],
+      accounts: [{ id: 'server-account', name: 'Vieja' }],
     }
     const commands: SyncCommandInput[] = [
       {
         commandId: 'pending-rename',
         action: 'update',
         entityType: 'account',
-        entityId: 'local-account',
+        entityId: 'server-account',
         baseVersion: 1,
         patch: { name: 'Nueva' },
       },
@@ -187,7 +187,7 @@ describe('remote data is validated on entry (#605)', () => {
       ...emptyReadModel(),
       revision: 4,
       year: 2026,
-      accounts: [{ id: 'account-1', legacyId: 'local-1', name: 'Cuenta', kind: 'cash' }],
+      accounts: [{ id: 'account-1', name: 'Cuenta', kind: 'cash' }],
       instruments: [{ id: 'catalog-1', symbol: 'VWCE', quotes: [{ price: 120 }] }],
     }
 

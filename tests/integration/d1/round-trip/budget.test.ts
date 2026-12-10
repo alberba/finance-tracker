@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * Round trip for Presupuesto y categorías — audit §4.4 (legacyId without a
- * year), §4.5 (month off-by-one, December lost) and §4.7 (category legacyId
- * mismatch leaking `categoryId: null` into everything).
+ * Round trip for Presupuesto y categorías — audit §4.4 (an identity without
+ * a year), §4.5 (month off-by-one, December lost) and §4.7 (a category
+ * identity mismatch leaking `categoryId: null` into everything).
  *
  * Since #609 the budget is stored as cells addressed by (categoryId, year,
  * month) — the server's natural key — and each year's 12-month plan is a
@@ -15,12 +15,12 @@ import { startRoundTrip, type RoundTrip } from './harness'
 import { runWithDb } from '../../../../src/db/database'
 import { plannedAmount, plannedYear } from '../../../../src/lib/budget-cells'
 
-/** Seeds categories the way the v1 migration writes them: `legacyId = name`. */
-async function seedMigratedCategory(db: RoundTrip['testDb']['db'], userId: string, name: string) {
+/** Seeds a category the way older production rows were written: id from its name. */
+async function seedCategory(db: RoundTrip['testDb']['db'], userId: string, name: string) {
   const accountsRepository = await import('../../../../src/db/repositories/accounts')
   return runWithDb(
     db,
-    accountsRepository.createCategory(userId, { name, kind: 'expense', legacyId: name }),
+    accountsRepository.createCategory(userId, { id: name, name, kind: 'expense' }),
   )
 }
 
@@ -34,7 +34,7 @@ describe('round trip: presupuesto y categorías', () => {
   describe('con categorías migradas', () => {
     beforeEach(async () => {
       trip = await startRoundTrip(async (db, userId) => {
-        await seedMigratedCategory(db, userId, 'Comida')
+        await seedCategory(db, userId, 'Comida')
       })
       const state = await trip.reload()
       expect(state.categories.map((c) => c.name)).toContain('Comida')

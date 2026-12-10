@@ -6,16 +6,82 @@ import {
   investmentAccounts as deriveInvestmentAccounts,
   liabilityAccounts as deriveLiabilityAccounts,
 } from '../lib/accounts'
+import { DEFAULT_INVESTMENT_GROUPING } from '../lib/investment-grouping'
 import { activeEntities } from '../lib/finance-core'
-import { EMPTY_STATE_SEED, normalizeState } from '../scripts/state'
 import type { State } from '../scripts/types'
 import { clone } from '../scripts/utils'
 
 type FinanceStoreStatus = 'idle' | 'loading' | 'saving' | 'error'
 
+/**
+ * The empty state the store holds before the session or the demo replaces it
+ * on hydration (#606): no rows, the handful of starter categories a fresh
+ * workspace offers, and the defaults every other field reads with.
+ */
+export function createEmptyState(year = new Date().getFullYear()): State {
+  return {
+    year,
+    currency: 'EUR',
+    onboardingPresented: false,
+    onboardingDismissed: false,
+    onboardingCompleted: false,
+    onboardingStep: 0,
+    tourDesktopSeen: false,
+    tourMobileSeen: false,
+    theme: null,
+    dashboardLayout: null,
+    investmentGrouping: DEFAULT_INVESTMENT_GROUPING,
+    twrLiquidityAccountIds: [],
+    accounts: [],
+    categories: [
+      { id: 'category-nomina', kind: 'income', name: 'Nómina', sortOrder: 0 },
+      { id: 'category-extra', kind: 'income', name: 'Extra', sortOrder: 1 },
+      { id: 'category-comida', kind: 'expense', name: 'Comida', sortOrder: 0 },
+      { id: 'category-vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 1 },
+      {
+        id: 'category-fondo-de-emergencia',
+        kind: 'saving',
+        name: 'Fondo de emergencia',
+        sortOrder: 0,
+      },
+      {
+        id: 'category-fondos-indexados',
+        kind: 'investment',
+        name: 'Fondos Indexados',
+        sortOrder: 0,
+      },
+    ],
+    transactions: [],
+    subscriptions: [],
+    wealthSnapshots: [],
+    budgetCells: [],
+    goals: [],
+    contributions: [],
+    instruments: [],
+    quotes: {},
+    recurringRules: [],
+    pendingMovements: [],
+    stockEvents: {
+      enabled: false,
+      apiKey: '',
+      tradesToCash: false,
+      symbolMappings: [],
+      cashMappings: [],
+      cashSyncEntries: [],
+    },
+  }
+}
+
+function byDateThenId(
+  left: { date: string; id: string },
+  right: { date: string; id: string },
+): number {
+  return left.date.localeCompare(right.date) || left.id.localeCompare(right.id)
+}
+
 export const useFinancialStateStore = defineStore('financial-state', () => {
   // La sesión o el demo reemplazan este vacío al hidratar (#606).
-  const state = shallowRef<State>(normalizeState(clone(EMPTY_STATE_SEED)))
+  const state = shallowRef<State>(createEmptyState())
   const status = shallowRef<FinanceStoreStatus>('idle')
   const errorMessage = shallowRef<string | null>(null)
 
@@ -41,18 +107,14 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
   const recurringRules = computed(() => state.value.recurringRules)
   const pendingMovements = computed(() => state.value.pendingMovements)
 
-  function replaceState(nextState: unknown): State {
-    return replaceNormalizedState(normalizeState(nextState))
-  }
-
   /**
-   * Installs a state that is already normalized (the sync reading path
-   * normalizes once, inside the projection) without paying for a second
-   * pass over data this same code just built (#605).
+   * Installs a state built by the reading path (the projection, #605): it is
+   * already the server's model, complete and typed, so nothing completes it
+   * again here.
    */
-  function replaceNormalizedState(nextState: State): State {
+  function replaceState(nextState: State): State {
     // Integration credentials live encrypted server-side and must never be
-    // retained in the client financial snapshot or its legacy persistence.
+    // retained in the client financial snapshot.
     nextState.stockEvents.apiKey = ''
     state.value = nextState
     errorMessage.value = null
@@ -70,6 +132,13 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
     mutator(draft)
     // Changing the active year moves nothing here (#610): the snapshots of
     // every year stay in the one collection, and the year's reading is derived.
+    draft.transactions.sort(byDateThenId)
+    draft.contributions.sort((a, b) =>
+      byDateThenId(
+        { date: a.portfolioDate || a.date, id: a.id },
+        { date: b.portfolioDate || b.date, id: b.id },
+      ),
+    )
     return replaceState(draft)
   }
 
@@ -99,7 +168,6 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
     recurringRules,
     pendingMovements,
     replaceState,
-    replaceNormalizedState,
     failLoad,
     patchState,
     commitState,

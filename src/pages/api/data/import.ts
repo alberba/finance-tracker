@@ -151,7 +151,6 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
         const created = await runServer(
           tx,
           accountsRepository.createCategory(userId, {
-            legacyId: typeof row.legacyId === 'string' ? row.legacyId : null,
             name: String(row.name ?? ''),
             kind: String(row.kind ?? ''),
             sortOrder: typeof row.sortOrder === 'number' ? row.sortOrder : 0,
@@ -169,7 +168,6 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
         const created = await runServer(
           tx,
           accountsRepository.create(userId, {
-            legacyId: typeof row.legacyId === 'string' ? row.legacyId : null,
             name: String(row.name ?? ''),
             kind: String(row.kind ?? ''),
             currency: String(row.currency ?? 'EUR'),
@@ -193,7 +191,6 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
         await runServer(
           tx,
           accountsRepository.createTwrLiquidityAccount(userId, {
-            legacyId: optionalString(row.legacyId),
             accountId,
             name: String(row.name ?? ''),
           }),
@@ -217,7 +214,6 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
         await runServer(
           tx,
           transactionsRepository.create(userId, {
-            legacyId: typeof row.legacyId === 'string' ? row.legacyId : null,
             accountId,
             destinationAccountId: destinationAccountId ?? null,
             categoryId: categoryId ?? null,
@@ -255,7 +251,6 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
         await runServer(
           tx,
           subscriptionsRepository.create(userId, {
-            legacyId: typeof row.legacyId === 'string' ? row.legacyId : null,
             name: String(row.name ?? ''),
             accountId: accountId ?? null,
             categoryId: categoryId ?? null,
@@ -286,7 +281,6 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
         const created = await runServer(
           tx,
           recurringRulesRepository.create(userId, {
-            legacyId: typeof row.legacyId === 'string' ? row.legacyId : null,
             name: String(row.name ?? ''),
             type: String(row.type ?? ''),
             accountId: accountId ?? null,
@@ -338,7 +332,6 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
         await runServer(
           tx,
           pendingMovementsRepository.create(userId, {
-            legacyId: typeof row.legacyId === 'string' ? row.legacyId : null,
             recurringRuleId,
             accountId: accountId ?? null,
             destinationAccountId: destinationAccountId ?? null,
@@ -356,8 +349,8 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
             unitPrice: optionalNumber(row.unitPrice),
             fee: optionalNumber(row.fee),
             time: optionalString(row.time),
-            // The client's own movement id (`transactions.legacy_id`), which the
-            // import keeps, so it needs no remapping.
+            // The client's own movement id, which the import keeps as the
+            // new row's primary key, so it needs no remapping.
             transactionId: optionalString(row.transactionId),
             status: typeof row.status === 'string' ? row.status : undefined,
           }),
@@ -375,7 +368,6 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
         await runServer(
           tx,
           budgetEntriesRepository.create(userId, {
-            legacyId: typeof row.legacyId === 'string' ? row.legacyId : null,
             categoryId,
             year: typeof row.year === 'number' ? row.year : new Date().getFullYear(),
             month: typeof row.month === 'number' ? row.month : 1,
@@ -396,7 +388,6 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
         await runServer(
           tx,
           goalsRepository.create(userId, {
-            legacyId: typeof row.legacyId === 'string' ? row.legacyId : null,
             key: String(row.key ?? ''),
             categoryId: categoryId ?? null,
             name: String(row.name ?? ''),
@@ -415,7 +406,6 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
         const created = await runServer(
           tx,
           wealthRepository.create(userId, {
-            legacyId: typeof row.legacyId === 'string' ? row.legacyId : null,
             snapshotDate: String(row.snapshotDate ?? ''),
             year: typeof row.year === 'number' ? row.year : new Date().getFullYear(),
             month: typeof row.month === 'number' ? row.month : 1,
@@ -450,7 +440,6 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
         const created = await runServer(
           tx,
           contributionsRepository.create(userId, {
-            legacyId: typeof row.legacyId === 'string' ? row.legacyId : null,
             date: String(row.date ?? ''),
             amount: typeof row.amount === 'number' ? row.amount : 0,
             currency: String(row.currency ?? 'EUR'),
@@ -523,7 +512,6 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
         await runServer(
           tx,
           stockeventsSymbolMappingsRepository.create(userId, {
-            legacyId: typeof row.legacyId === 'string' ? row.legacyId : null,
             categoryId: categoryId ?? null,
             stockeventsSymbol: String(row.stockeventsSymbol ?? ''),
             sync: row.sync === 1 || row.sync === true,

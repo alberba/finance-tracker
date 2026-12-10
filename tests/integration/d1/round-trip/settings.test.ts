@@ -35,7 +35,7 @@ describe('round trip: cuentas, activos y pasivos', () => {
     trip.cleanup()
     trip = await startRoundTrip(async (db, userId) => {
       const accountsRepository = await import('../../../../src/db/repositories/accounts')
-      // A row as the v1 migration writes it.
+      // A row as older production data was written.
       await runWithDb(
         db,
         accountsRepository.create(userId, {
@@ -43,7 +43,7 @@ describe('round trip: cuentas, activos y pasivos', () => {
           kind: 'cash',
           currency: 'EUR',
           openingBalance: 31.09,
-          legacyId: 'santander',
+          id: 'santander',
         }),
       )
     })
@@ -111,7 +111,7 @@ describe('round trip: cuentas, activos y pasivos', () => {
     trip.cleanup()
     trip = await startRoundTrip(async (db, userId) => {
       const accountsRepository = await import('../../../../src/db/repositories/accounts')
-      for (const [name, legacyId, openingBalance] of [
+      for (const [name, accountId, openingBalance] of [
         ['Revolut', 'revolut', 285.67],
         ['Santander', 'santander', 31.09],
       ] as const) {
@@ -122,7 +122,7 @@ describe('round trip: cuentas, activos y pasivos', () => {
             kind: 'cash',
             currency: 'EUR',
             openingBalance,
-            legacyId,
+            id: accountId,
           }),
         )
       }

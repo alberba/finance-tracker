@@ -3,7 +3,7 @@
  * cache. Extracted from `GET /api/bootstrap` so the round-trip test harness
  * (`tests/integration/d1/round-trip/`) can exercise the *same* assembly the
  * route serves without going through HTTP — the read half of
- * store → command → repository → bootstrap → projection → normalizeState.
+ * store → command → repository → bootstrap → projection.
  *
  * The collections and their relations come from the shared private read
  * (`private-read.ts`); only bootstrap-specific data lives here: the sync

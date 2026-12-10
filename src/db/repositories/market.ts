@@ -32,7 +32,6 @@ export type MarketQuoteRow = Omit<typeof marketQuotes.$inferSelect, 'priceMinor'
 export type UserInstrumentRow = typeof userInstruments.$inferSelect
 
 export interface CreateMarketInstrumentInput {
-  legacyId?: string | null
   symbol: string
   normalizedSymbol: string
   provider: string
@@ -121,7 +120,6 @@ async function createInstrumentSql(
   const [row] = await db
     .insert(marketInstruments)
     .values({
-      legacyId: input.legacyId ?? null,
       symbol: input.symbol,
       normalizedSymbol: input.normalizedSymbol,
       provider: input.provider,
@@ -156,7 +154,6 @@ async function bulkInsertInstrumentsSql(
     .insert(marketInstruments)
     .values(
       inputs.map((input) => ({
-        legacyId: input.legacyId ?? null,
         symbol: input.symbol,
         normalizedSymbol: input.normalizedSymbol,
         provider: input.provider,

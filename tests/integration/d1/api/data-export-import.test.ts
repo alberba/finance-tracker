@@ -119,7 +119,6 @@ async function seedFullDataset(db: TestDatabase['db'], userId: string): Promise<
   await runWithDb(
     db,
     transactionsRepository.create(userId, {
-      legacyId: 'tx-1',
       accountId: account.id,
       destinationAccountId: account.id,
       categoryId: category.id,
@@ -252,7 +251,6 @@ async function seedFullDataset(db: TestDatabase['db'], userId: string): Promise<
   await runWithDb(
     db,
     transactionsRepository.create(userId, {
-      legacyId: 'tx-saving',
       accountId: origin.id,
       destinationAccountId: destination.id,
       categoryId: savingCategory.id,
@@ -268,7 +266,6 @@ async function seedFullDataset(db: TestDatabase['db'], userId: string): Promise<
   await runWithDb(
     db,
     transactionsRepository.create(userId, {
-      legacyId: 'tx-2025',
       accountId: account.id,
       categoryId: category.id,
       type: 'expense',
@@ -604,7 +601,7 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     // Both nested relations and the export's own `operation` projection are
     // present; the raw bootstrap `tradeDetail` must not leak into the backup.
     const investment = exported.transactions.find(
-      (transaction: Row) => transaction.legacyId === 'tx-1',
+      (transaction: Row) => transaction.type === 'investment',
     )
     expect(investment.destinationAccountId).toEqual(expect.any(String))
     expect(investment.operation).toEqual({
@@ -625,7 +622,7 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     expect(exported.contributions[0].allocations).toMatchObject([{ amount: 300, currency: 'EUR' }])
     // The export has no year scope: the 2025 movement travels in the backup.
     expect(
-      exported.transactions.some((transaction: Row) => transaction.legacyId === 'tx-2025'),
+      exported.transactions.some((transaction: Row) => transaction.date === '2025-12-31'),
     ).toBe(true)
 
     // The target already has data of its own, which the restore must remove.
@@ -671,7 +668,7 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     const { POST: importPOST } = await import('../../../../src/pages/api/data/import')
     const url = new URL('https://example.test/api/data/import?mode=replace')
     const response = await importPOST({
-      request: postJson(url.href, { format: 'finance-tracker/v2-export', accounts: [] }),
+      request: postJson(url.href, { format: 'finance-tracker/export-anterior', accounts: [] }),
       locals: { principal },
       url,
     } as never)
@@ -704,5 +701,35 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     expect(
       await runWithDb(testDb.db, accountsRepository.listByUser(principal.userId)),
     ).toHaveLength(2)
+  })
+
+  it('ignora el campo de correlación antiguo si aparece en un fichero', async () => {
+    const { POST: importPOST } = await import('../../../../src/pages/api/data/import')
+    const response = await importPOST({
+      request: postJson('https://example.test/api/data/import', {
+        format: 'finance-tracker/export',
+        accounts: [
+          {
+            id: 'cuenta-importada',
+            legacyId: 'cuenta-corriente',
+            name: 'Importada',
+            kind: 'cash',
+            currency: 'EUR',
+            openingBalance: 0,
+          },
+        ],
+      }),
+      locals: { principal },
+      url: new URL('https://example.test/api/data/import'),
+    } as never)
+    expect(response.status).toBe(200)
+
+    const accounts = await runWithDb(
+      testDb.db,
+      accountsRepository.listByUser(principal.userId),
+    )
+    const imported = accounts.find((account) => account.name === 'Importada')
+    expect(imported).toBeDefined()
+    expect(imported).not.toHaveProperty('legacyId')
   })
 })

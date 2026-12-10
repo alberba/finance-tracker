@@ -181,7 +181,7 @@ const SYNC_STATUS_LABELS: Record<string, string> = {
 
 /**
  * Wires the menu's identity and logout entries for every authenticated
- * session. Authenticated sync always uses the per-user v2 store; logout also
+ * session. Authenticated sync always uses the per-user store; logout also
  * clears any stale client data left by an older build.
  */
 function initSyncMenu(): void {

@@ -1,5 +1,9 @@
 import { remoteOperationSchema } from '../bitvavo-types'
-import { normalizeState } from '../../scripts/state'
+import {
+  deriveContributionFlow,
+  deriveDefaultLiquidityAccountIds,
+  sanitizeFlowAllocations,
+} from '../../scripts/contribution-workflow'
 import { getFirstUpcomingChargeDate } from '../../scripts/subscriptions'
 import {
   isSubscriptionFrequency,
@@ -92,17 +96,20 @@ function subscriptionStartDate(subscription: CachedEntity): string {
 
 /** Projects the relational sync read model into the UI's current State model. */
 export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().getFullYear()): State {
-  // The skeleton is built plain, not normalized: the projection reads a few
-  // of these fields while it fills the rest, and the single normalizeState
-  // at the return is the only one on the reading path (#605).
+  // The projection reads a few of these fields while it fills the rest, and
+  // returns the finished State in one pass: the rows it maps are already the
+  // server's typed model, so nothing completes the state again afterwards.
   const projected: State = {
-    meta: { source: 'sync', generatedAt: new Date().toISOString(), version: 1, savedAt: null },
     year,
-    currency: String(bootstrap.settings?.currency || 'EUR'),
+    currency: String(bootstrap.settings?.currency || 'EUR').toUpperCase().slice(0, 3),
     onboardingPresented: bootstrap.settings?.onboardingPresented === 1,
     onboardingDismissed: bootstrap.settings?.onboardingDismissed === 1,
     onboardingCompleted: bootstrap.settings?.onboardingCompleted === 1,
-    onboardingStep: bootstrap.settings?.onboardingStep as number,
+    onboardingStep:
+      Number.isInteger(bootstrap.settings?.onboardingStep) &&
+      (bootstrap.settings?.onboardingStep as number) >= 0
+        ? (bootstrap.settings?.onboardingStep as number)
+        : 0,
     tourDesktopSeen: bootstrap.settings?.tourDesktopSeen === 1,
     tourMobileSeen: bootstrap.settings?.tourMobileSeen === 1,
     theme: (bootstrap.settings?.theme ?? null) as State['theme'],
@@ -134,6 +141,8 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
   const categoryKinds = categoryKindsById(bootstrap.categories)
 
   projected.currency = String(bootstrap.settings?.currency || projected.currency || 'EUR')
+    .toUpperCase()
+    .slice(0, 3)
   // Accounts keep the server's own id and kind (#608): one collection, and
   // the cash/investment/liability lists are derived readings of it.
   projected.accounts = bootstrap.accounts.map((account) => ({
@@ -143,9 +152,22 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     openingBalance: Number(account.openingBalance || 0),
     ...(account.isArchived ? { archived: true } : {}),
   }))
-  projected.twrLiquidityAccountIds = (bootstrap.twrLiquidityAccounts || [])
-    .map((entry) => String(entry.accountId || ''))
-    .filter(Boolean)
+  {
+    const validAccountIds = new Set(projected.accounts.map((account) => String(account.id)))
+    const configured = [
+      ...new Set(
+        (bootstrap.twrLiquidityAccounts || [])
+          .map((entry) => String(entry.accountId || '').trim())
+          .filter((accountId) => validAccountIds.has(accountId)),
+      ),
+    ]
+    projected.twrLiquidityAccountIds =
+      configured.length > 0
+        ? configured
+        : deriveDefaultLiquidityAccountIds(
+            projected.accounts.filter((account) => account.kind === 'cash'),
+          ).filter((accountId) => validAccountIds.has(accountId))
+  }
 
   // Categories keep the server's own id (#607): the lists by type and the
   // displayed names are derived readings (`src/lib/categories.ts`).
@@ -173,8 +195,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     )
     return {
       // Movements keep the server's own id (#611): the local id the client
-      // minted at creation already is that primary key (ADR 0001), and a
-      // migrated row is addressed by its row id, never by its legacyId.
+      // minted at creation already is that primary key (ADR 0001).
       id: String(transaction.id),
       date: String(transaction.date),
       month: asMonth(transaction.accountingMonth) ?? monthFromISO(String(transaction.date)) ?? 1,
@@ -184,7 +205,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       categoryId: projectedCategoryId(transaction),
       description: String(transaction.description || ''),
       amount: Number(transaction.amount || 0),
-      createdAt: String(transaction.createdAt || ''),
+      ...(transaction.createdAt ? { createdAt: String(transaction.createdAt) } : {}),
       ...(transaction.time ? { time: String(transaction.time) } : {}),
       declared: Boolean(transaction.declared),
       movementCurrency: String(transaction.currency || trade?.currency || projected.currency),
@@ -195,11 +216,8 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
             units: Number(trade.quantity || 0),
             unitPrice: Number(trade.price || 0),
             fee: Number(trade.fee || 0),
-            // The stored ticker is what the user typed; the instrument is only a
-            // fallback for rows migrated from v1, which have no `symbol` column.
-            ...(trade.symbol || instrument
-              ? { symbol: String(trade.symbol || instrument?.symbol) }
-              : {}),
+            // The stored ticker is what the user typed.
+            ...(trade.symbol ? { symbol: String(trade.symbol) } : {}),
             ...(instrument
               ? {
                   // A catalog instrument without private configuration is
@@ -223,8 +241,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       : getFirstUpcomingChargeDate({ frequency, startDate, nextChargeDate: startDate }, todayISO())
 
     return {
-      // Subscriptions keep the server's own id (#612): a migrated row is
-      // addressed by its row id, never by its legacyId.
+      // Subscriptions keep the server's own id (#612).
       id: String(subscription.id),
       name: String(subscription.name || ''),
       amount: Number(subscription.amount || 0),
@@ -235,7 +252,13 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       nextChargeDate,
       active: subscription.isActive !== false,
     }
-  })
+  }).filter(
+    (subscription) =>
+      subscription.name &&
+      subscription.amount > 0 &&
+      ISO_DATE_PATTERN.test(subscription.startDate) &&
+      ISO_DATE_PATTERN.test(subscription.nextChargeDate),
+  )
 
   // Budget cells keep their own (categoryId, year, month) identity (#609):
   // every year's cells coexist in one collection, and a year's plan is a
@@ -248,13 +271,24 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     if (!month) return []
     const year = Number.isInteger(Number(entry.year)) ? Number(entry.year) : projected.year
     return [{ categoryId, year, month, amount: Number(entry.amount || 0) }]
-  })
+  }).sort(
+    (a, b) => a.year - b.year || a.month - b.month || a.categoryId.localeCompare(b.categoryId),
+  )
 
   // Goals keep the server's own id and key (#612): every stored row, wealth
   // slot or savings goal, in one collection; a slot with no row does not
   // exist. A goal tied to a saving category is an objetivo de ahorro.
   for (const goal of bootstrap.goals) {
     const categoryId = projectedCategoryId(goal)
+    const targetMonth = Number(goal.targetMonth)
+    const hasDeadline =
+      goal.targetYear != null &&
+      goal.targetMonth != null &&
+      Number.isInteger(Number(goal.targetYear)) &&
+      Number.isInteger(targetMonth) &&
+      targetMonth >= 1 &&
+      targetMonth <= 12
+    const monthlyAmount = Number(goal.monthlyAmount)
     projected.goals.push({
       id: String(goal.id),
       key: String(goal.key || (categoryId ? `saving:${goal.id}` : '')),
@@ -263,28 +297,51 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       targetAmount: Number(goal.targetAmount || 0),
       ...(categoryId
         ? {
-            // normalizeState keeps the plan only when it is whole and valid.
-            ...(goal.targetYear != null && { targetYear: Number(goal.targetYear) }),
-            ...(goal.targetMonth != null && { targetMonth: Number(goal.targetMonth) }),
-            ...(goal.monthlyAmount != null && { monthlyAmount: Number(goal.monthlyAmount) }),
+            // The savings plan travels only whole and valid: a deadline
+            // needs both its year and its month.
+            ...(hasDeadline && {
+              targetYear: Number(goal.targetYear),
+              targetMonth,
+            }),
+            ...(goal.monthlyAmount != null &&
+              Number.isFinite(monthlyAmount) &&
+              monthlyAmount >= 0 && { monthlyAmount }),
           }
         : { targetYear: Number(goal.targetYear || projected.year) }),
     })
   }
 
   // Contributions keep the server's own id (#612), allocations by account id.
-  projected.contributions = bootstrap.contributions.map((contribution) => ({
-    id: String(contribution.id),
-    date: String(contribution.date),
-    amount: Number(contribution.amount || 0),
-    portfolioDate: String(contribution.portfolioDate || contribution.date),
-    portfolioValue: Number(contribution.portfolioValue || 0),
-    flow: Number(contribution.flow || 0),
-    flowAllocations: (contribution.allocations || []).map((allocation) => ({
-      accountId: accountIdOf(allocation),
-      amount: Number(allocation.amount || 0),
-    })),
-  }))
+  // The flow and its provenance are derived readings (#612), recomputed here
+  // from the stored amount and allocations — never carried as stored fields.
+  projected.contributions = bootstrap.contributions.flatMap((contribution) => {
+    const portfolioValue = Number(contribution.portfolioValue || 0)
+    if (portfolioValue < 0) return []
+    const flowAllocations = sanitizeFlowAllocations(
+      (contribution.allocations || []).map((allocation) => ({
+        accountId: accountIdOf(allocation),
+        amount: Number(allocation.amount || 0),
+      })),
+    )
+    const derived = deriveContributionFlow({
+      flow: Number(contribution.flow || 0),
+      amount: Number(contribution.amount || 0),
+      flowAllocations,
+    })
+    return [
+      {
+        id: String(contribution.id),
+        date: String(contribution.date),
+        amount: Number(contribution.amount || 0),
+        portfolioDate: String(contribution.portfolioDate || contribution.date),
+        portfolioValue,
+        flow: derived.flow,
+        flowAllocations: derived.allocations,
+        flowSource: derived.flowSource,
+        warnings: [] as string[],
+      },
+    ]
+  })
 
   // Wealth snapshots keep the server's own id and year (#610): every year's
   // snapshots coexist in one collection, one balance per account, and «the
@@ -301,11 +358,10 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       balances[accountId] = Number(balance.balance || 0)
     }
     return [{ id: String(snapshot.id), year, month, balances }]
-  })
+  }).sort((a, b) => a.year - b.year || a.month - b.month)
 
-  // Recurring rules and their pendings keep the server's own ids (#613): a
-  // migrated row is addressed by its row id, never by its legacyId, and a
-  // pending's occurrence key is built from its rule's server id — the same
+  // Recurring rules and their pendings keep the server's own ids (#613), and
+  // a pending's occurrence key is built from its rule's server id — the same
   // key the domain generator builds from the rule it holds.
   projected.recurringRules = bootstrap.recurringRules.map((rule) => ({
     id: String(rule.id),
@@ -370,7 +426,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       })
       .map((instrument) => ({
         // A catalog instrument with no private configuration is addressed by
-        // its own server id (#613), never by its legacyId.
+        // its own server id (#613).
         id: String(instrument.id),
         investmentAssetId: String(instrument.userInstrument.alias || ''),
         type: String(instrument.assetClass || 'stock') as State['instruments'][number]['type'],
@@ -394,7 +450,8 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       const latest = instrument.quotes
         .toSorted((left, right) => String(left.quotedAt).localeCompare(String(right.quotedAt)))
         .at(-1)
-      if (!latest) return []
+      if (!latest || !Number.isFinite(Number(latest.price || 0)) || Number(latest.price || 0) < 0)
+        return []
       const instrumentId = String(instrument.id)
       return [
         [
@@ -428,7 +485,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
   projected.stockEvents.tradesToCash = tradesToCashRaw === true || tradesToCashRaw === 1
   projected.stockEvents.symbolMappings = (bootstrap.stockeventsSymbolMappings || []).map(
     (mapping) => ({
-      symbol: String(mapping.legacyId || mapping.stockeventsSymbol).toUpperCase(),
+      symbol: String(mapping.stockeventsSymbol || '').toUpperCase(),
       sync: mapping.sync === true || mapping.sync === 1,
       watchlistId: String(mapping.watchlistId || ''),
       targetSymbol: String(mapping.stockeventsSymbol || '').toUpperCase(),
@@ -458,5 +515,14 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     }),
   )
 
-  return normalizeState(projected)
+  projected.transactions.sort(
+    (a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)),
+  )
+  projected.contributions.sort(
+    (a, b) =>
+      String(a.portfolioDate || a.date).localeCompare(String(b.portfolioDate || b.date)) ||
+      String(a.id).localeCompare(String(b.id)),
+  )
+
+  return projected
 }

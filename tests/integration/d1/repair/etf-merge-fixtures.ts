@@ -11,7 +11,7 @@ export const ETF_MERGES = [
   { accountName: 'ETF Plata', brokerName: 'Trade Republic' },
 ]
 
-/** Legacy ETF account → [account id, symbol, opening balance in minor units]. */
+/** Cuenta ETF por fusionar → [account id, symbol, opening balance in minor units]. */
 const ETFS: Array<[string, string, string, number]> = [
   ['acc-xdwh', 'ETF XDWH', 'XDWH', 0],
   ['acc-iqqi', 'ETF IQQI', 'IQQI', 0],
@@ -30,13 +30,13 @@ function insertAccount(
 ) {
   sqlite
     .prepare(
-      `INSERT INTO accounts (id, user_id, legacy_id, name, kind, currency, opening_balance_minor, is_archived, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'EUR', ?, ?, ?, ?)`,
+      `INSERT INTO accounts (id, user_id, name, kind, currency, opening_balance_minor, is_archived, created_at, updated_at) VALUES (?, ?, ?, ?, 'EUR', ?, ?, ?, ?)`,
     )
-    .run(id, USER, id.replace('acc-', ''), name, kind, openingMinor, archived, STAMP, STAMP)
+    .run(id, USER, name, kind, openingMinor, archived, STAMP, STAMP)
 }
 
 /**
- * Rows with the shape of production: five legacy accounts-ETF that are really instruments
+ * Rows with the shape of production: five ETF accounts that are really instruments
  * held at Trade Republic, plus «Acciones» that must not be touched. Months with gaps (SXRS has
  * no close after January, AGED none in January) exercise the carried-forward balances.
  */
@@ -58,9 +58,9 @@ export function seedEtfAccounts(
   for (const [id, name] of [...ETFS.map(([i, n]) => [i, n]), ['acc-acciones', 'Acciones']]) {
     sqlite
       .prepare(
-        `INSERT INTO categories (id, user_id, legacy_id, name, kind, created_at, updated_at) VALUES (?, ?, ?, ?, 'investment', ?, ?)`,
+        `INSERT INTO categories (id, user_id, name, kind, created_at, updated_at) VALUES (?, ?, ?, 'investment', ?, ?)`,
       )
-      .run(`cat-${id}`, USER, `cat-${id}`, name, STAMP, STAMP)
+      .run(`cat-${id}`, USER, name, STAMP, STAMP)
   }
 
   const instruments: Array<[string, string, string]> = [

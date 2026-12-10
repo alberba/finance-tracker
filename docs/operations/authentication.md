@@ -86,7 +86,7 @@ conservan las claves financieras.
 ## Retirada de la transición
 
 La aplicación autoriza exclusivamente sesiones Better Auth admitidas en D1. Se retiran
-`AUTH_MODE`, `LEGACY_OWNER_EMAIL`, `CF_ACCESS_*`, el verificador de JWT Access y la
+`AUTH_MODE`, la variable del correo del propietario anterior, `CF_ACCESS_*`, el verificador de JWT Access y la
 vinculación automática del propietario. Las identidades históricas, los ids financieros
 y los roles persistidos se conservan; no se convierten cabeceras Access en sesiones.
 
@@ -103,7 +103,7 @@ PRAGMA foreign_key_check;
 
 El preflight del 12 de octubre de 2026 dio cero usuarios sin admisión,
 un administrador y cero errores de claves foráneas. La recuperación utiliza un
-artefacto con Better Auth y la misma D1 v2; no restaurar una copia antigua sobre
+artefacto con Better Auth y la misma D1; no restaurar una copia antigua sobre
 escrituras financieras nuevas ni volver al protocolo de blob retirado.
 
 ## Verificación
