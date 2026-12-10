@@ -13,7 +13,10 @@ import {
   type PendingMovementEdit,
 } from '../domain/recurring/pending'
 import { todayISO } from '../domain/recurring/occurrences'
-import { openPendingMovements as openPendingMovementsOf, pendingMovementsOfRule } from '../lib/recurring'
+import {
+  openPendingMovements as openPendingMovementsOf,
+  pendingMovementsOfRule,
+} from '../lib/recurring'
 import {
   confirmPendingMovement as confirmPendingMovementWrite,
   discardPendingConfirmation,
