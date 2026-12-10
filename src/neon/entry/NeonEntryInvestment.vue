@@ -48,7 +48,7 @@ function nowTime(): string {
 
 /** The id when it is an investment account still offered for new movements. */
 function activeInvestmentAccountId(id: string | undefined): string | undefined {
-  return financialStateStore.activeInvestmentAssets.find((asset) => asset.id === id)?.id
+  return financialStateStore.activeInvestmentAccounts.find((asset) => asset.id === id)?.id
 }
 
 const form = reactive({
@@ -56,8 +56,8 @@ const form = reactive({
   symbol: props.preset?.symbol ?? '',
   categoryId: props.preset?.categoryId ?? '',
   accountId:
-    investmentStore.accounts.find((account) => account.id === props.preset?.accountId)?.id ??
-    investmentStore.accounts[0]?.id ??
+    investmentStore.cashAccounts.find((account) => account.id === props.preset?.accountId)?.id ??
+    investmentStore.cashAccounts[0]?.id ??
     '',
   investmentAccountId:
     activeInvestmentAccountId(props.preset?.destinationAccountId) ??
@@ -66,7 +66,7 @@ const form = reactive({
         ? investmentStore.defaultInvestmentAccountId(props.preset.symbol)
         : undefined,
     ) ??
-    financialStateStore.activeInvestmentAssets[0]?.id ??
+    financialStateStore.activeInvestmentAccounts[0]?.id ??
     '',
   units: '',
   unitPrice: '',
@@ -99,10 +99,10 @@ const isBitvavo = computed(() => investmentStore.isBitvavoBrokerAccount(form.acc
 const canSync = computed(() => stockEventsStore.canSyncSymbol(form.symbol))
 
 const brokerOptions = computed(() =>
-  investmentStore.accounts.map((account) => ({ value: account.id, label: account.name })),
+  investmentStore.cashAccounts.map((account) => ({ value: account.id, label: account.name })),
 )
 const investmentAccountOptions = computed(() =>
-  financialStateStore.activeInvestmentAssets.map((asset) => ({
+  financialStateStore.activeInvestmentAccounts.map((asset) => ({
     value: asset.id,
     label: asset.name,
   })),

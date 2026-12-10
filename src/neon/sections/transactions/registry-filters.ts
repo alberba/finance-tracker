@@ -34,7 +34,7 @@ export function useRegistryFilters(extra: Ref<ExtraFilters>) {
 
   const accountOptions = computed<FilterOption[]>(() => [
     { value: '', label: 'Todas' },
-    ...movementsStore.accounts.map((account) => ({ value: account.id, label: account.name })),
+    ...movementsStore.cashAccounts.map((account) => ({ value: account.id, label: account.name })),
   ])
   const account = computed(() => filters.accountIds[0] ?? '')
   const accountLabel = computed(

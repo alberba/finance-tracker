@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 
 import { useSetup } from '../../../composables/useSetup'
+import { accountsOfKind } from '../../../lib/accounts'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import NeonButton from '../../ui/NeonButton.vue'
 
@@ -16,13 +17,21 @@ const lines = computed(() => {
     n === 0 ? none : `${n} ${n === 1 ? one : many}`
   return [
     { label: 'Moneda', value: financial.currency || 'EUR' },
-    { label: 'Cuentas', value: count(state.accounts.length, 'cuenta', 'cuentas', 'Ninguna') },
+    {
+      label: 'Cuentas',
+      value: count(accountsOfKind(state.accounts, 'cash').length, 'cuenta', 'cuentas', 'Ninguna'),
+    },
     { label: 'Fijos', value: count(state.recurringRules.length, 'fijo', 'fijos') },
     {
       label: 'Inversiones',
       value: state.stockEvents.enabled
         ? 'Stock Events'
-        : count(state.investmentAssets.length, 'inversión', 'inversiones', 'Ninguna'),
+        : count(
+            accountsOfKind(state.accounts, 'investment').length,
+            'inversión',
+            'inversiones',
+            'Ninguna',
+          ),
     },
     {
       label: 'Categorías',

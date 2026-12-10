@@ -7,7 +7,8 @@ import { activeEntities } from '../../../lib/finance-core'
 import { formatMoney, formatShortDate, formatSignedMoney } from '../../../lib/format'
 import { parseDecimal } from '../../../lib/number'
 import { categoriesOfKind, categoryNameOf } from '../../../lib/categories'
-import type { Category, Entity, RecurringRule, State } from '../../../scripts/types'
+import { accountsOfKind } from '../../../lib/accounts'
+import type { Account, Category, RecurringRule, State } from '../../../scripts/types'
 
 // Configuración (artboard «Configuración · 2560 px», #443):
 // the figures, states and labels its tables show. The components only paint
@@ -196,11 +197,11 @@ export function alertsLabel(alerts: number): string {
 }
 
 export interface LiabilitiesTable {
-  rows: Entity[]
+  rows: Account[]
   total: number
 }
 
-export function liabilitiesTable(liabilities: readonly Entity[]): LiabilitiesTable {
+export function liabilitiesTable(liabilities: readonly Account[]): LiabilitiesTable {
   return {
     rows: [...liabilities],
     total: liabilities.reduce((sum, liability) => sum + liability.openingBalance, 0),
@@ -231,7 +232,7 @@ export interface RulesTable {
 /** The income, expense and saving rules (investment ones live in Inversión) and their month. */
 export function rulesTable(
   rules: readonly RecurringRule[],
-  accounts: readonly Entity[],
+  accounts: readonly Account[],
   categories: readonly Category[] = [],
 ): RulesTable {
   const own = rules.filter((rule) => rule.type !== 'investment')
@@ -261,15 +262,12 @@ export function rulesTable(
 
 /** The counter beside each apartado of the index; null where it has none. */
 export function partCounts(
-  state: Pick<
-    State,
-    'accounts' | 'investmentAssets' | 'liabilities' | 'categories' | 'recurringRules'
-  >,
+  state: Pick<State, 'accounts' | 'categories' | 'recurringRules'>,
 ): Record<SettingsPartId, number | null> {
   return {
-    cuentas: state.accounts.length,
-    activos: activeEntities(state.investmentAssets).length,
-    pasivos: state.liabilities.length,
+    cuentas: accountsOfKind(state.accounts, 'cash').length,
+    activos: activeEntities(accountsOfKind(state.accounts, 'investment')).length,
+    pasivos: accountsOfKind(state.accounts, 'liability').length,
     categorias:
       categoriesOfKind(state.categories, 'income').length +
       categoriesOfKind(state.categories, 'expense').length +

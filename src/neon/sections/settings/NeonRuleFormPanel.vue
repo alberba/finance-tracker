@@ -49,7 +49,7 @@ const form = reactive({
   startDate: '',
 })
 
-const accounts = computed(() => financialStateStore.accounts)
+const accounts = computed(() => financialStateStore.cashAccounts)
 const categories = computed(() => movementsStore.orderedCategories(form.type))
 // A saving never lands in the account it leaves.
 const destinations = computed(() => accounts.value.filter((a) => a.id !== form.accountId))
