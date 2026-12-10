@@ -152,10 +152,10 @@ describe("POST /api/sync", () => {
     expect((await runWithDb(testDb.db, syncRepository.getCommand(principal.userId, commandId)))?.result).not.toBeNull();
   });
 
-  it("rejects a create that carries legacyId instead of reconciling by it", async () => {
+  it("rejects a create that carries an unknown field instead of accepting it", async () => {
     const outcome = await runWithDb(testDb.db, applyOneCommand(principal.userId, {
-      commandId: "create-with-legacy-id", action: "create", entityType: "account",
-      data: { legacyId: "local-account", name: "Cuenta", kind: "cash", currency: "EUR", openingBalance: 0 },
+      commandId: "create-with-unknown-field", action: "create", entityType: "account",
+      data: { externalRef: "local-account", name: "Cuenta", kind: "cash", currency: "EUR", openingBalance: 0 },
     }));
 
     expect(outcome.status).toBe("rejected");

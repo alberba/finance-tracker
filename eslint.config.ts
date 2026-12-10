@@ -99,9 +99,8 @@ export default defineConfig([
     },
   },
   {
-    // The retired model vocabulary never comes back in code (#614);
-    // third-party URL segments and the tests that probe the old field shape
-    // are the only exemptions, inside the rule itself.
+    // The retired model vocabulary never comes back in code (#614, #615);
+    // the only exemption is third-party URL segments, inside the rule itself.
     files: ['**/*.{js,mjs,cjs,ts,mts,cts,vue,astro}'],
     plugins: { 'banned-terms': bannedTerms },
     rules: { 'banned-terms/no-banned-terms': 'error' },

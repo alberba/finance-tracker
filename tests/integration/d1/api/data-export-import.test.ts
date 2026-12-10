@@ -703,7 +703,7 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     ).toHaveLength(2)
   })
 
-  it('ignora el campo de correlación antiguo si aparece en un fichero', async () => {
+  it('ignora un campo desconocido si aparece en un fichero', async () => {
     const { POST: importPOST } = await import('../../../../src/pages/api/data/import')
     const response = await importPOST({
       request: postJson('https://example.test/api/data/import', {
@@ -711,7 +711,7 @@ describe('GET /api/data/export + POST /api/data/import', () => {
         accounts: [
           {
             id: 'cuenta-importada',
-            legacyId: 'cuenta-corriente',
+            externalRef: 'cuenta-corriente',
             name: 'Importada',
             kind: 'cash',
             currency: 'EUR',
@@ -724,12 +724,9 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     } as never)
     expect(response.status).toBe(200)
 
-    const accounts = await runWithDb(
-      testDb.db,
-      accountsRepository.listByUser(principal.userId),
-    )
+    const accounts = await runWithDb(testDb.db, accountsRepository.listByUser(principal.userId))
     const imported = accounts.find((account) => account.name === 'Importada')
     expect(imported).toBeDefined()
-    expect(imported).not.toHaveProperty('legacyId')
+    expect(imported).not.toHaveProperty('externalRef')
   })
 })
