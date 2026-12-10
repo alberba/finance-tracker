@@ -17,11 +17,11 @@ async function seed(trip: RoundTrip) {
   const settings = useSettingsStore()
   const fondo = settings.addCategory('saving', 'Fondo de emergencia')!
   const ocio = settings.addCategory('expense', 'Ocio')!
-  settings.addEntity('accounts', 'Corriente', '1000')
-  settings.addEntity('accounts', 'Hucha', '0')
-  settings.addEntity('investmentAssets', 'Broker', '0')
+  settings.addEntity('cash', 'Corriente', '1000')
+  settings.addEntity('cash', 'Hucha', '0')
+  settings.addEntity('investment', 'Broker', '0')
   const [origin, destination] = financialState.accounts.map((account) => account.id)
-  const broker = financialState.investmentAssets[0].id
+  const broker = financialState.investmentAccounts[0].id
   await trip.reload()
   return { origin, destination, broker, fondoId: fondo.id, ocioId: ocio.id }
 }
@@ -138,7 +138,7 @@ describe('round trip: ahorro', () => {
     const { useMovementsStore } = await import('../../../../src/stores/movements')
     const { useSettingsStore } = await import('../../../../src/stores/settings')
     const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
-    useSettingsStore().addEntity('accounts', 'Otra', '0')
+    useSettingsStore().addEntity('cash', 'Otra', '0')
     const other = useFinancialStateStore().accounts.at(-1)!.id
     await trip.reload()
     await addSaving()
@@ -204,7 +204,7 @@ describe('round trip: ahorro', () => {
     await addSaving()
     await trip.reload()
 
-    useSettingsStore().removeEntity('accounts', ids.destination)
+    useSettingsStore().removeEntity(ids.destination)
 
     const reloaded = await trip.reload()
     expect(reloaded.accounts.map((account) => account.id)).toContain(ids.destination)

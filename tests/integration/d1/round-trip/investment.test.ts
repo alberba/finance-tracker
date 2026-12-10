@@ -7,6 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { accountsOfKind } from '../../../../src/lib/accounts'
 import { startRoundTrip, type RoundTrip } from './harness'
 
 async function seedAccountAndCategory(trip: RoundTrip) {
@@ -15,7 +16,7 @@ async function seedAccountAndCategory(trip: RoundTrip) {
   const financialState = useFinancialStateStore()
   const accionesId = useSettingsStore().addCategory('investment', 'Acciones')!.id
   const ocioId = useSettingsStore().addCategory('expense', 'Ocio')!.id
-  useSettingsStore().addEntity('accounts', 'MyInvestor', '0')
+  useSettingsStore().addEntity('cash', 'MyInvestor', '0')
   // The account's own identity, read from the state instead of assumed from
   // its name: a new entity carries the id the client minted (ADR 0001).
   const accountId = financialState.accounts[0].id
@@ -383,10 +384,10 @@ describe('round trip: cuenta de inversión destino', () => {
     const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
     const financialState = useFinancialStateStore()
     const settings = useSettingsStore()
-    settings.addEntity('accounts', 'Corriente', '0')
-    settings.addEntity('investmentAssets', 'Crypto', '0')
-    settings.addEntity('investmentAssets', 'Bitvavo', '0')
-    const [crypto, bitvavo] = financialState.investmentAssets.map((asset) => asset.id)
+    settings.addEntity('cash', 'Corriente', '0')
+    settings.addEntity('investment', 'Crypto', '0')
+    settings.addEntity('investment', 'Bitvavo', '0')
+    const [crypto, bitvavo] = financialState.investmentAccounts.map((asset) => asset.id)
     ids = { cash: financialState.accounts[0].id, crypto, bitvavo }
     await trip.reload()
   })
@@ -456,14 +457,16 @@ describe('round trip: cuenta de inversión destino', () => {
     await buy(ids.bitvavo)
     await trip.reload()
 
-    useSettingsStore().removeEntity('investmentAssets', ids.bitvavo)
+    useSettingsStore().removeEntity(ids.bitvavo)
 
     const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
-    expect(useFinancialStateStore().investmentAssets.map((asset) => asset.id)).toContain(
+    expect(useFinancialStateStore().investmentAccounts.map((asset) => asset.id)).toContain(
       ids.bitvavo,
     )
     const reloaded = await trip.reload()
-    expect(reloaded.investmentAssets.map((asset) => asset.id)).toContain(ids.bitvavo)
+    expect(accountsOfKind(reloaded.accounts, 'investment').map((asset) => asset.id)).toContain(
+      ids.bitvavo,
+    )
     expect(reloaded.transactions.find((tx) => tx.type === 'investment')).toMatchObject({
       destinationAccountId: ids.bitvavo,
     })

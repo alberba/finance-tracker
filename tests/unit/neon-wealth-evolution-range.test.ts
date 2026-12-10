@@ -57,8 +57,6 @@ describe('wealthTimeline', () => {
       transactions: [],
       historicalSnapshots: {},
       accounts: [],
-      investmentAssets: [],
-      liabilities: [],
     } as unknown as State
     const current = [
       { month: 1 as Month, value: 10, open: false, monthChange: null, yearChange: 0 },
@@ -84,9 +82,7 @@ describe('wealthTimeline con años anteriores', () => {
     amount,
   })
   const base = {
-    accounts: [{ id: 'a', name: 'Cuenta', openingBalance: 0 }],
-    investmentAssets: [],
-    liabilities: [],
+    accounts: [{ kind: 'cash', id: 'a', name: 'Cuenta', openingBalance: 0 }],
   }
 
   it('empieza en el primer mes con saldo y sigue con los meses del año actual', () => {

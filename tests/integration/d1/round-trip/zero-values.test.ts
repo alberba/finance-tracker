@@ -4,6 +4,7 @@ import * as contributions from '../../../../src/db/repositories/contributions'
 import * as transactions from '../../../../src/db/repositories/transactions'
 import { runWithDb } from '../../../../src/db/database'
 import seedJson from '../../../../src/data/seed.json'
+import { accountsOfKind } from '../../../../src/lib/accounts'
 import { startRoundTrip, type RoundTrip } from './harness'
 
 describe('round trip: valores cero guardados en el servidor (#604)', () => {
@@ -95,19 +96,23 @@ describe('round trip: cuenta real vacía sin datos del seed (#604)', () => {
     const reloaded = await trip.reload()
 
     const seedAccountIds = new Set(seedJson.accounts.map((account) => account.id))
-    const seedAssetIds = new Set(seedJson.investmentAssets.map((asset) => asset.id))
+    const seedAssetIds = new Set(
+      seedJson.accounts.filter((a) => a.kind === 'investment').map((asset) => asset.id),
+    )
     const seedTransactionIds = new Set(seedJson.transactions.map((tx) => tx.id))
     const seedContributionIds = new Set(seedJson.contributions.map((item) => item.id))
 
     expect(reloaded.accounts).toEqual([])
-    expect(reloaded.investmentAssets).toEqual([])
+    expect(accountsOfKind(reloaded.accounts, 'investment')).toEqual([])
     expect(reloaded.transactions).toEqual([])
     expect(reloaded.contributions).toEqual([])
     expect(
       reloaded.accounts.map((account) => account.id).filter((id) => seedAccountIds.has(id)),
     ).toEqual([])
     expect(
-      reloaded.investmentAssets.map((asset) => asset.id).filter((id) => seedAssetIds.has(id)),
+      accountsOfKind(reloaded.accounts, 'investment')
+        .map((asset) => asset.id)
+        .filter((id) => seedAssetIds.has(id)),
     ).toEqual([])
     expect(
       reloaded.transactions.map((tx) => tx.id).filter((id) => seedTransactionIds.has(id)),

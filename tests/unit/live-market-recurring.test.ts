@@ -146,8 +146,10 @@ describe('reglas recurrentes y pendientes', () => {
     const state = normalizeState({
       year: 2024,
       currency: 'eur',
-      accounts: [{ id: 'checking', name: 'Cuenta', openingBalance: 0 }],
-      investmentAssets: [{ id: 'fund', name: 'Fondo', openingBalance: 0 }],
+      accounts: [
+        { kind: 'cash', id: 'checking', name: 'Cuenta', openingBalance: 0 },
+        { kind: 'investment', id: 'fund', name: 'Fondo', openingBalance: 0 },
+      ],
       transactions: [],
       instruments: [{ investmentAssetId: 'fund', type: 'etf', symbol: 'vwce', currency: 'eur' }],
       quotes: {
@@ -164,8 +166,10 @@ describe('reglas recurrentes y pendientes', () => {
   it('conserva la precisión de títulos y precios en inversiones automatizadas', () => {
     const state = normalizeState({
       year: 2024,
-      accounts: [{ id: 'broker', name: 'Broker', openingBalance: 0 }],
-      investmentAssets: [{ id: 'crypto', name: 'Crypto', openingBalance: 0 }],
+      accounts: [
+        { kind: 'cash', id: 'broker', name: 'Broker', openingBalance: 0 },
+        { kind: 'investment', id: 'crypto', name: 'Crypto', openingBalance: 0 },
+      ],
       recurringRules: [
         {
           id: 'rule-btc',
@@ -235,9 +239,7 @@ describe('reglas recurrentes y pendientes', () => {
       financialStore.replaceState({
         year: 2024,
         currency: 'EUR',
-        accounts: [{ id: 'broker', name: 'Broker', openingBalance: 0 }],
-        investmentAssets: [],
-        liabilities: [],
+        accounts: [{ kind: 'cash', id: 'broker', name: 'Broker', openingBalance: 0 }],
         categories: [
           { id: 'Fondos Indexados', kind: 'investment', name: 'Fondos Indexados', sortOrder: 0 },
         ],
@@ -310,9 +312,10 @@ describe('valoración de cartera', () => {
     financialStore.replaceState({
       year: 2024,
       currency: 'EUR',
-      accounts: [{ id: 'broker', name: 'Broker', openingBalance: 0 }],
-      investmentAssets: [{ id: 'crypto', name: 'Crypto', openingBalance: 0 }],
-      liabilities: [],
+      accounts: [
+        { kind: 'cash', id: 'broker', name: 'Broker', openingBalance: 0 },
+        { kind: 'investment', id: 'crypto', name: 'Crypto', openingBalance: 0 },
+      ],
       categories: [{ id: 'Crypto', kind: 'investment', name: 'Crypto', sortOrder: 0 }],
       transactions: [
         {
@@ -363,9 +366,10 @@ describe('valoración de cartera', () => {
     financialStore.replaceState({
       year: 2024,
       currency: 'EUR',
-      accounts: [{ id: 'broker', name: 'Broker', openingBalance: 0 }],
-      investmentAssets: [{ id: 'aged', name: 'ETF AGED', openingBalance: 0 }],
-      liabilities: [],
+      accounts: [
+        { kind: 'cash', id: 'broker', name: 'Broker', openingBalance: 0 },
+        { kind: 'investment', id: 'aged', name: 'ETF AGED', openingBalance: 0 },
+      ],
       categories: [{ id: 'ETF AGED', kind: 'investment', name: 'ETF AGED', sortOrder: 0 }],
       transactions: [
         {

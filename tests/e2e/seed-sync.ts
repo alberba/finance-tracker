@@ -11,14 +11,8 @@ const seed = normalizeState(require('../../src/data/seed.json'))
 
 function buildSeedExport(seed: State) {
   const currency = seed.currency
-  const accountIds = new Set(
-    [...seed.accounts, ...seed.investmentAssets, ...seed.liabilities].map((a) => a.id),
-  )
-  const accounts = [
-    ...seed.accounts.map((account) => ({ ...account, kind: 'cash' })),
-    ...seed.investmentAssets.map((account) => ({ ...account, kind: 'investment' })),
-    ...seed.liabilities.map((account) => ({ ...account, kind: 'liability' })),
-  ].map((account) => ({
+  const accountIds = new Set(seed.accounts.map((a) => a.id))
+  const accounts = seed.accounts.map((account) => ({
     id: account.id,
     legacyId: account.id,
     name: account.name,

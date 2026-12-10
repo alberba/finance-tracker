@@ -32,9 +32,7 @@ function setup(pending: Array<ReturnType<typeof pendingMovement>>) {
   useFinancialStateStore().replaceState({
     year: 2026,
     currency: 'EUR',
-    accounts: [{ id: 'acc-cash', name: 'Cuenta Principal', openingBalance: 1000 }],
-    investmentAssets: [],
-    liabilities: [],
+    accounts: [{ kind: 'cash', id: 'acc-cash', name: 'Cuenta Principal', openingBalance: 1000 }],
     categories: [
       { id: 'Nómina', kind: 'income', name: 'Nómina', sortOrder: 0 },
       { id: 'Vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 },

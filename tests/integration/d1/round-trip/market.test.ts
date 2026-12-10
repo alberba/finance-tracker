@@ -4,6 +4,7 @@ import * as accountsRepository from '../../../../src/db/repositories/accounts'
 import * as marketRepository from '../../../../src/db/repositories/market'
 import { seedUser } from '../repositories/fixtures'
 import { useMarketStore } from '../../../../src/stores/market'
+import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useSettingsStore } from '../../../../src/stores/settings'
 import { startRoundTrip, type RoundTrip } from './harness'
 import { runWithDb } from '../../../../src/db/database'
@@ -28,8 +29,9 @@ describe('configuración de cotizaciones persistente', () => {
 
   it('conserva el símbolo y el proveedor al reiniciar el cliente', async () => {
     let market = useMarketStore()
+    const cryptoId = useFinancialStateStore().state.accounts[0].id
     market.addInstrument({
-      investmentAssetId: 'crypto',
+      investmentAssetId: cryptoId,
       type: 'crypto',
       symbol: 'BTC',
       quoteSymbol: 'BTC-EUR',
@@ -48,7 +50,7 @@ describe('configuración de cotizaciones persistente', () => {
         symbol: 'BTC',
         quoteSymbol: 'BTC-EUR',
         provider: 'yahoo',
-        investmentAssetId: 'crypto',
+        investmentAssetId: cryptoId,
       }),
     ])
   })
@@ -56,7 +58,7 @@ describe('configuración de cotizaciones persistente', () => {
   it('conserva una configuración pendiente al reiniciar sin conexión y permite eliminarla', async () => {
     trip.setOffline(true)
     useMarketStore().addInstrument({
-      investmentAssetId: 'crypto',
+      investmentAssetId: useFinancialStateStore().state.accounts[0].id,
       type: 'crypto',
       symbol: 'BTC-EUR',
       market: '',
@@ -100,7 +102,7 @@ describe('configuración de cotizaciones persistente', () => {
 
   it('elimina también la configuración al borrar su agrupación', async () => {
     useMarketStore().addInstrument({
-      investmentAssetId: 'crypto',
+      investmentAssetId: useFinancialStateStore().state.accounts[0].id,
       type: 'crypto',
       symbol: 'BTC-EUR',
       market: '',
@@ -108,7 +110,7 @@ describe('configuración de cotizaciones persistente', () => {
       provider: 'yahoo',
     })
     expect((await trip.reload()).instruments).toHaveLength(1)
-    useSettingsStore().removeEntity('investmentAssets', 'crypto')
+    useSettingsStore().removeEntity(useFinancialStateStore().state.accounts[0].id)
     expect((await trip.reload()).instruments).toHaveLength(0)
   })
 })

@@ -18,7 +18,7 @@ async function seedAccountAndCategory(trip: RoundTrip) {
   const settings = useSettingsStore()
   const ocioId = settings.addCategory('expense', 'Ocio')!.id
   const accionesId = settings.addCategory('investment', 'Acciones')!.id
-  settings.addEntity('accounts', 'Revolut', '100')
+  settings.addEntity('cash', 'Revolut', '100')
   // The account's own identity, read from the state instead of assumed from
   // its name: a new entity carries the id the client minted (ADR 0001).
   const accountId = financialState.accounts[0].id
@@ -90,7 +90,7 @@ describe('round trip: borrar avisa en vez de fallar', () => {
     await trip.reload()
 
     const { useSettingsStore } = await import('../../../../src/stores/settings')
-    useSettingsStore().removeEntity('accounts', accountId)
+    useSettingsStore().removeEntity(accountId)
 
     await vi.waitFor(async () => {
       await trip.syncStore.flush()

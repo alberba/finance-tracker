@@ -75,9 +75,7 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
   useFinancialStateStore().replaceState({
     year: 2024,
     currency: 'EUR',
-    accounts: [{ id: 'checking', name: 'Cuenta', openingBalance: 1000 }],
-    investmentAssets: [],
-    liabilities: [],
+    accounts: [{ kind: 'cash', id: 'checking', name: 'Cuenta', openingBalance: 1000 }],
     categories: [{ id: 'Vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 }],
     transactions: [],
     snapshots: {},

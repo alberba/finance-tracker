@@ -69,12 +69,11 @@ function portfolio(overrides: Record<string, unknown> = {}): State {
   return normalizeState({
     year: 2026,
     currency: 'EUR',
-    accounts: [{ id: 'cash', name: 'Cuenta', openingBalance: 0 }],
-    investmentAssets: [
-      { id: 'crypto', name: 'Crypto', openingBalance: 0 },
-      { id: 'bitvavo', name: 'Bitvavo', openingBalance: 0 },
+    accounts: [
+      { kind: 'cash', id: 'cash', name: 'Cuenta', openingBalance: 0 },
+      { kind: 'investment', id: 'crypto', name: 'Crypto', openingBalance: 0 },
+      { kind: 'investment', id: 'bitvavo', name: 'Bitvavo', openingBalance: 0 },
     ],
-    liabilities: [],
     categories: [
       { id: 'Crypto', kind: 'investment', name: 'Crypto', sortOrder: 0 },
       { id: 'Bitvavo', kind: 'investment', name: 'Bitvavo', sortOrder: 1 },

@@ -4,6 +4,7 @@ import {
   buildAccountMergePlan,
   formatAccountMergePlan,
 } from '../../../../scripts/lib/account-instrument-merge'
+import { accountsOfKind } from '../../../../src/lib/accounts'
 import { buildBootstrapPayload } from '../../../../src/lib/server/bootstrap-payload'
 import { projectSyncState } from '../../../../src/lib/client/state-projection'
 import { buildAccountPositions } from '../../../../src/domain/investment/positions'
@@ -148,7 +149,9 @@ describe('fusión de las cuentas-ETF en instrumentos de Trade Republic', () => {
 
     expect(report).toMatchObject({ accountsArchived: 5, closesMerged: 3, movementsReassigned: 7 })
     const state = await loadState(testDb)
-    const broker = state.investmentAssets.find((asset) => asset.name === 'Trade Republic')!
+    const broker = accountsOfKind(state.accounts, 'investment').find(
+      (asset) => asset.name === 'Trade Republic',
+    )!
     const positions = buildAccountPositions(state, 3).filter(
       (position) => position.accountId === broker.id,
     )
@@ -180,8 +183,6 @@ describe('fusión de las cuentas-ETF en instrumentos de Trade Republic', () => {
       getWealthByMonth(
         month as never,
         state.accounts,
-        state.investmentAssets,
-        state.liabilities,
         state.transactions,
         state.snapshots,
         state.instruments,

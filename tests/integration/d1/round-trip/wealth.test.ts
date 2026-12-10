@@ -20,7 +20,7 @@ describe("round trip: patrimonio", () => {
     trip = await startRoundTrip();
     const { useSettingsStore } = await import("../../../../src/stores/settings");
     const { useFinancialStateStore } = await import("../../../../src/stores/financial-state");
-    useSettingsStore().addEntity("accounts", "Revolut", "0");
+    useSettingsStore().addEntity("cash", "Revolut", "0");
     accountId = useFinancialStateStore().accounts[0].id;
     await trip.reload();
   });

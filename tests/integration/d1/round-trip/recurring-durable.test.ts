@@ -26,6 +26,7 @@ interface Seeded {
 
 let trip: RoundTrip
 let seeded: Seeded
+let seededAccountId = ''
 let secondTab: ReturnType<typeof useSyncStore> | null = null
 
 function pendingConfirmationIntent(views: Awaited<ReturnType<RoundTrip['intents']>>) {
@@ -133,6 +134,7 @@ async function seedSavingPending(db: SeedDb, userId: string, accountId: string) 
       status: 'pending',
     }),
   )
+  return savings.id
 }
 
 /**
@@ -141,15 +143,17 @@ async function seedSavingPending(db: SeedDb, userId: string, accountId: string) 
  */
 async function bootConfirmationTrip(withSavings: boolean): Promise<void> {
   secondTab = null
+  let savingsId = SAVINGS_LEGACY
   trip = await startRoundTrip(async (db, userId) => {
     const rent = await seedRentPending(db, userId, ACCOUNT_LEGACY)
-    if (withSavings) await seedSavingPending(db, userId, rent.accountId)
+    if (withSavings) savingsId = await seedSavingPending(db, userId, rent.accountId)
+    seededAccountId = rent.accountId
   })
   await trip.reload()
   const recurring = useRecurringStore()
   seeded = {
-    accountId: ACCOUNT_LEGACY,
-    savingsId: SAVINGS_LEGACY,
+    accountId: seededAccountId,
+    savingsId,
     ruleId: recurring.rules.find((item) => item.type === 'expense')!.id,
     pendingId: recurring.openPendingMovements.find((item) => item.type === 'expense')!.id,
     savingPendingId:
@@ -520,8 +524,8 @@ describe('confirmación recurrente durable con ahorro e inversión (#492)', () =
       offlineState.transactions.find((item) => item.id === saving.transactionId),
     ).toMatchObject({
       type: 'saving',
-      accountId: ACCOUNT_LEGACY,
-      destinationAccountId: SAVINGS_LEGACY,
+      accountId: seeded.accountId,
+      destinationAccountId: seeded.savingsId,
       amount: 200,
     })
 
@@ -529,8 +533,8 @@ describe('confirmación recurrente durable con ahorro e inversión (#492)', () =
     const synced = await trip.reload()
     expect(synced.transactions.find((item) => item.id === saving.transactionId)).toMatchObject({
       type: 'saving',
-      accountId: ACCOUNT_LEGACY,
-      destinationAccountId: SAVINGS_LEGACY,
+      accountId: seeded.accountId,
+      destinationAccountId: seeded.savingsId,
       amount: 200,
     })
     expect(

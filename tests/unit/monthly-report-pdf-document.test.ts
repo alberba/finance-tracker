@@ -18,8 +18,6 @@ function report(transactions: Transaction[], search = ''): MonthlyReportViewMode
     state: {
       currency: 'EUR',
       accounts,
-      investmentAssets: [],
-      liabilities: [],
       snapshots: {},
       transactions,
       categories: transactions.flatMap((tx) =>

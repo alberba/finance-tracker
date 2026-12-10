@@ -354,7 +354,7 @@ describe('round trip: shared movement commands (#263)', () => {
     await trip.reload()
     useInvestmentStore().addMovement({ ...investmentInput, symbol: 'IWDA', side: 'sell' })
     const first = await trip.reload()
-    useSettingsStore().addEntity('accounts', 'Otro broker', '0')
+    useSettingsStore().addEntity('cash', 'Otro broker', '0')
     const targetAccount = useFinancialStateStore().accounts.find(
       (account) => account.name === 'Otro broker',
     )!
@@ -473,7 +473,7 @@ describe('round trip: shared movement commands (#263)', () => {
 
   it('can reference an account still awaiting server confirmation', async () => {
     trip.setOffline(true)
-    useSettingsStore().addEntity('accounts', 'Cuenta sin conexión', '0')
+    useSettingsStore().addEntity('cash', 'Cuenta sin conexión', '0')
     const pendingAccountId = useFinancialStateStore().accounts.find(
       (account) => account.name === 'Cuenta sin conexión',
     )!.id

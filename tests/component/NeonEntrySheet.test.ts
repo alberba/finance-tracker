@@ -28,8 +28,8 @@ beforeEach(() => {
   setActivePinia(pinia)
   useFinancialStateStore().patchState((draft) => {
     draft.accounts = [
-      { id: 'corriente', name: 'Corriente', openingBalance: 0 },
-      { id: 'hucha', name: 'Hucha', openingBalance: 0 },
+      { id: 'corriente', kind: 'cash', name: 'Corriente', openingBalance: 0 },
+      { id: 'hucha', kind: 'cash', name: 'Hucha', openingBalance: 0 },
     ]
     draft.categories = [
       { id: 'Comida', kind: 'expense', name: 'Comida', sortOrder: 0 },
@@ -118,9 +118,10 @@ describe('NeonEntrySheet', () => {
 describe('NeonEntrySheet: compra desde Inversión', () => {
   beforeEach(() => {
     useFinancialStateStore().patchState((draft) => {
-      draft.investmentAssets = [
-        { id: 'crypto', name: 'Crypto', openingBalance: 0 },
-        { id: 'bitvavo', name: 'Bitvavo', openingBalance: 0 },
+      draft.accounts = [
+        ...draft.accounts,
+        { id: 'crypto', kind: 'investment', name: 'Crypto', openingBalance: 0 },
+        { id: 'bitvavo', kind: 'investment', name: 'Bitvavo', openingBalance: 0 },
       ]
       draft.instruments = [
         {
@@ -189,9 +190,10 @@ describe('NeonEntrySheet: compra desde Inversión', () => {
 describe('NeonEntrySheet: cuentas de inversión archivadas', () => {
   beforeEach(() => {
     useFinancialStateStore().patchState((draft) => {
-      draft.investmentAssets = [
-        { id: 'etf', name: 'ETF', openingBalance: 0, archived: true },
-        { id: 'tr', name: 'Trade Republic', openingBalance: 0 },
+      draft.accounts = [
+        ...draft.accounts,
+        { id: 'etf', kind: 'investment', name: 'ETF', openingBalance: 0, archived: true },
+        { id: 'tr', kind: 'investment', name: 'Trade Republic', openingBalance: 0 },
       ]
     })
     useUiStore().ui.activeSection = 'investment'
@@ -267,7 +269,10 @@ describe('NeonEntrySheet: mes contable visible y en todos los flujos (#573)', ()
 
   it('el alta de inversión guarda un mes contable distinto del de la fecha', async () => {
     useFinancialStateStore().patchState((draft) => {
-      draft.investmentAssets = [{ id: 'crypto', name: 'Crypto', openingBalance: 0 }]
+      draft.accounts = [
+        ...draft.accounts,
+        { id: 'crypto', kind: 'investment', name: 'Crypto', openingBalance: 0 },
+      ]
       draft.categories = [{ id: 'Fondos', kind: 'investment', name: 'Fondos', sortOrder: 0 }]
     })
     useUiStore().ui.activeSection = 'investment'

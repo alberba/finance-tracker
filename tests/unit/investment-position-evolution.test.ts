@@ -54,9 +54,10 @@ function crypto(overrides: Record<string, unknown> = {}): State {
   return normalizeState({
     year: 2026,
     currency: 'EUR',
-    accounts: [{ id: 'cash', name: 'Cuenta', openingBalance: 0 }],
-    investmentAssets: [{ id: 'crypto', name: 'Crypto', openingBalance: 0 }],
-    liabilities: [],
+    accounts: [
+      { kind: 'cash', id: 'cash', name: 'Cuenta', openingBalance: 0 },
+      { kind: 'investment', id: 'crypto', name: 'Crypto', openingBalance: 0 },
+    ],
     categories: [{ id: 'Crypto', kind: 'investment', name: 'Crypto', sortOrder: 0 }],
     instruments: [instrument('i-btc', 'BTC'), instrument('i-eth', 'ETH')],
     quotes: {},

@@ -34,9 +34,7 @@ function state(overrides: Partial<State> = {}): State {
   return {
     year: 2026,
     currency: 'EUR',
-    accounts: [{ id: 'bank', name: 'Banco', openingBalance: 10000 }],
-    investmentAssets: [],
-    liabilities: [],
+    accounts: [{ kind: 'cash', id: 'bank', name: 'Banco', openingBalance: 10000 }],
     transactions: [],
     snapshots: {},
     budget: { income: {}, expense: {}, saving: {}, investment: {} },
@@ -364,7 +362,10 @@ describe('Patrimonio', () => {
         snapshots: {
           1: { month: 1, accounts: { bank: 600 }, investments: { fund: 150 }, liabilities: {} },
         },
-        investmentAssets: [{ id: 'fund', name: 'Fondo', openingBalance: 0 }],
+        accounts: [
+          { id: 'bank', kind: 'cash', name: 'Banco', openingBalance: 10000 },
+          { id: 'fund', kind: 'investment', name: 'Fondo', openingBalance: 0 },
+        ],
         transactions: [tx('2025-02-15', 'income', 900)],
       },
       { range: 'from-2025-12', today: '2026-02-10' },
@@ -487,10 +488,11 @@ describe('Inversiones', () => {
   it('splits the portfolio by position, the fifth and later as «Otros»', () => {
     const assets = [5000, 2000, 1500, 1000, 300, 200].map((value, index) => ({
       id: `asset-${index}`,
+      kind: 'investment' as const,
       name: `Fondo ${index + 1}`,
       openingBalance: value,
     }))
-    const vm = build({ investmentAssets: assets } as unknown as Partial<State>)
+    const vm = build({ accounts: assets })
     expect(vm.investments.empty).toBe(false)
     expect(vm.investments.value).toBe('10.000,00 €')
     expect(vm.investments.positions.map(({ name, share }) => [name, share])).toEqual([
@@ -503,8 +505,10 @@ describe('Inversiones', () => {
   })
 
   it('counts the opening balance as capital put in', () => {
-    const assets = [{ id: 'asset-0', name: 'Fondo', openingBalance: 4000 }]
-    const vm = build({ investmentAssets: assets } as unknown as Partial<State>)
+    const assets = [
+      { id: 'asset-0', kind: 'investment' as const, name: 'Fondo', openingBalance: 4000 },
+    ]
+    const vm = build({ accounts: assets })
     expect(vm.investments.invested).toBe('4.000,00\u00a0€')
   })
 })

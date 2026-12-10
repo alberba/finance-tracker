@@ -34,7 +34,7 @@ describe("round trip: sincronización", () => {
     // ...and instead pushes work of its own, which acks with the *global*
     // revision — the moment the cursor can jump over what it hasn't seen.
     const { useSettingsStore } = await import("../../../../src/stores/settings");
-    useSettingsStore().addEntity("accounts", "Portátil", "0");
+    useSettingsStore().addEntity("cash", "Portátil", "0");
     await trip.reload();
 
     expect(await trip.syncStore.getEntityRef("account", "movil")).not.toBeNull();
@@ -43,7 +43,7 @@ describe("round trip: sincronización", () => {
   it("keeps the local cache when the bootstrap request fails (§5.2)", async () => {
     const { useSettingsStore } = await import("../../../../src/stores/settings");
     const { useFinancialStateStore } = await import("../../../../src/stores/financial-state");
-    useSettingsStore().addEntity("accounts", "Revolut", "0");
+    useSettingsStore().addEntity("cash", "Revolut", "0");
     // The account's own identity (ADR 0001) — read from the state rather than
     // assumed from its name, now that a new entity is no longer identified by
     // one derived from its data.
@@ -64,7 +64,7 @@ describe("round trip: sincronización", () => {
   it("still shows work that is queued but not yet sent, after a reload (§5.4)", async () => {
     const { useSettingsStore } = await import("../../../../src/stores/settings");
     trip.setOffline(true);
-    useSettingsStore().addEntity("accounts", "Sin conexión", "42");
+    useSettingsStore().addEntity("cash", "Sin conexión", "42");
 
     const reloaded = await trip.reloadOffline();
 
@@ -79,7 +79,7 @@ describe("round trip: sincronización", () => {
     const { useSettingsStore } = await import("../../../../src/stores/settings");
     const { useFinancialStateStore } = await import("../../../../src/stores/financial-state");
     const settingsStore = useSettingsStore();
-    settingsStore.addEntity("accounts", "Cuenta con prisa", "0");
+    settingsStore.addEntity("cash", "Cuenta con prisa", "0");
     const accountId = useFinancialStateStore().accounts[0].id;
     await trip.reload();
 
@@ -89,11 +89,11 @@ describe("round trip: sincronización", () => {
     // conflict, no second device needed (audit §2.4's exact repro).
     trip.setOffline(true);
     const reloadedSettings = useSettingsStore();
-    reloadedSettings.updateEntityField("accounts", accountId, "openingBalance", "10");
-    reloadedSettings.updateEntityField("accounts", accountId, "openingBalance", "20");
+    reloadedSettings.updateEntityField(accountId, "openingBalance", "10");
+    reloadedSettings.updateEntityField(accountId, "openingBalance", "20");
     // An unrelated change, queued alongside — the conflict on the row above
     // must not freeze it behind the conflicted commands.
-    reloadedSettings.addEntity("accounts", "Cuenta ajena", "5");
+    reloadedSettings.addEntity("cash", "Cuenta ajena", "5");
     trip.setOffline(false);
 
     const state = await trip.reload();
