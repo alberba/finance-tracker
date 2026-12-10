@@ -24,7 +24,6 @@ Tracker financiero web para presupuestos, patrimonio, inversiones y objetivos.
 - `src/data/seed.json`: datos semilla sintéticos y neutros
 - `src/data/seed.ts`: wrapper TypeScript para importar el seed desde cliente y servidor
 - `src/styles/`: `global.css` (entrada) y `common.css` (fuentes, reset); los tokens, en `src/neon/styles/neon.css`
-- `scripts/extract_excel_seed.py`: script para regenerar el seed desde un `.xlsx`
 
 ## Ejecutar en OrbStack (Docker)
 
@@ -268,13 +267,3 @@ omita el análisis. La versión de OpenCode está fijada en el workflow.
 - `priority:low`, `priority:med`, `priority:high`
 - `area:frontend`, `area:backend`, `area:infra`, `area:data`
 
-## Extraer datos desde Excel para uso local
-
-```bash
-python3 scripts/extract_excel_seed.py \
-  --input "/ruta/al/archivo.xlsx" \
-  --output "/tmp/finance-seed.json"
-```
-
-El resultado puede contener información financiera sensible. No sustituyas con
-él `src/data/seed.json` ni lo añadas al repositorio.

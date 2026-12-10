@@ -51,7 +51,7 @@ export interface MovementOperationInput {
 }
 
 export interface CreateTransactionInput {
-  /** Identity minted by the client (ADR 0001); omitted by v1-migrated writes. */
+  /** Identity minted by the client (ADR 0001); optional for server-side writes. */
   id?: string
   legacyId?: string | null
   accountId: string

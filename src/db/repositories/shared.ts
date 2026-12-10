@@ -3,7 +3,7 @@
  *
  * Per `docs/archive/work-packages.md` WP6's design decisions, repositories
  * under `src/db/repositories/*` are the *only* code allowed to call Drizzle
- * directly — API routes (WP4) and the migration tool (WP9) go through these
+ * directly — API routes and maintenance scripts go through these
  * modules, never raw SQL. Every exported method here (and in every sibling
  * repository file) takes `userId` explicitly and scopes every query by it,
  * so cross-tenant access is impossible to forget at a call site even though
@@ -239,7 +239,7 @@ export async function assertInvestmentDestination(
  * `sync_changes`/export payload) and it would silently succeed. Every
  * repository write path that accepts an `accountId`/`categoryId` from
  * untrusted (client) input must call this first; bulk-insert paths used
- * only by the trusted migration tool (WP9) are exempt.
+ * only by trusted maintenance scripts are exempt.
  */
 export async function assertOwnedReferences(
   db: Db,

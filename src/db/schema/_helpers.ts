@@ -5,8 +5,8 @@
  * - PKs are `TEXT` UUIDv7 strings, generated server-side (`uuidv7()` from
  *   `src/lib/server/uuidv7.ts`) — never client-supplied, never autoincrement.
  * - `legacyId` is present only on tables that have a corresponding id in the
- *   v1 JSON state (needed by WP9's migration parity checks); it is NOT part
- *   of this helper because it's optional per-table, added explicitly instead.
+ *   former JSON state; it is NOT part of this helper because it's optional
+ *   per-table, added explicitly instead.
  * - Money is always an `INTEGER` minimal-unit column + a sibling `TEXT`
  *   `currency` (ISO 4217, or an internal pseudo-code for crypto) column,
  *   never `REAL` — per WP1's "never REAL" design decision.
