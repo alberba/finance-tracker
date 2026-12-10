@@ -4,6 +4,7 @@ import { computed, reactive, ref, shallowRef } from 'vue'
 import { useMediaQuery } from '../../../composables/useMediaQuery'
 import { parseDecimal } from '../../../lib/number'
 import type { Subscription, SubscriptionFrequency } from '../../../scripts/types'
+import { categoryNameOf } from '../../../lib/categories'
 import { todayISO } from '../../../scripts/utils'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMovementsStore } from '../../../stores/movements'
@@ -42,6 +43,7 @@ const rows = computed(() =>
     movementsStore.getAccountName,
     todayISO(),
     currency.value,
+    financialStateStore.state.categories,
   ),
 )
 const groups = computed(() =>
@@ -51,7 +53,12 @@ const groups = computed(() =>
   ].filter((group) => group.rows.length),
 )
 const summary = computed(() =>
-  subscriptionsSummary(movementsStore.subscriptions, todayISO(), currency.value),
+  subscriptionsSummary(
+    movementsStore.subscriptions,
+    todayISO(),
+    currency.value,
+    financialStateStore.state.categories,
+  ),
 )
 const peakAmount = computed(() => summary.value.months.find((month) => month.height === 1)?.amount)
 
@@ -63,7 +70,7 @@ const form = reactive({
   name: '',
   amount: '',
   accountId: '',
-  category: '',
+  categoryId: '',
   frequency: 'monthly' as SubscriptionFrequency,
   firstChargeDate: '',
   nextChargeDate: '',
@@ -71,7 +78,12 @@ const form = reactive({
 
 const fields = computed(() =>
   selected.value
-    ? subscriptionFields(selected.value, movementsStore.getAccountName, currency.value)
+    ? subscriptionFields(
+        selected.value,
+        movementsStore.getAccountName,
+        currency.value,
+        financialStateStore.state.categories,
+      )
     : [],
 )
 const panelTitle = computed(() => {
@@ -80,8 +92,18 @@ const panelTitle = computed(() => {
   return selected.value?.name ?? ''
 })
 const categoryOptions = computed(() => {
-  const names = movementsStore.orderedCategories('expense')
-  return form.category && !names.includes(form.category) ? [form.category, ...names] : names
+  const ordered = movementsStore.orderedCategories('expense')
+  return form.categoryId && !ordered.some((category) => category.id === form.categoryId)
+    ? [
+        {
+          id: form.categoryId,
+          kind: 'expense' as const,
+          name: categoryNameOf(financialStateStore.state.categories, form.categoryId),
+          sortOrder: -1,
+        },
+        ...ordered,
+      ]
+    : ordered
 })
 
 function openDetail(id: string): void {
@@ -97,7 +119,7 @@ function openNew(): void {
   form.name = ''
   form.amount = ''
   form.accountId = movementsStore.accounts[0]?.id ?? ''
-  form.category = movementsStore.orderedCategories('expense')[0] ?? ''
+  form.categoryId = movementsStore.orderedCategories('expense')[0]?.id ?? ''
   form.frequency = 'monthly'
   form.firstChargeDate = todayISO()
   form.nextChargeDate = ''
@@ -111,7 +133,7 @@ function startEdit(): void {
   form.name = subscription.name
   form.amount = String(subscription.amount).replace('.', ',')
   form.accountId = subscription.accountId
-  form.category = subscription.category
+  form.categoryId = subscription.categoryId ?? ''
   form.frequency = subscription.frequency
   form.nextChargeDate = subscription.nextChargeDate
   mode.value = 'edit'
@@ -128,7 +150,7 @@ function save(): void {
       name: form.name,
       amount: amount(),
       accountId: form.accountId,
-      category: form.category,
+      categoryId: form.categoryId || null,
       frequency: form.frequency,
       firstChargeDate: form.firstChargeDate,
     })
@@ -141,7 +163,7 @@ function save(): void {
     name: form.name,
     amount: amount(),
     accountId: form.accountId,
-    category: form.category,
+    categoryId: form.categoryId || null,
     frequency: form.frequency,
     nextChargeDate: form.nextChargeDate,
   })
@@ -233,7 +255,10 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
             :key="row.id"
             type="button"
             class="sub-row border-line text-text outline-accent hover:bg-panel2/60 grid min-h-16 w-full min-w-0 items-center gap-x-3 gap-y-0.5 border-t px-3.5 py-2.5 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 @min-[560px]/subscriptions:px-6"
-            :class="[group.key === 'active' && 'first-of-type:border-t-0', !row.active && 'text-muted']"
+            :class="[
+              group.key === 'active' && 'first-of-type:border-t-0',
+              !row.active && 'text-muted',
+            ]"
             aria-haspopup="dialog"
             :data-subscription-id="row.id"
             @click="openDetail(row.id)"
@@ -262,7 +287,9 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
             <span class="sub-monthly grid justify-items-end gap-0.5">
               <span class="font-display text-[16px] font-semibold whitespace-nowrap tabular-nums">
                 {{ row.monthly }}
-                <span class="text-muted font-sans text-[13px] font-bold @min-[720px]/subscriptions:hidden">
+                <span
+                  class="text-muted font-sans text-[13px] font-bold @min-[720px]/subscriptions:hidden"
+                >
                   al mes
                 </span>
               </span>
@@ -277,17 +304,23 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
               class="sub-next hidden text-end text-[14px] font-bold whitespace-nowrap @min-[720px]/subscriptions:grid"
             >
               {{ row.next }}
-              <span v-if="row.when" class="text-muted text-[13px] font-semibold">{{ row.when }}</span>
+              <span v-if="row.when" class="text-muted text-[13px] font-semibold">{{
+                row.when
+              }}</span>
             </span>
           </button>
           <div
             v-if="group.key === 'active'"
             class="sub-total bg-panel2 border-line hidden min-h-12 items-center gap-x-3 border-t px-3.5 text-[15px] font-extrabold @min-[560px]/subscriptions:px-6 @min-[720px]/subscriptions:grid"
           >
-            <span>{{ group.rows.length }} {{ group.rows.length === 1 ? 'activa' : 'activas' }}</span>
+            <span
+              >{{ group.rows.length }} {{ group.rows.length === 1 ? 'activa' : 'activas' }}</span
+            >
             <span class="sub-monthly font-display text-end font-semibold tabular-nums">
               {{ summary.monthly }}
-              <span class="text-muted font-sans text-[13px] font-bold @min-[720px]/subscriptions:hidden">
+              <span
+                class="text-muted font-sans text-[13px] font-bold @min-[720px]/subscriptions:hidden"
+              >
                 al mes
               </span>
             </span>
@@ -338,7 +371,9 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
               </span>
             </li>
           </ul>
-          <p v-else class="text-muted text-[14px]">No hay cobros previstos en los próximos 12 meses.</p>
+          <p v-else class="text-muted text-[14px]">
+            No hay cobros previstos en los próximos 12 meses.
+          </p>
         </section>
 
         <section
@@ -435,8 +470,10 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
           </label>
           <label :class="labelClass">
             Categoría
-            <select v-model="form.category" name="category" :class="fieldClass">
-              <option v-for="name in categoryOptions" :key="name" :value="name">{{ name }}</option>
+            <select v-model="form.categoryId" name="category" :class="fieldClass">
+              <option v-for="category in categoryOptions" :key="category.id" :value="category.id">
+                {{ category.name }}
+              </option>
             </select>
           </label>
           <label v-if="mode === 'new'" :class="[labelClass, 'col-span-full']">

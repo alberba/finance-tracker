@@ -44,7 +44,7 @@ const type = ref<BudgetType>('expense')
 const view = ref<YearView>('year')
 const cursor = ref(defaultCursor(viewModel.value.currentMonth))
 const planOpen = ref(false)
-const planCategory = ref<string | null>(null)
+const planCategoryId = ref<string | null>(null)
 
 const current = computed(() => viewModel.value.types[type.value])
 const needsCategories = computed(() => budgetStore.getCategoriesForType(type.value).length === 0)
@@ -67,7 +67,7 @@ const monthList = computed(() =>
   buildMonthList(type.value, current.value, cursor.value.month, viewModel.value.currentMonth),
 )
 const planRow = computed(
-  () => current.value.rows.find((row) => row.category === planCategory.value) ?? null,
+  () => current.value.rows.find((row) => row.categoryId === planCategoryId.value) ?? null,
 )
 
 const financial = useFinancialStateStore()
@@ -77,7 +77,7 @@ useScreenDiagnostic('budget', () =>
       view.value === 'year' ? 'year' : view.value === 'quarter' ? 'year-quarter' : 'year-month',
     months: view.value === 'year' && !planOpen.value ? undefined : months.value,
     type: type.value,
-    category: planOpen.value ? planCategory.value : null,
+    categoryId: planOpen.value ? planCategoryId.value : null,
   }),
 )
 
@@ -113,22 +113,22 @@ function move(direction: -1 | 1): void {
   cursor.value = moveCursor(view.value, cursor.value, direction)
 }
 
-function updateCell(category: string, month: Month, value: number): void {
+function updateCell(categoryId: string, month: Month, value: number): void {
   if (needsCategories.value) return
-  const row = current.value.rows.find((candidate) => candidate.category === category)
+  const row = current.value.rows.find((candidate) => candidate.categoryId === categoryId)
   if (row && !isChange(atMonth(row.cells, month).planned, value)) return
-  budgetStore.updateBudgetValue(type.value, category, month, value)
+  budgetStore.updateBudgetValue(type.value, categoryId, month, value)
 }
 
-function openPlan(category: string): void {
+function openPlan(categoryId: string): void {
   if (needsCategories.value) return
-  planCategory.value = category
+  planCategoryId.value = categoryId
   planOpen.value = true
 }
 
 function savePlan(plan: number[]): void {
-  if (planCategory.value && !needsCategories.value) {
-    budgetStore.saveBudgetPlan(type.value, planCategory.value, plan)
+  if (planCategoryId.value && !needsCategories.value) {
+    budgetStore.saveBudgetPlan(type.value, planCategoryId.value, plan)
   }
   planOpen.value = false
 }

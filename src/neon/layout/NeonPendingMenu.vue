@@ -4,6 +4,7 @@ import { computed, ref, useTemplateRef } from 'vue'
 import { useEntrySheet } from '../../composables/useEntrySheet'
 import { useMoneyFormatter } from '../../composables/useMoneyFormatter'
 import { signedAmount } from '../../domain/transactions/registry'
+import { categoryNameOf } from '../../lib/categories'
 import { formatDayMonth, formatDueLabel } from '../../lib/format'
 import type { PendingMovement } from '../../scripts/types'
 import { todayISO } from '../../scripts/utils'
@@ -142,7 +143,14 @@ function skip(): void {
           :aria-label="`Revisar ${item.description}, ${formatMovementAmount(item)}, ${dueLabel(item)}`"
           @click="openDetail(item)"
         >
-          <NeonCategoryIcon :path="categoryIcon(item.type, item.category)" />
+          <NeonCategoryIcon
+            :path="
+              categoryIcon(
+                item.type,
+                categoryNameOf(financialStateStore.state.categories, item.categoryId),
+              )
+            "
+          />
           <span class="grid min-w-0">
             <span class="text-text text-row truncate font-bold">{{ item.description }}</span>
             <span class="text-muted text-meta truncate">{{ dueLabel(item) }}</span>
@@ -211,9 +219,11 @@ function skip(): void {
         <dt class="text-muted text-label tracking-label font-extrabold uppercase">Cuenta</dt>
         <dd class="font-bold">{{ accountName(detail) }}</dd>
       </div>
-      <div v-if="detail.category" class="grid gap-1">
+      <div v-if="detail.categoryId" class="grid gap-1">
         <dt class="text-muted text-label tracking-label font-extrabold uppercase">Categoría</dt>
-        <dd class="font-bold">{{ detail.category }}</dd>
+        <dd class="font-bold">
+          {{ categoryNameOf(financialStateStore.state.categories, detail.categoryId) }}
+        </dd>
       </div>
     </dl>
     <template #footer>

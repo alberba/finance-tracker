@@ -6,7 +6,8 @@ import type { NeonTheme } from '../../../lib/client/neon-theme'
 import { activeEntities } from '../../../lib/finance-core'
 import { formatMoney, formatShortDate, formatSignedMoney } from '../../../lib/format'
 import { parseDecimal } from '../../../lib/number'
-import type { Entity, RecurringRule, State } from '../../../scripts/types'
+import { categoriesOfKind, categoryNameOf } from '../../../lib/categories'
+import type { Category, Entity, RecurringRule, State } from '../../../scripts/types'
 
 // Configuración (artboard «Configuración · 2560 px», #443):
 // the figures, states and labels its tables show. The components only paint
@@ -231,12 +232,13 @@ export interface RulesTable {
 export function rulesTable(
   rules: readonly RecurringRule[],
   accounts: readonly Entity[],
+  categories: readonly Category[] = [],
 ): RulesTable {
   const own = rules.filter((rule) => rule.type !== 'investment')
   const rows = own.map((rule) => ({
     id: rule.id,
     name: rule.description,
-    detail: `${rule.category} · ${accounts.find((account) => account.id === rule.accountId)?.name ?? ''}`,
+    detail: `${categoryNameOf(categories, rule.categoryId)} · ${accounts.find((account) => account.id === rule.accountId)?.name ?? ''}`,
     frequency: frequencyText(rule),
     next:
       rule.active && rule.nextOccurrenceDate
@@ -261,13 +263,7 @@ export function rulesTable(
 export function partCounts(
   state: Pick<
     State,
-    | 'accounts'
-    | 'investmentAssets'
-    | 'liabilities'
-    | 'incomeCategories'
-    | 'expenseCategories'
-    | 'investmentCategories'
-    | 'recurringRules'
+    'accounts' | 'investmentAssets' | 'liabilities' | 'categories' | 'recurringRules'
   >,
 ): Record<SettingsPartId, number | null> {
   return {
@@ -275,9 +271,9 @@ export function partCounts(
     activos: activeEntities(state.investmentAssets).length,
     pasivos: state.liabilities.length,
     categorias:
-      state.incomeCategories.length +
-      state.expenseCategories.length +
-      state.investmentCategories.length,
+      categoriesOfKind(state.categories, 'income').length +
+      categoriesOfKind(state.categories, 'expense').length +
+      categoriesOfKind(state.categories, 'investment').length,
     recurrentes: state.recurringRules.filter((rule) => rule.type !== 'investment').length,
     preferencias: null,
     seguridad: null,

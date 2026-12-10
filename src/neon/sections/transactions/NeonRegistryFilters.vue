@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import { categoryNameOf } from '../../../lib/categories'
 import { formatDayMonth } from '../../../lib/format'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import NeonButton from '../../ui/NeonButton.vue'
@@ -184,11 +185,11 @@ const fieldClass =
         </div>
       </NeonFilterChip>
       <NeonFilterChip
-        v-if="extra.category"
+        v-if="extra.categoryId !== undefined"
         v-slot="{ close }"
         :sheet="props.compact"
         name="Categoría"
-        :value="extra.category"
+        :value="categoryNameOf(financialStateStore.state.categories, extra.categoryId)"
         active
         panel-label="Categoría"
       >
@@ -196,7 +197,7 @@ const fieldClass =
           Elegida en el resumen del mes. Pulsa otra categoría allí para cambiarla.
         </p>
         <div class="flex justify-end">
-          <NeonButton @click="clearExtra(['category'], close)">Quitar categoría</NeonButton>
+          <NeonButton @click="clearExtra(['categoryId'], close)">Quitar categoría</NeonButton>
         </div>
       </NeonFilterChip>
       <NeonButton v-if="props.compact && anyFilter" @click="emit('clear')">Limpiar</NeonButton>

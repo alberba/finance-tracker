@@ -9,7 +9,14 @@ import {
   formatSignedMoney as formatSignedMoneyIn,
   formatWeekdayDate,
 } from '../../lib/format'
-import type { PendingMovement, State, Transaction, TransactionType } from '../../scripts/types'
+import { categoryNameOf } from '../../lib/categories'
+import type {
+  Category,
+  PendingMovement,
+  State,
+  Transaction,
+  TransactionType,
+} from '../../scripts/types'
 import { accountingYear, monthTotals, signedAmount } from '../../domain/transactions/registry'
 import { buildGoalsViewModel } from '../../domain/goals/view-model'
 import { buildInvestmentDashboardViewModel } from '../../domain/investment/view-model'
@@ -343,7 +350,7 @@ export function buildNeonDashboardViewModel({
     },
     wealth: wealthBlock(state, period, range, history, money, signed),
     investments: investmentsBlock(state, period, range, history, money, signed),
-    recent: recentBlock(state.transactions, period, money, today),
+    recent: recentBlock(state.transactions, state.categories, period, money, today),
     categories: categoriesBlock(state, period, money),
     goals: goalsBlock(state, period, money, today),
   }
@@ -389,6 +396,7 @@ function historicalChartPoints(state: State, period: Period, range: ChartRange):
         transactions,
         snapshots,
         state.instruments,
+        state.categories,
       )
       points.push({ year, month, net, investment })
     }
@@ -611,6 +619,8 @@ function wealthBlock(
           state.liabilities,
           transactions,
           state.snapshots,
+          state.instruments,
+          state.categories,
         ).net,
     ),
   ]
@@ -756,6 +766,7 @@ function recentDayLabel(date: string, period: Period, today: string): string {
 
 function recentBlock(
   transactions: Transaction[],
+  categories: readonly Category[],
   period: Period,
   money: (value: number) => string,
   today: string,
@@ -776,7 +787,7 @@ function recentBlock(
         id: tx.id,
         type: tx.type,
         description: tx.description || '—',
-        category: tx.category || 'Sin categoría',
+        category: categoryNameOf(categories, tx.categoryId),
         date: formatDayMonth(date),
         day: String(Number(date.slice(8, 10))),
         dayLabel: recentDayLabel(date, period, today),
@@ -796,7 +807,10 @@ function categoriesBlock(
   const spent = new Map<string, number>()
   state.transactions
     .filter((tx) => tx.type === 'expense' && inPeriod(tx, period))
-    .forEach((tx) => spent.set(tx.category, (spent.get(tx.category) ?? 0) + Number(tx.amount || 0)))
+    .forEach((tx) => {
+      const key = tx.categoryId ?? ''
+      spent.set(key, (spent.get(key) ?? 0) + Number(tx.amount || 0))
+    })
   const limits = new Map<string, number>()
   Object.entries(state.budget?.expense ?? {}).forEach(([category, months]) => {
     const limit = Number(months?.[monthIndex(period.month)] || 0)
@@ -804,10 +818,10 @@ function categoriesBlock(
   })
 
   return [...new Set([...spent.keys(), ...limits.keys()])]
-    .map((category) => ({
-      category,
-      amount: round2(spent.get(category) ?? 0),
-      limit: limits.get(category) ?? 0,
+    .map((key) => ({
+      category: categoryNameOf(state.categories, key || null),
+      amount: round2(spent.get(key) ?? 0),
+      limit: limits.get(key) ?? 0,
     }))
     .sort((a, b) => b.amount - a.amount || b.limit - a.limit)
     .slice(0, CATEGORY_LIMIT)

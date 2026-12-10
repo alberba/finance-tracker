@@ -5,7 +5,7 @@ import { computed, nextTick, provide, ref, shallowRef, watch } from 'vue'
 import { useAccountRequirement } from '../../../composables/useAccountRequirement'
 import { formatMoney } from '../../../lib/format'
 import { isDemoMode } from '../../../scripts/demo-mode'
-import type { CategoryKey } from '../../../scripts/types'
+import type { BudgetType } from '../../../scripts/types'
 import { useRecurringStore } from '../../../stores/recurring'
 import { useSettingsStore } from '../../../stores/settings'
 import NeonSwitch from '../../ui/NeonSwitch.vue'
@@ -144,12 +144,17 @@ function openSheet(kind: EntityKind, row: EntityRow | null): void {
 
 // ---- Categorías ----
 const CATEGORY_TABS = [
-  { key: 'incomeCategories', label: 'Ingresos', noun: 'de ingresos' },
-  { key: 'expenseCategories', label: 'Gastos', noun: 'de gastos' },
-  { key: 'investmentCategories', label: 'Inversión', noun: 'de inversión' },
-] as const satisfies ReadonlyArray<{ key: CategoryKey; label: string; noun: string }>
-const categoryTab = ref<CategoryKey>('expenseCategories')
-const category = computed(() => CATEGORY_TABS.find((tab) => tab.key === categoryTab.value)!)
+  { kind: 'income', tagsKey: 'incomeCategories', label: 'Ingresos', noun: 'de ingresos' },
+  { kind: 'expense', tagsKey: 'expenseCategories', label: 'Gastos', noun: 'de gastos' },
+  { kind: 'investment', tagsKey: 'investmentCategories', label: 'Inversión', noun: 'de inversión' },
+] as const satisfies ReadonlyArray<{
+  kind: BudgetType
+  tagsKey: 'incomeCategories' | 'expenseCategories' | 'investmentCategories'
+  label: string
+  noun: string
+}>
+const categoryTab = ref<BudgetType>('expense')
+const category = computed(() => CATEGORY_TABS.find((tab) => tab.kind === categoryTab.value)!)
 
 // ---- Recurrentes ----
 const ruleRows = computed(() =>
@@ -312,23 +317,23 @@ function newRule(): void {
       >
         <button
           v-for="tab in CATEGORY_TABS"
-          :key="tab.key"
+          :key="tab.kind"
           type="button"
           class="rounded-pill text-note min-h-9 px-3 font-extrabold pointer-coarse:min-h-11"
-          :class="[PRESS, tab.key === categoryTab ? 'bg-sel-bg text-sel-text' : 'text-soft']"
-          :aria-pressed="tab.key === categoryTab"
-          @click="categoryTab = tab.key"
+          :class="[PRESS, tab.kind === categoryTab ? 'bg-sel-bg text-sel-text' : 'text-soft']"
+          :aria-pressed="tab.kind === categoryTab"
+          @click="categoryTab = tab.kind"
         >
           {{ tab.label }}
         </button>
       </div>
       <div :class="[MOBILE_CARD, 'pbs-3']">
         <NeonCategoryList
-          :key="category.key"
+          :key="category.kind"
           :title="category.label"
           :noun="category.noun"
-          :category-key="category.key"
-          :tags="viewModel[category.key]"
+          :kind="category.kind"
+          :tags="viewModel[category.tagsKey]"
           @ask="emit('ask', $event)"
         />
       </div>

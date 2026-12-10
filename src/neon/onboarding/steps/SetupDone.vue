@@ -27,7 +27,9 @@ const lines = computed(() => {
     {
       label: 'Categorías',
       value: count(
-        state.incomeCategories.length + state.expenseCategories.length,
+        state.categories.filter(
+          (category) => category.kind === 'income' || category.kind === 'expense',
+        ).length,
         'categoría',
         'categorías',
         'Ninguna',

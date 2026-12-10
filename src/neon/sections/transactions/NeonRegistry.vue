@@ -10,6 +10,7 @@ import {
   foldMonthGroups,
   hasTypeRestriction,
 } from '../../../domain/transactions/registry'
+import { categoryNameOf } from '../../../lib/categories'
 import { formatMonthYear } from '../../../lib/format'
 import { atMonth, type Month } from '../../../lib/month'
 import type { Transaction } from '../../../scripts/types'
@@ -80,7 +81,7 @@ watch(
   [
     () => ui.txFilters.types.join(),
     () => ui.txFilters.accountIds.join(),
-    () => extra.value.category,
+    () => extra.value.categoryId,
     () => extra.value.date,
   ],
   () => {
@@ -116,7 +117,7 @@ useScreenDiagnostic('transactions', () => {
   if (ui.txFilters.search.trim()) options.push('search')
   if (hasTypeRestriction(ui.txFilters.types)) options.push('type')
   if (ui.txFilters.accountIds.length) options.push('account')
-  if (extra.value.category) options.push('category')
+  if (extra.value.categoryId !== undefined) options.push('category')
   if (extra.value.date) options.push('date')
   if (showOlder.value) options.push('older')
   const count = (all: typeof groups.value) =>
@@ -131,6 +132,7 @@ useScreenDiagnostic('transactions', () => {
         accountIds: [],
       },
       ui.txSort,
+      (tx) => categoryNameOf(financialStateStore.state.categories, tx.categoryId),
     )
     checks.push(count(unfiltered) > count(groups.value) ? 'filters-reduce' : 'filters-active')
   } else {
@@ -147,6 +149,7 @@ const months = computed(() =>
     year: ui.txYear,
     today,
     currency: currency.value,
+    categories: financialStateStore.state.categories,
     accountName: accountName,
   }),
 )
@@ -160,17 +163,22 @@ const summary = computed(() => filterSummary(monthRows.value, ui.txFilters.types
 // the others in the summary.
 const breakdownRows = computed(
   () =>
-    narrowMonthGroups(movementsStore.monthGroups, { ...extra.value, category: '' }).find(
+    narrowMonthGroups(movementsStore.monthGroups, { ...extra.value, categoryId: undefined }).find(
       (group) => group.month === ui.txFilterMonth,
     )?.rows ?? [],
 )
 const breakdown = computed(() =>
-  categoryBreakdown(breakdownRows.value, ui.txFilters.types, currency.value),
+  categoryBreakdown(
+    breakdownRows.value,
+    ui.txFilters.types,
+    currency.value,
+    financialStateStore.state.categories,
+  ),
 )
 
-function pickCategory(category: string): void {
+function pickCategory(categoryId: string | null | undefined): void {
   swapLedger(() => {
-    extra.value = { ...extra.value, category }
+    extra.value = { ...extra.value, categoryId }
   })
 }
 const monthTitle = computed(() => formatMonthYear(ui.txFilterMonth, ui.txYear))
@@ -227,7 +235,7 @@ const openId = computed(() => (detailOpen.value ? (detailMovement.value?.id ?? n
 // The budget is the current year's: only that year's movements compare with it.
 function plannedFor(tx: Transaction): number {
   if (tx.date.slice(0, 4) !== today.slice(0, 4)) return 0
-  const slots = financialStateStore.budget.expense?.[tx.category]
+  const slots = tx.categoryId ? financialStateStore.budget.expense?.[tx.categoryId] : undefined
   return slots ? Number(atMonth(slots, tx.month)) || 0 : 0
 }
 
@@ -235,6 +243,7 @@ const detail = computed(() =>
   detailMovement.value
     ? movementDetail(detailMovement.value, financialStateStore.transactions, {
         currency: currency.value,
+        categories: financialStateStore.state.categories,
         accountName,
         plannedFor,
       })
@@ -279,7 +288,10 @@ function remove(movement: Transaction): void {
   if (!movementsStore.deleteTransaction(movement.id, { notify: false })) return
   detailOpen.value = false
   deleted = { ...movement }
-  undoMessage.value = `Movimiento eliminado: ${movement.description || movement.category}`
+  undoMessage.value = `Movimiento eliminado: ${
+    movement.description ||
+    categoryNameOf(financialStateStore.state.categories, movement.categoryId)
+  }`
   undoOpen.value = true
 }
 
@@ -405,7 +417,7 @@ const desktopFrame = useMediaQuery(FRAME_QUERY)
         :is-latest-month="movementsStore.isLatestMonth"
         :summary="summary"
         :breakdown="breakdown"
-        :category="extra.category"
+        :category-id="extra.categoryId"
         @step="movementsStore.stepMonth"
         @pick="pickCategory"
       />

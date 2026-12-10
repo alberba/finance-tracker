@@ -1,4 +1,5 @@
 import { buildSavingGoals } from '../../../domain/goals/view-model'
+import { categoryNameOf } from '../../../lib/categories'
 import { formatMonthName, formatNumber } from '../../../lib/format'
 import { asMonth } from '../../../lib/month'
 import { parseDecimal } from '../../../lib/number'
@@ -55,6 +56,7 @@ function months(count: number): string {
 export interface GoalPlan {
   id: string
   name: string
+  categoryId: string | null
   category: string
   target: number
   /** Everything saved in its category. */
@@ -68,20 +70,24 @@ export interface GoalPlan {
 }
 
 /** The user's savings goals with what each has saved and its plan. */
-export function goalPlans(state: Pick<State, 'savingGoals' | 'transactions'>): GoalPlan[] {
+export function goalPlans(
+  state: Pick<State, 'savingGoals' | 'transactions' | 'categories'>,
+): GoalPlan[] {
   const first = new Map<string, string>()
   for (const tx of state.transactions) {
     if (tx.type !== 'saving' || !tx.date) continue
-    const seen = first.get(tx.category)
-    if (!seen || tx.date < seen) first.set(tx.category, tx.date)
+    if (!tx.categoryId) continue
+    const seen = first.get(tx.categoryId)
+    if (!seen || tx.date < seen) first.set(tx.categoryId, tx.date)
   }
   const measured = new Map(buildSavingGoals(state as State).map((row) => [row.id, row]))
   return state.savingGoals.map((goal) => {
-    const firstDate = first.get(goal.category)
+    const firstDate = first.get(goal.categoryId ?? '')
     return {
       id: goal.id,
       name: goal.name,
-      category: goal.category,
+      categoryId: goal.categoryId,
+      category: categoryNameOf(state.categories, goal.categoryId),
       target: measured.get(goal.id)?.target ?? goal.targetAmount,
       saved: measured.get(goal.id)?.saved ?? 0,
       due:
