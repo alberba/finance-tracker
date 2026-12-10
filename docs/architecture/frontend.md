@@ -18,7 +18,7 @@ Esta app combina Astro, Vue, Tailwind y TypeScript. El objetivo es que cada capa
 | Cambio                                          | Dónde empezar                                                                                               |
 | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | Montaje de secciones                            | `src/neon/app/AppWorkspace.vue`; documento y marco en `src/neon/app/AppShell.astro`.                        |
-| Arranque y sesión del cliente                   | `src/scripts/app.ts`: inicia sync autenticado o persistencia local del demo y publica `data-finance-ready`. |
+| Arranque y sesión del cliente                   | `src/scripts/app.ts`: inicia sync autenticado o el adapter local del demo (bootstrap de ejemplo y cola sin servidor, #606) y publica `data-finance-ready`. |
 | Navegar desde Vue                               | `src/composables/useSectionNavigation.ts`.                                                                  |
 | Clicks del shell y atrás/adelante               | `src/scripts/app/shell-navigation.ts`.                                                                      |
 | Convertir rutas a secciones                     | `src/scripts/app/dashboard-section-routing.ts`.                                                             |
