@@ -661,7 +661,7 @@ function normalizeTransactions(list: unknown): Transaction[] {
 
       return safe
     })
-    .filter((item) => Number.isFinite(item.amount) && (item.amount !== 0 || item.remoteOperation))
+    .filter((item) => Number.isFinite(item.amount))
 }
 
 function normalizeSubscriptions(list: unknown): Subscription[] {
@@ -856,7 +856,7 @@ function normalizeContributions(list: unknown): Contribution[] {
           : [],
       } satisfies Contribution
     })
-    .filter((item) => item.portfolioValue > 0)
+    .filter((item) => item.portfolioValue >= 0)
 }
 
 function syncBudgetFromCategories(targetState: State): void {
