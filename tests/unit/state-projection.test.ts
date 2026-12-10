@@ -49,7 +49,7 @@ function bootstrap(): SyncBootstrap {
 }
 
 describe('projectSyncState', () => {
-  it('accounts keep the server id and kind; other entities keep their current model', () => {
+  it('accounts and transactions keep the server id; other entities keep their current model', () => {
     const state = projectSyncState(bootstrap())
 
     expect(state.currency).toBe('USD')
@@ -61,7 +61,7 @@ describe('projectSyncState', () => {
     ])
     expect(state.transactions).toEqual([
       expect.objectContaining({
-        id: 'local-transaction',
+        id: 'server-transaction',
         accountId: 'server-account',
         categoryId: 'server-category',
         month: 1,

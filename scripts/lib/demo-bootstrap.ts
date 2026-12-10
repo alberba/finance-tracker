@@ -47,7 +47,7 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
 
   const transactions = state.transactions.map((transaction) => ({
     id: transaction.id,
-    legacyId: transaction.id,
+    legacyId: null,
     type: transaction.type,
     date: transaction.date,
     accountingMonth:
