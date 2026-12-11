@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { test, expect } from '@playwright/test'
 import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
-import { readScenarioState, syncV2TestHeaders } from './seed-sync-v2'
+import { readScenarioState, syncTestHeaders } from './seed-sync'
 
 test('editing an investment from Movimientos preserves its data after sync and reload @smoke', async ({
   browser,
@@ -9,7 +9,7 @@ test('editing an investment from Movimientos preserves its data after sync and r
   const email = `movement-command-${randomUUID()}@e2e.test`
   const context = await browser.newContext({ extraHTTPHeaders: { 'X-Test-User-Email': email } })
   try {
-    const headers = await syncV2TestHeaders(context.request, email)
+    const headers = await syncTestHeaders(context.request, email)
     const seed = await context.request.post('/api/sync', {
       headers,
       data: {
@@ -109,7 +109,7 @@ test('a movement counted in another month than its date keeps it after sync and 
   const email = `accounting-month-${randomUUID()}@e2e.test`
   const context = await browser.newContext({ extraHTTPHeaders: { 'X-Test-User-Email': email } })
   try {
-    const headers = await syncV2TestHeaders(context.request, email)
+    const headers = await syncTestHeaders(context.request, email)
     const seed = await context.request.post('/api/sync', {
       headers,
       data: {

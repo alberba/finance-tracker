@@ -37,7 +37,7 @@ function tx(
     month: Number(date.slice(5, 7)) as Month,
     type,
     accountId: 'nomina',
-    category: 'Súper',
+    categoryId: 'Súper',
     description: id,
     amount,
     ...overrides,
@@ -50,11 +50,24 @@ function group(month: Month, rows: Transaction[], net: number): MonthGroup {
 
 const ACCOUNTS: Record<string, string> = { nomina: 'Cuenta nómina', tarjeta: 'Tarjeta' }
 const accountName = (id: string) => ACCOUNTS[id] ?? id
-const LEDGER = { year: 2026, today: '2026-10-09', currency: 'EUR', accountName }
+const CATEGORIES = [
+  { id: 'Ocio', kind: 'expense' as const, name: 'Ocio', sortOrder: 2 },
+  { id: 'Súper', kind: 'expense' as const, name: 'Súper', sortOrder: 0 },
+  { id: 'Casa', kind: 'expense' as const, name: 'Casa', sortOrder: 1 },
+  { id: 'Nómina', kind: 'income' as const, name: 'Nómina', sortOrder: 0 },
+  { id: 'Inversión', kind: 'investment' as const, name: 'Inversión', sortOrder: 0 },
+]
+const LEDGER = {
+  year: 2026,
+  today: '2026-10-09',
+  currency: 'EUR',
+  categories: CATEGORIES,
+  accountName,
+}
 
 describe('extra filters', () => {
   it('keeps the exact day and the amount range, inclusive, by the absolute amount', () => {
-    const matches = extraMatcher({ date: '', min: '10', max: '64,32', category: '' })
+    const matches = extraMatcher({ date: '', min: '10', max: '64,32' })
     expect(matches(tx('a', '2026-10-01', 'expense', 64.32))).toBe(true)
     expect(matches(tx('b', '2026-10-01', 'expense', 9.99))).toBe(false)
     expect(matches(tx('c', '2026-10-01', 'investment', -70))).toBe(false)
@@ -73,10 +86,10 @@ describe('extra filters', () => {
     )
     const september = group(9, [tx('renfe', '2026-09-05', 'expense', 22.8)], -22.8)
 
-    const narrowed = narrowMonthGroups([october, september], { date: '', min: '40', max: '', category: '' })
+    const narrowed = narrowMonthGroups([october, september], { date: '', min: '40', max: '' })
 
     expect(narrowed).toEqual([{ ...october, rows: october.rows, count: 2, net: 3371.4 }])
-    expect(narrowMonthGroups([october], { date: '', min: '', max: '100', category: '' })[0]).toMatchObject({
+    expect(narrowMonthGroups([october], { date: '', min: '', max: '100' })[0]).toMatchObject({
       count: 1,
       net: -48.6,
     })
@@ -84,7 +97,7 @@ describe('extra filters', () => {
 
   it('counts the active filters of «Más filtros»', () => {
     expect(moreFiltersLabel([], NO_EXTRA_FILTERS)).toBe('Más filtros')
-    expect(moreFiltersLabel(['tarjeta'], { date: '2026-10-01', min: ' ', max: '5', category: '' })).toBe(
+    expect(moreFiltersLabel(['tarjeta'], { date: '2026-10-01', min: ' ', max: '5' })).toBe(
       'Más filtros · 3',
     )
   })
@@ -110,8 +123,8 @@ describe('ledger', () => {
   it('splits a month by day in its order, with each day net and the month summary', () => {
     const rows = [
       tx('Mercadona', '2026-10-09', 'expense', 64.32),
-      tx('MSCI', '2026-10-08', 'investment', 300, { category: 'Inversión' }),
-      tx('Nómina', '2026-10-08', 'income', 3420, { category: 'Nómina' }),
+      tx('MSCI', '2026-10-08', 'investment', 300, { categoryId: 'Inversión' }),
+      tx('Nómina', '2026-10-08', 'income', 3420, { categoryId: 'Nómina' }),
       tx('Hucha', '2026-10-08', 'saving', 50, { destinationAccountId: 'tarjeta' }),
     ]
     const [month] = buildLedgerMonths([group(10, rows, 3055.68)], LEDGER)
@@ -145,7 +158,7 @@ describe('ledger', () => {
 describe('filter summary', () => {
   const rows = [
     tx('nomina', '2026-10-03', 'income', 3420),
-    tx('alquiler', '2026-10-01', 'expense', 650, { category: 'Casa' }),
+    tx('alquiler', '2026-10-01', 'expense', 650, { categoryId: 'Casa' }),
     tx('vwce', '2026-10-06', 'investment', 300),
   ]
 
@@ -168,29 +181,43 @@ describe('filter summary', () => {
 
 describe('category breakdown', () => {
   const rows = [
-    tx('a', '2026-10-01', 'expense', 650, { category: 'Casa' }),
-    tx('b', '2026-10-02', 'expense', 150, { category: 'Súper' }),
-    tx('c', '2026-10-03', 'expense', 200, { category: 'Súper' }),
-    tx('d', '2026-10-03', 'income', 3420, { category: 'Nómina' }),
+    tx('a', '2026-10-01', 'expense', 650, { categoryId: 'Casa' }),
+    tx('b', '2026-10-02', 'expense', 150, { categoryId: 'Súper' }),
+    tx('c', '2026-10-03', 'expense', 200, { categoryId: 'Súper' }),
+    tx('d', '2026-10-03', 'income', 3420, { categoryId: 'Nómina' }),
   ]
 
   it('splits expenses by default, largest first, with each share', () => {
-    expect(categoryBreakdown(rows, [])).toEqual({
+    expect(categoryBreakdown(rows, [], 'EUR', CATEGORIES)).toEqual({
       title: 'Gastos por categoría',
       rows: [
-        { name: 'Casa', count: 1, amount: '650,00 €', share: '65,0 %', width: 65 },
-        { name: 'Súper', count: 2, amount: '350,00 €', share: '35,0 %', width: 35 },
+        {
+          categoryId: 'Casa',
+          name: 'Casa',
+          count: 1,
+          amount: '650,00 €',
+          share: '65,0 %',
+          width: 65,
+        },
+        {
+          categoryId: 'Súper',
+          name: 'Súper',
+          count: 2,
+          amount: '350,00 €',
+          share: '35,0 %',
+          width: 35,
+        },
       ],
     })
   })
 
   it('narrows to the category picked in the split', () => {
-    const matches = extraMatcher({ ...NO_EXTRA_FILTERS, category: 'Súper' })
+    const matches = extraMatcher({ ...NO_EXTRA_FILTERS, categoryId: 'Súper' })
     expect(rows.filter(matches).map((row) => row.id)).toEqual(['b', 'c'])
   })
 
   it('splits the chosen type', () => {
-    expect(categoryBreakdown(rows, ['income'])).toMatchObject({
+    expect(categoryBreakdown(rows, ['income'], 'EUR', CATEGORIES)).toMatchObject({
       title: 'Ingresos por categoría',
       rows: [{ name: 'Nómina', share: '100,0 %' }],
     })
@@ -198,7 +225,7 @@ describe('category breakdown', () => {
 })
 
 describe('movement detail', () => {
-  const context = { currency: 'EUR', accountName, plannedFor: () => 400 }
+  const context = { currency: 'EUR', categories: CATEGORIES, accountName, plannedFor: () => 400 }
 
   it('shows the budget its category used that month and the latest movements alike', () => {
     const movement = tx('m3', '2026-10-09', 'expense', 64.32, { description: 'Mercadona' })
@@ -263,7 +290,7 @@ describe('movement detail', () => {
 describe('selection', () => {
   const rows = [
     tx('cena', '2026-10-09', 'expense', 48.6),
-    tx('nomina', '2026-10-08', 'income', 3420, { category: 'Nómina' }),
+    tx('nomina', '2026-10-08', 'income', 3420, { categoryId: 'Nómina' }),
   ]
 
   it('selects every row the ledger shows, in its order', () => {
@@ -293,7 +320,7 @@ describe('subscriptions', () => {
       name: 'Netflix',
       amount: 13.99,
       accountId: 'tarjeta',
-      category: 'Ocio',
+      categoryId: 'Ocio',
       frequency: 'monthly',
       startDate: '2026-01-01',
       nextChargeDate: '2026-11-01',
@@ -314,7 +341,7 @@ describe('subscriptions', () => {
   ]
 
   it('lists the active ones by what they cost per month, then the paused ones', () => {
-    const rows = subscriptionRows(list, accountName, '2026-10-09')
+    const rows = subscriptionRows(list, accountName, '2026-10-09', 'EUR', CATEGORIES)
     expect(rows.map((row) => [row.name, row.monthly, row.next, row.when])).toEqual([
       ['Netflix', '13,99 €', '1 nov', 'en 23 días'],
       ['Seguro', '10,00 €', '1 mar', 'en 5 meses'],

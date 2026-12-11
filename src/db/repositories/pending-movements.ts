@@ -26,9 +26,8 @@ export type PendingMovementRow = Omit<
 }
 
 export interface CreatePendingMovementInput {
-  /** Identity minted by the client (ADR 0001); omitted by v1-migrated writes. */
+  /** Identity minted by the client (ADR 0001); optional for server-side writes. */
   id?: string
-  legacyId?: string | null
   recurringRuleId: string
   accountId?: string | null
   destinationAccountId?: string | null
@@ -148,7 +147,6 @@ async function createSql(
     .values({
       ...clientIdentity(input.id),
       userId,
-      legacyId: input.legacyId ?? null,
       recurringRuleId: input.recurringRuleId,
       accountId: input.accountId ?? null,
       destinationAccountId,
@@ -279,7 +277,6 @@ async function bulkInsertSql(
       inputs.map((input) => ({
         ...clientIdentity(input.id),
         userId,
-        legacyId: input.legacyId ?? null,
         recurringRuleId: input.recurringRuleId,
         accountId: input.accountId ?? null,
         categoryId: input.categoryId ?? null,

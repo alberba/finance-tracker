@@ -48,16 +48,16 @@ function nowTime(): string {
 
 /** The id when it is an investment account still offered for new movements. */
 function activeInvestmentAccountId(id: string | undefined): string | undefined {
-  return financialStateStore.activeInvestmentAssets.find((asset) => asset.id === id)?.id
+  return financialStateStore.activeInvestmentAccounts.find((asset) => asset.id === id)?.id
 }
 
 const form = reactive({
   side: (props.preset?.side ?? 'buy') as InvestmentSide,
   symbol: props.preset?.symbol ?? '',
-  category: props.preset?.category ?? '',
+  categoryId: props.preset?.categoryId ?? '',
   accountId:
-    investmentStore.accounts.find((account) => account.id === props.preset?.accountId)?.id ??
-    investmentStore.accounts[0]?.id ??
+    investmentStore.cashAccounts.find((account) => account.id === props.preset?.accountId)?.id ??
+    investmentStore.cashAccounts[0]?.id ??
     '',
   investmentAccountId:
     activeInvestmentAccountId(props.preset?.destinationAccountId) ??
@@ -66,7 +66,7 @@ const form = reactive({
         ? investmentStore.defaultInvestmentAccountId(props.preset.symbol)
         : undefined,
     ) ??
-    financialStateStore.activeInvestmentAssets[0]?.id ??
+    financialStateStore.activeInvestmentAccounts[0]?.id ??
     '',
   units: '',
   unitPrice: '',
@@ -99,20 +99,36 @@ const isBitvavo = computed(() => investmentStore.isBitvavoBrokerAccount(form.acc
 const canSync = computed(() => stockEventsStore.canSyncSymbol(form.symbol))
 
 const brokerOptions = computed(() =>
-  investmentStore.accounts.map((account) => ({ value: account.id, label: account.name })),
+  investmentStore.cashAccounts.map((account) => ({ value: account.id, label: account.name })),
 )
 const investmentAccountOptions = computed(() =>
-  financialStateStore.activeInvestmentAssets.map((asset) => ({
+  financialStateStore.activeInvestmentAccounts.map((asset) => ({
     value: asset.id,
     label: asset.name,
   })),
 )
+const cryptoCategoryId = computed(
+  () =>
+    investmentStore.investmentCategories.find((category) => category.name === 'Crypto')?.id ?? '',
+)
 const categoryOptions = computed(() =>
-  (isBitvavo.value ? ['Crypto'] : investmentStore.investmentCategories).map((name) => ({
-    value: name,
-    label: name,
-    icon: categoryIcon('investment', name),
+  (isBitvavo.value
+    ? cryptoCategoryId.value
+      ? investmentStore.investmentCategories.filter(
+          (category) => category.id === cryptoCategoryId.value,
+        )
+      : []
+    : investmentStore.investmentCategories
+  ).map((category) => ({
+    value: category.id,
+    label: category.name,
+    icon: categoryIcon('investment', category.name),
   })),
+)
+const selectedCategoryLabel = computed(
+  () =>
+    investmentStore.investmentCategories.find((category) => category.id === form.categoryId)
+      ?.name ?? 'Sin categoría',
 )
 
 // Bitvavo only holds crypto; leaving it goes back to a real category.
@@ -120,11 +136,13 @@ watch(
   () => form.accountId,
   () => {
     if (isBitvavo.value) {
-      form.category = 'Crypto'
+      form.categoryId = cryptoCategoryId.value
       return
     }
-    const names = investmentStore.investmentCategories
-    if (!names.includes(form.category)) form.category = names[0] ?? ''
+    const options = investmentStore.investmentCategories
+    if (!options.some((category) => category.id === form.categoryId)) {
+      form.categoryId = options[0]?.id ?? ''
+    }
   },
   { immediate: true },
 )
@@ -171,7 +189,7 @@ function save(): boolean {
     time: form.time,
     side: form.side,
     symbol: form.symbol,
-    category: form.category,
+    categoryId: form.categoryId || null,
     unitPrice: asInput(form.unitPrice),
     units: asInput(form.units),
     fee: asInput(form.fee) || '0',
@@ -290,9 +308,9 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
     @update:model-value="pickInvestmentAccount"
   />
   <NeonEntryPicker
-    v-model="form.category"
+    v-model="form.categoryId"
     label="Categoría"
-    :icon="categoryIcon('investment', form.category)"
+    :icon="categoryIcon('investment', selectedCategoryLabel)"
     :options="categoryOptions"
   />
 

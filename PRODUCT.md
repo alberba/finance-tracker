@@ -20,7 +20,7 @@ Una sola vista que junta gasto, patrimonio e inversión (presupuestos, cartera, 
 
 ## Operating Context
 
-Los datos viven en SQLite (sync v2; D1 en el destino Cloudflare) y el cliente trabaja offline-first contra una cola de comandos. Se puede autoalojar con Docker o en Oracle. Existe una demo con datos sintéticos (`/?demo=1`). Los recurrentes y las reglas automáticas se revisan explícitamente antes de contar.
+Los datos viven en SQLite (sync; D1 en el destino Cloudflare) y el cliente trabaja offline-first contra una cola de comandos. Se puede autoalojar con Docker o en Oracle. Existe una demo con datos sintéticos (`/?demo=1`). Los recurrentes y las reglas automáticas se revisan explícitamente antes de contar.
 
 ## Capabilities and Constraints
 
@@ -35,7 +35,7 @@ Respetar el sistema visual ya documentado en `DESIGN.md` (neón de garaje: carb�
 
 ## Evidence on Hand
 
-`src/data/seed.json` con datos semilla sintéticos y neutros; demo en `/?demo=1`. No hay testimonios, clientes ni métricas de uso que citar.
+`tests/fixtures/seed.json` (fixture de tests) con datos semilla sintéticos y neutros; demo en `/?demo=1`. No hay testimonios, clientes ni métricas de uso que citar.
 
 ## Product Principles
 

@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
 
-import { wipeAllClientData, wipeLegacyClientData } from '../../lib/client/wipe'
+import { wipeAllClientData } from '../../lib/client/wipe'
 import { pinia } from '../../stores/pinia'
 import { useSyncStore } from '../../stores/sync'
 
@@ -35,7 +35,6 @@ export async function logOut(session: LogoutSession | null): Promise<boolean> {
   await requireAuthenticationResult(await authentication.signOut())
   if (syncStore.userId) await syncStore.logout({ discardPending: true })
   else if (session?.user?.id) await Effect.runPromise(wipeAllClientData(session.user.id))
-  else wipeLegacyClientData()
   window.location.href = '/login'
   return true
 }

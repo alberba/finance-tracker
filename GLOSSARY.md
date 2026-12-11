@@ -1,6 +1,6 @@
 # Finance Tracker
 
-Gestor de finanzas personales multiusuario. Los datos viven en SQLite (modelo relacional, _sync v2_; D1 en el destino Cloudflare)
+Gestor de finanzas personales multiusuario. Los datos viven en SQLite (modelo relacional, _sync_; D1 en el destino Cloudflare)
 y el cliente trabaja offline-first contra una cola de comandos.
 
 ## Language
@@ -15,14 +15,11 @@ El buffer local FIFO de comandos pendientes de confirmar por el servidor.
 _Avoid_: outbox (en prosa; el módulo sí se llama así), buffer
 
 **Proyección**:
-La reconstrucción del estado que consume la UI a partir de las filas relacionales que devuelve
-el bootstrap.
+La construcción del estado que consume la UI desde las filas relacionales que devuelve el
+bootstrap, con los comandos aún en cola aplicados encima: cada fila se decodifica tal cual la
+guarda el servidor y la cola se le superpone. No hay traducción entre modelos, porque el estado
+es el del servidor.
 _Avoid_: hidratación, mapeo
-
-**Id de correlación de migración**:
-El identificador derivado de los datos v1 que permite reconocer una fila ya migrada. Sólo tiene
-sentido para filas que vienen de v1; las entidades nuevas se identifican por su propio id.
-_Avoid_: legacyId como identidad general
 
 **Mes contable**:
 El mes en el que cuenta un movimiento ("Cuenta en el mes"). Por defecto es el de su fecha; si el
@@ -62,7 +59,8 @@ _Avoid_: transferencia, traspaso, inversión de bajo riesgo
 Un objetivo creado por el usuario cuyo progreso es la suma de los ahorros de una categoría de
 ahorro, incluidos los anteriores a su creación. Puede tener un mes límite y una aportación
 mensual prevista, que fija «Repartir el ahorro»; con ellos se calcula cuándo llega. Los objetivos de patrimonio (corto, medio y largo
-plazo) se siguen midiendo contra el patrimonio y no se ligan a una categoría.
+plazo) se siguen midiendo contra el patrimonio y no se ligan a una categoría. Se guardan por su
+slot y solo existen si hay fila en el servidor: el cliente no inventa importes para un slot sin fila.
 _Avoid_: meta de ahorro, objetivo ligado a una cuenta
 
 **Cuenta**:
@@ -125,7 +123,8 @@ _Avoid_: corte, foto de cartera
 
 **Aporte**:
 El dinero neto que entra en la cartera entre dos cierres; es negativo cuando se retira. Separa
-la rentabilidad del ahorro.
+la rentabilidad del ahorro. Su flujo puede venir repartido por cuentas o guardado directamente
+en la aportación; esa procedencia es una lectura derivada, no un dato guardado.
 _Avoid_: contribución, flujo
 
 **Valor liquidativo**:

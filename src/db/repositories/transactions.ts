@@ -51,9 +51,8 @@ export interface MovementOperationInput {
 }
 
 export interface CreateTransactionInput {
-  /** Identity minted by the client (ADR 0001); omitted by v1-migrated writes. */
+  /** Identity minted by the client (ADR 0001); optional for server-side writes. */
   id?: string
-  legacyId?: string | null
   accountId: string
   categoryId?: string | null
   /** Only a saving (cash account) or an investment (investment account) carries one; any other type stores null. */
@@ -129,7 +128,6 @@ async function createSql(
     .values({
       ...clientIdentity(input.id),
       userId,
-      legacyId: input.legacyId ?? null,
       accountId: input.accountId,
       categoryId: input.categoryId ?? null,
       destinationAccountId,
@@ -278,7 +276,6 @@ async function bulkInsertSql(
       inputs.map((input) => ({
         ...clientIdentity(input.id),
         userId,
-        legacyId: input.legacyId ?? null,
         accountId: input.accountId,
         categoryId: input.categoryId ?? null,
         type: input.type,

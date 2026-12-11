@@ -6,7 +6,8 @@ import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/v
 import type { Month } from '../../src/lib/month'
 import { assetDetail } from '../../src/neon/sections/investment/asset-view-model'
 import NeonInvestmentAssetPositions from '../../src/neon/sections/investment/NeonInvestmentAssetPositions.vue'
-import { normalizeState } from '../../src/scripts/state'
+import { makeState } from '../helpers/state'
+import type { Instrument, Transaction } from '../../src/scripts/types'
 
 function buy(
   id: string,
@@ -15,14 +16,14 @@ function buy(
   symbol: string,
   units: number,
   price: number,
-) {
+): Transaction {
   return {
     id,
     date: `2026-0${month}-10`,
     month,
     type: 'investment',
     accountId: 'cash',
-    category: 'Crypto',
+    categoryId: 'Crypto',
     description: `Compra ${symbol}`,
     amount: units * price,
     side: 'buy',
@@ -34,7 +35,7 @@ function buy(
 }
 
 function cryptoDetail(withEvolution = false) {
-  const instrument = (id: string, symbol: string) => ({
+  const instrument = (id: string, symbol: string): Instrument => ({
     id,
     investmentAssetId: 'crypto',
     type: 'crypto',
@@ -44,12 +45,13 @@ function cryptoDetail(withEvolution = false) {
     provider: 'yahoo',
     active: true,
   })
-  const state = normalizeState({
+  const state = makeState({
     year: 2026,
     currency: 'EUR',
-    accounts: [{ id: 'cash', name: 'Cuenta', openingBalance: 0 }],
-    investmentAssets: [{ id: 'crypto', name: 'Crypto', openingBalance: 0 }],
-    liabilities: [],
+    accounts: [
+      { kind: 'cash', id: 'cash', name: 'Cuenta', openingBalance: 0 },
+      { kind: 'investment', id: 'crypto', name: 'Crypto', openingBalance: 0 },
+    ],
     instruments: [instrument('i-btc', 'BTC'), instrument('i-eth', 'ETH')],
     // Only BTC has a quote: ETH is an estimate.
     quotes: {
@@ -68,7 +70,7 @@ function cryptoDetail(withEvolution = false) {
       },
     },
     transactions: [buy('t1', 1, 'i-btc', 'BTC', 2, 2000), buy('t2', 2, 'i-eth', 'ETH', 10, 100)],
-    snapshots: { '3': { month: 3, accounts: {}, investments: { crypto: 12000 }, liabilities: {} } },
+    wealthSnapshots: [{ id: 'snap-2026-03', year: 2026, month: 3, balances: { crypto: 12000 } }],
     contributions: [],
   })
   const vm = buildInvestmentDashboardViewModel(state, 3, 'simple', { quotes: true })

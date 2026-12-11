@@ -1,7 +1,6 @@
 /**
- * `POST /api/state/reset` (WP4) — new v2 semantics per the work-package
- * spec: it wipes the authenticated user's own private rows across every v2
- * table (per-user "empezar de cero") and re-seeds the
+ * `POST /api/state/reset` (WP4) — it wipes the authenticated user's own
+ * private rows across every table (per-user "empezar de cero") and re-seeds the
  * same defaults as `POST /api/state/initialize`.
  *
  * `integration_credentials` is deliberately left untouched (WP12 owns that

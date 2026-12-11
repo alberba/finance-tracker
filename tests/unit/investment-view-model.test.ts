@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/view-model'
 import type { Month } from '../../src/lib/month'
-import { normalizeState } from '../../src/scripts/state'
-import type { State } from '../../src/scripts/types'
+import { makeState } from '../helpers/state'
+import type { State, Transaction } from '../../src/scripts/types'
 
 function buy(
   id: string,
@@ -12,14 +12,14 @@ function buy(
   units: number,
   unitPrice: number,
   symbol?: string,
-) {
+): Transaction {
   return {
     id,
     date,
     month: Number(date.slice(5, 7)) as Month,
     type: 'investment',
     accountId: 'broker',
-    category,
+    categoryId: category,
     description: `Compra ${units} ${symbol ?? ''}`.trim(),
     amount: units * unitPrice,
     side: 'buy',
@@ -30,23 +30,26 @@ function buy(
 }
 
 function portfolio(overrides: Record<string, unknown> = {}): State {
-  return normalizeState({
+  return makeState({
     year: 2026,
     currency: 'EUR',
-    accounts: [{ id: 'broker', name: 'Broker', openingBalance: 0 }],
-    investmentAssets: [
-      { id: 'fondos', name: 'Fondos', openingBalance: 0 },
-      { id: 'oro', name: 'Oro', openingBalance: 0 },
-      { id: 'vacio', name: 'Vacío', openingBalance: 0 },
+    accounts: [
+      { kind: 'cash', id: 'broker', name: 'Broker', openingBalance: 0 },
+      { kind: 'investment', id: 'fondos', name: 'Fondos', openingBalance: 0 },
+      { kind: 'investment', id: 'oro', name: 'Oro', openingBalance: 0 },
+      { kind: 'investment', id: 'vacio', name: 'Vacío', openingBalance: 0 },
     ],
-    liabilities: [],
+    categories: [
+      { id: 'Fondos', kind: 'investment', name: 'Fondos', sortOrder: 0 },
+      { id: 'Oro', kind: 'investment', name: 'Oro', sortOrder: 1 },
+    ],
     transactions: [
       buy('t1', 'Fondos', '2026-01-10', 10, 100, 'VWCE'),
       buy('t2', 'Fondos', '2026-02-15', 10, 120, 'VWCE'),
       buy('t3', 'Oro', '2026-02-20', 4, 50, 'SGLN'),
       buy('t4', 'Oro', '2026-05-02', 2, 60, 'SGLN'),
     ],
-    snapshots: {},
+    wealthSnapshots: [],
     contributions: [],
     instruments: [],
     quotes: {},
@@ -68,7 +71,10 @@ describe('buildInvestmentDashboardViewModel · posiciones', () => {
 
   it('atribuye el movimiento por instrumentId aunque la categoría no coincida', () => {
     const state = portfolio({
-      investmentAssets: [{ id: 'acciones', name: 'Acciones', openingBalance: 0 }],
+      accounts: [
+        { id: 'broker', kind: 'cash', name: 'Broker', openingBalance: 0 },
+        { id: 'acciones', kind: 'investment', name: 'Acciones', openingBalance: 0 },
+      ],
       instruments: [
         {
           id: 'inst-aapl',
@@ -111,9 +117,7 @@ describe('buildInvestmentDashboardViewModel · posiciones', () => {
   it('calcula resultado y rentabilidad con el valor del snapshot', () => {
     const vm = buildInvestmentDashboardViewModel(
       portfolio({
-        snapshots: {
-          '3': { month: 3, accounts: {}, investments: { fondos: 2420 }, liabilities: {} },
-        },
+        wealthSnapshots: [{ id: 'snap-2026-03', year: 2026, month: 3, balances: { fondos: 2420 } }],
       }),
       3,
       'simple',

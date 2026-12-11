@@ -4,7 +4,7 @@ import type { TransactionType } from '../../src/scripts/types'
 import { test, expect } from './fixtures'
 import type { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { expectSyncCommand } from './pages/sync'
-import { editScenarioState } from './seed-sync-v2'
+import { editScenarioState } from './seed-sync'
 
 /**
  * Movimientos (#431), desktop. The clock sits in March 2026, the newest month of the seed.
@@ -38,7 +38,12 @@ async function addMovements(
         month: Number(movement.date.slice(5, 7)) as Month,
         type: movement.type,
         accountId: state.accounts[0].id,
-        category: movement.type === 'income' ? 'Nómina' : 'Comida',
+        categoryId:
+          state.categories.find(
+            (c) =>
+              c.name === (movement.type === 'income' ? 'Nómina' : 'Comida') &&
+              c.kind === movement.type,
+          )?.id ?? null,
         description: movement.id,
         amount: movement.amount,
       })

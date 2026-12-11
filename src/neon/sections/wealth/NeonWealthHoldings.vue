@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import type { SnapshotKind } from '../../../scripts/types'
+import type { AccountKind } from '../../../scripts/types'
 import type { HoldingGroup } from './view-model'
 
 // «Lo que tienes»: one card per group (cash, investment, debt) with its total
 // and its accounts as ledger rows. A row opens that account's detail.
 defineProps<{ groups: HoldingGroup[] }>()
-const emit = defineEmits<{ open: [kind: SnapshotKind, id: string] }>()
+const emit = defineEmits<{ open: [kind: AccountKind, id: string] }>()
 </script>
 
 <template>

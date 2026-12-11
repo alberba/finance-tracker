@@ -8,7 +8,7 @@
  *
  * Uso:
  *   bun run reports:backfill
- *   bun run reports:backfill --execute --v2-sqlite=.data/finance-tracker-v2.sqlite
+ *   bun run reports:backfill --execute --sqlite=.data/finance-tracker.sqlite
  *   bun run reports:backfill --execute --remote-sql-out=.data/reports-backfill.sql
  */
 
@@ -24,7 +24,7 @@ import { nowIso } from '../src/db/repositories/shared'
 import { users } from '../src/db/schema'
 import { Http } from '../src/lib/server/http'
 import { uuidv7 } from '../src/lib/server/uuidv7'
-import { openLocalV2Db } from './lib/local-v2-db'
+import { openLocalDb } from './lib/local-db'
 import {
   buildBackfillPlan,
   formatBackfillPlan,
@@ -207,7 +207,7 @@ export function writeRemoteSql(plan: BackfillPlan, outPath: string): number {
   const statements = buildRemoteSql(plan)
   const file = [
     '-- Generado por scripts/reports-backfill.ts (--remote-sql-out).',
-    '-- Aplicar con: wrangler d1 execute finance-tracker-db-v2 --remote --file=<este fichero>',
+    '-- Aplicar con: wrangler d1 execute finance-tracker-db --remote --file=<este fichero>',
     '-- Cada INSERT exige que el user_id exista en la D1 de destino; si falta,',
     '-- se omite la fila y no se rompe la clave foránea.',
     '',
@@ -225,12 +225,12 @@ Recupera la propiedad de los reportes web anteriores a issue_reports leyendo el
 bloque «### Reportero» de cada issue con label ${LABEL}.
 
 Opciones:
-  --v2-sqlite=<ruta>    Base SQLite v2 (por defecto: .data/finance-tracker-v2.sqlite)
+  --sqlite=<ruta>    Base SQLite (por defecto: .data/finance-tracker.sqlite)
   --execute             Aplica el plan (por defecto solo simula)
   --dry-run             Fuerza la simulación (sin escrituras)
   --json                Emite el plan en JSON; el texto humano va a stderr
   --remote-sql-out=<r>  Escribe INSERT ... ON CONFLICT DO NOTHING para D1. Los
-                        usuarios se validan contra --v2-sqlite; el SQL vuelve a
+                        usuarios se validan contra --sqlite; el SQL vuelve a
                         comprobar cada user_id contra la D1 de destino.
   --help                Muestra esta ayuda
 `
@@ -239,7 +239,7 @@ async function main(argv: string[]): Promise<void> {
   const { values } = parseArgs({
     args: argv,
     options: {
-      'v2-sqlite': { type: 'string', default: '.data/finance-tracker-v2.sqlite' },
+      'sqlite': { type: 'string', default: '.data/finance-tracker.sqlite' },
       execute: { type: 'boolean', default: false },
       'dry-run': { type: 'boolean', default: false },
       json: { type: 'boolean', default: false },
@@ -254,7 +254,7 @@ async function main(argv: string[]): Promise<void> {
   }
 
   const log = values.json ? console.error : console.log
-  const database = openLocalV2Db(values['v2-sqlite'] as string)
+  const database = openLocalDb(values['sqlite'] as string)
   try {
     const execute = values.execute && !values['dry-run']
     const result = await Effect.runPromise(

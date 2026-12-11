@@ -15,7 +15,7 @@ import {
 } from '../../../lib/format'
 import { atMonth, type Month } from '../../../lib/month'
 import { round2 } from '../../../lib/number'
-import type { SnapshotKind } from '../../../scripts/types'
+import type { AccountKind } from '../../../scripts/types'
 
 // Patrimonio (artboard «Patrimonio · 2560 px», #435): the
 // cover (balance equation, month close, how it went, where it is, what you
@@ -24,27 +24,27 @@ import type { SnapshotKind } from '../../../scripts/types'
 // are those of `history`, whose debt reads negative.
 
 export interface MonthTotals {
-  accounts: number
-  investments: number
+  cash: number
+  investment: number
   /** The debt, as a positive amount. */
-  liabilities: number
+  liability: number
   net: number
 }
 
 /** The group names. */
-export const GROUP_TITLE: Record<SnapshotKind, string> = {
-  accounts: 'Efectivo',
-  investments: 'Inversión',
-  liabilities: 'Pasivos',
+export const GROUP_TITLE: Record<AccountKind, string> = {
+  cash: 'Efectivo',
+  investment: 'Inversión',
+  liability: 'Pasivos',
 }
 
-const GROUP_UNIT: Record<SnapshotKind, [string, string]> = {
-  accounts: ['cuenta', 'cuentas'],
-  investments: ['activo', 'activos'],
-  liabilities: ['pasivo', 'pasivos'],
+const GROUP_UNIT: Record<AccountKind, [string, string]> = {
+  cash: ['cuenta', 'cuentas'],
+  investment: ['activo', 'activos'],
+  liability: ['pasivo', 'pasivos'],
 }
 
-function countOf(kind: SnapshotKind, count: number): string {
+function countOf(kind: AccountKind, count: number): string {
   return `${count} ${GROUP_UNIT[kind][count === 1 ? 0 : 1]}`
 }
 
@@ -56,7 +56,7 @@ function column(view: WealthViewModel, month: Month): number {
   return view.history.months.indexOf(month)
 }
 
-function groupValue(view: WealthViewModel, kind: SnapshotKind, month: Month): number {
+function groupValue(view: WealthViewModel, kind: AccountKind, month: Month): number {
   const row = view.history.rows.find((entry) => entry.kind === 'group' && entry.group === kind)
   const index = column(view, month)
   return row && index >= 0 ? row.values[index] : 0
@@ -64,10 +64,10 @@ function groupValue(view: WealthViewModel, kind: SnapshotKind, month: Month): nu
 
 /** Cash plus investment minus debt, at the end of `month`. */
 export function monthTotals(view: WealthViewModel, month: Month): MonthTotals {
-  const accounts = groupValue(view, 'accounts', month)
-  const investments = groupValue(view, 'investments', month)
-  const liabilities = round2(-groupValue(view, 'liabilities', month))
-  return { accounts, investments, liabilities, net: round2(accounts + investments - liabilities) }
+  const cash = groupValue(view, 'cash', month)
+  const investment = groupValue(view, 'investment', month)
+  const liability = round2(-groupValue(view, 'liability', month))
+  return { cash, investment, liability, net: round2(cash + investment - liability) }
 }
 
 /** A month is closed once it stores a balance: «Marzo cerrado», «Abril sin cerrar». */
@@ -123,7 +123,7 @@ export function composition(
 ): { segments: MixSegment[]; label: string } {
   const index = column(view, month)
   const assets = view.history.rows
-    .filter((row) => row.kind === 'item' && row.group !== 'liabilities')
+    .filter((row) => row.kind === 'item' && row.group !== 'liability')
     .map((row) => ({ name: row.label, group: row.group!, value: row.values[index] ?? 0 }))
     .filter((asset) => asset.value > 0)
     .sort((a, b) => b.value - a.value)
@@ -160,7 +160,7 @@ export function composition(
 
 export interface HoldingRow {
   id: string
-  kind: SnapshotKind
+  kind: AccountKind
   name: string
   /** «Apuntado en marzo» or «Calculado con tus movimientos». */
   note: string
@@ -174,7 +174,7 @@ export interface HoldingRow {
 }
 
 export interface HoldingGroup {
-  kind: SnapshotKind
+  kind: AccountKind
   title: string
   /** The group total; debt reads negative. */
   total: string
@@ -230,7 +230,7 @@ function figureTone(value: number): FigureTone {
 /** One account, asset or debt month by month, read at `month`. */
 export function accountDetail(
   view: WealthViewModel,
-  kind: SnapshotKind,
+  kind: AccountKind,
   id: string,
   month: Month,
 ): AccountDetail | null {
@@ -274,7 +274,7 @@ export function accountDetail(
     tiles: [
       {
         label: 'Del patrimonio',
-        value: kind === 'liabilities' ? '—' : share(current, assets.accounts + assets.investments),
+        value: kind === 'liability' ? '—' : share(current, assets.cash + assets.investment),
         tone: 'plain',
       },
       {
@@ -293,7 +293,7 @@ export function accountDetail(
 
 export interface LedgerRow {
   id: string
-  kind: SnapshotKind
+  kind: AccountKind
   name: string
   /** The month before, as it was kept; «—» in January. */
   prev: string
@@ -306,7 +306,7 @@ export interface LedgerRow {
 export function ledgerGroups(
   view: WealthViewModel,
   month: Month,
-): { kind: SnapshotKind; title: string; count: string; rows: LedgerRow[] }[] {
+): { kind: AccountKind; title: string; count: string; rows: LedgerRow[] }[] {
   const index = column(view, month)
   const monthName = formatMonthName(month).toLowerCase()
   return view.groups.map((group) => ({
@@ -364,14 +364,14 @@ export function closeAction({
  */
 export function closingEdits(
   groups: SnapshotGroupViewModel[],
-  field: (kind: SnapshotKind, id: string) => SnapshotField | undefined,
+  field: (kind: AccountKind, id: string) => SnapshotField | undefined,
 ): SnapshotCommitEdit[] | null {
   const edits: SnapshotCommitEdit[] = []
   for (const group of groups) {
     for (const row of group.rows) {
       const current = field(group.kind, row.id)
       if (current?.invalid) return null
-      edits.push({ kind: group.kind, id: row.id, value: current?.effective ?? row.calculated })
+      edits.push({ id: row.id, value: current?.effective ?? row.calculated })
     }
   }
   return edits
@@ -380,7 +380,7 @@ export function closingEdits(
 export interface MonthTableRow {
   key: string
   kind: 'group' | 'item' | 'total'
-  group?: SnapshotKind
+  group?: AccountKind
   label: string
   cells: { text: string; tone: FigureTone }[]
 }

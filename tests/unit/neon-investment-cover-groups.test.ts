@@ -9,11 +9,12 @@ import {
 } from '../../src/neon/sections/investment/cover-groups'
 import { accountRows } from '../../src/neon/sections/investment/view-model'
 import type { Month } from '../../src/lib/month'
-import { normalizeState } from '../../src/scripts/state'
+import { makeState } from '../helpers/state'
+import type { Instrument, Quote, Transaction } from '../../src/scripts/types'
 
 const NBSP = ' '
 
-function instrument(id: string, accountId: string, symbol: string, type: string) {
+function instrument(id: string, accountId: string, symbol: string, type: Instrument['type']): Instrument {
   return {
     id,
     investmentAssetId: accountId,
@@ -33,14 +34,14 @@ function buy(
   unitPrice: number,
   accountId: string,
   instrumentId: string,
-) {
+): Transaction {
   return {
     id,
     date,
     month: Number(date.slice(5, 7)) as Month,
     type: 'investment',
     accountId: 'cash',
-    category: 'Inversión',
+    categoryId: 'Inversión',
     description: `buy ${units}`,
     amount: units * unitPrice,
     side: 'buy',
@@ -51,7 +52,7 @@ function buy(
   }
 }
 
-function quote(instrumentId: string, price: number) {
+function quote(instrumentId: string, price: number): Quote {
   return {
     instrumentId,
     price,
@@ -70,15 +71,14 @@ function quote(instrumentId: string, price: number) {
 // ETH está en Bitvavo (2) y en Trade Republic (3); BTC en Bitvavo; XDWH, un ETF,
 // en Trade Republic. Todo cotiza.
 function state() {
-  return normalizeState({
+  return makeState({
     year: 2026,
     currency: 'EUR',
-    accounts: [{ id: 'cash', name: 'Cuenta', openingBalance: 0 }],
-    investmentAssets: [
-      { id: 'bitvavo', name: 'Bitvavo', openingBalance: 0 },
-      { id: 'tr', name: 'Trade Republic', openingBalance: 0 },
+    accounts: [
+      { kind: 'cash', id: 'cash', name: 'Cuenta', openingBalance: 0 },
+      { kind: 'investment', id: 'bitvavo', name: 'Bitvavo', openingBalance: 0 },
+      { kind: 'investment', id: 'tr', name: 'Trade Republic', openingBalance: 0 },
     ],
-    liabilities: [],
     instruments: [
       instrument('i-btc', 'bitvavo', 'BTC', 'crypto'),
       instrument('i-eth', 'bitvavo', 'ETH', 'crypto'),
@@ -95,7 +95,7 @@ function state() {
       buy('t3', '2026-01-12', 3, 100, 'tr', 'i-eth'),
       buy('t4', '2026-02-01', 10, 100, 'tr', 'i-xdwh'),
     ],
-    snapshots: {},
+    wealthSnapshots: [],
     contributions: [],
   })
 }

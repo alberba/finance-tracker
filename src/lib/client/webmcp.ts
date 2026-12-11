@@ -3,6 +3,7 @@ import { Schema } from 'effect'
 import { buildBudgetViewModel } from '../../domain/budget/view-model'
 import type { Month } from '../month'
 import { accountingYear, monthTotals } from '../../domain/transactions/registry'
+import { categoryNameOf } from '../categories'
 import { TRANSACTION_TYPES, type State } from '../../scripts/types'
 import { safeParse } from '../schema'
 
@@ -105,8 +106,8 @@ export async function registerFinanceTools(
               (year === undefined || accountingYear(movement) === year) &&
               (month === undefined || movement.month === month) &&
               (type === undefined || movement.type === type) &&
-              [movement.description, movement.category].some((text) =>
-                text.toLocaleLowerCase('es').includes(term),
+              [movement.description, categoryNameOf(state.categories, movement.categoryId)].some(
+                (text) => text.toLocaleLowerCase('es').includes(term),
               ),
           )
           .sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id))
@@ -119,7 +120,7 @@ export async function registerFinanceTools(
             accountingYear: accountingYear(movement),
             month: movement.month,
             type: movement.type,
-            category: movement.category,
+            category: categoryNameOf(state.categories, movement.categoryId),
             description: movement.description,
             amount: movement.amount,
             currency: movement.movementCurrency ?? state.currency,

@@ -23,8 +23,24 @@ import type { State, Transaction } from '../../src/scripts/types'
 /** 10 October 2026: January to September are closed, October is in progress. */
 const NOW = new Date(2026, 9, 10)
 
-function plan(value: number): number[] {
-  return Array.from({ length: 12 }, () => value)
+function planCells(categoryId: string, value: number): State['budgetCells'] {
+  return Array.from({ length: 12 }, (_, index) => ({
+    categoryId,
+    year: 2026,
+    month: (index + 1) as Month,
+    amount: value,
+  }))
+}
+
+function cellsFromPlans(budget: Record<string, number[]>): State['budgetCells'] {
+  return Object.entries(budget).flatMap(([categoryId, plan]) =>
+    plan.map((amount, index) => ({
+      categoryId,
+      year: 2026,
+      month: (index + 1) as Month,
+      amount,
+    })),
+  )
 }
 
 function tx(date: string, category: string, amount: number, type = 'expense'): Transaction {
@@ -34,7 +50,7 @@ function tx(date: string, category: string, amount: number, type = 'expense'): T
     month: Number(date.slice(5, 7)) as Month,
     type: type as Transaction['type'],
     accountId: 'nomina',
-    category,
+    categoryId: category,
     description: category,
     amount,
   }
@@ -43,17 +59,20 @@ function tx(date: string, category: string, amount: number, type = 'expense'): T
 function state(transactions: Transaction[], budget: Record<string, number[]> = {}): State {
   return {
     year: 2026,
-    incomeCategories: ['Nómina'],
-    expenseCategories: ['Súper', 'Ocio', 'Salud', 'Regalos'],
-    savingCategories: [],
-    investmentCategories: [],
+    categories: [
+      { id: 'Nómina', kind: 'income', name: 'Nómina', sortOrder: 0 },
+      { id: 'Súper', kind: 'expense', name: 'Súper', sortOrder: 0 },
+      { id: 'Ocio', kind: 'expense', name: 'Ocio', sortOrder: 1 },
+      { id: 'Salud', kind: 'expense', name: 'Salud', sortOrder: 2 },
+      { id: 'Regalos', kind: 'expense', name: 'Regalos', sortOrder: 3 },
+    ],
     categoryEmojis: {},
-    budget: {
-      income: {},
-      expense: { Súper: plan(400), Ocio: plan(200), Salud: plan(60), ...budget },
-      saving: {},
-      investment: {},
-    },
+    budgetCells: [
+      ...planCells('Súper', 400),
+      ...planCells('Ocio', 200),
+      ...planCells('Salud', 60),
+      ...cellsFromPlans(budget),
+    ],
     transactions,
   } as unknown as State
 }

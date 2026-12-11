@@ -1,3 +1,4 @@
+import { makeState } from '../../helpers/state'
 import 'fake-indexeddb/auto'
 import { setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -23,30 +24,33 @@ const USER_ID = 'user-recurring-rule-write-durable'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test-only store handle, closed in afterEach
 let activeStore: any = null
-let clock: { __FINANCE_TODAY__: string; addEventListener: () => void; removeEventListener: () => void }
+let clock: {
+  __FINANCE_TODAY__: string
+  addEventListener: () => void
+  removeEventListener: () => void
+}
 
 function setupState(): ReturnType<typeof useRecurringStore> {
   setActivePinia(createTestPinia())
   const financialStore = useFinancialStateStore()
-  financialStore.replaceState({
+  financialStore.replaceState(makeState({
     year: 2026,
     currency: 'EUR',
-    accounts: [{ id: 'checking', name: 'Cuenta', openingBalance: 1000 }],
-    investmentAssets: [],
-    liabilities: [],
-    incomeCategories: [],
-    expenseCategories: ['Vivienda', 'Ocio'],
-    investmentCategories: [],
+    accounts: [{ kind: 'cash', id: 'srv-account', name: 'Cuenta', openingBalance: 1000 }],
+    categories: [
+      { id: 'srv-cat-vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 },
+      { id: 'srv-cat-ocio', kind: 'expense', name: 'Ocio', sortOrder: 1 },
+    ],
     transactions: [],
-    snapshots: {},
-    budget: { income: {}, expense: {}, investment: {} },
-    goals: {},
+    wealthSnapshots: [],
+    budgetCells: [],
+    goals: [],
     contributions: [],
     recurringRules: [],
     pendingMovements: [],
     instruments: [],
     quotes: {},
-  })
+  }))
   return useRecurringStore()
 }
 
@@ -62,7 +66,7 @@ async function startSync(): Promise<ReturnType<typeof useSyncStore>> {
 async function seedRefs(options: { account?: boolean } = {}): Promise<void> {
   const cacheDb = await openStorage(USER_ID)
   if (options.account !== false) {
-    await putEntity(cacheDb, 'account', { id: 'srv-account', legacyId: 'checking', version: 0 })
+    await putEntity(cacheDb, 'account', { id: 'srv-account', version: 0 })
   }
   await putEntity(cacheDb, 'category', {
     id: 'srv-cat-vivienda',
@@ -134,8 +138,8 @@ const isPublicationTransaction = (stores: string[], mode: IDBTransactionMode): b
 function ruleInput(overrides: Record<string, unknown> = {}) {
   return {
     type: 'expense' as const,
-    accountId: 'checking',
-    category: 'Vivienda',
+    accountId: 'srv-account',
+    categoryId: 'srv-cat-vivienda',
     description: 'Alquiler',
     amount: 900,
     frequency: 'monthly' as const,
@@ -152,8 +156,7 @@ function commandLabel(entry: OutboxEntry): string {
 
 function pendingCreates(entries: OutboxEntry[]) {
   return entries.filter(
-    (entry) =>
-      entry.command.action === 'create' && entry.command.entityType === 'pendingMovement',
+    (entry) => entry.command.action === 'create' && entry.command.entityType === 'pendingMovement',
   )
 }
 
@@ -199,7 +202,7 @@ describe('regla recurrente — fases durables y reanudación (#493)', () => {
     // A later boot learns the account; the resume publishes the rule first,
     // then the occurrence, then the calendar.
     const cacheDb = await openStorage(USER_ID)
-    await putEntity(cacheDb, 'account', { id: 'srv-account', legacyId: 'checking', version: 0 })
+    await putEntity(cacheDb, 'account', { id: 'srv-account', version: 0 })
     cacheDb.close()
     await resumeRecurringRuleWrites()
 
@@ -238,7 +241,9 @@ describe('regla recurrente — fases durables y reanudación (#493)', () => {
     // The rule is durable and the first occurrence was published; the second
     // publication failed, so only the rule command exists.
     const interrupted = await readCommands()
-    expect(interrupted.map((entry) => (entry.command as { entityType?: string }).entityType)).toEqual(['recurringRule'])
+    expect(
+      interrupted.map((entry) => (entry.command as { entityType?: string }).entityType),
+    ).toEqual(['recurringRule'])
     const ruleId = (interrupted[0].command as unknown as { data: { id: string } }).data.id
     expect((await readIntents())[0].intent.payload.ruleId).toBe(ruleId)
 
@@ -273,9 +278,10 @@ describe('regla recurrente — fases durables y reanudación (#493)', () => {
       restore()
     }
     const interrupted = await readCommands()
-    expect(interrupted.map(commandLabel)).toEqual(
-      ['recurringRule:create', 'pendingMovement:create'],
-    )
+    expect(interrupted.map(commandLabel)).toEqual([
+      'recurringRule:create',
+      'pendingMovement:create',
+    ])
     const calendarStep = (await readIntents())[0].steps.find((step) => step.step === 'calendar')
     expect(calendarStep?.state).toBe('pending')
 

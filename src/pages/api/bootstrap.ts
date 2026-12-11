@@ -1,7 +1,6 @@
 /**
- * `GET /api/bootstrap?year` (WP4) — pure read, never writes (fixes
- * Contradiction #8: unlike legacy `GET /api/state`, this never auto-seeds
- * on miss). Returns the full private dataset a client needs to initialize
+ * `GET /api/bootstrap?year` (WP4) — pure read, never writes: this never
+ * auto-seeds on miss. Returns the full private dataset a client needs to initialize
  * its local cache, plus the current sync revision cursor so it can resume
  * incremental sync via `GET /api/changes?since=<revision>` afterwards.
  *

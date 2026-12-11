@@ -26,9 +26,6 @@ describe('wipeAllClientData', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('deletes the cache, outbox and key databases together', async () => {
-    localStorage.setItem('finance-tracker-state-v1', 'private-state')
-    localStorage.setItem('finance-tracker-server-version-v1', '12')
-    localStorage.setItem('finance-tracker-pending-v1', '1')
     const cacheDb = await openStorage(USER_ID)
     await putEntity(cacheDb, 'account', { id: 'acc-1' })
     cacheDb.close()
@@ -40,10 +37,6 @@ describe('wipeAllClientData', () => {
     await getOrCreateEncryptionKey(USER_ID)
 
     await wipeAllClientData(USER_ID)
-
-    expect(localStorage.getItem('finance-tracker-state-v1')).toBeNull()
-    expect(localStorage.getItem('finance-tracker-server-version-v1')).toBeNull()
-    expect(localStorage.getItem('finance-tracker-pending-v1')).toBeNull()
 
     const reopenedCache = await openStorage(USER_ID)
     expect(await getAllEntities(reopenedCache, 'account')).toEqual([])

@@ -84,7 +84,10 @@ export function signedAmount(tx: Pick<Transaction, 'type' | 'amount'>): number {
 }
 
 /** Whether a movement passes the search, type and account filters. */
-export function registryMatcher(filters: RegistryFilters): (tx: Transaction) => boolean {
+export function registryMatcher(
+  filters: RegistryFilters,
+  categoryNameOf?: (tx: Transaction) => string,
+): (tx: Transaction) => boolean {
   const search = filters.search.trim().toLowerCase()
   return (tx) => {
     if (filters.types.length && !filters.types.includes(tx.type)) return false
@@ -95,7 +98,7 @@ export function registryMatcher(filters: RegistryFilters): (tx: Transaction) => 
     )
       return false
     if (!search) return true
-    return [tx.description, tx.category].some((text) =>
+    return [tx.description, categoryNameOf?.(tx) ?? ''].some((text) =>
       String(text || '')
         .toLowerCase()
         .includes(search),
@@ -145,8 +148,9 @@ export function buildMonthGroups(
   year: number,
   filters: RegistryFilters,
   sort: TransactionSort,
+  categoryNameOf?: (tx: Transaction) => string,
 ): MonthGroup[] {
-  const matches = registryMatcher(filters)
+  const matches = registryMatcher(filters, categoryNameOf)
   const byMonth = new Map<Month, Transaction[]>()
   transactions.forEach((tx) => {
     if (accountingYear(tx) !== year || !matches(tx)) return

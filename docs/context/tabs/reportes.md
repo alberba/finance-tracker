@@ -96,7 +96,7 @@ Identificadores clave en UI:
 ## Persistencia
 
 - Tabla `issue_reports` (`user_id`, `issue_number`, `submitted_at`, `last_seen_at`, `original_body`, nulo en altas anteriores a #401), única por
-  `(user_id, issue_number)`. Migraciones `0016_issue_reports.sql` y `0017_issue_reports_original_body.sql`.
+  `(user_id, issue_number)`. Creada en la migración base `0000_base.sql`.
 - Repositorio `src/db/repositories/issue-reports.ts`; todas las funciones reciben `userId`.
 - `submittedAt` se toma del servidor al crear; en el backfill, de `created_at` de GitHub.
 - `bun run reports:backfill` recupera los reportes anteriores leyendo el bloque `### Reportero`. Simula
@@ -157,7 +157,7 @@ fechas son constantes y sirven de fixtures para la E2E.
   de `tests/e2e/pages/reports-api.ts`, compartida con `reports.spec.ts`).
 - `tests/unit/report-status.test.ts`, `reporter-comment.test.ts`, `report-updates.test.ts`,
   `report-markdown.test.ts`, `reports-backfill-plan.test.ts`, `report-diagnostic.test.ts`.
-- `tests/integration/d1-v2/repositories/issue-reports.test.ts`, `api/reports.test.ts`,
+- `tests/integration/d1/repositories/issue-reports.test.ts`, `api/reports.test.ts`,
   `reports-backfill.test.ts`, `api/private-reports.test.ts`.
 - `tests/e2e/reports.spec.ts`: acuse y recarga, cierre como duplicada, hilo completo, solo lectura,
   error que conserva el texto, demo sin API y lista vacía real.

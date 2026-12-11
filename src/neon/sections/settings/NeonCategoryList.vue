@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 
 import type { CategoryTagViewModel } from '../../../domain/settings/view-model'
-import type { CategoryKey } from '../../../scripts/types'
+import type { BudgetType } from '../../../scripts/types'
 import { useSettingsStore } from '../../../stores/settings'
 import NeonButton from '../../ui/NeonButton.vue'
 import type { PendingDeletion } from './deletion'
@@ -15,7 +15,7 @@ const props = defineProps<{
   title: string
   /** «de ingresos», for the names of controls. */
   noun: string
-  categoryKey: CategoryKey
+  kind: BudgetType
   tags: CategoryTagViewModel[]
 }>()
 const emit = defineEmits<{ ask: [deletion: PendingDeletion] }>()
@@ -24,26 +24,32 @@ const settingsStore = useSettingsStore()
 const name = ref('')
 const editing = ref<string | null>(null)
 const emoji = ref('')
+const newName = ref('')
 
 const ICON_BUTTON =
   'bg-panel2 text-muted outline-accent grid size-9 pointer-coarse:size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40 pointer-fine:hover:text-text motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.96]'
 
 function add(): void {
-  if (settingsStore.addCategory(props.categoryKey, name.value)) name.value = ''
+  if (settingsStore.addCategory(props.kind, name.value)) name.value = ''
 }
 
 function edit(tag: CategoryTagViewModel): void {
-  editing.value = editing.value === tag.name ? null : tag.name
+  editing.value = editing.value === tag.id ? null : tag.id
   emoji.value = tag.emoji
+  newName.value = tag.name
+}
+
+function saveName(tag: CategoryTagViewModel): void {
+  if (settingsStore.renameCategory(tag.id, newName.value)) editing.value = null
 }
 
 function saveEmoji(tag: CategoryTagViewModel): void {
-  settingsStore.setCategoryEmoji(props.categoryKey, tag.name, emoji.value)
+  settingsStore.setCategoryEmoji(tag.id, emoji.value)
   editing.value = null
 }
 
 function resetEmoji(tag: CategoryTagViewModel): void {
-  settingsStore.resetCategoryEmoji(props.categoryKey, tag.name)
+  settingsStore.resetCategoryEmoji(tag.id)
   editing.value = null
 }
 
@@ -52,13 +58,13 @@ function askDelete(tag: CategoryTagViewModel): void {
     title: '¿Eliminar esta categoría?',
     confirmLabel: 'Eliminar categoría',
     message: `${tag.name}. Los movimientos que ya la usan la conservan.`,
-    run: () => settingsStore.removeCategory(props.categoryKey, tag.name),
+    run: () => settingsStore.removeCategory(tag.id),
   })
 }
 </script>
 
 <template>
-  <div class="grid min-w-0 content-start gap-1" :data-category-list="categoryKey">
+  <div class="grid min-w-0 content-start gap-1" :data-category-list="`${kind}Categories`">
     <h3
       class="text-muted text-label tracking-label mbe-1.5 flex items-baseline gap-2.5 font-sans font-extrabold uppercase"
     >
@@ -68,7 +74,7 @@ function askDelete(tag: CategoryTagViewModel): void {
     <ol :aria-label="`Categorías ${noun}`" class="grid">
       <li
         v-for="(tag, index) in tags"
-        :key="tag.name"
+        :key="tag.id"
         class="border-line pointer-fine:hover:bg-panel2 min-w-0 border-t py-2.5"
         :data-category="tag.name"
       >
@@ -82,7 +88,7 @@ function askDelete(tag: CategoryTagViewModel): void {
             type="button"
             class="bg-panel2 text-soft outline-accent grid size-10 place-items-center rounded-full text-[18px] focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:size-11"
             :aria-label="`Cambiar icono de ${tag.name}`"
-            :aria-expanded="editing === tag.name"
+            :aria-expanded="editing === tag.id"
             @click="edit(tag)"
           >
             <span aria-hidden="true">{{ tag.emoji }}</span>
@@ -94,7 +100,7 @@ function askDelete(tag: CategoryTagViewModel): void {
               :class="ICON_BUTTON"
               :aria-label="`Subir ${tag.name}`"
               :disabled="index === 0"
-              @click="settingsStore.reorderCategory(categoryKey, tag.name, 'up')"
+              @click="settingsStore.reorderCategory(kind, tag.id, 'up')"
             >
               <svg
                 class="size-[18px]"
@@ -114,7 +120,7 @@ function askDelete(tag: CategoryTagViewModel): void {
               :class="ICON_BUTTON"
               :aria-label="`Bajar ${tag.name}`"
               :disabled="index === tags.length - 1"
-              @click="settingsStore.reorderCategory(categoryKey, tag.name, 'down')"
+              @click="settingsStore.reorderCategory(kind, tag.id, 'down')"
             >
               <svg
                 class="size-[18px]"
@@ -150,7 +156,15 @@ function askDelete(tag: CategoryTagViewModel): void {
             </button>
           </span>
         </div>
-        <div v-if="editing === tag.name" class="flex flex-wrap items-center gap-2 ps-[78px] pbs-2">
+        <div v-if="editing === tag.id" class="flex flex-wrap items-center gap-2 ps-[78px] pbs-2">
+          <div class="min-w-36 flex-1">
+            <NeonSettingsField
+              v-model="newName"
+              :label="`Nombre de ${tag.name}`"
+              @keydown.enter="saveName(tag)"
+            />
+          </div>
+          <NeonButton @click="saveName(tag)">Guardar nombre</NeonButton>
           <div class="w-24">
             <NeonSettingsField
               v-model="emoji"

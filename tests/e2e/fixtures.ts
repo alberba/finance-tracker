@@ -1,7 +1,7 @@
 import { test as base, expect } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
-import { seedSyncV2User, syncV2TestHeaders } from './seed-sync-v2'
+import { seedSyncUser, syncTestHeaders } from './seed-sync'
 
 declare global {
   interface Window {
@@ -50,12 +50,12 @@ export const test = base.extend<Fixtures>({
       initialization.ok(),
       `No se pudo inicializar la identidad E2E (${initialization.status()})`,
     ).toBe(true)
-    await seedSyncV2User(context.request, email)
+    await seedSyncUser(context.request, email)
     // Unrelated journeys start after the setup wizard and the guided tour; the
     // onboarding and tour specs provision untouched users and exercise the
     // real first show.
     const completed = await context.request.post('/api/sync', {
-      headers: await syncV2TestHeaders(context.request, email),
+      headers: await syncTestHeaders(context.request, email),
       data: {
         commands: [
           {

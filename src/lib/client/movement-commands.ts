@@ -2,129 +2,195 @@ import type { Transaction } from '../../scripts/types'
 import { monthFromISO } from '../../scripts/utils'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
-import { isReadOnlyDemoActive } from './demo-source'
 import { linkTargetFor } from './link-targets'
-import { resolveEntityId, resolveOrCreateCategoryId } from './command-mapping'
+import { settledCategoryId } from './category-write'
+import { settledAccountId } from './account-write'
 import type { MovementCommandPlan, MovementPublicationInput } from './movement-publication'
 
 /**
- * Publishes movement changes through the persisted publication discipline
- * (#489): every command is built from the movement's **current** state and
- * written atomically with its generation, in the same IndexedDB transaction.
- * All movement writers (Movimientos, Inversión, recurring confirmations and
- * the instrument link) go through here, so none of them can bypass the
- * discipline by holding a stale before/after snapshot.
+ * Movement writes as domain intentions (#611, following the pattern #607
+ * fixed for categories): creating, editing, bulk-editing, deleting and
+ * restoring a movement are addressed by the movement's own id — fixed when
+ * the user accepts the change — and each command is rebuilt from the live
+ * state in the store at publication time, never from a before/after list
+ * diff. The command, its per-movement generation and its fingerprint are
+ * still written atomically in one IndexedDB transaction by
+ * `movement-publication.ts`: that persisted generation is what stops a late
+ * durable continuation (instrument link, recurring confirmation) or a second
+ * tab from overwriting an edit or resurrecting a deletion with a stale
+ * snapshot (ADR 0003's rebase remains the server-side safety net).
  *
- * Returns `false` when a required reference cannot be resolved or the queue
- * rejects a command, mirroring the previous `syncListDiff` contract.
+ * All movement writers (Movimientos, Inversión, recurring confirmations and
+ * the instrument link) build their command here, so none can bypass the
+ * discipline by holding a stale snapshot. Returns `false` when a required
+ * reference cannot be resolved or the queue leaves a command unresolved:
+ * the movement stays local-only until a later write resolves it.
  */
-export async function syncMovements(
-  before: readonly Transaction[],
-  after: readonly Transaction[],
-  currency: string,
-): Promise<boolean | void> {
-  if (isReadOnlyDemoActive()) return
-  const syncStore = useSyncStore()
-  const publications = await buildMovementPublications(before, after, currency)
-  if (publications === null) return false
+
+/** Publishes the creation of the movement with this id, already in the live state. */
+export async function publishMovementCreate(id: string, known?: Transaction): Promise<boolean> {
+  return publishSavePublications([await buildMovementSavePublication(id, 'create', known)])
+}
+
+/** Publishes the creation of several movements (e.g. materialized subscription charges). */
+export async function publishMovementsCreate(
+  ids: readonly string[],
+  knownById?: ReadonlyMap<string, Transaction>,
+): Promise<boolean> {
+  const publications: (MovementPublicationInput | null)[] = []
+  for (const id of ids) {
+    publications.push(await buildMovementSavePublication(id, 'create', knownById?.get(id)))
+  }
+  return publishSavePublications(publications)
+}
+
+/** Publishes the live state of the movement with this id as an edit. */
+export async function publishMovementUpdate(id: string, known?: Transaction): Promise<boolean> {
+  return publishSavePublications([await buildMovementSavePublication(id, 'update', known)])
+}
+
+/** Publishes the live state of several movements as edits (a bulk edit). */
+export async function publishMovementsUpdate(
+  ids: readonly string[],
+  knownById?: ReadonlyMap<string, Transaction>,
+): Promise<boolean> {
+  const publications: (MovementPublicationInput | null)[] = []
+  for (const id of ids) {
+    // Re-read on every step: another command may have edited or deleted the
+    // movement while this one was resolving references.
+    publications.push(await buildMovementSavePublication(id, 'update', knownById?.get(id)))
+  }
+  return publishSavePublications(publications)
+}
+
+/** One movement to remove, with the last known copy for the generation record. */
+export interface MovementRemoval {
+  id: string
+  lastKnown: Transaction
+}
+
+/**
+ * Publishes the removal of the movement with this id. `lastKnown` only feeds
+ * the generation record's type/instrument metadata; the command itself is
+ * addressed by the id alone.
+ */
+export async function publishMovementRemove(removal: MovementRemoval): Promise<boolean> {
+  return publishSavePublications([await buildMovementRemovalPublication(removal)])
+}
+
+/** Publishes the removal of several movements (a bulk delete). */
+export async function publishMovementsRemove(
+  removals: readonly MovementRemoval[],
+): Promise<boolean> {
+  const publications: MovementPublicationInput[] = []
+  for (const removal of removals) {
+    publications.push(await buildMovementRemovalPublication(removal))
+  }
+  return publishSavePublications(publications)
+}
+
+async function publishSavePublications(
+  publications: readonly (MovementPublicationInput | null)[],
+): Promise<boolean> {
+  if (publications.some((publication) => publication === null)) return false
   if (publications.length === 0) return true
-  const results = await syncStore.publishMovementCommands(publications)
+  const results = await useSyncStore().publishMovementCommands(
+    publications as MovementPublicationInput[],
+  )
   return results.every((result) => result.outcome !== 'unresolved')
 }
 
 /**
- * The ids a write actually changed, re-read against the live state: a
- * movement deleted while another command was being built is published as a
- * removal instead of being recreated from an old array.
+ * Builds the publication for one save intention (create or edit) from the
+ * movement's current state. A movement that is no longer live when the
+ * command is built — deleted while its references were resolving — is
+ * published as a removal instead of being recreated from a stale copy;
+ * `known` (the movement as the store last saw it) then only feeds the
+ * removal record's metadata. `null` when a required reference cannot be
+ * resolved yet.
  */
-export async function buildMovementPublications(
-  before: readonly Transaction[],
-  after: readonly Transaction[],
-  currency: string,
-): Promise<MovementPublicationInput[] | null> {
+export async function buildMovementSavePublication(
+  id: string,
+  mode: 'create' | 'update',
+  known?: Transaction,
+): Promise<MovementPublicationInput | null> {
   const syncStore = useSyncStore()
-  const beforeById = new Map(before.map((movement) => [movement.id, movement]))
-  const afterById = new Map(after.map((movement) => [movement.id, movement]))
-  const publications: MovementPublicationInput[] = []
-
-  for (const [id, previous] of beforeById) {
-    if (afterById.has(id)) continue
-    const live = liveMovement(id)
-    if (live) continue
-    publications.push(await publicationForRemoval(syncStore, id, previous))
+  const live = liveMovement(id)
+  if (!live) {
+    return buildMovementRemovalPublication({ id, lastKnown: known ?? fallbackMovement(id) })
   }
-
-  for (const item of after) {
-    const previous = beforeById.get(item.id)
-    // Re-read on every step: another command may have edited or deleted the
-    // movement while this one was resolving references.
-    const live = liveMovement(item.id)
-    if (!live) {
-      // Deleted after this snapshot was taken. Cancelling a still-queued
-      // create (or publishing the removal) keeps a link continuation from
-      // resurrecting it.
-      publications.push(await publicationForRemoval(syncStore, item.id, previous ?? item))
-      continue
-    }
-    if (previous && JSON.stringify(previous) === JSON.stringify(live)) continue
-    const data = await buildMovementData(live, currency)
-    if (data === null) return null
-    const ref = await syncStore.getEntityRef('transaction', live.id)
-    let plan: MovementCommandPlan
-    if (previous || ref) {
-      // The movement already exists on this device or the server; fold into a
-      // still-queued create when there is no confirmed row yet.
-      plan = {
-        action: 'update',
-        patch: data,
-        ...(ref ? { ref: { entityId: ref.entityId, baseVersion: ref.version } } : {}),
-      }
-    } else {
-      const pendingId = await syncStore.peekPendingCreateId(
-        'transaction',
-        (entity) => entity.id === live.id,
-      )
-      plan = pendingId
-        ? { action: 'update', patch: data }
-        : { action: 'create', data: { ...data, id: live.id } }
-    }
-    const linkTarget = linkTargetFor(syncStore.userId ?? '', live.id)
-    publications.push({
-      movementId: live.id,
-      plan,
-      origin: 'movement',
-      type: live.type,
-      instrumentId: live.instrumentId ?? null,
-      fingerprint: movementFingerprint(live),
-      // A link set this movement to its instrument; publishing it without
-      // that instrument now is the user's later explicit unlink.
-      ...(linkTarget !== undefined && live.instrumentId !== linkTarget ? { unlinked: true } : {}),
-    })
+  const data = await buildMovementData(live, useFinancialStateStore().currency)
+  if (data === null) return null
+  // The movement may have been deleted while its references resolved: publish
+  // the removal instead of resurrecting it from this build.
+  if (!liveMovement(id)) {
+    return buildMovementRemovalPublication({ id, lastKnown: known ?? live })
   }
+  const current = live
+  let plan: MovementCommandPlan
+  if (mode === 'create') {
+    plan = { action: 'create', data: { ...data, id: current.id } }
+  } else {
+    const ref = await syncStore.getEntityRef('transaction', current.id)
+    // Without a confirmed row the patch folds into the still-queued create
+    // inside the publication transaction (or reports unresolved).
+    plan = {
+      action: 'update',
+      patch: data,
+      ...(ref ? { ref: { entityId: ref.entityId, baseVersion: ref.version } } : {}),
+    }
+  }
+  const linkTarget = linkTargetFor(syncStore.userId ?? '', current.id)
+  return {
+    movementId: current.id,
+    plan,
+    origin: 'movement',
+    type: current.type,
+    instrumentId: current.instrumentId ?? null,
+    fingerprint: movementFingerprint(current),
+    // A link set this movement to its instrument; publishing it without
+    // that instrument now is the user's later explicit unlink.
+    ...(linkTarget !== undefined && current.instrumentId !== linkTarget ? { unlinked: true } : {}),
+  }
+}
 
-  return publications
+async function buildMovementRemovalPublication(
+  removal: MovementRemoval,
+): Promise<MovementPublicationInput> {
+  const syncStore = useSyncStore()
+  const ref = await syncStore.getEntityRef('transaction', removal.id)
+  return {
+    movementId: removal.id,
+    plan: {
+      action: 'remove',
+      ...(ref ? { ref: { entityId: ref.entityId, baseVersion: ref.version } } : {}),
+    },
+    origin: 'movement',
+    type: removal.lastKnown.type,
+    instrumentId: removal.lastKnown.instrumentId ?? null,
+    fingerprint: '',
+  }
 }
 
 function liveMovement(id: string): Transaction | undefined {
   return useFinancialStateStore().transactions.find((movement) => movement.id === id)
 }
 
-async function publicationForRemoval(
-  syncStore: ReturnType<typeof useSyncStore>,
-  id: string,
-  lastKnown: Transaction,
-): Promise<MovementPublicationInput> {
-  const ref = await syncStore.getEntityRef('transaction', id)
+/**
+ * Metadata-only stand-in for a movement that vanished before its save
+ * intention could be built and the caller kept no copy: the removal record
+ * still needs a type. The stores always pass the movement they acted on.
+ */
+function fallbackMovement(id: string): Transaction {
   return {
-    movementId: id,
-    plan: {
-      action: 'remove',
-      ...(ref ? { ref: { entityId: ref.entityId, baseVersion: ref.version } } : {}),
-    },
-    origin: 'movement',
-    type: lastKnown.type,
-    instrumentId: lastKnown.instrumentId ?? null,
-    fingerprint: '',
+    id,
+    date: '',
+    month: 1,
+    type: 'expense',
+    accountId: '',
+    categoryId: null,
+    description: '',
+    amount: 0,
   }
 }
 
@@ -136,19 +202,21 @@ export async function buildMovementData(
   if (movement.remoteOperation) {
     return { declared: Boolean(movement.declared), description: movement.description }
   }
-  const accountId = await resolveEntityId('account', movement.accountId)
+  const accountId = await settledAccountId(movement.accountId)
   if (!accountId) return null
   // A saving is meaningless without a resolvable destination: skip until it resolves.
   // An investment may carry the investment account it lands in; unresolved, it waits too.
   const destinationAccountId =
     (movement.type === 'saving' || movement.type === 'investment') && movement.destinationAccountId
-      ? await resolveEntityId('account', movement.destinationAccountId)
+      ? await settledAccountId(movement.destinationAccountId)
       : null
   if (movement.type === 'saving' && !destinationAccountId) return null
   if (movement.type === 'investment' && movement.destinationAccountId && !destinationAccountId)
     return null
-  const categoryId = await resolveOrCreateCategoryId(movement.type, movement.category)
-  if (movement.category && !categoryId) return null
+  // The movement already carries its category's own id (#607); wait for a
+  // just-created category's own create to land in the queue first, so the
+  // two commands reach the server in order.
+  const categoryId = await settledCategoryId(movement.categoryId)
   const operation = await buildOperation(movement)
   return {
     accountId,
@@ -164,6 +232,9 @@ export async function buildMovementData(
     declared: Boolean(movement.declared),
     // Only a month other than the date's is stored; otherwise it follows the date.
     accountingMonth: movement.month === monthFromISO(movement.date) ? null : movement.month,
+    // ADR 0002: the operation travels nested inside the movement command —
+    // amount and operation are written together or not at all. The client
+    // State keeps it flattened (see docs/architecture/sync.md).
     ...(operation === undefined ? {} : { operation }),
   }
 }
@@ -204,7 +275,7 @@ export function movementFingerprint(movement: Transaction): string {
     movement.month,
     movement.accountId,
     movement.destinationAccountId ?? null,
-    movement.category,
+    movement.categoryId,
     movement.description,
     movement.amount,
     movement.movementCurrency ?? null,

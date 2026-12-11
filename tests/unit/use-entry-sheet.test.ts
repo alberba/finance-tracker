@@ -11,7 +11,7 @@ const pending: PendingMovement = {
   occurrenceDate: '2026-11-01',
   type: 'expense',
   accountId: 'a',
-  category: 'Casa',
+  categoryId: 'Casa',
   description: 'Alquiler',
   amount: 800,
   status: 'pending',
@@ -20,7 +20,7 @@ const pending: PendingMovement = {
   transactionId: null,
 }
 
-const preset: InvestmentEntryPreset = { side: 'buy', symbol: 'VWCE', category: 'ETF' }
+const preset: InvestmentEntryPreset = { side: 'buy', symbol: 'VWCE', categoryId: 'ETF' }
 
 /** A click whose `currentTarget` is `button`, as the browser sets it while the handler runs. */
 function clickOn(button: HTMLElement): MouseEvent {

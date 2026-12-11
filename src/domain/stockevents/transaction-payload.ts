@@ -48,7 +48,7 @@ export function buildStockEventsTransactionPayload(
   watchlistId: string,
   targetSymbol = '',
   toCash = false,
-  isCrypto = tx.category.trim().toLowerCase() === 'crypto',
+  isCrypto = false,
 ): StockEventsTransactionPayload | null {
   if (tx.type !== 'investment' || !tx.symbol || !watchlistId) {
     return null
@@ -63,11 +63,7 @@ export function buildStockEventsTransactionPayload(
   const fee = Number(tx.fee)
   return {
     watchlistId,
-    symbol: resolveStockEventsSymbol(
-      tx.symbol,
-      targetSymbol,
-      isCrypto,
-    ),
+    symbol: resolveStockEventsSymbol(tx.symbol, targetSymbol, isCrypto),
     date: buildIsoDate(tx.date, tx.time),
     change: side === 'sell' ? -units : units,
     price,

@@ -1,43 +1,129 @@
 import { defineStore } from 'pinia'
 import { computed, shallowRef } from 'vue'
 
+import {
+  cashAccounts as deriveCashAccounts,
+  investmentAccounts as deriveInvestmentAccounts,
+  liabilityAccounts as deriveLiabilityAccounts,
+} from '../lib/accounts'
+import { DEFAULT_INVESTMENT_GROUPING } from '../lib/investment-grouping'
 import { activeEntities } from '../lib/finance-core'
-import { BASE_SEED, EMPTY_STATE_SEED, normalizeState } from '../scripts/state'
+import { newId } from '../lib/client/ids'
 import type { State } from '../scripts/types'
-import { isDemoMode } from '../scripts/demo-mode'
 import { clone } from '../scripts/utils'
 
 type FinanceStoreStatus = 'idle' | 'loading' | 'saving' | 'error'
 
+/**
+ * The empty state the store holds before the session or the demo replaces it
+ * on hydration (#606): no rows, the handful of starter categories a fresh
+ * workspace offers, and the defaults every other field reads with.
+ */
+export function createEmptyState(year = new Date().getFullYear()): State {
+  return {
+    year,
+    currency: 'EUR',
+    onboardingPresented: false,
+    onboardingDismissed: false,
+    onboardingCompleted: false,
+    onboardingStep: 0,
+    tourDesktopSeen: false,
+    tourMobileSeen: false,
+    theme: null,
+    dashboardLayout: null,
+    investmentGrouping: DEFAULT_INVESTMENT_GROUPING,
+    twrLiquidityAccountIds: [],
+    accounts: [],
+    // The starter categories mint their own identity like every other entity
+    // (ADR 0001): a name-derived id would collide across workspaces on the
+    // global categories PK, and nothing may recognise a row by its content.
+    // A real workspace never publishes these placeholders — onboarding is
+    // provisioned server-side and the demo has its own versioned bootstrap —
+    // but if one ever travels, it travels under the id minted here.
+    categories: [
+      { id: newId(), kind: 'income', name: 'Nómina', sortOrder: 0 },
+      { id: newId(), kind: 'income', name: 'Extra', sortOrder: 1 },
+      { id: newId(), kind: 'expense', name: 'Comida', sortOrder: 0 },
+      { id: newId(), kind: 'expense', name: 'Vivienda', sortOrder: 1 },
+      {
+        id: newId(),
+        kind: 'saving',
+        name: 'Fondo de emergencia',
+        sortOrder: 0,
+      },
+      {
+        id: newId(),
+        kind: 'investment',
+        name: 'Fondos Indexados',
+        sortOrder: 0,
+      },
+    ],
+    transactions: [],
+    subscriptions: [],
+    wealthSnapshots: [],
+    budgetCells: [],
+    goals: [],
+    contributions: [],
+    instruments: [],
+    quotes: {},
+    recurringRules: [],
+    pendingMovements: [],
+    stockEvents: {
+      enabled: false,
+      apiKey: '',
+      tradesToCash: false,
+      symbolMappings: [],
+      cashMappings: [],
+      cashSyncEntries: [],
+    },
+  }
+}
+
+function byDateThenId(
+  left: { date: string; id: string },
+  right: { date: string; id: string },
+): number {
+  return left.date.localeCompare(right.date) || left.id.localeCompare(right.id)
+}
+
 export const useFinancialStateStore = defineStore('financial-state', () => {
-  const state = shallowRef<State>(
-    normalizeState(clone(isDemoMode() ? BASE_SEED : EMPTY_STATE_SEED)),
-  )
+  // La sesión o el demo reemplazan este vacío al hidratar (#606).
+  const state = shallowRef<State>(createEmptyState())
   const status = shallowRef<FinanceStoreStatus>('idle')
   const errorMessage = shallowRef<string | null>(null)
 
   const currency = computed(() => state.value.currency)
   const year = computed(() => state.value.year)
+  /** Every account, by id and kind (#608); the by-kind lists below are derived from it. */
   const accounts = computed(() => state.value.accounts)
+  const cashAccounts = computed(() => deriveCashAccounts(state.value.accounts))
+  const investmentAccountsList = computed(() => deriveInvestmentAccounts(state.value.accounts))
+  const liabilityAccounts = computed(() => deriveLiabilityAccounts(state.value.accounts))
   const transactions = computed(() => state.value.transactions)
   const subscriptions = computed(() => state.value.subscriptions)
-  const budget = computed(() => state.value.budget)
+  /** Every budget cell, of every year (#609); a year's plan is derived from it. */
+  const budgetCells = computed(() => state.value.budgetCells)
+  /** Every wealth snapshot, of every year (#610); a year's snapshots are derived from it. */
+  const wealthSnapshots = computed(() => state.value.wealthSnapshots)
   const goals = computed(() => state.value.goals)
-  const investmentAssets = computed(() => state.value.investmentAssets)
   /** Investment accounts offered for new movements: the archived ones stay out. */
-  const activeInvestmentAssets = computed(() => activeEntities(state.value.investmentAssets))
+  const activeInvestmentAccounts = computed(() => activeEntities(investmentAccountsList.value))
   const contributions = computed(() => state.value.contributions)
   const instruments = computed(() => state.value.instruments)
   const quotes = computed(() => state.value.quotes)
   const recurringRules = computed(() => state.value.recurringRules)
   const pendingMovements = computed(() => state.value.pendingMovements)
 
-  function replaceState(nextState: unknown): State {
-    const normalized = normalizeState(nextState)
+  /**
+   * Installs a state built by the reading path (the projection, #605): it is
+   * already the server's model, complete and typed, so nothing completes it
+   * again here.
+   */
+  function replaceState(nextState: State): State {
     // Integration credentials live encrypted server-side and must never be
-    // retained in the client financial snapshot or its legacy persistence.
-    normalized.stockEvents.apiKey = ''
-    state.value = normalized
+    // retained in the client financial snapshot.
+    nextState.stockEvents.apiKey = ''
+    state.value = nextState
     errorMessage.value = null
     status.value = 'idle'
     return state.value
@@ -50,14 +136,16 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
 
   function patchState(mutator: (draft: State) => void): State {
     const draft = clone(state.value)
-    const previousYear = draft.year
     mutator(draft)
-    if (draft.year !== previousYear && draft.historicalSnapshots) {
-      if (Object.keys(draft.snapshots).length)
-        draft.historicalSnapshots[previousYear] = draft.snapshots
-      draft.snapshots = draft.historicalSnapshots[draft.year] ?? {}
-      delete draft.historicalSnapshots[draft.year]
-    }
+    // Changing the active year moves nothing here (#610): the snapshots of
+    // every year stay in the one collection, and the year's reading is derived.
+    draft.transactions.sort(byDateThenId)
+    draft.contributions.sort((a, b) =>
+      byDateThenId(
+        { date: a.portfolioDate || a.date, id: a.id },
+        { date: b.portfolioDate || b.date, id: b.id },
+      ),
+    )
     return replaceState(draft)
   }
 
@@ -72,12 +160,15 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
     currency,
     year,
     accounts,
+    cashAccounts,
+    investmentAccounts: investmentAccountsList,
+    liabilityAccounts,
     transactions,
     subscriptions,
-    budget,
+    budgetCells,
+    wealthSnapshots,
     goals,
-    investmentAssets,
-    activeInvestmentAssets,
+    activeInvestmentAccounts,
     contributions,
     instruments,
     quotes,

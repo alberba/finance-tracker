@@ -6,6 +6,8 @@ import type {
   InvestmentAccount,
   InvestmentDashboardViewModel,
 } from '../../../domain/investment/view-model'
+import { accountsOfKind } from '../../../lib/accounts'
+import { categoryNameOf } from '../../../lib/categories'
 import { movementBelongsToInvestmentAsset } from '../../../lib/finance-core'
 import {
   formatDecimal,
@@ -185,13 +187,20 @@ const share = (value: number, total: number) => Math.round((value / total) * 100
 
 /** The asset's movements, newest first. */
 function assetMovements(state: State, position: InvestmentAccount): Transaction[] {
-  const asset = state.investmentAssets.find((candidate) => candidate.id === position.id)
+  const investmentAccounts = accountsOfKind(state.accounts, 'investment')
+  const asset = investmentAccounts.find((candidate) => candidate.id === position.id)
   if (!asset) return []
   return state.transactions
     .filter(
       (tx): tx is Transaction =>
         tx.type === 'investment' &&
-        movementBelongsToInvestmentAsset(tx, asset, state.investmentAssets, state.instruments),
+        movementBelongsToInvestmentAsset(
+          tx,
+          asset,
+          investmentAccounts,
+          state.instruments,
+          categoryNameOf(state.categories, tx.categoryId),
+        ),
     )
     .sort(newestFirst)
 }
@@ -463,7 +472,12 @@ export function assetDetail(
     count: `${operationCount} ${operationCount === 1 ? 'operación' : 'operaciones'}`,
     entry: {
       symbol: last?.symbol ?? single?.symbol ?? '',
-      category: last?.category ?? position.name,
+      categoryId:
+        last?.categoryId ??
+        state.categories.find(
+          (category) => category.kind === 'investment' && category.name === position.name,
+        )?.id ??
+        null,
       accountId: last?.accountId,
       destinationAccountId: position.id,
       currency: last?.movementCurrency,

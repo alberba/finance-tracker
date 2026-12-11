@@ -5,16 +5,17 @@ import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/v
 import type { Month } from '../../src/lib/month'
 import { instrumentDetail } from '../../src/neon/sections/investment/instrument-view-model'
 import NeonInvestmentInstrumentPositions from '../../src/neon/sections/investment/NeonInvestmentInstrumentPositions.vue'
-import { normalizeState } from '../../src/scripts/state'
+import { makeState } from '../helpers/state'
+import type { Transaction } from '../../src/scripts/types'
 
-function buy(id: string, month: Month, units: number, price: number, extra = {}) {
+function buy(id: string, month: Month, units: number, price: number, extra: Partial<Transaction> = {}): Transaction {
   return {
     id,
     date: `2026-0${month}-10`,
     month,
     type: 'investment',
     accountId: 'cash',
-    category: 'Crypto',
+    categoryId: 'Crypto',
     description: 'Compra ETH',
     amount: units * price,
     side: 'buy',
@@ -27,15 +28,18 @@ function buy(id: string, month: Month, units: number, price: number, extra = {})
 
 /** ETH in Crypto (10 at 100 €) and in Bitvavo (4 at 120 €); no quote for it. */
 function ethDetail() {
-  const state = normalizeState({
+  const state = makeState({
     year: 2026,
     currency: 'EUR',
-    accounts: [{ id: 'cash', name: 'Cuenta', openingBalance: 0 }],
-    investmentAssets: [
-      { id: 'crypto', name: 'Crypto', openingBalance: 0 },
-      { id: 'bitvavo', name: 'Bitvavo', openingBalance: 0 },
+    accounts: [
+      { kind: 'cash', id: 'cash', name: 'Cuenta', openingBalance: 0 },
+      { kind: 'investment', id: 'crypto', name: 'Crypto', openingBalance: 0 },
+      { kind: 'investment', id: 'bitvavo', name: 'Bitvavo', openingBalance: 0 },
     ],
-    liabilities: [],
+    categories: [
+      { id: 'Crypto', kind: 'investment', name: 'Crypto', sortOrder: 0 },
+      { id: 'Bitvavo', kind: 'investment', name: 'Bitvavo', sortOrder: 1 },
+    ],
     instruments: [
       {
         id: 'i-eth',
@@ -51,11 +55,11 @@ function ethDetail() {
     quotes: {},
     transactions: [
       buy('t1', 1, 10, 100, { instrumentId: 'i-eth' }),
-      buy('t2', 2, 4, 120, { category: 'Bitvavo' }),
+      buy('t2', 2, 4, 120, { categoryId: 'Bitvavo' }),
     ],
-    snapshots: {
-      '3': { month: 3, accounts: {}, investments: { crypto: 1200, bitvavo: 600 }, liabilities: {} },
-    },
+    wealthSnapshots: [
+      { id: 'snap-2026-03', year: 2026, month: 3, balances: { crypto: 1200, bitvavo: 600 } },
+    ],
     contributions: [],
   })
   const vm = buildInvestmentDashboardViewModel(state, 3, 'simple', { quotes: true })

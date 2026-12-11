@@ -38,12 +38,9 @@ import type { PendingMovement, RecurringRule, TransactionType } from '../../scri
 import { distinctAccountingMonth } from '../../domain/recurring/pending'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
-import {
-  resolveEntityId,
-  resolveOrCreateCategoryId,
-  syncUpdate,
-  type CategoryKind,
-} from './command-mapping'
+import { settledCategoryId } from './category-write'
+import { settledAccountId } from './account-write'
+import { resolveEntityId, syncUpdate } from './command-mapping'
 import { isReadOnlyDemoActive } from './demo-source'
 import {
   isUnresolvedIntent,
@@ -222,9 +219,7 @@ export async function saveRecurringRule(
  * enqueued: only the rule `remove` is written, after discarding every
  * unresolved intent of the same rule so nothing can recreate it.
  */
-export async function removeRecurringRule(
-  rule: RecurringRule,
-): Promise<RecurringRuleWriteOutcome> {
+export async function removeRecurringRule(rule: RecurringRule): Promise<RecurringRuleWriteOutcome> {
   const syncStore = useSyncStore()
   const ownerUserId = syncStore.userId
   if (isReadOnlyDemoActive() || !ownerUserId) {
@@ -368,9 +363,7 @@ async function publishRuleWritesFor(ruleId: string): Promise<void> {
     // the newer accepted change may proceed, and the failure keeps its retry.
     if (view.intent.failure || view.intent.discardRequested) continue
     await publishRuleWrite(view.intent.id)
-    const after = (await syncStore.listIntents()).find(
-      (item) => item.intent.id === view.intent.id,
-    )
+    const after = (await syncStore.listIntents()).find((item) => item.intent.id === view.intent.id)
     if (!after) continue
     if (
       isUnresolvedIntent(after.intent) &&
@@ -835,11 +828,11 @@ async function buildRuleStepCommand(
 
 async function buildRuleData(stored: StoredRuleWrite): Promise<Record<string, unknown> | null> {
   const rule = stored.rule
-  const accountId = await resolveEntityId('account', rule.accountId)
+  const accountId = await settledAccountId(rule.accountId)
   if (!accountId) return null
   const destinationAccountId = await resolveDestination(rule)
   if (destinationAccountId === undefined) return null
-  const categoryId = await resolveOrCreateCategoryId(rule.type as CategoryKind, rule.category)
+  const categoryId = await settledCategoryId(rule.categoryId)
   if (!categoryId) return null
   return {
     name: rule.description,
@@ -865,14 +858,11 @@ async function buildPendingData(
   currency: string,
   recurringRuleId: string,
 ): Promise<Record<string, unknown> | null> {
-  const accountId = await resolveEntityId('account', pending.accountId)
+  const accountId = await settledAccountId(pending.accountId)
   if (!accountId) return null
   const destinationAccountId = await resolveDestination(pending)
   if (destinationAccountId === undefined) return null
-  const categoryId = await resolveOrCreateCategoryId(
-    pending.type as CategoryKind,
-    pending.category,
-  )
+  const categoryId = await settledCategoryId(pending.categoryId)
   if (!categoryId) return null
   const transactionId = pending.transactionId
     ? await resolveEntityId('transaction', pending.transactionId)
@@ -909,7 +899,7 @@ async function resolveDestination(template: {
 }): Promise<string | null | undefined> {
   if (template.type !== 'saving') return null
   if (!template.destinationAccountId) return undefined
-  return (await resolveEntityId('account', template.destinationAccountId)) ?? undefined
+  return (await settledAccountId(template.destinationAccountId)) ?? undefined
 }
 
 // -- projection ----------------------------------------------------------------
@@ -971,7 +961,10 @@ function applyCalendar(request: RecurringRuleWriteRequest): void {
   })
 }
 
-function applyRemoval(draft: { recurringRules: RecurringRule[]; pendingMovements: PendingMovement[] }, ruleId: string): void {
+function applyRemoval(
+  draft: { recurringRules: RecurringRule[]; pendingMovements: PendingMovement[] },
+  ruleId: string,
+): void {
   draft.recurringRules = draft.recurringRules.filter((rule) => rule.id !== ruleId)
   const now = new Date().toISOString()
   draft.pendingMovements = draft.pendingMovements.map((pending) =>
@@ -1053,9 +1046,7 @@ function decodeRequest(payload: IntentPayload): StoredRuleWrite | null {
     if (!parsed || typeof parsed !== 'object') return null
     if (typeof parsed.action !== 'string' || !isAction(parsed.action)) return null
     if (!isRule(parsed.rule)) return null
-    const pendings = Array.isArray(parsed.pendings)
-      ? parsed.pendings.filter(isPending)
-      : []
+    const pendings = Array.isArray(parsed.pendings) ? parsed.pendings.filter(isPending) : []
     return {
       action: parsed.action,
       rule: parsed.rule,

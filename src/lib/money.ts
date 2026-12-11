@@ -2,14 +2,14 @@
  * Canonical money/decimal layer (WP2).
  *
  * Purpose: convert between the domain layer's float amounts and the
- * integer-minimal-unit representation used at the v2 storage/API boundary
+ * integer-minimal-unit representation used at the storage/API boundary
  * (D1 `INTEGER` money columns + a separate ISO `currency` column, per WP1's
  * "never REAL" design decision).
  *
  * Scope decision (per docs/archive/work-packages.md WP2): this module is a *boundary*
  * concern only. `src/domain/**` and `src/lib/finance-core.ts` keep operating
  * on floats internally; conversion to/from minimal units happens only when
- * v2 repositories (WP6) read from or write to D1. This module does not
+ * repositories read from or write to D1. This module does not
  * change any existing call site.
  *
  * Canonical `round2` import path decision (WP2, resolves the "three

@@ -3,10 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { buildWealthViewModel } from '../../src/domain/wealth/view-model'
 import type { Month } from '../../src/lib/month'
 import type { State } from '../../src/scripts/types'
-import {
-  mobileAccountGroups,
-  monthHistory,
-} from '../../src/neon/sections/wealth/mobile-view-model'
+import { mobileAccountGroups, monthHistory } from '../../src/neon/sections/wealth/mobile-view-model'
 
 /**
  * A past year, so every month is available: January is closed in full,
@@ -21,11 +18,11 @@ function state(): State {
   return {
     year: 2020,
     accounts: [
-      { id: 'bank', name: 'Banco', openingBalance: 1000 },
-      { id: 'cash', name: 'Efectivo en mano', openingBalance: 50 },
+      { kind: 'cash', id: 'bank', name: 'Banco', openingBalance: 1000 },
+      { kind: 'cash', id: 'cash', name: 'Efectivo en mano', openingBalance: 50 },
+      { kind: 'investment', id: 'fund', name: 'Fondo', openingBalance: 2000 },
+      { kind: 'liability', id: 'car', name: 'Coche', openingBalance: 500 },
     ],
-    investmentAssets: [{ id: 'fund', name: 'Fondo', openingBalance: 2000 }],
-    liabilities: [{ id: 'car', name: 'Coche', openingBalance: 500 }],
     transactions: [
       {
         id: 'pay',
@@ -33,20 +30,20 @@ function state(): State {
         month: 3,
         type: 'income',
         accountId: 'bank',
-        category: 'Nómina',
+        categoryId: 'Nómina',
         description: 'Nómina',
         amount: 400,
       },
     ],
-    snapshots: {
-      '1': {
+    wealthSnapshots: [
+      {
+        id: 'snap-2020-01',
+        year: 2020,
         month: 1,
-        accounts: { bank: 1000, cash: 50 },
-        investments: { fund: 2000 },
-        liabilities: { car: 500 },
+        balances: { bank: 1000, cash: 50, fund: 2000, car: 500 },
       },
-      '2': { month: 2, accounts: { bank: 1200 }, investments: {}, liabilities: {} },
-    },
+      { id: 'snap-2020-02', year: 2020, month: 2, balances: { bank: 1200 } },
+    ],
   } as unknown as State
 }
 
@@ -65,7 +62,7 @@ describe('mobileAccountGroups', () => {
       ['Banco', '1.600\u00a0€'],
       ['Efectivo en mano', '50\u00a0€'],
     ])
-    expect(groups[0].tiles[0]).toMatchObject({ id: 'bank', kind: 'accounts' })
+    expect(groups[0].tiles[0]).toMatchObject({ id: 'bank', kind: 'cash' })
   })
 
   it('tells what each account moved since the month before, coloured only when it is big', () => {
@@ -79,13 +76,13 @@ describe('mobileAccountGroups', () => {
 
   it('leaves out a group without accounts', () => {
     const empty = state()
-    empty.liabilities = []
+    empty.accounts = empty.accounts.filter((account) => account.kind !== 'liability')
     const view = buildWealthViewModel(empty, 3)
     expect(mobileAccountGroups(view, 3, 'all').map((group) => group.kind)).toEqual([
-      'accounts',
-      'investments',
+      'cash',
+      'investment',
     ])
-    expect(mobileAccountGroups(view, 3, 'liabilities')).toEqual([])
+    expect(mobileAccountGroups(view, 3, 'liability')).toEqual([])
   })
 
   it('has no month before in January', () => {
@@ -94,10 +91,10 @@ describe('mobileAccountGroups', () => {
   })
 
   it('keeps only the group that was picked', () => {
-    expect(mobileAccountGroups(vm(), 3, 'investments').map((group) => group.title)).toEqual([
+    expect(mobileAccountGroups(vm(), 3, 'investment').map((group) => group.title)).toEqual([
       'Inversión',
     ])
-    expect(mobileAccountGroups(vm(), 3, 'liabilities')[0].tiles[0].value).toBe('−500\u00a0€')
+    expect(mobileAccountGroups(vm(), 3, 'liability')[0].tiles[0].value).toBe('−500\u00a0€')
   })
 })
 

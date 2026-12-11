@@ -45,8 +45,10 @@ import {
   sameName,
 } from './repair-shared'
 import { normalizeSymbol } from '../../src/domain/investment/symbol-matching'
+import { accountsOfKind } from '../../src/lib/accounts'
+import { snapshotsByMonth } from '../../src/lib/wealth-snapshots'
 import { buildBootstrapPayload } from '../../src/lib/server/bootstrap-payload'
-import { projectSyncV2State, type SyncV2Bootstrap } from '../../src/lib/client/v2-state-projection'
+import { projectSyncState, type SyncBootstrap } from '../../src/lib/client/state-projection'
 import {
   computeInvestmentValue,
   getWealthByMonth,
@@ -152,7 +154,7 @@ type AccountRow = typeof accounts.$inferSelect
 interface Resolved {
   broker: AccountRow | null
   brokerName: string
-  legacy: AccountRow[]
+  account: AccountRow[]
 }
 
 /** Casa cada cuenta heredada y cada broker con sus filas; falla si el nombre no es inequívoco. */
@@ -171,11 +173,11 @@ function resolveMerges(rows: readonly AccountRow[], merges: readonly AccountMerg
     if (matches.length === 0) {
       throw new Error(`No hay ninguna cuenta de inversión llamada '${merge.accountName}'.`)
     }
-    const legacy = resolveActiveAccountByName(matches, merge.accountName, {
+    const account = resolveActiveAccountByName(matches, merge.accountName, {
       several: (count) =>
         `Hay ${count} cuentas de inversión activas llamadas '${merge.accountName}'; no se sabe cuál fusionar.`,
     })
-    if (!legacy) {
+    if (!account) {
       alreadyMerged.push(matches[0].name)
       continue
     }
@@ -191,24 +193,24 @@ function resolveMerges(rows: readonly AccountRow[], merges: readonly AccountMerg
             `Hay ${count} cuentas de inversión activas llamadas '${merge.brokerName}'; no se sabe en cuál fusionar.`,
         },
       )
-      target = { broker, brokerName: merge.brokerName.trim(), legacy: [] }
+      target = { broker, brokerName: merge.brokerName.trim(), account: [] }
       brokers.set(key, target)
     }
     if (
-      legacy.currency !== (target.broker?.currency ?? target.legacy[0]?.currency ?? legacy.currency)
+      account.currency !== (target.broker?.currency ?? target.account[0]?.currency ?? account.currency)
     ) {
       blockers.push(
-        `La cuenta '${legacy.name}' está en ${legacy.currency}, distinta de la de '${target.brokerName}'.`,
+        `La cuenta '${account.name}' está en ${account.currency}, distinta de la de '${target.brokerName}'.`,
       )
     }
-    target.legacy.push(legacy)
+    target.account.push(account)
   }
   return { brokers: [...brokers.values()], alreadyMerged, blockers }
 }
 
 async function loadYearState(db: Db, userId: string, year: number): Promise<State> {
   const bootstrap = await runWithDb(db, buildBootstrapPayload(userId, year))
-  return projectSyncV2State(bootstrap as unknown as SyncV2Bootstrap, year)
+  return projectSyncState(bootstrap as unknown as SyncBootstrap, year)
 }
 
 async function snapshotYears(db: Db, userId: string): Promise<number[]> {
@@ -239,15 +241,15 @@ export async function buildAccountMergePlan(
     alreadyMerged: resolved.alreadyMerged,
     blockers: resolved.blockers,
   }
-  const groups = resolved.brokers.filter((group) => group.legacy.length > 0)
+  const groups = resolved.brokers.filter((group) => group.account.length > 0)
   if (groups.length === 0) return plan
 
   const brokerOf = new Map<string, Resolved>()
-  const legacyById = new Map<string, AccountRow>()
+  const accountById = new Map<string, AccountRow>()
   for (const group of groups) {
-    for (const legacy of group.legacy) {
-      brokerOf.set(legacy.id, group)
-      legacyById.set(legacy.id, legacy)
+    for (const account of group.account) {
+      brokerOf.set(account.id, group)
+      accountById.set(account.id, account)
     }
   }
 
@@ -262,17 +264,17 @@ export async function buildAccountMergePlan(
     .from(userInstruments)
     .innerJoin(marketInstruments, eq(marketInstruments.id, userInstruments.instrumentId))
     .where(eq(userInstruments.userId, userId))
-  const legacyOfAlias = (alias: string | null): AccountRow | undefined =>
+  const accountOfAlias = (alias: string | null): AccountRow | undefined =>
     alias
-      ? ([...legacyById.values()].find((row) => row.id === alias || row.legacyId === alias) ??
+      ? ([...accountById.values()].find((row) => row.id === alias) ??
         undefined)
       : undefined
   const instrumentsOf = new Map<string, MergedInstrument[]>()
   for (const row of trackedRows) {
-    const legacy = legacyOfAlias(row.alias)
-    if (!legacy) continue
-    instrumentsOf.set(legacy.id, [
-      ...(instrumentsOf.get(legacy.id) ?? []),
+    const account = accountOfAlias(row.alias)
+    if (!account) continue
+    instrumentsOf.set(account.id, [
+      ...(instrumentsOf.get(account.id) ?? []),
       { id: row.instrumentId, symbol: row.symbol, userInstrumentId: row.userInstrumentId },
     ])
   }
@@ -282,29 +284,29 @@ export async function buildAccountMergePlan(
       name: group.brokerName,
       id: group.broker?.id ?? null,
       create: group.broker === null,
-      currency: (group.broker ?? group.legacy[0]).currency,
+      currency: (group.broker ?? group.account[0]).currency,
       openingBalanceMinor: {
         from: group.broker?.openingBalanceMinor ?? 0,
         to:
           (group.broker?.openingBalanceMinor ?? 0) +
-          group.legacy.reduce((sum, legacy) => sum + legacy.openingBalanceMinor, 0),
+          group.account.reduce((sum, account) => sum + account.openingBalanceMinor, 0),
       },
     })
   }
   for (const merge of options.merges) {
-    const legacy = [...legacyById.values()].find((row) => sameName(row.name, merge.accountName))
-    if (!legacy) continue
-    const instruments = instrumentsOf.get(legacy.id) ?? []
+    const account = [...accountById.values()].find((row) => sameName(row.name, merge.accountName))
+    if (!account) continue
+    const instruments = instrumentsOf.get(account.id) ?? []
     if (instruments.length === 0) {
       plan.blockers.push(
-        `La cuenta '${legacy.name}' no tiene ningún instrumento; añade su símbolo en Ajustes antes de fusionarla.`,
+        `La cuenta '${account.name}' no tiene ningún instrumento; añade su símbolo en Ajustes antes de fusionarla.`,
       )
     }
     plan.accounts.push({
-      id: legacy.id,
-      name: legacy.name,
-      brokerName: brokerOf.get(legacy.id)!.brokerName,
-      openingBalanceMinor: legacy.openingBalanceMinor,
+      id: account.id,
+      name: account.name,
+      brokerName: brokerOf.get(account.id)!.brokerName,
+      openingBalanceMinor: account.openingBalanceMinor,
       instruments,
     })
   }
@@ -325,7 +327,7 @@ export async function buildAccountMergePlan(
       (row) =>
         row.snapshotId === snapshot.id &&
         row.accountId &&
-        (legacyById.has(row.accountId) || brokerIds.has(row.accountId)),
+        (accountById.has(row.accountId) || brokerIds.has(row.accountId)),
     )
     if (touched) touchedYears.add(snapshot.year)
   }
@@ -333,23 +335,25 @@ export async function buildAccountMergePlan(
     if (!touchedYears.has(year)) continue
     const state = await loadYearState(db, userId, year)
     const valueOf = (accountName: string, month: number): number => {
-      const asset = state.investmentAssets.find((item) => item.name === accountName)
+      const asset = accountsOfKind(state.accounts, 'investment').find(
+        (item) => item.name === accountName,
+      )
       if (!asset) return 0
       return computeInvestmentValue(
         asset.id,
         month as Month,
-        state.investmentAssets,
+        accountsOfKind(state.accounts, 'investment'),
         state.transactions,
-        state.snapshots,
+        snapshotsByMonth(state.wealthSnapshots, year),
         state.instruments,
       )
     }
     for (const snapshot of snapshotRows.filter((row) => row.year === year)) {
       for (const group of groups) {
-        const currency = (group.broker ?? group.legacy[0]).currency
-        const merged = group.legacy.map((legacy) => ({
-          accountName: legacy.name,
-          balanceMinor: toMinorUnits(valueOf(legacy.name, snapshot.month), currency),
+        const currency = (group.broker ?? group.account[0]).currency
+        const merged = group.account.map((account) => ({
+          accountName: account.name,
+          balanceMinor: toMinorUnits(valueOf(account.name, snapshot.month), currency),
         }))
         const own = group.broker
           ? toMinorUnits(valueOf(group.broker.name, snapshot.month), currency)
@@ -388,12 +392,12 @@ export async function buildAccountMergePlan(
   for (const contribution of contributionRows) {
     const own = allocationRows.filter((row) => row.contributionId === contribution.id)
     for (const group of groups) {
-      const merged = group.legacy.flatMap((legacy) => {
-        const amounts = own.filter((row) => row.accountId === legacy.id)
+      const merged = group.account.flatMap((account) => {
+        const amounts = own.filter((row) => row.accountId === account.id)
         return amounts.length
           ? [
               {
-                accountName: legacy.name,
+                accountName: account.name,
                 amountMinor: amounts.reduce((sum, row) => sum + row.amountMinor, 0),
               },
             ]
@@ -434,23 +438,23 @@ export async function buildAccountMergePlan(
     .leftJoin(investmentTradeDetails, eq(investmentTradeDetails.transactionId, transactions.id))
     .where(and(eq(transactions.userId, userId), eq(transactions.type, 'investment')))
     .orderBy(asc(transactions.date), asc(transactions.id))
-  const ownerOf = legacyOwnerResolver(
+  const ownerOf = ownerResolver(
     accountRows,
-    [...legacyById.values()],
+    [...accountById.values()],
     trackedRows,
     categoryById,
   )
   for (const movement of movementRows) {
-    const legacy = ownerOf(movement)
-    if (!legacy) continue
-    const instruments = instrumentsOf.get(legacy.id) ?? []
+    const account = ownerOf(movement)
+    if (!account) continue
+    const instruments = instrumentsOf.get(account.id) ?? []
     const entry: MovementPlan = {
       transactionId: movement.transactionId,
       date: movement.date,
       description: movement.description,
       amountMinor: movement.amountMinor,
-      accountName: legacy.name,
-      brokerName: brokerOf.get(legacy.id)!.brokerName,
+      accountName: account.name,
+      brokerName: brokerOf.get(account.id)!.brokerName,
     }
     if (movement.hasDetail && movement.instrumentId === null) {
       const symbol = normalizeSymbol(movement.symbol)
@@ -466,17 +470,17 @@ export async function buildAccountMergePlan(
 }
 
 /**
- * Resuelve la cuenta heredada a la que pertenece un movimiento de inversión con la regla del
- * cliente (`movementBelongsToInvestmentAsset`), no con una copia a mano: las filas se pasan al
- * espacio de ids del cliente (el `legacyId` de cada cuenta, como hace `projectSyncV2State`).
+ * Resuelve la cuenta a fusionar a la que pertenece un movimiento de inversión con la regla del
+ * cliente (`movementBelongsToInvestmentAsset`), no con una copia a mano: las filas ya van en el
+ * espacio de ids del servidor, el mismo que proyecta `projectSyncState`.
  */
-function legacyOwnerResolver(
+function ownerResolver(
   accountRows: readonly AccountRow[],
-  legacyRows: readonly AccountRow[],
+  sourceRows: readonly AccountRow[],
   tracked: readonly { instrumentId: string; alias: string | null }[],
   categoryById: ReadonlyMap<string, { name: string }>,
 ) {
-  const clientId = (row: AccountRow) => row.legacyId || row.id
+  const clientId = (row: AccountRow) => row.id
   const clientIdOf = new Map(accountRows.map((row) => [row.id, clientId(row)]))
   const asEntity = (row: AccountRow): Entity => ({
     id: clientId(row),
@@ -488,24 +492,26 @@ function legacyOwnerResolver(
     id: row.instrumentId,
     investmentAssetId: clientIdOf.get(String(row.alias)) || String(row.alias ?? ''),
   }))
-  const legacy = legacyRows.map((row) => ({ row, asset: asEntity(row) }))
+  const account = sourceRows.map((row) => ({ row, asset: asEntity(row) }))
 
   return (movement: {
     categoryId: string | null
     destinationAccountId: string | null
     instrumentId: string | null
   }): AccountRow | null => {
+    const categoryName =
+      (movement.categoryId && categoryById.get(movement.categoryId)?.name) || 'Sin categoría'
     const tx = {
-      category:
-        (movement.categoryId && categoryById.get(movement.categoryId)?.name) || 'Sin categoría',
+      categoryId: movement.categoryId ?? null,
       instrumentId: movement.instrumentId ?? undefined,
       destinationAccountId:
         (movement.destinationAccountId && clientIdOf.get(movement.destinationAccountId)) ||
         undefined,
     }
     return (
-      legacy.find(({ asset }) => movementBelongsToInvestmentAsset(tx, asset, assets, links))?.row ??
-      null
+      account.find(({ asset }) =>
+        movementBelongsToInvestmentAsset(tx, asset, assets, links, categoryName),
+      )?.row ?? null
     )
   }
 }
@@ -575,10 +581,8 @@ export async function measureMergeInvariants(db: Db, userId: string): Promise<Me
       const { net } = getWealthByMonth(
         month as Month,
         state.accounts,
-        state.investmentAssets,
-        state.liabilities,
         state.transactions,
-        state.snapshots,
+        snapshotsByMonth(state.wealthSnapshots, year),
         state.instruments,
       )
       netWorthMinor[`${year}-${String(month).padStart(2, '0')}`] = toMinorUnits(net, state.currency)
@@ -709,7 +713,7 @@ export async function applyAccountMergePlan(
       }
     }
     const brokerId = (name: string) => brokerIds.get(name)!
-    const legacyIds = plan.accounts.map((account) => account.id)
+    const accountIds = plan.accounts.map((account) => account.id)
 
     // Instrumentos: pasan a la cuenta destino.
     for (const account of plan.accounts) {
@@ -741,7 +745,7 @@ export async function applyAccountMergePlan(
           and(
             eq(snapshotBalances.userId, userId),
             eq(snapshotBalances.snapshotId, close.snapshotId),
-            inArray(snapshotBalances.accountId, legacyIds),
+            inArray(snapshotBalances.accountId, accountIds),
           ),
         )
       const [existing] = await db
@@ -786,7 +790,7 @@ export async function applyAccountMergePlan(
           and(
             eq(contributionAllocations.userId, userId),
             eq(contributionAllocations.contributionId, allocation.contributionId),
-            inArray(contributionAllocations.accountId, legacyIds),
+            inArray(contributionAllocations.accountId, accountIds),
           ),
         )
       const [existing] = await db

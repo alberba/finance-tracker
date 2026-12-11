@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
 import { registerFinanceTools, type FinanceModelContext } from '../../src/lib/client/webmcp'
-import { EMPTY_STATE_SEED, normalizeState } from '../../src/scripts/state'
+import type { Month } from '../../src/lib/month'
+import { makeState } from '../helpers/state'
 import type { State, Transaction } from '../../src/scripts/types'
 
 type Tool = Parameters<FinanceModelContext['registerTool']>[0]
+
+/** The fixture owns this category's id; the empty state mints its own (ADR 0001). */
+const COMIDA_CATEGORY_ID = 'test-category-comida'
 
 function movement(overrides: Partial<Transaction> = {}): Transaction {
   return {
@@ -12,7 +16,7 @@ function movement(overrides: Partial<Transaction> = {}): Transaction {
     date: '2026-01-02',
     month: 1,
     type: 'expense',
-    category: 'Comida',
+    categoryId: COMIDA_CATEGORY_ID,
     description: 'Compra semanal',
     amount: 42,
     accountId: 'account',
@@ -21,7 +25,10 @@ function movement(overrides: Partial<Transaction> = {}): Transaction {
 }
 
 async function setup() {
-  let state: State = normalizeState(structuredClone(EMPTY_STATE_SEED))
+  let state: State = makeState()
+  state.categories = state.categories.map((category) =>
+    category.name === 'Comida' ? { ...category, id: COMIDA_CATEGORY_ID } : category,
+  )
   state.year = 2026
   state.currency = 'EUR'
   const tools = new Map<string, Tool>()
@@ -111,8 +118,13 @@ describe('WebMCP finance queries', () => {
 
   it('returns the budget view model for the configured year', async () => {
     const { state, call } = await setup()
-    state.expenseCategories = ['Comida']
-    state.budget.expense.Comida = Array(12).fill(50)
+    state.categories = [{ id: 'Comida', kind: 'expense', name: 'Comida', sortOrder: 0 }]
+    state.budgetCells = Array.from({ length: 12 }, (_, index) => ({
+      categoryId: 'Comida',
+      year: 2026,
+      month: (index + 1) as Month,
+      amount: 50,
+    }))
     expect(await call('get_budget', {})).toMatchObject({
       year: 2026,
       currency: 'EUR',

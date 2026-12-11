@@ -12,7 +12,7 @@ const accounts = vi.hoisted(() => ({ list: [] as Array<{ id: string; name: strin
 
 vi.mock('../../src/stores/movements', () => ({
   useMovementsStore: () => ({
-    get accounts() {
+    get cashAccounts() {
       return accounts.list
     },
   }),

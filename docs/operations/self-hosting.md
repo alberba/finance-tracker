@@ -53,8 +53,8 @@ La primera creación de la imagen descarga y prepara las dependencias y puede su
 Para probar la compilación de producción con el mismo puerto y volumen, usa `bun run local:up:prod`. Para volver al hot reload, usa `bun run local:up`.
 
 El servidor usa Astro con Node y SQLite local; no consulta D1 ni requiere Cloudflare
-Access. La sincronización v2 está activada en ambos modos de Docker. Los datos empiezan vacíos,
-independientes de producción. El importador de Datos admite la copia JSON v2 de la
+Access. La sincronización está activada en ambos modos de Docker. Los datos empiezan vacíos,
+independientes de producción. El importador de Datos admite la copia JSON de la
 aplicación; esto no migra las cuentas de autenticación de Cloudflare.
 
 ```sh
@@ -77,25 +77,26 @@ callbacks para este origen. Las passkeys se pueden usar en `localhost`.
 
 ## Recuperar reportes anteriores tras desplegar la migración
 
-La migración `0016_issue_reports.sql` crea la tabla de propiedad de «Mis reportes». Las issues
-enviadas antes no tienen fila y no aparecen hasta recuperarlas una vez. Hazlo con una copia de
+La tabla de propiedad de «Mis reportes» (`issue_reports`, en la migración base `0000_base.sql`)
+guarda una fila por issue enviada. Las issues enviadas antes de que existiera la tabla no
+tienen fila y no aparecen hasta recuperarlas una vez. Hazlo con una copia de
 `finance.sqlite` (o sobre el volumen inmediatamente después de la copia diaria) y con las mismas
 variables de GitHub que usa el servidor (`GITHUB_ISSUE_TOKEN` o `GITHUB_TOKEN`, `GITHUB_OWNER`,
 `GITHUB_REPO`).
 
 ```sh
 # 1) Simulación: no escribe nada. Revisa el recuento y las issues saltadas.
-bun run reports:backfill --v2-sqlite=/ruta/a/finance-tracker-v2.sqlite
+bun run reports:backfill --sqlite=/ruta/a/finance-tracker.sqlite
 
 # 2) Aplicación: inserta solo las filas que faltan.
-bun run reports:backfill --v2-sqlite=/ruta/a/finance-tracker-v2.sqlite --execute
+bun run reports:backfill --sqlite=/ruta/a/finance-tracker.sqlite --execute
 
 # 3) Opcional: deja el SQL para aplicarlo a D1 con wrangler.
 bun run reports:backfill --execute --remote-sql-out=.data/reports-backfill.sql
 ```
 
 En el paso 3 la lista de usuarios contra la que se valida el plan sigue siendo la de
-`--v2-sqlite`, no la de D1. Usa una copia reciente de producción. Además, cada `INSERT`
+`--sqlite`, no la de D1. Usa una copia reciente de producción. Además, cada `INSERT`
 del fichero lleva una guarda `WHERE EXISTS (SELECT 1 FROM users …)`: si una cuenta ya no
 existe en D1, esa fila se omite en lugar de romper la clave foránea y abortar el resto.
 
@@ -127,7 +128,7 @@ con el mismo procedimiento que la restauración de copias:
 #    movimientos de BTC y ETH sin instrumento, las tres compras de ETH que apuntan a BTC y las
 #    compras de ETH que no constan en Bitvavo; nada más.
 scp servidor:/var/backups/finance/<última copia>.gz . && gunzip -c <última copia>.gz > finance.sqlite
-bun run db:repair-links --v2-sqlite=./finance.sqlite --email=<email>
+bun run db:repair-links --sqlite=./finance.sqlite --email=<email>
 
 # 2) Ventana de mantenimiento: parar la app, copiar la base del volumen y repararla.
 ssh servidor 'cd ~/finance-prod && docker compose stop'
@@ -135,12 +136,12 @@ ssh servidor 'cd ~/finance-prod && docker compose stop'
 #    siendo el revisado.
 ssh servidor 'docker run --rm -v finance-data:/data -v "$PWD":/out alpine cp /data/finance.sqlite /out/finance.sqlite'
 scp servidor:finance.sqlite ./finance.sqlite
-bun run db:repair-links --v2-sqlite=./finance.sqlite --email=<email>
-bun run db:repair-links --v2-sqlite=./finance.sqlite --email=<email> --execute
+bun run db:repair-links --sqlite=./finance.sqlite --email=<email>
+bun run db:repair-links --sqlite=./finance.sqlite --email=<email> --execute
 
 # 3) Comprobar que repetirlo no cambia nada (plan vacío) y devolver la base al volumen:
 #    propietario UID 1000, borrar finance.sqlite-wal y -shm, y arrancar.
-bun run db:repair-links --v2-sqlite=./finance.sqlite --email=<email>
+bun run db:repair-links --sqlite=./finance.sqlite --email=<email>
 scp ./finance.sqlite servidor:finance.sqlite
 ssh servidor 'docker run --rm -v finance-data:/data -v "$PWD":/in alpine sh -c "cp /in/finance.sqlite /data/finance.sqlite && rm -f /data/finance.sqlite-wal /data/finance.sqlite-shm && chown 1000:1000 /data/finance.sqlite"'
 ssh servidor 'cd ~/finance-prod && docker compose up -d'
@@ -183,18 +184,18 @@ sobre una copia de la base, con la app parada, y devolviéndola al volumen.
 # 1) Copia de producción y simulación (la app puede seguir en marcha). Revisa el plan: las cinco
 #    cuentas, un cierre por mes con su saldo en Trade Republic y los movimientos reasignados.
 scp servidor:/var/backups/finance/<última copia>.gz . && gunzip -c <última copia>.gz > finance.sqlite
-bun run db:merge-accounts --v2-sqlite=./finance.sqlite --email=<email>
+bun run db:merge-accounts --sqlite=./finance.sqlite --email=<email>
 
 # 2) Ventana de mantenimiento: parar la app, copiar la base del volumen y fusionar.
 ssh servidor 'cd ~/finance-prod && docker compose stop'
 ssh servidor 'docker run --rm -v finance-data:/data -v "$PWD":/out alpine cp /data/finance.sqlite /out/finance.sqlite'
 scp servidor:finance.sqlite ./finance.sqlite
-bun run db:merge-accounts --v2-sqlite=./finance.sqlite --email=<email>            # el plan revisado
-bun run db:merge-accounts --v2-sqlite=./finance.sqlite --email=<email> --execute  # lo aplica
+bun run db:merge-accounts --sqlite=./finance.sqlite --email=<email>            # el plan revisado
+bun run db:merge-accounts --sqlite=./finance.sqlite --email=<email> --execute  # lo aplica
 
 # 3) Comprobar que repetirlo no cambia nada (plan sin cuentas) y devolver la base al volumen:
 #    propietario UID 1000, borrar finance.sqlite-wal y -shm, y arrancar.
-bun run db:merge-accounts --v2-sqlite=./finance.sqlite --email=<email>
+bun run db:merge-accounts --sqlite=./finance.sqlite --email=<email>
 scp ./finance.sqlite servidor:finance.sqlite
 ssh servidor 'docker run --rm -v finance-data:/data -v "$PWD":/in alpine sh -c "cp /in/finance.sqlite /data/finance.sqlite && rm -f /data/finance.sqlite-wal /data/finance.sqlite-shm && chown 1000:1000 /data/finance.sqlite"'
 ssh servidor 'cd ~/finance-prod && docker compose up -d'
@@ -284,6 +285,132 @@ expone la app a Internet.
   `/var/backups/finance`. Para restaurar: parar la app, descomprimir sobre
   `finance.sqlite` del volumen (propietario UID 1000), borrar `-wal` y `-shm` y arrancar.
   Están en el mismo servidor: añade una copia externa si los datos importan.
+
+## Despliegue de la migración base (#615): marcar producción a mano
+
+La cadena de migraciones anterior se ha unificado en una sola migración base,
+`migrations/0000_base.sql`, con el esquema final. Las bases locales de desarrollo se
+recrean. La base de producción **no** se recrea ni se migra con código nuevo: ya tiene
+ese esquema aplicado por la cadena anterior, así que se _marca_ como migrada a la base
+con un SQL de una sola vez. Sin este marcado, el arranque nuevo intentaría crear tablas
+que ya existen y fallaría.
+
+> **El merge a `main` despliega automáticamente.** El workflow de despliegue se
+> ejecuta cuando el CI de `main` termina en verde tras un push, minutos después del
+> merge. No hay paso intermedio: haz toda la comprobación previa **antes** de mergear,
+> congela el uso durante la ventana y mergea solo cuando el marcado esté hecho.
+
+### 1. Comprobación previa: ningún dispositivo con cambios pendientes
+
+El servidor no puede saber qué cola tiene cada dispositivo: la revisión es por
+usuario, no por dispositivo, y el servidor nunca registra qué ha visto cada cliente.
+«0 pendientes» en Datos sí garantiza, para ese perfil concreto, que no queda nada
+por enviar —la cifra cuenta los comandos en cola (incluidas las publicaciones de
+movimientos) y las intenciones durables a medio aplicar—, pero solo con la lectura
+hecha tras cargar bien, sin error y repetida tras recargar. Procedimiento, en cada
+navegador, perfil y PWA donde se haya iniciado sesión alguna vez:
+
+1. **Inventario.** Lista tú mismo todos los aparatos y perfiles (móvil, segundo
+   navegador, perfil de trabajo…). Cruza la lista con Ajustes → Acceso y seguridad →
+   Dispositivos y sesiones, que es solo un recordatorio parcial: las sesiones caducadas
+   (30 días) ya no salen, y una sesión viva no dice si su cola está vacía.
+2. **Centinela en el servidor.** Anota la revisión actual (`user_revisions.revision`).
+   Si durante la ventana sube, alguien ha enviado desde algún dispositivo: vuelve a
+   comprobar ese dispositivo antes de desplegar.
+3. **Congela el uso.** Nada de editar en ningún dispositivo entre el paso siguiente y
+   el fin del despliegue. Si surge una edición urgente, repite la comprobación de ese
+   dispositivo.
+4. **En cada dispositivo, en una sola pestaña** (cierra las demás del mismo perfil):
+   abre la app con conexión y espera a que cargue del todo (la primera pantalla
+   muestra un 0 provisional sin haber leído la base). Ve a Datos → Sincronización y
+   pulsa «Sincronizar ahora». Exige: **0 / «nada pendiente»**, etiqueta
+   «Sincronizado», punto verde y «hace pocos s/min». Comprueba además la barra
+   lateral: sin aviso de intención fallida ni «Guardado local». Si hay filas en la
+   lista, sincroniza y repite hasta llegar a 0 sin errores; si el contador es mayor
+   que las filas, hay una intención a medio publicar: resuélvela en su sitio. Un
+   error persistente significa un cambio que el servidor rechaza: arréglalo, no
+   despliegues. **Recarga la página una vez** al llegar a 0 y repite la lectura de
+   Datos. No cierres sesión para «limpiar»: cerrar sesión no envía nada. (Desempate
+   opcional: DevTools → Application → IndexedDB, y confirmar que la base de la cola
+   no guarda trabajo vivo.)
+5. **Dispositivo inaccesible = decisión explícita o pausa.** No hay atajo desde el
+   servidor: o se retrasa el despliegue hasta abrirlo y sincronizarlo, o se acepta
+   por escrito que su cola anterior quedará huérfana y se perderá.
+
+Conoce también el contexto: una vez desplegado, la base de cola nueva nace vacía, así
+que ver «0 pendientes» tras el despliegue solo confirma que la app arranca; no
+detecta colas viejas. Por eso manda la comprobación previa.
+
+### 2. Copia de seguridad
+
+Hecha la comprobación y con el uso congelado, copia fresca de la base de producción
+(no vale solo la copia diaria: esta es la que permite volver atrás). Con la app
+parada o con `sqlite3 .backup` en caliente, y verificada:
+
+```sh
+sqlite3 finance.sqlite "PRAGMA integrity_check;"   # debe decir: ok
+```
+
+Guarda esa copia fuera del paso de marcado (los procedimientos de este documento
+copian `finance.sqlite` del volumen `finance-data` a un directorio de trabajo y la
+devuelven al volumen con propietario UID 1000 y sin `-wal`/`-shm`).
+
+### 3. Comprobar que la cadena anterior está aplicada entera
+
+Antes de vaciar `local_migrations`, confirma que contiene **todas** las migraciones
+de la cadena anterior (30 ficheros). Lista esperada, desde el commit anterior a la
+unificación:
+
+```sh
+git ls-tree --name-only acee1925e9ca057bb98ab53b3f511da8b6720f5e migrations/ | grep '\.sql$' | sort > esperadas.txt
+sqlite3 finance.sqlite "SELECT name FROM local_migrations ORDER BY name;" > aplicadas.txt
+diff esperadas.txt aplicadas.txt   # sin salida: coinciden
+```
+
+Y como comprobación de esquema, `PRAGMA table_info(users);` debe mostrar solo
+`id`, `email`, `display_name`, `created_at` y `updated_at` (la cadena llegó hasta el
+final). Si falta alguna migración, para: la base nueva no contiene los datos que esa
+migración habría transformado, y marcarla perdería ese paso.
+
+### 4. Marcar la base, con la app parada
+
+El marcado y el merge van seguidos, sin arrancar la versión anterior entre medias:
+la versión anterior, al arrancar, echaría en falta «sus» migraciones en
+`local_migrations` e intentaría reaplicarlas. Con la app parada
+(`docker compose stop` en `~/finance-prod`), sobre la copia de trabajo devuelta al
+volumen:
+
+```sh
+sqlite3 finance.sqlite <<'SQL'
+.bail on
+BEGIN IMMEDIATE;
+DELETE FROM local_migrations;
+INSERT INTO local_migrations (name) VALUES ('0000_base.sql');
+SELECT name FROM local_migrations;
+COMMIT;
+SQL
+```
+
+La lectura final debe mostrar una única fila: `0000_base.sql`. Comprueba también
+`PRAGMA integrity_check;` (`ok`). Devuelve la base al volumen (propietario UID 1000,
+sin `-wal` ni `-shm`) y **mergea a `main` a continuación**: el despliegue automático
+construye la imagen, recrea el contenedor y el arranque ve la base ya marcada, así
+que no aplica ninguna migración. Si el despliegue falla, la app queda parada: restaura
+la copia del paso 2 en el volumen y vuelve a desplegar la versión anterior.
+
+### 5. Verificación posterior y reexportación
+
+- El contenedor está sano y `/login` responde.
+- `SELECT name FROM local_migrations;` sigue mostrando solo `0000_base.sql` y la
+  integridad es `ok`.
+- Entra en la app: tus cuentas, movimientos y ajustes están como antes de la ventana.
+  En cada dispositivo, la primera apertura muestra Datos en 0 / «Sincronizado» (cola
+  nueva vacía), como se avisa en el paso 1.
+- **Reexporta** una copia JSON de Datos y guárdala donde conserves las exportaciones:
+  las exportaciones anteriores a la unificación ya no se importan.
+
+Las bases locales de desarrollo (D1 local de wrangler y SQLite de Docker en cada
+worktree) no se marcan: se borran y se recrean con la migración base.
 
 ## En otro servidor
 

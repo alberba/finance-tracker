@@ -1,3 +1,4 @@
+import { makeState } from '../../helpers/state'
 import 'fake-indexeddb/auto'
 import { setActivePinia } from 'pinia'
 import { createTestPinia } from '../../helpers/pinia'
@@ -28,13 +29,13 @@ let activeStore: any = null
 
 function expensePending(overrides: Partial<PendingMovement> = {}): PendingMovement {
   return {
-    id: 'pm-exp',
-    occurrenceKey: 'rule-exp:2024-02-01',
-    ruleId: 'rule-exp',
+    id: 'srv-pending',
+    occurrenceKey: 'srv-rule:2024-02-01',
+    ruleId: 'srv-rule',
     occurrenceDate: '2024-02-01',
     type: 'expense',
-    accountId: 'checking',
-    category: 'Vivienda',
+    accountId: 'srv-account',
+    categoryId: 'srv-cat-vivienda',
     description: 'Alquiler',
     amount: 900,
     status: 'pending',
@@ -48,31 +49,32 @@ function expensePending(overrides: Partial<PendingMovement> = {}): PendingMoveme
 function setupState(pendingMovements: PendingMovement[]) {
   setActivePinia(createTestPinia())
   const financialStore = useFinancialStateStore()
-  financialStore.replaceState({
+  financialStore.replaceState(makeState({
     year: 2024,
     currency: 'EUR',
-    accounts: [{ id: 'checking', name: 'Cuenta', openingBalance: 1000 }],
-    investmentAssets: [],
-    liabilities: [],
-    incomeCategories: [],
-    expenseCategories: ['Vivienda', 'Ocio'],
-    investmentCategories: [],
+    accounts: [{ kind: 'cash', id: 'srv-account', name: 'Cuenta', openingBalance: 1000 }],
+    categories: [
+      { id: 'srv-cat-vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 },
+      { id: 'srv-cat-ocio', kind: 'expense', name: 'Ocio', sortOrder: 1 },
+    ],
     transactions: [],
-    snapshots: {},
-    budget: { income: {}, expense: {}, investment: {} },
-    goals: {},
+    wealthSnapshots: [],
+    budgetCells: [],
+    goals: [],
     contributions: [],
     recurringRules: [],
     pendingMovements,
     instruments: [],
     quotes: {},
-  })
+  }))
   return { financialStore, recurringStore: useRecurringStore() }
 }
 
+// The State and the cache agree on the server's own ids (#613): no
+// correlation stands between a local reference and its row.
 async function seedServerRefs(): Promise<void> {
   const cacheDb = await openStorage(USER_ID)
-  await putEntity(cacheDb, 'account', { id: 'srv-account', legacyId: 'checking', version: 0 })
+  await putEntity(cacheDb, 'account', { id: 'srv-account', version: 0 })
   await putEntity(cacheDb, 'category', {
     id: 'srv-cat-vivienda',
     kind: 'expense',
@@ -85,10 +87,9 @@ async function seedServerRefs(): Promise<void> {
     name: 'Ocio',
     version: 0,
   })
-  await putEntity(cacheDb, 'recurringRule', { id: 'srv-rule', legacyId: 'rule-exp', version: 0 })
+  await putEntity(cacheDb, 'recurringRule', { id: 'srv-rule', version: 0 })
   await putEntity(cacheDb, 'pendingMovement', {
     id: 'srv-pending',
-    legacyId: 'pm-exp',
     version: 1,
   })
   cacheDb.close()
@@ -174,7 +175,7 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
     )
     let outcome
     try {
-      outcome = await useRecurringStore().confirmPending('pm-exp')
+      outcome = await useRecurringStore().confirmPending('srv-pending')
     } finally {
       restore()
     }
@@ -190,10 +191,10 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
     await startSync()
     await seedServerRefs()
 
-    const outcome = await recurringStore.confirmPending('pm-exp', {
+    const outcome = await recurringStore.confirmPending('srv-pending', {
       date: '2024-02-03',
-      accountId: 'checking',
-      category: 'Ocio',
+      accountId: 'srv-account',
+      categoryId: 'srv-cat-ocio',
       description: 'Alquiler ajustado',
       amount: 925,
     })
@@ -205,8 +206,8 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
       id: outcome.transactionId,
       type: 'expense',
       date: '2024-02-03',
-      accountId: 'checking',
-      category: 'Ocio',
+      accountId: 'srv-account',
+      categoryId: 'srv-cat-ocio',
       description: 'Alquiler ajustado',
       amount: 925,
     })
@@ -235,12 +236,12 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
     expect(view.intent).toMatchObject({
       kind: 'pendingConfirmation',
       ownerUserId: USER_ID,
-      targetIds: ['pm-exp'],
+      targetIds: ['srv-pending'],
       state: 'sending',
     })
     expect(view.intent.payload).toMatchObject({
       transactionId: outcome.transactionId,
-      pendingId: 'pm-exp',
+      pendingId: 'srv-pending',
       description: 'Alquiler ajustado',
       amount: 925,
       occurrenceDate: '2024-02-03',
@@ -312,9 +313,9 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
       dueDate: '2024-02-03',
     })
 
-    const status = await recurringStore.pendingConfirmationStatus('pm-exp')
+    const status = await recurringStore.pendingConfirmationStatus('srv-pending')
     expect(status).toMatchObject({
-      pendingId: 'pm-exp',
+      pendingId: 'srv-pending',
       transactionId: outcome.transactionId,
       state: 'sending',
       movementQueued: false,
@@ -328,7 +329,7 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
     await startSync()
     await seedServerRefs()
 
-    const outcome = await useRecurringStore().confirmPending('pm-exp', { amount: 925 })
+    const outcome = await useRecurringStore().confirmPending('srv-pending', { amount: 925 })
     expect(outcome.accepted).toBe(true)
     if (!outcome.accepted) throw new Error('No se aceptó')
 
@@ -389,7 +390,7 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
     const syncStore = await startSync()
     await seedServerRefs()
 
-    const outcome = await useRecurringStore().confirmPending('pm-exp', { amount: 910 })
+    const outcome = await useRecurringStore().confirmPending('srv-pending', { amount: 910 })
     expect(outcome.accepted).toBe(true)
     await vi.waitFor(
       async () => {

@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/view-model'
 import type { Month } from '../../src/lib/month'
 import { instrumentDetail } from '../../src/neon/sections/investment/instrument-view-model'
-import { normalizeState } from '../../src/scripts/state'
-import type { State } from '../../src/scripts/types'
+import { makeState } from '../helpers/state'
+import type { Instrument, Quote, State, Transaction } from '../../src/scripts/types'
 
-function instrument(id: string, accountId: string, symbol: string) {
+function instrument(id: string, accountId: string, symbol: string): Instrument {
   return {
     id,
     investmentAssetId: accountId,
@@ -25,8 +25,8 @@ function operation(
   side: 'buy' | 'sell',
   units: number,
   unitPrice: number,
-  extra: Record<string, unknown> = {},
-) {
+  extra: Partial<Transaction> = {},
+): Transaction {
   const total = units * unitPrice
   return {
     id,
@@ -34,7 +34,7 @@ function operation(
     month: Number(date.slice(5, 7)) as Month,
     type: 'investment',
     accountId: 'cash',
-    category: 'Crypto',
+    categoryId: 'Crypto',
     description: `${side} ${units}`,
     amount: side === 'buy' ? total : -total,
     side,
@@ -44,7 +44,7 @@ function operation(
   }
 }
 
-const ethQuote = (price: number) => ({
+const ethQuote = (price: number): Record<string, Quote> => ({
   'i-eth': {
     instrumentId: 'i-eth',
     price,
@@ -66,15 +66,18 @@ const ethQuote = (price: number) => ({
  * BTC, in Crypto only, must stay out of ETH's detail.
  */
 function portfolio(overrides: Record<string, unknown> = {}): State {
-  return normalizeState({
+  return makeState({
     year: 2026,
     currency: 'EUR',
-    accounts: [{ id: 'cash', name: 'Cuenta', openingBalance: 0 }],
-    investmentAssets: [
-      { id: 'crypto', name: 'Crypto', openingBalance: 0 },
-      { id: 'bitvavo', name: 'Bitvavo', openingBalance: 0 },
+    accounts: [
+      { kind: 'cash', id: 'cash', name: 'Cuenta', openingBalance: 0 },
+      { kind: 'investment', id: 'crypto', name: 'Crypto', openingBalance: 0 },
+      { kind: 'investment', id: 'bitvavo', name: 'Bitvavo', openingBalance: 0 },
     ],
-    liabilities: [],
+    categories: [
+      { id: 'Crypto', kind: 'investment', name: 'Crypto', sortOrder: 0 },
+      { id: 'Bitvavo', kind: 'investment', name: 'Bitvavo', sortOrder: 1 },
+    ],
     instruments: [instrument('i-btc', 'crypto', 'BTC'), instrument('i-eth', 'crypto', 'ETH')],
     quotes: ethQuote(150),
     transactions: [
@@ -82,9 +85,9 @@ function portfolio(overrides: Record<string, unknown> = {}): State {
       operation('t2', '2026-01-20', 'buy', 8, 100, { instrumentId: 'i-eth', symbol: 'ETH' }),
       operation('t3', '2026-02-12', 'buy', 4, 100, { instrumentId: 'i-eth', symbol: 'ETH' }),
       operation('t4', '2026-02-20', 'sell', 2, 130, { instrumentId: 'i-eth', symbol: 'ETH' }),
-      operation('t5', '2026-03-02', 'buy', 4, 120, { category: 'Bitvavo', symbol: 'ETH' }),
+      operation('t5', '2026-03-02', 'buy', 4, 120, { categoryId: 'Bitvavo', symbol: 'ETH' }),
     ],
-    snapshots: {},
+    wealthSnapshots: [],
     contributions: [],
     ...overrides,
   })

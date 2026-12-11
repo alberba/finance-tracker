@@ -4,6 +4,10 @@ import { monthFromISO, parseISODate, round2, uid } from './utils'
 export interface DueSubscriptionsResult {
   generatedCount: number
   advancedCount: number
+  /** Ids of the transactions this call created, in creation order (#611). */
+  generatedIds: string[]
+  /** Ids of the subscriptions whose next charge date advanced (#612). */
+  advancedIds: string[]
 }
 
 function formatIsoDate(date: Date): string {
@@ -20,7 +24,13 @@ function addMonths(date: Date, months: number, anchorDay: number): Date {
   const targetMonth = date.getUTCMonth() + months
   const targetYear = date.getUTCFullYear() + Math.floor(targetMonth / 12)
   const normalizedMonth = ((targetMonth % 12) + 12) % 12
-  return new Date(Date.UTC(targetYear, normalizedMonth, Math.min(anchorDay, daysInMonth(targetYear, normalizedMonth))))
+  return new Date(
+    Date.UTC(
+      targetYear,
+      normalizedMonth,
+      Math.min(anchorDay, daysInMonth(targetYear, normalizedMonth)),
+    ),
+  )
 }
 
 export function advanceSubscriptionDate(subscription: Subscription): string {
@@ -40,7 +50,9 @@ export function advanceSubscriptionDate(subscription: Subscription): string {
     quarterly: 3,
     yearly: 12,
   }
-  return formatIsoDate(addMonths(current, monthsByFrequency[subscription.frequency], start.getUTCDate()))
+  return formatIsoDate(
+    addMonths(current, monthsByFrequency[subscription.frequency], start.getUTCDate()),
+  )
 }
 
 export function getFirstUpcomingChargeDate(
@@ -53,7 +65,7 @@ export function getFirstUpcomingChargeDate(
     name: '',
     amount: 0,
     accountId: '',
-    category: '',
+    categoryId: null,
     active: true,
   }
   let candidate = normalized.nextChargeDate
@@ -70,9 +82,13 @@ export function getFirstUpcomingChargeDate(
 export function materializeDueSubscriptions(state: State, today: string): DueSubscriptionsResult {
   let generatedCount = 0
   let advancedCount = 0
+  const generatedIds: string[] = []
+  const advancedIds: string[] = []
 
   state.subscriptions.forEach((subscription) => {
-    const accountExists = state.accounts.some((account) => account.id === subscription.accountId)
+    const accountExists = state.accounts.some(
+      (account) => account.kind === 'cash' && account.id === subscription.accountId,
+    )
     if (!subscription.active || !accountExists) {
       return
     }
@@ -85,13 +101,15 @@ export function materializeDueSubscriptions(state: State, today: string): DueSub
           transaction.subscriptionChargeDate === chargeDate,
       )
       if (!alreadyExists) {
+        const generatedId = uid('tx')
+        generatedIds.push(generatedId)
         state.transactions.push({
-          id: uid('tx'),
+          id: generatedId,
           date: chargeDate,
           month: monthFromISO(chargeDate) ?? 1,
           type: 'expense',
           accountId: subscription.accountId,
-          category: subscription.category,
+          categoryId: subscription.categoryId,
           description: subscription.name,
           amount: round2(subscription.amount),
           subscriptionId: subscription.id,
@@ -106,8 +124,9 @@ export function materializeDueSubscriptions(state: State, today: string): DueSub
       }
       subscription.nextChargeDate = nextChargeDate
       advancedCount += 1
+      if (!advancedIds.includes(subscription.id)) advancedIds.push(subscription.id)
     }
   })
 
-  return { generatedCount, advancedCount }
+  return { generatedCount, advancedCount, advancedIds, generatedIds }
 }

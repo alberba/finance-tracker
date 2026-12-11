@@ -1,10 +1,10 @@
-import type { State, Transaction } from '../../scripts/types'
+import { categoryNameOf } from '../../lib/categories'
+import type { Category, State, Transaction } from '../../scripts/types'
 
 export interface DataSummaryViewModel {
   totalTransactions: number
   totalSnapshots: number
   totalContributions: number
-  meta: string
 }
 
 const CSV_HEADER = [
@@ -28,40 +28,30 @@ const CSV_HEADER = [
 
 type CsvField = string | number | undefined
 
-const SAVED_AT_FORMAT = new Intl.DateTimeFormat('es-ES', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-})
-
-function formatSavedAt(savedAt: string | null | undefined): string {
-  const date = savedAt ? new Date(savedAt) : null
-  return date && !Number.isNaN(date.getTime()) ? SAVED_AT_FORMAT.format(date) : 'nunca'
-}
-
 export function buildDataSummaryViewModel(state: State): DataSummaryViewModel {
-  const source = state.meta?.source || 'desconocido'
-
   return {
     totalTransactions: state.transactions.length,
-    totalSnapshots: Object.keys(state.snapshots || {}).length,
+    totalSnapshots: state.wealthSnapshots?.length ?? 0,
     totalContributions: state.contributions.length,
-    meta: `Origen: ${source} · Último guardado local: ${formatSavedAt(state.meta?.savedAt)}`,
   }
 }
 
 export function buildTransactionsCsv(state: State): string {
-  return transactionsToCsv(state.transactions)
+  return transactionsToCsv(state.transactions, state.categories)
 }
 
 /** The CSV of any list of movements, with the header the full export uses. */
-export function transactionsToCsv(transactions: Transaction[]): string {
+export function transactionsToCsv(
+  transactions: Transaction[],
+  categories: readonly Category[] = [],
+): string {
   const rows = transactions.map((item: Transaction) => [
     item.id,
     item.date,
     item.month,
     item.type,
     item.accountId,
-    item.category,
+    categoryNameOf(categories, item.categoryId),
     item.description,
     item.amount,
     item.time || '',

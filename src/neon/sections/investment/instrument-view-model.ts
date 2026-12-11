@@ -6,6 +6,7 @@ import {
   type AccountPosition,
 } from '../../../domain/investment/positions'
 import type { InvestmentDashboardViewModel } from '../../../domain/investment/view-model'
+import { accountNameOf } from '../../../lib/accounts'
 import { formatDecimal, formatMoney } from '../../../lib/format'
 import type { State, Transaction } from '../../../scripts/types'
 import { groupByYear, isOperation, newestFirst, type AssetYear } from './movements'
@@ -110,8 +111,7 @@ export function instrumentDetail(
     positions: held.map((position) =>
       positionLine(
         position,
-        state.investmentAssets.find((account) => account.id === position.accountId)?.name ??
-          position.accountId,
+        accountNameOf(state.accounts, position.accountId) || position.accountId,
       ),
     ),
     total: totalOf(held),

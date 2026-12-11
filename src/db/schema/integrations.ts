@@ -38,7 +38,6 @@ export const stockeventsSymbolMappings = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id),
-    legacyId: text("legacy_id"),
     categoryId: text("category_id").references(() => categories.id),
     stockeventsSymbol: text("stockevents_symbol").notNull(),
     sync: integer("sync").notNull().default(0),
@@ -53,10 +52,6 @@ export const stockeventsSymbolMappings = sqliteTable(
     uniqueIndex("stockevents_symbol_mappings_user_id_symbol_idx").on(
       table.userId,
       table.stockeventsSymbol,
-    ),
-    uniqueIndex("stockevents_symbol_mappings_user_id_legacy_id_idx").on(
-      table.userId,
-      table.legacyId,
     ),
   ],
 );

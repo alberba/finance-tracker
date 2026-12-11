@@ -116,7 +116,7 @@ export function usePrepareSession() {
     if (!month) return
     const withRepeat = repeat.value && month < 12
     for (const write of cellsToWrite(view.value, groups.value, values.value, month, withRepeat)) {
-      budgetStore.updateBudgetValue(write.type, write.category, write.month, write.value)
+      budgetStore.updateBudgetValue(write.categoryId, view.value.year, write.month, write.value)
     }
     const summary = savedSummary(month, withRepeat)
     confirmation.value = `${summary}.`

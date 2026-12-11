@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef } from 'vue'
 
+import { categoryNameOf } from '../../../lib/categories'
 import { formatDayMonth } from '../../../lib/format'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import NeonButton from '../../ui/NeonButton.vue'
@@ -70,11 +71,11 @@ const active = computed<ActiveFilter[]>(() => {
       label: amountFilterLabel(extra.value, currency.value),
       clear: () => clearExtra(['min', 'max']),
     })
-  if (extra.value.category)
+  if (extra.value.categoryId !== undefined)
     list.push({
       key: 'category',
-      label: extra.value.category,
-      clear: () => clearExtra(['category']),
+      label: categoryNameOf(financialStateStore.state.categories, extra.value.categoryId),
+      clear: () => clearExtra(['categoryId']),
     })
   return list
 })

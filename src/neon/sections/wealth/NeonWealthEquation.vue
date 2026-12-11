@@ -20,19 +20,19 @@ defineProps<{
     <span class="whitespace-nowrap">
       Efectivo
       <b class="font-display text-text text-[16px] font-semibold tabular-nums">{{
-        formatMoney(totals.accounts)
+        formatMoney(totals.cash)
       }}</b>
     </span>
     <span class="whitespace-nowrap">
       <span class="font-display me-2" aria-hidden="true">+</span>Inversión
       <b class="font-display text-text text-[16px] font-semibold tabular-nums">{{
-        formatMoney(totals.investments)
+        formatMoney(totals.investment)
       }}</b>
     </span>
     <span class="whitespace-nowrap">
       <span class="font-display me-2" aria-hidden="true">−</span>Pasivos
       <b class="font-display text-text text-[16px] font-semibold tabular-nums">{{
-        formatMoney(totals.liabilities)
+        formatMoney(totals.liability)
       }}</b>
     </span>
     <span class="whitespace-nowrap">

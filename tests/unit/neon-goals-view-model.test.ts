@@ -14,7 +14,7 @@ import {
   selectedGoal,
   splitView,
 } from '../../src/neon/sections/goals/view-model'
-import type { SavingGoal, State, Transaction } from '../../src/scripts/types'
+import type { Goal, State, Transaction } from '../../src/scripts/types'
 
 /** 9 October 2026, the day the artboard is drawn on. */
 const NOW = new Date(2026, 9, 9)
@@ -27,18 +27,18 @@ function saving(date: string, category: string, amount: number): Transaction {
     type: 'saving',
     accountId: 'nomina',
     destinationAccountId: 'hucha',
-    category,
+    categoryId: category,
     description: category,
     amount,
   }
 }
 
-function goal(id: string, targetAmount: number, plan: Partial<SavingGoal> = {}): SavingGoal {
-  return { id, name: id, category: id, targetAmount, ...plan }
+function goal(id: string, targetAmount: number, plan: Partial<Goal> = {}): Goal {
+  return { id, key: `saving:${id}`, name: id, categoryId: id, targetAmount, ...plan }
 }
 
-function state(goals: SavingGoal[], transactions: Transaction[]): State {
-  return { savingGoals: goals, transactions } as unknown as State
+function state(goals: Goal[], transactions: Transaction[]): State {
+  return { goals, transactions } as unknown as State
 }
 
 // The four goals of the artboard, each with what it has saved so far.
@@ -255,18 +255,25 @@ describe('split of the monthly saving', () => {
 })
 
 describe('monthly saving and a new goal', () => {
-  const budget = {
-    saving: {
-      Hucha: Array(12)
-        .fill(0)
-        .map((_, i) => (i === 9 ? 1200 : 900)),
-      Coche: Array(12).fill(150),
-    },
-  }
+  const planCells = (categoryId: string, amountForMonth: (monthIndex: number) => number) =>
+    Array.from({ length: 12 }, (_, index) => ({
+      categoryId,
+      year: 2026,
+      month: (index + 1) as Month,
+      amount: amountForMonth(index),
+    }))
+  const budgetCells = [
+    ...planCells('Hucha', (index) => (index === 9 ? 1200 : 900)),
+    ...planCells('Coche', () => 150),
+  ]
+  const categories = [
+    { id: 'Hucha', kind: 'saving' as const, name: 'Hucha', sortOrder: 0 },
+    { id: 'Coche', kind: 'saving' as const, name: 'Coche', sortOrder: 1 },
+  ]
 
   it('takes what the budget sets aside for saving this month', () => {
-    expect(monthlySaving({ budget } as unknown as State, 2026, NOW)).toBe(1350)
-    expect(monthlySaving({ budget } as unknown as State, 2025, NOW)).toBe(0)
+    expect(monthlySaving({ budgetCells, categories } as unknown as State, 2026, NOW)).toBe(1350)
+    expect(monthlySaving({ budgetCells, categories } as unknown as State, 2025, NOW)).toBe(0)
   })
 
   it('leaves free what the goals do not already take', () => {

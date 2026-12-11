@@ -28,9 +28,9 @@ function stubDom() {
   return { reload, click }
 }
 
-const backupFile = { text: async () => '{"format":"finance-tracker/v2-export"}' } as File
+const backupFile = { text: async () => '{"format":"finance-tracker/export"}' } as File
 
-describe('useDataStore — JSON backup on sync v2', () => {
+describe('useDataStore — JSON backup through sync', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.mocked(fetchBackup).mockReset()
@@ -71,7 +71,7 @@ describe('useDataStore — JSON backup on sync v2', () => {
     await useDataStore().importJson(backupFile)
 
     expect(syncStore.flush).toHaveBeenCalledTimes(1)
-    expect(restoreBackup).toHaveBeenCalledWith('{"format":"finance-tracker/v2-export"}')
+    expect(restoreBackup).toHaveBeenCalledWith('{"format":"finance-tracker/export"}')
     expect(reload).toHaveBeenCalledTimes(1)
   })
 

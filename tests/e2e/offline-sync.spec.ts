@@ -2,8 +2,8 @@ import { test, expect, devices, type BrowserContext, type Page } from '@playwrig
 import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 
 /**
- * WP10 — offline CRUD + sync-on-reconnect E2E, sync-v2 flow
- * (`playwright.sync-v2.config.ts`).
+ * WP10 — offline CRUD + sync-on-reconnect E2E, sync flow
+ * (`playwright.sync.config.ts`).
  *
  * The engine under test is `src/stores/sync.ts` (WP7): every domain
  * mutation is optimistic (written to IndexedDB immediately, queued in the
@@ -33,7 +33,7 @@ async function provisionUser(
   const tracker = new FinanceTrackerPage(page)
   await tracker.goto()
   // `goto()` waits for the app's explicit post-hydration readiness marker.
-  // Sync-v2 can keep network work in flight, so `networkidle` is not a safe
+  // Sync can keep network work in flight, so `networkidle` is not a safe
   // proxy for readiness here.
   return { tracker, page }
 }
@@ -50,7 +50,7 @@ function uniqueEmail(label: string): string {
  * `syncStore.init()` → `/api/changes` (pull) → `/api/sync` (flush) chain —
  * `syncStatus` defaults to `'idle'` ("Sincronizado" with no "N
  * pendiente(s)" suffix) *before* that chain has even started, and a
- * fire-and-forget mutation (`void syncListDiff(...)`, called from a
+ * fire-and-forget mutation (a `void`-published intention, called from a
  * form-save handler that resolves synchronously with the save itself) can
  * likewise not have reached its first `await` yet. Waiting for
  * `networkidle` (no in-flight requests for 500ms) after the first sighting
@@ -64,7 +64,7 @@ async function waitForSynced(page: Page): Promise<void> {
   await expect(page.locator(SYNC_STATUS)).toContainText('Sincronizado', { timeout: 15000 })
 }
 
-test.describe('Sincronización offline (sync v2)', () => {
+test.describe('Sincronización offline (sync)', () => {
   test('CRUD sin conexión persiste localmente y se sincroniza al reconectar, sin duplicados', async ({
     browser,
   }) => {
@@ -124,8 +124,8 @@ test.describe('Sincronización offline (sync v2)', () => {
       await deviceOne.addAccount({ name: 'Cuenta Compartida', openingBalance: 0 })
       // Wait for the account's own `create` command to sync before
       // referencing it from a transaction: `resolveEntityId` only resolves
-      // an account that already has its v2 row, so the transaction's own
-      // sync-v2 create would otherwise be skipped.
+      // an account that already has its server row, so the transaction's own
+      // sync create would otherwise be skipped.
       await waitForSynced(pageOne)
       await deviceOne.addCustomTransaction({
         date: '2026-02-05',

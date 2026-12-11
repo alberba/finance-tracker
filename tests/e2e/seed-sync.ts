@@ -1,0 +1,316 @@
+import { createRequire } from 'node:module'
+import { expect, type APIRequestContext, type Page } from '@playwright/test'
+import { DEFAULT_INVESTMENT_GROUPING } from '../../src/lib/investment-grouping'
+import type { State } from '../../src/scripts/types'
+import { projectSyncState } from '../../src/lib/client/state-projection'
+import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
+import { monthFromISO } from '../../src/scripts/utils'
+
+const require = createRequire(import.meta.url)
+const seedJson = require('../fixtures/seed.json') as Partial<State> & {
+  transactions: Array<State['transactions'][number]>
+  contributions: Array<State['contributions'][number]>
+}
+
+/**
+ * The Excel seed is a partial State: the collections it doesn't carry are
+ * empty, and each movement and contribution takes the defaults the export
+ * builder below reads (declared, flow source). There is no completion pass
+ * after this — the seed is test input, written whole here.
+ */
+const seed: State = {
+  dashboardLayout: seedJson.dashboardLayout ?? null,
+  investmentGrouping: seedJson.investmentGrouping ?? DEFAULT_INVESTMENT_GROUPING,
+  onboardingPresented: false,
+  onboardingDismissed: false,
+  onboardingCompleted: false,
+  onboardingStep: 0,
+  tourDesktopSeen: false,
+  tourMobileSeen: false,
+  theme: null,
+  year: seedJson.year ?? new Date().getFullYear(),
+  currency: seedJson.currency ?? 'EUR',
+  twrLiquidityAccountIds: seedJson.twrLiquidityAccountIds ?? [],
+  accounts: seedJson.accounts ?? [],
+  categories: seedJson.categories ?? [],
+  transactions: (seedJson.transactions ?? []).map((transaction) => ({
+    declared: false,
+    ...transaction,
+  })),
+  subscriptions: seedJson.subscriptions ?? [],
+  wealthSnapshots: seedJson.wealthSnapshots ?? [],
+  budgetCells: seedJson.budgetCells ?? [],
+  goals: seedJson.goals ?? [],
+  contributions: (seedJson.contributions ?? []).map((contribution) => ({
+    flowSource: 'allocations' as const,
+    warnings: [] as string[],
+    ...contribution,
+  })),
+  instruments: seedJson.instruments ?? [],
+  quotes: seedJson.quotes ?? {},
+  recurringRules: seedJson.recurringRules ?? [],
+  pendingMovements: seedJson.pendingMovements ?? [],
+  stockEvents: seedJson.stockEvents ?? {
+    enabled: false,
+    apiKey: '',
+    tradesToCash: false,
+    symbolMappings: [],
+    cashMappings: [],
+    cashSyncEntries: [],
+  },
+}
+
+function buildSeedExport(seed: State) {
+  const currency = seed.currency
+  const accountIds = new Set(seed.accounts.map((a) => a.id))
+  const accounts = seed.accounts.map((account) => ({
+    id: account.id,
+    name: account.name,
+    kind: account.kind,
+    currency,
+    openingBalance: account.openingBalance,
+    isArchived: false,
+  }))
+
+  const categories = seed.categories.map((category) => ({
+    id: category.id,
+    name: category.name,
+    kind: category.kind,
+    sortOrder: category.sortOrder,
+    emoji: category.emoji ?? undefined,
+  }))
+  const knownCategoryIds = new Set(categories.map((category) => category.id))
+  const categoryIdFor = (categoryId: string | null): string | null =>
+    categoryId && knownCategoryIds.has(categoryId) ? categoryId : null
+
+  // Las celdas cuya categoría no forma parte del export se omiten: no
+  // tienen destino en la importación.
+  const budgetEntries = seed.budgetCells.flatMap((cell) => {
+    const categoryId = categoryIdFor(cell.categoryId)
+    if (!categoryId) return []
+    return [
+      {
+        categoryId,
+        year: cell.year,
+        month: cell.month,
+        amount: cell.amount,
+        currency,
+      },
+    ]
+  })
+
+  const wealthSnapshots = seed.wealthSnapshots.map((snapshot) => ({
+    id: snapshot.id,
+    snapshotDate: `${snapshot.year}-${String(snapshot.month).padStart(2, '0')}-01`,
+    year: snapshot.year,
+    month: snapshot.month,
+    balances: Object.entries(snapshot.balances)
+      .filter(([id]) => accountIds.has(id))
+      .map(([accountId, balance]) => ({
+        accountId,
+        balance,
+        currency,
+      })),
+  }))
+
+  return {
+    format: 'finance-tracker/export',
+    exportedAt: '2026-01-01T00:00:00.000Z',
+    userId: 'e2e-seed',
+    settings: {
+      currency,
+      dashboardLayout: seed.dashboardLayout,
+      investmentGrouping: seed.investmentGrouping,
+      stockeventsEnabled: seed.stockEvents.enabled,
+      stockeventsTradesToCash: seed.stockEvents.tradesToCash,
+    },
+    accounts,
+    categories,
+    twrLiquidityAccounts: seed.twrLiquidityAccountIds
+      .filter((id) => accountIds.has(id))
+      .map((accountId) => ({ accountId })),
+    transactions: seed.transactions
+      .filter((t) => accountIds.has(t.accountId))
+      .map((transaction) => ({
+        id: transaction.id,
+        accountId: transaction.accountId,
+        categoryId: categoryIdFor(transaction.categoryId),
+        type: transaction.type,
+        date: transaction.date,
+        description: transaction.description,
+        amount: transaction.amount,
+        currency,
+        declared: transaction.declared,
+        time: transaction.time,
+        accountingMonth:
+          monthFromISO(transaction.date) === transaction.month ? null : transaction.month,
+        remoteOperation: transaction.remoteOperation,
+        operation: transaction.side
+          ? {
+              side: transaction.side,
+              symbol: transaction.symbol,
+              units: transaction.units,
+              unitPrice: transaction.unitPrice,
+              fee: transaction.fee,
+            }
+          : null,
+      })),
+    subscriptions: seed.subscriptions.map((s) => ({
+      ...s,
+      categoryId: categoryIdFor(s.categoryId),
+      isActive: s.active,
+      currency,
+    })),
+    recurringRules: seed.recurringRules.map((r) => ({
+      ...r,
+      name: r.description,
+      categoryId: categoryIdFor(r.categoryId),
+      nextRunDate: r.nextOccurrenceDate,
+      status: r.active ? 'active' : 'paused',
+      currency,
+    })),
+    pendingMovements: seed.pendingMovements.map((p) => ({
+      ...p,
+      recurringRuleId: p.ruleId,
+      categoryId: categoryIdFor(p.categoryId),
+      dueDate: p.occurrenceDate,
+      currency,
+    })),
+    budgetEntries,
+    goals: seed.goals.map((goal) => ({
+      id: goal.id,
+      key: goal.key,
+      categoryId: goal.categoryId,
+      name: goal.name,
+      targetYear: goal.targetYear ?? null,
+      targetMonth: goal.targetMonth ?? null,
+      monthlyAmount: goal.monthlyAmount ?? null,
+      targetAmount: goal.targetAmount,
+      currency,
+    })),
+    wealthSnapshots,
+    contributions: seed.contributions.map((contribution) => ({
+      ...contribution,
+      currency,
+      allocations: (contribution.flowAllocations ?? [])
+        .filter((a) => accountIds.has(a.accountId))
+        .map((allocation) => ({
+          accountId: allocation.accountId,
+          amount: allocation.amount,
+          currency,
+        })),
+    })),
+    userInstruments: seed.instruments.map((i) => ({
+      instrumentId: i.id,
+      alias: i.investmentAssetId,
+      quoteConfig: {
+        type: i.type,
+        symbol: i.symbol,
+        market: i.market,
+        currency: i.currency,
+        provider: i.provider,
+        active: i.active,
+      },
+    })),
+    stockeventsSymbolMappings: seed.stockEvents.symbolMappings.map((m) => ({
+      ...m,
+      stockeventsSymbol: m.targetSymbol || m.symbol,
+    })),
+    stockeventsCashMappings: seed.stockEvents.cashMappings,
+    stockeventsCashSyncEntries: seed.stockEvents.cashSyncEntries,
+  }
+}
+
+const seedExport = buildSeedExport(seed)
+
+/** Headers for direct test API writes, matching the client's authenticated sync request. */
+export async function syncTestHeaders(
+  request: APIRequestContext,
+  email: string,
+): Promise<Record<string, string>> {
+  const response = await request.get('/api/session', {
+    headers: { 'X-Test-User-Email': email },
+  })
+  expect(response.ok(), await response.text()).toBe(true)
+  const { user } = (await response.json()) as { user: { id: string } }
+  return {
+    'X-Test-User-Email': email,
+    'X-Finance-User-Id': user.id,
+  }
+}
+
+/** Restores the app's existing finance scenario through the supported backup import API. */
+export async function seedSyncUser(request: APIRequestContext, email: string): Promise<void> {
+  const response = await request.post('/api/data/import?mode=replace', {
+    headers: { 'X-Test-User-Email': email },
+    data: seedExport,
+  })
+  expect(response.ok(), await response.text()).toBe(true)
+  expect((await response.json()).skipped).toEqual({})
+}
+
+/** Reads the same bootstrap contract the authenticated application consumes. */
+export async function readScenarioState(page: Page): Promise<State> {
+  await new FinanceTrackerPage(page).waitForSync()
+  const response = await page.request.get('/api/bootstrap')
+  expect(response.ok()).toBe(true)
+  return projectSyncState(await response.json())
+}
+
+/** Installs scenario edits through the existing backup contract, then reloads the app. */
+export async function editScenarioState(page: Page, edit: (state: State) => void): Promise<void> {
+  const state = await readScenarioState(page)
+  edit(state)
+  const response = await page.request.post('/api/data/import?mode=replace', {
+    data: buildSeedExport(state),
+  })
+  expect(response.ok(), await response.text()).toBe(true)
+  expect((await response.json()).skipped).toEqual({})
+  await new FinanceTrackerPage(page).reload()
+}
+
+/**
+ * Gives Fondos Indexados a position: VWCE, 10 titles bought in January at 100 € and 5 more in
+ * February at 110 €. Opens the app on the cover of Inversión afterwards.
+ */
+export async function holdVwceInFondos(page: Page): Promise<void> {
+  await editScenarioState(page, (state) => {
+    state.instruments = [
+      {
+        id: 'e2e-vwce',
+        investmentAssetId: state.accounts.find((a) => a.name === 'Fondos Indexados')!.id,
+        type: 'etf',
+        symbol: 'VWCE',
+        market: 'XETRA',
+        currency: 'EUR',
+        provider: 'yahoo',
+        active: true,
+      },
+    ]
+    state.transactions.push(
+      ...(
+        [
+          ['e2e-buy-1', '2026-01-12', 1, 10, 100],
+          ['e2e-buy-2', '2026-02-12', 2, 5, 110],
+        ] as const
+      ).map(([id, date, month, units, unitPrice]) => ({
+        id,
+        date,
+        month,
+        type: 'investment' as const,
+        accountId: state.accounts[0].id,
+        categoryId:
+          state.categories.find(
+            (category) => category.kind === 'investment' && category.name === 'Fondos Indexados',
+          )?.id ?? null,
+        description: `Compra ${units} VWCE`,
+        amount: units * unitPrice,
+        side: 'buy' as const,
+        units,
+        unitPrice,
+        symbol: 'VWCE',
+        instrumentId: 'e2e-vwce',
+      })),
+    )
+  })
+}

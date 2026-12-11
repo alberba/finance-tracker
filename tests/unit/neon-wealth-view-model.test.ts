@@ -32,11 +32,11 @@ function state(): State {
   return {
     year: 2020,
     accounts: [
-      { id: 'bank', name: 'Banco', openingBalance: 1000 },
-      { id: 'cash', name: 'Efectivo en mano', openingBalance: 50 },
+      { kind: 'cash', id: 'bank', name: 'Banco', openingBalance: 1000 },
+      { kind: 'cash', id: 'cash', name: 'Efectivo en mano', openingBalance: 50 },
+      { kind: 'investment', id: 'fund', name: 'Fondo', openingBalance: 2000 },
+      { kind: 'liability', id: 'car', name: 'Coche', openingBalance: 500 },
     ],
-    investmentAssets: [{ id: 'fund', name: 'Fondo', openingBalance: 2000 }],
-    liabilities: [{ id: 'car', name: 'Coche', openingBalance: 500 }],
     transactions: [
       {
         id: 'pay',
@@ -44,20 +44,20 @@ function state(): State {
         month: 3,
         type: 'income',
         accountId: 'bank',
-        category: 'Nómina',
+        categoryId: 'Nómina',
         description: 'Nómina',
         amount: 400,
       },
     ],
-    snapshots: {
-      '1': {
+    wealthSnapshots: [
+      {
+        id: 'snap-2020-01',
+        year: 2020,
         month: 1,
-        accounts: { bank: 1000, cash: 50 },
-        investments: { fund: 2000 },
-        liabilities: { car: 500 },
+        balances: { bank: 1000, cash: 50, fund: 2000, car: 500 },
       },
-      '2': { month: 2, accounts: { bank: 1200 }, investments: {}, liabilities: {} },
-    },
+      { id: 'snap-2020-02', year: 2020, month: 2, balances: { bank: 1200 } },
+    ],
   } as unknown as State
 }
 
@@ -66,9 +66,9 @@ const vm = (month: Month = 3, from: State = state()) => buildWealthViewModel(fro
 describe('monthTotals', () => {
   it('adds each group at the month and subtracts the debt from the net', () => {
     expect(monthTotals(vm(), 2)).toEqual({
-      accounts: 1250,
-      investments: 2000,
-      liabilities: 500,
+      cash: 1250,
+      investment: 2000,
+      liability: 500,
       net: 2750,
     })
     expect(monthTotals(vm(), 3).net).toBe(3150)
@@ -118,8 +118,8 @@ describe('composition', () => {
   it('folds everything past the third biggest into one «Resto»', () => {
     const many = state()
     many.accounts.push(
-      { id: 'd', name: 'Hucha', openingBalance: 30 },
-      { id: 'e', name: 'Monedero', openingBalance: 20 },
+      { id: 'd', kind: 'cash', name: 'Hucha', openingBalance: 30 },
+      { id: 'e', kind: 'cash', name: 'Monedero', openingBalance: 20 },
     )
     const mix = composition(vm(3, many), 3)
 
@@ -157,7 +157,7 @@ describe('holdings', () => {
 
 describe('accountDetail', () => {
   it('reads the balance at the picked month against the month before', () => {
-    const detail = accountDetail(vm(), 'accounts', 'bank', 3)!
+    const detail = accountDetail(vm(), 'cash', 'bank', 3)!
 
     expect(detail).toMatchObject({ name: 'Banco', group: 'Efectivo', value: '1.600,00\u00a0€' })
     expect(detail.delta).toEqual({ text: '+400,00\u00a0€', note: 'desde febrero', tone: 'gain' })
@@ -169,7 +169,7 @@ describe('accountDetail', () => {
   })
 
   it('draws one bar per month, the lowest short and the highest full', () => {
-    const { bars } = accountDetail(vm(), 'accounts', 'bank', 3)!
+    const { bars } = accountDetail(vm(), 'cash', 'bank', 3)!
 
     expect(bars).toHaveLength(12)
     expect(bars.slice(0, 3).map((bar) => [bar.label, bar.height, bar.selected])).toEqual([
@@ -181,11 +181,11 @@ describe('accountDetail', () => {
   })
 
   it('has nothing to compare the first month with', () => {
-    expect(accountDetail(vm(), 'accounts', 'bank', 1)!.delta).toBeNull()
+    expect(accountDetail(vm(), 'cash', 'bank', 1)!.delta).toBeNull()
   })
 
   it('reads a debt as negative and outside the share of the assets', () => {
-    const detail = accountDetail(vm(), 'liabilities', 'car', 3)!
+    const detail = accountDetail(vm(), 'liability', 'car', 3)!
 
     expect(detail.value).toBe('−500,00\u00a0€')
     expect(detail.delta).toEqual({ text: 'Sin cambios', note: 'desde febrero', tone: 'muted' })
@@ -193,7 +193,7 @@ describe('accountDetail', () => {
   })
 
   it('is gone when the account no longer exists', () => {
-    expect(accountDetail(vm(), 'accounts', 'nope', 3)).toBeNull()
+    expect(accountDetail(vm(), 'cash', 'nope', 3)).toBeNull()
   })
 })
 
@@ -204,7 +204,7 @@ describe('ledgerGroups', () => {
     expect(cash).toMatchObject({ title: 'Efectivo', count: '2 cuentas' })
     expect(cash.rows[0]).toEqual({
       id: 'bank',
-      kind: 'accounts',
+      kind: 'cash',
       name: 'Banco',
       prev: '1.200,00\u00a0€',
       placeholder: '1.600,00',
@@ -262,24 +262,24 @@ describe('closingEdits', () => {
 
   it('stores what was typed and the calculated balance of every field left empty', () => {
     const fields: Record<string, SnapshotField> = {
-      'accounts:bank': field('1500', 1500, 1500),
-      'accounts:cash': field('', null, 50),
-      'investments:fund': field('', null, 2000),
-      'liabilities:car': field('', null, 500),
+      'cash:bank': field('1500', 1500, 1500),
+      'cash:cash': field('', null, 50),
+      'investment:fund': field('', null, 2000),
+      'liability:car': field('', null, 500),
     }
     const edits = closingEdits(vm(3).groups, (kind, id) => fields[`${kind}:${id}`])
 
     expect(edits).toEqual([
-      { kind: 'accounts', id: 'bank', value: 1500 },
-      { kind: 'accounts', id: 'cash', value: 50 },
-      { kind: 'investments', id: 'fund', value: 2000 },
-      { kind: 'liabilities', id: 'car', value: 500 },
+      { id: 'bank', value: 1500 },
+      { id: 'cash', value: 50 },
+      { id: 'fund', value: 2000 },
+      { id: 'car', value: 500 },
     ])
   })
 
   it('refuses while a field is not a number', () => {
     const edits = closingEdits(vm(3).groups, (kind, id) =>
-      kind === 'accounts' && id === 'bank' ? field('12x', Number.NaN, 1600) : field('', null, 0),
+      kind === 'cash' && id === 'bank' ? field('12x', Number.NaN, 1600) : field('', null, 0),
     )
     expect(edits).toBeNull()
   })
@@ -303,7 +303,7 @@ describe('monthTable', () => {
 
   it('colors only a closed month that moves more than 10 % and 300 € from a closed one', () => {
     const big = state()
-    big.snapshots['2'].accounts.bank = 1600
+    big.wealthSnapshots[1].balances.bank = 1600
     const bank = monthTable(vm(3, big)).rows.find((row) => row.label === 'Banco')!
 
     // Jan → Feb: +600 € and +60 %, both closed. Mar is still open.

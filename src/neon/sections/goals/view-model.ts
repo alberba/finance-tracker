@@ -1,4 +1,6 @@
 import { buildSavingGoals } from '../../../domain/goals/view-model'
+import { categoryById, categoryNameOf } from '../../../lib/categories'
+import { savingGoals } from '../../../lib/goals'
 import { formatMonthName, formatNumber } from '../../../lib/format'
 import { asMonth } from '../../../lib/month'
 import { parseDecimal } from '../../../lib/number'
@@ -55,6 +57,7 @@ function months(count: number): string {
 export interface GoalPlan {
   id: string
   name: string
+  categoryId: string | null
   category: string
   target: number
   /** Everything saved in its category. */
@@ -68,20 +71,22 @@ export interface GoalPlan {
 }
 
 /** The user's savings goals with what each has saved and its plan. */
-export function goalPlans(state: Pick<State, 'savingGoals' | 'transactions'>): GoalPlan[] {
+export function goalPlans(state: Pick<State, 'goals' | 'transactions' | 'categories'>): GoalPlan[] {
   const first = new Map<string, string>()
   for (const tx of state.transactions) {
     if (tx.type !== 'saving' || !tx.date) continue
-    const seen = first.get(tx.category)
-    if (!seen || tx.date < seen) first.set(tx.category, tx.date)
+    if (!tx.categoryId) continue
+    const seen = first.get(tx.categoryId)
+    if (!seen || tx.date < seen) first.set(tx.categoryId, tx.date)
   }
   const measured = new Map(buildSavingGoals(state as State).map((row) => [row.id, row]))
-  return state.savingGoals.map((goal) => {
-    const firstDate = first.get(goal.category)
+  return savingGoals(state.goals).map((goal) => {
+    const firstDate = first.get(goal.categoryId ?? '')
     return {
       id: goal.id,
       name: goal.name,
-      category: goal.category,
+      categoryId: goal.categoryId,
+      category: categoryNameOf(state.categories, goal.categoryId),
       target: measured.get(goal.id)?.target ?? goal.targetAmount,
       saved: measured.get(goal.id)?.saved ?? 0,
       due:
@@ -274,13 +279,21 @@ export function splitView(
 }
 
 /** What the budget sets aside for saving this month; 0 when it is another year's budget. */
-export function monthlySaving(state: Pick<State, 'budget'>, year: number, date: Date): number {
+export function monthlySaving(
+  state: Pick<State, 'budgetCells' | 'categories'>,
+  year: number,
+  date: Date,
+): number {
   if (year !== date.getFullYear()) return 0
-  const month = date.getMonth()
-  return Object.values(state.budget.saving ?? {}).reduce(
-    (sum, plan) => sum + Number(plan?.[month] ?? 0),
-    0,
-  )
+  const month = asMonth(date.getMonth() + 1) ?? 1
+  return (state.budgetCells ?? [])
+    .filter(
+      (cell) =>
+        cell.year === year &&
+        cell.month === month &&
+        categoryById(state.categories, cell.categoryId)?.kind === 'saving',
+    )
+    .reduce((sum, cell) => sum + Number(cell.amount || 0), 0)
 }
 
 /** The monthly saving the goals do not already take. */

@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { groupByInstrument, groupByType } from '../../src/domain/investment/grouping'
 import { buildAccountPositions } from '../../src/domain/investment/positions'
 import type { Month } from '../../src/lib/month'
-import { normalizeState } from '../../src/scripts/state'
+import { makeState } from '../helpers/state'
+import type { Instrument, Quote, Transaction } from '../../src/scripts/types'
 
-function instrument(id: string, accountId: string, symbol: string, type: string) {
+function instrument(id: string, accountId: string, symbol: string, type: Instrument['type']): Instrument {
   return {
     id,
     investmentAssetId: accountId,
@@ -23,15 +24,15 @@ function buy(
   date: string,
   units: number,
   unitPrice: number,
-  extra: Record<string, unknown>,
-) {
+  extra: Partial<Transaction> = {},
+): Transaction {
   return {
     id,
     date,
     month: Number(date.slice(5, 7)) as Month,
     type: 'investment',
     accountId: 'cash',
-    category: 'Inversión',
+    categoryId: 'Inversión',
     description: `buy ${units}`,
     amount: units * unitPrice,
     side: 'buy',
@@ -41,7 +42,7 @@ function buy(
   }
 }
 
-function quote(instrumentId: string, price: number) {
+function quote(instrumentId: string, price: number): Quote {
   return {
     instrumentId,
     price,
@@ -60,15 +61,14 @@ function quote(instrumentId: string, price: number) {
 // ETH en dos cuentas (Bitvavo y Trade Republic), BTC en Bitvavo, un ETF y una
 // acción en Trade Republic. Cotizan todos.
 function portfolio() {
-  return normalizeState({
+  return makeState({
     year: 2026,
     currency: 'EUR',
-    accounts: [{ id: 'cash', name: 'Cuenta', openingBalance: 0 }],
-    investmentAssets: [
-      { id: 'bitvavo', name: 'Bitvavo', openingBalance: 0 },
-      { id: 'tr', name: 'Trade Republic', openingBalance: 0 },
+    accounts: [
+      { kind: 'cash', id: 'cash', name: 'Cuenta', openingBalance: 0 },
+      { kind: 'investment', id: 'bitvavo', name: 'Bitvavo', openingBalance: 0 },
+      { kind: 'investment', id: 'tr', name: 'Trade Republic', openingBalance: 0 },
     ],
-    liabilities: [],
     instruments: [
       instrument('i-btc', 'bitvavo', 'BTC', 'crypto'),
       instrument('i-eth', 'bitvavo', 'ETH', 'crypto'),
@@ -88,7 +88,7 @@ function portfolio() {
       buy('t4', '2026-02-01', 10, 100, { instrumentId: 'i-xdwh', destinationAccountId: 'tr' }),
       buy('t5', '2026-02-02', 4, 100, { instrumentId: 'i-aapl', destinationAccountId: 'tr' }),
     ],
-    snapshots: {},
+    wealthSnapshots: [],
     contributions: [],
   })
 }

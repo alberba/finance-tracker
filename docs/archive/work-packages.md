@@ -4,7 +4,7 @@
 
 > Plan histórico de la migración ya ejecutada. Las tareas y comandos v1 de este documento
 > no describen el runtime actual; la transición se cierra según
-> [retirada de v1](../migration/retention-checklist.md).
+> [retirada de v1](retention-checklist.md).
 
 ## Contradictions & gaps to flag before starting (read this first)
 

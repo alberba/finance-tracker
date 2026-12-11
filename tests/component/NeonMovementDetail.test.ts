@@ -7,7 +7,17 @@ import { movementDetail } from '../../src/neon/sections/transactions/registry-vi
 import type { Transaction } from '../../src/scripts/types'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 
-vi.mock('../../src/lib/client/movement-commands', () => ({ syncMovements: vi.fn() }))
+vi.mock('../../src/lib/client/movement-commands', () => ({
+  publishMovementCreate: vi.fn(),
+  publishMovementUpdate: vi.fn(),
+  publishMovementRemove: vi.fn(),
+  publishMovementsCreate: vi.fn(),
+  publishMovementsUpdate: vi.fn(),
+  publishMovementsRemove: vi.fn(),
+  buildMovementSavePublication: vi.fn(),
+  buildMovementData: vi.fn(),
+  movementFingerprint: vi.fn(),
+}))
 
 const payroll: Transaction = {
   id: 'tx-payroll',
@@ -15,7 +25,7 @@ const payroll: Transaction = {
   month: 8,
   type: 'income',
   accountId: 'corriente',
-  category: 'Nómina',
+  categoryId: 'Nómina',
   description: 'Nómina de agosto',
   amount: 2000,
   createdAt: '2026-08-28T00:00:00.000Z',
@@ -28,9 +38,11 @@ beforeEach(() => {
   pinia = createPinia()
   setActivePinia(pinia)
   useFinancialStateStore().patchState((draft) => {
-    draft.accounts = [{ id: 'corriente', name: 'Corriente', openingBalance: 0 }]
-    draft.incomeCategories = ['Nómina']
-    draft.expenseCategories = ['Comida']
+    draft.accounts = [{ id: 'corriente', kind: 'cash', name: 'Corriente', openingBalance: 0 }]
+    draft.categories = [
+      { id: 'Nómina', kind: 'income', name: 'Nómina', sortOrder: 0 },
+      { id: 'Comida', kind: 'expense', name: 'Comida', sortOrder: 0 },
+    ]
     draft.transactions = [{ ...payroll }]
   })
 })
@@ -49,9 +61,7 @@ const dateInput = (wrapper: Wrapper) =>
 const accountingMonthSelect = (wrapper: Wrapper) =>
   wrapper
     .findAll('select')
-    .find((select) =>
-      select.element.closest('label')?.textContent?.includes('Cuenta en el mes'),
-    )
+    .find((select) => select.element.closest('label')?.textContent?.includes('Cuenta en el mes'))
 
 async function typeDate(wrapper: Wrapper, text: string) {
   const input = dateInput(wrapper)
@@ -71,6 +81,7 @@ async function openEditor() {
       movement,
       detail: movementDetail(movement, financialStore.transactions, {
         currency: 'EUR',
+        categories: financialStore.state.categories,
         accountName: () => 'Corriente',
         plannedFor: () => 0,
       }),

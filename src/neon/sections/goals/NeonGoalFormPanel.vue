@@ -4,7 +4,7 @@ import { computed, reactive, watch } from 'vue'
 import { formatNumber } from '../../../lib/format'
 import { round2 } from '../../../lib/number'
 
-import type { SavingGoal } from '../../../scripts/types'
+import type { Category, Goal } from '../../../scripts/types'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
 import {
@@ -25,15 +25,15 @@ import {
 const props = defineProps<{
   /** The goal being edited; null for a new one. */
   goal: GoalPlan | null
-  categories: string[]
+  categories: Category[]
   /** The monthly saving the other goals leave free; null when the budget sets none aside. */
   free: number | null
   /** This month, as a month number. */
   now: number
 }>()
 const emit = defineEmits<{
-  create: [input: Omit<SavingGoal, 'id'>, newCategory: boolean]
-  update: [id: string, input: Omit<SavingGoal, 'id'>]
+  create: [input: Omit<Goal, 'id' | 'key'> & { newCategoryName?: string }]
+  update: [id: string, input: Omit<Goal, 'id' | 'key'>]
   remove: [id: string]
 }>()
 
@@ -43,7 +43,7 @@ const FORM_ID = 'neon-goal-form'
 const NEW_CATEGORY = ''
 const DEFAULT_MONTHS = 18
 
-const form = reactive({ name: '', amount: '', due: 0, category: NEW_CATEGORY })
+const form = reactive({ name: '', amount: '', due: 0, categoryId: NEW_CATEGORY })
 
 watch(
   open,
@@ -57,9 +57,9 @@ watch(
             name: goal.name,
             amount: formatNumber(round2(goal.target), Number.isInteger(goal.target) ? 0 : 2),
             due: goal.due ?? props.now + DEFAULT_MONTHS,
-            category: goal.category,
+            categoryId: goal.categoryId ?? NEW_CATEGORY,
           }
-        : { name: '', amount: '', due: props.now + DEFAULT_MONTHS, category: NEW_CATEGORY },
+        : { name: '', amount: '', due: props.now + DEFAULT_MONTHS, categoryId: NEW_CATEGORY },
     )
   },
   { immediate: true },
@@ -68,12 +68,17 @@ watch(
 const target = computed(() => parseAmount(form.amount))
 const name = computed(() => form.name.trim())
 // A new category takes the goal's name; one by that name already is the same category.
-const category = computed(() =>
-  form.category === NEW_CATEGORY && props.categories.includes(name.value)
-    ? name.value
-    : form.category,
+const existingByName = computed(() =>
+  form.categoryId === NEW_CATEGORY
+    ? props.categories.find((category) => category.name === name.value)
+    : undefined,
 )
-const newCategory = computed(() => category.value === NEW_CATEGORY)
+const categoryId = computed(() =>
+  form.categoryId === NEW_CATEGORY ? (existingByName.value?.id ?? null) : form.categoryId,
+)
+const newCategoryName = computed(() =>
+  form.categoryId === NEW_CATEGORY && !existingByName.value ? name.value : undefined,
+)
 
 const whens = computed(() => {
   const options = WHEN_OPTIONS.map((option) => ({
@@ -104,12 +109,17 @@ function save(): void {
   const input = {
     name: name.value,
     targetAmount: target.value,
-    category: newCategory.value ? name.value : category.value,
+    categoryId: categoryId.value,
     targetYear: year,
     targetMonth: month,
   }
   if (props.goal) emit('update', props.goal.id, input)
-  else emit('create', { ...input, monthlyAmount: fit.value.needed }, newCategory.value)
+  else
+    emit('create', {
+      ...input,
+      monthlyAmount: fit.value.needed,
+      ...(newCategoryName.value ? { newCategoryName: newCategoryName.value } : {}),
+    })
 }
 
 const fieldClass =
@@ -175,7 +185,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
         <label for="neon-goal-category">Categoría de ahorro</label>
         <select
           id="neon-goal-category"
-          v-model="form.category"
+          v-model="form.categoryId"
           name="goalCategory"
           aria-describedby="neon-goal-category-note"
           :class="fieldClass"
@@ -183,7 +193,9 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
           <option v-if="!goal" :value="NEW_CATEGORY">
             {{ name ? `Una nueva: «${name}»` : 'Una nueva, con el nombre del objetivo' }}
           </option>
-          <option v-for="option in categories" :key="option" :value="option">{{ option }}</option>
+          <option v-for="option in categories" :key="option.id" :value="option.id">
+            {{ option.name }}
+          </option>
         </select>
         <p id="neon-goal-category-note" class="text-muted text-[13px] font-normal">
           El objetivo suma los ahorros de esta categoría, también los anteriores.

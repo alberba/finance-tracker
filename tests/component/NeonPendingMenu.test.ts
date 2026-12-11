@@ -1,3 +1,4 @@
+import { makeState } from '../helpers/state'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -17,7 +18,7 @@ function pendingMovement(id: string, description: string, amount: number) {
     occurrenceDate: '2026-02-01',
     type: 'expense' as const,
     accountId: 'acc-cash',
-    category: 'Vivienda',
+    categoryId: 'Vivienda',
     description,
     amount,
     status: 'pending' as const,
@@ -29,25 +30,24 @@ function pendingMovement(id: string, description: string, amount: number) {
 
 function setup(pending: Array<ReturnType<typeof pendingMovement>>) {
   setActivePinia(createPinia())
-  useFinancialStateStore().replaceState({
+  useFinancialStateStore().replaceState(makeState({
     year: 2026,
     currency: 'EUR',
-    accounts: [{ id: 'acc-cash', name: 'Cuenta Principal', openingBalance: 1000 }],
-    investmentAssets: [],
-    liabilities: [],
-    incomeCategories: ['Nómina'],
-    expenseCategories: ['Vivienda'],
-    investmentCategories: [],
+    accounts: [{ kind: 'cash', id: 'acc-cash', name: 'Cuenta Principal', openingBalance: 1000 }],
+    categories: [
+      { id: 'Nómina', kind: 'income', name: 'Nómina', sortOrder: 0 },
+      { id: 'Vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 },
+    ],
     transactions: [],
-    snapshots: {},
-    budget: { income: {}, expense: {}, investment: {} },
-    goals: {},
+    wealthSnapshots: [],
+    budgetCells: [],
+    goals: [],
     contributions: [],
     recurringRules: [],
     pendingMovements: pending,
     instruments: [],
     quotes: {},
-  } as never)
+  }) as never)
   const wrapper = mount(NeonPendingMenu, { attachTo: document.body })
   wrappers.push(wrapper)
   return { wrapper, recurringStore: useRecurringStore() }

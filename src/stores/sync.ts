@@ -2,9 +2,11 @@ import { Data, Effect } from 'effect'
 import { defineStore, getActivePinia } from 'pinia'
 import { computed, onScopeDispose, shallowRef } from 'vue'
 
-import { isReadOnlyDemoActive } from '../lib/client/demo-source'
+import { DEMO_USER_ID, isReadOnlyDemoActive } from '../lib/client/demo-source'
+import demoBootstrap from '../data/demo-bootstrap.json'
 import { useToast } from '../composables/useToast'
 import {
+  clear as clearOutbox,
   discard as discardOutboxEntry,
   enqueue,
   findPendingCreate,
@@ -70,10 +72,14 @@ import {
 import { resetLinkTargets } from '../lib/client/link-targets'
 import { createClientRuntime, type ClientRuntime } from '../lib/client/runtime'
 import { ClientStorage, type ClientStorageError } from '../lib/client/storage'
-import { applyRemoteChanges, type RemoteChange } from '../lib/client/sync-read-model'
+import {
+  applyPendingCommands,
+  applyRemoteChanges,
+  parseSyncBootstrap,
+  type RemoteChange,
+} from '../lib/client/sync-read-model'
 import { watchSyncConnection, withSyncLock } from '../lib/client/sync-connection'
-import { applyPendingCommands } from '../lib/client/pending-overlay'
-import { projectSyncV2State, type SyncV2Bootstrap } from '../lib/client/v2-state-projection'
+import { projectSyncState, type SyncBootstrap } from '../lib/client/state-projection'
 import { wipeAllClientData } from '../lib/client/wipe'
 import { quoteSourceKey } from '../domain/investment/symbol-matching'
 import { useFinancialStateStore } from './financial-state'
@@ -165,7 +171,7 @@ export const useSyncStore = defineStore('sync', () => {
   let initializing: Promise<void> | null = null
   let synchronizing: Promise<void> | null = null
   let syncAgainRequested = false
-  let readModel: SyncV2Bootstrap | null = null
+  let readModel: SyncBootstrap | null = null
   /** A fresh client re-reads the full model once; the cache only covers failures. */
   let readModelStale = false
   /** A batch just confirmed a private quote configuration (#491). */
@@ -183,6 +189,18 @@ export const useSyncStore = defineStore('sync', () => {
 
   function isReady(): boolean {
     return !detached && runtime !== null && userId.value !== null
+  }
+
+  /**
+   * El segundo adapter (#606): el usuario `demo` usa la misma cola y el mismo
+   * modelo de lectura, pero su bootstrap es el de ejemplo y nunca hay red.
+   */
+  function isLocalDemo(): boolean {
+    return userId.value === DEMO_USER_ID
+  }
+
+  function demoReadModel(): SyncBootstrap {
+    return structuredClone(demoBootstrap) as unknown as SyncBootstrap
   }
 
   /**
@@ -225,7 +243,7 @@ export const useSyncStore = defineStore('sync', () => {
           )
         : readModel
       const financialStateStore = useFinancialStateStore(ownPinia)
-      const nextState = projectSyncV2State(projected, financialStateStore.year)
+      const nextState = projectSyncState(projected, financialStateStore.year)
       // Live prices are transient; a settings acknowledgement must not erase
       // them. Carry them only while the source still identifies the same quote.
       for (const instrument of nextState.instruments) {
@@ -235,6 +253,8 @@ export const useSyncStore = defineStore('sync', () => {
           if (quote && !nextState.quotes[instrument.id]) nextState.quotes[instrument.id] = quote
         }
       }
+      // The projection already normalized this state once; installing it
+      // must not normalize it again (#605).
       financialStateStore.replaceState(nextState)
     })
   }
@@ -256,12 +276,15 @@ export const useSyncStore = defineStore('sync', () => {
   function resumeIntents(): SyncEffect<void> {
     return Effect.promise(async () => {
       if (!isReady() || isReadOnlyDemoActive()) return
-      const [{ resumeInstrumentLinks }, { resumePendingConfirmations }, { resumeRecurringRuleWrites }] =
-        await Promise.all([
-          import('../lib/client/instrument-link'),
-          import('../lib/client/recurring-write'),
-          import('../lib/client/recurring-rule-write'),
-        ])
+      const [
+        { resumeInstrumentLinks },
+        { resumePendingConfirmations },
+        { resumeRecurringRuleWrites },
+      ] = await Promise.all([
+        import('../lib/client/instrument-link'),
+        import('../lib/client/recurring-write'),
+        import('../lib/client/recurring-rule-write'),
+      ])
       await resumeInstrumentLinks()
       await resumePendingConfirmations()
       await resumeRecurringRuleWrites()
@@ -298,8 +321,23 @@ export const useSyncStore = defineStore('sync', () => {
     await leaving?.dispose()
   }
 
+  /**
+   * «Restablecer demo» (#606): vacía la cola local del demo y vuelve a
+   * proyectar el bootstrap de ejemplo, sin tocar ninguna otra identidad.
+   */
+  async function resetDemo(): Promise<void> {
+    if (!isLocalDemo() || !isReady()) return
+    await run(clearOutbox())
+    pendingCount.value = 0
+    intents.value = []
+    readModel = demoReadModel()
+    await run(renderReadModel())
+  }
+
   /** Coalesces reconnects, remote notices and local writes into one cycle. */
   async function syncNow(options: { full?: boolean } = {}): Promise<void> {
+    // El demo nunca sincroniza con el servidor (#606): su cola es local.
+    if (isLocalDemo()) return
     if (!isReady() || connection.value === 'offline') return
     if (options.full) readModelStale = true
     if (synchronizing) {
@@ -378,7 +416,6 @@ export const useSyncStore = defineStore('sync', () => {
 
   /** Shares initialization so the shell cannot race the workspace. */
   async function init(nextUserId: string, options: { email?: string | null } = {}): Promise<void> {
-    if (isReadOnlyDemoActive()) return
     if (userId.value === nextUserId && initializing) return initializing
     if (initialized && userId.value === nextUserId && !detached) return
     if (initialized && userId.value === nextUserId) {
@@ -387,7 +424,7 @@ export const useSyncStore = defineStore('sync', () => {
       // plain `return` here used to leave the client detached forever.
       detached = false
       email.value = options.email ?? email.value
-      installConnectionWatcher()
+      if (!isLocalDemo()) installConnectionWatcher()
       await run(refreshIntentState().pipe(Effect.orElseSucceed(() => undefined)))
       await run(resumeIntents())
       await syncNow({ full: true })
@@ -419,9 +456,22 @@ export const useSyncStore = defineStore('sync', () => {
         showToast(`⚠️ ${message}`)
         throw error
       }
+      if (isLocalDemo()) {
+        // Segundo adapter (#606): el modelo de lectura es el bootstrap de
+        // ejemplo versionado, guardado en la caché del usuario demo para que
+        // las referencias se resuelvan igual que en una cuenta real. Los
+        // comandos pendientes de la cola se le aplican al renderizar.
+        readModel = await run(saveReadModel(demoReadModel()))
+        revision.value = readModel.revision
+        pendingCount.value = await run(countDurableWork())
+        await run(renderReadModel())
+        await run(refreshIntentState().pipe(Effect.orElseSucceed(() => undefined)))
+        initialized = true
+        return
+      }
       const cached = await run(
         Effect.gen(function* () {
-          const bootstrap = yield* getCachedBootstrap<SyncV2Bootstrap>()
+          const bootstrap = yield* getCachedBootstrap<SyncBootstrap>()
           const cachedRevision = yield* getCachedRevision()
           const pending = yield* countDurableWork()
           return { bootstrap, cachedRevision, pending }
@@ -458,14 +508,21 @@ export const useSyncStore = defineStore('sync', () => {
           `No se pudieron cargar tus datos (${response.status}). Reintentando…`,
         )
       }
-      const bootstrap = (yield* readJson(response)) as SyncV2Bootstrap
+      const payload = yield* readJson(response)
+      const bootstrap = yield* Effect.try({
+        try: () => parseSyncBootstrap(payload),
+        catch: (error) =>
+          new SyncError({
+            message: error instanceof Error ? error.message : 'El bootstrap recibido no es válido.',
+          }),
+      })
       readModel = yield* saveReadModel(bootstrap)
       readModelStale = false
       revision.value = readModel.revision
       yield* renderReadModel()
       const recoveredSubscriptionIds = bootstrap.subscriptions
         .filter((subscription) => !subscription.startDate || !subscription.nextChargeDate)
-        .map((subscription) => String(subscription.legacyId || subscription.id))
+        .map((subscription) => String(subscription.id))
       if (bootstrap.subscriptions.length) {
         const { useMovementsStore } = yield* Effect.promise(() => import('./movements'))
         yield* Effect.promise(() =>
@@ -480,10 +537,9 @@ export const useSyncStore = defineStore('sync', () => {
    * by `enqueue`/`amendPendingCreate`'s per-entity validation, or any other
    * write failure) the same visible way an already-queued command the
    * server rejects is (`lastError`/`showToast`) — never left to reject a
-   * caller's promise. Every domain-store call site fires the command-mapping
-   * functions fire-and-forget (`void syncListDiff(...)`, `void
-   * syncUpsert(...)`, …), so an unhandled rejection here would reach the
-   * user as nothing at all (audit's transversal guardrail, issue #138).
+   * caller's promise. Every domain-store call site fires its intention
+   * fire-and-forget, so an unhandled rejection here would reach the user as
+   * nothing at all (audit's transversal guardrail, issue #138).
    */
   function surfaceEnqueueError(error: unknown): void {
     const message =
@@ -523,16 +579,13 @@ export const useSyncStore = defineStore('sync', () => {
 
   /** Validates and appends a command to the cola de comandos, then attempts an immediate flush. */
   async function enqueueCommand(command: OutboxCommandInput): Promise<OutboxEntry | null> {
-    if (isReadOnlyDemoActive()) {
-      // Demo mutations stay in its isolated local cache and never enter the
-      // per-user outbox or reach D1.
-      return null
-    }
     if (!isReady()) {
       return null
     }
     const entry = await run(appendCommand(command))
-    if (entry) void syncNow()
+    // En el demo el comando queda en su cola local y nunca se envía (#606);
+    // el cambio ya se ve porque el store mutó el estado antes de encolar.
+    if (entry && !isLocalDemo()) void syncNow()
     return entry
   }
 
@@ -544,7 +597,7 @@ export const useSyncStore = defineStore('sync', () => {
   async function publishMovementCommands(
     inputs: MovementPublicationInput[],
   ): Promise<MovementPublicationResult[]> {
-    if (isReadOnlyDemoActive() || !isReady() || inputs.length === 0) {
+    if (!isReady() || inputs.length === 0) {
       return inputs.map((input) => ({
         movementId: input.movementId,
         outcome: 'unresolved' as const,
@@ -557,7 +610,8 @@ export const useSyncStore = defineStore('sync', () => {
       pendingCount.value = await run(
         countDurableWork().pipe(Effect.orElseSucceed(() => pendingCount.value)),
       )
-      if (results.some((result) => result.outcome === 'published')) void syncNow()
+      // En el demo la publicación queda en la cola local, sin envío (#606).
+      if (!isLocalDemo() && results.some((result) => result.outcome === 'published')) void syncNow()
       return results
     } catch (error) {
       surfaceEnqueueError(error)
@@ -904,7 +958,8 @@ export const useSyncStore = defineStore('sync', () => {
    * to `false`) honors it with one more real attempt.
    */
   async function flush(): Promise<void> {
-    if (!isReady()) return
+    // El demo nunca envía su cola al servidor (#606).
+    if (isLocalDemo() || !isReady()) return
     await run(flushEffect())
   }
 
@@ -1145,14 +1200,12 @@ export const useSyncStore = defineStore('sync', () => {
               message: result.message,
             })
             if (!removedDependency) {
-              lastDropMessage =
-                result.message ?? `No se pudo aplicar un cambio (${result.status}).`
+              lastDropMessage = result.message ?? `No se pudo aplicar un cambio (${result.status}).`
             }
           } else {
             plainAcked.push(entry.seq)
             if (!removedDependency) {
-              lastDropMessage =
-                result.message ?? `No se pudo aplicar un cambio (${result.status}).`
+              lastDropMessage = result.message ?? `No se pudo aplicar un cambio (${result.status}).`
             }
           }
         }
@@ -1315,15 +1368,11 @@ export const useSyncStore = defineStore('sync', () => {
    * the local IndexedDB cache (populated by bootstrap/pull and by prior
    * successful `create`/`update` sync results — see `applyResultToCache`).
    *
-   * The entity's own id is tried first: an entity created from now on carries
-   * the identity the client minted for it (ADR 0001) as its primary key in
-   * D1 too, so the local id *is* the server id and no correlation is needed.
-   * Only when no row carries that id does the `legacyId` column come into
-   * play — the one remaining use of the identifier derived from v1's data,
-   * kept so a row migrated from v1 stays addressable by the id the local
-   * `State` still knows it by.
+   * An entity carries the identity the client minted for it (ADR 0001) as
+   * its primary key in D1 too, so the local id *is* the server id and the
+   * row is found by that id directly.
    *
-   * Returns `null` when sync-v2 isn't ready or the entity hasn't
+   * Returns `null` when sync isn't ready or the entity hasn't
    * synced/been created server-side yet — `src/lib/client/command-mapping.ts`
    * (WP7b) falls back to `mergeIntoPendingCreate`/`cancelPendingCreate` in
    * that case.
@@ -1336,9 +1385,7 @@ export const useSyncStore = defineStore('sync', () => {
     return run(
       Effect.gen(function* () {
         const entities = yield* getAllEntities(entityType)
-        const match =
-          entities.find((entity) => entity.id === localId) ??
-          entities.find((entity) => (entity as { legacyId?: unknown }).legacyId === localId)
+        const match = entities.find((entity) => entity.id === localId)
         if (!match) return null
         return { entityId: match.id, version: versionOf(match) }
       }),
@@ -1372,29 +1419,25 @@ export const useSyncStore = defineStore('sync', () => {
     if (!isReady()) return null
     return run(
       Effect.gen(function* () {
-        const bootstrap = yield* getCachedBootstrap<SyncV2Bootstrap>()
+        const bootstrap = yield* getCachedBootstrap<SyncBootstrap>()
         const configured = bootstrap?.userInstruments.find(
           (row) => row.id === localId && row.quoteConfig,
         )
         if (configured) return String(configured.instrumentId)
         const instruments = bootstrap?.instruments ?? []
-        const instrument =
-          instruments.find((row) => row.id === localId) ??
-          instruments.find((row) => row.legacyId === localId)
+        const instrument = instruments.find((row) => row.id === localId)
         return instrument?.id ?? null
       }),
     )
   }
 
-  /** Resolves a legacy catalog identity to this user's tracking row. */
+  /** Resolves a catalog instrument to this user's tracking row. */
   async function getUserInstrumentId(localId: string): Promise<string | null> {
     if (!isReady()) return null
     return run(
       Effect.gen(function* () {
-        const bootstrap = yield* getCachedBootstrap<SyncV2Bootstrap>()
-        const instrument = bootstrap?.instruments?.find(
-          (row) => row.id === localId || row.legacyId === localId,
-        )
+        const bootstrap = yield* getCachedBootstrap<SyncBootstrap>()
+        const instrument = bootstrap?.instruments?.find((row) => row.id === localId)
         return instrument?.userInstrument.id ?? null
       }),
     )
@@ -1526,6 +1569,9 @@ export const useSyncStore = defineStore('sync', () => {
   }
 
   async function prepareLogout(): Promise<void> {
+    // La cola del demo nunca se envía y nunca se borra al salir (#603/#606):
+    // cerrar sesión sin cuenta conserva los cambios del demo.
+    if (isLocalDemo()) return
     await syncNow()
     if (isReady()) pendingCount.value = await run(countDurableWork())
     if (pendingCount.value > 0) {
@@ -1546,7 +1592,7 @@ export const useSyncStore = defineStore('sync', () => {
     // Close this page's connections before deleting the databases: an open
     // connection would block the deletion.
     await leavingRuntime?.dispose()
-    if (leavingUserId) {
+    if (leavingUserId && leavingUserId !== DEMO_USER_ID) {
       await Effect.runPromise(wipeAllClientData(leavingUserId))
       resetLinkTargets(leavingUserId)
     }
@@ -1573,6 +1619,7 @@ export const useSyncStore = defineStore('sync', () => {
     unresolvedIntentCount,
     failedIntentCount,
     init,
+    resetDemo,
     enqueueCommand,
     publishMovementCommands,
     readMovementPublications,

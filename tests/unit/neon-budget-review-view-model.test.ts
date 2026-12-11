@@ -17,30 +17,39 @@ import {
   type Decision,
 } from '../../src/neon/sections/budget/review-view-model'
 import { formatMoney } from '../../src/lib/format'
+import type { Month } from '../../src/lib/month'
 import type { State } from '../../src/scripts/types'
 
 /** 3 October 2026: January to September are closed. */
 const NOW = new Date(2026, 9, 3)
 
+function planCells(categoryId: string, year: number, value: number): State['budgetCells'] {
+  return Array.from({ length: 12 }, (_, index) => ({
+    categoryId,
+    year,
+    month: (index + 1) as Month,
+    amount: value,
+  }))
+}
+
 function tx(category: string, month: number, amount: number) {
-  return { id: `${category}-${month}`, type: 'expense', category, month, amount }
+  return { id: `${category}-${month}`, type: 'expense', categoryId: category, month, amount }
 }
 
 function build(now = NOW, year = 2026) {
   const state = {
     year,
-    incomeCategories: [],
-    expenseCategories: ['Casa', 'Súper', 'Salud', 'Sin plan'],
-    savingCategories: [],
-    investmentCategories: [],
-    categoryEmojis: {},
-    budget: {
-      expense: {
-        Casa: Array(12).fill(650),
-        Súper: Array(12).fill(400),
-        Salud: Array(12).fill(60),
-      },
-    },
+    categories: [
+      { id: 'Casa', kind: 'expense', name: 'Casa', sortOrder: 0 },
+      { id: 'Súper', kind: 'expense', name: 'Súper', sortOrder: 1 },
+      { id: 'Salud', kind: 'expense', name: 'Salud', sortOrder: 2 },
+      { id: 'Sin plan', kind: 'expense', name: 'Sin plan', sortOrder: 3 },
+    ],
+    budgetCells: [
+      ...planCells('Casa', year, 650),
+      ...planCells('Súper', year, 400),
+      ...planCells('Salud', year, 60),
+    ],
     transactions: [
       ...Array.from({ length: 9 }, (_, i) => tx('Casa', i + 1, i === 2 ? 708 : 650)),
       ...Array.from({ length: 9 }, (_, i) => tx('Súper', i + 1, i < 5 ? 500 : 450)),
@@ -149,7 +158,7 @@ describe('decisions', () => {
     }
     const changes = reviewChanges(categories, decisions)
     expect(changes).toHaveLength(1)
-    expect(changes[0]).toMatchObject({ category: 'Súper', before: 400, after: 450 })
+    expect(changes[0]).toMatchObject({ categoryId: 'Súper', before: 400, after: 450 })
     expect(reviewTotals(categories, decisions)).toEqual({
       reviewed: 2,
       total: 3,
@@ -176,7 +185,7 @@ describe('applyPlan', () => {
     const categories = reviewCategories(rows, reviewPosition(view)!)
     const changes = reviewChanges(categories, { Súper: { mode: 'up', draft: '450' } })
     const [write] = applyPlan(rows, changes, 10)
-    expect(write.category).toBe('Súper')
+    expect(write.categoryId).toBe('Súper')
     expect(write.before).toEqual(Array(12).fill(400))
     expect(write.after).toEqual([...Array(9).fill(400), 450, 450, 450])
   })

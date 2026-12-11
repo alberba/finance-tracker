@@ -1,6 +1,6 @@
 /**
- * El modo demo usa un dataset sintético generado en el cliente y claves de
- * localStorage con sufijo propio. Nunca lee ni escribe estado en D1.
+ * El modo demo usa el bootstrap de ejemplo versionado y su cola local de
+ * IndexedDB (usuario `demo`), nunca enviada al servidor (#606).
  *
  * La activación ocurre antes de que cargue cualquier script de la app
  * (script inline en FinanceTrackerShell.astro): el menú de usuario o

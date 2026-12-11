@@ -1,5 +1,5 @@
 /**
- * Deletes every private v2 row of one user, children before parents, so the
+ * Deletes every private row of one user, children before parents, so the
  * caller can re-seed (`POST /api/state/reset`) or restore a backup
  * (`POST /api/data/import?mode=replace`) inside the same transaction.
  *

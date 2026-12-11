@@ -1,13 +1,10 @@
 import { isDemoMode } from './demo-mode'
-import { watch } from 'vue'
-import { type State } from './types'
 import { setupShellNavigation } from './app/shell-navigation'
 import { isReportsPath } from './app/dashboard-section-routing'
 import { getAppElements } from './app/elements'
 import { type UiState } from './app/ui-state'
-import { clone, todayISO } from './utils'
-import { BASE_SEED, loadPersistedState, persistState, sortTransactionsInState } from './state'
-import { materializeDueSubscriptions } from './subscriptions'
+
+import { DEMO_USER_ID } from '../lib/client/demo-source'
 import { useFinancialStateStore } from '../stores/financial-state'
 import { pinia } from '../stores/pinia'
 import { useUiStore } from '../stores/ui'
@@ -22,7 +19,6 @@ import { registerFinanceTools, type FinanceModelContext } from '../lib/client/we
   const financialStateStore = useFinancialStateStore(pinia)
   const uiStore = useUiStore(pinia)
   const recurringStore = useRecurringStore(pinia)
-  let state: State = financialStateStore.state
   const ui = uiStore.ui as UiState
 
   const el = getAppElements()
@@ -38,13 +34,6 @@ import { registerFinanceTools, type FinanceModelContext } from '../lib/client/we
 
   async function init() {
     await hydrateState()
-    if (isDemoMode()) {
-      watch(
-        () => financialStateStore.state,
-        (nextState) => persistState(nextState),
-        { deep: true },
-      )
-    }
     ui.activeSection = shellNavigation.getSectionFromPath(window.location.pathname)
     bindEvents()
     // `/reportes` no es una sección: el shell monta la página y ningún menú
@@ -71,26 +60,18 @@ import { registerFinanceTools, type FinanceModelContext } from '../lib/client/we
     document.documentElement.dataset.financeReady = 'true'
   }
 
-  /** Authenticated sessions hydrate from sync v2; only demo uses localStorage. */
+  /** Authenticated sessions and the demo hydrate through the sync store (#606). */
   async function hydrateState() {
     if (!isDemoMode()) {
       const session = await loadSession()
       if (!session.user?.id) throw new Error('La sesión no contiene una identidad válida.')
       await useSyncStore(pinia).init(session.user.id, { email: session.user.email ?? null })
-      state = financialStateStore.state
-      await recurringStore.refreshPending()
-      return
-    }
-
-    const localState = loadPersistedState()
-    state = financialStateStore.replaceState(localState ?? clone(BASE_SEED))
-
-    const dueSubscriptions = materializeDueSubscriptions(state, todayISO())
-    if (dueSubscriptions.advancedCount > 0) {
-      sortTransactionsInState(state)
+    } else {
+      // El demo es el segundo adapter: bootstrap de ejemplo y cola local del
+      // usuario `demo`, sin servidor (#606).
+      await useSyncStore(pinia).init(DEMO_USER_ID)
     }
     await recurringStore.refreshPending()
-    persistState(state)
   }
 
   function bindEvents() {

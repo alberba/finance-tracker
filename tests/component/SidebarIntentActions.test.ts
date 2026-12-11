@@ -1,3 +1,4 @@
+import { makeState } from '../helpers/state'
 import 'fake-indexeddb/auto'
 import { createApp } from 'vue'
 import { setActivePinia } from 'pinia'
@@ -57,11 +58,10 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
   activeStore = syncStore
 
   const cacheDb = await openStorage(USER_ID)
-  await putEntity(cacheDb, 'account', { id: 'srv-account', legacyId: 'checking', version: 0 })
-  await putEntity(cacheDb, 'recurringRule', { id: 'srv-rule', legacyId: 'rule-exp', version: 0 })
+  await putEntity(cacheDb, 'account', { id: 'srv-account', version: 0 })
+  await putEntity(cacheDb, 'recurringRule', { id: 'srv-rule', version: 0 })
   await putEntity(cacheDb, 'pendingMovement', {
     id: 'srv-pending',
-    legacyId: 'pm-exp',
     version: 1,
   })
   await putEntity(cacheDb, 'category', {
@@ -72,30 +72,26 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
   })
   cacheDb.close()
 
-  useFinancialStateStore().replaceState({
+  useFinancialStateStore().replaceState(makeState({
     year: 2024,
     currency: 'EUR',
-    accounts: [{ id: 'checking', name: 'Cuenta', openingBalance: 1000 }],
-    investmentAssets: [],
-    liabilities: [],
-    incomeCategories: [],
-    expenseCategories: ['Vivienda'],
-    investmentCategories: [],
+    accounts: [{ kind: 'cash', id: 'srv-account', name: 'Cuenta', openingBalance: 1000 }],
+    categories: [{ id: 'srv-cat-vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 }],
     transactions: [],
-    snapshots: {},
-    budget: { income: {}, expense: {}, investment: {} },
-    goals: {},
+    wealthSnapshots: [],
+    budgetCells: [],
+    goals: [],
     contributions: [],
     recurringRules: [],
     pendingMovements: [
       {
-        id: 'pm-exp',
-        occurrenceKey: 'rule-exp:2024-02-01',
-        ruleId: 'rule-exp',
+        id: 'srv-pending',
+        occurrenceKey: 'srv-rule:2024-02-01',
+        ruleId: 'srv-rule',
         occurrenceDate: '2024-02-01',
         type: 'expense',
-        accountId: 'checking',
-        category: 'Vivienda',
+        accountId: 'srv-account',
+        categoryId: 'srv-cat-vivienda',
         description: 'Alquiler',
         amount: 900,
         status: 'pending',
@@ -106,9 +102,9 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
     ],
     instruments: [],
     quotes: {},
-  })
+  }))
 
-  const outcome = await useRecurringStore().confirmPending('pm-exp')
+  const outcome = await useRecurringStore().confirmPending('srv-pending')
   expect(outcome.accepted).toBe(true)
   if (!outcome.accepted) throw new Error('No se aceptó la confirmación')
 
@@ -117,8 +113,7 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
   const db = await openStorage(USER_ID)
   try {
     const movement = ((await listAll(db)) as OutboxEntry[]).find(
-      (entry) =>
-        entry.command.action === 'create' && entry.command.entityType === 'transaction',
+      (entry) => entry.command.action === 'create' && entry.command.entityType === 'transaction',
     )!
     await commitDurableIntentCommands(db, {
       plainSeqs: [],
@@ -144,7 +139,7 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
     pendingDb.close()
   }
   await syncStore.listIntents()
-  return { pendingId: 'pm-exp', transactionId: outcome.transactionId }
+  return { pendingId: 'srv-pending', transactionId: outcome.transactionId }
 }
 
 describe('sidebar — retry/discard de intenciones recurrentes', () => {
