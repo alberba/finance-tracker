@@ -196,10 +196,22 @@ e importe cero).
 vive en `SLOTS` (`src/domain/goals/view-model.ts`); un slot sin fila del servidor se lee como no
 definido y no cuenta en los ritmos ni en el Dashboard. No se inventan importes.
 
-Los módulos `recurring-write.ts`, `recurring-rule-write.ts` e `instrument-link.ts` son el borde de
-acciones de Pinia que ejecuta las promesas (ADR 0006); los primitivos `Effect` —transacciones,
-reservas y publicación atómica— permanecen en `durable-intents.ts`, `movement-publication.ts` y
-`outbox.ts`, y la presentación (toasts) queda en el store o en el shell, nunca en estos módulos.
+Todo lo que va del store hacia abajo devuelve `Effect` (#625): las intenciones (`*-write.ts`,
+`movement-commands.ts`, `recurring-write.ts`, `recurring-rule-write.ts`, `instrument-link.ts`), los
+comandos del Movimiento, la Cola de comandos (`outbox.ts`, `durable-intents.ts`,
+`movement-publication.ts`), el modelo de lectura (`sync-read-model.ts`, síncrono salvo la caché de
+`idb-cache.ts`) y la Proyección (`state-projection.ts`, pura). El store de sincronización expone las
+primitivas `Effect` de su borde (`enqueueCommandEffect`, `publishMovementCommandsEffect`, las de
+intenciones durables, `getSettingsVersionEffect`, las de las altas en cola) y el único runner que
+ejecuta Effects como `Promise` —apoyado en `runtime.ts`, el único sitio del cliente que los ejecuta—:
+`runEffect`/`runIntention`. Solo las acciones de los stores lo usan (#625; los puentes HTTP previos al
+runtime, `runClientHttp`, quedan fuera de este camino); los componentes de `src/neon/` nunca ejecutan
+Effects y siguen llamando a las acciones del store como siempre. Un fallo de una intención llega
+tipado al store (`InvalidCommandError`, `ClientStorageError`) y el store decide cómo mostrarlo
+(`lastError`/toast). Dentro de una transacción de IndexedDB, los callbacks siguen siendo `Promise`
+acotados a ella —la transacción caduca si se suspende fuera de esa forma—; la frontera de cada módulo
+sigue siendo `Effect`. La presentación (toasts) queda en el store o en el shell, nunca en las
+intenciones.
 
 El Instrumento es símbolo + mercado (#622, ADR 0012): el catálogo compartido
 (`market_instruments`) es único por (símbolo visible, mercado) —las criptos usan el mercado

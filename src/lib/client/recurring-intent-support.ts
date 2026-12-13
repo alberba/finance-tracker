@@ -8,10 +8,9 @@
  * `recurring-write.ts` (pending confirmations) and `recurring-rule-write.ts`
  * (rules, occurrences and calendar), which have different invariants.
  *
- * Boundary note (ADR-0006): both modules are invoked exclusively from Pinia
- * actions — the documented Effect edge. They orchestrate promises over the
+ * Boundary note (ADR-0006, #625): both modules return effects over the
  * Effect-based storage protocol (`durable-intents`/`movement-publication`/
- * `outbox`); Effect primitives stay in those modules.
+ * `outbox`); the stores run them at their edge.
  */
 
 import type { InvestmentSide } from '../../scripts/types'

@@ -15,9 +15,10 @@
  * `recurring-rule-write.ts` (#493), with only the small protocol vocabulary in
  * `recurring-intent-support.ts` shared.
  *
- * Boundary (ADR-0006): this module is invoked exclusively from Pinia actions,
- * the documented edge where promises are executed. The Effect-based storage
- * protocol stays in `durable-intents`/`movement-publication`/`outbox`.
+ * Boundary (ADR-0006, #625): this module returns effects; the recurring
+ * store's actions run them through the sync store's runner and show their
+ * typed failures. The Effect-based storage protocol stays in
+ * `durable-intents`/`movement-publication`/`outbox`.
  *
  * Guarantees:
  * - A reservation is unique per pending (its intent id is derived from the

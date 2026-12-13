@@ -28,9 +28,10 @@
  * pre/post-calendar values as JSON. It is the reconstructible record #487 asks
  * for, and it never stores an old copy of a movement.
  *
- * Boundary (ADR-0006): this module is invoked exclusively from Pinia actions,
- * the documented edge where promises are executed. The Effect-based storage
- * protocol stays in `durable-intents`/`outbox`; only the small vocabulary in
+ * Boundary (ADR-0006, #625): this module returns effects; the recurring
+ * store's actions run them through the sync store's runner and show their
+ * typed failures. The Effect-based storage protocol stays in
+ * `durable-intents`/`outbox`; only the small vocabulary in
  * `recurring-intent-support.ts` is shared with the pending-confirmation module.
  */
 

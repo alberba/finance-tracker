@@ -1,6 +1,6 @@
 /**
  * WP7b — thin translation layer from domain-store mutations to the
- * per-entity sync commands `useSyncStore().enqueueCommand()` expects
+ * per-entity sync commands `useSyncStore().enqueueCommandEffect()` expects
  * (`src/lib/server/sync/command-schemas.ts`).
  *
  * Design (documented per the WP7b assignment, "wire domain stores to
