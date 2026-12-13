@@ -22,13 +22,21 @@
  *   confirms this ("this module does not change any existing call site").
  *   So this file never imports it.
  *
- * Id/entity-reference correlation this module solves:
+ * Id/entity-reference correlation this module solves (#624):
  *
  * An entity created from now on carries the identity the client minted for
  * it — a UUID sent as `data.id` in its `create`, which is its primary key in
- * D1 too (ADR 0001). The write path never invents a correlation id from the
- * entity's own data: `syncUpdate`/`syncRemove` address that same id, and
- * `getEntityRef` finds it directly in the local IndexedDB cache by that id.
+ * D1 too (ADR 0001). A reference is that id and nothing else: intentions
+ * carry ids, never a lookup. The outbox is FIFO, so a referenced create
+ * queued ahead arrives first; a reference that does not exist server-side
+ * is rejected there and shown like any other rejection. The one thing a
+ * lookup used to provide is the row's `version` for `update`/`remove`:
+ * that now travels on the intention, read from the `State` entity the
+ * person saw (`version` in `src/scripts/types.ts`), so an edit goes out
+ * with the seen version even if a fresher row has landed in a cache since
+ * — the server conflicts and ADR 0003 rebases it with a notice instead of
+ * silently overwriting the other device's change. While the create is
+ * still queued the entity has no version yet and the edit folds into it.
  *
  * Aggregates whose identity is a real natural key are matched on those
  * attributes instead (`syncUpsertByKey`): a goal on its key, a budget cell
@@ -43,18 +51,19 @@
  *
  * Known, documented leftovers (exotic edge flows intentionally NOT covered
  * here — see the WP7b report for the full list):
- * - Cached and in-flight entity identities are scoped to the current user;
- *   resolving an in-flight create waits for its durable queue write, not a
- *   server acknowledgement. Recurrence enqueues rule creates before their
- *   pending movements. A pending movement whose recurring-rule reference
- *   remains unresolved is not enqueued and returns failure.
+ * - In-flight entity identities are scoped to the current user; a
+ *   referencing intention waits for the referenced create's durable queue
+ *   write (`awaitQueuedCreate`), not a server acknowledgement. Recurrence
+ *   enqueues rule creates before their pending movements. A pending
+ *   movement whose recurring-rule create has not landed in the queue in
+ *   this tab is not enqueued and returns failure.
  * - `settings.ts`'s TWR liquidity toggle sends the whole selection through
  *   `syncTwrLiquidityAccounts` in `account-write.ts` (a `settingsUpdate`),
  *   resolved to server `account` ids.
  * - `wealth.ts`'s `saveSnapshot` publishes the snapshot by its own id
  *   (`publishWealthSnapshotSave` in `wealth-snapshot.ts`), with its balances
- *   nested under `data.balances` (resolved to server `account` ids via
- *   `settledAccountId`) — see `command-schemas.ts`'s doc comment for why
+ *   nested under `data.balances` (each balance keyed by its account id) —
+ *   see `command-schemas.ts`'s doc comment for why
  *   `snapshot_balances` travels nested instead of as its own command.
  * - `market.ts` syncs the tracking link through `userInstrument`: creation
  *   finds-or-creates the shared catalog row by (symbol, market) (#622);
@@ -73,6 +82,7 @@
 
 import type { DashboardLayoutPreference } from '../dashboard-layout'
 import type { InvestmentGrouping } from '../investment-grouping'
+import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
 import type { SyncEntityType } from '../server/sync/command-schemas'
 import { newId } from './ids'
@@ -163,8 +173,10 @@ export async function syncCreate(
   if (alreadyCreating) return Boolean(await alreadyCreating)
 
   const creation = (async () => {
-    const existingId = await resolveStoredEntityId(syncStore, entityType, entityId)
-    if (existingId) return existingId
+    // Already queued in this outbox (this tab or another): one create per id.
+    // An already-acknowledged id is the server's idempotent `noop` on replay.
+    const queuedId = await syncStore.peekPendingCreateId(entityType, identityMatch(entityId))
+    if (queuedId) return queuedId
     const entry = await syncStore.enqueueCommand({
       action: 'create',
       entityType,
@@ -181,57 +193,133 @@ export async function syncCreate(
 }
 
 /**
- * Enqueues an `update` for an already-synced entity, or folds the patch
- * into its still-queued `create` if it hasn't synced yet. Warns (does not
- * throw) if neither is found.
+ * The version this device's `State` currently carries for an entity (#624).
+ * Only the fallback for an intention that arrives without one: a create may
+ * have been acknowledged while the intention waited, and its version is in
+ * the `State` by then. Intentions that have one pass it explicitly, so what
+ * goes out is the version the person saw, whenever that was captured.
+ */
+function versionInState(entityType: SyncEntityType, entityId: string): number | undefined {
+  const state = useFinancialStateStore().state
+  const candidate =
+    entityType === 'account'
+      ? state.accounts.find((entity) => entity.id === entityId)
+      : entityType === 'category'
+        ? state.categories.find((entity) => entity.id === entityId)
+        : entityType === 'transaction'
+          ? state.transactions.find((entity) => entity.id === entityId)
+          : entityType === 'subscription'
+            ? state.subscriptions.find((entity) => entity.id === entityId)
+            : entityType === 'recurringRule'
+              ? state.recurringRules.find((entity) => entity.id === entityId)
+              : entityType === 'pendingMovement'
+                ? state.pendingMovements.find((entity) => entity.id === entityId)
+                : entityType === 'budgetEntry'
+                  ? state.budgetCells.find((entity) => entity.id === entityId)
+                  : entityType === 'goal'
+                    ? state.goals.find((entity) => entity.id === entityId)
+                    : entityType === 'wealthSnapshot'
+                      ? state.wealthSnapshots.find((entity) => entity.id === entityId)
+                      : entityType === 'contribution'
+                        ? state.contributions.find((entity) => entity.id === entityId)
+                        : entityType === 'userInstrument'
+                          ? state.instruments.find((entity) => entity.trackingId === entityId)
+                          : undefined
+  return candidate && typeof candidate.version === 'number' ? candidate.version : undefined
+}
+
+/**
+ * Waits until an in-flight create of this tab has landed in the outbox.
+ * Ordering only (#624): the reference already is the id, but a command must
+ * not overtake the create it references within the same tab's cascade of
+ * floating intentions. A create from another tab is already queued (that
+ * is how its row reached this tab's `State`), and a synced row needs no
+ * wait — FIFO does the rest.
+ */
+export async function awaitQueuedCreate(
+  entityType: SyncEntityType,
+  entityId: string,
+): Promise<void> {
+  const creating = pendingEntityCreates.get(
+    entityCreateKey(useSyncStore().userId, entityType, entityId),
+  )
+  if (creating) await creating.catch(() => null)
+}
+
+/**
+ * Enqueues an `update` addressed by id with the version the intention
+ * carries, or folds the patch into its still-queued `create` when it has
+ * no version yet (the create has not been acknowledged). Warns (does not
+ * throw) if neither applies.
  */
 export async function syncUpdate(
   entityType: SyncEntityType,
   localId: string,
   patch: JsonRecord,
+  version?: number,
 ): Promise<boolean | void> {
   const syncStore = useSyncStore()
-  const ref = await syncStore.getEntityRef(entityType, localId)
-  if (ref) {
-    return Boolean(await enqueueUpdate(syncStore, entityType, ref, patch))
+  if (typeof version === 'number') {
+    return Boolean(
+      await enqueueUpdate(syncStore, entityType, { entityId: localId, version }, patch),
+    )
   }
   const merged = await syncStore.mergeIntoPendingCreate(entityType, identityMatch(localId), patch)
-  if (merged === false) {
-    // A create may have been acknowledged while waiting for the outbox lock.
-    const acknowledged = await syncStore.getEntityRef(entityType, localId)
-    if (acknowledged)
-      return Boolean(await enqueueUpdate(syncStore, entityType, acknowledged, patch))
-    warn(entityType, localId, 'actualizar')
+  if (merged) return true
+  // A create may have been acknowledged while waiting for the outbox lock;
+  // its version has reached the State by then.
+  const acknowledgedVersion = versionInState(entityType, localId)
+  if (typeof acknowledgedVersion === 'number') {
+    return Boolean(
+      await enqueueUpdate(
+        syncStore,
+        entityType,
+        { entityId: localId, version: acknowledgedVersion },
+        patch,
+      ),
+    )
   }
-  return merged
+  warn(entityType, localId, 'actualizar')
+  return false
 }
 
 /**
- * Enqueues a `remove` for an already-synced entity, or cancels the
- * still-queued `create` if the entity never synced. Warns if neither is
- * found.
+ * Enqueues a `remove` addressed by id with the version the intention
+ * carries, or cancels the still-queued `create` if the entity never
+ * synced. Warns if neither applies.
  */
 export async function syncRemove(
   entityType: SyncEntityType,
   localId: string,
+  version?: number,
 ): Promise<boolean | void> {
   const syncStore = useSyncStore()
-  const ref = await syncStore.getEntityRef(entityType, localId)
-  if (ref) {
-    return Boolean(await enqueueRemove(syncStore, entityType, ref))
+  if (typeof version === 'number') {
+    return Boolean(await enqueueRemove(syncStore, entityType, { entityId: localId, version }))
   }
   const cancelled = await syncStore.cancelPendingCreate(entityType, identityMatch(localId))
-  if (!cancelled) {
-    warn(entityType, localId, 'eliminar')
+  if (cancelled) return true
+  const acknowledgedVersion = versionInState(entityType, localId)
+  if (typeof acknowledgedVersion === 'number') {
+    return Boolean(
+      await enqueueRemove(syncStore, entityType, {
+        entityId: localId,
+        version: acknowledgedVersion,
+      }),
+    )
   }
-  return cancelled
+  warn(entityType, localId, 'eliminar')
+  return false
 }
 
 /**
  * Create-if-absent, update-otherwise — for aggregates whose identity is a
- * real natural key (`matches` over the row's own columns) rather than the
- * UI-visible "add"/"edit" distinction: a goal (key), a budget cell
- * `(categoryId, year, month)`. (Snapshots carry their own id since #610 —
+ * real natural key (`matches` over the queued create's own columns) rather
+ * than the UI-visible "add"/"edit" distinction: a budget cell
+ * `(categoryId, year, month)`. The caller passes the already-synced row it
+ * found in the `State` (`existing`: its id and seen version, #624), or
+ * `null` when the cell is new — then a still-queued create is merged into,
+ * or a fresh one enqueued. (Snapshots carry their own id since #610 —
  * see `wealth-snapshot.ts`.)
  *
  * `updateData` (defaults to `data`) is what's sent as the `update` patch —
@@ -247,14 +335,14 @@ export async function syncRemove(
  */
 export async function syncUpsertByKey(
   entityType: SyncEntityType,
+  existing: { id: string; version: number } | null,
   matches: EntityMatch,
   data: JsonRecord,
   updateData: JsonRecord = data,
 ): Promise<void> {
   const syncStore = useSyncStore()
-  const ref = await syncStore.findEntityRef(entityType, matches)
-  if (ref) {
-    await enqueueUpdate(syncStore, entityType, ref, updateData)
+  if (existing) {
+    await enqueueUpdate(syncStore, entityType, existing, updateData)
     return
   }
   const merged = await syncStore.mergeIntoPendingCreate(entityType, matches, data)
@@ -294,34 +382,4 @@ export async function syncSettingsUpdate(patch: {
     ...(baseVersion === null ? {} : { baseVersion }),
     patch,
   })
-}
-
-/**
- * Resolves a local id to its server entity id or its queued create's own id
- * (no create-if-missing) —
- * for referencing a *different* aggregate as a foreign key (e.g. a pending
- * movement's parent recurring rule). Returns `null` if unresolved; callers
- * decide whether that's acceptable (optional FK) or means the command must
- * be skipped (required FK).
- */
-export async function resolveEntityId(
-  entityType: SyncEntityType,
-  localId: string,
-): Promise<string | null> {
-  const syncStore = useSyncStore()
-  const key = entityCreateKey(syncStore.userId, entityType, localId)
-  const creating = pendingEntityCreates.get(key)
-  if (creating) return creating
-  const existingId = await resolveStoredEntityId(syncStore, entityType, localId)
-  if (existingId) return existingId
-  return pendingEntityCreates.get(key) ?? null
-}
-
-async function resolveStoredEntityId(
-  syncStore: ReturnType<typeof useSyncStore>,
-  entityType: SyncEntityType,
-  localId: string,
-): Promise<string | null> {
-  const ref = await syncStore.getEntityRef(entityType, localId)
-  return ref?.entityId ?? (await syncStore.peekPendingCreateId(entityType, identityMatch(localId)))
 }

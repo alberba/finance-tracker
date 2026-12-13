@@ -15,7 +15,6 @@ import {
   wipeOutbox,
 } from '../helpers/client-storage'
 import {
-  resolveEntityId,
   syncCreate,
   syncRemove,
   syncSettingsUpdate,
@@ -103,17 +102,21 @@ describe('command-mapping (WP7b)', () => {
       outboxDb.close()
     })
 
-    it('syncUpdate resolves a cached server entity and enqueues an update with its version', async () => {
+    it('syncUpdate enqueues with the version the intention carries, not the cached row’s (#624)', async () => {
       await initSyncStore()
+      // The cache may hold a newer version (another tab/device synced first);
+      // an edit must still go out with the version the person saw, so the
+      // server conflicts and ADR 0003 rebases it with a notice instead of
+      // silently overwriting the other change.
       const cacheDb = await openStorage(USER_ID)
       await putEntity(cacheDb, 'account', {
         id: 'server-acc-1',
-        version: 3,
+        version: 99,
         name: 'Cuenta',
       })
       cacheDb.close()
 
-      await syncUpdate('account', 'server-acc-1', { name: 'Nueva' })
+      await syncUpdate('account', 'server-acc-1', { name: 'Nueva' }, 3)
 
       const outboxDb = await openStorage(USER_ID)
       const entries = await listAll(outboxDb)
@@ -123,6 +126,24 @@ describe('command-mapping (WP7b)', () => {
         entityType: 'account',
         entityId: 'server-acc-1',
         baseVersion: 3,
+        patch: { name: 'Nueva' },
+      })
+      outboxDb.close()
+    })
+
+    it('syncUpdate with a version addresses the id directly, with no cached row (#624)', async () => {
+      await initSyncStore()
+
+      await syncUpdate('account', 'server-acc-9', { name: 'Nueva' }, 7)
+
+      const outboxDb = await openStorage(USER_ID)
+      const entries = await listAll(outboxDb)
+      expect(entries).toHaveLength(1)
+      expect(entries[0]?.command).toMatchObject({
+        action: 'update',
+        entityType: 'account',
+        entityId: 'server-acc-9',
+        baseVersion: 7,
         patch: { name: 'Nueva' },
       })
       outboxDb.close()
@@ -159,16 +180,16 @@ describe('command-mapping (WP7b)', () => {
       outboxDb.close()
     })
 
-    it('syncRemove enqueues a remove for a synced entity', async () => {
+    it('syncRemove enqueues a remove with the version the intention carries, not the cached row’s (#624)', async () => {
       await initSyncStore()
       const cacheDb = await openStorage(USER_ID)
       await putEntity(cacheDb, 'account', {
         id: 'server-acc-3',
-        version: 1,
+        version: 99,
       })
       cacheDb.close()
 
-      await syncRemove('account', 'server-acc-3')
+      await syncRemove('account', 'server-acc-3', 1)
 
       const outboxDb = await openStorage(USER_ID)
       const entries = await listAll(outboxDb)
@@ -209,21 +230,7 @@ describe('command-mapping (WP7b)', () => {
       outboxDb.close()
     })
 
-    it('resolveEntityId resolves a known ref and returns null for an unknown one', async () => {
-      await initSyncStore()
-      expect(await resolveEntityId('recurringRule', 'rule-1')).toBeNull()
-
-      const cacheDb = await openStorage(USER_ID)
-      await putEntity(cacheDb, 'recurringRule', {
-        id: 'server-rule-1',
-        version: 2,
-      })
-      cacheDb.close()
-
-      expect(await resolveEntityId('recurringRule', 'server-rule-1')).toBe('server-rule-1')
-    })
-
-    it("resolves a queued account's own id without changing its create command", async () => {
+    it("syncCreate does not enqueue a second create for a queued account's own id", async () => {
       await initSyncStore()
       await syncCreate('account', 'pending-account', {
         name: 'Offline account',
@@ -235,7 +242,12 @@ describe('command-mapping (WP7b)', () => {
       try {
         const before = await listAll(outboxDb)
 
-        expect(await resolveEntityId('account', 'pending-account')).toBe('pending-account')
+        await syncCreate('account', 'pending-account', {
+          name: 'Offline account',
+          kind: 'checking',
+          currency: 'EUR',
+          openingBalance: 400,
+        })
         expect(await listAll(outboxDb)).toEqual(before)
       } finally {
         outboxDb.close()
