@@ -75,14 +75,7 @@ export function wealthTimeline(
     const transactions = years.get(pastYear) ?? []
     const snapshots = snapshotsByMonth(state.wealthSnapshots, pastYear)
     for (const month of ALL_MONTHS) {
-      const { net } = getWealthByMonth(
-        month,
-        state.accounts,
-        transactions,
-        snapshots,
-        state.instruments,
-        state.categories,
-      )
+      const { net } = getWealthByMonth(month, state.accounts, transactions, snapshots)
       past.push({ year: pastYear, month, value: net, open: false })
     }
   }

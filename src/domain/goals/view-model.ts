@@ -115,8 +115,6 @@ function buildCurrentMap(state: State, month: Month): Record<GoalKey, number> {
     state.accounts as Entity[],
     state.transactions as Transaction[],
     monthlySnapshots,
-    state.instruments,
-    state.categories,
   )
   const { fundsValue, cryptoValue } = getInvestmentBuckets(
     investmentAccounts,
@@ -128,8 +126,6 @@ function buildCurrentMap(state: State, month: Month): Record<GoalKey, number> {
         investmentAccounts,
         state.transactions as Transaction[],
         monthlySnapshots,
-        state.instruments,
-        state.categories,
       ),
   )
 
