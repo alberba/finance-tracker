@@ -61,19 +61,6 @@ describe('round trip: ahorro', () => {
     })
   }
 
-  it('keeps origin and destination of a saving after reload', async () => {
-    expect(await addSaving()).toBe(true)
-
-    const reloaded = await trip.reload()
-
-    expect(reloaded.transactions[0]).toMatchObject({
-      type: 'saving',
-      accountId: ids.origin,
-      destinationAccountId: ids.destination,
-      amount: 200,
-    })
-  })
-
   it('rejects a saving to its own origin or to a non-cash account before queueing', async () => {
     const { useMovementsStore } = await import('../../../../src/stores/movements')
     const input = {

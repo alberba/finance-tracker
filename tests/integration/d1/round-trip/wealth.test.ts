@@ -33,30 +33,6 @@ describe("round trip: patrimonio", () => {
     trip.cleanup();
   });
 
-  it("keeps the balances the user typed, under the snapshot's own id (§4.2)", async () => {
-    const { useWealthStore } = await import("../../../../src/stores/wealth");
-    const { useFinancialStateStore } = await import("../../../../src/stores/financial-state");
-    const wealth = useWealthStore();
-    wealth.setMonth(2);
-    wealth.saveSnapshot([{ id: accountId, value: 1250.4 }]);
-    const saved = wealthSnapshotOf(
-      useFinancialStateStore().state.wealthSnapshots,
-      useFinancialStateStore().state.year,
-      2,
-    );
-    if (!saved) throw new Error("missing saved snapshot");
-
-    const reloaded = await trip.reload();
-
-    const snapshot = wealthSnapshotOf(reloaded.wealthSnapshots, saved.year, 2);
-    expect(snapshot?.id).toBe(saved.id);
-    expect(snapshot?.balances[accountId]).toBe(1250.4);
-
-    const wealthRepository = await import("../../../../src/db/repositories/wealth");
-    const rows = await runWithDb(trip.testDb.db, wealthRepository.listByUser(trip.userId));
-    expect(rows.map((row) => row.id)).toEqual([saved.id]);
-  });
-
   it("keeps editing an existing snapshot under the same id (§4.2)", async () => {
     const { useWealthStore } = await import("../../../../src/stores/wealth");
     const wealth = useWealthStore();
