@@ -2,6 +2,7 @@ import { createRequire } from 'node:module'
 import { expect, type APIRequestContext, type Page } from '@playwright/test'
 import { DEFAULT_INVESTMENT_GROUPING } from '../../src/lib/investment-grouping'
 import type { State } from '../../src/scripts/types'
+import { parseSyncBootstrap } from '../../src/lib/client/sync-read-model'
 import { projectSyncState } from '../../src/lib/client/state-projection'
 import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { monthFromISO } from '../../src/scripts/utils'
@@ -254,7 +255,7 @@ export async function readScenarioState(page: Page): Promise<State> {
   await new FinanceTrackerPage(page).waitForSync()
   const response = await page.request.get('/api/bootstrap')
   expect(response.ok()).toBe(true)
-  return projectSyncState(await response.json())
+  return projectSyncState(parseSyncBootstrap(await response.json()))
 }
 
 /** Installs scenario edits through the existing backup contract, then reloads the app. */

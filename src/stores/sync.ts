@@ -57,10 +57,10 @@ import {
   getCachedSettings,
   getAllEntities,
   getRevision as getCachedRevision,
+  loadCachedReadModel,
   putEntities,
   saveReadModel,
   setCachedSettings,
-  type CachedEntity,
 } from '../lib/client/idb-cache'
 import {
   readJson,
@@ -75,6 +75,7 @@ import { ClientStorage, type ClientStorageError } from '../lib/client/storage'
 import {
   applyPendingCommands,
   applyRemoteChanges,
+  decodeConfirmedEntity,
   parseSyncBootstrap,
   type RemoteChange,
 } from '../lib/client/sync-read-model'
@@ -200,7 +201,8 @@ export const useSyncStore = defineStore('sync', () => {
   }
 
   function demoReadModel(): SyncBootstrap {
-    return structuredClone(demoBootstrap) as unknown as SyncBootstrap
+    // The demo adapter enters by the same decoder as the network (#620).
+    return parseSyncBootstrap(structuredClone(demoBootstrap))
   }
 
   /**
@@ -471,7 +473,10 @@ export const useSyncStore = defineStore('sync', () => {
       }
       const cached = await run(
         Effect.gen(function* () {
-          const bootstrap = yield* getCachedBootstrap<SyncBootstrap>()
+          // A cache from another shape version (or with rows that no longer
+          // decode) is discarded inside `loadCachedReadModel` — the outbox
+          // queue survives — and the full sync below reloads from the server.
+          const bootstrap = yield* loadCachedReadModel()
           const cachedRevision = yield* getCachedRevision()
           const pending = yield* countDurableWork()
           return { bootstrap, cachedRevision, pending }
@@ -932,7 +937,10 @@ export const useSyncStore = defineStore('sync', () => {
     entity: unknown,
   ): SyncEffect<void, ClientStorageError> {
     if (entity === null || typeof entity !== 'object') return Effect.void
-    return putEntities(entityType, [entity as CachedEntity])
+    // The per-entity stores hold decoded entities like the read model (#620).
+    const decoded = decodeConfirmedEntity(entityType, entity)
+    if (!decoded) return Effect.void
+    return putEntities(entityType, [decoded])
   }
 
   /**
@@ -1661,7 +1669,7 @@ export const useSyncStore = defineStore('sync', () => {
   }
 })
 
-function versionOf(entity: CachedEntity): number {
+function versionOf(entity: { id: string; [key: string]: unknown }): number {
   const raw = (entity as { version?: unknown }).version
   return typeof raw === 'number' ? raw : 0
 }

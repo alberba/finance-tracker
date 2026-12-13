@@ -118,6 +118,9 @@ export const saveReadModel = (
   ...args: Parameters<typeof cache.saveReadModel>
 ) => runWithStorage(storage, cache.saveReadModel(...args))
 
+export const loadCachedReadModel = (storage: ClientStorageHandles) =>
+  runWithStorage(storage, cache.loadCachedReadModel())
+
 export const wipeIdbCache = (userId: string) => Effect.runPromise(cache.wipeIdbCache(userId))
 
 // -- outbox --------------------------------------------------------------------
@@ -229,4 +232,3 @@ export const wipeEncryptionKey = (userId: string) =>
 
 export const wipeAllClientData = (userId: string) =>
   Effect.runPromise(wipe.wipeAllClientData(userId))
-

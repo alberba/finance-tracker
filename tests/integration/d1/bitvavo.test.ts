@@ -14,6 +14,7 @@ import * as bitvavo from '../../../src/db/repositories/bitvavo'
 import * as sync from '../../../src/db/repositories/sync'
 import * as market from '../../../src/db/repositories/market'
 import { applySyncBatch } from '../../../src/lib/server/sync/apply-command'
+import { parseSyncBootstrap } from '../../../src/lib/client/sync-read-model'
 import { projectSyncState } from '../../../src/lib/client/state-projection'
 import { runWithDb } from '../../../src/db/database'
 import { runServer } from '../../../src/lib/server/runtime'
@@ -52,7 +53,9 @@ it('retains exact remote operations through bootstrap and projection', async () 
     remoteOperation: { provider: 'bitvavo', unitPrice: '76953', fee: '0.01789334395' },
   })
   expect(bootstrap.transactions[1].amount).toBe(-58.33)
-  expect(projectSyncState(bootstrap).transactions[0].remoteOperation?.fee).toBe('0.01789334395')
+  expect(projectSyncState(parseSyncBootstrap(bootstrap)).transactions[0].remoteOperation?.fee).toBe(
+    '0.01789334395',
+  )
 })
 
 it('does not expose credentials in the synchronized bootstrap', async () => {
@@ -115,11 +118,14 @@ it('requires explicit duplicate resolution and links the chosen manual movement'
   )
   const preview = await runServer(testDb.db, previewBitvavo(user.id, env), http)
   expect(preview.operations[0].candidates.map((candidate) => candidate.id)).toEqual([manual.id])
-  await expect(runServer(testDb.db, confirmBitvavo(user.id, preview.id, []))).rejects.toThrow('duplicados')
+  await expect(runServer(testDb.db, confirmBitvavo(user.id, preview.id, []))).rejects.toThrow(
+    'duplicados',
+  )
   expect(await runWithDb(testDb.db, transactions.listByUser(user.id))).toHaveLength(1)
-  await runServer(testDb.db, confirmBitvavo(user.id, preview.id, [
-    { externalId: 'example-1', transactionId: manual.id },
-  ]))
+  await runServer(
+    testDb.db,
+    confirmBitvavo(user.id, preview.id, [{ externalId: 'example-1', transactionId: manual.id }]),
+  )
   const bootstrap = await runWithDb(testDb.db, buildBootstrapPayload(user.id))
   expect(bootstrap.transactions).toHaveLength(2)
   expect(bootstrap.transactions.find((row) => row.id === manual.id)).toMatchObject({
@@ -134,7 +140,9 @@ it('resumes a partial failure without advancing the cursor or duplicating comple
   testDb.sqlite.exec(
     "CREATE TRIGGER fail_sale BEFORE INSERT ON investment_trade_details WHEN NEW.side = 'sell' BEGIN SELECT RAISE(ABORT, 'simulated failure'); END",
   )
-  await expect(runServer(testDb.db, confirmBitvavo(user.id, preview.id, []))).rejects.toThrow('reintentar')
+  await expect(runServer(testDb.db, confirmBitvavo(user.id, preview.id, []))).rejects.toThrow(
+    'reintentar',
+  )
   expect((await runWithDb(testDb.db, bitvavo.getConnection(user.id)))?.cursor).toBeNull()
   expect((await runWithDb(testDb.db, buildBootstrapPayload(user.id))).transactions).toHaveLength(1)
   testDb.sqlite.exec('DROP TRIGGER fail_sale')
@@ -171,16 +179,19 @@ it('automatically links a unique symbol belonging to the user', async () => {
 it('synchronizes declaration changes without losing the remote operation', async () => {
   const { user, bootstrap } = await importedUser()
   const purchase = bootstrap.transactions[0]
-  const updated = await runWithDb(testDb.db, applySyncBatch(user.id, [
-    {
-      commandId: 'declare',
-      action: 'update',
-      entityType: 'transaction',
-      entityId: purchase.id,
-      baseVersion: purchase.version,
-      patch: { declared: true },
-    },
-  ]))
+  const updated = await runWithDb(
+    testDb.db,
+    applySyncBatch(user.id, [
+      {
+        commandId: 'declare',
+        action: 'update',
+        entityType: 'transaction',
+        entityId: purchase.id,
+        baseVersion: purchase.version,
+        patch: { declared: true },
+      },
+    ]),
+  )
   expect(updated.results[0]).toMatchObject({
     status: 'applied',
     entity: { declared: true, tradeDetail: { quantity: '0.00008878285' } },
@@ -190,16 +201,19 @@ it('synchronizes declaration changes without losing the remote operation', async
 it('rejects synchronized changes to remote financial fields', async () => {
   const { user, bootstrap } = await importedUser()
   const purchase = bootstrap.transactions[0]
-  const rejected = await runWithDb(testDb.db, applySyncBatch(user.id, [
-    {
-      commandId: 'change-financial',
-      action: 'update',
-      entityType: 'transaction',
-      entityId: purchase.id,
-      baseVersion: purchase.version,
-      patch: { amount: 100 },
-    },
-  ]))
+  const rejected = await runWithDb(
+    testDb.db,
+    applySyncBatch(user.id, [
+      {
+        commandId: 'change-financial',
+        action: 'update',
+        entityType: 'transaction',
+        entityId: purchase.id,
+        baseVersion: purchase.version,
+        patch: { amount: 100 },
+      },
+    ]),
+  )
   expect(rejected.results[0].status).toBe('rejected')
 })
 
@@ -243,9 +257,10 @@ it('preserves a local description when linking an explicit manual duplicate', as
     }),
   )
   const preview = await runServer(testDb.db, previewBitvavo(user.id, env), http)
-  await runServer(testDb.db, confirmBitvavo(user.id, preview.id, [
-    { externalId: 'example-1', transactionId: manual.id },
-  ]))
+  await runServer(
+    testDb.db,
+    confirmBitvavo(user.id, preview.id, [{ externalId: 'example-1', transactionId: manual.id }]),
+  )
   expect((await runWithDb(testDb.db, transactions.get(user.id, manual.id)))?.description).toBe(
     'My purchase notes',
   )

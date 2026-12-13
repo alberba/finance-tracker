@@ -10,7 +10,7 @@ import type { SyncCommandInput } from '../../src/lib/server/sync/command-schemas
 
 describe('settings responses arriving out of order', () => {
   it('keeps newer welcome progress when an older acknowledgement arrives', () => {
-    const model = { ...emptyReadModel(), settings: { version: 3, onboardingCompleted: 1 } }
+    const model = { ...emptyReadModel(), settings: { version: 3, onboardingCompleted: true } }
     const next = applyRemoteChanges(
       model,
       [
@@ -28,7 +28,7 @@ describe('settings responses arriving out of order', () => {
   })
 
   it('applies newer settings received from another device', () => {
-    const model = { ...emptyReadModel(), settings: { version: 2, onboardingCompleted: 0 } }
+    const model = { ...emptyReadModel(), settings: { version: 2, onboardingCompleted: false } }
     const next = applyRemoteChanges(
       model,
       [
@@ -41,7 +41,7 @@ describe('settings responses arriving out of order', () => {
       ],
       4,
     )
-    expect(next.settings).toEqual({ version: 3, onboardingCompleted: 1 })
+    expect(next.settings).toEqual({ version: 3, onboardingCompleted: true })
   })
 })
 
@@ -76,7 +76,7 @@ describe('pending commands over the read model (#605)', () => {
           symbol: 'VWCE',
           instrumentId: 'instrument-1',
           side: 'buy',
-          quantity: '10',
+          quantity: 10,
           price: 120.5,
           fee: 1.2,
           currency: 'EUR',
@@ -88,7 +88,7 @@ describe('pending commands over the read model (#605)', () => {
   it('applies a queued update addressed by the server id and then its remove', () => {
     const model = {
       ...emptyReadModel(),
-      accounts: [{ id: 'server-account', name: 'Vieja' }],
+      accounts: [{ id: 'server-account', name: 'Vieja', kind: 'cash' as const, openingBalance: 0 }],
     }
     const commands: SyncCommandInput[] = [
       {
@@ -172,13 +172,22 @@ describe('remote data is validated on entry (#605)', () => {
       entityType: 'account',
       entityId: 'account-1',
       changeType: 'create',
-      payload: JSON.stringify({ id: 'account-1', name: 'Cuenta', version: 1 }),
+      payload: JSON.stringify({
+        id: 'account-1',
+        name: 'Cuenta',
+        kind: 'cash',
+        currency: 'EUR',
+        openingBalance: 10,
+        version: 1,
+      }),
       createdAt: '2026-01-01T00:00:00.000Z',
     } as unknown as RemoteChange
 
     const next = applyRemoteChanges(emptyReadModel(), [change], 3)
 
-    expect(next.accounts).toEqual([{ id: 'account-1', name: 'Cuenta', version: 1 }])
+    expect(next.accounts).toEqual([
+      { id: 'account-1', name: 'Cuenta', kind: 'cash', openingBalance: 10, version: 1 },
+    ])
     expect(next.revision).toBe(3)
   })
 
@@ -187,13 +196,26 @@ describe('remote data is validated on entry (#605)', () => {
       ...emptyReadModel(),
       revision: 4,
       year: 2026,
-      accounts: [{ id: 'account-1', name: 'Cuenta', kind: 'cash' }],
-      instruments: [{ id: 'catalog-1', symbol: 'VWCE', quotes: [{ price: 120 }] }],
+      accounts: [
+        { id: 'account-1', name: 'Cuenta', kind: 'cash', currency: 'EUR', openingBalance: 5 },
+      ],
+      instruments: [
+        {
+          id: 'catalog-1',
+          symbol: 'VWCE',
+          currency: 'EUR',
+          provider: 'yahoo',
+          userInstrument: { id: 'tracking-1' },
+          quotes: [{ price: 120, currency: 'EUR', quotedAt: '2026-01-01T00:00:00.000Z' }],
+        },
+      ],
     }
 
     const parsed = parseSyncBootstrap(payload)
 
-    expect(parsed.accounts).toEqual(payload.accounts)
+    expect(parsed.accounts).toEqual([
+      { id: 'account-1', name: 'Cuenta', kind: 'cash', openingBalance: 5 },
+    ])
     expect(parsed.instruments).toEqual(payload.instruments)
     expect(parsed.revision).toBe(4)
   })

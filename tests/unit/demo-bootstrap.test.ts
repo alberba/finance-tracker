@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { buildDemoSeed } from '../../src/data/demo-seed'
 import demoBootstrap from '../../src/data/demo-bootstrap.json'
+import { parseSyncBootstrap } from '../../src/lib/client/sync-read-model'
 import { projectSyncState } from '../../src/lib/client/state-projection'
 import type { State } from '../../src/scripts/types'
 
@@ -85,7 +86,10 @@ function visibleState(state: State) {
 
 describe('bootstrap de ejemplo del demo', () => {
   const expected = buildDemoSeed(DEMO_SEED_NOW)
-  const projected = projectSyncState(JSON.parse(JSON.stringify(demoBootstrap)), expected.year)
+  const projected = projectSyncState(
+    parseSyncBootstrap(JSON.parse(JSON.stringify(demoBootstrap))),
+    expected.year,
+  )
 
   it('proyecta los mismos datos visibles que la semilla demo', () => {
     expect(visibleState(projected)).toEqual(visibleState(expected))

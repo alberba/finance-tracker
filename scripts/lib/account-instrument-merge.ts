@@ -48,7 +48,8 @@ import { normalizeSymbol } from '../../src/domain/investment/symbol-matching'
 import { accountsOfKind } from '../../src/lib/accounts'
 import { snapshotsByMonth } from '../../src/lib/wealth-snapshots'
 import { buildBootstrapPayload } from '../../src/lib/server/bootstrap-payload'
-import { projectSyncState, type SyncBootstrap } from '../../src/lib/client/state-projection'
+import { parseSyncBootstrap } from '../../src/lib/client/sync-read-model'
+import { projectSyncState } from '../../src/lib/client/state-projection'
 import {
   computeInvestmentValue,
   getWealthByMonth,
@@ -197,7 +198,8 @@ function resolveMerges(rows: readonly AccountRow[], merges: readonly AccountMerg
       brokers.set(key, target)
     }
     if (
-      account.currency !== (target.broker?.currency ?? target.account[0]?.currency ?? account.currency)
+      account.currency !==
+      (target.broker?.currency ?? target.account[0]?.currency ?? account.currency)
     ) {
       blockers.push(
         `La cuenta '${account.name}' está en ${account.currency}, distinta de la de '${target.brokerName}'.`,
@@ -210,7 +212,7 @@ function resolveMerges(rows: readonly AccountRow[], merges: readonly AccountMerg
 
 async function loadYearState(db: Db, userId: string, year: number): Promise<State> {
   const bootstrap = await runWithDb(db, buildBootstrapPayload(userId, year))
-  return projectSyncState(bootstrap as unknown as SyncBootstrap, year)
+  return projectSyncState(parseSyncBootstrap(bootstrap), year)
 }
 
 async function snapshotYears(db: Db, userId: string): Promise<number[]> {
@@ -265,10 +267,7 @@ export async function buildAccountMergePlan(
     .innerJoin(marketInstruments, eq(marketInstruments.id, userInstruments.instrumentId))
     .where(eq(userInstruments.userId, userId))
   const accountOfAlias = (alias: string | null): AccountRow | undefined =>
-    alias
-      ? ([...accountById.values()].find((row) => row.id === alias) ??
-        undefined)
-      : undefined
+    alias ? ([...accountById.values()].find((row) => row.id === alias) ?? undefined) : undefined
   const instrumentsOf = new Map<string, MergedInstrument[]>()
   for (const row of trackedRows) {
     const account = accountOfAlias(row.alias)
@@ -438,12 +437,7 @@ export async function buildAccountMergePlan(
     .leftJoin(investmentTradeDetails, eq(investmentTradeDetails.transactionId, transactions.id))
     .where(and(eq(transactions.userId, userId), eq(transactions.type, 'investment')))
     .orderBy(asc(transactions.date), asc(transactions.id))
-  const ownerOf = ownerResolver(
-    accountRows,
-    [...accountById.values()],
-    trackedRows,
-    categoryById,
-  )
+  const ownerOf = ownerResolver(accountRows, [...accountById.values()], trackedRows, categoryById)
   for (const movement of movementRows) {
     const account = ownerOf(movement)
     if (!account) continue
