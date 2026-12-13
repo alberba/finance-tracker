@@ -1,13 +1,11 @@
 import { accountsOfKind } from '../../lib/accounts'
-import { categoryNameOf } from '../../lib/categories'
 import { round2, round8 } from '../../lib/number'
 import { movementBelongsToInvestmentAsset, type Entity } from '../../lib/finance-core'
 import type { MonthOrStart } from '../../lib/month'
 import type { Instrument, InstrumentType, State, Transaction } from '../../scripts/types'
 import { computeInvestmentValue } from './calculations'
-import { symbolsMatchInstrument } from './symbol-matching'
 import { returnPercent } from './return-percent'
-import { quoteUnitPrice } from './valuation'
+import { lastOperationUnitPrice, quoteUnitPrice } from './valuation'
 
 // Posiciones (ADR 0011): lo que se tiene de un instrumento en una cuenta de
 // inversión. Una cuenta no es un activo y no lleva símbolo; sus posiciones sí.
@@ -76,47 +74,23 @@ interface Holding {
 }
 
 /**
- * The investment account a movement belongs to: its explicit destination
- * account, then its instrument's account, then its category. The rule
- * lives in `movementBelongsToInvestmentAsset`, shared with the account's value.
+ * The investment account a movement belongs to: its own destination account
+ * (#622, ADR 0012) — mandatory on every operation. The rule lives in
+ * `movementBelongsToInvestmentAsset`, shared with the account's value.
  */
 export function accountOfMovement(state: State, tx: Transaction): string | null {
   const assets = accountsOfKind(state.accounts, 'investment') as Entity[]
-  const account = assets.find((asset) =>
-    movementBelongsToInvestmentAsset(
-      tx,
-      asset,
-      assets,
-      state.instruments,
-      categoryNameOf(state.categories, tx.categoryId),
-    ),
-  )
+  const account = assets.find((asset) => movementBelongsToInvestmentAsset(tx, asset))
   return account?.id ?? null
 }
 
 /**
- * The instrument a movement trades: the linked one or, for a movement that
- * carries only a symbol, the instrument with that symbol (the one in the
- * movement's own account first).
+ * The instrument a movement trades: the one it points to (#622). A movement
+ * without one forms no position.
  */
-export function instrumentOfMovement(
-  state: State,
-  tx: Transaction,
-  accountId: string,
-): Instrument | null {
-  if (tx.instrumentId) {
-    const linked = state.instruments.find((item) => item.id === tx.instrumentId)
-    if (linked) return linked
-  }
-  if (!tx.symbol) return null
-  const matches = state.instruments.filter((item) => symbolsMatchInstrument(tx.symbol, item))
-  return (
-    matches.find((item) => item.investmentAssetId === accountId && item.active) ??
-    matches.find((item) => item.investmentAssetId === accountId) ??
-    matches.find((item) => item.active) ??
-    matches[0] ??
-    null
-  )
+export function instrumentOfMovement(state: State, tx: Transaction): Instrument | null {
+  if (!tx.instrumentId) return null
+  return state.instruments.find((item) => item.id === tx.instrumentId) ?? null
 }
 
 interface AccountMovements {
@@ -147,7 +121,7 @@ function collectMovements(state: State, month: MonthOrStart): AccountMovements {
     const units = Number(tx.units)
     if (!tx.side || !Number.isFinite(units) || units <= 0) continue
     if (!accountId) continue
-    const instrument = instrumentOfMovement(state, tx, accountId)
+    const instrument = instrumentOfMovement(state, tx)
     if (!instrument) continue
     const key = `${accountId}\u0000${instrument.id}`
     const holding = holdings.get(key) ?? {
@@ -204,7 +178,7 @@ function breakdownAccounts(
     const unitPrices = own.map((holding) => {
       const given = options.unitPrices?.[holding.instrument.id]
       if (given !== undefined) return given
-      return options.quotes
+      const quoted = options.quotes
         ? quoteUnitPrice(
             state.quotes[holding.instrument.id],
             holding.instrument,
@@ -212,6 +186,17 @@ function breakdownAccounts(
             options.fxRates,
           )
         : null
+      if (quoted !== null) return quoted
+      // No price source: valued at the position's last operation (#622).
+      return holding.instrument.provider
+        ? null
+        : lastOperationUnitPrice(
+            state.transactions,
+            holding.instrument.id,
+            baseCurrency,
+            options.fxRates,
+            account.id,
+          )
     })
     const quotedValue = own.reduce(
       (sum, holding, index) => sum + holding.units * (unitPrices[index] ?? 0),

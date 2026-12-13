@@ -173,7 +173,9 @@ export function resolvePendingEdit(
     ...(accountingMonth ? { accountingMonth } : {}),
     accountId: edit.accountId ?? pending.accountId,
     destinationAccountId:
-      type === 'saving' ? (edit.destinationAccountId ?? pending.destinationAccountId) : undefined,
+      type === 'saving' || type === 'investment'
+        ? (edit.destinationAccountId ?? pending.destinationAccountId)
+        : undefined,
     categoryId: edit.categoryId ?? pending.categoryId,
     description: (edit.description ?? pending.description).trim(),
     amount,
@@ -232,7 +234,10 @@ export function confirmFieldsFromPending(pending: PendingMovement): ResolvedPend
     occurrenceDate: pending.occurrenceDate,
     ...(accountingMonth ? { accountingMonth } : {}),
     accountId: pending.accountId,
-    destinationAccountId: pending.type === 'saving' ? pending.destinationAccountId : undefined,
+    destinationAccountId:
+      pending.type === 'saving' || pending.type === 'investment'
+        ? pending.destinationAccountId
+        : undefined,
     categoryId: pending.categoryId,
     description: pending.description.trim(),
     amount: pending.amount,
@@ -257,7 +262,7 @@ export function applyPendingEdit(
   if (fields.accountingMonth) current.accountingMonth = fields.accountingMonth
   else delete current.accountingMonth
   current.accountId = fields.accountId
-  if (fields.type === 'saving' && fields.destinationAccountId) {
+  if ((fields.type === 'saving' || fields.type === 'investment') && fields.destinationAccountId) {
     current.destinationAccountId = fields.destinationAccountId
   } else {
     delete current.destinationAccountId

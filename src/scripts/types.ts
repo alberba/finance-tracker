@@ -6,7 +6,7 @@ export const TRANSACTION_TYPES = ['income', 'expense', 'saving', 'investment'] a
 export type TransactionType = (typeof TRANSACTION_TYPES)[number]
 export const SUBSCRIPTION_FREQUENCIES = ['weekly', 'monthly', 'quarterly', 'yearly'] as const
 export type SubscriptionFrequency = (typeof SUBSCRIPTION_FREQUENCIES)[number]
-export const INVESTMENT_SIDES = ['buy', 'sell'] as const
+export const INVESTMENT_SIDES = ['buy', 'sell', 'opening'] as const
 export type InvestmentSide = (typeof INVESTMENT_SIDES)[number]
 export type BudgetType = TransactionType
 export type TxSortColumn = 'date' | 'amount' | 'account' | 'type' | 'category' | 'description'
@@ -121,13 +121,24 @@ export interface Transaction {
   month: Month
   type: TransactionType
   accountId: string
-  /** Only a saving (ahorro) has one: the cash account the money moves to. */
+  /**
+   * A saving's cash destination, or an investment's investment account —
+   * mandatory on every investment operation (#622, ADR 0012): it, alone,
+   * says which account the position is in.
+   */
   destinationAccountId?: string
   categoryId: string | null
   description: string
   amount: number
   time?: string
+  /**
+   * The visible symbol of its instrument (ADR 0012): a derived reading for
+   * display, projected from the instrument — never stored or synced on the
+   * movement. Templates (rules/pendings) still carry their typed symbol
+   * until #623.
+   */
   symbol?: string
+  /** Catalog instrument id (ADR 0012); every investment movement has one. */
   instrumentId?: string
   side?: InvestmentSide
   unitPrice?: number
@@ -152,22 +163,27 @@ export interface Subscription {
   active: boolean
 }
 
+/**
+ * An instrument as the shared catalog defines it (#622, ADR 0012): identity
+ * is its visible `symbol` + `market` (crypto uses the `cripto` market);
+ * provider and ticker are only its price source, kept once in the catalog.
+ * The per-user `user_instruments` row is just the tracking link between a
+ * person and a catalog id — it carries no copy of these fields, no fixed
+ * account and no opening/manual units: the position comes only from
+ * movements (the opening one included).
+ */
 export interface Instrument {
+  /** Catalog id (`market_instruments.id`): the only meaning of an instrument reference. */
   id: string
-  investmentAssetId: string
   type: InstrumentType
   symbol: string
   /** Provider ticker; absent means the visible symbol is used for lookup. */
-  quoteSymbol?: string
+  quoteSymbol?: string | null
   market: string
   currency: string
-  provider: string
+  /** Price source; absent/null means the instrument has none and is valued at its last operation's price. */
+  provider?: string | null
   active: boolean
-  openingUnits?: number
-  holdingUnits?: number
-  holdingsAsOf?: string
-  holdingsUpdatedAt?: string
-  holdingsSource?: 'manual'
 }
 
 /** What a market lookup (quote, closes, history) needs to find an instrument. */
@@ -188,8 +204,6 @@ export interface Quote {
   previousClose: number | null
   changePercent: number | null
 }
-
-export type InstrumentQuoteConfig = Omit<Instrument, 'id' | 'investmentAssetId'>
 
 /**
  * A recurring rule as the server stores it (#613): its own id — the primary
