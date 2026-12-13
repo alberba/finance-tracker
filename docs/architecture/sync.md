@@ -53,8 +53,9 @@ ellos, se pierde o el comando se rechaza; #205 fue un constructor que no lo llev
    `flush` envía a `POST /api/sync`.
 4. `src/lib/server/sync/command-schemas.ts`: esquema (Effect Schema) del comando. Lo comparten cliente y
    servidor. Los objetos son `.strict()`: un campo que falte aquí hace que la cola rechace el
-   comando al encolarlo. Aquí viven también el tipo de cada entidad (`SYNC_ENTITY_TYPES`) y su
-   colección (`SYNC_COLLECTIONS`): la mitad compartida del registro.
+   comando al encolarlo. Aquí viven también el tipo de cada entidad (`SYNC_ENTITY_TYPES`), su
+   colección (`SYNC_COLLECTIONS`) y el esquema que decodifica cada fila del servidor a su forma
+   del modelo de lectura (`entityRowValidators`, #620): la mitad compartida del registro.
 5. `src/lib/server/sync/entity-registry.ts`: la entrada de cada entidad ata su esquema del Comando
    a su tabla Drizzle (`src/db/schema/*.ts`), su repositorio (`src/db/repositories/<entidad>.ts`:
    `undefined` deja el valor, `null` lo borra) y su colección. El mapa `fields` nombra la columna
@@ -74,17 +75,22 @@ ellos, se pierde o el comando se rechaza; #205 fue un constructor que no lo llev
    aplica su `yearFilter` si lo tiene y adjunta sus relaciones con su gancho `attach`— y
    `buildBootstrapPayload` (`src/lib/server/bootstrap-payload.ts`, `GET /api/bootstrap`) sirve
    esas colecciones con su revisión y el catálogo de instrumentos.
-9. `src/lib/client/sync-read-model.ts` `applyPendingCommands` (el mismo módulo que aplica los
-   cambios del servidor con `applyRemoteChanges`): aplica sobre el bootstrap los comandos aún
-   en cola, dirigiendo cada entidad a su colección del registro. Los ajustes booleanos se declaran aquí. Reconstruye la operación de los comandos de
-   movimientos como `tradeDetail` para que también se vea tras reiniciar sin conexión; omitirla
-   conserva la previa. Los datos de red se validan una sola vez con Effect Schema al entrar en
-   este módulo (`parseSyncBootstrap` para el bootstrap; cada cambio y su payload en
-   `applyRemoteChanges`).
-10. `src/lib/client/state-projection.ts` `projectSyncState`: filas relacionales, con la cola ya
-    aplicada, → `State` completo en una pasada; `src/scripts/types.ts` es su forma. Moneda propia, hora y declarado se conservan para cualquier movimiento;
-    solo los campos de operación se limpian cuando deja de ser inversión. No se inventan compra/venta,
-    títulos ni precio cuando faltan.
+9. El modelo de lectura (`src/lib/client/sync-read-model.ts`) decodifica cada fila al entrar —
+   bootstrap, cambios remotos y caché por el mismo esquema por entidad de la mitad compartida
+   del registro (`entityRowValidators` en `command-schemas.ts`), que va de la fila del servidor a
+   la forma del `State` con un nombre por campo; un dato que no decodifica se rechaza ahí, nunca
+   se proyecta como cero. La caché de IndexedDB lleva la versión de esa forma
+   (`READ_MODEL_SHAPE_VERSION`): si no coincide se descarta el modelo guardado —nunca la cola de
+   comandos, que vive en otra base— y el arranque hace un sync completo. Sobre ese modelo,
+   `applyPendingCommands` superpone los comandos en cola (traduciendo sus campos a los nombres
+   decodificados y reconstruyendo la operación como `tradeDetail`) y `applyRemoteChanges`
+   pliega los cambios confirmados, avanzando la revisión solo si todos se pudieron representar.
+10. `projectSyncState` (`src/lib/client/state-projection.ts`) solo deriva lo que ninguna fila
+    trae sola: el mes de accounting, el destino por tipo, la fecha de la próxima cuota, el flujo
+    de un aporte, los saldos por cuenta y la clave de una ocurrencia; el resto ya viene
+    decodificado del paso anterior. Moneda propia, hora y declarado se conservan para cualquier
+    movimiento; solo los campos de operación se limpian cuando deja de ser inversión. No se
+    inventan compra/venta, títulos ni precio cuando faltan.
 
 **Fuera de la cadena**: la copia JSON de Datos. Exportación e importación recorren las colecciones
 del registro: la exportación aplica el gancho `projectExportRow` de la entrada cuando la copia
