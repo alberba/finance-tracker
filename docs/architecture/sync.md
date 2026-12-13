@@ -18,24 +18,30 @@ ellos, se pierde o el comando se rechaza; #205 fue un constructor que no lo llev
    borrado. Su promesa termina al publicar, antes de que el servidor confirme:
    - Resuelve cuenta y categoría por su id, esperando si hace falta a que su `create` recién
      encolado esté antes en la cola. Omite el comando si la cuenta requerida no se puede resolver.
-   - Resuelve los instrumentos del bootstrap en caché por su id propio; incluye la referencia
-     cuando está disponible sin exigir un instrumento de catálogo.
+   - Resuelve el instrumento de la operación por su identidad (símbolo visible + mercado,
+     #622): si el símbolo tecleado no existe aún, crea el Instrumento (catálogo compartido +
+     ficha de la persona, sin consultar a ningún proveedor) y encola ese alta antes que el
+     movimiento que lo referencia. `instrumentId` es siempre el id del catálogo —Comando, fila,
+     `State`, exportación e importación—; ya no hay traducción entre el id de la ficha y el del
+     catálogo. Un id provisional recién creado se resuelve en el servidor contra el alta de su
+     ficha ya aplicada cuando otro dispositivo creó el mismo (símbolo, mercado) primero.
    - Prioriza la moneda propia, sin convertir importes, y envía hora y declarado para cualquier tipo.
-   - Incluye la operación anidada solo con compra/venta explícita y títulos/precio finitos presentes.
+   - Incluye la operación anidada solo con compra/venta/apertura explícita y títulos/precio finitos presentes.
      Una operación insuficiente se omite para conservar la previa en D1 o en un alta aún en cola. Cambiar a un tipo distinto
      de inversión envía `null`, eliminando solo la operación.
    - Envía `accountingMonth` (1-12) solo cuando el mes elegido difiere del de la fecha; si no,
      `null` y el mes sigue a la fecha. Es ya el mismo número que `Transaction.month` (ADR 0008):
      la proyección (`projectSyncState`) lo copia tal cual y, si es `null`, lo deriva de `date`.
    - Envía `destinationAccountId` en un ahorro (cuenta de efectivo, obligatoria) y en una inversión
-     (cuenta de inversión donde queda el instrumento, opcional; ADR 0011). Si el destino consta pero
-     no se puede resolver, el comando se omite hasta que resuelva. En los demás tipos va `null`, que
-     borra el destino al cambiar de tipo; pasar de ahorro a inversión o al revés tampoco lo
-     arrastra. El servidor exige que sea de efectivo en un ahorro y de inversión en una inversión.
-     La proyección lo devuelve a `Transaction.destinationAccountId` solo en esos dos tipos. Al
-     atribuir una inversión a su cuenta, manda el destino explícito, luego la cuenta de su
-     instrumento y por último la categoría (`movementBelongsToInvestmentAsset`,
-     `src/lib/finance-core.ts`).
+     (cuenta de inversión donde queda el instrumento, **obligatoria en toda operación**, #622).
+     Si el destino consta pero no se puede resolver, el comando se omite hasta que resuelva; en
+     una inversión sin destino no se publica. En los demás tipos va `null`, que borra el destino
+     al cambiar de tipo; pasar de ahorro a inversión o al revés tampoco lo arrastra. El servidor
+     lo exige de efectivo en un ahorro y de inversión en una inversión, y la tabla lo impone con
+     un CHECK para las inversiones. La proyección lo devuelve a `Transaction.destinationAccountId`
+     solo en esos dos tipos. Al atribuir una inversión a su cuenta manda únicamente ese destino
+     (`movementBelongsToInvestmentAsset`, `src/lib/finance-core.ts`): ni la cuenta del instrumento
+     —ya no existe— ni la categoría (el orden del ADR 0011 quedó sustituido por el 0012).
    - Para operaciones importadas de Bitvavo, emite únicamente declarado y descripción. Los stores
      mantienen las restricciones de edición y borrado.
    - Los ajustes van por `syncSettingsUpdate` (`src/lib/client/command-mapping.ts`).
@@ -157,10 +163,12 @@ categorías es una intención que publica un `update` de `sortOrder` por categor
 servidor no tiene comando de orden en bloque.
 
 **La Operación va aplanada en el cliente.** En el `State`, un movimiento de inversión lleva
-`side`, `units`, `unitPrice`, `fee`, `symbol` e `instrumentId` como campos propios; la proyección
-los toma del `tradeDetail` y `buildMovementData` los vuelve a anidar en `operation`. La ADR 0002
-manda sobre el comando, no sobre la memoria, y los campos opcionales representan una operación
-incompleta que la escritura conserva omitiendo `operation`.
+`side`, `units`, `unitPrice`, `fee` e `instrumentId` como campos propios (el `symbol` es una
+lectura derivada del instrumento para mostrarlo, nunca un dato guardado); la proyección los toma
+del `tradeDetail` y `buildMovementData` los vuelve a anidar en `operation`. La ADR 0002 manda
+sobre el comando, no sobre la memoria, y los campos opcionales representan una operación
+incompleta que la escritura conserva omitiendo `operation`. Su lado puede ser `buy`, `sell` o
+`opening` (el movimiento de apertura: títulos ya tenidos, coste en el precio e importe cero).
 
 **Un objetivo de patrimonio sin fila no existe.** El catálogo de slots (títulos, orden y grupo)
 vive en `SLOTS` (`src/domain/goals/view-model.ts`); un slot sin fila del servidor se lee como no
@@ -171,13 +179,18 @@ acciones de Pinia que ejecuta las promesas (ADR 0006); los primitivos `Effect` �
 reservas y publicación atómica— permanecen en `durable-intents.ts`, `movement-publication.ts` y
 `outbox.ts`, y la presentación (toasts) queda en el store o en el shell, nunca en estos módulos.
 
-Las cotizaciones se configuran por símbolo con `userInstrument.quoteConfig`: símbolo visible,
-ticker de consulta opcional (`quoteSymbol`), proveedor,
-mercado, moneda y títulos manuales son privados del usuario. `alias` referencia su cuenta de
-agrupación. El alta materializa la referencia del catálogo global sin modificar definiciones de
-otros usuarios; los cambios del proveedor y ticker actualizan solo la configuración privada.
-La proyección toma esa configuración de `userInstruments`, incluidos los comandos pendientes,
-y conserva los precios transitorios solo si no cambia su fuente.
+El Instrumento es símbolo + mercado (#622, ADR 0012): el catálogo compartido
+(`market_instruments`) es único por (símbolo visible, mercado) —las criptos usan el mercado
+«cripto»— y guarda una sola vez el tipo, la divisa y la fuente de precio (proveedor y ticker,
+opcionales: sin fuente, el instrumento se valora al precio de su última operación). La ficha
+(`user_instruments`) es solo el enlace (persona, catálogo): sin copia de la cotización, sin
+cuenta fija y sin títulos iniciales/manuales —la posición sale de los movimientos, la apertura
+incluida—. Crear la ficha con un símbolo nuevo encuentra o crea la fila del catálogo por esa
+identidad (honrando el id que acuñó el cliente); editar la ficha corrige la fuente en el
+catálogo para todos. La tabla `market_quotes` se eliminó: nadie la llenaba. Bitvavo casa por
+(símbolo, «cripto») y Stock Events por el símbolo visible de sus instrumentos. Las plantillas
+recurrentes y pendientes aún llevan el símbolo tecleado: al confirmar, su movimiento resuelve o
+crea el instrumento por identidad (su módulo es #623).
 
 ## Tocar el tipo de movimiento
 
