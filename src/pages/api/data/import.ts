@@ -515,6 +515,27 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
       return jsonResponse({ error: 'Cuerpo JSON inválido.' }, 400)
     }
 
+    // An operation with an unknown side cannot be imported or skipped
+    // silently (#623): the movement would vanish from the backup. The whole
+    // import is rejected before anything is written, with the side named.
+    const unknownSides = asRows(body.transactions)
+      .map((row) =>
+        isObject(row.operation) &&
+        typeof row.operation.side === 'string' &&
+        !isInvestmentSide(row.operation.side)
+          ? row.operation.side
+          : null,
+      )
+      .filter((side): side is string => side !== null)
+    if (unknownSides.length > 0) {
+      return jsonResponse(
+        {
+          error: `La copia contiene ${unknownSides.length} movimiento(s) con un lado de operación desconocido («${unknownSides[0]}»): no se ha importado nada. Exporta de nuevo desde una versión compatible o corrige la copia.`,
+        },
+        400,
+      )
+    }
+
     if (body.format !== undefined && body.format !== DATA_EXPORT_FORMAT) {
       return jsonResponse(
         {
@@ -764,7 +785,8 @@ async function importOperation(
   }
   if (!instrumentId) return null
   // The imported operation nests through the Operation module (#623): an
-  // unknown side nests to nothing instead of failing the whole import.
+  // unknown side nests to nothing here, but the route rejects the whole
+  // import for it before writing anything (see POST above).
   return (
     nestOperation({
       instrumentId,
