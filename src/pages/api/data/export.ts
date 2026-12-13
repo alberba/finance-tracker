@@ -6,8 +6,11 @@
  * not (WP12 owns that table; another agent owns its files this wave).
  *
  * The rows come from the shared private read (`private-read.ts`); this route
- * only adds the backup metadata and projects each movement's `tradeDetail`
- * row as its nested `operation`.
+ * only adds the backup metadata and walks the entity registry (#619) for the
+ * collections, applying each entry's `projectExportRow` hook where the
+ * backup shape differs (a movement's `tradeDetail` travels as `operation`).
+ * `twrLiquidityAccounts` and `stockeventsCashMappings` are not sync entities
+ * and ride along as extras, like `settings`.
  */
 
 import type { APIRoute } from "astro";
@@ -16,6 +19,8 @@ import { DATA_EXPORT_FORMAT } from "../../../lib/data-export-format";
 import { jsonResponse, requirePrincipal, withApiErrorHandling } from "../../../lib/server/api-auth";
 import { readPrivateDataset } from "../../../lib/server/private-read";
 import { runServer } from "../../../lib/server/runtime";
+import { SYNC_ENTITY_TYPES } from "../../../lib/server/sync/command-schemas";
+import { SYNC_ENTITY_REGISTRY } from "../../../lib/server/sync/entity-registry";
 
 export const GET: APIRoute = async ({ locals }) =>
   withApiErrorHandling("/api/data/export", async () => {
@@ -25,25 +30,18 @@ export const GET: APIRoute = async ({ locals }) =>
 
     const privateData = await runServer(db, readPrivateDataset(userId));
 
-    // The operation travels inside its movement (ADR 0002), in the same shape
-    // the import hands back to `transactionsRepository.create`. It is the
-    // export's own projection of the `tradeDetail` row the shared read returns.
-    const transactionsWithOperations = privateData.transactions.map((transaction) => {
-      const { tradeDetail, ...row } = transaction;
-      return {
-        ...row,
-        operation: tradeDetail
-          ? {
-              instrumentId: tradeDetail.instrumentId,
-              symbol: tradeDetail.symbol,
-              side: tradeDetail.side,
-              units: Number(tradeDetail.quantity),
-              unitPrice: tradeDetail.price,
-              fee: tradeDetail.fee,
-            }
-          : null,
-      };
-    });
+    const entityCollections = Object.fromEntries(
+      SYNC_ENTITY_TYPES.map((entityType) => {
+        const entry = SYNC_ENTITY_REGISTRY[entityType];
+        const rows = (privateData as unknown as Record<string, unknown>)[
+          entry.collection
+        ] as Array<Record<string, unknown>>;
+        return [
+          entry.collection,
+          entry.projectExportRow ? rows.map((row) => entry.projectExportRow!(row)) : rows,
+        ];
+      }),
+    );
 
     return jsonResponse(
       {
@@ -51,21 +49,9 @@ export const GET: APIRoute = async ({ locals }) =>
         exportedAt: new Date().toISOString(),
         userId,
         settings: privateData.settings,
-        accounts: privateData.accounts,
-        categories: privateData.categories,
+        ...entityCollections,
         twrLiquidityAccounts: privateData.twrLiquidityAccounts,
-        transactions: transactionsWithOperations,
-        subscriptions: privateData.subscriptions,
-        recurringRules: privateData.recurringRules,
-        pendingMovements: privateData.pendingMovements,
-        budgetEntries: privateData.budgetEntries,
-        goals: privateData.goals,
-        wealthSnapshots: privateData.wealthSnapshots,
-        contributions: privateData.contributions,
-        userInstruments: privateData.userInstruments,
-        stockeventsSymbolMappings: privateData.stockeventsSymbolMappings,
         stockeventsCashMappings: privateData.stockeventsCashMappings,
-        stockeventsCashSyncEntries: privateData.stockeventsCashSyncEntries,
       },
       200,
     );

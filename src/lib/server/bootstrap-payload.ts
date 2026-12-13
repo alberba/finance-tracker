@@ -5,20 +5,40 @@
  * route serves without going through HTTP — the read half of
  * store → command → repository → bootstrap → projection.
  *
- * The collections and their relations come from the shared private read
- * (`private-read.ts`); only bootstrap-specific data lives here: the sync
- * revision cursor, the year marker and the catalog/quotes-derived
+ * The collections come from the shared private read (`private-read.ts`),
+ * which walks the entity registry; only bootstrap-specific data lives here:
+ * the sync revision cursor, the year marker and the catalog/quotes-derived
  * `instruments` array.
  *
  * Pure read: it never writes, mirroring the route's contract.
  */
 
 import { Effect } from 'effect'
+import type { Database, DatabaseError } from '../../db/database'
 import * as marketRepository from '../../db/repositories/market'
+import type {
+  MarketInstrumentRow,
+  MarketQuoteRow,
+  UserInstrumentRow,
+} from '../../db/repositories/market'
 import * as syncRepository from '../../db/repositories/sync'
-import { readPrivateDataset } from './private-read'
+import { readPrivateDataset, type PrivateDataset } from './private-read'
+import { SYNC_ENTITY_TYPES } from './sync/command-schemas'
+import { SYNC_ENTITY_REGISTRY } from './sync/entity-registry'
 
-export function buildBootstrapPayload(userId: string, year?: number) {
+/** The wire payload: every private collection plus the bootstrap-only metadata. */
+export type BootstrapPayload = PrivateDataset & {
+  year: number | null
+  revision: number
+  instruments: Array<
+    MarketInstrumentRow & { userInstrument: UserInstrumentRow; quotes: MarketQuoteRow[] }
+  >
+}
+
+export function buildBootstrapPayload(
+  userId: string,
+  year?: number,
+): Effect.Effect<BootstrapPayload, DatabaseError, Database> {
   return Effect.gen(function* () {
     const [privateData, revisionRow] = yield* Effect.all(
       [readPrivateDataset(userId, { year }), syncRepository.getRevision(userId)] as const,
@@ -45,26 +65,27 @@ export function buildBootstrapPayload(userId: string, year?: number) {
       })
       .filter((instrument) => instrument !== null)
 
+    // The entity collections travel under their registry names; `settings`,
+    // `twrLiquidityAccounts` and `stockeventsCashMappings` are not sync
+    // entities and ride along as bootstrap extras.
+    const entityCollections = Object.fromEntries(
+      SYNC_ENTITY_TYPES.map((entityType) => {
+        const collection = SYNC_ENTITY_REGISTRY[entityType].collection
+        return [
+          collection,
+          (privateData as unknown as Record<string, unknown>)[collection],
+        ]
+      }),
+    )
+
     return {
       year: year ?? null,
       revision: revisionRow?.revision ?? 0,
       settings: privateData.settings,
-      accounts: privateData.accounts,
-      categories: privateData.categories,
-      transactions: privateData.transactions,
-      subscriptions: privateData.subscriptions,
-      recurringRules: privateData.recurringRules,
-      pendingMovements: privateData.pendingMovements,
-      budgetEntries: privateData.budgetEntries,
-      goals: privateData.goals,
-      wealthSnapshots: privateData.wealthSnapshots,
-      contributions: privateData.contributions,
-      userInstruments: privateData.userInstruments,
+      ...entityCollections,
       instruments,
       twrLiquidityAccounts: privateData.twrLiquidityAccounts,
-      stockeventsSymbolMappings: privateData.stockeventsSymbolMappings,
       stockeventsCashMappings: privateData.stockeventsCashMappings,
-      stockeventsCashSyncEntries: privateData.stockeventsCashSyncEntries,
-    }
+    } as BootstrapPayload
   })
 }

@@ -132,7 +132,7 @@ function transactionWithTradeDetail(
   })
 }
 
-export const SYNC_ENTITY_REGISTRY = {
+export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = {
   account: {
     collection: 'accounts',
     table: accounts,

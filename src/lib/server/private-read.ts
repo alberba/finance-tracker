@@ -4,35 +4,35 @@
  *
  * Both serializations differ only in how they present the same rows (the
  * bootstrap calls a movement's operation `tradeDetail`, the export projects it
- * as `operation`) and in the metadata each one adds (`revision` and the
+ * as `operation` — see the transaction entry's `projectExportRow` in the
+ * entity registry) and in the metadata each one adds (`revision` and the
  * catalog/quotes-derived `instruments` for bootstrap; `format`/`exportedAt`/
- * `userId` for the export). Keeping the reads here means a batching or scope
- * improvement reaches both instead of drifting between them.
+ * `userId` for the export). Keeping the reads here — and the collection list
+ * in the entity registry (#619) — means a batching or scope improvement
+ * reaches both instead of drifting between them.
  *
  * Pure read: it never writes and opens no transaction, so it promises no
  * snapshot guarantee beyond what the caller already had.
  *
- * The optional year narrows exactly the collections the routes have always
- * narrowed: movements by their date prefix, budget entries and wealth
- * snapshots by their numeric year. Contributions are never filtered — their
- * allocations are part of the always-full contribution history.
+ * The optional year narrows exactly the collections whose registry entry
+ * declares a `yearFilter` (movements by their date prefix, budget entries and
+ * wealth snapshots by their numeric year). Contributions are never filtered —
+ * their allocations are part of the always-full contribution history.
+ * Relations are attached only for the rows that survive the year filter: no
+ * query ever asks for another year's snapshots or movements. One batch per
+ * relation (the entry's `attach` hook) keeps the cost independent of the
+ * number of parent rows.
+ *
+ * `settings`, `twrLiquidityAccounts` and `stockeventsCashMappings` are not
+ * sync entities, so they are not in the registry; they travel as explicit
+ * extras of both serializations.
  */
 
 import { Effect } from 'effect'
 import type { Database, DatabaseError } from '../../db/database'
 import * as accountsRepository from '../../db/repositories/accounts'
-import * as budgetEntriesRepository from '../../db/repositories/budget-entries'
-import * as contributionsRepository from '../../db/repositories/contributions'
-import * as goalsRepository from '../../db/repositories/goals'
-import * as marketRepository from '../../db/repositories/market'
-import * as pendingMovementsRepository from '../../db/repositories/pending-movements'
-import * as recurringRulesRepository from '../../db/repositories/recurring-rules'
 import * as stockeventsCashMappingsRepository from '../../db/repositories/stockevents-cash-mappings'
-import * as stockeventsSymbolMappingsRepository from '../../db/repositories/stockevents-symbol-mappings'
-import * as subscriptionsRepository from '../../db/repositories/subscriptions'
-import * as transactionsRepository from '../../db/repositories/transactions'
 import * as userSettingsRepository from '../../db/repositories/user-settings'
-import * as wealthRepository from '../../db/repositories/wealth'
 import type {
   AccountRow,
   CategoryRow,
@@ -56,6 +56,8 @@ import type { SubscriptionRow } from '../../db/repositories/subscriptions'
 import type { InvestmentTradeDetailRow, TransactionRow } from '../../db/repositories/transactions'
 import type { UserSettingsRow } from '../../db/repositories/user-settings'
 import type { SnapshotBalanceRow, WealthSnapshotRow } from '../../db/repositories/wealth'
+import { SYNC_ENTITY_TYPES } from './sync/command-schemas'
+import { SYNC_ENTITY_REGISTRY } from './sync/entity-registry'
 
 /**
  * Every private collection, with its nested relation already attached in the
@@ -81,79 +83,36 @@ export interface PrivateDataset {
   stockeventsCashSyncEntries: StockeventsCashSyncEntryRow[]
 }
 
+
 export function readPrivateDataset(
   userId: string,
   options: { year?: number } = {},
 ): Effect.Effect<PrivateDataset, DatabaseError, Database> {
   return Effect.gen(function* () {
-    const [
-      settings,
-      accounts,
-      categories,
-      transactions,
-      subscriptions,
-      recurringRules,
-      pendingMovements,
-      budgetEntries,
-      goals,
-      wealthSnapshots,
-      contributions,
-      userInstruments,
-      twrLiquidityAccounts,
-      stockeventsSymbolMappings,
-      stockeventsCashMappings,
-      stockeventsCashSyncEntries,
-    ] = yield* Effect.all(
-      [
-        userSettingsRepository.get(userId),
-        accountsRepository.listByUser(userId),
-        accountsRepository.listCategoriesByUser(userId),
-        transactionsRepository.listByUser(userId),
-        subscriptionsRepository.listByUser(userId),
-        recurringRulesRepository.listByUser(userId),
-        pendingMovementsRepository.listByUser(userId),
-        budgetEntriesRepository.listByUser(userId),
-        goalsRepository.listByUser(userId),
-        wealthRepository.listByUser(userId),
-        contributionsRepository.listByUser(userId),
-        marketRepository.listUserInstrumentsByUser(userId),
-        accountsRepository.listTwrLiquidityAccountsByUser(userId),
-        stockeventsSymbolMappingsRepository.listByUser(userId),
-        stockeventsCashMappingsRepository.listMappingsByUser(userId),
-        stockeventsCashMappingsRepository.listSyncEntriesByUser(userId),
-      ] as const,
-      { concurrency: 'unbounded' },
-    )
-
     const year = options.year
-    const filteredTransactions =
-      year === undefined
-        ? transactions
-        : transactions.filter((tx) => tx.date.startsWith(`${year}-`))
-    const filteredBudgetEntries =
-      year === undefined ? budgetEntries : budgetEntries.filter((entry) => entry.year === year)
-    const filteredWealthSnapshots =
-      year === undefined
-        ? wealthSnapshots
-        : wealthSnapshots.filter((snapshot) => snapshot.year === year)
 
-    // Relations are requested only for the rows that survive the year filter:
-    // no query ever asks for another year's snapshots or movements. One batch
-    // per relation keeps the cost independent of the number of parent rows.
-    const [balancesBySnapshot, allocationsByContribution, tradeDetailsByTransaction] =
+    const [settings, twrLiquidityAccounts, stockeventsCashMappings, entityCollections] =
       yield* Effect.all(
         [
-          wealthRepository.listBalancesBySnapshots(
-            userId,
-            filteredWealthSnapshots.map((snapshot) => snapshot.id),
-          ),
-          contributionsRepository.listAllocationsByContributions(
-            userId,
-            contributions.map((contribution) => contribution.id),
-          ),
-          transactionsRepository.listTradeDetailsByTransactions(
-            userId,
-            filteredTransactions.map((transaction) => transaction.id),
+          userSettingsRepository.get(userId),
+          accountsRepository.listTwrLiquidityAccountsByUser(userId),
+          stockeventsCashMappingsRepository.listMappingsByUser(userId),
+          Effect.all(
+            SYNC_ENTITY_TYPES.map((entityType) =>
+              Effect.gen(function* () {
+                const entry = SYNC_ENTITY_REGISTRY[entityType]
+                const listed = yield* entry.repository.list(userId)
+                const rows =
+                  year === undefined || !entry.yearFilter
+                    ? listed
+                    : listed.filter((row) =>
+                        entry.yearFilter!(row as { date?: unknown; year?: unknown }, year),
+                      )
+                const attached = entry.attach ? yield* entry.attach(userId, rows) : rows
+                return [entry.collection, attached] as const
+              }),
+            ),
+            { concurrency: 'unbounded' },
           ),
         ] as const,
         { concurrency: 'unbounded' },
@@ -161,30 +120,9 @@ export function readPrivateDataset(
 
     return {
       settings: settings ?? null,
-      accounts,
-      categories,
-      transactions: filteredTransactions.map((transaction) => ({
-        ...transaction,
-        tradeDetail: tradeDetailsByTransaction.get(transaction.id),
-      })),
-      subscriptions,
-      recurringRules,
-      pendingMovements,
-      budgetEntries: filteredBudgetEntries,
-      goals,
-      wealthSnapshots: filteredWealthSnapshots.map((snapshot) => ({
-        ...snapshot,
-        balances: balancesBySnapshot.get(snapshot.id) ?? [],
-      })),
-      contributions: contributions.map((contribution) => ({
-        ...contribution,
-        allocations: allocationsByContribution.get(contribution.id) ?? [],
-      })),
-      userInstruments,
       twrLiquidityAccounts,
-      stockeventsSymbolMappings,
       stockeventsCashMappings,
-      stockeventsCashSyncEntries,
-    }
+      ...Object.fromEntries(entityCollections),
+    } as unknown as PrivateDataset
   })
 }
