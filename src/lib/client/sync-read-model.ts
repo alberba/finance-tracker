@@ -26,11 +26,14 @@ import { validator } from '../schema'
 import {
   SYNC_COLLECTIONS as REGISTRY_COLLECTIONS,
   SYNC_ENTITY_TYPES,
+  catalogInstrumentDecodedValidator,
+  catalogInstrumentRowValidator,
   entityDecodedValidators,
   entityRowValidators,
   settingsDecodedValidator,
   settingsRowValidator,
   transactionOperationSchema,
+  type DecodedCatalogInstrument,
   type DecodedSettings,
   type DecodedSyncEntity,
   type SyncCommandInput,
@@ -47,11 +50,12 @@ export const SYNC_COLLECTIONS = REGISTRY_COLLECTIONS satisfies Record<
 
 /**
  * Version of the decoded read-model shape the cache stores (#620; bumped by
- * #623 when the decoded movement flattened its operation). A cache written
- * by another shape version is discarded whole (bootstrap and per-entity
- * stores, never the outbox) and the next sync is a full one.
+ * #623 when the decoded movement flattened its operation, and by the #626
+ * review when the catalog instrument decoded `assetClass` to `type`). A
+ * cache written by another shape version is discarded whole (bootstrap and
+ * per-entity stores, never the outbox) and the next sync is a full one.
  */
-export const READ_MODEL_SHAPE_VERSION = 2
+export const READ_MODEL_SHAPE_VERSION = 3
 
 export interface RemoteChange {
   revision?: number
@@ -76,39 +80,9 @@ const twrLiquidityAccountValidator = validator(
   }),
   { onExcessProperty: 'ignore' },
 )
-const catalogQuote = Schema.Struct({
-  id: Schema.optional(Schema.String),
-  price: Schema.Finite,
-  currency: nonEmptyString,
-  quotedAt: nonEmptyString,
-  previousClose: Schema.optional(Schema.NullOr(Schema.Finite)),
-  changePercent: Schema.optional(Schema.NullOr(Schema.Finite)),
-})
-const catalogInstrument = Schema.Struct({
-  id: nonEmptyString,
-  symbol: nonEmptyString,
-  normalizedSymbol: Schema.optional(Schema.NullOr(Schema.String)),
-  assetClass: Schema.optional(Schema.NullOr(Schema.String)),
-  currency: nonEmptyString,
-  // #622: the price source is optional — no source, no quote to fetch.
-  provider: Schema.optional(Schema.NullOr(Schema.String)),
-  quoteSymbol: Schema.optional(Schema.NullOr(Schema.String)),
-  market: Schema.optional(Schema.NullOr(Schema.String)),
-  userInstrument: Schema.Struct({
-    id: nonEmptyString,
-    alias: Schema.optional(Schema.NullOr(Schema.String)),
-    instrumentId: Schema.optional(Schema.String),
-  }),
-  quotes: Schema.optional(Schema.Array(catalogQuote)),
-})
-const catalogInstrumentValidator = validator(catalogInstrument, {
-  onExcessProperty: 'ignore',
-})
-
-/** Bootstrap-only extras that are not sync entities (catalog instruments live here, #622). */
+/** Bootstrap-only extras that are not sync entities (cash mappings live here). */
 export type DecodedCashMappingRow = Schema.Schema.Type<typeof cashMappingRow>
-export type DecodedCatalogQuote = Schema.Schema.Type<typeof catalogQuote>
-export type DecodedCatalogInstrument = Schema.Schema.Type<typeof catalogInstrument>
+export type { DecodedCatalogInstrument }
 
 const remoteChangeShape = validator(
   Schema.Struct({
@@ -162,9 +136,12 @@ function decodeCashMappings(rows: unknown[]): DecodedCashMappingRow[] {
   })
 }
 
-function decodeCatalog(rows: unknown[]): DecodedCatalogInstrument[] {
+function decodeCatalog(rows: unknown[], fromCache: boolean): DecodedCatalogInstrument[] {
+  const catalogValidator = fromCache
+    ? catalogInstrumentDecodedValidator
+    : catalogInstrumentRowValidator
   return rows.map((row) => {
-    const parsed = catalogInstrumentValidator.safeParse(row)
+    const parsed = catalogValidator.safeParse(row)
     if (!parsed.success) throw new Error('invalid row')
     return parsed.data as DecodedCatalogInstrument
   })
@@ -198,7 +175,7 @@ function parseModel(input: unknown, fromCache: boolean): SyncBootstrap {
       ...collections,
     } as SyncBootstrap
     if (wire.instruments !== undefined) {
-      model.instruments = decodeCatalog(wire.instruments as unknown[])
+      model.instruments = decodeCatalog(wire.instruments as unknown[], fromCache)
     }
     if (wire.twrLiquidityAccounts !== undefined) {
       model.twrLiquidityAccounts = (wire.twrLiquidityAccounts as unknown[]).map((row) => {

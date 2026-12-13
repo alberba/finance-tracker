@@ -211,7 +211,20 @@ describe('remote data is validated on entry (#605)', () => {
     expect(parsed.accounts).toEqual([
       { id: 'account-1', name: 'Cuenta', kind: 'cash', openingBalance: 5 },
     ])
-    expect(parsed.instruments).toEqual(payload.instruments)
+    // El catálogo entra decodificado (#620): `type`/`market` con nombre y
+    // valor del State, no la fila del servidor tal cual.
+    expect(parsed.instruments).toEqual([
+      {
+        id: 'catalog-1',
+        symbol: 'VWCE',
+        type: 'stock',
+        market: '',
+        currency: 'EUR',
+        provider: 'yahoo',
+        userInstrument: { id: 'tracking-1' },
+        quotes: [{ price: 120, currency: 'EUR', quotedAt: '2026-01-01T00:00:00.000Z' }],
+      },
+    ])
     expect(parsed.revision).toBe(4)
   })
 

@@ -58,10 +58,12 @@ const nonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
  * editing a link patches these fields on the catalog row (the price source
  * lives there, once). No per-user copy survives.
  */
+const instrumentType = Schema.Literals(['stock', 'etf', 'fund', 'crypto'])
+
 const instrumentCatalogFields = {
   symbol: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100))),
   market: Schema.optional(Schema.String.check(Schema.isMaxLength(100))),
-  type: Schema.optional(Schema.Literals(['stock', 'etf', 'fund', 'crypto'])),
+  type: Schema.optional(instrumentType),
   currency: Schema.optional(Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/))),
   provider: Schema.optional(nullableString),
   quoteSymbol: Schema.optional(nullableString),
@@ -1398,6 +1400,93 @@ export const settingsRowValidator = validator(settingsRowCodec, {
   onExcessProperty: 'ignore',
 })
 export const settingsDecodedValidator = validator(settingsDecoded, {
+  onExcessProperty: 'ignore',
+})
+
+/**
+ * The shared catalog instrument (#622), decoded like an entity (#620): the
+ * bootstrap row names its kind `assetClass` and leaves `market` nullable;
+ * the decoded shape — the one the `State`'s `Instrument` derives from —
+ * carries `type` (the domain's instrument types) and a `market` string.
+ * A kind outside the domain rejects the row at the door instead of being
+ * coerced by hand in the projection. The price source (`provider`,
+ * `quoteSymbol`) stays optional: no source, no quote to fetch.
+ */
+const catalogQuote = Schema.Struct({
+  id: Schema.optional(Schema.String),
+  price: finite,
+  currency: nonEmpty,
+  quotedAt: nonEmpty,
+  previousClose: Schema.optional(Schema.NullOr(finite)),
+  changePercent: Schema.optional(Schema.NullOr(finite)),
+})
+const catalogUserInstrument = Schema.Struct({
+  id: nonEmpty,
+  instrumentId: Schema.optional(Schema.String),
+})
+const catalogInstrumentRow = Schema.Struct({
+  id: nonEmpty,
+  symbol: nonEmpty,
+  normalizedSymbol: Schema.optional(nullableString),
+  assetClass: Schema.optional(Schema.NullOr(instrumentType)),
+  currency: nonEmpty,
+  provider: Schema.optional(nullableString),
+  quoteSymbol: Schema.optional(nullableString),
+  market: Schema.optional(nullableString),
+  userInstrument: catalogUserInstrument,
+  quotes: Schema.optional(Schema.Array(catalogQuote)),
+})
+const catalogInstrumentDecoded = Schema.Struct({
+  id: nonEmpty,
+  symbol: nonEmpty,
+  normalizedSymbol: Schema.optional(nullableString),
+  type: instrumentType,
+  currency: nonEmpty,
+  provider: Schema.optional(nullableString),
+  quoteSymbol: Schema.optional(nullableString),
+  market: Schema.String,
+  userInstrument: catalogUserInstrument,
+  quotes: Schema.optional(Schema.Array(catalogQuote)),
+})
+const catalogInstrumentRowCodec = rowCodec(
+  catalogInstrumentRow,
+  catalogInstrumentDecoded,
+  (row) => ({
+    id: row.id,
+    symbol: row.symbol,
+    ...(row.normalizedSymbol !== undefined ? { normalizedSymbol: row.normalizedSymbol } : {}),
+    type: row.assetClass ?? 'stock',
+    currency: row.currency,
+    ...(row.provider !== undefined ? { provider: row.provider } : {}),
+    ...(row.quoteSymbol !== undefined ? { quoteSymbol: row.quoteSymbol } : {}),
+    market: row.market ?? '',
+    userInstrument: row.userInstrument,
+    ...(row.quotes !== undefined ? { quotes: row.quotes } : {}),
+  }),
+  (decoded) => ({
+    id: decoded.id,
+    symbol: decoded.symbol,
+    ...(decoded.normalizedSymbol !== undefined
+      ? { normalizedSymbol: decoded.normalizedSymbol }
+      : {}),
+    assetClass: decoded.type,
+    currency: decoded.currency,
+    ...(decoded.provider !== undefined ? { provider: decoded.provider } : {}),
+    ...(decoded.quoteSymbol !== undefined ? { quoteSymbol: decoded.quoteSymbol } : {}),
+    market: decoded.market,
+    userInstrument: decoded.userInstrument,
+    ...(decoded.quotes !== undefined ? { quotes: decoded.quotes } : {}),
+  }),
+)
+
+export type DecodedCatalogQuote = Schema.Schema.Type<typeof catalogQuote>
+export type DecodedCatalogInstrument = Schema.Schema.Type<typeof catalogInstrumentDecoded>
+/** Bootstrap catalog row → decoded instrument, like every other entity's row. */
+export const catalogInstrumentRowValidator = validator(catalogInstrumentRowCodec, {
+  onExcessProperty: 'ignore',
+})
+/** Decoded instrument → decoded instrument, for validating what the cache already decoded. */
+export const catalogInstrumentDecodedValidator = validator(catalogInstrumentDecoded, {
   onExcessProperty: 'ignore',
 })
 

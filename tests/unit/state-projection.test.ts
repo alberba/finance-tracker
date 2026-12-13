@@ -313,10 +313,11 @@ describe('projectSyncState', () => {
       {
         id: 'catalog-1',
         symbol: 'VUSA',
-        assetClass: 'etf',
+        type: 'etf',
+        market: 'XETRA',
         currency: 'EUR',
         provider: 'yahoo',
-        userInstrument: { id: 'tracking-1', alias: 'server-account' },
+        userInstrument: { id: 'tracking-1' },
         quotes: [
           { id: 'quote-1', price: 42.5, currency: 'EUR', quotedAt: '2026-01-10T10:00:00.000Z' },
         ],

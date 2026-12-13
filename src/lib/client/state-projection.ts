@@ -5,6 +5,7 @@ import {
 } from '../../scripts/contribution-workflow'
 import { getFirstUpcomingChargeDate } from '../../scripts/subscriptions'
 import {
+  isInstrumentType,
   isSubscriptionFrequency,
   type Instrument,
   type PendingMovementStatus,
@@ -16,6 +17,7 @@ import { asMonth, type Month } from '../month'
 import {
   type DecodedAccount,
   type DecodedBudgetEntry,
+  type DecodedCatalogInstrument,
   type DecodedStockeventsCashEntry,
   type DecodedCategory,
   type DecodedContribution,
@@ -30,7 +32,7 @@ import {
   type DecodedUserInstrument,
   type DecodedWealthSnapshot,
 } from '../server/sync/command-schemas'
-import type { DecodedCashMappingRow, DecodedCatalogInstrument } from './sync-read-model'
+import type { DecodedCashMappingRow } from './sync-read-model'
 import { isValidISODate, monthFromISO, todayISO } from '../../scripts/utils'
 
 export interface SyncBootstrap {
@@ -150,9 +152,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
 
   // The catalog by its own id (#622): an operation's `instrumentId` is
   // always this id, in the command, the row, the export and the State.
-  const catalogById = new Map(
-    (bootstrap.instruments || []).map((item) => [String(item.id), item] as const),
-  )
+  const catalogById = new Map((bootstrap.instruments || []).map((item) => [item.id, item] as const))
   projected.transactions = bootstrap.transactions.map((transaction) => {
     // The decoded row already carries the flattened operation (#623); the
     // only operation reading left here is the derived symbol.
@@ -189,8 +189,8 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
             ...(transaction.fee !== undefined ? { fee: transaction.fee } : {}),
             // The symbol is a derived reading of the instrument (#622);
             // an old row's typed symbol survives only until it is linked.
-            ...(derivedSymbol ? { symbol: String(derivedSymbol) } : {}),
-            ...(transaction.instrumentId ? { instrumentId: String(transaction.instrumentId) } : {}),
+            ...(derivedSymbol ? { symbol: derivedSymbol } : {}),
+            ...(transaction.instrumentId ? { instrumentId: transaction.instrumentId } : {}),
           }
         : {}),
     }
@@ -376,34 +376,38 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
   // (#622); a link whose create is still queued carries its definition on
   // the queued row until the server catalog row arrives.
   projected.instruments = bootstrap.userInstruments.flatMap((link) => {
-    const catalogId = String(link.instrumentId || '')
+    const catalogId = link.instrumentId ?? ''
     const catalog = catalogById.get(catalogId)
+    // The link row's own identity and seen version (#624), so editing or
+    // removing the link needs no cache lookup.
+    const linkFields = {
+      trackingId: link.id,
+      ...(link.version !== undefined ? { version: link.version } : {}),
+    }
     if (catalog) {
+      // The catalog row arrives decoded (#620): its fields travel as-is.
       return [
         {
-          id: catalogId,
-          type: String(catalog.assetClass || 'stock') as State['instruments'][number]['type'],
-          symbol: String(catalog.symbol),
-          market: String(catalog.market || ''),
-          currency: String(catalog.currency || projected.currency),
-          ...(catalog.provider ? { provider: String(catalog.provider) } : {}),
-          ...(catalog.quoteSymbol ? { quoteSymbol: String(catalog.quoteSymbol) } : {}),
+          id: catalog.id,
+          type: catalog.type,
+          symbol: catalog.symbol,
+          market: catalog.market,
+          currency: catalog.currency,
+          ...(catalog.provider ? { provider: catalog.provider } : {}),
+          ...(catalog.quoteSymbol ? { quoteSymbol: catalog.quoteSymbol } : {}),
           active: true,
-          // The link row's own identity and seen version (#624), so editing
-          // or removing the link needs no cache lookup.
-          trackingId: String(link.id),
-          ...(link.version !== undefined ? { version: link.version } : {}),
+          ...linkFields,
         } satisfies Instrument,
       ]
     }
     if (typeof link.symbol === 'string' && link.symbol) {
       return [
         {
-          id: catalogId || String(link.id),
-          type: String(link.type || 'stock') as State['instruments'][number]['type'],
-          symbol: String(link.symbol),
-          market: String(link.market || ''),
-          currency: String(link.currency || projected.currency),
+          id: catalogId || link.id,
+          type: isInstrumentType(link.type) ? link.type : 'stock',
+          symbol: link.symbol,
+          market: link.market ?? '',
+          currency: link.currency || projected.currency,
           ...(typeof link.provider === 'string' && link.provider
             ? { provider: link.provider }
             : {}),
@@ -411,8 +415,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
             ? { quoteSymbol: link.quoteSymbol }
             : {}),
           active: true,
-          trackingId: String(link.id),
-          ...(link.version !== undefined ? { version: link.version } : {}),
+          ...linkFields,
         } satisfies Instrument,
       ]
     }
@@ -425,13 +428,12 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       return [
         {
           id: catalogId,
-          type: String(link.type || 'stock') as State['instruments'][number]['type'],
+          type: isInstrumentType(link.type) ? link.type : 'stock',
           symbol: '',
-          market: String(link.market || ''),
-          currency: String(link.currency || projected.currency),
+          market: link.market ?? '',
+          currency: link.currency || projected.currency,
           active: true,
-          trackingId: String(link.id),
-          ...(link.version !== undefined ? { version: link.version } : {}),
+          ...linkFields,
         } satisfies Instrument,
       ]
     }
@@ -442,9 +444,9 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
   ]
   projected.quotes = Object.fromEntries(
     (bootstrap.instruments || []).flatMap((instrument) => {
-      if (!projected.instruments.some((item) => item.id === String(instrument.id))) return []
+      if (!projected.instruments.some((item) => item.id === instrument.id)) return []
       const latest = (instrument.quotes ?? [])
-        .toSorted((left, right) => String(left.quotedAt).localeCompare(String(right.quotedAt)))
+        .toSorted((left, right) => left.quotedAt.localeCompare(right.quotedAt))
         .at(-1)
       if (!latest || latest.price < 0) return []
       const instrumentId = instrument.id

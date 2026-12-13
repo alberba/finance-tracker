@@ -65,6 +65,57 @@ describe('decoding de filas del servidor (#620)', () => {
     expect(parsed.subscriptions[0]).not.toHaveProperty('isActive')
   })
 
+  it('decodifica el instrumento del catálogo a su forma del State al entrar (#620)', () => {
+    const parsed = parseSyncBootstrap({
+      ...emptyReadModel(),
+      revision: 3,
+      instruments: [
+        {
+          id: 'catalog-1',
+          symbol: 'VWCE',
+          normalizedSymbol: 'VWCE',
+          assetClass: 'etf',
+          currency: 'EUR',
+          provider: 'yahoo',
+          quoteSymbol: 'VWCE.DE',
+          userInstrument: { id: 'tracking-1', instrumentId: 'catalog-1' },
+          quotes: [{ price: 120, currency: 'EUR', quotedAt: '2026-01-01T00:00:00.000Z' }],
+        },
+      ],
+    })
+
+    expect(parsed.instruments?.[0]).toEqual(
+      expect.objectContaining({
+        id: 'catalog-1',
+        symbol: 'VWCE',
+        type: 'etf',
+        market: '',
+        currency: 'EUR',
+        provider: 'yahoo',
+        quoteSymbol: 'VWCE.DE',
+      }),
+    )
+    expect(parsed.instruments?.[0]).not.toHaveProperty('assetClass')
+  })
+
+  it('rechaza un instrumento del catálogo con un tipo fuera del dominio en vez de proyectarlo a mano', () => {
+    expect(() =>
+      parseSyncBootstrap({
+        ...emptyReadModel(),
+        revision: 3,
+        instruments: [
+          {
+            id: 'catalog-1',
+            symbol: 'VWCE',
+            assetClass: 'bond',
+            currency: 'EUR',
+            userInstrument: { id: 'tracking-1' },
+          },
+        ],
+      }),
+    ).toThrow('El bootstrap recibido no es válido.')
+  })
+
   it('rechaza un bootstrap de red con un campo del tipo equivocado en vez de proyectarlo como 0', () => {
     expect(() =>
       parseSyncBootstrap(bootstrapWith([{ ...ACCOUNT_ROW, openingBalance: '250' }])),

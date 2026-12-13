@@ -4,6 +4,7 @@ import type { Month } from '../lib/month'
 import type {
   DecodedAccount,
   DecodedBudgetEntry,
+  DecodedCatalogInstrument,
   DecodedCategory,
   DecodedContribution,
   DecodedGoal,
@@ -181,19 +182,12 @@ export type Subscription = Writable<
  * The per-user `user_instruments` row is just the tracking link between a
  * person and a catalog id — it carries no copy of these fields, no fixed
  * account and no opening/manual units: the position comes only from
- * movements (the opening one included).
+ * movements (the opening one included). Derived from the catalog schema
+ * (#620): the decoded catalog row, plus what the tracking link adds.
  */
-export interface Instrument {
-  /** Catalog id (`market_instruments.id`): the only meaning of an instrument reference. */
-  id: string
-  type: InstrumentType
-  symbol: string
-  /** Provider ticker; absent means the visible symbol is used for lookup. */
-  quoteSymbol?: string | null
-  market: string
-  currency: string
-  /** Price source; absent/null means the instrument has none and is valued at its last operation's price. */
-  provider?: string | null
+export type Instrument = Writable<
+  Omit<DecodedCatalogInstrument, 'normalizedSymbol' | 'userInstrument' | 'quotes'>
+> & {
   active: boolean
   /**
    * Id of this person's tracking link (`user_instruments.id`), as projected
