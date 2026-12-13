@@ -53,20 +53,30 @@ ellos, se pierde o el comando se rechaza; #205 fue un constructor que no lo llev
    `flush` envía a `POST /api/sync`.
 4. `src/lib/server/sync/command-schemas.ts`: esquema (Effect Schema) del comando. Lo comparten cliente y
    servidor. Los objetos son `.strict()`: un campo que falte aquí hace que la cola rechace el
-   comando al encolarlo.
-5. `src/lib/server/sync/apply-command.ts`: `applyOneCommand`, un `case` por entidad.
-6. `src/db/repositories/<entidad>.ts`: escritura. `undefined` deja el valor, `null` lo borra.
-7. `src/db/schema/*.ts` (Drizzle) + migración en `migrations/`, escrita a mano con el
-   siguiente número libre tras la base (`0000_base.sql` contiene el esquema completo,
-   incluido el trigger de admisión de auth y su fila semilla de `auth_policy`; las
-   siguientes se añaden a mano, no se regenera la base).
+   comando al encolarlo. Aquí viven también el tipo de cada entidad (`SYNC_ENTITY_TYPES`) y su
+   colección (`SYNC_COLLECTIONS`): la mitad compartida del registro.
+5. `src/lib/server/sync/entity-registry.ts`: la entrada de cada entidad ata su esquema del Comando
+   a su tabla Drizzle (`src/db/schema/*.ts`), su repositorio (`src/db/repositories/<entidad>.ts`:
+   `undefined` deja el valor, `null` lo borra) y su colección. El mapa `fields` nombra la columna
+   de cada campo del Comando —o el hijo anidado (`operation`, `allocations`, `balances`)— y está
+   tipado contra ambos lados: quitar un campo del Comando o una columna de la tabla sin tocar la
+   entrada es un error de compilación. Las entidades con lógica propia declaran ganchos opcionales
+   de carga, alta o edición en su entrada; las demás usan el CRUD por defecto del repositorio.
+   `applyOneCommand` (`apply-command.ts`) despacha por el registro, sin `switch` por entidad.
+   Las migraciones siguen en `migrations/`, escritas a mano con el siguiente número libre tras la
+   base (`0000_base.sql` contiene el esquema completo, incluido el trigger de admisión de auth y
+   su fila semilla de `auth_policy`; las siguientes se añaden a mano, no se regenera la base), y
+   Drizzle declara los mismos `CHECK` que ella (lo vigila un test de paridad).
 
 ## Vuelta: de D1 al estado de la UI
 
-8. `src/lib/server/bootstrap-payload.ts` `buildBootstrapPayload` (`GET /api/bootstrap`).
+8. La lectura privada (`src/lib/server/private-read.ts`) recorre el registro —lista cada entidad,
+   aplica su `yearFilter` si lo tiene y adjunta sus relaciones con su gancho `attach`— y
+   `buildBootstrapPayload` (`src/lib/server/bootstrap-payload.ts`, `GET /api/bootstrap`) sirve
+   esas colecciones con su revisión y el catálogo de instrumentos.
 9. `src/lib/client/sync-read-model.ts` `applyPendingCommands` (el mismo módulo que aplica los
    cambios del servidor con `applyRemoteChanges`): aplica sobre el bootstrap los comandos aún
-   en cola. Los ajustes booleanos se declaran aquí. Reconstruye la operación de los comandos de
+   en cola, dirigiendo cada entidad a su colección del registro. Los ajustes booleanos se declaran aquí. Reconstruye la operación de los comandos de
    movimientos como `tradeDetail` para que también se vea tras reiniciar sin conexión; omitirla
    conserva la previa. Los datos de red se validan una sola vez con Effect Schema al entrar en
    este módulo (`parseSyncBootstrap` para el bootstrap; cada cambio y su payload en
@@ -76,10 +86,12 @@ ellos, se pierde o el comando se rechaza; #205 fue un constructor que no lo llev
     solo los campos de operación se limpian cuando deja de ser inversión. No se inventan compra/venta,
     títulos ni precio cuando faltan.
 
-**Fuera de la cadena**: la copia JSON de Datos. `src/pages/api/data/export.ts` vuelca las filas
-y `src/pages/api/data/import.ts` las recrea campo a campo, así que un campo nuevo también se
-añade ahí. `tests/integration/d1/api/data-export-import.test.ts` (`seedFullDataset`) comprueba
-que exportar → importar → exportar no pierde nada: rellena el campo nuevo en la semilla.
+**Fuera de la cadena**: la copia JSON de Datos. Exportación e importación recorren las colecciones
+del registro: la exportación aplica el gancho `projectExportRow` de la entrada cuando la copia
+difiere de la fila (la `operation` del movimiento), y la importación recrea cada colección con el
+constructor de filas de su entidad en `src/pages/api/data/import.ts`, donde un campo nuevo de la
+copia sí se añade a mano. `tests/integration/d1/api/data-export-import.test.ts` (`seedFullDataset`)
+comprueba que exportar → importar → exportar no pierde nada: rellena el campo nuevo en la semilla.
 
 La vinculación de movimientos a una cotización fija sus ids objetivo al pulsar Vincular
 (`src/lib/client/instrument-link.ts`) y se acepta solo después de persistir la intención y esos ids
