@@ -1,6 +1,27 @@
 import type { DashboardLayoutPreference } from '../lib/dashboard-layout'
 import type { InvestmentGrouping } from '../lib/investment-grouping'
 import type { Month } from '../lib/month'
+import type {
+  DecodedAccount,
+  DecodedBudgetEntry,
+  DecodedCategory,
+  DecodedContribution,
+  DecodedGoal,
+  DecodedPendingMovement,
+  DecodedRecurringRule,
+  DecodedSettings,
+  DecodedStockeventsCashEntry,
+  DecodedStockeventsMapping,
+  DecodedSubscription,
+  DecodedTransaction,
+  DecodedWealthSnapshot,
+} from '../lib/server/sync/command-schemas'
+
+/**
+ * Schema types are readonly; the `State` is the mutable working copy the
+ * stores edit in place, so derivations drop the readonly modifier (#620).
+ */
+type Writable<T> = { -readonly [K in keyof T]: T[K] }
 
 export const TRANSACTION_TYPES = ['income', 'expense', 'saving', 'investment'] as const
 export type TransactionType = (typeof TRANSACTION_TYPES)[number]
@@ -33,28 +54,20 @@ export type PendingMovementStatus = 'pending' | 'confirmed' | 'skipped' | 'cance
  * A category as the server stores it (#607): its own id, kind, name, order
  * and emoji override. The lists "by type" the UI shows are derived readings
  * of this one collection (`src/lib/categories.ts`), never stored apart.
+ * Derived from the entity's row schema (#620): the decoded row, minus the
+ * sync `version` the read model carries for concurrency (#624).
  */
-export interface Category {
-  id: string
-  kind: BudgetType
-  name: string
-  sortOrder: number
-  /** User-chosen emoji override; absent falls back to the built-in map. */
-  emoji?: string | null
-}
+export type Category = Writable<Omit<DecodedCategory, 'version'>>
 
 /**
  * One budget cell: the planned amount for a category in a year and month
  * (GLOSSARY). Its identity is those three together — there is no row id of
- * its own in the client model (#609).
+ * its own in the client model (#609). Derived from the budget entry schema:
+ * a cell is that row without its id and sync version (#620).
  */
-export interface BudgetCell {
-  categoryId: string
-  year: number
-  /** 1-12, like everywhere else (ADR 0008). */
-  month: Month
-  amount: number
-}
+export type BudgetCell = Writable<
+  Pick<DecodedBudgetEntry, 'categoryId' | 'year' | 'month' | 'amount'>
+>
 /**
  * The slot keys a wealth goal (objetivo de patrimonio) is stored under: its
  * `key` on the server. They are a domain catalogue (#612) — the titles,
@@ -70,14 +83,12 @@ export type GoalKey =
  * ahorro), whose progress is the sum of the savings of its category. One
  * collection; «the savings goals» and «the wealth goal of a slot» are
  * derived readings of it (`src/lib/goals.ts`), never parallel lists.
+ * Derived from the goal schema (#620); the deadline fields are optional in
+ * the `State` because only a savings goal carries the whole plan.
  */
-export interface Goal {
-  id: string
-  key: string
-  /** Id of the saving category a savings goal sums; null on a wealth goal. */
-  categoryId: string | null
-  name: string
-  targetAmount: number
+export type Goal = Writable<
+  Omit<DecodedGoal, 'version' | 'targetYear' | 'targetMonth' | 'monthlyAmount'>
+> & {
   /** A wealth goal's target year; a savings goal's deadline year (with `targetMonth`). */
   targetYear?: number
   /** A savings goal's deadline month (1-12, ADR 0008); absent means no deadline. */
@@ -92,18 +103,9 @@ export interface Goal {
  * «the cash accounts», «the investment accounts» and friends are derived
  * readings of it (`src/lib/accounts.ts`), never parallel lists. An account
  * is a place where money is (ADR 0011): it has no symbol.
+ * Derived from the account schema (#620): the decoded row, minus `version`.
  */
-export interface Account {
-  id: string
-  kind: AccountKind
-  name: string
-  openingBalance: number
-  /**
-   * Retired (e.g. an ETF account merged into an instrument). It stays in
-   * the state so its history still resolves, but is not offered for new movements.
-   */
-  archived?: boolean
-}
+export type Account = Writable<Omit<DecodedAccount, 'version'>>
 
 /** An account, under its old name in code that only needs identity and balance. */
 export type Entity = Account
@@ -113,24 +115,37 @@ export type Entity = Account
  * minted at creation — and the nested operation flattened into the fields
  * below (see the decision in `docs/architecture/sync.md`). References to
  * accounts, categories and instruments are ids, never names.
+ * Derived from the transaction schema (#620) except for the flattening
+ * itself, which the Operation module owns (#623): month, currency and the
+ * operation fields are the projection's to derive from the decoded row.
  */
-export interface Transaction {
+export type Transaction = Writable<
+  Omit<
+    DecodedTransaction,
+    | 'tradeDetail'
+    | 'accountingMonth'
+    | 'currency'
+    | 'version'
+    | 'destinationAccountId'
+    | 'description'
+    | 'declared'
+    | 'remoteOperation'
+    | 'time'
+  >
+> & {
   remoteOperation?: import('../lib/bitvavo-types').RemoteOperation
-  id: string
-  date: string
+  /** 1-12, like everywhere else (ADR 0008): the persisted accounting month, else the date's. */
   month: Month
-  type: TransactionType
-  accountId: string
   /**
    * A saving's cash destination, or an investment's investment account —
    * mandatory on every investment operation (#622, ADR 0012): it, alone,
    * says which account the position is in.
    */
   destinationAccountId?: string
-  categoryId: string | null
   description: string
-  amount: number
   time?: string
+  declared?: boolean
+  movementCurrency?: string
   /**
    * The visible symbol of its instrument (ADR 0012): a derived reading for
    * display, projected from the instrument — never stored or synced on the
@@ -144,23 +159,22 @@ export interface Transaction {
   unitPrice?: number
   units?: number
   fee?: number
-  movementCurrency?: string
-  declared?: boolean
+  /** Client-side linkage to the subscription that generated this movement; never stored. */
   subscriptionId?: string
   subscriptionChargeDate?: string
-  createdAt?: string
 }
 
-export interface Subscription {
-  id: string
-  name: string
-  amount: number
-  accountId: string
-  categoryId: string | null
+/**
+ * A subscription, derived from its row schema (#620): `active` is the
+ * decoded `isActive` flag; the dates stay strings the projection completes
+ * (a stored start may be unusable, see `state-projection.ts`).
+ */
+export type Subscription = Writable<
+  Omit<DecodedSubscription, 'version' | 'createdAt' | 'frequency' | 'startDate' | 'nextChargeDate'>
+> & {
   frequency: SubscriptionFrequency
   startDate: string
   nextChargeDate: string
-  active: boolean
 }
 
 /**
@@ -209,60 +223,37 @@ export interface Quote {
  * A recurring rule as the server stores it (#613): its own id — the primary
  * key minted at creation — and a movement template plus a calendar. The
  * State keeps one collection of these; its pendings hang off the rule by
- * this id, never by a local correlation id.
+ * this id, never by a local correlation id. Derived from the rule schema
+ * (#620): decoded `status` is `active`, `name` is `description`, and the
+ * destination only travels on the types that carry one.
  */
-export interface RecurringRule {
-  id: string
-  type: TransactionType
-  accountId: string
+export type RecurringRule = Writable<
+  Omit<DecodedRecurringRule, 'version' | 'destinationAccountId' | 'frequency' | 'side'>
+> & {
   destinationAccountId?: string
-  categoryId: string | null
-  description: string
-  amount: number
-  symbol?: string
-  side?: InvestmentSide
-  units?: number
-  unitPrice?: number
-  fee?: number
-  time?: string
   frequency: RecurringFrequency
-  interval: number
-  startDate: string
-  endDate: string | null
-  active: boolean
-  lastExecutionDate: string | null
-  nextOccurrenceDate: string | null
+  side?: InvestmentSide
 }
 
 /**
  * A pending movement as the server stores it (#613): its own id, the id of
  * the rule that generated it, and the movement template it will record when
  * confirmed. «The open pendings» are a derived reading of this one
- * collection (`src/lib/recurring.ts`), never a parallel list.
+ * collection (`src/lib/recurring.ts`), never a parallel list. Derived from
+ * the pending schema (#620): `occurrenceKey` is built by the schema from
+ * `ruleId` and `occurrenceDate`.
  */
-export interface PendingMovement {
-  id: string
-  occurrenceKey: string
-  ruleId: string
-  occurrenceDate: string
+export type PendingMovement = Writable<
+  Omit<
+    DecodedPendingMovement,
+    'version' | 'destinationAccountId' | 'accountingMonth' | 'status' | 'side'
+  >
+> & {
+  side?: InvestmentSide
+  destinationAccountId?: string
   /** Mes en el que cuenta al confirmarse, si difiere del de `occurrenceDate` (#573). */
   accountingMonth?: Month
-  type: TransactionType
-  accountId: string
-  destinationAccountId?: string
-  categoryId: string | null
-  description: string
-  amount: number
-  symbol?: string
-  side?: InvestmentSide
-  units?: number
-  unitPrice?: number
-  fee?: number
-  time?: string
   status: PendingMovementStatus
-  createdAt: string
-  updatedAt: string
-  transactionId: string | null
 }
 
 /**
@@ -272,20 +263,22 @@ export interface PendingMovement {
  * active year» and «the balances of the cash accounts» are derived readings
  * of it (`src/lib/wealth-snapshots.ts`), never stored apart — an account's
  * type is the `kind` it carries (#608), not a bucket of the snapshot.
+ * Derived from the snapshot schema (#620); balances arrive as rows and the
+ * projection keys them by account.
  */
-export interface WealthSnapshot {
-  id: string
-  year: number
-  /** 1-12, like everywhere else (ADR 0008). */
-  month: Month
+export type WealthSnapshot = Writable<Omit<DecodedWealthSnapshot, 'version' | 'balances'>> & {
   /** Balance of each account in this snapshot, by the account's own id. */
   balances: Record<string, number>
 }
 
-export interface Contribution {
-  id: string
-  date: string
-  amount: number
+/**
+ * A contribution, derived from its schema (#620) plus the readings the
+ * projection derives from the stored amount and allocations: `flow`,
+ * `flowSource` and `warnings` never come from the server.
+ */
+export type Contribution = Writable<
+  Omit<DecodedContribution, 'version' | 'portfolioDate' | 'portfolioValue' | 'flow' | 'allocations'>
+> & {
   portfolioDate: string
   portfolioValue: number
   flow: number
@@ -302,25 +295,34 @@ export interface Contribution {
   warnings?: string[]
 }
 
-export interface StockEventsSymbolMapping {
+/**
+ * A Stock Events symbol mapping in the `State`, derived from its row schema
+ * (#620): `symbol`/`targetSymbol` are the stored `stockeventsSymbol` as the
+ * UI shows it (uppercased by the projection).
+ */
+export type StockEventsSymbolMapping = Writable<
+  Omit<
+    DecodedStockeventsMapping,
+    'id' | 'version' | 'categoryId' | 'stockeventsSymbol' | 'watchlistId'
+  >
+> & {
   symbol: string
-  sync: boolean
   watchlistId: string
   /** Ticker tal y como lo conoce Stock Events (p. ej. AGED.MI); vacío = usar `symbol`. */
   targetSymbol: string
-  hidden: boolean
 }
 
-export interface StockEventsCashMapping {
+/** A Stock Events cash mapping, derived from the settings schema (#620). */
+export type StockEventsCashMapping = Writable<
+  Omit<NonNullable<DecodedSettings['stockeventsCashMappings']>[number], 'accountId'>
+> & {
   accountId: string
-  watchlistId: string
 }
 
-export interface StockEventsCashSyncEntry {
-  contributionDate: string
+export type StockEventsCashSyncEntry = Writable<
+  Omit<DecodedStockeventsCashEntry, 'id' | 'version' | 'accountId'>
+> & {
   accountId: string
-  watchlistId: string
-  syncedAmount: number
 }
 
 export interface StockEventsSettings {

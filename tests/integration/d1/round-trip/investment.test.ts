@@ -21,9 +21,8 @@ async function seedAccountAndCategory(trip: RoundTrip) {
   // The account's own identity, read from the state instead of assumed from
   // its name: a new entity carries the id the client minted (ADR 0001).
   const accountId = financialState.accounts[0].id
-  const investmentAccountId = financialState.accounts.find((a) => a.kind === 'investment')!.id
   await trip.reload()
-  return { accountId, accionesId, ocioId, investmentAccountId }
+  return { accountId, accionesId, ocioId }
 }
 
 describe('round trip: inversión', () => {
@@ -31,83 +30,15 @@ describe('round trip: inversión', () => {
   let accountId: string
   let accionesId: string
   let ocioId: string
-  let investmentAccountId: string
 
   beforeEach(async () => {
     trip = await startRoundTrip()
-    ;({ accountId, accionesId, ocioId, investmentAccountId } = await seedAccountAndCategory(trip))
+    ;({ accountId, accionesId, ocioId } = await seedAccountAndCategory(trip))
   })
 
   afterEach(() => {
     trip.cleanup()
     delete (window as Window & { __FINANCE_TODAY__?: string }).__FINANCE_TODAY__
-  })
-
-  it('keeps symbol, units, unit price, side and declared flag of a movement (§4.3)', async () => {
-    const { useInvestmentStore } = await import('../../../../src/stores/investment')
-    expect(
-      useInvestmentStore().addMovement({
-        date: '2026-09-12',
-        time: '10:30',
-        side: 'buy',
-        symbol: 'VWCE',
-        categoryId: accionesId,
-        unitPrice: '120.50',
-        units: '10',
-        fee: '1.20',
-        movementCurrency: 'EUR',
-        accountId,
-        destinationAccountId: investmentAccountId,
-        declared: true,
-      }),
-    ).toBe(true)
-
-    const reloaded = await trip.reload()
-
-    const movement = reloaded.transactions.find((tx) => tx.type === 'investment')
-    expect(movement).toMatchObject({
-      declared: true,
-      symbol: 'VWCE',
-      side: 'buy',
-      units: 10,
-      unitPrice: 120.5,
-      fee: 1.2,
-    })
-  })
-
-  it('keeps every field of a recurring investment rule (§3.2b)', async () => {
-    const { useRecurringStore } = await import('../../../../src/stores/recurring')
-    expect(
-      await useRecurringStore().addRule({
-        type: 'investment',
-        accountId,
-        categoryId: accionesId,
-        description: 'Aportación mensual VWCE',
-        amount: 200,
-        symbol: 'VWCE',
-        side: 'buy',
-        units: 1.5,
-        unitPrice: 133.33,
-        fee: 0,
-        time: '09:00',
-        frequency: 'monthly',
-        interval: 1,
-        startDate: '2026-09-01',
-      }),
-    ).toBe(true)
-
-    const reloaded = await trip.reload()
-
-    expect(reloaded.recurringRules).toHaveLength(1)
-    expect(reloaded.recurringRules[0]).toMatchObject({
-      type: 'investment',
-      symbol: 'VWCE',
-      side: 'buy',
-      units: 1.5,
-      unitPrice: 133.33,
-      interval: 1,
-      startDate: '2026-09-01',
-    })
   })
 
   it('recovers a rule and its first occurrences after an offline restart', async () => {

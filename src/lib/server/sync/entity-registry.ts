@@ -11,6 +11,9 @@
  * a column from the table without adjusting the entry is a compile error.
  * A new `SyncEntityType` without an entry here fails the `satisfies` below.
  *
+ * Each entry also carries its fixed contract example (#621) — `example` —
+ * driven by `tests/integration/d1/round-trip/entity-contract.test.ts`.
+ *
  * Entities with their own logic override the default repository behaviour:
  * `transaction` attaches its `tradeDetail`, `contribution` and
  * `wealthSnapshot` write their nested rows on create/update, and the Stock
@@ -62,10 +65,29 @@ export interface VersionedEntityRow {
 
 type RowEffect<A> = Effect.Effect<A, DatabaseError, Database>
 
+/**
+ * The fixed contract example of an entry (#621): one create payload whose
+ * every field carries a distinctive value, the server row it must produce
+ * in the bootstrap, and the fragment it must land as in the projected
+ * `State`. `tests/integration/d1/round-trip/entity-contract.test.ts` drives
+ * each example Comando → aplicar → bootstrap → decodificación → `State`.
+ * Registry entries cannot omit it: `EntityEntry` requires it per entity.
+ */
+export interface EntityContractExample<Create> {
+  command: Create
+  bootstrap: Record<string, unknown>
+  state: Record<string, unknown>
+}
+
 interface EntityEntryBase {
   collection: string
   table: SQLiteTable
   fields: Readonly<Record<string, string>>
+  example: {
+    command: Record<string, unknown>
+    bootstrap: Record<string, unknown>
+    state: Record<string, unknown>
+  }
   repository: {
     get(userId: string, entityId: string): RowEffect<VersionedEntityRow | undefined>
     list(userId: string): RowEffect<readonly unknown[]>
@@ -97,6 +119,7 @@ interface EntityEntry<
   fields: {
     [K in keyof Omit<Create, 'id'>]: Extract<keyof Table['$inferSelect'], string> | Nested
   }
+  example: EntityContractExample<Create>
   repository: {
     get(userId: string, entityId: string): RowEffect<VersionedEntityRow | undefined>
     list(userId: string): RowEffect<readonly unknown[]>
@@ -139,6 +162,31 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       openingBalance: 'openingBalanceMinor',
       isArchived: 'isArchived',
     },
+    example: {
+      command: {
+        id: 'contract-account',
+        name: 'Cuenta contrato',
+        kind: 'cash',
+        currency: 'EUR',
+        openingBalance: 1234.56,
+        isArchived: true,
+      },
+      bootstrap: {
+        id: 'contract-account',
+        name: 'Cuenta contrato',
+        kind: 'cash',
+        currency: 'EUR',
+        openingBalance: 1234.56,
+        isArchived: true,
+      },
+      state: {
+        id: 'contract-account',
+        name: 'Cuenta contrato',
+        kind: 'cash',
+        openingBalance: 1234.56,
+        archived: true,
+      },
+    },
     repository: {
       get: (userId, id) => Effect.map(accountsRepository.get(userId, id), asMaybeRow),
       list: (userId) => accountsRepository.listByUser(userId),
@@ -157,6 +205,29 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
     collection: 'categories',
     table: categories,
     fields: { name: 'name', kind: 'kind', sortOrder: 'sortOrder', emoji: 'emoji' },
+    example: {
+      command: {
+        id: 'contract-category',
+        name: 'Categoría contrato',
+        kind: 'expense',
+        sortOrder: 7,
+        emoji: '🎮',
+      },
+      bootstrap: {
+        id: 'contract-category',
+        name: 'Categoría contrato',
+        kind: 'expense',
+        sortOrder: 7,
+        emoji: '🎮',
+      },
+      state: {
+        id: 'contract-category',
+        name: 'Categoría contrato',
+        kind: 'expense',
+        sortOrder: 7,
+        emoji: '🎮',
+      },
+    },
     repository: {
       get: (userId, id) => Effect.map(accountsRepository.getCategory(userId, id), asMaybeRow),
       list: (userId) => accountsRepository.listCategoriesByUser(userId),
@@ -190,6 +261,71 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       declared: 'declared',
       accountingMonth: 'accountingMonth',
       operation: 'operation',
+    },
+    example: {
+      command: {
+        id: 'contract-transaction',
+        accountId: 'contract-seed-cash',
+        categoryId: 'contract-seed-investment-category',
+        destinationAccountId: 'contract-seed-investment',
+        type: 'investment',
+        date: '2026-03-15',
+        description: 'Movimiento contrato',
+        amount: -987.65,
+        currency: 'USD',
+        time: '10:30',
+        declared: true,
+        accountingMonth: 5,
+        operation: {
+          instrumentId: 'contract-catalog-instrument',
+          side: 'buy',
+          units: 10,
+          unitPrice: 120.5,
+          fee: 1.2,
+        },
+      },
+      bootstrap: {
+        id: 'contract-transaction',
+        accountId: 'contract-seed-cash',
+        categoryId: 'contract-seed-investment-category',
+        destinationAccountId: 'contract-seed-investment',
+        type: 'investment',
+        date: '2026-03-15',
+        description: 'Movimiento contrato',
+        amount: -987.65,
+        currency: 'USD',
+        time: '10:30',
+        declared: true,
+        accountingMonth: 5,
+        tradeDetail: {
+          instrumentId: 'contract-catalog-instrument',
+          side: 'buy',
+          quantity: '10',
+          price: 120.5,
+          fee: 1.2,
+          currency: 'USD',
+        },
+      },
+      state: {
+        id: 'contract-transaction',
+        accountId: 'contract-seed-cash',
+        categoryId: 'contract-seed-investment-category',
+        destinationAccountId: 'contract-seed-investment',
+        type: 'investment',
+        date: '2026-03-15',
+        description: 'Movimiento contrato',
+        amount: -987.65,
+        movementCurrency: 'USD',
+        time: '10:30',
+        declared: true,
+        month: 5,
+        symbol: 'VWCE',
+        instrumentId: 'contract-catalog-instrument',
+        side: 'buy',
+        units: 10,
+        unitPrice: 120.5,
+        fee: 1.2,
+      },
     },
     repository: {
       get: (userId, id) =>
@@ -266,6 +402,43 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       frequency: 'frequency',
       isActive: 'isActive',
     },
+    example: {
+      command: {
+        id: 'contract-subscription',
+        name: 'Suscripción contrato',
+        categoryId: 'contract-seed-expense-category',
+        accountId: 'contract-seed-cash',
+        amount: 13.99,
+        currency: 'EUR',
+        startDate: '2026-01-12',
+        nextChargeDate: '2026-02-12',
+        frequency: 'monthly',
+        isActive: true,
+      },
+      bootstrap: {
+        id: 'contract-subscription',
+        name: 'Suscripción contrato',
+        categoryId: 'contract-seed-expense-category',
+        accountId: 'contract-seed-cash',
+        amount: 13.99,
+        currency: 'EUR',
+        startDate: '2026-01-12',
+        nextChargeDate: '2026-02-12',
+        frequency: 'monthly',
+        isActive: true,
+      },
+      state: {
+        id: 'contract-subscription',
+        name: 'Suscripción contrato',
+        categoryId: 'contract-seed-expense-category',
+        accountId: 'contract-seed-cash',
+        amount: 13.99,
+        startDate: '2026-01-12',
+        nextChargeDate: '2026-02-12',
+        frequency: 'monthly',
+        active: true,
+      },
+    },
     repository: {
       get: (userId, id) => Effect.map(subscriptionsRepository.get(userId, id), asMaybeRow),
       list: (userId) => subscriptionsRepository.listByUser(userId),
@@ -305,6 +478,79 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       time: 'time',
       status: 'status',
     },
+    // A saving rule: the only type whose destination survives to the State.
+    // The operation fields travel flat regardless — the example sets every
+    // field so dropping any of them fails this entity's contract.
+    example: {
+      command: {
+        id: 'contract-rule',
+        name: 'Regla contrato',
+        type: 'saving',
+        accountId: 'contract-seed-cash',
+        destinationAccountId: 'contract-seed-cash-2',
+        categoryId: 'contract-seed-saving-category',
+        amount: 200.25,
+        currency: 'EUR',
+        frequency: 'monthly',
+        interval: 2,
+        startDate: '2026-01-01',
+        endDate: '2026-12-31',
+        lastExecutionDate: '2026-02-01',
+        nextRunDate: '2026-03-01',
+        symbol: 'VWCE',
+        side: 'buy',
+        units: 1.5,
+        unitPrice: 133.33,
+        fee: 0.5,
+        time: '09:00',
+        status: 'active',
+      },
+      bootstrap: {
+        id: 'contract-rule',
+        name: 'Regla contrato',
+        type: 'saving',
+        accountId: 'contract-seed-cash',
+        destinationAccountId: 'contract-seed-cash-2',
+        categoryId: 'contract-seed-saving-category',
+        amount: 200.25,
+        currency: 'EUR',
+        frequency: 'monthly',
+        interval: 2,
+        startDate: '2026-01-01',
+        endDate: '2026-12-31',
+        lastExecutionDate: '2026-02-01',
+        nextRunDate: '2026-03-01',
+        symbol: 'VWCE',
+        side: 'buy',
+        units: 1.5,
+        unitPrice: 133.33,
+        fee: 0.5,
+        time: '09:00',
+        status: 'active',
+      },
+      state: {
+        id: 'contract-rule',
+        description: 'Regla contrato',
+        type: 'saving',
+        accountId: 'contract-seed-cash',
+        destinationAccountId: 'contract-seed-cash-2',
+        categoryId: 'contract-seed-saving-category',
+        amount: 200.25,
+        frequency: 'monthly',
+        interval: 2,
+        startDate: '2026-01-01',
+        endDate: '2026-12-31',
+        lastExecutionDate: '2026-02-01',
+        nextOccurrenceDate: '2026-03-01',
+        symbol: 'VWCE',
+        side: 'buy',
+        units: 1.5,
+        unitPrice: 133.33,
+        fee: 0.5,
+        time: '09:00',
+        active: true,
+      },
+    },
     repository: {
       get: (userId, id) => Effect.map(recurringRulesRepository.get(userId, id), asMaybeRow),
       list: (userId) => recurringRulesRepository.listByUser(userId),
@@ -342,6 +588,71 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       transactionId: 'transactionId',
       status: 'status',
     },
+    example: {
+      command: {
+        id: 'contract-pending',
+        recurringRuleId: 'contract-seed-rule',
+        accountId: 'contract-seed-cash',
+        destinationAccountId: 'contract-seed-cash-2',
+        categoryId: 'contract-seed-saving-category',
+        amount: 55.5,
+        currency: 'EUR',
+        dueDate: '2026-04-01',
+        accountingMonth: 6,
+        type: 'saving',
+        description: 'Pendiente contrato',
+        symbol: 'VWCE',
+        side: 'sell',
+        units: 2,
+        unitPrice: 99.5,
+        fee: 0.25,
+        time: '11:00',
+        transactionId: null,
+        status: 'pending',
+      },
+      bootstrap: {
+        id: 'contract-pending',
+        recurringRuleId: 'contract-seed-rule',
+        accountId: 'contract-seed-cash',
+        destinationAccountId: 'contract-seed-cash-2',
+        categoryId: 'contract-seed-saving-category',
+        amount: 55.5,
+        currency: 'EUR',
+        dueDate: '2026-04-01',
+        accountingMonth: 6,
+        type: 'saving',
+        description: 'Pendiente contrato',
+        symbol: 'VWCE',
+        side: 'sell',
+        units: 2,
+        unitPrice: 99.5,
+        fee: 0.25,
+        time: '11:00',
+        transactionId: null,
+        status: 'pending',
+      },
+      state: {
+        id: 'contract-pending',
+        occurrenceKey: 'contract-seed-rule:2026-04-01',
+        ruleId: 'contract-seed-rule',
+        occurrenceDate: '2026-04-01',
+        accountingMonth: 6,
+        type: 'saving',
+        accountId: 'contract-seed-cash',
+        destinationAccountId: 'contract-seed-cash-2',
+        categoryId: 'contract-seed-saving-category',
+        description: 'Pendiente contrato',
+        amount: 55.5,
+        symbol: 'VWCE',
+        side: 'sell',
+        units: 2,
+        unitPrice: 99.5,
+        fee: 0.25,
+        time: '11:00',
+        status: 'pending',
+        transactionId: null,
+      },
+    },
     repository: {
       get: (userId, id) => Effect.map(pendingMovementsRepository.get(userId, id), asMaybeRow),
       list: (userId) => pendingMovementsRepository.listByUser(userId),
@@ -368,6 +679,30 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       month: 'month',
       amount: 'amountMinor',
       currency: 'currency',
+    },
+    example: {
+      command: {
+        id: 'contract-budget-entry',
+        categoryId: 'contract-seed-expense-category',
+        year: 2026,
+        month: 3,
+        amount: 321.09,
+        currency: 'EUR',
+      },
+      bootstrap: {
+        id: 'contract-budget-entry',
+        categoryId: 'contract-seed-expense-category',
+        year: 2026,
+        month: 3,
+        amount: 321.09,
+        currency: 'EUR',
+      },
+      state: {
+        categoryId: 'contract-seed-expense-category',
+        year: 2026,
+        month: 3,
+        amount: 321.09,
+      },
     },
     repository: {
       get: (userId, id) => Effect.map(budgetEntriesRepository.get(userId, id), asMaybeRow),
@@ -397,6 +732,40 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       targetAmount: 'targetAmountMinor',
       currency: 'currency',
     },
+    example: {
+      command: {
+        id: 'contract-goal',
+        key: 'saving:contract-goal',
+        categoryId: 'contract-seed-saving-category',
+        name: 'Objetivo contrato',
+        targetYear: 2030,
+        targetMonth: 6,
+        monthlyAmount: 150.75,
+        targetAmount: 5000,
+        currency: 'EUR',
+      },
+      bootstrap: {
+        id: 'contract-goal',
+        key: 'saving:contract-goal',
+        categoryId: 'contract-seed-saving-category',
+        name: 'Objetivo contrato',
+        targetYear: 2030,
+        targetMonth: 6,
+        monthlyAmount: 150.75,
+        targetAmount: 5000,
+        currency: 'EUR',
+      },
+      state: {
+        id: 'contract-goal',
+        key: 'saving:contract-goal',
+        categoryId: 'contract-seed-saving-category',
+        name: 'Objetivo contrato',
+        targetYear: 2030,
+        targetMonth: 6,
+        monthlyAmount: 150.75,
+        targetAmount: 5000,
+      },
+    },
     repository: {
       get: (userId, id) => Effect.map(goalsRepository.get(userId, id), asMaybeRow),
       list: (userId) => goalsRepository.listByUser(userId),
@@ -417,6 +786,49 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       portfolioValue: 'portfolioValueMinor',
       flow: 'flowMinor',
       allocations: 'allocations',
+    },
+    // The stored `flow` is asserted at the bootstrap; in the `State` the
+    // flow is derived from the allocations (#612), asserted there instead.
+    example: {
+      command: {
+        id: 'contract-contribution',
+        date: '2026-01-31',
+        amount: 1000.5,
+        currency: 'EUR',
+        portfolioDate: '2026-01-30',
+        portfolioValue: 1500.25,
+        flow: 100.5,
+        allocations: [
+          { accountId: 'contract-seed-cash', amount: 600.25 },
+          { accountId: 'contract-seed-investment', amount: 400.25 },
+        ],
+      },
+      bootstrap: {
+        id: 'contract-contribution',
+        date: '2026-01-31',
+        amount: 1000.5,
+        currency: 'EUR',
+        portfolioDate: '2026-01-30',
+        portfolioValue: 1500.25,
+        flow: 100.5,
+        allocations: [
+          { accountId: 'contract-seed-cash', amount: 600.25 },
+          { accountId: 'contract-seed-investment', amount: 400.25 },
+        ],
+      },
+      state: {
+        id: 'contract-contribution',
+        date: '2026-01-31',
+        amount: 1000.5,
+        portfolioDate: '2026-01-30',
+        portfolioValue: 1500.25,
+        flow: 1000.5,
+        flowSource: 'allocations',
+        flowAllocations: [
+          { accountId: 'contract-seed-cash', amount: 600.25 },
+          { accountId: 'contract-seed-investment', amount: 400.25 },
+        ],
+      },
     },
     repository: {
       get: (userId, id) => Effect.map(contributionsRepository.get(userId, id), asMaybeRow),
@@ -482,6 +894,35 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       provider: 'provider',
       quoteSymbol: 'quoteSymbol',
     },
+    // #622: the ficha is only the link; the example's catalog fields land
+    // on the shared catalog row (seeded with the example's fixed id), so the
+    // bootstrap asserts the resolved catalog id.
+    example: {
+      command: {
+        id: 'contract-user-instrument',
+        instrumentId: 'contract-catalog-instrument',
+        symbol: 'VWCE',
+        market: 'XETRA',
+        type: 'etf',
+        currency: 'EUR',
+        provider: 'yahoo',
+        quoteSymbol: 'VWCE.DE',
+      },
+      bootstrap: {
+        id: 'contract-user-instrument',
+        instrumentId: 'contract-catalog-instrument',
+      },
+      state: {
+        id: 'contract-catalog-instrument',
+        type: 'etf',
+        symbol: 'VWCE',
+        quoteSymbol: 'VWCE.DE',
+        market: 'XETRA',
+        currency: 'EUR',
+        provider: 'yahoo',
+        active: true,
+      },
+    },
     repository: {
       get: (userId, id) => Effect.map(marketRepository.getUserInstrument(userId, id), asMaybeRow),
       list: (userId) => marketRepository.listUserInstrumentsByUser(userId),
@@ -509,6 +950,39 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       year: 'year',
       month: 'month',
       balances: 'balances',
+    },
+    // `snapshotDate` is asserted at the bootstrap; the decoded row does not
+    // carry it to the `State`.
+    example: {
+      command: {
+        id: 'contract-wealth-snapshot',
+        snapshotDate: '2026-02-15',
+        year: 2026,
+        month: 2,
+        balances: [
+          { accountId: 'contract-seed-cash', balance: 1250.4, currency: 'EUR' },
+          { accountId: 'contract-seed-investment', balance: 2500.75, currency: 'EUR' },
+        ],
+      },
+      bootstrap: {
+        id: 'contract-wealth-snapshot',
+        snapshotDate: '2026-02-15',
+        year: 2026,
+        month: 2,
+        balances: [
+          { accountId: 'contract-seed-cash', balance: 1250.4, currency: 'EUR' },
+          { accountId: 'contract-seed-investment', balance: 2500.75, currency: 'EUR' },
+        ],
+      },
+      state: {
+        id: 'contract-wealth-snapshot',
+        year: 2026,
+        month: 2,
+        balances: {
+          'contract-seed-cash': 1250.4,
+          'contract-seed-investment': 2500.75,
+        },
+      },
     },
     repository: {
       get: (userId, id) => Effect.map(wealthRepository.get(userId, id), asMaybeRow),
@@ -570,6 +1044,33 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       watchlistId: 'watchlistId',
       hidden: 'hidden',
     },
+    // Flags travel as 0/1 in the server row; the projection uppercases the
+    // symbol into `symbol`/`targetSymbol` in the `State`.
+    example: {
+      command: {
+        id: 'contract-stockevents-mapping',
+        categoryId: 'contract-seed-expense-category',
+        stockeventsSymbol: 'aged.mi',
+        sync: true,
+        watchlistId: 'watchlist-1',
+        hidden: true,
+      },
+      bootstrap: {
+        id: 'contract-stockevents-mapping',
+        categoryId: 'contract-seed-expense-category',
+        stockeventsSymbol: 'aged.mi',
+        sync: 1,
+        watchlistId: 'watchlist-1',
+        hidden: 1,
+      },
+      state: {
+        symbol: 'AGED.MI',
+        targetSymbol: 'AGED.MI',
+        sync: true,
+        watchlistId: 'watchlist-1',
+        hidden: true,
+      },
+    },
     repository: {
       get: (userId, id) =>
         Effect.map(stockeventsSymbolMappingsRepository.get(userId, id), asMaybeRow),
@@ -620,6 +1121,30 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       watchlistId: 'watchlistId',
       syncedAmount: 'syncedAmountMinor',
       currency: 'currency',
+    },
+    example: {
+      command: {
+        id: 'contract-cash-entry',
+        contributionDate: '2026-01-15',
+        accountId: 'contract-seed-cash',
+        watchlistId: 'watchlist-1',
+        syncedAmount: 42.5,
+        currency: 'EUR',
+      },
+      bootstrap: {
+        id: 'contract-cash-entry',
+        contributionDate: '2026-01-15',
+        accountId: 'contract-seed-cash',
+        watchlistId: 'watchlist-1',
+        syncedAmount: 42.5,
+        currency: 'EUR',
+      },
+      state: {
+        contributionDate: '2026-01-15',
+        accountId: 'contract-seed-cash',
+        watchlistId: 'watchlist-1',
+        syncedAmount: 42.5,
+      },
     },
     repository: {
       get: (userId, id) =>
