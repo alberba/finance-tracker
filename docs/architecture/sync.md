@@ -199,9 +199,14 @@ el compilador no siempre marca. Tras `bun run check`, busca el tipo con `grep -r
 
 ## Test
 
-`tests/integration/d1/round-trip/` ejecuta los stores reales contra SQLite con
-`migrations/` aplicadas y cubre la ida y la vuelta completas. Un campo nuevo lleva su caso en el
-fichero de su entidad.
+El contrato por entidad vive en `tests/integration/d1/round-trip/entity-contract.test.ts`:
+el ejemplo fijo de cada entrada del registro (`example` en
+`src/lib/server/sync/entity-registry.ts`) viaja Comando → aplicar → bootstrap →
+decodificación → `State`, y cada campo llega igual. Un campo nuevo se añade al
+ejemplo de su entidad con un valor distintivo; los tests de comportamiento de
+`tests/integration/d1/round-trip/` se quedan como están.
+
+## Ajustes en `settingsUpdate`
 
 La distribución del inicio de escritorio viaja como un único ajuste JSON versionado,
 `dashboardLayout`. El comando `settingsUpdate` reemplaza el documento entero. En el demo el mismo
