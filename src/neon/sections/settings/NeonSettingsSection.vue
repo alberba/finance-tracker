@@ -7,6 +7,7 @@ import { useMediaQuery } from '../../../composables/useMediaQuery'
 import { useSecuritySettings } from '../../../composables/useSecuritySettings'
 import { useSettingsAssets } from '../../../composables/useSettingsAssets'
 import { buildAccountRows } from '../../../domain/settings/view-model'
+import { liabilityAccounts } from '../../../lib/accounts'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useRecurringStore } from '../../../stores/recurring'
 import { useStockEventsStore } from '../../../stores/stockevents'
@@ -60,7 +61,7 @@ const accounts = computed(() =>
   accountsTable(buildAccountRows(state.value), (id) => stockEventsStore.watchlistName(id)),
 )
 const assetRows = computed(() => assetsTable(assets.value))
-const liabilities = computed(() => liabilitiesTable(state.value.liabilities))
+const liabilities = computed(() => liabilitiesTable(liabilityAccounts(state.value.accounts)))
 const rules = computed(() => rulesTable(recurringStore.rules, state.value.accounts))
 const counts = computed(() => partCounts({ ...state.value, recurringRules: recurringStore.rules }))
 const alerts = computed(() => alertsLabel(assetRows.value.alerts))

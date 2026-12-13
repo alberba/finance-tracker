@@ -32,10 +32,10 @@ describe('outbox', () => {
 
   it('conserva los comandos existentes al subir la base de la cola a la versión actual', async () => {
     const upgradeUser = 'user-outbox-upgrade'
-    const name = `finance-tracker-outbox-v2:${upgradeUser}`
+    const name = `finance-tracker-outbox:${upgradeUser}`
     await wipeOutbox(upgradeUser)
     // A queue written by the previous build: version 1, only `commands`.
-    const legacy = await new Promise<IDBDatabase>((resolve, reject) => {
+    const previous = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(name, 1)
       request.onupgradeneeded = () => {
         request.result.createObjectStore('commands', { keyPath: 'seq', autoIncrement: true })
@@ -44,7 +44,7 @@ describe('outbox', () => {
       request.onerror = () => reject(request.error)
     })
     await new Promise<void>((resolve, reject) => {
-      const tx = legacy.transaction('commands', 'readwrite')
+      const tx = previous.transaction('commands', 'readwrite')
       tx.objectStore('commands').add({
         command: { commandId: 'existing-command', action: 'noop' },
         enqueuedAt: '2026-11-01T10:00:00.000Z',
@@ -53,7 +53,7 @@ describe('outbox', () => {
       tx.oncomplete = () => resolve()
       tx.onerror = () => reject(tx.error)
     })
-    legacy.close()
+    previous.close()
 
     const upgraded = await openStorage(upgradeUser)
     try {
@@ -70,11 +70,11 @@ describe('outbox', () => {
   })
 
   it('conserva los comandos y las generaciones al subir de la versión 2 a la actual', async () => {
-    const upgradeUser = 'user-outbox-upgrade-v2'
-    const name = `finance-tracker-outbox-v2:${upgradeUser}`
+    const upgradeUser = 'user-outbox-upgrade-b'
+    const name = `finance-tracker-outbox:${upgradeUser}`
     await wipeOutbox(upgradeUser)
     // The #489 build: version 2 with commands and movementPublications.
-    const legacy = await new Promise<IDBDatabase>((resolve, reject) => {
+    const previous = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(name, 2)
       request.onupgradeneeded = () => {
         request.result.createObjectStore('commands', { keyPath: 'seq', autoIncrement: true })
@@ -84,14 +84,14 @@ describe('outbox', () => {
       request.onerror = () => reject(request.error)
     })
     await new Promise<void>((resolve, reject) => {
-      const tx = legacy.transaction(['commands', 'movementPublications'], 'readwrite')
+      const tx = previous.transaction(['commands', 'movementPublications'], 'readwrite')
       tx.objectStore('commands').add({
-        command: { commandId: 'v2-command', action: 'noop' },
+        command: { commandId: 'queued-command', action: 'noop' },
         enqueuedAt: '2026-11-01T10:00:00.000Z',
         attempts: 0,
       })
       tx.objectStore('movementPublications').put({
-        id: 'movement-v2',
+        id: 'movement-queued',
         generation: 3,
         status: 'active',
         type: 'expense',
@@ -105,15 +105,15 @@ describe('outbox', () => {
       tx.oncomplete = () => resolve()
       tx.onerror = () => reject(tx.error)
     })
-    legacy.close()
+    previous.close()
 
     const upgraded = await openStorage(upgradeUser)
     try {
       const entries = await listAll(upgraded)
-      expect(entries.map((entry) => entry.command.commandId)).toEqual(['v2-command'])
+      expect(entries.map((entry) => entry.command.commandId)).toEqual(['queued-command'])
       const tx = upgraded.outbox.transaction('movementPublications', 'readonly')
       const record = await new Promise<{ generation: number }>((resolve, reject) => {
-        const request = tx.objectStore('movementPublications').get('movement-v2')
+        const request = tx.objectStore('movementPublications').get('movement-queued')
         request.onsuccess = () => resolve(request.result as { generation: number })
         request.onerror = () => reject(request.error)
       })
@@ -127,7 +127,7 @@ describe('outbox', () => {
 
   it('cede la conexión cuando otra pestaña abre una versión superior', async () => {
     const upgradeUser = 'user-outbox-versionchange'
-    const name = `finance-tracker-outbox-v2:${upgradeUser}`
+    const name = `finance-tracker-outbox:${upgradeUser}`
     await wipeOutbox(upgradeUser)
     const storage = await openStorage(upgradeUser)
     try {

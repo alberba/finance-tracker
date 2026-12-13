@@ -21,19 +21,19 @@ import {
 // was recorded and, under it, the plan, which a click turns into a field.
 defineProps<{ type: BudgetType; view: Exclude<YearView, 'month'>; grid: Grid }>()
 const emit = defineEmits<{
-  plan: [category: string]
-  update: [category: string, month: Month, value: number]
+  plan: [categoryId: string]
+  update: [categoryId: string, month: Month, value: number]
 }>()
 
 const editing = ref<string | null>(null)
 
-function keyOf(category: string, month: Month): string {
-  return `${category}|${month}`
+function keyOf(categoryId: string, month: Month): string {
+  return `${categoryId}|${month}`
 }
 
-function save(category: string, cell: GridCell, value: number): void {
+function save(categoryId: string, cell: GridCell, value: number): void {
   editing.value = null
-  emit('update', category, cell.month, value)
+  emit('update', categoryId, cell.month, value)
 }
 
 const TONE_TEXT = { gain: 'text-gain', loss: 'text-loss' } as const
@@ -92,13 +92,13 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
           </tr>
         </thead>
         <tbody>
-          <tr v-for="row in grid.rows" :key="row.category" class="border-line border-t">
+          <tr v-for="row in grid.rows" :key="row.categoryId" class="border-line border-t">
             <th scope="row" class="py-3.5 ps-0 pe-3 text-left font-bold">
               <button
                 type="button"
                 class="text-text outline-accent flex min-h-10 min-w-0 items-center gap-1.5 text-left text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
                 :aria-label="`Plan de ${row.category} para el año`"
-                @click="emit('plan', row.category)"
+                @click="emit('plan', row.categoryId)"
               >
                 <span class="truncate">{{ row.category }}</span>
                 <svg
@@ -136,11 +136,11 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
                   >{{ cell.actual === null ? '—' : whole(cell.actual) }}</span
                 >
                 <NeonBudgetPlanEditor
-                  v-if="editing === keyOf(row.category, cell.month)"
+                  v-if="editing === keyOf(row.categoryId, cell.month)"
                   :plan="cell.plan"
                   :label="cell.editLabel"
                   :save-label="saveLabel(row.category, cell.month)"
-                  @save="(value) => save(row.category, cell, value)"
+                  @save="(value) => save(row.categoryId, cell, value)"
                   @cancel="editing = null"
                 />
                 <button
@@ -148,7 +148,7 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
                   type="button"
                   class="text-muted outline-accent min-h-8 cursor-text text-[14px] font-semibold whitespace-nowrap underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
                   :aria-label="cell.editLabel"
-                  @click="editing = keyOf(row.category, cell.month)"
+                  @click="editing = keyOf(row.categoryId, cell.month)"
                 >
                   de {{ whole(cell.plan) }}
                 </button>

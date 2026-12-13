@@ -19,6 +19,7 @@ import {
   type SymbolCheckResult,
 } from '../services/stockevents-api'
 import type { Transaction } from '../scripts/types'
+import { categoryNameOf } from '../lib/categories'
 import { syncSettingsUpdate } from '../lib/client/command-mapping'
 import { useFinancialStateStore } from './financial-state'
 
@@ -94,7 +95,13 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
         .filter((instrument) => instrument.type === 'crypto')
         .map((instrument) => instrument.symbol.toUpperCase()),
       ...financialStateStore.state.transactions
-        .filter((tx) => tx.type === 'investment' && tx.category.trim().toLowerCase() === 'crypto')
+        .filter(
+          (tx) =>
+            tx.type === 'investment' &&
+            categoryNameOf(financialStateStore.state.categories, tx.categoryId)
+              .trim()
+              .toLowerCase() === 'crypto',
+        )
         .map((tx) => (tx.symbol || '').toUpperCase()),
     ])
     return trackedSymbols.value.map((symbol) => {

@@ -15,7 +15,8 @@ import {
   normalizeInvestmentSymbol,
 } from '../scripts/investment-movements'
 import { symbolsMatchInstrument } from '../domain/investment/symbol-matching'
-import { syncMovements } from '../lib/client/movement-commands'
+import { categoriesOfKind } from '../lib/categories'
+import { publishMovementCreate } from '../lib/client/movement-commands'
 import type { Transaction } from '../scripts/types'
 import { monthFromISO, todayISO, uid } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
@@ -29,7 +30,7 @@ export interface NewInvestmentMovementInput {
   time: string
   side: string
   symbol: string
-  category: string
+  categoryId: string | null
   unitPrice: string
   units: string
   fee: string
@@ -48,8 +49,11 @@ export const useInvestmentStore = defineStore('investment', () => {
   const { showToast } = useToast()
   const ui = uiStore.ui
 
-  const accounts = computed(() => financialStateStore.accounts)
-  const investmentCategories = computed(() => financialStateStore.state.investmentCategories)
+  /** The cash accounts an investment movement is paid from: a derived reading (#608). */
+  const cashAccounts = computed(() => financialStateStore.cashAccounts)
+  const investmentCategories = computed(() =>
+    categoriesOfKind(financialStateStore.state.categories, 'investment'),
+  )
 
   /** The instrument a symbol names; with several, the one in the destination account. */
   function findInstrumentId(symbol: string, destinationAccountId?: string): string | undefined {
@@ -77,10 +81,10 @@ export const useInvestmentStore = defineStore('investment', () => {
 
   function resolveInvestmentCategory(
     accountId: string,
-    rawCategory: string,
+    categoryId: string | null,
     fallback: string,
-  ): string {
-    return resolveCategory(financialStateStore.state, accountId, rawCategory, fallback)
+  ): string | null {
+    return resolveCategory(financialStateStore.state, accountId, categoryId, fallback)
   }
 
   const dashboardViewModel = computed(() =>
@@ -104,7 +108,7 @@ export const useInvestmentStore = defineStore('investment', () => {
   /** The chosen investment account when it exists, otherwise the one of the symbol's instrument. */
   function resolveDestination(chosen: string | undefined, symbol: string): string | undefined {
     const known = (id: string | undefined) =>
-      financialStateStore.activeInvestmentAssets.some((asset) => asset.id === id) ? id : undefined
+      financialStateStore.activeInvestmentAccounts.some((asset) => asset.id === id) ? id : undefined
     return known(chosen?.trim()) ?? known(defaultInvestmentAccountId(symbol))
   }
 
@@ -140,9 +144,9 @@ export const useInvestmentStore = defineStore('investment', () => {
       return false
     }
 
-    const category = resolveInvestmentCategory(
+    const categoryId = resolveInvestmentCategory(
       accountId,
-      input.category.trim(),
+      input.categoryId,
       computed.normalizedSymbol,
     )
     const destinationAccountId = resolveDestination(
@@ -158,7 +162,7 @@ export const useInvestmentStore = defineStore('investment', () => {
       type: 'investment',
       accountId,
       ...(destinationAccountId ? { destinationAccountId } : {}),
-      category,
+      categoryId,
       description: computed.description,
       amount: computed.signedAmount,
       time,
@@ -172,18 +176,17 @@ export const useInvestmentStore = defineStore('investment', () => {
       declared: input.declared,
       createdAt: new Date().toISOString(),
     }
-    const before = financialStateStore.transactions
     financialStateStore.commitState((draft) => {
       draft.transactions.push(transaction)
     })
-    void syncMovements(before, financialStateStore.transactions, financialStateStore.currency)
+    void publishMovementCreate(transaction.id, transaction)
     showToast('Movimiento de inversión guardado.')
     void stockEventsStore.syncMovement(transaction, { toCash: input.toCash })
     return true
   }
 
   return {
-    accounts,
+    cashAccounts,
     investmentCategories,
     dashboardViewModel,
     isBitvavoBrokerAccount,

@@ -98,7 +98,7 @@ export type OutboxCommandInput = SyncCommandInput extends infer T
   : never
 
 function dbNameFor(userId: string): string {
-  return `finance-tracker-outbox-v2:${userId}`
+  return `finance-tracker-outbox:${userId}`
 }
 
 /** Opens (creating/upgrading if needed) the per-user outbox database. */

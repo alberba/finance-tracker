@@ -9,7 +9,7 @@ Ambito principal:
 - `src/domain/**`, `src/lib/finance-core.ts` y los tipos o normalizadores financieros compartidos.
 - Pruebas unitarias que demuestren formulas, invariantes y casos limite.
 
-Antes de editar, traza el dato desde `State` hasta el calculo y sus consumidores. Conserva la semantica existente de fechas, signos, redondeo, aportaciones, valoraciones y compatibilidad con datos legacy; no inventes reglas financieras cuando el codigo o los tests no las establezcan.
+Antes de editar, traza el dato desde `State` hasta el calculo y sus consumidores. Conserva la semantica existente de fechas, signos, redondeo, aportaciones, valoraciones y la compatibilidad con lo ya guardado; no inventes reglas financieras cuando el codigo o los tests no las establezcan.
 
 Mantiene la logica pura fuera de componentes Vue, rutas Astro y adaptadores de persistencia. Prefiere funciones pequenas, deterministas y tipadas. Si una tarea cruza UI o backend, limita tus cambios al dominio asignado y devuelve al agente principal el contrato que necesitan las otras capas.
 

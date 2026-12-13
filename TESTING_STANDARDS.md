@@ -55,7 +55,7 @@ narrativa.
     internos ni estado privado, y no uses `shallowMount` por defecto: cuanto más se stubbea, menos
     se parece a producción. En happy-dom, `select.value` deja de seguir a `v-model` al cambiar las
     opciones: comprueba el evento o el store, no `select.value`.
-11. **Integration:** SQLite real con `migrations-v2/` aplicadas para repositorios, restricciones y
+11. **Integration:** SQLite real con `migrations/` aplicadas para repositorios, restricciones y
     aislamiento; `fake-indexeddb` real para cola y caché, reiniciando el runtime para demostrar
     recuperación. Un round trip recorre ida y vuelta por la interface pública, no por la fila que
     el test acaba de escribir. Cada test abre su SQLite en memoria y la cierra; si otra conexión
@@ -120,7 +120,7 @@ narrativa.
 - Las suites pesadas (Vitest completo, `gate`, E2E) van una detrás de otra, nunca a la vez: compiten
   por CPU y una corrida interrumpida no deja resultado.
 - E2E: `bun run test:e2e:install` una vez; `bun run test:e2e --project=chromium` para funcional;
-  `bun run test:e2e:sync-v2` para offline y sincronización.
+  `bun run test:e2e:sync` para offline y sincronización.
 - Worktrees: `bun run setup:worktree` antes de probar. `bun run test:e2e` arranca su propio servidor en un
   puerto derivado de la ruta del worktree; no lances suites pesadas contra el mismo servidor.
 

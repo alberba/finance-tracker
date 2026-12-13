@@ -8,7 +8,7 @@ function rule(id: string, overrides: Partial<RecurringRule> = {}): RecurringRule
     id,
     type: 'investment',
     accountId: 'broker',
-    category: 'Fondos',
+    categoryId: 'Fondos',
     description: id,
     amount: 100,
     frequency: 'monthly',

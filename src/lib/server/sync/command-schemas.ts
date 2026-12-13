@@ -154,7 +154,6 @@ export const transactionOperationSchema = validator(
 /** Create-payload shape per entity type, mirroring each repository's `Create*Input`. */
 const entityCreateFields = {
   account: {
-    legacyId: optionalText,
     name: nonEmpty,
     kind: nonEmpty,
     currency: nonEmpty,
@@ -162,14 +161,12 @@ const entityCreateFields = {
     isArchived: optionalBoolean,
   },
   category: {
-    legacyId: optionalText,
     name: nonEmpty,
     kind: nonEmpty,
     sortOrder: Schema.optional(int),
     emoji: optionalText,
   },
   transaction: {
-    legacyId: optionalText,
     accountId: nonEmpty,
     categoryId: optionalText,
     // A saving (cash account) or an investment (investment account) carries one; it travels
@@ -191,10 +188,8 @@ const entityCreateFields = {
     operation: Schema.optional(Schema.NullOr(transactionOperationSchema.schema)),
   },
   subscription: {
-    legacyId: optionalText,
     name: nonEmpty,
     categoryId: optionalText,
-    categoryName: Schema.optional(nonEmpty),
     accountId: optionalText,
     amount: finite,
     currency: nonEmpty,
@@ -204,7 +199,6 @@ const entityCreateFields = {
     isActive: optionalBoolean,
   },
   recurringRule: {
-    legacyId: optionalText,
     name: nonEmpty,
     type: nonEmpty,
     accountId: optionalText,
@@ -222,7 +216,6 @@ const entityCreateFields = {
     status: Schema.optional(Schema.String),
   },
   pendingMovement: {
-    legacyId: optionalText,
     recurringRuleId: nonEmpty,
     accountId: optionalText,
     destinationAccountId: optionalText,
@@ -239,7 +232,6 @@ const entityCreateFields = {
     status: Schema.optional(Schema.String),
   },
   budgetEntry: {
-    legacyId: optionalText,
     categoryId: nonEmpty,
     year: int,
     month: intInRange(1, 12),
@@ -247,7 +239,6 @@ const entityCreateFields = {
     currency: nonEmpty,
   },
   goal: {
-    legacyId: optionalText,
     key: nonEmpty,
     categoryId: optionalText,
     name: nonEmpty,
@@ -258,7 +249,6 @@ const entityCreateFields = {
     currency: nonEmpty,
   },
   contribution: {
-    legacyId: optionalText,
     date: nonEmpty,
     amount: finite,
     currency: nonEmpty,
@@ -274,14 +264,12 @@ const entityCreateFields = {
     quoteConfig: Schema.optional(quoteConfiguration),
   },
   wealthSnapshot: {
-    legacyId: optionalText,
     snapshotDate: nonEmpty,
     year: int,
     month: intInRange(1, 12),
     balances: Schema.optional(Schema.Array(wealthSnapshotBalance)),
   },
   stockeventsMapping: {
-    legacyId: optionalText,
     categoryId: optionalText,
     stockeventsSymbol: nonEmpty,
     sync: optionalBoolean,
@@ -289,7 +277,6 @@ const entityCreateFields = {
     hidden: optionalBoolean,
   },
   stockeventsCashEntry: {
-    legacyId: optionalText,
     contributionDate: isoDate,
     accountId: optionalText,
     watchlistId: nonEmpty,

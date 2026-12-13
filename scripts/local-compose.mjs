@@ -56,7 +56,7 @@ export function checkoutProject(checkout, mainCheckout) {
       // Older releases stored only the name; recover it from container ownership.
     }
   }
-  const legacy = basename(checkout)
+  const slug = basename(checkout)
     .toLowerCase()
     .replace(/[^a-z0-9_-]/g, '')
   try {
@@ -64,7 +64,7 @@ export function checkoutProject(checkout, mainCheckout) {
       'docker',
       [
         'inspect',
-        `${legacy}-app-1`,
+        `${slug}-app-1`,
         '--format',
         '{{index .Config.Labels "com.docker.compose.project.working_dir"}}',
       ],
@@ -72,11 +72,11 @@ export function checkoutProject(checkout, mainCheckout) {
     ).trim()
     if (
       owner === checkout &&
-      (checkout === mainCheckout || legacy !== projectName(mainCheckout, mainCheckout))
+      (checkout === mainCheckout || slug !== projectName(mainCheckout, mainCheckout))
     )
-      return legacy
+      return slug
   } catch {
-    // New worktrees have no legacy container.
+    // New worktrees have no container under the old naming.
   }
   return projectName(checkout, mainCheckout)
 }

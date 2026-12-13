@@ -8,6 +8,7 @@ import { defineConfig } from 'eslint/config'
 import { tailwind4 } from 'tailwind-csstree'
 import tseslint from 'typescript-eslint'
 
+import { bannedTerms } from './scripts/lib/eslint-banned-terms'
 import { designBoundary } from './scripts/lib/eslint-design-boundary'
 import { withVueStyleBlocks } from './scripts/lib/eslint-vue-style-blocks'
 
@@ -96,6 +97,13 @@ export default defineConfig([
       // are consumed across files; the rule can't resolve them cross-file.
       'css/no-invalid-properties': ['error', { allowUnknownVariables: true }],
     },
+  },
+  {
+    // The retired model vocabulary never comes back in code (#614, #615);
+    // the only exemption is third-party URL segments, inside the rule itself.
+    files: ['**/*.{js,mjs,cjs,ts,mts,cts,vue,astro}'],
+    plugins: { 'banned-terms': bannedTerms },
+    rules: { 'banned-terms/no-banned-terms': 'error' },
   },
   {
     // Shared code (domain, sync, stores, libs…) never imports the design (src/neon).

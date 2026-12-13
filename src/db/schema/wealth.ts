@@ -20,7 +20,6 @@ export const wealthSnapshots = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id),
-    legacyId: text("legacy_id"),
     snapshotDate: text("snapshot_date").notNull(),
     year: integer("year").notNull(),
     month: integer("month").notNull(),
@@ -31,7 +30,6 @@ export const wealthSnapshots = sqliteTable(
   (table) => [
     index("wealth_snapshots_user_id_idx").on(table.userId),
     index("wealth_snapshots_user_id_snapshot_date_idx").on(table.userId, table.snapshotDate),
-    uniqueIndex("wealth_snapshots_user_id_legacy_id_idx").on(table.userId, table.legacyId),
     uniqueIndex("wealth_snapshots_user_id_year_month_idx").on(
       table.userId,
       table.year,
@@ -70,7 +68,6 @@ export const contributions = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id),
-    legacyId: text("legacy_id"),
     date: text("date").notNull(),
     amountMinor: moneyMinorColumn("amount_minor"),
     currency: currencyColumn(),
@@ -84,7 +81,6 @@ export const contributions = sqliteTable(
   (table) => [
     index("contributions_user_id_idx").on(table.userId),
     index("contributions_user_id_date_idx").on(table.userId, table.date),
-    uniqueIndex("contributions_user_id_legacy_id_idx").on(table.userId, table.legacyId),
   ],
 );
 

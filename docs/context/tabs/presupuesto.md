@@ -29,19 +29,22 @@ se pueden interpretar o son negativos.
 2. `src/domain/budget/view-model.ts` calcula filas, importes reales a partir de movimientos,
    estados de mes, desvíos, tonos y ventanas. Acepta una fecha para probar los cálculos con un
    reloj fijo.
-3. Preparar valida cada importe y llama a `updateBudgetValue` del store; el panel del plan anual
-   llama a `saveBudgetPlan`.
-4. `src/stores/budget.ts` actualiza el estado compartido. Guardar el plan hace un solo commit
-   y sincroniza únicamente los meses que cambiaron.
-5. El store resuelve o crea la categoría antes de enviar cada celda con `syncBudgetEntry`, en
-   `src/lib/client/command-mapping.ts`. La clave de la celda incluye categoría, año y mes;
-   el índice cliente `0..11` se convierte a mes `1..12` para el comando.
+3. Preparar valida cada importe y llama a `updateBudgetValue(categoryId, year, month, value)` del
+   store; el panel del plan anual llama a `saveBudgetPlan(categoryId, year, plan)`. El año viaja
+   explícito en la intención: editar una celda de otro año no depende del año activo.
+4. `src/stores/budget.ts` actualiza las celdas del estado compartido (un upsert por su clave
+   natural). Guardar el plan hace un solo commit y sincroniza únicamente los meses que cambiaron.
+5. El store espera a que el `create` de la categoría aterrice en la cola (`settledCategoryId`) y
+   envía cada celda con `publishBudgetCellSet`, en `src/lib/client/budget-write.ts`. La clave de
+   la celda incluye el id del servidor de la categoría, el año explícito y el mes `1..12`.
 6. En una sesión autenticada, la cola envía los comandos al servidor y la proyección recupera
-   el estado persistido. El recorrido completo está en [sync v2](../../architecture/sync-v2.md).
+   el estado persistido. El recorrido completo está en [sync](../../architecture/sync.md).
    El demo mantiene su persistencia local aislada en `src/scripts/app.ts`.
 
-El estado que consume la UI guarda el plan en `state.budget[type][category][month]`, donde
-`type` es `income`, `expense` o `investment`, `category` es el nombre y `month` es índice `0..11`.
+El estado que consume la UI guarda las celdas en `state.budgetCells`:
+`{ categoryId, year, month, amount }`, con `month` de `1..12` (ADR 0008). El plan de un año por
+categoría es una lectura derivada (`plannedYear` en `src/lib/budget-cells.ts`), nunca un array
+guardado; las celdas de todos los años conviven en la misma colección.
 
 ## Pruebas y puntos sensibles
 
@@ -52,7 +55,7 @@ El estado que consume la UI guarda el plan en `state.budget[type][category][mont
   estados y etiquetas de «Este mes», Revisar, Preparar y El año.
 - `tests/unit/budget-view-model.test.ts`: estados de mes, tonos, ventanas y barras.
 - `tests/unit/budget-store-sync.test.ts`: edición y encolado desde el store.
-- `tests/integration/d1-v2/round-trip/budget.test.ts`: persistencia con el store real y SQLite,
+- `tests/integration/d1/round-trip/budget.test.ts`: persistencia con el store real y SQLite,
   incluida la primera edición, el mes y el aislamiento entre años.
 
 Los locators usan roles y etiquetas, además de `data-budget-type`, `data-budget-months`,

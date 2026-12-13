@@ -18,13 +18,13 @@ Esta app combina Astro, Vue, Tailwind y TypeScript. El objetivo es que cada capa
 | Cambio                                          | Dónde empezar                                                                                               |
 | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | Montaje de secciones                            | `src/neon/app/AppWorkspace.vue`; documento y marco en `src/neon/app/AppShell.astro`.                        |
-| Arranque y sesión del cliente                   | `src/scripts/app.ts`: inicia sync autenticado o persistencia local del demo y publica `data-finance-ready`. |
+| Arranque y sesión del cliente                   | `src/scripts/app.ts`: inicia sync autenticado o el adapter local del demo (bootstrap de ejemplo y cola sin servidor, #606) y publica `data-finance-ready`. |
 | Navegar desde Vue                               | `src/composables/useSectionNavigation.ts`.                                                                  |
 | Clicks del shell y atrás/adelante               | `src/scripts/app/shell-navigation.ts`.                                                                      |
 | Convertir rutas a secciones                     | `src/scripts/app/dashboard-section-routing.ts`.                                                             |
 | Rango del dashboard                             | `src/neon/dashboard/store.ts`; mes y sección activa en `src/stores/ui.ts`.                                  |
 | Edición y cálculos de Presupuesto               | [Guía de Presupuesto](../context/tabs/presupuesto.md).                                                      |
-| Persistencia autenticada y recuperación offline | [Sync v2](sync-v2.md).                                                                                      |
+| Persistencia autenticada y recuperación offline | [Sync](sync.md).                                                                                      |
 | Importación y conexión de Bitvavo               | [Bitvavo](bitvavo.md).                                                                                      |
 
 ## Secciones: nombre en la UI → ficheros
@@ -67,8 +67,7 @@ El informe mensual tampoco es una sección ni una página: «Exportar» en los f
 
 ## Datos semilla
 
-- Los datos generados desde Excel viven en `src/data/seed.json`.
-- `src/data/seed.ts` es solo un wrapper tipado para mantener imports estables desde runtime cliente y servidor.
+- Los datos generados desde Excel viven en `tests/fixtures/seed.json`: son un fixture de los tests (la siembra E2E y el round trip de valores cero), no un dato de la app. El único dato versionado en `src/data/` es el bootstrap del demo (`demo-seed.ts`/`demo-bootstrap.json`).
 - El extractor debe regenerar JSON cuando el volumen de datos sea grande; no conviene versionar payloads generados como TypeScript largo.
 
 ## Store compartido

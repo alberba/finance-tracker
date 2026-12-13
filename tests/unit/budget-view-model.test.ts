@@ -6,35 +6,49 @@ import {
   defaultWindowStart,
   moveWindow,
 } from '../../src/domain/budget/view-model'
-import { monthIndex } from '../../src/lib/month'
+import { monthIndex, type Month } from '../../src/lib/month'
 import type { State } from '../../src/scripts/types'
 
 /** 3 October 2026: January to September are closed, October is in progress. */
 const NOW = new Date(2026, 9, 3)
 const OCTOBER = 10
 
-function plan(value: number, overrides: Record<number, number> = {}): number[] {
-  return Array.from({ length: 12 }, (_, month) => overrides[month] ?? value)
+function planCells(
+  categoryId: string,
+  year: number,
+  value: number,
+  overrides: Record<number, number> = {},
+): State['budgetCells'] {
+  return Array.from({ length: 12 }, (_, month) => ({
+    categoryId,
+    year,
+    month: (month + 1) as Month,
+    amount: overrides[month] ?? value,
+  }))
 }
 
 function tx(type: string, category: string, month: number, amount: number) {
-  return { id: `${type}-${category}-${month}-${amount}`, type, category, month, amount }
+  return { id: `${type}-${category}-${month}-${amount}`, type, categoryId: category, month, amount }
 }
 
 function state(overrides: Partial<State> = {}): State {
+  const year = overrides.year ?? 2026
   return {
-    year: 2026,
-    incomeCategories: ['Nómina'],
-    expenseCategories: ['Comida', 'Ocio'],
-    savingCategories: ['Hucha'],
-    investmentCategories: ['Fondos'],
-    categoryEmojis: {},
-    budget: {
-      income: { Nómina: plan(2000) },
-      expense: { Comida: plan(300), Ocio: plan(100, { 11: 250 }) },
-      saving: { Hucha: plan(150) },
-      investment: { Fondos: plan(200) },
-    },
+    year,
+    categories: [
+      { id: 'Nómina', kind: 'income', name: 'Nómina', sortOrder: 0 },
+      { id: 'Comida', kind: 'expense', name: 'Comida', sortOrder: 0 },
+      { id: 'Ocio', kind: 'expense', name: 'Ocio', sortOrder: 1 },
+      { id: 'Hucha', kind: 'saving', name: 'Hucha', sortOrder: 0 },
+      { id: 'Fondos', kind: 'investment', name: 'Fondos', sortOrder: 0 },
+    ],
+    budgetCells: [
+      ...planCells('Nómina', year, 2000),
+      ...planCells('Comida', year, 300),
+      ...planCells('Ocio', year, 100, { 11: 250 }),
+      ...planCells('Hucha', year, 150),
+      ...planCells('Fondos', year, 200),
+    ],
     transactions: [
       tx('expense', 'Comida', 1, 280),
       tx('expense', 'Comida', 2, 320.5),
@@ -101,7 +115,7 @@ describe('buildBudgetViewModel', () => {
   it('leaves out movements of a category that is not in the list', () => {
     const vm = buildBudgetViewModel(
       state({
-        expenseCategories: ['Comida'],
+        categories: [{ id: 'Comida', kind: 'expense', name: 'Comida', sortOrder: 0 }],
         transactions: [tx('expense', 'Viajes', 1, 90)] as unknown as State['transactions'],
       }),
       NOW,

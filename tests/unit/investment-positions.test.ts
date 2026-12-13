@@ -6,10 +6,10 @@ import {
   buildUninstrumentedHoldings,
 } from '../../src/domain/investment/positions'
 import type { Month } from '../../src/lib/month'
-import { normalizeState } from '../../src/scripts/state'
-import type { State } from '../../src/scripts/types'
+import { makeState } from '../helpers/state'
+import type { Instrument, Quote, State, Transaction } from '../../src/scripts/types'
 
-function instrument(id: string, accountId: string, symbol: string, type = 'crypto') {
+function instrument(id: string, accountId: string, symbol: string, type: Instrument['type'] = 'crypto'): Instrument {
   return {
     id,
     investmentAssetId: accountId,
@@ -28,8 +28,8 @@ function operation(
   side: 'buy' | 'sell',
   units: number,
   unitPrice: number,
-  extra: Record<string, unknown> = {},
-) {
+  extra: Partial<Transaction> = {},
+): Transaction {
   const total = units * unitPrice
   return {
     id,
@@ -37,7 +37,7 @@ function operation(
     month: Number(date.slice(5, 7)) as Month,
     type: 'investment',
     accountId: 'cash',
-    category: 'Crypto',
+    categoryId: 'Crypto',
     description: `${side} ${units}`,
     amount: side === 'buy' ? total : -total,
     side,
@@ -47,7 +47,7 @@ function operation(
   }
 }
 
-function quote(instrumentId: string, price: number, status = 'fresh') {
+function quote(instrumentId: string, price: number, status: Quote['status'] = 'fresh'): Quote {
   return {
     instrumentId,
     price,
@@ -64,15 +64,18 @@ function quote(instrumentId: string, price: number, status = 'fresh') {
 }
 
 function crypto(overrides: Record<string, unknown> = {}): State {
-  return normalizeState({
+  return makeState({
     year: 2026,
     currency: 'EUR',
-    accounts: [{ id: 'cash', name: 'Cuenta', openingBalance: 0 }],
-    investmentAssets: [
-      { id: 'crypto', name: 'Crypto', openingBalance: 0 },
-      { id: 'oro', name: 'Oro', openingBalance: 0 },
+    accounts: [
+      { kind: 'cash', id: 'cash', name: 'Cuenta', openingBalance: 0 },
+      { kind: 'investment', id: 'crypto', name: 'Crypto', openingBalance: 0 },
+      { kind: 'investment', id: 'oro', name: 'Oro', openingBalance: 0 },
     ],
-    liabilities: [],
+    categories: [
+      { id: 'Crypto', kind: 'investment', name: 'Crypto', sortOrder: 0 },
+      { id: 'Oro', kind: 'investment', name: 'Oro', sortOrder: 1 },
+    ],
     instruments: [instrument('i-btc', 'crypto', 'BTC'), instrument('i-eth', 'crypto', 'ETH')],
     quotes: {},
     transactions: [
@@ -80,7 +83,7 @@ function crypto(overrides: Record<string, unknown> = {}): State {
       operation('t2', '2026-02-10', 'buy', 1, 3000, { instrumentId: 'i-btc', symbol: 'BTC' }),
       operation('t3', '2026-02-12', 'buy', 10, 100, { instrumentId: 'i-eth', symbol: 'ETH' }),
     ],
-    snapshots: {},
+    wealthSnapshots: [],
     contributions: [],
     ...overrides,
   })
@@ -113,9 +116,7 @@ describe('buildAccountPositions', () => {
   it('sin cotización, reparte el valor de la cuenta en proporción a lo invertido y lo marca sin precio', () => {
     // La cuenta vale 5.200 según su cierre: 4.000 de BTC y 1.000 de ETH invertidos.
     const state = crypto({
-      snapshots: {
-        '3': { month: 3, accounts: {}, investments: { crypto: 5200 }, liabilities: {} },
-      },
+      wealthSnapshots: [{ id: 'snap-2026-03', year: 2026, month: 3, balances: { crypto: 5200 } }],
     })
 
     const positions = inAccount(buildAccountPositions(state, 3), 'crypto')
@@ -147,9 +148,7 @@ describe('buildAccountPositions', () => {
     // BTC cotiza a 5.000 (10.000 con 2 títulos). La cuenta vale 12.000: ETH recoge los 2.000 restantes.
     const state = crypto({
       quotes: { 'i-btc': quote('i-btc', 5000) },
-      snapshots: {
-        '3': { month: 3, accounts: {}, investments: { crypto: 12000 }, liabilities: {} },
-      },
+      wealthSnapshots: [{ id: 'snap-2026-03', year: 2026, month: 3, balances: { crypto: 12000 } }],
     })
 
     const positions = inAccount(buildAccountPositions(state, 3, { quotes: true }), 'crypto')
@@ -179,12 +178,12 @@ describe('buildAccountPositions', () => {
       transactions: [
         ...crypto().transactions,
         {
-          id: 'legacy',
+          id: 'sin-instrumento',
           date: '2026-02-20',
           month: 2,
           type: 'investment',
           accountId: 'cash',
-          category: 'Crypto',
+          categoryId: 'Crypto',
           description: 'Aportación por importe',
           amount: 500,
           instrumentId: 'i-btc',
@@ -260,7 +259,7 @@ describe('buildAccountPositions', () => {
         operation('t1', '2026-01-10', 'buy', 1, 1000, { instrumentId: 'i-btc' }),
         operation('t2', '2026-01-11', 'buy', 4, 50, {
           instrumentId: 'i-sgln',
-          category: 'Oro',
+          categoryId: 'Oro',
         }),
       ],
     })
@@ -275,12 +274,18 @@ describe('buildAccountPositions', () => {
 })
 
 describe('cuenta de inversión destino del movimiento', () => {
-  const withBitvavo = (transactions: Record<string, unknown>[]) =>
+  const withBitvavo = (transactions: Transaction[]) =>
     crypto({
-      investmentAssets: [
-        { id: 'crypto', name: 'Crypto', openingBalance: 0 },
-        { id: 'bitvavo', name: 'Bitvavo', openingBalance: 0 },
-        { id: 'oro', name: 'Oro', openingBalance: 0 },
+      accounts: [
+        { id: 'cash', kind: 'cash', name: 'Cuenta', openingBalance: 0 },
+        { id: 'crypto', kind: 'investment', name: 'Crypto', openingBalance: 0 },
+        { id: 'bitvavo', kind: 'investment', name: 'Bitvavo', openingBalance: 0 },
+        { id: 'oro', kind: 'investment', name: 'Oro', openingBalance: 0 },
+      ],
+      categories: [
+        { id: 'Crypto', kind: 'investment', name: 'Crypto', sortOrder: 0 },
+        { id: 'Bitvavo', kind: 'investment', name: 'Bitvavo', sortOrder: 1 },
+        { id: 'Oro', kind: 'investment', name: 'Oro', sortOrder: 2 },
       ],
       transactions,
     })
@@ -324,7 +329,7 @@ describe('cuenta de inversión destino del movimiento', () => {
 
   it('sin cuenta destino, manda la cuenta del instrumento sobre la categoría', () => {
     const state = withBitvavo([
-      operation('t1', '2026-01-10', 'buy', 1, 100, { instrumentId: 'i-eth', category: 'Oro' }),
+      operation('t1', '2026-01-10', 'buy', 1, 100, { instrumentId: 'i-eth', categoryId: 'Oro' }),
     ])
 
     expect(buildAccountPositions(state, 3).map((position) => position.accountId)).toEqual([
@@ -333,8 +338,8 @@ describe('cuenta de inversión destino del movimiento', () => {
     expect(computeInvestmentValue(state, 'oro', 3)).toBe(0)
   })
 
-  it('sin cuenta destino ni instrumento, la categoría atribuye el movimiento (legacy)', () => {
-    const state = withBitvavo([operation('t1', '2026-01-10', 'buy', 1, 100, { category: 'Oro' })])
+  it('sin cuenta destino ni instrumento, la categoría atribuye el movimiento', () => {
+    const state = withBitvavo([operation('t1', '2026-01-10', 'buy', 1, 100, { categoryId: 'Oro' })])
 
     expect(computeInvestmentValue(state, 'oro', 3)).toBe(100)
   })
@@ -352,20 +357,20 @@ describe('cuenta de inversión destino del movimiento', () => {
 })
 
 describe('buildUninstrumentedHoldings', () => {
-  const legacy = (amount: number, accountId = 'crypto') => ({
-    id: `legacy-${accountId}-${amount}`,
+  const uninstrumented = (amount: number, accountId = 'crypto') => ({
+    id: `sin-instrumento-${accountId}-${amount}`,
     date: '2026-02-20',
     month: 2,
     type: 'investment',
     accountId: 'cash',
     destinationAccountId: accountId,
-    category: 'Crypto',
+    categoryId: 'Crypto',
     description: 'Aportación por importe',
     amount,
   })
 
   it('da lo que una cuenta tiene sin instrumento: el importe de esos movimientos y la parte de su valor', () => {
-    const state = crypto({ transactions: [...crypto().transactions, legacy(500)] })
+    const state = crypto({ transactions: [...crypto().transactions, uninstrumented(500)] })
 
     expect(buildUninstrumentedHoldings(state, 3)).toEqual([
       { accountId: 'crypto', invested: 500, value: 500 },
@@ -373,7 +378,7 @@ describe('buildUninstrumentedHoldings', () => {
   })
 
   it('incluye una cuenta que solo tiene movimientos sin instrumento', () => {
-    const state = crypto({ transactions: [...crypto().transactions, legacy(200, 'oro')] })
+    const state = crypto({ transactions: [...crypto().transactions, uninstrumented(200, 'oro')] })
 
     expect(buildUninstrumentedHoldings(state, 3)).toEqual([
       { accountId: 'oro', invested: 200, value: 200 },
@@ -382,7 +387,7 @@ describe('buildUninstrumentedHoldings', () => {
 
   it('no lista un importe despreciable ni una cuenta cuyas posiciones lo explican todo', () => {
     expect(buildUninstrumentedHoldings(crypto(), 3)).toEqual([])
-    const dust = crypto({ transactions: [...crypto().transactions, legacy(0.2)] })
+    const dust = crypto({ transactions: [...crypto().transactions, uninstrumented(0.2)] })
     expect(buildUninstrumentedHoldings(dust, 3)).toEqual([])
   })
 })

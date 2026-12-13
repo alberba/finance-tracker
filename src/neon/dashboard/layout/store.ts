@@ -1,7 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, shallowRef } from 'vue'
 
-import { isReadOnlyDemoActive } from '../../../lib/client/demo-source'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { syncSettingsUpdate } from '../../../lib/client/command-mapping'
 
@@ -23,26 +22,20 @@ import { WIDGET_IDS, WIDGETS, type WidgetId } from './widgets'
 /**
  * The home's layout and its edit mode (DESIGN.md, «Inicio en escritorio»). A
  * store, not component state, so it survives leaving the section. The layout
- * is stored as a sync-v2 user preference in the shared financial snapshot.
+ * is stored as a sync user preference in the shared financial snapshot.
  *
  * While a widget is dragged or resized the grid shows `preview`; nothing is
  * kept until the gesture ends and `commit` settles it.
  */
 export const useDashboardLayoutStore = defineStore('neon-dashboard-layout', () => {
   const financialState = useFinancialStateStore()
-  const demo = isReadOnlyDemoActive()
-  const demoLayout = shallowRef<DashboardLayout | null>(null)
   const layout = computed(
-    () =>
-      normalizeLayout(demo ? demoLayout.value : financialState.state.dashboardLayout) ??
-      defaultLayout(),
+    () => normalizeLayout(financialState.state.dashboardLayout) ?? defaultLayout(),
   )
 
   function saveLayout(next: DashboardLayout | null): void {
-    if (demo) {
-      demoLayout.value = next
-      return
-    }
+    // Sin rama para el demo (#606): el mismo commit y settingsUpdate aterrizan
+    // en su cola local y el ajuste sobrevive a la recarga, como el tema.
     financialState.commitState((draft) => {
       draft.dashboardLayout = next
     })

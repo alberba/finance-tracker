@@ -21,7 +21,7 @@ function rule(overrides: Partial<RecurringRule>): RecurringRule {
     id: 'r1',
     type: 'expense',
     accountId: 'nomina',
-    category: 'Ocio',
+    categoryId: 'Ocio',
     description: 'Spotify',
     amount: 10,
     frequency: 'monthly',
@@ -150,7 +150,9 @@ describe('tabla de activos', () => {
 })
 
 describe('tabla de reglas recurrentes', () => {
-  const accounts = [{ id: 'nomina', name: 'Cuenta nómina', openingBalance: 0 }]
+  const accounts = [
+    { id: 'nomina', kind: 'cash' as const, name: 'Cuenta nómina', openingBalance: 0 },
+  ]
 
   it('deja fuera las compras recurrentes de inversión', () => {
     const table = rulesTable([rule({}), rule({ id: 'inv', type: 'investment' })], accounts)
@@ -181,6 +183,7 @@ describe('tabla de reglas recurrentes', () => {
         rule({ id: 'c', type: 'saving', amount: 80, nextOccurrenceDate: null }),
       ],
       accounts,
+      [{ id: 'Ocio', kind: 'expense', name: 'Ocio', sortOrder: 0 }],
     ).rows
     expect(rows[0].amount).toMatch(/^\+50,00/)
     expect(rows[1].amount).toMatch(/^−20,00/)
@@ -194,12 +197,13 @@ describe('tabla de reglas recurrentes', () => {
 describe('contadores del índice', () => {
   it('cuenta cada apartado y deja sin cifra los que no son una lista', () => {
     const counts = partCounts({
-      accounts: [{ id: 'a', name: 'A', openingBalance: 0 }],
-      investmentAssets: [],
-      liabilities: [],
-      incomeCategories: ['Nómina'],
-      expenseCategories: ['Súper', 'Casa'],
-      investmentCategories: ['VWCE'],
+      accounts: [{ kind: 'cash', id: 'a', name: 'A', openingBalance: 0 }],
+      categories: [
+        { id: 'Nómina', kind: 'income', name: 'Nómina', sortOrder: 0 },
+        { id: 'Súper', kind: 'expense', name: 'Súper', sortOrder: 0 },
+        { id: 'Casa', kind: 'expense', name: 'Casa', sortOrder: 1 },
+        { id: 'VWCE', kind: 'investment', name: 'VWCE', sortOrder: 0 },
+      ],
       recurringRules: [rule({}), rule({ id: 'i', type: 'investment' })],
     })
     expect(counts).toMatchObject({
@@ -216,15 +220,11 @@ describe('contadores del índice', () => {
 describe('contadores del índice con cuentas archivadas', () => {
   it('no cuenta los activos archivados', () => {
     const counts = partCounts({
-      accounts: [],
-      investmentAssets: [
-        { id: 'tr', name: 'Trade Republic', openingBalance: 0 },
-        { id: 'etf', name: 'ETF', openingBalance: 0, archived: true },
+      accounts: [
+        { kind: 'investment', id: 'tr', name: 'Trade Republic', openingBalance: 0 },
+        { kind: 'investment', id: 'etf', name: 'ETF', openingBalance: 0, archived: true },
       ],
-      liabilities: [],
-      incomeCategories: [],
-      expenseCategories: [],
-      investmentCategories: [],
+      categories: [],
       recurringRules: [],
     })
     expect(counts.activos).toBe(1)

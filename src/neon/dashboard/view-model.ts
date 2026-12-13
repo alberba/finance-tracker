@@ -9,7 +9,16 @@ import {
   formatSignedMoney as formatSignedMoneyIn,
   formatWeekdayDate,
 } from '../../lib/format'
-import type { PendingMovement, State, Transaction, TransactionType } from '../../scripts/types'
+import { plannedAmount } from '../../lib/budget-cells'
+import { categoriesOfKind, categoryNameOf } from '../../lib/categories'
+import { snapshotsByMonth, wealthSnapshotYears } from '../../lib/wealth-snapshots'
+import type {
+  Category,
+  PendingMovement,
+  State,
+  Transaction,
+  TransactionType,
+} from '../../scripts/types'
 import { accountingYear, monthTotals, signedAmount } from '../../domain/transactions/registry'
 import { buildGoalsViewModel } from '../../domain/goals/view-model'
 import { buildInvestmentDashboardViewModel } from '../../domain/investment/view-model'
@@ -291,8 +300,8 @@ export function buildNeonDashboardViewModel({
   let firstYear = period.year
   for (const tx of state.transactions)
     firstYear = Math.min(firstYear, accountingYear(tx) ?? firstYear)
-  for (const year of Object.keys(state.historicalSnapshots ?? {}))
-    firstYear = Math.min(firstYear, Number(year))
+  for (const year of wealthSnapshotYears(state.wealthSnapshots))
+    firstYear = Math.min(firstYear, year)
   const rangeBounds = { firstYear, endYear: period.year, endMonth: period.month }
   const start = customStart(range)
   if (start && !parseDashboardRange(`${start.month}/${start.year}`, rangeBounds)) range = '1a'
@@ -343,7 +352,7 @@ export function buildNeonDashboardViewModel({
     },
     wealth: wealthBlock(state, period, range, history, money, signed),
     investments: investmentsBlock(state, period, range, history, money, signed),
-    recent: recentBlock(state.transactions, period, money, today),
+    recent: recentBlock(state.transactions, state.categories, period, money, today),
     categories: categoriesBlock(state, period, money),
     goals: goalsBlock(state, period, money, today),
   }
@@ -379,16 +388,15 @@ function historicalChartPoints(state: State, period: Period, range: ChartRange):
   const points: HistoricalPoint[] = []
   for (let year = start.year; year < period.year; year++) {
     const transactions = years.get(year) ?? []
-    const snapshots = state.historicalSnapshots?.[year] ?? {}
+    const snapshots = snapshotsByMonth(state.wealthSnapshots, year)
     for (const month of ALL_MONTHS.slice(year === start.year ? monthIndex(start.month) : 0)) {
       const { net, investment } = getWealthByMonth(
         month,
         state.accounts,
-        state.investmentAssets,
-        state.liabilities,
         transactions,
         snapshots,
         state.instruments,
+        state.categories,
       )
       points.push({ year, month, net, investment })
     }
@@ -607,10 +615,10 @@ function wealthBlock(
         getWealthByMonth(
           month,
           state.accounts,
-          state.investmentAssets,
-          state.liabilities,
           transactions,
-          state.snapshots,
+          snapshotsByMonth(state.wealthSnapshots, period.year),
+          state.instruments,
+          state.categories,
         ).net,
     ),
   ]
@@ -756,6 +764,7 @@ function recentDayLabel(date: string, period: Period, today: string): string {
 
 function recentBlock(
   transactions: Transaction[],
+  categories: readonly Category[],
   period: Period,
   money: (value: number) => string,
   today: string,
@@ -776,7 +785,7 @@ function recentBlock(
         id: tx.id,
         type: tx.type,
         description: tx.description || '—',
-        category: tx.category || 'Sin categoría',
+        category: categoryNameOf(categories, tx.categoryId),
         date: formatDayMonth(date),
         day: String(Number(date.slice(8, 10))),
         dayLabel: recentDayLabel(date, period, today),
@@ -796,18 +805,22 @@ function categoriesBlock(
   const spent = new Map<string, number>()
   state.transactions
     .filter((tx) => tx.type === 'expense' && inPeriod(tx, period))
-    .forEach((tx) => spent.set(tx.category, (spent.get(tx.category) ?? 0) + Number(tx.amount || 0)))
+    .forEach((tx) => {
+      const key = tx.categoryId ?? ''
+      spent.set(key, (spent.get(key) ?? 0) + Number(tx.amount || 0))
+    })
+  // The limit of a category that month is a derived reading of its cells (#609).
   const limits = new Map<string, number>()
-  Object.entries(state.budget?.expense ?? {}).forEach(([category, months]) => {
-    const limit = Number(months?.[monthIndex(period.month)] || 0)
-    if (limit > 0) limits.set(category, limit)
-  })
+  for (const category of categoriesOfKind(state.categories, 'expense')) {
+    const limit = plannedAmount(state.budgetCells, category.id, period.year, period.month)
+    if (limit > 0) limits.set(category.id, limit)
+  }
 
   return [...new Set([...spent.keys(), ...limits.keys()])]
-    .map((category) => ({
-      category,
-      amount: round2(spent.get(category) ?? 0),
-      limit: limits.get(category) ?? 0,
+    .map((key) => ({
+      category: categoryNameOf(state.categories, key || null),
+      amount: round2(spent.get(key) ?? 0),
+      limit: limits.get(key) ?? 0,
     }))
     .sort((a, b) => b.amount - a.amount || b.limit - a.limit)
     .slice(0, CATEGORY_LIMIT)
@@ -826,7 +839,7 @@ function goalsBlock(
   money: (value: number) => string,
   today: string,
 ): NeonDashboardViewModel['goals'] {
-  if (!state.goals) return []
+  if (!state.goals?.length) return []
   const now = new Date(`${today}T12:00:00`)
   return buildGoalsViewModel(state, period.month, now)
     .net.rows.filter((row) => row.defined)

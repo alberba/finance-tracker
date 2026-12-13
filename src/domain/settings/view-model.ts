@@ -4,11 +4,14 @@ import {
   normalizeSymbol,
   symbolsMatchInstrument,
 } from '../investment/symbol-matching'
+import { categoriesOfKind, categoryNameOf } from '../../lib/categories'
 import { activeEntities } from '../../lib/finance-core'
-import { categoryEmojiKey, getCategoryEmoji } from '../../scripts/category-emoji'
-import type { BudgetType, CategoryKey, Entity, Instrument, State } from '../../scripts/types'
+import { getCategoryEmoji } from '../../scripts/category-emoji'
+import { accountsOfKind, cashAccounts } from '../../lib/accounts'
+import type { Account, BudgetType, Instrument, State } from '../../scripts/types'
 
 export interface CategoryTagViewModel {
+  id: string
   name: string
   emoji: string
   /** Whether `emoji` comes from a user-chosen override rather than the default map. */
@@ -18,38 +21,21 @@ export interface CategoryTagViewModel {
 export interface SettingsViewModel {
   year: number
   currency: string
-  accounts: Entity[]
-  investmentAssets: Entity[]
-  liabilities: Entity[]
+  cashAccounts: Account[]
+  investmentAccounts: Account[]
+  liabilityAccounts: Account[]
   incomeCategories: CategoryTagViewModel[]
   expenseCategories: CategoryTagViewModel[]
   savingCategories: CategoryTagViewModel[]
   investmentCategories: CategoryTagViewModel[]
 }
 
-export function categoryKeyToType(key: CategoryKey): BudgetType {
-  if (key === 'incomeCategories') {
-    return 'income'
-  }
-  if (key === 'expenseCategories') {
-    return 'expense'
-  }
-  if (key === 'savingCategories') {
-    return 'saving'
-  }
-  return 'investment'
-}
-
-function buildCategoryTags(
-  key: CategoryKey,
-  names: string[],
-  categoryEmojis: Record<string, string>,
-): CategoryTagViewModel[] {
-  const type = categoryKeyToType(key)
-  return names.map((name) => ({
-    name,
-    emoji: getCategoryEmoji(type, name, categoryEmojis),
-    isCustomEmoji: Boolean(categoryEmojis[categoryEmojiKey(type, name)]),
+function buildCategoryTags(state: State, kind: BudgetType): CategoryTagViewModel[] {
+  return categoriesOfKind(state.categories, kind).map((category) => ({
+    id: category.id,
+    name: category.name,
+    emoji: getCategoryEmoji(kind, category.name, category.emoji),
+    isCustomEmoji: Boolean(category.emoji),
   }))
 }
 
@@ -57,29 +43,13 @@ export function buildSettingsViewModel(state: State): SettingsViewModel {
   return {
     year: state.year,
     currency: state.currency || 'EUR',
-    accounts: state.accounts,
-    investmentAssets: state.investmentAssets,
-    liabilities: state.liabilities,
-    incomeCategories: buildCategoryTags(
-      'incomeCategories',
-      state.incomeCategories || [],
-      state.categoryEmojis,
-    ),
-    expenseCategories: buildCategoryTags(
-      'expenseCategories',
-      state.expenseCategories || [],
-      state.categoryEmojis,
-    ),
-    savingCategories: buildCategoryTags(
-      'savingCategories',
-      state.savingCategories || [],
-      state.categoryEmojis,
-    ),
-    investmentCategories: buildCategoryTags(
-      'investmentCategories',
-      state.investmentCategories || [],
-      state.categoryEmojis,
-    ),
+    cashAccounts: cashAccounts(state.accounts),
+    investmentAccounts: accountsOfKind(state.accounts, 'investment'),
+    liabilityAccounts: accountsOfKind(state.accounts, 'liability'),
+    incomeCategories: buildCategoryTags(state, 'income'),
+    expenseCategories: buildCategoryTags(state, 'expense'),
+    savingCategories: buildCategoryTags(state, 'saving'),
+    investmentCategories: buildCategoryTags(state, 'investment'),
   }
 }
 
@@ -102,7 +72,7 @@ export function buildAccountRows(state: State): AccountRowViewModel[] {
       mapping.watchlistId,
     ]),
   )
-  return state.accounts.map((account) => {
+  return cashAccounts(state.accounts).map((account) => {
     const twrLiquidity = liquidity.has(account.id)
     return {
       id: account.id,
@@ -156,8 +126,9 @@ export function buildAssetsViewModel(state: State): AssetsViewModel {
   const assetByInstrument = new Map(
     state.instruments.map((instrument) => [instrument.id, instrument.investmentAssetId]),
   )
-  const assetIdByName = new Map(state.investmentAssets.map((asset) => [asset.name, asset.id]))
-  const assetIds = new Set(state.investmentAssets.map((asset) => asset.id))
+  const investmentAccounts = accountsOfKind(state.accounts, 'investment')
+  const assetIdByName = new Map(investmentAccounts.map((asset) => [asset.name, asset.id]))
+  const assetIds = new Set(investmentAccounts.map((asset) => asset.id))
   const symbolsByAsset = new Map<string, Set<string>>()
   const orphans = new Set<string>()
 
@@ -180,12 +151,12 @@ export function buildAssetsViewModel(state: State): AssetsViewModel {
       (tx.instrumentId && assetByInstrument.get(tx.instrumentId)) ||
       state.instruments.find((instrument) => symbolsMatchInstrument(symbol, instrument))
         ?.investmentAssetId ||
-      assetIdByName.get(tx.category)
+      assetIdByName.get(categoryNameOf(state.categories, tx.categoryId))
     if (!claim(owner, symbol)) orphans.add(symbol)
   })
   symbolsByAsset.forEach((symbols) => symbols.forEach((symbol) => orphans.delete(symbol)))
 
-  const assets = activeEntities(state.investmentAssets).map((asset) => {
+  const assets = activeEntities(investmentAccounts).map((asset) => {
     const instruments = state.instruments
       .filter((instrument) => instrument.investmentAssetId === asset.id)
       .map((instrument) => ({
@@ -198,7 +169,7 @@ export function buildAssetsViewModel(state: State): AssetsViewModel {
         provider: instrument.provider,
         linked: investments.filter((tx) => tx.instrumentId === instrument.id).length,
         pending: investments.filter((tx) =>
-          isUnlinkedMovementForInstrument(tx, instrument, asset.name),
+          isUnlinkedMovementForInstrument(tx, instrument, asset.name, state.categories),
         ).length,
       }))
     return {

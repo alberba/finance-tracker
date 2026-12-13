@@ -38,7 +38,7 @@ const { editCategories } = useSetupNavigation()
 const type = ref<BudgetType>('expense')
 const cursor = ref(defaultCursor(viewModel.value.currentMonth))
 const planOpen = ref(false)
-const planCategory = ref<string | null>(null)
+const planCategoryId = ref<string | null>(null)
 
 const current = computed(() => viewModel.value.types[type.value])
 const needsCategories = computed(() => budgetStore.getCategoriesForType(type.value).length === 0)
@@ -47,7 +47,7 @@ const list = computed(() =>
   buildMonthList(type.value, current.value, cursor.value.month, viewModel.value.currentMonth),
 )
 const planRow = computed(
-  () => current.value.rows.find((row) => row.category === planCategory.value) ?? null,
+  () => current.value.rows.find((row) => row.categoryId === planCategoryId.value) ?? null,
 )
 const excess = computed(() => (type.value === 'income' ? 'gain' : 'loss'))
 
@@ -57,7 +57,7 @@ useScreenDiagnostic('budget', () =>
     subview: 'year-month',
     months: [cursor.value.month],
     type: type.value,
-    category: planOpen.value ? planCategory.value : null,
+    categoryId: planOpen.value ? planCategoryId.value : null,
   }),
 )
 
@@ -72,15 +72,15 @@ function move(direction: -1 | 1): void {
   cursor.value = moveCursor('month', cursor.value, direction)
 }
 
-function openPlan(category: string): void {
+function openPlan(categoryId: string): void {
   if (needsCategories.value) return
-  planCategory.value = category
+  planCategoryId.value = categoryId
   planOpen.value = true
 }
 
 function savePlan(plan: number[]): void {
-  if (planCategory.value && !needsCategories.value) {
-    budgetStore.saveBudgetPlan(type.value, planCategory.value, plan)
+  if (planCategoryId.value && !needsCategories.value) {
+    budgetStore.saveBudgetPlan(planCategoryId.value, viewModel.value.year, plan)
   }
   planOpen.value = false
 }
@@ -220,7 +220,7 @@ const circle =
         <ul>
           <li
             v-for="line in list.lines"
-            :key="line.category"
+            :key="line.categoryId"
             class="border-line grid min-w-0 gap-2.5 border-t py-3.5"
           >
             <div class="flex min-w-0 items-center justify-between gap-3">
@@ -229,7 +229,7 @@ const circle =
                 type="button"
                 class="text-text outline-accent min-h-11 min-w-11 flex-none px-1 text-[14px] font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
                 :aria-label="`Plan de ${line.category} para el año`"
-                @click="openPlan(line.category)"
+                @click="openPlan(line.categoryId)"
               >
                 Plan
               </button>

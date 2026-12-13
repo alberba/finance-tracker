@@ -65,7 +65,7 @@ export const transaction = <A, E>(
 
 /**
  * Transitional edge: runs a repository effect against `db` from Promise-based code.
- * Rejects with the driver's original error so legacy callers keep their behaviour.
+ * Rejects with the driver's original error so existing callers keep their behaviour.
  */
 export async function runWithDb<A, E>(
   db: Db,

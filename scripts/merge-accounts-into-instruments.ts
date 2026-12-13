@@ -14,10 +14,10 @@
  *
  * Uso:
  *   bun run db:merge-accounts --user-id=<id>
- *   bun run db:merge-accounts --email=<email> --v2-sqlite=/ruta/finance.sqlite --execute
+ *   bun run db:merge-accounts --email=<email> --sqlite=/ruta/finance.sqlite --execute
  *
  * Opciones:
- *   --v2-sqlite=<ruta>   Base SQLite (por defecto: .data/finance-tracker-v2.sqlite); debe existir
+ *   --sqlite=<ruta>   Base SQLite (por defecto: .data/finance-tracker.sqlite); debe existir
  *   --email=<email>      Usuario a migrar (o --user-id)
  *   --user-id=<id>       Id del usuario a migrar
  *   --merge=<cuenta>=<cuenta de inversión>
@@ -65,7 +65,7 @@ Convierte cuentas de inversión heredadas (ETF XDWH, ETF IQQI…) en instrumento
 cuenta de inversión (Trade Republic) sin cambiar el patrimonio. Por defecto solo simula.
 
 Opciones:
-  --v2-sqlite=<ruta>   Base SQLite (por defecto: .data/finance-tracker-v2.sqlite); debe existir
+  --sqlite=<ruta>   Base SQLite (por defecto: .data/finance-tracker.sqlite); debe existir
   --email=<email>      Usuario a migrar
   --user-id=<id>       Id del usuario a migrar
   --merge=<cuenta>=<cuenta de inversión>

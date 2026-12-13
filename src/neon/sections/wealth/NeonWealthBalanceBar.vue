@@ -12,18 +12,18 @@ import type { MonthTotals } from './view-model'
 const props = defineProps<{ totals: MonthTotals }>()
 
 const bar = computed(() => {
-  const cash = Math.max(props.totals.accounts, 0)
-  const investment = Math.max(props.totals.investments, 0)
+  const cash = Math.max(props.totals.cash, 0)
+  const investment = Math.max(props.totals.investment, 0)
   const assets = cash + investment
   if (assets <= 0) return null
-  const debt = Math.min(Math.max(props.totals.liabilities, 0) / assets, 1)
+  const debt = Math.min(Math.max(props.totals.liability, 0) / assets, 1)
   return { cash, investment, debt: debt * 100, mark: (1 - debt) * 100 }
 })
 
 const label = computed(
   () =>
-    `Activos ${formatMoney(props.totals.accounts + props.totals.investments)}; ` +
-    `los pasivos restan ${formatMoney(props.totals.liabilities)}.`,
+    `Activos ${formatMoney(props.totals.cash + props.totals.investment)}; ` +
+    `los pasivos restan ${formatMoney(props.totals.liability)}.`,
 )
 </script>
 
@@ -64,14 +64,14 @@ const label = computed(
           ></span
           >Efectivo
           <b class="font-display text-text font-semibold tabular-nums">{{
-            formatMoney(totals.accounts)
+            formatMoney(totals.cash)
           }}</b>
         </span>
         <span class="whitespace-nowrap">
           <span class="bg-soft me-2 inline-block size-2.5 rounded-[3px]" aria-hidden="true"></span
           ><span class="sr-only">más </span>Inversión
           <b class="font-display text-text font-semibold tabular-nums">{{
-            formatMoney(totals.investments)
+            formatMoney(totals.investment)
           }}</b>
         </span>
         <span class="whitespace-nowrap">
@@ -81,7 +81,7 @@ const label = computed(
           ></span
           ><span class="sr-only">menos </span>Pasivos
           <b class="font-display text-text font-semibold tabular-nums">{{
-            formatMoney(totals.liabilities)
+            formatMoney(totals.liability)
           }}</b>
         </span>
       </p>

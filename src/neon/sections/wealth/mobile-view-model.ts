@@ -1,7 +1,7 @@
 import { formatMoney, formatMonthName, formatWholeAmount } from '../../../lib/format'
 import type { Month } from '../../../lib/month'
 import { snapshotKey, type WealthViewModel } from '../../../domain/wealth/view-model'
-import type { SnapshotKind } from '../../../scripts/types'
+import type { AccountKind } from '../../../scripts/types'
 import type { AccountFilter } from './wealth-screens'
 import { GROUP_TITLE, holdings, monthTable, monthTotals } from './view-model'
 
@@ -12,14 +12,14 @@ import { GROUP_TITLE, holdings, monthTable, monthTotals } from './view-model'
 
 export const ACCOUNT_FILTERS: { value: AccountFilter; label: string }[] = [
   { value: 'all', label: 'Todo' },
-  { value: 'accounts', label: GROUP_TITLE.accounts },
-  { value: 'investments', label: GROUP_TITLE.investments },
-  { value: 'liabilities', label: GROUP_TITLE.liabilities },
+  { value: 'cash', label: GROUP_TITLE.cash },
+  { value: 'investment', label: GROUP_TITLE.investment },
+  { value: 'liability', label: GROUP_TITLE.liability },
 ]
 
 export interface MobileTile {
   id: string
-  kind: SnapshotKind
+  kind: AccountKind
   name: string
   /** In whole euros: «1.966 €»; debt reads negative. */
   value: string
@@ -35,7 +35,7 @@ export interface MobileTile {
 }
 
 export interface MobileGroup {
-  kind: SnapshotKind
+  kind: AccountKind
   title: string
   /** The group total in whole euros; debt reads negative. */
   total: string
@@ -125,9 +125,9 @@ export function monthHistory(view: WealthViewModel): MonthEntry[] {
         closed,
         summary: [
           state,
-          `${GROUP_TITLE.accounts} ${formatWholeAmount(totals.accounts)}`,
-          `${GROUP_TITLE.investments} ${formatWholeAmount(totals.investments)}`,
-          `${GROUP_TITLE.liabilities} ${formatWholeAmount(totals.liabilities)}`,
+          `${GROUP_TITLE.cash} ${formatWholeAmount(totals.cash)}`,
+          `${GROUP_TITLE.investment} ${formatWholeAmount(totals.investment)}`,
+          `${GROUP_TITLE.liability} ${formatWholeAmount(totals.liability)}`,
         ].join(' · '),
         aria: `${label}, ${state.toLowerCase()}: ${net}`,
       }

@@ -6,8 +6,8 @@ import * as userSettingsRepository from '../../../src/db/repositories/user-setti
 import * as accountsRepository from '../../../src/db/repositories/accounts'
 import { resolvePrincipal } from '../../../src/lib/server/auth/principal'
 import type { Db } from '../../../src/db/client'
-import { createTestDb, type TestDatabase } from '../d1-v2/setup'
-import { seedUser } from '../d1-v2/repositories/fixtures'
+import { createTestDb, type TestDatabase } from '../d1/setup'
+import { seedUser } from '../d1/repositories/fixtures'
 import { runWithDb } from '../../../src/db/database'
 
 describe('authentication provisions only newly created financial users', () => {

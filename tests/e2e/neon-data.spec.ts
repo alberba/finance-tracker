@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import type { Month } from '../../src/lib/month'
 import { test, expect } from './fixtures'
-import { editScenarioState, readScenarioState } from './seed-sync-v2'
+import { editScenarioState, readScenarioState } from './seed-sync'
 
 /**
  * Datos (#446), desktop. The seed has accounts and movements; each test adds one movement of
@@ -21,7 +21,7 @@ async function seedMovement(page: Page): Promise<void> {
       month: 3 as Month,
       type: 'expense',
       accountId: state.accounts[0].id,
-      category: 'Comida',
+      categoryId: state.categories.find((c) => c.kind === 'expense' && c.name === 'Comida')!.id,
       description: MOVEMENT,
       amount: 7.5,
     })

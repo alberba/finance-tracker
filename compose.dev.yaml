@@ -10,7 +10,7 @@ services:
       - ./src:/app/src:ro
       - ./public:/app/public:ro
       - ./scripts:/app/scripts:ro
-      - ./migrations-v2:/app/migrations-v2:ro
+      - ./migrations:/app/migrations:ro
       - ./astro.config.ts:/app/astro.config.ts:ro
       - ./tsconfig.json:/app/tsconfig.json:ro
       - ./wrangler.toml:/app/wrangler.toml:ro

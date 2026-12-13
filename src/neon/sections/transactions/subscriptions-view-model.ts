@@ -5,7 +5,8 @@ import {
 } from '../../../domain/subscriptions/analysis'
 import { formatDayMonth, formatMoney } from '../../../lib/format'
 import { round2 } from '../../../lib/number'
-import type { Subscription, SubscriptionFrequency } from '../../../scripts/types'
+import { categoryNameOf } from '../../../lib/categories'
+import type { Category, Subscription, SubscriptionFrequency } from '../../../scripts/types'
 
 // What the new «Suscripciones» tab shows (artboard «Movimientos», second
 // tab): a table that compares them by what they cost per month and, in the
@@ -62,6 +63,7 @@ export function subscriptionRows(
   accountName: (id: string) => string,
   today: string,
   currency = 'EUR',
+  categories: readonly Category[] = [],
 ): SubscriptionRowView[] {
   const horizon = addDays(today, NEXT_CHARGE_HORIZON_DAYS)
   return subscriptions
@@ -80,7 +82,7 @@ export function subscriptionRows(
       return {
         id: subscription.id,
         name: subscription.name,
-        meta: `${subscription.category} · ${accountName(subscription.accountId)}`,
+        meta: `${categoryNameOf(categories, subscription.categoryId)} · ${accountName(subscription.accountId)}`,
         frequency: FREQUENCY_LABEL[subscription.frequency],
         amount,
         periodicCharge: cadence ? `${amount} ${cadence}` : '',
@@ -171,8 +173,9 @@ export function subscriptionsSummary(
   subscriptions: Subscription[],
   today: string,
   currency = 'EUR',
+  categories: readonly Category[] = [],
 ): SubscriptionsSummary {
-  const analysis = buildSubscriptionAnalysis(subscriptions, today)
+  const analysis = buildSubscriptionAnalysis(subscriptions, today, categories)
   const active = subscriptions.filter((subscription) => subscription.active)
   const [year, month, day] = today.split('-').map(Number)
   // From today to the last day of the eleventh month after this one.
@@ -243,13 +246,14 @@ export function subscriptionFields(
   subscription: Subscription,
   accountName: (id: string) => string,
   currency = 'EUR',
+  categories: readonly Category[] = [],
 ): SubscriptionDetailField[] {
   return [
     { label: 'Importe', value: formatMoney(subscription.amount, currency) },
     { label: 'Frecuencia', value: FREQUENCY_LABEL[subscription.frequency] },
     { label: 'Al mes', value: formatMoney(monthlyEquivalent(subscription), currency) },
     { label: 'Cuenta', value: accountName(subscription.accountId) },
-    { label: 'Categoría', value: subscription.category },
+    { label: 'Categoría', value: categoryNameOf(categories, subscription.categoryId) },
     {
       label: 'Próximo cobro',
       value:

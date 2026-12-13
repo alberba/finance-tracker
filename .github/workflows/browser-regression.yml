@@ -58,7 +58,7 @@ jobs:
           retention-days: 7
 
   sync:
-    name: Sync v2 E2E
+    name: Sync E2E
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -70,15 +70,15 @@ jobs:
         run: printf 'TEST_AUTH_ENABLED=true\n' > .dev.vars
       - name: Generate an ephemeral integration encryption key
         run: node --input-type=module -e 'import { appendFileSync } from "node:fs"; import { randomBytes } from "node:crypto"; appendFileSync(".dev.vars", "DATA_ENCRYPTION_KEY=" + randomBytes(32).toString("base64") + "\n")'
-      - name: Run sync-v2 E2E tests
-        run: bun run test:e2e:sync-v2
-      - name: Upload sync-v2 blob report
+      - name: Run sync E2E tests
+        run: bun run test:e2e:sync
+      - name: Upload sync blob report
         if: ${{ !cancelled() }}
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-blob-sync-v2
-          path: blob-report-sync-v2/
+          name: playwright-blob-sync
+          path: blob-report-sync/
           if-no-files-found: ignore
           retention-days: 7
 

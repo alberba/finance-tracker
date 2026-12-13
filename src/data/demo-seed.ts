@@ -1,11 +1,11 @@
 import { ALL_MONTHS, monthFromDate, type Month } from '../lib/month'
 import type {
+  Account,
   Contribution,
-  Entity,
-  SnapshotRow,
   State,
   Subscription,
   Transaction,
+  WealthSnapshot,
 } from '../scripts/types'
 import { round2 } from '../lib/number'
 
@@ -51,17 +51,18 @@ export function buildDemoSeed(now: Date = new Date()): State {
 
   const between = (min: number, max: number): number => round2(min + random() * (max - min))
 
-  const accounts: Entity[] = [
-    { id: 'cuenta-corriente', name: 'Cuenta Corriente', openingBalance: 1850.75 },
-    { id: 'cuenta-ahorro', name: 'Cuenta Ahorro', openingBalance: 9500 },
-    { id: 'efectivo', name: 'Efectivo', openingBalance: 120 },
-  ]
-  const investmentAssets: Entity[] = [
-    { id: 'fondos-indexados', name: 'Fondos Indexados', openingBalance: 14200 },
-    { id: 'criptomonedas', name: 'Criptomonedas', openingBalance: 1650 },
-  ]
-  const liabilities: Entity[] = [
-    { id: 'prestamo-coche', name: 'Préstamo Coche', openingBalance: 5400 },
+  const accounts: Account[] = [
+    { id: 'cuenta-corriente', kind: 'cash', name: 'Cuenta Corriente', openingBalance: 1850.75 },
+    { id: 'cuenta-ahorro', kind: 'cash', name: 'Cuenta Ahorro', openingBalance: 9500 },
+    { id: 'efectivo', kind: 'cash', name: 'Efectivo', openingBalance: 120 },
+    {
+      id: 'fondos-indexados',
+      kind: 'investment',
+      name: 'Fondos Indexados',
+      openingBalance: 14200,
+    },
+    { id: 'criptomonedas', kind: 'investment', name: 'Criptomonedas', openingBalance: 1650 },
+    { id: 'prestamo-coche', kind: 'liability', name: 'Préstamo Coche', openingBalance: 5400 },
   ]
 
   const transactions: Transaction[] = []
@@ -84,7 +85,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
       month,
       type: 'income',
       accountId: 'cuenta-corriente',
-      category: 'Nómina',
+      categoryId: 'demo-category-income-1',
       description: 'Nómina mensual',
       amount: 2350,
     })
@@ -93,7 +94,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
       month,
       type: 'expense',
       accountId: 'cuenta-corriente',
-      category: 'Vivienda',
+      categoryId: 'demo-category-expense-1',
       description: 'Alquiler',
       amount: 875,
     })
@@ -102,7 +103,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
       month,
       type: 'expense',
       accountId: 'cuenta-corriente',
-      category: 'Transporte',
+      categoryId: 'demo-category-expense-3',
       description: 'Abono transporte',
       amount: 42.5,
     })
@@ -111,7 +112,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
       month,
       type: 'expense',
       accountId: 'cuenta-corriente',
-      category: 'Vivienda',
+      categoryId: 'demo-category-expense-1',
       description: 'Cuota préstamo coche',
       amount: 185,
     })
@@ -122,7 +123,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
         month,
         type: 'expense',
         accountId: 'cuenta-corriente',
-        category: 'Comida',
+        categoryId: 'demo-category-expense-2',
         description: groceryStores[Math.floor(random() * groceryStores.length)],
         amount: between(38, 96),
       })
@@ -134,7 +135,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
         month,
         type: 'expense',
         accountId: 'cuenta-corriente',
-        category: 'Ocio',
+        categoryId: 'demo-category-expense-4',
         description: leisureItems[Math.floor(random() * leisureItems.length)],
         amount: between(14, 62),
       })
@@ -146,7 +147,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
         month,
         type: 'expense',
         accountId: 'cuenta-corriente',
-        category: 'Salud',
+        categoryId: 'demo-category-expense-6',
         description: 'Farmacia',
         amount: between(12, 34),
       })
@@ -157,7 +158,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
       month,
       type: 'investment',
       accountId: 'cuenta-corriente',
-      category: 'Fondos Indexados',
+      categoryId: 'demo-category-investment-1',
       description: 'Aportación mensual fondo indexado',
       amount: 300,
       symbol: 'SWDA',
@@ -175,7 +176,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
         month,
         type: 'investment',
         accountId: 'cuenta-corriente',
-        category: 'Criptomonedas',
+        categoryId: 'demo-category-investment-2',
         description: 'Compra periódica BTC',
         amount: 50,
         symbol: 'BTC',
@@ -195,7 +196,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
         month,
         type: 'investment',
         accountId: 'cuenta-corriente',
-        category: 'Criptomonedas',
+        categoryId: 'demo-category-investment-2',
         description: 'Compra periódica ETH',
         amount: 30,
         symbol: 'ETH',
@@ -213,29 +214,27 @@ export function buildDemoSeed(now: Date = new Date()): State {
     month: ALL_MONTHS[Math.min(4, currentMonth)],
     type: 'income',
     accountId: 'cuenta-corriente',
-    category: 'Extra',
+    categoryId: 'demo-category-income-2',
     description: 'Venta segunda mano',
     amount: 140,
   })
 
-  const snapshots: Record<string, SnapshotRow> = {}
+  const wealthSnapshots: WealthSnapshot[] = []
   for (let slot = 0; slot < currentMonth; slot += 1) {
     const month = ALL_MONTHS[slot]
-    snapshots[String(month)] = {
+    wealthSnapshots.push({
+      id: `demo-snapshot-${month}`,
+      year,
       month,
-      accounts: {
+      balances: {
         'cuenta-corriente': round2(1850 + month * 130 + between(-60, 60)),
         'cuenta-ahorro': round2(9500 + month * 150),
         efectivo: round2(120 - slot * 4),
-      },
-      investments: {
         'fondos-indexados': round2(14200 + month * 340 + between(-120, 180)),
         criptomonedas: round2(1650 + between(-140, 190)),
-      },
-      liabilities: {
         'prestamo-coche': round2(Math.max(0, 5400 - month * 185)),
       },
-    }
+    })
   }
 
   const contributions: Contribution[] = []
@@ -264,7 +263,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
       name: 'Streaming Video',
       amount: 13.99,
       accountId: 'cuenta-corriente',
-      category: 'Suscripciones',
+      categoryId: 'demo-category-expense-5',
       frequency: 'monthly',
       startDate: iso(year, 1, 8),
       nextChargeDate: toISODate(addDays(now, 8)),
@@ -275,7 +274,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
       name: 'Streaming Música',
       amount: 11.99,
       accountId: 'cuenta-corriente',
-      category: 'Suscripciones',
+      categoryId: 'demo-category-expense-5',
       frequency: 'monthly',
       startDate: iso(year, 1, 15),
       nextChargeDate: toISODate(addDays(now, 15)),
@@ -286,7 +285,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
       name: 'Gimnasio',
       amount: 34.9,
       accountId: 'cuenta-corriente',
-      category: 'Suscripciones',
+      categoryId: 'demo-category-expense-5',
       frequency: 'monthly',
       startDate: iso(year, 1, 20),
       nextChargeDate: toISODate(addDays(now, 20)),
@@ -294,7 +293,8 @@ export function buildDemoSeed(now: Date = new Date()): State {
     },
   ]
 
-  const budgetMonths = (value: number): number[] => Array.from({ length: 12 }, () => value)
+  const budgetCellsOf = (categoryId: string, value: number) =>
+    ALL_MONTHS.map((month) => ({ categoryId, year, month, amount: value }))
 
   const nextMonthFirst = toISODate(new Date(year, currentMonth + 1, 1))
   // El día 1 del mes la "última ejecución" del alquiler (día 2) aún no ocurrió.
@@ -307,12 +307,6 @@ export function buildDemoSeed(now: Date = new Date()): State {
     : toISODate(new Date(year, currentMonth, 2))
 
   return {
-    meta: {
-      source: 'demo',
-      generatedAt,
-      version: 1,
-      savedAt: null,
-    },
     dashboardLayout: null,
     investmentGrouping: 'account',
     onboardingPresented: false,
@@ -329,50 +323,93 @@ export function buildDemoSeed(now: Date = new Date()): State {
     // contributions of the 3rd, and the TWR would swing every month.
     twrLiquidityAccountIds: [],
     accounts,
-    investmentAssets,
-    liabilities,
-    incomeCategories: ['Nómina', 'Extra', 'Intereses'],
-    expenseCategories: [
-      'Vivienda',
-      'Comida',
-      'Transporte',
-      'Ocio',
-      'Suscripciones',
-      'Salud',
-      'Otros',
+    categories: [
+      { id: 'demo-category-income-1', kind: 'income', name: 'Nómina', sortOrder: 0 },
+      { id: 'demo-category-income-2', kind: 'income', name: 'Extra', sortOrder: 1 },
+      { id: 'demo-category-income-3', kind: 'income', name: 'Intereses', sortOrder: 2 },
+      { id: 'demo-category-expense-1', kind: 'expense', name: 'Vivienda', sortOrder: 0 },
+      { id: 'demo-category-expense-2', kind: 'expense', name: 'Comida', sortOrder: 1 },
+      { id: 'demo-category-expense-3', kind: 'expense', name: 'Transporte', sortOrder: 2 },
+      { id: 'demo-category-expense-4', kind: 'expense', name: 'Ocio', sortOrder: 3 },
+      { id: 'demo-category-expense-5', kind: 'expense', name: 'Suscripciones', sortOrder: 4 },
+      { id: 'demo-category-expense-6', kind: 'expense', name: 'Salud', sortOrder: 5 },
+      { id: 'demo-category-expense-7', kind: 'expense', name: 'Otros', sortOrder: 6 },
+      { id: 'demo-category-saving-1', kind: 'saving', name: 'Fondo de emergencia', sortOrder: 0 },
+      {
+        id: 'demo-category-investment-1',
+        kind: 'investment',
+        name: 'Fondos Indexados',
+        sortOrder: 0,
+      },
+      { id: 'demo-category-investment-2', kind: 'investment', name: 'Criptomonedas', sortOrder: 1 },
     ],
-    savingCategories: ['Fondo de emergencia'],
-    investmentCategories: ['Fondos Indexados', 'Criptomonedas'],
-    categoryEmojis: {},
     transactions,
     subscriptions,
-    snapshots,
-    budget: {
-      income: { Nómina: budgetMonths(2350), Extra: budgetMonths(50), Intereses: budgetMonths(10) },
-      expense: {
-        Vivienda: budgetMonths(1060),
-        Comida: budgetMonths(320),
-        Transporte: budgetMonths(60),
-        Ocio: budgetMonths(120),
-        Suscripciones: budgetMonths(65),
-        Salud: budgetMonths(30),
-        Otros: budgetMonths(50),
+    wealthSnapshots,
+    budgetCells: [
+      ...budgetCellsOf('demo-category-income-1', 2350),
+      ...budgetCellsOf('demo-category-income-2', 50),
+      ...budgetCellsOf('demo-category-income-3', 10),
+      ...budgetCellsOf('demo-category-expense-1', 1060),
+      ...budgetCellsOf('demo-category-expense-2', 320),
+      ...budgetCellsOf('demo-category-expense-3', 60),
+      ...budgetCellsOf('demo-category-expense-4', 120),
+      ...budgetCellsOf('demo-category-expense-5', 65),
+      ...budgetCellsOf('demo-category-expense-6', 30),
+      ...budgetCellsOf('demo-category-expense-7', 50),
+      ...budgetCellsOf('demo-category-investment-1', 300),
+      ...budgetCellsOf('demo-category-investment-2', 25),
+    ],
+    goals: [
+      {
+        id: 'demo-goal-short',
+        key: 'short',
+        categoryId: null,
+        name: 'Fondo de emergencia',
+        targetYear: year,
+        targetAmount: 12000,
       },
-      saving: {},
-      investment: {
-        'Fondos Indexados': budgetMonths(300),
-        Criptomonedas: budgetMonths(25),
+      {
+        id: 'demo-goal-medium',
+        key: 'medium',
+        categoryId: null,
+        name: 'Entrada piso',
+        targetYear: year + 3,
+        targetAmount: 40000,
       },
-    },
-    goals: {
-      short: { name: 'Fondo de emergencia', targetYear: year, targetAmount: 12000 },
-      medium: { name: 'Entrada piso', targetYear: year + 3, targetAmount: 40000 },
-      long: { name: 'Libertad financiera', targetYear: year + 10, targetAmount: 150000 },
-      investmentTotal: { name: 'Cartera total', targetYear: year + 2, targetAmount: 25000 },
-      investmentFunds: { name: 'Fondos indexados', targetYear: year + 2, targetAmount: 20000 },
-      investmentCrypto: { name: 'Criptomonedas', targetYear: year + 2, targetAmount: 4000 },
-    },
-    savingGoals: [],
+      {
+        id: 'demo-goal-long',
+        key: 'long',
+        categoryId: null,
+        name: 'Libertad financiera',
+        targetYear: year + 10,
+        targetAmount: 150000,
+      },
+      {
+        id: 'demo-goal-investmentTotal',
+        key: 'investmentTotal',
+        categoryId: null,
+        name: 'Cartera total',
+        targetYear: year + 2,
+        targetAmount: 25000,
+      },
+      {
+        id: 'demo-goal-investmentFunds',
+        key: 'investmentFunds',
+        categoryId: null,
+        name: 'Fondos indexados',
+        targetYear: year + 2,
+        targetAmount: 20000,
+      },
+      {
+        id: 'demo-goal-investmentCrypto',
+        key: 'investmentCrypto',
+        categoryId: null,
+        name: 'Criptomonedas',
+        targetYear: year + 2,
+        targetAmount: 4000,
+      },
+    ],
     contributions,
     instruments: [
       {
@@ -454,7 +491,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
         id: 'demo-rule-nomina',
         type: 'income',
         accountId: 'cuenta-corriente',
-        category: 'Nómina',
+        categoryId: 'demo-category-income-1',
         description: 'Nómina mensual',
         amount: 2350,
         frequency: 'monthly',
@@ -469,7 +506,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
         id: 'demo-rule-alquiler',
         type: 'expense',
         accountId: 'cuenta-corriente',
-        category: 'Vivienda',
+        categoryId: 'demo-category-expense-1',
         description: 'Alquiler',
         amount: 875,
         frequency: 'monthly',

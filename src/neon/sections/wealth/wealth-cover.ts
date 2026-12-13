@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 
 import { buildWealthViewModel } from '../../../domain/wealth/view-model'
 import { formatMonthName } from '../../../lib/format'
-import type { SnapshotKind } from '../../../scripts/types'
+import type { AccountKind } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useWealthStore } from '../../../stores/wealth'
 import {
@@ -55,8 +55,8 @@ export function useWealthCover() {
   }
 
   // The panel keeps the last account while it slides out.
-  const openAccount = ref<{ kind: SnapshotKind; id: string } | null>(null)
-  const shownAccount = ref<{ kind: SnapshotKind; id: string } | null>(null)
+  const openAccount = ref<{ kind: AccountKind; id: string } | null>(null)
+  const shownAccount = ref<{ kind: AccountKind; id: string } | null>(null)
   const detailOpen = computed({
     get: () => openAccount.value !== null,
     set: (open) => {
@@ -64,7 +64,7 @@ export function useWealthCover() {
     },
   })
 
-  function showAccount(kind: SnapshotKind, id: string): void {
+  function showAccount(kind: AccountKind, id: string): void {
     openAccount.value = shownAccount.value = { kind, id }
   }
 

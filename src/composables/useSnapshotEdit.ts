@@ -9,7 +9,7 @@ import {
   type SnapshotTotals,
 } from '../domain/wealth/view-model'
 import { round2 } from '../lib/number'
-import type { SnapshotKind } from '../scripts/types'
+import type { AccountKind } from '../scripts/types'
 
 /** One field of the snapshot as edited. */
 export interface SnapshotField {
@@ -29,7 +29,6 @@ export interface SnapshotField {
 }
 
 export interface SnapshotCommitEdit {
-  kind: SnapshotKind
   id: string
   /** null removes the stored balance, back to the calculated one. */
   value: number | null
@@ -88,7 +87,7 @@ export function useSnapshotEdit({ groups, context, commit }: Options) {
   watch(groups, refresh)
   discard()
 
-  function fieldOf(kind: SnapshotKind, row: SnapshotRowViewModel): SnapshotField {
+  function fieldOf(kind: AccountKind, row: SnapshotRowViewModel): SnapshotField {
     const key = snapshotKey(kind, row.id)
     const text = texts[key] ?? ''
     const parsed = parseSnapshotInput(text)
@@ -108,24 +107,24 @@ export function useSnapshotEdit({ groups, context, commit }: Options) {
   })
 
   const totals = computed<SnapshotTotals>(() => {
-    const sums: SnapshotTotals = { accounts: 0, investments: 0, liabilities: 0, net: 0 }
+    const sums: SnapshotTotals = { cash: 0, investment: 0, liability: 0, net: 0 }
     for (const group of groups.value) {
       for (const row of group.rows)
         sums[group.kind] += fields.value[snapshotKey(group.kind, row.id)].effective
       sums[group.kind] = round2(sums[group.kind])
     }
-    sums.net = round2(sums.accounts + sums.investments - sums.liabilities)
+    sums.net = round2(sums.cash + sums.investment - sums.liability)
     return sums
   })
 
   const changes = computed(() => Object.values(fields.value).filter((field) => field.edited).length)
   const valid = computed(() => Object.values(fields.value).every((field) => !field.invalid))
 
-  function field(kind: SnapshotKind, id: string): SnapshotField | undefined {
+  function field(kind: AccountKind, id: string): SnapshotField | undefined {
     return fields.value[snapshotKey(kind, id)]
   }
 
-  function set(kind: SnapshotKind, id: string, text: string): void {
+  function set(kind: AccountKind, id: string, text: string): void {
     texts[snapshotKey(kind, id)] = text
   }
 
@@ -136,7 +135,7 @@ export function useSnapshotEdit({ groups, context, commit }: Options) {
     for (const group of groups.value) {
       for (const row of group.rows) {
         const { parsed } = fields.value[snapshotKey(group.kind, row.id)]
-        edits.push({ kind: group.kind, id: row.id, value: parsed })
+        edits.push({ id: row.id, value: parsed })
       }
     }
     commit(edits)

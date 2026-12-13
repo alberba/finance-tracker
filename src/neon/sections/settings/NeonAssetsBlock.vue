@@ -18,7 +18,7 @@ const props = defineProps<{ table: AssetsTable }>()
 const emit = defineEmits<{ ask: [deletion: PendingDeletion] }>()
 
 const settingsStore = useSettingsStore()
-const actions = useEntityActions('investmentAssets')
+const actions = useEntityActions('investment')
 // A proposal for each asset whose movements carry a symbol but that has none to be quoted by.
 const suggestions = useTickerSuggestions(() =>
   props.table.rows.filter((row) => !row.ticker && row.symbol).map((row) => row.symbol),
@@ -26,12 +26,12 @@ const suggestions = useTickerSuggestions(() =>
 const COLUMNS = 'grid-cols-[minmax(0,1.5fr)_minmax(0,0.9fr)_130px_minmax(0,1.3fr)_190px_112px]'
 
 function rename(row: AssetRow, name: string): void {
-  settingsStore.saveEntity('investmentAssets', row.id, name, row.openingBalance)
+  settingsStore.saveEntity(row.id, name, row.openingBalance)
 }
 
 function rebalance(row: AssetRow, text: string): void {
   const value = parseAmount(text)
-  if (value !== null) settingsStore.saveEntity('investmentAssets', row.id, row.name, value)
+  if (value !== null) settingsStore.saveEntity(row.id, row.name, value)
 }
 
 function askDelete(row: AssetRow): void {

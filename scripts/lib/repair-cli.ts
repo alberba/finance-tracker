@@ -10,11 +10,11 @@ import { resolve } from 'node:path'
 import { runWithDb } from '../../src/db/database'
 import { usersRepository } from '../../src/db/repositories'
 import type { Db } from '../../src/db/repositories/shared'
-import { openLocalV2Db } from './local-v2-db'
+import { openLocalDb } from './local-db'
 
 /** Opciones de `parseArgs` que comparten las dos CLI. */
 export const COMMON_CLI_OPTIONS = {
-  'v2-sqlite': { type: 'string', default: '.data/finance-tracker-v2.sqlite' },
+  'sqlite': { type: 'string', default: '.data/finance-tracker.sqlite' },
   email: { type: 'string' },
   'user-id': { type: 'string' },
   execute: { type: 'boolean', default: false },
@@ -24,7 +24,7 @@ export const COMMON_CLI_OPTIONS = {
 } as const
 
 export interface CommonCliValues {
-  'v2-sqlite'?: string
+  'sqlite'?: string
   email?: string
   'user-id'?: string
   execute?: boolean
@@ -68,10 +68,10 @@ export async function runRepairCli<Plan, Report>(
     )
   }
 
-  // `openLocalV2Db` crea una base vacía si la ruta no existe: aquí sería un error de ruta.
-  const dbPath = resolve(values['v2-sqlite'] as string)
+  // `openLocalDb` crea una base vacía si la ruta no existe: aquí sería un error de ruta.
+  const dbPath = resolve(values['sqlite'] as string)
   if (!existsSync(dbPath)) throw new Error(`La base de datos no existe: ${dbPath}`)
-  const { db, sqlite, close } = openLocalV2Db(dbPath)
+  const { db, sqlite, close } = openLocalDb(dbPath)
 
   try {
     let userId = requestedUserId

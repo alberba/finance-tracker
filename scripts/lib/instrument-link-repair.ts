@@ -1,8 +1,7 @@
 /**
  * Reparación de vínculos de inversión (#558, spec #557).
  *
- * Mismo patrón que la reparación de datos corruptos (`repair-plan.ts`): el plan
- * es un dato que solo lee, y la ejecución aplica exactamente ese plan en una
+ * El plan es un dato que solo lee, y la ejecución aplica exactamente ese plan en una
  * transacción. Corrige tres defectos de los movimientos de inversión:
  *
  * 1. Sin instrumento: llevan el símbolo pero no el instrumento (desde agosto).

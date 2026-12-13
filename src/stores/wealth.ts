@@ -5,8 +5,10 @@ import { computed } from 'vue'
 import { useToast } from '../composables/useToast'
 import type { SnapshotCommitEdit } from '../composables/useSnapshotEdit'
 import { buildWealthViewModel } from '../domain/wealth/view-model'
+import { newId } from '../lib/client/ids'
 import { formatMonthName } from '../lib/format'
-import { syncSnapshotBalances } from '../lib/client/wealth-snapshot'
+import { publishWealthSnapshotSave } from '../lib/client/wealth-snapshot'
+import { wealthSnapshotOf } from '../lib/wealth-snapshots'
 import { useFinancialStateStore } from './financial-state'
 import { useUiStore } from './ui'
 
@@ -26,37 +28,40 @@ export const useWealthStore = defineStore('wealth', () => {
   }
 
   /**
-   * Stores the month's balances and syncs them. `notify: false` leaves the
-   * notice to the caller (Patrimonio words it as closing the month).
+   * Stores the month's balances and syncs them. The snapshot is addressed by
+   * its own (year, month) — the active year and the month on screen by
+   * default, or an explicit other year, which saves without changing the
+   * active year (#610). A first save mints the snapshot's id in the store;
+   * the intention then creates or updates that same row (`notify: false`
+   * leaves the notice to the caller — Patrimonio words it as closing the month).
    */
   function saveSnapshot(
     edits: SnapshotCommitEdit[],
-    { notify = true }: { notify?: boolean } = {},
+    { notify = true, year, month }: { notify?: boolean; year?: number; month?: Month } = {},
   ): void {
-    const month = ui.snapshotMonth
+    const targetMonth = month ?? ui.snapshotMonth
+    const targetYear = year ?? financialStateStore.state.year
+
+    let snapshotId = ''
+    let created = false
     financialStateStore.commitState((draft) => {
-      if (!draft.snapshots[String(month)]) {
-        draft.snapshots[String(month)] = {
-          month,
-          accounts: {},
-          investments: {},
-          liabilities: {},
-        }
+      let snapshot = wealthSnapshotOf(draft.wealthSnapshots, targetYear, targetMonth)
+      if (!snapshot) {
+        snapshot = { id: newId(), year: targetYear, month: targetMonth, balances: {} }
+        draft.wealthSnapshots.push(snapshot)
+        created = true
       }
-      const snapshot = draft.snapshots[String(month)]
-      edits.forEach(({ kind, id, value }) => {
+      snapshotId = snapshot.id
+      edits.forEach(({ id, value }) => {
         if (value === null) {
-          delete snapshot[kind][id]
+          delete snapshot.balances[id]
         } else {
-          snapshot[kind][id] = value
+          snapshot.balances[id] = value
         }
       })
     })
-    const snapshot = financialStateStore.state.snapshots[String(month)]
-    const year = financialStateStore.year
-    const currency = financialStateStore.state.currency
-    void syncSnapshotBalances(year, snapshot, currency)
-    if (notify) showToast(`Snapshot de ${formatMonthName(month).toLowerCase()} guardado.`)
+    void publishWealthSnapshotSave(snapshotId, { create: created })
+    if (notify) showToast(`Snapshot de ${formatMonthName(targetMonth).toLowerCase()} guardado.`)
   }
 
   return {

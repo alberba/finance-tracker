@@ -25,28 +25,36 @@ import type { State } from '../../src/scripts/types'
 /** 3 October 2026: January to September are closed, October is in progress. */
 const NOW = new Date(2026, 9, 3)
 
-function plan(value: number, overrides: Record<number, number> = {}): number[] {
-  return Array.from({ length: 12 }, (_, month) => overrides[month] ?? value)
+function planCells(
+  categoryId: string,
+  value: number,
+  overrides: Record<number, number> = {},
+): State['budgetCells'] {
+  return Array.from({ length: 12 }, (_, month) => ({
+    categoryId,
+    year: 2026,
+    month: (month + 1) as Month,
+    amount: overrides[month] ?? value,
+  }))
 }
 
 function tx(type: string, category: string, month: number, amount: number) {
-  return { id: `${type}-${category}-${month}-${amount}`, type, category, month, amount }
+  return { id: `${type}-${category}-${month}-${amount}`, type, categoryId: category, month, amount }
 }
 
 function state(): State {
   return {
     year: 2026,
-    incomeCategories: ['Nómina'],
-    expenseCategories: ['Comida', 'Ocio'],
-    savingCategories: [],
-    investmentCategories: [],
-    categoryEmojis: {},
-    budget: {
-      income: { Nómina: plan(2000) },
-      expense: { Comida: plan(300), Ocio: plan(100) },
-      saving: {},
-      investment: {},
-    },
+    categories: [
+      { id: 'Nómina', kind: 'income', name: 'Nómina', sortOrder: 0 },
+      { id: 'Comida', kind: 'expense', name: 'Comida', sortOrder: 0 },
+      { id: 'Ocio', kind: 'expense', name: 'Ocio', sortOrder: 1 },
+    ],
+    budgetCells: [
+      ...planCells('Nómina', 2000),
+      ...planCells('Comida', 300),
+      ...planCells('Ocio', 100),
+    ],
     transactions: [
       tx('expense', 'Comida', 1, 280),
       tx('expense', 'Comida', 2, 320.5),
@@ -76,7 +84,7 @@ it('reports evidence from the chosen category and accounting window in the annua
       subview: 'year-quarter',
       months: [1, 2, 3],
       type: 'expense',
-      category: 'Comida',
+      categoryId: 'Comida',
     }),
   ).toMatchObject({
     fromYear: 2026,
@@ -91,7 +99,7 @@ it('reports evidence from the chosen category and accounting window in the annua
       subview: 'year-month',
       months: [2],
       type: 'expense',
-      category: 'Ocio',
+      categoryId: 'Ocio',
     }).checks,
   ).toContain('insufficient')
 })

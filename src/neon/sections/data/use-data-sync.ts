@@ -20,6 +20,8 @@ export interface DataSync {
   queue: Ref<QueueRow[]>
   syncing: ComputedRef<boolean>
   syncNow: () => void
+  /** «Restablecer demo»: vacía la cola local y vuelve al ejemplo (#606). */
+  resetDemo: () => Promise<void>
 }
 
 /**
@@ -62,5 +64,6 @@ export function useDataSync(): DataSync {
     queue,
     syncing: computed(() => syncStatus.value === 'syncing'),
     syncNow: () => void syncStore.syncNow(),
+    resetDemo: () => syncStore.resetDemo(),
   }
 }

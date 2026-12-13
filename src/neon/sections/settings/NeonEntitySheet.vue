@@ -44,14 +44,14 @@ watch(
 
 // An asset whose movements carry a symbol but that has none to be quoted by gets a proposal.
 const suggestions = useTickerSuggestions(() =>
-  props.kind === 'investmentAssets' && props.row && !props.row.ticker && props.row.symbol
+  props.kind === 'investment' && props.row && !props.row.ticker && props.row.symbol
     ? [props.row.symbol]
     : [],
 )
 const suggestion = computed(() => (props.row?.symbol ? suggestions.value[props.row.symbol] : ''))
 
 const title = computed(() => (props.row ? words.edit : words.fresh))
-const withSymbol = computed(() => props.kind === 'investmentAssets')
+const withSymbol = computed(() => props.kind === 'investment')
 
 function submit(): void {
   const done = props.row

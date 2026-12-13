@@ -12,8 +12,8 @@ export type BudgetType = TransactionType
 export type TxSortColumn = 'date' | 'amount' | 'account' | 'type' | 'category' | 'description'
 export type SortDirection = 'asc' | 'desc'
 export type TransactionsSubTab = 'registry' | 'subscriptions'
-export type SnapshotKind = 'accounts' | 'investments' | 'liabilities'
-export type EntityKey = 'accounts' | 'investmentAssets' | 'liabilities'
+export const ACCOUNT_KINDS = ['cash', 'investment', 'liability'] as const
+export type AccountKind = (typeof ACCOUNT_KINDS)[number]
 export const INSTRUMENT_TYPES = ['stock', 'etf', 'fund', 'crypto'] as const
 export type InstrumentType = (typeof INSTRUMENT_TYPES)[number]
 export type QuoteStatus = 'fresh' | 'stale' | 'unavailable'
@@ -29,39 +29,91 @@ export type QuoteProvider = 'yahoo' | 'coingecko'
 export type QuoteDataType = 'live' | 'delayed' | 'eod' | 'unknown'
 export type RecurringFrequency = 'daily' | 'weekly' | 'monthly' | 'monthEnd' | 'yearly'
 export type PendingMovementStatus = 'pending' | 'confirmed' | 'skipped' | 'cancelled'
-export type CategoryKey =
-  'incomeCategories' | 'expenseCategories' | 'savingCategories' | 'investmentCategories'
+/**
+ * A category as the server stores it (#607): its own id, kind, name, order
+ * and emoji override. The lists "by type" the UI shows are derived readings
+ * of this one collection (`src/lib/categories.ts`), never stored apart.
+ */
+export interface Category {
+  id: string
+  kind: BudgetType
+  name: string
+  sortOrder: number
+  /** User-chosen emoji override; absent falls back to the built-in map. */
+  emoji?: string | null
+}
+
+/**
+ * One budget cell: the planned amount for a category in a year and month
+ * (GLOSSARY). Its identity is those three together — there is no row id of
+ * its own in the client model (#609).
+ */
+export interface BudgetCell {
+  categoryId: string
+  year: number
+  /** 1-12, like everywhere else (ADR 0008). */
+  month: Month
+  amount: number
+}
+/**
+ * The slot keys a wealth goal (objetivo de patrimonio) is stored under: its
+ * `key` on the server. They are a domain catalogue (#612) — the titles,
+ * group and order live in `src/domain/goals/view-model.ts` — not a set of
+ * goals the client invents: a slot with no stored row does not exist.
+ */
 export type GoalKey =
   'short' | 'medium' | 'long' | 'investmentTotal' | 'investmentFunds' | 'investmentCrypto'
 
 /**
- * A savings goal (objetivo de ahorro): its progress is the sum of the savings of its category,
- * including the ones before it existed. Unlike the wealth goals it is created by the user.
+ * A goal as the server stores it (#612): its own id and its `key` — a slot
+ * key on a wealth goal, `saving:<id>` on a savings goal (objetivo de
+ * ahorro), whose progress is the sum of the savings of its category. One
+ * collection; «the savings goals» and «the wealth goal of a slot» are
+ * derived readings of it (`src/lib/goals.ts`), never parallel lists.
  */
-export interface SavingGoal {
+export interface Goal {
   id: string
+  key: string
+  /** Id of the saving category a savings goal sums; null on a wealth goal. */
+  categoryId: string | null
   name: string
   targetAmount: number
-  /** Name of the saving category it sums. */
-  category: string
-  /** The month it is due (year and 1-12, ADR 0008); a goal without them has no deadline. */
+  /** A wealth goal's target year; a savings goal's deadline year (with `targetMonth`). */
   targetYear?: number
+  /** A savings goal's deadline month (1-12, ADR 0008); absent means no deadline. */
   targetMonth?: number
-  /** What the user plans to put into it each month; absent when never planned. */
+  /** What the user plans to put into a savings goal each month; absent when never planned. */
   monthlyAmount?: number
 }
 
-export interface Entity {
+/**
+ * An account as the server stores it (#608): its own id and its `kind` —
+ * cash, investment or liability. The State keeps one collection of these;
+ * «the cash accounts», «the investment accounts» and friends are derived
+ * readings of it (`src/lib/accounts.ts`), never parallel lists. An account
+ * is a place where money is (ADR 0011): it has no symbol.
+ */
+export interface Account {
   id: string
+  kind: AccountKind
   name: string
   openingBalance: number
   /**
-   * Retired (e.g. a legacy ETF account merged into an instrument). It stays in
+   * Retired (e.g. an ETF account merged into an instrument). It stays in
    * the state so its history still resolves, but is not offered for new movements.
    */
   archived?: boolean
 }
 
+/** An account, under its old name in code that only needs identity and balance. */
+export type Entity = Account
+
+/**
+ * A movement as the server stores it (#611): its own id — the primary key
+ * minted at creation — and the nested operation flattened into the fields
+ * below (see the decision in `docs/architecture/sync.md`). References to
+ * accounts, categories and instruments are ids, never names.
+ */
 export interface Transaction {
   remoteOperation?: import('../lib/bitvavo-types').RemoteOperation
   id: string
@@ -71,7 +123,7 @@ export interface Transaction {
   accountId: string
   /** Only a saving (ahorro) has one: the cash account the money moves to. */
   destinationAccountId?: string
-  category: string
+  categoryId: string | null
   description: string
   amount: number
   time?: string
@@ -93,7 +145,7 @@ export interface Subscription {
   name: string
   amount: number
   accountId: string
-  category: string
+  categoryId: string | null
   frequency: SubscriptionFrequency
   startDate: string
   nextChargeDate: string
@@ -139,12 +191,18 @@ export interface Quote {
 
 export type InstrumentQuoteConfig = Omit<Instrument, 'id' | 'investmentAssetId'>
 
+/**
+ * A recurring rule as the server stores it (#613): its own id — the primary
+ * key minted at creation — and a movement template plus a calendar. The
+ * State keeps one collection of these; its pendings hang off the rule by
+ * this id, never by a local correlation id.
+ */
 export interface RecurringRule {
   id: string
   type: TransactionType
   accountId: string
   destinationAccountId?: string
-  category: string
+  categoryId: string | null
   description: string
   amount: number
   symbol?: string
@@ -162,6 +220,12 @@ export interface RecurringRule {
   nextOccurrenceDate: string | null
 }
 
+/**
+ * A pending movement as the server stores it (#613): its own id, the id of
+ * the rule that generated it, and the movement template it will record when
+ * confirmed. «The open pendings» are a derived reading of this one
+ * collection (`src/lib/recurring.ts`), never a parallel list.
+ */
 export interface PendingMovement {
   id: string
   occurrenceKey: string
@@ -172,7 +236,7 @@ export interface PendingMovement {
   type: TransactionType
   accountId: string
   destinationAccountId?: string
-  category: string
+  categoryId: string | null
   description: string
   amount: number
   symbol?: string
@@ -187,17 +251,21 @@ export interface PendingMovement {
   transactionId: string | null
 }
 
-export interface SnapshotRow {
+/**
+ * A wealth snapshot as the server stores it (#610): its own id, its year and
+ * month, and one balance per account, keyed by account id. The State keeps
+ * every snapshot of every year in this one collection; «the snapshots of the
+ * active year» and «the balances of the cash accounts» are derived readings
+ * of it (`src/lib/wealth-snapshots.ts`), never stored apart — an account's
+ * type is the `kind` it carries (#608), not a bucket of the snapshot.
+ */
+export interface WealthSnapshot {
+  id: string
+  year: number
+  /** 1-12, like everywhere else (ADR 0008). */
   month: Month
-  accounts: Record<string, number>
-  investments: Record<string, number>
-  liabilities: Record<string, number>
-}
-
-export interface Goal {
-  name: string
-  targetYear: number
-  targetAmount: number
+  /** Balance of each account in this snapshot, by the account's own id. */
+  balances: Record<string, number>
 }
 
 export interface Contribution {
@@ -211,7 +279,12 @@ export interface Contribution {
     accountId: string
     amount: number
   }>
-  flowSource?: 'legacy' | 'allocations'
+  /**
+   * Where `flow` comes from (#612): the sum of its per-account allocations
+   * (`allocations`), or the flow stored directly on the contribution
+   * (`direct`). Derived at read time, never stored on the server.
+   */
+  flowSource?: 'allocations' | 'direct'
   warnings?: string[]
 }
 
@@ -246,13 +319,6 @@ export interface StockEventsSettings {
   cashSyncEntries?: StockEventsCashSyncEntry[]
 }
 
-export interface StateMeta {
-  source: string
-  generatedAt: string
-  version: number
-  savedAt: string | null
-}
-
 export interface State {
   dashboardLayout: DashboardLayoutPreference | null
   /** How the cover of Inversión groups its positions (#562). */
@@ -268,31 +334,25 @@ export interface State {
   /** The theme chosen by the user, shared by their devices; `null` lets each device decide. */
   theme: string | null
 
-  meta: StateMeta
   year: number
   currency: string
   twrLiquidityAccountIds: string[]
-  accounts: Entity[]
-  investmentAssets: Entity[]
-  liabilities: Entity[]
-  incomeCategories: string[]
-  expenseCategories: string[]
-  savingCategories: string[]
-  investmentCategories: string[]
-  /**
-   * User-chosen emoji overrides, keyed by `categoryEmojiKey(type, category)`.
-   * Categories without an entry here fall back to the built-in map/defaults
-   * in `scripts/category-emoji.ts`.
-   */
-  categoryEmojis: Record<string, string>
+  /** Every account, by the server's id and with its kind (#608). */
+  accounts: Account[]
+  /** The user's categories, by the server's own id (#607). */
+  categories: Category[]
   transactions: Transaction[]
   subscriptions: Subscription[]
-  snapshots: Record<string, SnapshotRow>
-  /** Sync snapshots outside the active accounting year, grouped by year and month. */
-  historicalSnapshots?: Record<string, Record<string, SnapshotRow>>
-  budget: Record<BudgetType, Record<string, number[]>>
-  goals: Record<GoalKey, Goal>
-  savingGoals: SavingGoal[]
+  /** Every wealth snapshot, of every year, by the server's id (#610). */
+  wealthSnapshots: WealthSnapshot[]
+  /**
+   * Every budget cell, of every year, as the server stores them (#609).
+   * One year's 12-month plan per category is a derived reading
+   * (`src/lib/budget-cells.ts`), never a stored array.
+   */
+  budgetCells: BudgetCell[]
+  /** Every goal, by the server's id and key (#612): wealth and savings goals together. */
+  goals: Goal[]
   contributions: Contribution[]
   instruments: Instrument[]
   quotes: Record<string, Quote>
@@ -354,66 +414,18 @@ const GOAL_KEYS = [
   'investmentFunds',
   'investmentCrypto',
 ] as const
-const ENTITY_KEYS = ['accounts', 'investmentAssets', 'liabilities'] as const
-const CATEGORY_KEYS = [
-  'incomeCategories',
-  'expenseCategories',
-  'savingCategories',
-  'investmentCategories',
-] as const
-const SNAPSHOT_KINDS = ['accounts', 'investments', 'liabilities'] as const
-
-export const DEFAULT_GOALS = (year: number): Record<GoalKey, Goal> => ({
-  short: {
-    name: 'Objetivo corto plazo',
-    targetYear: year,
-    targetAmount: 10000,
-  },
-  medium: {
-    name: 'Objetivo medio plazo',
-    targetYear: year + 1,
-    targetAmount: 50000,
-  },
-  long: {
-    name: 'Objetivo largo plazo',
-    targetYear: year + 4,
-    targetAmount: 150000,
-  },
-  investmentTotal: {
-    name: 'Objetivo inversión total',
-    targetYear: year + 1,
-    targetAmount: 50000,
-  },
-  investmentFunds: {
-    name: 'Objetivo fondos indexados',
-    targetYear: year + 1,
-    targetAmount: 50000,
-  },
-  investmentCrypto: {
-    name: 'Objetivo criptomonedas',
-    targetYear: year + 1,
-    targetAmount: 15000,
-  },
-})
+const ENTITY_KEYS = ACCOUNT_KINDS
 
 export function isSectionId(value: string): value is SectionId {
   return Object.prototype.hasOwnProperty.call(SECTION_ROUTE_MAP, value)
 }
 
-export function isEntityKey(value: string): value is EntityKey {
+export function isAccountKind(value: string): value is AccountKind {
   return (ENTITY_KEYS as readonly string[]).includes(value)
-}
-
-export function isCategoryKey(value: string): value is CategoryKey {
-  return (CATEGORY_KEYS as readonly string[]).includes(value)
 }
 
 export function isBudgetType(value: string): value is BudgetType {
   return (TRANSACTION_TYPES as readonly string[]).includes(value)
-}
-
-export function isSnapshotKind(value: string): value is SnapshotKind {
-  return (SNAPSHOT_KINDS as readonly string[]).includes(value)
 }
 
 export function isTransactionType(value: string): value is TransactionType {

@@ -118,7 +118,7 @@ async function seedExistingData(request: APIRequestContext) {
   ])
 }
 
-test.describe('Puesta en marcha (sync v2)', () => {
+test.describe('Puesta en marcha (sync)', () => {
   test('primer acceso: categorías iniciales y el asistente abierto', async ({ page, context }) => {
     const before = await bootstrap(context.request)
     expect(before.settings).toMatchObject({

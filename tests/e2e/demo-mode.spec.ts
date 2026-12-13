@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures'
 import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
-import { readScenarioState } from './seed-sync-v2'
+import { readScenarioState } from './seed-sync'
 
 test.describe('Modo demo', () => {
   test('entra por la ruta pública y mantiene los cambios fuera de las APIs persistentes', async ({
@@ -42,6 +42,12 @@ test.describe('Modo demo', () => {
 
     await tracker.expectTransactionDescriptionVisible('Cambio local de demo')
 
+    // La persistencia se prueba por la interfaz pública (#606): el cambio
+    // sobrevive a la recarga sin petición remota alguna (abajo), sin leer
+    // ninguna clave interna de almacenamiento.
+    await tracker.reload()
+    await tracker.expectTransactionDescriptionVisible('Cambio local de demo')
+
     await tracker.submitIssueReport({
       type: 'bug',
       summary: 'Reporte desde demo',
@@ -54,12 +60,37 @@ test.describe('Modo demo', () => {
     expect(remoteRequests).toEqual([])
   })
 
+  test('restablecer demo vacía la cola local y vuelve al bootstrap de ejemplo', async ({
+    page,
+  }) => {
+    const tracker = new FinanceTrackerPage(page)
+    await page.goto('/demo')
+    await expect(page.locator('html[data-finance-ready="true"]')).toBeVisible()
+    await page.goto('/movimientos')
+    await expect(page.locator('html[data-finance-ready="true"]')).toBeVisible()
+
+    await tracker.addCustomTransaction({
+      date: '2026-08-12',
+      monthLabel: 'AGOSTO',
+      type: 'expense',
+      categoryLabel: 'Comida',
+      amount: 7.5,
+      description: 'Gasto que se restablece',
+    })
+    await tracker.expectTransactionDescriptionVisible('Gasto que se restablece')
+
+    await tracker.openData()
+    await tracker.resetDemo()
+
+    await tracker.openTransactions()
+    await expect(tracker.transactionRow('Gasto que se restablece')).toBeHidden()
+  })
+
   test('se activa y desactiva desde el menú de usuario sin mezclar la caché real', async ({
     page,
     tracker,
   }) => {
     const authenticatedState = await readScenarioState(page)
-    authenticatedState.meta.generatedAt = ''
 
     const userMenuButton = page.getByRole('button', { name: 'Abrir menú de usuario' })
     await userMenuButton.click()
@@ -88,7 +119,6 @@ test.describe('Modo demo', () => {
     await expect(page.getByText('Modo demo · datos ficticios')).toBeHidden()
     await expect(page.locator('html[data-finance-ready="true"]')).toBeVisible()
     const currentState = await readScenarioState(page)
-    currentState.meta.generatedAt = ''
     expect(currentState).toEqual(authenticatedState)
   })
 })

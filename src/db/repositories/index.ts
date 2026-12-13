@@ -1,6 +1,6 @@
 /**
- * Barrel re-exporting every v2 repository module as a namespace, so callers
- * (WP4 routes, WP9 migration tool) can do
+ * Barrel re-exporting every repository module as a namespace, so callers
+ * (API routes, maintenance scripts) can do
  * `import { accountsRepository } from "src/db/repositories"` without
  * memorizing per-file paths. Each module is also importable directly.
  */

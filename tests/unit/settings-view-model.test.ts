@@ -25,7 +25,7 @@ function buy(partial: Partial<Transaction>): Transaction {
     type: 'investment',
     date: '2026-07-01',
     amount: 100,
-    category: 'Fondo',
+    categoryId: 'Fondo',
     description: '',
     accountId: 'bank',
     ...partial,
@@ -36,14 +36,16 @@ function buy(partial: Partial<Transaction>): Transaction {
 function state(overrides: Partial<State> = {}): State {
   return {
     accounts: [
-      { id: 'bank', name: 'Banco', openingBalance: 1000 },
-      { id: 'broker', name: 'Bróker · efectivo', openingBalance: 50 },
+      { kind: 'cash', id: 'bank', name: 'Banco', openingBalance: 1000 },
+      { kind: 'cash', id: 'broker', name: 'Bróker · efectivo', openingBalance: 50 },
+      { kind: 'investment', id: 'fund', name: 'Fondo', openingBalance: 2000 },
+      { kind: 'investment', id: 'gold', name: 'Oro', openingBalance: 300 },
     ],
-    investmentAssets: [
-      { id: 'fund', name: 'Fondo', openingBalance: 2000 },
-      { id: 'gold', name: 'Oro', openingBalance: 300 },
+    categories: [
+      { id: 'Fondo', kind: 'investment', name: 'Fondo', sortOrder: 0 },
+      { id: 'Oro', kind: 'investment', name: 'Oro', sortOrder: 1 },
+      { id: 'Otra', kind: 'investment', name: 'Otra', sortOrder: 2 },
     ],
-    liabilities: [],
     instruments: [],
     transactions: [],
     twrLiquidityAccountIds: ['broker'],
@@ -107,9 +109,11 @@ describe('buildAssetsViewModel', () => {
   it('does not list an archived asset but still lets it own its symbols', () => {
     const vm = buildAssetsViewModel(
       state({
-        investmentAssets: [
-          { id: 'fund', name: 'Fondo', openingBalance: 0 },
-          { id: 'old', name: 'Viejo', openingBalance: 0, archived: true },
+        accounts: [
+          { id: 'bank', kind: 'cash', name: 'Banco', openingBalance: 1000 },
+          { id: 'broker', kind: 'cash', name: 'Bróker · efectivo', openingBalance: 50 },
+          { id: 'fund', kind: 'investment', name: 'Fondo', openingBalance: 0 },
+          { id: 'old', kind: 'investment', name: 'Viejo', openingBalance: 0, archived: true },
         ],
         instruments: [instrument({ id: 'vwce', symbol: 'VWCE', investmentAssetId: 'old' })],
       }),
@@ -123,7 +127,7 @@ describe('buildAssetsViewModel', () => {
     const vm = buildAssetsViewModel(
       state({
         instruments: [instrument({ id: 'vwce', symbol: 'VWCE' })],
-        transactions: [buy({ category: 'Fondo' })],
+        transactions: [buy({ categoryId: 'Fondo' })],
       }),
     )
 
@@ -141,7 +145,7 @@ describe('buildAssetsViewModel', () => {
             investmentAssetId: 'gold',
           }),
         ],
-        transactions: [buy({ symbol: 'AGED', category: 'Otra' })],
+        transactions: [buy({ symbol: 'AGED', categoryId: 'Otra' })],
       }),
     )
 
@@ -151,7 +155,7 @@ describe('buildAssetsViewModel', () => {
 
   it('assigns a symbol by the category of its movements when no instrument matches', () => {
     const vm = buildAssetsViewModel(
-      state({ transactions: [buy({ symbol: 'sgln', category: 'Oro' })] }),
+      state({ transactions: [buy({ symbol: 'sgln', categoryId: 'Oro' })] }),
     )
 
     expect(vm.assets.find((asset) => asset.id === 'gold')?.symbols).toEqual(['SGLN'])
@@ -159,7 +163,7 @@ describe('buildAssetsViewModel', () => {
 
   it('leaves apart the symbols that belong to no asset', () => {
     const vm = buildAssetsViewModel(
-      state({ transactions: [buy({ symbol: 'SXRS', category: 'Sin activo' })] }),
+      state({ transactions: [buy({ symbol: 'SXRS', categoryId: 'Sin activo' })] }),
     )
 
     expect(vm.orphanSymbols).toEqual(['SXRS'])
@@ -172,7 +176,7 @@ describe('buildAssetsViewModel · activos que ya no existen', () => {
     const vm = buildAssetsViewModel(
       state({
         instruments: [instrument({ id: 'old', symbol: 'OLD', investmentAssetId: 'deleted' })],
-        transactions: [buy({ symbol: 'OLD', instrumentId: 'old', category: 'Borrado' })],
+        transactions: [buy({ symbol: 'OLD', instrumentId: 'old', categoryId: 'Borrado' })],
       }),
     )
 

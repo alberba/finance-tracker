@@ -17,7 +17,7 @@ const ROOT_FILES = [
   'playwright.shared.ts',
   'playwright.browser.ts',
 ]
-const PATH = /(?<![\w./-])((?:scripts|tests|docs|src|public|migrations-v2|\.github)\/[\w@./-]*\w)/g
+const PATH = /(?<![\w./-])((?:scripts|tests|docs|src|public|migrations|\.github)\/[\w@./-]*\w)/g
 
 function filesUnder(directory: string, pattern: RegExp): string[] {
   return readdirSync(directory).flatMap((name) => {

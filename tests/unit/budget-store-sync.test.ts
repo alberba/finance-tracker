@@ -14,6 +14,8 @@ import {
   type OutboxEntry,
 } from '../helpers/client-storage'
 import { isDemoMode } from '../../src/scripts/demo-mode'
+import { plannedAmount } from '../../src/lib/budget-cells'
+import type { Month } from '../../src/lib/month'
 import { useBudgetStore } from '../../src/stores/budget'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useSyncStore } from '../../src/stores/sync'
@@ -57,9 +59,8 @@ describe('budget store — sync wiring keeps identity out of the update patch (i
     syncStore.connection = 'offline'
     activeStore = syncStore
 
-    // The category has already synced, so `resolveOrCreateCategoryId`
-    // resolves it (by its real name+kind, ADR 0001) immediately instead of
-    // minting and creating it again.
+    // The category has already synced under its own id (#607): the cell
+    // carries that id directly instead of resolving it by name.
     const cacheDb = await openStorage(USER_ID)
     try {
       await putEntity(cacheDb, 'category', {
@@ -73,11 +74,12 @@ describe('budget store — sync wiring keeps identity out of the update patch (i
     }
 
     useFinancialStateStore().commitState((draft) => {
-      draft.expenseCategories = ['Ocio']
+      draft.categories = [{ id: 'server-cat-1', kind: 'expense', name: 'Ocio', sortOrder: 0 }]
     })
 
     const budgetStore = useBudgetStore()
-    budgetStore.updateBudgetValue('expense', 'Ocio', 1, 100)
+    // The year travels in the intention (#609): 2031 is not the active year.
+    budgetStore.updateBudgetValue('server-cat-1', 2031, 1, 100)
 
     const outboxDb = await openStorage(USER_ID)
     let created: OutboxEntry['command'] | undefined
@@ -92,7 +94,7 @@ describe('budget store — sync wiring keeps identity out of the update patch (i
         entityType: 'budgetEntry',
         data: {
           categoryId: 'server-cat-1',
-          year: expect.any(Number),
+          year: 2031,
           month: 1,
           amount: 100,
           currency: 'EUR',
@@ -126,7 +128,7 @@ describe('budget store — sync wiring keeps identity out of the update patch (i
       cacheDb2.close()
     }
 
-    budgetStore.updateBudgetValue('expense', 'Ocio', 1, 250)
+    budgetStore.updateBudgetValue('server-cat-1', 2031, 1, 250)
 
     const outboxDb2 = await openStorage(USER_ID)
     try {
@@ -173,17 +175,22 @@ describe('budget store — sync wiring keeps identity out of the update patch (i
 
     const financialState = useFinancialStateStore()
     financialState.commitState((draft) => {
-      draft.expenseCategories = ['Ocio']
-      draft.budget.expense = { Ocio: Array.from({ length: 12 }, () => 100) }
+      draft.categories = [{ id: 'server-cat-2', kind: 'expense', name: 'Ocio', sortOrder: 0 }]
+      draft.budgetCells = Array.from({ length: 12 }, (_, index) => ({
+        categoryId: 'server-cat-2',
+        year: 2032,
+        month: (index + 1) as Month,
+        amount: 100,
+      }))
     })
 
     const plan = Array.from({ length: 12 }, () => 100)
     plan[3] = 150
     plan[11] = 250.555
-    useBudgetStore().saveBudgetPlan('expense', 'Ocio', plan)
+    useBudgetStore().saveBudgetPlan('server-cat-2', 2032, plan)
 
-    expect(financialState.state.budget.expense.Ocio[3]).toBe(150)
-    expect(financialState.state.budget.expense.Ocio[11]).toBe(250.56)
+    expect(plannedAmount(financialState.state.budgetCells, 'server-cat-2', 2032, 4)).toBe(150)
+    expect(plannedAmount(financialState.state.budgetCells, 'server-cat-2', 2032, 12)).toBe(250.56)
 
     // Each changed month syncs in turn, so wait until both are queued.
     const outboxDb = await openStorage(USER_ID)
@@ -198,6 +205,9 @@ describe('budget store — sync wiring keeps identity out of the update patch (i
           .map((entry) => (entry.command as { data?: { month: number } }).data?.month)
           .sort((a, b) => Number(a) - Number(b)),
       ).toEqual([4, 12])
+      expect(
+        entries.map((entry) => (entry.command as { data?: { year: number } }).data?.year),
+      ).toEqual([2032, 2032])
     } finally {
       outboxDb.close()
     }

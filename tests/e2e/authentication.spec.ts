@@ -16,7 +16,7 @@ test.beforeEach(async ({ context }, info) => {
 
 function seedAdministrator(email: string) {
   const id = crypto.randomUUID()
-  const sql = `INSERT INTO users(id,email,is_legacy_owner,created_at,updated_at) VALUES('${id}','${email}',0,'2026-10-06T00:00:00Z','2026-10-06T00:00:00Z');
+  const sql = `INSERT INTO users(id,email,created_at,updated_at) VALUES('${id}','${email}','2026-10-06T00:00:00Z','2026-10-06T00:00:00Z');
 INSERT INTO auth_user(id,name,email,email_verified,created_at,updated_at) VALUES('${id}','Admin','${email}',1,1791244800000,1791244800000);
 INSERT INTO auth_admission(user_id,created_at) VALUES('${id}',1791244800000);
 INSERT INTO auth_role(user_id,role) VALUES('${id}','admin');

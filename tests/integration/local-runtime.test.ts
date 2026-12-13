@@ -20,6 +20,11 @@ beforeEach(() => {
 })
 afterEach(() => sqlite.close())
 
+it('refuses to migrate a database recorded with a migration that no longer exists', () => {
+  sqlite.exec("INSERT INTO local_migrations VALUES ('9999_recreada.sql')")
+  expect(() => migrateLocalDatabase(sqlite)).toThrow(/9999_recreada\.sql/)
+})
+
 it('reapplies migrations without losing financial data', async () => {
   await db.insert(schema.users).values({
     id: 'owner',

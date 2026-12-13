@@ -13,7 +13,7 @@ Tracker financiero web para presupuestos, patrimonio, inversiones y objetivos.
 - Configuración editable de cuentas, activos y categorías
 - Exportación/importación JSON + exportación CSV de movimientos
 - Informe mensual de movimientos por periodo, en PDF y CSV, desde Movimientos → Exportar
-- Persistencia autenticada en sync v2; la demo conserva su estado local aislado
+- Persistencia autenticada en sync; la demo conserva su estado local aislado
 - Cotizaciones server-side para instrumentos configurados y movimientos recurrentes con revisión explícita
 
 ## Estructura principal
@@ -21,10 +21,9 @@ Tracker financiero web para presupuestos, patrimonio, inversiones y objetivos.
 - `src/pages/index.astro`: página principal de Astro
 - `src/scripts/app.ts`: runtime del tracker (TypeScript)
 - `src/lib/finance-core.ts`: lógica financiera tipada (TypeScript)
-- `src/data/seed.json`: datos semilla sintéticos y neutros
-- `src/data/seed.ts`: wrapper TypeScript para importar el seed desde cliente y servidor
+- `tests/fixtures/seed.json`: fixture de tests con datos semilla sintéticos y neutros (la app no lo importa)
+- `src/data/demo-seed.ts` y `src/data/demo-bootstrap.json`: datos del modo demo
 - `src/styles/`: `global.css` (entrada) y `common.css` (fuentes, reset); los tokens, en `src/neon/styles/neon.css`
-- `scripts/extract_excel_seed.py`: script para regenerar el seed desde un `.xlsx`
 
 ## Ejecutar en OrbStack (Docker)
 
@@ -48,7 +47,7 @@ bun run dev
 ```
 
 `bun run setup:worktree` crea `.dev.vars` (con el atajo de autenticación de test) y aplica las
-migraciones D1 locales de v2. Sirve igual en el checkout principal que en un worktree.
+migraciones D1 locales. Sirve igual en el checkout principal que en un worktree.
 
 En local `http://localhost:4321` carga, pero sus llamadas a `/api/*` responden 401 sin sesión de
 Better Auth (los contratos están en [autenticación](docs/operations/authentication.md)). Para entrar:
@@ -83,16 +82,16 @@ El campo editable `Títulos` de `Valoración actual de cartera` fija el saldo re
 
 `wrangler.toml` declara únicamente la base D1 relacional:
 
-| Binding                 | Base                    | Migraciones      | Contenido                                        |
-| ----------------------- | ----------------------- | ---------------- | ------------------------------------------------ |
-| `finance_tracker_db_v2` | `finance-tracker-db-v2` | `migrations-v2/` | Modelo relacional (_sync v2_), el que usa la app |
+| Binding              | Base                 | Migraciones   | Contenido                                     |
+| -------------------- | -------------------- | ------------- | --------------------------------------------- |
+| `finance_tracker_db` | `finance-tracker-db` | `migrations/` | Modelo relacional (_sync_), el que usa la app |
 
-Al cambiar `src/db/schema/`, la migración v2 se escribe a mano en `migrations-v2/` con el siguiente número libre (`meta/` solo guarda el snapshot inicial de Drizzle); wrangler las aplica por orden de nombre.
+Al cambiar `src/db/schema/`, la migración se escribe a mano en `migrations/` con el siguiente número libre tras la base (`0000_base.sql` contiene el esquema completo); wrangler y el arranque local las aplican por orden de nombre.
 
 Aplicar migraciones:
 
 ```bash
-bun run d1:migrate:local:v2    # v2, local (tests y E2E)
+bun run d1:migrate:local    # local (tests y E2E)
 ```
 
 Si cambias `wrangler.toml`, regenera tipos:
@@ -175,8 +174,8 @@ bun run test:e2e
 # Smoke rápido durante desarrollo
 bun run test:e2e:smoke
 
-# Sincronización v2
-bun run test:e2e:sync-v2
+# Sincronización
+bun run test:e2e:sync
 ```
 
 Estructura de tests:
@@ -267,14 +266,3 @@ omita el análisis. La versión de OpenCode está fijada en el workflow.
 - `bug`, `feature`
 - `priority:low`, `priority:med`, `priority:high`
 - `area:frontend`, `area:backend`, `area:infra`, `area:data`
-
-## Extraer datos desde Excel para uso local
-
-```bash
-python3 scripts/extract_excel_seed.py \
-  --input "/ruta/al/archivo.xlsx" \
-  --output "/tmp/finance-seed.json"
-```
-
-El resultado puede contener información financiera sensible. No sustituyas con
-él `src/data/seed.json` ni lo añadas al repositorio.

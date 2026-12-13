@@ -17,17 +17,16 @@ afterEach(() => sqlite?.close())
 it('preserves the migrated financial identity and explicit administrator role at login', async () => {
   sqlite = new Database(':memory:')
   sqlite.pragma('foreign_keys = ON')
-  for (const filename of readdirSync('migrations-v2')
+  for (const filename of readdirSync('migrations')
     .filter((name) => name.endsWith('.sql'))
     .sort()) {
-    if (filename === '0008_authentication.sql') {
-      sqlite.exec(`INSERT INTO users(id,email,is_legacy_owner,created_at,updated_at) VALUES('existing-owner','owner@example.com',1,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z');
-INSERT INTO user_identities(id,user_id,provider,subject,email,created_at) VALUES('known-access','existing-owner','cf-access','access-subject','owner@example.com','2026-01-01T00:00:00Z');`)
-    }
     sqlite.exec(
-      readFileSync(`migrations-v2/${filename}`, 'utf8').replaceAll('--> statement-breakpoint', ''),
+      readFileSync(`migrations/${filename}`, 'utf8').replaceAll('--> statement-breakpoint', ''),
     )
   }
+  sqlite.exec(`INSERT INTO users(id,email,created_at,updated_at) VALUES('existing-owner','owner@example.com','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z');
+INSERT INTO auth_user(id,name,email,email_verified,created_at,updated_at) VALUES('existing-owner','owner@example.com','owner@example.com',1,1767225600000,1767225600000);
+INSERT INTO user_identities(id,user_id,provider,subject,email,created_at) VALUES('known-access','existing-owner','cf-access','access-subject','owner@example.com','2026-01-01T00:00:00Z');`)
   const db = drizzle(sqlite, { schema }) as unknown as Db
   let otp = ''
   const auth = createAuthentication(

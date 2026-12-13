@@ -10,13 +10,13 @@ import { describe, expect, it } from 'vitest'
 
 const guides = ['README.md', 'docs/operations/authentication.md', 'docs/operations/self-hosting.md']
 
-function outsideLegacySections(text: string): string[] {
+function outsidePreviousSections(text: string): string[] {
   const kept: string[] = []
-  let legacy = false
+  let previous = false
 
   for (const line of text.split('\n')) {
-    if (/^#{1,6}\s/.test(line)) legacy = /\(anterior\)/i.test(line)
-    if (!legacy) kept.push(line)
+    if (/^#{1,6}\s/.test(line)) previous = /\(anterior\)/i.test(line)
+    if (!previous) kept.push(line)
   }
 
   return kept
@@ -25,7 +25,7 @@ function outsideLegacySections(text: string): string[] {
 describe('setup guides', () => {
   it.each(guides)('%s has no `wrangler secret put` outside a "(anterior)" section', (path) => {
     const text = readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
-    const hits = outsideLegacySections(text).filter((line) => /wrangler secret put/.test(line))
+    const hits = outsidePreviousSections(text).filter((line) => /wrangler secret put/.test(line))
 
     expect(hits).toEqual([])
   })

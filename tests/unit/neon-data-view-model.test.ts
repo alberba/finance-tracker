@@ -28,7 +28,6 @@ describe('exportContents', () => {
       totalTransactions: 1214,
       totalSnapshots: 38,
       totalContributions: 24,
-      meta: '',
     })
     expect(sentence(parts)).toBe('Contiene 1.214 movimientos, 38 snapshots y 24 aportes.')
     expect(parts.filter((part) => part.figure).map((part) => part.text)).toEqual([
@@ -43,7 +42,6 @@ describe('exportContents', () => {
       totalTransactions: 1,
       totalSnapshots: 0,
       totalContributions: 1,
-      meta: '',
     })
     expect(sentence(parts)).toBe('Contiene 1 movimiento, 0 snapshots y 1 aporte.')
   })

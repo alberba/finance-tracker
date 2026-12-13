@@ -3,7 +3,7 @@
  *
  * Per `docs/archive/work-packages.md` WP6's design decisions, repositories
  * under `src/db/repositories/*` are the *only* code allowed to call Drizzle
- * directly — API routes (WP4) and the migration tool (WP9) go through these
+ * directly — API routes and maintenance scripts go through these
  * modules, never raw SQL. Every exported method here (and in every sibling
  * repository file) takes `userId` explicitly and scopes every query by it,
  * so cross-tenant access is impossible to forget at a call site even though
@@ -21,7 +21,7 @@ import * as schema from '../schema'
  *
  * Deliberately driver-agnostic (`BaseSQLiteDatabase<any, any, ...>` rather
  * than `DrizzleD1Database`, which `src/db/client.ts#getDb` returns in
- * production): WP5's integration tier (`tests/integration/d1-v2/setup.ts`)
+ * production): WP5's integration tier (`tests/integration/d1/setup.ts`)
  * exercises these same repository functions against a `better-sqlite3`
  * (`'sync'`) driver instead of D1's (`'async'`) one, and both concrete
  * classes structurally satisfy this looser type. Every call site still
@@ -91,7 +91,7 @@ export function versionGuard(
  * Optional because the two writers differ: the client always sends one for an
  * entity it creates (the identity is its primary key from the first instant),
  * while imported entities may rely on the server-side UUIDv7 default for `id`
- * and remain reconcilable by their `legacyId`.
+ * and take a server-generated id.
  */
 export function clientIdentity(id: string | undefined): { id?: string } {
   return id ? { id } : {}
@@ -239,7 +239,7 @@ export async function assertInvestmentDestination(
  * `sync_changes`/export payload) and it would silently succeed. Every
  * repository write path that accepts an `accountId`/`categoryId` from
  * untrusted (client) input must call this first; bulk-insert paths used
- * only by the trusted migration tool (WP9) are exempt.
+ * only by trusted maintenance scripts are exempt.
  */
 export async function assertOwnedReferences(
   db: Db,

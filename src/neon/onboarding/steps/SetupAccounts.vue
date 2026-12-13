@@ -5,5 +5,5 @@ import SetupEntityList from './SetupEntityList.vue'
 </script>
 
 <template>
-  <SetupEntityList kind="accounts" />
+  <SetupEntityList kind="cash" />
 </template>

@@ -6,8 +6,7 @@
   "packageManager": "bun@1.4.2",
   "scripts": {
     "cf:types": "wrangler types",
-    "d1:migrate:local:v2": "wrangler d1 migrations apply finance-tracker-db-v2 --local --persist-to .wrangler/state",
-    "db:repair": "tsx scripts/repair-corrupted-data.ts",
+    "d1:migrate:local": "wrangler d1 migrations apply finance-tracker-db --local --persist-to .wrangler/state",
     "db:repair-links": "tsx scripts/repair-instrument-links.ts",
     "db:merge-accounts": "tsx scripts/merge-accounts-into-instruments.ts",
     "reports:backfill": "tsx scripts/reports-backfill.ts",
@@ -40,7 +39,7 @@
     "test:e2e:webmcp": "playwright test tests/e2e/webmcp.spec.ts --project=chromium",
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:ui": "playwright test --ui",
-    "test:e2e:sync-v2": "playwright test --config playwright.sync-v2.config.ts",
+    "test:e2e:sync": "playwright test --config playwright.sync.config.ts",
     "test:e2e:bitvavo": "playwright test --config playwright.bitvavo.config.ts",
     "test:e2e:install": "playwright install chromium",
     "test:e2e:install:all": "playwright install chromium firefox webkit",

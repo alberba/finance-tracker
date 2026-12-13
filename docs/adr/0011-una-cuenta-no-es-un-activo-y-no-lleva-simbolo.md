@@ -16,7 +16,7 @@ cuentas.
 Un movimiento de inversión indica la cuenta donde queda en el campo de cuenta destino que ya tiene
 (como el ahorro, ADR 0007), y el instrumento viaja dentro de la operación (ADR 0002). Al atribuirlo
 a una cuenta manda la cuenta destino explícita, luego la cuenta del instrumento y por último la
-categoría (legacy). Así un instrumento puede tener posiciones en varias cuentas.
+categoría. Así un instrumento puede tener posiciones en varias cuentas. _El orden de atribución lo sustituye el ADR 0012: la cuenta va, obligatoria, en cada movimiento._
 
 El valor de la cuenta, el patrimonio y la rentabilidad no cambian: siguen saliendo del cierre
 mensual más los movimientos posteriores. Las posiciones son un reparto de esa cuenta, no otra

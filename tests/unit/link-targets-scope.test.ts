@@ -2,7 +2,7 @@ import { setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { forgetLinkTargets, rememberLinkTargets } from '../../src/lib/client/link-targets'
-import { buildMovementPublications } from '../../src/lib/client/movement-commands'
+import { buildMovementSavePublication } from '../../src/lib/client/movement-commands'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useSyncStore } from '../../src/stores/sync'
 import { createTestPinia } from '../helpers/pinia'
@@ -11,8 +11,8 @@ import type { Transaction } from '../../src/scripts/types'
 /**
  * The page-local link targets are keyed by owner: one user's unresolved link
  * must never decide that another user's write is an explicit unlink (#487
- * review). The observable effect lives in `buildMovementPublications`, which
- * is what marks a publication `unlinked`.
+ * review). The observable effect lives in the save publication built for an
+ * edit intention, which is what marks a publication `unlinked` (#611).
  */
 function movement(overrides: Partial<Transaction> = {}): Transaction {
   return {
@@ -21,7 +21,7 @@ function movement(overrides: Partial<Transaction> = {}): Transaction {
     month: 1,
     type: 'investment',
     accountId: 'checking',
-    category: 'Cripto',
+    categoryId: 'Cripto',
     description: 'Compra',
     amount: 100,
     // An imported operation publishes only its declaration and description,
@@ -55,10 +55,9 @@ async function unlinkedFlag(
   useFinancialStateStore().commitState((draft) => {
     draft.transactions = [after]
   })
-  const publications = await buildMovementPublications([before], [after], 'EUR')
-  expect(publications).not.toBeNull()
-  expect(publications).toHaveLength(1)
-  return publications![0].unlinked
+  const publication = await buildMovementSavePublication('movement-1', 'update', before)
+  expect(publication).not.toBeNull()
+  return publication!.unlinked
 }
 
 describe('objetivos de vinculación por usuario', () => {

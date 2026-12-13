@@ -1,0 +1,309 @@
+import { describe, expect, it } from 'vitest'
+
+import { accountsOfKind } from '../../src/lib/accounts'
+import { projectSyncState, type SyncBootstrap } from '../../src/lib/client/state-projection'
+
+function bootstrap(): SyncBootstrap {
+  return {
+    revision: 7,
+    settings: { currency: 'USD' },
+    accounts: [
+      {
+        id: 'server-account',
+        name: 'Cuenta',
+        kind: 'cash',
+        openingBalance: 250,
+      },
+    ],
+    categories: [
+      {
+        id: 'server-category',
+        name: 'Nómina',
+        kind: 'income',
+        sortOrder: 0,
+      },
+    ],
+    transactions: [
+      {
+        id: 'server-transaction',
+        accountId: 'server-account',
+        categoryId: 'server-category',
+        type: 'income',
+        date: '2026-01-10',
+        description: 'Nómina',
+        amount: 1500,
+      },
+    ],
+    subscriptions: [],
+    recurringRules: [],
+    pendingMovements: [],
+    budgetEntries: [],
+    goals: [],
+    wealthSnapshots: [],
+    contributions: [],
+    userInstruments: [],
+  }
+}
+
+describe('projectSyncState', () => {
+  it('accounts and transactions keep the server id; other entities keep their current model', () => {
+    const state = projectSyncState(bootstrap())
+
+    expect(state.currency).toBe('USD')
+    expect(state.accounts).toEqual([
+      { id: 'server-account', kind: 'cash', name: 'Cuenta', openingBalance: 250 },
+    ])
+    expect(state.categories).toEqual([
+      expect.objectContaining({ id: 'server-category', kind: 'income', name: 'Nómina' }),
+    ])
+    expect(state.transactions).toEqual([
+      expect.objectContaining({
+        id: 'server-transaction',
+        accountId: 'server-account',
+        categoryId: 'server-category',
+        month: 1,
+      }),
+    ])
+  })
+
+  it('marks an archived investment account but keeps it, so its history still resolves', () => {
+    const b = bootstrap()
+    b.accounts.push(
+      {
+        id: 'server-etf',
+        name: 'ETF',
+        kind: 'investment',
+        openingBalance: 0,
+        isArchived: true,
+      },
+      {
+        id: 'server-tr',
+        name: 'Trade Republic',
+        kind: 'investment',
+        openingBalance: 0,
+        isArchived: false,
+      },
+    )
+
+    const state = projectSyncState(b)
+
+    expect(accountsOfKind(state.accounts, 'investment')).toEqual([
+      { id: 'server-etf', kind: 'investment', name: 'ETF', openingBalance: 0, archived: true },
+      { id: 'server-tr', kind: 'investment', name: 'Trade Republic', openingBalance: 0 },
+    ])
+  })
+
+  it('keeps every year’s snapshots in one collection by id, balances per account (#610)', () => {
+    const data = bootstrap()
+    data.wealthSnapshots = [2026, 2025].map((year) => ({
+      id: `snapshot-${year}`,
+      year,
+      month: 1,
+      balances: [{ id: `balance-${year}`, accountId: 'server-account', balance: year }],
+    }))
+
+    const state = projectSyncState(data, 2026)
+
+    expect(state.wealthSnapshots).toEqual([
+      { id: 'snapshot-2025', year: 2025, month: 1, balances: { 'server-account': 2025 } },
+      { id: 'snapshot-2026', year: 2026, month: 1, balances: { 'server-account': 2026 } },
+    ])
+    expect('historicalSnapshots' in state).toBe(false)
+  })
+
+  it('hands the UI a normalized state: currency cleaned and only the stored goals, by id (#612)', () => {
+    const b = bootstrap()
+    b.settings = { currency: 'usd' }
+    b.goals = [
+      { id: 'goal-short', key: 'short', name: 'Mi objetivo', targetYear: 2027, targetAmount: 5000 },
+    ]
+
+    const state = projectSyncState(b, 2026)
+
+    expect(state.currency).toBe('USD')
+    // No slot is invented: a goal the server does not store does not exist (#612).
+    expect(state.goals).toEqual([
+      {
+        id: 'goal-short',
+        key: 'short',
+        categoryId: null,
+        name: 'Mi objetivo',
+        targetYear: 2027,
+        targetAmount: 5000,
+      },
+    ])
+    expect('savingGoals' in state).toBe(false)
+  })
+
+  it('keeps contributions by the server id, allocations included (#612)', () => {
+    const b = bootstrap()
+    b.contributions = [
+      {
+        id: 'contrib-server',
+        date: '2026-01-31',
+        amount: 300,
+        portfolioDate: '2026-01-31',
+        portfolioValue: 15000,
+        flow: 300,
+        allocations: [{ id: 'allocation-1', accountId: 'server-account', amount: 300 }],
+      },
+    ]
+
+    const state = projectSyncState(b, 2026)
+
+    expect(state.contributions).toEqual([
+      expect.objectContaining({
+        id: 'contrib-server',
+        flowAllocations: [{ accountId: 'server-account', amount: 300 }],
+        flowSource: 'allocations',
+      }),
+    ])
+  })
+
+  it('does not accept an impossible calendar date as a subscription start', () => {
+    const b = bootstrap()
+    b.subscriptions = [
+      {
+        id: 'sub-1',
+        name: 'Streaming',
+        amount: 10,
+        accountId: 'server-account',
+        categoryId: 'server-category',
+        frequency: 'monthly',
+        // 30 de febrero no existe: la única validación ISO (utils) lo rechaza
+        // y la proyección cae a la fecha de creación, como con cualquier
+        // valor que no sea una fecha.
+        startDate: '2026-02-30',
+        createdAt: '2026-01-15T10:00:00.000Z',
+        nextChargeDate: '2026-03-01',
+      },
+    ]
+
+    const state = projectSyncState(b, 2026)
+
+    expect(state.subscriptions).toEqual([
+      expect.objectContaining({
+        id: 'sub-1',
+        startDate: '2026-01-15',
+        nextChargeDate: '2026-03-01',
+      }),
+    ])
+  })
+
+  it('counts a movement in its persisted accounting month, else in the month of its date', () => {
+    const b = bootstrap()
+    b.transactions[0] = { ...b.transactions[0], date: '2026-01-31', accountingMonth: 2 }
+
+    expect(projectSyncState(b).transactions[0].month).toBe(2)
+    b.transactions[0] = { ...b.transactions[0], accountingMonth: null }
+    expect(projectSyncState(b).transactions[0].month).toBe(1)
+  })
+
+  it('projects pending movements including investment operation fields and investment accounts', () => {
+    const b = bootstrap()
+    b.accounts.push({
+      id: 'server-asset',
+      name: 'Broker',
+      kind: 'investment',
+      openingBalance: 0,
+    })
+    b.categories.push({
+      id: 'server-inv-cat',
+      name: 'Acciones',
+      kind: 'investment',
+      sortOrder: 0,
+    })
+    b.recurringRules.push({
+      id: 'server-rule',
+      name: 'Regla',
+      type: 'investment',
+      frequency: 'monthly',
+    })
+    b.pendingMovements = [
+      {
+        id: 'server-pm-inv',
+        recurringRuleId: 'server-rule',
+        accountId: 'server-asset',
+        categoryId: 'server-inv-cat',
+        type: 'investment',
+        dueDate: '2026-02-15',
+        amount: 500,
+        symbol: 'AAPL',
+        side: 'buy',
+        units: 3,
+        unitPrice: 166.66,
+        fee: 0.02,
+        time: '14:30',
+        status: 'pending',
+      },
+    ]
+
+    const state = projectSyncState(b)
+    // Rules and pendings keep the server's own ids (#613), and the occurrence
+    // key is built from the rule's server id like the domain generator does.
+    expect(state.recurringRules).toEqual([expect.objectContaining({ id: 'server-rule' })])
+    expect(state.pendingMovements).toHaveLength(1)
+    expect(state.pendingMovements[0]).toEqual(
+      expect.objectContaining({
+        id: 'server-pm-inv',
+        occurrenceKey: 'server-rule:2026-02-15',
+        ruleId: 'server-rule',
+        type: 'investment',
+        accountId: 'server-asset',
+        categoryId: 'server-inv-cat',
+        symbol: 'AAPL',
+        side: 'buy',
+        units: 3,
+        unitPrice: 166.66,
+        fee: 0.02,
+        time: '14:30',
+        status: 'pending',
+      }),
+    )
+  })
+
+  it('projects a catalog instrument without quote config by its server id, quotes included (#613)', () => {
+    const b = bootstrap()
+    b.userInstruments = [{ id: 'tracking-1', instrumentId: 'catalog-1', alias: 'server-account' }]
+    b.instruments = [
+      {
+        id: 'catalog-1',
+        symbol: 'VUSA',
+        assetClass: 'etf',
+        currency: 'EUR',
+        provider: 'yahoo',
+        userInstrument: { id: 'tracking-1', alias: 'server-account' },
+        quotes: [
+          { id: 'quote-1', price: 42.5, currency: 'EUR', quotedAt: '2026-01-10T10:00:00.000Z' },
+        ],
+      },
+    ]
+    b.transactions[0] = {
+      ...b.transactions[0],
+      type: 'investment',
+      tradeDetail: {
+        instrumentId: 'catalog-1',
+        side: 'buy',
+        quantity: 2,
+        price: 40,
+        fee: 0,
+        currency: 'EUR',
+      },
+    }
+
+    const state = projectSyncState(b)
+
+    expect(state.instruments).toEqual([
+      expect.objectContaining({
+        id: 'catalog-1',
+        symbol: 'VUSA',
+        investmentAssetId: 'server-account',
+      }),
+    ])
+    expect(state.quotes['catalog-1']).toEqual(
+      expect.objectContaining({ instrumentId: 'catalog-1', price: 42.5 }),
+    )
+    expect(state.quotes['local-catalog']).toBeUndefined()
+    expect(state.transactions[0].instrumentId).toBe('catalog-1')
+  })
+})

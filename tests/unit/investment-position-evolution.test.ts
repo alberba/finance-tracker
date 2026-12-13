@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 
 import { buildPositionEvolution } from '../../src/domain/investment/position-evolution'
 import type { Month } from '../../src/lib/month'
-import { normalizeState } from '../../src/scripts/state'
-import type { State } from '../../src/scripts/types'
+import { makeState } from '../helpers/state'
+import type { Instrument, State, Transaction } from '../../src/scripts/types'
 
-function instrument(id: string, symbol: string, currency = 'EUR') {
+function instrument(id: string, symbol: string, currency = 'EUR'): Instrument {
   return {
     id,
     investmentAssetId: 'crypto',
@@ -26,7 +26,7 @@ function operation(
   unitPrice: number,
   instrumentId: string,
   symbol: string,
-) {
+): Transaction {
   const total = units * unitPrice
   return {
     id,
@@ -34,7 +34,7 @@ function operation(
     month: Number(date.slice(5, 7)) as Month,
     type: 'investment',
     accountId: 'cash',
-    category: 'Crypto',
+    categoryId: 'Crypto',
     description: `${side} ${symbol}`,
     amount: side === 'buy' ? total : -total,
     side,
@@ -46,17 +46,24 @@ function operation(
 }
 
 function snapshot(month: number, value: number) {
-  return { month, accounts: {}, investments: { crypto: value }, liabilities: {} }
+  return {
+    id: `snap-2026-${String(month).padStart(2, '0')}`,
+    year: 2026,
+    month: month as Month,
+    balances: { crypto: value },
+  }
 }
 
 // BTC: 1 unit in January, a second in February. ETH: 10 units in February.
 function crypto(overrides: Record<string, unknown> = {}): State {
-  return normalizeState({
+  return makeState({
     year: 2026,
     currency: 'EUR',
-    accounts: [{ id: 'cash', name: 'Cuenta', openingBalance: 0 }],
-    investmentAssets: [{ id: 'crypto', name: 'Crypto', openingBalance: 0 }],
-    liabilities: [],
+    accounts: [
+      { kind: 'cash', id: 'cash', name: 'Cuenta', openingBalance: 0 },
+      { kind: 'investment', id: 'crypto', name: 'Crypto', openingBalance: 0 },
+    ],
+    categories: [{ id: 'Crypto', kind: 'investment', name: 'Crypto', sortOrder: 0 }],
     instruments: [instrument('i-btc', 'BTC'), instrument('i-eth', 'ETH')],
     quotes: {},
     transactions: [
@@ -64,11 +71,7 @@ function crypto(overrides: Record<string, unknown> = {}): State {
       operation('t2', '2026-02-10', 'buy', 1, 3000, 'i-btc', 'BTC'),
       operation('t3', '2026-02-12', 'buy', 10, 100, 'i-eth', 'ETH'),
     ],
-    snapshots: {
-      '1': snapshot(1, 1100),
-      '2': snapshot(2, 6200),
-      '3': snapshot(3, 6800),
-    },
+    wealthSnapshots: [snapshot(1, 1100), snapshot(2, 6200), snapshot(3, 6800)],
     contributions: [],
     ...overrides,
   })

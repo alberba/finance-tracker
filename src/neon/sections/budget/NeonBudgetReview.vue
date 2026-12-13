@@ -130,7 +130,7 @@ const barLabel = (category: ReviewCategory) =>
         <ol class="m-0 grid min-w-0 list-none gap-3 p-0">
           <li
             v-for="category in categories"
-            :key="category.category"
+            :key="category.categoryId"
             class="bg-panel border-line rounded-card grid min-w-0 grid-cols-[minmax(200px,260px)_minmax(0,1fr)_minmax(300px,340px)] items-center gap-x-7 gap-y-4 border px-6 py-[22px]"
           >
             <div class="grid min-w-0 gap-1">
@@ -230,7 +230,7 @@ const barLabel = (category: ReviewCategory) =>
           <ul v-else class="m-0 list-none p-0">
             <li
               v-for="change in changes"
-              :key="change.category"
+              :key="change.categoryId"
               class="border-line flex min-h-11 items-baseline justify-between gap-3 border-t py-2.5"
             >
               <span class="min-w-0 text-[15px] font-bold">{{ change.category }}</span>

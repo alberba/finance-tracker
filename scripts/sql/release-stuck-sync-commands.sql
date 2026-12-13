@@ -1,4 +1,4 @@
--- Audit §2.2 (docs/migration/d1-v2-persistence-audit.md): before the
+-- Audit §2.2 (docs/migration/d1-persistence-audit.md): before the
 -- `rejected` status existed, a command whose mutation threw left its
 -- `sync_commands` reservation in `processing` with no result, and every
 -- retry re-ran the same invalid payload.
@@ -8,9 +8,9 @@
 -- This one-off deletes the leftovers so a stale claim no longer re-runs them.
 -- Inspect first (and add `AND user_id IN (...)` to scope it), then run:
 --
---   wrangler d1 execute finance-tracker-db-v2 --remote \
+--   wrangler d1 execute finance-tracker-db --remote \
 --     --command "SELECT user_id, id, command_type, created_at FROM sync_commands WHERE status = 'processing' AND result IS NULL"
---   wrangler d1 execute finance-tracker-db-v2 --remote --file scripts/sql/release-stuck-sync-commands.sql
+--   wrangler d1 execute finance-tracker-db --remote --file scripts/sql/release-stuck-sync-commands.sql
 
 DELETE FROM sync_commands
 WHERE status = 'processing'

@@ -11,7 +11,7 @@ export function diagnoseBudget(
     subview: NonNullable<ScreenDiagnostic['subview']>
     months?: readonly Month[]
     type?: BudgetType
-    category?: string | null
+    categoryId?: string | null
   },
 ): ScreenDiagnostic {
   const first = scope.months?.[0]
@@ -21,11 +21,11 @@ export function diagnoseBudget(
   for (const movement of movements) {
     if (scope.months && !scope.months.includes(movement.month)) continue
     if (scope.type && scope.type !== movement.type) continue
-    if (scope.category && scope.category !== movement.category) continue
+    if (scope.categoryId && scope.categoryId !== movement.categoryId) continue
 
     const rows = view.types[movement.type].rows
     checks.add(
-      rows.some((row) => row.category === movement.category)
+      rows.some((row) => row.categoryId === movement.categoryId)
         ? 'budget-categorized'
         : 'budget-uncategorized',
     )

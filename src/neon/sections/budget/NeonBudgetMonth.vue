@@ -33,16 +33,17 @@ const {
 
 // A category opens its detail in a popover beside its row; the same row closes it.
 const cover = useTemplateRef<HTMLElement>('cover')
-const anchor = computed(() =>
-  openCategory.value === null
-    ? null
-    : (cover.value?.querySelector<HTMLElement>(
-        `[data-budget-category="${CSS.escape(openCategory.value)}"]`,
-      ) ?? null),
-)
-function toggleCategory(category: string): void {
-  if (openCategory.value === category) detailOpen.value = false
-  else showCategory(category)
+const anchor = computed(() => {
+  const category = categories.value.find((candidate) => candidate.categoryId === openCategory.value)
+  return category
+    ? (cover.value?.querySelector<HTMLElement>(
+        `[data-budget-category="${CSS.escape(category.category)}"]`,
+      ) ?? null)
+    : null
+})
+function toggleCategory(categoryId: string): void {
+  if (openCategory.value === categoryId) detailOpen.value = false
+  else showCategory(categoryId)
 }
 
 // Tightest first: over, out of budget, then by the share of the budget still free.
@@ -121,18 +122,18 @@ const sortedCategories = computed(() =>
         <ul class="col-span-full grid grid-cols-subgrid">
           <li
             v-for="category in sortedCategories"
-            :key="category.category"
+            :key="category.categoryId"
             class="border-line col-span-full grid grid-cols-subgrid border-t"
           >
             <button
               type="button"
               class="text-text outline-accent hover:bg-panel2 col-span-full -mx-3 my-px grid min-h-16 grid-cols-subgrid items-center rounded-[14px] px-6 py-2.5 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[scale,background-color] motion-safe:duration-140 motion-safe:active:scale-[0.985]"
-              :class="openCategory === category.category && 'bg-panel2'"
+              :class="openCategory === category.categoryId && 'bg-panel2'"
               aria-haspopup="dialog"
-              :aria-expanded="openCategory === category.category"
+              :aria-expanded="openCategory === category.categoryId"
               :aria-label="categoryAria(category)"
               :data-budget-category="category.category"
-              @click="toggleCategory(category.category)"
+              @click="toggleCategory(category.categoryId)"
             >
               <span class="grid min-w-0">
                 <span class="truncate text-[16px] font-bold">{{ category.category }}</span>

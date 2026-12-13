@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import type { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { expectSyncCommand } from './pages/sync'
-import { editScenarioState, holdVwceInFondos } from './seed-sync-v2'
+import { editScenarioState, holdVwceInFondos } from './seed-sync'
 
 /**
  * The cover of Inversión (#437), desktop. The clock sits on 20 March 2026, the newest month of
@@ -106,7 +106,7 @@ test.describe('Inversión', () => {
       state.instruments = [
         {
           id: 'e2e-vwce',
-          investmentAssetId: 'fondos-indexados',
+          investmentAssetId: state.accounts.find((a) => a.name === 'Fondos Indexados')!.id,
           type: 'etf',
           symbol: 'VWCE',
           market: 'XETRA',

@@ -11,9 +11,8 @@ export type BudgetEntryRow = Omit<typeof budgetEntries.$inferSelect, 'amountMino
 }
 
 export interface CreateBudgetEntryInput {
-  /** Identity minted by the client (ADR 0001); omitted by v1-migrated writes. */
+  /** Identity minted by the client (ADR 0001); optional for server-side writes. */
   id?: string
-  legacyId?: string | null
   categoryId: string
   year: number
   month: number
@@ -55,7 +54,6 @@ async function createSql(
     .values({
       ...clientIdentity(input.id),
       userId,
-      legacyId: input.legacyId ?? null,
       categoryId: input.categoryId,
       year: input.year,
       month: input.month,
@@ -138,7 +136,6 @@ async function bulkInsertSql(
       inputs.map((input) => ({
         ...clientIdentity(input.id),
         userId,
-        legacyId: input.legacyId ?? null,
         categoryId: input.categoryId,
         year: input.year,
         month: input.month,

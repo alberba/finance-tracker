@@ -7,7 +7,7 @@
 #
 # Enrutado recomendado:
 # - finance_domain_engineer: reglas, calculos y modelos financieros.
-# - frontend_engineer: Astro, Vue, Pinia, estilos y migracion del runtime legacy.
+# - frontend_engineer: Astro, Vue, Pinia, estilos y migracion del runtime imperativo de src/scripts.
 # - cloudflare_backend_engineer: API, D1, proveedores externos y runtime Cloudflare.
 # - e2e_quality_engineer: Playwright, POM, fixtures y recorridos de usuario.
 # - finance_tracker_reviewer: revision final transversal y de solo lectura.

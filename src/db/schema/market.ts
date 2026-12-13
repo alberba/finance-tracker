@@ -24,7 +24,6 @@ export const marketInstruments = sqliteTable(
   'market_instruments',
   {
     id: idColumn(),
-    legacyId: text('legacy_id'),
     symbol: text('symbol').notNull(),
     /** Uppercased/trimmed `symbol`, used for provider lookups and the index below. */
     normalizedSymbol: text('normalized_symbol').notNull(),

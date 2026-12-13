@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { createTestDb, type TestDatabase } from '../d1-v2/setup'
+import { createTestDb, type TestDatabase } from '../d1/setup'
 import { createAuthentication } from '../../../src/lib/server/auth/better-auth'
 import type { Db } from '../../../src/db/client'
 import { runWithDb } from '../../../src/db/database'

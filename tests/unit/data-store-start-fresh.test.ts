@@ -1,12 +1,6 @@
-import { Effect } from 'effect'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../src/lib/client/state-initialize', () => ({
-  initializeFreshState: vi.fn(),
-}))
-
-import { initializeFreshState } from '../../src/lib/client/state-initialize'
 import { useDataStore } from '../../src/stores/data'
 
 /**
@@ -21,10 +15,20 @@ function stubDom(): { reload: ReturnType<typeof vi.fn> } {
   return { reload }
 }
 
-describe("useDataStore — 'empezar de cero'", () => {
+function mockFetchOnce(response: { status: number; body: unknown }): void {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue({
+      ok: response.status >= 200 && response.status < 300,
+      status: response.status,
+      json: () => Promise.resolve(response.body),
+    }),
+  )
+}
+
+describe("useDataStore — 'empezar de cero' (#605: la inicialización vive aquí)", () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    vi.mocked(initializeFreshState).mockReset()
   })
 
   afterEach(() => {
@@ -32,24 +36,33 @@ describe("useDataStore — 'empezar de cero'", () => {
     vi.unstubAllGlobals()
   })
 
-  it('startFresh() calls the API and reloads the page on success', async () => {
-    vi.mocked(initializeFreshState).mockReturnValue(
-      Effect.succeed({ ok: true, alreadyInitialized: false }),
-    )
+  it('startFresh() posts to the initialize endpoint and reloads on success', async () => {
+    mockFetchOnce({ status: 201, body: { ok: true, alreadyInitialized: false } })
     const { reload } = stubDom()
 
-    const store = useDataStore()
-    await store.startFresh()
+    await useDataStore().startFresh()
 
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/state/initialize',
+      expect.objectContaining({ method: 'POST' }),
+    )
     expect(reload).toHaveBeenCalledTimes(1)
   })
 
-  it('startFresh() does not reload the page when the API call fails', async () => {
-    vi.mocked(initializeFreshState).mockReturnValue(Effect.succeed({ ok: false, error: 'boom' }))
+  it('startFresh() does not reload when the server refuses (401)', async () => {
+    mockFetchOnce({ status: 401, body: { ok: false, error: 'Se requiere autenticación.' } })
     const { reload } = stubDom()
 
-    const store = useDataStore()
-    await store.startFresh()
+    await useDataStore().startFresh()
+
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('startFresh() does not reload when the network fails', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('network down')))
+    const { reload } = stubDom()
+
+    await useDataStore().startFresh()
 
     expect(reload).not.toHaveBeenCalled()
   })

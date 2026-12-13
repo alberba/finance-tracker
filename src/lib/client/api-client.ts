@@ -5,7 +5,7 @@
  * Sentry una sola vez y antes de fallar el Effect.
  *
  * No es el único camino del proyecto hacia `/api/**`: `src/services/market-api.ts`,
- * `src/lib/client/state-initialize.ts` y `src/stores/sync.ts` todavía llaman a
+ * `src/stores/data.ts` y `src/stores/sync.ts` todavía llaman a
  * `ClientHttp` directamente. Y un wrapper que detecta por su cuenta un contrato
  * roto (el 2xx sin transacción de `stockevents-api.ts`) reporta ese caso con este
  * mismo reporter, exactamente una vez; acá no se re-reporta.

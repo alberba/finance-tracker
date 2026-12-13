@@ -78,10 +78,10 @@ main = "../../sentry.server.config.ts"
 compatibility_date = "2026-02-23"
 compatibility_flags = ["nodejs_compat"]
 [[d1_databases]]
-binding = "finance_tracker_db_v2"
+binding = "finance_tracker_db"
 database_name = "finance-auth-e2e"
 database_id = "${crypto.randomUUID()}"
-migrations_dir = "../../migrations-v2"
+migrations_dir = "../../migrations"
 [vars]
 TEST_AUTH_ENABLED = "true"
 BETTER_AUTH_URL = "http://localhost:${port}"

@@ -66,6 +66,7 @@ export interface ReviewBar {
 }
 
 export interface ReviewCategory {
+  categoryId: string
   category: string
   plan: number
   actual: number
@@ -157,6 +158,7 @@ export function reviewCategories(rows: BudgetRow[], position: ReviewPosition): R
     const pct = (value: number) => Math.round((value / max) * 1000) / 10
     return [
       {
+        categoryId: row.categoryId,
         category: row.category,
         plan,
         actual,
@@ -199,6 +201,7 @@ export function defaultDraft(category: ReviewCategory, mode: DecisionMode): stri
 }
 
 export interface ReviewChange {
+  categoryId: string
   category: string
   before: number
   after: number
@@ -210,10 +213,11 @@ export function reviewChanges(
   decisions: Record<string, Decision | undefined>,
 ): ReviewChange[] {
   return categories.flatMap((category) => {
-    const after = decisionAmount(category, decisions[category.category])
+    const after = decisionAmount(category, decisions[category.categoryId])
     if (Math.abs(after - category.plan) < 0.005) return []
     return [
       {
+        categoryId: category.categoryId,
         category: category.category,
         before: category.plan,
         after,
@@ -235,11 +239,11 @@ export function reviewTotals(
   decisions: Record<string, Decision | undefined>,
 ): ReviewTotals {
   return {
-    reviewed: categories.filter((c) => decisions[c.category]).length,
+    reviewed: categories.filter((c) => decisions[c.categoryId]).length,
     total: categories.length,
     planBefore: round2(categories.reduce((sum, c) => sum + c.plan, 0)),
     planAfter: round2(
-      categories.reduce((sum, c) => sum + decisionAmount(c, decisions[c.category]), 0),
+      categories.reduce((sum, c) => sum + decisionAmount(c, decisions[c.categoryId]), 0),
     ),
   }
 }
@@ -292,7 +296,7 @@ export function reviewStrip(categories: ReviewCategory[], closed: Month): Review
 }
 
 export interface PlanWrite {
-  category: string
+  categoryId: string
   /** The twelve months as they were. */
   before: number[]
   /** The twelve months with the new amount from `from` through December. */
@@ -302,11 +306,11 @@ export interface PlanWrite {
 /** The plans to save: each changed category keeps its earlier months and takes the new amount after. */
 export function applyPlan(rows: BudgetRow[], changes: ReviewChange[], from: Month): PlanWrite[] {
   return changes.flatMap((change) => {
-    const row = rows.find((r) => r.category === change.category)
+    const row = rows.find((r) => r.categoryId === change.categoryId)
     if (!row) return []
     const before = row.cells.map((cell) => cell.planned)
     const after = before.map((value, index) => (index + 1 >= from ? change.after : value))
-    return [{ category: change.category, before, after }]
+    return [{ categoryId: change.categoryId, before, after }]
   })
 }
 

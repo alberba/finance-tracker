@@ -1,15 +1,14 @@
-import { ALL_MONTHS, atMonth, monthIndex, type Month } from '../lib/month'
+import { ALL_MONTHS, atMonth, type Month } from '../lib/month'
 import { defineStore } from 'pinia'
 import { computed } from 'vue'
 
 import { useToast } from '../composables/useToast'
 import { buildBudgetViewModel } from '../domain/budget/view-model'
-import {
-  resolveOrCreateCategoryId,
-  syncBudgetEntry,
-  type CategoryKind,
-} from '../lib/client/command-mapping'
-import type { BudgetType, State } from '../scripts/types'
+import { plannedAmount, upsertBudgetCell } from '../lib/budget-cells'
+import { categoriesOfKind, categoryNameOf } from '../lib/categories'
+import { publishBudgetCellSet } from '../lib/client/budget-write'
+import { settledCategoryId } from '../lib/client/category-write'
+import type { Category } from '../scripts/types'
 import { round2 } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
 
@@ -18,94 +17,72 @@ export const useBudgetStore = defineStore('budget', () => {
   const { showToast } = useToast()
 
   const viewModel = computed(() => buildBudgetViewModel(financialStateStore.state))
-  const budget = computed(() => financialStateStore.budget)
-  const incomeCategories = computed(() => financialStateStore.state.incomeCategories)
-  const expenseCategories = computed(() => financialStateStore.state.expenseCategories)
-  const savingCategories = computed(() => financialStateStore.state.savingCategories)
-  const investmentCategories = computed(() => financialStateStore.state.investmentCategories)
+  const budgetCells = computed(() => financialStateStore.budgetCells)
 
-  function getCategoriesForType(type: BudgetType): string[] {
-    if (type === 'income') {
-      return incomeCategories.value
-    }
-    if (type === 'expense') {
-      return expenseCategories.value
-    }
-    if (type === 'saving') {
-      return savingCategories.value
-    }
-    return investmentCategories.value
+  function getCategoriesForType(type: Category['kind']): Category[] {
+    return categoriesOfKind(financialStateStore.state.categories, type)
   }
 
-  function ensureRow(draft: State, type: BudgetType, category: string): number[] {
-    draft.budget[type] ??= {}
-    const row = (draft.budget[type][category] ??= [])
-    while (row.length < 12) row.push(0)
-    return row
-  }
-
-  function syncMonths(type: BudgetType, category: string, amounts: Map<Month, number>): void {
-    if (!amounts.size) return
-    const year = financialStateStore.year
+  function syncMonths(categoryId: string, year: number, amounts: Map<Month, number>): void {
+    if (!amounts.size || !categoryId) return
     const currency = financialStateStore.currency
     void (async () => {
-      // `resolveOrCreateCategoryId`, not `resolveCategoryId`: a cell's
-      // `categoryId` is required, so a category that hasn't synced yet must
-      // not make this drop the cell's first edit (audit §4.7).
-      const categoryId = await resolveOrCreateCategoryId(type as CategoryKind, category)
-      if (!categoryId) {
-        return
-      }
-      // Addressed by the cell's own natural key — category, year, month
-      // (ADR 0001; audit §4.4 — a year-less key let a same-month edit in
-      // another year resolve to last year's row).
+      // Addressed by the cell's own natural key — category, explicit year,
+      // month (ADR 0001; audit §4.4): the intention carries its year, so
+      // editing another year's cell never depends on the active year. The
+      // category id is the one the cell already carries; its create, if
+      // still queued, lands first in the same flush.
+      const settledId = await settledCategoryId(categoryId)
+      if (!settledId) return
       for (const [month, amount] of amounts) {
-        await syncBudgetEntry(categoryId, year, month, amount, currency)
+        await publishBudgetCellSet(settledId, year, month, amount, currency)
       }
     })()
   }
 
-  function updateBudgetValue(
-    type: BudgetType,
-    category: string,
-    month: Month,
-    value: number,
-  ): void {
+  /** Fixes one cell's amount: the year travels in the intention (#609). */
+  function updateBudgetValue(categoryId: string, year: number, month: Month, value: number): void {
     const amount = round2(value)
     financialStateStore.commitState((draft) => {
-      ensureRow(draft, type, category)[monthIndex(month)] = amount
+      draft.budgetCells = upsertBudgetCell(draft.budgetCells, { categoryId, year, month, amount })
     })
-    syncMonths(type, category, new Map([[month, amount]]))
+    syncMonths(categoryId, year, new Map([[month, amount]]))
   }
 
-  /** The twelve months of a category at once: one commit, a sync per month that changed. */
+  /**
+   * One category's twelve months of a year at once: one commit, a sync per
+   * month that changed. `plan` is indexed from January (month 1 at index 0).
+   */
   function saveBudgetPlan(
-    type: BudgetType,
-    category: string,
+    categoryId: string,
+    year: number,
     plan: readonly number[],
     { notify = true }: { notify?: boolean } = {},
   ): void {
     const changed = new Map<Month, number>()
     financialStateStore.commitState((draft) => {
-      const row = ensureRow(draft, type, category)
       for (const month of ALL_MONTHS) {
         const amount = round2(atMonth(plan, month) ?? 0)
-        if (row[monthIndex(month)] === amount) continue
-        row[monthIndex(month)] = amount
+        if (plannedAmount(draft.budgetCells, categoryId, year, month) === amount) continue
+        draft.budgetCells = upsertBudgetCell(draft.budgetCells, {
+          categoryId,
+          year,
+          month,
+          amount,
+        })
         changed.set(month, amount)
       }
     })
-    syncMonths(type, category, changed)
-    if (notify) showToast(`Plan de ${category} guardado.`)
+    syncMonths(categoryId, year, changed)
+    if (notify) {
+      const name = categoryNameOf(financialStateStore.state.categories, categoryId)
+      showToast(`Plan de ${name} guardado.`)
+    }
   }
 
   return {
     viewModel,
-    budget,
-    incomeCategories,
-    expenseCategories,
-    savingCategories,
-    investmentCategories,
+    budgetCells,
     getCategoriesForType,
     updateBudgetValue,
     saveBudgetPlan,

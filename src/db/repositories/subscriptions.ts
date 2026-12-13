@@ -3,7 +3,7 @@
 import { and, eq } from 'drizzle-orm'
 import { lift } from '../database'
 import { fromMinorUnits, toMinorUnits } from '../../lib/money'
-import { categories, subscriptions } from '../schema'
+import { subscriptions } from '../schema'
 import {
   type Db,
   assertOwnedReferences,
@@ -20,12 +20,10 @@ export type SubscriptionRow = Omit<
 > & { amount: number; isActive: boolean }
 
 export interface CreateSubscriptionInput {
-  /** Identity minted by the client (ADR 0001); omitted by v1-migrated writes. */
+  /** Identity minted by the client (ADR 0001); optional for server-side writes. */
   id?: string
-  legacyId?: string | null
   name: string
   categoryId?: string | null
-  categoryName?: string
   accountId?: string | null
   amount: number
   currency: string
@@ -38,7 +36,6 @@ export interface CreateSubscriptionInput {
 export interface UpdateSubscriptionInput {
   name?: string
   categoryId?: string | null
-  categoryName?: string
   accountId?: string | null
   amount?: number
   currency?: string
@@ -54,29 +51,6 @@ function toRow(row: typeof subscriptions.$inferSelect): SubscriptionRow {
     amount: fromMinorUnits(row.amountMinor, row.currency),
     isActive: fromFlag(row.isActive),
   }
-}
-
-async function resolveCategoryId(
-  db: Db,
-  userId: string,
-  input: { categoryId?: string | null; categoryName?: string },
-  fallback: string | null,
-): Promise<string | null> {
-  if (input.categoryId) return input.categoryId
-  if (input.categoryName) {
-    const [category] = await db
-      .select({ id: categories.id })
-      .from(categories)
-      .where(
-        and(
-          eq(categories.userId, userId),
-          eq(categories.kind, 'expense'),
-          eq(categories.name, input.categoryName),
-        ),
-      )
-    if (category) return category.id
-  }
-  return input.categoryId === null ? null : fallback
 }
 
 async function listByUserSql(db: Db, userId: string): Promise<SubscriptionRow[]> {
@@ -97,7 +71,7 @@ async function createSql(
   userId: string,
   input: CreateSubscriptionInput,
 ): Promise<SubscriptionRow> {
-  const categoryId = await resolveCategoryId(db, userId, input, null)
+  const categoryId = input.categoryId ?? null
   await assertOwnedReferences(db, userId, { accountId: input.accountId, categoryId })
   const now = nowIso()
   const [row] = await db
@@ -105,7 +79,6 @@ async function createSql(
     .values({
       ...clientIdentity(input.id),
       userId,
-      legacyId: input.legacyId ?? null,
       name: input.name,
       categoryId,
       accountId: input.accountId ?? null,
@@ -133,7 +106,7 @@ async function updateSql(
   if (!existing) {
     return undefined
   }
-  const categoryId = await resolveCategoryId(db, userId, input, existing.categoryId)
+  const categoryId = input.categoryId === undefined ? existing.categoryId : input.categoryId
   await assertOwnedReferences(db, userId, { accountId: input.accountId, categoryId })
   const nextCurrency = input.currency ?? existing.currency
   const nextAmount = input.amount ?? existing.amount
@@ -202,7 +175,6 @@ async function bulkInsertSql(
       inputs.map((input) => ({
         ...clientIdentity(input.id),
         userId,
-        legacyId: input.legacyId ?? null,
         name: input.name,
         categoryId: input.categoryId ?? null,
         accountId: input.accountId ?? null,

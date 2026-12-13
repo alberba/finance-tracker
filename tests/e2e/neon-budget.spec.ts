@@ -3,7 +3,7 @@ import type { Month } from '../../src/lib/month'
 import { test, expect } from './fixtures'
 import type { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { expectSyncCommand } from './pages/sync'
-import { editScenarioState } from './seed-sync-v2'
+import { editScenarioState } from './seed-sync'
 
 /**
  * Presupuesto (#433), desktop. The clock sits on 20 March 2026, the newest month of the seed.
@@ -24,9 +24,21 @@ async function resetCategory(
 ): Promise<void> {
   await tracker.goto()
   await editScenarioState(page, (state) => {
-    state.budget.expense[category] = Array<number>(12).fill(plan)
+    const categoryId =
+      state.categories.find((c) => c.kind === 'expense' && c.name === category)?.id ?? null
+    if (categoryId) {
+      state.budgetCells = [
+        ...state.budgetCells.filter((cell) => cell.categoryId !== categoryId),
+        ...Array.from({ length: 12 }, (_, index) => ({
+          categoryId,
+          year: state.year,
+          month: (index + 1) as Month,
+          amount: plan,
+        })),
+      ]
+    }
     state.transactions = state.transactions.filter(
-      (tx) => !(tx.type === 'expense' && tx.category === category),
+      (tx) => !(tx.type === 'expense' && tx.categoryId === categoryId),
     )
     if (spent) {
       state.transactions.push({
@@ -35,7 +47,7 @@ async function resetCategory(
         month: 3 as Month,
         type: 'expense',
         accountId: state.accounts[0].id,
-        category,
+        categoryId,
         description: `e2e ${category}`,
         amount: spent,
       })

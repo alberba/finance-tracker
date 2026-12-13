@@ -22,9 +22,8 @@ export type GoalRow = Omit<
 }
 
 export interface CreateGoalInput {
-  /** Identity minted by the client (ADR 0001); omitted by v1-migrated writes. */
+  /** Identity minted by the client (ADR 0001); optional for server-side writes. */
   id?: string
-  legacyId?: string | null
   key: string
   /** The saving category a savings goal sums; absent on wealth and investment goals. */
   categoryId?: string | null
@@ -103,7 +102,6 @@ export const create = (userId: string, input: CreateGoalInput) =>
       .values({
         ...clientIdentity(input.id),
         userId,
-        legacyId: input.legacyId ?? null,
         key: input.key,
         categoryId: input.categoryId ?? null,
         name: input.name,
@@ -194,7 +192,6 @@ export const bulkInsert = (userId: string, inputs: CreateGoalInput[]) =>
         inputs.map((input) => ({
           ...clientIdentity(input.id),
           userId,
-          legacyId: input.legacyId ?? null,
           key: input.key,
           name: input.name,
           targetYear: input.targetYear ?? null,

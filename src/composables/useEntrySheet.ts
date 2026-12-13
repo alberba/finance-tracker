@@ -6,7 +6,7 @@ import type { InvestmentSide, PendingMovement } from '../scripts/types'
 export interface InvestmentEntryPreset {
   side: InvestmentSide
   symbol: string
-  category: string
+  categoryId: string | null
   accountId?: string
   /** The investment account the asset is: where the operation lands. */
   destinationAccountId?: string

@@ -9,15 +9,13 @@ function state(): State {
   return {
     year: 2020,
     accounts: [
-      { id: 'bank', name: 'Banco', openingBalance: 1000 },
-      { id: 'cash', name: 'Efectivo', openingBalance: 50 },
+      { kind: 'cash', id: 'bank', name: 'Banco', openingBalance: 1000 },
+      { kind: 'cash', id: 'cash', name: 'Efectivo', openingBalance: 50 },
+      { kind: 'investment', id: 'fund', name: 'Fondo', openingBalance: 2000 },
+      { kind: 'liability', id: 'car', name: 'Coche', openingBalance: 500 },
     ],
-    investmentAssets: [{ id: 'fund', name: 'Fondo', openingBalance: 2000 }],
-    liabilities: [{ id: 'car', name: 'Coche', openingBalance: 500 }],
     transactions: [],
-    snapshots: {
-      '2': { month: 2, accounts: { bank: 1200 }, investments: {}, liabilities: {} },
-    },
+    wealthSnapshots: [{ id: 'snap-2020-02', year: 2020, month: 2, balances: { bank: 1200 } }],
   } as unknown as State
 }
 
@@ -48,9 +46,9 @@ describe('buildWealthViewModel', () => {
     const vm = buildWealthViewModel(state(), 2)
 
     expect(vm.groups.map((group) => [group.kind, group.title, group.rows.length])).toEqual([
-      ['accounts', 'Liquidez', 2],
-      ['investments', 'Inversión', 1],
-      ['liabilities', 'Deuda', 1],
+      ['cash', 'Liquidez', 2],
+      ['investment', 'Inversión', 1],
+      ['liability', 'Deuda', 1],
     ])
     expect(vm.groups[0].rows[0]).toMatchObject({
       id: 'bank',

@@ -13,9 +13,10 @@ import type { BudgetType } from '../../../scripts/types'
 export type StartMode = 'saved' | 'average' | 'current' | 'blank'
 
 export interface PrepareRow {
-  /** Unique across groups: `type:category`. */
+  /** Unique across groups: `type:categoryId`. */
   key: string
   type: BudgetType
+  categoryId: string
   category: string
   label: string
   /** Mean of the actuals of this year's closed months; null when none has closed. */
@@ -91,8 +92,9 @@ function buildRow(type: BudgetType, row: BudgetRow, current: Month, target: Mont
   const closed = row.cells.filter((cell) => cell.status === 'closed')
   const total = closed.reduce((sum, cell) => sum + (cell.actual ?? 0), 0)
   return {
-    key: `${type}:${row.category}`,
+    key: `${type}:${row.categoryId}`,
     type,
+    categoryId: row.categoryId,
     category: row.category,
     label: row.label,
     average: closed.length ? round2(total / closed.length) : null,
@@ -243,7 +245,7 @@ export function barLabel(groups: readonly PrepareGroup[], figure: Split): string
 
 export interface BudgetWrite {
   type: BudgetType
-  category: string
+  categoryId: string
   month: Month
   value: number
 }
@@ -262,11 +264,11 @@ export function cellsToWrite(
   const last = repeat ? 12 : target
   return allRows(groups).flatMap((row) => {
     const value = round2(values[row.key] ?? 0)
-    const stored = view.types[row.type].rows.find((r) => r.category === row.category)
+    const stored = view.types[row.type].rows.find((r) => r.categoryId === row.categoryId)
     if (!stored) return []
     return ALL_MONTHS.filter((month) => month >= target && month <= last)
       .filter((month) => Math.abs(atMonth(stored.cells, month).planned - value) >= 0.005)
-      .map((month) => ({ type: row.type, category: row.category, month, value }))
+      .map((month) => ({ type: row.type, categoryId: row.categoryId, month, value }))
   })
 }
 

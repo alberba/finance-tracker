@@ -7,12 +7,12 @@ main = "./sentry.server.config.ts"
 compatibility_date = "2026-02-23"
 compatibility_flags = ["nodejs_compat"]
 
-# v2 relational schema (WP1).
+# Relational schema (WP1).
 [[d1_databases]]
-binding = "finance_tracker_db_v2"
-database_name = "finance-tracker-db-v2"
+binding = "finance_tracker_db"
+database_name = "finance-tracker-db"
 database_id = "5c310761-3066-41c4-9133-66ba39d1a65e"
-migrations_dir = "migrations-v2"
+migrations_dir = "migrations"
 
 [vars]
 BETTER_AUTH_URL = "https://finance-tracker.albertsalomv.workers.dev"

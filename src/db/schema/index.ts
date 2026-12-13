@@ -1,5 +1,5 @@
 /**
- * Barrel re-exporting every v2 table, for `drizzle.config.ts` and
+ * Barrel re-exporting every table, for `drizzle.config.ts` and
  * `src/db/client.ts`. Table modules are split per domain area (see
  * `docs/archive/work-packages.md`, WP1) instead of one giant file.
  */

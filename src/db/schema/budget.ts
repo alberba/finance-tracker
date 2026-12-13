@@ -20,7 +20,6 @@ export const budgetEntries = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id),
-    legacyId: text("legacy_id"),
     categoryId: text("category_id")
       .notNull()
       .references(() => categories.id),
@@ -35,7 +34,6 @@ export const budgetEntries = sqliteTable(
   (table) => [
     index("budget_entries_user_id_idx").on(table.userId),
     index("budget_entries_user_id_year_month_idx").on(table.userId, table.year, table.month),
-    uniqueIndex("budget_entries_user_id_legacy_id_idx").on(table.userId, table.legacyId),
     uniqueIndex("budget_entries_user_id_category_year_month_idx").on(
       table.userId,
       table.categoryId,
@@ -45,7 +43,7 @@ export const budgetEntries = sqliteTable(
   ],
 );
 
-/** A savings/investment target (e.g. "short", "investmentTotal" in v1). */
+/** A savings/investment target (e.g. "short", "investmentTotal"). */
 export const goals = sqliteTable(
   "goals",
   {
@@ -53,7 +51,6 @@ export const goals = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id),
-    legacyId: text("legacy_id"),
     key: text("key").notNull(),
     // A savings goal (objetivo de ahorro) is tied to a saving category; the three wealth
     // goals and the investment ones leave it null.
@@ -71,7 +68,6 @@ export const goals = sqliteTable(
   },
   (table) => [
     index("goals_user_id_idx").on(table.userId),
-    uniqueIndex("goals_user_id_legacy_id_idx").on(table.userId, table.legacyId),
     uniqueIndex("goals_user_id_key_idx").on(table.userId, table.key),
   ],
 );

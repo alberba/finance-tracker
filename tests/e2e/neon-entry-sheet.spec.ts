@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
-import { editScenarioState, readScenarioState } from './seed-sync-v2'
+import { editScenarioState, readScenarioState } from './seed-sync'
 import { expectSyncCommand } from './pages/sync'
 import { typeOnKeypad } from './entry-keypad'
 
@@ -287,7 +287,7 @@ test.describe('Editar y confirmar un pendiente', () => {
         id: 'rent-rule',
         type: 'expense',
         accountId: state.accounts[0].id,
-        category: state.expenseCategories[0],
+        categoryId: state.categories.find((c) => c.kind === 'expense')!.id,
         description: 'Alquiler',
         amount: 900,
         frequency: 'monthly',
@@ -302,7 +302,9 @@ test.describe('Editar y confirmar un pendiente', () => {
         id: 'vwce-rule',
         type: 'investment',
         accountId: state.accounts[0].id,
-        category: 'Fondos Indexados',
+        categoryId: state.categories.find(
+          (c) => c.kind === 'investment' && c.name === 'Fondos Indexados',
+        )!.id,
         description: 'Compra VWCE',
         amount: 100,
         frequency: 'monthly',

@@ -335,6 +335,7 @@ export function aggregate(
 }
 
 export interface GridRow {
+  categoryId: string
   category: string
   cells: GridCell[]
   total: Aggregate
@@ -361,6 +362,7 @@ export function buildGrid(
   const rows = view.rows.map((row): GridRow => {
     const cells = months.map((month) => atMonth(row.cells, month))
     return {
+      categoryId: row.categoryId,
       category: row.category,
       cells: cells.map((cell) => gridCell(type, row.category, cell, currentMonth)),
       total: aggregate(type, cells, true),
@@ -406,6 +408,7 @@ export function monthAria(type: BudgetType, month: Month): string {
 // ---- One month's list ------------------------------------------------------
 
 export interface MonthLine {
+  categoryId: string
   category: string
   actual: number | null
   plan: number
@@ -425,26 +428,27 @@ export function remainingText(type: BudgetType, left: number): string {
   return `${word} ${whole(left)} €`
 }
 
-function monthLine(type: BudgetType, category: string, cell: BudgetCell): MonthLine {
+function monthLine(type: BudgetType, row: BudgetRow, cell: BudgetCell): MonthLine {
   const actual = cell.actual
   const spent = actual ?? 0
   const closed = cell.status === 'closed'
   return {
-    category,
+    categoryId: row.categoryId,
+    category: row.category,
     actual,
     plan: cell.planned,
     tone: actual === null ? null : deviationTone(type, cell.planned, actual, closed),
     bar: barOf(cell.planned, actual),
     remaining: remainingText(type, cell.planned - spent),
     remainingTone: deviationTone(type, cell.planned, spent, closed),
-    editLabel: editLabel(category, cell.month),
+    editLabel: editLabel(row.category, cell.month),
     ratio: actual === null ? -1 : cell.planned ? actual / cell.planned : 0,
   }
 }
 
 export interface MonthList {
   lines: MonthLine[]
-  total: Omit<MonthLine, 'category' | 'editLabel' | 'ratio'>
+  total: Omit<MonthLine, 'categoryId' | 'category' | 'editLabel' | 'ratio'>
 }
 
 /** One line per category, the closest to (or past) its budget first, and the month's total. */
@@ -455,7 +459,7 @@ export function buildMonthList(
   currentMonth: number,
 ): MonthList {
   const lines = view.rows
-    .map((row) => monthLine(type, row.category, atMonth(row.cells, month)))
+    .map((row) => monthLine(type, row, atMonth(row.cells, month)))
     .sort((a, b) => b.ratio - a.ratio)
   const total = aggregate(
     type,

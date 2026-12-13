@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/view-model'
 import type { Month } from '../../src/lib/month'
 import { assetDetail } from '../../src/neon/sections/investment/asset-view-model'
-import { normalizeState } from '../../src/scripts/state'
-import type { State } from '../../src/scripts/types'
+import { makeState } from '../helpers/state'
+import type { State, Transaction } from '../../src/scripts/types'
 
 function operation(
   id: string,
@@ -14,7 +14,7 @@ function operation(
   units: number,
   unitPrice: number,
   { fee = 0, declared = true }: { fee?: number; declared?: boolean } = {},
-) {
+): Transaction {
   const gross = units * unitPrice
   return {
     id,
@@ -22,7 +22,7 @@ function operation(
     month: Number(date.slice(5, 7)) as Month,
     type: 'investment',
     accountId: 'broker',
-    category,
+    categoryId: category,
     description: `${side === 'buy' ? 'Compra' : 'Venta'} ${units} VWCE`,
     amount: side === 'buy' ? gross + fee : gross - fee,
     side,
@@ -40,15 +40,18 @@ function operation(
  * 1.980 €, 132 € each. Oro has no operation with units.
  */
 function portfolio(overrides: Record<string, unknown> = {}): State {
-  return normalizeState({
+  return makeState({
     year: 2026,
     currency: 'EUR',
-    accounts: [{ id: 'broker', name: 'Broker', openingBalance: 0 }],
-    investmentAssets: [
-      { id: 'fondos', name: 'Fondos', openingBalance: 0 },
-      { id: 'oro', name: 'Oro', openingBalance: 0 },
+    accounts: [
+      { kind: 'cash', id: 'broker', name: 'Broker', openingBalance: 0 },
+      { kind: 'investment', id: 'fondos', name: 'Fondos', openingBalance: 0 },
+      { kind: 'investment', id: 'oro', name: 'Oro', openingBalance: 0 },
     ],
-    liabilities: [],
+    categories: [
+      { id: 'Fondos', kind: 'investment', name: 'Fondos', sortOrder: 0 },
+      { id: 'Oro', kind: 'investment', name: 'Oro', sortOrder: 1 },
+    ],
     transactions: [
       operation('t1', 'Fondos', '2026-01-10', 'buy', 10, 100, { fee: 1.5, declared: false }),
       operation('t2', 'Fondos', '2026-02-15', 'buy', 10, 120),
@@ -59,12 +62,14 @@ function portfolio(overrides: Record<string, unknown> = {}): State {
         month: 2,
         type: 'investment',
         accountId: 'broker',
-        category: 'Oro',
+        categoryId: 'Oro',
         description: 'Aportación oro',
         amount: 200,
       },
     ],
-    snapshots: { '3': { month: 3, investments: { fondos: 1980, oro: 180 }, accounts: {} } },
+    wealthSnapshots: [
+      { id: 'snap-2026-03', year: 2026, month: 3, balances: { fondos: 1980, oro: 180 } },
+    ],
     contributions: [],
     instruments: [
       {

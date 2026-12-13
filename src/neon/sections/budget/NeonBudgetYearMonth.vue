@@ -18,15 +18,15 @@ import {
 // plan (a click turns it into a field) and what is left or over.
 const props = defineProps<{ type: BudgetType; month: Month; list: MonthList }>()
 const emit = defineEmits<{
-  plan: [category: string]
-  update: [category: string, month: Month, value: number]
+  plan: [categoryId: string]
+  update: [categoryId: string, month: Month, value: number]
 }>()
 
 const editing = ref<string | null>(null)
 
-function save(category: string, value: number): void {
+function save(categoryId: string, value: number): void {
   editing.value = null
-  emit('update', category, props.month, value)
+  emit('update', categoryId, props.month, value)
 }
 
 // Same columns in the header, every row and the total.
@@ -64,7 +64,7 @@ function toneClass(tone: 'gain' | 'loss' | null): string {
       <ul>
         <li
           v-for="line in list.lines"
-          :key="line.category"
+          :key="line.categoryId"
           :class="COLUMNS"
           class="border-line min-h-[68px] border-t"
         >
@@ -72,7 +72,7 @@ function toneClass(tone: 'gain' | 'loss' | null): string {
             type="button"
             class="text-text outline-accent min-h-10 min-w-0 truncate text-left text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
             :aria-label="`Plan de ${line.category} para el año`"
-            @click="emit('plan', line.category)"
+            @click="emit('plan', line.categoryId)"
           >
             {{ line.category }}
           </button>
@@ -84,12 +84,12 @@ function toneClass(tone: 'gain' | 'loss' | null): string {
           <NeonBudgetYearBar :bar="line.bar" :excess="type === 'income' ? 'gain' : 'loss'" large />
           <span class="min-w-0">
             <NeonBudgetPlanEditor
-              v-if="editing === line.category"
+              v-if="editing === line.categoryId"
               wide
               :plan="line.plan"
               :label="line.editLabel"
               :save-label="saveLabel(line.category, month)"
-              @save="(value) => save(line.category, value)"
+              @save="(value) => save(line.categoryId, value)"
               @cancel="editing = null"
             />
             <button
@@ -97,7 +97,7 @@ function toneClass(tone: 'gain' | 'loss' | null): string {
               type="button"
               class="text-muted outline-accent min-h-8 cursor-text text-[15px] font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
               :aria-label="line.editLabel"
-              @click="editing = line.category"
+              @click="editing = line.categoryId"
             >
               de {{ whole(line.plan) }} €
             </button>

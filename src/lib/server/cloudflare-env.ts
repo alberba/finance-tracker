@@ -11,8 +11,8 @@ export interface RuntimeEnv {
   GITHUB_CLIENT_SECRET?: string
   /** Loopback-only external mail server for real Worker E2E. */
   TEST_RESEND_URL?: string
-  /** v2 relational database (WP1) — Drizzle client factory in `src/db/client.ts`. */
-  finance_tracker_db_v2?: unknown
+  /** Relational database (WP1) — Drizzle client factory in `src/db/client.ts`. */
+  finance_tracker_db?: unknown
   GITHUB_ISSUE_TOKEN?: string
   GITHUB_TOKEN?: string
   GITHUB_OWNER?: string

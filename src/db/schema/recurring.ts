@@ -1,6 +1,6 @@
 /** Subscriptions, recurring rules, and their generated pending movements. */
 
-import { sqliteTable, text, integer, index, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, index } from "drizzle-orm/sqlite-core";
 import {
   idColumn,
   createdAtColumn,
@@ -20,14 +20,11 @@ export const subscriptions = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id),
-    legacyId: text("legacy_id"),
     name: text("name").notNull(),
     categoryId: text("category_id").references(() => categories.id),
     accountId: text("account_id").references(() => accounts.id),
     amountMinor: moneyMinorColumn("amount_minor"),
     currency: currencyColumn(),
-    /** Kept only to recover subscriptions written before start dates existed. */
-    legacyBillingDay: integer("billing_day"),
     startDate: text("start_date"),
     nextChargeDate: text("next_charge_date"),
     frequency: text("frequency").notNull(),
@@ -38,7 +35,6 @@ export const subscriptions = sqliteTable(
   },
   (table) => [
     index("subscriptions_user_id_idx").on(table.userId),
-    uniqueIndex("subscriptions_user_id_legacy_id_idx").on(table.userId, table.legacyId),
   ],
 );
 
@@ -58,7 +54,6 @@ export const recurringRules = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id),
-    legacyId: text("legacy_id"),
     name: text("name").notNull(),
     type: text("type").notNull(),
     accountId: text("account_id").references(() => accounts.id),
@@ -90,7 +85,6 @@ export const recurringRules = sqliteTable(
       table.status,
       table.nextRunDate,
     ),
-    uniqueIndex("recurring_rules_user_id_legacy_id_idx").on(table.userId, table.legacyId),
   ],
 );
 
@@ -99,7 +93,7 @@ export const recurringRules = sqliteTable(
  * the same movement template as its rule, plus a date. It carries its own
  * copy because the user may edit the occurrence without touching the rule,
  * and `transaction_id` records the movement a confirmation produced — by
- * the client's own movement id, the one `transactions.legacy_id` carries —
+ * the client's own movement id, which is the movement row's primary key —
  * so confirming twice cannot produce it twice.
  */
 export const pendingMovements = sqliteTable(
@@ -109,7 +103,6 @@ export const pendingMovements = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id),
-    legacyId: text("legacy_id"),
     recurringRuleId: text("recurring_rule_id")
       .notNull()
       .references(() => recurringRules.id, { onDelete: "cascade" }),
@@ -141,6 +134,5 @@ export const pendingMovements = sqliteTable(
       table.status,
       table.dueDate,
     ),
-    uniqueIndex("pending_movements_user_id_legacy_id_idx").on(table.userId, table.legacyId),
   ],
 );

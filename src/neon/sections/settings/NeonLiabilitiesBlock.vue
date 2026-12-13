@@ -17,16 +17,16 @@ defineProps<{ table: LiabilitiesTable }>()
 const emit = defineEmits<{ ask: [deletion: PendingDeletion] }>()
 
 const settingsStore = useSettingsStore()
-const actions = useEntityActions('liabilities')
+const actions = useEntityActions('liability')
 const COLUMNS = 'grid-cols-[minmax(0,2fr)_190px_112px]'
 
 function rename(row: Entity, name: string): void {
-  settingsStore.saveEntity('liabilities', row.id, name, row.openingBalance)
+  settingsStore.saveEntity(row.id, name, row.openingBalance)
 }
 
 function rebalance(row: Entity, text: string): void {
   const value = parseAmount(text)
-  if (value !== null) settingsStore.saveEntity('liabilities', row.id, row.name, value)
+  if (value !== null) settingsStore.saveEntity(row.id, row.name, value)
 }
 
 function askDelete(row: Entity): void {

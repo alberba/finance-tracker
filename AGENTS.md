@@ -7,7 +7,7 @@
   operations and the issue-comments gotcha.
 - Triage: read [triage-labels](docs/agents/triage-labels.md) for the canonical roles and labels.
 - Domain exploration: read [domain](docs/agents/domain.md) for vocabulary and ADRs.
-- Sync changes or adding/changing a movement type: read [sync-v2](docs/architecture/sync-v2.md) for
+- Sync changes or adding/changing a movement type: read [sync](docs/architecture/sync.md) for
   store-to-D1 field paths, the shared movement command conversion and the type checklist.
 - UI or `/design`: [DESIGN.md](DESIGN.md) is authoritative (tokens, themes, fonts, responsive,
   mobile). The UI lives in `src/neon/`; shared code (`domain`, `lib`, `stores`…) never imports it

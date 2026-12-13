@@ -35,7 +35,7 @@ ENV NODE_ENV=production HOST=0.0.0.0 PORT=4321 SQLITE_PATH=/app/data/finance.sql
 COPY --from=production-dependencies /app/node_modules ./node_modules
 COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/dist ./dist
-COPY migrations-v2 ./migrations-v2
+COPY migrations ./migrations
 COPY scripts/local-init.mjs ./scripts/local-init.mjs
 RUN mkdir data && chown node:node data
 USER node

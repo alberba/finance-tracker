@@ -32,7 +32,7 @@ export interface EncryptedPayload {
 }
 
 function dbNameFor(userId: string): string {
-  return `finance-tracker-keys-v2:${userId}`
+  return `finance-tracker-keys:${userId}`
 }
 
 function openKeyDb(userId: string): Effect.Effect<IDBDatabase, ClientStorageError> {

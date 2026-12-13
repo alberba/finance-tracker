@@ -1,3 +1,4 @@
+import { makeState } from '../helpers/state'
 import { setActivePinia } from 'pinia'
 import { createTestPinia } from '../helpers/pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -9,7 +10,6 @@ import {
   getNextRuleDate,
   nextOccurrenceDate,
 } from '../../src/domain/recurring/occurrences'
-import { normalizeState } from '../../src/scripts/state'
 import type { RecurringRule, State } from '../../src/scripts/types'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useMarketStore } from '../../src/stores/market'
@@ -20,7 +20,7 @@ function recurringRule(overrides: Partial<RecurringRule> = {}): RecurringRule {
     id: 'rule-rent',
     type: 'expense',
     accountId: 'checking',
-    category: 'Vivienda',
+    categoryId: 'Vivienda',
     description: 'Alquiler',
     amount: 900,
     frequency: 'monthly',
@@ -142,36 +142,19 @@ describe('reglas recurrentes y pendientes', () => {
     expect(second.pendingMovements).toHaveLength(3)
   })
 
-  it('migra estados antiguos y normaliza las nuevas colecciones', () => {
-    const state = normalizeState({
-      year: 2024,
-      currency: 'eur',
-      accounts: [{ id: 'checking', name: 'Cuenta', openingBalance: 0 }],
-      investmentAssets: [{ id: 'fund', name: 'Fondo', openingBalance: 0 }],
-      transactions: [],
-      instruments: [{ investmentAssetId: 'fund', type: 'etf', symbol: 'vwce', currency: 'eur' }],
-      quotes: {
-        'fund-vwce-': { price: '100', currency: 'EUR', timestamp: '2024-01-01T00:00:00Z' },
-      },
-    })
-    expect(state.currency).toBe('EUR')
-    expect(state.instruments[0].symbol).toBe('VWCE')
-    expect(state.quotes['fund-vwce-'].price).toBe(100)
-    expect(state.recurringRules).toEqual([])
-    expect(state.pendingMovements).toEqual([])
-  })
-
   it('conserva la precisión de títulos y precios en inversiones automatizadas', () => {
-    const state = normalizeState({
+    const state = makeState({
       year: 2024,
-      accounts: [{ id: 'broker', name: 'Broker', openingBalance: 0 }],
-      investmentAssets: [{ id: 'crypto', name: 'Crypto', openingBalance: 0 }],
+      accounts: [
+        { kind: 'cash', id: 'broker', name: 'Broker', openingBalance: 0 },
+        { kind: 'investment', id: 'crypto', name: 'Crypto', openingBalance: 0 },
+      ],
       recurringRules: [
         {
           id: 'rule-btc',
           type: 'investment',
           accountId: 'broker',
-          category: 'Crypto',
+          categoryId: 'Crypto',
           description: 'Compra BTC',
           amount: 12.34,
           symbol: 'BTC',
@@ -184,6 +167,7 @@ describe('reglas recurrentes y pendientes', () => {
           active: true,
           lastExecutionDate: null,
           nextOccurrenceDate: '2024-02-01',
+          endDate: null,
         },
       ],
       pendingMovements: [
@@ -194,7 +178,7 @@ describe('reglas recurrentes y pendientes', () => {
           occurrenceDate: '2024-01-01',
           type: 'investment',
           accountId: 'broker',
-          category: 'Crypto',
+          categoryId: 'Crypto',
           description: 'Compra ETH',
           amount: 8.76,
           symbol: 'ETH',
@@ -232,19 +216,17 @@ describe('reglas recurrentes y pendientes', () => {
     vi.stubGlobal('document', { getElementById: () => null })
     try {
       const financialStore = useFinancialStateStore()
-      financialStore.replaceState({
+      financialStore.replaceState(makeState({
         year: 2024,
         currency: 'EUR',
-        accounts: [{ id: 'broker', name: 'Broker', openingBalance: 0 }],
-        investmentAssets: [],
-        liabilities: [],
-        incomeCategories: [],
-        expenseCategories: [],
-        investmentCategories: ['Fondos Indexados'],
+        accounts: [{ kind: 'cash', id: 'broker', name: 'Broker', openingBalance: 0 }],
+        categories: [
+          { id: 'Fondos Indexados', kind: 'investment', name: 'Fondos Indexados', sortOrder: 0 },
+        ],
         transactions: [],
-        snapshots: {},
-        budget: { income: {}, expense: {}, investment: {} },
-        goals: {},
+        wealthSnapshots: [],
+        budgetCells: [],
+        goals: [],
         contributions: [],
         recurringRules: [],
         pendingMovements: [],
@@ -257,14 +239,14 @@ describe('reglas recurrentes y pendientes', () => {
             { symbol: 'VWCE', sync: true, watchlistId: 'wl-1', targetSymbol: '', hidden: false },
           ],
         },
-      })
+      }))
 
       const store = useRecurringStore()
       expect(
         await store.addRule({
           type: 'investment',
           accountId: 'broker',
-          category: 'Fondos Indexados',
+          categoryId: 'Fondos Indexados',
           description: 'Aportación VWCE',
           amount: 100,
           symbol: 'VWCE',
@@ -307,15 +289,14 @@ describe('reglas recurrentes y pendientes', () => {
 describe('valoración de cartera', () => {
   it('corrige snapshots antiguos cuando los movimientos ya estaban enlazados', () => {
     const financialStore = useFinancialStateStore()
-    financialStore.replaceState({
+    financialStore.replaceState(makeState({
       year: 2024,
       currency: 'EUR',
-      accounts: [{ id: 'broker', name: 'Broker', openingBalance: 0 }],
-      investmentAssets: [{ id: 'crypto', name: 'Crypto', openingBalance: 0 }],
-      liabilities: [],
-      incomeCategories: [],
-      expenseCategories: [],
-      investmentCategories: ['Crypto'],
+      accounts: [
+        { kind: 'cash', id: 'broker', name: 'Broker', openingBalance: 0 },
+        { kind: 'investment', id: 'crypto', name: 'Crypto', openingBalance: 0 },
+      ],
+      categories: [{ id: 'Crypto', kind: 'investment', name: 'Crypto', sortOrder: 0 }],
       transactions: [
         {
           id: 'eth-buy',
@@ -323,7 +304,7 @@ describe('valoración de cartera', () => {
           month: 1,
           type: 'investment',
           accountId: 'broker',
-          category: 'Crypto',
+          categoryId: 'Crypto',
           description: 'Compra ETH',
           amount: 2000,
           symbol: 'ETH',
@@ -333,9 +314,9 @@ describe('valoración de cartera', () => {
           unitPrice: 2000,
         },
       ],
-      snapshots: {},
-      budget: { income: {}, expense: {}, investment: {} },
-      goals: {},
+      wealthSnapshots: [],
+      budgetCells: [],
+      goals: [],
       contributions: [],
       recurringRules: [],
       pendingMovements: [],
@@ -355,22 +336,21 @@ describe('valoración de cartera', () => {
         },
       ],
       quotes: {},
-    })
+    }))
     const marketStore = useMarketStore()
     expect(marketStore.valuation.instruments[0].units).toBe(1)
   })
 
   it('suma los títulos de AGED con el ticker AGED.MI sin vincular el movimiento', () => {
     const financialStore = useFinancialStateStore()
-    financialStore.replaceState({
+    financialStore.replaceState(makeState({
       year: 2024,
       currency: 'EUR',
-      accounts: [{ id: 'broker', name: 'Broker', openingBalance: 0 }],
-      investmentAssets: [{ id: 'aged', name: 'ETF AGED', openingBalance: 0 }],
-      liabilities: [],
-      incomeCategories: [],
-      expenseCategories: [],
-      investmentCategories: ['ETF AGED'],
+      accounts: [
+        { kind: 'cash', id: 'broker', name: 'Broker', openingBalance: 0 },
+        { kind: 'investment', id: 'aged', name: 'ETF AGED', openingBalance: 0 },
+      ],
+      categories: [{ id: 'ETF AGED', kind: 'investment', name: 'ETF AGED', sortOrder: 0 }],
       transactions: [
         {
           id: 'aged-buy',
@@ -378,7 +358,7 @@ describe('valoración de cartera', () => {
           month: 1,
           type: 'investment',
           accountId: 'broker',
-          category: 'ETF AGED',
+          categoryId: 'ETF AGED',
           description: 'Compra AGED',
           amount: 45,
           symbol: 'AGED',
@@ -386,9 +366,9 @@ describe('valoración de cartera', () => {
           units: 5,
         },
       ],
-      snapshots: {},
-      budget: { income: {}, expense: {}, investment: {} },
-      goals: {},
+      wealthSnapshots: [],
+      budgetCells: [],
+      goals: [],
       contributions: [],
       recurringRules: [],
       pendingMovements: [],
@@ -405,7 +385,7 @@ describe('valoración de cartera', () => {
         },
       ],
       quotes: {},
-    })
+    }))
 
     const marketStore = useMarketStore()
     expect(marketStore.valuation.instruments[0].units).toBe(5)
@@ -418,7 +398,7 @@ describe('valoración de cartera', () => {
       month: 1 as const,
       type: 'investment' as const,
       accountId: 'bitvavo',
-      category: 'Crypto',
+      categoryId: 'Crypto',
       description: 'Compra ETH',
       amount: units * 2000,
       symbol: 'ETH',
@@ -498,7 +478,7 @@ describe('valoración de cartera', () => {
             month: 1,
             type: 'investment',
             accountId: 'broker',
-            category: 'Crypto',
+            categoryId: 'Crypto',
             description: 'Compra',
             amount: 1000,
             symbol: 'BTC',
@@ -511,7 +491,7 @@ describe('valoración de cartera', () => {
             month: 1,
             type: 'investment',
             accountId: 'broker',
-            category: 'Crypto',
+            categoryId: 'Crypto',
             description: 'Venta',
             amount: -100,
             symbol: 'BTC',

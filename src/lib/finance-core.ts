@@ -1,3 +1,5 @@
+import type { Category } from '../scripts/types'
+import { categoryNameOf } from './categories'
 import { ALL_MONTHS, type Month, type MonthOrStart } from './month'
 import { round2 } from './number'
 
@@ -13,10 +15,10 @@ export interface Transaction {
   accountId: string
   /** A saving's cash account, or the investment account an investment lands in. */
   destinationAccountId?: string
-  category: string
+  categoryId: string | null
   description?: string
   amount: number
-  /** Explicit link to an instrument; wins over `category` for asset matching. */
+  /** Explicit link to an instrument; wins over the category for asset matching. */
   instrumentId?: string
 }
 
@@ -24,6 +26,12 @@ export interface Entity {
   id: string
   name: string
   openingBalance: number
+  /**
+   * The account's own kind (#608): which totals its balance counts towards.
+   * Absent in hand-built fixtures, where the function being called already
+   * says which kind of account it was handed.
+   */
+  kind?: 'cash' | 'investment' | 'liability'
   /** Retired: kept so its history resolves, never offered for new movements. */
   archived?: boolean
 }
@@ -33,11 +41,15 @@ export function activeEntities<T extends Pick<Entity, 'archived'>>(entities: rea
   return entities.filter((entity) => !entity.archived)
 }
 
+/**
+ * One month's snapshot balances, flat per account id (#610): the derived
+ * reading `snapshotsByMonth` (`src/lib/wealth-snapshots.ts`) builds for one
+ * year. Which kind of account a balance belongs to is read from the account,
+ * never from a bucket on the snapshot.
+ */
 export interface Snapshot {
   month: Month
-  accounts: Record<string, number>
-  investments: Record<string, number>
-  liabilities: Record<string, number>
+  balances: Record<string, number>
 }
 
 export interface ContributionEntry {
@@ -57,7 +69,7 @@ export interface ContributionMetric extends ContributionEntry {
   cumulativeReturn: number | null
 }
 
-export interface WealthSnapshot {
+export interface WealthTotals {
   liquidity: number
   investment: number
   liabilities: number
@@ -76,26 +88,24 @@ export function slug(value: string): string {
 
 export function getSnapshotValue(
   snapshots: Record<string, Snapshot>,
-  kind: 'accounts' | 'investments' | 'liabilities',
   month: Month,
   itemId: string,
 ): number | null {
   const snapshot = snapshots[String(month)]
-  if (!snapshot || !snapshot[kind]) {
+  if (!snapshot || !snapshot.balances) {
     return null
   }
-  const raw = snapshot[kind][itemId]
+  const raw = snapshot.balances[itemId]
   return Number.isFinite(Number(raw)) ? Number(raw) : null
 }
 
 function getLatestSnapshotValue(
   snapshots: Record<string, Snapshot>,
-  kind: 'accounts' | 'investments' | 'liabilities',
   itemId: string,
   month: MonthOrStart,
 ): { month: Month; value: number } | null {
   for (const m of ALL_MONTHS.filter((candidate) => candidate <= month).reverse()) {
-    const value = getSnapshotValue(snapshots, kind, m, itemId)
+    const value = getSnapshotValue(snapshots, m, itemId)
     if (value !== null) {
       return { month: m, value }
     }
@@ -115,7 +125,7 @@ export function computeAccountBalance(
     return 0
   }
 
-  const latestSnapshot = getLatestSnapshotValue(snapshots, 'accounts', accountId, month)
+  const latestSnapshot = getLatestSnapshotValue(snapshots, accountId, month)
   let startMonth = 0 // before January: no snapshot yet
   let balance = Number(account.openingBalance || 0)
 
@@ -157,7 +167,7 @@ type InstrumentAssetLink = { id: string; investmentAssetId: string }
  * Whether a movement belongs to an investment asset. An explicit
  * `instrumentId` wins over the category: the category is a label the user can
  * rename, while the instrument carries the real asset link. Category matching
- * stays as the fallback for legacy movements without an instrument.
+ * stays as the fallback for movements without an instrument.
  */
 export function matchesInvestmentAsset(
   category: string,
@@ -183,19 +193,20 @@ export function matchesInvestmentAsset(
 /**
  * Whether an investment movement belongs to an investment account. The rule:
  * the explicit destination account first (ADR 0007), then the instrument's
- * account, then the category (legacy). A destination that is no longer one of
+ * account, then the category. A destination that is no longer one of
  * the accounts does not decide, so the movement is not orphaned by it.
  */
 export function movementBelongsToInvestmentAsset(
-  tx: Pick<Transaction, 'category' | 'instrumentId' | 'destinationAccountId'>,
+  tx: Pick<Transaction, 'categoryId' | 'instrumentId' | 'destinationAccountId'>,
   asset: Entity,
   assets: Entity[],
   instruments?: InstrumentAssetLink[],
+  categoryName?: string,
 ): boolean {
   if (tx.destinationAccountId && assets.some((item) => item.id === tx.destinationAccountId)) {
     return tx.destinationAccountId === asset.id
   }
-  return matchesInvestmentAsset(tx.category, asset, tx.instrumentId, instruments)
+  return matchesInvestmentAsset(categoryName ?? '', asset, tx.instrumentId, instruments)
 }
 
 export function computeInvestmentValue(
@@ -205,13 +216,14 @@ export function computeInvestmentValue(
   transactions: Transaction[],
   snapshots: Record<string, Snapshot>,
   instruments?: InstrumentAssetLink[],
+  categories: readonly Category[] = [],
 ): number {
   const asset = assets.find((item) => item.id === assetId)
   if (!asset) {
     return 0
   }
 
-  const latestSnapshot = getLatestSnapshotValue(snapshots, 'investments', assetId, month)
+  const latestSnapshot = getLatestSnapshotValue(snapshots, assetId, month)
   let startMonth = 0 // before January: no snapshot yet
   let value = Number(asset.openingBalance || 0)
 
@@ -228,7 +240,15 @@ export function computeInvestmentValue(
     if (txMonth <= startMonth || txMonth > month) {
       return
     }
-    if (!movementBelongsToInvestmentAsset(item, asset, assets, instruments)) {
+    if (
+      !movementBelongsToInvestmentAsset(
+        item,
+        asset,
+        assets,
+        instruments,
+        categoryNameOf(categories, item.categoryId),
+      )
+    ) {
       return
     }
     value += Number(item.amount || 0)
@@ -248,7 +268,7 @@ export function computeLiabilityValue(
     return 0
   }
 
-  const latestSnapshot = getLatestSnapshotValue(snapshots, 'liabilities', liabilityId, month)
+  const latestSnapshot = getLatestSnapshotValue(snapshots, liabilityId, month)
   if (latestSnapshot) {
     return round2(latestSnapshot.value)
   }
@@ -256,19 +276,26 @@ export function computeLiabilityValue(
   return round2(Number(liability.openingBalance || 0))
 }
 
+/**
+ * The wealth of a month over the one account collection (#608): each
+ * account contributes by the `kind` it carries, so a kind change moves its
+ * balance between the totals without any list to move it between.
+ */
 export function getWealthByMonth(
   month: MonthOrStart,
   accounts: Entity[],
-  investmentAssets: Entity[],
-  liabilities: Entity[],
   transactions: Transaction[],
   snapshots: Record<string, Snapshot>,
   instruments?: InstrumentAssetLink[],
-): WealthSnapshot {
-  const liquidity = accounts.reduce(
-    (sum, item) => sum + computeAccountBalance(item.id, month, accounts, transactions, snapshots),
-    0,
-  )
+  categories: readonly Category[] = [],
+): WealthTotals {
+  const investmentAssets = accounts.filter((item) => item.kind === 'investment')
+  const liquidity = accounts
+    .filter((item) => item.kind === 'cash' || item.kind === undefined)
+    .reduce(
+      (sum, item) => sum + computeAccountBalance(item.id, month, accounts, transactions, snapshots),
+      0,
+    )
   const investment = investmentAssets.reduce(
     (sum, item) =>
       sum +
@@ -279,13 +306,13 @@ export function getWealthByMonth(
         transactions,
         snapshots,
         instruments,
+        categories,
       ),
     0,
   )
-  const liabilitiesValue = liabilities.reduce(
-    (sum, item) => sum + computeLiabilityValue(item.id, month, liabilities, snapshots),
-    0,
-  )
+  const liabilitiesValue = accounts
+    .filter((item) => item.kind === 'liability')
+    .reduce((sum, item) => sum + computeLiabilityValue(item.id, month, accounts, snapshots), 0)
 
   return {
     liquidity: round2(liquidity),

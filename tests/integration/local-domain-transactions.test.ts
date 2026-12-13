@@ -37,7 +37,7 @@ beforeEach(async () => {
       provider: 'test',
       subject: 'owner',
     },
-    runtimeEnv: { finance_tracker_db_v2: binding },
+    runtimeEnv: { finance_tracker_db: binding },
   } as App.Locals
 })
 afterEach(() => sqlite.close())

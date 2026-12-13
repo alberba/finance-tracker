@@ -16,11 +16,11 @@ const props = defineProps<{
   isLatestMonth: boolean
   summary: FilterSummary
   breakdown: Breakdown
-  /** The category the ledger is narrowed to, or empty. */
-  category: string
+  /** The category id the ledger is narrowed to; null for «Sin categoría», absent for none. */
+  categoryId?: string | null
 }>()
 
-const emit = defineEmits<{ step: [delta: -1 | 1]; pick: [category: string] }>()
+const emit = defineEmits<{ step: [delta: -1 | 1]; pick: [categoryId: string | null | undefined] }>()
 
 const SHOWN = 6
 const expanded = ref(false)
@@ -56,14 +56,20 @@ function lean(center: number): string {
   return 'start-1/2 -translate-x-1/2'
 }
 
-function pick(name: string): void {
-  emit('pick', name === props.category ? '' : name)
+function pick(categoryId: string | null): void {
+  emit('pick', categoryId === props.categoryId ? undefined : categoryId)
 }
+
+const pickedName = computed(() =>
+  props.categoryId !== undefined
+    ? (rows.value.find((row) => row.categoryId === props.categoryId)?.name ?? '')
+    : '',
+)
 const visible = computed(() => {
   if (expanded.value) return rows.value
   const first = rows.value.slice(0, SHOWN)
   // The picked category always shows, even when it falls beyond the first rows.
-  const picked = rows.value.find((row) => row.name === props.category)
+  const picked = rows.value.find((row) => row.categoryId === props.categoryId)
   return picked && !first.includes(picked) ? [...first, picked] : first
 })
 const hidden = computed(() => rows.value.length - visible.value.length)
@@ -130,7 +136,9 @@ const arrowClass =
           <NeonFigure :value="summary.total" />
         </span>
       </p>
-      <p class="text-soft text-[14px]">{{ category ? `${category} · ` : '' }}{{ summary.count }}</p>
+      <p class="text-soft text-[14px]">
+        {{ pickedName ? `${pickedName} · ` : '' }}{{ summary.count }}
+      </p>
     </div>
 
     <div class="border-line grid gap-3.5 border-t pbs-[18px]">
@@ -146,17 +154,18 @@ const arrowClass =
             type="button"
             class="outline-accent first:rounded-s-pill last:rounded-e-pill relative block h-full min-w-[3px] before:absolute before:inset-x-0 before:-inset-y-2.5 focus-visible:outline-2 focus-visible:outline-offset-3 motion-safe:transition-[opacity,scale] motion-safe:duration-200 motion-safe:ease-out"
             :class="[
-              (hovered && hovered !== row.name) || (!hovered && category && row.name !== category)
+              (hovered && hovered !== row.name) ||
+              (!hovered && categoryId !== undefined && row.categoryId !== categoryId)
                 ? 'opacity-30'
                 : '',
             ]"
             :style="{ flexGrow: row.width, flexBasis: 0, background: row.tone }"
             :aria-label="`${row.name}: ${row.share}`"
-            :aria-pressed="row.name === category"
+            :aria-pressed="row.categoryId === categoryId"
             tabindex="-1"
             @pointerenter="hovered = row.name"
             @pointerleave="hovered = null"
-            @click="pick(row.name)"
+            @click="pick(row.categoryId)"
           >
             <span
               v-if="hovered === row.name"
@@ -174,17 +183,19 @@ const arrowClass =
               type="button"
               class="neon-cat outline-accent relative isolate grid min-h-11 w-full grid-cols-[10px_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-[14px] px-3 text-start text-[15px] font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[background-color,color,opacity,scale] motion-safe:duration-200 motion-safe:ease-out motion-safe:active:scale-[0.985]"
               :class="[
-                row.name === category ? 'is-on text-sel-text' : category && 'opacity-45',
-                hovered === row.name && row.name !== category && 'bg-panel2 opacity-100!',
+                row.categoryId === categoryId
+                  ? 'is-on text-sel-text'
+                  : categoryId !== undefined && 'opacity-45',
+                hovered === row.name && row.categoryId !== categoryId && 'bg-panel2 opacity-100!',
               ]"
-              :aria-pressed="row.name === category"
+              :aria-pressed="row.categoryId === categoryId"
               :aria-label="`${row.name}: ${row.amount}, ${row.share}`"
               data-breakdown-category
               @pointerenter="hovered = row.name"
               @pointerleave="hovered = null"
               @focus="hovered = row.name"
               @blur="hovered = null"
-              @click="pick(row.name)"
+              @click="pick(row.categoryId)"
             >
               <span
                 class="neon-cat-fill bg-sel-bg absolute inset-0 -z-10 rounded-[14px]"

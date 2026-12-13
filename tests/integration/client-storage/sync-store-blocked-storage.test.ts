@@ -28,7 +28,7 @@ describe('useSyncStore — almacenamiento bloqueado por una pestaña antigua (#4
   })
 
   it('muestra un error tipado y visible en vez de quedarse esperando', async () => {
-    const name = `finance-tracker-outbox-v2:${USER_ID}`
+    const name = `finance-tracker-outbox:${USER_ID}`
     const oldTab = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(name, 2)
       request.onupgradeneeded = () => {

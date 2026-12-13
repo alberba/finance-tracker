@@ -12,7 +12,7 @@ function createSubscription(overrides: Partial<Subscription> = {}): Subscription
     name: 'Netflix',
     amount: 12.99,
     accountId: 'main',
-    category: 'Ocio',
+    categoryId: 'Ocio',
     frequency: 'monthly',
     startDate: '2026-01-31',
     nextChargeDate: '2026-01-31',
@@ -23,7 +23,6 @@ function createSubscription(overrides: Partial<Subscription> = {}): Subscription
 
 function createState(subscription: Subscription): State {
   return {
-    meta: { source: 'test', generatedAt: '2026-01-01T00:00:00.000Z', version: 1, savedAt: null },
     onboardingPresented: false,
     dashboardLayout: null,
     investmentGrouping: 'account',
@@ -36,27 +35,13 @@ function createState(subscription: Subscription): State {
     year: 2026,
     currency: 'EUR',
     twrLiquidityAccountIds: [],
-    accounts: [{ id: 'main', name: 'Main', openingBalance: 0 }],
-    investmentAssets: [],
-    liabilities: [],
-    incomeCategories: [],
-    expenseCategories: ['Ocio'],
-    savingCategories: [],
-    investmentCategories: [],
-    categoryEmojis: {},
+    accounts: [{ kind: 'cash', id: 'main', name: 'Main', openingBalance: 0 }],
+    categories: [{ id: 'Ocio', kind: 'expense', name: 'Ocio', sortOrder: 0 }],
     transactions: [],
     subscriptions: [subscription],
-    snapshots: {},
-    budget: { income: {}, expense: {}, saving: {}, investment: {} },
-    savingGoals: [],
-    goals: {
-      short: { name: '', targetYear: 2026, targetAmount: 0 },
-      medium: { name: '', targetYear: 2026, targetAmount: 0 },
-      long: { name: '', targetYear: 2026, targetAmount: 0 },
-      investmentTotal: { name: '', targetYear: 2026, targetAmount: 0 },
-      investmentFunds: { name: '', targetYear: 2026, targetAmount: 0 },
-      investmentCrypto: { name: '', targetYear: 2026, targetAmount: 0 },
-    },
+    wealthSnapshots: [],
+    budgetCells: [],
+    goals: [],
     contributions: [],
     instruments: [],
     quotes: {},
@@ -73,6 +58,9 @@ describe('suscripciones', () => {
     const result = materializeDueSubscriptions(state, '2026-05-31')
 
     expect(result.generatedCount).toBe(3)
+    // The ids of the generated charges are the create intentions the caller
+    // publishes (#611): no before/after diff may rediscover them.
+    expect(result.generatedIds).toEqual(state.transactions.map((transaction) => transaction.id))
     expect(state.transactions.map((transaction) => transaction.date)).toEqual([
       '2026-03-31',
       '2026-04-30',

@@ -72,6 +72,7 @@ export function categoryStatus(
 }
 
 export interface MonthCategory {
+  categoryId: string
   category: string
   plan: number
   spent: number
@@ -92,6 +93,7 @@ export function monthCategories(rows: BudgetRow[], position: MonthPosition): Mon
     const spent = cell.actual ?? 0
     return [
       {
+        categoryId: row.categoryId,
         category: row.category,
         plan: cell.planned,
         spent,
@@ -272,6 +274,7 @@ export interface DetailRow {
 }
 
 export interface CategoryDetail {
+  categoryId: string
   category: string
   /** The current month's budget, drawn as the dashed line. */
   plan: number
@@ -296,6 +299,7 @@ export function categoryDetail(row: BudgetRow, position: MonthPosition): Categor
   const max = Math.max(plan, ...shown.map((cell) => cell.actual ?? 0), 1) * 1.1
   const pct = (value: number) => round1((value / max) * 100)
   return {
+    categoryId: row.categoryId,
     category: row.category,
     plan,
     planLine: pct(plan),

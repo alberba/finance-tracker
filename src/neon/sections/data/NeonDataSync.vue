@@ -7,7 +7,7 @@ import { SYNC_DOT_CLASS, useDataSync } from './use-data-sync'
 // latest data, how many changes still wait to be sent and what they are, and
 // the button that sends them now. The mobile frame shows the same state as a
 // single line (NeonDataSyncLine).
-const { demo, view, queue, syncing, syncNow } = useDataSync()
+const { demo, view, queue, syncing, syncNow, resetDemo } = useDataSync()
 </script>
 
 <template>
@@ -54,7 +54,17 @@ const { demo, view, queue, syncing, syncNow } = useDataSync()
     </p>
 
     <NeonButton
-      v-if="!demo"
+      v-if="demo"
+      variant="secondary"
+      class="mt-auto self-start"
+      data-demo-reset
+      @click="resetDemo"
+    >
+      Restablecer demo
+    </NeonButton>
+
+    <NeonButton
+      v-else
       variant="primary"
       class="mt-auto self-start"
       :disabled="!view.canSync"

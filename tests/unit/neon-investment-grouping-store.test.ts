@@ -8,11 +8,15 @@ vi.mock('../../src/lib/client/command-mapping', () => ({
   syncSettingsUpdate: vi.fn(async () => {}),
 }))
 
+vi.mock('../../src/scripts/demo-mode', () => ({ isDemoMode: vi.fn(() => false) }))
+
 import { useInvestmentGroupingStore } from '../../src/neon/sections/investment/grouping-store'
+import { isDemoMode } from '../../src/scripts/demo-mode'
 
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
+  vi.mocked(isDemoMode).mockReturnValue(false)
 })
 
 describe('investment grouping preference', () => {
@@ -37,6 +41,18 @@ describe('investment grouping preference', () => {
     store.setGrouping('type')
 
     expect(syncSettingsUpdate).toHaveBeenCalledTimes(1)
+  })
+
+  it('in the demo it also persists through the local queue, not only in memory', () => {
+    vi.mocked(isDemoMode).mockReturnValue(true)
+    const financial = useFinancialStateStore()
+    const store = useInvestmentGroupingStore()
+
+    store.setGrouping('instrument')
+
+    expect(store.grouping).toBe('instrument')
+    expect(financial.state.investmentGrouping).toBe('instrument')
+    expect(syncSettingsUpdate).toHaveBeenCalledWith({ investmentGrouping: 'instrument' })
   })
 
   it('follows the snapshot when another device changes it', () => {

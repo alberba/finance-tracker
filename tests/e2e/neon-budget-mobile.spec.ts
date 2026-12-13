@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { expectSyncCommand } from './pages/sync'
-import { editScenarioState } from './seed-sync-v2'
+import { editScenarioState } from './seed-sync'
 
 /**
  * Presupuesto en el marco móvil (#434), en el proyecto móvil.
@@ -72,7 +72,7 @@ test('prepara el mes, consulta suscripciones y vuelve al borrador para guardarlo
       name: 'Servicio mensual',
       amount: 8,
       accountId: state.accounts[0].id,
-      category: 'Ocio',
+      categoryId: state.categories.find((c) => c.kind === 'expense' && c.name === 'Ocio')!.id,
       frequency: 'monthly' as const,
       startDate: '2026-04-07',
       nextChargeDate: '2026-04-07',

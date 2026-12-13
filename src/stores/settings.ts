@@ -2,18 +2,27 @@ import { observeReportOutcome } from '../lib/client/report-observations'
 import { defineStore } from 'pinia'
 import { computed } from 'vue'
 
-import { buildSettingsViewModel, categoryKeyToType } from '../domain/settings/view-model'
+import { buildSettingsViewModel } from '../domain/settings/view-model'
 import { useToast } from '../composables/useToast'
 import { newId } from '../lib/client/ids'
 import {
-  syncCategoryRemove,
-  syncCategoryUpsert,
-  syncListDiff,
-  syncSettingsUpdate,
+  publishCategoryCreate,
+  publishCategoryEmoji,
+  publishCategoryOrder,
+  publishCategoryRemove,
+  publishCategoryRename,
+} from '../lib/client/category-write'
+import {
+  publishAccountCreate,
+  publishAccountKindChange,
+  publishAccountRemove,
+  publishAccountUpdate,
   syncTwrLiquidityAccounts,
-} from '../lib/client/command-mapping'
-import { categoryEmojiKey } from '../scripts/category-emoji'
-import type { CategoryKey, Entity, EntityKey, State } from '../scripts/types'
+} from '../lib/client/account-write'
+import { syncSettingsUpdate } from '../lib/client/command-mapping'
+import { accountsOfKind } from '../lib/accounts'
+import { categoriesOfKind } from '../lib/categories'
+import type { Account, AccountKind, BudgetType, Category, State } from '../scripts/types'
 import { parseFloatSafe, parseIntSafe, round2, slug } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
 import { useMarketStore } from './market'
@@ -22,55 +31,41 @@ export type ReorderDirection = 'up' | 'down'
 
 export type EntityField = 'name' | 'openingBalance'
 
-const ACCOUNT_KIND_BY_KEY: Record<EntityKey, 'cash' | 'investment' | 'liability'> = {
-  accounts: 'cash',
-  investmentAssets: 'investment',
-  liabilities: 'liability',
+/**
+ * One investment category per investment account, named after it: the choices
+ * the investment movement form offers. Returns the categories it created so
+ * the caller can publish their creates after the commit.
+ */
+function syncInvestmentCategoriesWithAssets(draft: State): Category[] {
+  const created: Category[] = []
+  for (const asset of accountsOfKind(draft.accounts, 'investment')) {
+    const exists = draft.categories.some(
+      (category) => category.kind === 'investment' && category.name === asset.name,
+    )
+    if (exists) continue
+    const category: Category = {
+      id: newId(),
+      kind: 'investment',
+      name: asset.name,
+      sortOrder: draft.categories.filter((item) => item.kind === 'investment').length,
+    }
+    draft.categories.push(category)
+    created.push(category)
+  }
+  return created
 }
 
-function buildAccountData(key: EntityKey, currency: string) {
-  return (entity: Entity, previous?: Entity): Record<string, unknown> => {
-    if (previous) {
-      return {
-        ...(entity.name !== previous.name ? { name: entity.name } : {}),
-        ...(entity.openingBalance !== previous.openingBalance
-          ? { openingBalance: entity.openingBalance }
-          : {}),
-      }
-    }
-
-    return {
-      name: entity.name,
-      kind: ACCOUNT_KIND_BY_KEY[key],
-      currency,
-      openingBalance: entity.openingBalance,
-    }
+function publishCreatedCategories(categories: readonly Category[]): void {
+  for (const category of categories) {
+    void publishCategoryCreate(category)
   }
 }
 
-const CATEGORY_KIND_BY_KEY: Record<CategoryKey, 'income' | 'expense' | 'saving' | 'investment'> = {
-  incomeCategories: 'income',
-  expenseCategories: 'expense',
-  savingCategories: 'saving',
-  investmentCategories: 'investment',
+const ENTITY_SUBVIEW: Record<AccountKind, 'accounts' | 'assets' | 'liabilities'> = {
+  cash: 'accounts',
+  investment: 'assets',
+  liability: 'liabilities',
 }
-
-function syncCategoryEmoji(key: CategoryKey, name: string, emoji: string | null) {
-  return syncCategoryUpsert(CATEGORY_KIND_BY_KEY[key], name, { emoji })
-}
-
-function syncInvestmentCategoriesWithAssets(draft: State): void {
-  const assetNames = draft.investmentAssets.map((item) => item.name)
-  draft.investmentCategories = Array.from(
-    new Set([...(draft.investmentCategories || []), ...assetNames]),
-  )
-}
-
-const ENTITY_SUBVIEW = {
-  accounts: 'accounts',
-  investmentAssets: 'assets',
-  liabilities: 'liabilities',
-} as const
 
 export const useSettingsStore = defineStore('settings', () => {
   const financialStateStore = useFinancialStateStore()
@@ -107,21 +102,13 @@ export const useSettingsStore = defineStore('settings', () => {
     void syncTwrLiquidityAccounts(financialStateStore.state.twrLiquidityAccountIds)
   }
 
-  function syncEntities(key: EntityKey, before: readonly Entity[]): void {
-    void syncListDiff(
-      'account',
-      before,
-      financialStateStore.state[key],
-      buildAccountData(key, financialStateStore.currency),
-    )
-  }
-
   /**
-   * The trimmed name if it is usable for an entity of `key`, else null after
-   * telling why. The duplicate check compares normalized names, so `Revolut`
-   * and `revolut` keep colliding exactly as they did when the slug was the id.
+   * The trimmed name if it is usable for an account of `kind`, else null after
+   * telling why. The duplicate check compares normalized names among the
+   * accounts of that kind, so `Revolut` and `revolut` keep colliding exactly
+   * as they did when the slug was the id.
    */
-  function usableName(key: EntityKey, name: string, exceptId?: string): string | null {
+  function usableName(kind: AccountKind, name: string, exceptId?: string): string | null {
     const trimmedName = name.trim()
     if (!trimmedName) {
       showToast('Indica un nombre.')
@@ -129,7 +116,7 @@ export const useSettingsStore = defineStore('settings', () => {
     }
     const normalized = slug(trimmedName)
     if (
-      financialStateStore.state[key].some(
+      accountsOfKind(financialStateStore.state.accounts, kind).some(
         (item) => item.id !== exceptId && slug(item.name) === normalized,
       )
     ) {
@@ -139,35 +126,48 @@ export const useSettingsStore = defineStore('settings', () => {
     return trimmedName
   }
 
-  function addEntity(key: EntityKey, name: string, openingBalance: string): boolean {
-    const trimmedName = usableName(key, name)
+  function liveAccount(id: string): Account | null {
+    return financialStateStore.state.accounts.find((account) => account.id === id) ?? null
+  }
+
+  /**
+   * Adds an account of `kind`, minted with its own id at acceptance: the id
+   * is the server row's primary key, and the kind travels on the account
+   * itself (#608) instead of being read from the list it was added to.
+   */
+  function addEntity(kind: AccountKind, name: string, openingBalance: string): boolean {
+    const trimmedName = usableName(kind, name)
     if (!trimmedName) {
-      observeReportOutcome('settings', 'settings-rejected', ENTITY_SUBVIEW[key])
+      observeReportOutcome('settings', 'settings-rejected', ENTITY_SUBVIEW[kind])
       return false
     }
 
-    // The entity's identity is minted here and never derived from its name
-    // (ADR 0001): renaming it later leaves the identity — and the row — alone.
-    const id = newId()
+    const account: Account = {
+      id: newId(),
+      kind,
+      name: trimmedName,
+      openingBalance: round2(parseFloatSafe(openingBalance, 0)),
+    }
 
-    const before = financialStateStore.state[key]
+    let createdCategories: Category[] = []
     financialStateStore.commitState((draft) => {
-      draft[key].push({
-        id,
-        name: trimmedName,
-        openingBalance: round2(parseFloatSafe(openingBalance, 0)),
-      })
+      draft.accounts.push(account)
+      if (kind === 'investment') {
+        createdCategories = syncInvestmentCategoriesWithAssets(draft)
+      }
     })
-    syncEntities(key, before)
-    observeReportOutcome('settings', 'settings-saved', ENTITY_SUBVIEW[key])
+    publishCreatedCategories(createdCategories)
+    void publishAccountCreate(account)
+    observeReportOutcome('settings', 'settings-saved', ENTITY_SUBVIEW[kind])
     showToast('Elemento agregado.')
     return true
   }
 
-  function updateEntityField(key: EntityKey, id: string, field: EntityField, value: string): void {
-    const before = financialStateStore.state[key]
+  function updateEntityField(id: string, field: EntityField, value: string): void {
+    const account = liveAccount(id)
+    let createdCategories: Category[] = []
     financialStateStore.commitState((draft) => {
-      const item = draft[key].find((entry) => entry.id === id)
+      const item = draft.accounts.find((entry) => entry.id === id)
       if (!item) {
         return
       }
@@ -178,34 +178,59 @@ export const useSettingsStore = defineStore('settings', () => {
         item.openingBalance = round2(parseFloatSafe(value, 0))
       }
 
-      if (key === 'investmentAssets') {
-        syncInvestmentCategoriesWithAssets(draft)
+      if (item.kind === 'investment') {
+        createdCategories = syncInvestmentCategoriesWithAssets(draft)
       }
     })
-    syncEntities(key, before)
+    publishCreatedCategories(createdCategories)
+    if (account) void publishAccountUpdate(id)
   }
 
-  /** Saves the name and opening balance of an entity's card at once. */
-  function saveEntity(key: EntityKey, id: string, name: string, openingBalance: number): boolean {
-    const trimmedName = usableName(key, name, id)
+  /** Saves the name and opening balance of an account's card at once. */
+  function saveEntity(id: string, name: string, openingBalance: number): boolean {
+    const account = liveAccount(id)
+    if (!account) return false
+    const trimmedName = usableName(account.kind, name, id)
     if (!trimmedName) {
-      observeReportOutcome('settings', 'settings-rejected', ENTITY_SUBVIEW[key])
+      observeReportOutcome('settings', 'settings-rejected', ENTITY_SUBVIEW[account.kind])
       return false
     }
 
-    const before = financialStateStore.state[key]
+    let createdCategories: Category[] = []
     financialStateStore.commitState((draft) => {
-      const item = draft[key].find((entry) => entry.id === id)
+      const item = draft.accounts.find((entry) => entry.id === id)
       if (!item) return
       item.name = trimmedName
       item.openingBalance = round2(Number.isFinite(openingBalance) ? openingBalance : 0)
-      if (key === 'investmentAssets') {
-        syncInvestmentCategoriesWithAssets(draft)
+      if (item.kind === 'investment') {
+        createdCategories = syncInvestmentCategoriesWithAssets(draft)
       }
     })
-    syncEntities(key, before)
-    observeReportOutcome('settings', 'settings-saved', ENTITY_SUBVIEW[key])
+    publishCreatedCategories(createdCategories)
+    void publishAccountUpdate(id)
+    observeReportOutcome('settings', 'settings-saved', ENTITY_SUBVIEW[account.kind])
     showToast('Cambios guardados.')
+    return true
+  }
+
+  /**
+   * Changes an account's kind in place: same id, one `update` intention, so
+   * its movements, snapshots and instruments keep hanging off it (#608). The
+   * account leaves the derived list of its old kind and joins the new one —
+   * nothing moves it between stored lists, because there is only one.
+   */
+  function changeEntityKind(id: string, kind: AccountKind): boolean {
+    const account = liveAccount(id)
+    if (!account) return false
+    if (account.kind === kind) return true
+
+    financialStateStore.commitState((draft) => {
+      const item = draft.accounts.find((entry) => entry.id === id)
+      if (item) item.kind = kind
+    })
+    void publishAccountKindChange(id)
+    observeReportOutcome('settings', 'settings-saved', ENTITY_SUBVIEW[kind])
+    showToast('Tipo actualizado.')
     return true
   }
 
@@ -254,40 +279,42 @@ export const useSettingsStore = defineStore('settings', () => {
       : ''
   }
 
-  function removeEntity(key: EntityKey, id: string): void {
-    if (key === 'investmentAssets') {
+  function removeEntity(id: string): void {
+    const account = liveAccount(id)
+    if (!account) return
+    const name = account.name
+    if (account.kind === 'investment') {
       const use = investmentDestinationUse(id)
       if (use) {
-        const name = financialStateStore.state.investmentAssets.find((item) => item.id === id)?.name
         showToast(
           `No se puede eliminar${name ? ` «${name}»` : ''}: es la cuenta destino de ${use}.`,
         )
         return
       }
     }
-    if (key === 'accounts') {
+    if (account.kind === 'cash') {
       const use = savingDestinationUse(id)
       if (use) {
-        const name = financialStateStore.state.accounts.find((item) => item.id === id)?.name
         showToast(
           `No se puede eliminar${name ? ` «${name}»` : ''}: es la cuenta destino de ${use}.`,
         )
         return
       }
     }
-    const before = financialStateStore.state[key]
     const quoteIds =
-      key === 'investmentAssets'
+      account.kind === 'investment'
         ? financialStateStore.instruments
             .filter((instrument) => instrument.investmentAssetId === id)
             .map((instrument) => instrument.id)
         : []
     const wasTwrLiquidity =
-      key === 'accounts' && (financialStateStore.state.twrLiquidityAccountIds || []).includes(id)
+      account.kind === 'cash' &&
+      (financialStateStore.state.twrLiquidityAccountIds || []).includes(id)
+    let createdCategories: Category[] = []
     financialStateStore.commitState((draft) => {
-      draft[key] = draft[key].filter((item) => item.id !== id)
+      draft.accounts = draft.accounts.filter((item) => item.id !== id)
 
-      if (key === 'accounts') {
+      if (account.kind === 'cash') {
         draft.transactions = draft.transactions.filter((tx) => tx.accountId !== id)
         draft.subscriptions = draft.subscriptions.filter(
           (subscription) => subscription.accountId !== id,
@@ -296,16 +323,17 @@ export const useSettingsStore = defineStore('settings', () => {
           (accountId) => accountId !== id,
         )
       }
-      if (key === 'investmentAssets') {
+      if (account.kind === 'investment') {
         // Its quote instruments only show on its card: they go with it.
         const gone = new Set(
           draft.instruments.filter((item) => item.investmentAssetId === id).map((item) => item.id),
         )
         draft.instruments = draft.instruments.filter((item) => !gone.has(item.id))
         gone.forEach((instrumentId) => delete draft.quotes[instrumentId])
-        syncInvestmentCategoriesWithAssets(draft)
+        createdCategories = syncInvestmentCategoriesWithAssets(draft)
       }
     })
+    publishCreatedCategories(createdCategories)
     for (const quoteId of quoteIds) useMarketStore().removeInstrument(quoteId)
     // Note (documented leftover): the cascade above also drops the
     // account's transactions/subscriptions from local state, but only the
@@ -315,76 +343,117 @@ export const useSettingsStore = defineStore('settings', () => {
     if (wasTwrLiquidity) {
       // The liquidity mark references the account, so it goes first.
       void syncTwrLiquidityAccounts(financialStateStore.state.twrLiquidityAccountIds).then(() =>
-        syncEntities(key, before),
+        publishAccountRemove(id),
       )
     } else {
-      syncEntities(key, before)
+      void publishAccountRemove(id)
     }
     showToast('Elemento eliminado.')
   }
 
-  function addCategory(key: CategoryKey, name: string): boolean {
+  /**
+   * Adds a category of `kind`, minted with its own id at acceptance: the id
+   * is the server row's primary key, so every later reference (a movement,
+   * a budget cell) carries it from the start. Returns the category — the
+   * existing one when the name is already taken in that kind — or null.
+   */
+  function addCategory(kind: BudgetType, name: string): Category | null {
     const trimmedName = name.trim()
     if (!trimmedName) {
       observeReportOutcome('settings', 'settings-rejected', 'categories')
-      return false
+      return null
     }
+    const existing = categoriesOfKind(financialStateStore.state.categories, kind).find(
+      (category) => category.name === trimmedName,
+    )
+    if (existing) return existing
 
+    const category: Category = {
+      id: newId(),
+      kind,
+      name: trimmedName,
+      sortOrder: categoriesOfKind(financialStateStore.state.categories, kind).length,
+    }
     financialStateStore.commitState((draft) => {
-      if (!draft[key].includes(trimmedName)) {
-        draft[key].push(trimmedName)
-      }
+      draft.categories.push(category)
     })
-    void syncCategoryUpsert(CATEGORY_KIND_BY_KEY[key], trimmedName, {
-      sortOrder: financialStateStore.state[key].indexOf(trimmedName),
-    })
+    void publishCategoryCreate(category)
     observeReportOutcome('settings', 'settings-saved', 'categories')
     showToast('Categoría agregada.')
+    return category
+  }
+
+  /**
+   * Renames a category in place: same id, one `update` intention, so its
+   * movements, budget cells and goals keep hanging off it (#607).
+   */
+  function renameCategory(id: string, name: string): boolean {
+    const trimmedName = name.trim()
+    const current = financialStateStore.state.categories.find((category) => category.id === id)
+    if (!trimmedName || !current) {
+      observeReportOutcome('settings', 'settings-rejected', 'categories')
+      return false
+    }
+    const clash = categoriesOfKind(financialStateStore.state.categories, current.kind).some(
+      (category) => category.id !== id && category.name === trimmedName,
+    )
+    if (clash) {
+      showToast('Ese elemento ya existe.')
+      return false
+    }
+    if (current.name === trimmedName) return true
+
+    financialStateStore.commitState((draft) => {
+      const item = draft.categories.find((entry) => entry.id === id)
+      if (item) item.name = trimmedName
+    })
+    void publishCategoryRename(id)
+    observeReportOutcome('settings', 'settings-saved', 'categories')
+    showToast('Categoría renombrada.')
     return true
   }
 
-  function removeCategory(key: CategoryKey, name: string): void {
-    if (key === 'savingCategories') {
-      const goal = financialStateStore.state.savingGoals.find((item) => item.category === name)
+  function removeCategory(id: string): void {
+    const current = financialStateStore.state.categories.find((category) => category.id === id)
+    if (!current) return
+    if (current.kind === 'saving') {
+      const goal = financialStateStore.state.goals.find((item) => item.categoryId === id)
       if (goal) {
-        showToast(`No se puede eliminar «${name}»: la usa el objetivo de ahorro «${goal.name}».`)
+        showToast(
+          `No se puede eliminar «${current.name}»: la usa el objetivo de ahorro «${goal.name}».`,
+        )
         return
       }
     }
     financialStateStore.commitState((draft) => {
-      draft[key] = draft[key].filter((item) => item !== name)
-      delete draft.categoryEmojis[categoryEmojiKey(categoryKeyToType(key), name)]
+      draft.categories = draft.categories.filter((item) => item.id !== id)
     })
-    void syncCategoryRemove(CATEGORY_KIND_BY_KEY[key], name)
+    void publishCategoryRemove(id)
     showToast('Categoría eliminada.')
   }
 
-  function reorderCategory(key: CategoryKey, name: string, direction: ReorderDirection): void {
-    const beforeIndex = new Map(financialStateStore.state[key].map((item, index) => [item, index]))
+  function reorderCategory(kind: BudgetType, id: string, direction: ReorderDirection): void {
+    const previousSortOrders = new Map(
+      financialStateStore.state.categories.map((category) => [category.id, category.sortOrder]),
+    )
     financialStateStore.commitState((draft) => {
-      const list = draft[key]
-      const index = list.indexOf(name)
+      const ordered = categoriesOfKind(draft.categories, kind)
+      const index = ordered.findIndex((category) => category.id === id)
       const targetIndex = direction === 'up' ? index - 1 : index + 1
-      if (index === -1 || targetIndex < 0 || targetIndex >= list.length) {
+      if (index === -1 || targetIndex < 0 || targetIndex >= ordered.length) {
         return
       }
-
-      const [moved] = list.splice(index, 1)
-      list.splice(targetIndex, 0, moved)
+      const [moved] = ordered.splice(index, 1)
+      ordered.splice(targetIndex, 0, moved)
+      ordered.forEach((category, position) => {
+        category.sortOrder = position
+      })
     })
-    // Only the rows whose position actually moved get a command.
-    const kind = CATEGORY_KIND_BY_KEY[key]
-    const reordered = [...financialStateStore.state[key]]
-    void (async () => {
-      for (const [index, category] of reordered.entries()) {
-        if (beforeIndex.get(category) !== index) {
-          await syncCategoryUpsert(kind, category, { sortOrder: index })
-        }
-      }
-    })()
+    // One intention publishes the sortOrder of the rows that moved.
+    void publishCategoryOrder(previousSortOrders)
   }
 
-  function setCategoryEmoji(key: CategoryKey, name: string, emoji: string): void {
+  function setCategoryEmoji(id: string, emoji: string): void {
     const trimmedEmoji = emoji.trim()
     if (!trimmedEmoji) {
       observeReportOutcome('settings', 'settings-rejected', 'categories')
@@ -392,18 +461,20 @@ export const useSettingsStore = defineStore('settings', () => {
     }
 
     financialStateStore.commitState((draft) => {
-      draft.categoryEmojis[categoryEmojiKey(categoryKeyToType(key), name)] = trimmedEmoji
+      const item = draft.categories.find((entry) => entry.id === id)
+      if (item) item.emoji = trimmedEmoji
     })
-    void syncCategoryEmoji(key, name, trimmedEmoji)
+    void publishCategoryEmoji(id, trimmedEmoji)
     observeReportOutcome('settings', 'settings-saved', 'categories')
     showToast('Emoji actualizado.')
   }
 
-  function resetCategoryEmoji(key: CategoryKey, name: string): void {
+  function resetCategoryEmoji(id: string): void {
     financialStateStore.commitState((draft) => {
-      delete draft.categoryEmojis[categoryEmojiKey(categoryKeyToType(key), name)]
+      const item = draft.categories.find((entry) => entry.id === id)
+      if (item) delete item.emoji
     })
-    void syncCategoryEmoji(key, name, null)
+    void publishCategoryEmoji(id, null)
     showToast('Emoji restablecido.')
   }
 
@@ -416,7 +487,9 @@ export const useSettingsStore = defineStore('settings', () => {
     setLiquidity,
     saveEntity,
     removeEntity,
+    changeEntityKind,
     addCategory,
+    renameCategory,
     removeCategory,
     reorderCategory,
     setCategoryEmoji,

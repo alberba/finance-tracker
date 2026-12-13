@@ -5,12 +5,27 @@ import { computed, watch } from 'vue'
 
 import { useToast } from '../composables/useToast'
 import { getOrderedCategoriesForType } from '../domain/transactions/categories'
-import { resolveCategoryId, resolveEntityId, syncListDiff } from '../lib/client/command-mapping'
-import { syncMovements } from '../lib/client/movement-commands'
+import { categoryNameOf } from '../lib/categories'
+import { newId } from '../lib/client/ids'
+import {
+  publishSubscriptionCreate,
+  publishSubscriptionRemove,
+  publishSubscriptionUpdate,
+} from '../lib/client/subscription-write'
+import {
+  publishMovementCreate,
+  publishMovementRemove,
+  publishMovementUpdate,
+  publishMovementsCreate,
+  publishMovementsRemove,
+  publishMovementsUpdate,
+  type MovementRemoval,
+} from '../lib/client/movement-commands'
 import { accountingYear, buildMonthGroups, registryYears } from '../domain/transactions/registry'
 import {
   isTransactionType,
   type BudgetType,
+  type Category,
   type Transaction,
   type TransactionType,
   type Subscription,
@@ -27,27 +42,6 @@ import {
 } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
 import { useUiStore } from './ui'
-
-/** Maps a subscription, skipping commands whose required account is unresolved. */
-async function buildSubscriptionData(subscription: Subscription, currency: string) {
-  const accountId = await resolveEntityId('account', subscription.accountId)
-  if (!accountId) {
-    return null
-  }
-  const categoryId = await resolveCategoryId('expense', subscription.category)
-  return {
-    name: subscription.name,
-    categoryId,
-    categoryName: subscription.category,
-    accountId,
-    amount: subscription.amount,
-    currency,
-    startDate: subscription.startDate,
-    nextChargeDate: subscription.nextChargeDate,
-    frequency: subscription.frequency,
-    isActive: subscription.active,
-  }
-}
 
 /**
  * Fechas tras editar una suscripción, con su frecuencia ya aplicada. Cambiar la
@@ -83,7 +77,7 @@ export interface NewTransactionInput {
   accountId: string
   /** Required for a saving: the cash account the money moves to. */
   destinationAccountId?: string
-  category: string
+  categoryId: string | null
   description: string
   amount: number
 }
@@ -95,7 +89,7 @@ export interface EditedTransactionInput {
   accountId: string
   destinationAccountId?: string
   type: string
-  category: string
+  categoryId: string | null
   description: string
   amount: string
 }
@@ -103,14 +97,14 @@ export interface EditedTransactionInput {
 export interface BulkTransactionChanges {
   type: string
   accountId: string
-  category: string
+  categoryId: string
 }
 
 export interface NewSubscriptionInput {
   name: string
   amount: number
   accountId: string
-  category: string
+  categoryId: string | null
   frequency: SubscriptionFrequency
   firstChargeDate: string
 }
@@ -119,7 +113,7 @@ export interface EditedSubscriptionInput {
   name: string
   amount: number
   accountId: string
-  category: string
+  categoryId: string | null
   frequency: SubscriptionFrequency
   nextChargeDate: string
 }
@@ -141,12 +135,23 @@ export const useMovementsStore = defineStore('movements', () => {
   const { showToast } = useToast()
   const ui = uiStore.ui
 
+  /**
+   * A subscription save that cannot be queued (an unresolved account, above
+   * all) must not pass as saved: the success notice already shown is
+   * replaced by the failure (#612).
+   */
+  function warnIfSubscriptionNotSaved(published: Promise<boolean>): void {
+    void published.then((saved) => {
+      if (!saved) showToast('No se pudo guardar la suscripción.')
+    })
+  }
+
   /** A saving moves money between two different cash accounts. */
   function isValidSavingAccounts(input: {
     accountId: string
     destinationAccountId?: string
   }): boolean {
-    const cash = new Set(financialStateStore.accounts.map((account) => account.id))
+    const cash = new Set(financialStateStore.cashAccounts.map((account) => account.id))
     return (
       Boolean(input.destinationAccountId) &&
       input.destinationAccountId !== input.accountId &&
@@ -165,14 +170,17 @@ export const useMovementsStore = defineStore('movements', () => {
     return accountNameById.value.get(accountId) || accountId || '-'
   }
 
-  const accounts = computed(() => financialStateStore.accounts)
+  /** The cash accounts a movement can be paid from: a derived reading (#608). */
+  const cashAccounts = computed(() => financialStateStore.cashAccounts)
   const subscriptions = computed(() => financialStateStore.subscriptions)
 
   const years = computed(() => registryYears(financialStateStore.transactions, currentYear()))
 
   /** The selected year's movements under the toolbar filters, by month. */
   const monthGroups = computed(() =>
-    buildMonthGroups(financialStateStore.transactions, ui.txYear, ui.txFilters, ui.txSort),
+    buildMonthGroups(financialStateStore.transactions, ui.txYear, ui.txFilters, ui.txSort, (tx) =>
+      categoryNameOf(financialStateStore.state.categories, tx.categoryId),
+    ),
   )
 
   /** Movements of the selected year, whatever the filters (the tab's count). */
@@ -206,14 +214,14 @@ export const useMovementsStore = defineStore('movements', () => {
   )
 
   /** One ordered list per type, rebuilt only when the financial state changes. */
-  const orderedCategoriesByType = computed<Record<BudgetType, string[]>>(() => ({
+  const orderedCategoriesByType = computed<Record<BudgetType, Category[]>>(() => ({
     income: getOrderedCategoriesForType(financialStateStore.state, 'income'),
     expense: getOrderedCategoriesForType(financialStateStore.state, 'expense'),
     saving: getOrderedCategoriesForType(financialStateStore.state, 'saving'),
     investment: getOrderedCategoriesForType(financialStateStore.state, 'investment'),
   }))
 
-  function orderedCategories(type: BudgetType): string[] {
+  function orderedCategories(type: BudgetType): Category[] {
     return orderedCategoriesByType.value[type]
   }
 
@@ -270,21 +278,21 @@ export const useMovementsStore = defineStore('movements', () => {
       return false
     }
 
-    const before = financialStateStore.transactions
+    const transaction: Transaction = {
+      id: uid('tx'),
+      date: input.date,
+      month: input.month,
+      type: input.type,
+      accountId: input.accountId,
+      ...(input.type === 'saving' ? { destinationAccountId: input.destinationAccountId } : {}),
+      categoryId: input.categoryId || null,
+      description: input.description.trim(),
+      amount: round2(input.amount),
+    }
     financialStateStore.commitState((draft) => {
-      draft.transactions.push({
-        id: uid('tx'),
-        date: input.date,
-        month: input.month,
-        type: input.type,
-        accountId: input.accountId,
-        ...(input.type === 'saving' ? { destinationAccountId: input.destinationAccountId } : {}),
-        category: input.category || 'Sin categoría',
-        description: input.description.trim(),
-        amount: round2(input.amount),
-      })
+      draft.transactions.push(transaction)
     })
-    void syncMovements(before, financialStateStore.transactions, financialStateStore.currency)
+    void publishMovementCreate(transaction.id, transaction)
     return true
   }
 
@@ -293,15 +301,15 @@ export const useMovementsStore = defineStore('movements', () => {
     const date = fields.date.trim()
     const accountId = fields.accountId.trim()
     const type = fields.type.trim()
-    const category = fields.category.trim()
+    const categoryId = fields.categoryId?.trim() || null
     const description = fields.description.trim()
     const amount = parseFloatSafe(fields.amount, 0)
 
     const requiresPositiveAmount = type !== 'investment'
     const invalidAmount = requiresPositiveAmount ? amount <= 0 : amount === 0
 
-    if (!date || !accountId || !type || !category || invalidAmount || !isTransactionType(type)) {
-      showToast('Completa fecha, cuenta, tipo, categoría e importe válido.')
+    if (!date || !accountId || !type || invalidAmount || !isTransactionType(type)) {
+      showToast('Completa fecha, cuenta, tipo e importe válido.')
       return false
     }
     const destinationAccountId = fields.destinationAccountId?.trim() ?? ''
@@ -310,7 +318,7 @@ export const useMovementsStore = defineStore('movements', () => {
       return false
     }
 
-    const before = financialStateStore.transactions
+    const known = financialStateStore.transactions.find((item) => item.id === id)
     financialStateStore.commitState((draft) => {
       const tx = draft.transactions.find((item): item is Transaction => item.id === id)
       if (!tx) {
@@ -327,11 +335,11 @@ export const useMovementsStore = defineStore('movements', () => {
       else if (type === 'investment' && destinationAccountId)
         tx.destinationAccountId = destinationAccountId
       else if (!(type === 'investment' && wasInvestment)) delete tx.destinationAccountId
-      tx.category = category
+      tx.categoryId = categoryId
       tx.description = description
       tx.amount = round2(amount)
     })
-    void syncMovements(before, financialStateStore.transactions, financialStateStore.currency)
+    void publishMovementUpdate(id, known)
     showToast('Movimiento actualizado.')
     return true
   }
@@ -343,11 +351,10 @@ export const useMovementsStore = defineStore('movements', () => {
   function deleteTransaction(id: string, { notify = true }: { notify?: boolean } = {}): boolean {
     const target = financialStateStore.transactions.find((tx) => tx.id === id)
     if (!target || target.remoteOperation) return false
-    const before = financialStateStore.transactions
     financialStateStore.commitState((draft) => {
       draft.transactions = draft.transactions.filter((item) => item.id !== id)
     })
-    void syncMovements(before, financialStateStore.transactions, financialStateStore.currency)
+    void publishMovementRemove({ id, lastKnown: target })
     ui.txSelectedIds = ui.txSelectedIds.filter((itemId) => itemId !== id)
     if (notify) showToast('Movimiento eliminado.')
     return true
@@ -360,11 +367,11 @@ export const useMovementsStore = defineStore('movements', () => {
    */
   function restoreTransaction(movement: Transaction): string {
     const id = uid('tx')
-    const before = financialStateStore.transactions
+    const restored = { ...movement, id }
     financialStateStore.commitState((draft) => {
-      draft.transactions.push({ ...movement, id })
+      draft.transactions.push(restored)
     })
-    void syncMovements(before, financialStateStore.transactions, financialStateStore.currency)
+    void publishMovementCreate(id, restored)
     return id
   }
 
@@ -377,9 +384,9 @@ export const useMovementsStore = defineStore('movements', () => {
 
     const newType = changes.type.trim()
     const newAccountId = changes.accountId.trim()
-    const newCategory = changes.category.trim()
+    const newCategoryId = changes.categoryId.trim()
 
-    if (!newType && !newAccountId && !newCategory) {
+    if (!newType && !newAccountId && !newCategoryId) {
       showToast('Define al menos un cambio de lote.')
       return
     }
@@ -393,7 +400,7 @@ export const useMovementsStore = defineStore('movements', () => {
     }
 
     let updated = 0
-    const before = financialStateStore.transactions
+    const knownById = new Map<string, Transaction>()
     financialStateStore.commitState((draft) => {
       draft.transactions.forEach((item) => {
         if (item.remoteOperation || !selectedIds.has(item.id)) {
@@ -404,6 +411,7 @@ export const useMovementsStore = defineStore('movements', () => {
           return
         }
         updated += 1
+        knownById.set(item.id, { ...item })
         if (newType && isTransactionType(newType)) {
           // Staying an investment keeps its investment account; any other change drops it.
           if (newType !== item.type) delete item.destinationAccountId
@@ -412,12 +420,12 @@ export const useMovementsStore = defineStore('movements', () => {
         if (newAccountId) {
           item.accountId = newAccountId
         }
-        if (newCategory) {
-          item.category = newCategory
+        if (newCategoryId) {
+          item.categoryId = newCategoryId
         }
       })
     })
-    void syncMovements(before, financialStateStore.transactions, financialStateStore.currency)
+    void publishMovementsUpdate([...knownById.keys()], knownById)
     showToast(`Actualizadas ${updated} filas.`)
   }
 
@@ -428,40 +436,36 @@ export const useMovementsStore = defineStore('movements', () => {
       return
     }
 
+    const removals: MovementRemoval[] = financialStateStore.transactions
+      .filter((item) => !item.remoteOperation && selectedIds.has(item.id))
+      .map((item) => ({ id: item.id, lastKnown: item }))
     const removed = selectedIds.size
-    const before = financialStateStore.transactions
     financialStateStore.commitState((draft) => {
       draft.transactions = draft.transactions.filter(
         (item) => item.remoteOperation || !selectedIds.has(item.id),
       )
     })
-    void syncMovements(before, financialStateStore.transactions, financialStateStore.currency)
+    void publishMovementsRemove(removals)
     ui.txSelectedIds = []
     showToast(`Eliminadas ${removed} filas.`)
   }
 
   async function refreshSubscriptions(recoveredIds: readonly string[] = []): Promise<void> {
-    const beforeTransactions = financialStateStore.transactions
-    // Recovered dates must be saved even when their first charge is still in the future.
-    const beforeSubscriptions = financialStateStore.subscriptions.map((subscription) =>
-      recoveredIds.includes(subscription.id)
-        ? { ...subscription, startDate: '', nextChargeDate: '' }
-        : subscription,
-    )
+    let generatedIds: string[] = []
+    let advancedIds: string[] = []
     financialStateStore.commitState((draft) => {
-      materializeDueSubscriptions(draft, todayISO())
+      const materialized = materializeDueSubscriptions(draft, todayISO())
+      generatedIds = materialized.generatedIds
+      advancedIds = materialized.advancedIds
     })
-    await syncMovements(
-      beforeTransactions,
-      financialStateStore.transactions,
-      financialStateStore.currency,
-    )
-    await syncListDiff(
-      'subscription',
-      beforeSubscriptions,
-      financialStateStore.subscriptions,
-      (subscription) => buildSubscriptionData(subscription, financialStateStore.currency),
-    )
+    await publishMovementsCreate(generatedIds)
+    // Recovered dates must be saved even when their first charge is still in
+    // the future; advanced ones carry their new next charge (#612).
+    for (const id of new Set([...recoveredIds, ...advancedIds])) {
+      if (!(await publishSubscriptionUpdate(id))) {
+        showToast('No se pudo guardar la suscripción.')
+      }
+    }
   }
 
   function addSubscription(input: NewSubscriptionInput): boolean {
@@ -470,7 +474,7 @@ export const useMovementsStore = defineStore('movements', () => {
       !name ||
       input.amount <= 0 ||
       !input.accountId ||
-      !input.category ||
+      !input.categoryId ||
       !input.firstChargeDate
     ) {
       showToast('Completa nombre, cuenta, categoría, fecha e importe válido.')
@@ -478,37 +482,31 @@ export const useMovementsStore = defineStore('movements', () => {
     }
 
     let generatedCount = 0
-    const beforeSubscriptions = financialStateStore.subscriptions
-    const beforeTransactions = financialStateStore.transactions
+    let generatedIds: string[] = []
+    let subscriptionId = ''
     financialStateStore.commitState((draft) => {
       const subscription: Subscription = {
-        id: uid('subscription'),
+        id: newId(),
         name,
         amount: round2(input.amount),
         accountId: input.accountId,
-        category: input.category,
+        categoryId: input.categoryId,
         frequency: input.frequency,
         startDate: input.firstChargeDate,
         nextChargeDate: input.firstChargeDate,
         active: true,
       }
       subscription.nextChargeDate = getFirstUpcomingChargeDate(subscription, todayISO())
+      subscriptionId = subscription.id
       draft.subscriptions.push(subscription)
-      generatedCount = materializeDueSubscriptions(draft, todayISO()).generatedCount
+      const generated = materializeDueSubscriptions(draft, todayISO())
+      generatedCount = generated.generatedCount
+      generatedIds = generated.generatedIds
     })
-    void syncListDiff(
-      'subscription',
-      beforeSubscriptions,
-      financialStateStore.subscriptions,
-      (subscription) => buildSubscriptionData(subscription, financialStateStore.currency),
-    )
+    warnIfSubscriptionNotSaved(publishSubscriptionCreate(subscriptionId))
     // `materializeDueSubscriptions` may also push already-due charges as
-    // ordinary transactions in the same commit — diff those too.
-    void syncMovements(
-      beforeTransactions,
-      financialStateStore.transactions,
-      financialStateStore.currency,
-    )
+    // ordinary transactions in the same commit — publish those creates too.
+    void publishMovementsCreate(generatedIds)
     showToast(
       generatedCount > 0
         ? `Suscripción guardada y ${generatedCount} gasto generado.`
@@ -523,14 +521,13 @@ export const useMovementsStore = defineStore('movements', () => {
       !name ||
       input.amount <= 0 ||
       !input.accountId ||
-      !input.category ||
+      !input.categoryId ||
       !isValidISODate(input.nextChargeDate)
     ) {
       showToast('Completa nombre, cuenta, categoría, fecha e importe válido.')
       return false
     }
 
-    const before = financialStateStore.subscriptions
     financialStateStore.commitState((draft) => {
       const subscription = draft.subscriptions.find((item) => item.id === id)
       if (!subscription) {
@@ -539,21 +536,18 @@ export const useMovementsStore = defineStore('movements', () => {
       subscription.name = name
       subscription.amount = round2(input.amount)
       subscription.accountId = input.accountId
-      subscription.category = input.category
+      subscription.categoryId = input.categoryId
       subscription.frequency = input.frequency
       const dates = editedSubscriptionDates(subscription, input.nextChargeDate, todayISO())
       subscription.startDate = dates.startDate
       subscription.nextChargeDate = dates.nextChargeDate
     })
-    void syncListDiff('subscription', before, financialStateStore.subscriptions, (subscription) =>
-      buildSubscriptionData(subscription, financialStateStore.currency),
-    )
+    warnIfSubscriptionNotSaved(publishSubscriptionUpdate(id))
     showToast('Suscripción actualizada.')
     return true
   }
 
   function setSubscriptionActive(id: string, active: boolean): void {
-    const before = financialStateStore.subscriptions
     financialStateStore.commitState((draft) => {
       const subscription = draft.subscriptions.find((item) => item.id === id)
       if (subscription) {
@@ -563,25 +557,20 @@ export const useMovementsStore = defineStore('movements', () => {
         subscription.active = active
       }
     })
-    void syncListDiff('subscription', before, financialStateStore.subscriptions, (subscription) =>
-      buildSubscriptionData(subscription, financialStateStore.currency),
-    )
+    warnIfSubscriptionNotSaved(publishSubscriptionUpdate(id))
     showToast(active ? 'Suscripción reactivada.' : 'Suscripción pausada.')
   }
 
   function deleteSubscription(id: string): void {
-    const before = financialStateStore.subscriptions
     financialStateStore.commitState((draft) => {
       draft.subscriptions = draft.subscriptions.filter((item) => item.id !== id)
     })
-    void syncListDiff('subscription', before, financialStateStore.subscriptions, (subscription) =>
-      buildSubscriptionData(subscription, financialStateStore.currency),
-    )
+    warnIfSubscriptionNotSaved(publishSubscriptionRemove(id))
     showToast('Suscripción eliminada. Sus gastos ya creados se conservan.')
   }
 
   return {
-    accounts,
+    cashAccounts,
     subscriptions,
     years,
     monthGroups,

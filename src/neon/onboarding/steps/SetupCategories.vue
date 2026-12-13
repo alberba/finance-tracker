@@ -37,14 +37,14 @@ function confirm(): void {
       <NeonCategoryList
         title="Ingresos"
         noun="de ingresos"
-        category-key="incomeCategories"
+        kind="income"
         :tags="viewModel.incomeCategories"
         @ask="ask"
       />
       <NeonCategoryList
         title="Gastos"
         noun="de gastos"
-        category-key="expenseCategories"
+        kind="expense"
         :tags="viewModel.expenseCategories"
         @ask="ask"
       />

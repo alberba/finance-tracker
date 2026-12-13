@@ -462,7 +462,6 @@ async function applyOperationSql(
     ...values,
     id,
     userId,
-    legacyId: existing?.legacyId ?? null,
     categoryId: existing?.categoryId ?? null,
     amount: amountMinor / 100,
     declared: existing?.declared ?? false,

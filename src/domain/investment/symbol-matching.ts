@@ -1,4 +1,5 @@
-import type { Instrument, InstrumentQuoteSource } from '../../scripts/types'
+import { categoryNameOf } from '../../lib/categories'
+import type { Category, Instrument, InstrumentQuoteSource } from '../../scripts/types'
 
 export function symbolsMatchInstrument(
   transactionSymbol: unknown,
@@ -28,13 +29,17 @@ export function symbolsMatchInstrument(
 
 /** A movement the instrument would take when its existing movements are linked. */
 export function isUnlinkedMovementForInstrument(
-  transaction: { type: string; symbol?: string; category: string; instrumentId?: string },
+  transaction: { type: string; symbol?: string; categoryId?: string | null; instrumentId?: string },
   instrument: Instrument,
   assetName?: string,
+  categories: readonly Category[] = [],
 ): boolean {
   if (transaction.type !== 'investment' || transaction.instrumentId) return false
   if (symbolsMatchInstrument(transaction.symbol, instrument)) return true
-  return !transaction.symbol && Boolean(assetName && transaction.category === assetName)
+  return (
+    !transaction.symbol &&
+    Boolean(assetName && categoryNameOf(categories, transaction.categoryId) === assetName)
+  )
 }
 
 /**
@@ -47,12 +52,19 @@ export function unlinkedMovementIdsForInstrument<
     id: string
     type: string
     symbol?: string
-    category: string
+    categoryId?: string | null
     instrumentId?: string
   },
->(transactions: readonly T[], instrument: Instrument, assetName?: string): string[] {
+>(
+  transactions: readonly T[],
+  instrument: Instrument,
+  assetName?: string,
+  categories: readonly Category[] = [],
+): string[] {
   return transactions
-    .filter((transaction) => isUnlinkedMovementForInstrument(transaction, instrument, assetName))
+    .filter((transaction) =>
+      isUnlinkedMovementForInstrument(transaction, instrument, assetName, categories),
+    )
     .map((transaction) => transaction.id)
 }
 

@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 
 import type { WealthViewModel } from '../../../domain/wealth/view-model'
 import type { Month } from '../../../lib/month'
-import type { SnapshotKind } from '../../../scripts/types'
+import type { AccountKind } from '../../../scripts/types'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
 import NeonWealthAccountBody from './NeonWealthAccountBody.vue'
 import { accountDetail } from './view-model'
@@ -13,7 +13,7 @@ import { accountDetail } from './view-model'
 // of «Lo que tienes».
 const props = defineProps<{
   view: WealthViewModel
-  target: { kind: SnapshotKind; id: string } | null
+  target: { kind: AccountKind; id: string } | null
   /** The month it opens on: the cover's. */
   month: Month
 }>()

@@ -26,7 +26,7 @@ function tx(
     month: Number(date.slice(5, 7)) as Month,
     type,
     accountId: 'bbva',
-    category: 'Varios',
+    categoryId: 'Varios',
     description: id,
     amount,
     ...overrides,
@@ -80,7 +80,7 @@ describe('buildMonthGroups', () => {
   const transactions = [
     tx('alquiler-ago', '2026-08-01', 'expense', 850),
     tx('nomina-sep', '2026-09-01', 'income', 2450),
-    tx('mercadona', '2026-09-27', 'expense', 64.32, { category: 'Supermercado' }),
+    tx('mercadona', '2026-09-27', 'expense', 64.32, { categoryId: 'Supermercado' }),
     tx('nomina-ago', '2026-08-28', 'income', 2450),
     tx('vwce', '2026-09-25', 'investment', 300, { accountId: 'revolut' }),
     tx('otro-ano', '2025-09-10', 'income', 999),
@@ -108,6 +108,7 @@ describe('buildMonthGroups', () => {
       2026,
       { ...NO_FILTERS, search: 'super' },
       NEWEST_FIRST,
+      (tx) => tx.categoryId ?? '',
     )
     const byAccount = buildMonthGroups(
       transactions,

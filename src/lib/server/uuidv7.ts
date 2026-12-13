@@ -1,7 +1,7 @@
 /**
  * UUIDv7 generator (WP1).
  *
- * Used as the server-generated primary key for every v2 table (per WP1's
+ * Used as the server-generated primary key for every table (per WP1's
  * "UUIDv7 generated server-side for all PKs" design decision). UUIDv7 embeds
  * a 48-bit millisecond Unix timestamp in the leading bytes, so IDs sort
  * lexicographically/chronologically — useful for `(user_id, id)` range scans

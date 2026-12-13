@@ -433,7 +433,7 @@ describe('adaptador de mercado server-side', () => {
       {
         instrument: {
           ...instrument,
-          id: 'aged-mi-legacy-twelve-data',
+          id: 'aged-mi-twelve-data',
           symbol: 'AGED.MI',
           provider: 'twelve-data',
         },

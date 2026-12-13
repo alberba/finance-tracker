@@ -1,9 +1,9 @@
 /**
- * Backup and restore of the v2 dataset for the Datos page: wraps
+ * Backup and restore of the dataset for the Datos page: wraps
  * `GET /api/data/export` and `POST /api/data/import?mode=replace`.
  *
  * The file is the server's relational export, not the in-memory `State`,
- * so restoring it rebuilds the user's rows in D1. The legacy whole-state JSON
+ * so restoring it rebuilds the user's rows in D1. The former whole-state JSON
  * has another shape and is refused before it reaches the server.
  *
  * Both operations report failure as a value (`BackupResult`) because the Datos

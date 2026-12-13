@@ -50,7 +50,7 @@ if (nodeRuntime) {
       'd1',
       'migrations',
       'apply',
-      'finance-tracker-db-v2',
+      'finance-tracker-db',
       '--local',
       '--persist-to',
       persistPath,

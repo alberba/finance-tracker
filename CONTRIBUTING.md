@@ -72,7 +72,7 @@ bun run test:e2e:smoke          # recorridos críticos
 ```
 
 El CI de cada PR ejecuta lint, tipos (`astro check` + `vue-tsc`), `bun run test`, comprueba que las
-migraciones D1 locales v2 aplican limpias y ejecuta `bun run build`. Un único job de navegador comprueba los recorridos
+migraciones D1 locales aplican limpias y ejecuta `bun run build`. Un único job de navegador comprueba los recorridos
 `@smoke` de la app, de autenticación y de sync, automáticamente y sin labels.
 Al empujar a `main`, un job breve busca el CI verde de la PR que produjo el merge y compara
 el árbol Git del push con el árbol que realmente se probó. Si coinciden, reutiliza la validación
@@ -80,7 +80,7 @@ sin repetir checks. Si difieren, es un push directo o no se puede verificar la e
 lint/tipos, Vitest y migraciones D1. El build de CI solo corre en PR y ejecuciones manuales:
 el despliegue construye la imagen Docker del commit mezclado. La evidencia caduca a los siete días;
 su ausencia siempre activa los checks de respaldo.
-La suite completa (Vitest, auth, funcional y sync-v2) se ejecuta con `bun run test:all`.
+La suite completa (Vitest, auth, funcional y sync) se ejecuta con `bun run test:all`.
 **Browser regression** comprueba las mismas capas en CI:
 se ejecuta los lunes a las 05:00 UTC o a mano sobre la rama elegida. No bloquea entregas ni dispara
 despliegues. Para una PR de riesgo, ejecútala manualmente antes de mezclar.
@@ -88,7 +88,7 @@ despliegues. Para una PR de riesgo, ejecútala manualmente antes de mezclar.
 Antes de escribir, modificar o borrar un test, lee [TESTING_STANDARDS.md](./TESTING_STANDARDS.md):
 allí viven el criterio de entrada, el rojo antes de verde, la poda y las reglas de E2E. Dónde van
 los tests: `tests/unit` (lógica pura), `tests/component` (un `<Nombre>.test.ts` por componente Vue),
-`tests/integration/d1-v2` (stores y repositorios contra SQLite) y `tests/e2e` (`<área>.spec.ts` con
+`tests/integration/d1` (stores y repositorios contra SQLite) y `tests/e2e` (`<área>.spec.ts` con
 Page Objects en `tests/e2e/pages`). Lista el directorio antes de abrir un fichero por nombre.
 
 ## Pull requests

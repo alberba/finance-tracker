@@ -12,7 +12,7 @@ mkdirSync(reportDir, { recursive: true })
 const commands = [
   ['unit/component/integration', ['run', 'test']],
   ['functional', ['playwright', 'test', '--max-failures=0'], 'bunx'],
-  ['sync-v2', ['run', 'test:e2e:sync-v2']],
+  ['sync', ['run', 'test:e2e:sync']],
   ['authentication', ['run', 'test:e2e:auth']],
 ]
 async function run([name, args, executable = 'bun']) {

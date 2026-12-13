@@ -1,6 +1,6 @@
 # Bitvavo: importación inicial y sincronización
 
-El recorrido vive en Configuración → Conexiones → Bitvavo, con sync v2 activo.
+El recorrido vive en Configuración → Conexiones → Bitvavo, con sync activo.
 El grid de Conexiones reúne Stock Events y Bitvavo; cada tarjeta abre los ajustes de su proveedor
 en un panel lateral. Los movimientos importados se consultan en Inversión → Movimientos.
 Conexiones es una pestaña de Configuración. Las listas de efectivo de Stock Events se asignan
@@ -94,7 +94,7 @@ de D1. Las pruebas Vitest 4 ejecutan la frontera Promise con HTTP falso y su cap
 `@effect/vitest`.
 
 Medición local de `wrangler check startup` en esta máquina (2026-10-04), comparando
-`v2` (`056f29a`) con la integración y las mismas versiones de dependencias:
+la versión integrada (`056f29a`) y las mismas versiones de dependencias:
 
 | Medida                |        Base | Con Bitvavo |
 | --------------------- | ----------: | ----------: |
@@ -121,7 +121,7 @@ a Bitvavo real; `X-Test-Bitvavo-Status` simula una clave revocada o una caída. 
 alteran el proveedor de una identidad de producción.
 
 ```sh
-bunx vitest run tests/unit/bitvavo.test.ts tests/integration/d1-v2/bitvavo.test.ts \
-  tests/integration/d1-v2/bitvavo-sync.test.ts tests/component/NeonBitvavoPanel.test.ts
+bunx vitest run tests/unit/bitvavo.test.ts tests/integration/d1/bitvavo.test.ts \
+  tests/integration/d1/bitvavo-sync.test.ts tests/component/NeonBitvavoPanel.test.ts
 bunx playwright test --config playwright.bitvavo.config.ts
 ```

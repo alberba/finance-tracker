@@ -188,15 +188,15 @@ function dash(fill: number): string {
     </NeonEmptyState>
 
     <ul v-else class="grid">
-      <li v-for="category in categories" :key="category.category" class="border-line border-t">
+      <li v-for="category in categories" :key="category.categoryId" class="border-line border-t">
         <button
           type="button"
           class="text-text outline-accent grid min-h-16 w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 py-2.5 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.99]"
           aria-haspopup="dialog"
-          :aria-expanded="openCategory === category.category"
+          :aria-expanded="openCategory === category.categoryId"
           :aria-label="categoryAria(category)"
           :data-budget-category="category.category"
-          @click="showCategory(category.category)"
+          @click="showCategory(category.categoryId)"
         >
           <span class="relative grid size-10 place-items-center" aria-hidden="true">
             <svg

@@ -4,7 +4,7 @@ import { useMovementsStore } from '../../../stores/movements'
 import { useUiStore } from '../../../stores/ui'
 import type { FilterOption } from './NeonFilterChip.vue'
 import { swapLedger } from './ledger-swap'
-import { chosenType, TYPE_CHIPS, type ExtraFilters } from './registry-view-model'
+import { chosenType, NO_EXTRA_FILTERS, TYPE_CHIPS, type ExtraFilters } from './registry-view-model'
 
 const TYPE_DOT: Record<string, string> = {
   expense: 'bg-text',
@@ -34,7 +34,7 @@ export function useRegistryFilters(extra: Ref<ExtraFilters>) {
 
   const accountOptions = computed<FilterOption[]>(() => [
     { value: '', label: 'Todas' },
-    ...movementsStore.accounts.map((account) => ({ value: account.id, label: account.name })),
+    ...movementsStore.cashAccounts.map((account) => ({ value: account.id, label: account.name })),
   ])
   const account = computed(() => filters.accountIds[0] ?? '')
   const accountLabel = computed(
@@ -59,7 +59,10 @@ export function useRegistryFilters(extra: Ref<ExtraFilters>) {
 
   function clearExtra(keys: Array<keyof ExtraFilters>): void {
     swapLedger(() => {
-      extra.value = { ...extra.value, ...Object.fromEntries(keys.map((key) => [key, ''])) }
+      extra.value = {
+        ...extra.value,
+        ...Object.fromEntries(keys.map((key) => [key, NO_EXTRA_FILTERS[key]])),
+      }
     })
   }
 

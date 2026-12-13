@@ -1,5 +1,6 @@
+import { categoryNameOf } from '../../lib/categories'
 import { round2 } from '../../lib/number'
-import type { Subscription, SubscriptionFrequency } from '../../scripts/types'
+import type { Category, Subscription, SubscriptionFrequency } from '../../scripts/types'
 
 const ANNUAL_OCCURRENCES: Record<SubscriptionFrequency, number> = {
   weekly: 52,
@@ -47,6 +48,7 @@ export function monthlyEquivalent(subscription: Subscription): number {
 export function buildSubscriptionAnalysis(
   subscriptions: Subscription[],
   todayIso: string,
+  categories: readonly Category[] = [],
 ): SubscriptionAnalysis {
   const active = subscriptions.filter((subscription) => subscription.active)
   const paused = subscriptions.filter((subscription) => !subscription.active)
@@ -65,7 +67,9 @@ export function buildSubscriptionAnalysis(
     ),
     next30DaysAmount: round2(upcomingCharges.reduce((sum, charge) => sum + charge.amount, 0)),
     next30DaysCount: upcomingCharges.length,
-    categoryBreakdown: buildBreakdown(active, (subscription) => subscription.category),
+    categoryBreakdown: buildBreakdown(active, (subscription) =>
+      subscription.categoryId ? categoryNameOf(categories, subscription.categoryId) : '',
+    ),
     upcomingCharges: upcomingCharges.slice(0, 5),
   }
 }
@@ -145,11 +149,7 @@ function projectCharges(
     .sort((a, b) => a.daysUntilCharge - b.daysUntilCharge || a.name.localeCompare(b.name))
 }
 
-function nextOccurrence(
-  date: Date,
-  frequency: SubscriptionFrequency,
-  anchorDay: number,
-): Date {
+function nextOccurrence(date: Date, frequency: SubscriptionFrequency, anchorDay: number): Date {
   if (frequency === 'weekly') {
     const next = new Date(date)
     next.setUTCDate(next.getUTCDate() + 7)

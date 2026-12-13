@@ -9,14 +9,17 @@ const movement: Transaction = {
   month: 9,
   type: 'expense',
   accountId: 'bbva',
-  category: 'Bares',
+  categoryId: 'Bares',
   description: 'Café "con leche"',
   amount: 1.8,
 }
 
 describe('transactionsToCsv', () => {
   it('writes the header and one quoted row per movement, escaping quotes', () => {
-    const [header, row] = transactionsToCsv([movement]).split('\n')
+    const [header, row] = transactionsToCsv(
+      [movement],
+      [{ id: 'Bares', kind: 'expense', name: 'Bares', sortOrder: 0 }],
+    ).split('\n')
 
     expect(header).toBe(
       '"id","date","month","type","accountId","category","description","amount","time","symbol","side","unitPrice","units","fee","movementCurrency","declared"',

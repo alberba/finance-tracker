@@ -6,7 +6,10 @@ import type { NeonTheme } from '../../../lib/client/neon-theme'
 import { activeEntities } from '../../../lib/finance-core'
 import { formatMoney, formatShortDate, formatSignedMoney } from '../../../lib/format'
 import { parseDecimal } from '../../../lib/number'
-import type { Entity, RecurringRule, State } from '../../../scripts/types'
+import { categoriesOfKind, categoryNameOf } from '../../../lib/categories'
+import { accountsOfKind } from '../../../lib/accounts'
+import { rulesThatGeneratePendings } from '../../../lib/recurring'
+import type { Account, Category, RecurringRule, State } from '../../../scripts/types'
 
 // Configuración (artboard «Configuración · 2560 px», #443):
 // the figures, states and labels its tables show. The components only paint
@@ -195,11 +198,11 @@ export function alertsLabel(alerts: number): string {
 }
 
 export interface LiabilitiesTable {
-  rows: Entity[]
+  rows: Account[]
   total: number
 }
 
-export function liabilitiesTable(liabilities: readonly Entity[]): LiabilitiesTable {
+export function liabilitiesTable(liabilities: readonly Account[]): LiabilitiesTable {
   return {
     rows: [...liabilities],
     total: liabilities.reduce((sum, liability) => sum + liability.openingBalance, 0),
@@ -230,13 +233,14 @@ export interface RulesTable {
 /** The income, expense and saving rules (investment ones live in Inversión) and their month. */
 export function rulesTable(
   rules: readonly RecurringRule[],
-  accounts: readonly Entity[],
+  accounts: readonly Account[],
+  categories: readonly Category[] = [],
 ): RulesTable {
-  const own = rules.filter((rule) => rule.type !== 'investment')
+  const own = rulesThatGeneratePendings(rules)
   const rows = own.map((rule) => ({
     id: rule.id,
     name: rule.description,
-    detail: `${rule.category} · ${accounts.find((account) => account.id === rule.accountId)?.name ?? ''}`,
+    detail: `${categoryNameOf(categories, rule.categoryId)} · ${accounts.find((account) => account.id === rule.accountId)?.name ?? ''}`,
     frequency: frequencyText(rule),
     next:
       rule.active && rule.nextOccurrenceDate
@@ -259,26 +263,17 @@ export function rulesTable(
 
 /** The counter beside each apartado of the index; null where it has none. */
 export function partCounts(
-  state: Pick<
-    State,
-    | 'accounts'
-    | 'investmentAssets'
-    | 'liabilities'
-    | 'incomeCategories'
-    | 'expenseCategories'
-    | 'investmentCategories'
-    | 'recurringRules'
-  >,
+  state: Pick<State, 'accounts' | 'categories' | 'recurringRules'>,
 ): Record<SettingsPartId, number | null> {
   return {
-    cuentas: state.accounts.length,
-    activos: activeEntities(state.investmentAssets).length,
-    pasivos: state.liabilities.length,
+    cuentas: accountsOfKind(state.accounts, 'cash').length,
+    activos: activeEntities(accountsOfKind(state.accounts, 'investment')).length,
+    pasivos: accountsOfKind(state.accounts, 'liability').length,
     categorias:
-      state.incomeCategories.length +
-      state.expenseCategories.length +
-      state.investmentCategories.length,
-    recurrentes: state.recurringRules.filter((rule) => rule.type !== 'investment').length,
+      categoriesOfKind(state.categories, 'income').length +
+      categoriesOfKind(state.categories, 'expense').length +
+      categoriesOfKind(state.categories, 'investment').length,
+    recurrentes: rulesThatGeneratePendings(state.recurringRules).length,
     preferencias: null,
     seguridad: null,
     conexiones: 2,

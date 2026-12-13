@@ -3,6 +3,8 @@ import { computed, ref } from 'vue'
 
 import { useMediaQuery } from '../../../composables/useMediaQuery'
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
+import { accountsOfKind } from '../../../lib/accounts'
+import type { AccountKind } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useSettingsStore } from '../../../stores/settings'
 import { useEntityActions } from '../../sections/settings/entity-actions'
@@ -13,7 +15,7 @@ import { FRAME_QUERY } from '../../ui/sheet-drag'
 // The accounts, or the investments, created in the wizard: one row each, and
 // a form to add another. An account also says whether it is liquidity, and an
 // investment may carry the symbol that prices it.
-const props = defineProps<{ kind: 'accounts' | 'investmentAssets' }>()
+const props = defineProps<{ kind: Extract<AccountKind, 'cash' | 'investment'> }>()
 
 const financial = useFinancialStateStore()
 const settingsStore = useSettingsStore()
@@ -21,8 +23,8 @@ const { words, add } = useEntityActions(props.kind)
 const { formatMoney } = useMoneyFormatter()
 const desktopFrame = useMediaQuery(FRAME_QUERY)
 
-const isAccounts = props.kind === 'accounts'
-const rows = computed(() => financial.state[props.kind])
+const isAccounts = props.kind === 'cash'
+const rows = computed(() => accountsOfKind(financial.state.accounts, props.kind))
 const liquidity = computed(() => new Set(financial.state.twrLiquidityAccountIds))
 
 const name = ref('')

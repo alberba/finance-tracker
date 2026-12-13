@@ -15,11 +15,8 @@ import {
   wipeOutbox,
 } from '../helpers/client-storage'
 import {
-  resolveCategoryId,
   resolveEntityId,
-  resolveOrCreateCategoryId,
   syncCreate,
-  syncListDiff,
   syncRemove,
   syncSettingsUpdate,
   syncUpdate,
@@ -85,7 +82,7 @@ describe('command-mapping (WP7b)', () => {
     it('surfaces an invalid payload as a visible error instead of an unhandled rejection (issue #138)', async () => {
       const store = await initSyncStore()
 
-      // `syncCreate`/`syncListDiff` are always fired with `void` from the
+      // The per-entity intentions are always fired with `void` from the
       // domain stores (no `.catch`), so invalid data must resolve as a failed
       // enqueue instead of rejecting and becoming an unhandled rejection.
       await expect(
@@ -111,13 +108,12 @@ describe('command-mapping (WP7b)', () => {
       const cacheDb = await openStorage(USER_ID)
       await putEntity(cacheDb, 'account', {
         id: 'server-acc-1',
-        legacyId: 'local-acc-1',
         version: 3,
         name: 'Cuenta',
       })
       cacheDb.close()
 
-      await syncUpdate('account', 'local-acc-1', { name: 'Nueva' })
+      await syncUpdate('account', 'server-acc-1', { name: 'Nueva' })
 
       const outboxDb = await openStorage(USER_ID)
       const entries = await listAll(outboxDb)
@@ -168,12 +164,11 @@ describe('command-mapping (WP7b)', () => {
       const cacheDb = await openStorage(USER_ID)
       await putEntity(cacheDb, 'account', {
         id: 'server-acc-3',
-        legacyId: 'local-acc-3',
         version: 1,
       })
       cacheDb.close()
 
-      await syncRemove('account', 'local-acc-3')
+      await syncRemove('account', 'server-acc-3')
 
       const outboxDb = await openStorage(USER_ID)
       const entries = await listAll(outboxDb)
@@ -214,84 +209,6 @@ describe('command-mapping (WP7b)', () => {
       outboxDb.close()
     })
 
-    it("resolveCategoryId lazily create-syncs an unknown category and returns null until it's cached", async () => {
-      await initSyncStore()
-      const first = await resolveCategoryId('expense', 'Comida')
-      expect(first).toBeNull()
-
-      const outboxDb = await openStorage(USER_ID)
-      const entries = await listAll(outboxDb)
-      expect(entries).toHaveLength(1)
-      expect(entries[0]?.command).toMatchObject({
-        action: 'create',
-        entityType: 'category',
-        data: { name: 'Comida', kind: 'expense', id: expect.any(String) },
-      })
-      outboxDb.close()
-
-      // Calling again must not enqueue a second create (folds into the pending one).
-      const second = await resolveCategoryId('expense', 'Comida')
-      expect(second).toBeNull()
-      const outboxDb2 = await openStorage(USER_ID)
-      expect(await listAll(outboxDb2)).toHaveLength(1)
-      outboxDb2.close()
-
-      // Once the category is cached (server round-trip), it resolves — found
-      // by its real name+kind, not by a derived correlation id (ADR 0001).
-      const cacheDb = await openStorage(USER_ID)
-      await putEntity(cacheDb, 'category', {
-        id: 'server-cat-1',
-        name: 'Comida',
-        kind: 'expense',
-        version: 0,
-      })
-      cacheDb.close()
-
-      const third = await resolveCategoryId('expense', 'Comida')
-      expect(third).toBe('server-cat-1')
-    })
-
-    it('resolveOrCreateCategoryId mints an id for an unknown category instead of returning null (audit §4.7)', async () => {
-      await initSyncStore()
-      const first = await resolveOrCreateCategoryId('expense', 'Ocio')
-      expect(first).toEqual(expect.any(String))
-
-      const outboxDb = await openStorage(USER_ID)
-      const entries = await listAll(outboxDb)
-      expect(entries).toHaveLength(1)
-      expect(entries[0]?.command).toMatchObject({
-        action: 'create',
-        entityType: 'category',
-        data: { name: 'Ocio', kind: 'expense', id: first },
-      })
-      outboxDb.close()
-
-      // A second reference before the create has synced reuses the same
-      // minted id instead of minting (and creating) a second category.
-      const second = await resolveOrCreateCategoryId('expense', 'Ocio')
-      expect(second).toBe(first)
-      const outboxDb2 = await openStorage(USER_ID)
-      expect(await listAll(outboxDb2)).toHaveLength(1)
-      outboxDb2.close()
-    })
-
-    it('resolveOrCreateCategoryId resolves an already-cached category without minting a new id', async () => {
-      await initSyncStore()
-      const cacheDb = await openStorage(USER_ID)
-      await putEntity(cacheDb, 'category', {
-        id: 'server-cat-2',
-        name: 'Comida',
-        kind: 'expense',
-        version: 0,
-      })
-      cacheDb.close()
-
-      expect(await resolveOrCreateCategoryId('expense', 'Comida')).toBe('server-cat-2')
-      const outboxDb = await openStorage(USER_ID)
-      expect(await listAll(outboxDb)).toHaveLength(0)
-      outboxDb.close()
-    })
-
     it('resolveEntityId resolves a known ref and returns null for an unknown one', async () => {
       await initSyncStore()
       expect(await resolveEntityId('recurringRule', 'rule-1')).toBeNull()
@@ -299,12 +216,11 @@ describe('command-mapping (WP7b)', () => {
       const cacheDb = await openStorage(USER_ID)
       await putEntity(cacheDb, 'recurringRule', {
         id: 'server-rule-1',
-        legacyId: 'rule-1',
         version: 2,
       })
       cacheDb.close()
 
-      expect(await resolveEntityId('recurringRule', 'rule-1')).toBe('server-rule-1')
+      expect(await resolveEntityId('recurringRule', 'server-rule-1')).toBe('server-rule-1')
     })
 
     it("resolves a queued account's own id without changing its create command", async () => {
@@ -324,68 +240,6 @@ describe('command-mapping (WP7b)', () => {
       } finally {
         outboxDb.close()
       }
-    })
-
-    describe('syncListDiff', () => {
-      it('emits create for new rows, update for changed rows and nothing for unchanged ones', async () => {
-        await initSyncStore()
-        // tx-1/tx-2 are "already synced" — seed the cache so `syncUpdate`
-        // resolves them via `getEntityRef` instead of warning that they're
-        // unknown.
-        const cacheDb = await openStorage(USER_ID)
-        await putEntity(cacheDb, 'transaction', { id: 'server-tx-1', legacyId: 'tx-1', version: 0 })
-        await putEntity(cacheDb, 'transaction', { id: 'server-tx-2', legacyId: 'tx-2', version: 0 })
-        cacheDb.close()
-
-        const before = [
-          { id: 'tx-1', amount: 10 },
-          { id: 'tx-2', amount: 20 },
-        ]
-        const after = [
-          { id: 'tx-1', amount: 10 }, // unchanged — no command
-          { id: 'tx-2', amount: 99 }, // changed — update
-          { id: 'tx-3', amount: 5 }, // new — create
-        ]
-
-        // A full, schema-valid transaction payload — `entityCreateSchemas.transaction`
-        // requires `accountId`/`type`/`date`/`currency` too (strict, issue #138),
-        // so `tx-3`'s create needs them even though only `amount` varies per row.
-        await syncListDiff('transaction', before, after, (item) => ({
-          accountId: 'acc-1',
-          type: 'expense',
-          date: '2026-01-01',
-          amount: item.amount,
-          currency: 'EUR',
-        }))
-
-        const outboxDb = await openStorage(USER_ID)
-        const entries = await listAll(outboxDb)
-        const actions = entries.map((e) => e.command.action)
-        expect(actions.sort()).toEqual(['create', 'update'].sort())
-        outboxDb.close()
-      })
-
-      it('skips items whose buildData resolves to null', async () => {
-        await initSyncStore()
-        await syncListDiff('pendingMovement', [], [{ id: 'p-1' }], () => null)
-        const outboxDb = await openStorage(USER_ID)
-        expect(await listAll(outboxDb)).toHaveLength(0)
-        outboxDb.close()
-      })
-
-      it('emits remove for every row present before but absent after', async () => {
-        await initSyncStore()
-        const cacheDb = await openStorage(USER_ID)
-        await putEntity(cacheDb, 'transaction', { id: 'server-tx-1', legacyId: 'tx-1', version: 0 })
-        cacheDb.close()
-
-        await syncListDiff('transaction', [{ id: 'tx-1' }], [], () => ({}))
-
-        const outboxDb = await openStorage(USER_ID)
-        const entries = await listAll(outboxDb)
-        expect(entries[0]?.command).toMatchObject({ action: 'remove', entityId: 'server-tx-1' })
-        outboxDb.close()
-      })
     })
   })
 })

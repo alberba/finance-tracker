@@ -9,8 +9,8 @@ import * as contributionsRepository from "../../../src/db/repositories/contribut
 import * as marketRepository from "../../../src/db/repositories/market";
 import * as stockeventsSymbolMappingsRepository from "../../../src/db/repositories/stockevents-symbol-mappings";
 import * as wealthRepository from "../../../src/db/repositories/wealth";
-import { createTestDb, type TestDatabase } from "../../integration/d1-v2/setup";
-import { seedUser } from "../../integration/d1-v2/repositories/fixtures";
+import { createTestDb, type TestDatabase } from "../../integration/d1/setup";
+import { seedUser } from "../../integration/d1/repositories/fixtures";
 
 /**
  * WP10 security suite — "no cross-account access by ID guessing".
