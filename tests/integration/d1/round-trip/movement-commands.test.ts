@@ -179,8 +179,8 @@ describe('round trip: shared movement commands (#263)', () => {
       tradeDetail: {
         instrumentId,
         side: 'buy',
-        quantity: '10',
-        price: 120.5,
+        units: 10,
+        unitPrice: 120.5,
         fee: 1.2,
         currency: 'USD',
       },

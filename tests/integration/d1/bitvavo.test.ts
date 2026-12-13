@@ -221,7 +221,7 @@ it('synchronizes declaration changes without losing the remote operation', async
   )
   expect(updated.results[0]).toMatchObject({
     status: 'applied',
-    entity: { declared: true, tradeDetail: { quantity: '0.00008878285' } },
+    entity: { declared: true, tradeDetail: { units: 0.00008878285 } },
   })
 })
 

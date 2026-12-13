@@ -111,17 +111,16 @@ describe('review: read model across devices', () => {
       tradeDetail: {
         symbol: 'VWCE',
         side: 'buy',
-        quantity: '10',
-        price: 120.5,
+        units: 10,
+        unitPrice: 120.5,
         fee: 1.2,
         currency: 'EUR',
       },
     }
-    const transactionChange: Omit<typeof transaction, 'tradeDetail'> & {
-      tradeDetail?: typeof transaction.tradeDetail
-      declared: boolean
-    } = { ...transaction, declared: true }
-    delete transactionChange.tradeDetail
+    // A same-version partial row: no operation fields at all (#307/#623).
+    const { tradeDetail: _omitted, ...changeRest } = transaction
+    void _omitted
+    const transactionChange = { ...changeRest, declared: true }
     let initial = true
     vi.stubGlobal(
       'fetch',

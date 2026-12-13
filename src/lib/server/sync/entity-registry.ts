@@ -55,6 +55,7 @@ import {
   wealthSnapshots,
 } from '../../../db/schema'
 import type { EntityCreatePayload, EntityUpdatePayload, SyncEntityType } from './command-schemas'
+import { nestOperation, type FlatOperation } from '../../operation'
 
 /** A repository row as the command applier sees it: identity, version and payload fields. */
 export interface VersionedEntityRow {
@@ -300,8 +301,8 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         tradeDetail: {
           instrumentId: 'contract-catalog-instrument',
           side: 'buy',
-          quantity: '10',
-          price: 120.5,
+          units: 10,
+          unitPrice: 120.5,
           fee: 1.2,
           currency: 'USD',
         },
@@ -361,25 +362,12 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
     yearFilter: (row, year) => typeof row.date === 'string' && row.date.startsWith(`${year}-`),
     projectExportRow: (row) => {
       const { tradeDetail, ...rest } = row as Record<string, unknown> & {
-        tradeDetail?: {
-          instrumentId: unknown
-          side: unknown
-          quantity: string
-          price: unknown
-          fee: unknown
-        } | null
+        tradeDetail?: (FlatOperation & { currency?: string }) | null
       }
+      // The backup's `operation` nests through the Operation module (#623).
       return {
         ...rest,
-        operation: tradeDetail
-          ? {
-              instrumentId: tradeDetail.instrumentId,
-              side: tradeDetail.side,
-              units: Number(tradeDetail.quantity),
-              unitPrice: tradeDetail.price,
-              fee: tradeDetail.fee,
-            }
-          : null,
+        operation: tradeDetail ? (nestOperation(tradeDetail) ?? null) : null,
       }
     },
   } satisfies EntityEntry<

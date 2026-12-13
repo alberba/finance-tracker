@@ -194,8 +194,8 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "opening",
-        "quantity": "152.4",
-        "price": 92,
+        "units": 152.4,
+        "unitPrice": 92,
         "fee": 0,
         "currency": "EUR"
       },
@@ -217,8 +217,8 @@
       "tradeDetail": {
         "instrumentId": "btc",
         "side": "opening",
-        "quantity": "0.026",
-        "price": 56000,
+        "units": 0.026,
+        "unitPrice": 56000,
         "fee": 0,
         "currency": "EUR"
       },
@@ -400,8 +400,8 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "quantity": "3.26",
-        "price": 92.02,
+        "units": 3.26,
+        "unitPrice": 92.02,
         "fee": 0,
         "currency": "EUR"
       },
@@ -423,8 +423,8 @@
       "tradeDetail": {
         "instrumentId": "btc",
         "side": "buy",
-        "quantity": "0.00089286",
-        "price": 56000,
+        "units": 0.00089286,
+        "unitPrice": 56000,
         "fee": 0,
         "currency": "EUR"
       },
@@ -622,8 +622,8 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "quantity": "3.23",
-        "price": 94.38,
+        "units": 3.23,
+        "unitPrice": 94.38,
         "fee": 0,
         "currency": "EUR"
       },
@@ -645,8 +645,8 @@
       "tradeDetail": {
         "instrumentId": "eth",
         "side": "buy",
-        "quantity": "0.01094891",
-        "price": 2740,
+        "units": 0.01094891,
+        "unitPrice": 2740,
         "fee": 0,
         "currency": "EUR"
       },
@@ -828,8 +828,8 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "quantity": "3.21",
-        "price": 93.61,
+        "units": 3.21,
+        "unitPrice": 93.61,
         "fee": 0,
         "currency": "EUR"
       },
@@ -851,8 +851,8 @@
       "tradeDetail": {
         "instrumentId": "btc",
         "side": "buy",
-        "quantity": "0.00087873",
-        "price": 56900,
+        "units": 0.00087873,
+        "unitPrice": 56900,
         "fee": 0,
         "currency": "EUR"
       },
@@ -1034,8 +1034,8 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "quantity": "3.18",
-        "price": 94.81,
+        "units": 3.18,
+        "unitPrice": 94.81,
         "fee": 0,
         "currency": "EUR"
       },
@@ -1057,8 +1057,8 @@
       "tradeDetail": {
         "instrumentId": "eth",
         "side": "buy",
-        "quantity": "0.0106383",
-        "price": 2820,
+        "units": 0.0106383,
+        "unitPrice": 2820,
         "fee": 0,
         "currency": "EUR"
       },
@@ -1256,8 +1256,8 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "quantity": "3.15",
-        "price": 96.76,
+        "units": 3.15,
+        "unitPrice": 96.76,
         "fee": 0,
         "currency": "EUR"
       },
@@ -1279,8 +1279,8 @@
       "tradeDetail": {
         "instrumentId": "btc",
         "side": "buy",
-        "quantity": "0.00086505",
-        "price": 57800,
+        "units": 0.00086505,
+        "unitPrice": 57800,
         "fee": 0,
         "currency": "EUR"
       },
@@ -1462,8 +1462,8 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "quantity": "3.13",
-        "price": 96.32,
+        "units": 3.13,
+        "unitPrice": 96.32,
         "fee": 0,
         "currency": "EUR"
       },
@@ -1485,8 +1485,8 @@
       "tradeDetail": {
         "instrumentId": "eth",
         "side": "buy",
-        "quantity": "0.01034483",
-        "price": 2900,
+        "units": 0.01034483,
+        "unitPrice": 2900,
         "fee": 0,
         "currency": "EUR"
       },
@@ -1668,8 +1668,8 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "quantity": "3.1",
-        "price": 98.39,
+        "units": 3.1,
+        "unitPrice": 98.39,
         "fee": 0,
         "currency": "EUR"
       },
@@ -1691,8 +1691,8 @@
       "tradeDetail": {
         "instrumentId": "btc",
         "side": "buy",
-        "quantity": "0.00085179",
-        "price": 58700,
+        "units": 0.00085179,
+        "unitPrice": 58700,
         "fee": 0,
         "currency": "EUR"
       },
@@ -1890,8 +1890,8 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "quantity": "3.07",
-        "price": 98.85,
+        "units": 3.07,
+        "unitPrice": 98.85,
         "fee": 0,
         "currency": "EUR"
       },
@@ -1913,8 +1913,8 @@
       "tradeDetail": {
         "instrumentId": "eth",
         "side": "buy",
-        "quantity": "0.01006711",
-        "price": 2980,
+        "units": 0.01006711,
+        "unitPrice": 2980,
         "fee": 0,
         "currency": "EUR"
       },
@@ -2096,8 +2096,8 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "quantity": "3.05",
-        "price": 99.54,
+        "units": 3.05,
+        "unitPrice": 99.54,
         "fee": 0,
         "currency": "EUR"
       },
@@ -2119,8 +2119,8 @@
       "tradeDetail": {
         "instrumentId": "btc",
         "side": "buy",
-        "quantity": "0.00083893",
-        "price": 59600,
+        "units": 0.00083893,
+        "unitPrice": 59600,
         "fee": 0,
         "currency": "EUR"
       },
@@ -2302,8 +2302,8 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "quantity": "3.02",
-        "price": 100.02,
+        "units": 3.02,
+        "unitPrice": 100.02,
         "fee": 0,
         "currency": "EUR"
       },
@@ -2325,8 +2325,8 @@
       "tradeDetail": {
         "instrumentId": "eth",
         "side": "buy",
-        "quantity": "0.00980392",
-        "price": 3060,
+        "units": 0.00980392,
+        "unitPrice": 3060,
         "fee": 0,
         "currency": "EUR"
       },
@@ -2524,8 +2524,8 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "quantity": "3",
-        "price": 101.9,
+        "units": 3,
+        "unitPrice": 101.9,
         "fee": 0,
         "currency": "EUR"
       },
@@ -2547,8 +2547,8 @@
       "tradeDetail": {
         "instrumentId": "btc",
         "side": "buy",
-        "quantity": "0.00082645",
-        "price": 60500,
+        "units": 0.00082645,
+        "unitPrice": 60500,
         "fee": 0,
         "currency": "EUR"
       },
@@ -2666,8 +2666,8 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "quantity": "2.98",
-        "price": 101.25,
+        "units": 2.98,
+        "unitPrice": 101.25,
         "fee": 0,
         "currency": "EUR"
       },

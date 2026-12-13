@@ -325,14 +325,11 @@ describe('projectSyncState', () => {
     b.transactions[0] = {
       ...b.transactions[0],
       type: 'investment',
-      tradeDetail: {
-        instrumentId: 'catalog-1',
-        side: 'buy',
-        quantity: 2,
-        price: 40,
-        fee: 0,
-        currency: 'EUR',
-      },
+      instrumentId: 'catalog-1',
+      side: 'buy',
+      units: 2,
+      unitPrice: 40,
+      fee: 0,
     }
 
     const state = projectSyncState(b)

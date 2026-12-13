@@ -54,7 +54,7 @@ defineProps<{ years: readonly AssetYear[] }>()
             <span :class="row.side === 'sell' ? 'text-soft font-extrabold' : undefined">
               {{ row.operation }}
             </span>
-            <template v-if="row.quantity"> · {{ row.quantity }}</template>
+            <template v-if="row.detail"> · {{ row.detail }}</template>
           </span>
           <span
             v-if="row.feeCharged"

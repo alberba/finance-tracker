@@ -1,10 +1,11 @@
 /**
  * Transactions + investment-trade-detail extension repository (WP6).
  *
- * `investmentTradeDetails.quantity` is a decimal string, not a minimal-unit
- * money column (see `src/db/schema/transactions.ts`), so it passes through
- * unconverted; `priceMinor`/`feeMinor` go through the money boundary like
- * every other amount column.
+ * The column translation lives only here (#623): `investmentTradeDetails.quantity`
+ * is a decimal string (see `src/db/schema/transactions.ts`) and surfaces as
+ * the number `units`; `priceMinor`/`feeMinor` go through the money boundary
+ * like every other amount column and surface as `unitPrice`/`fee`. Above
+ * this repository the operation only ever speaks `units`/`unitPrice`.
  */
 
 import { and, eq, inArray, sql } from 'drizzle-orm'
@@ -35,9 +36,10 @@ export type TransactionRow = Omit<typeof transactions.$inferSelect, 'amountMinor
 }
 export type InvestmentTradeDetailRow = Omit<
   typeof investmentTradeDetails.$inferSelect,
-  'priceMinor' | 'feeMinor'
+  'quantity' | 'priceMinor' | 'feeMinor'
 > & {
-  price: number
+  units: number
+  unitPrice: number
   fee: number
 }
 
@@ -317,8 +319,8 @@ export interface CreateInvestmentTradeDetailInput {
   transactionId: string
   instrumentId: string
   side: string
-  quantity: string
-  price: number
+  units: number
+  unitPrice: number
   fee: number
   currency: string
 }
@@ -326,10 +328,12 @@ export interface CreateInvestmentTradeDetailInput {
 function toInvestmentTradeDetailRow(
   row: typeof investmentTradeDetails.$inferSelect,
 ): InvestmentTradeDetailRow {
+  const { quantity, priceMinor, feeMinor, ...rest } = row
   return {
-    ...row,
-    price: fromMinorUnits(row.priceMinor, row.currency),
-    fee: fromMinorUnits(row.feeMinor, row.currency),
+    ...rest,
+    units: Number(quantity),
+    unitPrice: fromMinorUnits(priceMinor, row.currency),
+    fee: fromMinorUnits(feeMinor, row.currency),
   }
 }
 
@@ -399,8 +403,8 @@ async function createTradeDetailSql(
       transactionId: input.transactionId,
       instrumentId: input.instrumentId,
       side: input.side,
-      quantity: input.quantity,
-      priceMinor: toMinorUnits(input.price, input.currency),
+      quantity: String(input.units),
+      priceMinor: toMinorUnits(input.unitPrice, input.currency),
       feeMinor: toMinorUnits(input.fee, input.currency),
       currency: input.currency,
       createdAt: now,

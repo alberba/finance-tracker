@@ -26,6 +26,7 @@
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
 import { fromMinorUnits, toMinorUnits } from '../../src/lib/money'
+import { nestOperation, tradeDetailOf } from '../../src/lib/operation'
 import {
   inferInstrumentType,
   marketKeyFor,
@@ -714,17 +715,29 @@ function transactionPayload(sqlite: Sqlite, transactionId: string): Record<strin
   const { amount_minor: _amountMinor, remote_operation: _remote, ...rest } = row
   void _amountMinor
   void _remote
+  // The published row speaks the Operation module's vocabulary (#623); the
+  // pre-0002 `symbol` column rides along for clients that still read it.
+  let tradeDetail: Record<string, unknown> | null = null
+  if (detail) {
+    const operation = nestOperation({
+      instrumentId: detail.instrument_id as string,
+      side: detail.side as string,
+      units: Number(detail.quantity),
+      unitPrice: fromMinorUnits(detail.price_minor as number, detail.currency as string),
+      fee: fromMinorUnits(detail.fee_minor as number, detail.currency as string),
+    })
+    if (operation) {
+      tradeDetail = {
+        ...tradeDetailOf(operation, detail.currency as string),
+        ...(typeof detail.symbol === 'string' && detail.symbol ? { symbol: detail.symbol } : {}),
+      }
+    }
+  }
   return {
     ...rest,
     amount: fromMinorUnits(row.amount_minor, row.currency),
     remoteOperation: row.remote_operation ? JSON.parse(row.remote_operation as string) : null,
-    tradeDetail: detail
-      ? {
-          ...detail,
-          price: fromMinorUnits(detail.price_minor as number, detail.currency as string),
-          fee: fromMinorUnits(detail.fee_minor as number, detail.currency as string),
-        }
-      : null,
+    tradeDetail,
   }
 }
 

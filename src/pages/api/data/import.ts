@@ -60,6 +60,7 @@ import { wipeUserData } from '../../../lib/server/wipe-user-data'
 import { inferInstrumentType, marketKeyFor } from '../../../domain/investment/symbol-matching'
 import type { InstrumentType } from '../../../scripts/types'
 import { SYNC_ENTITY_TYPES, type SyncEntityType } from '../../../lib/server/sync/command-schemas'
+import { nestOperation } from '../../../lib/operation'
 import { SYNC_ENTITY_REGISTRY } from '../../../lib/server/sync/entity-registry'
 
 type Row = Record<string, unknown>
@@ -762,11 +763,15 @@ async function importOperation(
     if (exportedId) ctx?.instrumentIdMap.set(exportedId, instrumentId)
   }
   if (!instrumentId) return null
-  return {
-    instrumentId,
-    side: value.side,
-    units: optionalNumber(value.units) ?? 0,
-    unitPrice: optionalNumber(value.unitPrice) ?? 0,
-    fee: optionalNumber(value.fee) ?? 0,
-  }
+  // The imported operation nests through the Operation module (#623): an
+  // unknown side nests to nothing instead of failing the whole import.
+  return (
+    nestOperation({
+      instrumentId,
+      side: value.side,
+      units: optionalNumber(value.units) ?? 0,
+      unitPrice: optionalNumber(value.unitPrice) ?? 0,
+      fee: optionalNumber(value.fee) ?? 0,
+    }) ?? null
+  )
 }

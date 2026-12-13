@@ -33,6 +33,7 @@
  */
 
 import { Schema, SchemaGetter } from 'effect'
+import { flattenOperation, nestOperation, tradeDetailOf } from '../../operation'
 import { remoteOperationSchema } from '../../bitvavo-types'
 import { dashboardLayoutSchema } from '../../dashboard-layout'
 import { investmentGroupingSchema } from '../../investment-grouping'
@@ -426,10 +427,10 @@ export const entityUpdateSchemas: Record<
  * - The decoded type carries `version` when the row had one: optimistic
  *   concurrency (`getEntityRef`, #624 will move it into the `State`) reads
  *   it from the cached stores, so it must survive the decode.
- * - `transaction` keeps its nested `tradeDetail` and `userInstrument`
- *   keeps its row shape: the Operation flattening (#623) and the
- *   Instrument redesign (#622) own those shapes; here they are decoded
- *   as they are (validated and typed, quantity as a number).
+ * - `transaction` flattens its nested `tradeDetail` into the movement's
+ *   own fields here (#623, via the Operation module): the decoded row is
+ *   the `State` shape, with no movement special case downstream.
+ *   `userInstrument` keeps its row shape (#622 cites it separately).
  * - A field of the wrong type rejects the whole row at the door (#620):
  *   nothing downstream coerces it back to `0` or `''`.
  * - The encode side is the inverse mapping, declared for completeness;
@@ -546,30 +547,10 @@ const tradeDetailRow = Schema.Struct({
   symbol: optionalText,
   instrumentId: optionalText,
   side: nonEmpty,
-  quantity: Schema.Union([finite, Schema.String.check(Schema.isPattern(/^-?\d+(\.\d+)?$/))]),
-  price: finite,
+  units: finite,
+  unitPrice: finite,
   fee: finite,
   currency: Schema.optional(nullableString),
-})
-const tradeDetailDecoded = Schema.Struct({
-  symbol: Schema.optional(Schema.NullOr(Schema.String)),
-  instrumentId: Schema.optional(Schema.NullOr(Schema.String)),
-  side: Schema.String,
-  quantity: finite,
-  price: finite,
-  fee: finite,
-  currency: Schema.String,
-})
-const decodeTradeDetail = (
-  detail: Schema.Schema.Type<typeof tradeDetailRow>,
-): Schema.Schema.Type<typeof tradeDetailDecoded> => ({
-  ...(detail.symbol !== undefined ? { symbol: detail.symbol } : {}),
-  ...(detail.instrumentId !== undefined ? { instrumentId: detail.instrumentId } : {}),
-  side: detail.side,
-  quantity: Number(detail.quantity),
-  price: detail.price,
-  fee: detail.fee,
-  currency: detail.currency ?? '',
 })
 
 const transactionRow = Schema.Struct({
@@ -604,7 +585,14 @@ const transactionDecoded = Schema.Struct({
   time: Schema.NullOr(Schema.String),
   declared: Schema.Boolean,
   remoteOperation: Schema.optional(remoteOperationSchema.schema),
-  tradeDetail: Schema.optional(Schema.NullOr(tradeDetailDecoded)),
+  // The operation flattened (#623): the decoded movement carries the same
+  // fields the `State` holds, so no downstream reader special-cases it.
+  instrumentId: Schema.optional(Schema.String),
+  symbol: Schema.optional(Schema.NullOr(Schema.String)),
+  side: Schema.optional(Schema.String),
+  units: Schema.optional(finite),
+  unitPrice: Schema.optional(finite),
+  fee: Schema.optional(finite),
   createdAt: Schema.optional(Schema.String),
   version: optionalVersion,
 })
@@ -625,9 +613,7 @@ const transactionRowCodec = rowCodec(
     time: row.time ?? null,
     declared: flagToBool(row.declared),
     ...(row.remoteOperation != null ? { remoteOperation: row.remoteOperation } : {}),
-    ...(row.tradeDetail !== undefined
-      ? { tradeDetail: row.tradeDetail === null ? null : decodeTradeDetail(row.tradeDetail) }
-      : {}),
+    ...(row.tradeDetail ? flattenOperation(row.tradeDetail) : {}),
     ...(row.createdAt !== undefined ? { createdAt: row.createdAt } : {}),
     ...(row.version !== undefined ? { version: row.version } : {}),
   }),
@@ -645,14 +631,10 @@ const transactionRowCodec = rowCodec(
     declared: decoded.declared,
     accountingMonth: decoded.accountingMonth,
     ...(decoded.remoteOperation !== undefined ? { remoteOperation: decoded.remoteOperation } : {}),
-    ...(decoded.tradeDetail !== undefined
-      ? {
-          tradeDetail:
-            decoded.tradeDetail === null
-              ? null
-              : { ...decoded.tradeDetail, quantity: String(decoded.tradeDetail.quantity) },
-        }
-      : {}),
+    ...(() => {
+      const operation = nestOperation(decoded)
+      return operation ? { tradeDetail: tradeDetailOf(operation, decoded.currency) } : {}
+    })(),
     ...(decoded.createdAt !== undefined ? { createdAt: decoded.createdAt } : {}),
     ...(decoded.version !== undefined ? { version: decoded.version } : {}),
   }),
@@ -1277,7 +1259,6 @@ export type DecodedSyncEntity<T extends SyncEntityType> = Schema.Schema.Type<
 export type DecodedAccount = DecodedSyncEntity<'account'>
 export type DecodedCategory = DecodedSyncEntity<'category'>
 export type DecodedTransaction = DecodedSyncEntity<'transaction'>
-export type DecodedTradeDetail = NonNullable<DecodedTransaction['tradeDetail']>
 export type DecodedSubscription = DecodedSyncEntity<'subscription'>
 export type DecodedRecurringRule = DecodedSyncEntity<'recurringRule'>
 export type DecodedPendingMovement = DecodedSyncEntity<'pendingMovement'>

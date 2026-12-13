@@ -98,14 +98,14 @@ describe('transactions repository', () => {
           transactionId: transaction.id,
           instrumentId,
           side: 'buy',
-          quantity: '1.5',
-          price: 66.66,
+          units: 1.5,
+          unitPrice: 66.66,
           fee: 1.5,
           currency: 'EUR',
         }),
       )
-      expect(created.price).toBe(66.66)
-      expect(created.quantity).toBe('1.5')
+      expect(created.unitPrice).toBe(66.66)
+      expect(created.units).toBe(1.5)
 
       expect(
         await runWithDb(db, transactionsRepo.getTradeDetailByTransaction(userB.id, transaction.id)),
@@ -143,8 +143,8 @@ describe('transactions repository', () => {
       expect(stored).toMatchObject({
         instrumentId,
         side: 'buy',
-        quantity: '10',
-        price: 120.5,
+        units: 10,
+        unitPrice: 120.5,
         fee: 1.2,
       })
       expect(movement.time).toBe('10:30')
@@ -161,7 +161,7 @@ describe('transactions repository', () => {
         transactionsRepo.getTradeDetailByTransaction(user.id, movement.id),
       )
       // Replaced in place: an edit must not leave a second operation behind.
-      expect(edited).toMatchObject({ side: 'sell', quantity: '4', price: 130, fee: 0.8 })
+      expect(edited).toMatchObject({ side: 'sell', units: 4, unitPrice: 130, fee: 0.8 })
       expect(edited?.id).toBe(stored?.id)
     })
 
@@ -248,7 +248,7 @@ describe('transactions repository', () => {
         await runWithDb(db, transactionsRepo.getTradeDetailByTransaction(user.id, movement.id)),
       ).toMatchObject({
         instrumentId,
-        quantity: '10',
+        units: 10,
       })
     })
   })

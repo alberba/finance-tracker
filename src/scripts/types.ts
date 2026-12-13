@@ -115,14 +115,13 @@ export type Entity = Account
  * minted at creation — and the nested operation flattened into the fields
  * below (see the decision in `docs/architecture/sync.md`). References to
  * accounts, categories and instruments are ids, never names.
- * Derived from the transaction schema (#620) except for the flattening
- * itself, which the Operation module owns (#623): month, currency and the
- * operation fields are the projection's to derive from the decoded row.
+ * Derived from the transaction schema (#620): the decoded row already
+ * carries the flattened operation (#623); month and currency are the
+ * projection's to derive from it.
  */
 export type Transaction = Writable<
   Omit<
     DecodedTransaction,
-    | 'tradeDetail'
     | 'accountingMonth'
     | 'currency'
     | 'version'
@@ -131,6 +130,8 @@ export type Transaction = Writable<
     | 'declared'
     | 'remoteOperation'
     | 'time'
+    | 'side'
+    | 'symbol'
   >
 > & {
   remoteOperation?: import('../lib/bitvavo-types').RemoteOperation
@@ -149,16 +150,11 @@ export type Transaction = Writable<
   /**
    * The visible symbol of its instrument (ADR 0012): a derived reading for
    * display, projected from the instrument — never stored or synced on the
-   * movement. Templates (rules/pendings) still carry their typed symbol
-   * until #623.
+   * movement. (Templates — rules/pendings — do carry their typed symbol:
+   * they are templates, resolved to an instrument when confirmed.)
    */
   symbol?: string
-  /** Catalog instrument id (ADR 0012); every investment movement has one. */
-  instrumentId?: string
   side?: InvestmentSide
-  unitPrice?: number
-  units?: number
-  fee?: number
   /** Client-side linkage to the subscription that generated this movement; never stored. */
   subscriptionId?: string
   subscriptionChargeDate?: string

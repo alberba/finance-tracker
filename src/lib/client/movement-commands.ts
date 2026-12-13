@@ -11,6 +11,7 @@ import { useSyncStore } from '../../stores/sync'
 import { linkTargetFor } from './link-targets'
 import { settledCategoryId } from './category-write'
 import { settledAccountId } from './account-write'
+import { isCompleteOperation, nestOperation } from '../operation'
 import type { MovementCommandPlan, MovementPublicationInput } from './movement-publication'
 
 /**
@@ -248,23 +249,18 @@ export async function buildMovementData(
 async function buildOperation(movement: Transaction, currency: string) {
   if (movement.type !== 'investment') return null
   // Omission preserves the stored operation. Null is reserved for leaving investment.
-  if (
-    (movement.side !== 'buy' && movement.side !== 'sell' && movement.side !== 'opening') ||
-    typeof movement.units !== 'number' ||
-    !Number.isFinite(movement.units) ||
-    typeof movement.unitPrice !== 'number' ||
-    !Number.isFinite(movement.unitPrice)
-  )
-    return undefined
+  // Completeness is checked before resolving the instrument, so an
+  // incomplete operation never creates one (#623, Operation module).
+  if (!isCompleteOperation(movement)) return undefined
   const instrumentId = await resolveOperationInstrument(movement, currency)
   if (!instrumentId) return undefined
-  return {
+  return nestOperation({
     instrumentId,
     side: movement.side,
     units: movement.units,
     unitPrice: movement.unitPrice,
-    fee: Number(movement.fee) || 0,
-  }
+    fee: movement.fee,
+  })
 }
 
 /**

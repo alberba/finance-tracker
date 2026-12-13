@@ -71,14 +71,11 @@ describe('pending commands over the read model (#605)', () => {
     expect(next.transactions).toEqual([
       expect.objectContaining({
         id: 'pending-transaction',
-        tradeDetail: {
-          instrumentId: 'instrument-1',
-          side: 'buy',
-          quantity: 10,
-          price: 120.5,
-          fee: 1.2,
-          currency: 'EUR',
-        },
+        instrumentId: 'instrument-1',
+        side: 'buy',
+        units: 10,
+        unitPrice: 120.5,
+        fee: 1.2,
       }),
     ])
   })

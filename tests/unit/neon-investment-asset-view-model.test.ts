@@ -193,7 +193,7 @@ describe('assetDetail', () => {
         operation: 'Venta',
         fee: 'Comisión 1,00 €',
         feeCharged: true,
-        quantity: '5 × 130,00 €',
+        detail: '5 × 130,00 €',
         total: '+649,00 €',
       },
       expect.objectContaining({
@@ -206,7 +206,7 @@ describe('assetDetail', () => {
       expect.objectContaining({
         id: 't1',
         fee: 'Comisión 1,50 €',
-        quantity: '10 × 100,00 €',
+        detail: '10 × 100,00 €',
       }),
     ])
   })
@@ -217,7 +217,7 @@ describe('assetDetail', () => {
 
   it('un movimiento sin títulos se lista con su descripción', () => {
     const row = detailOf('oro')?.years[0].rows[0]
-    expect(row).toMatchObject({ operation: 'Aportación oro', side: null, quantity: '', fee: '' })
+    expect(row).toMatchObject({ operation: 'Aportación oro', side: null, detail: '', fee: '' })
     expect(detailOf('oro')?.count).toBe('1 operación')
   })
 

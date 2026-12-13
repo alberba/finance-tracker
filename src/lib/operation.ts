@@ -41,8 +41,8 @@ export interface FlatOperation {
   units?: number
   unitPrice?: number
   fee?: number
-  /** Legacy typed symbol of an old row: a display fallback until linked (#622). */
-  symbol?: string
+  /** Typed symbol of an old row: a display fallback until linked (#622). */
+  symbol?: string | null
 }
 
 /** Every flat field an operation contributes to a movement row. */
@@ -106,7 +106,18 @@ export function tradeDetailOf(operation: Operation, currency: string): TradeDeta
  */
 export function flattenOperation(
   operation:
-    (Partial<Operation> & { symbol?: string | null; currency?: string }) | null | undefined,
+    | {
+        instrumentId?: string | null
+        side?: string
+        units?: number
+        unitPrice?: number
+        fee?: number
+        /** Typed symbol of an old row (#622). */
+        symbol?: string | null
+        currency?: string | null
+      }
+    | null
+    | undefined,
 ): FlatOperation {
   if (!operation) return {}
   return {

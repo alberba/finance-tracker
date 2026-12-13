@@ -72,8 +72,8 @@ describe('repository batch chunking', () => {
       expect(detail?.transactionId).toBe(transaction.id)
       expect(detail?.instrumentId).toBe(instrument.id)
       expect(detail?.side).toBe('buy')
-      expect(detail?.quantity).toBe(String(index + 1))
-      expect(detail?.price).toBe(10 + index)
+      expect(detail?.units).toBe(index + 1)
+      expect(detail?.unitPrice).toBe(10 + index)
       expect(detail?.fee).toBe(index)
     }
   })

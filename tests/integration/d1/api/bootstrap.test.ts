@@ -273,14 +273,14 @@ describe('GET /api/bootstrap', () => {
     expect(body.transactions.map((transaction: { id: string }) => transaction.id)).toEqual([
       seeded.transaction2026.id,
     ])
-    // The bootstrap serialization keeps the raw trade-detail row: quantity is
-    // the decimal string and price/fee are already converted numbers.
+    // The bootstrap serialization speaks the Operation vocabulary (#623):
+    // units/unitPrice numbers, translated only in the repository.
     expect(body.transactions[0].tradeDetail).toMatchObject({
       transactionId: seeded.transaction2026.id,
       instrumentId: seeded.instrument.id,
       side: 'buy',
-      quantity: '2.5',
-      price: 100,
+      units: 2.5,
+      unitPrice: 100,
       fee: 0.5,
       currency: 'EUR',
     })

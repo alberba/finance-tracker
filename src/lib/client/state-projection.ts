@@ -161,11 +161,15 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     (bootstrap.instruments || []).map((item) => [String(item.id), item] as const),
   )
   projected.transactions = bootstrap.transactions.map((transaction) => {
-    const trade = transaction.tradeDetail
-    const instrument = trade?.instrumentId ? catalogById.get(trade.instrumentId) : undefined
-    const pendingLink = trade?.instrumentId
-      ? bootstrap.userInstruments.find((row) => row.instrumentId === trade.instrumentId)
+    // The decoded row already carries the flattened operation (#623); the
+    // only operation reading left here is the derived symbol.
+    const instrument = transaction.instrumentId
+      ? catalogById.get(transaction.instrumentId)
       : undefined
+    const pendingLink = transaction.instrumentId
+      ? bootstrap.userInstruments.find((row) => row.instrumentId === transaction.instrumentId)
+      : undefined
+    const derivedSymbol = instrument?.symbol ?? pendingLink?.symbol ?? transaction.symbol
     return {
       // Movements keep the server's own id (#611): the local id the client
       // minted at creation already is that primary key (ADR 0001).
@@ -181,20 +185,18 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       ...(transaction.createdAt ? { createdAt: transaction.createdAt } : {}),
       ...(transaction.time ? { time: transaction.time } : {}),
       declared: transaction.declared ?? false,
-      movementCurrency: transaction.currency || trade?.currency || projected.currency,
+      movementCurrency: transaction.currency || projected.currency,
       ...(transaction.remoteOperation ? { remoteOperation: transaction.remoteOperation } : {}),
-      ...(trade
+      ...(transaction.side
         ? {
-            side: trade.side as InvestmentSide,
-            units: trade.quantity,
-            unitPrice: trade.price,
-            fee: trade.fee,
+            side: transaction.side as InvestmentSide,
+            ...(transaction.units !== undefined ? { units: transaction.units } : {}),
+            ...(transaction.unitPrice !== undefined ? { unitPrice: transaction.unitPrice } : {}),
+            ...(transaction.fee !== undefined ? { fee: transaction.fee } : {}),
             // The symbol is a derived reading of the instrument (#622);
             // an old row's typed symbol survives only until it is linked.
-            ...((instrument?.symbol ?? pendingLink?.symbol ?? trade.symbol)
-              ? { symbol: String(instrument?.symbol ?? pendingLink?.symbol ?? trade.symbol) }
-              : {}),
-            ...(trade.instrumentId ? { instrumentId: String(trade.instrumentId) } : {}),
+            ...(derivedSymbol ? { symbol: String(derivedSymbol) } : {}),
+            ...(transaction.instrumentId ? { instrumentId: String(transaction.instrumentId) } : {}),
           }
         : {}),
     }

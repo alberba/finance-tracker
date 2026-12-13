@@ -33,10 +33,10 @@ import {
   transactionOperationSchema,
   type DecodedSettings,
   type DecodedSyncEntity,
-  type DecodedTransaction,
   type SyncCommandInput,
   type SyncEntityType,
 } from '../server/sync/command-schemas'
+import { flattenOperation, OPERATION_FLAT_FIELDS } from '../operation'
 import type { SyncBootstrap } from './state-projection'
 
 /** Collection per entity, from the shared entity registry (#619) — never a parallel list. */
@@ -46,11 +46,12 @@ export const SYNC_COLLECTIONS = REGISTRY_COLLECTIONS satisfies Record<
 >
 
 /**
- * Version of the decoded read-model shape the cache stores (#620). A cache
- * written by another shape version is discarded whole (bootstrap and
- * per-entity stores, never the outbox) and the next sync is a full one.
+ * Version of the decoded read-model shape the cache stores (#620; bumped by
+ * #623 when the decoded movement flattened its operation). A cache written
+ * by another shape version is discarded whole (bootstrap and per-entity
+ * stores, never the outbox) and the next sync is a full one.
  */
-export const READ_MODEL_SHAPE_VERSION = 1
+export const READ_MODEL_SHAPE_VERSION = 2
 
 export interface RemoteChange {
   revision?: number
@@ -315,20 +316,11 @@ export function applyRemoteChanges(
       const row = parseEntityPayload(change, entityType) as DecodedSyncEntity<SyncEntityType>
       if (index < 0) rows.push(row)
       else if ((row.version ?? 0) >= (rows[index].version ?? 0)) {
+        // A same-version redelivery may be partial (an older producer that
+        // omits fields it does not know, #307): keep what the previous row
+        // had where the new one says nothing. A newer version replaces.
         const previous = rows[index]
-        const decodedRow = row as DecodedTransaction
-        const decodedPrevious = previous as DecodedTransaction
-        const sameVersionInvestmentWithoutOperation =
-          entityType === 'transaction' &&
-          decodedRow.type === 'investment' &&
-          decodedPrevious.type === 'investment' &&
-          (row.version ?? 0) === (previous.version ?? 0) &&
-          !decodedRow.tradeDetail &&
-          decodedPrevious.tradeDetail
-        const merged = sameVersionInvestmentWithoutOperation
-          ? { ...decodedRow, tradeDetail: decodedPrevious.tradeDetail }
-          : row
-        rows[index] = merged as DecodedSyncEntity<SyncEntityType>
+        rows[index] = (row.version ?? 0) === (previous.version ?? 0) ? { ...previous, ...row } : row
       }
     }
     next = { ...next, [key]: rows }
@@ -408,7 +400,11 @@ function mergeTranslated(
   return next
 }
 
-/** A queued operation uses the command shape; the read model expects a trade detail. */
+/**
+ * A queued operation uses the command shape (nested, ADR 0002); the read
+ * model holds it flattened (#623), so the overlay translates it with the
+ * Operation module — the one place commands become rows.
+ */
 function overlayEntity(
   entityType: SyncEntityType,
   previous: Record<string, unknown>,
@@ -424,19 +420,14 @@ function overlayEntity(
   }
   if (entityType !== 'transaction') return next
   if (next.type !== 'investment' || data.operation === null) {
-    delete next.tradeDetail
+    for (const field of OPERATION_FLAT_FIELDS) delete next[field]
     return next
   }
+  if (data.operation === undefined) return next
   const operation = transactionOperationSchema.safeParse(data.operation)
   if (operation.success && operation.data) {
-    next.tradeDetail = {
-      instrumentId: operation.data.instrumentId ?? null,
-      side: operation.data.side,
-      quantity: operation.data.units,
-      price: operation.data.unitPrice,
-      fee: operation.data.fee,
-      currency: typeof next.currency === 'string' ? next.currency : '',
-    }
+    for (const field of OPERATION_FLAT_FIELDS) delete next[field]
+    Object.assign(next, flattenOperation(operation.data))
   }
   return next
 }
