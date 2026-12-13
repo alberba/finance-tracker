@@ -195,7 +195,7 @@ function captureConfigurationDependency(
         acceptance: { adopt: [{ step: LINK_CONFIGURATION_STEP, seq: queued.seq }] },
         trackingId: queued.entityId || undefined,
       }
-    const command = yield* buildConfigurationCommand(liveConfiguration(instrument))
+    const command = buildConfigurationCommand(liveConfiguration(instrument))
     if (!command) return { acceptance: { waitingFor: 'private-configuration' } }
     return {
       acceptance: { commands: [{ step: LINK_CONFIGURATION_STEP, command }] },
@@ -213,18 +213,14 @@ function captureConfigurationDependency(
  * resolved to an existing catalog row by identity). A merely queued create
  * is adopted as the configuration step instead (see capture above).
  */
-function instrumentLinkReady(
-  instrumentId: string,
-): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
-  return Effect.gen(function* () {
-    // The link is on the server when the State's instrument carries an
-    // acknowledged tracking link (id + version, #624); a queued create
-    // projects without a version and does not count.
-    const instrument = useFinancialStateStore().state.instruments.find(
-      (item) => item.id === instrumentId,
-    )
-    return !!instrument?.trackingId && typeof instrument.version === 'number'
-  })
+function instrumentLinkReady(instrumentId: string): boolean {
+  // The link is on the server when the State's instrument carries an
+  // acknowledged tracking link (id + version, #624); a queued create
+  // projects without a version and does not count.
+  const instrument = useFinancialStateStore().state.instruments.find(
+    (item) => item.id === instrumentId,
+  )
+  return !!instrument?.trackingId && typeof instrument.version === 'number'
 }
 
 /**
@@ -232,35 +228,30 @@ function instrumentLinkReady(
  * created instrument's provisional id may have resolved (by symbol +
  * market identity) to a catalog row another device created first.
  */
-function resolveLinkInstrumentId(
-  intentInstrumentId: string,
-  payload: IntentPayload,
-): Effect.Effect<string, IntentionError, ClientRuntimeServices> {
-  return Effect.gen(function* () {
-    const trackingId = payload.trackingId
-    if (typeof trackingId === 'string' && trackingId) {
-      const linked = useFinancialStateStore().state.instruments.find(
-        (item) => item.trackingId === trackingId,
-      )
-      if (linked) return linked.id
-    }
-    const financialStore = useFinancialStateStore()
-    const source =
-      persistedConfiguration(payload) ??
-      (() => {
-        const instrument = financialStore.instruments.find((item) => item.id === intentInstrumentId)
-        return instrument ? liveConfiguration(instrument) : null
-      })()
-    if (!source) return intentInstrumentId
-    const definition = source.definition
-    const found = findInstrumentByIdentity(
-      financialStore.instruments,
-      String(definition.symbol ?? ''),
-      typeof definition.market === 'string' ? definition.market : undefined,
-      typeof definition.type === 'string' ? (definition.type as Instrument['type']) : undefined,
+function resolveLinkInstrumentId(intentInstrumentId: string, payload: IntentPayload): string {
+  const trackingId = payload.trackingId
+  if (typeof trackingId === 'string' && trackingId) {
+    const linked = useFinancialStateStore().state.instruments.find(
+      (item) => item.trackingId === trackingId,
     )
-    return found?.id ?? intentInstrumentId
-  })
+    if (linked) return linked.id
+  }
+  const financialStore = useFinancialStateStore()
+  const source =
+    persistedConfiguration(payload) ??
+    (() => {
+      const instrument = financialStore.instruments.find((item) => item.id === intentInstrumentId)
+      return instrument ? liveConfiguration(instrument) : null
+    })()
+  if (!source) return intentInstrumentId
+  const definition = source.definition
+  const found = findInstrumentByIdentity(
+    financialStore.instruments,
+    String(definition.symbol ?? ''),
+    typeof definition.market === 'string' ? definition.market : undefined,
+    typeof definition.type === 'string' ? (definition.type as Instrument['type']) : undefined,
+  )
+  return found?.id ?? intentInstrumentId
 }
 
 interface ConfigurationSource {
@@ -311,35 +302,31 @@ function persistedConfiguration(payload: IntentPayload): ConfigurationSource | n
  * by the intent. It is a `create` while the link has never reached the
  * server and an `update` (of the catalog row) once it exists.
  */
-function buildConfigurationCommand(
-  source: ConfigurationSource,
-): Effect.Effect<OutboxCommandInput | null, IntentionError, ClientRuntimeServices> {
-  return Effect.gen(function* () {
-    // The acknowledged tracking link is the State instrument's (`trackingId`
-    // + seen `version`, #624); without one the link has never reached the
-    // server and this is its create.
-    const instrument = useFinancialStateStore().state.instruments.find(
-      (item) => item.id === source.instrumentId,
-    )
-    if (!instrument?.trackingId || typeof instrument.version !== 'number') {
-      return {
-        action: 'create',
-        entityType: 'userInstrument',
-        data: {
-          id: newId(),
-          instrumentId: source.instrumentId,
-          ...source.definition,
-        },
-      }
-    }
+function buildConfigurationCommand(source: ConfigurationSource): OutboxCommandInput | null {
+  // The acknowledged tracking link is the State instrument's (`trackingId`
+  // + seen `version`, #624); without one the link has never reached the
+  // server and this is its create.
+  const instrument = useFinancialStateStore().state.instruments.find(
+    (item) => item.id === source.instrumentId,
+  )
+  if (!instrument?.trackingId || typeof instrument.version !== 'number') {
     return {
-      action: 'update',
+      action: 'create',
       entityType: 'userInstrument',
-      entityId: instrument.trackingId,
-      baseVersion: instrument.version,
-      patch: source.definition,
+      data: {
+        id: newId(),
+        instrumentId: source.instrumentId,
+        ...source.definition,
+      },
     }
-  })
+  }
+  return {
+    action: 'update',
+    entityType: 'userInstrument',
+    entityId: instrument.trackingId,
+    baseVersion: instrument.version,
+    patch: source.definition,
+  }
 }
 
 function applyOptimisticLink(instrumentId: string, targetIds: readonly string[]): void {
@@ -453,7 +440,7 @@ function resumeLinkIntent(
         // Its command disappeared before it was acknowledged. If the link
         // already exists the effect is there; otherwise rebuild the same
         // content as a fresh (idempotent) attempt.
-        if (yield* instrumentLinkReady(instrumentId)) {
+        if (instrumentLinkReady(instrumentId)) {
           yield* syncStore.completeIntentStepEffect(intentId, LINK_CONFIGURATION_STEP)
         } else {
           yield* syncStore.reopenIntentStepEffect(intentId, LINK_CONFIGURATION_STEP)
@@ -462,7 +449,7 @@ function resumeLinkIntent(
         return
       }
       if (configuration.state === 'pending') {
-        if (yield* instrumentLinkReady(instrumentId)) {
+        if (instrumentLinkReady(instrumentId)) {
           yield* syncStore.completeIntentStepEffect(intentId, LINK_CONFIGURATION_STEP)
           yield* resumeLinkIntent(intentId)
           return
@@ -488,7 +475,7 @@ function resumeLinkIntent(
           )
           return
         }
-        const command = yield* buildConfigurationCommand(source)
+        const command = buildConfigurationCommand(source)
         if (!command) {
           yield* syncStore.markIntentWaitingEffect(intentId, 'private-configuration')
           return
@@ -506,8 +493,8 @@ function resumeLinkIntent(
       }
     }
 
-    const resolvedInstrumentId = yield* resolveLinkInstrumentId(instrumentId, view.intent.payload)
-    if (!(yield* instrumentLinkReady(resolvedInstrumentId))) {
+    const resolvedInstrumentId = resolveLinkInstrumentId(instrumentId, view.intent.payload)
+    if (!instrumentLinkReady(resolvedInstrumentId)) {
       // Temporary: the confirmation that creates the link is either in flight
       // (configuration step queued) or pending a cache refresh.
       yield* syncStore.markIntentWaitingEffect(intentId, 'catalog')
