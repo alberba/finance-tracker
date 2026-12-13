@@ -6,7 +6,6 @@ const { create, update, session } = vi.hoisted(() => ({
   update: vi.fn(),
   session: {
     userId: 'quote-owner',
-    findEntityRef: vi.fn(async () => ({ entityId: 'tracking-1', version: 1 })),
   },
 }))
 vi.mock('../../src/lib/client/command-mapping', () => ({
@@ -74,6 +73,17 @@ it('al cambiar el ticker lo guarda en el catálogo y conserva el símbolo visibl
   })
   const [instrument] = market.instruments
 
+  // The tracking link has synced: its id and seen version ride on the
+  // instrument in the State (#624), which is what the edit addresses.
+  const { useFinancialStateStore } = await import('../../src/stores/financial-state')
+  useFinancialStateStore().commitState((draft) => {
+    const item = draft.instruments.find((entry) => entry.id === instrument.id)
+    if (item) {
+      item.trackingId = 'tracking-1'
+      item.version = 1
+    }
+  })
+
   expect(market.setQuoteTicker(instrument.id, 'ie00b03hd191')).toBe(true)
 
   await vi.waitFor(() => {
@@ -83,4 +93,12 @@ it('al cambiar el ticker lo guarda en el catálogo y conserva el símbolo visibl
       type: 'fund',
     })
   })
+  // The edit addresses the tracking link by the id and seen version the
+  // instrument carries (#624).
+  expect(update).toHaveBeenCalledWith(
+    'userInstrument',
+    'tracking-1',
+    expect.objectContaining({ symbol: 'VANGUARD' }),
+    1,
+  )
 })

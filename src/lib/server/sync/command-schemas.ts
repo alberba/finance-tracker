@@ -425,8 +425,8 @@ export const entityUpdateSchemas: Record<
  * `description` on a rule, `ruleId`/`occurrenceDate` on a pending…).
  *
  * - The decoded type carries `version` when the row had one: optimistic
- *   concurrency (`getEntityRef`, #624 will move it into the `State`) reads
- *   it from the cached stores, so it must survive the decode.
+ *   concurrency reads it from the `State` entity it decoded into (#624),
+ *   so it must survive the decode.
  * - `transaction` flattens its nested `tradeDetail` into the movement's
  *   own fields here (#623, via the Operation module): the decoded row is
  *   the `State` shape, with no movement special case downstream.

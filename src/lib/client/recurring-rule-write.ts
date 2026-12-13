@@ -38,9 +38,7 @@ import type { PendingMovement, RecurringRule, TransactionType } from '../../scri
 import { distinctAccountingMonth } from '../../domain/recurring/pending'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
-import { settledCategoryId } from './category-write'
-import { settledAccountId } from './account-write'
-import { resolveEntityId, syncUpdate } from './command-mapping'
+import { awaitQueuedCreate, syncUpdate } from './command-mapping'
 import { isReadOnlyDemoActive } from './demo-source'
 import {
   isUnresolvedIntent,
@@ -237,11 +235,14 @@ export async function removeRecurringRule(rule: RecurringRule): Promise<Recurrin
   for (const view of pendingWrites) await syncStore.discardIntent(view.intent.id)
 
   // Nothing was ever queued for this rule: the deletion has no durable work.
-  const ref = await syncStore.getEntityRef('recurringRule', rule.id)
-  const queued = ref
-    ? null
-    : await syncStore.peekPendingCreate('recurringRule', (data) => data.id === rule.id)
-  if (!ref && !queued) {
+  // The seen version travels on the rule itself (#624); without one, only a
+  // still-queued create can still be cancelled by the removal step.
+  const seenVersion = typeof rule.version === 'number' ? rule.version : undefined
+  const queued =
+    seenVersion !== undefined
+      ? null
+      : await syncStore.peekPendingCreate('recurringRule', (data) => data.id === rule.id)
+  if (seenVersion === undefined && !queued) {
     projectRemoval(rule.id)
     return { accepted: true, ruleId: rule.id, intentId: null }
   }
@@ -253,14 +254,15 @@ export async function removeRecurringRule(rule: RecurringRule): Promise<Recurrin
     calendar: null,
   }
   const intentId = recurringRuleWriteIntentId(rule.id, mintNonce())
-  const ruleCommand = ref
-    ? {
-        action: 'remove' as const,
-        entityType: 'recurringRule' as const,
-        entityId: ref.entityId,
-        baseVersion: ref.version,
-      }
-    : null
+  const ruleCommand =
+    seenVersion !== undefined
+      ? {
+          action: 'remove' as const,
+          entityType: 'recurringRule' as const,
+          entityId: rule.id,
+          baseVersion: seenVersion,
+        }
+      : null
   const accepted = await syncStore.acceptIntent({
     id: intentId,
     kind: RECURRING_RULE_WRITE_KIND,
@@ -300,11 +302,11 @@ export async function savePendingMovement(
     projectPending(pending)
     return { accepted: true }
   }
-  const ruleId = await resolveEntityId('recurringRule', pending.ruleId)
+  const ruleId = pending.ruleId
   if (!ruleId) return { accepted: false }
   const data = await buildPendingData(pending, useFinancialStateStore().currency, ruleId)
   if (!data) return { accepted: false }
-  const saved = await syncUpdate('pendingMovement', pending.id, data)
+  const saved = await syncUpdate('pendingMovement', pending.id, data, pending.version)
   if (saved === false) return { accepted: false }
   projectPending(pending)
   return { accepted: true }
@@ -612,7 +614,7 @@ async function publishRuleStep(
       },
     ])
   }
-  const target = await resolveRuleTarget(stored.rule.id)
+  const target = await resolveRuleTarget(stored.rule.id, stored.rule.version)
   if (!target) return (await discardIfRuleGone(intentId, stored)) ? 'completed' : 'blocked'
   return publishCommands(intentId, [
     {
@@ -639,16 +641,18 @@ async function publishRuleRemoval(
   stored: StoredRuleWrite,
 ): Promise<PublicationOutcome> {
   const syncStore = useSyncStore()
-  const ref = await syncStore.getEntityRef('recurringRule', stored.rule.id)
-  if (ref) {
+  // The seen version (accepted with the removal, or the State's now): a
+  // still-queued create is cancelled below instead of addressed.
+  const seenVersion = stored.rule.version ?? ruleVersionInState(stored.rule.id)
+  if (typeof seenVersion === 'number') {
     return publishCommands(intentId, [
       {
         step: RULE_STEP,
         command: {
           action: 'remove',
           entityType: 'recurringRule',
-          entityId: ref.entityId,
-          baseVersion: ref.version,
+          entityId: stored.rule.id,
+          baseVersion: seenVersion,
         },
       },
     ])
@@ -681,8 +685,9 @@ async function publishPendingStep(
     return 'completed'
   }
   const step = pendingStep(pendingId)
-  const ruleId = await resolveEntityId('recurringRule', stored.rule.id)
+  const ruleId = stored.rule.id
   if (!ruleId) return (await discardIfRuleGone(intentId, stored)) ? 'completed' : 'blocked'
+  await awaitQueuedCreate('recurringRule', ruleId)
   // This device already shows the occurrence: no command is needed for it.
   if (pendingAlreadyShown(pending)) {
     await useSyncStore().completeIntentStep(intentId, step)
@@ -751,18 +756,34 @@ async function publishCommands(
   return 'skipped'
 }
 
+/** The rule version this device's `State` carries now (#624). */
+function ruleVersionInState(ruleId: string): number | undefined {
+  const rule = useFinancialStateStore().state.recurringRules.find((item) => item.id === ruleId)
+  return rule && typeof rule.version === 'number' ? rule.version : undefined
+}
+
+/**
+ * The target of a rule update: its id, with the version to base on — the
+ * one accepted with the intent when the step carries it, else the version
+ * the `State` carries now (the calendar step, published after the rule
+ * step confirmed, bases on the row as the rule step left it). A rule whose
+ * create is still queued has no version yet: its client id is the row's
+ * primary key (ADR 0001) and the outbox is FIFO, so an update addressed at
+ * it with base 0 only reaches the server after the create, and a stale
+ * baseVersion is a conflict the sync store rebases (ADR 0003).
+ */
 async function resolveRuleTarget(
   ruleId: string,
+  acceptedVersion?: number,
 ): Promise<{ entityId: string; version: number } | null> {
-  const syncStore = useSyncStore()
-  const ref = await syncStore.getEntityRef('recurringRule', ruleId)
-  if (ref) return ref
-  // The create is queued but not acknowledged yet. Its client id is the row's
-  // primary key (ADR 0001) and the outbox is FIFO, so an update addressed at
-  // it only reaches the server after the create; a stale baseVersion is a
-  // conflict the sync store rebases (ADR 0003).
-  const resolvable = await resolveEntityId('recurringRule', ruleId)
-  return resolvable ? { entityId: resolvable, version: 0 } : null
+  if (typeof acceptedVersion === 'number') return { entityId: ruleId, version: acceptedVersion }
+  const stateVersion = ruleVersionInState(ruleId)
+  if (typeof stateVersion === 'number') return { entityId: ruleId, version: stateVersion }
+  const queued = await useSyncStore().peekPendingCreate(
+    'recurringRule',
+    (data) => data.id === ruleId,
+  )
+  return queued ? { entityId: ruleId, version: 0 } : null
 }
 
 /**
@@ -773,7 +794,11 @@ async function resolveRuleTarget(
 async function discardIfRuleGone(intentId: string, stored: StoredRuleWrite): Promise<boolean> {
   if (stored.action === 'create' || stored.action === 'remove') return false
   if (ruleInState(stored.rule.id)) return false
-  if (await resolveEntityId('recurringRule', stored.rule.id)) return false
+  const queued = await useSyncStore().peekPendingCreate(
+    'recurringRule',
+    (data) => data.id === stored.rule.id,
+  )
+  if (queued) return false
   await useSyncStore().discardIntent(intentId)
   return true
 }
@@ -804,36 +829,27 @@ async function buildRuleStepCommand(
       data: { ...data, id: request.rule.id },
     }
   }
-  const syncStore = useSyncStore()
-  const ref = await syncStore.getEntityRef('recurringRule', request.rule.id)
-  if (ref) {
-    return {
-      action: 'update',
-      entityType: 'recurringRule',
-      entityId: ref.entityId,
-      baseVersion: ref.version,
-      patch: data,
-    }
-  }
-  const resolvable = await resolveEntityId('recurringRule', request.rule.id)
-  if (!resolvable) return null
+  const target = await resolveRuleTarget(request.rule.id, request.rule.version)
+  if (!target) return null
   return {
     action: 'update',
     entityType: 'recurringRule',
-    entityId: resolvable,
-    baseVersion: 0,
+    entityId: target.entityId,
+    baseVersion: target.version,
     patch: data,
   }
 }
 
 async function buildRuleData(stored: StoredRuleWrite): Promise<Record<string, unknown> | null> {
   const rule = stored.rule
-  const accountId = await settledAccountId(rule.accountId)
+  const accountId = rule.accountId
   if (!accountId) return null
+  await awaitQueuedCreate('account', accountId)
   const destinationAccountId = await resolveDestination(rule)
   if (destinationAccountId === undefined) return null
-  const categoryId = await settledCategoryId(rule.categoryId)
+  const categoryId = rule.categoryId
   if (!categoryId) return null
+  await awaitQueuedCreate('category', categoryId)
   return {
     name: rule.description,
     type: rule.type,
@@ -858,16 +874,16 @@ async function buildPendingData(
   currency: string,
   recurringRuleId: string,
 ): Promise<Record<string, unknown> | null> {
-  const accountId = await settledAccountId(pending.accountId)
+  const accountId = pending.accountId
   if (!accountId) return null
+  await awaitQueuedCreate('account', accountId)
   const destinationAccountId = await resolveDestination(pending)
   if (destinationAccountId === undefined) return null
-  const categoryId = await settledCategoryId(pending.categoryId)
+  const categoryId = pending.categoryId
   if (!categoryId) return null
-  const transactionId = pending.transactionId
-    ? await resolveEntityId('transaction', pending.transactionId)
-    : null
-  if (pending.transactionId && !transactionId) return null
+  await awaitQueuedCreate('category', categoryId)
+  // The linked transaction travels by its own id (#624).
+  const transactionId = pending.transactionId ?? null
   return {
     recurringRuleId,
     accountId,
@@ -899,7 +915,8 @@ async function resolveDestination(template: {
 }): Promise<string | null | undefined> {
   if (template.type !== 'saving') return null
   if (!template.destinationAccountId) return undefined
-  return (await settledAccountId(template.destinationAccountId)) ?? undefined
+  await awaitQueuedCreate('account', template.destinationAccountId)
+  return template.destinationAccountId
 }
 
 // -- projection ----------------------------------------------------------------

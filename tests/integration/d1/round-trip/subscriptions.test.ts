@@ -485,7 +485,8 @@ describe('round trip: subscriptions', () => {
       await trip.reload()
       expect(useFinancialStateStore().subscriptions).toHaveLength(0)
 
-      // Una cuenta que no consta: la referencia no se resuelve y el alta no puede encolarse.
+      // Una cuenta que no consta: una referencia es un id (#624), así que el
+      // alta viaja y es el servidor quien la rechaza, mostrado por la vía actual.
       expect(
         useMovementsStore().addSubscription({
           name: 'Netflix',
@@ -498,7 +499,8 @@ describe('round trip: subscriptions', () => {
       ).toBe(true)
 
       const reloaded = await trip.reload()
-      expect(toast.textContent).toContain('No se pudo guardar la suscripción')
+      expect(toast.textContent).toContain('No se pudo guardar este cambio')
+      expect(toast.textContent).toContain('no existe o no pertenece')
       expect(reloaded.subscriptions).toHaveLength(0)
     } finally {
       toast.remove()

@@ -91,7 +91,12 @@ describe('review: read model across devices', () => {
     window.dispatchEvent(new Event('online'))
     await vi.waitFor(() => expect(sync.revision).toBe(1))
     await vi.waitFor(() => expect(sync.syncStatus).toBe('idle'))
-    expect(await sync.getEntityRef('account', REMOTE_ACCOUNT.id)).not.toBeNull()
+    // The received row reaches the State with its version (#624): that is
+    // what a later edit will base on.
+    expect(
+      useFinancialStateStore().accounts.find((account) => account.id === REMOTE_ACCOUNT.id)
+        ?.version,
+    ).toBe(REMOTE_ACCOUNT.version)
     expect(useFinancialStateStore().accounts.map((account) => account.name)).toContain(
       REMOTE_ACCOUNT.name,
     )

@@ -156,11 +156,12 @@ export const useGoalsStore = defineStore('goals', () => {
   }
 
   function removeSavingGoal(id: string): void {
+    const version = financialStateStore.state.goals.find((item) => item.id === id)?.version
     financialStateStore.commitState((draft) => {
       const index = draft.goals.findIndex((item) => item.id === id)
       if (index >= 0) draft.goals.splice(index, 1)
     })
-    warnIfGoalNotSaved(publishSavingGoalRemove(id))
+    warnIfGoalNotSaved(publishSavingGoalRemove(id, version))
     showToast('Objetivo de ahorro eliminado.')
   }
 

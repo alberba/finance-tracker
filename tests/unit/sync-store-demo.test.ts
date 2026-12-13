@@ -69,11 +69,10 @@ describe('useSyncStore — adapter local del demo (#606)', () => {
   it('un comando encolado en el demo se ve tras recargar y nunca se envía', async () => {
     const sync = useSyncStore()
     await sync.init(DEMO_USER_ID)
-    const category = await sync.findEntityRef(
-      'category',
-      (row) => row.kind === 'expense' && row.name === 'Comida',
+    const category = useFinancialStateStore().state.categories.find(
+      (item) => item.kind === 'expense' && item.name === 'Comida',
     )
-    expect(category).not.toBeNull()
+    expect(category).toBeDefined()
 
     const entry = await sync.enqueueCommand({
       action: 'create',
@@ -81,7 +80,7 @@ describe('useSyncStore — adapter local del demo (#606)', () => {
       data: {
         id: 'demo-command-tx',
         accountId: 'cuenta-corriente',
-        categoryId: category!.entityId,
+        categoryId: category!.id,
         type: 'expense',
         date: '2026-12-01',
         description: 'Gasto encolado del demo',

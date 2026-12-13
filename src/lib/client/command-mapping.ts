@@ -342,7 +342,12 @@ export async function syncUpsertByKey(
 ): Promise<void> {
   const syncStore = useSyncStore()
   if (existing) {
-    await enqueueUpdate(syncStore, entityType, existing, updateData)
+    await enqueueUpdate(
+      syncStore,
+      entityType,
+      { entityId: existing.id, version: existing.version },
+      updateData,
+    )
     return
   }
   const merged = await syncStore.mergeIntoPendingCreate(entityType, matches, data)

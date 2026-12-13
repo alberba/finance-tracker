@@ -54,7 +54,6 @@ import {
 } from '../lib/client/movement-publication'
 import {
   getCachedSettings,
-  getAllEntities,
   getRevision as getCachedRevision,
   loadCachedReadModel,
   putEntities,
@@ -101,8 +100,9 @@ export type SyncStatus = 'idle' | 'syncing' | 'error'
  * acknowledged out of the outbox, and (worse) `applyResultToCache` never
  * ran, so no entity this device didn't itself just create ever gained a
  * server id/version in `cacheDb` — silently breaking every downstream
- * `getEntityRef` lookup (`command-mapping.ts`'s `syncUpdate`/`syncRemove`/
- * `resolveEntityId`) for anything but same-command-cycle self-reference.
+ * per-entity cache lookup for anything but same-command-cycle
+ * self-reference. (Since #624 those lookups are gone altogether: intentions
+ * carry the id and the version the `State` carries.)
  * `currentVersion`/`message` (present on `conflict`/`not_found`) are also
  * added here to match the real payload.
  */
@@ -385,12 +385,16 @@ export const useSyncStore = defineStore('sync', () => {
       yield* flushEffect()
       if (configurationConfirmed) {
         // The flush confirmed a quote configuration: its absorbed row is the
-        // catalog reference the dependent link needs (#491). Resume right
-        // here, before the pull, so an interrupted cache read cannot keep the
-        // link waiting. Only this confirmation wakes the dependent steps;
-        // publishing from the generic hook after any conflict would rebuild a
-        // command over a read model that still carries the conflicted queue.
+        // catalog reference the dependent link needs (#491). Render it into
+        // the State first (#624: the link now reads the acknowledged
+        // tracking link — id and version — from there, not from a cache),
+        // then resume right here, before the pull, so an interrupted pull
+        // cannot keep the link waiting. Only this confirmation wakes the
+        // dependent steps; publishing from the generic hook after any
+        // conflict would rebuild a command over a read model that still
+        // carries the conflicted queue.
         configurationConfirmed = false
+        yield* renderReadModel()
         yield* resumeIntents()
       }
       if ((syncStatus.value as SyncStatus) === 'error') return
@@ -1380,65 +1384,6 @@ export const useSyncStore = defineStore('sync', () => {
   }
 
   /**
-   * Resolves a locally-known entity to its `{entityId, version}` by scanning
-   * the local IndexedDB cache (populated by bootstrap/pull and by prior
-   * successful `create`/`update` sync results — see `applyResultToCache`).
-   *
-   * An entity carries the identity the client minted for it (ADR 0001) as
-   * its primary key in D1 too, so the local id *is* the server id and the
-   * row is found by that id directly.
-   *
-   * Returns `null` when sync isn't ready or the entity hasn't
-   * synced/been created server-side yet — `src/lib/client/command-mapping.ts`
-   * (WP7b) falls back to `mergeIntoPendingCreate`/`cancelPendingCreate` in
-   * that case.
-   */
-  async function getEntityRef(
-    entityType: SyncEntityType,
-    localId: string,
-  ): Promise<{ entityId: string; version: number } | null> {
-    if (!isReady()) return null
-    return run(
-      Effect.gen(function* () {
-        const entities = yield* getAllEntities(entityType)
-        const match = entities.find((entity) => entity.id === localId)
-        if (!match) return null
-        return { entityId: match.id, version: versionOf(match) }
-      }),
-    )
-  }
-
-  /**
-   * Resolves an entity by a predicate over its cached row instead of by id
-   * — for aggregates whose identity is a real natural key (a category's
-   * name+kind, a budget cell's `(categoryId, year, month)`, a snapshot's
-   * `(year, month)`). Matching on the row's own columns is a query, not a
-   * derived correlation id (ADR 0001).
-   */
-  async function findEntityRef(
-    entityType: SyncEntityType,
-    matches: (entity: Record<string, unknown>) => boolean,
-  ): Promise<{
-    entityId: string
-    version: number
-    entity: Record<string, unknown>
-  } | null> {
-    if (!isReady()) return null
-    return run(
-      Effect.gen(function* () {
-        const entities = yield* getAllEntities(entityType)
-        const match = entities.find((entity) => matches(entity as Record<string, unknown>))
-        if (!match) return null
-        return {
-          entityId: match.id,
-          version: versionOf(match),
-          entity: match as Record<string, unknown>,
-        }
-      }),
-    )
-  }
-
-  /**
    * Reads the client-minted id (ADR 0001) off a still-queued, not-yet-
    * acknowledged `create` command matching `matches`, without amending or
    * removing it. Used by callers that need to *reference* the entity (as a
@@ -1629,9 +1574,7 @@ export const useSyncStore = defineStore('sync', () => {
     dispose,
     prepareLogout,
     logout,
-    getEntityRef,
     getSettingsVersion,
-    findEntityRef,
     peekPendingCreate,
     peekPendingCreateId,
     mergeIntoPendingCreate,
@@ -1653,11 +1596,6 @@ export const useSyncStore = defineStore('sync', () => {
     resumePendingIntents,
   }
 })
-
-function versionOf(entity: { id: string; [key: string]: unknown }): number {
-  const raw = (entity as { version?: unknown }).version
-  return typeof raw === 'number' ? raw : 0
-}
 
 function errorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error) return error.message

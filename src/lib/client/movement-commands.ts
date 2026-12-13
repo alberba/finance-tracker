@@ -9,8 +9,7 @@ import {
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
 import { linkTargetFor } from './link-targets'
-import { settledCategoryId } from './category-write'
-import { settledAccountId } from './account-write'
+import { awaitQueuedCreate } from './command-mapping'
 import { isCompleteOperation, nestOperation } from '../operation'
 import type { MovementCommandPlan, MovementPublicationInput } from './movement-publication'
 
@@ -126,6 +125,10 @@ export async function buildMovementSavePublication(
   if (!live) {
     return buildMovementRemovalPublication({ id, lastKnown: known ?? fallbackMovement(id) })
   }
+  // The version the person saw, captured before any await (#624): reference
+  // resolution below takes time, and a fresher row landing meanwhile must
+  // conflict (and rebase with a notice), not be silently based upon.
+  const seenVersion = live.version
   const data = await buildMovementData(live, useFinancialStateStore().currency)
   if (data === null) return null
   // The movement may have been deleted while its references resolved: publish
@@ -138,13 +141,15 @@ export async function buildMovementSavePublication(
   if (mode === 'create') {
     plan = { action: 'create', data: { ...data, id: current.id } }
   } else {
-    const ref = await syncStore.getEntityRef('transaction', current.id)
-    // Without a confirmed row the patch folds into the still-queued create
-    // inside the publication transaction (or reports unresolved).
+    // Without a confirmed row (no seen version) the patch folds into the
+    // still-queued create inside the publication transaction (or reports
+    // unresolved).
     plan = {
       action: 'update',
       patch: data,
-      ...(ref ? { ref: { entityId: ref.entityId, baseVersion: ref.version } } : {}),
+      ...(typeof seenVersion === 'number'
+        ? { ref: { entityId: current.id, baseVersion: seenVersion } }
+        : {}),
     }
   }
   const linkTarget = linkTargetFor(syncStore.userId ?? '', current.id)
@@ -164,13 +169,16 @@ export async function buildMovementSavePublication(
 async function buildMovementRemovalPublication(
   removal: MovementRemoval,
 ): Promise<MovementPublicationInput> {
-  const syncStore = useSyncStore()
-  const ref = await syncStore.getEntityRef('transaction', removal.id)
+  // `lastKnown` is the copy the caller captured when the person deleted the
+  // movement: its version is the seen one (#624).
+  const seenVersion = removal.lastKnown.version
   return {
     movementId: removal.id,
     plan: {
       action: 'remove',
-      ...(ref ? { ref: { entityId: ref.entityId, baseVersion: ref.version } } : {}),
+      ...(typeof seenVersion === 'number'
+        ? { ref: { entityId: removal.id, baseVersion: seenVersion } }
+        : {}),
     },
     origin: 'movement',
     type: removal.lastKnown.type,
@@ -209,21 +217,25 @@ export async function buildMovementData(
   if (movement.remoteOperation) {
     return { declared: Boolean(movement.declared), description: movement.description }
   }
-  const accountId = await settledAccountId(movement.accountId)
+  // References are ids (#624): the movement carries its account's, category's
+  // and destination's own ids. A referenced create still landing in this
+  // tab's queue is awaited (ordering only), so FIFO keeps it ahead; a
+  // reference that does not exist server-side is the server's rejection to
+  // show, never a reason to skip the command silently.
+  const accountId = movement.accountId
   if (!accountId) return null
-  // A saving is meaningless without a resolvable destination: skip until it resolves.
-  // An investment's account is its destination, mandatory (#622): unresolved or
-  // absent, the operation waits too.
+  await awaitQueuedCreate('account', accountId)
+  // A saving is meaningless without a destination: skip until it has one.
+  // An investment's account is its destination, mandatory (#622).
   const destinationAccountId =
     (movement.type === 'saving' || movement.type === 'investment') && movement.destinationAccountId
-      ? await settledAccountId(movement.destinationAccountId)
+      ? movement.destinationAccountId
       : null
   if (movement.type === 'saving' && !destinationAccountId) return null
   if (movement.type === 'investment' && !destinationAccountId) return null
-  // The movement already carries its category's own id (#607); wait for a
-  // just-created category's own create to land in the queue first, so the
-  // two commands reach the server in order.
-  const categoryId = await settledCategoryId(movement.categoryId)
+  if (destinationAccountId) await awaitQueuedCreate('account', destinationAccountId)
+  const categoryId = movement.categoryId
+  if (categoryId) await awaitQueuedCreate('category', categoryId)
   const operation = await buildOperation(movement, movement.movementCurrency || currency)
   return {
     accountId,
@@ -285,13 +297,10 @@ async function resolveOperationInstrument(
   }
   if (movement.instrumentId) {
     // An id the local State has not caught up with yet (the instrument link
-    // resolved it from the absorbed ficha): trust it when the server cache
-    // already tracks that catalog row for this user.
-    const ref = await useSyncStore().findEntityRef(
-      'userInstrument',
-      (row) => row.instrumentId === movement.instrumentId,
-    )
-    if (ref) return movement.instrumentId
+    // resolved it from the absorbed ficha): a reference is an id (#624) —
+    // the tracking link that publishes it is queued ahead by the link's own
+    // configuration step, and the server validates the catalog row.
+    return movement.instrumentId
   }
   const symbol = movement.symbol ? normalizeSymbol(movement.symbol) : ''
   if (!symbol) return movement.instrumentId ?? null

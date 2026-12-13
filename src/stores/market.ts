@@ -80,13 +80,16 @@ export const useMarketStore = defineStore('market', () => {
           if (saved === false) throw new Error('No se pudo guardar el instrumento.')
           return true
         }
-        const ref = await syncStore.findEntityRef(
-          'userInstrument',
-          (row) => row.instrumentId === snapshot.id,
-        )
         if (syncStore.userId !== ownerId) return false
-        if (!ref) throw new Error('No se pudo guardar la cotización.')
-        const saved = await syncUpdate('userInstrument', ref.entityId, catalog)
+        // The tracking link's id and seen version ride on the instrument
+        // (#624); without a tracking id there is no link row to patch.
+        if (!snapshot.trackingId) throw new Error('No se pudo guardar la cotización.')
+        const saved = await syncUpdate(
+          'userInstrument',
+          snapshot.trackingId,
+          catalog,
+          snapshot.version,
+        )
         if (saved === false) throw new Error('No se pudo guardar la cotización.')
         return true
       })
@@ -218,6 +221,7 @@ export const useMarketStore = defineStore('market', () => {
 
   function removeInstrument(id: string): void {
     const ownerId = syncStore.userId
+    const instrument = instruments.value.find((item) => item.id === id)
     financialStateStore.commitState((draft) => {
       draft.instruments = draft.instruments.filter((instrument) => instrument.id !== id)
       delete draft.quotes[id]
@@ -225,12 +229,7 @@ export const useMarketStore = defineStore('market', () => {
     configurationWrites = configurationWrites
       .then(async () => {
         if (!ownerId || syncStore.userId !== ownerId) return
-        const ref = await syncStore.findEntityRef(
-          'userInstrument',
-          (row) => row.instrumentId === id,
-        )
-        if (syncStore.userId !== ownerId) return
-        await syncRemove('userInstrument', ref?.entityId ?? id)
+        await syncRemove('userInstrument', instrument?.trackingId ?? id, instrument?.version)
       })
       .catch((error) => {
         errorMessage.value = String(error)
@@ -333,11 +332,10 @@ export const useMarketStore = defineStore('market', () => {
    */
   async function persistInstrumentIfNeeded(instrument: Instrument): Promise<void> {
     if (isReadOnlyDemoActive() || !syncStore.userId) return
-    const cached = await syncStore.findEntityRef(
-      'userInstrument',
-      (row) => row.instrumentId === instrument.id,
-    )
-    if (cached) return
+    // Already on the server when the State's instrument carries an
+    // acknowledged tracking link (#624).
+    const live = instruments.value.find((item) => item.id === instrument.id)
+    if (live?.trackingId && typeof live.version === 'number') return
     const queued = await syncStore.findQueuedUserInstrumentCommand(instrument.id, null)
     if (queued) return
     await persistConfiguration(instrument, true)

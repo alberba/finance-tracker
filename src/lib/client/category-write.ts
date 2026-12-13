@@ -1,6 +1,6 @@
 import type { Category } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
-import { resolveEntityId, syncCreate, syncRemove, syncUpdate } from './command-mapping'
+import { syncCreate, syncRemove, syncUpdate } from './command-mapping'
 
 /**
  * Category writes as domain intentions (#607, the first entity to fix the
@@ -21,33 +21,25 @@ export async function publishCategoryCreate(category: Category): Promise<void> {
   })
 }
 
-/**
- * The id to reference a category by, waiting for its still-queued create to
- * land in the outbox first: a movement, goal or budget cell that references
- * a just-created category must not overtake its create in the queue (the
- * server would reject the reference). Falls back to the id itself when no
- * create is in flight (already synced, or never published).
- */
-export async function settledCategoryId(id: string | null): Promise<string | null> {
-  if (!id) return null
-  return (await resolveEntityId('category', id)) ?? id
-}
-
 /** Publishes the live name of the category with this id. */
 export async function publishCategoryRename(id: string): Promise<void> {
   const category = liveCategory(id)
   if (!category) return
-  await syncUpdate('category', id, { name: category.name })
+  await syncUpdate('category', id, { name: category.name }, category.version)
 }
 
 /** Publishes the emoji override of the category with this id (`null` resets it). */
 export async function publishCategoryEmoji(id: string, emoji: string | null): Promise<void> {
-  await syncUpdate('category', id, { emoji })
+  const category = liveCategory(id)
+  await syncUpdate('category', id, { emoji }, category?.version)
 }
 
-/** Publishes the removal of the category with this id. */
-export async function publishCategoryRemove(id: string): Promise<void> {
-  await syncRemove('category', id)
+/**
+ * Publishes the removal of the category with this id. `version` is the one
+ * the caller saw before removing it from the State (#624).
+ */
+export async function publishCategoryRemove(id: string, version?: number): Promise<void> {
+  await syncRemove('category', id, version)
 }
 
 /**
@@ -64,7 +56,7 @@ export async function publishCategoryOrder(
   )
   for (const category of ordered) {
     if (previousSortOrders.get(category.id) === category.sortOrder) continue
-    await syncUpdate('category', category.id, { sortOrder: category.sortOrder })
+    await syncUpdate('category', category.id, { sortOrder: category.sortOrder }, category.version)
   }
 }
 

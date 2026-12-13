@@ -417,6 +417,25 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
         } satisfies Instrument,
       ]
     }
+    if (catalogId) {
+      // An acknowledged link whose catalog row has not reached the extras
+      // yet (the pull that would bootstrap it is failing, #491): keep the
+      // instrument present by its catalog id, tracking id and version
+      // (#624) until the refresh brings its definition — dropping it would
+      // lose the very reference a dependent link is waiting on.
+      return [
+        {
+          id: catalogId,
+          type: String(link.type || 'stock') as State['instruments'][number]['type'],
+          symbol: '',
+          market: String(link.market || ''),
+          currency: String(link.currency || projected.currency),
+          active: true,
+          trackingId: String(link.id),
+          ...(link.version !== undefined ? { version: link.version } : {}),
+        } satisfies Instrument,
+      ]
+    }
     return []
   })
   projected.instruments = [

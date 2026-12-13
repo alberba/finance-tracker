@@ -331,10 +331,10 @@ export const useSettingsStore = defineStore('settings', () => {
     if (wasTwrLiquidity) {
       // The liquidity mark references the account, so it goes first.
       void syncTwrLiquidityAccounts(financialStateStore.state.twrLiquidityAccountIds).then(() =>
-        publishAccountRemove(id),
+        publishAccountRemove(id, account.version),
       )
     } else {
-      void publishAccountRemove(id)
+      void publishAccountRemove(id, account.version)
     }
     showToast('Elemento eliminado.')
   }
@@ -416,7 +416,7 @@ export const useSettingsStore = defineStore('settings', () => {
     financialStateStore.commitState((draft) => {
       draft.categories = draft.categories.filter((item) => item.id !== id)
     })
-    void publishCategoryRemove(id)
+    void publishCategoryRemove(id, current.version)
     showToast('Categoría eliminada.')
   }
 

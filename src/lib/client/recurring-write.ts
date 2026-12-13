@@ -46,9 +46,7 @@ import {
 import type { InvestmentSide, Transaction } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
-import { settledCategoryId } from './category-write'
-import { settledAccountId } from './account-write'
-import { resolveEntityId } from './command-mapping'
+import { awaitQueuedCreate } from './command-mapping'
 import { isReadOnlyDemoActive } from './demo-source'
 import {
   isUnresolvedIntent,
@@ -84,6 +82,11 @@ interface PendingConfirmationRequest {
   /** The pending row's own timestamps, preserved across a reload. */
   pendingCreatedAt: string
   pendingUpdatedAt: string
+  /**
+   * The pending's version as seen at acceptance (#624): the version the
+   * pending update will base on, whenever the resume publishes it.
+   */
+  pendingVersion?: number
 }
 
 type PendingConfirmationFailureReason =
@@ -135,6 +138,7 @@ interface StoredDecision {
   edited: boolean
   pendingCreatedAt: string
   pendingUpdatedAt: string
+  pendingVersion?: number
 }
 
 // -- public interface ---------------------------------------------------------
@@ -588,30 +592,37 @@ async function publishPendingConfirmation(intentId: string): Promise<void> {
 async function buildPendingConfirmationCommand(
   decision: StoredDecision,
 ): Promise<OutboxCommandInput | null> {
-  const syncStore = useSyncStore()
-  // Without a confirmed (or at least queued) pending row there is nothing the
-  // update can address yet; the reservation waits instead of inventing a link.
-  const ref = await syncStore.getEntityRef('pendingMovement', decision.pendingId)
-  if (!ref) return null
-  const recurringRuleId = await resolveEntityId('recurringRule', decision.ruleId)
+  // References are ids (#624). The pending update bases on the version seen
+  // at acceptance, stored with the reservation; reservations written before
+  // that fall back to the version the State carries now. Without any
+  // version the pending row has not been acknowledged yet and the
+  // reservation waits instead of inventing a link.
+  const pendingVersion =
+    decision.pendingVersion ??
+    useFinancialStateStore().state.pendingMovements.find((item) => item.id === decision.pendingId)
+      ?.version
+  if (typeof pendingVersion !== 'number') return null
+  const recurringRuleId = decision.ruleId
   if (!recurringRuleId) return null
-  const accountId = await settledAccountId(decision.resolved.accountId)
+  await awaitQueuedCreate('recurringRule', recurringRuleId)
+  const accountId = decision.resolved.accountId
   if (!accountId) return null
+  await awaitQueuedCreate('account', accountId)
   let destinationAccountId: string | null = null
   if (decision.resolved.type === 'saving') {
     if (!decision.resolved.destinationAccountId) return null
-    destinationAccountId = await settledAccountId(decision.resolved.destinationAccountId)
-    if (!destinationAccountId) return null
+    destinationAccountId = decision.resolved.destinationAccountId
+    await awaitQueuedCreate('account', destinationAccountId)
   }
-  const categoryId = await settledCategoryId(decision.resolved.categoryId)
+  const categoryId = decision.resolved.categoryId
   if (!categoryId) return null
-  const transactionId = await resolveEntityId('transaction', decision.transaction.id)
-  if (!transactionId) return null
+  await awaitQueuedCreate('category', categoryId)
+  const transactionId = decision.transaction.id
   return {
     action: 'update',
     entityType: 'pendingMovement',
-    entityId: ref.entityId,
-    baseVersion: ref.version,
+    entityId: decision.pendingId,
+    baseVersion: pendingVersion,
     patch: {
       recurringRuleId,
       accountId,
@@ -658,6 +669,7 @@ function encodeDecision(request: PendingConfirmationRequest): IntentPayload {
     movementCreatedAt: transaction.createdAt ?? new Date().toISOString(),
     pendingCreatedAt: request.pendingCreatedAt,
     pendingUpdatedAt: request.pendingUpdatedAt,
+    ...(request.pendingVersion !== undefined ? { pendingVersion: request.pendingVersion } : {}),
   }
 }
 
@@ -740,6 +752,7 @@ function decodeDecision(payload: IntentPayload): StoredDecision | null {
     declared: payload.declared === true,
     createdAt: movementCreatedAt,
   }
+  const pendingVersion = payloadNumber(payload, 'pendingVersion')
   return {
     pendingId,
     ruleId,
@@ -748,6 +761,7 @@ function decodeDecision(payload: IntentPayload): StoredDecision | null {
     edited: payload.edited === true,
     pendingCreatedAt,
     pendingUpdatedAt,
+    ...(pendingVersion !== null ? { pendingVersion } : {}),
   }
 }
 

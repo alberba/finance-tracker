@@ -87,6 +87,9 @@ async function seedSavingPending(db: SeedDb, userId: string, accountId: string) 
   await runWithDb(
     db,
     accounts.create(userId, {
+      // The broker's own id (#624): the investment scenario references it by
+      // id, and a reference is only an id — an invented one is rejected.
+      id: BROKER_ID,
       name: 'Broker',
       kind: 'investment',
       currency: 'EUR',

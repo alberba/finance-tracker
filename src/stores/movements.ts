@@ -562,10 +562,11 @@ export const useMovementsStore = defineStore('movements', () => {
   }
 
   function deleteSubscription(id: string): void {
+    const version = financialStateStore.subscriptions.find((item) => item.id === id)?.version
     financialStateStore.commitState((draft) => {
       draft.subscriptions = draft.subscriptions.filter((item) => item.id !== id)
     })
-    warnIfSubscriptionNotSaved(publishSubscriptionRemove(id))
+    warnIfSubscriptionNotSaved(publishSubscriptionRemove(id, version))
     showToast('Suscripción eliminada. Sus gastos ya creados se conservan.')
   }
 

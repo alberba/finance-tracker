@@ -1,7 +1,6 @@
 import type { WealthSnapshot } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
-import { settledAccountId } from './account-write'
-import { syncCreate, syncUpdate } from './command-mapping'
+import { awaitQueuedCreate, syncCreate, syncUpdate } from './command-mapping'
 
 interface SnapshotBalanceCommand {
   accountId: string
@@ -16,11 +15,9 @@ interface SnapshotBalanceCommand {
  * saved — and its command is rebuilt from the live state in the store, never
  * from the year that happens to be active. The year and month travel on the
  * snapshot itself, so saving another year's snapshot does not require
- * changing the active year. Each balance is referenced by its account's own
- * id (`settledAccountId`), waiting for a still-queued account create to land
- * first; a balance whose account cannot be resolved yet is left out (warned,
- * not silently dropped) and reappears on the next save once it has, the same
- * eventual-consistency gap `command-mapping.ts` documents for categories.
+ * changing the active year. Each balance is keyed by its account's own id
+ * (#624); a referenced account create still landing in this tab's queue is
+ * awaited so FIFO keeps the order.
  */
 async function snapshotCommand(
   snapshot: WealthSnapshot,
@@ -32,9 +29,8 @@ async function snapshotCommand(
   balances: SnapshotBalanceCommand[]
 }> {
   const balances: SnapshotBalanceCommand[] = []
-  for (const [id, value] of Object.entries(snapshot.balances)) {
-    const accountId = await settledAccountId(id)
-    if (!accountId) continue
+  for (const [accountId, value] of Object.entries(snapshot.balances)) {
+    await awaitQueuedCreate('account', accountId)
     balances.push({ accountId, balance: value, currency })
   }
   return {
@@ -57,11 +53,12 @@ export async function publishWealthSnapshotSave(
 ): Promise<void> {
   const snapshot = liveSnapshot(id)
   if (!snapshot) return
+  const version = snapshot.version
   const data = await snapshotCommand(snapshot, useFinancialStateStore().state.currency)
   if (create) {
     await syncCreate('wealthSnapshot', id, data)
   } else {
-    await syncUpdate('wealthSnapshot', id, data)
+    await syncUpdate('wealthSnapshot', id, data, version)
   }
 }
 

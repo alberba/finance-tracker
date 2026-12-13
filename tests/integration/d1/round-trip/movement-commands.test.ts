@@ -465,7 +465,11 @@ describe('round trip: shared movement commands (#263)', () => {
     })
     trip.setOffline(false)
     const reloaded = await trip.reload()
-    expect(reloaded.transactions[0]).toMatchObject(offline.transactions[0])
+    // Everything the offline State showed survives the sync; only the
+    // version moves on (#624: the State now carries it).
+    const { version: offlineVersion, ...expected } = offline.transactions[0]
+    expect(reloaded.transactions[0]).toMatchObject(expected)
+    expect(reloaded.transactions[0].version).toBeGreaterThan(offlineVersion ?? 0)
   })
 
   it('can reference an account still awaiting server confirmation', async () => {

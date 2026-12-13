@@ -1,8 +1,6 @@
 import type { Subscription } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
-import { settledAccountId } from './account-write'
-import { settledCategoryId } from './category-write'
-import { syncCreate, syncRemove, syncUpdate } from './command-mapping'
+import { awaitQueuedCreate, syncCreate, syncRemove, syncUpdate } from './command-mapping'
 
 /**
  * Subscription writes as domain intentions (#612, following the pattern #607
@@ -10,8 +8,8 @@ import { syncCreate, syncRemove, syncUpdate } from './command-mapping'
  * and deleting a subscription are addressed by the subscription's own id —
  * fixed when the user accepts the change — and each command is rebuilt from
  * the live state in the store, never from a before/after list diff. The
- * account and category travel by their own ids (`settledAccountId` /
- * `settledCategoryId`), waiting for a still-queued create to land first.
+ * account and category travel by their own ids (#624); a referenced create
+ * still landing in this tab's queue is awaited so FIFO keeps the order.
  *
  * Returns `false` when a required reference cannot be resolved or the queue
  * leaves the command unapplied, so the caller can show the failure instead
@@ -21,11 +19,13 @@ import { syncCreate, syncRemove, syncUpdate } from './command-mapping'
 async function subscriptionData(
   subscription: Subscription,
 ): Promise<Record<string, unknown> | null> {
-  const accountId = await settledAccountId(subscription.accountId)
+  const accountId = subscription.accountId
   if (!accountId) return null
+  await awaitQueuedCreate('account', accountId)
+  if (subscription.categoryId) await awaitQueuedCreate('category', subscription.categoryId)
   return {
     name: subscription.name,
-    categoryId: await settledCategoryId(subscription.categoryId),
+    categoryId: subscription.categoryId,
     accountId,
     amount: subscription.amount,
     currency: useFinancialStateStore().currency,
@@ -49,14 +49,18 @@ export async function publishSubscriptionCreate(id: string): Promise<boolean> {
 export async function publishSubscriptionUpdate(id: string): Promise<boolean> {
   const subscription = liveSubscription(id)
   if (!subscription) return false
+  const version = subscription.version
   const data = await subscriptionData(subscription)
   if (!data || !liveSubscription(id)) return false
-  return (await syncUpdate('subscription', id, data)) !== false
+  return (await syncUpdate('subscription', id, data, version)) !== false
 }
 
-/** Publishes the removal of the subscription with this id. */
-export async function publishSubscriptionRemove(id: string): Promise<boolean> {
-  return (await syncRemove('subscription', id)) !== false
+/**
+ * Publishes the removal of the subscription with this id. `version` is the
+ * one the caller saw before removing it from the State (#624).
+ */
+export async function publishSubscriptionRemove(id: string, version?: number): Promise<boolean> {
+  return (await syncRemove('subscription', id, version)) !== false
 }
 
 function liveSubscription(id: string): Subscription | null {

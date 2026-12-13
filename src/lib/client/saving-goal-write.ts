@@ -1,7 +1,6 @@
 import type { Goal } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
-import { settledCategoryId } from './category-write'
-import { syncCreate, syncRemove, syncUpdate } from './command-mapping'
+import { awaitQueuedCreate, syncCreate, syncRemove, syncUpdate } from './command-mapping'
 
 /**
  * Savings-goal writes as domain intentions (#612, following the pattern #607
@@ -9,8 +8,8 @@ import { syncCreate, syncRemove, syncUpdate } from './command-mapping'
  * and deleting an objetivo de ahorro are addressed by the goal's own id —
  * fixed when the user accepts the change — and each command is rebuilt from
  * the live state in the store, never from a before/after list diff. The
- * saving category travels by its own id (`settledCategoryId`), waiting for
- * a still-queued create to land first.
+ * saving category travels by its own id (#624); a referenced create still
+ * landing in this tab's queue is awaited so FIFO keeps the order.
  *
  * Returns `false` when the category cannot be resolved or the queue leaves
  * the command unapplied, so the caller can show the failure instead of
@@ -18,8 +17,9 @@ import { syncCreate, syncRemove, syncUpdate } from './command-mapping'
  */
 
 async function savingGoalData(goal: Goal): Promise<Record<string, unknown> | null> {
-  const categoryId = await settledCategoryId(goal.categoryId)
+  const categoryId = goal.categoryId
   if (!categoryId) return null
+  await awaitQueuedCreate('category', categoryId)
   return {
     key: goal.key,
     categoryId,
@@ -46,14 +46,18 @@ export async function publishSavingGoalCreate(id: string): Promise<boolean> {
 export async function publishSavingGoalUpdate(id: string): Promise<boolean> {
   const goal = liveSavingGoal(id)
   if (!goal) return false
+  const version = goal.version
   const data = await savingGoalData(goal)
   if (!data || !liveSavingGoal(id)) return false
-  return (await syncUpdate('goal', id, data)) !== false
+  return (await syncUpdate('goal', id, data, version)) !== false
 }
 
-/** Publishes the removal of the savings goal with this id. */
-export async function publishSavingGoalRemove(id: string): Promise<boolean> {
-  return (await syncRemove('goal', id)) !== false
+/**
+ * Publishes the removal of the savings goal with this id. `version` is the
+ * one the caller saw before removing it from the State (#624).
+ */
+export async function publishSavingGoalRemove(id: string, version?: number): Promise<boolean> {
+  return (await syncRemove('goal', id, version)) !== false
 }
 
 function liveSavingGoal(id: string): Goal | null {

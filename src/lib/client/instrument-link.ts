@@ -171,11 +171,10 @@ async function captureConfigurationDependency(
   } catch {
     // No pinia here (unit fixtures): nothing to settle.
   }
-  const cached = await syncStore.findEntityRef(
-    'userInstrument',
-    (row) => row.instrumentId === instrument.id,
-  )
-  if (cached) return { acceptance: null, trackingId: cached.entityId }
+  // A tracking link the server has acknowledged is in the State with its
+  // id and version (#624); a merely queued create is adopted below instead.
+  if (instrument.trackingId && typeof instrument.version === 'number')
+    return { acceptance: null, trackingId: instrument.trackingId }
   const queued = await syncStore.findQueuedUserInstrumentCommand(instrument.id, null)
   if (queued && queued.action !== 'remove')
     return {
@@ -200,12 +199,13 @@ async function captureConfigurationDependency(
  * is adopted as the configuration step instead (see capture above).
  */
 async function instrumentLinkReady(instrumentId: string): Promise<boolean> {
-  const syncStore = useSyncStore()
-  const ref = await syncStore.findEntityRef(
-    'userInstrument',
-    (row) => row.instrumentId === instrumentId,
+  // The link is on the server when the State's instrument carries an
+  // acknowledged tracking link (id + version, #624); a queued create
+  // projects without a version and does not count.
+  const instrument = useFinancialStateStore().state.instruments.find(
+    (item) => item.id === instrumentId,
   )
-  return !!ref
+  return !!instrument?.trackingId && typeof instrument.version === 'number'
 }
 
 /**
@@ -219,9 +219,10 @@ async function resolveLinkInstrumentId(
 ): Promise<string> {
   const trackingId = payload.trackingId
   if (typeof trackingId === 'string' && trackingId) {
-    const ref = await useSyncStore().findEntityRef('userInstrument', (row) => row.id === trackingId)
-    const instrumentId = ref?.entity.instrumentId
-    if (typeof instrumentId === 'string' && instrumentId) return instrumentId
+    const linked = useFinancialStateStore().state.instruments.find(
+      (item) => item.trackingId === trackingId,
+    )
+    if (linked) return linked.id
   }
   const financialStore = useFinancialStateStore()
   const source =
@@ -292,12 +293,13 @@ function persistedConfiguration(payload: IntentPayload): ConfigurationSource | n
 async function buildConfigurationCommand(
   source: ConfigurationSource,
 ): Promise<OutboxCommandInput | null> {
-  const syncStore = useSyncStore()
-  const ref = await syncStore.findEntityRef(
-    'userInstrument',
-    (row) => row.instrumentId === source.instrumentId,
+  // The acknowledged tracking link is the State instrument's (`trackingId`
+  // + seen `version`, #624); without one the link has never reached the
+  // server and this is its create.
+  const instrument = useFinancialStateStore().state.instruments.find(
+    (item) => item.id === source.instrumentId,
   )
-  if (!ref) {
+  if (!instrument?.trackingId || typeof instrument.version !== 'number') {
     return {
       action: 'create',
       entityType: 'userInstrument',
@@ -311,8 +313,8 @@ async function buildConfigurationCommand(
   return {
     action: 'update',
     entityType: 'userInstrument',
-    entityId: ref.entityId,
-    baseVersion: ref.version,
+    entityId: instrument.trackingId,
+    baseVersion: instrument.version,
     patch: source.definition,
   }
 }
@@ -567,13 +569,14 @@ async function publishLinkedTarget(
       await syncStore.markIntentWaiting(intentId, 'private-configuration')
       return
     }
-    const ref = await syncStore.getEntityRef('transaction', movementId)
     const input: MovementPublicationInput = {
       movementId,
       plan: {
         action: 'update',
         patch: data,
-        ...(ref ? { ref: { entityId: ref.entityId, baseVersion: ref.version } } : {}),
+        ...(typeof live.version === 'number'
+          ? { ref: { entityId: movementId, baseVersion: live.version } }
+          : {}),
       },
       origin: 'instrumentLink',
       type: live.type,
@@ -672,14 +675,15 @@ export async function recoverLinkedMovement(conflict: LinkedMovementConflict): P
   if (live.instrumentId && live.instrumentId !== conflict.instrumentId) return false
   const data = await buildMovementData(live, financialStore.currency)
   if (!data) return false
-  const ref = await syncStore.getEntityRef('transaction', conflict.movementId)
   const [result] = await syncStore.publishMovementCommands([
     {
       movementId: conflict.movementId,
       plan: {
         action: 'update',
         patch: data,
-        ...(ref ? { ref: { entityId: ref.entityId, baseVersion: ref.version } } : {}),
+        ...(typeof live.version === 'number'
+          ? { ref: { entityId: conflict.movementId, baseVersion: live.version } }
+          : {}),
       },
       origin: 'instrumentLink',
       type: live.type,

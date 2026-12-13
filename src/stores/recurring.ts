@@ -244,6 +244,7 @@ export const useRecurringStore = defineStore('recurring', () => {
       edited: Boolean(edit),
       pendingCreatedAt: pending.createdAt,
       pendingUpdatedAt: now,
+      pendingVersion: pending.version,
     })
     // Only the movement that was actually accepted is reported to Stock
     // Events; a repeat reuses the stored one and never re-fires the side effect.
