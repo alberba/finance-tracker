@@ -19,6 +19,7 @@ import { Schema } from 'effect'
 
 import { validator } from '../schema'
 import {
+  SYNC_COLLECTIONS as REGISTRY_COLLECTIONS,
   transactionOperationSchema,
   type SyncCommandInput,
   type SyncEntityType,
@@ -26,21 +27,11 @@ import {
 import type { CachedEntity } from './idb-cache'
 import type { SyncBootstrap } from './state-projection'
 
-export const SYNC_COLLECTIONS = {
-  account: 'accounts',
-  category: 'categories',
-  transaction: 'transactions',
-  subscription: 'subscriptions',
-  recurringRule: 'recurringRules',
-  pendingMovement: 'pendingMovements',
-  budgetEntry: 'budgetEntries',
-  goal: 'goals',
-  contribution: 'contributions',
-  userInstrument: 'userInstruments',
-  wealthSnapshot: 'wealthSnapshots',
-  stockeventsMapping: 'stockeventsSymbolMappings',
-  stockeventsCashEntry: 'stockeventsCashSyncEntries',
-} as const satisfies Record<SyncEntityType, keyof SyncBootstrap>
+/** Collection per entity, from the shared entity registry (#619) — never a parallel list. */
+export const SYNC_COLLECTIONS = REGISTRY_COLLECTIONS satisfies Record<
+  SyncEntityType,
+  keyof SyncBootstrap
+>
 
 export interface RemoteChange {
   revision?: number
@@ -82,22 +73,13 @@ const syncBootstrapShape = validator(
   Schema.Struct({
     revision: nonNegativeInt,
     settings: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
-    accounts: entityListShape,
-    categories: entityListShape,
-    transactions: entityListShape,
-    subscriptions: entityListShape,
-    recurringRules: entityListShape,
-    pendingMovements: entityListShape,
-    budgetEntries: entityListShape,
-    goals: entityListShape,
-    contributions: entityListShape,
-    userInstruments: entityListShape,
-    wealthSnapshots: entityListShape,
+    // Every registry collection travels in the bootstrap (#619).
+    ...Object.fromEntries(
+      Object.values(SYNC_COLLECTIONS).map((collection) => [collection, entityListShape]),
+    ),
     instruments: Schema.optional(recordListShape),
     twrLiquidityAccounts: Schema.optional(recordListShape),
-    stockeventsSymbolMappings: Schema.optional(recordListShape),
     stockeventsCashMappings: Schema.optional(recordListShape),
-    stockeventsCashSyncEntries: Schema.optional(recordListShape),
   }),
   { onExcessProperty: 'ignore' },
 )
@@ -135,21 +117,10 @@ function parseEntityPayload(change: RemoteChange): CachedEntity {
 }
 
 export function emptyReadModel(): SyncBootstrap {
-  return {
-    revision: 0,
-    settings: null,
-    accounts: [],
-    categories: [],
-    transactions: [],
-    subscriptions: [],
-    recurringRules: [],
-    pendingMovements: [],
-    budgetEntries: [],
-    goals: [],
-    contributions: [],
-    userInstruments: [],
-    wealthSnapshots: [],
-  }
+  const collections = Object.fromEntries(
+    Object.values(SYNC_COLLECTIONS).map((collection) => [collection, []]),
+  )
+  return { revision: 0, settings: null, ...collections } as SyncBootstrap
 }
 
 /** Advances the projection only after every change can be represented. */

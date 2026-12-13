@@ -106,6 +106,32 @@ export const SYNC_ENTITY_TYPES = [
 
 export type SyncEntityType = (typeof SYNC_ENTITY_TYPES)[number]
 
+/**
+ * The bootstrap/read-model collection each entity lives in (#619). This map —
+ * with the command schemas below — is the shared half of the entity registry
+ * (`entity-registry.ts` binds each entry to its table and repository on the
+ * server); the client read model (`SYNC_COLLECTIONS` in
+ * `src/lib/client/sync-read-model.ts`) re-exports it so no module keeps a
+ * parallel list of collections.
+ */
+export const SYNC_COLLECTIONS = {
+  account: 'accounts',
+  category: 'categories',
+  transaction: 'transactions',
+  subscription: 'subscriptions',
+  recurringRule: 'recurringRules',
+  pendingMovement: 'pendingMovements',
+  budgetEntry: 'budgetEntries',
+  goal: 'goals',
+  contribution: 'contributions',
+  userInstrument: 'userInstruments',
+  wealthSnapshot: 'wealthSnapshots',
+  stockeventsMapping: 'stockeventsSymbolMappings',
+  stockeventsCashEntry: 'stockeventsCashSyncEntries',
+} as const satisfies Record<SyncEntityType, string>
+
+export type SyncCollectionName = (typeof SYNC_COLLECTIONS)[keyof typeof SYNC_COLLECTIONS]
+
 const entityTypeSchema = Schema.Literals(SYNC_ENTITY_TYPES)
 
 /** One account's balance nested inside a `wealthSnapshot` command — see the module doc comment. */
@@ -359,6 +385,19 @@ const payloadSchemas = Object.fromEntries(
 const updateSchemas = Object.fromEntries(
   Object.entries(updateFields).map(([entityType, fields]) => [entityType, Schema.Struct(fields)]),
 ) as unknown as Record<SyncEntityType, EntitySchema>
+
+/**
+ * The validated payload shapes per entity, as types (#619). The server entity
+ * registry binds each one to its Drizzle table: a field that leaves the
+ * command without leaving the registry entry (or a column that leaves the
+ * table) is a compile error there.
+ */
+export type EntityCreatePayload<T extends SyncEntityType> = Schema.Schema.Type<
+  Schema.Struct<PayloadFields[T]>
+>
+export type EntityUpdatePayload<T extends SyncEntityType> = Schema.Schema.Type<
+  Schema.Struct<UpdateFields[T]>
+>
 
 export const entityCreateSchemas: Record<
   SyncEntityType,
