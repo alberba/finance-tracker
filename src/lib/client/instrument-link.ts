@@ -129,14 +129,13 @@ export function linkInstrumentMovements(
     applyOptimisticLink(instrument.id, targetIds)
     rememberLinkTargets(ownerId, targetIds, instrument.id)
     // Acceptance is durable and already reported; execution continues in the
-    // background through the store's runner, as the void promise did (#625).
-    void syncStore.runEffect(
-      executeInstrumentLink({
-        intentId: accepted.intent.id,
-        ownerId,
-        instrumentId: instrument.id,
-        onError: request.onError,
-      }),
+    // background through the store action that owns the runner (#625 review:
+    // intention modules never run effects themselves).
+    void syncStore.runInstrumentLinkBackground(
+      accepted.intent.id,
+      ownerId,
+      instrument.id,
+      request.onError,
     )
     return { targets: targetIds.length, accepted: true }
   })
@@ -346,7 +345,7 @@ interface InstrumentLinkExecution {
   onError: InstrumentLinkRequest['onError']
 }
 
-function executeInstrumentLink(
+export function executeInstrumentLink(
   execution: InstrumentLinkExecution,
 ): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
   const syncStore = useSyncStore()

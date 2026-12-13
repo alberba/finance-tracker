@@ -200,7 +200,10 @@ Todo lo que va del store hacia abajo devuelve `Effect` (#625): las intenciones (
 `movement-commands.ts`, `recurring-write.ts`, `recurring-rule-write.ts`, `instrument-link.ts`), los
 comandos del Movimiento, la Cola de comandos (`outbox.ts`, `durable-intents.ts`,
 `movement-publication.ts`), el modelo de lectura (`sync-read-model.ts`, síncrono salvo la caché de
-`idb-cache.ts`) y la Proyección (`state-projection.ts`, pura). El store de sincronización expone las
+`idb-cache.ts`) y la Proyección (`state-projection.ts`, pura). Las funciones puras quedan puras y
+síncronas —no se envuelven en `Effect` (ADR 0006)—: la Proyección, la decodificación del modelo de
+lectura y el módulo de la Operación (`src/lib/operation.ts`) son el ejemplo; solo lo que toca
+efectos (E/S, fallo, concurrencia) devuelve `Effect`, y solo las acciones de los stores lo ejecutan. El store de sincronización expone las
 primitivas `Effect` de su borde (`enqueueCommandEffect`, `publishMovementCommandsEffect`, las de
 intenciones durables, `getSettingsVersionEffect`, las de las altas en cola) y el único runner que
 ejecuta Effects como `Promise` —apoyado en `runtime.ts`, el único sitio del cliente que los ejecuta—:

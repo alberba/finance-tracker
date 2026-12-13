@@ -2,8 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, shallowRef } from 'vue'
 
 import { useFinancialStateStore } from '../../../stores/financial-state'
-import { syncSettingsUpdate } from '../../../lib/client/command-mapping'
-import { useSyncStore } from '../../../stores/sync'
+import { useSettingsStore } from '../../../stores/settings'
 
 import { defaultLayout } from './default-layout'
 import {
@@ -37,10 +36,7 @@ export const useDashboardLayoutStore = defineStore('neon-dashboard-layout', () =
   function saveLayout(next: DashboardLayout | null): void {
     // Sin rama para el demo (#606): el mismo commit y settingsUpdate aterrizan
     // en su cola local y el ajuste sobrevive a la recarga, como el tema.
-    financialState.commitState((draft) => {
-      draft.dashboardLayout = next
-    })
-    void useSyncStore().runIntention(syncSettingsUpdate({ dashboardLayout: next }), undefined)
+    void useSettingsStore().applySettingsPatch({ dashboardLayout: next })
   }
   const editing = shallowRef(false)
   const catalogOpen = shallowRef(true)

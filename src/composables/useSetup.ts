@@ -1,9 +1,8 @@
 import { computed, watch } from 'vue'
 
-import { syncSettingsUpdate } from '../lib/client/command-mapping'
 import { isDemoMode } from '../scripts/demo-mode'
 import { useFinancialStateStore } from '../stores/financial-state'
-import { useSyncStore } from '../stores/sync'
+import { useSettingsStore, type SettingsPatch } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 import { useFinanceReady } from './useFinanceReady'
 
@@ -11,7 +10,7 @@ import { useFinanceReady } from './useFinanceReady'
 export const SETUP_LAST_STEP = 6
 
 type SetupPatch = Pick<
-  Parameters<typeof syncSettingsUpdate>[0],
+  SettingsPatch,
   'onboardingPresented' | 'onboardingDismissed' | 'onboardingCompleted' | 'onboardingStep'
 >
 
@@ -31,8 +30,7 @@ export function useSetup() {
   const canResume = computed(() => available.value && !completed.value && !uiStore.setupOpen)
 
   function save(patch: SetupPatch): Promise<void> {
-    financial.commitState((draft) => Object.assign(draft, patch))
-    return useSyncStore().runIntention(syncSettingsUpdate(patch), undefined)
+    return useSettingsStore().applySettingsPatch(patch)
   }
 
   /** Moves to a step; resolves once the step is queued to sync. */
@@ -88,10 +86,7 @@ export function useSetupAutoOpen(): void {
       if (onboardingPresented && (step.value !== SETUP_LAST_STEP || onboardingDismissed)) return
       uiStore.setupOpen = true
       if (onboardingPresented) return
-      financial.commitState((draft) => {
-        draft.onboardingPresented = true
-      })
-      void useSyncStore().runIntention(syncSettingsUpdate({ onboardingPresented: true }), undefined)
+      void useSettingsStore().applySettingsPatch({ onboardingPresented: true })
     },
     { immediate: true },
   )

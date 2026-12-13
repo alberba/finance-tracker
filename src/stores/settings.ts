@@ -20,6 +20,7 @@ import {
   syncTwrLiquidityAccounts,
 } from '../lib/client/account-write'
 import { syncSettingsUpdate } from '../lib/client/command-mapping'
+import { runClientHttp } from '../lib/client/runtime'
 import { accountsOfKind } from '../lib/accounts'
 import { categoriesOfKind } from '../lib/categories'
 import type { Account, AccountKind, BudgetType, Category, State } from '../scripts/types'
@@ -28,6 +29,9 @@ import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
 
 export type ReorderDirection = 'up' | 'down'
+
+/** The settings patch a `settingsUpdate` carries (command-mapping's shape). */
+export type SettingsPatch = Parameters<typeof syncSettingsUpdate>[0]
 
 export type EntityField = 'name' | 'openingBalance'
 
@@ -83,17 +87,46 @@ export const useSettingsStore = defineStore('settings', () => {
     showToast('Configuración general guardada.')
   }
 
+  /**
+   * Applies a settings patch to the live state and queues it (#625 review):
+   * the one store action the theme, setup, tour and presentation stores go
+   * through, so only store actions run the sync runner — composables and
+   * neon components never execute an Effect.
+   */
+  function applySettingsPatch(patch: SettingsPatch): Promise<void> {
+    financialStateStore.commitState((draft) => Object.assign(draft, patch))
+    return useSyncStore().runIntention(syncSettingsUpdate(patch), undefined)
+  }
+
   function saveCurrency(currency: string): void {
-    financialStateStore.commitState((draft) => {
-      draft.currency = String(currency || draft.currency || 'EUR')
-        .toUpperCase()
-        .slice(0, 3)
-    })
-    void useSyncStore().runIntention(
-      syncSettingsUpdate({ currency: financialStateStore.currency }),
-      undefined,
-    )
+    const next = String(currency || financialStateStore.state.currency || 'EUR')
+      .toUpperCase()
+      .slice(0, 3)
+    void applySettingsPatch({ currency: next })
     observeReportOutcome('settings', 'settings-saved', 'preferences')
+  }
+
+  /**
+   * Whether the deployment uses Better Auth (PIN/passkey security settings
+   * available) and whether this user is an admin, for the settings section.
+   * The HTTP effect runs here, in a store action, not in the composable.
+   */
+  async function fetchSecurityAvailability(): Promise<{ available: boolean; admin: boolean }> {
+    try {
+      const { authenticationRequest } = await import('../lib/client/authentication-request')
+      const session = await runClientHttp(
+        authenticationRequest<{
+          user: { isAdmin?: boolean }
+          authentication?: string
+        }>('/api/session'),
+      )
+      return {
+        available: session.authentication === 'better-auth',
+        admin: session.user.isAdmin === true,
+      }
+    } catch {
+      return { available: false, admin: false }
+    }
   }
 
   /** Whether an account counts as liquidity: money the user could use tomorrow. */
@@ -480,6 +513,8 @@ export const useSettingsStore = defineStore('settings', () => {
 
   return {
     viewModel,
+    applySettingsPatch,
+    fetchSecurityAvailability,
     saveGeneral,
     addEntity,
     updateEntityField,

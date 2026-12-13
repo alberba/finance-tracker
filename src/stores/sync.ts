@@ -225,9 +225,8 @@ export const useSyncStore = defineStore('sync', () => {
 
   /**
    * The store edge for an intention effect (#625): a domain-store action
-   * (or a presentation store/composable that used to call the intention
-   * module directly) hands its effect here and gets a promise back, so
-   * components keep calling store actions as before and never execute
+   * hands its effect here and gets a promise back, so components and
+   * composables keep calling store actions as before and never execute
    * effects themselves. Without a per-user runtime the effect runs
    * detached — the sync primitives below then answer their not-ready
    * value without touching storage, and a service-free effect (a test
@@ -345,6 +344,22 @@ export const useSyncStore = defineStore('sync', () => {
             }),
       ),
     )
+  }
+
+  /**
+   * Runs one accepted instrument link's execution in the background (#625
+   * review): the store action that owns the runner, so the intention module
+   * that accepted the link never executes an Effect itself. The module is
+   * imported dynamically, as in `resumeIntents`, to avoid the cycle.
+   */
+  async function runInstrumentLinkBackground(
+    intentId: string,
+    ownerId: string,
+    instrumentId: string,
+    onError: (message: string) => void,
+  ): Promise<void> {
+    const { executeInstrumentLink } = await import('../lib/client/instrument-link')
+    await runEffect(executeInstrumentLink({ intentId, ownerId, instrumentId, onError }))
   }
 
   /** An unloaded page: stops every background read, send and render of this client. */
@@ -1863,6 +1878,7 @@ export const useSyncStore = defineStore('sync', () => {
     // and the only runner those modules' callers use.
     runEffect,
     runIntention,
+    runInstrumentLinkBackground,
     enqueueCommandEffect,
     publishMovementCommandsEffect,
     readMovementPublicationsEffect,
