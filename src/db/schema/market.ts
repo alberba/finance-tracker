@@ -6,7 +6,8 @@
  * `user_id` FK and links a user to the instruments they track.
  */
 
-import { sqliteTable, text, index, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { check, sqliteTable, text, index, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { sql } from 'drizzle-orm'
 import {
   idColumn,
   createdAtColumn,
@@ -63,6 +64,11 @@ export const userInstruments = sqliteTable(
   (table) => [
     index('user_instruments_user_id_idx').on(table.userId),
     uniqueIndex('user_instruments_user_id_instrument_id_idx').on(table.userId, table.instrumentId),
+    // Espejo del CHECK de la migración base: el JSON guardado debe ser válido.
+    check(
+      'user_instruments_quote_config_json_check',
+      sql`${table.quoteConfig} is null or json_valid(${table.quoteConfig})`,
+    ),
   ],
 )
 
