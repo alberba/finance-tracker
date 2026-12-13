@@ -494,7 +494,7 @@ function buildCacheKey(instrument: Instrument): string {
     instrument.id,
     instrument.provider,
     instrument.type,
-    normalizeProvider(instrument.provider) === 'yahoo'
+    normalizeProvider(instrument.provider ?? '') === 'yahoo'
       ? yahooQuoteSymbol(instrument)
       : instrument.symbol,
     instrument.market,

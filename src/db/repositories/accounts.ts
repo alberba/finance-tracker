@@ -23,7 +23,6 @@ import {
   subscriptions,
   transactions,
   twrLiquidityAccounts,
-  userInstruments,
 } from '../schema'
 import {
   type Db,
@@ -350,7 +349,6 @@ async function removeCategorySql(
       { table: subscriptions, column: subscriptions.categoryId },
       { table: budgetEntries, column: budgetEntries.categoryId },
       { table: goals, column: goals.categoryId },
-      { table: userInstruments, column: userInstruments.categoryId },
       { table: stockeventsSymbolMappings, column: stockeventsSymbolMappings.categoryId },
     ],
     id,

@@ -15,6 +15,7 @@
 
 import type { APIRoute } from 'astro'
 import { getDb } from '../../../db/client'
+import * as marketRepository from '../../../db/repositories/market'
 import { DATA_EXPORT_FORMAT } from '../../../lib/data-export-format'
 import { jsonResponse, requirePrincipal, withApiErrorHandling } from '../../../lib/server/api-auth'
 import { readPrivateDataset } from '../../../lib/server/private-read'
@@ -29,6 +30,14 @@ export const GET: APIRoute = async ({ locals }) =>
     const userId = principal.userId
 
     const privateData = await runServer(db, readPrivateDataset(userId))
+    // The catalog rows the user's links point at travel as an extra
+    // collection (#622): the links alone do not say what an instrument is.
+    const instruments = await runServer(
+      db,
+      marketRepository.listInstrumentsByIds(
+        privateData.userInstruments.map((link) => link.instrumentId),
+      ),
+    )
 
     const entityCollections = Object.fromEntries(
       SYNC_ENTITY_TYPES.map((entityType) => {
@@ -50,6 +59,7 @@ export const GET: APIRoute = async ({ locals }) =>
         userId,
         settings: privateData.settings,
         ...entityCollections,
+        instruments,
         twrLiquidityAccounts: privateData.twrLiquidityAccounts,
         stockeventsCashMappings: privateData.stockeventsCashMappings,
       },

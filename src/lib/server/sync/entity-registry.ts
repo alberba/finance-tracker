@@ -227,7 +227,6 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       const { tradeDetail, ...rest } = row as Record<string, unknown> & {
         tradeDetail?: {
           instrumentId: unknown
-          symbol: unknown
           side: unknown
           quantity: string
           price: unknown
@@ -239,7 +238,6 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         operation: tradeDetail
           ? {
               instrumentId: tradeDetail.instrumentId,
-              symbol: tradeDetail.symbol,
               side: tradeDetail.side,
               units: Number(tradeDetail.quantity),
               unitPrice: tradeDetail.price,
@@ -473,11 +471,16 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
   userInstrument: {
     collection: 'userInstruments',
     table: userInstruments,
+    // `instrumentId` is the link's column; the catalog definition fields
+    // travel nested — they land on the shared catalog row (#622).
     fields: {
       instrumentId: 'instrumentId',
-      categoryId: 'categoryId',
-      alias: 'alias',
-      quoteConfig: 'quoteConfig',
+      symbol: 'symbol',
+      market: 'market',
+      type: 'type',
+      currency: 'currency',
+      provider: 'provider',
+      quoteSymbol: 'quoteSymbol',
     },
     repository: {
       get: (userId, id) => Effect.map(marketRepository.getUserInstrument(userId, id), asMaybeRow),
@@ -495,7 +498,8 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
   } satisfies EntityEntry<
     EntityCreatePayload<'userInstrument'>,
     EntityUpdatePayload<'userInstrument'>,
-    typeof userInstruments
+    typeof userInstruments,
+    'symbol' | 'market' | 'type' | 'currency' | 'provider' | 'quoteSymbol'
   >,
   wealthSnapshot: {
     collection: 'wealthSnapshots',

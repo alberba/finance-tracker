@@ -57,7 +57,8 @@ import type { MovementOperationInput } from '../../../db/repositories/transactio
 import type { RemoteOperation } from '../../../lib/bitvavo-types'
 import { DATA_EXPORT_FORMAT } from '../../../lib/data-export-format'
 import { wipeUserData } from '../../../lib/server/wipe-user-data'
-import { quoteConfigurationSchema } from '../../../lib/server/sync/command-schemas'
+import { inferInstrumentType, marketKeyFor } from '../../../domain/investment/symbol-matching'
+import type { InstrumentType } from '../../../scripts/types'
 import { SYNC_ENTITY_TYPES, type SyncEntityType } from '../../../lib/server/sync/command-schemas'
 import { SYNC_ENTITY_REGISTRY } from '../../../lib/server/sync/entity-registry'
 
@@ -99,6 +100,8 @@ interface ImportContext {
   recurringRuleIdMap: Map<string, string>
   wealthSnapshotIdMap: Map<string, string>
   contributionIdMap: Map<string, string>
+  /** Exported catalog id → catalog id in this deployment (#622). */
+  instrumentIdMap: Map<string, string>
   imported(key: string): void
   skipped(key: string): void
 }
@@ -160,6 +163,12 @@ const IMPORT_ENTITY_ROWS: Record<SyncEntityType, ImportEntityRows> = {
         ctx.skipped('transactions')
         continue
       }
+      const operation = await importOperation(ctx.tx, row.operation, ctx)
+      // #622: una inversión sin operación ni instrumento no se puede crear.
+      if (String(row.type ?? '') === 'investment' && !operation) {
+        ctx.skipped('transactions')
+        continue
+      }
       await runServer(
         ctx.tx,
         transactionsRepository.create(ctx.userId, {
@@ -179,7 +188,7 @@ const IMPORT_ENTITY_ROWS: Record<SyncEntityType, ImportEntityRows> = {
             (row.accountingMonth as number) <= 12
               ? (row.accountingMonth as number)
               : null,
-          operation: await importOperation(ctx.tx, row.operation),
+          operation,
           externalId: optionalString(row.externalId),
           remoteOperation: isObject(row.remoteOperation)
             ? (row.remoteOperation as unknown as RemoteOperation)
@@ -389,29 +398,26 @@ const IMPORT_ENTITY_ROWS: Record<SyncEntityType, ImportEntityRows> = {
   },
   userInstrument: async (ctx, rows) => {
     for (const row of rows) {
-      if (typeof row.instrumentId !== 'string') {
-        ctx.skipped('userInstruments')
-        continue
-      }
-      const instrument = await runServer(ctx.tx, marketRepository.getInstrument(row.instrumentId))
-      const configuration = quoteConfigurationSchema.safeParse(row.quoteConfig)
-      if (!instrument && !configuration.success) {
-        ctx.skipped('userInstruments')
-        continue
-      }
-      const categoryId = remapOptionalId(ctx.categoryIdMap, row.categoryId)
-      if (categoryId === '__skip__') {
+      // #622: la ficha es solo el enlace; el catálogo viajó en `instruments`
+      // (precargado) o viaja en la propia fila si es una copia antigua.
+      const catalogId =
+        typeof row.instrumentId === 'string'
+          ? (ctx.instrumentIdMap.get(row.instrumentId) ?? row.instrumentId)
+          : undefined
+      if (!catalogId && typeof row.symbol !== 'string') {
         ctx.skipped('userInstruments')
         continue
       }
       await runServer(
         ctx.tx,
         marketRepository.createUserInstrument(ctx.userId, {
-          instrumentId: row.instrumentId,
-          categoryId: categoryId ?? null,
-          alias:
-            typeof row.alias === 'string' ? (ctx.accountIdMap.get(row.alias) ?? row.alias) : null,
-          ...(configuration.success ? { quoteConfig: configuration.data } : {}),
+          instrumentId: catalogId ?? null,
+          symbol: optionalString(row.symbol),
+          market: optionalString(row.market),
+          type: instrumentTypeOf(row),
+          provider: optionalString(row.provider),
+          quoteSymbol: optionalString(row.quoteSymbol),
+          currency: optionalString(row.currency) ?? 'EUR',
         }),
       )
       ctx.imported('userInstruments')
@@ -561,8 +567,29 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
         recurringRuleIdMap: new Map<string, string>(),
         wealthSnapshotIdMap: new Map<string, string>(),
         contributionIdMap: new Map<string, string>(),
+        instrumentIdMap: new Map<string, string>(),
         imported: (key) => bump(imported, key),
         skipped: (key) => bump(skipped, key),
+      }
+
+      // The catalog the export carried (#622): shared rows, found-or-created
+      // by identity before any movement points at them.
+      for (const row of asRows(body.instruments)) {
+        if (typeof row.symbol !== 'string' || !row.symbol) continue
+        const type = instrumentTypeOf(row)
+        const created = await runServer(
+          tx,
+          marketRepository.findOrCreateInstrument({
+            id: typeof row.id === 'string' ? row.id : undefined,
+            symbol: row.symbol,
+            market: marketKeyFor(optionalString(row.market), type),
+            type,
+            provider: optionalString(row.provider),
+            quoteSymbol: optionalString(row.quoteSymbol),
+            currency: optionalString(row.currency) ?? 'EUR',
+          }),
+        )
+        if (typeof row.id === 'string') ctx.instrumentIdMap.set(row.id, created.id)
       }
 
       // Registry collections, in registry (dependency) order.
@@ -687,22 +714,56 @@ function optionalFlag(value: unknown): boolean | undefined {
   return undefined
 }
 
+const INSTRUMENT_TYPES: readonly InstrumentType[] = ['stock', 'etf', 'fund', 'crypto']
+
+function instrumentTypeOf(row: Row): InstrumentType | undefined {
+  const candidate = row.assetClass ?? row.type
+  if (typeof candidate === 'string' && (INSTRUMENT_TYPES as readonly string[]).includes(candidate))
+    return candidate as InstrumentType
+  return typeof row.symbol === 'string' ? inferInstrumentType(row.symbol) : undefined
+}
+
 /**
- * The exported operation of an investment movement. `instrumentId` points at
- * the global instrument catalogue, which a restore into another deployment
- * may not have: then the symbol alone is kept, as for an untracked ticker.
+ * The exported operation of an investment movement. Its `instrumentId`
+ * points at the catalog row the export carried in `instruments` (remapped
+ * in `ctx.instrumentIdMap`); a symbol-only operation from an older backup
+ * finds-or-creates its instrument by (symbol, market), as a typed symbol
+ * does (#622). No instrument, no operation.
  */
-async function importOperation(tx: Db, value: unknown): Promise<MovementOperationInput | null> {
+async function importOperation(
+  tx: Db,
+  value: unknown,
+  ctx?: ImportContext,
+): Promise<MovementOperationInput | null> {
   if (!isObject(value) || typeof value.side !== 'string') {
     return null
   }
-  const instrument =
-    typeof value.instrumentId === 'string'
-      ? await runServer(tx, marketRepository.getInstrument(value.instrumentId))
-      : undefined
+  const exportedId = typeof value.instrumentId === 'string' ? value.instrumentId : undefined
+  let instrumentId =
+    (exportedId ? ctx?.instrumentIdMap.get(exportedId) : undefined) ??
+    (exportedId
+      ? ((await runServer(tx, marketRepository.getInstrument(exportedId)))?.id ?? undefined)
+      : undefined)
+  const symbol = optionalString(value.symbol)
+  if (!instrumentId && symbol) {
+    const type = instrumentTypeOf(value)
+    const created = await runServer(
+      tx,
+      marketRepository.findOrCreateInstrument({
+        symbol,
+        market: marketKeyFor(optionalString(value.market), type),
+        type,
+        provider: optionalString(value.provider),
+        quoteSymbol: optionalString(value.quoteSymbol),
+        currency: optionalString(value.currency) ?? 'EUR',
+      }),
+    )
+    instrumentId = created.id
+    if (exportedId) ctx?.instrumentIdMap.set(exportedId, instrumentId)
+  }
+  if (!instrumentId) return null
   return {
-    instrumentId: instrument?.id ?? null,
-    symbol: optionalString(value.symbol),
+    instrumentId,
     side: value.side,
     units: optionalNumber(value.units) ?? 0,
     unitPrice: optionalNumber(value.unitPrice) ?? 0,

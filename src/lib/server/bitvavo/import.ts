@@ -9,6 +9,7 @@ import * as repository from '../../../db/repositories/bitvavo'
 import * as credentials from '../../../db/repositories/integration-credentials'
 import * as accounts from '../../../db/repositories/accounts'
 import * as transactions from '../../../db/repositories/transactions'
+import * as market from '../../../db/repositories/market'
 import { encryptValue, type DataEncryptionEnv } from '../crypto/data-encryption'
 import type {
   BitvavoPreview,
@@ -240,6 +241,13 @@ export function previewBitvavo(
       userId,
       movements.map((m) => m.id),
     )
+    // #622: the symbol lives on the instrument, not on the movement.
+    const instruments = yield* market.listInstrumentsByIds([
+      ...new Set([...details.values()].map((detail) => detail.instrumentId)),
+    ])
+    const symbolByInstrument = new Map(
+      instruments.map((instrument) => [instrument.id, instrument.symbol.toUpperCase()]),
+    )
     const preview: BitvavoPreview = {
       connectionVersion: config.version,
       id: crypto.randomUUID(),
@@ -262,7 +270,7 @@ export function previewBitvavo(
                 m.accountId === config.accountId &&
                 m.date === op.date &&
                 detail?.side === op.side &&
-                detail.symbol?.toUpperCase() === op.symbol &&
+                symbolByInstrument.get(detail.instrumentId) === op.symbol &&
                 [
                   Number(op.cashAmount),
                   ...(op.side === 'sell'

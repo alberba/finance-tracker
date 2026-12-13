@@ -16,11 +16,7 @@
 import { Effect } from 'effect'
 import type { Database, DatabaseError } from '../../db/database'
 import * as marketRepository from '../../db/repositories/market'
-import type {
-  MarketInstrumentRow,
-  MarketQuoteRow,
-  UserInstrumentRow,
-} from '../../db/repositories/market'
+import type { MarketInstrumentRow, UserInstrumentRow } from '../../db/repositories/market'
 import * as syncRepository from '../../db/repositories/sync'
 import { readPrivateDataset, type PrivateDataset } from './private-read'
 import { SYNC_ENTITY_TYPES } from './sync/command-schemas'
@@ -30,9 +26,7 @@ import { SYNC_ENTITY_REGISTRY } from './sync/entity-registry'
 export type BootstrapPayload = PrivateDataset & {
   year: number | null
   revision: number
-  instruments: Array<
-    MarketInstrumentRow & { userInstrument: UserInstrumentRow; quotes: MarketQuoteRow[] }
-  >
+  instruments: Array<MarketInstrumentRow & { userInstrument: UserInstrumentRow }>
 }
 
 export function buildBootstrapPayload(
@@ -48,20 +42,13 @@ export function buildBootstrapPayload(
     const instrumentIds = privateData.userInstruments.map(
       (userInstrument) => userInstrument.instrumentId,
     )
-    const [instrumentRows, quotesByInstrument] = yield* Effect.all(
-      [
-        marketRepository.listInstrumentsByIds(instrumentIds),
-        marketRepository.listQuotesByInstruments(instrumentIds),
-      ] as const,
-      { concurrency: 'unbounded' },
-    )
+    const instrumentRows = yield* marketRepository.listInstrumentsByIds(instrumentIds)
     const instrumentsById = new Map(instrumentRows.map((instrument) => [instrument.id, instrument]))
     const instruments = privateData.userInstruments
       .map((userInstrument) => {
         const instrument = instrumentsById.get(userInstrument.instrumentId)
         if (!instrument) return null
-        const quotes = quotesByInstrument.get(instrument.id) ?? []
-        return { ...instrument, userInstrument, quotes }
+        return { ...instrument, userInstrument }
       })
       .filter((instrument) => instrument !== null)
 

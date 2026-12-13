@@ -26,8 +26,8 @@
  * `twr_liquidity_accounts` as the whole selection in
  * `settingsUpdate.patch.twrLiquidityAccountIds`.
  * `integration_credentials` (WP12 owns encryption semantics) and the
- * global `market_instruments`/`market_quotes` reference tables (not
- * per-user data). `stockevents_symbol_mappings` carries its own `version`
+ * global `market_instruments` catalog (not per-user data; the per-user
+ * tracking link is the `userInstrument` entity). `stockevents_symbol_mappings` carries its own `version`
  * column, so it syncs as the `stockeventsMapping` entity; the Stock Events
  * `enabled` flag and cash mappings travel inside `settingsUpdate`.
  */
@@ -50,23 +50,20 @@ const intInRange = (minimum: number, maximum: number) =>
   Schema.Int.check(Schema.isGreaterThanOrEqualTo(minimum), Schema.isLessThanOrEqualTo(maximum))
 const nonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 
-/** Private quote source and holdings; shared catalog definitions remain immutable. */
-const quoteConfiguration = Schema.Struct({
-  type: Schema.Literals(['stock', 'etf', 'fund', 'crypto']),
-  symbol: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
-  quoteSymbol: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100))),
-  market: Schema.String.check(Schema.isMaxLength(100)),
-  currency: Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/)),
-  provider: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(50)),
-  active: Schema.Boolean,
-  openingUnits: Schema.optional(finite),
-  holdingUnits: Schema.optional(finite.check(Schema.isGreaterThanOrEqualTo(0))),
-  holdingsAsOf: Schema.optional(Schema.String),
-  holdingsUpdatedAt: Schema.optional(Schema.String),
-  holdingsSource: Schema.optional(Schema.Literal('manual')),
-})
-
-export const quoteConfigurationSchema = validator(quoteConfiguration)
+/**
+ * A catalog instrument definition (#622): creating a tracking link with a
+ * typed symbol finds-or-creates the shared catalog row by (symbol, market);
+ * editing a link patches these fields on the catalog row (the price source
+ * lives there, once). No per-user copy survives.
+ */
+const instrumentCatalogFields = {
+  symbol: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100))),
+  market: Schema.optional(Schema.String.check(Schema.isMaxLength(100))),
+  type: Schema.optional(Schema.Literals(['stock', 'etf', 'fund', 'crypto'])),
+  currency: Schema.optional(Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/))),
+  provider: Schema.optional(nullableString),
+  quoteSymbol: Schema.optional(nullableString),
+}
 
 /**
  * Outcome of one command in `POST /api/sync`'s `results`, shared with the
@@ -168,9 +165,9 @@ const operationFields = {
  */
 export const transactionOperationSchema = validator(
   Schema.Struct({
-    symbol: optionalText,
-    instrumentId: optionalText,
-    side: nonEmpty,
+    // Catalog instrument id (#622): the only reference, no loose symbol.
+    instrumentId: nonEmpty,
+    side: Schema.Literals(['buy', 'sell', 'opening']),
     units: finite,
     unitPrice: finite,
     fee: finite,
@@ -284,10 +281,8 @@ const entityCreateFields = {
     allocations: Schema.optional(Schema.Array(contributionAllocation)),
   },
   userInstrument: {
-    instrumentId: nonEmpty,
-    categoryId: optionalText,
-    alias: optionalText,
-    quoteConfig: Schema.optional(quoteConfiguration),
+    instrumentId: optionalText,
+    ...instrumentCatalogFields,
   },
   wealthSnapshot: {
     snapshotDate: nonEmpty,
@@ -349,9 +344,7 @@ const updateFields = {
   // create payload: identity and grouping live outside the editable fields.
   budgetEntry: { amount: Schema.optional(finite), currency: Schema.optional(nonEmpty) },
   userInstrument: {
-    categoryId: optionalText,
-    alias: optionalText,
-    quoteConfig: Schema.optional(quoteConfiguration),
+    ...instrumentCatalogFields,
   },
   stockeventsMapping: {
     categoryId: optionalText,
