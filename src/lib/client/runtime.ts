@@ -2,9 +2,11 @@
  * Client execution point (ADR-0006).
  *
  * Vue event handlers, Pinia actions and the startup scripts run their effects
- * here. This is the only place on the client that calls `Effect.runPromise`;
- * the modules under `src/lib/client` return `Effect<A, E, R>` and never a
- * `Promise` across their own boundary.
+ * here. This is the only place on the client that calls `Effect.runPromise`
+ * (or `runPromiseExit`, for the Web Locks holder); the modules under
+ * `src/lib/client` return `Effect<A, E, R>` and never a `Promise` across
+ * their own boundary (#625). On the sync path only store actions run
+ * effects, through the sync store's runner (`runEffect`/`runIntention`).
  *
  * One runtime per signed-in user owns the HTTP layer and the local storage
  * handles (cache + outbox) for the page's lifetime. It is assembled with
@@ -13,7 +15,7 @@
  * machinery out of the bundle saves the startup budget (ADR-0006).
  */
 
-import { Effect } from 'effect'
+import { Context, Effect, Exit } from 'effect'
 
 import { ClientHttp } from './http'
 import { openIdbCache } from './idb-cache'
@@ -68,3 +70,25 @@ export const runClientHttp = <A, E>(
   effect: Effect.Effect<A, E, ClientHttp>,
   request: typeof fetch = fetch,
 ): Promise<A> => Effect.runPromise(Effect.provideService(effect, ClientHttp, { request }))
+
+/**
+ * Runs an effect that needs no service from the per-user runtime: the wipe
+ * on logout (its databases are opened just to be deleted, after the runtime
+ * was disposed) and, from the sync store's runner, an intention effect when
+ * no authenticated runtime exists yet (the store primitives then answer
+ * with their not-ready value without touching storage). Only store actions
+ * go through here on the sync path (#625).
+ */
+export const runDetachedEffect = <A, E>(effect: Effect.Effect<A, E>): Promise<A> =>
+  Effect.runPromise(effect)
+
+/**
+ * Runs an effect to an `Exit` inside a `Promise`-only holder (the Web Locks
+ * callback in `sync-connection.ts`), replaying the typed channel afterwards.
+ * This file stays the one place on the client that turns effects into
+ * promises; the lock adapter only hands the program over.
+ */
+export const runEffectExit = <A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+  context: Context.Context<R>,
+): Promise<Exit.Exit<A, E>> => Effect.runPromiseExit(Effect.provideContext(effect, context))

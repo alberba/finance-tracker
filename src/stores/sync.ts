@@ -20,22 +20,23 @@ import {
   type PendingCreateMatch,
 } from '../lib/client/outbox'
 import {
-  acceptDurableIntent as acceptDurableIntentEffect,
+  acceptDurableIntent as acceptDurableIntentPrimitive,
   acceptOrReadDurableIntent,
-  cancelIntentStep as cancelIntentStepEffect,
+  cancelIntentStep as cancelIntentStepPrimitive,
   claimIntentCommands,
   commitIntentCommands,
-  completeIntentStep as completeIntentStepEffect,
+  completeIntentStep as completeIntentStepPrimitive,
   countDurableWork,
   deleteDurableIntent,
   discardDurableIntent,
-  failDurableIntent as failDurableIntentEffect,
+  type DiscardIntentResult,
+  failDurableIntent as failDurableIntentPrimitive,
   isUnresolvedIntent,
   listDurableIntents,
-  markIntentWaiting as markIntentWaitingEffect,
-  publishIntentCommands as publishIntentCommandsEffect,
+  markIntentWaiting as markIntentWaitingPrimitive,
+  publishIntentCommands as publishIntentCommandsPrimitive,
   releaseIntentClaims,
-  reopenIntentStep as reopenIntentStepEffect,
+  reopenIntentStep as reopenIntentStepPrimitive,
   retryDurableIntent,
   type AcceptDurableIntentInput,
   type DurableIntentView,
@@ -46,8 +47,8 @@ import {
 } from '../lib/client/durable-intents'
 import {
   movementPublicationWriterId,
-  publishMovementCommands as publishMovementCommandsEffect,
-  readMovementPublications as readMovementPublicationsEffect,
+  publishMovementCommands as publishMovementCommandsPrimitive,
+  readMovementPublications as readMovementPublicationsPrimitive,
   type MovementPublicationInput,
   type MovementPublicationRecord,
   type MovementPublicationResult,
@@ -68,7 +69,12 @@ import {
   type ClientNetworkError,
 } from '../lib/client/http'
 import { resetLinkTargets } from '../lib/client/link-targets'
-import { createClientRuntime, type ClientRuntime } from '../lib/client/runtime'
+import {
+  createClientRuntime,
+  runDetachedEffect,
+  type ClientRuntime,
+  type ClientRuntimeServices,
+} from '../lib/client/runtime'
 import { ClientStorage, type ClientStorageError } from '../lib/client/storage'
 import {
   applyPendingCommands,
@@ -215,6 +221,44 @@ export const useSyncStore = defineStore('sync', () => {
       return Promise.reject(new SyncError({ message: 'La sincronización no está iniciada.' }))
     }
     return active.run(effect)
+  }
+
+  /**
+   * The store edge for an intention effect (#625): a domain-store action
+   * (or a presentation store/composable that used to call the intention
+   * module directly) hands its effect here and gets a promise back, so
+   * components keep calling store actions as before and never execute
+   * effects themselves. Without a per-user runtime the effect runs
+   * detached — the sync primitives below then answer their not-ready
+   * value without touching storage, and a service-free effect (a test
+   * double) still runs.
+   */
+  async function runEffect<A, E>(
+    effect: Effect.Effect<A, E, ClientRuntimeServices>,
+  ): Promise<A> {
+    const active = runtime
+    if (!active) return runDetachedEffect(effect as Effect.Effect<A, E>)
+    return active.run(effect)
+  }
+
+  /**
+   * Runs an intention effect and, when it fails, shows the typed failure
+   * the way this store has always shown a failed enqueue (ADR-0006, #625):
+   * the intention's `InvalidCommandError`/`ClientStorageError` arrives
+   * here typed and this store decides how to present it, then the caller
+   * gets `fallback` — the value the old promise wrapper returned — so a
+   * fire-and-forget intention never becomes an unhandled rejection.
+   */
+  async function runIntention<A, E>(
+    effect: Effect.Effect<A, E, ClientRuntimeServices>,
+    fallback: A,
+  ): Promise<A> {
+    try {
+      return await runEffect(effect)
+    } catch (error) {
+      surfaceEnqueueError(error)
+      return fallback
+    }
   }
 
   function identityHeaders(): Record<string, string> {
@@ -585,78 +629,148 @@ export const useSyncStore = defineStore('sync', () => {
     })
   }
 
+  /**
+   * The intention-facing enqueue (#625): validates and appends a command,
+   * refreshes the pending counter and attempts an immediate flush. Unlike
+   * `appendCommand` above (the flush's own retry path, which surfaces and
+   * moves on), this one fails with the typed error — `InvalidCommandError`
+   * for a payload the shared contract rejects, `ClientStorageError` when
+   * the queue cannot be written — and the store action that runs the
+   * intention decides how to show it (`runIntention`). Not ready (no
+   * runtime, demo fixtures) it succeeds with `null`, as before.
+   */
+  function enqueueCommandEffect(
+    command: OutboxCommandInput,
+  ): SyncEffect<OutboxEntry | null, InvalidCommandError | ClientStorageError> {
+    return Effect.gen(function* () {
+      if (!isReady()) return null
+      const entry = yield* enqueue(command)
+      pendingCount.value = yield* countDurableWork().pipe(
+        Effect.orElseSucceed(() => pendingCount.value),
+      )
+      // En el demo el comando queda en su cola local y nunca se envía (#606);
+      // el cambio ya se ve porque el store mutó el estado antes de encolar.
+      if (entry && !isLocalDemo()) void syncNow()
+      return entry
+    })
+  }
+
   /** Validates and appends a command to the cola de comandos, then attempts an immediate flush. */
   async function enqueueCommand(command: OutboxCommandInput): Promise<OutboxEntry | null> {
-    if (!isReady()) {
-      return null
-    }
-    const entry = await run(appendCommand(command))
-    // En el demo el comando queda en su cola local y nunca se envía (#606);
-    // el cambio ya se ve porque el store mutó el estado antes de encolar.
-    if (entry && !isLocalDemo()) void syncNow()
-    return entry
+    if (!isReady()) return null
+    return runIntention(enqueueCommandEffect(command), null)
+  }
+
+  function unresolvedPublications(
+    inputs: readonly MovementPublicationInput[],
+  ): MovementPublicationResult[] {
+    return inputs.map((input) => ({
+      movementId: input.movementId,
+      outcome: 'unresolved' as const,
+      generation: 0,
+    }))
   }
 
   /**
    * Publishes movement commands atomically with their persisted generations
    * (#489). The queue remains the only source of truth: a publication only
-   * writes commands, and the immediate flush follows the usual path.
+   * writes commands, and the immediate flush follows the usual path. A
+   * typed failure is surfaced here and read back as `unresolved` for every
+   * input — the value movement intentions already branch on — so this
+   * effect succeeds with that value instead of failing its caller (#625).
    */
+  function publishMovementCommandsEffect(
+    inputs: MovementPublicationInput[],
+  ): SyncEffect<MovementPublicationResult[]> {
+    return Effect.gen(function* () {
+      if (!isReady() || inputs.length === 0) return unresolvedPublications(inputs)
+      const results = yield* publishMovementCommandsPrimitive(inputs)
+      yield* refreshIntentState().pipe(Effect.orElseSucceed(() => undefined))
+      pendingCount.value = yield* countDurableWork().pipe(
+        Effect.orElseSucceed(() => pendingCount.value),
+      )
+      // En el demo la publicación queda en la cola local, sin envío (#606).
+      if (!isLocalDemo() && results.some((result) => result.outcome === 'published'))
+        void syncNow()
+      return results
+    }).pipe(
+      Effect.catchTag('InvalidCommandError', (error) =>
+        Effect.sync(() => {
+          surfaceEnqueueError(error)
+          return unresolvedPublications(inputs)
+        }),
+      ),
+      Effect.catchTag('ClientStorageError', (error) =>
+        Effect.sync(() => {
+          surfaceEnqueueError(error)
+          return unresolvedPublications(inputs)
+        }),
+      ),
+    )
+  }
+
   async function publishMovementCommands(
     inputs: MovementPublicationInput[],
   ): Promise<MovementPublicationResult[]> {
-    if (!isReady() || inputs.length === 0) {
-      return inputs.map((input) => ({
-        movementId: input.movementId,
-        outcome: 'unresolved' as const,
-        generation: 0,
-      }))
-    }
-    try {
-      const results = await run(publishMovementCommandsEffect(inputs))
-      await run(refreshIntentState())
-      pendingCount.value = await run(
-        countDurableWork().pipe(Effect.orElseSucceed(() => pendingCount.value)),
-      )
-      // En el demo la publicación queda en la cola local, sin envío (#606).
-      if (!isLocalDemo() && results.some((result) => result.outcome === 'published')) void syncNow()
-      return results
-    } catch (error) {
-      surfaceEnqueueError(error)
-      return inputs.map((input) => ({
-        movementId: input.movementId,
-        outcome: 'unresolved' as const,
-        generation: 0,
-      }))
-    }
+    if (!isReady() || inputs.length === 0) return unresolvedPublications(inputs)
+    return runIntention(publishMovementCommandsEffect(inputs), unresolvedPublications(inputs))
   }
 
   // -- durable intents (#490) -------------------------------------------------
+  // The intention-facing primitives (#625): each returns an Effect and keeps
+  // exactly the failure value its promise wrapper used to produce — a typed
+  // storage failure is caught by tag, shown in `lastError` (or, for
+  // acceptance, as an enqueue error), and read back as null/false/void, so
+  // the durable modules branch exactly as before. The promise wrappers stay
+  // for the store callers that already speak Promise (shell, tests).
+
+  function acceptIntentEffect(
+    input: AcceptDurableIntentInput,
+  ): SyncEffect<DurableIntentView | null> {
+    return Effect.gen(function* () {
+      if (isReadOnlyDemoActive() || !isReady()) return null
+      const view = yield* acceptDurableIntentPrimitive(input)
+      yield* refreshIntentState()
+      return view
+    }).pipe(
+      Effect.catchTag('ClientStorageError', (error) =>
+        Effect.sync(() => {
+          surfaceEnqueueError(error)
+          return null
+        }),
+      ),
+    )
+  }
 
   /** Accepts an intent only after its record and fixed targets are durable. */
   async function acceptIntent(input: AcceptDurableIntentInput): Promise<DurableIntentView | null> {
     if (isReadOnlyDemoActive() || !isReady()) return null
-    try {
-      const view = await run(acceptDurableIntentEffect(input))
-      await run(refreshIntentState())
-      return view
-    } catch (error) {
-      surfaceEnqueueError(error)
-      return null
-    }
+    return runIntention(acceptIntentEffect(input), null)
+  }
+
+  function listIntentsEffect(): SyncEffect<DurableIntentView[]> {
+    return Effect.gen(function* () {
+      if (isReadOnlyDemoActive() || !isReady()) return []
+      const views = yield* listDurableIntents()
+      intents.value = views
+      return views
+    }).pipe(
+      Effect.catchTag('ClientStorageError', (error) =>
+        Effect.sync(() => {
+          lastError.value = errorMessage(
+            error,
+            'No se pudieron leer las vinculaciones guardadas.',
+          )
+          return intents.value
+        }),
+      ),
+    )
   }
 
   /** The current intent records, refreshed from IndexedDB. */
   async function listIntents(): Promise<DurableIntentView[]> {
     if (isReadOnlyDemoActive() || !isReady()) return []
-    try {
-      const views = await run(listDurableIntents())
-      intents.value = views
-      return views
-    } catch (error) {
-      lastError.value = errorMessage(error, 'No se pudieron leer las vinculaciones guardadas.')
-      return intents.value
-    }
+    return runIntention(listIntentsEffect(), intents.value)
   }
 
   /**
@@ -664,30 +778,65 @@ export const useSyncStore = defineStore('sync', () => {
    * progress. The link module owns which commands and in what order; this is
    * only the store edge that runs the transaction and refreshes the status.
    */
+  function publishIntentCommandsEffect(
+    id: string,
+    commands: IntentCommandInput[],
+  ): SyncEffect<PublishIntentCommandsResult | null> {
+    return Effect.gen(function* () {
+      if (isReadOnlyDemoActive() || !isReady()) return null
+      const result = yield* publishIntentCommandsPrimitive(id, commands)
+      yield* refreshIntentState()
+      if (result.published.length > 0) void syncNow()
+      return result
+    }).pipe(
+      Effect.catchTag('InvalidCommandError', (error) =>
+        Effect.sync(() => {
+          surfaceEnqueueError(error)
+          return null
+        }),
+      ),
+      Effect.catchTag('ClientStorageError', (error) =>
+        Effect.sync(() => {
+          surfaceEnqueueError(error)
+          return null
+        }),
+      ),
+    )
+  }
+
   async function publishIntentCommands(
     id: string,
     commands: IntentCommandInput[],
   ): Promise<PublishIntentCommandsResult | null> {
     if (isReadOnlyDemoActive() || !isReady()) return null
-    try {
-      const result = await run(publishIntentCommandsEffect(id, commands))
-      await run(refreshIntentState())
-      if (result.published.length > 0) void syncNow()
-      return result
-    } catch (error) {
-      surfaceEnqueueError(error)
-      return null
-    }
+    return runIntention(publishIntentCommandsEffect(id, commands), null)
   }
 
   /** The still-queued command a named intent step owns, if any. */
+  function findIntentCommandEffect(
+    intentId: string,
+    step: string,
+  ): SyncEffect<OutboxEntry | null, ClientStorageError> {
+    return Effect.gen(function* () {
+      if (isReadOnlyDemoActive() || !isReady()) return null
+      const entries = yield* listOutbox()
+      return (
+        entries.find((entry) => entry.intent?.intentId === intentId && entry.intent.step === step) ??
+        null
+      )
+    })
+  }
+
   async function findIntentCommand(intentId: string, step: string): Promise<OutboxEntry | null> {
     if (isReadOnlyDemoActive() || !isReady()) return null
-    const entries = await run(listOutbox())
-    return (
-      entries.find((entry) => entry.intent?.intentId === intentId && entry.intent.step === step) ??
-      null
-    )
+    return run(findIntentCommandEffect(intentId, step))
+  }
+
+  type QueuedUserInstrumentCommand = {
+    seq: number
+    commandId: string
+    action: 'create' | 'update' | 'remove'
+    entityId: string
   }
 
   /**
@@ -695,18 +844,13 @@ export const useSyncStore = defineStore('sync', () => {
    * editor path already wrote one. The link adopts it instead of publishing a
    * duplicate.
    */
-  async function findQueuedUserInstrumentCommand(
+  function findQueuedUserInstrumentCommandEffect(
     instrumentId: string,
     trackingId: string | null,
-  ): Promise<{
-    seq: number
-    commandId: string
-    action: 'create' | 'update' | 'remove'
-    entityId: string
-  } | null> {
-    if (isReadOnlyDemoActive() || !isReady()) return null
-    try {
-      const entries = await run(listOutbox())
+  ): SyncEffect<QueuedUserInstrumentCommand | null> {
+    return Effect.gen(function* () {
+      if (isReadOnlyDemoActive() || !isReady()) return null
+      const entries = yield* listOutbox()
       const match = entries.find((entry) => {
         if (entry.intent) return false
         const command = entry.command
@@ -733,79 +877,145 @@ export const useSyncStore = defineStore('sync', () => {
                 : String((match.command as { entityId?: unknown }).entityId ?? ''),
           }
         : null
-    } catch (error) {
-      lastError.value = errorMessage(error, 'No se pudo leer la configuración pendiente.')
-      return null
-    }
+    }).pipe(
+      Effect.catchTag('ClientStorageError', (error) =>
+        Effect.sync(() => {
+          lastError.value = errorMessage(error, 'No se pudo leer la configuración pendiente.')
+          return null
+        }),
+      ),
+    )
+  }
+
+  async function findQueuedUserInstrumentCommand(
+    instrumentId: string,
+    trackingId: string | null,
+  ): Promise<QueuedUserInstrumentCommand | null> {
+    if (isReadOnlyDemoActive() || !isReady()) return null
+    return runIntention(findQueuedUserInstrumentCommandEffect(instrumentId, trackingId), null)
+  }
+
+  function intentStepEffect(
+    step: Effect.Effect<void, ClientStorageError, ClientServices>,
+    failureMessage: string,
+  ): SyncEffect<void> {
+    return Effect.gen(function* () {
+      if (isReadOnlyDemoActive() || !isReady()) return
+      yield* step
+      yield* refreshIntentState()
+    }).pipe(
+      Effect.catchTag('ClientStorageError', (error) =>
+        Effect.sync(() => {
+          lastError.value = errorMessage(error, failureMessage)
+        }),
+      ),
+    )
+  }
+
+  function completeIntentStepEffect(id: string, step: string): SyncEffect<void> {
+    return intentStepEffect(
+      completeIntentStepPrimitive(id, step),
+      'No se pudo confirmar la vinculación.',
+    )
   }
 
   /** The read model already proves a dependency effect; do not resend it. */
   async function completeIntentStep(id: string, step: string): Promise<void> {
     if (isReadOnlyDemoActive() || !isReady()) return
-    try {
-      await run(completeIntentStepEffect(id, step))
-      await run(refreshIntentState())
-    } catch (error) {
-      lastError.value = errorMessage(error, 'No se pudo confirmar la vinculación.')
-    }
+    await runIntention(completeIntentStepEffect(id, step), undefined)
+  }
+
+  function reopenIntentStepEffect(id: string, step: string): SyncEffect<void> {
+    return intentStepEffect(
+      reopenIntentStepPrimitive(id, step),
+      'No se pudo retomar la vinculación.',
+    )
   }
 
   /** Rebuilds a step whose command disappeared before being acknowledged. */
   async function reopenIntentStep(id: string, step: string): Promise<void> {
     if (isReadOnlyDemoActive() || !isReady()) return
-    try {
-      await run(reopenIntentStepEffect(id, step))
-      await run(refreshIntentState())
-    } catch (error) {
-      lastError.value = errorMessage(error, 'No se pudo retomar la vinculación.')
-    }
+    await runIntention(reopenIntentStepEffect(id, step), undefined)
+  }
+
+  function markIntentWaitingEffect(id: string, reason: IntentWaitReason): SyncEffect<void> {
+    return intentStepEffect(
+      markIntentWaitingPrimitive(id, reason),
+      'No se pudo guardar el estado de la vinculación.',
+    )
   }
 
   async function markIntentWaiting(id: string, reason: IntentWaitReason): Promise<void> {
     if (isReadOnlyDemoActive() || !isReady()) return
-    try {
-      await run(markIntentWaitingEffect(id, reason))
-      await run(refreshIntentState())
-    } catch (error) {
-      lastError.value = errorMessage(error, 'No se pudo guardar el estado de la vinculación.')
-    }
+    await runIntention(markIntentWaitingEffect(id, reason), undefined)
+  }
+
+  function failIntentEffect(id: string, message: string): SyncEffect<void> {
+    return intentStepEffect(
+      failDurableIntentPrimitive(id, message),
+      'No se pudo guardar el fallo de la vinculación.',
+    )
   }
 
   async function failIntent(id: string, message: string): Promise<void> {
     if (isReadOnlyDemoActive() || !isReady()) return
-    try {
-      await run(failDurableIntentEffect(id, message))
-      await run(refreshIntentState())
-    } catch (error) {
-      lastError.value = errorMessage(error, 'No se pudo guardar el fallo de la vinculación.')
-    }
+    await runIntention(failIntentEffect(id, message), undefined)
+  }
+
+  function cancelIntentStepEffect(id: string, step: string): SyncEffect<void> {
+    return intentStepEffect(
+      cancelIntentStepPrimitive(id, step),
+      'No se pudo cancelar el objetivo de la vinculación.',
+    )
   }
 
   async function cancelIntentStep(id: string, step: string): Promise<void> {
     if (isReadOnlyDemoActive() || !isReady()) return
-    try {
-      await run(cancelIntentStepEffect(id, step))
-      await run(refreshIntentState())
-    } catch (error) {
-      lastError.value = errorMessage(error, 'No se pudo cancelar el objetivo de la vinculación.')
-    }
+    await runIntention(cancelIntentStepEffect(id, step), undefined)
+  }
+
+  function retryIntentEffect(id: string): SyncEffect<DurableIntentView | null> {
+    return Effect.gen(function* () {
+      if (isReadOnlyDemoActive() || !isReady()) return null
+      const view = yield* retryDurableIntent(id)
+      yield* refreshIntentState()
+      return view
+    }).pipe(
+      Effect.catchTag('ClientStorageError', (error) =>
+        Effect.sync(() => {
+          lastError.value = errorMessage(error, 'No se pudo reintentar la vinculación.')
+          return null
+        }),
+      ),
+    )
   }
 
   /** Explicit retry: same movement identity, a new command attempt. */
   async function retryIntent(id: string): Promise<DurableIntentView | null> {
     if (isReadOnlyDemoActive() || !isReady()) return null
-    try {
-      const view = await run(retryDurableIntent(id))
-      await run(refreshIntentState())
-      if (view) {
-        await run(resumeIntents())
-        if (pendingCount.value > 0) void syncNow()
-      }
-      return view
-    } catch (error) {
-      lastError.value = errorMessage(error, 'No se pudo reintentar la vinculación.')
-      return null
+    const view = await runIntention(retryIntentEffect(id), null)
+    if (view) {
+      await run(resumeIntents())
+      if (pendingCount.value > 0) void syncNow()
     }
+    return view
+  }
+
+  function discardIntentEffect(id: string): SyncEffect<DiscardIntentResult | null> {
+    return Effect.gen(function* () {
+      if (isReadOnlyDemoActive() || !isReady()) return null
+      const result = yield* discardDurableIntent(id)
+      yield* refreshIntentState()
+      if (result && !result.finalized) void syncNow()
+      return result
+    }).pipe(
+      Effect.catchTag('ClientStorageError', (error) =>
+        Effect.sync(() => {
+          lastError.value = errorMessage(error, 'No se pudo descartar la vinculación.')
+          return null
+        }),
+      ),
+    )
   }
 
   /**
@@ -814,15 +1024,7 @@ export const useSyncStore = defineStore('sync', () => {
    */
   async function discardIntent(id: string) {
     if (isReadOnlyDemoActive() || !isReady()) return null
-    try {
-      const result = await run(discardDurableIntent(id))
-      await run(refreshIntentState())
-      if (result && !result.finalized) void syncNow()
-      return result
-    } catch (error) {
-      lastError.value = errorMessage(error, 'No se pudo descartar la vinculación.')
-      return null
-    }
+    return runIntention(discardIntentEffect(id), null)
   }
 
   /** Publishes pending intent commands now, even offline (they are queue-local). */
@@ -830,6 +1032,24 @@ export const useSyncStore = defineStore('sync', () => {
     if (isReadOnlyDemoActive() || !isReady()) return
     await run(resumeIntents())
     await run(refreshIntentState().pipe(Effect.orElseSucceed(() => undefined)))
+  }
+
+  function acceptPendingConfirmationEffect(
+    input: AcceptDurableIntentInput & { id: string },
+  ): SyncEffect<DurableIntentView | null> {
+    return Effect.gen(function* () {
+      if (isReadOnlyDemoActive() || !isReady()) return null
+      const { view } = yield* acceptOrReadDurableIntent(input)
+      yield* refreshIntentState()
+      return view
+    }).pipe(
+      Effect.catchTag('ClientStorageError', (error) =>
+        Effect.sync(() => {
+          surfaceEnqueueError(error)
+          return null
+        }),
+      ),
+    )
   }
 
   /**
@@ -840,27 +1060,38 @@ export const useSyncStore = defineStore('sync', () => {
     input: AcceptDurableIntentInput & { id: string },
   ): Promise<DurableIntentView | null> {
     if (isReadOnlyDemoActive() || !isReady()) return null
-    try {
-      const { view } = await run(acceptOrReadDurableIntent(input))
-      await run(refreshIntentState())
-      return view
-    } catch (error) {
-      surfaceEnqueueError(error)
-      return null
-    }
+    return runIntention(acceptPendingConfirmationEffect(input), null)
+  }
+
+  function deleteIntentEffect(id: string): SyncEffect<boolean> {
+    return Effect.gen(function* () {
+      if (isReadOnlyDemoActive() || !isReady()) return false
+      const deleted = yield* deleteDurableIntent(id)
+      if (deleted) yield* refreshIntentState()
+      return deleted
+    }).pipe(
+      Effect.catchTag('ClientStorageError', (error) =>
+        Effect.sync(() => {
+          lastError.value = errorMessage(error, 'No se pudo retirar una intención confirmada.')
+          return false
+        }),
+      ),
+    )
   }
 
   /** Forgets a settled intent once it can no longer prevent a duplicate. */
   async function deleteIntent(id: string): Promise<boolean> {
     if (isReadOnlyDemoActive() || !isReady()) return false
-    try {
-      const deleted = await run(deleteDurableIntent(id))
-      if (deleted) await run(refreshIntentState())
-      return deleted
-    } catch (error) {
-      lastError.value = errorMessage(error, 'No se pudo retirar una intención confirmada.')
-      return false
-    }
+    return runIntention(deleteIntentEffect(id), false)
+  }
+
+  function readMovementPublicationsEffect(
+    movementIds: readonly string[],
+  ): SyncEffect<Map<string, MovementPublicationRecord>, ClientStorageError> {
+    return Effect.gen(function* () {
+      if (isReadOnlyDemoActive() || !isReady() || movementIds.length === 0) return new Map()
+      return yield* readMovementPublicationsPrimitive(movementIds)
+    })
   }
 
   /** Reads the persisted publication generations of some movements. */
@@ -1364,6 +1595,15 @@ export const useSyncStore = defineStore('sync', () => {
     })
   }
 
+  function getSettingsVersionEffect(): SyncEffect<number | null, ClientStorageError> {
+    return Effect.gen(function* () {
+      if (!isReady()) return null
+      const settings = yield* getCachedSettings<{ version?: unknown } | null>()
+      const version = settings?.version
+      return typeof version === 'number' ? version : null
+    })
+  }
+
   /**
    * The `user_settings.version` this device last saw (audit §6.4).
    * `syncSettingsUpdate` sends it as the command's `baseVersion`, so a
@@ -1374,13 +1614,17 @@ export const useSyncStore = defineStore('sync', () => {
    */
   async function getSettingsVersion(): Promise<number | null> {
     if (!isReady()) return null
-    return run(
-      Effect.gen(function* () {
-        const settings = yield* getCachedSettings<{ version?: unknown } | null>()
-        const version = settings?.version
-        return typeof version === 'number' ? version : null
-      }),
-    )
+    return run(getSettingsVersionEffect())
+  }
+
+  function peekPendingCreateEffect(
+    entityType: SyncEntityType,
+    matches: PendingCreateMatch,
+  ): SyncEffect<OutboxEntry | null, ClientStorageError> {
+    return Effect.gen(function* () {
+      if (!isReady()) return null
+      return (yield* findPendingCreate(entityType, matches)) ?? null
+    })
   }
 
   /**
@@ -1398,7 +1642,20 @@ export const useSyncStore = defineStore('sync', () => {
     matches: PendingCreateMatch,
   ): Promise<OutboxEntry | null> {
     if (!isReady()) return null
-    return (await run(findPendingCreate(entityType, matches))) ?? null
+    return run(peekPendingCreateEffect(entityType, matches))
+  }
+
+  function peekPendingCreateIdEffect(
+    entityType: SyncEntityType,
+    matches: PendingCreateMatch,
+  ): SyncEffect<string | null, ClientStorageError> {
+    return Effect.gen(function* () {
+      if (!isReady()) return null
+      const pending = yield* findPendingCreate(entityType, matches)
+      if (!pending || pending.command.action !== 'create') return null
+      const id = (pending.command.data as { id?: unknown }).id
+      return typeof id === 'string' ? id : null
+    })
   }
 
   async function peekPendingCreateId(
@@ -1406,14 +1663,28 @@ export const useSyncStore = defineStore('sync', () => {
     matches: PendingCreateMatch,
   ): Promise<string | null> {
     if (!isReady()) return null
-    return run(
-      Effect.gen(function* () {
-        const pending = yield* findPendingCreate(entityType, matches)
-        if (!pending || pending.command.action !== 'create') return null
-        const id = (pending.command.data as { id?: unknown }).id
-        return typeof id === 'string' ? id : null
-      }),
-    )
+    return run(peekPendingCreateIdEffect(entityType, matches))
+  }
+
+  function mergeIntoPendingCreateEffect(
+    entityType: SyncEntityType,
+    matches: PendingCreateMatch,
+    patch: Record<string, unknown>,
+  ): SyncEffect<boolean, ClientStorageError> {
+    return Effect.gen(function* () {
+      if (!isReady()) return false
+      const pending = yield* findPendingCreate(entityType, matches)
+      if (!pending) return false
+      yield* amendPendingCreate(pending.seq, patch).pipe(
+        Effect.catchTag('InvalidCommandError', (error) =>
+          Effect.sync(() => surfaceEnqueueError(error)),
+        ),
+        Effect.catchTag('ClientStorageError', (error) =>
+          Effect.sync(() => surfaceEnqueueError(error)),
+        ),
+      )
+      return true
+    })
   }
 
   /**
@@ -1437,21 +1708,21 @@ export const useSyncStore = defineStore('sync', () => {
     patch: Record<string, unknown>,
   ): Promise<boolean> {
     if (!isReady()) return false
-    return run(
-      Effect.gen(function* () {
-        const pending = yield* findPendingCreate(entityType, matches)
-        if (!pending) return false
-        yield* amendPendingCreate(pending.seq, patch).pipe(
-          Effect.catchTag('InvalidCommandError', (error) =>
-            Effect.sync(() => surfaceEnqueueError(error)),
-          ),
-          Effect.catchTag('ClientStorageError', (error) =>
-            Effect.sync(() => surfaceEnqueueError(error)),
-          ),
-        )
-        return true
-      }),
-    )
+    return run(mergeIntoPendingCreateEffect(entityType, matches, patch))
+  }
+
+  function cancelPendingCreateEffect(
+    entityType: SyncEntityType,
+    matches: PendingCreateMatch,
+  ): SyncEffect<boolean, ClientStorageError> {
+    return Effect.gen(function* () {
+      if (!isReady()) return false
+      const pending = yield* findPendingCreate(entityType, matches)
+      if (!pending) return false
+      yield* discardOutboxEntry(pending.seq)
+      pendingCount.value = yield* countDurableWork()
+      return true
+    })
   }
 
   /**
@@ -1464,15 +1735,7 @@ export const useSyncStore = defineStore('sync', () => {
     matches: PendingCreateMatch,
   ): Promise<boolean> {
     if (!isReady()) return false
-    return run(
-      Effect.gen(function* () {
-        const pending = yield* findPendingCreate(entityType, matches)
-        if (!pending) return false
-        yield* discardOutboxEntry(pending.seq)
-        pendingCount.value = yield* countDurableWork()
-        return true
-      }),
-    )
+    return run(cancelPendingCreateEffect(entityType, matches))
   }
 
   /**
@@ -1533,7 +1796,7 @@ export const useSyncStore = defineStore('sync', () => {
     // connection would block the deletion.
     await leavingRuntime?.dispose()
     if (leavingUserId && leavingUserId !== DEMO_USER_ID) {
-      await Effect.runPromise(wipeAllClientData(leavingUserId))
+      await runDetachedEffect(wipeAllClientData(leavingUserId))
       resetLinkTargets(leavingUserId)
     }
     initialized = false
@@ -1594,6 +1857,32 @@ export const useSyncStore = defineStore('sync', () => {
     retryIntent,
     discardIntent,
     resumePendingIntents,
+    // The intention edge (#625): effects for the modules below this store,
+    // and the only runner those modules' callers use.
+    runEffect,
+    runIntention,
+    enqueueCommandEffect,
+    publishMovementCommandsEffect,
+    readMovementPublicationsEffect,
+    acceptIntentEffect,
+    acceptPendingConfirmationEffect,
+    publishIntentCommandsEffect,
+    listIntentsEffect,
+    findIntentCommandEffect,
+    findQueuedUserInstrumentCommandEffect,
+    completeIntentStepEffect,
+    reopenIntentStepEffect,
+    markIntentWaitingEffect,
+    failIntentEffect,
+    cancelIntentStepEffect,
+    retryIntentEffect,
+    discardIntentEffect,
+    deleteIntentEffect,
+    getSettingsVersionEffect,
+    peekPendingCreateEffect,
+    peekPendingCreateIdEffect,
+    mergeIntoPendingCreateEffect,
+    cancelPendingCreateEffect,
   }
 })
 
