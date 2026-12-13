@@ -35,9 +35,11 @@ describe("round trip: sincronización", () => {
     // revision — the moment the cursor can jump over what it hasn't seen.
     const { useSettingsStore } = await import("../../../../src/stores/settings");
     useSettingsStore().addEntity("cash", "Portátil", "0");
-    await trip.reload();
+    const state = await trip.reload();
 
-    expect(await trip.syncStore.getEntityRef("account", "movil")).not.toBeNull();
+    const movil = state.accounts.find((account) => account.id === "movil");
+    expect(movil?.name).toBe("Desde el móvil");
+    expect(movil?.version).toBeGreaterThan(0);
   });
 
   it("keeps the local cache when the bootstrap request fails (§5.2)", async () => {
@@ -48,17 +50,21 @@ describe("round trip: sincronización", () => {
     // assumed from its name, now that a new entity is no longer identified by
     // one derived from its data.
     const accountId = useFinancialStateStore().accounts[0].id;
-    await trip.reload();
-    const before = await trip.syncStore.getEntityRef("account", accountId);
-    expect(before).not.toBeNull();
+    const synced = await trip.reload();
+    const before = synced.accounts.find((account) => account.id === accountId)?.version;
+    expect(before).toBeGreaterThan(0);
 
     trip.setOffline(true);
     await trip.reboot().catch(() => undefined);
     trip.setOffline(false);
 
-    // A transient 500 must not cost this device its cache: without the ref,
-    // the next edit becomes a duplicate `create`.
-    expect(await trip.syncStore.getEntityRef("account", accountId)).toEqual(before);
+    // A transient 500 must not cost this device its cache: without the cached
+    // row (and its version in the State), the next edit becomes a duplicate
+    // `create`.
+    const cached = useFinancialStateStore().state.accounts.find(
+      (account) => account.id === accountId,
+    );
+    expect(cached?.version).toBe(before);
   });
 
   it("still shows work that is queued but not yet sent, after a reload (§5.4)", async () => {
@@ -133,5 +139,99 @@ describe("round trip: sincronización", () => {
     expect(toast.textContent).not.toContain("se reaplicó");
 
     toast.remove();
+  });
+
+  it("conflicts and auto-retries when another device changed the row this device edits (ADR 0003, #624)", async () => {
+    const toast = document.createElement("div");
+    toast.id = "toast";
+    document.body.append(toast);
+
+    const { useSettingsStore } = await import("../../../../src/stores/settings");
+    const { useFinancialStateStore } = await import("../../../../src/stores/financial-state");
+    useSettingsStore().addEntity("cash", "Compartida", "0");
+    const accountId = useFinancialStateStore().accounts[0].id;
+    const synced = await trip.reload();
+    const seenVersion = synced.accounts.find((account) => account.id === accountId)?.version;
+    expect(seenVersion).toBeGreaterThan(0);
+
+    // Another device archives the account (a field this device's edit does
+    // not touch) and bumps its version; this device never pulls it, so its
+    // State still carries `seenVersion`.
+    await trip.asOtherDevice([
+      {
+        commandId: crypto.randomUUID(),
+        action: "update",
+        entityType: "account",
+        entityId: accountId,
+        baseVersion: seenVersion,
+        patch: { isArchived: true },
+      },
+    ]);
+
+    trip.setOffline(true);
+    useSettingsStore().updateEntityField(accountId, "openingBalance", "10");
+    trip.setOffline(false);
+
+    const state = await trip.reload();
+    const account = state.accounts.find((item) => item.id === accountId);
+    // The edit went out with the seen version, conflicted, and was reapplied
+    // over the other device's row: our balance lands, their archive stays.
+    expect(account?.openingBalance).toBe(10);
+    expect(account?.archived).toBe(true);
+    expect(account?.version).toBeGreaterThan(seenVersion!);
+    expect(await trip.pending()).toHaveLength(0);
+    expect(toast.textContent).toContain("se reaplicó sobre la versión más reciente");
+
+    toast.remove();
+  });
+
+  it("sends a movement on a just-created, unsynced account after its create (FIFO, #624)", async () => {
+    const { useSettingsStore } = await import("../../../../src/stores/settings");
+    const { useMovementsStore } = await import("../../../../src/stores/movements");
+    const { useFinancialStateStore } = await import("../../../../src/stores/financial-state");
+
+    trip.setOffline(true);
+    useSettingsStore().addEntity("cash", "Recién creada", "0");
+    const account = useFinancialStateStore().state.accounts.find(
+      (item) => item.name === "Recién creada",
+    );
+    expect(account).toBeDefined();
+
+    // Straight after the account, in the same offline session: the movement
+    // references it by id and must not overtake its create in the queue.
+    useMovementsStore().addTransaction({
+      date: "2026-02-05",
+      month: 2,
+      type: "expense",
+      accountId: account!.id,
+      categoryId: null,
+      description: "Gasto en la cuenta nueva",
+      amount: 20,
+    });
+    trip.setOffline(false);
+
+    const state = await trip.reload();
+    expect(await trip.pending()).toHaveLength(0);
+    const movement = state.transactions.find(
+      (item) => item.description === "Gasto en la cuenta nueva",
+    );
+    expect(movement?.accountId).toBe(account!.id);
+
+    const sent = trip.commandBatches().flat() as Array<{
+      action: string;
+      entityType?: string;
+      data?: { id?: string };
+    }>;
+    const accountCreate = sent.findIndex(
+      (command) => command.action === "create" && command.entityType === "account",
+    );
+    const movementCreate = sent.findIndex(
+      (command) =>
+        command.action === "create" &&
+        command.entityType === "transaction" &&
+        command.data?.id === movement?.id,
+    );
+    expect(accountCreate).toBeGreaterThanOrEqual(0);
+    expect(movementCreate).toBeGreaterThan(accountCreate);
   });
 });

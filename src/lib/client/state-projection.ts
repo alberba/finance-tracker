@@ -122,11 +122,9 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
 
   // Accounts keep the server's own id and kind (#608): one collection, and
   // the cash/investment/liability lists are derived readings of it.
-  projected.accounts = bootstrap.accounts.map((account) => {
-    const { version: _version, ...rest } = account
-    void _version
-    return rest
-  })
+  // The decoded row travels whole, `version` included (#624): it is the
+  // version this device saw, which edits and removals send back as their base.
+  projected.accounts = bootstrap.accounts.map((account) => ({ ...account }))
   {
     const validAccountIds = new Set(projected.accounts.map((account) => account.id))
     const configured = [
@@ -148,11 +146,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
   // displayed names are derived readings (`src/lib/categories.ts`).
   projected.categories = [...bootstrap.categories]
     .sort((left, right) => left.sortOrder - right.sortOrder || left.id.localeCompare(right.id))
-    .map((category) => {
-      const { version: _version, ...rest } = category
-      void _version
-      return rest
-    })
+    .map((category) => ({ ...category }))
     .filter((category) => category.name)
 
   // The catalog by its own id (#622): an operation's `instrumentId` is
@@ -183,6 +177,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       description: transaction.description ?? '',
       amount: transaction.amount,
       ...(transaction.createdAt ? { createdAt: transaction.createdAt } : {}),
+      ...(transaction.version !== undefined ? { version: transaction.version } : {}),
       ...(transaction.time ? { time: transaction.time } : {}),
       declared: transaction.declared ?? false,
       movementCurrency: transaction.currency || projected.currency,
@@ -227,6 +222,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
         startDate,
         nextChargeDate,
         active: subscription.active,
+        ...(subscription.version !== undefined ? { version: subscription.version } : {}),
       }
     })
     .filter(
@@ -250,6 +246,10 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
           year: entry.year,
           month: entry.month,
           amount: entry.amount,
+          // The server row's identity and seen version ride along (#624) so
+          // a cell edit addresses its row without a cache lookup.
+          ...(entry.id ? { id: entry.id } : {}),
+          ...(entry.version !== undefined ? { version: entry.version } : {}),
         },
       ]
     })
@@ -271,6 +271,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       goal.targetMonth <= 12
     projected.goals.push({
       id: goal.id,
+      ...(goal.version !== undefined ? { version: goal.version } : {}),
       key: goal.key || (categoryId ? `saving:${goal.id}` : ''),
       categoryId,
       name: goal.name,
@@ -319,6 +320,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
         flowAllocations: derived.allocations,
         flowSource: derived.flowSource,
         warnings: [] as string[],
+        ...(contribution.version !== undefined ? { version: contribution.version } : {}),
       },
     ]
   })
@@ -334,7 +336,13 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
         if (!balance.accountId) continue
         balances[balance.accountId] = balance.balance
       }
-      return { id: snapshot.id, year: snapshot.year, month: snapshot.month, balances }
+      return {
+        id: snapshot.id,
+        year: snapshot.year,
+        month: snapshot.month,
+        balances,
+        ...(snapshot.version !== undefined ? { version: snapshot.version } : {}),
+      }
     })
     .sort((a, b) => a.year - b.year || a.month - b.month)
 
@@ -342,8 +350,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
   // a pending's occurrence key is built from its rule's server id — the same
   // key the domain generator builds from the rule it holds.
   projected.recurringRules = bootstrap.recurringRules.map(
-    ({ version: _version, destinationAccountId, frequency, side, ...rule }) => {
-      void _version
+    ({ destinationAccountId, frequency, side, ...rule }) => {
       return {
         ...rule,
         ...projectDestination({ type: rule.type, destinationAccountId }, { investment: true }),
@@ -353,8 +360,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     },
   )
   projected.pendingMovements = bootstrap.pendingMovements.map(
-    ({ version: _version, destinationAccountId, accountingMonth, status, side, ...pending }) => {
-      void _version
+    ({ destinationAccountId, accountingMonth, status, side, ...pending }) => {
       return {
         ...pending,
         ...(side ? { side: side as InvestmentSide } : {}),
@@ -384,6 +390,10 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
           ...(catalog.provider ? { provider: String(catalog.provider) } : {}),
           ...(catalog.quoteSymbol ? { quoteSymbol: String(catalog.quoteSymbol) } : {}),
           active: true,
+          // The link row's own identity and seen version (#624), so editing
+          // or removing the link needs no cache lookup.
+          trackingId: String(link.id),
+          ...(link.version !== undefined ? { version: link.version } : {}),
         } satisfies Instrument,
       ]
     }
@@ -402,6 +412,8 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
             ? { quoteSymbol: link.quoteSymbol }
             : {}),
           active: true,
+          trackingId: String(link.id),
+          ...(link.version !== undefined ? { version: link.version } : {}),
         } satisfies Instrument,
       ]
     }

@@ -54,20 +54,25 @@ export type PendingMovementStatus = 'pending' | 'confirmed' | 'skipped' | 'cance
  * A category as the server stores it (#607): its own id, kind, name, order
  * and emoji override. The lists "by type" the UI shows are derived readings
  * of this one collection (`src/lib/categories.ts`), never stored apart.
- * Derived from the entity's row schema (#620): the decoded row, minus the
- * sync `version` the read model carries for concurrency (#624).
+ * Derived from the entity's row schema (#620): the decoded row, `version`
+ * included — the version this device saw, which an edit or removal sends
+ * as its base (#624). Absent while its create has not been acknowledged.
  */
-export type Category = Writable<Omit<DecodedCategory, 'version'>>
+export type Category = Writable<DecodedCategory>
 
 /**
  * One budget cell: the planned amount for a category in a year and month
  * (GLOSSARY). Its identity is those three together — there is no row id of
- * its own in the client model (#609). Derived from the budget entry schema:
- * a cell is that row without its id and sync version (#620).
+ * its own in the client model (#609). Derived from the budget entry schema;
+ * its server `id` and seen `version` ride along (#624) so an edit can
+ * address the row and its version without another lookup.
  */
 export type BudgetCell = Writable<
   Pick<DecodedBudgetEntry, 'categoryId' | 'year' | 'month' | 'amount'>
->
+> & {
+  id?: string
+  version?: number
+}
 /**
  * The slot keys a wealth goal (objetivo de patrimonio) is stored under: its
  * `key` on the server. They are a domain catalogue (#612) — the titles,
@@ -86,9 +91,7 @@ export type GoalKey =
  * Derived from the goal schema (#620); the deadline fields are optional in
  * the `State` because only a savings goal carries the whole plan.
  */
-export type Goal = Writable<
-  Omit<DecodedGoal, 'version' | 'targetYear' | 'targetMonth' | 'monthlyAmount'>
-> & {
+export type Goal = Writable<Omit<DecodedGoal, 'targetYear' | 'targetMonth' | 'monthlyAmount'>> & {
   /** A wealth goal's target year; a savings goal's deadline year (with `targetMonth`). */
   targetYear?: number
   /** A savings goal's deadline month (1-12, ADR 0008); absent means no deadline. */
@@ -103,9 +106,10 @@ export type Goal = Writable<
  * «the cash accounts», «the investment accounts» and friends are derived
  * readings of it (`src/lib/accounts.ts`), never parallel lists. An account
  * is a place where money is (ADR 0011): it has no symbol.
- * Derived from the account schema (#620): the decoded row, minus `version`.
+ * Derived from the account schema (#620): the decoded row, `version`
+ * included (#624).
  */
-export type Account = Writable<Omit<DecodedAccount, 'version'>>
+export type Account = Writable<DecodedAccount>
 
 /** An account, under its old name in code that only needs identity and balance. */
 export type Entity = Account
@@ -124,7 +128,6 @@ export type Transaction = Writable<
     DecodedTransaction,
     | 'accountingMonth'
     | 'currency'
-    | 'version'
     | 'destinationAccountId'
     | 'description'
     | 'declared'
@@ -166,7 +169,7 @@ export type Transaction = Writable<
  * (a stored start may be unusable, see `state-projection.ts`).
  */
 export type Subscription = Writable<
-  Omit<DecodedSubscription, 'version' | 'createdAt' | 'frequency' | 'startDate' | 'nextChargeDate'>
+  Omit<DecodedSubscription, 'createdAt' | 'frequency' | 'startDate' | 'nextChargeDate'>
 > & {
   frequency: SubscriptionFrequency
   startDate: string
@@ -194,6 +197,14 @@ export interface Instrument {
   /** Price source; absent/null means the instrument has none and is valued at its last operation's price. */
   provider?: string | null
   active: boolean
+  /**
+   * Id of this person's tracking link (`user_instruments.id`), as projected
+   * from the link row (#624): the catalog id above is what references carry,
+   * but editing or removing the link addresses the link row by this id.
+   */
+  trackingId?: string
+  /** The tracking link's version as seen (#624); absent while its create is queued. */
+  version?: number
 }
 
 /** What a market lookup (quote, closes, history) needs to find an instrument. */
@@ -224,7 +235,7 @@ export interface Quote {
  * destination only travels on the types that carry one.
  */
 export type RecurringRule = Writable<
-  Omit<DecodedRecurringRule, 'version' | 'destinationAccountId' | 'frequency' | 'side'>
+  Omit<DecodedRecurringRule, 'destinationAccountId' | 'frequency' | 'side'>
 > & {
   destinationAccountId?: string
   frequency: RecurringFrequency
@@ -240,10 +251,7 @@ export type RecurringRule = Writable<
  * `ruleId` and `occurrenceDate`.
  */
 export type PendingMovement = Writable<
-  Omit<
-    DecodedPendingMovement,
-    'version' | 'destinationAccountId' | 'accountingMonth' | 'status' | 'side'
-  >
+  Omit<DecodedPendingMovement, 'destinationAccountId' | 'accountingMonth' | 'status' | 'side'>
 > & {
   side?: InvestmentSide
   destinationAccountId?: string
@@ -262,7 +270,7 @@ export type PendingMovement = Writable<
  * Derived from the snapshot schema (#620); balances arrive as rows and the
  * projection keys them by account.
  */
-export type WealthSnapshot = Writable<Omit<DecodedWealthSnapshot, 'version' | 'balances'>> & {
+export type WealthSnapshot = Writable<Omit<DecodedWealthSnapshot, 'balances'>> & {
   /** Balance of each account in this snapshot, by the account's own id. */
   balances: Record<string, number>
 }
@@ -273,7 +281,7 @@ export type WealthSnapshot = Writable<Omit<DecodedWealthSnapshot, 'version' | 'b
  * `flowSource` and `warnings` never come from the server.
  */
 export type Contribution = Writable<
-  Omit<DecodedContribution, 'version' | 'portfolioDate' | 'portfolioValue' | 'flow' | 'allocations'>
+  Omit<DecodedContribution, 'portfolioDate' | 'portfolioValue' | 'flow' | 'allocations'>
 > & {
   portfolioDate: string
   portfolioValue: number
