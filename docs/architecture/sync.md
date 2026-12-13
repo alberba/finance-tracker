@@ -89,7 +89,7 @@ ellos, se pierde o el comando se rechaza; #205 fue un constructor que no lo llev
    (`READ_MODEL_SHAPE_VERSION`): si no coincide se descarta el modelo guardado —nunca la cola de
    comandos, que vive en otra base— y el arranque hace un sync completo. Sobre ese modelo,
    `applyPendingCommands` superpone los comandos en cola (traduciendo sus campos a los nombres
-   decodificados y reconstruyendo la operación como `tradeDetail`) y `applyRemoteChanges`
+   decodificados y aplanando la operación del comando con el módulo de la Operación) y `applyRemoteChanges`
    pliega los cambios confirmados, avanzando la revisión solo si todos se pudieron representar.
 10. `projectSyncState` (`src/lib/client/state-projection.ts`) solo deriva lo que ninguna fila
     trae sola: el mes de accounting, el destino por tipo, la fecha de la próxima cuota, el flujo
@@ -170,11 +170,17 @@ servidor no tiene comando de orden en bloque.
 
 **La Operación va aplanada en el cliente.** En el `State`, un movimiento de inversión lleva
 `side`, `units`, `unitPrice`, `fee` e `instrumentId` como campos propios (el `symbol` es una
-lectura derivada del instrumento para mostrarlo, nunca un dato guardado); la proyección los toma
-del `tradeDetail` y `buildMovementData` los vuelve a anidar en `operation`. La ADR 0002 manda
-sobre el comando, no sobre la memoria, y los campos opcionales representan una operación
-incompleta que la escritura conserva omitiendo `operation`. Su lado puede ser `buy`, `sell` o
-`opening` (el movimiento de apertura: títulos ya tenidos, coste en el precio e importe cero).
+lectura derivada del instrumento para mostrarlo, nunca un dato guardado). Un solo módulo
+(`src/lib/operation.ts`, #623) aplana y anida: la decodificación de la fila aplana el
+`tradeDetail` del bootstrap al entrar al modelo de lectura, y `buildMovementData` vuelve a
+anidar al publicar; la copia JSON anida igual al exportar, y el generador del demo y los
+payloads de Bitvavo nacen anidados de ahí. En todo lo que está por encima del repositorio la
+Operación habla `units`/`unitPrice` en números; las columnas `quantity` (texto) y
+`price_minor` no cambian y su traducción vive solo en el repositorio de movimientos. La ADR
+0002 manda sobre el comando, no sobre la memoria, y los campos opcionales representan una
+operación incompleta que la escritura conserva omitiendo `operation`. Su lado puede ser
+`buy`, `sell` o `opening` (el movimiento de apertura: títulos ya tenidos, coste en el precio
+e importe cero).
 
 **Un objetivo de patrimonio sin fila no existe.** El catálogo de slots (títulos, orden y grupo)
 vive en `SLOTS` (`src/domain/goals/view-model.ts`); un slot sin fila del servidor se lee como no
@@ -195,8 +201,8 @@ incluida—. Crear la ficha con un símbolo nuevo encuentra o crea la fila del c
 identidad (honrando el id que acuñó el cliente); editar la ficha corrige la fuente en el
 catálogo para todos. La tabla `market_quotes` se eliminó: nadie la llenaba. Bitvavo casa por
 (símbolo, «cripto») y Stock Events por el símbolo visible de sus instrumentos. Las plantillas
-recurrentes y pendientes aún llevan el símbolo tecleado: al confirmar, su movimiento resuelve o
-crea el instrumento por identidad (su módulo es #623).
+recurrentes y pendientes conservan su símbolo tecleado —son plantillas—: al confirmar, su
+movimiento resuelve o crea el instrumento por identidad antes de publicar (#622/#623).
 
 ## Tocar el tipo de movimiento
 
