@@ -145,10 +145,14 @@ function buildSeedExport(seed: State) {
         accountingMonth:
           monthFromISO(transaction.date) === transaction.month ? null : transaction.month,
         remoteOperation: transaction.remoteOperation,
+        destinationAccountId:
+          transaction.destinationAccountId && accountIds.has(transaction.destinationAccountId)
+            ? transaction.destinationAccountId
+            : null,
         operation: transaction.side
           ? {
               side: transaction.side,
-              symbol: transaction.symbol,
+              instrumentId: transaction.instrumentId,
               units: transaction.units,
               unitPrice: transaction.unitPrice,
               fee: transaction.fee,
@@ -202,15 +206,16 @@ function buildSeedExport(seed: State) {
     })),
     userInstruments: seed.instruments.map((i) => ({
       instrumentId: i.id,
-      alias: i.investmentAssetId,
-      quoteConfig: {
-        type: i.type,
-        symbol: i.symbol,
-        market: i.market,
-        currency: i.currency,
-        provider: i.provider,
-        active: i.active,
-      },
+    })),
+    instruments: seed.instruments.map((i) => ({
+      id: i.id,
+      symbol: i.symbol,
+      normalizedSymbol: i.symbol.toUpperCase(),
+      market: i.market,
+      provider: i.provider ?? null,
+      quoteSymbol: i.quoteSymbol ?? null,
+      assetClass: i.type,
+      currency: i.currency,
     })),
     stockeventsSymbolMappings: seed.stockEvents.symbolMappings.map((m) => ({
       ...m,
@@ -278,10 +283,10 @@ export async function holdVwceInFondos(page: Page): Promise<void> {
     state.instruments = [
       {
         id: 'e2e-vwce',
-        investmentAssetId: state.accounts.find((a) => a.name === 'Fondos Indexados')!.id,
         type: 'etf',
         symbol: 'VWCE',
-        market: 'XETRA',
+        // Mercado propio: la semilla ya trae un VWCE de Xetra con sus compras.
+        market: 'E2E',
         currency: 'EUR',
         provider: 'yahoo',
         active: true,
@@ -304,6 +309,7 @@ export async function holdVwceInFondos(page: Page): Promise<void> {
             (category) => category.kind === 'investment' && category.name === 'Fondos Indexados',
           )?.id ?? null,
         description: `Compra ${units} VWCE`,
+        destinationAccountId: state.accounts.find((a) => a.name === 'Fondos Indexados')!.id,
         amount: units * unitPrice,
         side: 'buy' as const,
         units,

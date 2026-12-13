@@ -91,7 +91,7 @@ describe('fetchInstrumentCloses', () => {
 })
 
 describe('fetchMarketQuotes', () => {
-  const instruments = [{ id: 'fund' }] as never
+  const instruments = [{ id: 'fund', provider: 'yahoo' }] as never
   const fallback = { fund: { price: 12 } } as never
 
   it('no pide nada sin instrumentos', async () => {

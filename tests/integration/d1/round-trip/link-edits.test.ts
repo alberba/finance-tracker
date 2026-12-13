@@ -46,29 +46,40 @@ describe('vinculación que respeta las ediciones posteriores (#489)', () => {
     })
     // Created after Vincular was requested: it matches the instrument, but the
     // fixed target set must leave it out.
-    useMovementsStore().addTransaction({
+    useInvestmentStore().addMovement({
       date: '2026-01-16',
       month: 1,
-      type: 'investment',
-      accountId: CASH_ID,
+      time: '10:00',
+      side: 'buy',
+      symbol: 'LINK',
       categoryId: useFinancialStateStore().state.categories.find((c) => c.name === 'Link Asset')!
         .id,
-      description: 'Compra tardía',
-      amount: 50,
+      unitPrice: '50',
+      units: '1',
+      fee: '0',
+      movementCurrency: 'EUR',
+      accountId: CASH_ID,
+      destinationAccountId: useFinancialStateStore().state.accounts.find(
+        (a) => a.name === 'Link Asset',
+      )!.id,
+      declared: false,
     })
 
     const edited = useFinancialStateStore().transactions.find((item) => item.id === targetId)!
     held.release()
     const state = await trip.reload()
 
+    const resolvedId = state.instruments.find(
+      (item) => item.symbol === 'LINK' && item.market === '',
+    )!.id
     expect(state.transactions.find((item) => item.id === targetId)).toMatchObject({
       description: 'Compra editada',
       amount: edited.amount,
-      instrumentId,
+      instrumentId: resolvedId,
     })
-    const late = state.transactions.find((item) => item.description === 'Compra tardía')
+    const late = state.transactions.find((item) => item.date === '2026-01-16')
     expect(late).toBeDefined()
-    expect(late?.instrumentId).toBeUndefined()
+    expect(late?.instrumentId).toBe(resolvedId)
   })
 
   it('no restaura un objetivo borrado durante la resolución', async () => {
@@ -141,7 +152,8 @@ describe('vinculación que respeta las ediciones posteriores (#489)', () => {
     expect(state.transactions.find((item) => item.id === targetId)).toMatchObject({
       id: targetId,
       description: 'Compra desde otro dispositivo',
-      instrumentId,
+      instrumentId: state.instruments.find((item) => item.symbol === 'LINK' && item.market === '')!
+        .id,
     })
     expect(useSyncStore().lastError).toBeNull()
 

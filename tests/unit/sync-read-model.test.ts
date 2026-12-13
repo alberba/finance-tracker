@@ -57,7 +57,6 @@ describe('pending commands over the read model (#605)', () => {
         currency: 'EUR',
         amount: -1206.2,
         operation: {
-          symbol: 'VWCE',
           instrumentId: 'instrument-1',
           side: 'buy',
           units: 10,
@@ -73,7 +72,6 @@ describe('pending commands over the read model (#605)', () => {
       expect.objectContaining({
         id: 'pending-transaction',
         tradeDetail: {
-          symbol: 'VWCE',
           instrumentId: 'instrument-1',
           side: 'buy',
           quantity: '10',

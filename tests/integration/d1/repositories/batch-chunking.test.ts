@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import * as transactionsRepo from "../../../../src/db/repositories/transactions";
-import { createTestDb, type TestDatabase } from "../setup";
-import { seedAccount, seedUser } from "./fixtures";
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import * as transactionsRepo from '../../../../src/db/repositories/transactions'
+import * as marketRepo from '../../../../src/db/repositories/market'
+import { createTestDb, type TestDatabase } from '../setup'
+import { seedAccount, seedUser } from './fixtures'
 import { runWithDb } from '../../../../src/db/database'
 
 /**
@@ -11,88 +12,123 @@ import { runWithDb } from '../../../../src/db/database'
  * than two full chunks — exercise the chunked assembly path that is always
  * active, not a feature flag.
  */
-describe("repository batch chunking", () => {
-  let testDb: TestDatabase;
+describe('repository batch chunking', () => {
+  let testDb: TestDatabase
 
   beforeEach(() => {
-    testDb = createTestDb();
-  });
+    testDb = createTestDb()
+  })
 
   afterEach(() => {
-    testDb.close();
-  });
+    testDb.close()
+  })
 
-  it("assembles trade details for more ids than one statement can bind", async () => {
-    const { db } = testDb;
-    const user = await seedUser(db);
-    const account = await seedAccount(db, user.id);
+  it('assembles trade details for more ids than one statement can bind', async () => {
+    const { db } = testDb
+    const user = await seedUser(db)
+    const account = await seedAccount(db, user.id)
+    const destination = await seedAccount(db, user.id, { name: 'Inversión', kind: 'investment' })
+    const instrument = await runWithDb(
+      db,
+      marketRepo.createInstrument({ symbol: 'SYM', market: 'XETRA', type: 'etf', currency: 'EUR' }),
+    )
 
-    const created: transactionsRepo.TransactionRow[] = [];
+    const created: transactionsRepo.TransactionRow[] = []
     for (let index = 0; index < 130; index += 1) {
       created.push(
-        await runWithDb(db, transactionsRepo.create(user.id, {
-          accountId: account.id,
-          type: "investment",
-          date: "2026-01-31",
-          amount: 100 + index,
-          currency: "EUR",
-          operation: {
-            symbol: `SYM-${index}`,
-            side: "buy",
-            units: index + 1,
-            unitPrice: 10 + index,
-            fee: index,
-          },
-        })),
-      );
+        await runWithDb(
+          db,
+          transactionsRepo.create(user.id, {
+            accountId: account.id,
+            destinationAccountId: destination.id,
+            type: 'investment',
+            date: '2026-01-31',
+            amount: 100 + index,
+            currency: 'EUR',
+            operation: {
+              instrumentId: instrument.id,
+              side: 'buy',
+              units: index + 1,
+              unitPrice: 10 + index,
+              fee: index,
+            },
+          }),
+        ),
+      )
     }
 
-    const details = await runWithDb(db, transactionsRepo.listTradeDetailsByTransactions(user.id,
-      created.map((transaction) => transaction.id),));
+    const details = await runWithDb(
+      db,
+      transactionsRepo.listTradeDetailsByTransactions(
+        user.id,
+        created.map((transaction) => transaction.id),
+      ),
+    )
 
-    expect(details).toHaveLength(130);
+    expect(details).toHaveLength(130)
     for (const [index, transaction] of created.entries()) {
-      const detail = details.get(transaction.id);
-      expect(detail).toBeDefined();
-      expect(detail?.transactionId).toBe(transaction.id);
-      expect(detail?.symbol).toBe(`SYM-${index}`);
-      expect(detail?.side).toBe("buy");
-      expect(detail?.quantity).toBe(String(index + 1));
-      expect(detail?.price).toBe(10 + index);
-      expect(detail?.fee).toBe(index);
+      const detail = details.get(transaction.id)
+      expect(detail).toBeDefined()
+      expect(detail?.transactionId).toBe(transaction.id)
+      expect(detail?.instrumentId).toBe(instrument.id)
+      expect(detail?.side).toBe('buy')
+      expect(detail?.quantity).toBe(String(index + 1))
+      expect(detail?.price).toBe(10 + index)
+      expect(detail?.fee).toBe(index)
     }
-  });
+  })
 
-  it("keeps the userId scope when a chunk spans more than one user", async () => {
-    const { db } = testDb;
-    const user = await seedUser(db);
-    const other = await seedUser(db);
-    const account = await seedAccount(db, user.id);
-    const otherAccount = await seedAccount(db, other.id);
+  it('keeps the userId scope when a chunk spans more than one user', async () => {
+    const { db } = testDb
+    const user = await seedUser(db)
+    const other = await seedUser(db)
+    const account = await seedAccount(db, user.id)
+    const destination = await seedAccount(db, user.id, { name: 'Inversión', kind: 'investment' })
+    const otherAccount = await seedAccount(db, other.id)
+    const otherDestination = await seedAccount(db, other.id, {
+      name: 'Inversión',
+      kind: 'investment',
+    })
+    const mine = await runWithDb(
+      db,
+      marketRepo.createInstrument({ symbol: 'MINE', market: '', type: 'etf', currency: 'EUR' }),
+    )
+    const theirs = await runWithDb(
+      db,
+      marketRepo.createInstrument({ symbol: 'THEIRS', market: '', type: 'etf', currency: 'EUR' }),
+    )
 
-    const mine = await runWithDb(db, transactionsRepo.create(user.id, {
-      accountId: account.id,
-      type: "investment",
-      date: "2026-01-31",
-      amount: 100,
-      currency: "EUR",
-      operation: { symbol: "MINE", side: "buy", units: 1, unitPrice: 10, fee: 0 },
-    }));
-    const theirs = await runWithDb(db, transactionsRepo.create(other.id, {
-      accountId: otherAccount.id,
-      type: "investment",
-      date: "2026-01-31",
-      amount: 100,
-      currency: "EUR",
-      operation: { symbol: "THEIRS", side: "buy", units: 1, unitPrice: 10, fee: 0 },
-    }));
+    const mineTx = await runWithDb(
+      db,
+      transactionsRepo.create(user.id, {
+        accountId: account.id,
+        destinationAccountId: destination.id,
+        type: 'investment',
+        date: '2026-01-31',
+        amount: 100,
+        currency: 'EUR',
+        operation: { instrumentId: mine.id, side: 'buy', units: 1, unitPrice: 10, fee: 0 },
+      }),
+    )
+    const theirsTx = await runWithDb(
+      db,
+      transactionsRepo.create(other.id, {
+        accountId: otherAccount.id,
+        destinationAccountId: otherDestination.id,
+        type: 'investment',
+        date: '2026-01-31',
+        amount: 100,
+        currency: 'EUR',
+        operation: { instrumentId: theirs.id, side: 'buy', units: 1, unitPrice: 10, fee: 0 },
+      }),
+    )
 
-    const details = await runWithDb(db, transactionsRepo.listTradeDetailsByTransactions(user.id, [
-      mine.id,
-      theirs.id,
-    ]));
+    const details = await runWithDb(
+      db,
+      transactionsRepo.listTradeDetailsByTransactions(user.id, [mineTx.id, theirsTx.id]),
+    )
 
-    expect([...details.keys()]).toEqual([mine.id]);
-    expect(details.get(mine.id)?.symbol).toBe("MINE");
-  });
-});
+    expect([...details.keys()]).toEqual([mineTx.id])
+    expect(details.get(mineTx.id)?.instrumentId).toBe(mine.id)
+  })
+})

@@ -29,9 +29,7 @@ describe('configuración de cotizaciones persistente', () => {
 
   it('conserva el símbolo y el proveedor al reiniciar el cliente', async () => {
     let market = useMarketStore()
-    const cryptoId = useFinancialStateStore().state.accounts[0].id
     market.addInstrument({
-      investmentAssetId: cryptoId,
       type: 'crypto',
       symbol: 'BTC',
       quoteSymbol: 'BTC-EUR',
@@ -50,7 +48,6 @@ describe('configuración de cotizaciones persistente', () => {
         symbol: 'BTC',
         quoteSymbol: 'BTC-EUR',
         provider: 'yahoo',
-        investmentAssetId: cryptoId,
       }),
     ])
   })
@@ -58,7 +55,6 @@ describe('configuración de cotizaciones persistente', () => {
   it('conserva una configuración pendiente al reiniciar sin conexión y permite eliminarla', async () => {
     trip.setOffline(true)
     useMarketStore().addInstrument({
-      investmentAssetId: useFinancialStateStore().state.accounts[0].id,
       type: 'crypto',
       symbol: 'BTC-EUR',
       market: '',
@@ -75,26 +71,16 @@ describe('configuración de cotizaciones persistente', () => {
     expect((await trip.reload()).instruments).toHaveLength(0)
   })
 
-  it('no permite asignar la cotización a una cuenta de otro usuario', async () => {
+  it('enlace a un catálogo inexistente sin símbolo: rechazado, sin ficha creada', async () => {
     const other = await seedUser(trip.testDb.db, 'other-quote-user@example.com')
-    const account = (await runWithDb(trip.testDb.db, accountsRepository.listByUser(trip.userId)))[0]
     await expect(
       runWithDb(
         trip.testDb.db,
         marketRepository.createUserInstrument(other.id, {
           instrumentId: 'unmaterialized',
-          alias: account.id,
-          quoteConfig: {
-            type: 'crypto',
-            symbol: 'BTC-EUR',
-            provider: 'yahoo',
-            market: '',
-            currency: 'EUR',
-            active: true,
-          },
         }),
       ),
-    ).rejects.toThrow(/no existe o no pertenece/i)
+    ).rejects.toThrow(/no encontrado/i)
     expect(
       await runWithDb(trip.testDb.db, marketRepository.listUserInstrumentsByUser(other.id)),
     ).toEqual([])
@@ -102,7 +88,6 @@ describe('configuración de cotizaciones persistente', () => {
 
   it('elimina también la configuración al borrar su agrupación', async () => {
     useMarketStore().addInstrument({
-      investmentAssetId: useFinancialStateStore().state.accounts[0].id,
       type: 'crypto',
       symbol: 'BTC-EUR',
       market: '',
@@ -111,6 +96,6 @@ describe('configuración de cotizaciones persistente', () => {
     })
     expect((await trip.reload()).instruments).toHaveLength(1)
     useSettingsStore().removeEntity(useFinancialStateStore().state.accounts[0].id)
-    expect((await trip.reload()).instruments).toHaveLength(0)
+    expect((await trip.reload()).instruments).toHaveLength(1)
   })
 })

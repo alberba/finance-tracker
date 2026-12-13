@@ -17,11 +17,13 @@ async function seedAccountAndCategory(trip: RoundTrip) {
   const accionesId = useSettingsStore().addCategory('investment', 'Acciones')!.id
   const ocioId = useSettingsStore().addCategory('expense', 'Ocio')!.id
   useSettingsStore().addEntity('cash', 'MyInvestor', '0')
+  useSettingsStore().addEntity('investment', 'Cartera', '0')
   // The account's own identity, read from the state instead of assumed from
   // its name: a new entity carries the id the client minted (ADR 0001).
   const accountId = financialState.accounts[0].id
+  const investmentAccountId = financialState.accounts.find((a) => a.kind === 'investment')!.id
   await trip.reload()
-  return { accountId, accionesId, ocioId }
+  return { accountId, accionesId, ocioId, investmentAccountId }
 }
 
 describe('round trip: inversión', () => {
@@ -29,10 +31,11 @@ describe('round trip: inversión', () => {
   let accountId: string
   let accionesId: string
   let ocioId: string
+  let investmentAccountId: string
 
   beforeEach(async () => {
     trip = await startRoundTrip()
-    ;({ accountId, accionesId, ocioId } = await seedAccountAndCategory(trip))
+    ;({ accountId, accionesId, ocioId, investmentAccountId } = await seedAccountAndCategory(trip))
   })
 
   afterEach(() => {
@@ -54,6 +57,7 @@ describe('round trip: inversión', () => {
         fee: '1.20',
         movementCurrency: 'EUR',
         accountId,
+        destinationAccountId: investmentAccountId,
         declared: true,
       }),
     ).toBe(true)

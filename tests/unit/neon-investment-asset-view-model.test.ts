@@ -22,6 +22,7 @@ function operation(
     month: Number(date.slice(5, 7)) as Month,
     type: 'investment',
     accountId: 'broker',
+    destinationAccountId: category.toLowerCase(),
     categoryId: category,
     description: `${side === 'buy' ? 'Compra' : 'Venta'} ${units} VWCE`,
     amount: side === 'buy' ? gross + fee : gross - fee,
@@ -29,6 +30,7 @@ function operation(
     units,
     unitPrice,
     symbol: 'VWCE',
+    instrumentId: 'i-vwce',
     fee,
     declared,
   }
@@ -63,6 +65,7 @@ function portfolio(overrides: Record<string, unknown> = {}): State {
         type: 'investment',
         accountId: 'broker',
         categoryId: 'Oro',
+        destinationAccountId: 'oro',
         description: 'Aportación oro',
         amount: 200,
       },
@@ -74,7 +77,6 @@ function portfolio(overrides: Record<string, unknown> = {}): State {
     instruments: [
       {
         id: 'i-vwce',
-        investmentAssetId: 'fondos',
         type: 'etf',
         symbol: 'VWCE',
         market: 'XETRA',
@@ -150,7 +152,6 @@ describe('assetDetail', () => {
         ...portfolio().instruments,
         {
           id: 'i-iwda',
-          investmentAssetId: 'fondos',
           type: 'etf',
           symbol: 'IWDA',
           market: 'XETRA',

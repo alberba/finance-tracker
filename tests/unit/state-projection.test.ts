@@ -297,7 +297,6 @@ describe('projectSyncState', () => {
       expect.objectContaining({
         id: 'catalog-1',
         symbol: 'VUSA',
-        investmentAssetId: 'server-account',
       }),
     ])
     expect(state.quotes['catalog-1']).toEqual(

@@ -44,14 +44,49 @@ function portfolio(overrides: Record<string, unknown> = {}): State {
       { id: 'Oro', kind: 'investment', name: 'Oro', sortOrder: 1 },
     ],
     transactions: [
-      buy('t1', 'Fondos', '2026-01-10', 10, 100, 'VWCE'),
-      buy('t2', 'Fondos', '2026-02-15', 10, 120, 'VWCE'),
-      buy('t3', 'Oro', '2026-02-20', 4, 50, 'SGLN'),
-      buy('t4', 'Oro', '2026-05-02', 2, 60, 'SGLN'),
+      {
+        ...buy('t1', 'Fondos', '2026-01-10', 10, 100, 'VWCE'),
+        destinationAccountId: 'fondos',
+        instrumentId: 'inst-vwce',
+      },
+      {
+        ...buy('t2', 'Fondos', '2026-02-15', 10, 120, 'VWCE'),
+        destinationAccountId: 'fondos',
+        instrumentId: 'inst-vwce',
+      },
+      {
+        ...buy('t3', 'Oro', '2026-02-20', 4, 50, 'SGLN'),
+        destinationAccountId: 'oro',
+        instrumentId: 'inst-sgln',
+      },
+      {
+        ...buy('t4', 'Oro', '2026-05-02', 2, 60, 'SGLN'),
+        destinationAccountId: 'oro',
+        instrumentId: 'inst-sgln',
+      },
     ],
     wealthSnapshots: [],
     contributions: [],
-    instruments: [],
+    instruments: [
+      {
+        id: 'inst-vwce',
+        type: 'etf',
+        symbol: 'VWCE',
+        market: 'XETRA',
+        currency: 'EUR',
+        provider: 'yahoo',
+        active: true,
+      },
+      {
+        id: 'inst-sgln',
+        type: 'etf',
+        symbol: 'SGLN',
+        market: 'XLON',
+        currency: 'EUR',
+        provider: 'yahoo',
+        active: true,
+      },
+    ],
     quotes: {},
     ...overrides,
   })
@@ -78,7 +113,6 @@ describe('buildInvestmentDashboardViewModel · posiciones', () => {
       instruments: [
         {
           id: 'inst-aapl',
-          investmentAssetId: 'acciones',
           type: 'stock',
           symbol: 'AAPL',
           market: 'NASDAQ',
@@ -91,6 +125,7 @@ describe('buildInvestmentDashboardViewModel · posiciones', () => {
         {
           ...buy('t-aapl', 'AAPL', '2026-01-10', 1, 100, 'AAPL'),
           instrumentId: 'inst-aapl',
+          destinationAccountId: 'acciones',
         },
       ],
     })
@@ -133,8 +168,7 @@ describe('buildInvestmentDashboardViewModel · posiciones', () => {
     const state = portfolio({
       instruments: [
         {
-          id: 'i-vwce',
-          investmentAssetId: 'fondos',
+          id: 'inst-vwce',
           type: 'etf',
           symbol: 'VWCE',
           market: 'XETRA',

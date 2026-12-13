@@ -43,23 +43,20 @@ function updateCommand(entityId: string, description = 'Vinculado') {
   }
 }
 
-/** The private quote configuration a link depends on before its catalog id exists. */
+/** The catalog definition a link depends on before its tracking link exists (#622). */
 function configurationCommand(instrumentId = 'instrument-1') {
   return {
     action: 'create' as const,
     entityType: 'userInstrument' as const,
     data: {
-      id: instrumentId,
+      id: 'tracking-1',
       instrumentId,
-      alias: 'asset-1',
-      quoteConfig: {
-        type: 'etf',
-        symbol: 'LINK',
-        market: '',
-        currency: 'EUR',
-        provider: 'yahoo',
-        active: true,
-      },
+      symbol: 'LINK',
+      market: '',
+      type: 'etf',
+      currency: 'EUR',
+      provider: 'yahoo',
+      quoteSymbol: null,
     },
   }
 }

@@ -136,7 +136,6 @@ describe('NeonEntrySheet: compra desde Inversión', () => {
       draft.instruments = [
         {
           id: 'i-eth',
-          investmentAssetId: 'crypto',
           type: 'crypto',
           symbol: 'ETH',
           market: 'CRYPTO',

@@ -36,6 +36,7 @@ function buy(
     month: Number(date.slice(5, 7)) as Month,
     type: 'investment',
     accountId: 'broker',
+    destinationAccountId: category.toLowerCase(),
     categoryId: category,
     description: `Compra ${units} ${symbol ?? ''}`.trim(),
     amount: units * unitPrice,
@@ -43,6 +44,7 @@ function buy(
     units,
     unitPrice,
     symbol,
+    ...(symbol ? { instrumentId: 'i-vwce' } : {}),
     fee,
   }
 }
@@ -76,7 +78,6 @@ function portfolio(overrides: Record<string, unknown> = {}): State {
     instruments: [
       {
         id: 'i-vwce',
-        investmentAssetId: 'fondos',
         type: 'etf',
         symbol: 'VWCE',
         market: 'XETRA',

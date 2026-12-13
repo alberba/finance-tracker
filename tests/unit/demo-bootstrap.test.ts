@@ -61,14 +61,12 @@ function visibleState(state: State) {
       })),
     instruments: state.instruments.map((instrument) => ({
       id: instrument.id,
-      investmentAssetId: instrument.investmentAssetId,
       type: instrument.type,
       symbol: instrument.symbol,
       market: instrument.market,
       currency: instrument.currency,
-      provider: instrument.provider,
+      provider: instrument.provider ?? null,
       active: instrument.active,
-      openingUnits: instrument.openingUnits ?? 0,
     })),
     quotes: Object.fromEntries(
       Object.entries(state.quotes).map(([id, quote]) => [

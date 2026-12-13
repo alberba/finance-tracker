@@ -544,6 +544,7 @@ describe('confirmación recurrente durable con ahorro e inversión (#492)', () =
     const investment = await useRecurringStore().confirmPending(seeded.pendingId, {
       type: 'investment',
       accountId: BROKER_ID,
+      destinationAccountId: BROKER_ID,
       categoryId: useFinancialStateStore().state.categories.find((c) => c.name === 'Cripto')!.id,
       description: 'Compra BTC',
       amount: 1,

@@ -25,6 +25,14 @@ interface QueuedEntry {
   intent?: { intentId: string; step: string }
 }
 
+async function resolvedCatalogId(trip: RoundTrip): Promise<string | undefined> {
+  const catalog = await runWithDb(
+    trip.testDb.db,
+    marketRepository.getInstrumentByIdentity('LINK', ''),
+  )
+  return catalog?.id
+}
+
 async function queuedConfiguration(trip: RoundTrip): Promise<QueuedEntry> {
   return vi.waitFor(
     async () => {
@@ -91,21 +99,23 @@ describe('vinculación con una cotización recién configurada (#491)', () => {
 
     trip.setOffline(false)
     const state = await trip.reload()
-    expect(state.transactions.find((item) => item.id === targetId)).toMatchObject({ instrumentId })
+    expect(state.transactions.find((item) => item.id === targetId)?.instrumentId).toBe(
+      await resolvedCatalogId(trip),
+    )
     await waitForIntent(trip, (view) => view.intent.state === 'confirmed')
     expect(await trip.pending()).toHaveLength(0)
 
-    // One private configuration, one catalog reference and one linked movement.
+    // La configuración nueva y la sembrada conviven; el movimiento apunta al catálogo resuelto.
     const configured = await runWithDb(
       trip.testDb.db,
       marketRepository.listUserInstrumentsByUser(trip.userId),
     )
-    expect(configured).toHaveLength(1)
+    expect(configured).toHaveLength(2)
     const trade = await runWithDb(
       trip.testDb.db,
       transactionsRepository.getTradeDetailByTransaction(trip.userId, targetId),
     )
-    expect(trade?.instrumentId).toBe(configured[0].instrumentId)
+    expect(trade?.instrumentId).toBe(await resolvedCatalogId(trip))
   })
 
   it('despierta el vínculo desde la configuración confirmada, sin una consulta previa de caché', async () => {
@@ -142,13 +152,15 @@ describe('vinculación con una cotización recién configurada (#491)', () => {
       trip.testDb.db,
       marketRepository.listUserInstrumentsByUser(trip.userId),
     )
-    expect(configured).toHaveLength(1)
+    expect(configured).toHaveLength(2)
 
     // Once the transport is healthy again the queued movement reaches the
     // server and the link is confirmed.
     trip.setChangesFailing(false)
     const state = await trip.reload()
-    expect(state.transactions.find((item) => item.id === targetId)?.instrumentId).toBe(instrumentId)
+    expect(state.transactions.find((item) => item.id === targetId)?.instrumentId).toBe(
+      await resolvedCatalogId(trip),
+    )
     await waitForIntent(trip, (view) => view.intent.state === 'confirmed')
   })
 
@@ -167,9 +179,10 @@ describe('vinculación con una cotización recién configurada (#491)', () => {
       state: 'failed',
     })
     expect(await trip.pending()).toHaveLength(0)
+    // Solo queda la ficha sembrada del otro mercado.
     expect(
       await runWithDb(trip.testDb.db, marketRepository.listUserInstrumentsByUser(trip.userId)),
-    ).toHaveLength(0)
+    ).toHaveLength(1)
 
     const discarded = await trip.syncStore.discardIntent(failed.intent.id)
     expect(discarded).toMatchObject({ finalized: true, cancelled: 2, kept: 0 })
@@ -195,17 +208,24 @@ describe('vinculación con una cotización recién configurada (#491)', () => {
       trip.commandBatches().flat() as Array<{
         commandId: string
         entityType?: string
-        data?: { quoteConfig?: unknown }
+        data?: Record<string, unknown>
       }>
     ).filter((command) => command.entityType === 'userInstrument')
     expect(attempts).toHaveLength(2)
     expect(attempts[0].commandId).not.toBe(attempts[1].commandId)
-    expect(attempts[1].data?.quoteConfig).toEqual(attempts[0].data?.quoteConfig)
+    // Same content, new command (and a new tracking-row id for the retry).
+    const firstData = { ...(attempts[0].data ?? {}) }
+    const secondData = { ...(attempts[1].data ?? {}) }
+    delete firstData.id
+    delete secondData.id
+    expect(secondData).toEqual(firstData)
     expect(
       await runWithDb(trip.testDb.db, marketRepository.listUserInstrumentsByUser(trip.userId)),
-    ).toHaveLength(1)
+    ).toHaveLength(2)
     const state = await trip.reload()
-    expect(state.transactions.find((item) => item.id === targetId)?.instrumentId).toBe(instrumentId)
+    expect(state.transactions.find((item) => item.id === targetId)?.instrumentId).toBe(
+      await resolvedCatalogId(trip),
+    )
   })
 
   it('reenvía el mismo comando de configuración cuando se pierde su respuesta', async () => {
@@ -231,9 +251,9 @@ describe('vinculación con una cotización recién configurada (#491)', () => {
     )
     expect(
       await runWithDb(trip.testDb.db, marketRepository.listUserInstrumentsByUser(trip.userId)),
-    ).toHaveLength(1)
+    ).toHaveLength(2)
     expect(
       (await trip.reload()).transactions.find((item) => item.id === targetId)?.instrumentId,
-    ).toBe(instrumentId)
+    ).toBe(await resolvedCatalogId(trip))
   })
 })

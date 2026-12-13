@@ -34,6 +34,7 @@ function investmentPending(overrides: Partial<PendingMovement> = {}): PendingMov
     occurrenceDate: '2024-02-01',
     type: 'investment',
     accountId: 'broker',
+    destinationAccountId: 'broker',
     categoryId: 'Cripto',
     description: 'Aportación BTC',
     amount: 100,
@@ -53,29 +54,31 @@ function investmentPending(overrides: Partial<PendingMovement> = {}): PendingMov
 function setupState(pendingMovements: PendingMovement[]) {
   setActivePinia(createTestPinia())
   const financialStore = useFinancialStateStore()
-  financialStore.replaceState(makeState({
-    year: 2024,
-    currency: 'EUR',
-    accounts: [
-      { kind: 'cash', id: 'checking', name: 'Cuenta', openingBalance: 1000 },
-      { kind: 'cash', id: 'savings', name: 'Ahorro', openingBalance: 0 },
-      { kind: 'investment', id: 'broker', name: 'Binance', openingBalance: 500 },
-    ],
-    categories: [
-      { id: 'Vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 },
-      { id: 'Ocio', kind: 'expense', name: 'Ocio', sortOrder: 1 },
-      { id: 'Cripto', kind: 'investment', name: 'Cripto', sortOrder: 0 },
-    ],
-    transactions: [],
-    wealthSnapshots: [],
-    budgetCells: [],
-    goals: [],
-    contributions: [],
-    recurringRules: [],
-    pendingMovements,
-    instruments: [],
-    quotes: {},
-  }))
+  financialStore.replaceState(
+    makeState({
+      year: 2024,
+      currency: 'EUR',
+      accounts: [
+        { kind: 'cash', id: 'checking', name: 'Cuenta', openingBalance: 1000 },
+        { kind: 'cash', id: 'savings', name: 'Ahorro', openingBalance: 0 },
+        { kind: 'investment', id: 'broker', name: 'Binance', openingBalance: 500 },
+      ],
+      categories: [
+        { id: 'Vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 },
+        { id: 'Ocio', kind: 'expense', name: 'Ocio', sortOrder: 1 },
+        { id: 'Cripto', kind: 'investment', name: 'Cripto', sortOrder: 0 },
+      ],
+      transactions: [],
+      wealthSnapshots: [],
+      budgetCells: [],
+      goals: [],
+      contributions: [],
+      recurringRules: [],
+      pendingMovements,
+      instruments: [],
+      quotes: {},
+    }),
+  )
   return { financialStore, recurringStore: useRecurringStore() }
 }
 
@@ -196,6 +199,7 @@ describe('confirmPending — editing and confirming in one step (issue #408)', (
           description: 'Compra ETH',
           amount: 50,
           type: 'investment',
+          destinationAccountId: 'broker',
           symbol: 'eth',
           side: 'buy',
           units: 2,

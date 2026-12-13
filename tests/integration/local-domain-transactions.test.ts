@@ -6,6 +6,7 @@ import { migrateLocalDatabase } from '../../scripts/local-init.mjs'
 import * as schema from '../../src/db/schema'
 import * as accountsRepository from '../../src/db/repositories/accounts'
 import * as transactionsRepository from '../../src/db/repositories/transactions'
+import * as marketRepository from '../../src/db/repositories/market'
 import { interactiveTransaction } from '../../src/db/transaction-capability'
 import * as syncRepository from '../../src/db/repositories/sync'
 import { resolvePrincipal } from '../../src/lib/server/auth/principal'
@@ -86,15 +87,34 @@ it.each(['initialize', 'reset', 'import', 'replace'] as const)(
           openingBalance: 25,
         }),
       )
+      const destination = await runWithDb(
+        db,
+        accountsRepository.create('owner', {
+          name: 'Cartera',
+          kind: 'investment',
+          currency: 'EUR',
+          openingBalance: 0,
+        }),
+      )
+      const instrument = await runWithDb(
+        db,
+        marketRepository.createInstrument({
+          symbol: 'TEST',
+          market: '',
+          type: 'etf',
+          currency: 'EUR',
+        }),
+      )
       await runWithDb(
         db,
         transactionsRepository.create('owner', {
           accountId: account.id,
+          destinationAccountId: destination.id,
           type: 'investment',
           date: '2026-01-01',
           amount: -10,
           currency: 'EUR',
-          operation: { symbol: 'TEST', side: 'buy', units: 1, unitPrice: 10, fee: 0 },
+          operation: { instrumentId: instrument.id, side: 'buy', units: 1, unitPrice: 10, fee: 0 },
         }),
       )
     }
@@ -183,12 +203,15 @@ it('rolls back a command including changes, cursor and result while retaining it
   sqlite.exec(`CREATE TRIGGER fail_result BEFORE UPDATE OF result ON sync_commands
     BEGIN SELECT RAISE(ABORT, 'injected result failure'); END`)
   await expect(
-    runWithDb(db, applyOneCommand('owner', {
-      commandId: 'failed-command',
-      action: 'create',
-      entityType: 'account',
-      data: { name: 'Rollback account', kind: 'cash', currency: 'EUR', openingBalance: 0 },
-    })),
+    runWithDb(
+      db,
+      applyOneCommand('owner', {
+        commandId: 'failed-command',
+        action: 'create',
+        entityType: 'account',
+        data: { name: 'Rollback account', kind: 'cash', currency: 'EUR', openingBalance: 0 },
+      }),
+    ),
   ).rejects.toThrow()
   expect(await runWithDb(db, accountsRepository.listByUser('owner'))).toEqual([])
   expect(await db.select().from(schema.syncChanges)).toEqual([])
@@ -243,7 +266,9 @@ it('recovers a failed command after its lease expires and replays the committed 
   await expect(runWithDb(db, applyOneCommand('owner', command))).rejects.toMatchObject({
     cause: { message: 'injected result failure' },
   })
-  expect(await runWithDb(db, applyOneCommand('owner', command))).toMatchObject({ status: 'in_progress' })
+  expect(await runWithDb(db, applyOneCommand('owner', command))).toMatchObject({
+    status: 'in_progress',
+  })
   sqlite.exec('DROP TRIGGER fail_result')
   // Advance only this reservation's lease, independent of wall-clock ordering.
   sqlite
@@ -277,22 +302,30 @@ it('rolls back the investment operation and movement with sync metadata on a fin
       openingBalance: 0,
     }),
   )
+  const instrument = await runWithDb(
+    db,
+    marketRepository.createInstrument({ symbol: 'TEST', market: '', type: 'etf', currency: 'EUR' }),
+  )
   sqlite.exec(`CREATE TRIGGER fail_result BEFORE UPDATE OF result ON sync_commands
     BEGIN SELECT RAISE(ABORT, 'injected result failure'); END`)
   await expect(
-    runWithDb(db, applyOneCommand('owner', {
-      commandId: 'investment-command',
-      action: 'create',
-      entityType: 'transaction',
-      data: {
-        accountId: account.id,
-        type: 'investment',
-        date: '2026-01-01',
-        amount: -10,
-        currency: 'EUR',
-        operation: { symbol: 'TEST', side: 'buy', units: 1, unitPrice: 10, fee: 0 },
-      },
-    })),
+    runWithDb(
+      db,
+      applyOneCommand('owner', {
+        commandId: 'investment-command',
+        action: 'create',
+        entityType: 'transaction',
+        data: {
+          accountId: account.id,
+          destinationAccountId: account.id,
+          type: 'investment',
+          date: '2026-01-01',
+          amount: -10,
+          currency: 'EUR',
+          operation: { instrumentId: instrument.id, side: 'buy', units: 1, unitPrice: 10, fee: 0 },
+        },
+      }),
+    ),
   ).rejects.toThrow()
   expect(await db.select().from(schema.transactions)).toEqual([])
   expect(await db.select().from(schema.investmentTradeDetails)).toEqual([])
@@ -372,6 +405,7 @@ it.each(['', '?mode=replace'])(
         transactions: [
           {
             accountId: 'broker',
+            destinationAccountId: 'broker',
             type: 'investment',
             date: '2026-01-01',
             amount: -10,

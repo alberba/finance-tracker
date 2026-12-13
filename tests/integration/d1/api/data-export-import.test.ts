@@ -47,8 +47,7 @@ function comparable(exported: Row): Row {
     for (const [key, field] of Object.entries(value as Row)) {
       if (VOLATILE_KEYS.has(key) || key === 'snapshotId' || key === 'contributionId') continue
       out[key] =
-        (['accountId', 'destinationAccountId', 'categoryId', 'recurringRuleId'].includes(key) ||
-          (key === 'alias' && names.has(String(field)))) &&
+        ['accountId', 'destinationAccountId', 'categoryId', 'recurringRuleId'].includes(key) &&
         typeof field === 'string'
           ? `→${names.get(field) ?? '?'}`
           : strip(field)
@@ -90,8 +89,10 @@ async function seedFullDataset(db: TestDatabase['db'], userId: string): Promise<
     db,
     marketRepository.createInstrument({
       symbol: 'VWCE',
-      normalizedSymbol: 'VWCE',
+      market: 'XETRA',
+      type: 'etf',
       provider: 'test',
+      quoteSymbol: 'VWCE.DE',
       currency: 'EUR',
     }),
   )
@@ -99,21 +100,6 @@ async function seedFullDataset(db: TestDatabase['db'], userId: string): Promise<
     db,
     marketRepository.createUserInstrument(userId, {
       instrumentId: instrument.id,
-      categoryId: category.id,
-      alias: account.id,
-      quoteConfig: {
-        symbol: 'VWCE',
-        quoteSymbol: 'VWCE.DE',
-        type: 'etf',
-        provider: 'test',
-        currency: 'EUR',
-        market: 'XETRA',
-        active: true,
-        holdingUnits: 2.5,
-        holdingsSource: 'manual',
-        holdingsAsOf: '2026-04-01',
-        holdingsUpdatedAt: '2026-04-01T10:00:00Z',
-      },
     }),
   )
   await runWithDb(
@@ -132,7 +118,6 @@ async function seedFullDataset(db: TestDatabase['db'], userId: string): Promise<
       accountingMonth: 4,
       operation: {
         instrumentId: instrument.id,
-        symbol: 'VWCE',
         side: 'buy',
         units: 2.5,
         unitPrice: 100,
@@ -585,6 +570,7 @@ describe('GET /api/data/export + POST /api/data/import', () => {
       'exportedAt',
       'format',
       'goals',
+      'instruments',
       'pendingMovements',
       'recurringRules',
       'settings',
@@ -606,7 +592,6 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     expect(investment.destinationAccountId).toEqual(expect.any(String))
     expect(investment.operation).toEqual({
       instrumentId: expect.any(String),
-      symbol: 'VWCE',
       side: 'buy',
       units: 2.5,
       unitPrice: 100,
