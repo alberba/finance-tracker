@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { syncSettingsUpdate } from '../../../lib/client/command-mapping'
 import { type InvestmentGrouping } from '../../../lib/investment-grouping'
 import { useFinancialStateStore } from '../../../stores/financial-state'
+import { useSyncStore } from '../../../stores/sync'
 
 /**
  * How the cover of Inversión groups its positions (#562): by account, by
@@ -22,7 +23,7 @@ export const useInvestmentGroupingStore = defineStore('neon-investment-grouping'
     financialState.commitState((draft) => {
       draft.investmentGrouping = next
     })
-    void syncSettingsUpdate({ investmentGrouping: next })
+    void useSyncStore().runIntention(syncSettingsUpdate({ investmentGrouping: next }), undefined)
   }
 
   return { grouping, setGrouping }

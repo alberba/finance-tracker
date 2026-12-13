@@ -13,6 +13,7 @@ import {
 import type { Category, Goal, GoalKey } from '../scripts/types'
 import { round2 } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
+import { useSyncStore } from './sync'
 import { useUiStore } from './ui'
 
 export type SavingGoalInput = Omit<Goal, 'id' | 'key'>
@@ -87,7 +88,7 @@ export const useGoalsStore = defineStore('goals', () => {
     financialStateStore.commitState((draft) => {
       draft.categories.push(category)
     })
-    void publishCategoryCreate(category)
+    void useSyncStore().runIntention(publishCategoryCreate(category), undefined)
     return category
   }
 
@@ -114,7 +115,7 @@ export const useGoalsStore = defineStore('goals', () => {
         ...savingGoalPlan(input),
       })
     })
-    warnIfGoalNotSaved(publishSavingGoalCreate(id))
+    warnIfGoalNotSaved(useSyncStore().runIntention(publishSavingGoalCreate(id), false))
     showToast(message)
     return true
   }
@@ -129,7 +130,7 @@ export const useGoalsStore = defineStore('goals', () => {
       goal.targetAmount = round2(input.targetAmount)
       Object.assign(goal, savingGoalPlan(input))
     })
-    warnIfGoalNotSaved(publishSavingGoalUpdate(id))
+    warnIfGoalNotSaved(useSyncStore().runIntention(publishSavingGoalUpdate(id), false))
     showToast('Objetivo de ahorro guardado.')
     return true
   }
@@ -150,7 +151,7 @@ export const useGoalsStore = defineStore('goals', () => {
       }
     })
     for (const id of affectedIds) {
-      warnIfGoalNotSaved(publishSavingGoalUpdate(id))
+      warnIfGoalNotSaved(useSyncStore().runIntention(publishSavingGoalUpdate(id), false))
     }
     showToast(message)
   }
@@ -161,7 +162,7 @@ export const useGoalsStore = defineStore('goals', () => {
       const index = draft.goals.findIndex((item) => item.id === id)
       if (index >= 0) draft.goals.splice(index, 1)
     })
-    warnIfGoalNotSaved(publishSavingGoalRemove(id, version))
+    warnIfGoalNotSaved(useSyncStore().runIntention(publishSavingGoalRemove(id, version), false))
     showToast('Objetivo de ahorro eliminado.')
   }
 

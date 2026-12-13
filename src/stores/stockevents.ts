@@ -22,6 +22,7 @@ import type { Transaction } from '../scripts/types'
 import { categoryNameOf } from '../lib/categories'
 import { syncSettingsUpdate } from '../lib/client/command-mapping'
 import { useFinancialStateStore } from './financial-state'
+import { useSyncStore } from './sync'
 
 export interface StockEventsSymbolRow {
   symbol: string
@@ -173,7 +174,7 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     financialStateStore.commitState((draft) => {
       draft.stockEvents.enabled = enabled
     })
-    void syncSettingsUpdate({ stockeventsEnabled: enabled })
+    void useSyncStore().runIntention(syncSettingsUpdate({ stockeventsEnabled: enabled }), undefined)
     showToast(
       enabled
         ? 'Sincronización con Stock Events activada.'
@@ -185,7 +186,10 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     financialStateStore.commitState((draft) => {
       draft.stockEvents.tradesToCash = tradesToCash
     })
-    void syncSettingsUpdate({ stockeventsTradesToCash: tradesToCash })
+    void useSyncStore().runIntention(
+      syncSettingsUpdate({ stockeventsTradesToCash: tradesToCash }),
+      undefined,
+    )
   }
 
   async function loadWatchlists(): Promise<void> {

@@ -7,9 +7,10 @@ import { syncSettingsUpdate } from '../../src/lib/client/command-mapping'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useUiStore } from '../../src/stores/ui'
 
-vi.mock('../../src/lib/client/command-mapping', () => ({
-  syncSettingsUpdate: vi.fn().mockResolvedValue(undefined),
-}))
+vi.mock('../../src/lib/client/command-mapping', async () => {
+  const { Effect } = await import('effect')
+  return { syncSettingsUpdate: vi.fn(() => Effect.void) }
+})
 
 const Host = defineComponent({
   setup() {

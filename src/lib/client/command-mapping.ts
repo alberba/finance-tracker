@@ -80,15 +80,22 @@
  *   intentionally not routed through the sync command outbox.
  */
 
+import { Deferred, Effect } from 'effect'
+
 import type { DashboardLayoutPreference } from '../dashboard-layout'
 import type { InvestmentGrouping } from '../investment-grouping'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
 import type { SyncEntityType } from '../server/sync/command-schemas'
 import { newId } from './ids'
-import type { PendingCreateMatch } from './outbox'
+import { InvalidCommandError, type PendingCreateMatch } from './outbox'
+import type { ClientRuntimeServices } from './runtime'
+import type { ClientStorageError } from './storage'
 
 type JsonRecord = Record<string, unknown>
+
+/** Errors an intention can fail with (#625): the store shows these typed. */
+export type IntentionError = InvalidCommandError | ClientStorageError
 
 /**
  * Predicate over a row: it selects a cached entity out of the local cache,
@@ -99,7 +106,15 @@ type JsonRecord = Record<string, unknown>
  */
 export type EntityMatch = PendingCreateMatch
 
-const pendingEntityCreates = new Map<string, Promise<string | null>>()
+/**
+ * Creates still landing in this tab's outbox, by user/entity/id. The value
+ * is a latch several effects can wait on (#624, #625): it completes with
+ * the created id (or `null` when the create could not be queued) as soon as
+ * the create's own effect settles, and is dropped then. Only ordering is
+ * at stake — the create still has to land in the FIFO queue ahead of any
+ * command that references it.
+ */
+const pendingEntityCreates = new Map<string, Deferred.Deferred<string | null>>()
 
 function entityCreateKey(
   userId: string | null,
@@ -122,14 +137,14 @@ function warn(entityType: SyncEntityType, localId: string, verb: string): void {
   }
 }
 
-/** Enqueues an `update` addressed at the server row a resolved ref points to. */
+/** Enqueues an `update` addressed by id with the version the intention carries. */
 function enqueueUpdate(
   syncStore: ReturnType<typeof useSyncStore>,
   entityType: SyncEntityType,
   ref: { entityId: string; version: number },
   patch: JsonRecord,
-): Promise<unknown> {
-  return syncStore.enqueueCommand({
+): Effect.Effect<unknown, IntentionError, ClientRuntimeServices> {
+  return syncStore.enqueueCommandEffect({
     action: 'update',
     entityType,
     entityId: ref.entityId,
@@ -138,13 +153,13 @@ function enqueueUpdate(
   })
 }
 
-/** Enqueues a `remove` addressed at the server row a resolved ref points to. */
+/** Enqueues a `remove` addressed by id with the version the intention carries. */
 function enqueueRemove(
   syncStore: ReturnType<typeof useSyncStore>,
   entityType: SyncEntityType,
   ref: { entityId: string; version: number },
-): Promise<unknown> {
-  return syncStore.enqueueCommand({
+): Effect.Effect<unknown, IntentionError, ClientRuntimeServices> {
+  return syncStore.enqueueCommandEffect({
     action: 'remove',
     entityType,
     entityId: ref.entityId,
@@ -160,36 +175,47 @@ function enqueueRemove(
  *
  * `data.id` wins over the `id` argument when the caller already minted one
  * (e.g. a category that another command in the same batch has to reference).
+ * A typed queueing failure (`InvalidCommandError`/`ClientStorageError`)
+ * fails this effect; the store action running it decides how to show it.
  */
-export async function syncCreate(
+export function syncCreate(
   entityType: SyncEntityType,
   id: string,
   data: JsonRecord,
-): Promise<boolean | void> {
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   const syncStore = useSyncStore()
   const entityId = typeof data.id === 'string' && data.id ? data.id : id
   const key = entityCreateKey(syncStore.userId, entityType, entityId)
-  const alreadyCreating = pendingEntityCreates.get(key)
-  if (alreadyCreating) return Boolean(await alreadyCreating)
-
-  const creation = (async () => {
+  return Effect.gen(function* () {
+    const alreadyCreating = pendingEntityCreates.get(key)
+    if (alreadyCreating) {
+      const created = yield* Deferred.await(alreadyCreating)
+      return Boolean(created)
+    }
+    const deferred = yield* Deferred.make<string | null>()
+    pendingEntityCreates.set(key, deferred)
     // Already queued in this outbox (this tab or another): one create per id.
     // An already-acknowledged id is the server's idempotent `noop` on replay.
-    const queuedId = await syncStore.peekPendingCreateId(entityType, identityMatch(entityId))
-    if (queuedId) return queuedId
-    const entry = await syncStore.enqueueCommand({
-      action: 'create',
-      entityType,
-      data: { ...data, id: entityId },
-    })
-    return entry ? entityId : null
-  })()
-  pendingEntityCreates.set(key, creation)
-  try {
-    return Boolean(await creation)
-  } finally {
-    if (pendingEntityCreates.get(key) === creation) pendingEntityCreates.delete(key)
-  }
+    const exit = yield* Effect.exit(
+      Effect.gen(function* () {
+        const queuedId = yield* syncStore.peekPendingCreateIdEffect(
+          entityType,
+          identityMatch(entityId),
+        )
+        if (queuedId) return queuedId
+        const entry = yield* syncStore.enqueueCommandEffect({
+          action: 'create',
+          entityType,
+          data: { ...data, id: entityId },
+        })
+        return entry ? entityId : null
+      }),
+    )
+    yield* Deferred.succeed(deferred, exit._tag === 'Success' ? exit.value : null)
+    if (pendingEntityCreates.get(key) === deferred) pendingEntityCreates.delete(key)
+    const createdId = yield* exit
+    return Boolean(createdId)
+  })
 }
 
 /**
@@ -236,14 +262,16 @@ function versionInState(entityType: SyncEntityType, entityId: string): number | 
  * is how its row reached this tab's `State`), and a synced row needs no
  * wait — FIFO does the rest.
  */
-export async function awaitQueuedCreate(
+export function awaitQueuedCreate(
   entityType: SyncEntityType,
   entityId: string,
-): Promise<void> {
-  const creating = pendingEntityCreates.get(
-    entityCreateKey(useSyncStore().userId, entityType, entityId),
-  )
-  if (creating) await creating.catch(() => null)
+): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    const creating = pendingEntityCreates.get(
+      entityCreateKey(useSyncStore().userId, entityType, entityId),
+    )
+    if (creating) yield* Deferred.await(creating).pipe(Effect.ignore)
+  })
 }
 
 /**
@@ -252,35 +280,41 @@ export async function awaitQueuedCreate(
  * no version yet (the create has not been acknowledged). Warns (does not
  * throw) if neither applies.
  */
-export async function syncUpdate(
+export function syncUpdate(
   entityType: SyncEntityType,
   localId: string,
   patch: JsonRecord,
   version?: number,
-): Promise<boolean | void> {
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   const syncStore = useSyncStore()
-  if (typeof version === 'number') {
-    return Boolean(
-      await enqueueUpdate(syncStore, entityType, { entityId: localId, version }, patch),
+  return Effect.gen(function* () {
+    if (typeof version === 'number') {
+      return Boolean(
+        yield* enqueueUpdate(syncStore, entityType, { entityId: localId, version }, patch),
+      )
+    }
+    const merged = yield* syncStore.mergeIntoPendingCreateEffect(
+      entityType,
+      identityMatch(localId),
+      patch,
     )
-  }
-  const merged = await syncStore.mergeIntoPendingCreate(entityType, identityMatch(localId), patch)
-  if (merged) return true
-  // A create may have been acknowledged while waiting for the outbox lock;
-  // its version has reached the State by then.
-  const acknowledgedVersion = versionInState(entityType, localId)
-  if (typeof acknowledgedVersion === 'number') {
-    return Boolean(
-      await enqueueUpdate(
-        syncStore,
-        entityType,
-        { entityId: localId, version: acknowledgedVersion },
-        patch,
-      ),
-    )
-  }
-  warn(entityType, localId, 'actualizar')
-  return false
+    if (merged) return true
+    // A create may have been acknowledged while waiting for the outbox lock;
+    // its version has reached the State by then.
+    const acknowledgedVersion = versionInState(entityType, localId)
+    if (typeof acknowledgedVersion === 'number') {
+      return Boolean(
+        yield* enqueueUpdate(
+          syncStore,
+          entityType,
+          { entityId: localId, version: acknowledgedVersion },
+          patch,
+        ),
+      )
+    }
+    warn(entityType, localId, 'actualizar')
+    return false
+  })
 }
 
 /**
@@ -288,28 +322,30 @@ export async function syncUpdate(
  * carries, or cancels the still-queued `create` if the entity never
  * synced. Warns if neither applies.
  */
-export async function syncRemove(
+export function syncRemove(
   entityType: SyncEntityType,
   localId: string,
   version?: number,
-): Promise<boolean | void> {
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   const syncStore = useSyncStore()
-  if (typeof version === 'number') {
-    return Boolean(await enqueueRemove(syncStore, entityType, { entityId: localId, version }))
-  }
-  const cancelled = await syncStore.cancelPendingCreate(entityType, identityMatch(localId))
-  if (cancelled) return true
-  const acknowledgedVersion = versionInState(entityType, localId)
-  if (typeof acknowledgedVersion === 'number') {
-    return Boolean(
-      await enqueueRemove(syncStore, entityType, {
-        entityId: localId,
-        version: acknowledgedVersion,
-      }),
-    )
-  }
-  warn(entityType, localId, 'eliminar')
-  return false
+  return Effect.gen(function* () {
+    if (typeof version === 'number') {
+      return Boolean(yield* enqueueRemove(syncStore, entityType, { entityId: localId, version }))
+    }
+    const cancelled = yield* syncStore.cancelPendingCreateEffect(entityType, identityMatch(localId))
+    if (cancelled) return true
+    const acknowledgedVersion = versionInState(entityType, localId)
+    if (typeof acknowledgedVersion === 'number') {
+      return Boolean(
+        yield* enqueueRemove(syncStore, entityType, {
+          entityId: localId,
+          version: acknowledgedVersion,
+        }),
+      )
+    }
+    warn(entityType, localId, 'eliminar')
+    return false
+  })
 }
 
 /**
@@ -333,28 +369,30 @@ export async function syncRemove(
  * supplied one, and one is minted here otherwise (ADR 0001) — the local id
  * *is* the row's primary key, so nothing correlates the two afterwards.
  */
-export async function syncUpsertByKey(
+export function syncUpsertByKey(
   entityType: SyncEntityType,
   existing: { id: string; version: number } | null,
   matches: EntityMatch,
   data: JsonRecord,
   updateData: JsonRecord = data,
-): Promise<void> {
+): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
   const syncStore = useSyncStore()
-  if (existing) {
-    await enqueueUpdate(
-      syncStore,
-      entityType,
-      { entityId: existing.id, version: existing.version },
-      updateData,
-    )
-    return
-  }
-  const merged = await syncStore.mergeIntoPendingCreate(entityType, matches, data)
-  if (merged !== false) {
-    return
-  }
-  await syncCreate(entityType, newId(), data)
+  return Effect.gen(function* () {
+    if (existing) {
+      yield* enqueueUpdate(
+        syncStore,
+        entityType,
+        { entityId: existing.id, version: existing.version },
+        updateData,
+      )
+      return
+    }
+    const merged = yield* syncStore.mergeIntoPendingCreateEffect(entityType, matches, data)
+    if (merged !== false) {
+      return
+    }
+    yield* syncCreate(entityType, newId(), data)
+  })
 }
 
 /**
@@ -363,7 +401,7 @@ export async function syncUpsertByKey(
  * carries (audit §6.4); `null` means this device has never seen the row, which
  * the server reads as "create it".
  */
-export async function syncSettingsUpdate(patch: {
+export function syncSettingsUpdate(patch: {
   dashboardLayout?: DashboardLayoutPreference | null
   investmentGrouping?: InvestmentGrouping
   currency?: string
@@ -379,12 +417,14 @@ export async function syncSettingsUpdate(patch: {
   stockeventsEnabled?: boolean
   stockeventsTradesToCash?: boolean
   stockeventsCashMappings?: Array<{ accountId: string | null; watchlistId: string }>
-}): Promise<void> {
+}): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
   const syncStore = useSyncStore()
-  const baseVersion = await syncStore.getSettingsVersion()
-  await syncStore.enqueueCommand({
-    action: 'settingsUpdate',
-    ...(baseVersion === null ? {} : { baseVersion }),
-    patch,
+  return Effect.gen(function* () {
+    const baseVersion = yield* syncStore.getSettingsVersionEffect()
+    yield* syncStore.enqueueCommandEffect({
+      action: 'settingsUpdate',
+      ...(baseVersion === null ? {} : { baseVersion }),
+      patch,
+    })
   })
 }

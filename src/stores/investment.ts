@@ -25,6 +25,7 @@ import { publishMovementCreate } from '../lib/client/movement-commands'
 import type { Transaction } from '../scripts/types'
 import { monthFromISO, todayISO, uid } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
+import { useSyncStore } from './sync'
 import { useStockEventsStore } from './stockevents'
 import { useUiStore } from './ui'
 
@@ -224,10 +225,10 @@ export const useInvestmentStore = defineStore('investment', () => {
     if (createdInstrument) {
       void (async () => {
         await useMarketStore().queueInstrumentCreate(createdInstrument)
-        await publishMovementCreate(transaction.id, transaction)
+        await useSyncStore().runIntention(publishMovementCreate(transaction.id, transaction), false)
       })()
     } else {
-      void publishMovementCreate(transaction.id, transaction)
+      void useSyncStore().runIntention(publishMovementCreate(transaction.id, transaction), false)
     }
     showToast('Movimiento de inversión guardado.')
     void stockEventsStore.syncMovement(transaction, { toCash: input.toCash })

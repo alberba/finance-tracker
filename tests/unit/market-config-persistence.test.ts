@@ -1,12 +1,9 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, expect, it, vi } from 'vitest'
 
-const { create, update, session } = vi.hoisted(() => ({
+const { create, update } = vi.hoisted(() => ({
   create: vi.fn(),
   update: vi.fn(),
-  session: {
-    userId: 'quote-owner',
-  },
 }))
 vi.mock('../../src/lib/client/command-mapping', () => ({
   syncCreate: create,
@@ -14,23 +11,28 @@ vi.mock('../../src/lib/client/command-mapping', () => ({
   syncRemove: vi.fn(),
 }))
 vi.mock('../../src/lib/client/demo-source', () => ({ isReadOnlyDemoActive: () => false }))
-vi.mock('../../src/stores/sync', () => ({ useSyncStore: () => session }))
+import { Effect } from 'effect'
+
 import { useMarketStore } from '../../src/stores/market'
+import { useSyncStore } from '../../src/stores/sync'
 
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
+  // The real sync store, never initialized: its runner executes the mocked
+  // intention effects detached, and its userId is the write's owner (#625).
+  useSyncStore().userId = 'quote-owner'
 })
 
 it('guarda el ticker elegido al dar de alta el símbolo, en la definición del catálogo (#622)', async () => {
   let persisted: Record<string, unknown> | null = null
-  create.mockImplementation(async (_type, _id, data) => {
+  create.mockImplementation((_type, _id, data) => {
     persisted ??= data
-    return true
+    return Effect.succeed(true)
   })
-  update.mockImplementation(async (_type, _id, patch) => {
+  update.mockImplementation((_type, _id, patch) => {
     persisted = { ...persisted, ...patch }
-    return true
+    return Effect.succeed(true)
   })
   const market = useMarketStore()
   market.addInstrument({
@@ -55,13 +57,13 @@ it('guarda el ticker elegido al dar de alta el símbolo, en la definición del c
 
 it('al cambiar el ticker lo guarda en el catálogo y conserva el símbolo visible', async () => {
   const persisted: Record<string, unknown>[] = []
-  create.mockImplementation(async (_type, _id, data) => {
+  create.mockImplementation((_type, _id, data) => {
     persisted.push(data)
-    return true
+    return Effect.succeed(true)
   })
-  update.mockImplementation(async (_type, _id, patch) => {
+  update.mockImplementation((_type, _id, patch) => {
     persisted.push(patch)
-    return true
+    return Effect.succeed(true)
   })
   const market = useMarketStore()
   market.addInstrument({

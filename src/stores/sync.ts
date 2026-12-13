@@ -1,4 +1,4 @@
-import { Data, Effect } from 'effect'
+import { Cause, Data, Effect } from 'effect'
 import { defineStore, getActivePinia } from 'pinia'
 import { computed, onScopeDispose, shallowRef } from 'vue'
 
@@ -233,9 +233,7 @@ export const useSyncStore = defineStore('sync', () => {
    * value without touching storage, and a service-free effect (a test
    * double) still runs.
    */
-  async function runEffect<A, E>(
-    effect: Effect.Effect<A, E, ClientRuntimeServices>,
-  ): Promise<A> {
+  async function runEffect<A, E>(effect: Effect.Effect<A, E, ClientRuntimeServices>): Promise<A> {
     const active = runtime
     if (!active) return runDetachedEffect(effect as Effect.Effect<A, E>)
     return active.run(effect)
@@ -319,25 +317,32 @@ export const useSyncStore = defineStore('sync', () => {
    * next startup/reconnection retries it.
    */
   function resumeIntents(): SyncEffect<void> {
-    return Effect.promise(async () => {
+    return Effect.gen(function* () {
       if (!isReady() || isReadOnlyDemoActive()) return
       const [
         { resumeInstrumentLinks },
         { resumePendingConfirmations },
         { resumeRecurringRuleWrites },
-      ] = await Promise.all([
-        import('../lib/client/instrument-link'),
-        import('../lib/client/recurring-write'),
-        import('../lib/client/recurring-rule-write'),
-      ])
-      await resumeInstrumentLinks()
-      await resumePendingConfirmations()
-      await resumeRecurringRuleWrites()
+      ] = yield* Effect.promise(() =>
+        Promise.all([
+          import('../lib/client/instrument-link'),
+          import('../lib/client/recurring-write'),
+          import('../lib/client/recurring-rule-write'),
+        ]),
+      )
+      yield* resumeInstrumentLinks()
+      yield* resumePendingConfirmations()
+      yield* resumeRecurringRuleWrites()
     }).pipe(
-      Effect.catch((error) =>
-        Effect.sync(() => {
-          lastError.value = errorMessage(error, 'No se pudo reanudar un cambio guardado.')
-        }),
+      Effect.catchCause((cause): Effect.Effect<void> =>
+        Cause.hasInterruptsOnly(cause)
+          ? (Effect.failCause(cause) as unknown as Effect.Effect<void>)
+          : Effect.sync(() => {
+              lastError.value = errorMessage(
+                Cause.squash(cause),
+                'No se pudo reanudar un cambio guardado.',
+              )
+            }),
       ),
     )
   }
@@ -690,8 +695,7 @@ export const useSyncStore = defineStore('sync', () => {
         Effect.orElseSucceed(() => pendingCount.value),
       )
       // En el demo la publicación queda en la cola local, sin envío (#606).
-      if (!isLocalDemo() && results.some((result) => result.outcome === 'published'))
-        void syncNow()
+      if (!isLocalDemo() && results.some((result) => result.outcome === 'published')) void syncNow()
       return results
     }).pipe(
       Effect.catchTag('InvalidCommandError', (error) =>
@@ -757,10 +761,7 @@ export const useSyncStore = defineStore('sync', () => {
     }).pipe(
       Effect.catchTag('ClientStorageError', (error) =>
         Effect.sync(() => {
-          lastError.value = errorMessage(
-            error,
-            'No se pudieron leer las vinculaciones guardadas.',
-          )
+          lastError.value = errorMessage(error, 'No se pudieron leer las vinculaciones guardadas.')
           return intents.value
         }),
       ),
@@ -821,8 +822,9 @@ export const useSyncStore = defineStore('sync', () => {
       if (isReadOnlyDemoActive() || !isReady()) return null
       const entries = yield* listOutbox()
       return (
-        entries.find((entry) => entry.intent?.intentId === intentId && entry.intent.step === step) ??
-        null
+        entries.find(
+          (entry) => entry.intent?.intentId === intentId && entry.intent.step === step,
+        ) ?? null
       )
     })
   }
@@ -1760,7 +1762,7 @@ export const useSyncStore = defineStore('sync', () => {
       const { recoverLinkedMovement } = await import('../lib/client/instrument-link')
       for (const conflict of conflicts) {
         try {
-          await recoverLinkedMovement(conflict)
+          await run(recoverLinkedMovement(conflict))
         } catch (error) {
           lastError.value = errorMessage(error, 'No se pudo reintentar la vinculación.')
           showToast('⚠️ No se pudo reintentar la vinculación de un movimiento.')

@@ -3,6 +3,7 @@ import { computed, watch } from 'vue'
 import { syncSettingsUpdate } from '../../lib/client/command-mapping'
 import { isDemoMode } from '../../scripts/demo-mode'
 import { useFinancialStateStore } from '../../stores/financial-state'
+import { useSyncStore } from '../../stores/sync'
 import { useUiStore } from '../../stores/ui'
 import { FRAME_QUERY } from '../ui/sheet-drag'
 import { useFinanceReady } from '../../composables/useFinanceReady'
@@ -70,7 +71,7 @@ export function useTour() {
     financial.commitState((draft) => {
       draft[FLAG[on]] = true
     })
-    void syncSettingsUpdate({ [FLAG[on]]: true })
+    void useSyncStore().runIntention(syncSettingsUpdate({ [FLAG[on]]: true }), undefined)
   }
 
   /** Closed without counting as seen (the window crossed the frame breakpoint). */

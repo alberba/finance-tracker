@@ -271,7 +271,7 @@ function initSyncMenu(): void {
       const target = syncStore.intents.find((view) => view.intent.id === intent.intent.id)
       if (!target) return Promise.resolve(false)
       if (isRecurringIntentKind(target.intent.kind)) {
-        return runRecurringIntentAction(target.intent, action)
+        return syncStore.runIntention(runRecurringIntentAction(target.intent, action), false)
       }
       return action === 'retry'
         ? syncStore.retryIntent(target.intent.id).then(() => true)

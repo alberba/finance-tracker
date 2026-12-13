@@ -290,7 +290,7 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
     } finally {
       queueDb.close()
     }
-    await resumePendingConfirmations()
+    await useSyncStore().runEffect(resumePendingConfirmations())
 
     // The acked movement command was retired from the queue; only the pending
     // update that references the confirmed movement remains.
@@ -355,7 +355,7 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
     } finally {
       acknowledgement.close()
     }
-    await resumePendingConfirmations()
+    await useSyncStore().runEffect(resumePendingConfirmations())
 
     const pendingEntry = await vi.waitFor(
       async () => {
@@ -381,7 +381,7 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
 
     // Both steps are confirmed and the pending is linked in local state: the
     // reservation can be forgotten without enabling a second movement.
-    await resumePendingConfirmations()
+    await useSyncStore().runEffect(resumePendingConfirmations())
     expect(await readIntents()).toHaveLength(0)
     expect(await readCommands()).toHaveLength(0)
   })

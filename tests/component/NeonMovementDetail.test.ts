@@ -7,17 +7,21 @@ import { movementDetail } from '../../src/neon/sections/transactions/registry-vi
 import type { Transaction } from '../../src/scripts/types'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 
-vi.mock('../../src/lib/client/movement-commands', () => ({
-  publishMovementCreate: vi.fn(),
-  publishMovementUpdate: vi.fn(),
-  publishMovementRemove: vi.fn(),
-  publishMovementsCreate: vi.fn(),
-  publishMovementsUpdate: vi.fn(),
-  publishMovementsRemove: vi.fn(),
-  buildMovementSavePublication: vi.fn(),
-  buildMovementData: vi.fn(),
-  movementFingerprint: vi.fn(),
-}))
+vi.mock('../../src/lib/client/movement-commands', async () => {
+  const { Effect } = await import('effect')
+  const published = vi.fn(() => Effect.succeed(true))
+  return {
+    publishMovementCreate: published,
+    publishMovementUpdate: published,
+    publishMovementRemove: published,
+    publishMovementsCreate: published,
+    publishMovementsUpdate: published,
+    publishMovementsRemove: published,
+    buildMovementSavePublication: vi.fn(() => Effect.succeed(null)),
+    buildMovementData: vi.fn(() => Effect.succeed(null)),
+    movementFingerprint: vi.fn(),
+  }
+})
 
 const payroll: Transaction = {
   id: 'tx-payroll',

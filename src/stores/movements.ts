@@ -41,6 +41,7 @@ import {
   uid,
 } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
+import { useSyncStore } from './sync'
 import { useUiStore } from './ui'
 
 /**
@@ -292,7 +293,7 @@ export const useMovementsStore = defineStore('movements', () => {
     financialStateStore.commitState((draft) => {
       draft.transactions.push(transaction)
     })
-    void publishMovementCreate(transaction.id, transaction)
+    void useSyncStore().runIntention(publishMovementCreate(transaction.id, transaction), false)
     return true
   }
 
@@ -339,7 +340,7 @@ export const useMovementsStore = defineStore('movements', () => {
       tx.description = description
       tx.amount = round2(amount)
     })
-    void publishMovementUpdate(id, known)
+    void useSyncStore().runIntention(publishMovementUpdate(id, known), false)
     showToast('Movimiento actualizado.')
     return true
   }
@@ -354,7 +355,7 @@ export const useMovementsStore = defineStore('movements', () => {
     financialStateStore.commitState((draft) => {
       draft.transactions = draft.transactions.filter((item) => item.id !== id)
     })
-    void publishMovementRemove({ id, lastKnown: target })
+    void useSyncStore().runIntention(publishMovementRemove({ id, lastKnown: target }), false)
     ui.txSelectedIds = ui.txSelectedIds.filter((itemId) => itemId !== id)
     if (notify) showToast('Movimiento eliminado.')
     return true
@@ -371,7 +372,7 @@ export const useMovementsStore = defineStore('movements', () => {
     financialStateStore.commitState((draft) => {
       draft.transactions.push(restored)
     })
-    void publishMovementCreate(id, restored)
+    void useSyncStore().runIntention(publishMovementCreate(id, restored), false)
     return id
   }
 
@@ -425,7 +426,10 @@ export const useMovementsStore = defineStore('movements', () => {
         }
       })
     })
-    void publishMovementsUpdate([...knownById.keys()], knownById)
+    void useSyncStore().runIntention(
+      publishMovementsUpdate([...knownById.keys()], knownById),
+      false,
+    )
     showToast(`Actualizadas ${updated} filas.`)
   }
 
@@ -445,7 +449,7 @@ export const useMovementsStore = defineStore('movements', () => {
         (item) => item.remoteOperation || !selectedIds.has(item.id),
       )
     })
-    void publishMovementsRemove(removals)
+    void useSyncStore().runIntention(publishMovementsRemove(removals), false)
     ui.txSelectedIds = []
     showToast(`Eliminadas ${removed} filas.`)
   }
@@ -458,11 +462,11 @@ export const useMovementsStore = defineStore('movements', () => {
       generatedIds = materialized.generatedIds
       advancedIds = materialized.advancedIds
     })
-    await publishMovementsCreate(generatedIds)
+    await useSyncStore().runIntention(publishMovementsCreate(generatedIds), false)
     // Recovered dates must be saved even when their first charge is still in
     // the future; advanced ones carry their new next charge (#612).
     for (const id of new Set([...recoveredIds, ...advancedIds])) {
-      if (!(await publishSubscriptionUpdate(id))) {
+      if (!(await useSyncStore().runIntention(publishSubscriptionUpdate(id), false))) {
         showToast('No se pudo guardar la suscripción.')
       }
     }
@@ -503,10 +507,12 @@ export const useMovementsStore = defineStore('movements', () => {
       generatedCount = generated.generatedCount
       generatedIds = generated.generatedIds
     })
-    warnIfSubscriptionNotSaved(publishSubscriptionCreate(subscriptionId))
+    warnIfSubscriptionNotSaved(
+      useSyncStore().runIntention(publishSubscriptionCreate(subscriptionId), false),
+    )
     // `materializeDueSubscriptions` may also push already-due charges as
     // ordinary transactions in the same commit — publish those creates too.
-    void publishMovementsCreate(generatedIds)
+    void useSyncStore().runIntention(publishMovementsCreate(generatedIds), false)
     showToast(
       generatedCount > 0
         ? `Suscripción guardada y ${generatedCount} gasto generado.`
@@ -542,7 +548,7 @@ export const useMovementsStore = defineStore('movements', () => {
       subscription.startDate = dates.startDate
       subscription.nextChargeDate = dates.nextChargeDate
     })
-    warnIfSubscriptionNotSaved(publishSubscriptionUpdate(id))
+    warnIfSubscriptionNotSaved(useSyncStore().runIntention(publishSubscriptionUpdate(id), false))
     showToast('Suscripción actualizada.')
     return true
   }
@@ -557,7 +563,7 @@ export const useMovementsStore = defineStore('movements', () => {
         subscription.active = active
       }
     })
-    warnIfSubscriptionNotSaved(publishSubscriptionUpdate(id))
+    warnIfSubscriptionNotSaved(useSyncStore().runIntention(publishSubscriptionUpdate(id), false))
     showToast(active ? 'Suscripción reactivada.' : 'Suscripción pausada.')
   }
 
@@ -566,7 +572,9 @@ export const useMovementsStore = defineStore('movements', () => {
     financialStateStore.commitState((draft) => {
       draft.subscriptions = draft.subscriptions.filter((item) => item.id !== id)
     })
-    warnIfSubscriptionNotSaved(publishSubscriptionRemove(id, version))
+    warnIfSubscriptionNotSaved(
+      useSyncStore().runIntention(publishSubscriptionRemove(id, version), false),
+    )
     showToast('Suscripción eliminada. Sus gastos ya creados se conservan.')
   }
 

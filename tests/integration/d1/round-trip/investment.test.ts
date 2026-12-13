@@ -87,12 +87,13 @@ describe('round trip: inversión', () => {
     // The acceptance transaction owns the rule command; the occurrences are
     // published right after. Interrupting that publication leaves the accepted
     // rule in the durable intent, not just in memory.
-    const realPublish = trip.syncStore.publishIntentCommands.bind(trip.syncStore)
+    const { Effect } = await import('effect')
+    const realPublish = trip.syncStore.publishIntentCommandsEffect.bind(trip.syncStore)
     let rejectPendings = true
-    trip.syncStore.publishIntentCommands = async (intentId, commands) => {
+    trip.syncStore.publishIntentCommandsEffect = (intentId, commands) => {
       if (rejectPendings && commands.some((entry) => entry.step.startsWith('pending:'))) {
         rejectPendings = false
-        return null
+        return Effect.succeed(null)
       }
       return realPublish(intentId, commands)
     }
@@ -113,7 +114,7 @@ describe('round trip: inversión', () => {
       .openPendingMovements.map((pending) => pending.id)
       .sort()
     expect(acceptedIds).toHaveLength(2)
-    trip.syncStore.publishIntentCommands = realPublish
+    trip.syncStore.publishIntentCommandsEffect = realPublish
 
     // A restart resumes the publication from the intent: the same occurrence
     // ids come back instead of a regenerated set.
@@ -140,12 +141,13 @@ describe('round trip: inversión', () => {
     Object.assign(window, { __FINANCE_TODAY__: '2026-10-01' })
     trip.setOffline(true)
     const { useRecurringStore } = await import('../../../../src/stores/recurring')
-    const realPublish = trip.syncStore.publishIntentCommands.bind(trip.syncStore)
+    const { Effect } = await import('effect')
+    const realPublish = trip.syncStore.publishIntentCommandsEffect.bind(trip.syncStore)
     let rejectPendings = true
-    trip.syncStore.publishIntentCommands = async (intentId, commands) => {
+    trip.syncStore.publishIntentCommandsEffect = (intentId, commands) => {
       if (rejectPendings && commands.some((entry) => entry.step.startsWith('pending:'))) {
         rejectPendings = false
-        return null
+        return Effect.succeed(null)
       }
       return realPublish(intentId, commands)
     }
@@ -166,7 +168,7 @@ describe('round trip: inversión', () => {
           (entry as { command: { entityType: string } }).command.entityType === 'pendingMovement',
       ),
     ).toBe(false)
-    trip.syncStore.publishIntentCommands = realPublish
+    trip.syncStore.publishIntentCommandsEffect = realPublish
 
     // The restart resumes the accepted intent; the refreshed calendar must
     // not regenerate or duplicate what the intent already decided.

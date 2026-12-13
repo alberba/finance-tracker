@@ -29,16 +29,19 @@ describe('onboarding settings round trip', () => {
   })
 
   it('persists the step to resume at and the theme the user chose', async () => {
-    await syncSettingsUpdate({ onboardingStep: 3, theme: 'claro-hueso' })
+    await trip.syncStore.runIntention(
+      syncSettingsUpdate({ onboardingStep: 3, theme: 'claro-hueso' }),
+      undefined,
+    )
     expect(await trip.reload()).toMatchObject({ onboardingStep: 3, theme: 'claro-hueso' })
-    await syncSettingsUpdate({ currency: 'USD' })
+    await trip.syncStore.runIntention(syncSettingsUpdate({ currency: 'USD' }), undefined)
     expect(await trip.reload()).toMatchObject({ onboardingStep: 3, theme: 'claro-hueso' })
   })
 
   it('persists all milestones across reloads and preserves them on unrelated updates', async () => {
-    await syncSettingsUpdate(progress)
+    await trip.syncStore.runIntention(syncSettingsUpdate(progress), undefined)
     expect(await trip.reload()).toMatchObject(progress)
-    await syncSettingsUpdate({ currency: 'USD' })
+    await trip.syncStore.runIntention(syncSettingsUpdate({ currency: 'USD' }), undefined)
     expect(await trip.reload()).toMatchObject({ ...progress, currency: 'USD' })
     expect(await runWithDb(trip.testDb.db, settingsRepository.get(trip.userId))).toMatchObject(
       Object.fromEntries(Object.keys(progress).map((key) => [key, 1])),
@@ -47,16 +50,16 @@ describe('onboarding settings round trip', () => {
 
   it('keeps queued flags visible after restarting offline and syncs explicit false', async () => {
     trip.setOffline(true)
-    await syncSettingsUpdate(progress)
+    await trip.syncStore.runIntention(syncSettingsUpdate(progress), undefined)
     expect(await trip.reloadOffline()).toMatchObject(progress)
     trip.setOffline(false)
     await trip.reload()
-    await syncSettingsUpdate({ onboardingDismissed: false })
+    await trip.syncStore.runIntention(syncSettingsUpdate({ onboardingDismissed: false }), undefined)
     expect(await trip.reload()).toMatchObject({ ...progress, onboardingDismissed: false })
   })
 
   it('recognizes stale boolean patches already held by another device as replay', async () => {
-    await syncSettingsUpdate(progress)
+    await trip.syncStore.runIntention(syncSettingsUpdate(progress), undefined)
     await trip.reload()
     const { applySyncBatch } = await import('../../../../src/lib/server/sync/apply-command')
     const result = await runWithDb(

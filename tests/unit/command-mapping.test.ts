@@ -15,12 +15,27 @@ import {
   wipeOutbox,
 } from '../helpers/client-storage'
 import {
-  syncCreate,
-  syncRemove,
-  syncSettingsUpdate,
-  syncUpdate,
+  syncCreate as syncCreateEffect,
+  syncRemove as syncRemoveEffect,
+  syncSettingsUpdate as syncSettingsUpdateEffect,
+  syncUpdate as syncUpdateEffect,
 } from '../../src/lib/client/command-mapping'
+import { InvalidCommandError } from '../../src/lib/client/outbox'
 import { useSyncStore } from '../../src/stores/sync'
+
+/**
+ * The intentions return effects (#625); these helpers are the store edge
+ * the domain-store actions use, so the cases below keep reading as the
+ * behavior they pin, not as Effect plumbing.
+ */
+const syncCreate = (...args: Parameters<typeof syncCreateEffect>) =>
+  useSyncStore().runEffect(syncCreateEffect(...args))
+const syncUpdate = (...args: Parameters<typeof syncUpdateEffect>) =>
+  useSyncStore().runEffect(syncUpdateEffect(...args))
+const syncRemove = (...args: Parameters<typeof syncRemoveEffect>) =>
+  useSyncStore().runEffect(syncRemoveEffect(...args))
+const syncSettingsUpdate = (...args: Parameters<typeof syncSettingsUpdateEffect>) =>
+  useSyncStore().runEffect(syncSettingsUpdateEffect(...args))
 
 const USER_ID = 'user-command-mapping-test'
 
@@ -78,22 +93,27 @@ describe('command-mapping (WP7b)', () => {
       outboxDb.close()
     })
 
-    it('surfaces an invalid payload as a visible error instead of an unhandled rejection (issue #138)', async () => {
+    it('an intention failure arrives typed at the store, which shows it instead of an unhandled rejection (#625, issue #138)', async () => {
       const store = await initSyncStore()
-
-      // The per-entity intentions are always fired with `void` from the
-      // domain stores (no `.catch`), so invalid data must resolve as a failed
-      // enqueue instead of rejecting and becoming an unhandled rejection.
-      await expect(
-        syncCreate('account', 'local-acc-bad', {
+      const badCreate = () =>
+        syncCreateEffect('account', 'local-acc-bad', {
           name: 'Cuenta',
           kind: 'checking',
           currency: 'EUR',
           openingBalance: 10,
           // `entityCreateSchemas.account` doesn't declare this field.
           bogusField: 'no destino',
-        }),
-      ).resolves.toBe(false)
+        })
+
+      // The intention effect itself fails with the typed error: nothing is
+      // swallowed inside the intention.
+      await expect(useSyncStore().runEffect(badCreate())).rejects.toThrow(InvalidCommandError)
+
+      // The per-entity intentions are always fired with `void` from the
+      // domain stores (no `.catch`), so the store action that runs them
+      // (`runIntention`) resolves as a failed enqueue — and shows the
+      // failure — instead of rejecting into an unhandled rejection.
+      await expect(useSyncStore().runIntention(badCreate(), false)).resolves.toBe(false)
 
       expect(store.lastError).toBeTruthy()
 

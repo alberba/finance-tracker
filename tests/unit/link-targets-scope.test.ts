@@ -55,7 +55,9 @@ async function unlinkedFlag(
   useFinancialStateStore().commitState((draft) => {
     draft.transactions = [after]
   })
-  const publication = await buildMovementSavePublication('movement-1', 'update', before)
+  const publication = await useSyncStore().runEffect(
+    buildMovementSavePublication('movement-1', 'update', before),
+  )
   expect(publication).not.toBeNull()
   return publication!.unlinked
 }

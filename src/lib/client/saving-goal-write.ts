@@ -1,6 +1,15 @@
+import { Effect } from 'effect'
+
 import type { Goal } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
-import { awaitQueuedCreate, syncCreate, syncRemove, syncUpdate } from './command-mapping'
+import {
+  awaitQueuedCreate,
+  syncCreate,
+  syncRemove,
+  syncUpdate,
+  type IntentionError,
+} from './command-mapping'
+import type { ClientRuntimeServices } from './runtime'
 
 /**
  * Savings-goal writes as domain intentions (#612, following the pattern #607
@@ -13,51 +22,70 @@ import { awaitQueuedCreate, syncCreate, syncRemove, syncUpdate } from './command
  *
  * Returns `false` when the category cannot be resolved or the queue leaves
  * the command unapplied, so the caller can show the failure instead of
- * reporting a save that never happened.
+ * reporting a save that never happened. A typed queueing failure fails the
+ * effect instead (#625); the store action running it shows it and reads
+ * the failure back as `false`.
  */
 
-async function savingGoalData(goal: Goal): Promise<Record<string, unknown> | null> {
-  const categoryId = goal.categoryId
-  if (!categoryId) return null
-  await awaitQueuedCreate('category', categoryId)
-  return {
-    key: goal.key,
-    categoryId,
-    name: goal.name,
-    targetAmount: goal.targetAmount,
-    currency: useFinancialStateStore().currency,
-    // The plan travels only once set, so a goal without it sends what it always did.
-    ...(goal.targetYear !== undefined && { targetYear: goal.targetYear }),
-    ...(goal.targetMonth !== undefined && { targetMonth: goal.targetMonth }),
-    ...(goal.monthlyAmount !== undefined && { monthlyAmount: goal.monthlyAmount }),
-  }
+function savingGoalData(
+  goal: Goal,
+): Effect.Effect<Record<string, unknown> | null, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const categoryId = goal.categoryId
+    if (!categoryId) return null
+    yield* awaitQueuedCreate('category', categoryId)
+    return {
+      key: goal.key,
+      categoryId,
+      name: goal.name,
+      targetAmount: goal.targetAmount,
+      currency: useFinancialStateStore().currency,
+      // The plan travels only once set, so a goal without it sends what it always did.
+      ...(goal.targetYear !== undefined && { targetYear: goal.targetYear }),
+      ...(goal.targetMonth !== undefined && { targetMonth: goal.targetMonth }),
+      ...(goal.monthlyAmount !== undefined && { monthlyAmount: goal.monthlyAmount }),
+    }
+  })
 }
 
 /** Publishes the creation of the savings goal with this id, already in the live state. */
-export async function publishSavingGoalCreate(id: string): Promise<boolean> {
-  const goal = liveSavingGoal(id)
-  if (!goal) return false
-  const data = await savingGoalData(goal)
-  if (!data || !liveSavingGoal(id)) return false
-  return (await syncCreate('goal', id, data)) !== false
+export function publishSavingGoalCreate(
+  id: string,
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const goal = liveSavingGoal(id)
+    if (!goal) return false
+    const data = yield* savingGoalData(goal)
+    if (!data || !liveSavingGoal(id)) return false
+    return (yield* syncCreate('goal', id, data)) !== false
+  })
 }
 
 /** Publishes the live state of the savings goal with this id as an edit. */
-export async function publishSavingGoalUpdate(id: string): Promise<boolean> {
-  const goal = liveSavingGoal(id)
-  if (!goal) return false
-  const version = goal.version
-  const data = await savingGoalData(goal)
-  if (!data || !liveSavingGoal(id)) return false
-  return (await syncUpdate('goal', id, data, version)) !== false
+export function publishSavingGoalUpdate(
+  id: string,
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const goal = liveSavingGoal(id)
+    if (!goal) return false
+    const version = goal.version
+    const data = yield* savingGoalData(goal)
+    if (!data || !liveSavingGoal(id)) return false
+    return (yield* syncUpdate('goal', id, data, version)) !== false
+  })
 }
 
 /**
  * Publishes the removal of the savings goal with this id. `version` is the
  * one the caller saw before removing it from the State (#624).
  */
-export async function publishSavingGoalRemove(id: string, version?: number): Promise<boolean> {
-  return (await syncRemove('goal', id, version)) !== false
+export function publishSavingGoalRemove(
+  id: string,
+  version?: number,
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    return (yield* syncRemove('goal', id, version)) !== false
+  })
 }
 
 function liveSavingGoal(id: string): Goal | null {

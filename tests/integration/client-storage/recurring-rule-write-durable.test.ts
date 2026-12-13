@@ -208,7 +208,7 @@ describe('regla recurrente — fases durables y reanudación (#493)', () => {
     ])
 
     // A resume with everything already queued publishes nothing twice.
-    await resumeRecurringRuleWrites()
+    await useSyncStore().runEffect(resumeRecurringRuleWrites())
 
     const entries = await readCommands()
     expect(entries.map(commandLabel)).toEqual([
@@ -252,7 +252,7 @@ describe('regla recurrente — fases durables y reanudación (#493)', () => {
     expect((await readIntents())[0].intent.payload.ruleId).toBe(ruleId)
 
     // A restart resumes the stored occurrences with their accepted ids, once.
-    await resumeRecurringRuleWrites()
+    await useSyncStore().runEffect(resumeRecurringRuleWrites())
     const resumed = await readCommands()
     expect(resumed.map(commandLabel)).toEqual([
       'recurringRule:create',
@@ -289,7 +289,7 @@ describe('regla recurrente — fases durables y reanudación (#493)', () => {
     const calendarStep = (await readIntents())[0].steps.find((step) => step.step === 'calendar')
     expect(calendarStep?.state).toBe('pending')
 
-    await resumeRecurringRuleWrites()
+    await useSyncStore().runEffect(resumeRecurringRuleWrites())
     const resumed = await readCommands()
     expect(resumed.map(commandLabel)).toEqual([
       'recurringRule:create',

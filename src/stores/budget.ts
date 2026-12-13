@@ -10,6 +10,7 @@ import { publishBudgetCellSet } from '../lib/client/budget-write'
 import type { Category } from '../scripts/types'
 import { round2 } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
+import { useSyncStore } from './sync'
 
 export const useBudgetStore = defineStore('budget', () => {
   const financialStateStore = useFinancialStateStore()
@@ -33,7 +34,10 @@ export const useBudgetStore = defineStore('budget', () => {
       // if still landing in the queue, is awaited inside the intention so
       // the cell does not overtake it.
       for (const [month, amount] of amounts) {
-        await publishBudgetCellSet(categoryId, year, month, amount, currency)
+        await useSyncStore().runIntention(
+          publishBudgetCellSet(categoryId, year, month, amount, currency),
+          undefined,
+        )
       }
     })()
   }

@@ -1,6 +1,15 @@
+import { Effect } from 'effect'
+
 import type { Account } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
-import { syncCreate, syncRemove, syncSettingsUpdate, syncUpdate } from './command-mapping'
+import {
+  syncCreate,
+  syncRemove,
+  syncSettingsUpdate,
+  syncUpdate,
+  type IntentionError,
+} from './command-mapping'
+import type { ClientRuntimeServices } from './runtime'
 
 /**
  * Account writes as domain intentions (#608, following the pattern #607
@@ -10,59 +19,85 @@ import { syncCreate, syncRemove, syncSettingsUpdate, syncUpdate } from './comman
  * snapshot or from the list the account happens to sit in: changing the
  * kind is one `update` of the same row, so everything referencing the id
  * keeps hanging off it.
+ *
+ * Intentions return effects (#625); the store action that accepted the
+ * change runs them and shows a typed failure.
  */
 
 /** Publishes the creation of an account already in the live state, under its minted id. */
-export async function publishAccountCreate(account: Account): Promise<void> {
-  await syncCreate('account', account.id, {
-    name: account.name,
-    kind: account.kind,
-    currency: useFinancialStateStore().currency,
-    openingBalance: account.openingBalance,
-    ...(account.archived ? { isArchived: true } : {}),
+export function publishAccountCreate(
+  account: Account,
+): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    yield* syncCreate('account', account.id, {
+      name: account.name,
+      kind: account.kind,
+      currency: useFinancialStateStore().currency,
+      openingBalance: account.openingBalance,
+      ...(account.archived ? { isArchived: true } : {}),
+    })
   })
 }
 
 /** Publishes the live name and opening balance of the account with this id. */
-export async function publishAccountUpdate(id: string): Promise<void> {
-  const account = liveAccount(id)
-  if (!account) return
-  await syncUpdate(
-    'account',
-    id,
-    {
-      name: account.name,
-      openingBalance: account.openingBalance,
-    },
-    account.version,
-  )
+export function publishAccountUpdate(
+  id: string,
+): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const account = liveAccount(id)
+    if (!account) return
+    yield* syncUpdate(
+      'account',
+      id,
+      {
+        name: account.name,
+        openingBalance: account.openingBalance,
+      },
+      account.version,
+    )
+  })
 }
 
 /** Publishes the live kind of the account with this id: its type change (#608). */
-export async function publishAccountKindChange(id: string): Promise<void> {
-  const account = liveAccount(id)
-  if (!account) return
-  await syncUpdate('account', id, { kind: account.kind }, account.version)
+export function publishAccountKindChange(
+  id: string,
+): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const account = liveAccount(id)
+    if (!account) return
+    yield* syncUpdate('account', id, { kind: account.kind }, account.version)
+  })
 }
 
 /** Publishes the live archived flag of the account with this id. */
-export async function publishAccountSetArchived(id: string): Promise<void> {
-  const account = liveAccount(id)
-  if (!account) return
-  await syncUpdate('account', id, { isArchived: Boolean(account.archived) }, account.version)
+export function publishAccountSetArchived(
+  id: string,
+): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const account = liveAccount(id)
+    if (!account) return
+    yield* syncUpdate('account', id, { isArchived: Boolean(account.archived) }, account.version)
+  })
 }
 
 /**
  * Publishes the removal of the account with this id. `version` is the one
  * the caller saw before removing it from the State (#624).
  */
-export async function publishAccountRemove(id: string, version?: number): Promise<void> {
-  await syncRemove('account', id, version)
+export function publishAccountRemove(
+  id: string,
+  version?: number,
+): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    yield* syncRemove('account', id, version)
+  })
 }
 
 /** Sends the whole TWR liquidity selection, by account id (#624). */
-export async function syncTwrLiquidityAccounts(accountIds: readonly string[]): Promise<void> {
-  await syncSettingsUpdate({ twrLiquidityAccountIds: [...accountIds] })
+export function syncTwrLiquidityAccounts(
+  accountIds: readonly string[],
+): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+  return syncSettingsUpdate({ twrLiquidityAccountIds: [...accountIds] })
 }
 
 function liveAccount(id: string): Account | null {

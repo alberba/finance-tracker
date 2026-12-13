@@ -3,6 +3,7 @@ import { computed, watch } from 'vue'
 import { syncSettingsUpdate } from '../lib/client/command-mapping'
 import { isDemoMode } from '../scripts/demo-mode'
 import { useFinancialStateStore } from '../stores/financial-state'
+import { useSyncStore } from '../stores/sync'
 import { useUiStore } from '../stores/ui'
 import { useFinanceReady } from './useFinanceReady'
 
@@ -31,7 +32,7 @@ export function useSetup() {
 
   function save(patch: SetupPatch): Promise<void> {
     financial.commitState((draft) => Object.assign(draft, patch))
-    return syncSettingsUpdate(patch)
+    return useSyncStore().runIntention(syncSettingsUpdate(patch), undefined)
   }
 
   /** Moves to a step; resolves once the step is queued to sync. */
@@ -90,7 +91,7 @@ export function useSetupAutoOpen(): void {
       financial.commitState((draft) => {
         draft.onboardingPresented = true
       })
-      void syncSettingsUpdate({ onboardingPresented: true })
+      void useSyncStore().runIntention(syncSettingsUpdate({ onboardingPresented: true }), undefined)
     },
     { immediate: true },
   )

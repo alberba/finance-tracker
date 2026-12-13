@@ -73,10 +73,13 @@ export const useMarketStore = defineStore('market', () => {
           quoteSymbol: snapshot.quoteSymbol ?? null,
         }
         if (create) {
-          const saved = await syncCreate('userInstrument', newId(), {
-            ...catalog,
-            instrumentId: snapshot.id,
-          })
+          const saved = await syncStore.runIntention(
+            syncCreate('userInstrument', newId(), {
+              ...catalog,
+              instrumentId: snapshot.id,
+            }),
+            false,
+          )
           if (saved === false) throw new Error('No se pudo guardar el instrumento.')
           return true
         }
@@ -84,11 +87,9 @@ export const useMarketStore = defineStore('market', () => {
         // The tracking link's id and seen version ride on the instrument
         // (#624); without a tracking id there is no link row to patch.
         if (!snapshot.trackingId) throw new Error('No se pudo guardar la cotización.')
-        const saved = await syncUpdate(
-          'userInstrument',
-          snapshot.trackingId,
-          catalog,
-          snapshot.version,
+        const saved = await syncStore.runIntention(
+          syncUpdate('userInstrument', snapshot.trackingId, catalog, snapshot.version),
+          false,
         )
         if (saved === false) throw new Error('No se pudo guardar la cotización.')
         return true
@@ -229,7 +230,10 @@ export const useMarketStore = defineStore('market', () => {
     configurationWrites = configurationWrites
       .then(async () => {
         if (!ownerId || syncStore.userId !== ownerId) return
-        await syncRemove('userInstrument', instrument?.trackingId ?? id, instrument?.version)
+        await syncStore.runIntention(
+          syncRemove('userInstrument', instrument?.trackingId ?? id, instrument?.version),
+          false,
+        )
       })
       .catch((error) => {
         errorMessage.value = String(error)
@@ -317,12 +321,15 @@ export const useMarketStore = defineStore('market', () => {
    * show in the sync status.
    */
   function linkExistingMovements(instrumentId: string): Promise<InstrumentLinkAcceptance> {
-    return linkInstrumentMovements({
-      instrumentId,
-      onError: (message) => {
-        errorMessage.value = message
-      },
-    })
+    return syncStore.runIntention(
+      linkInstrumentMovements({
+        instrumentId,
+        onError: (message) => {
+          errorMessage.value = message
+        },
+      }),
+      { targets: 0, accepted: false },
+    )
   }
 
   /**

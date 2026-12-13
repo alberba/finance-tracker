@@ -127,7 +127,7 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
   } finally {
     db.close()
   }
-  await resumePendingConfirmations()
+  await useSyncStore().runEffect(resumePendingConfirmations())
 
   const pendingDb = await openStorage(USER_ID)
   try {
