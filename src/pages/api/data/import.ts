@@ -13,6 +13,14 @@
  * the same payload (or itself failed to import) are skipped and reported
  * under `skipped`, rather than failing the whole import.
  *
+ * The collections are walked through the entity registry (#619): the loop
+ * below iterates `SYNC_ENTITY_TYPES` in registry order — which is also a
+ * valid dependency order — and each entity's row builder lives in
+ * `IMPORT_ENTITY_ROWS`, keyed by the same type so a new entity cannot be
+ * forgotten. `twrLiquidityAccounts` and `stockeventsCashMappings` are not
+ * sync entities; they are imported as extras after the registry loop,
+ * before the settings singleton.
+ *
  * With `?mode=replace` the user's current rows are wiped first, in the same
  * transaction, so restoring a backup leaves exactly the backup — not the
  * backup appended to what was there. Without it the rows are added.
@@ -50,6 +58,8 @@ import type { RemoteOperation } from '../../../lib/bitvavo-types'
 import { DATA_EXPORT_FORMAT } from '../../../lib/data-export-format'
 import { wipeUserData } from '../../../lib/server/wipe-user-data'
 import { quoteConfigurationSchema } from '../../../lib/server/sync/command-schemas'
+import { SYNC_ENTITY_TYPES, type SyncEntityType } from '../../../lib/server/sync/command-schemas'
+import { SYNC_ENTITY_REGISTRY } from '../../../lib/server/sync/entity-registry'
 
 type Row = Record<string, unknown>
 
@@ -78,6 +88,409 @@ function remapOptionalId(
 interface ImportSummary {
   imported: Record<string, number>
   skipped: Record<string, number>
+}
+
+/** What a per-entity row builder needs from the import in progress. */
+interface ImportContext {
+  tx: Db
+  userId: string
+  categoryIdMap: Map<string, string>
+  accountIdMap: Map<string, string>
+  recurringRuleIdMap: Map<string, string>
+  wealthSnapshotIdMap: Map<string, string>
+  contributionIdMap: Map<string, string>
+  imported(key: string): void
+  skipped(key: string): void
+}
+
+type ImportEntityRows = (ctx: ImportContext, rows: Row[]) => Promise<void>
+
+/**
+ * How each registry collection is re-created from a backup row. The
+ * coercions and defaults are the import's own (a backup row is untrusted
+ * input, unlike a validated sync command), so they live here rather than in
+ * the registry; the registry owns the collection order and names.
+ */
+const IMPORT_ENTITY_ROWS: Record<SyncEntityType, ImportEntityRows> = {
+  account: async (ctx, rows) => {
+    for (const row of rows) {
+      const created = await runServer(
+        ctx.tx,
+        accountsRepository.create(ctx.userId, {
+          name: String(row.name ?? ''),
+          kind: String(row.kind ?? ''),
+          currency: String(row.currency ?? 'EUR'),
+          openingBalance: typeof row.openingBalance === 'number' ? row.openingBalance : 0,
+          isArchived: Boolean(row.isArchived),
+        }),
+      )
+      if (typeof row.id === 'string') {
+        ctx.accountIdMap.set(row.id, created.id)
+      }
+      ctx.imported('accounts')
+    }
+  },
+  category: async (ctx, rows) => {
+    for (const row of rows) {
+      const created = await runServer(
+        ctx.tx,
+        accountsRepository.createCategory(ctx.userId, {
+          name: String(row.name ?? ''),
+          kind: String(row.kind ?? ''),
+          sortOrder: typeof row.sortOrder === 'number' ? row.sortOrder : 0,
+          emoji: optionalString(row.emoji),
+        }),
+      )
+      if (typeof row.id === 'string') {
+        ctx.categoryIdMap.set(row.id, created.id)
+      }
+      ctx.imported('categories')
+    }
+  },
+  transaction: async (ctx, rows) => {
+    for (const row of rows) {
+      const accountId = remapId(ctx.accountIdMap, row.accountId)
+      if (!accountId) {
+        ctx.skipped('transactions')
+        continue
+      }
+      const categoryId = remapOptionalId(ctx.categoryIdMap, row.categoryId)
+      const destinationAccountId = remapOptionalId(ctx.accountIdMap, row.destinationAccountId)
+      if (categoryId === '__skip__' || destinationAccountId === '__skip__') {
+        ctx.skipped('transactions')
+        continue
+      }
+      await runServer(
+        ctx.tx,
+        transactionsRepository.create(ctx.userId, {
+          accountId,
+          destinationAccountId: destinationAccountId ?? null,
+          categoryId: categoryId ?? null,
+          type: String(row.type ?? ''),
+          date: String(row.date ?? ''),
+          description: typeof row.description === 'string' ? row.description : null,
+          amount: typeof row.amount === 'number' ? row.amount : 0,
+          currency: String(row.currency ?? 'EUR'),
+          time: optionalString(row.time),
+          declared: Boolean(row.declared),
+          accountingMonth:
+            Number.isInteger(row.accountingMonth) &&
+            (row.accountingMonth as number) >= 1 &&
+            (row.accountingMonth as number) <= 12
+              ? (row.accountingMonth as number)
+              : null,
+          operation: await importOperation(ctx.tx, row.operation),
+          externalId: optionalString(row.externalId),
+          remoteOperation: isObject(row.remoteOperation)
+            ? (row.remoteOperation as unknown as RemoteOperation)
+            : null,
+        }),
+      )
+      ctx.imported('transactions')
+    }
+  },
+  subscription: async (ctx, rows) => {
+    for (const row of rows) {
+      const accountId = remapOptionalId(ctx.accountIdMap, row.accountId)
+      const categoryId = remapOptionalId(ctx.categoryIdMap, row.categoryId)
+      if (accountId === '__skip__' || categoryId === '__skip__') {
+        ctx.skipped('subscriptions')
+        continue
+      }
+      await runServer(
+        ctx.tx,
+        subscriptionsRepository.create(ctx.userId, {
+          name: String(row.name ?? ''),
+          accountId: accountId ?? null,
+          categoryId: categoryId ?? null,
+          amount: typeof row.amount === 'number' ? row.amount : 0,
+          currency: String(row.currency ?? 'EUR'),
+          startDate: typeof row.startDate === 'string' ? row.startDate : null,
+          nextChargeDate: typeof row.nextChargeDate === 'string' ? row.nextChargeDate : null,
+          frequency: String(row.frequency ?? 'monthly'),
+          isActive: row.isActive === undefined ? true : Boolean(row.isActive),
+        }),
+      )
+      ctx.imported('subscriptions')
+    }
+  },
+  recurringRule: async (ctx, rows) => {
+    for (const row of rows) {
+      const accountId = remapOptionalId(ctx.accountIdMap, row.accountId)
+      const categoryId = remapOptionalId(ctx.categoryIdMap, row.categoryId)
+      const destinationAccountId = remapOptionalId(ctx.accountIdMap, row.destinationAccountId)
+      if (
+        accountId === '__skip__' ||
+        categoryId === '__skip__' ||
+        destinationAccountId === '__skip__'
+      ) {
+        ctx.skipped('recurringRules')
+        continue
+      }
+      const created = await runServer(
+        ctx.tx,
+        recurringRulesRepository.create(ctx.userId, {
+          name: String(row.name ?? ''),
+          type: String(row.type ?? ''),
+          accountId: accountId ?? null,
+          destinationAccountId: destinationAccountId ?? null,
+          categoryId: categoryId ?? null,
+          amount: typeof row.amount === 'number' ? row.amount : 0,
+          currency: String(row.currency ?? 'EUR'),
+          frequency: String(row.frequency ?? 'monthly'),
+          interval: typeof row.interval === 'number' ? row.interval : undefined,
+          startDate: optionalString(row.startDate),
+          endDate: optionalString(row.endDate),
+          lastExecutionDate: optionalString(row.lastExecutionDate),
+          nextRunDate: optionalString(row.nextRunDate),
+          symbol: optionalString(row.symbol),
+          side: optionalString(row.side),
+          units: optionalNumber(row.units),
+          unitPrice: optionalNumber(row.unitPrice),
+          fee: optionalNumber(row.fee),
+          time: optionalString(row.time),
+          status: typeof row.status === 'string' ? row.status : undefined,
+        }),
+      )
+      if (typeof row.id === 'string') {
+        ctx.recurringRuleIdMap.set(row.id, created.id)
+      }
+      ctx.imported('recurringRules')
+    }
+  },
+  pendingMovement: async (ctx, rows) => {
+    for (const row of rows) {
+      const recurringRuleId = remapId(ctx.recurringRuleIdMap, row.recurringRuleId)
+      if (!recurringRuleId) {
+        ctx.skipped('pendingMovements')
+        continue
+      }
+      const accountId = remapOptionalId(ctx.accountIdMap, row.accountId)
+      const categoryId = remapOptionalId(ctx.categoryIdMap, row.categoryId)
+      const destinationAccountId = remapOptionalId(ctx.accountIdMap, row.destinationAccountId)
+      if (
+        accountId === '__skip__' ||
+        categoryId === '__skip__' ||
+        destinationAccountId === '__skip__'
+      ) {
+        ctx.skipped('pendingMovements')
+        continue
+      }
+      const dueDate = String(row.dueDate ?? '')
+      const accountingMonth = asMonth(row.accountingMonth)
+      await runServer(
+        ctx.tx,
+        pendingMovementsRepository.create(ctx.userId, {
+          recurringRuleId,
+          accountId: accountId ?? null,
+          destinationAccountId: destinationAccountId ?? null,
+          categoryId: categoryId ?? null,
+          amount: typeof row.amount === 'number' ? row.amount : 0,
+          currency: String(row.currency ?? 'EUR'),
+          dueDate,
+          accountingMonth:
+            accountingMonth && accountingMonth !== monthFromISO(dueDate) ? accountingMonth : null,
+          type: optionalString(row.type),
+          description: optionalString(row.description),
+          symbol: optionalString(row.symbol),
+          side: optionalString(row.side),
+          units: optionalNumber(row.units),
+          unitPrice: optionalNumber(row.unitPrice),
+          fee: optionalNumber(row.fee),
+          time: optionalString(row.time),
+          // The client's own movement id, which the import keeps as the
+          // new row's primary key, so it needs no remapping.
+          transactionId: optionalString(row.transactionId),
+          status: typeof row.status === 'string' ? row.status : undefined,
+        }),
+      )
+      ctx.imported('pendingMovements')
+    }
+  },
+  budgetEntry: async (ctx, rows) => {
+    for (const row of rows) {
+      const categoryId = remapId(ctx.categoryIdMap, row.categoryId)
+      if (!categoryId) {
+        ctx.skipped('budgetEntries')
+        continue
+      }
+      await runServer(
+        ctx.tx,
+        budgetEntriesRepository.create(ctx.userId, {
+          categoryId,
+          year: typeof row.year === 'number' ? row.year : new Date().getFullYear(),
+          month: typeof row.month === 'number' ? row.month : 1,
+          amount: typeof row.amount === 'number' ? row.amount : 0,
+          currency: String(row.currency ?? 'EUR'),
+        }),
+      )
+      ctx.imported('budgetEntries')
+    }
+  },
+  goal: async (ctx, rows) => {
+    for (const row of rows) {
+      const categoryId = remapOptionalId(ctx.categoryIdMap, row.categoryId)
+      if (categoryId === '__skip__') {
+        ctx.skipped('goals')
+        continue
+      }
+      await runServer(
+        ctx.tx,
+        goalsRepository.create(ctx.userId, {
+          key: String(row.key ?? ''),
+          categoryId: categoryId ?? null,
+          name: String(row.name ?? ''),
+          targetYear: typeof row.targetYear === 'number' ? row.targetYear : null,
+          targetMonth: typeof row.targetMonth === 'number' ? row.targetMonth : null,
+          monthlyAmount: typeof row.monthlyAmount === 'number' ? row.monthlyAmount : null,
+          targetAmount: typeof row.targetAmount === 'number' ? row.targetAmount : 0,
+          currency: String(row.currency ?? 'EUR'),
+        }),
+      )
+      ctx.imported('goals')
+    }
+  },
+  contribution: async (ctx, rows) => {
+    for (const row of rows) {
+      const created = await runServer(
+        ctx.tx,
+        contributionsRepository.create(ctx.userId, {
+          date: String(row.date ?? ''),
+          amount: typeof row.amount === 'number' ? row.amount : 0,
+          currency: String(row.currency ?? 'EUR'),
+          portfolioDate: typeof row.portfolioDate === 'string' ? row.portfolioDate : null,
+          portfolioValue: typeof row.portfolioValue === 'number' ? row.portfolioValue : null,
+          flow: typeof row.flow === 'number' ? row.flow : null,
+        }),
+      )
+      if (typeof row.id === 'string') {
+        ctx.contributionIdMap.set(row.id, created.id)
+      }
+      ctx.imported('contributions')
+
+      for (const allocation of asRows(row.allocations)) {
+        const accountId = remapOptionalId(ctx.accountIdMap, allocation.accountId)
+        if (accountId === '__skip__') {
+          ctx.skipped('contributionAllocations')
+          continue
+        }
+        await runServer(
+          ctx.tx,
+          contributionsRepository.createAllocation(ctx.userId, {
+            contributionId: created.id,
+            accountId: accountId ?? null,
+            amount: typeof allocation.amount === 'number' ? allocation.amount : 0,
+            currency: String(allocation.currency ?? 'EUR'),
+          }),
+        )
+        ctx.imported('contributionAllocations')
+      }
+    }
+  },
+  userInstrument: async (ctx, rows) => {
+    for (const row of rows) {
+      if (typeof row.instrumentId !== 'string') {
+        ctx.skipped('userInstruments')
+        continue
+      }
+      const instrument = await runServer(ctx.tx, marketRepository.getInstrument(row.instrumentId))
+      const configuration = quoteConfigurationSchema.safeParse(row.quoteConfig)
+      if (!instrument && !configuration.success) {
+        ctx.skipped('userInstruments')
+        continue
+      }
+      const categoryId = remapOptionalId(ctx.categoryIdMap, row.categoryId)
+      if (categoryId === '__skip__') {
+        ctx.skipped('userInstruments')
+        continue
+      }
+      await runServer(
+        ctx.tx,
+        marketRepository.createUserInstrument(ctx.userId, {
+          instrumentId: row.instrumentId,
+          categoryId: categoryId ?? null,
+          alias:
+            typeof row.alias === 'string' ? (ctx.accountIdMap.get(row.alias) ?? row.alias) : null,
+          ...(configuration.success ? { quoteConfig: configuration.data } : {}),
+        }),
+      )
+      ctx.imported('userInstruments')
+    }
+  },
+  wealthSnapshot: async (ctx, rows) => {
+    for (const row of rows) {
+      const created = await runServer(
+        ctx.tx,
+        wealthRepository.create(ctx.userId, {
+          snapshotDate: String(row.snapshotDate ?? ''),
+          year: typeof row.year === 'number' ? row.year : new Date().getFullYear(),
+          month: typeof row.month === 'number' ? row.month : 1,
+        }),
+      )
+      if (typeof row.id === 'string') {
+        ctx.wealthSnapshotIdMap.set(row.id, created.id)
+      }
+      ctx.imported('wealthSnapshots')
+
+      for (const balance of asRows(row.balances)) {
+        const accountId = remapOptionalId(ctx.accountIdMap, balance.accountId)
+        if (accountId === '__skip__') {
+          ctx.skipped('snapshotBalances')
+          continue
+        }
+        await runServer(
+          ctx.tx,
+          wealthRepository.createBalance(ctx.userId, {
+            snapshotId: created.id,
+            accountId: accountId ?? null,
+            balance: typeof balance.balance === 'number' ? balance.balance : 0,
+            currency: String(balance.currency ?? 'EUR'),
+          }),
+        )
+        ctx.imported('snapshotBalances')
+      }
+    }
+  },
+  stockeventsMapping: async (ctx, rows) => {
+    for (const row of rows) {
+      const categoryId = remapOptionalId(ctx.categoryIdMap, row.categoryId)
+      if (categoryId === '__skip__') {
+        ctx.skipped('stockeventsSymbolMappings')
+        continue
+      }
+      await runServer(
+        ctx.tx,
+        stockeventsSymbolMappingsRepository.create(ctx.userId, {
+          categoryId: categoryId ?? null,
+          stockeventsSymbol: String(row.stockeventsSymbol ?? ''),
+          sync: row.sync === 1 || row.sync === true,
+          watchlistId: typeof row.watchlistId === 'string' ? row.watchlistId : null,
+          hidden: row.hidden === 1 || row.hidden === true,
+        }),
+      )
+      ctx.imported('stockeventsSymbolMappings')
+    }
+  },
+  stockeventsCashEntry: async (ctx, rows) => {
+    for (const row of rows) {
+      const accountId = remapOptionalId(ctx.accountIdMap, row.accountId)
+      if (accountId === '__skip__' || typeof row.watchlistId !== 'string' || !row.watchlistId) {
+        ctx.skipped('stockeventsCashSyncEntries')
+        continue
+      }
+      await runServer(
+        ctx.tx,
+        stockeventsCashMappingsRepository.upsertSyncEntry(ctx.userId, {
+          contributionDate: String(row.contributionDate ?? ''),
+          accountId: accountId ?? null,
+          watchlistId: row.watchlistId,
+          syncedAmount: typeof row.syncedAmount === 'number' ? row.syncedAmount : 0,
+          currency: String(row.currency ?? 'EUR'),
+        }),
+      )
+      ctx.imported('stockeventsCashSyncEntries')
+    }
+  },
 }
 
 export const POST: APIRoute = async ({ request, locals, url }) =>
@@ -140,50 +553,27 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
       if (replace) {
         await runServer(tx, wipeUserData(userId))
       }
-      const categoryIdMap = new Map<string, string>()
-      const accountIdMap = new Map<string, string>()
-      const recurringRuleIdMap = new Map<string, string>()
-      const wealthSnapshotIdMap = new Map<string, string>()
-      const contributionIdMap = new Map<string, string>()
-
-      // -- categories (no FK dependency) --------------------------------
-      for (const row of asRows(body.categories)) {
-        const created = await runServer(
-          tx,
-          accountsRepository.createCategory(userId, {
-            name: String(row.name ?? ''),
-            kind: String(row.kind ?? ''),
-            sortOrder: typeof row.sortOrder === 'number' ? row.sortOrder : 0,
-            emoji: optionalString(row.emoji),
-          }),
-        )
-        if (typeof row.id === 'string') {
-          categoryIdMap.set(row.id, created.id)
-        }
-        bump(imported, 'categories')
+      const ctx: ImportContext = {
+        tx,
+        userId,
+        categoryIdMap: new Map<string, string>(),
+        accountIdMap: new Map<string, string>(),
+        recurringRuleIdMap: new Map<string, string>(),
+        wealthSnapshotIdMap: new Map<string, string>(),
+        contributionIdMap: new Map<string, string>(),
+        imported: (key) => bump(imported, key),
+        skipped: (key) => bump(skipped, key),
       }
 
-      // -- accounts (no FK dependency) ------------------------------------
-      for (const row of asRows(body.accounts)) {
-        const created = await runServer(
-          tx,
-          accountsRepository.create(userId, {
-            name: String(row.name ?? ''),
-            kind: String(row.kind ?? ''),
-            currency: String(row.currency ?? 'EUR'),
-            openingBalance: typeof row.openingBalance === 'number' ? row.openingBalance : 0,
-            isArchived: Boolean(row.isArchived),
-          }),
-        )
-        if (typeof row.id === 'string') {
-          accountIdMap.set(row.id, created.id)
-        }
-        bump(imported, 'accounts')
+      // Registry collections, in registry (dependency) order.
+      for (const entityType of SYNC_ENTITY_TYPES) {
+        const collection = SYNC_ENTITY_REGISTRY[entityType].collection
+        await IMPORT_ENTITY_ROWS[entityType](ctx, asRows(body[collection]))
       }
 
-      // -- twrLiquidityAccounts (FK: accountId required) -------------------
+      // -- twrLiquidityAccounts (FK: accountId required; not a sync entity) ---
       for (const row of asRows(body.twrLiquidityAccounts)) {
-        const accountId = remapId(accountIdMap, row.accountId)
+        const accountId = remapId(ctx.accountIdMap, row.accountId)
         if (!accountId) {
           bump(skipped, 'twrLiquidityAccounts')
           continue
@@ -198,333 +588,9 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
         bump(imported, 'twrLiquidityAccounts')
       }
 
-      // -- transactions (FK: accountId, categoryId) ------------------------
-      for (const row of asRows(body.transactions)) {
-        const accountId = remapId(accountIdMap, row.accountId)
-        if (!accountId) {
-          bump(skipped, 'transactions')
-          continue
-        }
-        const categoryId = remapOptionalId(categoryIdMap, row.categoryId)
-        const destinationAccountId = remapOptionalId(accountIdMap, row.destinationAccountId)
-        if (categoryId === '__skip__' || destinationAccountId === '__skip__') {
-          bump(skipped, 'transactions')
-          continue
-        }
-        await runServer(
-          tx,
-          transactionsRepository.create(userId, {
-            accountId,
-            destinationAccountId: destinationAccountId ?? null,
-            categoryId: categoryId ?? null,
-            type: String(row.type ?? ''),
-            date: String(row.date ?? ''),
-            description: typeof row.description === 'string' ? row.description : null,
-            amount: typeof row.amount === 'number' ? row.amount : 0,
-            currency: String(row.currency ?? 'EUR'),
-            time: optionalString(row.time),
-            declared: Boolean(row.declared),
-            accountingMonth:
-              Number.isInteger(row.accountingMonth) &&
-              (row.accountingMonth as number) >= 1 &&
-              (row.accountingMonth as number) <= 12
-                ? (row.accountingMonth as number)
-                : null,
-            operation: await importOperation(tx, row.operation),
-            externalId: optionalString(row.externalId),
-            remoteOperation: isObject(row.remoteOperation)
-              ? (row.remoteOperation as unknown as RemoteOperation)
-              : null,
-          }),
-        )
-        bump(imported, 'transactions')
-      }
-
-      // -- subscriptions (FK: accountId, categoryId — both optional) -------
-      for (const row of asRows(body.subscriptions)) {
-        const accountId = remapOptionalId(accountIdMap, row.accountId)
-        const categoryId = remapOptionalId(categoryIdMap, row.categoryId)
-        if (accountId === '__skip__' || categoryId === '__skip__') {
-          bump(skipped, 'subscriptions')
-          continue
-        }
-        await runServer(
-          tx,
-          subscriptionsRepository.create(userId, {
-            name: String(row.name ?? ''),
-            accountId: accountId ?? null,
-            categoryId: categoryId ?? null,
-            amount: typeof row.amount === 'number' ? row.amount : 0,
-            currency: String(row.currency ?? 'EUR'),
-            startDate: typeof row.startDate === 'string' ? row.startDate : null,
-            nextChargeDate: typeof row.nextChargeDate === 'string' ? row.nextChargeDate : null,
-            frequency: String(row.frequency ?? 'monthly'),
-            isActive: row.isActive === undefined ? true : Boolean(row.isActive),
-          }),
-        )
-        bump(imported, 'subscriptions')
-      }
-
-      // -- recurringRules (FK: accountId, categoryId — both optional) ------
-      for (const row of asRows(body.recurringRules)) {
-        const accountId = remapOptionalId(accountIdMap, row.accountId)
-        const categoryId = remapOptionalId(categoryIdMap, row.categoryId)
-        const destinationAccountId = remapOptionalId(accountIdMap, row.destinationAccountId)
-        if (
-          accountId === '__skip__' ||
-          categoryId === '__skip__' ||
-          destinationAccountId === '__skip__'
-        ) {
-          bump(skipped, 'recurringRules')
-          continue
-        }
-        const created = await runServer(
-          tx,
-          recurringRulesRepository.create(userId, {
-            name: String(row.name ?? ''),
-            type: String(row.type ?? ''),
-            accountId: accountId ?? null,
-            destinationAccountId: destinationAccountId ?? null,
-            categoryId: categoryId ?? null,
-            amount: typeof row.amount === 'number' ? row.amount : 0,
-            currency: String(row.currency ?? 'EUR'),
-            frequency: String(row.frequency ?? 'monthly'),
-            interval: typeof row.interval === 'number' ? row.interval : undefined,
-            startDate: optionalString(row.startDate),
-            endDate: optionalString(row.endDate),
-            lastExecutionDate: optionalString(row.lastExecutionDate),
-            nextRunDate: optionalString(row.nextRunDate),
-            symbol: optionalString(row.symbol),
-            side: optionalString(row.side),
-            units: optionalNumber(row.units),
-            unitPrice: optionalNumber(row.unitPrice),
-            fee: optionalNumber(row.fee),
-            time: optionalString(row.time),
-            status: typeof row.status === 'string' ? row.status : undefined,
-          }),
-        )
-        if (typeof row.id === 'string') {
-          recurringRuleIdMap.set(row.id, created.id)
-        }
-        bump(imported, 'recurringRules')
-      }
-
-      // -- pendingMovements (FK: recurringRuleId required; accountId/categoryId optional) --
-      for (const row of asRows(body.pendingMovements)) {
-        const recurringRuleId = remapId(recurringRuleIdMap, row.recurringRuleId)
-        if (!recurringRuleId) {
-          bump(skipped, 'pendingMovements')
-          continue
-        }
-        const accountId = remapOptionalId(accountIdMap, row.accountId)
-        const categoryId = remapOptionalId(categoryIdMap, row.categoryId)
-        const destinationAccountId = remapOptionalId(accountIdMap, row.destinationAccountId)
-        if (
-          accountId === '__skip__' ||
-          categoryId === '__skip__' ||
-          destinationAccountId === '__skip__'
-        ) {
-          bump(skipped, 'pendingMovements')
-          continue
-        }
-        const dueDate = String(row.dueDate ?? '')
-        const accountingMonth = asMonth(row.accountingMonth)
-        await runServer(
-          tx,
-          pendingMovementsRepository.create(userId, {
-            recurringRuleId,
-            accountId: accountId ?? null,
-            destinationAccountId: destinationAccountId ?? null,
-            categoryId: categoryId ?? null,
-            amount: typeof row.amount === 'number' ? row.amount : 0,
-            currency: String(row.currency ?? 'EUR'),
-            dueDate,
-            accountingMonth:
-              accountingMonth && accountingMonth !== monthFromISO(dueDate) ? accountingMonth : null,
-            type: optionalString(row.type),
-            description: optionalString(row.description),
-            symbol: optionalString(row.symbol),
-            side: optionalString(row.side),
-            units: optionalNumber(row.units),
-            unitPrice: optionalNumber(row.unitPrice),
-            fee: optionalNumber(row.fee),
-            time: optionalString(row.time),
-            // The client's own movement id, which the import keeps as the
-            // new row's primary key, so it needs no remapping.
-            transactionId: optionalString(row.transactionId),
-            status: typeof row.status === 'string' ? row.status : undefined,
-          }),
-        )
-        bump(imported, 'pendingMovements')
-      }
-
-      // -- budgetEntries (FK: categoryId required) --------------------------
-      for (const row of asRows(body.budgetEntries)) {
-        const categoryId = remapId(categoryIdMap, row.categoryId)
-        if (!categoryId) {
-          bump(skipped, 'budgetEntries')
-          continue
-        }
-        await runServer(
-          tx,
-          budgetEntriesRepository.create(userId, {
-            categoryId,
-            year: typeof row.year === 'number' ? row.year : new Date().getFullYear(),
-            month: typeof row.month === 'number' ? row.month : 1,
-            amount: typeof row.amount === 'number' ? row.amount : 0,
-            currency: String(row.currency ?? 'EUR'),
-          }),
-        )
-        bump(imported, 'budgetEntries')
-      }
-
-      // -- goals (FK: categoryId optional, set on a savings goal) -------------
-      for (const row of asRows(body.goals)) {
-        const categoryId = remapOptionalId(categoryIdMap, row.categoryId)
-        if (categoryId === '__skip__') {
-          bump(skipped, 'goals')
-          continue
-        }
-        await runServer(
-          tx,
-          goalsRepository.create(userId, {
-            key: String(row.key ?? ''),
-            categoryId: categoryId ?? null,
-            name: String(row.name ?? ''),
-            targetYear: typeof row.targetYear === 'number' ? row.targetYear : null,
-            targetMonth: typeof row.targetMonth === 'number' ? row.targetMonth : null,
-            monthlyAmount: typeof row.monthlyAmount === 'number' ? row.monthlyAmount : null,
-            targetAmount: typeof row.targetAmount === 'number' ? row.targetAmount : 0,
-            currency: String(row.currency ?? 'EUR'),
-          }),
-        )
-        bump(imported, 'goals')
-      }
-
-      // -- wealthSnapshots (+ balances, FK: accountId optional) --------------
-      for (const row of asRows(body.wealthSnapshots)) {
-        const created = await runServer(
-          tx,
-          wealthRepository.create(userId, {
-            snapshotDate: String(row.snapshotDate ?? ''),
-            year: typeof row.year === 'number' ? row.year : new Date().getFullYear(),
-            month: typeof row.month === 'number' ? row.month : 1,
-          }),
-        )
-        if (typeof row.id === 'string') {
-          wealthSnapshotIdMap.set(row.id, created.id)
-        }
-        bump(imported, 'wealthSnapshots')
-
-        for (const balance of asRows(row.balances)) {
-          const accountId = remapOptionalId(accountIdMap, balance.accountId)
-          if (accountId === '__skip__') {
-            bump(skipped, 'snapshotBalances')
-            continue
-          }
-          await runServer(
-            tx,
-            wealthRepository.createBalance(userId, {
-              snapshotId: created.id,
-              accountId: accountId ?? null,
-              balance: typeof balance.balance === 'number' ? balance.balance : 0,
-              currency: String(balance.currency ?? 'EUR'),
-            }),
-          )
-          bump(imported, 'snapshotBalances')
-        }
-      }
-
-      // -- contributions (+ allocations, FK: accountId optional) ------------
-      for (const row of asRows(body.contributions)) {
-        const created = await runServer(
-          tx,
-          contributionsRepository.create(userId, {
-            date: String(row.date ?? ''),
-            amount: typeof row.amount === 'number' ? row.amount : 0,
-            currency: String(row.currency ?? 'EUR'),
-            portfolioDate: typeof row.portfolioDate === 'string' ? row.portfolioDate : null,
-            portfolioValue: typeof row.portfolioValue === 'number' ? row.portfolioValue : null,
-            flow: typeof row.flow === 'number' ? row.flow : null,
-          }),
-        )
-        if (typeof row.id === 'string') {
-          contributionIdMap.set(row.id, created.id)
-        }
-        bump(imported, 'contributions')
-
-        for (const allocation of asRows(row.allocations)) {
-          const accountId = remapOptionalId(accountIdMap, allocation.accountId)
-          if (accountId === '__skip__') {
-            bump(skipped, 'contributionAllocations')
-            continue
-          }
-          await runServer(
-            tx,
-            contributionsRepository.createAllocation(userId, {
-              contributionId: created.id,
-              accountId: accountId ?? null,
-              amount: typeof allocation.amount === 'number' ? allocation.amount : 0,
-              currency: String(allocation.currency ?? 'EUR'),
-            }),
-          )
-          bump(imported, 'contributionAllocations')
-        }
-      }
-
-      // -- userInstruments (FK: instrumentId must already exist globally; categoryId optional) --
-      for (const row of asRows(body.userInstruments)) {
-        if (typeof row.instrumentId !== 'string') {
-          bump(skipped, 'userInstruments')
-          continue
-        }
-        const instrument = await runServer(tx, marketRepository.getInstrument(row.instrumentId))
-        const configuration = quoteConfigurationSchema.safeParse(row.quoteConfig)
-        if (!instrument && !configuration.success) {
-          bump(skipped, 'userInstruments')
-          continue
-        }
-        const categoryId = remapOptionalId(categoryIdMap, row.categoryId)
-        if (categoryId === '__skip__') {
-          bump(skipped, 'userInstruments')
-          continue
-        }
-        await runServer(
-          tx,
-          marketRepository.createUserInstrument(userId, {
-            instrumentId: row.instrumentId,
-            categoryId: categoryId ?? null,
-            alias:
-              typeof row.alias === 'string' ? (accountIdMap.get(row.alias) ?? row.alias) : null,
-            ...(configuration.success ? { quoteConfig: configuration.data } : {}),
-          }),
-        )
-        bump(imported, 'userInstruments')
-      }
-
-      // -- stockeventsSymbolMappings (FK: categoryId optional) ---------------
-      for (const row of asRows(body.stockeventsSymbolMappings)) {
-        const categoryId = remapOptionalId(categoryIdMap, row.categoryId)
-        if (categoryId === '__skip__') {
-          bump(skipped, 'stockeventsSymbolMappings')
-          continue
-        }
-        await runServer(
-          tx,
-          stockeventsSymbolMappingsRepository.create(userId, {
-            categoryId: categoryId ?? null,
-            stockeventsSymbol: String(row.stockeventsSymbol ?? ''),
-            sync: row.sync === 1 || row.sync === true,
-            watchlistId: typeof row.watchlistId === 'string' ? row.watchlistId : null,
-            hidden: row.hidden === 1 || row.hidden === true,
-          }),
-        )
-        bump(imported, 'stockeventsSymbolMappings')
-      }
-
-      // -- stockeventsCashMappings ---------------------------------------------
+      // -- stockeventsCashMappings (not a sync entity) --------------------------
       for (const row of asRows((body as Row).stockeventsCashMappings)) {
-        const accountId = remapOptionalId(accountIdMap, row.accountId)
+        const accountId = remapOptionalId(ctx.accountIdMap, row.accountId)
         if (accountId === '__skip__') {
           bump(skipped, 'stockeventsCashMappings')
           continue
@@ -541,26 +607,6 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
           }),
         )
         bump(imported, 'stockeventsCashMappings')
-      }
-
-      // -- stockeventsCashSyncEntries ------------------------------------------
-      for (const row of asRows(body.stockeventsCashSyncEntries)) {
-        const accountId = remapOptionalId(accountIdMap, row.accountId)
-        if (accountId === '__skip__' || typeof row.watchlistId !== 'string' || !row.watchlistId) {
-          bump(skipped, 'stockeventsCashSyncEntries')
-          continue
-        }
-        await runServer(
-          tx,
-          stockeventsCashMappingsRepository.upsertSyncEntry(userId, {
-            contributionDate: String(row.contributionDate ?? ''),
-            accountId: accountId ?? null,
-            watchlistId: row.watchlistId,
-            syncedAmount: typeof row.syncedAmount === 'number' ? row.syncedAmount : 0,
-            currency: String(row.currency ?? 'EUR'),
-          }),
-        )
-        bump(imported, 'stockeventsCashSyncEntries')
       }
 
       // -- settings (singleton) ----------------------------------------------
