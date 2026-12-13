@@ -40,6 +40,7 @@ import {
   type SyncEntityType,
 } from '../server/sync/command-schemas'
 import { flattenOperation, OPERATION_FLAT_FIELDS } from '../operation'
+import type { State } from '../../scripts/types'
 import type { SyncBootstrap } from './state-projection'
 
 /** Collection per entity, from the shared entity registry (#619) — never a parallel list. */
@@ -47,6 +48,28 @@ export const SYNC_COLLECTIONS = REGISTRY_COLLECTIONS satisfies Record<
   SyncEntityType,
   keyof SyncBootstrap
 >
+
+/**
+ * Where each entity lands in the projected `State` (#626 review): derived
+ * from the registry's collections, with only the four shapes the projection
+ * renames or nests overridden. The one entity→collection map — no module
+ * keeps its own per-entity cascade of collection names.
+ */
+const STATE_COLLECTION_OVERRIDES: Partial<Record<SyncEntityType, (state: State) => unknown[]>> = {
+  budgetEntry: (state) => state.budgetCells,
+  userInstrument: (state) => state.instruments,
+  stockeventsMapping: (state) => state.stockEvents.symbolMappings,
+  stockeventsCashEntry: (state) => state.stockEvents.cashSyncEntries ?? [],
+}
+export const STATE_COLLECTIONS: Record<SyncEntityType, (state: State) => unknown[]> =
+  Object.fromEntries(
+    SYNC_ENTITY_TYPES.map((entityType) => [
+      entityType,
+      STATE_COLLECTION_OVERRIDES[entityType] ??
+        ((state: State) =>
+          (state as unknown as Record<string, unknown>)[SYNC_COLLECTIONS[entityType]] ?? []),
+    ]),
+  ) as Record<SyncEntityType, (state: State) => unknown[]>
 
 /**
  * Version of the decoded read-model shape the cache stores (#620; bumped by

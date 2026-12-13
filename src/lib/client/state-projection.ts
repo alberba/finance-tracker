@@ -15,42 +15,31 @@ import {
 import { DEFAULT_INVESTMENT_GROUPING } from '../investment-grouping'
 import { asMonth, type Month } from '../month'
 import {
-  type DecodedAccount,
-  type DecodedBudgetEntry,
   type DecodedCatalogInstrument,
-  type DecodedStockeventsCashEntry,
-  type DecodedCategory,
-  type DecodedContribution,
-  type DecodedGoal,
-  type DecodedPendingMovement,
-  type DecodedRecurringRule,
   type DecodedSettings,
-  type DecodedStockeventsMapping,
   type DecodedSubscription,
-  type DecodedTransaction,
+  type DecodedSyncEntity,
   type DecodedTwrLiquidityAccount,
-  type DecodedUserInstrument,
-  type DecodedWealthSnapshot,
+  type SyncEntityType,
 } from '../server/sync/command-schemas'
 import type { DecodedCashMappingRow } from './sync-read-model'
 import { isValidISODate, monthFromISO, todayISO } from '../../scripts/utils'
 
-export interface SyncBootstrap {
+/**
+ * The entity collections of the bootstrap/read model, derived from the
+ * registry's entity→collection map (#619, #626 review): a new entity adds
+ * its collection here by adding its registry entry, not by editing this
+ * shape by hand.
+ */
+type SyncEntityCollections = {
+  [
+    E in SyncEntityType as (typeof import('../server/sync/command-schemas').SYNC_COLLECTIONS)[E]
+  ]: DecodedSyncEntity<E>[]
+}
+
+export interface SyncBootstrap extends SyncEntityCollections {
   revision: number
   settings: DecodedSettings | null
-  accounts: DecodedAccount[]
-  categories: DecodedCategory[]
-  transactions: DecodedTransaction[]
-  subscriptions: DecodedSubscription[]
-  recurringRules: DecodedRecurringRule[]
-  pendingMovements: DecodedPendingMovement[]
-  budgetEntries: DecodedBudgetEntry[]
-  goals: DecodedGoal[]
-  wealthSnapshots: DecodedWealthSnapshot[]
-  contributions: DecodedContribution[]
-  userInstruments: DecodedUserInstrument[]
-  stockeventsSymbolMappings: DecodedStockeventsMapping[]
-  stockeventsCashSyncEntries: DecodedStockeventsCashEntry[]
   instruments?: DecodedCatalogInstrument[]
   twrLiquidityAccounts?: DecodedTwrLiquidityAccount[]
   stockeventsCashMappings?: DecodedCashMappingRow[]

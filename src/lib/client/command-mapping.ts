@@ -84,7 +84,6 @@ import { Deferred, Effect } from 'effect'
 
 import type { DashboardLayoutPreference } from '../dashboard-layout'
 import type { InvestmentGrouping } from '../investment-grouping'
-import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
 import type { SyncEntityType } from '../server/sync/command-schemas'
 import { newId } from './ids'
@@ -219,42 +218,6 @@ export function syncCreate(
 }
 
 /**
- * The version this device's `State` currently carries for an entity (#624).
- * Only the fallback for an intention that arrives without one: a create may
- * have been acknowledged while the intention waited, and its version is in
- * the `State` by then. Intentions that have one pass it explicitly, so what
- * goes out is the version the person saw, whenever that was captured.
- */
-function versionInState(entityType: SyncEntityType, entityId: string): number | undefined {
-  const state = useFinancialStateStore().state
-  const candidate =
-    entityType === 'account'
-      ? state.accounts.find((entity) => entity.id === entityId)
-      : entityType === 'category'
-        ? state.categories.find((entity) => entity.id === entityId)
-        : entityType === 'transaction'
-          ? state.transactions.find((entity) => entity.id === entityId)
-          : entityType === 'subscription'
-            ? state.subscriptions.find((entity) => entity.id === entityId)
-            : entityType === 'recurringRule'
-              ? state.recurringRules.find((entity) => entity.id === entityId)
-              : entityType === 'pendingMovement'
-                ? state.pendingMovements.find((entity) => entity.id === entityId)
-                : entityType === 'budgetEntry'
-                  ? state.budgetCells.find((entity) => entity.id === entityId)
-                  : entityType === 'goal'
-                    ? state.goals.find((entity) => entity.id === entityId)
-                    : entityType === 'wealthSnapshot'
-                      ? state.wealthSnapshots.find((entity) => entity.id === entityId)
-                      : entityType === 'contribution'
-                        ? state.contributions.find((entity) => entity.id === entityId)
-                        : entityType === 'userInstrument'
-                          ? state.instruments.find((entity) => entity.trackingId === entityId)
-                          : undefined
-  return candidate && typeof candidate.version === 'number' ? candidate.version : undefined
-}
-
-/**
  * Waits until an in-flight create of this tab has landed in the outbox.
  * Ordering only (#624): the reference already is the id, but a command must
  * not overtake the create it references within the same tab's cascade of
@@ -276,9 +239,13 @@ export function awaitQueuedCreate(
 
 /**
  * Enqueues an `update` addressed by id with the version the intention
- * carries, or folds the patch into its still-queued `create` when it has
- * no version yet (the create has not been acknowledged). Warns (does not
- * throw) if neither applies.
+ * captured when the person accepted it, or folds the patch into its
+ * still-queued `create` when it captured none (the create has not been
+ * acknowledged). It never re-reads the version the `State` carries by the
+ * time it runs (#626 review): a fresher version landing meanwhile is the
+ * other device's change, and sending it would overwrite that change
+ * without the conflict/rebase notice. Warns (does not throw) if neither
+ * applies.
  */
 export function syncUpdate(
   entityType: SyncEntityType,
@@ -299,19 +266,6 @@ export function syncUpdate(
       patch,
     )
     if (merged) return true
-    // A create may have been acknowledged while waiting for the outbox lock;
-    // its version has reached the State by then.
-    const acknowledgedVersion = versionInState(entityType, localId)
-    if (typeof acknowledgedVersion === 'number') {
-      return Boolean(
-        yield* enqueueUpdate(
-          syncStore,
-          entityType,
-          { entityId: localId, version: acknowledgedVersion },
-          patch,
-        ),
-      )
-    }
     warn(entityType, localId, 'actualizar')
     return false
   })
@@ -319,8 +273,10 @@ export function syncUpdate(
 
 /**
  * Enqueues a `remove` addressed by id with the version the intention
- * carries, or cancels the still-queued `create` if the entity never
- * synced. Warns if neither applies.
+ * captured when the person accepted it, or cancels the still-queued
+ * `create` if the entity never synced. Like `syncUpdate`, it never
+ * re-reads the current `State` version as a fallback. Warns if neither
+ * applies.
  */
 export function syncRemove(
   entityType: SyncEntityType,
@@ -334,15 +290,6 @@ export function syncRemove(
     }
     const cancelled = yield* syncStore.cancelPendingCreateEffect(entityType, identityMatch(localId))
     if (cancelled) return true
-    const acknowledgedVersion = versionInState(entityType, localId)
-    if (typeof acknowledgedVersion === 'number') {
-      return Boolean(
-        yield* enqueueRemove(syncStore, entityType, {
-          entityId: localId,
-          version: acknowledgedVersion,
-        }),
-      )
-    }
     warn(entityType, localId, 'eliminar')
     return false
   })

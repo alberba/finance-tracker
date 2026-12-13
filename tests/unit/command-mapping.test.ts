@@ -21,6 +21,7 @@ import {
   syncUpdate as syncUpdateEffect,
 } from '../../src/lib/client/command-mapping'
 import { InvalidCommandError } from '../../src/lib/client/outbox'
+import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useSyncStore } from '../../src/stores/sync'
 
 /**
@@ -187,6 +188,34 @@ describe('command-mapping (WP7b)', () => {
         data: { name: 'Editada', id: 'local-acc-2' },
       })
       outboxDb.close()
+    })
+
+    it('syncUpdate without a captured version does not re-read the version the State carries now (#624)', async () => {
+      await initSyncStore()
+      // The State may carry a fresh version by the time the intention runs;
+      // an edit that captured none must not silently send that one (it
+      // would overwrite the other device's change without a conflict).
+      useFinancialStateStore().commitState((draft) => {
+        draft.accounts = [
+          {
+            id: 'server-acc-state',
+            name: 'Cuenta',
+            kind: 'cash',
+            openingBalance: 0,
+            version: 99,
+          },
+        ]
+      })
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      await syncUpdate('account', 'server-acc-state', { name: 'Nueva' })
+      warnSpy.mockRestore()
+
+      const outboxDb = await openStorage(USER_ID)
+      try {
+        expect(await listAll(outboxDb)).toHaveLength(0)
+      } finally {
+        outboxDb.close()
+      }
     })
 
     it('syncUpdate enqueues nothing (and does not throw) when the entity is neither cached nor pending', async () => {
