@@ -690,7 +690,12 @@ export const useSyncStore = defineStore('sync', () => {
   async function findQueuedUserInstrumentCommand(
     instrumentId: string,
     trackingId: string | null,
-  ): Promise<{ seq: number; commandId: string; action: 'create' | 'update' | 'remove' } | null> {
+  ): Promise<{
+    seq: number
+    commandId: string
+    action: 'create' | 'update' | 'remove'
+    entityId: string
+  } | null> {
     if (isReadOnlyDemoActive() || !isReady()) return null
     try {
       const entries = await run(listOutbox())
@@ -714,6 +719,10 @@ export const useSyncStore = defineStore('sync', () => {
             seq: match.seq,
             commandId: match.command.commandId,
             action: match.command.action as 'create' | 'update' | 'remove',
+            entityId:
+              match.command.action === 'create'
+                ? String((match.command.data as { id?: unknown }).id ?? '')
+                : String((match.command as { entityId?: unknown }).entityId ?? ''),
           }
         : null
     } catch (error) {
@@ -1402,43 +1411,22 @@ export const useSyncStore = defineStore('sync', () => {
   async function findEntityRef(
     entityType: SyncEntityType,
     matches: (entity: Record<string, unknown>) => boolean,
-  ): Promise<{ entityId: string; version: number } | null> {
+  ): Promise<{
+    entityId: string
+    version: number
+    entity: Record<string, unknown>
+  } | null> {
     if (!isReady()) return null
     return run(
       Effect.gen(function* () {
         const entities = yield* getAllEntities(entityType)
         const match = entities.find((entity) => matches(entity as Record<string, unknown>))
         if (!match) return null
-        return { entityId: match.id, version: versionOf(match) }
-      }),
-    )
-  }
-
-  /** Global instruments live in the cached bootstrap, outside the per-entity sync collections. */
-  async function getInstrumentId(localId: string): Promise<string | null> {
-    if (!isReady()) return null
-    return run(
-      Effect.gen(function* () {
-        const bootstrap = yield* getCachedBootstrap<SyncBootstrap>()
-        const configured = bootstrap?.userInstruments.find(
-          (row) => row.id === localId && row.quoteConfig,
-        )
-        if (configured) return String(configured.instrumentId)
-        const instruments = bootstrap?.instruments ?? []
-        const instrument = instruments.find((row) => row.id === localId)
-        return instrument?.id ?? null
-      }),
-    )
-  }
-
-  /** Resolves a catalog instrument to this user's tracking row. */
-  async function getUserInstrumentId(localId: string): Promise<string | null> {
-    if (!isReady()) return null
-    return run(
-      Effect.gen(function* () {
-        const bootstrap = yield* getCachedBootstrap<SyncBootstrap>()
-        const instrument = bootstrap?.instruments?.find((row) => row.id === localId)
-        return instrument?.userInstrument.id ?? null
+        return {
+          entityId: match.id,
+          version: versionOf(match),
+          entity: match as Record<string, unknown>,
+        }
       }),
     )
   }
@@ -1637,8 +1625,6 @@ export const useSyncStore = defineStore('sync', () => {
     getEntityRef,
     getSettingsVersion,
     findEntityRef,
-    getInstrumentId,
-    getUserInstrumentId,
     peekPendingCreate,
     peekPendingCreateId,
     mergeIntoPendingCreate,

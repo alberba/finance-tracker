@@ -1,10 +1,6 @@
 import { INSTRUMENT_TYPE_LABEL } from '../../../domain/investment/instrument-labels'
 import { groupByInstrument } from '../../../domain/investment/grouping'
-import {
-  accountOfMovement,
-  instrumentOfMovement,
-  type AccountPosition,
-} from '../../../domain/investment/positions'
+import { instrumentOfMovement, type AccountPosition } from '../../../domain/investment/positions'
 import type { InvestmentDashboardViewModel } from '../../../domain/investment/view-model'
 import { accountNameOf } from '../../../lib/accounts'
 import { formatDecimal, formatMoney } from '../../../lib/format'
@@ -86,7 +82,7 @@ function instrumentOperations(state: State, instrumentId: string): Transaction[]
       (tx): tx is Transaction =>
         tx.type === 'investment' &&
         isOperation(tx) &&
-        instrumentOfMovement(state, tx, accountOfMovement(state, tx) ?? '')?.id === instrumentId,
+        instrumentOfMovement(state, tx)?.id === instrumentId,
     )
     .sort(newestFirst)
 }

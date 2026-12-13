@@ -9,7 +9,6 @@ import {
   isSubscriptionFrequency,
   type InvestmentSide,
   type Instrument,
-  type InstrumentQuoteConfig,
   type State,
 } from '../../scripts/types'
 import { DEFAULT_INVESTMENT_GROUPING } from '../investment-grouping'
@@ -31,7 +30,7 @@ export interface SyncBootstrap {
   wealthSnapshots: Array<CachedEntity & { balances?: CachedEntity[] }>
   contributions: Array<CachedEntity & { allocations?: CachedEntity[] }>
   userInstruments: CachedEntity[]
-  instruments?: Array<CachedEntity & { userInstrument: CachedEntity; quotes: CachedEntity[] }>
+  instruments?: Array<CachedEntity & { userInstrument: CachedEntity; quotes?: CachedEntity[] }>
   twrLiquidityAccounts?: CachedEntity[]
   stockeventsSymbolMappings?: CachedEntity[]
   stockeventsCashMappings?: CachedEntity[]
@@ -188,13 +187,18 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     }))
     .filter((category) => category.name)
 
+  // The catalog by its own id (#622): an operation's `instrumentId` is
+  // always this id, in the command, the row, the export and the State.
+  const catalogById = new Map(
+    (bootstrap.instruments || []).map((item) => [String(item.id), item] as const),
+  )
   projected.transactions = bootstrap.transactions.map((transaction) => {
     const remote = remoteOperationSchema.safeParse(transaction.remoteOperation)
     const trade = transaction.tradeDetail as CachedEntity | null | undefined
-    const instrument = (bootstrap.instruments || []).find((item) => item.id === trade?.instrumentId)
-    const tracking = bootstrap.userInstruments.find(
-      (row) => row.instrumentId === trade?.instrumentId,
-    )
+    const instrument = trade?.instrumentId ? catalogById.get(String(trade.instrumentId)) : undefined
+    const pendingLink = trade?.instrumentId
+      ? bootstrap.userInstruments.find((row) => row.instrumentId === trade.instrumentId)
+      : undefined
     return {
       // Movements keep the server's own id (#611): the local id the client
       // minted at creation already is that primary key (ADR 0001).
@@ -218,16 +222,12 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
             units: Number(trade.quantity || 0),
             unitPrice: Number(trade.price || 0),
             fee: Number(trade.fee || 0),
-            // The stored ticker is what the user typed.
-            ...(trade.symbol ? { symbol: String(trade.symbol) } : {}),
-            ...(instrument
-              ? {
-                  // A catalog instrument without private configuration is
-                  // addressed by its own server id (#613), like every other
-                  // instrument reference; a configured one by its tracking row.
-                  instrumentId: tracking?.quoteConfig ? tracking.id : String(instrument.id),
-                }
+            // The symbol is a derived reading of the instrument (#622);
+            // an old row's typed symbol survives only until it is linked.
+            ...((instrument?.symbol ?? pendingLink?.symbol ?? trade.symbol)
+              ? { symbol: String(instrument?.symbol ?? pendingLink?.symbol ?? trade.symbol) }
               : {}),
+            ...(trade.instrumentId ? { instrumentId: String(trade.instrumentId) } : {}),
           }
         : {}),
     }
@@ -378,7 +378,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     id: String(rule.id),
     type: String(rule.type) as State['recurringRules'][number]['type'],
     accountId: accountIdOf(rule),
-    ...projectDestination(rule),
+    ...projectDestination(rule, { investment: true }),
     categoryId: projectedCategoryId(rule),
     description: String(rule.name || ''),
     amount: Number(rule.amount || 0),
@@ -406,7 +406,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       : {}),
     type: String(pending.type || 'expense') as State['pendingMovements'][number]['type'],
     accountId: accountIdOf(pending),
-    ...projectDestination(pending),
+    ...projectDestination(pending, { investment: true }),
     categoryId: projectedCategoryId(pending),
     description: String(pending.description || ''),
     amount: Number(pending.amount || 0),
@@ -417,48 +417,53 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     transactionId: pending.transactionId ? String(pending.transactionId) : null,
   }))
 
-  const configured = bootstrap.userInstruments.filter(
-    (row) => row.quoteConfig && typeof row.quoteConfig === 'object',
-  )
-  const trackingRows = new Map(bootstrap.userInstruments.map((row) => [row.id, row]))
-  projected.instruments = configured.map(
-    (row) =>
-      ({
-        ...(row.quoteConfig as InstrumentQuoteConfig),
-        id: row.id,
-        investmentAssetId: String(row.alias || ''),
-      }) satisfies Instrument,
-  )
-  projected.instruments.push(
-    ...(bootstrap.instruments || [])
-      .filter((instrument) => {
-        const tracking = trackingRows.get(instrument.userInstrument.id)
-        return tracking && !tracking.quoteConfig
-      })
-      .map((instrument) => ({
-        // A catalog instrument with no private configuration is addressed by
-        // its own server id (#613).
-        id: String(instrument.id),
-        investmentAssetId: String(instrument.userInstrument.alias || ''),
-        type: String(instrument.assetClass || 'stock') as State['instruments'][number]['type'],
-        symbol: String(instrument.symbol),
-        // El catálogo real no lleva mercado ni unidades de apertura (viven en
-        // la configuración privada); el bootstrap de ejemplo del demo sí los
-        // trae en la fila, y se conservan cuando están (#606).
-        market: String(instrument.market || ''),
-        currency: String(instrument.currency),
-        provider: String(instrument.provider),
-        active: true,
-        ...(typeof instrument.openingUnits === 'number'
-          ? { openingUnits: Number(instrument.openingUnits) }
-          : {}),
-      })),
-  )
+  // One instrument per tracking link, defined once by the catalog row
+  // (#622); a link whose create is still queued carries its definition on
+  // the queued row until the server catalog row arrives.
+  projected.instruments = bootstrap.userInstruments.flatMap((link) => {
+    const catalogId = String(link.instrumentId || '')
+    const catalog = catalogById.get(catalogId)
+    if (catalog) {
+      return [
+        {
+          id: catalogId,
+          type: String(catalog.assetClass || 'stock') as State['instruments'][number]['type'],
+          symbol: String(catalog.symbol),
+          market: String(catalog.market || ''),
+          currency: String(catalog.currency || projected.currency),
+          ...(catalog.provider ? { provider: String(catalog.provider) } : {}),
+          ...(catalog.quoteSymbol ? { quoteSymbol: String(catalog.quoteSymbol) } : {}),
+          active: true,
+        } satisfies Instrument,
+      ]
+    }
+    if (typeof link.symbol === 'string' && link.symbol) {
+      return [
+        {
+          id: catalogId || String(link.id),
+          type: String(link.type || 'stock') as State['instruments'][number]['type'],
+          symbol: String(link.symbol),
+          market: String(link.market || ''),
+          currency: String(link.currency || projected.currency),
+          ...(typeof link.provider === 'string' && link.provider
+            ? { provider: link.provider }
+            : {}),
+          ...(typeof link.quoteSymbol === 'string' && link.quoteSymbol
+            ? { quoteSymbol: link.quoteSymbol }
+            : {}),
+          active: true,
+        } satisfies Instrument,
+      ]
+    }
+    return []
+  })
+  projected.instruments = [
+    ...new Map(projected.instruments.map((item) => [item.id, item])).values(),
+  ]
   projected.quotes = Object.fromEntries(
     (bootstrap.instruments || []).flatMap((instrument) => {
-      const tracking = trackingRows.get(instrument.userInstrument.id)
-      if (!tracking || tracking.quoteConfig) return []
-      const latest = instrument.quotes
+      if (!projected.instruments.some((item) => item.id === String(instrument.id))) return []
+      const latest = (instrument.quotes ?? [])
         .toSorted((left, right) => String(left.quotedAt).localeCompare(String(right.quotedAt)))
         .at(-1)
       if (!latest || !Number.isFinite(Number(latest.price || 0)) || Number(latest.price || 0) < 0)

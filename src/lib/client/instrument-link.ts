@@ -23,11 +23,14 @@
  * resolves the reference and publishes the movements.
  */
 
-import { unlinkedMovementIdsForInstrument } from '../../domain/investment/symbol-matching'
+import {
+  findInstrumentByIdentity,
+  unlinkedMovementIdsForInstrument,
+} from '../../domain/investment/symbol-matching'
 import type { Instrument, Transaction } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
-import { settledAccountId } from './account-write'
+import { newId } from './ids'
 import { isReadOnlyDemoActive } from './demo-source'
 import {
   isUnresolvedIntent,
@@ -74,15 +77,7 @@ export async function linkInstrumentMovements(
   const syncStore = useSyncStore()
   const instrument = financialStore.instruments.find((item) => item.id === request.instrumentId)
   if (!instrument) return { targets: 0, accepted: false }
-  const assetName = financialStore.investmentAccounts.find(
-    (asset) => asset.id === instrument.investmentAssetId,
-  )?.name
-  const targetIds = unlinkedMovementIdsForInstrument(
-    financialStore.transactions,
-    instrument,
-    assetName,
-    financialStore.state.categories,
-  )
+  const targetIds = unlinkedMovementIdsForInstrument(financialStore.transactions, instrument)
   if (targetIds.length === 0) return { targets: 0, accepted: false }
 
   const ownerId = syncStore.userId
@@ -94,6 +89,7 @@ export async function linkInstrumentMovements(
   }
 
   const dependency = await captureConfigurationDependency(instrument)
+  const trackingId = dependency?.trackingId
   // Durable acceptance comes first: nothing is reported or projected as
   // accepted until the intent, its original ids and its configuration
   // dependency are in IndexedDB.
@@ -101,16 +97,25 @@ export async function linkInstrumentMovements(
     kind: 'instrumentLink',
     ownerUserId: ownerId,
     targetIds,
-    steps: [...(dependency ? [LINK_CONFIGURATION_STEP] : []), ...targetIds],
+    steps: [...(dependency?.acceptance ? [LINK_CONFIGURATION_STEP] : []), ...targetIds],
     // The accepted private configuration travels with the intent (scalar
     // fields: the payload is not a place for a structured snapshot). It lets
     // a definitive configuration failure be retried after a reload even when
     // the quote never reached the server and left the local projection.
     payload: {
       instrumentId: instrument.id,
-      investmentAssetId: instrument.investmentAssetId,
-      quoteConfig: JSON.stringify(liveConfiguration(instrument).quoteConfig),
-      ...(assetName ? { assetName } : {}),
+      instrument: JSON.stringify(liveConfiguration(instrument).definition),
+      // The instrument each target pointed at when the link was requested:
+      // a different one later is a later explicit link, which wins.
+      targetInstruments: JSON.stringify(
+        Object.fromEntries(
+          targetIds.map((id) => [
+            id,
+            financialStore.transactions.find((tx) => tx.id === id)?.instrumentId ?? null,
+          ]),
+        ),
+      ),
+      ...(trackingId ? { trackingId } : {}),
     },
     ...(dependency?.acceptance ?? {}),
   })
@@ -139,116 +144,185 @@ interface ConfigurationDependency {
     | { adopt: AdoptIntentCommandInput[] }
     | { commands: IntentCommandInput[] }
     | { waitingFor: IntentWaitReason }
+    | null
+  /**
+   * The tracking row the configuration command creates/updates: once its
+   * acknowledgement is absorbed, the row's `instrumentId` is the resolved
+   * catalog id (identity may have resolved to an existing catalog row).
+   */
+  trackingId?: string
 }
 
 /**
  * Whether the movement commands need the confirmed catalog reference, and the
- * configuration work that will produce it. The reference lives in the private
- * configuration's server row, not in the local instrument id: it only exists
- * after the `userInstrument` command is applied.
+ * configuration work that will produce it. Since #622 the instrument's own
+ * id IS the catalog id: what may still be missing is its tracking link on
+ * the server (the `userInstrument` create), queued ahead of the movements.
  */
 async function captureConfigurationDependency(
   instrument: Instrument,
 ): Promise<ConfigurationDependency | null> {
   const syncStore = useSyncStore()
-  if (await syncStore.getInstrumentId(instrument.id)) return null
-  const trackingId = await syncStore.getUserInstrumentId(instrument.id)
-  const queued = await syncStore.findQueuedUserInstrumentCommand(instrument.id, trackingId)
+  // A just-added instrument's own create may still be queueing: let it land
+  // so it can be adopted instead of duplicated by the intent.
+  try {
+    const { useMarketStore } = await import('../../stores/market')
+    await useMarketStore().flushConfigurationWrites()
+  } catch {
+    // No pinia here (unit fixtures): nothing to settle.
+  }
+  const cached = await syncStore.findEntityRef(
+    'userInstrument',
+    (row) => row.instrumentId === instrument.id,
+  )
+  if (cached) return { acceptance: null, trackingId: cached.entityId }
+  const queued = await syncStore.findQueuedUserInstrumentCommand(instrument.id, null)
   if (queued && queued.action !== 'remove')
-    return { acceptance: { adopt: [{ step: LINK_CONFIGURATION_STEP, seq: queued.seq }] } }
+    return {
+      acceptance: { adopt: [{ step: LINK_CONFIGURATION_STEP, seq: queued.seq }] },
+      trackingId: queued.entityId || undefined,
+    }
   const command = await buildConfigurationCommand(liveConfiguration(instrument))
-  return command
-    ? { acceptance: { commands: [{ step: LINK_CONFIGURATION_STEP, command }] } }
-    : { acceptance: { waitingFor: 'private-configuration' } }
+  if (!command) return { acceptance: { waitingFor: 'private-configuration' } }
+  return {
+    acceptance: { commands: [{ step: LINK_CONFIGURATION_STEP, command }] },
+    trackingId:
+      command.action === 'create'
+        ? String((command.data as { id?: unknown }).id ?? '') || undefined
+        : undefined,
+  }
+}
+
+/**
+ * The link is on the server: its ficha is in the absorbed cache (pending
+ * commands do not count — their client-minted catalog id may still be
+ * resolved to an existing catalog row by identity). A merely queued create
+ * is adopted as the configuration step instead (see capture above).
+ */
+async function instrumentLinkReady(instrumentId: string): Promise<boolean> {
+  const syncStore = useSyncStore()
+  const ref = await syncStore.findEntityRef(
+    'userInstrument',
+    (row) => row.instrumentId === instrumentId,
+  )
+  return !!ref
+}
+
+/**
+ * The catalog id the intent's instrument has after a refresh: a locally
+ * created instrument's provisional id may have resolved (by symbol +
+ * market identity) to a catalog row another device created first.
+ */
+async function resolveLinkInstrumentId(
+  intentInstrumentId: string,
+  payload: IntentPayload,
+): Promise<string> {
+  const trackingId = payload.trackingId
+  if (typeof trackingId === 'string' && trackingId) {
+    const ref = await useSyncStore().findEntityRef('userInstrument', (row) => row.id === trackingId)
+    const instrumentId = ref?.entity.instrumentId
+    if (typeof instrumentId === 'string' && instrumentId) return instrumentId
+  }
+  const financialStore = useFinancialStateStore()
+  const source =
+    persistedConfiguration(payload) ??
+    (() => {
+      const instrument = financialStore.instruments.find((item) => item.id === intentInstrumentId)
+      return instrument ? liveConfiguration(instrument) : null
+    })()
+  if (!source) return intentInstrumentId
+  const definition = source.definition
+  const found = findInstrumentByIdentity(
+    financialStore.instruments,
+    String(definition.symbol ?? ''),
+    typeof definition.market === 'string' ? definition.market : undefined,
+    typeof definition.type === 'string' ? (definition.type as Instrument['type']) : undefined,
+  )
+  return found?.id ?? intentInstrumentId
 }
 
 interface ConfigurationSource {
   instrumentId: string
-  investmentAssetId: string
-  quoteConfig: Record<string, unknown>
+  definition: Record<string, unknown>
 }
 
-/** The quote configuration as it lives in the financial state right now. */
+const CATALOG_FIELDS = ['symbol', 'market', 'type', 'currency', 'provider', 'quoteSymbol'] as const
+
+function catalogDefinition(instrument: Instrument): Record<string, unknown> {
+  return {
+    symbol: instrument.symbol,
+    market: instrument.market,
+    type: instrument.type,
+    currency: instrument.currency,
+    provider: instrument.provider ?? null,
+    quoteSymbol: instrument.quoteSymbol ?? null,
+  }
+}
+
+/** The catalog definition as it lives in the financial state right now. */
 function liveConfiguration(instrument: Instrument): ConfigurationSource {
-  const { id, investmentAssetId, ...quoteConfig } = instrument
-  return { instrumentId: id, investmentAssetId, quoteConfig }
+  return { instrumentId: instrument.id, definition: catalogDefinition(instrument) }
 }
 
-/** The configuration accepted with the intent, for rebuilding after a reload. */
+/** The definition accepted with the intent, for rebuilding after a reload. */
 function persistedConfiguration(payload: IntentPayload): ConfigurationSource | null {
-  const { instrumentId, investmentAssetId, quoteConfig } = payload
-  if (
-    typeof instrumentId !== 'string' ||
-    typeof investmentAssetId !== 'string' ||
-    typeof quoteConfig !== 'string'
-  )
-    return null
+  const { instrumentId, instrument, quoteConfig } = payload
+  const raw = typeof instrument === 'string' ? instrument : quoteConfig
+  if (typeof instrumentId !== 'string' || typeof raw !== 'string') return null
   try {
-    const parsed = JSON.parse(quoteConfig) as unknown
+    const parsed = JSON.parse(raw) as unknown
     if (!parsed || typeof parsed !== 'object') return null
-    return {
-      instrumentId,
-      investmentAssetId,
-      quoteConfig: parsed as Record<string, unknown>,
+    const definition: Record<string, unknown> = {}
+    for (const field of CATALOG_FIELDS) {
+      const value = (parsed as Record<string, unknown>)[field]
+      if (value !== undefined) definition[field] = value
     }
+    return { instrumentId, definition }
   } catch {
     return null
   }
 }
 
 /**
- * Builds the private configuration command from the accepted configuration —
- * the live instrument when it still exists (later edits win), else the copy
- * carried by the intent. It is a `create` while the row has never reached the
- * server (idempotent by client identity, ADR 0001) and an `update` once it
- * exists.
+ * Builds the tracking-link command from the accepted definition — the live
+ * instrument when it still exists (later edits win), else the copy carried
+ * by the intent. It is a `create` while the link has never reached the
+ * server and an `update` (of the catalog row) once it exists.
  */
 async function buildConfigurationCommand(
   source: ConfigurationSource,
 ): Promise<OutboxCommandInput | null> {
   const syncStore = useSyncStore()
-  const alias = await settledAccountId(source.investmentAssetId)
-  if (!alias) return null
-  const trackingId = await syncStore.getUserInstrumentId(source.instrumentId)
-  if (!trackingId) {
+  const ref = await syncStore.findEntityRef(
+    'userInstrument',
+    (row) => row.instrumentId === source.instrumentId,
+  )
+  if (!ref) {
     return {
       action: 'create',
       entityType: 'userInstrument',
       data: {
-        id: source.instrumentId,
+        id: newId(),
         instrumentId: source.instrumentId,
-        alias,
-        quoteConfig: source.quoteConfig,
+        ...source.definition,
       },
     }
   }
-  const ref = await syncStore.getEntityRef('userInstrument', trackingId)
-  if (!ref) return null
   return {
     action: 'update',
     entityType: 'userInstrument',
     entityId: ref.entityId,
     baseVersion: ref.version,
-    patch: { alias, quoteConfig: source.quoteConfig },
+    patch: source.definition,
   }
 }
 
 function applyOptimisticLink(instrumentId: string, targetIds: readonly string[]): void {
   const financialStore = useFinancialStateStore()
   financialStore.commitState((draft) => {
-    const draftInstrument = draft.instruments.find((item) => item.id === instrumentId)
     for (const id of targetIds) {
       const transaction = draft.transactions.find((item) => item.id === id)
       if (transaction) transaction.instrumentId = instrumentId
-    }
-    if (draftInstrument) {
-      // Vincular movimientos hace que sean la fuente inicial de la tenencia.
-      // Esto también corrige instrumentos creados por versiones anteriores que
-      // guardaban un snapshot provisional de cero al configurarlos.
-      delete draftInstrument.holdingUnits
-      delete draftInstrument.holdingsAsOf
-      delete draftInstrument.holdingsUpdatedAt
-      delete draftInstrument.holdingsSource
     }
   })
 }
@@ -331,10 +405,10 @@ async function resumeLinkIntent(intentId: string): Promise<void> {
         // the confirmation wakes the movement steps.
         return
       }
-      // Its command disappeared before it was acknowledged. If the catalog
-      // reference is already visible the effect exists; otherwise rebuild the
-      // same content as a fresh (idempotent) attempt.
-      if (await syncStore.getInstrumentId(instrumentId)) {
+      // Its command disappeared before it was acknowledged. If the link
+      // already exists the effect is there; otherwise rebuild the same
+      // content as a fresh (idempotent) attempt.
+      if (await instrumentLinkReady(instrumentId)) {
         await syncStore.completeIntentStep(intentId, LINK_CONFIGURATION_STEP)
       } else {
         await syncStore.reopenIntentStep(intentId, LINK_CONFIGURATION_STEP)
@@ -342,17 +416,12 @@ async function resumeLinkIntent(intentId: string): Promise<void> {
       return resumeLinkIntent(intentId)
     }
     if (configuration.state === 'pending') {
-      const catalogId = await syncStore.getInstrumentId(instrumentId)
-      if (catalogId) {
+      if (await instrumentLinkReady(instrumentId)) {
         await syncStore.completeIntentStep(intentId, LINK_CONFIGURATION_STEP)
         return resumeLinkIntent(intentId)
       }
       const instrument = financialStore.instruments.find((item) => item.id === instrumentId)
-      const trackingId = await syncStore.getUserInstrumentId(instrumentId)
-      const queued =
-        instrument || trackingId
-          ? null
-          : await syncStore.findQueuedUserInstrumentCommand(instrumentId, trackingId)
+      const queued = await syncStore.findQueuedUserInstrumentCommand(instrumentId, null)
       if (!instrument && queued?.action === 'remove') {
         // The user deleted the quote while the link waited: its later choice
         // wins instead of resurrecting the configuration.
@@ -384,10 +453,10 @@ async function resumeLinkIntent(intentId: string): Promise<void> {
     }
   }
 
-  const catalogId = await syncStore.getInstrumentId(instrumentId)
-  if (!catalogId) {
-    // Temporary: the confirmation that materializes the reference is either
-    // in flight (configuration step queued) or pending a cache refresh.
+  const resolvedInstrumentId = await resolveLinkInstrumentId(instrumentId, view.intent.payload)
+  if (!(await instrumentLinkReady(resolvedInstrumentId))) {
+    // Temporary: the confirmation that creates the link is either in flight
+    // (configuration step queued) or pending a cache refresh.
     await syncStore.markIntentWaiting(intentId, 'catalog')
     void syncStore.syncNow()
     return
@@ -397,7 +466,25 @@ async function resumeLinkIntent(intentId: string): Promise<void> {
   )
   if (pending.length === 0) return
   for (const step of pending) {
-    await publishLinkedTarget(intentId, instrumentId, step.step, financialStore.currency)
+    await publishLinkedTarget(
+      intentId,
+      resolvedInstrumentId,
+      step.step,
+      financialStore.currency,
+      instrumentId,
+      expectedInstrumentFor(view.intent.payload, step.step),
+    )
+  }
+}
+
+/** The instrument a target pointed at when the link was requested, if recorded. */
+function expectedInstrumentFor(payload: IntentPayload, movementId: string): string | null {
+  try {
+    const parsed = JSON.parse(String(payload.targetInstruments ?? '{}')) as Record<string, unknown>
+    const value = parsed[movementId]
+    return typeof value === 'string' ? value : null
+  } catch {
+    return null
   }
 }
 
@@ -406,6 +493,8 @@ async function publishLinkedTarget(
   instrumentId: string,
   movementId: string,
   currency: string,
+  acceptedInstrumentId: string = instrumentId,
+  expectedInstrumentId: string | null = null,
 ): Promise<void> {
   const financialStore = useFinancialStateStore()
   const syncStore = useSyncStore()
@@ -423,26 +512,32 @@ async function publishLinkedTarget(
     }
 
     const record = (await syncStore.readMovementPublications([movementId])).get(movementId)
-    if (!isCompatible(record, instrumentId)) {
+    if (!isCompatible(record, instrumentId, acceptedInstrumentId, expectedInstrumentId)) {
       await syncStore.cancelIntentStep(intentId, movementId)
       return
     }
-    if (movement.instrumentId && movement.instrumentId !== instrumentId) {
-      // A later explicit link to another instrument wins.
+    if (
+      movement.instrumentId &&
+      movement.instrumentId !== instrumentId &&
+      movement.instrumentId !== acceptedInstrumentId &&
+      movement.instrumentId !== expectedInstrumentId
+    ) {
+      // A later explicit link to another instrument wins over this intent.
       await syncStore.cancelIntentStep(intentId, movementId)
       return
     }
+    // Sin un registro de publicación incompatible (comprobado arriba), un
+    // instrumento distinto en el movimiento es su estado previo a vincular
+    // —también si apunta a otro catálogo con el mismo símbolo—: se reapunta.
 
     // The pull that confirms the configuration rebuilds the state from the
     // server, where this not-yet-published link is absent. Re-apply the
     // link's own intent; a later explicit unlink is already an incompatible
     // record and was rejected above.
-    if (!movement.instrumentId) {
-      financialStore.commitState((draft) => {
-        const transaction = draft.transactions.find((item) => item.id === movementId)
-        if (transaction) transaction.instrumentId = instrumentId
-      })
-    }
+    financialStore.commitState((draft) => {
+      const transaction = draft.transactions.find((item) => item.id === movementId)
+      if (transaction) transaction.instrumentId = instrumentId
+    })
     const live = financialStore.transactions.find((item) => item.id === movementId)
     if (!live || live.type !== 'investment') {
       await syncStore.cancelIntentStep(intentId, movementId)
@@ -496,7 +591,7 @@ async function publishLinkedTarget(
       return
     }
     // Stale: the persisted generation moved after this attempt was built.
-    if (!isCompatible(result.record, instrumentId)) {
+    if (!isCompatible(result.record, instrumentId, acceptedInstrumentId, expectedInstrumentId)) {
       await syncStore.cancelIntentStep(intentId, movementId)
       return
     }
@@ -526,12 +621,20 @@ async function refreshBeforeRebuild(syncStore: ReturnType<typeof useSyncStore>):
 function isCompatible(
   record: MovementPublicationRecord | undefined,
   instrumentId: string,
+  acceptedInstrumentId: string = instrumentId,
+  expectedInstrumentId: string | null = null,
 ): boolean {
   if (!record) return true
   if (record.status === 'deleted') return false
   if (record.type !== 'investment') return false
   if (record.unlinked) return false
-  if (record.instrumentId !== null && record.instrumentId !== instrumentId) return false
+  if (
+    record.instrumentId !== null &&
+    record.instrumentId !== instrumentId &&
+    record.instrumentId !== acceptedInstrumentId &&
+    record.instrumentId !== expectedInstrumentId
+  )
+    return false
   return true
 }
 

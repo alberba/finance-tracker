@@ -1,5 +1,11 @@
 import type { Transaction } from '../../scripts/types'
 import { monthFromISO } from '../../scripts/utils'
+import {
+  findInstrumentByIdentity,
+  inferInstrumentType,
+  marketKeyFor,
+  normalizeSymbol,
+} from '../../domain/investment/symbol-matching'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
 import { linkTargetFor } from './link-targets'
@@ -205,19 +211,19 @@ export async function buildMovementData(
   const accountId = await settledAccountId(movement.accountId)
   if (!accountId) return null
   // A saving is meaningless without a resolvable destination: skip until it resolves.
-  // An investment may carry the investment account it lands in; unresolved, it waits too.
+  // An investment's account is its destination, mandatory (#622): unresolved or
+  // absent, the operation waits too.
   const destinationAccountId =
     (movement.type === 'saving' || movement.type === 'investment') && movement.destinationAccountId
       ? await settledAccountId(movement.destinationAccountId)
       : null
   if (movement.type === 'saving' && !destinationAccountId) return null
-  if (movement.type === 'investment' && movement.destinationAccountId && !destinationAccountId)
-    return null
+  if (movement.type === 'investment' && !destinationAccountId) return null
   // The movement already carries its category's own id (#607); wait for a
   // just-created category's own create to land in the queue first, so the
   // two commands reach the server in order.
   const categoryId = await settledCategoryId(movement.categoryId)
-  const operation = await buildOperation(movement)
+  const operation = await buildOperation(movement, movement.movementCurrency || currency)
   return {
     accountId,
     // Explicit null clears the destination when a saving becomes another type.
@@ -239,28 +245,71 @@ export async function buildMovementData(
   }
 }
 
-async function buildOperation(movement: Transaction) {
+async function buildOperation(movement: Transaction, currency: string) {
   if (movement.type !== 'investment') return null
   // Omission preserves the stored operation. Null is reserved for leaving investment.
   if (
-    (movement.side !== 'buy' && movement.side !== 'sell') ||
+    (movement.side !== 'buy' && movement.side !== 'sell' && movement.side !== 'opening') ||
     typeof movement.units !== 'number' ||
     !Number.isFinite(movement.units) ||
     typeof movement.unitPrice !== 'number' ||
     !Number.isFinite(movement.unitPrice)
   )
     return undefined
-  const instrumentId = movement.instrumentId
-    ? await useSyncStore().getInstrumentId(movement.instrumentId)
-    : null
+  const instrumentId = await resolveOperationInstrument(movement, currency)
+  if (!instrumentId) return undefined
   return {
-    symbol: movement.symbol ?? null,
-    ...(instrumentId ? { instrumentId } : {}),
+    instrumentId,
     side: movement.side,
     units: movement.units,
     unitPrice: movement.unitPrice,
     fee: Number(movement.fee) || 0,
   }
+}
+
+/**
+ * The catalog instrument of an operation (#622): the State's own id when the
+ * movement already points at one; otherwise the instrument its typed symbol
+ * names — created (catalog + tracking link) when new, queued before the
+ * movement command that references it.
+ */
+async function resolveOperationInstrument(
+  movement: Transaction,
+  currency: string,
+): Promise<string | null> {
+  const instruments = useFinancialStateStore().state.instruments
+  const known = movement.instrumentId
+    ? instruments.find((item) => item.id === movement.instrumentId)
+    : undefined
+  if (known) {
+    // Its tracking link must be queued ahead of this movement (#622).
+    const { useMarketStore } = await import('../../stores/market')
+    await useMarketStore().persistInstrumentIfNeeded(known)
+    return known.id
+  }
+  if (movement.instrumentId) {
+    // An id the local State has not caught up with yet (the instrument link
+    // resolved it from the absorbed ficha): trust it when the server cache
+    // already tracks that catalog row for this user.
+    const ref = await useSyncStore().findEntityRef(
+      'userInstrument',
+      (row) => row.instrumentId === movement.instrumentId,
+    )
+    if (ref) return movement.instrumentId
+  }
+  const symbol = movement.symbol ? normalizeSymbol(movement.symbol) : ''
+  if (!symbol) return movement.instrumentId ?? null
+  const type = inferInstrumentType(symbol)
+  const found = findInstrumentByIdentity(instruments, symbol, undefined, type)
+  if (found) return found.id
+  const { useMarketStore } = await import('../../stores/market')
+  const ensured = await useMarketStore().ensureInstrument({
+    symbol,
+    market: marketKeyFor('', type),
+    type,
+    currency,
+  })
+  return ensured?.id ?? null
 }
 
 /**

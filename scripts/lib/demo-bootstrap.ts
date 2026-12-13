@@ -60,7 +60,6 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
     tradeDetail:
       transaction.type === 'investment' && transaction.side
         ? {
-            symbol: transaction.symbol ?? null,
             instrumentId: transaction.instrumentId ?? null,
             side: transaction.side,
             quantity: String(transaction.units ?? 0),
@@ -170,9 +169,8 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
   }))
 
   const userInstruments = state.instruments.map((instrument) => ({
-    id: instrument.id,
+    id: `user-${instrument.id}`,
     instrumentId: instrument.id,
-    alias: instrument.investmentAssetId,
     version: 1,
   }))
   const instruments = state.instruments.map((instrument) => {
@@ -180,14 +178,14 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
     return {
       id: instrument.id,
       symbol: instrument.symbol,
+      normalizedSymbol: instrument.symbol.toUpperCase(),
       assetClass: instrument.type,
       currency: instrument.currency,
-      provider: instrument.provider,
+      provider: instrument.provider ?? null,
+      quoteSymbol: instrument.quoteSymbol ?? null,
       market: instrument.market,
-      openingUnits: instrument.openingUnits ?? 0,
       userInstrument: {
-        id: instrument.id,
-        alias: instrument.investmentAssetId,
+        id: `user-${instrument.id}`,
       },
       quotes: quote
         ? [

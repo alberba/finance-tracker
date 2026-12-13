@@ -4,7 +4,6 @@ import { inferInstrumentType } from '../../../domain/investment/symbol-matching'
 import { formatMoney } from '../../../lib/format'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMarketStore } from '../../../stores/market'
-import { accountsOfKind } from '../../../lib/accounts'
 import type { AccountKind } from '../../../scripts/types'
 import { useSettingsStore } from '../../../stores/settings'
 import type { PendingDeletion } from './deletion'
@@ -58,7 +57,7 @@ export const ENTITY_WORDS: Record<
 
 const CONSEQUENCES: Record<EntityKind, string> = {
   cash: 'Se eliminan también sus movimientos y suscripciones. ',
-  investment: 'Se quitan también sus instrumentos de cotización; sus movimientos se conservan. ',
+  investment: 'Sus movimientos se conservan y sus instrumentos siguen en el catálogo. ',
   liability: '',
 }
 
@@ -93,40 +92,43 @@ export function useEntityActions(kind: EntityKind) {
     }
     if (!settingsStore.addEntity(kind, name, opening)) return false
     if (kind === 'investment' && symbol.trim()) {
-      const trimmed = name.trim()
-      const asset = accountsOfKind(financialStateStore.state.accounts, 'investment').find(
-        (item) => item.name === trimmed,
-      )
-      if (asset) {
-        marketStore.addInstrument({
-          investmentAssetId: asset.id,
-          type: inferInstrumentType(symbol),
-          symbol,
-          market: '',
-          currency: financialStateStore.currency,
-          provider: 'yahoo',
-        })
-      }
+      // #622: un instrumento ya no pertenece a una cuenta; se crea suelto y
+      // las operaciones lo irán ligando a sus cuentas destino.
+      marketStore.addInstrument({
+        type: inferInstrumentType(symbol),
+        symbol,
+        market: '',
+        currency: financialStateStore.currency,
+        provider: 'yahoo',
+      })
     }
     return true
   }
 
   /**
-   * The ticker an asset is quoted by: changes the instrument it has, creates
-   * one if it has none, and an empty ticker unlinks it (its movements stay).
-   * The visible symbol of a new instrument is the one its movements carry.
+   * The ticker an asset is quoted by (#622): the price source of the first
+   * instrument the asset holds — an empty ticker leaves it with no source
+   * (valued at its last operation) — or of a new instrument when the asset
+   * holds none yet, visible by the symbol its movements carry.
    */
   function setTicker(assetId: string, ticker: string, movementSymbol: string): void {
     const quoteSymbol = ticker.trim().toUpperCase()
-    const instrument = marketStore.instruments.find((item) => item.investmentAssetId === assetId)
+    const heldIds = new Set(
+      financialStateStore.state.transactions
+        .filter((tx) => tx.type === 'investment' && tx.destinationAccountId === assetId)
+        .map((tx) => tx.instrumentId)
+        .filter((id): id is string => Boolean(id)),
+    )
+    const instrument = marketStore.instruments
+      .filter((item) => heldIds.has(item.id))
+      .toSorted((a, b) => a.symbol.localeCompare(b.symbol))[0]
     if (instrument) {
-      if (!quoteSymbol) marketStore.removeInstrument(instrument.id)
+      if (!quoteSymbol) marketStore.clearQuoteTicker(instrument.id)
       else marketStore.setQuoteTicker(instrument.id, quoteSymbol)
       return
     }
     if (!quoteSymbol) return
     marketStore.addInstrument({
-      investmentAssetId: assetId,
       type: inferInstrumentType(quoteSymbol),
       symbol: movementSymbol.trim() || quoteSymbol,
       quoteSymbol,

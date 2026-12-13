@@ -154,7 +154,7 @@ export const useRecurringStore = defineStore('recurring', () => {
       id: uid('rule'),
       type: input.type,
       accountId: input.accountId,
-      ...(input.type === 'saving' && input.destinationAccountId
+      ...((input.type === 'saving' || input.type === 'investment') && input.destinationAccountId
         ? { destinationAccountId: input.destinationAccountId }
         : {}),
       categoryId: input.categoryId,
@@ -230,6 +230,10 @@ export const useRecurringStore = defineStore('recurring', () => {
     }
     const fields = edit ? resolvePendingEdit(pending, edit) : confirmFieldsFromPending(pending)
     if (!fields) return { accepted: false, reason: 'invalid' }
+    // #622: una inversión confirmada lleva su cuenta destino, obligatoria.
+    if (fields.type === 'investment' && !fields.destinationAccountId) {
+      return { accepted: false, reason: 'invalid' }
+    }
     const now = new Date().toISOString()
     const transaction = buildPendingTransaction(fields, uid('tx'), now)
     const outcome = await confirmPendingMovementWrite({

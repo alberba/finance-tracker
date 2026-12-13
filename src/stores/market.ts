@@ -2,12 +2,17 @@ import { defineStore } from 'pinia'
 import { computed, shallowRef } from 'vue'
 
 import { buildPortfolioValuation, type PortfolioValuation } from '../domain/investment/valuation'
-import { inferInstrumentType, quoteSourceKey } from '../domain/investment/symbol-matching'
+import {
+  findInstrumentByIdentity,
+  inferInstrumentType,
+  marketKeyFor,
+  normalizeSymbol,
+  quoteSourceKey,
+} from '../domain/investment/symbol-matching'
 import { fetchMarketQuotes } from '../services/market-api'
 import { runClientHttp } from '../lib/client/runtime'
 import type { Instrument, InstrumentType } from '../scripts/types'
 import { newId } from '../lib/client/ids'
-import { settledAccountId } from '../lib/client/account-write'
 import { syncCreate, syncUpdate, syncRemove } from '../lib/client/command-mapping'
 import { isReadOnlyDemoActive } from '../lib/client/demo-source'
 import {
@@ -20,13 +25,13 @@ import { useSyncStore } from './sync'
 const CLOCK_INTERVAL_MS = 60_000
 
 export interface NewInstrumentInput {
-  investmentAssetId: string
   type: InstrumentType
   symbol: string
   quoteSymbol?: string
   market: string
   currency: string
-  provider: string
+  /** Price source; absent means the instrument has none (#622). */
+  provider?: string | null
 }
 
 export const useMarketStore = defineStore('market', () => {
@@ -46,63 +51,128 @@ export const useMarketStore = defineStore('market', () => {
   let refreshAgainRequested = false
   let configurationWrites = Promise.resolve()
 
-  function persistConfiguration(instrument: Instrument, create = false): void {
+  /**
+   * Persists an instrument through its tracking link (#622): creation
+   * carries the catalog definition (the server finds-or-creates the shared
+   * catalog row by symbol + market and links it); an edit patches the
+   * catalog fields — the price source lives there, once.
+   */
+  function persistConfiguration(instrument: Instrument, create = false): Promise<boolean> {
     const ownerId = syncStore.userId
-    if (isReadOnlyDemoActive() || !ownerId) return
+    if (isReadOnlyDemoActive() || !ownerId) return Promise.resolve(false)
     const snapshot = structuredClone(instrument)
-    configurationWrites = configurationWrites
+    const run = configurationWrites
       .then(async () => {
-        if (syncStore.userId !== ownerId) return
-        const alias = await settledAccountId(snapshot.investmentAssetId)
-        if (!alias) throw new Error('No se pudo guardar la agrupación del símbolo.')
-        const { id } = snapshot
-        const quoteConfig: Partial<Instrument> = { ...snapshot }
-        delete quoteConfig.id
-        delete quoteConfig.investmentAssetId
-        const trackingId = (await syncStore.getUserInstrumentId(id)) ?? id
-        if (syncStore.userId !== ownerId) return
-        const saved = create
-          ? await syncCreate('userInstrument', id, { instrumentId: id, alias, quoteConfig })
-          : await syncUpdate('userInstrument', trackingId, { alias, quoteConfig })
+        if (syncStore.userId !== ownerId) return false
+        const catalog: Record<string, unknown> = {
+          symbol: snapshot.symbol,
+          market: snapshot.market,
+          type: snapshot.type,
+          currency: snapshot.currency,
+          provider: snapshot.provider ?? null,
+          quoteSymbol: snapshot.quoteSymbol ?? null,
+        }
+        if (create) {
+          const saved = await syncCreate('userInstrument', newId(), {
+            ...catalog,
+            instrumentId: snapshot.id,
+          })
+          if (saved === false) throw new Error('No se pudo guardar el instrumento.')
+          return true
+        }
+        const ref = await syncStore.findEntityRef(
+          'userInstrument',
+          (row) => row.instrumentId === snapshot.id,
+        )
+        if (syncStore.userId !== ownerId) return false
+        if (!ref) throw new Error('No se pudo guardar la cotización.')
+        const saved = await syncUpdate('userInstrument', ref.entityId, catalog)
         if (saved === false) throw new Error('No se pudo guardar la cotización.')
+        return true
       })
       .catch((error) => {
         errorMessage.value =
           error instanceof Error ? error.message : 'No se pudo guardar la cotización.'
+        return false
       })
+    configurationWrites = run.then(() => undefined)
+    return run
   }
 
-  function addInstrument(input: NewInstrumentInput): boolean {
-    const symbol = input.symbol.trim().toUpperCase()
-    const assetId = input.investmentAssetId.trim()
-    if (!symbol || !assetId) return false
-    if (
-      instruments.value.some(
-        (instrument) =>
-          instrument.symbol === symbol && instrument.market === input.market.trim().toUpperCase(),
-      )
-    ) {
-      return false
-    }
+  /** Commits a new instrument locally without queueing it yet; the caller persists it. */
+  function addInstrumentLocal(input: NewInstrumentInput): Instrument | null {
+    const symbol = normalizeSymbol(input.symbol)
+    if (!symbol) return null
+    const market = marketKeyFor(input.market, input.type)
+    const existing = instruments.value.find(
+      (instrument) =>
+        normalizeSymbol(instrument.symbol) === symbol &&
+        marketKeyFor(instrument.market, instrument.type) === market,
+    )
+    if (existing) return existing
     const id = newId()
+    const provider = input.provider?.trim().toLowerCase() || null
     financialStateStore.commitState((draft) => {
       draft.instruments.push({
         id,
-        investmentAssetId: assetId,
         type: input.type,
         symbol,
         ...(input.quoteSymbol?.trim()
           ? { quoteSymbol: input.quoteSymbol.trim().toUpperCase() }
           : {}),
-        market: input.market.trim().toUpperCase(),
+        market,
         currency: input.currency.trim().toUpperCase().slice(0, 3) || draft.currency,
-        provider: input.provider.trim().toLowerCase() || 'yahoo',
+        ...(provider ? { provider } : {}),
         active: true,
       })
     })
-    const added = instruments.value.find((instrument) => instrument.id === id)
-    if (added) persistConfiguration(added, true)
+    return instruments.value.find((instrument) => instrument.id === id) ?? null
+  }
+
+  function addInstrument(input: NewInstrumentInput): boolean {
+    const existing = findInstrumentByIdentity(
+      instruments.value,
+      input.symbol,
+      input.market,
+      input.type,
+    )
+    const added = addInstrumentLocal(input)
+    if (!added) return false
+    if (existing && existing.id === added.id) return false
+    void persistConfiguration(added, true)
     return true
+  }
+
+  /**
+   * The instrument a typed symbol names, creating it (catalog + tracking
+   * link, no provider consulted) when it does not exist yet (#622). The
+   * create is queued before the caller publishes anything that references
+   * the returned catalog id.
+   */
+  async function ensureInstrument(input: {
+    symbol: string
+    market?: string | null
+    type?: InstrumentType | null
+    currency: string
+    provider?: string | null
+    quoteSymbol?: string | null
+  }): Promise<Instrument | null> {
+    const symbol = normalizeSymbol(input.symbol)
+    if (!symbol) return null
+    const existing = findInstrumentByIdentity(instruments.value, symbol, input.market, input.type)
+    if (existing) return instruments.value.find((item) => item.id === existing.id) ?? null
+    const type = input.type ?? inferInstrumentType(symbol)
+    const added = addInstrumentLocal({
+      type,
+      symbol,
+      market: input.market ?? '',
+      currency: input.currency,
+      provider: input.provider,
+      quoteSymbol: input.quoteSymbol ?? undefined,
+    })
+    if (!added) return null
+    await persistConfiguration(added, true)
+    return added
   }
 
   /**
@@ -128,6 +198,24 @@ export const useMarketStore = defineStore('market', () => {
     return true
   }
 
+  /** Leaves the instrument with no price source (#622): valued at its last operation. */
+  function clearQuoteTicker(id: string): boolean {
+    const current = instruments.value.find((instrument) => instrument.id === id)
+    if (!current || (!current.quoteSymbol && !current.provider)) return false
+    financialStateStore.commitState((draft) => {
+      const instrument = draft.instruments.find((item) => item.id === id)
+      if (!instrument) return
+      delete instrument.quoteSymbol
+      delete instrument.provider
+      delete draft.quotes[id]
+    })
+    const updated = instruments.value.find((instrument) => instrument.id === id)
+    if (updated) {
+      void persistConfiguration(updated)
+    }
+    return true
+  }
+
   function removeInstrument(id: string): void {
     const ownerId = syncStore.userId
     financialStateStore.commitState((draft) => {
@@ -137,9 +225,12 @@ export const useMarketStore = defineStore('market', () => {
     configurationWrites = configurationWrites
       .then(async () => {
         if (!ownerId || syncStore.userId !== ownerId) return
-        const trackingId = await syncStore.getUserInstrumentId(id)
+        const ref = await syncStore.findEntityRef(
+          'userInstrument',
+          (row) => row.instrumentId === id,
+        )
         if (syncStore.userId !== ownerId) return
-        await syncRemove('userInstrument', trackingId ?? id)
+        await syncRemove('userInstrument', ref?.entityId ?? id)
       })
       .catch((error) => {
         errorMessage.value = String(error)
@@ -235,6 +326,23 @@ export const useMarketStore = defineStore('market', () => {
     })
   }
 
+  /**
+   * Queues the tracking link when neither the server cache nor the queue
+   * has it yet — a movement must never be queued ahead of the instrument
+   * it references.
+   */
+  async function persistInstrumentIfNeeded(instrument: Instrument): Promise<void> {
+    if (isReadOnlyDemoActive() || !syncStore.userId) return
+    const cached = await syncStore.findEntityRef(
+      'userInstrument',
+      (row) => row.instrumentId === instrument.id,
+    )
+    if (cached) return
+    const queued = await syncStore.findQueuedUserInstrumentCommand(instrument.id, null)
+    if (queued) return
+    await persistConfiguration(instrument, true)
+  }
+
   return {
     instruments,
     quotes,
@@ -242,8 +350,16 @@ export const useMarketStore = defineStore('market', () => {
     errorMessage,
     lastRefreshAt,
     addInstrument,
+    addInstrumentLocal,
+    ensureInstrument,
+    /** Queues (and awaits) the tracking-link create of a locally added instrument. */
+    queueInstrumentCreate: (instrument: Instrument) => persistConfiguration(instrument, true),
+    persistInstrumentIfNeeded,
+    /** Settles configuration writes queued so far (used by the instrument link). */
+    flushConfigurationWrites: () => configurationWrites,
     removeInstrument,
     setQuoteTicker,
+    clearQuoteTicker,
     linkExistingMovements,
     refreshQuotes,
     tickClock,

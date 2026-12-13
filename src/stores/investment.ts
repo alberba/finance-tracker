@@ -14,7 +14,12 @@ import {
   normalizeInvestmentSide,
   normalizeInvestmentSymbol,
 } from '../scripts/investment-movements'
-import { symbolsMatchInstrument } from '../domain/investment/symbol-matching'
+import {
+  findInstrumentByIdentity,
+  inferInstrumentType,
+  marketKeyFor,
+} from '../domain/investment/symbol-matching'
+import { useMarketStore } from './market'
 import { categoriesOfKind } from '../lib/categories'
 import { publishMovementCreate } from '../lib/client/movement-commands'
 import type { Transaction } from '../scripts/types'
@@ -55,24 +60,35 @@ export const useInvestmentStore = defineStore('investment', () => {
     categoriesOfKind(financialStateStore.state.categories, 'investment'),
   )
 
-  /** The instrument a symbol names; with several, the one in the destination account. */
-  function findInstrumentId(symbol: string, destinationAccountId?: string): string | undefined {
-    const matches = financialStateStore.state.instruments.filter((instrument) =>
-      symbolsMatchInstrument(symbol, instrument),
-    )
-    if (matches.length === 1) return matches[0].id
-    const inDestination = matches.filter(
-      (instrument) => instrument.investmentAssetId === destinationAccountId,
-    )
-    return inDestination.length === 1 ? inDestination[0].id : undefined
+  /** The instrument a typed symbol names, by (symbol, market) identity (#622). */
+  function findInstrumentId(symbol: string): string | undefined {
+    const normalized = normalizeInvestmentSymbol(symbol)
+    return findInstrumentByIdentity(
+      financialStateStore.state.instruments,
+      normalized,
+      undefined,
+      inferInstrumentType(normalized),
+    )?.id
   }
 
-  /** The investment account a symbol belongs to by default: the one of its instrument. */
+  /**
+   * The investment account the form proposes for a symbol (#622): the
+   * destination of the latest existing operation on its instrument.
+   */
   function defaultInvestmentAccountId(symbol: string): string | undefined {
-    const instrumentId = findInstrumentId(normalizeInvestmentSymbol(symbol))
-    return financialStateStore.state.instruments.find(
-      (instrument) => instrument.id === instrumentId,
-    )?.investmentAssetId
+    const instrumentId = findInstrumentId(symbol)
+    if (!instrumentId) return undefined
+    const latest = financialStateStore.state.transactions
+      .filter(
+        (tx) =>
+          tx.type === 'investment' && tx.instrumentId === instrumentId && tx.destinationAccountId,
+      )
+      .toSorted(
+        (a, b) =>
+          String(b.date).localeCompare(String(a.date)) ||
+          String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')),
+      )[0]
+    return latest?.destinationAccountId
   }
 
   function isBitvavoBrokerAccount(accountId: string): boolean {
@@ -105,7 +121,11 @@ export const useInvestmentStore = defineStore('investment', () => {
     ui.investmentMonth = month
   }
 
-  /** The chosen investment account when it exists, otherwise the one of the symbol's instrument. */
+  /**
+   * The chosen investment account when it exists, otherwise the last one
+   * used with the symbol's instrument (#622): the account is mandatory, so
+   * what remains is for the form to have proposed one.
+   */
   function resolveDestination(chosen: string | undefined, symbol: string): string | undefined {
     const known = (id: string | undefined) =>
       financialStateStore.activeInvestmentAccounts.some((asset) => asset.id === id) ? id : undefined
@@ -135,11 +155,13 @@ export const useInvestmentStore = defineStore('investment', () => {
       unitPrice: Number(input.unitPrice) || 0,
       fee: Number(input.fee) || 0,
     })
-    if (
+    // Apertura: títulos y precio de coste; el resto exige precio e importe.
+    const invalidOperation =
       computed.normalizedUnits <= 0 ||
-      computed.normalizedUnitPrice <= 0 ||
-      computed.signedAmount === 0
-    ) {
+      (side === 'opening'
+        ? computed.normalizedUnitPrice < 0
+        : computed.normalizedUnitPrice <= 0 || computed.signedAmount === 0)
+    if (invalidOperation) {
       showToast('Precio, títulos y gasto deben ser válidos.')
       return false
     }
@@ -153,7 +175,27 @@ export const useInvestmentStore = defineStore('investment', () => {
       input.destinationAccountId,
       computed.normalizedSymbol,
     )
-    const instrumentId = findInstrumentId(computed.normalizedSymbol, destinationAccountId)
+    if (!destinationAccountId) {
+      showToast('Selecciona una cuenta de inversión.')
+      return false
+    }
+    // Un símbolo nuevo crea su instrumento sin consultar a ningún proveedor
+    // (#622); el enlace se encola antes que el movimiento que lo referencia.
+    const type = inferInstrumentType(computed.normalizedSymbol)
+    const knownInstrumentId = findInstrumentId(computed.normalizedSymbol)
+    const createdInstrument = knownInstrumentId
+      ? null
+      : useMarketStore().addInstrumentLocal({
+          type,
+          symbol: computed.normalizedSymbol,
+          market: marketKeyFor('', type),
+          currency: movementCurrency,
+        })
+    const instrumentId = knownInstrumentId ?? createdInstrument?.id
+    if (!instrumentId) {
+      showToast('No se pudo guardar el instrumento.')
+      return false
+    }
 
     const transaction: Transaction = {
       id: uid('tx'),
@@ -161,17 +203,17 @@ export const useInvestmentStore = defineStore('investment', () => {
       month: asMonth(input.month) ?? monthFromISO(date) ?? ui.investmentMonth,
       type: 'investment',
       accountId,
-      ...(destinationAccountId ? { destinationAccountId } : {}),
+      destinationAccountId,
       categoryId,
       description: computed.description,
       amount: computed.signedAmount,
       time,
       symbol: computed.normalizedSymbol,
-      ...(instrumentId ? { instrumentId } : {}),
+      instrumentId,
       side,
       unitPrice: computed.normalizedUnitPrice,
       units: computed.normalizedUnits,
-      fee: computed.normalizedFee,
+      fee: side === 'opening' ? 0 : computed.normalizedFee,
       movementCurrency,
       declared: input.declared,
       createdAt: new Date().toISOString(),
@@ -179,7 +221,14 @@ export const useInvestmentStore = defineStore('investment', () => {
     financialStateStore.commitState((draft) => {
       draft.transactions.push(transaction)
     })
-    void publishMovementCreate(transaction.id, transaction)
+    if (createdInstrument) {
+      void (async () => {
+        await useMarketStore().queueInstrumentCreate(createdInstrument)
+        await publishMovementCreate(transaction.id, transaction)
+      })()
+    } else {
+      void publishMovementCreate(transaction.id, transaction)
+    }
     showToast('Movimiento de inversión guardado.')
     void stockEventsStore.syncMovement(transaction, { toCash: input.toCash })
     return true

@@ -200,7 +200,6 @@ function overlayEntity(
   const operation = transactionOperationSchema.safeParse(data.operation)
   if (operation.success && operation.data) {
     next.tradeDetail = {
-      symbol: operation.data.symbol ?? null,
       instrumentId: operation.data.instrumentId ?? null,
       side: operation.data.side,
       quantity: String(operation.data.units),

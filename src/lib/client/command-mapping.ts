@@ -56,9 +56,9 @@
  *   nested under `data.balances` (resolved to server `account` ids via
  *   `settledAccountId`) — see `command-schemas.ts`'s doc comment for why
  *   `snapshot_balances` travels nested instead of as its own command.
- * - `market.ts` syncs private quote configuration and holdings through
- *   `userInstrument.quoteConfig`. Its creation materializes the shared
- *   catalog reference; editing a quote source never edits another user's row.
+ * - `market.ts` syncs the tracking link through `userInstrument`: creation
+ *   finds-or-creates the shared catalog row by (symbol, market) (#622);
+ *   editing its catalog fields corrects the price source for everyone.
  * - `stockevents.ts` syncs its settings through `settingsUpdate`
  *   (`stockeventsEnabled`, `stockeventsCashMappings`) and its symbol/cash
  *   rows through the `stockeventsMapping`/`stockeventsCashEntry` entities.
