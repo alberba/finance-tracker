@@ -279,8 +279,8 @@ function liveConfiguration(instrument: Instrument): ConfigurationSource {
 
 /** The definition accepted with the intent, for rebuilding after a reload. */
 function persistedConfiguration(payload: IntentPayload): ConfigurationSource | null {
-  const { instrumentId, instrument, quoteConfig } = payload
-  const raw = typeof instrument === 'string' ? instrument : quoteConfig
+  const { instrumentId, instrument } = payload
+  const raw = instrument
   if (typeof instrumentId !== 'string' || typeof raw !== 'string') return null
   try {
     const parsed = JSON.parse(raw) as unknown
