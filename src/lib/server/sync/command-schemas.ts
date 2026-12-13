@@ -442,6 +442,7 @@ const optionalFlag = Schema.optional(flagValue)
 const optionalVersion = Schema.optional(nonNegativeInt)
 const monthLiteral = Schema.Literals([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
 const monthInRange = intInRange(1, 12)
+const investmentSide = Schema.Literals(['buy', 'sell', 'opening'])
 const transactionType = Schema.Literals(['income', 'expense', 'saving', 'investment'])
 const accountKind = Schema.Literals(['cash', 'investment', 'liability'])
 
@@ -546,7 +547,7 @@ const categoryRowCodec = rowCodec(
 const tradeDetailRow = Schema.Struct({
   symbol: optionalText,
   instrumentId: optionalText,
-  side: nonEmpty,
+  side: investmentSide,
   units: finite,
   unitPrice: finite,
   fee: finite,
@@ -589,7 +590,7 @@ const transactionDecoded = Schema.Struct({
   // fields the `State` holds, so no downstream reader special-cases it.
   instrumentId: Schema.optional(Schema.String),
   symbol: Schema.optional(Schema.NullOr(Schema.String)),
-  side: Schema.optional(Schema.String),
+  side: Schema.optional(investmentSide),
   units: Schema.optional(finite),
   unitPrice: Schema.optional(finite),
   fee: Schema.optional(finite),
@@ -702,7 +703,7 @@ const subscriptionRowCodec = rowCodec(
 /** Operation columns a rule/pending carries flat; `null` on the row means absent in the State. */
 const operationRowFields = {
   symbol: Schema.optional(nullableString),
-  side: Schema.optional(nullableString),
+  side: Schema.optional(Schema.NullOr(investmentSide)),
   units: Schema.optional(nullableFinite),
   unitPrice: Schema.optional(nullableFinite),
   fee: Schema.optional(nullableFinite),
@@ -710,15 +711,16 @@ const operationRowFields = {
 }
 const operationDecodedFields = {
   symbol: Schema.optional(Schema.String),
-  side: Schema.optional(Schema.String),
+  side: Schema.optional(investmentSide),
   units: Schema.optional(finite),
   unitPrice: Schema.optional(finite),
   fee: Schema.optional(finite),
   time: Schema.optional(Schema.String),
 }
+type InvestmentSideValue = Schema.Schema.Type<typeof investmentSide>
 const decodeOperationFields = (row: {
   symbol?: string | null
-  side?: string | null
+  side?: InvestmentSideValue | null
   units?: number | null
   unitPrice?: number | null
   fee?: number | null
@@ -733,7 +735,7 @@ const decodeOperationFields = (row: {
 })
 const encodeOperationFields = (decoded: {
   symbol?: string
-  side?: string
+  side?: InvestmentSideValue
   units?: number
   unitPrice?: number
   fee?: number

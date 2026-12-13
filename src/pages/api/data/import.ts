@@ -58,7 +58,7 @@ import type { RemoteOperation } from '../../../lib/bitvavo-types'
 import { DATA_EXPORT_FORMAT } from '../../../lib/data-export-format'
 import { wipeUserData } from '../../../lib/server/wipe-user-data'
 import { inferInstrumentType, marketKeyFor } from '../../../domain/investment/symbol-matching'
-import type { InstrumentType } from '../../../scripts/types'
+import { isInvestmentSide, type InstrumentType } from '../../../scripts/types'
 import { SYNC_ENTITY_TYPES, type SyncEntityType } from '../../../lib/server/sync/command-schemas'
 import { nestOperation } from '../../../lib/operation'
 import { SYNC_ENTITY_REGISTRY } from '../../../lib/server/sync/entity-registry'
@@ -768,7 +768,7 @@ async function importOperation(
   return (
     nestOperation({
       instrumentId,
-      side: value.side,
+      side: typeof value.side === 'string' && isInvestmentSide(value.side) ? value.side : undefined,
       units: optionalNumber(value.units) ?? 0,
       unitPrice: optionalNumber(value.unitPrice) ?? 0,
       fee: optionalNumber(value.fee) ?? 0,

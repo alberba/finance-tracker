@@ -31,7 +31,7 @@ import type {
   RemoteOperation,
   SkippedOperation,
 } from '../../lib/bitvavo-types'
-import { nestOperation, tradeDetailOf } from '../../lib/operation'
+import { flattenOperation, nestOperation, tradeDetailOf } from '../../lib/operation'
 
 async function getConnectionSql(db: Db, userId: string) {
   const [row] = await db
@@ -669,7 +669,7 @@ async function linkInstrumentSql(
     transactionRepository.getTradeDetailByTransaction(userId, transactionId),
   )
   if (!detail) throw new RejectedCommandError('Operación ausente.')
-  const relinked = nestOperation({ ...detail, instrumentId })
+  const relinked = nestOperation({ ...flattenOperation(detail), instrumentId })
   if (!relinked) throw new RejectedCommandError('Operación ausente.')
   const now = nowIso()
   await atomic(db, [

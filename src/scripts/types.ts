@@ -133,7 +133,6 @@ export type Transaction = Writable<
     | 'declared'
     | 'remoteOperation'
     | 'time'
-    | 'side'
     | 'symbol'
   >
 > & {
@@ -157,7 +156,6 @@ export type Transaction = Writable<
    * they are templates, resolved to an instrument when confirmed.)
    */
   symbol?: string
-  side?: InvestmentSide
   /** Client-side linkage to the subscription that generated this movement; never stored. */
   subscriptionId?: string
   subscriptionChargeDate?: string
@@ -235,11 +233,10 @@ export interface Quote {
  * destination only travels on the types that carry one.
  */
 export type RecurringRule = Writable<
-  Omit<DecodedRecurringRule, 'destinationAccountId' | 'frequency' | 'side'>
+  Omit<DecodedRecurringRule, 'destinationAccountId' | 'frequency'>
 > & {
   destinationAccountId?: string
   frequency: RecurringFrequency
-  side?: InvestmentSide
 }
 
 /**
@@ -251,9 +248,8 @@ export type RecurringRule = Writable<
  * `ruleId` and `occurrenceDate`.
  */
 export type PendingMovement = Writable<
-  Omit<DecodedPendingMovement, 'destinationAccountId' | 'accountingMonth' | 'status' | 'side'>
+  Omit<DecodedPendingMovement, 'destinationAccountId' | 'accountingMonth' | 'status'>
 > & {
-  side?: InvestmentSide
   destinationAccountId?: string
   /** Mes en el que cuenta al confirmarse, si difiere del de `occurrenceDate` (#573). */
   accountingMonth?: Month

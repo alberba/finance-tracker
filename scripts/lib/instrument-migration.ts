@@ -33,7 +33,7 @@ import {
   normalizeSymbol,
   yahooQuoteSymbol,
 } from '../../src/domain/investment/symbol-matching'
-import type { InstrumentType } from '../../src/scripts/types'
+import { isInvestmentSide, type InstrumentType } from '../../src/scripts/types'
 
 type Sqlite = Database.Database
 
@@ -721,7 +721,8 @@ function transactionPayload(sqlite: Sqlite, transactionId: string): Record<strin
   if (detail) {
     const operation = nestOperation({
       instrumentId: detail.instrument_id as string,
-      side: detail.side as string,
+      side:
+        typeof detail.side === 'string' && isInvestmentSide(detail.side) ? detail.side : undefined,
       units: Number(detail.quantity),
       unitPrice: fromMinorUnits(detail.price_minor as number, detail.currency as string),
       fee: fromMinorUnits(detail.fee_minor as number, detail.currency as string),

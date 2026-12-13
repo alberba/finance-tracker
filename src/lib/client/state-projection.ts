@@ -6,7 +6,6 @@ import {
 import { getFirstUpcomingChargeDate } from '../../scripts/subscriptions'
 import {
   isSubscriptionFrequency,
-  type InvestmentSide,
   type Instrument,
   type PendingMovementStatus,
   type RecurringFrequency,
@@ -184,7 +183,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       ...(transaction.remoteOperation ? { remoteOperation: transaction.remoteOperation } : {}),
       ...(transaction.side
         ? {
-            side: transaction.side as InvestmentSide,
+            side: transaction.side,
             ...(transaction.units !== undefined ? { units: transaction.units } : {}),
             ...(transaction.unitPrice !== undefined ? { unitPrice: transaction.unitPrice } : {}),
             ...(transaction.fee !== undefined ? { fee: transaction.fee } : {}),
@@ -355,7 +354,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
         ...rule,
         ...projectDestination({ type: rule.type, destinationAccountId }, { investment: true }),
         frequency: frequency as RecurringFrequency,
-        ...(side ? { side: side as InvestmentSide } : {}),
+        ...(side ? { side } : {}),
       }
     },
   )
@@ -363,7 +362,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     ({ destinationAccountId, accountingMonth, status, side, ...pending }) => {
       return {
         ...pending,
-        ...(side ? { side: side as InvestmentSide } : {}),
+        ...(side ? { side } : {}),
         ...projectDestination({ type: pending.type, destinationAccountId }, { investment: true }),
         ...(accountingMonth != null && accountingMonth !== monthFromISO(pending.occurrenceDate)
           ? { accountingMonth: accountingMonth as Month }

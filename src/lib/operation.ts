@@ -19,11 +19,13 @@
  * non-finite nests as zero.
  */
 
+import { isInvestmentSide, type InvestmentSide } from '../scripts/types'
+
 /** The nested operation: command payload and, with currency, bootstrap `tradeDetail`. */
 export interface Operation {
   /** Catalog instrument id (#622): every operation points at one. */
   instrumentId: string
-  side: string
+  side: InvestmentSide
   units: number
   unitPrice: number
   fee: number
@@ -37,7 +39,7 @@ export interface TradeDetail extends Operation {
 /** The operation as the movement's own flat fields (read model, `State`). */
 export interface FlatOperation {
   instrumentId?: string
-  side?: string
+  side?: InvestmentSide
   units?: number
   unitPrice?: number
   fee?: number
@@ -55,8 +57,6 @@ export const OPERATION_FLAT_FIELDS = [
   'symbol',
 ] as const
 
-const SIDES = new Set(['buy', 'sell', 'opening'])
-
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
 }
@@ -71,10 +71,10 @@ export function isCompleteOperation(flat: {
   side?: unknown
   units?: unknown
   unitPrice?: unknown
-}): boolean {
+}): flat is FlatOperation & { side: InvestmentSide; units: number; unitPrice: number } {
   return (
     typeof flat.side === 'string' &&
-    SIDES.has(flat.side) &&
+    isInvestmentSide(flat.side) &&
     isFiniteNumber(flat.units) &&
     isFiniteNumber(flat.unitPrice)
   )
@@ -86,9 +86,9 @@ export function nestOperation(flat: FlatOperation): Operation | undefined {
   if (typeof flat.instrumentId !== 'string' || flat.instrumentId.length === 0) return undefined
   return {
     instrumentId: flat.instrumentId,
-    side: flat.side as string,
-    units: flat.units as number,
-    unitPrice: flat.unitPrice as number,
+    side: flat.side,
+    units: flat.units,
+    unitPrice: flat.unitPrice,
     fee: isFiniteNumber(flat.fee) ? flat.fee : 0,
   }
 }
@@ -124,7 +124,7 @@ export function flattenOperation(
     ...(typeof operation.instrumentId === 'string' && operation.instrumentId.length > 0
       ? { instrumentId: operation.instrumentId }
       : {}),
-    ...(typeof operation.side === 'string' && operation.side.length > 0
+    ...(typeof operation.side === 'string' && isInvestmentSide(operation.side)
       ? { side: operation.side }
       : {}),
     ...(typeof operation.units === 'number' ? { units: operation.units } : {}),
