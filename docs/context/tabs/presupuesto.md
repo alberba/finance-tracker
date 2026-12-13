@@ -34,15 +34,17 @@ se pueden interpretar o son negativos.
    explícito en la intención: editar una celda de otro año no depende del año activo.
 4. `src/stores/budget.ts` actualiza las celdas del estado compartido (un upsert por su clave
    natural). Guardar el plan hace un solo commit y sincroniza únicamente los meses que cambiaron.
-5. El store espera a que el `create` de la categoría aterrice en la cola (`settledCategoryId`) y
-   envía cada celda con `publishBudgetCellSet`, en `src/lib/client/budget-write.ts`. La clave de
+5. El store envía cada celda con `publishBudgetCellSet` (`src/lib/client/budget-write.ts`),
+   que espera solo a que el `create` de la categoría aterrice en la cola si aún está en curso
+   (#624). La clave de
    la celda incluye el id del servidor de la categoría, el año explícito y el mes `1..12`.
 6. En una sesión autenticada, la cola envía los comandos al servidor y la proyección recupera
    el estado persistido. El recorrido completo está en [sync](../../architecture/sync.md).
    El demo mantiene su persistencia local aislada en `src/scripts/app.ts`.
 
 El estado que consume la UI guarda las celdas en `state.budgetCells`:
-`{ categoryId, year, month, amount }`, con `month` de `1..12` (ADR 0008). El plan de un año por
+`{ categoryId, year, month, amount }` más el `id` y la `version` de su fila (#624), con
+`month` de `1..12` (ADR 0008). El plan de un año por
 categoría es una lectura derivada (`plannedYear` en `src/lib/budget-cells.ts`), nunca un array
 guardado; las celdas de todos los años conviven en la misma colección.
 

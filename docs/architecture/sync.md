@@ -16,8 +16,11 @@ ellos, se pierde o el comando se rechaza; #205 fue un constructor que no lo llev
    desde otra pestaña, sin Web Locks— no se sobrescribe con una instantánea antigua, y la
    continuación tardía de un vínculo o una confirmación recurrente no resucita un movimiento
    borrado. Su promesa termina al publicar, antes de que el servidor confirme:
-   - Resuelve cuenta y categoría por su id, esperando si hace falta a que su `create` recién
-     encolado esté antes en la cola. Omite el comando si la cuenta requerida no se puede resolver.
+   - Las referencias viajan por su id y nada más (#624): no se resuelve ninguna en la caché.
+     Si el alta referenciada aún está aterrizando en la cola de esta pestaña se espera a que
+     aterrice en la cola (orden FIFO, sin esperar confirmación del servidor); si el servidor
+     no conoce el id, rechaza el comando y el rechazo se muestra por la vía actual. El comando
+     solo se omite si falta el id requerido (cuenta vacía o destino ausente en ahorro/inversión).
    - Resuelve el instrumento de la operación por su identidad (símbolo visible + mercado,
      #622): si el símbolo tecleado no existe aún, crea el Instrumento (catálogo compartido +
      ficha de la persona, sin consultar a ningún proveedor) y encola ese alta antes que el
@@ -47,8 +50,11 @@ ellos, se pierde o el comando se rechaza; #205 fue un constructor que no lo llev
    - Los ajustes van por `syncSettingsUpdate` (`src/lib/client/command-mapping.ts`).
 2. `src/lib/client/command-mapping.ts`: `syncCreate` / `syncUpdate` / `syncRemove` son las
    primitivas con las que cada intención de `src/lib/client/*-write.ts` encola su comando.
-   `getEntityRef` (`src/stores/sync.ts`) aporta la versión para `update`/`remove`; si el `create`
-   sigue en la cola, la edición se funde en él.
+   `syncUpdate`/`syncRemove` direccionan el propio id con la versión que la entidad llevaba
+   en el `State` al aceptar la intención (`version` en `src/scripts/types.ts`): nunca la que
+   tenga una caché al enviar, que pisaría sin aviso el cambio de otro dispositivo (un
+   conflicto con reintento automático, ADR 0003, es el aviso). Sin versión —el `create` sigue
+   en la cola— la edición se funde en él y el borrado lo cancela.
 3. `src/stores/sync.ts` `enqueueCommand` / `publishMovementCommands` → `src/lib/client/outbox.ts`
    `enqueue` y `src/lib/client/movement-publication.ts`: validan contra los esquemas Effect Schema
    y guardan en IndexedDB. La base `finance-tracker-outbox:<usuario>` es la versión 3: cada subida solo
@@ -159,12 +165,16 @@ pendiente confirmado, su enlace y el reintento visible.
 El `State` guarda cada entidad tal como la define el servidor, con su id, en una sola colección;
 las demás la referencian por ese id. «Por tipo», «por año», «del año activo» o el nombre visible
 son lecturas derivadas (`src/lib/{categories,accounts,budget-cells,wealth-snapshots,goals,recurring}.ts`),
-nunca listas paralelas guardadas. La celda de presupuesto no tiene id propio: su clave es
-categoría, año y mes. Escribir es una intención por verbo en `src/lib/client/*-write.ts` (y
+nunca listas paralelas guardadas. La celda de presupuesto no tiene id propio en el dominio: su
+clave es categoría, año y mes (su fila sí lleva id y versión en el `State`, para direccionarla).
+Escribir es una intención por verbo en `src/lib/client/*-write.ts` (y
 `movement-commands.ts` para movimientos): el id se fija al aceptar en el store y el comando se
-reconstruye desde el estado vivo al publicar. Quien referencia una entidad recién creada espera a
-que su `create` esté en la cola (`settledAccountId`, `settledCategoryId`). Si una referencia
-requerida no resuelve, la intención devuelve `false` y el store muestra el fallo. Reordenar
+reconstruye desde el estado vivo al publicar. Una referencia es un id (#624): quien referencia
+una entidad recién creada espera solo a que su `create` aterrice en la cola de esta pestaña
+(`awaitQueuedCreate`), nunca a resolverla en una caché ni a su confirmación. La versión de una
+edición o borrado es la que la entidad llevaba en el `State` al aceptar la acción. Si falta el
+id requerido, la intención devuelve `false` y el store muestra el fallo; si el id no existe en
+el servidor, el rechazo salta por la vía actual de la sincronización. Reordenar
 categorías es una intención que publica un `update` de `sortOrder` por categoría que cambia: el
 servidor no tiene comando de orden en bloque.
 
