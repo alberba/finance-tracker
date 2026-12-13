@@ -38,6 +38,8 @@ function expensePending(overrides: Partial<PendingMovement> = {}): PendingMoveme
     categoryId: 'srv-cat-vivienda',
     description: 'Alquiler',
     amount: 900,
+    // The version this device saw (#624): the pending update bases on it.
+    version: 1,
     status: 'pending',
     createdAt: '2024-02-01T00:00:00.000Z',
     updatedAt: '2024-02-01T00:00:00.000Z',
@@ -49,24 +51,26 @@ function expensePending(overrides: Partial<PendingMovement> = {}): PendingMoveme
 function setupState(pendingMovements: PendingMovement[]) {
   setActivePinia(createTestPinia())
   const financialStore = useFinancialStateStore()
-  financialStore.replaceState(makeState({
-    year: 2024,
-    currency: 'EUR',
-    accounts: [{ kind: 'cash', id: 'srv-account', name: 'Cuenta', openingBalance: 1000 }],
-    categories: [
-      { id: 'srv-cat-vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 },
-      { id: 'srv-cat-ocio', kind: 'expense', name: 'Ocio', sortOrder: 1 },
-    ],
-    transactions: [],
-    wealthSnapshots: [],
-    budgetCells: [],
-    goals: [],
-    contributions: [],
-    recurringRules: [],
-    pendingMovements,
-    instruments: [],
-    quotes: {},
-  }))
+  financialStore.replaceState(
+    makeState({
+      year: 2024,
+      currency: 'EUR',
+      accounts: [{ kind: 'cash', id: 'srv-account', name: 'Cuenta', openingBalance: 1000 }],
+      categories: [
+        { id: 'srv-cat-vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 },
+        { id: 'srv-cat-ocio', kind: 'expense', name: 'Ocio', sortOrder: 1 },
+      ],
+      transactions: [],
+      wealthSnapshots: [],
+      budgetCells: [],
+      goals: [],
+      contributions: [],
+      recurringRules: [],
+      pendingMovements,
+      instruments: [],
+      quotes: {},
+    }),
+  )
   return { financialStore, recurringStore: useRecurringStore() }
 }
 

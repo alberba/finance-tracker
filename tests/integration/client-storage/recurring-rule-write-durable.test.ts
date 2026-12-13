@@ -33,24 +33,26 @@ let clock: {
 function setupState(): ReturnType<typeof useRecurringStore> {
   setActivePinia(createTestPinia())
   const financialStore = useFinancialStateStore()
-  financialStore.replaceState(makeState({
-    year: 2026,
-    currency: 'EUR',
-    accounts: [{ kind: 'cash', id: 'srv-account', name: 'Cuenta', openingBalance: 1000 }],
-    categories: [
-      { id: 'srv-cat-vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 },
-      { id: 'srv-cat-ocio', kind: 'expense', name: 'Ocio', sortOrder: 1 },
-    ],
-    transactions: [],
-    wealthSnapshots: [],
-    budgetCells: [],
-    goals: [],
-    contributions: [],
-    recurringRules: [],
-    pendingMovements: [],
-    instruments: [],
-    quotes: {},
-  }))
+  financialStore.replaceState(
+    makeState({
+      year: 2026,
+      currency: 'EUR',
+      accounts: [{ kind: 'cash', id: 'srv-account', name: 'Cuenta', openingBalance: 1000 }],
+      categories: [
+        { id: 'srv-cat-vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 },
+        { id: 'srv-cat-ocio', kind: 'expense', name: 'Ocio', sortOrder: 1 },
+      ],
+      transactions: [],
+      wealthSnapshots: [],
+      budgetCells: [],
+      goals: [],
+      contributions: [],
+      recurringRules: [],
+      pendingMovements: [],
+      instruments: [],
+      quotes: {},
+    }),
+  )
   return useRecurringStore()
 }
 
@@ -185,25 +187,27 @@ describe('regla recurrente — fases durables y reanudación (#493)', () => {
     vi.unstubAllGlobals()
   })
 
-  it('acepta la regla antes de publicarla y la reanuda cuando aparece la referencia', async () => {
+  it('acepta la regla y la publica en la aceptación; la reanudación publica ocurrencia y calendario', async () => {
     setupState()
     await startSync()
     await seedRefs({ account: false })
 
     const recurring = useRecurringStore()
     expect(await recurring.addRule(ruleInput())).toBe(true)
-    // Accepted: the intent carries the decided rule even though no command
-    // could be built (the account reference is not in the cache yet).
+    // Accepted and published (#624): the account reference travels by its
+    // id, so no cache row has to appear first — the cache deliberately has
+    // no account seeded here. The rule step is durable in the acceptance
+    // transaction and the publisher goes on to the occurrence and calendar.
     const accepted = await readIntents()
     expect(accepted).toHaveLength(1)
-    expect(accepted[0].steps.find((step) => step.step === 'rule')?.state).toBe('pending')
-    expect(await readCommands()).toHaveLength(0)
+    expect(accepted[0].steps.find((step) => step.step === 'rule')?.state).toBe('queued')
+    expect((await readCommands()).map(commandLabel)).toEqual([
+      'recurringRule:create',
+      'pendingMovement:create',
+      'recurringRule:update',
+    ])
 
-    // A later boot learns the account; the resume publishes the rule first,
-    // then the occurrence, then the calendar.
-    const cacheDb = await openStorage(USER_ID)
-    await putEntity(cacheDb, 'account', { id: 'srv-account', version: 0 })
-    cacheDb.close()
+    // A resume with everything already queued publishes nothing twice.
     await resumeRecurringRuleWrites()
 
     const entries = await readCommands()
