@@ -13,35 +13,35 @@
  * and ride along as extras, like `settings`.
  */
 
-import type { APIRoute } from "astro";
-import { getDb } from "../../../db/client";
-import { DATA_EXPORT_FORMAT } from "../../../lib/data-export-format";
-import { jsonResponse, requirePrincipal, withApiErrorHandling } from "../../../lib/server/api-auth";
-import { readPrivateDataset } from "../../../lib/server/private-read";
-import { runServer } from "../../../lib/server/runtime";
-import { SYNC_ENTITY_TYPES } from "../../../lib/server/sync/command-schemas";
-import { SYNC_ENTITY_REGISTRY } from "../../../lib/server/sync/entity-registry";
+import type { APIRoute } from 'astro'
+import { getDb } from '../../../db/client'
+import { DATA_EXPORT_FORMAT } from '../../../lib/data-export-format'
+import { jsonResponse, requirePrincipal, withApiErrorHandling } from '../../../lib/server/api-auth'
+import { readPrivateDataset } from '../../../lib/server/private-read'
+import { runServer } from '../../../lib/server/runtime'
+import { SYNC_ENTITY_TYPES } from '../../../lib/server/sync/command-schemas'
+import { SYNC_ENTITY_REGISTRY } from '../../../lib/server/sync/entity-registry'
 
 export const GET: APIRoute = async ({ locals }) =>
-  withApiErrorHandling("/api/data/export", async () => {
-    const principal = requirePrincipal(locals);
-    const db = getDb(locals);
-    const userId = principal.userId;
+  withApiErrorHandling('/api/data/export', async () => {
+    const principal = requirePrincipal(locals)
+    const db = getDb(locals)
+    const userId = principal.userId
 
-    const privateData = await runServer(db, readPrivateDataset(userId));
+    const privateData = await runServer(db, readPrivateDataset(userId))
 
     const entityCollections = Object.fromEntries(
       SYNC_ENTITY_TYPES.map((entityType) => {
-        const entry = SYNC_ENTITY_REGISTRY[entityType];
-        const rows = (privateData as unknown as Record<string, unknown>)[
-          entry.collection
-        ] as Array<Record<string, unknown>>;
+        const entry = SYNC_ENTITY_REGISTRY[entityType]
+        const rows = (privateData as unknown as Record<string, unknown>)[entry.collection] as Array<
+          Record<string, unknown>
+        >
         return [
           entry.collection,
           entry.projectExportRow ? rows.map((row) => entry.projectExportRow!(row)) : rows,
-        ];
+        ]
       }),
-    );
+    )
 
     return jsonResponse(
       {
@@ -54,5 +54,5 @@ export const GET: APIRoute = async ({ locals }) =>
         stockeventsCashMappings: privateData.stockeventsCashMappings,
       },
       200,
-    );
-  });
+    )
+  })

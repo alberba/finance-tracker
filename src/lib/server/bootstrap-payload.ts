@@ -71,10 +71,7 @@ export function buildBootstrapPayload(
     const entityCollections = Object.fromEntries(
       SYNC_ENTITY_TYPES.map((entityType) => {
         const collection = SYNC_ENTITY_REGISTRY[entityType].collection
-        return [
-          collection,
-          (privateData as unknown as Record<string, unknown>)[collection],
-        ]
+        return [collection, (privateData as unknown as Record<string, unknown>)[collection]]
       }),
     )
 

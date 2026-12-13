@@ -83,7 +83,6 @@ export interface PrivateDataset {
   stockeventsCashSyncEntries: StockeventsCashSyncEntryRow[]
 }
 
-
 export function readPrivateDataset(
   userId: string,
   options: { year?: number } = {},

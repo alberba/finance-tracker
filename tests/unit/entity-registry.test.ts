@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { SYNC_ENTITY_REGISTRY } from '../../src/lib/server/sync/entity-registry'
-import {
-  emptyReadModel,
-  parseSyncBootstrap,
-} from '../../src/lib/client/sync-read-model'
+import { emptyReadModel, parseSyncBootstrap } from '../../src/lib/client/sync-read-model'
 import { SYNC_ENTITY_TYPES } from '../../src/lib/server/sync/command-schemas'
 import { getTableConfig } from 'drizzle-orm/sqlite-core'
 
@@ -47,9 +44,10 @@ describe('el registro por entidad ata colección, tabla y repositorio a cada Syn
     for (const entityType of SYNC_ENTITY_TYPES) {
       const entry = SYNC_ENTITY_REGISTRY[entityType]
       for (const op of ['get', 'list', 'create', 'update', 'remove'] as const) {
-        expect(typeof (entry.repository as Record<string, unknown>)[op], `${entityType}.${op}`).toBe(
-          'function',
-        )
+        expect(
+          typeof (entry.repository as Record<string, unknown>)[op],
+          `${entityType}.${op}`,
+        ).toBe('function')
       }
     }
   })

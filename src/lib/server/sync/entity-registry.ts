@@ -51,11 +51,7 @@ import {
   userInstruments,
   wealthSnapshots,
 } from '../../../db/schema'
-import type {
-  EntityCreatePayload,
-  EntityUpdatePayload,
-  SyncEntityType,
-} from './command-schemas'
+import type { EntityCreatePayload, EntityUpdatePayload, SyncEntityType } from './command-schemas'
 
 /** A repository row as the command applier sees it: identity, version and payload fields. */
 export interface VersionedEntityRow {
@@ -146,8 +142,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
     repository: {
       get: (userId, id) => Effect.map(accountsRepository.get(userId, id), asMaybeRow),
       list: (userId) => accountsRepository.listByUser(userId),
-      create: (userId, data) =>
-        Effect.map(accountsRepository.create(userId, data), asRow),
+      create: (userId, data) => Effect.map(accountsRepository.create(userId, data), asRow),
       update: (userId, id, patch, expectedVersion) =>
         Effect.map(accountsRepository.update(userId, id, patch, expectedVersion), asMaybeRow),
       remove: (userId, id, expectedVersion) =>
@@ -165,8 +160,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
     repository: {
       get: (userId, id) => Effect.map(accountsRepository.getCategory(userId, id), asMaybeRow),
       list: (userId) => accountsRepository.listCategoriesByUser(userId),
-      create: (userId, data) =>
-        Effect.map(accountsRepository.createCategory(userId, data), asRow),
+      create: (userId, data) => Effect.map(accountsRepository.createCategory(userId, data), asRow),
       update: (userId, id, patch, expectedVersion) =>
         Effect.map(
           accountsRepository.updateCategory(userId, id, patch, expectedVersion),
@@ -277,13 +271,9 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
     repository: {
       get: (userId, id) => Effect.map(subscriptionsRepository.get(userId, id), asMaybeRow),
       list: (userId) => subscriptionsRepository.listByUser(userId),
-      create: (userId, data) =>
-        Effect.map(subscriptionsRepository.create(userId, data), asRow),
+      create: (userId, data) => Effect.map(subscriptionsRepository.create(userId, data), asRow),
       update: (userId, id, patch, expectedVersion) =>
-        Effect.map(
-          subscriptionsRepository.update(userId, id, patch, expectedVersion),
-          asMaybeRow,
-        ),
+        Effect.map(subscriptionsRepository.update(userId, id, patch, expectedVersion), asMaybeRow),
       remove: (userId, id, expectedVersion) =>
         subscriptionsRepository.remove(userId, id, expectedVersion),
     },
@@ -320,13 +310,9 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
     repository: {
       get: (userId, id) => Effect.map(recurringRulesRepository.get(userId, id), asMaybeRow),
       list: (userId) => recurringRulesRepository.listByUser(userId),
-      create: (userId, data) =>
-        Effect.map(recurringRulesRepository.create(userId, data), asRow),
+      create: (userId, data) => Effect.map(recurringRulesRepository.create(userId, data), asRow),
       update: (userId, id, patch, expectedVersion) =>
-        Effect.map(
-          recurringRulesRepository.update(userId, id, patch, expectedVersion),
-          asMaybeRow,
-        ),
+        Effect.map(recurringRulesRepository.update(userId, id, patch, expectedVersion), asMaybeRow),
       remove: (userId, id, expectedVersion) =>
         recurringRulesRepository.remove(userId, id, expectedVersion),
     },
@@ -361,8 +347,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
     repository: {
       get: (userId, id) => Effect.map(pendingMovementsRepository.get(userId, id), asMaybeRow),
       list: (userId) => pendingMovementsRepository.listByUser(userId),
-      create: (userId, data) =>
-        Effect.map(pendingMovementsRepository.create(userId, data), asRow),
+      create: (userId, data) => Effect.map(pendingMovementsRepository.create(userId, data), asRow),
       update: (userId, id, patch, expectedVersion) =>
         Effect.map(
           pendingMovementsRepository.update(userId, id, patch, expectedVersion),
@@ -389,13 +374,9 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
     repository: {
       get: (userId, id) => Effect.map(budgetEntriesRepository.get(userId, id), asMaybeRow),
       list: (userId) => budgetEntriesRepository.listByUser(userId),
-      create: (userId, data) =>
-        Effect.map(budgetEntriesRepository.create(userId, data), asRow),
+      create: (userId, data) => Effect.map(budgetEntriesRepository.create(userId, data), asRow),
       update: (userId, id, patch, expectedVersion) =>
-        Effect.map(
-          budgetEntriesRepository.update(userId, id, patch, expectedVersion),
-          asMaybeRow,
-        ),
+        Effect.map(budgetEntriesRepository.update(userId, id, patch, expectedVersion), asMaybeRow),
       remove: (userId, id, expectedVersion) =>
         budgetEntriesRepository.remove(userId, id, expectedVersion),
     },
@@ -424,14 +405,9 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       create: (userId, data) => Effect.map(goalsRepository.create(userId, data), asRow),
       update: (userId, id, patch, expectedVersion) =>
         Effect.map(goalsRepository.update(userId, id, patch, expectedVersion), asMaybeRow),
-      remove: (userId, id, expectedVersion) =>
-        goalsRepository.remove(userId, id, expectedVersion),
+      remove: (userId, id, expectedVersion) => goalsRepository.remove(userId, id, expectedVersion),
     },
-  } satisfies EntityEntry<
-    EntityCreatePayload<'goal'>,
-    EntityUpdatePayload<'goal'>,
-    typeof goals
-  >,
+  } satisfies EntityEntry<EntityCreatePayload<'goal'>, EntityUpdatePayload<'goal'>, typeof goals>,
   contribution: {
     collection: 'contributions',
     table: contributions,
@@ -560,8 +536,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
             : yield* wealthRepository.listBalancesBySnapshot(userId, row.id)
           return { ...row, balances: balanceRows }
         }),
-      remove: (userId, id, expectedVersion) =>
-        wealthRepository.remove(userId, id, expectedVersion),
+      remove: (userId, id, expectedVersion) => wealthRepository.remove(userId, id, expectedVersion),
     },
     attach: (userId, rows) =>
       Effect.gen(function* () {

@@ -19,7 +19,8 @@ function normalize(sql: string): string {
 function migrationChecks(): Map<string, string[]> {
   const sql = readFileSync(new URL('../../migrations/0000_base.sql', import.meta.url), 'utf8')
   const byTable = new Map<string, string[]>()
-  const createTable = /CREATE TABLE\s+(?:IF NOT EXISTS\s+)?["`]?([a-z_][a-z0-9_]*)["`]?\s*\((.*?)\)\s*;/gis
+  const createTable =
+    /CREATE TABLE\s+(?:IF NOT EXISTS\s+)?["`]?([a-z_][a-z0-9_]*)["`]?\s*\((.*?)\)\s*;/gis
   for (const match of sql.matchAll(createTable)) {
     const [, table, body] = match
     const expressions: string[] = []
@@ -44,8 +45,8 @@ function migrationChecks(): Map<string, string[]> {
 
 /** The `CHECK` expressions Drizzle declares for a table, rendered as SQL. */
 function drizzleChecks(table: SQLiteTable): string[] {
-  return getTableConfig(table).checks
-    .map((constraint) => normalize(dialect.sqlToQuery(constraint.value).sql))
+  return getTableConfig(table)
+    .checks.map((constraint) => normalize(dialect.sqlToQuery(constraint.value).sql))
     .sort()
 }
 
