@@ -33,7 +33,7 @@
  */
 
 import { Schema, SchemaGetter } from 'effect'
-import { flattenOperation, nestOperation, tradeDetailOf } from '../../operation'
+import { flattenOperation } from '../../operation'
 import { remoteOperationSchema } from '../../bitvavo-types'
 import { dashboardLayoutSchema } from '../../dashboard-layout'
 import { investmentGroupingSchema } from '../../investment-grouping'
@@ -435,8 +435,9 @@ export const entityUpdateSchemas: Record<
  *   `userInstrument` keeps its row shape (#622 cites it separately).
  * - A field of the wrong type rejects the whole row at the door (#620):
  *   nothing downstream coerces it back to `0` or `''`.
- * - The encode side is the inverse mapping, declared for completeness;
- *   the client only decodes.
+ * - The encode side is the inverse mapping where one exists; the client
+ *   only decodes, and the transaction codec is decode-only (nesting lives
+ *   in the Operation module, `#623`).
  */
 const flagValue = Schema.Union([Schema.Boolean, Schema.Literals([0, 1])])
 const flagToBool = (value: boolean | 0 | 1 | undefined): boolean => value === true || value === 1
@@ -458,14 +459,17 @@ function rowCodec<From extends Schema.Top, To extends Schema.Top>(
   from: From,
   to: To,
   decode: (row: Schema.Schema.Type<From>) => Schema.Schema.Type<To>,
-  encode: (decoded: Schema.Schema.Type<To>) => Schema.Schema.Type<From>,
+  encode?: (decoded: Schema.Schema.Type<To>) => Schema.Schema.Type<From>,
 ) {
   // `decodeTo` speaks in Encoded/Type views; for the plain structs here both
   // coincide, which the generic signature cannot prove — cast at this seam.
+  // A codec without an encode is decode-only (forbidden encoding): the
+  // transaction codec is one, so `src/lib/operation.ts` stays the single
+  // flatten/nest module and this schema only flattens on the way in.
   return from.pipe(
     Schema.decodeTo(to, {
       decode: SchemaGetter.transform(decode),
-      encode: SchemaGetter.transform(encode),
+      encode: encode ? SchemaGetter.transform(encode) : (SchemaGetter.forbiddenEncoding as never),
     } as never),
   )
 }
@@ -620,27 +624,9 @@ const transactionRowCodec = rowCodec(
     ...(row.createdAt !== undefined ? { createdAt: row.createdAt } : {}),
     ...(row.version !== undefined ? { version: row.version } : {}),
   }),
-  (decoded) => ({
-    id: decoded.id,
-    accountId: decoded.accountId,
-    categoryId: decoded.categoryId,
-    destinationAccountId: decoded.destinationAccountId,
-    type: decoded.type,
-    date: decoded.date,
-    description: decoded.description,
-    amount: decoded.amount,
-    currency: decoded.currency,
-    time: decoded.time,
-    declared: decoded.declared,
-    accountingMonth: decoded.accountingMonth,
-    ...(decoded.remoteOperation !== undefined ? { remoteOperation: decoded.remoteOperation } : {}),
-    ...(() => {
-      const operation = nestOperation(decoded)
-      return operation ? { tradeDetail: tradeDetailOf(operation, decoded.currency) } : {}
-    })(),
-    ...(decoded.createdAt !== undefined ? { createdAt: decoded.createdAt } : {}),
-    ...(decoded.version !== undefined ? { version: decoded.version } : {}),
-  }),
+  // No encode: nesting a decoded movement back into a row is the Operation
+  // module's job (`nestOperation`/`tradeDetailOf` in `../operation`), used
+  // by the command builder and the export — this codec only decodes.
 )
 
 const subscriptionRow = Schema.Struct({

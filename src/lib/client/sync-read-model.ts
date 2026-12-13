@@ -342,7 +342,23 @@ function translateCommandFields(
   const translated: Record<string, unknown> = {}
   for (const [field, value] of Object.entries(data)) {
     if (value === undefined || dropped.has(field)) continue
-    if (field === 'operation') continue
+    if (field === 'operation') {
+      // The nested operation a movement command carries (ADR 0002) travels
+      // through the same generic translation as every other field: `null`
+      // clears the flattened fields, an object replaces them through the
+      // Operation module (#623), an invalid one leaves the row as it was,
+      // and an absent key (not this field) preserves them.
+      if (value === null) {
+        for (const flatField of OPERATION_FLAT_FIELDS) translated[flatField] = undefined
+      } else if (typeof value === 'object') {
+        const operation = transactionOperationSchema.safeParse(value)
+        if (operation.success && operation.data) {
+          const flat = flattenOperation(operation.data)
+          for (const flatField of OPERATION_FLAT_FIELDS) translated[flatField] = flat[flatField]
+        }
+      }
+      continue
+    }
     if (entityType === 'account' && field === 'isArchived') {
       translated.archived = value === true ? true : undefined
       continue
@@ -377,11 +393,6 @@ function mergeTranslated(
   return next
 }
 
-/**
- * A queued operation uses the command shape (nested, ADR 0002); the read
- * model holds it flattened (#623), so the overlay translates it with the
- * Operation module — the one place commands become rows.
- */
 function overlayEntity(
   entityType: SyncEntityType,
   previous: Record<string, unknown>,
@@ -394,17 +405,6 @@ function overlayEntity(
     if (typeof ruleId === 'string' && typeof occurrenceDate === 'string') {
       next.occurrenceKey = `${ruleId}:${occurrenceDate}`
     }
-  }
-  if (entityType !== 'transaction') return next
-  if (next.type !== 'investment' || data.operation === null) {
-    for (const field of OPERATION_FLAT_FIELDS) delete next[field]
-    return next
-  }
-  if (data.operation === undefined) return next
-  const operation = transactionOperationSchema.safeParse(data.operation)
-  if (operation.success && operation.data) {
-    for (const field of OPERATION_FLAT_FIELDS) delete next[field]
-    Object.assign(next, flattenOperation(operation.data))
   }
   return next
 }

@@ -80,6 +80,94 @@ describe('pending commands over the read model (#605)', () => {
     ])
   })
 
+  const decodedInvestment = {
+    id: 'tx-1',
+    date: '2026-01-10',
+    accountingMonth: null,
+    type: 'investment' as const,
+    accountId: 'account-1',
+    destinationAccountId: 'investment-1',
+    categoryId: null,
+    description: 'Compra',
+    amount: -1206.2,
+    currency: 'EUR',
+    time: null,
+    declared: false,
+    instrumentId: 'instrument-1',
+    symbol: 'VWCE',
+    side: 'buy' as const,
+    units: 10,
+    unitPrice: 120.5,
+    fee: 1.2,
+  }
+
+  it('a queued update that leaves investment (operation: null) clears the flattened operation', () => {
+    const model = { ...emptyReadModel(), transactions: [decodedInvestment] }
+    const next = applyPendingCommands(model, [
+      {
+        commandId: 'leave-investment',
+        action: 'update',
+        entityType: 'transaction',
+        entityId: 'tx-1',
+        baseVersion: 1,
+        patch: { type: 'expense', operation: null },
+      },
+    ])
+    expect(next.transactions[0]).toMatchObject({ id: 'tx-1', type: 'expense' })
+    for (const field of ['instrumentId', 'symbol', 'side', 'units', 'unitPrice', 'fee']) {
+      expect(next.transactions[0]).not.toHaveProperty(field)
+    }
+  })
+
+  it('a queued update with a new operation replaces the flattened fields, stale symbol included', () => {
+    const model = { ...emptyReadModel(), transactions: [decodedInvestment] }
+    const next = applyPendingCommands(model, [
+      {
+        commandId: 'sell-instead',
+        action: 'update',
+        entityType: 'transaction',
+        entityId: 'tx-1',
+        baseVersion: 1,
+        patch: {
+          operation: {
+            instrumentId: 'instrument-2',
+            side: 'sell',
+            units: 2,
+            unitPrice: 50,
+            fee: 0,
+          },
+        },
+      },
+    ])
+    expect(next.transactions[0]).toEqual(
+      expect.objectContaining({
+        instrumentId: 'instrument-2',
+        side: 'sell',
+        units: 2,
+        unitPrice: 50,
+        fee: 0,
+      }),
+    )
+    expect(next.transactions[0]).not.toHaveProperty('symbol')
+  })
+
+  it('a queued update without an operation keeps the flattened operation', () => {
+    const model = { ...emptyReadModel(), transactions: [decodedInvestment] }
+    const next = applyPendingCommands(model, [
+      {
+        commandId: 'rename',
+        action: 'update',
+        entityType: 'transaction',
+        entityId: 'tx-1',
+        baseVersion: 1,
+        patch: { description: 'Renombrada' },
+      },
+    ])
+    expect(next.transactions[0]).toEqual(
+      expect.objectContaining({ description: 'Renombrada', side: 'buy', units: 10 }),
+    )
+  })
+
   it('applies a queued update addressed by the server id and then its remove', () => {
     const model = {
       ...emptyReadModel(),
