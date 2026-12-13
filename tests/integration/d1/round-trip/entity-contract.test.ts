@@ -1,9 +1,10 @@
-// @vitest-environment happy-dom
 /**
  * Contrato por entidad (#621): el ejemplo fijo de cada entrada del registro
  * (`entity-registry.ts > example`) viaja Comando → aplicar → bootstrap →
- * decodificación → `State`, y cada campo llega igual. Un campo nuevo sin
- * ejemplo, o perdido en cualquier capa, hace fallar el test de su entidad.
+ * decodificación → `State`, y cada campo llega igual, en el alta y en la
+ * edición: un campo que solo viaje en el payload de `update` (o que el
+ * `update` pierda yendo) hace fallar el test de su entidad. Sin DOM: la
+ * capa es integración (SQLite real, regla 11 de TESTING_STANDARDS).
  *
  * La aserción es por subconjunto: el ejemplo declara los campos con valores
  * distintivos (nunca el defecto) y el resto de la fila puede traer lo suyo
@@ -24,9 +25,8 @@ import {
   type SyncEntityType,
 } from '../../../../src/lib/server/sync/command-schemas'
 import { buildBootstrapPayload } from '../../../../src/lib/server/bootstrap-payload'
-import { parseSyncBootstrap } from '../../../../src/lib/client/sync-read-model'
+import { parseSyncBootstrap, STATE_COLLECTIONS } from '../../../../src/lib/client/sync-read-model'
 import { projectSyncState } from '../../../../src/lib/client/state-projection'
-import type { State } from '../../../../src/scripts/types'
 import { createTestDb, type TestDatabase } from '../setup'
 
 /** Fixed identities the examples reference; seeded directly, never through the contract itself. */
@@ -66,23 +66,6 @@ function expectSubset(received: unknown, expected: unknown, label: string): void
     subsetMatches(received, expected),
     `${label}\nrecibido: ${JSON.stringify(received)}\nesperado (subconjunto): ${JSON.stringify(expected)}`,
   ).toBe(true)
-}
-
-/** Where each entity lands in the projected `State`; the finder is the example's own fragment. */
-const STATE_COLLECTIONS: Record<SyncEntityType, (state: State) => unknown[]> = {
-  account: (state) => state.accounts,
-  category: (state) => state.categories,
-  transaction: (state) => state.transactions,
-  subscription: (state) => state.subscriptions,
-  recurringRule: (state) => state.recurringRules,
-  pendingMovement: (state) => state.pendingMovements,
-  budgetEntry: (state) => state.budgetCells,
-  goal: (state) => state.goals,
-  contribution: (state) => state.contributions,
-  userInstrument: (state) => state.instruments,
-  wealthSnapshot: (state) => state.wealthSnapshots,
-  stockeventsMapping: (state) => state.stockEvents.symbolMappings,
-  stockeventsCashEntry: (state) => state.stockEvents.cashSyncEntries ?? [],
 }
 
 async function seedPrerequisites(testDb: TestDatabase, userId: string, entityType: SyncEntityType) {
@@ -235,6 +218,49 @@ describe('contrato por entidad: cada campo cruza Comando → State (#621)', () =
           subsetMatches(item, example.state),
         )
         expect(landed, `${entityType}: ningún elemento del State casa el ejemplo`).toBeDefined()
+
+        // La edición recorre el mismo camino con su propio ejemplo: un
+        // campo que solo exista en el payload de `update` no puede perderse
+        // sin que este test falle.
+        const updated = await runWithDb(
+          testDb.db as unknown as Db,
+          applySyncBatch(user.id, [
+            {
+              commandId: `contract-${entityType}-update`,
+              action: 'update',
+              entityType,
+              entityId: (example.command as { id: string }).id,
+              baseVersion: bootstrapRow?.version as number,
+              patch: example.update.command as Record<string, unknown>,
+            },
+          ]),
+        )
+        expect(
+          updated.results[0].status,
+          `${entityType} (update): ${JSON.stringify(updated.results[0])}`,
+        ).toBe('applied')
+
+        const updatedPayload = await runWithDb(
+          testDb.db as unknown as Db,
+          buildBootstrapPayload(user.id, CONTRACT_YEAR),
+        )
+        const updatedRows = updatedPayload[collection as keyof typeof updatedPayload] as Array<
+          Record<string, unknown>
+        >
+        const updatedRow = updatedRows.find(
+          (row) => row.id === (example.command as { id: string }).id,
+        )
+        expect(updatedRow, `${entityType} (update): sin fila en el bootstrap`).toBeDefined()
+        expectSubset(updatedRow, example.update.bootstrap, `${entityType} (update) en el bootstrap`)
+
+        const updatedState = projectSyncState(parseSyncBootstrap(updatedPayload), CONTRACT_YEAR)
+        const updatedLanded = STATE_COLLECTIONS[entityType](updatedState).find((item) =>
+          subsetMatches(item, example.update.state),
+        )
+        expect(
+          updatedLanded,
+          `${entityType} (update): ningún elemento del State casa el ejemplo`,
+        ).toBeDefined()
       } finally {
         testDb.close()
       }

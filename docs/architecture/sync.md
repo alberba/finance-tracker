@@ -243,8 +243,9 @@ el compilador no siempre marca. Tras `bun run check`, busca el tipo con `grep -r
 El contrato por entidad vive en `tests/integration/d1/round-trip/entity-contract.test.ts`:
 el ejemplo fijo de cada entrada del registro (`example` en
 `src/lib/server/sync/entity-registry.ts`) viaja Comando → aplicar → bootstrap →
-decodificación → `State`, y cada campo llega igual. Un campo nuevo se añade al
-ejemplo de su entidad con un valor distintivo; los tests de comportamiento de
+decodificación → `State`, y cada campo llega igual, en el alta y en la edición
+(`example.update`, tipado contra el payload de `update`). Un campo nuevo se añade al
+ejemplo de su entidad con un valor distintivo en ambas mitades; los tests de comportamiento de
 `tests/integration/d1/round-trip/` se quedan como están.
 
 ## Ajustes en `settingsUpdate`
