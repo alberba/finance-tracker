@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useMarketStore } from '../../../../src/stores/market'
-import { useMovementsStore } from '../../../../src/stores/movements'
+import { useInvestmentStore } from '../../../../src/stores/investment'
 import { openStorage, wipeOutbox } from '../../../helpers/client-storage'
 import {
   addLinkInstrument,
@@ -15,9 +15,11 @@ import {
 
 /** Adds and confirms the quote configuration before the link is requested. */
 async function configuredInstrument(trip: RoundTrip): Promise<string> {
-  const instrumentId = await addLinkInstrument()
-  await trip.reload()
-  return instrumentId
+  await addLinkInstrument()
+  const state = await trip.reload()
+  // Tras confirmar, el instrumento local provisional se ha resuelto al
+  // catálogo por identidad (LINK, '').
+  return state.instruments.find((item) => item.symbol === 'LINK' && item.market === '')!.id
 }
 
 async function seed(trip: RoundTrip): Promise<string> {
@@ -155,18 +157,27 @@ describe('vinculación durable y recuperable (#490)', () => {
   })
 
   it('muestra el resultado parcial real y descarta solo lo pendiente', async () => {
-    const instrumentId = await configuredInstrument(trip)
-    useMovementsStore().addTransaction({
+    // Segundo objetivo: otra compra LINK (apunta aún al catálogo de Londres).
+    useInvestmentStore().addMovement({
       date: '2026-01-16',
       month: 1,
-      type: 'investment',
-      accountId: CASH_ID,
+      time: '10:00',
+      side: 'buy',
+      symbol: 'LINK',
       categoryId: useFinancialStateStore().state.categories.find((c) => c.name === 'Link Asset')!
         .id,
-      description: 'Compra tardía',
-      amount: 50,
+      unitPrice: '50',
+      units: '1',
+      fee: '0',
+      movementCurrency: 'EUR',
+      accountId: CASH_ID,
+      destinationAccountId: useFinancialStateStore().state.accounts.find(
+        (a) => a.name === 'Link Asset',
+      )!.id,
+      declared: false,
     })
     await trip.reload()
+    const instrumentId = await configuredInstrument(trip)
 
     const held = trip.holdSync((commands) =>
       (commands as Array<{ entityType?: string; action?: string }>).some(
@@ -176,14 +187,20 @@ describe('vinculación durable y recuperable (#490)', () => {
     const acceptance = await useMarketStore().linkExistingMovements(instrumentId)
     expect(acceptance).toEqual({ targets: 2, accepted: true })
     await held.entered
-    const queue = (
-      (await trip.pending()) as Array<{
-        seq: number
-        command: { commandId: string }
-        intent?: unknown
-      }>
-    ).filter((entry) => entry.intent)
-    expect(queue).toHaveLength(2)
+    const queue = await vi.waitFor(
+      async () => {
+        const entries = (
+          (await trip.pending()) as Array<{
+            seq: number
+            command: { commandId: string }
+            intent?: unknown
+          }>
+        ).filter((entry) => entry.intent)
+        expect(entries).toHaveLength(2)
+        return entries
+      },
+      { timeout: 5000 },
+    )
     trip.rejectSyncCommand(queue[0].command.commandId, 'El movimiento ya no existe.')
     held.release()
 
@@ -235,9 +252,10 @@ describe('vinculación durable y recuperable (#490)', () => {
     }
 
     expect(acceptance).toEqual({ targets: 1, accepted: false })
+    // Sigue apuntando a su instrumento sembrado: no hubo enlace optimista.
     expect(
       useFinancialStateStore().transactions.find((item) => item.id === targetId)?.instrumentId,
-    ).toBeUndefined()
+    ).toBe(useFinancialStateStore().state.instruments.find((item) => item.market === 'XLON')!.id)
     expect(await trip.intents()).toHaveLength(0)
   })
 })

@@ -130,14 +130,8 @@ describe('incremental sync', () => {
 
   it('applies a remote correction and keeps declaration and the instrument link', async () => {
     const { user } = await importedUser()
-    const instrument = await db(
-      market.createInstrument({
-        symbol: 'BTC',
-        normalizedSymbol: 'BTC',
-        provider: 'coingecko',
-        currency: 'EUR',
-      }),
-    )
+    // La importación ya creó el catálogo BTC|cripto (#622): se reutiliza.
+    const instrument = (await db(market.getInstrumentByIdentity('BTC', 'cripto')))!
     await db(market.createUserInstrument(user.id, { instrumentId: instrument.id }))
     const [bought] = await movements(user.id)
     await db(bitvavo.linkInstrument(user.id, bought.id, instrument.id))

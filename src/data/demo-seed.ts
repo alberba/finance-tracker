@@ -78,6 +78,38 @@ export function buildDemoSeed(now: Date = new Date()): State {
   const groceryStores = ['Supermercado Norte', 'Mercado Central', 'Hiper Ahorro']
   const leisureItems = ['Cena con amigos', 'Cine', 'Concierto', 'Escapada fin de semana', 'Libros']
 
+  // Apertura (#622): lo que ya se tenía antes del año de la demo.
+  pushTx({
+    date: iso(year - 1, ALL_MONTHS[0], 15),
+    month: ALL_MONTHS[0],
+    type: 'investment',
+    accountId: 'fondos-indexados',
+    destinationAccountId: 'fondos-indexados',
+    categoryId: 'demo-category-investment-1',
+    description: 'Apertura SWDA',
+    amount: 0,
+    symbol: 'SWDA',
+    instrumentId: 'fondo-msci-world',
+    side: 'opening',
+    unitPrice: 92,
+    units: 152.4,
+  })
+  pushTx({
+    date: iso(year - 1, ALL_MONTHS[1], 15),
+    month: ALL_MONTHS[1],
+    type: 'investment',
+    accountId: 'criptomonedas',
+    destinationAccountId: 'criptomonedas',
+    categoryId: 'demo-category-investment-2',
+    description: 'Apertura BTC',
+    amount: 0,
+    symbol: 'BTC',
+    instrumentId: 'btc',
+    side: 'opening',
+    unitPrice: 56000,
+    units: 0.026,
+  })
+
   for (let slot = 0; slot <= currentMonth; slot += 1) {
     const month = ALL_MONTHS[slot]
     pushTx({
@@ -160,6 +192,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
       accountId: 'cuenta-corriente',
       categoryId: 'demo-category-investment-1',
       description: 'Aportación mensual fondo indexado',
+      destinationAccountId: 'fondos-indexados',
       amount: 300,
       symbol: 'SWDA',
       instrumentId: 'fondo-msci-world',
@@ -178,6 +211,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
         accountId: 'cuenta-corriente',
         categoryId: 'demo-category-investment-2',
         description: 'Compra periódica BTC',
+        destinationAccountId: 'criptomonedas',
         amount: 50,
         symbol: 'BTC',
         instrumentId: 'btc',
@@ -198,6 +232,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
         accountId: 'cuenta-corriente',
         categoryId: 'demo-category-investment-2',
         description: 'Compra periódica ETH',
+        destinationAccountId: 'criptomonedas',
         amount: 30,
         symbol: 'ETH',
         instrumentId: 'eth',
@@ -414,32 +449,27 @@ export function buildDemoSeed(now: Date = new Date()): State {
     instruments: [
       {
         id: 'fondo-msci-world',
-        investmentAssetId: 'fondos-indexados',
         type: 'fund',
         symbol: 'SWDA',
         market: 'XLON',
         currency: 'EUR',
         provider: 'yahoo',
         active: true,
-        openingUnits: 152.4,
       },
       {
         id: 'btc',
-        investmentAssetId: 'criptomonedas',
         type: 'crypto',
         symbol: 'BTC',
-        market: '',
+        market: 'cripto',
         currency: 'EUR',
         provider: 'coingecko',
         active: true,
-        openingUnits: 0.026,
       },
       {
         id: 'eth',
-        investmentAssetId: 'criptomonedas',
         type: 'crypto',
         symbol: 'ETH',
-        market: '',
+        market: 'cripto',
         currency: 'EUR',
         provider: 'coingecko',
         active: true,

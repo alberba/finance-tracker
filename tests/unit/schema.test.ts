@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
 /**
- * WP1 acceptance criterion: every table has a `user_id` column and money
+ * Acceptance criterion: every table has a `user_id` column and money
  * columns use `INTEGER` (minimal unit), never `REAL`. Runs the base
  * migration `migrations/0000_base.sql` against a real in-memory SQLite engine
  * (via Node's built-in `node:sqlite`) and inspects `PRAGMA table_info`,

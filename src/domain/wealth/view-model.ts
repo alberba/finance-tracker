@@ -125,16 +125,7 @@ export function buildWealthViewModel(
     from: Record<string, Snapshot>,
   ): Record<AccountKind, (id: string, month: Month) => number> => ({
     cash: (id, m) => computeAccountBalance(id, m, accounts, transactions, from),
-    investment: (id, m) =>
-      computeInvestmentValue(
-        id,
-        m,
-        investmentAssets,
-        transactions,
-        from,
-        undefined,
-        state.categories,
-      ),
+    investment: (id, m) => computeInvestmentValue(id, m, investmentAssets, transactions, from),
     liability: (id, m) => computeLiabilityValue(id, m, liabilities, from),
   })
   const balance = balanceWith(snapshots)

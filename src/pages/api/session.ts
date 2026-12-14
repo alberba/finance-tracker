@@ -1,5 +1,5 @@
 /**
- * `GET /api/session` (WP4) — pure read, never writes. Returns the
+ * `GET /api/session` — pure read, never writes. Returns the
  * authenticated principal plus the user's current sync revision cursor, so
  * a client can decide whether it needs to bootstrap or can resume from its
  * last known revision.

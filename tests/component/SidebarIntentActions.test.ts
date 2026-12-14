@@ -72,37 +72,41 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
   })
   cacheDb.close()
 
-  useFinancialStateStore().replaceState(makeState({
-    year: 2024,
-    currency: 'EUR',
-    accounts: [{ kind: 'cash', id: 'srv-account', name: 'Cuenta', openingBalance: 1000 }],
-    categories: [{ id: 'srv-cat-vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 }],
-    transactions: [],
-    wealthSnapshots: [],
-    budgetCells: [],
-    goals: [],
-    contributions: [],
-    recurringRules: [],
-    pendingMovements: [
-      {
-        id: 'srv-pending',
-        occurrenceKey: 'srv-rule:2024-02-01',
-        ruleId: 'srv-rule',
-        occurrenceDate: '2024-02-01',
-        type: 'expense',
-        accountId: 'srv-account',
-        categoryId: 'srv-cat-vivienda',
-        description: 'Alquiler',
-        amount: 900,
-        status: 'pending',
-        createdAt: '2024-02-01T00:00:00.000Z',
-        updatedAt: '2024-02-01T00:00:00.000Z',
-        transactionId: null,
-      },
-    ],
-    instruments: [],
-    quotes: {},
-  }))
+  useFinancialStateStore().replaceState(
+    makeState({
+      year: 2024,
+      currency: 'EUR',
+      accounts: [{ kind: 'cash', id: 'srv-account', name: 'Cuenta', openingBalance: 1000 }],
+      categories: [{ id: 'srv-cat-vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 }],
+      transactions: [],
+      wealthSnapshots: [],
+      budgetCells: [],
+      goals: [],
+      contributions: [],
+      recurringRules: [],
+      pendingMovements: [
+        {
+          id: 'srv-pending',
+          occurrenceKey: 'srv-rule:2024-02-01',
+          ruleId: 'srv-rule',
+          occurrenceDate: '2024-02-01',
+          type: 'expense',
+          accountId: 'srv-account',
+          categoryId: 'srv-cat-vivienda',
+          description: 'Alquiler',
+          amount: 900,
+          // The version this device saw (#624): the pending update bases on it.
+          version: 1,
+          status: 'pending',
+          createdAt: '2024-02-01T00:00:00.000Z',
+          updatedAt: '2024-02-01T00:00:00.000Z',
+          transactionId: null,
+        },
+      ],
+      instruments: [],
+      quotes: {},
+    }),
+  )
 
   const outcome = await useRecurringStore().confirmPending('srv-pending')
   expect(outcome.accepted).toBe(true)
@@ -123,7 +127,7 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
   } finally {
     db.close()
   }
-  await resumePendingConfirmations()
+  await useSyncStore().runEffect(resumePendingConfirmations())
 
   const pendingDb = await openStorage(USER_ID)
   try {

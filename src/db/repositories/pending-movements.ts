@@ -1,4 +1,4 @@
-/** `pending_movements` repository (WP6) — generated, not-yet-confirmed recurring occurrences. */
+/** `pending_movements` repository — generated, not-yet-confirmed recurring occurrences. */
 
 import { and, eq } from 'drizzle-orm'
 import { lift } from '../database'
@@ -8,6 +8,7 @@ import {
   type Db,
   RejectedCommandError,
   assertOwnedReferences,
+  assertInvestmentDestination,
   assertSavingAccounts,
   clientIdentity,
   nowIso,
@@ -134,12 +135,17 @@ async function createSql(
     categoryId: input.categoryId,
     recurringRuleId: input.recurringRuleId,
   })
-  const destinationAccountId = input.type === 'saving' ? (input.destinationAccountId ?? null) : null
+  const destinationAccountId =
+    input.type === 'saving' || input.type === 'investment'
+      ? (input.destinationAccountId ?? null)
+      : null
   if (input.type === 'saving') {
     if (!destinationAccountId) {
       throw new RejectedCommandError('El ahorro necesita una cuenta destino.')
     }
     await assertSavingAccounts(db, userId, { accountId: input.accountId, destinationAccountId })
+  } else if (input.type === 'investment' && destinationAccountId) {
+    await assertInvestmentDestination(db, userId, destinationAccountId)
   }
   const now = nowIso()
   const [row] = await db
@@ -184,7 +190,7 @@ async function updateSql(
   const nextType = input.type === undefined ? existing.type : input.type
   const nextAccountId = input.accountId === undefined ? existing.accountId : input.accountId
   const nextDestination =
-    nextType !== 'saving'
+    nextType !== 'saving' && nextType !== 'investment'
       ? null
       : input.destinationAccountId === undefined
         ? existing.destinationAccountId
@@ -197,6 +203,12 @@ async function updateSql(
       accountId: nextAccountId,
       destinationAccountId: nextDestination,
     })
+  } else if (
+    nextType === 'investment' &&
+    nextDestination &&
+    nextDestination !== existing.destinationAccountId
+  ) {
+    await assertInvestmentDestination(db, userId, nextDestination)
   }
   const [row] = await db
     .update(pendingMovements)

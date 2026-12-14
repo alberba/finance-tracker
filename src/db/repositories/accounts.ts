@@ -1,7 +1,7 @@
 /**
- * Accounts, categories and TWR liquidity-account repository (WP6).
+ * Accounts, categories and TWR liquidity-account repository.
  *
- * Money conversion happens at this boundary (per WP2/WP6): callers pass and
+ * Money conversion happens at this boundary: callers pass and
  * receive plain decimal `openingBalance` floats, never the stored
  * `opening_balance_minor` integer directly.
  */
@@ -23,7 +23,6 @@ import {
   subscriptions,
   transactions,
   twrLiquidityAccounts,
-  userInstruments,
 } from '../schema'
 import {
   type Db,
@@ -350,7 +349,6 @@ async function removeCategorySql(
       { table: subscriptions, column: subscriptions.categoryId },
       { table: budgetEntries, column: budgetEntries.categoryId },
       { table: goals, column: goals.categoryId },
-      { table: userInstruments, column: userInstruments.categoryId },
       { table: stockeventsSymbolMappings, column: stockeventsSymbolMappings.categoryId },
     ],
     id,

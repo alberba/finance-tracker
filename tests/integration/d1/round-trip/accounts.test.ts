@@ -49,7 +49,7 @@ describe('round trip: cuentas por id', () => {
       const item = draft.accounts.find((entry) => entry.id === accountId)
       if (item) item.archived = true
     })
-    await publishAccountSetArchived(accountId!)
+    await trip.syncStore.runEffect(publishAccountSetArchived(accountId!))
 
     const reloaded = await trip.reload()
     const changed = reloaded.accounts.find((item) => item.id === accountId)

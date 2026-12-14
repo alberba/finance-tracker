@@ -1,24 +1,26 @@
 /**
- * Market data repository (WP6): instruments, quotes, and the per-user
- * tracking join table.
+ * Market data repository (#622, ADR 0012): the shared instrument catalog
+ * (`marketInstruments`, unique by visible symbol + market, with provider
+ * and ticker as its only price source) and the per-user tracking link
+ * (`userInstruments`, identity only).
  *
- * `marketInstruments`/`marketQuotes` intentionally have no `user_id` column
- * (see `src/db/schema/market.ts` — shared reference data, one AAPL row/quote
- * series serves every user), so unlike every other repository in this
- * directory their methods do not take a `userId` param: there is no tenant
- * to scope by. `userInstruments` is the per-user join table and follows the
- * usual `userId`-scoped CRUD surface.
+ * `marketInstruments` intentionally has no `user_id` column (shared
+ * reference data, one XDWH row serves every user), so its methods do not
+ * take a `userId`. `userInstruments` follows the usual `userId`-scoped
+ * surface. Creating a tracking link either points at an existing catalog
+ * row (`instrumentId`) or finds-or-creates the catalog row by its identity
+ * (visible symbol + market) — a typed new symbol creates its instrument
+ * with no provider involved.
  */
 
 import { and, eq, inArray } from 'drizzle-orm'
 import { lift } from '../database'
-import { fromMinorUnits, toMinorUnits } from '../../lib/money'
-import { marketInstruments, marketQuotes, userInstruments } from '../schema'
-import type { InstrumentQuoteConfig } from '../../scripts/types'
-import { normalizeSymbol, yahooQuoteSymbol } from '../../domain/investment/symbol-matching'
+import { marketInstruments, userInstruments } from '../schema'
+import type { InstrumentType } from '../../scripts/types'
+import { marketKeyFor, normalizeSymbol } from '../../domain/investment/symbol-matching'
 import {
   type Db,
-  assertOwnedReferences,
+  RejectedCommandError,
   chunkIds,
   clientIdentity,
   nowIso,
@@ -26,47 +28,61 @@ import {
 } from './shared'
 
 export type MarketInstrumentRow = typeof marketInstruments.$inferSelect
-export type MarketQuoteRow = Omit<typeof marketQuotes.$inferSelect, 'priceMinor'> & {
-  price: number
-}
 export type UserInstrumentRow = typeof userInstruments.$inferSelect
 
 export interface CreateMarketInstrumentInput {
+  /** Catalog identity minted by the client (ADR 0001); optional for server-side writes. */
+  id?: string
   symbol: string
-  normalizedSymbol: string
-  provider: string
+  market?: string | null
+  /** Instrument kind; crypto forces the `cripto` market. */
+  type?: InstrumentType | null
+  provider?: string | null
+  quoteSymbol?: string | null
   name?: string | null
-  assetClass?: string | null
   currency: string
 }
 
-export interface CreateMarketQuoteInput {
-  instrumentId: string
-  price: number
-  currency: string
-  quotedAt: string
+export interface UpdateMarketInstrumentInput {
+  symbol?: string
+  market?: string | null
+  type?: InstrumentType | null
+  provider?: string | null
+  quoteSymbol?: string | null
+  name?: string | null
+  currency?: string
 }
 
 export interface CreateUserInstrumentInput {
-  /** Identity minted by the client (ADR 0001); optional for server-side writes. */
+  /** Tracking-row identity minted by the client (ADR 0001); optional for server-side writes. */
   id?: string
-  instrumentId: string
-  categoryId?: string | null
-  alias?: string | null
-  quoteConfig?: InstrumentQuoteConfig
+  /** Existing catalog row to track; with `symbol`, a new catalog row takes this id. */
+  instrumentId?: string | null
+  symbol?: string | null
+  market?: string | null
+  type?: InstrumentType | null
+  provider?: string | null
+  quoteSymbol?: string | null
+  name?: string | null
+  currency?: string | null
 }
 
+/**
+ * What an edit of a tracking link may change: the catalog row's own fields
+ * (the price source above all — a wrong ticker is fixed in the catalog for
+ * everyone, #622). The link itself gains nothing.
+ */
 export interface UpdateUserInstrumentInput {
-  categoryId?: string | null
-  alias?: string | null
-  quoteConfig?: InstrumentQuoteConfig
+  symbol?: string
+  market?: string | null
+  type?: InstrumentType | null
+  provider?: string | null
+  quoteSymbol?: string | null
+  name?: string | null
+  currency?: string
 }
 
-function toQuoteRow(row: typeof marketQuotes.$inferSelect): MarketQuoteRow {
-  return { ...row, price: fromMinorUnits(row.priceMinor, row.currency) }
-}
-
-// -- market_instruments (global) ------------------------------------------------
+// -- market_instruments (global catalog) ----------------------------------------
 
 async function listInstrumentsSql(db: Db): Promise<MarketInstrumentRow[]> {
   return db.select().from(marketInstruments)
@@ -78,9 +94,8 @@ async function getInstrumentSql(db: Db, id: string): Promise<MarketInstrumentRow
 }
 
 /**
- * Batched form of {@link getInstrument} for bootstrap assembly (audit
- * §5.1): one query for every tracked instrument instead of one query per
- * instrument.
+ * Batched form of {@link getInstrument} for bootstrap assembly: one query
+ * for every tracked instrument instead of one query per instrument.
  */
 async function listInstrumentsByIdsSql(db: Db, ids: string[]): Promise<MarketInstrumentRow[]> {
   if (ids.length === 0) {
@@ -95,18 +110,19 @@ async function listInstrumentsByIdsSql(db: Db, ids: string[]): Promise<MarketIns
   return rows
 }
 
-async function getInstrumentBySymbolSql(
+/** The catalog row with this identity (visible symbol + market), if it exists. */
+async function getInstrumentByIdentitySql(
   db: Db,
-  provider: string,
-  normalizedSymbol: string,
+  symbol: string,
+  market: string,
 ): Promise<MarketInstrumentRow | undefined> {
   const [row] = await db
     .select()
     .from(marketInstruments)
     .where(
       and(
-        eq(marketInstruments.provider, provider),
-        eq(marketInstruments.normalizedSymbol, normalizedSymbol),
+        eq(marketInstruments.normalizedSymbol, normalizeSymbol(symbol)),
+        eq(marketInstruments.market, market),
       ),
     )
   return row
@@ -120,17 +136,92 @@ async function createInstrumentSql(
   const [row] = await db
     .insert(marketInstruments)
     .values({
-      symbol: input.symbol,
-      normalizedSymbol: input.normalizedSymbol,
-      provider: input.provider,
+      ...clientIdentity(input.id),
+      symbol: normalizeSymbol(input.symbol),
+      normalizedSymbol: normalizeSymbol(input.symbol),
+      market: marketKeyFor(input.market, input.type),
+      provider: input.provider ?? null,
+      quoteSymbol: input.quoteSymbol?.trim() ? normalizeSymbol(input.quoteSymbol) : null,
       name: input.name ?? null,
-      assetClass: input.assetClass ?? null,
+      assetClass: input.type ?? null,
       currency: input.currency,
       createdAt: now,
       updatedAt: now,
     })
     .returning()
   return row
+}
+
+async function updateInstrumentSql(
+  db: Db,
+  id: string,
+  input: UpdateMarketInstrumentInput,
+  existing?: MarketInstrumentRow,
+): Promise<MarketInstrumentRow | undefined> {
+  const current = existing ?? (await getInstrumentSql(db, id))
+  if (!current) return undefined
+  const symbol = input.symbol !== undefined ? normalizeSymbol(input.symbol) : current.symbol
+  const type = input.type !== undefined ? input.type : current.assetClass
+  const [row] = await db
+    .update(marketInstruments)
+    .set({
+      symbol,
+      normalizedSymbol: normalizeSymbol(symbol),
+      market:
+        input.market !== undefined || input.type !== undefined
+          ? marketKeyFor(input.market ?? current.market, type)
+          : current.market,
+      provider: input.provider === undefined ? current.provider : input.provider,
+      quoteSymbol:
+        input.quoteSymbol === undefined
+          ? current.quoteSymbol
+          : input.quoteSymbol?.trim()
+            ? normalizeSymbol(input.quoteSymbol)
+            : null,
+      name: input.name === undefined ? current.name : input.name,
+      assetClass: type,
+      currency: input.currency ?? current.currency,
+      updatedAt: nowIso(),
+    })
+    .where(eq(marketInstruments.id, id))
+    .returning()
+  return row
+}
+
+/**
+ * The catalog row for an identity, creating it when missing. An existing
+ * row gains only the source fields it lacked (provider/ticker): identity
+ * is never rewritten by a second creator.
+ */
+async function findOrCreateInstrumentSql(
+  db: Db,
+  input: CreateMarketInstrumentInput,
+): Promise<MarketInstrumentRow> {
+  const market = marketKeyFor(input.market, input.type)
+  const existing = await getInstrumentByIdentitySql(db, input.symbol, market)
+  if (existing) {
+    const patch: UpdateMarketInstrumentInput = {}
+    if (!existing.provider && input.provider) patch.provider = input.provider
+    if (!existing.quoteSymbol && input.quoteSymbol) patch.quoteSymbol = input.quoteSymbol
+    if (!existing.assetClass && input.type) patch.type = input.type
+    return Object.keys(patch).length
+      ? ((await updateInstrumentSql(db, existing.id, patch, existing)) ?? existing)
+      : existing
+  }
+  const created = await createInstrumentSql(db, input).catch(async () => {
+    // A concurrent creator won the identity: theirs is the row. A supplied
+    // id already taken by another identity (a restore reusing ids) cannot
+    // be honored either: create without it and let the caller remap.
+    const byIdentity = await getInstrumentByIdentitySql(db, input.symbol, market)
+    if (byIdentity) return byIdentity
+    const { id: _ignoredId, ...withoutId } = input
+    void _ignoredId
+    return createInstrumentSql(db, withoutId).catch(async () =>
+      getInstrumentByIdentitySql(db, input.symbol, market),
+    )
+  })
+  if (!created) throw new RejectedCommandError('No se pudo crear el instrumento.')
+  return created
 }
 
 async function removeInstrumentSql(db: Db, id: string): Promise<boolean> {
@@ -146,120 +237,12 @@ async function bulkInsertInstrumentsSql(
   db: Db,
   inputs: CreateMarketInstrumentInput[],
 ): Promise<MarketInstrumentRow[]> {
-  if (inputs.length === 0) {
-    return []
-  }
-  const now = nowIso()
-  return db
-    .insert(marketInstruments)
-    .values(
-      inputs.map((input) => ({
-        symbol: input.symbol,
-        normalizedSymbol: input.normalizedSymbol,
-        provider: input.provider,
-        name: input.name ?? null,
-        assetClass: input.assetClass ?? null,
-        currency: input.currency,
-        createdAt: now,
-        updatedAt: now,
-      })),
-    )
-    .returning()
+  const rows: MarketInstrumentRow[] = []
+  for (const input of inputs) rows.push(await findOrCreateInstrumentSql(db, input))
+  return rows
 }
 
-// -- market_quotes (global) ------------------------------------------------------
-
-async function listQuotesByInstrumentSql(db: Db, instrumentId: string): Promise<MarketQuoteRow[]> {
-  const rows = await db
-    .select()
-    .from(marketQuotes)
-    .where(eq(marketQuotes.instrumentId, instrumentId))
-  return rows.map(toQuoteRow)
-}
-
-/**
- * Batched form of {@link listQuotesByInstrument} for bootstrap assembly
- * (audit §5.1): one query for every tracked instrument's quotes instead of
- * one query per instrument.
- */
-async function listQuotesByInstrumentsSql(
-  db: Db,
-  instrumentIds: string[],
-): Promise<Map<string, MarketQuoteRow[]>> {
-  const byInstrument = new Map<string, MarketQuoteRow[]>()
-  if (instrumentIds.length === 0) {
-    return byInstrument
-  }
-  const rows: (typeof marketQuotes.$inferSelect)[] = []
-  for (const chunk of chunkIds(instrumentIds)) {
-    rows.push(
-      ...(await db.select().from(marketQuotes).where(inArray(marketQuotes.instrumentId, chunk))),
-    )
-  }
-  for (const row of rows) {
-    const quote = toQuoteRow(row)
-    const existing = byInstrument.get(quote.instrumentId)
-    if (existing) {
-      existing.push(quote)
-    } else {
-      byInstrument.set(quote.instrumentId, [quote])
-    }
-  }
-  return byInstrument
-}
-
-async function getQuoteSql(db: Db, id: string): Promise<MarketQuoteRow | undefined> {
-  const [row] = await db.select().from(marketQuotes).where(eq(marketQuotes.id, id))
-  return row ? toQuoteRow(row) : undefined
-}
-
-async function createQuoteSql(db: Db, input: CreateMarketQuoteInput): Promise<MarketQuoteRow> {
-  const [row] = await db
-    .insert(marketQuotes)
-    .values({
-      instrumentId: input.instrumentId,
-      priceMinor: toMinorUnits(input.price, input.currency),
-      currency: input.currency,
-      quotedAt: input.quotedAt,
-      createdAt: nowIso(),
-    })
-    .returning()
-  return toQuoteRow(row)
-}
-
-async function removeQuoteSql(db: Db, id: string): Promise<boolean> {
-  const existing = await getQuoteSql(db, id)
-  if (!existing) {
-    return false
-  }
-  await db.delete(marketQuotes).where(eq(marketQuotes.id, id))
-  return true
-}
-
-async function bulkInsertQuotesSql(
-  db: Db,
-  inputs: CreateMarketQuoteInput[],
-): Promise<MarketQuoteRow[]> {
-  if (inputs.length === 0) {
-    return []
-  }
-  const now = nowIso()
-  const rows = await db
-    .insert(marketQuotes)
-    .values(
-      inputs.map((input) => ({
-        instrumentId: input.instrumentId,
-        priceMinor: toMinorUnits(input.price, input.currency),
-        currency: input.currency,
-        quotedAt: input.quotedAt,
-        createdAt: now,
-      })),
-    )
-    .returning()
-  return rows.map(toQuoteRow)
-}
-
-// -- user_instruments (per-user) --------------------------------------------------
+// -- user_instruments (per-user tracking link) ------------------------------------
 
 async function listUserInstrumentsByUserSql(db: Db, userId: string): Promise<UserInstrumentRow[]> {
   return db.select().from(userInstruments).where(eq(userInstruments.userId, userId))
@@ -277,34 +260,79 @@ async function getUserInstrumentSql(
   return row
 }
 
+async function getUserInstrumentByInstrumentSql(
+  db: Db,
+  userId: string,
+  instrumentId: string,
+): Promise<UserInstrumentRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(userInstruments)
+    .where(and(eq(userInstruments.userId, userId), eq(userInstruments.instrumentId, instrumentId)))
+  return row
+}
+
+/**
+ * The catalog row a tracking create points at. Identity wins over the
+ * client-minted id: another device may already have created this
+ * (symbol, market) under a different id, and the catalog is unique by
+ * identity — the supplied id is honored only when creating the row.
+ */
+async function resolveCatalogForCreateSql(
+  db: Db,
+  input: CreateUserInstrumentInput,
+): Promise<MarketInstrumentRow> {
+  if (input.symbol && input.currency) {
+    return findOrCreateInstrumentSql(db, {
+      id: input.instrumentId ?? undefined,
+      symbol: input.symbol,
+      market: input.market,
+      type: input.type,
+      provider: input.provider,
+      quoteSymbol: input.quoteSymbol,
+      name: input.name,
+      currency: input.currency,
+    })
+  }
+  if (input.instrumentId) {
+    const existing = await getInstrumentSql(db, input.instrumentId)
+    if (existing) return existing
+    throw new RejectedCommandError('Instrumento no encontrado.')
+  }
+  throw new RejectedCommandError('Falta el símbolo del instrumento.')
+}
+
 async function createUserInstrumentSql(
   db: Db,
   userId: string,
   input: CreateUserInstrumentInput,
 ): Promise<UserInstrumentRow> {
-  await assertOwnedReferences(db, userId, { categoryId: input.categoryId })
-  if (input.quoteConfig) {
-    if (!input.alias) throw new Error('Falta la cuenta de inversión del símbolo.')
-    await assertOwnedReferences(db, userId, { accountId: input.alias })
-  }
-  const instrumentId = input.quoteConfig
-    ? await materializeQuoteInstrument(db, input.quoteConfig)
-    : input.instrumentId
+  const catalog = await resolveCatalogForCreateSql(db, input)
+  const existing = await getUserInstrumentByInstrumentSql(db, userId, catalog.id)
+  if (existing) return existing
   const now = nowIso()
   const [row] = await db
     .insert(userInstruments)
     .values({
       ...clientIdentity(input.id),
       userId,
-      instrumentId,
-      categoryId: input.categoryId ?? null,
-      alias: input.alias ?? null,
-      quoteConfig: input.quoteConfig ?? null,
+      instrumentId: catalog.id,
       createdAt: now,
       updatedAt: now,
     })
     .returning()
   return row
+}
+
+/** The tracking link for a catalog instrument, creating it when the user does not track it yet. */
+async function ensureUserInstrumentSql(
+  db: Db,
+  userId: string,
+  instrumentId: string,
+): Promise<UserInstrumentRow> {
+  const catalog = await getInstrumentSql(db, instrumentId)
+  if (!catalog) throw new RejectedCommandError('Instrumento no encontrado.')
+  return createUserInstrumentSql(db, userId, { instrumentId: catalog.id })
 }
 
 async function updateUserInstrumentSql(
@@ -318,18 +346,10 @@ async function updateUserInstrumentSql(
   if (!existing) {
     return undefined
   }
-  await assertOwnedReferences(db, userId, { categoryId: input.categoryId })
-  if (input.quoteConfig || (existing.quoteConfig && input.alias !== undefined)) {
-    const accountId = input.alias ?? existing.alias
-    if (!accountId) throw new Error('Falta la cuenta de inversión del símbolo.')
-    await assertOwnedReferences(db, userId, { accountId })
-  }
+  await updateInstrumentSql(db, existing.instrumentId, input)
   const [row] = await db
     .update(userInstruments)
     .set({
-      categoryId: input.categoryId === undefined ? existing.categoryId : input.categoryId,
-      alias: input.alias === undefined ? existing.alias : input.alias,
-      quoteConfig: input.quoteConfig === undefined ? existing.quoteConfig : input.quoteConfig,
       updatedAt: nowIso(),
       version: existing.version + 1,
     })
@@ -372,71 +392,25 @@ async function bulkInsertUserInstrumentsSql(
   userId: string,
   inputs: CreateUserInstrumentInput[],
 ): Promise<UserInstrumentRow[]> {
-  if (inputs.length === 0) {
-    return []
-  }
-  if (inputs.some((input) => input.quoteConfig)) {
-    const rows: UserInstrumentRow[] = []
-    for (const input of inputs) rows.push(await createUserInstrumentSql(db, userId, input))
-    return rows
-  }
-  const now = nowIso()
-  return db
-    .insert(userInstruments)
-    .values(
-      inputs.map((input) => ({
-        ...clientIdentity(input.id),
-        userId,
-        instrumentId: input.instrumentId,
-        categoryId: input.categoryId ?? null,
-        alias: input.alias ?? null,
-        quoteConfig: input.quoteConfig ?? null,
-        createdAt: now,
-        updatedAt: now,
-      })),
-    )
-    .returning()
-}
-
-async function materializeQuoteInstrument(db: Db, config: InstrumentQuoteConfig): Promise<string> {
-  const symbol =
-    config.provider === 'yahoo' ? yahooQuoteSymbol(config) : normalizeSymbol(config.symbol)
-  const now = nowIso()
-  await db
-    .insert(marketInstruments)
-    .values({
-      symbol,
-      normalizedSymbol: symbol,
-      provider: config.provider,
-      assetClass: config.type,
-      currency: config.currency,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .onConflictDoNothing({
-      target: [marketInstruments.provider, marketInstruments.normalizedSymbol],
-    })
-  const instrument = await getInstrumentBySymbolSql(db, config.provider, symbol)
-  if (!instrument) throw new Error('No se pudo crear el instrumento de cotización.')
-  return instrument.id
+  const rows: UserInstrumentRow[] = []
+  for (const input of inputs) rows.push(await createUserInstrumentSql(db, userId, input))
+  return rows
 }
 
 export const listInstruments = lift(listInstrumentsSql)
 export const getInstrument = lift(getInstrumentSql)
 export const listInstrumentsByIds = lift(listInstrumentsByIdsSql)
-export const getInstrumentBySymbol = lift(getInstrumentBySymbolSql)
+export const getInstrumentByIdentity = lift(getInstrumentByIdentitySql)
 export const createInstrument = lift(createInstrumentSql)
+export const updateInstrument = lift(updateInstrumentSql)
+export const findOrCreateInstrument = lift(findOrCreateInstrumentSql)
 export const removeInstrument = lift(removeInstrumentSql)
 export const bulkInsertInstruments = lift(bulkInsertInstrumentsSql)
-export const listQuotesByInstrument = lift(listQuotesByInstrumentSql)
-export const listQuotesByInstruments = lift(listQuotesByInstrumentsSql)
-export const getQuote = lift(getQuoteSql)
-export const createQuote = lift(createQuoteSql)
-export const removeQuote = lift(removeQuoteSql)
-export const bulkInsertQuotes = lift(bulkInsertQuotesSql)
 export const listUserInstrumentsByUser = lift(listUserInstrumentsByUserSql)
 export const getUserInstrument = lift(getUserInstrumentSql)
+export const getUserInstrumentByInstrument = lift(getUserInstrumentByInstrumentSql)
 export const createUserInstrument = lift(createUserInstrumentSql)
+export const ensureUserInstrument = lift(ensureUserInstrumentSql)
 export const updateUserInstrument = lift(updateUserInstrumentSql)
 export const removeUserInstrument = lift(removeUserInstrumentSql)
 export const bulkInsertUserInstruments = lift(bulkInsertUserInstrumentsSql)

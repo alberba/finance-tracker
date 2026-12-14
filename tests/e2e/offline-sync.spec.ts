@@ -2,14 +2,14 @@ import { test, expect, devices, type BrowserContext, type Page } from '@playwrig
 import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 
 /**
- * WP10 — offline CRUD + sync-on-reconnect E2E, sync flow
+ * Offline CRUD + sync-on-reconnect E2E, sync flow
  * (`playwright.sync.config.ts`).
  *
- * The engine under test is `src/stores/sync.ts` (WP7): every domain
+ * The engine under test is `src/stores/sync.ts`: every domain
  * mutation is optimistic (written to IndexedDB immediately, queued in the
  * outbox) regardless of connectivity — `context.setOffline(true)` just
- * proves the "offline" and "online" cases are the same code path, per that
- * WP's design decision.
+ * proves the "offline" and "online" cases are the same code path, by
+ * design.
  *
  * A same-user conflict (ADR 0003) is reapplied automatically over the
  * server's current version, with a discreet toast — there is no
@@ -46,7 +46,7 @@ function uniqueEmail(label: string): string {
  * Waits for `#sidebar-sync-status` to read "Sincronizado" and *stay* that
  * way.
  *
- * WP10 fix: a bare single check races the `/api/session` →
+ * Fix: a bare single check races the `/api/session` →
  * `syncStore.init()` → `/api/changes` (pull) → `/api/sync` (flush) chain —
  * `syncStatus` defaults to `'idle'` ("Sincronizado" with no "N
  * pendiente(s)" suffix) *before* that chain has even started, and a
@@ -122,10 +122,10 @@ test.describe('Sincronización offline (sync)', () => {
       // second "device" (fresh context, same identity) pulls it down.
       const { tracker: deviceOne, page: pageOne } = await provisionUser(contextDeviceOne, email)
       await deviceOne.addAccount({ name: 'Cuenta Compartida', openingBalance: 0 })
-      // Wait for the account's own `create` command to sync before
-      // referencing it from a transaction: `resolveEntityId` only resolves
-      // an account that already has its server row, so the transaction's own
-      // sync create would otherwise be skipped.
+      // Wait for the account's own `create` command to sync before the
+      // second device references it: a reference is just the id (#624), so
+      // the transaction would carry it either way — what this wait really
+      // settles is that both devices share the same server row.
       await waitForSynced(pageOne)
       await deviceOne.addCustomTransaction({
         date: '2026-02-05',
@@ -141,11 +141,11 @@ test.describe('Sincronización offline (sync)', () => {
       const { tracker: deviceTwo, page: pageTwo } = await provisionUser(contextDeviceTwo, email)
       await deviceTwo.expectTransactionDescriptionVisible('Movimiento en disputa')
       // Wait for device two's *pull* (not just "nothing queued to push") to
-      // land before editing offline: `getEntityRef` only ever resolves
-      // entities present in `cacheDb`, which this device populates
-      // asynchronously from `GET /api/changes` on first load — without
-      // this, `editTransactionByDescription` below can race that pull and
-      // silently no-op (see `useSyncStore`'s `syncNow` doc comment).
+      // land before editing offline: the edit bases on the version this
+      // device's State carries (#624), which only the pull brings in —
+      // without this, `editTransactionByDescription` below can race that
+      // pull and base on a version it has not seen yet (see
+      // `useSyncStore`'s `syncNow` doc comment).
       await waitForSynced(pageTwo)
 
       // Both devices go offline and edit the *same* row independently.

@@ -283,6 +283,7 @@ describe('regla recurrente durable (#493)', () => {
       rule: (ids: Seeded) => ({
         type: 'investment' as const,
         accountId: ids.brokerId,
+        destinationAccountId: ids.brokerId,
         categoryId: seeded.criptoId,
         description: 'Compra BTC',
         amount: 10010,
@@ -293,8 +294,9 @@ describe('regla recurrente durable (#493)', () => {
         fee: 10,
         time: '10:30',
       }),
-      transaction: () => ({
+      transaction: (ids: Seeded) => ({
         type: 'investment',
+        destinationAccountId: ids.brokerId,
         symbol: 'BTC',
         side: 'buy',
         units: 0.5,

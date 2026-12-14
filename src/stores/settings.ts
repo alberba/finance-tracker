@@ -20,14 +20,18 @@ import {
   syncTwrLiquidityAccounts,
 } from '../lib/client/account-write'
 import { syncSettingsUpdate } from '../lib/client/command-mapping'
+import { runClientHttp } from '../lib/client/runtime'
 import { accountsOfKind } from '../lib/accounts'
 import { categoriesOfKind } from '../lib/categories'
 import type { Account, AccountKind, BudgetType, Category, State } from '../scripts/types'
 import { parseFloatSafe, parseIntSafe, round2, slug } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
-import { useMarketStore } from './market'
+import { useSyncStore } from './sync'
 
 export type ReorderDirection = 'up' | 'down'
+
+/** The settings patch a `settingsUpdate` carries (command-mapping's shape). */
+export type SettingsPatch = Parameters<typeof syncSettingsUpdate>[0]
 
 export type EntityField = 'name' | 'openingBalance'
 
@@ -57,7 +61,7 @@ function syncInvestmentCategoriesWithAssets(draft: State): Category[] {
 
 function publishCreatedCategories(categories: readonly Category[]): void {
   for (const category of categories) {
-    void publishCategoryCreate(category)
+    void useSyncStore().runIntention(publishCategoryCreate(category), undefined)
   }
 }
 
@@ -83,14 +87,46 @@ export const useSettingsStore = defineStore('settings', () => {
     showToast('Configuración general guardada.')
   }
 
+  /**
+   * Applies a settings patch to the live state and queues it (#625 review):
+   * the one store action the theme, setup, tour and presentation stores go
+   * through, so only store actions run the sync runner — composables and
+   * neon components never execute an Effect.
+   */
+  function applySettingsPatch(patch: SettingsPatch): Promise<void> {
+    financialStateStore.commitState((draft) => Object.assign(draft, patch))
+    return useSyncStore().runIntention(syncSettingsUpdate(patch), undefined)
+  }
+
   function saveCurrency(currency: string): void {
-    financialStateStore.commitState((draft) => {
-      draft.currency = String(currency || draft.currency || 'EUR')
-        .toUpperCase()
-        .slice(0, 3)
-    })
-    void syncSettingsUpdate({ currency: financialStateStore.currency })
+    const next = String(currency || financialStateStore.state.currency || 'EUR')
+      .toUpperCase()
+      .slice(0, 3)
+    void applySettingsPatch({ currency: next })
     observeReportOutcome('settings', 'settings-saved', 'preferences')
+  }
+
+  /**
+   * Whether the deployment uses Better Auth (PIN/passkey security settings
+   * available) and whether this user is an admin, for the settings section.
+   * The HTTP effect runs here, in a store action, not in the composable.
+   */
+  async function fetchSecurityAvailability(): Promise<{ available: boolean; admin: boolean }> {
+    try {
+      const { authenticationRequest } = await import('../lib/client/authentication-request')
+      const session = await runClientHttp(
+        authenticationRequest<{
+          user: { isAdmin?: boolean }
+          authentication?: string
+        }>('/api/session'),
+      )
+      return {
+        available: session.authentication === 'better-auth',
+        admin: session.user.isAdmin === true,
+      }
+    } catch {
+      return { available: false, admin: false }
+    }
   }
 
   /** Whether an account counts as liquidity: money the user could use tomorrow. */
@@ -99,7 +135,10 @@ export const useSettingsStore = defineStore('settings', () => {
       const others = (draft.twrLiquidityAccountIds || []).filter((id) => id !== accountId)
       draft.twrLiquidityAccountIds = liquid ? [...others, accountId] : others
     })
-    void syncTwrLiquidityAccounts(financialStateStore.state.twrLiquidityAccountIds)
+    void useSyncStore().runIntention(
+      syncTwrLiquidityAccounts(financialStateStore.state.twrLiquidityAccountIds),
+      undefined,
+    )
   }
 
   /**
@@ -157,7 +196,7 @@ export const useSettingsStore = defineStore('settings', () => {
       }
     })
     publishCreatedCategories(createdCategories)
-    void publishAccountCreate(account)
+    void useSyncStore().runIntention(publishAccountCreate(account), undefined)
     observeReportOutcome('settings', 'settings-saved', ENTITY_SUBVIEW[kind])
     showToast('Elemento agregado.')
     return true
@@ -183,7 +222,7 @@ export const useSettingsStore = defineStore('settings', () => {
       }
     })
     publishCreatedCategories(createdCategories)
-    if (account) void publishAccountUpdate(id)
+    if (account) void useSyncStore().runIntention(publishAccountUpdate(id), undefined)
   }
 
   /** Saves the name and opening balance of an account's card at once. */
@@ -207,7 +246,7 @@ export const useSettingsStore = defineStore('settings', () => {
       }
     })
     publishCreatedCategories(createdCategories)
-    void publishAccountUpdate(id)
+    void useSyncStore().runIntention(publishAccountUpdate(id), undefined)
     observeReportOutcome('settings', 'settings-saved', ENTITY_SUBVIEW[account.kind])
     showToast('Cambios guardados.')
     return true
@@ -228,7 +267,7 @@ export const useSettingsStore = defineStore('settings', () => {
       const item = draft.accounts.find((entry) => entry.id === id)
       if (item) item.kind = kind
     })
-    void publishAccountKindChange(id)
+    void useSyncStore().runIntention(publishAccountKindChange(id), undefined)
     observeReportOutcome('settings', 'settings-saved', ENTITY_SUBVIEW[kind])
     showToast('Tipo actualizado.')
     return true
@@ -301,12 +340,6 @@ export const useSettingsStore = defineStore('settings', () => {
         return
       }
     }
-    const quoteIds =
-      account.kind === 'investment'
-        ? financialStateStore.instruments
-            .filter((instrument) => instrument.investmentAssetId === id)
-            .map((instrument) => instrument.id)
-        : []
     const wasTwrLiquidity =
       account.kind === 'cash' &&
       (financialStateStore.state.twrLiquidityAccountIds || []).includes(id)
@@ -324,17 +357,12 @@ export const useSettingsStore = defineStore('settings', () => {
         )
       }
       if (account.kind === 'investment') {
-        // Its quote instruments only show on its card: they go with it.
-        const gone = new Set(
-          draft.instruments.filter((item) => item.investmentAssetId === id).map((item) => item.id),
-        )
-        draft.instruments = draft.instruments.filter((item) => !gone.has(item.id))
-        gone.forEach((instrumentId) => delete draft.quotes[instrumentId])
+        // #622: sus instrumentos son del catálogo compartido y pueden
+        // tener posiciones en otras cuentas: se quedan.
         createdCategories = syncInvestmentCategoriesWithAssets(draft)
       }
     })
     publishCreatedCategories(createdCategories)
-    for (const quoteId of quoteIds) useMarketStore().removeInstrument(quoteId)
     // Note (documented leftover): the cascade above also drops the
     // account's transactions/subscriptions from local state, but only the
     // `account` row's own removal is synced here — cascading those deletes
@@ -342,11 +370,16 @@ export const useSettingsStore = defineStore('settings', () => {
     // emitting a `remove` per affected transaction/subscription.
     if (wasTwrLiquidity) {
       // The liquidity mark references the account, so it goes first.
-      void syncTwrLiquidityAccounts(financialStateStore.state.twrLiquidityAccountIds).then(() =>
-        publishAccountRemove(id),
-      )
+      void useSyncStore()
+        .runIntention(
+          syncTwrLiquidityAccounts(financialStateStore.state.twrLiquidityAccountIds),
+          undefined,
+        )
+        .then(() => {
+          void useSyncStore().runIntention(publishAccountRemove(id, account.version), undefined)
+        })
     } else {
-      void publishAccountRemove(id)
+      void useSyncStore().runIntention(publishAccountRemove(id, account.version), undefined)
     }
     showToast('Elemento eliminado.')
   }
@@ -377,7 +410,7 @@ export const useSettingsStore = defineStore('settings', () => {
     financialStateStore.commitState((draft) => {
       draft.categories.push(category)
     })
-    void publishCategoryCreate(category)
+    void useSyncStore().runIntention(publishCategoryCreate(category), undefined)
     observeReportOutcome('settings', 'settings-saved', 'categories')
     showToast('Categoría agregada.')
     return category
@@ -407,7 +440,7 @@ export const useSettingsStore = defineStore('settings', () => {
       const item = draft.categories.find((entry) => entry.id === id)
       if (item) item.name = trimmedName
     })
-    void publishCategoryRename(id)
+    void useSyncStore().runIntention(publishCategoryRename(id), undefined)
     observeReportOutcome('settings', 'settings-saved', 'categories')
     showToast('Categoría renombrada.')
     return true
@@ -428,7 +461,7 @@ export const useSettingsStore = defineStore('settings', () => {
     financialStateStore.commitState((draft) => {
       draft.categories = draft.categories.filter((item) => item.id !== id)
     })
-    void publishCategoryRemove(id)
+    void useSyncStore().runIntention(publishCategoryRemove(id, current.version), undefined)
     showToast('Categoría eliminada.')
   }
 
@@ -450,7 +483,7 @@ export const useSettingsStore = defineStore('settings', () => {
       })
     })
     // One intention publishes the sortOrder of the rows that moved.
-    void publishCategoryOrder(previousSortOrders)
+    void useSyncStore().runIntention(publishCategoryOrder(previousSortOrders), undefined)
   }
 
   function setCategoryEmoji(id: string, emoji: string): void {
@@ -464,7 +497,7 @@ export const useSettingsStore = defineStore('settings', () => {
       const item = draft.categories.find((entry) => entry.id === id)
       if (item) item.emoji = trimmedEmoji
     })
-    void publishCategoryEmoji(id, trimmedEmoji)
+    void useSyncStore().runIntention(publishCategoryEmoji(id, trimmedEmoji), undefined)
     observeReportOutcome('settings', 'settings-saved', 'categories')
     showToast('Emoji actualizado.')
   }
@@ -474,12 +507,14 @@ export const useSettingsStore = defineStore('settings', () => {
       const item = draft.categories.find((entry) => entry.id === id)
       if (item) delete item.emoji
     })
-    void publishCategoryEmoji(id, null)
+    void useSyncStore().runIntention(publishCategoryEmoji(id, null), undefined)
     showToast('Emoji restablecido.')
   }
 
   return {
     viewModel,
+    applySettingsPatch,
+    fetchSecurityAvailability,
     saveGeneral,
     addEntity,
     updateEntityField,

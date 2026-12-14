@@ -95,9 +95,9 @@ describe('schema integrity contract', () => {
         .all() as Array<{ name: string }>
     ).map((row) => row.name)
     const owned = tables.filter((table) =>
-      (testDb.sqlite.prepare(`PRAGMA table_info('${table}')`).all() as Array<{ name: string }>).some(
-        (column) => column.name === 'user_id',
-      ),
+      (
+        testDb.sqlite.prepare(`PRAGMA table_info('${table}')`).all() as Array<{ name: string }>
+      ).some((column) => column.name === 'user_id'),
     )
 
     expect(owned).toContain('issue_reports')
@@ -122,7 +122,7 @@ describe('schema integrity contract', () => {
       ['integration_credentials', ['user_id', 'provider']],
       ['stockevents_symbol_mappings', ['user_id', 'stockevents_symbol']],
       ['user_instruments', ['user_id', 'instrument_id']],
-      ['market_instruments', ['provider', 'normalized_symbol']],
+      ['market_instruments', ['normalized_symbol', 'market']],
     ]
 
     for (const [table, columns] of expectedUniqueKeys) {
@@ -170,6 +170,13 @@ describe('schema integrity contract', () => {
     })
     testDb.sqlite
       .prepare(
+        `INSERT INTO market_instruments
+          (id, symbol, normalized_symbol, market, provider, quote_symbol, name, asset_class, currency, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run('instrument-cascade', 'TEST', 'TEST', '', null, null, null, 'etf', 'EUR', NOW, NOW)
+    testDb.sqlite
+      .prepare(
         `INSERT INTO investment_trade_details
           (id, user_id, transaction_id, instrument_id, side, quantity, price_minor,
            fee_minor, currency, created_at, updated_at)
@@ -179,7 +186,7 @@ describe('schema integrity contract', () => {
         'trade-detail-cascade',
         user.id,
         'transaction-cascade',
-        null,
+        'instrument-cascade',
         'buy',
         '1',
         1000,

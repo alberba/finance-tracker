@@ -8,10 +8,9 @@ import type { Instrument, State, Transaction } from '../../src/scripts/types'
 function instrument(id: string, symbol: string, currency = 'EUR'): Instrument {
   return {
     id,
-    investmentAssetId: 'crypto',
     type: 'crypto',
     symbol,
-    market: 'CRYPTO',
+    market: 'cripto',
     currency,
     provider: 'yahoo',
     active: true,
@@ -34,6 +33,7 @@ function operation(
     month: Number(date.slice(5, 7)) as Month,
     type: 'investment',
     accountId: 'cash',
+    destinationAccountId: 'crypto',
     categoryId: 'Crypto',
     description: `${side} ${symbol}`,
     amount: side === 'buy' ? total : -total,

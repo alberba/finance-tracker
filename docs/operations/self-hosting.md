@@ -32,35 +32,16 @@ bun run local:setup
 bun run local:up
 ```
 
-`local:up` arranca Astro en modo desarrollo con hot reload y muestra la URL de esta instancia cuando el contenedor está listo. El checkout
-principal usa el puerto 4321; cada worktree obtiene otro puerto, guardado en
-`.data/selfhost-port` y reutilizado en los siguientes arranques. Si un puerto está ocupado
-por otra aplicación, se busca uno libre. Cada proyecto conserva su propio volumen SQLite.
-La URL de autenticación se ajusta al puerto de la instancia.
+`local:up` muestra la URL de la instancia (4321 en el checkout principal, otro puerto
+estable en cada worktree), con hot reload y un volumen SQLite propio por worktree. Los
+datos empiezan vacíos; se cargan con una copia JSON desde Datos. `bun run local:up:prod`
+prueba la compilación de producción con el mismo puerto y volumen. Si cambias las
+dependencias, vuelve a ejecutar `bun run local:up`; `bun run local:down` lo para.
 
-El correo y la contraseña inicial están en
-`.env.selfhost`, creado con permisos privados y excluido de Git y de la imagen Docker.
-La configuración se guarda en el checkout principal y los worktrees la usan mediante
-un enlace simbólico: al editar ese archivo, todos reciben los mismos cambios.
-`bun run local:up`, `bun run local:down` y `bun run setup:worktree` preparan el enlace automáticamente.
-Si un worktree tenía una configuración propia, se conserva en `.env.selfhost.local`
-antes de enlazar la compartida; si ya hay una copia, se usa un sufijo numérico.
-Selecciona «Contraseña» y entra con correo y contraseña. El administrador inicial ya tiene el correo verificado;
-no necesitas configurar un proveedor de correo para este acceso.
-
-La primera creación de la imagen descarga y prepara las dependencias y puede superar un minuto. Las siguientes reutilizan la caché de bun y las capas de Docker, compartidas entre worktrees. En desarrollo, el código y la configuración se montan desde el worktree: los cambios en Vue, Astro y CSS aparecen en el navegador sin reconstruir la imagen. Las dependencias Linux permanecen dentro del contenedor; no se monta el `node_modules` de macOS. Si cambias las dependencias, vuelve a ejecutar `bun run local:up`.
-
-Para probar la compilación de producción con el mismo puerto y volumen, usa `bun run local:up:prod`. Para volver al hot reload, usa `bun run local:up`.
-
-El servidor usa Astro con Node y SQLite local; no consulta D1 ni requiere Cloudflare
-Access. La sincronización está activada en ambos modos de Docker. Los datos empiezan vacíos,
-independientes de producción. El importador de Datos admite la copia JSON de la
-aplicación; esto no migra las cuentas de autenticación de Cloudflare.
-
-```sh
-bun run local:down
-bun run local:up
-```
+El correo y la contraseña inicial están en `.env.selfhost` (privado, fuera de Git y de
+la imagen), compartido entre worktrees por enlace simbólico al checkout principal.
+Selecciona «Contraseña» y entra con correo y contraseña: el administrador inicial ya
+tiene el correo verificado.
 
 El volumen `finance-data` conserva la base de datos al parar, recrear o actualizar el
 contenedor. No uses `docker compose down -v` si quieres conservarla. Las migraciones
@@ -75,135 +56,69 @@ El correo de verificación, OTP y recuperación requiere `RESEND_API_KEY` y
 `RESEND_FROM` en `.env.selfhost`. Google/GitHub necesitan credenciales propias y
 callbacks para este origen. Las passkeys se pueden usar en `localhost`.
 
-## Recuperar reportes anteriores tras desplegar la migración
+## Migrar los instrumentos a símbolo + mercado (#622)
 
-La tabla de propiedad de «Mis reportes» (`issue_reports`, en la migración base `0000_base.sql`)
-guarda una fila por issue enviada. Las issues enviadas antes de que existiera la tabla no
-tienen fila y no aparecen hasta recuperarlas una vez. Hazlo con una copia de
-`finance.sqlite` (o sobre el volumen inmediatamente después de la copia diaria) y con las mismas
-variables de GitHub que usa el servidor (`GITHUB_ISSUE_TOKEN` o `GITHUB_TOKEN`, `GITHUB_OWNER`,
-`GITHUB_REPO`).
+El rediseño del Instrumento (ADR 0012) llega en dos migraciones de esquema y una de datos
+(`bun run db:migrate-instruments`, con plan en seco previo como #558):
 
-```sh
-# 1) Simulación: no escribe nada. Revisa el recuento y las issues saltadas.
-bun run reports:backfill --sqlite=/ruta/a/finance-tracker.sqlite
+1. `0001_instrumento_identidad.sql` — el catálogo gana `market` y `quote_symbol`, el proveedor
+   pasa a ser opcional y desaparece `market_quotes`. Se aplica sola al arrancar la versión nueva;
+   la app funciona sobre esta forma intermedia (la ficha aún conserva su `quote_config`).
+2. `db:migrate-instruments` — por usuario: fusiona los catálogos duplicados por
+   (símbolo visible, mercado) en uno, reapunta cada operación a su instrumento (creándolo si el
+   símbolo tecleado no existe), rellena la cuenta destino obligatoria (la `alias` de la ficha o la
+   cuenta de inversión activa con el nombre de la categoría) y convierte los títulos
+   iniciales/manuales en movimientos de apertura. Sin cuenta resoluble, la operación queda como
+   `BLOQUEO` y no se puede ejecutar: resuélvelo antes (asigna la cuenta en la copia y repite).
+3. `0002_instrumento_obligatorio.sql` — con los datos ya limpios: catálogo único por
+   (símbolo, mercado), ficha sin `quote_config`/`alias`/`category_id`, `instrument_id` no nulo y
+   sin columna de símbolo suelto, y CHECK de cuenta destino en las inversiones. Se aplica sola al
+   arrancar la app sobre la base migrada.
 
-# 2) Aplicación: inserta solo las filas que faltan.
-bun run reports:backfill --sqlite=/ruta/a/finance-tracker.sqlite --execute
+> **Entre 2 y 3 no despliegues a medias sin congelar el uso.** El despliegue es automático al
+> mergear a `main`: haz la ventana completa (comprobar colas a cero, copia, desplegar 0001,
+> migrar datos, y solo entonces mergear 0002) con la app parada durante el paso 2.
 
-# 3) Opcional: deja el SQL para aplicarlo a D1 con wrangler.
-bun run reports:backfill --execute --remote-sql-out=.data/reports-backfill.sql
-```
+Por defecto el script **solo simula**: imprime, por usuario, los catálogos que se fusionan, las
+operaciones que cambian de instrumento o de cuenta (con su antes y su después), las aperturas que
+se crean (títulos, fecha y cuenta) y los bloqueos. `--execute` aplica exactamente ese plan en una
+sola transacción, tras dejar una copia (`<base>.antes-instrumentos-<fecha>`), aborta sin escribir
+si algo cambió desde la simulación y publica cada cambio en `sync_changes`. Es idempotente: sobre
+datos ya migrados el plan sale vacío. La fusión de catálogos es global (toca a todos los usuarios
+que comparten esas filas); la cuenta destino y las aperturas se hacen por usuario, así que se
+lanza **una vez por cuenta** antes de que arranque la versión con 0002.
 
-En el paso 3 la lista de usuarios contra la que se valida el plan sigue siendo la de
-`--sqlite`, no la de D1. Usa una copia reciente de producción. Además, cada `INSERT`
-del fichero lleva una guarda `WHERE EXISTS (SELECT 1 FROM users …)`: si una cuenta ya no
-existe en D1, esa fila se omite en lugar de romper la clave foránea y abortar el resto.
-
-El comando es idempotente y puede repetirse. Lee las issues con label `source:web-report` paginando
-la API REST (nunca el buscador) y se salta, listándolas al final, las que no tienen bloque
-`### Reportero`, lo tienen modificado o cuyo `Identificador` no corresponde a ninguna cuenta. Se
-lanza una sola vez tras el despliegue; las altas posteriores se registran solas.
-
-## Reparar los vínculos de inversión (BTC y ETH)
-
-`bun run db:repair-links` (#558) vincula cada movimiento de inversión sin instrumento al instrumento
-del usuario con ese símbolo, corrige los que apuntan a un instrumento de otro símbolo (las tres
-compras de ETH de enero y febrero que apuntaban a BTC) y pasa a Bitvavo las compras de ETH que
-constan con otra cuenta. La correspondencia símbolo → cuenta es el argumento `--move=ETH=Bitvavo`
-(es el valor por defecto; repetible). Los movimientos con símbolo que no casan con ningún
-instrumento del usuario, o con varios, se listan como saltados y no se tocan.
-
-Por defecto **solo simula**: imprime cada movimiento con su antes y su después y no escribe nada.
-`--execute` aplica exactamente ese plan en una sola transacción, tras dejar una copia de la base
-(`<base>.antes-vinculos-<fecha>`), y aborta sin escribir si un movimiento cambió desde que se
-calculó el plan. Cada movimiento reparado sube su versión y entra en `sync_changes`, así que los
-demás dispositivos lo reciben. Es idempotente: sobre datos ya reparados el plan sale vacío.
-
-La app en Docker no lleva `bun`, así que se lanza sobre una copia de la base y se devuelve al volumen
-con el mismo procedimiento que la restauración de copias:
+La app en Docker no lleva `bun`, así que se lanza sobre una copia de la base y se devuelve al
+volumen con el mismo procedimiento que la restauración de copias:
 
 ```sh
-# 1) Copia de producción y simulación (la app puede seguir en marcha). Revisa el plan: los
-#    movimientos de BTC y ETH sin instrumento, las tres compras de ETH que apuntan a BTC y las
-#    compras de ETH que no constan en Bitvavo; nada más.
+# 0) Prepara el despliegue con 0001 (la app nueva la aplica al arrancar) y congela el uso.
+#    Comprueba antes en cada dispositivo que Datos no tiene nada pendiente (ver #615).
+
+# 1) Copia de producción y simulación por usuario (la app puede seguir en marcha tras 0001).
+#    Revisa el plan: fusiones BTC, reapuntados, cuentas y aperturas; ningún BLOQUEO.
 scp servidor:/var/backups/finance/<última copia>.gz . && gunzip -c <última copia>.gz > finance.sqlite
-bun run db:repair-links --sqlite=./finance.sqlite --email=<email>
+bun run db:migrate-instruments --sqlite=./finance.sqlite --email=<email>
 
-# 2) Ventana de mantenimiento: parar la app, copiar la base del volumen y repararla.
+# 2) Ventana de mantenimiento: parar la app, copiar la base del volumen y migrar.
 ssh servidor 'cd ~/finance-prod && docker compose stop'
-#    Copia la base del volumen y simula otra vez sobre esa copia: el plan debe seguir
-#    siendo el revisado.
 ssh servidor 'docker run --rm -v finance-data:/data -v "$PWD":/out alpine cp /data/finance.sqlite /out/finance.sqlite'
 scp servidor:finance.sqlite ./finance.sqlite
-bun run db:repair-links --sqlite=./finance.sqlite --email=<email>
-bun run db:repair-links --sqlite=./finance.sqlite --email=<email> --execute
+bun run db:migrate-instruments --sqlite=./finance.sqlite --email=<email>            # el plan revisado
+bun run db:migrate-instruments --sqlite=./finance.sqlite --email=<email> --execute  # lo aplica
+#    Repite el par simulación/ejecución para cada usuario con datos de inversión.
 
 # 3) Comprobar que repetirlo no cambia nada (plan vacío) y devolver la base al volumen:
-#    propietario UID 1000, borrar finance.sqlite-wal y -shm, y arrancar.
-bun run db:repair-links --sqlite=./finance.sqlite --email=<email>
+#    propietario UID 1000, borrar finance.sqlite-wal y -shm, y arrancar. Al arrancar se
+#    aplica 0002; si algo sale mal, restaura la copia diaria como se indica en «Copias».
+bun run db:migrate-instruments --sqlite=./finance.sqlite --email=<email>
 scp ./finance.sqlite servidor:finance.sqlite
 ssh servidor 'docker run --rm -v finance-data:/data -v "$PWD":/in alpine sh -c "cp /in/finance.sqlite /data/finance.sqlite && rm -f /data/finance.sqlite-wal /data/finance.sqlite-shm && chown 1000:1000 /data/finance.sqlite"'
 ssh servidor 'cd ~/finance-prod && docker compose up -d'
 ```
 
-Mientras la app está parada nadie escribe, así que la base reparada no pierde datos. Si algo sale
-mal, restaura la copia diaria como se indica en «Copias». Después, en Inversión, las unidades de BTC
-y de ETH deben ser la suma de todas sus compras y ETH debe figurar en Bitvavo.
-
-## Convertir las cuentas-ETF en instrumentos de Trade Republic
-
-`bun run db:merge-accounts` (#564) fusiona las cuentas heredadas «ETF XDWH», «ETF IQQI», «ETF AGED»,
-«ETF SXRS» y «ETF Plata» en una única cuenta de inversión «Trade Republic» (la crea si falta, ADR
-0011). Para cada cuenta heredada:
-
-- suma lo que valía en cada cierre mensual (saldo arrastrado y movimientos incluidos) y su saldo
-  inicial en Trade Republic;
-- pasa su instrumento (el que apunta a ella) a Trade Republic;
-- reasigna sus movimientos: cuenta destino Trade Republic y, si no lo tenían, su instrumento;
-- pasa su parte de cada aporte a Trade Republic;
-- la **archiva**, sin borrarla, con saldo inicial 0.
-
-La correspondencia cuenta heredada → cuenta de inversión es el argumento repetible
-`--merge=<cuenta>=<cuenta de inversión>`; por defecto, las cinco cuentas «ETF …» → Trade Republic.
-«Acciones», «Oro» y «Fondos Indexados» no se tocan mientras no se indique su broker. Una cuenta sin
-instrumento (no tiene símbolo en Ajustes) bloquea la ejecución: se lista como `BLOQUEO` en el plan.
-
-Por defecto **solo simula**: imprime las cuentas, los cierres, los aportes y los movimientos afectados
-y no escribe nada. `--execute` aplica exactamente ese plan en una sola transacción, tras dejar una
-copia de la base (`<base>.antes-fusion-cuentas-<fecha>`). Antes de confirmar comprueba que el
-patrimonio de cada mes (calculado como el cliente) y el capital aportado total son idénticos a antes;
-si no lo son, o si los datos cambiaron desde la simulación, aborta sin escribir nada. Cada fila tocada
-sube su versión y entra en `sync_changes`, así que los demás dispositivos la reciben. Es idempotente:
-sobre datos ya fusionados el plan sale sin cuentas (las ya fusionadas se listan como tales).
-
-Se lanza con el mismo procedimiento que la reparación de vínculos (la app en Docker no lleva `bun`):
-sobre una copia de la base, con la app parada, y devolviéndola al volumen.
-
-```sh
-# 1) Copia de producción y simulación (la app puede seguir en marcha). Revisa el plan: las cinco
-#    cuentas, un cierre por mes con su saldo en Trade Republic y los movimientos reasignados.
-scp servidor:/var/backups/finance/<última copia>.gz . && gunzip -c <última copia>.gz > finance.sqlite
-bun run db:merge-accounts --sqlite=./finance.sqlite --email=<email>
-
-# 2) Ventana de mantenimiento: parar la app, copiar la base del volumen y fusionar.
-ssh servidor 'cd ~/finance-prod && docker compose stop'
-ssh servidor 'docker run --rm -v finance-data:/data -v "$PWD":/out alpine cp /data/finance.sqlite /out/finance.sqlite'
-scp servidor:finance.sqlite ./finance.sqlite
-bun run db:merge-accounts --sqlite=./finance.sqlite --email=<email>            # el plan revisado
-bun run db:merge-accounts --sqlite=./finance.sqlite --email=<email> --execute  # lo aplica
-
-# 3) Comprobar que repetirlo no cambia nada (plan sin cuentas) y devolver la base al volumen:
-#    propietario UID 1000, borrar finance.sqlite-wal y -shm, y arrancar.
-bun run db:merge-accounts --sqlite=./finance.sqlite --email=<email>
-scp ./finance.sqlite servidor:finance.sqlite
-ssh servidor 'docker run --rm -v finance-data:/data -v "$PWD":/in alpine sh -c "cp /in/finance.sqlite /data/finance.sqlite && rm -f /data/finance.sqlite-wal /data/finance.sqlite-shm && chown 1000:1000 /data/finance.sqlite"'
-ssh servidor 'cd ~/finance-prod && docker compose up -d'
-```
-
-Mientras la app está parada nadie escribe. Si algo sale mal, restaura la copia diaria como se indica
-en «Copias». Después, en Inversión, el detalle de Trade Republic debe mostrar los cinco instrumentos
-y el patrimonio de cada mes debe ser el mismo que antes. Ejecútalo después de `db:repair-links`.
+Después, en Inversión, las unidades de BTC y ETH deben ser la suma de todas sus compras (con las
+aperturas incluidas) y cada instrumento debe figurar en las cuentas de sus movimientos.
 
 ## Diferencia con preview
 
@@ -263,17 +178,10 @@ expone la app a Internet.
   `location /` de NPM.
 - **Passkeys y OAuth**: el RP ID es el dominio de `BETTER_AUTH_URL`, así que cambiar de dominio
   exige registrar passkeys nuevas. Las callbacks son `/api/auth/callback/{google,github}`.
-- **Despliegue automático**: `.github/workflows/deploy.yml` se ejecuta cuando el CI de `main`
-  de un push termina en verde (o a mano con `workflow_dispatch` sobre `main`). Espera solo
-  la verificación de que el árbol del push coincide con el validado en una PR verde; si no se
-  puede verificar, ejecuta lint/tipos, Vitest y migraciones D1. El build de CI solo corre en PR
-  y a mano: el despliegue construye la imagen del merge. La regresión extensa es semanal o manual,
-  en otro workflow, y no dispara despliegues. Entra a Tailscale como nodo efímero,
-  envía `git archive` del commit probado a `~/finance-tracker`, construye la imagen, recrea el
-  contenedor y espera al healthcheck. Requiere un entorno `production` con los secretos
-  `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET` (cliente OAuth de Tailscale con el tag `tag:ci`, que
-  la ACL debe dejar llegar por SSH al servidor), `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`,
-  `DEPLOY_HOST` (IP Tailscale) y `DEPLOY_USER`.
+- **Despliegue automático**: `.github/workflows/deploy.yml`, cuando el CI de un push a `main`
+  termina en verde (o a mano con `workflow_dispatch`). Necesita un entorno `production` con
+  los secretos que lee el workflow. El cliente OAuth de Tailscale lleva el tag `tag:ci`, y la
+  ACL debe dejarle llegar por SSH al servidor.
 - **Actualizar a mano**: enviar el árbol a `~/finance-tracker` (por ejemplo `git ls-files -co
 --exclude-standard | tar -cf - -T - | ssh servidor 'tar -x -C ~/finance-tracker'`),
   `docker build -t finance-tracker:selfhost .` y `docker compose up -d --force-recreate`.
@@ -418,41 +326,11 @@ La misma imagen y el mismo volumen sirven en cualquier servidor con Docker. Ante
 configura `BETTER_AUTH_URL` con tu URL HTTPS y usa `docker compose --env-file .env.selfhost up`;
 prepara el correo y backups del volumen y de las
 claves. El puerto de Compose solo escucha en loopback para conectar tu proxy inverso.
-Detrás de un proxy inverso, define `CLIENT_IP_HEADER=x-real-ip` (o la cabecera que tu proxy
-sobrescriba con la IP real). Sin ella Better Auth usa `cf-connecting-ip`, que un cliente
-puede falsificar fuera de Cloudflare.
+Detrás de un proxy inverso, define `CLIENT_IP_HEADER` como en Oracle. Para Sentry del
+servidor, añade `SENTRY_DSN` al `.env`; sin él no se envía ningún evento del servidor.
 
-Sentry del servidor usa el SDK Node en este destino. El middleware lo inicializa en la
-primera petición si `SENTRY_DSN` está en el `.env`; sin DSN no se envía ningún evento del
-servidor. Además de los 500 de las rutas, viajan los fallos auxiliares del reporte web
-(`report.stage` = `enrich` o `upload`, `report.reason` = estado HTTP, `timeout`, `shape`,
-`network`...), siempre sin texto del usuario, claves ni cuerpos del proveedor. La integración
-cliente existente sigue activa. No se han exportado ni modificado datos de Cloudflare.
+## Orca
 
-### Archivado de worktrees en Orca
-
-`bun run local:archive` elimina el contenedor, la imagen, la red y el volumen de datos de este worktree, si existen. El volumen contiene su SQLite: el archivado descarta esos datos. El checkout principal está protegido y el `.env.selfhost` compartido se conserva.
-
-Para instalar el script en una ruta estable del checkout principal, ejecuta `bun run local:archive:install`. Esto permite ejecutar el hook también en ramas antiguas que no contienen el script. Para conservar la identidad de un proyecto anterior, ejecuta una vez `bun run local:up` con esta versión antes de detenerlo; así el archivado podrá identificar también su volumen cuando ya no quede contenedor. Configura este hook en Orca → Ajustes → finance-tracker → Script de archivado:
-
-```sh
-export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-node "$ORCA_ROOT_PATH/.data/orca/archive-local.mjs" "$ORCA_WORKTREE_PATH"
-```
-
-La instalación se mantiene fuera de Git; vuelve a ejecutar el instalador cuando actualices el script.
-
-### Configuración de Orca para desarrollo diario
-
-Script de configuración (prepara dependencias, variables y D1 local, instala la limpieza compartida y abre Astro con hot reload):
-
-```sh
-set -eu
-export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-cd "$ORCA_WORKTREE_PATH"
-bun run setup:worktree
-bun run local:archive:install
-exec bun run dev --host 127.0.0.1
-```
-
-Astro muestra el puerto asignado y elige otro si está ocupado. Abre esa URL con `/?demo=1` para usar datos sintéticos. El script de archivado es el del apartado anterior; usa una ruta del checkout principal para seguir disponible aunque la rama archivada no lo contenga.
+`orca.yaml` define los scripts de preparación y archivado de cada worktree. El archivado
+(`bun run local:archive`) borra el contenedor y el volumen SQLite del worktree: sus datos
+se pierden. El checkout principal está protegido.

@@ -1,8 +1,7 @@
 /**
- * Shared helpers for the WP6 repository layer.
+ * Shared helpers for the repository layer.
  *
- * Per `docs/archive/work-packages.md` WP6's design decisions, repositories
- * under `src/db/repositories/*` are the *only* code allowed to call Drizzle
+ * Repositories under `src/db/repositories/*` are the *only* code allowed to call Drizzle
  * directly — API routes and maintenance scripts go through these
  * modules, never raw SQL. Every exported method here (and in every sibling
  * repository file) takes `userId` explicitly and scopes every query by it,
@@ -21,7 +20,7 @@ import * as schema from '../schema'
  *
  * Deliberately driver-agnostic (`BaseSQLiteDatabase<any, any, ...>` rather
  * than `DrizzleD1Database`, which `src/db/client.ts#getDb` returns in
- * production): WP5's integration tier (`tests/integration/d1/setup.ts`)
+ * production): the integration tier (`tests/integration/d1/setup.ts`)
  * exercises these same repository functions against a `better-sqlite3`
  * (`'sync'`) driver instead of D1's (`'async'`) one, and both concrete
  * classes structurally satisfy this looser type. Every call site still
@@ -227,7 +226,7 @@ export async function assertInvestmentDestination(
 }
 
 /**
- * Cross-tenant FK-ownership guard (WP10 security fix).
+ * Cross-tenant FK-ownership guard (security fix).
  *
  * `accountId`/`categoryId` columns on `transactions`, `subscriptions`,
  * `recurring_rules`, `pending_movements`, and `categoryId` on

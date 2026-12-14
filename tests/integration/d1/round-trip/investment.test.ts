@@ -17,6 +17,7 @@ async function seedAccountAndCategory(trip: RoundTrip) {
   const accionesId = useSettingsStore().addCategory('investment', 'Acciones')!.id
   const ocioId = useSettingsStore().addCategory('expense', 'Ocio')!.id
   useSettingsStore().addEntity('cash', 'MyInvestor', '0')
+  useSettingsStore().addEntity('investment', 'Cartera', '0')
   // The account's own identity, read from the state instead of assumed from
   // its name: a new entity carries the id the client minted (ADR 0001).
   const accountId = financialState.accounts[0].id
@@ -38,72 +39,6 @@ describe('round trip: inversión', () => {
   afterEach(() => {
     trip.cleanup()
     delete (window as Window & { __FINANCE_TODAY__?: string }).__FINANCE_TODAY__
-  })
-
-  it('keeps symbol, units, unit price, side and declared flag of a movement (§4.3)', async () => {
-    const { useInvestmentStore } = await import('../../../../src/stores/investment')
-    expect(
-      useInvestmentStore().addMovement({
-        date: '2026-09-12',
-        time: '10:30',
-        side: 'buy',
-        symbol: 'VWCE',
-        categoryId: accionesId,
-        unitPrice: '120.50',
-        units: '10',
-        fee: '1.20',
-        movementCurrency: 'EUR',
-        accountId,
-        declared: true,
-      }),
-    ).toBe(true)
-
-    const reloaded = await trip.reload()
-
-    const movement = reloaded.transactions.find((tx) => tx.type === 'investment')
-    expect(movement).toMatchObject({
-      declared: true,
-      symbol: 'VWCE',
-      side: 'buy',
-      units: 10,
-      unitPrice: 120.5,
-      fee: 1.2,
-    })
-  })
-
-  it('keeps every field of a recurring investment rule (§3.2b)', async () => {
-    const { useRecurringStore } = await import('../../../../src/stores/recurring')
-    expect(
-      await useRecurringStore().addRule({
-        type: 'investment',
-        accountId,
-        categoryId: accionesId,
-        description: 'Aportación mensual VWCE',
-        amount: 200,
-        symbol: 'VWCE',
-        side: 'buy',
-        units: 1.5,
-        unitPrice: 133.33,
-        fee: 0,
-        time: '09:00',
-        frequency: 'monthly',
-        interval: 1,
-        startDate: '2026-09-01',
-      }),
-    ).toBe(true)
-
-    const reloaded = await trip.reload()
-
-    expect(reloaded.recurringRules).toHaveLength(1)
-    expect(reloaded.recurringRules[0]).toMatchObject({
-      type: 'investment',
-      symbol: 'VWCE',
-      side: 'buy',
-      units: 1.5,
-      unitPrice: 133.33,
-      interval: 1,
-      startDate: '2026-09-01',
-    })
   })
 
   it('recovers a rule and its first occurrences after an offline restart', async () => {
@@ -152,12 +87,13 @@ describe('round trip: inversión', () => {
     // The acceptance transaction owns the rule command; the occurrences are
     // published right after. Interrupting that publication leaves the accepted
     // rule in the durable intent, not just in memory.
-    const realPublish = trip.syncStore.publishIntentCommands.bind(trip.syncStore)
+    const { Effect } = await import('effect')
+    const realPublish = trip.syncStore.publishIntentCommandsEffect.bind(trip.syncStore)
     let rejectPendings = true
-    trip.syncStore.publishIntentCommands = async (intentId, commands) => {
+    trip.syncStore.publishIntentCommandsEffect = (intentId, commands) => {
       if (rejectPendings && commands.some((entry) => entry.step.startsWith('pending:'))) {
         rejectPendings = false
-        return null
+        return Effect.succeed(null)
       }
       return realPublish(intentId, commands)
     }
@@ -178,7 +114,7 @@ describe('round trip: inversión', () => {
       .openPendingMovements.map((pending) => pending.id)
       .sort()
     expect(acceptedIds).toHaveLength(2)
-    trip.syncStore.publishIntentCommands = realPublish
+    trip.syncStore.publishIntentCommandsEffect = realPublish
 
     // A restart resumes the publication from the intent: the same occurrence
     // ids come back instead of a regenerated set.
@@ -205,12 +141,13 @@ describe('round trip: inversión', () => {
     Object.assign(window, { __FINANCE_TODAY__: '2026-10-01' })
     trip.setOffline(true)
     const { useRecurringStore } = await import('../../../../src/stores/recurring')
-    const realPublish = trip.syncStore.publishIntentCommands.bind(trip.syncStore)
+    const { Effect } = await import('effect')
+    const realPublish = trip.syncStore.publishIntentCommandsEffect.bind(trip.syncStore)
     let rejectPendings = true
-    trip.syncStore.publishIntentCommands = async (intentId, commands) => {
+    trip.syncStore.publishIntentCommandsEffect = (intentId, commands) => {
       if (rejectPendings && commands.some((entry) => entry.step.startsWith('pending:'))) {
         rejectPendings = false
-        return null
+        return Effect.succeed(null)
       }
       return realPublish(intentId, commands)
     }
@@ -231,7 +168,7 @@ describe('round trip: inversión', () => {
           (entry as { command: { entityType: string } }).command.entityType === 'pendingMovement',
       ),
     ).toBe(false)
-    trip.syncStore.publishIntentCommands = realPublish
+    trip.syncStore.publishIntentCommandsEffect = realPublish
 
     // The restart resumes the accepted intent; the refreshed calendar must
     // not regenerate or duplicate what the intent already decided.

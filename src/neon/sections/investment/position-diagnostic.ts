@@ -1,7 +1,6 @@
 import type { DiagnosticCode } from '../../../domain/reports/diagnostic'
 import { positionValue } from '../../../domain/investment/view-model'
 import { accountsOfKind } from '../../../lib/accounts'
-import { categoryNameOf } from '../../../lib/categories'
 import { movementBelongsToInvestmentAsset } from '../../../lib/finance-core'
 import { ALL_MONTHS, type Month } from '../../../lib/month'
 import type { State } from '../../../scripts/types'
@@ -26,17 +25,7 @@ export function diagnosePositions(
   for (const asset of visible) {
     const accounts = new Set<string>()
     for (const tx of moves) {
-      if (
-        tx.month > month ||
-        !movementBelongsToInvestmentAsset(
-          tx,
-          asset,
-          investmentAccounts,
-          state.instruments,
-          categoryNameOf(state.categories, tx.categoryId),
-        )
-      )
-        continue
+      if (tx.month > month || !movementBelongsToInvestmentAsset(tx, asset)) continue
       if (tx.accountId) accounts.add(tx.accountId)
       attribution.add(
         tx.instrumentId && instruments.has(tx.instrumentId)

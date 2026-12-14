@@ -47,9 +47,7 @@ test('abre un activo desde la portada, entra en sus movimientos y vuelve con atr
   await expect(
     tracker.investmentSection.getByRole('heading', { name: 'Movimientos' }),
   ).toBeVisible()
-  await expect(
-    tracker.investmentSection.getByText('Aportación fondo indexado').first(),
-  ).toBeVisible()
+  await expect(tracker.investmentSection.getByText('Compra · 2 × 100,00 €').first()).toBeVisible()
   await expect(tracker.investmentSection.getByRole('button', { name: 'Comprar' })).toBeVisible()
 
   // Back goes from the movements to the summary, the arrow from there to the cover.

@@ -23,6 +23,7 @@ function buy(
     month,
     type: 'investment',
     accountId: 'cash',
+    destinationAccountId: 'crypto',
     categoryId: 'Crypto',
     description: `Compra ${symbol}`,
     amount: units * price,
@@ -37,10 +38,9 @@ function buy(
 function cryptoDetail(withEvolution = false) {
   const instrument = (id: string, symbol: string): Instrument => ({
     id,
-    investmentAssetId: 'crypto',
     type: 'crypto',
     symbol,
-    market: '',
+    market: 'cripto',
     currency: 'EUR',
     provider: 'yahoo',
     active: true,

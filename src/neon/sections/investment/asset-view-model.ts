@@ -7,7 +7,6 @@ import type {
   InvestmentDashboardViewModel,
 } from '../../../domain/investment/view-model'
 import { accountsOfKind } from '../../../lib/accounts'
-import { categoryNameOf } from '../../../lib/categories'
 import { movementBelongsToInvestmentAsset } from '../../../lib/finance-core'
 import {
   formatDecimal,
@@ -193,14 +192,7 @@ function assetMovements(state: State, position: InvestmentAccount): Transaction[
   return state.transactions
     .filter(
       (tx): tx is Transaction =>
-        tx.type === 'investment' &&
-        movementBelongsToInvestmentAsset(
-          tx,
-          asset,
-          investmentAccounts,
-          state.instruments,
-          categoryNameOf(state.categories, tx.categoryId),
-        ),
+        tx.type === 'investment' && movementBelongsToInvestmentAsset(tx, asset),
     )
     .sort(newestFirst)
 }

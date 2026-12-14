@@ -52,7 +52,7 @@ function normalizeInstruments(value: unknown): Instrument[] {
 function isInstrument(value: unknown): value is Instrument {
   if (!value || typeof value !== 'object') return false
   const instrument = value as Partial<Instrument>
-  return Boolean(instrument.id && instrument.symbol && instrument.investmentAssetId)
+  return Boolean(instrument.id && instrument.symbol)
 }
 
 function normalizeFallbackQuotes(value: unknown): Record<string, Quote> {

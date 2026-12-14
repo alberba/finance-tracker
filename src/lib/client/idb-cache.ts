@@ -16,7 +16,7 @@
 
 import { Effect } from 'effect'
 
-import { SYNC_COLLECTIONS } from './sync-read-model'
+import { parseCachedReadModel, READ_MODEL_SHAPE_VERSION, SYNC_COLLECTIONS } from './sync-read-model'
 import type { SyncBootstrap } from './state-projection'
 import { attemptStorage, ClientStorage, type ClientStorageError } from './storage'
 
@@ -27,6 +27,7 @@ const META_STORE = '__meta'
 const REVISION_KEY = 'revision'
 const SETTINGS_KEY = 'settings'
 const BOOTSTRAP_KEY = 'bootstrap'
+const SHAPE_VERSION_KEY = 'readModelShapeVersion'
 
 export interface CachedEntity {
   id: string
@@ -246,6 +247,69 @@ export const setCachedBootstrap = <T = unknown>(
     await txDone(tx)
   })
 
+/** Reads the shape version of the stored read model, or `null` when none was stamped. */
+export const getReadModelShapeVersion = (): Effect.Effect<
+  number | null,
+  ClientStorageError,
+  ClientStorage
+> =>
+  withCache('No se pudo leer la versión de la caché.', async (db) => {
+    const tx = db.transaction(META_STORE, 'readonly')
+    const row = await requestToPromise(
+      tx.objectStore(META_STORE).get(SHAPE_VERSION_KEY) as IDBRequest<
+        { key: string; value: number } | undefined
+      >,
+    )
+    await txDone(tx)
+    return typeof row?.value === 'number' ? row.value : null
+  })
+
+/**
+ * Discards the stored read model whole — bootstrap, settings, revision and
+ * every per-entity store (#620) — so the next sync is a full one. The
+ * command queue lives in its own database and is never touched here.
+ */
+export const discardReadModelCache = (): Effect.Effect<void, ClientStorageError, ClientStorage> =>
+  withCache('No se pudo descartar la caché antigua.', async (db) => {
+    const tx = db.transaction([...SYNC_ENTITY_TYPES, META_STORE], 'readwrite')
+    for (const entityType of SYNC_ENTITY_TYPES) {
+      tx.objectStore(entityType).clear()
+    }
+    const meta = tx.objectStore(META_STORE)
+    meta.delete(BOOTSTRAP_KEY)
+    meta.delete(SETTINGS_KEY)
+    meta.delete(REVISION_KEY)
+    meta.delete(SHAPE_VERSION_KEY)
+    await txDone(tx)
+  })
+
+/**
+ * Loads the cached read model through the same per-entity decoders the
+ * network enters by (#620). A cache from another shape version, or one
+ * whose rows no longer decode, is discarded (the outbox keeps its queue)
+ * and `null` is returned so startup falls through to a full sync.
+ */
+export const loadCachedReadModel = (): Effect.Effect<
+  SyncBootstrap | null,
+  ClientStorageError,
+  ClientStorage
+> =>
+  Effect.gen(function* () {
+    const bootstrap = yield* getCachedBootstrap<unknown>()
+    if (bootstrap === null) return null
+    const shapeVersion = yield* getReadModelShapeVersion()
+    if (shapeVersion !== READ_MODEL_SHAPE_VERSION) {
+      yield* discardReadModelCache()
+      return null
+    }
+    try {
+      return parseCachedReadModel(bootstrap)
+    } catch {
+      yield* discardReadModelCache()
+      return null
+    }
+  })
+
 /** Deletes the entire per-user cache database (logout / "empezar de cero"). */
 export const wipeIdbCache = (userId: string): Effect.Effect<void, ClientStorageError> =>
   attemptStorage('No se pudo borrar la caché IndexedDB.', () => {
@@ -289,6 +353,7 @@ export const saveReadModel = (
       meta.put({ key: BOOTSTRAP_KEY, value: model })
       meta.put({ key: SETTINGS_KEY, value: model.settings })
       meta.put({ key: REVISION_KEY, value: model.revision })
+      meta.put({ key: SHAPE_VERSION_KEY, value: READ_MODEL_SHAPE_VERSION })
     }
     await done
     return stored

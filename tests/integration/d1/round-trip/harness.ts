@@ -1,6 +1,6 @@
 /**
- * Round-trip harness — the missing test tier the persistence audit asks for
- * (`docs/archive/d1-persistence-audit.md` §9).
+ * Round-trip harness — the missing test tier the persistence audit of issue
+ * #134 asked for.
  *
  * Every bug in that audit lives in a *seam* between layers, which is exactly
  * what the existing tiers don't cross: repository tests stop at the row,
@@ -28,6 +28,7 @@ import * as accountsRepository from '../../../../src/db/repositories/accounts'
 import * as pendingRepository from '../../../../src/db/repositories/pending-movements'
 import * as recurringRulesRepository from '../../../../src/db/repositories/recurring-rules'
 import * as transactionsRepository from '../../../../src/db/repositories/transactions'
+import * as marketRepository from '../../../../src/db/repositories/market'
 import { users } from '../../../../src/db/schema'
 import { applySyncBatch } from '../../../../src/lib/server/sync/apply-command'
 import { buildBootstrapPayload } from '../../../../src/lib/server/bootstrap-payload'
@@ -411,17 +412,42 @@ export async function seedLinkMovement(db: TestDatabase['db'], userId: string): 
     db,
     accountsRepository.createCategory(userId, { name: 'Link Asset', kind: 'investment' }),
   )
+  // Dos catálogos con el mismo símbolo visible en distinto mercado: la
+  // compra antigua apunta al de Londres; el instrumento que se configura
+  // (sin mercado) es el de identidad (LINK, '') y la vinculación lo recoge.
+  await runWithDb(
+    db,
+    marketRepository.createInstrument({
+      symbol: 'LINK',
+      market: '',
+      type: 'etf',
+      provider: 'yahoo',
+      currency: 'EUR',
+    }),
+  )
+  const catalog = await runWithDb(
+    db,
+    marketRepository.createInstrument({
+      symbol: 'LINK',
+      market: 'XLON',
+      type: 'etf',
+      provider: 'yahoo',
+      currency: 'EUR',
+    }),
+  )
+  await runWithDb(db, marketRepository.createUserInstrument(userId, { instrumentId: catalog.id }))
   await runWithDb(
     db,
     transactionsRepository.create(userId, {
       accountId: cash.id,
+      destinationAccountId: LINK_ASSET_ID,
       categoryId: category.id,
       type: 'investment',
       date: '2026-01-15',
       amount: -201,
       currency: 'EUR',
       description: 'Compra antigua',
-      operation: { symbol: 'LINK', side: 'buy', units: 2, unitPrice: 100, fee: 1 },
+      operation: { instrumentId: catalog.id, side: 'buy', units: 2, unitPrice: 100, fee: 1 },
     }),
   )
 }
@@ -432,7 +458,6 @@ export async function addLinkInstrument(): Promise<string> {
   const market = useMarketStore()
   expect(
     market.addInstrument({
-      investmentAssetId: LINK_ASSET_ID,
       type: 'etf',
       symbol: 'LINK',
       market: '',
@@ -440,7 +465,7 @@ export async function addLinkInstrument(): Promise<string> {
       provider: 'yahoo',
     }),
   ).toBe(true)
-  const instrument = market.instruments.find((item) => item.symbol === 'LINK')
+  const instrument = market.instruments.find((item) => item.symbol === 'LINK' && item.market === '')
   if (!instrument) throw new Error('No se configuró el instrumento')
   return instrument.id
 }

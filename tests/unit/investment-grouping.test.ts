@@ -6,10 +6,9 @@ import type { Month } from '../../src/lib/month'
 import { makeState } from '../helpers/state'
 import type { Instrument, Quote, Transaction } from '../../src/scripts/types'
 
-function instrument(id: string, accountId: string, symbol: string, type: Instrument['type']): Instrument {
+function instrument(id: string, symbol: string, type: Instrument['type']): Instrument {
   return {
     id,
-    investmentAssetId: accountId,
     type,
     symbol,
     market: 'X',
@@ -70,10 +69,10 @@ function portfolio() {
       { kind: 'investment', id: 'tr', name: 'Trade Republic', openingBalance: 0 },
     ],
     instruments: [
-      instrument('i-btc', 'bitvavo', 'BTC', 'crypto'),
-      instrument('i-eth', 'bitvavo', 'ETH', 'crypto'),
-      instrument('i-xdwh', 'tr', 'XDWH', 'etf'),
-      instrument('i-aapl', 'tr', 'AAPL', 'stock'),
+      instrument('i-btc', 'BTC', 'crypto'),
+      instrument('i-eth', 'ETH', 'crypto'),
+      instrument('i-xdwh', 'XDWH', 'etf'),
+      instrument('i-aapl', 'AAPL', 'stock'),
     ],
     quotes: {
       'i-btc': quote('i-btc', 3000),

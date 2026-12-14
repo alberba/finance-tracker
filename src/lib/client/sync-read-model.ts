@@ -10,37 +10,75 @@
  *   a `create` as a row, an `update` as a patched row, a `remove` as a
  *   missing one — and a reload offline keeps showing them.
  *
- * Both operations address entities through the single `SYNC_COLLECTIONS`
- * map. This module is the seam a second adapter (the demo, #606) plugs into:
- * it supplies a model and a queue, and these operations do the rest.
+ * Every row is decoded once, on entry, by the per-entity schema of the
+ * shared registry (`entityRowValidators` in `command-schemas.ts`, #620):
+ * network bootstrap, remote changes and the IndexedDB cache all pass
+ * through the same decoders, so the model only ever holds typed entities
+ * in their `State` naming. Both operations address entities through the
+ * single `SYNC_COLLECTIONS` map. This module is the seam a second adapter
+ * (the demo, #606) plugs into: it supplies a model and a queue, and these
+ * operations do the rest.
  */
 
 import { Schema } from 'effect'
 
 import { validator } from '../schema'
 import {
+  SYNC_COLLECTIONS as REGISTRY_COLLECTIONS,
+  SYNC_ENTITY_TYPES,
+  catalogInstrumentDecodedValidator,
+  catalogInstrumentRowValidator,
+  entityDecodedValidators,
+  entityRowValidators,
+  settingsDecodedValidator,
+  settingsRowValidator,
   transactionOperationSchema,
+  type DecodedCatalogInstrument,
+  type DecodedSettings,
+  type DecodedSyncEntity,
   type SyncCommandInput,
   type SyncEntityType,
 } from '../server/sync/command-schemas'
-import type { CachedEntity } from './idb-cache'
+import { flattenOperation, OPERATION_FLAT_FIELDS } from '../operation'
+import type { State } from '../../scripts/types'
 import type { SyncBootstrap } from './state-projection'
 
-export const SYNC_COLLECTIONS = {
-  account: 'accounts',
-  category: 'categories',
-  transaction: 'transactions',
-  subscription: 'subscriptions',
-  recurringRule: 'recurringRules',
-  pendingMovement: 'pendingMovements',
-  budgetEntry: 'budgetEntries',
-  goal: 'goals',
-  contribution: 'contributions',
-  userInstrument: 'userInstruments',
-  wealthSnapshot: 'wealthSnapshots',
-  stockeventsMapping: 'stockeventsSymbolMappings',
-  stockeventsCashEntry: 'stockeventsCashSyncEntries',
-} as const satisfies Record<SyncEntityType, keyof SyncBootstrap>
+/** Collection per entity, from the shared entity registry (#619) — never a parallel list. */
+export const SYNC_COLLECTIONS = REGISTRY_COLLECTIONS satisfies Record<
+  SyncEntityType,
+  keyof SyncBootstrap
+>
+
+/**
+ * Where each entity lands in the projected `State` (#626 review): derived
+ * from the registry's collections, with only the four shapes the projection
+ * renames or nests overridden. The one entity→collection map — no module
+ * keeps its own per-entity cascade of collection names.
+ */
+const STATE_COLLECTION_OVERRIDES: Partial<Record<SyncEntityType, (state: State) => unknown[]>> = {
+  budgetEntry: (state) => state.budgetCells,
+  userInstrument: (state) => state.instruments,
+  stockeventsMapping: (state) => state.stockEvents.symbolMappings,
+  stockeventsCashEntry: (state) => state.stockEvents.cashSyncEntries ?? [],
+}
+export const STATE_COLLECTIONS: Record<SyncEntityType, (state: State) => unknown[]> =
+  Object.fromEntries(
+    SYNC_ENTITY_TYPES.map((entityType) => [
+      entityType,
+      STATE_COLLECTION_OVERRIDES[entityType] ??
+        ((state: State) =>
+          (state as unknown as Record<string, unknown>)[SYNC_COLLECTIONS[entityType]] ?? []),
+    ]),
+  ) as Record<SyncEntityType, (state: State) => unknown[]>
+
+/**
+ * Version of the decoded read-model shape the cache stores (#620; bumped by
+ * #623 when the decoded movement flattened its operation, and by the #626
+ * review when the catalog instrument decoded `assetClass` to `type`). A
+ * cache written by another shape version is discarded whole (bootstrap and
+ * per-entity stores, never the outbox) and the next sync is a full one.
+ */
+export const READ_MODEL_SHAPE_VERSION = 3
 
 export interface RemoteChange {
   revision?: number
@@ -50,22 +88,25 @@ export interface RemoteChange {
   payload: string | null
 }
 
-/**
- * Wire shapes as they enter this module. Network data is validated here,
- * once, with Effect Schema — never again downstream. Excess properties are
- * ignored because server rows carry storage columns (`id`, `userId`,
- * `createdAt` on a change; `year` on a bootstrap) that are not part of the
- * read model. Entity rows keep every field: the schema only gates their
- * shape, so the parsed original is what gets applied.
- */
 const nonEmptyString = Schema.String.check(Schema.isMinLength(1))
 const nonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
-const cachedEntityShape = validator(Schema.Struct({ id: nonEmptyString }), {
-  onExcessProperty: 'ignore',
+const cashMappingRow = Schema.Struct({
+  accountId: Schema.optional(Schema.NullOr(Schema.String)),
+  watchlistId: Schema.String,
 })
-const recordShape = validator(Schema.Record(Schema.String, Schema.Unknown), {
-  onExcessProperty: 'ignore',
-})
+const cashMappingValidator = validator(cashMappingRow, { onExcessProperty: 'ignore' })
+const twrLiquidityAccountValidator = validator(
+  Schema.Struct({
+    id: Schema.optional(Schema.String),
+    accountId: nonEmptyString,
+    name: Schema.optional(Schema.NullOr(Schema.String)),
+  }),
+  { onExcessProperty: 'ignore' },
+)
+/** Bootstrap-only extras that are not sync entities (cash mappings live here). */
+export type DecodedCashMappingRow = Schema.Schema.Type<typeof cashMappingRow>
+export type { DecodedCatalogInstrument }
+
 const remoteChangeShape = validator(
   Schema.Struct({
     revision: Schema.optional(nonNegativeInt),
@@ -76,38 +117,129 @@ const remoteChangeShape = validator(
   }),
   { onExcessProperty: 'ignore' },
 )
-const entityListShape = Schema.Array(cachedEntityShape.schema)
-const recordListShape = Schema.Array(Schema.Record(Schema.String, Schema.Unknown))
-const syncBootstrapShape = validator(
+/** Top-level wire shape only; every row is then decoded by its entity schema. */
+const bootstrapShape = validator(
   Schema.Struct({
     revision: nonNegativeInt,
     settings: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
-    accounts: entityListShape,
-    categories: entityListShape,
-    transactions: entityListShape,
-    subscriptions: entityListShape,
-    recurringRules: entityListShape,
-    pendingMovements: entityListShape,
-    budgetEntries: entityListShape,
-    goals: entityListShape,
-    contributions: entityListShape,
-    userInstruments: entityListShape,
-    wealthSnapshots: entityListShape,
-    instruments: Schema.optional(recordListShape),
-    twrLiquidityAccounts: Schema.optional(recordListShape),
-    stockeventsSymbolMappings: Schema.optional(recordListShape),
-    stockeventsCashMappings: Schema.optional(recordListShape),
-    stockeventsCashSyncEntries: Schema.optional(recordListShape),
+    ...Object.fromEntries(
+      Object.values(SYNC_COLLECTIONS).map((collection) => [
+        collection,
+        Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
+      ]),
+    ),
+    instruments: Schema.optional(Schema.Array(Schema.Record(Schema.String, Schema.Unknown))),
+    twrLiquidityAccounts: Schema.optional(
+      Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
+    ),
+    stockeventsCashMappings: Schema.optional(
+      Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
+    ),
   }),
   { onExcessProperty: 'ignore' },
 )
 
-/** Validates a bootstrap payload as it enters the read model; throws when it is not one. */
-export function parseSyncBootstrap(input: unknown): SyncBootstrap {
-  if (!syncBootstrapShape.safeParse(input).success) {
-    throw new Error('El bootstrap recibido no es válido.')
+function decodeRows<T extends SyncEntityType>(
+  entityType: T,
+  rows: unknown[],
+  validators: typeof entityRowValidators | typeof entityDecodedValidators,
+): DecodedSyncEntity<T>[] {
+  return rows.map((row) => {
+    const parsed = validators[entityType].safeParse(row)
+    if (!parsed.success) throw new Error('invalid row')
+    return parsed.data as DecodedSyncEntity<T>
+  })
+}
+
+function decodeCashMappings(rows: unknown[]): DecodedCashMappingRow[] {
+  return rows.map((row) => {
+    const parsed = cashMappingValidator.safeParse(row)
+    if (!parsed.success) throw new Error('invalid row')
+    return { accountId: parsed.data.accountId ?? null, watchlistId: parsed.data.watchlistId }
+  })
+}
+
+function decodeCatalog(rows: unknown[], fromCache: boolean): DecodedCatalogInstrument[] {
+  const catalogValidator = fromCache
+    ? catalogInstrumentDecodedValidator
+    : catalogInstrumentRowValidator
+  return rows.map((row) => {
+    const parsed = catalogValidator.safeParse(row)
+    if (!parsed.success) throw new Error('invalid row')
+    return parsed.data as DecodedCatalogInstrument
+  })
+}
+
+function parseModel(input: unknown, fromCache: boolean): SyncBootstrap {
+  const invalid = fromCache
+    ? 'La caché guardada no es válida.'
+    : 'El bootstrap recibido no es válido.'
+  if (!bootstrapShape.safeParse(input).success) throw new Error(invalid)
+  const wire = input as Record<string, unknown>
+  try {
+    let settings: DecodedSettings | null = null
+    if (wire.settings !== null) {
+      const parsedSettings = (
+        fromCache ? settingsDecodedValidator : settingsRowValidator
+      ).safeParse(wire.settings)
+      if (!parsedSettings.success) throw new Error(invalid)
+      settings = parsedSettings.data
+    }
+    const collections = Object.fromEntries(
+      SYNC_ENTITY_TYPES.map((entityType) => {
+        const collection = SYNC_COLLECTIONS[entityType]
+        const validators = fromCache ? entityDecodedValidators : entityRowValidators
+        return [collection, decodeRows(entityType, wire[collection] as unknown[], validators)]
+      }),
+    )
+    const model = {
+      revision: wire.revision as number,
+      settings,
+      ...collections,
+    } as SyncBootstrap
+    if (wire.instruments !== undefined) {
+      model.instruments = decodeCatalog(wire.instruments as unknown[], fromCache)
+    }
+    if (wire.twrLiquidityAccounts !== undefined) {
+      model.twrLiquidityAccounts = (wire.twrLiquidityAccounts as unknown[]).map((row) => {
+        const parsed = twrLiquidityAccountValidator.safeParse(row)
+        if (!parsed.success) throw new Error(invalid)
+        return parsed.data
+      })
+    }
+    if (wire.stockeventsCashMappings !== undefined) {
+      model.stockeventsCashMappings = decodeCashMappings(wire.stockeventsCashMappings as unknown[])
+    }
+    return model
+  } catch {
+    throw new Error(invalid)
   }
-  return input as SyncBootstrap
+}
+
+/**
+ * Validates and decodes a bootstrap payload as it enters the read model;
+ * throws when a row does not decode to its entity's shape.
+ */
+export function parseSyncBootstrap(input: unknown): SyncBootstrap {
+  return parseModel(input, false)
+}
+
+/**
+ * Validates a read model already decoded once and read back from the cache,
+ * against the same per-entity target schemas; throws when it is not one.
+ */
+export function parseCachedReadModel(input: unknown): SyncBootstrap {
+  return parseModel(input, true)
+}
+
+/** Decodes one confirmed server entity for the per-entity cache stores; `null` when it does not decode. */
+export function decodeConfirmedEntity(
+  entityType: SyncEntityType,
+  input: unknown,
+): { id: string; [key: string]: unknown } | null {
+  const parsed = entityRowValidators[entityType].safeParse(input)
+  if (!parsed.success) return null
+  return parsed.data as { id: string; [key: string]: unknown }
 }
 
 function parseRemoteChange(change: unknown): RemoteChange {
@@ -124,32 +256,22 @@ function parseJsonPayload(payload: string | null, invalidMessage: string): unkno
   }
 }
 
-function parseEntityPayload(change: RemoteChange): CachedEntity {
+function parseEntityPayload<T extends SyncEntityType>(
+  change: RemoteChange,
+  entityType: T,
+): DecodedSyncEntity<T> {
   const parsed = parseJsonPayload(change.payload, 'Entidad remota inválida.')
-  if (!cachedEntityShape.safeParse(parsed).success) {
-    throw new Error('Entidad remota inválida.')
-  }
-  const row = parsed as CachedEntity
-  if (row.id !== change.entityId) throw new Error('Entidad remota inválida.')
-  return row
+  const decoded = entityRowValidators[entityType].safeParse(parsed)
+  if (!decoded.success) throw new Error('Entidad remota inválida.')
+  if (decoded.data.id !== change.entityId) throw new Error('Entidad remota inválida.')
+  return decoded.data
 }
 
 export function emptyReadModel(): SyncBootstrap {
-  return {
-    revision: 0,
-    settings: null,
-    accounts: [],
-    categories: [],
-    transactions: [],
-    subscriptions: [],
-    recurringRules: [],
-    pendingMovements: [],
-    budgetEntries: [],
-    goals: [],
-    contributions: [],
-    userInstruments: [],
-    wealthSnapshots: [],
-  }
+  const collections = Object.fromEntries(
+    Object.values(SYNC_COLLECTIONS).map((collection) => [collection, []]),
+  )
+  return { revision: 0, settings: null, ...collections } as SyncBootstrap
 }
 
 /** Advances the projection only after every change can be represented. */
@@ -163,46 +285,42 @@ export function applyRemoteChanges(
   for (const change of validated) {
     if (change.entityType === 'userSettings') {
       const parsed = parseJsonPayload(change.payload, 'Ajustes remotos inválidos.')
-      if (!recordShape.safeParse(parsed).success || Array.isArray(parsed)) {
+      const decoded = settingsRowValidator.safeParse(parsed)
+      if (!decoded.success || Array.isArray(parsed)) {
         throw new Error('Ajustes remotos inválidos.')
       }
-      const settings = parsed as {
-        version?: unknown
-        twrLiquidityAccounts?: CachedEntity[]
-        stockeventsCashMappings?: CachedEntity[]
-      } & Record<string, unknown>
-      if (Number(settings.version ?? 0) < Number(next.settings?.version ?? 0)) continue
+      const settings = decoded.data
+      if ((settings.version ?? 0) < (next.settings?.version ?? 0)) continue
       next = {
         ...next,
         settings: { ...next.settings, ...settings },
-        twrLiquidityAccounts: settings.twrLiquidityAccounts ?? next.twrLiquidityAccounts,
-        stockeventsCashMappings: settings.stockeventsCashMappings ?? next.stockeventsCashMappings,
+        twrLiquidityAccounts: settings.twrLiquidityAccounts
+          ? [...settings.twrLiquidityAccounts]
+          : next.twrLiquidityAccounts,
+        stockeventsCashMappings: settings.stockeventsCashMappings
+          ? ([...settings.stockeventsCashMappings] as DecodedCashMappingRow[])
+          : next.stockeventsCashMappings,
       }
       continue
     }
     if (!(change.entityType in SYNC_COLLECTIONS)) {
       throw new Error('El cambio remoto requiere volver a cargar los datos.')
     }
-    const key = SYNC_COLLECTIONS[change.entityType as SyncEntityType]
-    const rows: CachedEntity[] = (next[key] ?? []).slice()
+    const entityType = change.entityType as SyncEntityType
+    const key = SYNC_COLLECTIONS[entityType]
+    const rows = ((next[key] ?? []) as DecodedSyncEntity<SyncEntityType>[]).slice()
     const index = rows.findIndex((row) => row.id === change.entityId)
     if (change.changeType === 'remove') {
       if (index >= 0) rows.splice(index, 1)
     } else {
-      const row = parseEntityPayload(change)
+      const row = parseEntityPayload(change, entityType) as DecodedSyncEntity<SyncEntityType>
       if (index < 0) rows.push(row)
-      else if (Number(row.version ?? 0) >= Number(rows[index].version ?? 0)) {
+      else if ((row.version ?? 0) >= (rows[index].version ?? 0)) {
+        // A same-version redelivery may be partial (an older producer that
+        // omits fields it does not know, #307): keep what the previous row
+        // had where the new one says nothing. A newer version replaces.
         const previous = rows[index]
-        const sameVersionInvestmentWithoutOperation =
-          change.entityType === 'transaction' &&
-          row.type === 'investment' &&
-          previous.type === 'investment' &&
-          Number(row.version ?? 0) === Number(previous.version ?? 0) &&
-          !('tradeDetail' in row) &&
-          previous.tradeDetail
-        rows[index] = sameVersionInvestmentWithoutOperation
-          ? { ...row, tradeDetail: previous.tradeDetail }
-          : row
+        rows[index] = (row.version ?? 0) === (previous.version ?? 0) ? { ...previous, ...row } : row
       }
     }
     next = { ...next, [key]: rows }
@@ -210,32 +328,105 @@ export function applyRemoteChanges(
   return { ...next, revision }
 }
 
-function matches(entity: CachedEntity, reference: string): boolean {
-  return entity.id === reference
+/**
+ * Command fields arrive named as the command carries them (`isActive`,
+ * `name` on a rule, `recurringRuleId`…); the read model holds the decoded
+ * names. This is the one translation the pending overlay needs — everything
+ * else merges field by field. `null` on an operation field deletes it,
+ * which is how the row's `null` reads as absent in the `State`.
+ */
+const COMMAND_FIELD_RENAMES: Partial<Record<SyncEntityType, Record<string, string>>> = {
+  subscription: { isActive: 'active' },
+  recurringRule: { name: 'description', nextRunDate: 'nextOccurrenceDate' },
+  pendingMovement: { recurringRuleId: 'ruleId', dueDate: 'occurrenceDate' },
 }
 
-/** A queued operation uses the command shape; the read model expects a trade detail. */
+/** Server-only command fields the decoded entity does not carry. */
+const COMMAND_FIELDS_DROPPED: Partial<Record<SyncEntityType, string[]>> = {
+  account: ['currency'],
+  subscription: ['currency'],
+  recurringRule: ['currency'],
+  pendingMovement: ['currency'],
+  budgetEntry: ['currency'],
+  goal: ['currency'],
+  contribution: ['currency'],
+  wealthSnapshot: ['snapshotDate'],
+  stockeventsCashEntry: ['currency'],
+}
+
+const OPERATION_FIELDS = ['symbol', 'side', 'units', 'unitPrice', 'fee', 'time']
+
+function translateCommandFields(
+  entityType: SyncEntityType,
+  data: Record<string, unknown>,
+): Record<string, unknown> {
+  const renames = COMMAND_FIELD_RENAMES[entityType] ?? {}
+  const dropped = new Set(COMMAND_FIELDS_DROPPED[entityType] ?? [])
+  const translated: Record<string, unknown> = {}
+  for (const [field, value] of Object.entries(data)) {
+    if (value === undefined || dropped.has(field)) continue
+    if (field === 'operation') {
+      // The nested operation a movement command carries (ADR 0002) travels
+      // through the same generic translation as every other field: `null`
+      // clears the flattened fields, an object replaces them through the
+      // Operation module (#623), an invalid one leaves the row as it was,
+      // and an absent key (not this field) preserves them.
+      if (value === null) {
+        for (const flatField of OPERATION_FLAT_FIELDS) translated[flatField] = undefined
+      } else if (typeof value === 'object') {
+        const operation = transactionOperationSchema.safeParse(value)
+        if (operation.success && operation.data) {
+          const flat = flattenOperation(operation.data)
+          for (const flatField of OPERATION_FLAT_FIELDS) translated[flatField] = flat[flatField]
+        }
+      }
+      continue
+    }
+    if (entityType === 'account' && field === 'isArchived') {
+      translated.archived = value === true ? true : undefined
+      continue
+    }
+    if (entityType === 'recurringRule' && field === 'status') {
+      translated.active = value === 'active'
+      continue
+    }
+    const target = renames[field] ?? field
+    if (
+      value === null &&
+      (entityType === 'recurringRule' || entityType === 'pendingMovement') &&
+      OPERATION_FIELDS.includes(field)
+    ) {
+      translated[target] = undefined
+      continue
+    }
+    translated[target] = value
+  }
+  return translated
+}
+
+function mergeTranslated(
+  previous: Record<string, unknown>,
+  translated: Record<string, unknown>,
+): Record<string, unknown> {
+  const next = { ...previous }
+  for (const [field, value] of Object.entries(translated)) {
+    if (value === undefined) delete next[field]
+    else next[field] = value
+  }
+  return next
+}
+
 function overlayEntity(
   entityType: SyncEntityType,
-  previous: CachedEntity,
+  previous: Record<string, unknown>,
   data: Record<string, unknown>,
-): CachedEntity {
-  const next = { ...previous, ...data }
-  if (entityType !== 'transaction') return next
-  if (next.type !== 'investment' || data.operation === null) {
-    next.tradeDetail = null
-    return next
-  }
-  const operation = transactionOperationSchema.safeParse(data.operation)
-  if (operation.success && operation.data) {
-    next.tradeDetail = {
-      symbol: operation.data.symbol ?? null,
-      instrumentId: operation.data.instrumentId ?? null,
-      side: operation.data.side,
-      quantity: String(operation.data.units),
-      price: operation.data.unitPrice,
-      fee: operation.data.fee,
-      currency: next.currency,
+): Record<string, unknown> {
+  const next = mergeTranslated(previous, translateCommandFields(entityType, data))
+  if (entityType === 'pendingMovement') {
+    const ruleId = next.ruleId
+    const occurrenceDate = next.occurrenceDate
+    if (typeof ruleId === 'string' && typeof occurrenceDate === 'string') {
+      next.occurrenceKey = `${ruleId}:${occurrenceDate}`
     }
   }
   return next
@@ -254,27 +445,12 @@ export function applyPendingCommands(
   for (const command of commands) {
     if (command.action === 'settingsUpdate') {
       const patch = command.patch as Record<string, unknown>
-      const settings = { ...((next.settings as Record<string, unknown> | null) ?? {}) }
+      const settings: DecodedSettings = { ...((next.settings as DecodedSettings | null) ?? {}) }
       for (const [key, value] of Object.entries(patch)) {
-        if (
-          key === 'onboardingPresented' ||
-          key === 'onboardingDismissed' ||
-          key === 'onboardingCompleted' ||
-          key === 'tourDesktopSeen' ||
-          key === 'tourMobileSeen' ||
-          key === 'stockeventsEnabled' ||
-          key === 'stockeventsTradesToCash'
-        ) {
-          settings[key] = value === true ? 1 : 0
-        } else if (key === 'stockeventsCashMappings') {
-          settings['stockeventsCashMappings'] = value
-        } else if (key === 'twrLiquidityAccountIds') {
-          settings['twrLiquidityAccountIds'] = value
-        } else {
-          settings[key] = value
-        }
+        if (value === undefined) continue
+        ;(settings as Record<string, unknown>)[key] = value
       }
-      next.settings = settings as SyncBootstrap['settings']
+      next.settings = settings
       continue
     }
     if (!('entityType' in command)) {
@@ -284,7 +460,7 @@ export function applyPendingCommands(
     if (!collection) {
       continue
     }
-    const rows = ((next[collection] as CachedEntity[] | undefined) ?? []).slice()
+    const rows = ((next[collection] as { id: string }[] | undefined) ?? []).slice()
 
     if (command.action === 'create') {
       const data = command.data as Record<string, unknown>
@@ -294,20 +470,20 @@ export function applyPendingCommands(
       const id = String(data.id ?? '')
       // A create whose row already arrived from the server is not re-added:
       // the server's version is the better one.
-      if (!id || !rows.some((row) => matches(row, id))) {
-        rows.push(overlayEntity(command.entityType, { id }, data))
+      if (!id || !rows.some((row) => row.id === id)) {
+        rows.push(overlayEntity(command.entityType, { id }, data) as (typeof rows)[number])
       }
     } else if (command.action === 'update') {
-      const index = rows.findIndex((row) => matches(row, String(command.entityId)))
+      const index = rows.findIndex((row) => row.id === String(command.entityId))
       if (index >= 0) {
         rows[index] = overlayEntity(
           command.entityType,
-          rows[index],
+          rows[index] as Record<string, unknown>,
           command.patch as Record<string, unknown>,
-        )
+        ) as (typeof rows)[number]
       }
     } else if (command.action === 'remove') {
-      const index = rows.findIndex((row) => matches(row, String(command.entityId)))
+      const index = rows.findIndex((row) => row.id === String(command.entityId))
       if (index >= 0) {
         rows.splice(index, 1)
       }

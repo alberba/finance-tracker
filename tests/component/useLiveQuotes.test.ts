@@ -37,7 +37,6 @@ describe('actualización automática de cotizaciones', () => {
       state.instruments = [
         {
           id: 'vwce',
-          investmentAssetId: 'etf',
           type: 'etf',
           symbol: 'VWCE.DE',
           market: '',

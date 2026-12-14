@@ -1,4 +1,4 @@
-/** `stockevents_symbol_mappings` repository (WP6, extended: sync flags + optimistic concurrency). */
+/** `stockevents_symbol_mappings` repository (sync flags + optimistic concurrency). */
 
 import { and, eq } from 'drizzle-orm'
 import { lift } from '../database'

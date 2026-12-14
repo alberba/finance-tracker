@@ -1,7 +1,7 @@
 /**
- * Per-command sync-command applier (WP4), consumed by `POST /api/sync`.
+ * Per-command sync-command applier, consumed by `POST /api/sync`.
  *
- * Design (per `docs/archive/work-packages.md` WP4):
+ * Design:
  * - Each command is reserved before mutation, so concurrent replay of one
  *   `commandId` is applied at most once. Node + SQLite also wraps the remaining
  *   writes in a transaction; D1 executes them sequentially because it has no
@@ -17,26 +17,18 @@
  *   appends a `sync_changes` row (what `GET /api/changes?since` walks), and
  *   an `audit_events` row.
  *
- * Only WP6 repositories are called here — never raw Drizzle/SQL — per the
- * "repositories are the sole caller of Drizzle" design decision.
+ * Entities are addressed through the registry (`entity-registry.ts`): this
+ * applier holds no per-entity `switch` — each entry binds its repository and
+ * its optional loading/creation/edit hooks. Only repositories are called,
+ * through the registry — never raw Drizzle/SQL — per the "repositories are
+ * the sole caller of Drizzle" design decision.
  */
 
-import { assertOwnedReferences, RejectedCommandError } from '../../../db/repositories/shared'
+import { RejectedCommandError } from '../../../db/repositories/shared'
 import { Cause, Effect, Exit } from 'effect'
-import { Database, DatabaseError, query, transaction } from '../../../db/database'
-import { fromMinorUnits } from '../../../lib/money'
+import { Database, DatabaseError, transaction } from '../../../db/database'
 import * as accountsRepository from '../../../db/repositories/accounts'
-import * as transactionsRepository from '../../../db/repositories/transactions'
-import * as subscriptionsRepository from '../../../db/repositories/subscriptions'
-import * as recurringRulesRepository from '../../../db/repositories/recurring-rules'
-import * as pendingMovementsRepository from '../../../db/repositories/pending-movements'
-import * as budgetEntriesRepository from '../../../db/repositories/budget-entries'
-import * as goalsRepository from '../../../db/repositories/goals'
-import * as contributionsRepository from '../../../db/repositories/contributions'
-import * as marketRepository from '../../../db/repositories/market'
-import * as wealthRepository from '../../../db/repositories/wealth'
 import * as userSettingsRepository from '../../../db/repositories/user-settings'
-import * as stockeventsSymbolMappingsRepository from '../../../db/repositories/stockevents-symbol-mappings'
 import * as stockeventsCashMappingsRepository from '../../../db/repositories/stockevents-cash-mappings'
 import * as syncRepository from '../../../db/repositories/sync'
 import * as auditEventsRepository from '../../../db/repositories/audit-events'
@@ -48,6 +40,13 @@ import {
   type SyncCommandInput,
   type SyncEntityType,
 } from './command-schemas'
+import {
+  createEntity,
+  loadEntity,
+  removeEntity,
+  updateEntity,
+  type VersionedEntityRow,
+} from './entity-registry'
 
 const PROCESSING_LEASE_MS = 30_000
 
@@ -63,24 +62,7 @@ export interface CommandOutcome {
   message?: string
 }
 
-interface VersionedRow {
-  id: string
-  version: number
-  [key: string]: unknown
-}
-
-/** The `balances` nested inside a `wealthSnapshot` create/update payload — see `command-schemas.ts`. */
-interface WealthSnapshotBalancesField {
-  balances?: Omit<wealthRepository.CreateSnapshotBalanceInput, 'snapshotId'>[]
-}
-
-/** The `allocations` nested inside a `contribution` create/update payload — see `command-schemas.ts`. */
-interface ContributionAllocationsField {
-  allocations?: Omit<
-    contributionsRepository.CreateContributionAllocationInput,
-    'contributionId' | 'currency'
-  >[]
-}
+type VersionedRow = VersionedEntityRow
 
 function includesPatch(row: VersionedRow, patch: Record<string, unknown>): boolean {
   return Object.entries(patch).every(
@@ -88,64 +70,10 @@ function includesPatch(row: VersionedRow, patch: Record<string, unknown>): boole
   )
 }
 
-/** Looks up + version-checks an entity, returning its current row (or a not-found/conflict signal). */
-function loadForMutation(
-  userId: string,
-  entityType: SyncEntityType,
-  entityId: string,
-): Effect.Effect<VersionedRow | undefined, DatabaseError, Database> {
-  return Effect.gen(function* () {
-    switch (entityType) {
-      case 'account':
-        return (yield* accountsRepository.get(userId, entityId)) as VersionedRow | undefined
-      case 'category':
-        return (yield* accountsRepository.getCategory(userId, entityId)) as VersionedRow | undefined
-      case 'transaction': {
-        const row = yield* transactionsRepository.get(userId, entityId)
-        return row ? yield* transactionWithTradeDetail(userId, row) : undefined
-      }
-      case 'subscription':
-        return (yield* subscriptionsRepository.get(userId, entityId)) as VersionedRow | undefined
-      case 'recurringRule':
-        return (yield* recurringRulesRepository.get(userId, entityId)) as VersionedRow | undefined
-      case 'pendingMovement':
-        return (yield* pendingMovementsRepository.get(userId, entityId)) as VersionedRow | undefined
-      case 'budgetEntry':
-        return (yield* budgetEntriesRepository.get(userId, entityId)) as VersionedRow | undefined
-      case 'goal':
-        return (yield* goalsRepository.get(userId, entityId)) as VersionedRow | undefined
-      case 'contribution':
-        return (yield* contributionsRepository.get(userId, entityId)) as VersionedRow | undefined
-      case 'userInstrument':
-        return (yield* marketRepository.getUserInstrument(userId, entityId)) as
-          VersionedRow | undefined
-      case 'wealthSnapshot':
-        return (yield* wealthRepository.get(userId, entityId)) as VersionedRow | undefined
-      case 'stockeventsMapping':
-        return (yield* stockeventsSymbolMappingsRepository.get(userId, entityId)) as
-          VersionedRow | undefined
-      case 'stockeventsCashEntry': {
-        const entries = yield* stockeventsCashMappingsRepository.listSyncEntriesByUser(userId)
-        return entries.find((entry) => entry.id === entityId) as VersionedRow | undefined
-      }
-    }
-  })
-}
-
-function transactionWithTradeDetail(
-  userId: string,
-  row: VersionedRow,
-): Effect.Effect<VersionedRow, DatabaseError, Database> {
-  return Effect.gen(function* () {
-    const tradeDetail = yield* transactionsRepository.getTradeDetailByTransaction(userId, row.id)
-    return { ...row, tradeDetail } as VersionedRow
-  })
-}
-
 /**
  * Looks up the row the client's own identity addresses (ADR 0001).
  *
- * Same lookup `loadForMutation` does — an entity carrying client identity is
+ * Same lookup `loadEntity` does — an entity carrying client identity is
  * addressable by that id from its very first `create`, with no table of
  * equivalences and no waiting for an ack.
  */
@@ -156,261 +84,7 @@ function findByClientId(
 ): Effect.Effect<VersionedRow | undefined, DatabaseError, Database> {
   return Effect.gen(function* () {
     if (typeof id !== 'string' || !id) return undefined
-    return yield* loadForMutation(userId, entityType, id)
-  })
-}
-
-function createEntity(
-  userId: string,
-  entityType: SyncEntityType,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each entity's repository input type differs; validated by `entityCreatePayloadSchemas` before this is called.
-  data: any,
-): Effect.Effect<VersionedRow, DatabaseError, Database> {
-  return Effect.gen(function* () {
-    switch (entityType) {
-      case 'account':
-        return (yield* accountsRepository.create(userId, data)) as VersionedRow
-      case 'category':
-        return (yield* accountsRepository.createCategory(userId, data)) as VersionedRow
-      case 'transaction':
-        return (yield* transactionsRepository.create(userId, data)) as VersionedRow
-      case 'subscription':
-        return (yield* subscriptionsRepository.create(userId, data)) as VersionedRow
-      case 'recurringRule':
-        return (yield* recurringRulesRepository.create(userId, data)) as VersionedRow
-      case 'pendingMovement':
-        return (yield* pendingMovementsRepository.create(userId, data)) as VersionedRow
-      case 'budgetEntry':
-        return (yield* budgetEntriesRepository.create(userId, data)) as VersionedRow
-      case 'goal':
-        return (yield* goalsRepository.create(userId, data)) as VersionedRow
-      case 'contribution': {
-        const { allocations, ...contributionInput } =
-          data as contributionsRepository.CreateContributionInput & ContributionAllocationsField
-        const row = yield* contributionsRepository.create(userId, contributionInput)
-        const allocationRows = allocations?.length
-          ? yield* contributionsRepository.replaceAllocations(
-              userId,
-              row.id,
-              allocations.map((allocation) => ({ ...allocation, currency: row.currency })),
-            )
-          : []
-        return { ...row, allocations: allocationRows } as VersionedRow
-      }
-      case 'userInstrument':
-        return (yield* marketRepository.createUserInstrument(userId, data)) as VersionedRow
-      case 'stockeventsMapping':
-        return (yield* stockeventsSymbolMappingsRepository.create(userId, {
-          id: typeof data.id === 'string' ? data.id : undefined,
-          categoryId: data.categoryId ?? null,
-          stockeventsSymbol: String(data.stockeventsSymbol),
-          sync: data.sync === true,
-          watchlistId:
-            typeof data.watchlistId === 'string' && data.watchlistId ? data.watchlistId : null,
-          hidden: data.hidden === true,
-        })) as VersionedRow
-      case 'stockeventsCashEntry': {
-        const accountId =
-          typeof data.accountId === 'string' && data.accountId ? data.accountId : null
-        if (accountId) {
-          yield* query((tx) => assertOwnedReferences(tx, userId, { accountId }))
-        }
-        const duplicate = yield* stockeventsCashMappingsRepository.findEntry(
-          userId,
-          String(data.contributionDate),
-          accountId,
-          String(data.watchlistId),
-        )
-        if (duplicate) {
-          return {
-            ...duplicate,
-            syncedAmount: fromMinorUnits(duplicate.syncedAmountMinor, duplicate.currency),
-          } as VersionedRow
-        }
-        const entry = yield* stockeventsCashMappingsRepository.upsertSyncEntry(userId, {
-          id: typeof data.id === 'string' ? data.id : undefined,
-          contributionDate: String(data.contributionDate),
-          accountId,
-          watchlistId: String(data.watchlistId),
-          syncedAmount: Number(data.syncedAmount),
-          currency: String(data.currency),
-        })
-        return {
-          ...entry,
-          syncedAmount: fromMinorUnits(entry.syncedAmountMinor, entry.currency),
-        } as VersionedRow
-      }
-      case 'wealthSnapshot': {
-        const { balances, ...snapshotInput } = data as wealthRepository.CreateWealthSnapshotInput &
-          WealthSnapshotBalancesField
-        const row = yield* wealthRepository.create(userId, snapshotInput)
-        const balanceRows = balances?.length
-          ? yield* wealthRepository.replaceBalances(userId, row.id, balances)
-          : []
-        return { ...row, balances: balanceRows } as VersionedRow
-      }
-    }
-  })
-}
-
-function updateEntity(
-  userId: string,
-  entityType: SyncEntityType,
-  entityId: string,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- see createEntity
-  patch: any,
-  expectedVersion: number,
-): Effect.Effect<VersionedRow | undefined, DatabaseError, Database> {
-  return Effect.gen(function* () {
-    switch (entityType) {
-      case 'account':
-        return (yield* accountsRepository.update(userId, entityId, patch, expectedVersion)) as
-          VersionedRow | undefined
-      case 'category':
-        return (yield* accountsRepository.updateCategory(
-          userId,
-          entityId,
-          patch,
-          expectedVersion,
-        )) as VersionedRow | undefined
-      case 'transaction': {
-        const row = yield* transactionsRepository.update(userId, entityId, patch, expectedVersion)
-        if (!row) return undefined
-        const tradeDetail = yield* transactionsRepository.getTradeDetailByTransaction(
-          userId,
-          row.id,
-        )
-        return { ...row, tradeDetail } as VersionedRow
-      }
-      case 'subscription':
-        return (yield* subscriptionsRepository.update(userId, entityId, patch, expectedVersion)) as
-          VersionedRow | undefined
-      case 'recurringRule':
-        return (yield* recurringRulesRepository.update(
-          userId,
-          entityId,
-          patch,
-          expectedVersion,
-        )) as VersionedRow | undefined
-      case 'pendingMovement':
-        return (yield* pendingMovementsRepository.update(
-          userId,
-          entityId,
-          patch,
-          expectedVersion,
-        )) as VersionedRow | undefined
-      case 'budgetEntry':
-        return (yield* budgetEntriesRepository.update(userId, entityId, patch, expectedVersion)) as
-          VersionedRow | undefined
-      case 'goal':
-        return (yield* goalsRepository.update(userId, entityId, patch, expectedVersion)) as
-          VersionedRow | undefined
-      case 'contribution': {
-        const { allocations, ...contributionPatch } =
-          patch as contributionsRepository.UpdateContributionInput & ContributionAllocationsField
-        const row = yield* contributionsRepository.update(
-          userId,
-          entityId,
-          contributionPatch,
-          expectedVersion,
-        )
-        if (!row) return undefined
-        const allocationRows = allocations
-          ? yield* contributionsRepository.replaceAllocations(
-              userId,
-              row.id,
-              allocations.map((allocation) => ({ ...allocation, currency: row.currency })),
-            )
-          : yield* contributionsRepository.listAllocationsByContribution(userId, row.id)
-        return { ...row, allocations: allocationRows } as VersionedRow
-      }
-      case 'userInstrument':
-        return (yield* marketRepository.updateUserInstrument(
-          userId,
-          entityId,
-          patch,
-          expectedVersion,
-        )) as VersionedRow | undefined
-      case 'stockeventsMapping':
-        return (yield* stockeventsSymbolMappingsRepository.update(
-          userId,
-          entityId,
-          {
-            categoryId: patch.categoryId,
-            stockeventsSymbol: patch.stockeventsSymbol,
-            sync: patch.sync,
-            watchlistId: patch.watchlistId,
-            hidden: patch.hidden,
-          },
-          expectedVersion,
-        )) as VersionedRow | undefined
-      case 'stockeventsCashEntry': {
-        const updated = yield* stockeventsCashMappingsRepository.upsertSyncEntry(userId, {
-          contributionDate: String(patch.contributionDate),
-          accountId:
-            typeof patch.accountId === 'string' && patch.accountId ? patch.accountId : null,
-          watchlistId: String(patch.watchlistId),
-          syncedAmount: Number(patch.syncedAmount),
-          currency: String(patch.currency),
-        })
-        return {
-          ...updated,
-          syncedAmount: fromMinorUnits(updated.syncedAmountMinor, updated.currency),
-        } as VersionedRow | undefined
-      }
-      case 'wealthSnapshot': {
-        const { balances, ...snapshotPatch } =
-          patch as Partial<wealthRepository.CreateWealthSnapshotInput> & WealthSnapshotBalancesField
-        const row = yield* wealthRepository.update(userId, entityId, snapshotPatch, expectedVersion)
-        if (!row) return undefined
-        const balanceRows = balances
-          ? yield* wealthRepository.replaceBalances(userId, row.id, balances)
-          : yield* wealthRepository.listBalancesBySnapshot(userId, row.id)
-        return { ...row, balances: balanceRows } as VersionedRow
-      }
-    }
-  })
-}
-
-function removeEntity(
-  userId: string,
-  entityType: SyncEntityType,
-  entityId: string,
-  expectedVersion: number,
-): Effect.Effect<boolean, DatabaseError, Database> {
-  return Effect.gen(function* () {
-    switch (entityType) {
-      case 'account':
-        return yield* accountsRepository.remove(userId, entityId, expectedVersion)
-      case 'category':
-        return yield* accountsRepository.removeCategory(userId, entityId, expectedVersion)
-      case 'transaction':
-        return yield* transactionsRepository.remove(userId, entityId, expectedVersion)
-      case 'subscription':
-        return yield* subscriptionsRepository.remove(userId, entityId, expectedVersion)
-      case 'recurringRule':
-        return yield* recurringRulesRepository.remove(userId, entityId, expectedVersion)
-      case 'pendingMovement':
-        return yield* pendingMovementsRepository.remove(userId, entityId, expectedVersion)
-      case 'budgetEntry':
-        return yield* budgetEntriesRepository.remove(userId, entityId, expectedVersion)
-      case 'goal':
-        return yield* goalsRepository.remove(userId, entityId, expectedVersion)
-      case 'contribution':
-        return yield* contributionsRepository.remove(userId, entityId, expectedVersion)
-      case 'userInstrument':
-        return yield* marketRepository.removeUserInstrument(userId, entityId, expectedVersion)
-      case 'stockeventsMapping':
-        return yield* stockeventsSymbolMappingsRepository.remove(userId, entityId, expectedVersion)
-      case 'stockeventsCashEntry':
-        return yield* stockeventsCashMappingsRepository.removeSyncEntry(
-          userId,
-          entityId,
-          expectedVersion,
-        )
-      case 'wealthSnapshot':
-        return yield* wealthRepository.remove(userId, entityId, expectedVersion)
-    }
+    return yield* loadEntity(userId, entityType, id)
   })
 }
 
@@ -595,11 +269,7 @@ function performMutation(
             entityId: existing.id,
             entity: existing,
           }
-        const created = yield* createEntity(userId, command.entityType, parsed)
-        const row =
-          command.entityType === 'transaction'
-            ? yield* transactionWithTradeDetail(userId, created)
-            : created
+        const row = yield* createEntity(userId, command.entityType, parsed)
         const revision = yield* recordChange(userId, command.entityType, row.id, 'create', row)
         return {
           status: 'applied',
@@ -611,7 +281,7 @@ function performMutation(
       }
 
       case 'update': {
-        const existing = yield* loadForMutation(userId, command.entityType, command.entityId)
+        const existing = yield* loadEntity(userId, command.entityType, command.entityId)
         if (!existing) {
           return {
             status: 'not_found',
@@ -649,7 +319,7 @@ function performMutation(
           command.baseVersion,
         )
         if (!row) {
-          const current = yield* loadForMutation(userId, command.entityType, command.entityId)
+          const current = yield* loadEntity(userId, command.entityType, command.entityId)
           return current
             ? {
                 status: 'conflict',
@@ -682,7 +352,7 @@ function performMutation(
       }
 
       case 'remove': {
-        const existing = yield* loadForMutation(userId, command.entityType, command.entityId)
+        const existing = yield* loadEntity(userId, command.entityType, command.entityId)
         if (!existing) {
           return {
             status: 'not_found',
@@ -707,7 +377,7 @@ function performMutation(
           command.baseVersion,
         )
         if (!removed) {
-          const current = yield* loadForMutation(userId, command.entityType, command.entityId)
+          const current = yield* loadEntity(userId, command.entityType, command.entityId)
           return current
             ? {
                 status: 'conflict',

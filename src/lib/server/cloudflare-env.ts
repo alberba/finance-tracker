@@ -11,7 +11,7 @@ export interface RuntimeEnv {
   GITHUB_CLIENT_SECRET?: string
   /** Loopback-only external mail server for real Worker E2E. */
   TEST_RESEND_URL?: string
-  /** Relational database (WP1) — Drizzle client factory in `src/db/client.ts`. */
+  /** Relational database — Drizzle client factory in `src/db/client.ts`. */
   finance_tracker_db?: unknown
   GITHUB_ISSUE_TOKEN?: string
   GITHUB_TOKEN?: string
@@ -34,7 +34,7 @@ export interface RuntimeEnv {
    */
   TEST_AUTH_ENABLED?: string
   /**
-   * Base64-encoded AES-256 key (WP12) used by
+   * Base64-encoded AES-256 key used by
    * `src/lib/server/crypto/data-encryption.ts` to encrypt/decrypt
    * `integration_credentials.ciphertext`. Required in any environment that
    * writes or reads credentials through that repository.

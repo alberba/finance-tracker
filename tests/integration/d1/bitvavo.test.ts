@@ -14,6 +14,7 @@ import * as bitvavo from '../../../src/db/repositories/bitvavo'
 import * as sync from '../../../src/db/repositories/sync'
 import * as market from '../../../src/db/repositories/market'
 import { applySyncBatch } from '../../../src/lib/server/sync/apply-command'
+import { parseSyncBootstrap } from '../../../src/lib/client/sync-read-model'
 import { projectSyncState } from '../../../src/lib/client/state-projection'
 import { runWithDb } from '../../../src/db/database'
 import { runServer } from '../../../src/lib/server/runtime'
@@ -52,7 +53,9 @@ it('retains exact remote operations through bootstrap and projection', async () 
     remoteOperation: { provider: 'bitvavo', unitPrice: '76953', fee: '0.01789334395' },
   })
   expect(bootstrap.transactions[1].amount).toBe(-58.33)
-  expect(projectSyncState(bootstrap).transactions[0].remoteOperation?.fee).toBe('0.01789334395')
+  expect(projectSyncState(parseSyncBootstrap(bootstrap)).transactions[0].remoteOperation?.fee).toBe(
+    '0.01789334395',
+  )
 })
 
 it('does not expose credentials in the synchronized bootstrap', async () => {
@@ -99,27 +102,56 @@ async function configuredUser() {
   return { user, account }
 }
 
+/** A BTC instrument and the investment account a manual purchase lands in (#622). */
+async function seedBtc(userId: string) {
+  const destination = await runWithDb(
+    testDb.db,
+    accounts.create(userId, {
+      name: 'Crypto',
+      kind: 'investment',
+      currency: 'EUR',
+      openingBalance: 0,
+    }),
+  )
+  const instrument = await runWithDb(
+    testDb.db,
+    market.createInstrument({ symbol: 'BTC', market: 'cripto', type: 'crypto', currency: 'EUR' }),
+  )
+  return { destinationId: destination.id, instrumentId: instrument.id }
+}
+
 it('requires explicit duplicate resolution and links the chosen manual movement', async () => {
   const { user, account } = await configuredUser()
+  const btc = await seedBtc(user.id)
   const manual = await runWithDb(
     testDb.db,
     transactions.create(user.id, {
       accountId: account.id,
+      destinationAccountId: btc.destinationId,
       type: 'investment',
       date: '2020-01-01',
       amount: 6.85,
       currency: 'EUR',
       declared: true,
-      operation: { symbol: 'BTC', side: 'buy', units: 0.00008878285, unitPrice: 76953, fee: 0.02 },
+      operation: {
+        instrumentId: btc.instrumentId,
+        side: 'buy',
+        units: 0.00008878285,
+        unitPrice: 76953,
+        fee: 0.02,
+      },
     }),
   )
   const preview = await runServer(testDb.db, previewBitvavo(user.id, env), http)
   expect(preview.operations[0].candidates.map((candidate) => candidate.id)).toEqual([manual.id])
-  await expect(runServer(testDb.db, confirmBitvavo(user.id, preview.id, []))).rejects.toThrow('duplicados')
+  await expect(runServer(testDb.db, confirmBitvavo(user.id, preview.id, []))).rejects.toThrow(
+    'duplicados',
+  )
   expect(await runWithDb(testDb.db, transactions.listByUser(user.id))).toHaveLength(1)
-  await runServer(testDb.db, confirmBitvavo(user.id, preview.id, [
-    { externalId: 'example-1', transactionId: manual.id },
-  ]))
+  await runServer(
+    testDb.db,
+    confirmBitvavo(user.id, preview.id, [{ externalId: 'example-1', transactionId: manual.id }]),
+  )
   const bootstrap = await runWithDb(testDb.db, buildBootstrapPayload(user.id))
   expect(bootstrap.transactions).toHaveLength(2)
   expect(bootstrap.transactions.find((row) => row.id === manual.id)).toMatchObject({
@@ -134,7 +166,9 @@ it('resumes a partial failure without advancing the cursor or duplicating comple
   testDb.sqlite.exec(
     "CREATE TRIGGER fail_sale BEFORE INSERT ON investment_trade_details WHEN NEW.side = 'sell' BEGIN SELECT RAISE(ABORT, 'simulated failure'); END",
   )
-  await expect(runServer(testDb.db, confirmBitvavo(user.id, preview.id, []))).rejects.toThrow('reintentar')
+  await expect(runServer(testDb.db, confirmBitvavo(user.id, preview.id, []))).rejects.toThrow(
+    'reintentar',
+  )
   expect((await runWithDb(testDb.db, bitvavo.getConnection(user.id)))?.cursor).toBeNull()
   expect((await runWithDb(testDb.db, buildBootstrapPayload(user.id))).transactions).toHaveLength(1)
   testDb.sqlite.exec('DROP TRIGGER fail_sale')
@@ -154,7 +188,8 @@ it('automatically links a unique symbol belonging to the user', async () => {
     testDb.db,
     market.createInstrument({
       symbol: 'BTC',
-      normalizedSymbol: 'BTC',
+      market: 'cripto',
+      type: 'crypto',
       provider: 'coingecko',
       currency: 'EUR',
     }),
@@ -171,50 +206,58 @@ it('automatically links a unique symbol belonging to the user', async () => {
 it('synchronizes declaration changes without losing the remote operation', async () => {
   const { user, bootstrap } = await importedUser()
   const purchase = bootstrap.transactions[0]
-  const updated = await runWithDb(testDb.db, applySyncBatch(user.id, [
-    {
-      commandId: 'declare',
-      action: 'update',
-      entityType: 'transaction',
-      entityId: purchase.id,
-      baseVersion: purchase.version,
-      patch: { declared: true },
-    },
-  ]))
+  const updated = await runWithDb(
+    testDb.db,
+    applySyncBatch(user.id, [
+      {
+        commandId: 'declare',
+        action: 'update',
+        entityType: 'transaction',
+        entityId: purchase.id,
+        baseVersion: purchase.version,
+        patch: { declared: true },
+      },
+    ]),
+  )
   expect(updated.results[0]).toMatchObject({
     status: 'applied',
-    entity: { declared: true, tradeDetail: { quantity: '0.00008878285' } },
+    entity: { declared: true, tradeDetail: { units: 0.00008878285 } },
   })
 })
 
 it('rejects synchronized changes to remote financial fields', async () => {
   const { user, bootstrap } = await importedUser()
   const purchase = bootstrap.transactions[0]
-  const rejected = await runWithDb(testDb.db, applySyncBatch(user.id, [
-    {
-      commandId: 'change-financial',
-      action: 'update',
-      entityType: 'transaction',
-      entityId: purchase.id,
-      baseVersion: purchase.version,
-      patch: { amount: 100 },
-    },
-  ]))
+  const rejected = await runWithDb(
+    testDb.db,
+    applySyncBatch(user.id, [
+      {
+        commandId: 'change-financial',
+        action: 'update',
+        entityType: 'transaction',
+        entityId: purchase.id,
+        baseVersion: purchase.version,
+        patch: { amount: 100 },
+      },
+    ]),
+  )
   expect(rejected.results[0].status).toBe('rejected')
 })
 
 it('offers historical sales calculated with gross plus fee as explicit duplicate candidates', async () => {
   const { user, account } = await configuredUser()
+  const btc = await seedBtc(user.id)
   const manual = await runWithDb(
     testDb.db,
     transactions.create(user.id, {
       accountId: account.id,
+      destinationAccountId: btc.destinationId,
       type: 'investment',
       date: '2020-01-01',
       amount: -58.63,
       currency: 'EUR',
       operation: {
-        symbol: 'BTC',
+        instrumentId: btc.instrumentId,
         side: 'sell',
         units: 0.0005,
         unitPrice: 116958.69300942,
@@ -230,22 +273,31 @@ it('offers historical sales calculated with gross plus fee as explicit duplicate
 
 it('preserves a local description when linking an explicit manual duplicate', async () => {
   const { user, account } = await configuredUser()
+  const btc = await seedBtc(user.id)
   const manual = await runWithDb(
     testDb.db,
     transactions.create(user.id, {
       accountId: account.id,
+      destinationAccountId: btc.destinationId,
       type: 'investment',
       date: '2020-01-01',
       amount: 6.85,
       currency: 'EUR',
       description: 'My purchase notes',
-      operation: { symbol: 'BTC', side: 'buy', units: 0.00008878285, unitPrice: 76953, fee: 0.02 },
+      operation: {
+        instrumentId: btc.instrumentId,
+        side: 'buy',
+        units: 0.00008878285,
+        unitPrice: 76953,
+        fee: 0.02,
+      },
     }),
   )
   const preview = await runServer(testDb.db, previewBitvavo(user.id, env), http)
-  await runServer(testDb.db, confirmBitvavo(user.id, preview.id, [
-    { externalId: 'example-1', transactionId: manual.id },
-  ]))
+  await runServer(
+    testDb.db,
+    confirmBitvavo(user.id, preview.id, [{ externalId: 'example-1', transactionId: manual.id }]),
+  )
   expect((await runWithDb(testDb.db, transactions.get(user.id, manual.id)))?.description).toBe(
     'My purchase notes',
   )

@@ -1,5 +1,3 @@
-import type { Category } from '../scripts/types'
-import { categoryNameOf } from './categories'
 import { ALL_MONTHS, type Month, type MonthOrStart } from './month'
 import { round2 } from './number'
 
@@ -161,52 +159,17 @@ export function computeAccountBalance(
   return round2(balance)
 }
 
-type InstrumentAssetLink = { id: string; investmentAssetId: string }
-
 /**
- * Whether a movement belongs to an investment asset. An explicit
- * `instrumentId` wins over the category: the category is a label the user can
- * rename, while the instrument carries the real asset link. Category matching
- * stays as the fallback for movements without an instrument.
- */
-export function matchesInvestmentAsset(
-  category: string,
-  asset: Entity,
-  instrumentId?: string,
-  instruments?: InstrumentAssetLink[],
-): boolean {
-  if (!category || !asset) {
-    return false
-  }
-  if (instrumentId && instruments) {
-    const instrument = instruments.find((item) => item.id === instrumentId)
-    if (instrument) {
-      return instrument.investmentAssetId === asset.id
-    }
-  }
-  const categorySlug = slug(category)
-  return (
-    categorySlug === asset.id || category.toLowerCase() === String(asset.name || '').toLowerCase()
-  )
-}
-
-/**
- * Whether an investment movement belongs to an investment account. The rule:
- * the explicit destination account first (ADR 0007), then the instrument's
- * account, then the category. A destination that is no longer one of
- * the accounts does not decide, so the movement is not orphaned by it.
+ * Whether an investment movement belongs to an investment account. The
+ * account is the movement's own destination (#622, ADR 0012): mandatory on
+ * every operation, and the only rule — the instrument's former fixed
+ * account and the category (ADR 0011's order) no longer attribute anything.
  */
 export function movementBelongsToInvestmentAsset(
   tx: Pick<Transaction, 'categoryId' | 'instrumentId' | 'destinationAccountId'>,
   asset: Entity,
-  assets: Entity[],
-  instruments?: InstrumentAssetLink[],
-  categoryName?: string,
 ): boolean {
-  if (tx.destinationAccountId && assets.some((item) => item.id === tx.destinationAccountId)) {
-    return tx.destinationAccountId === asset.id
-  }
-  return matchesInvestmentAsset(categoryName ?? '', asset, tx.instrumentId, instruments)
+  return Boolean(tx.destinationAccountId) && tx.destinationAccountId === asset.id
 }
 
 export function computeInvestmentValue(
@@ -215,8 +178,6 @@ export function computeInvestmentValue(
   assets: Entity[],
   transactions: Transaction[],
   snapshots: Record<string, Snapshot>,
-  instruments?: InstrumentAssetLink[],
-  categories: readonly Category[] = [],
 ): number {
   const asset = assets.find((item) => item.id === assetId)
   if (!asset) {
@@ -240,15 +201,7 @@ export function computeInvestmentValue(
     if (txMonth <= startMonth || txMonth > month) {
       return
     }
-    if (
-      !movementBelongsToInvestmentAsset(
-        item,
-        asset,
-        assets,
-        instruments,
-        categoryNameOf(categories, item.categoryId),
-      )
-    ) {
+    if (!movementBelongsToInvestmentAsset(item, asset)) {
       return
     }
     value += Number(item.amount || 0)
@@ -286,8 +239,6 @@ export function getWealthByMonth(
   accounts: Entity[],
   transactions: Transaction[],
   snapshots: Record<string, Snapshot>,
-  instruments?: InstrumentAssetLink[],
-  categories: readonly Category[] = [],
 ): WealthTotals {
   const investmentAssets = accounts.filter((item) => item.kind === 'investment')
   const liquidity = accounts
@@ -298,16 +249,7 @@ export function getWealthByMonth(
     )
   const investment = investmentAssets.reduce(
     (sum, item) =>
-      sum +
-      computeInvestmentValue(
-        item.id,
-        month,
-        investmentAssets,
-        transactions,
-        snapshots,
-        instruments,
-        categories,
-      ),
+      sum + computeInvestmentValue(item.id, month, investmentAssets, transactions, snapshots),
     0,
   )
   const liabilitiesValue = accounts

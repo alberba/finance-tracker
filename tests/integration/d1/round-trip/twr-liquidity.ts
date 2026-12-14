@@ -1,5 +1,6 @@
 import { syncTwrLiquidityAccounts } from '../../../../src/lib/client/account-write'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
+import { useSyncStore } from '../../../../src/stores/sync'
 
 /** Marks an account as portfolio liquidity and syncs the whole selection, as the settings do. */
 export function setTwrLiquidity(accountId: string, enabled: boolean): void {
@@ -10,5 +11,8 @@ export function setTwrLiquidity(accountId: string, enabled: boolean): void {
     else selection.delete(accountId)
     draft.twrLiquidityAccountIds = Array.from(selection)
   })
-  void syncTwrLiquidityAccounts(financialStateStore.state.twrLiquidityAccountIds)
+  void useSyncStore().runIntention(
+    syncTwrLiquidityAccounts(financialStateStore.state.twrLiquidityAccountIds),
+    undefined,
+  )
 }

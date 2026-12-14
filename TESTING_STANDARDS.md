@@ -4,9 +4,9 @@
 puede nombrar, el test no se escribe; si ya existe, se poda. Un test es una especificación de
 comportamiento observable, no una descripción de la implementación.
 
-Este documento manda sobre cualquier otra regla de test del repositorio. `docs/testing.md` y
-`docs/playwright.md` explican la estrategia, los comandos y el porqué; `CODING_STANDARDS.md` resume
-las reglas y remite aquí. Si una narrativa contradice este fichero, es deriva y se corrige la
+Este documento manda sobre cualquier otra regla de test del repositorio. `docs/playwright.md`
+explica la estrategia, los comandos y el porqué de la suite de navegador; `CODING_STANDARDS.md`
+resume las reglas y remite aquí. Si una narrativa contradice este fichero, es deriva y se corrige la
 narrativa.
 
 ## Escribir
@@ -16,7 +16,8 @@ narrativa.
    mutación inventada para que el test falle no cuenta. Deja en la PR la tabla
    _mutación → tests que fallan_ de los tests nuevos o reescritos; un test sin fila no se entrega.
 2. **La capa más baja que represente la regla con fidelidad.** Unit, component, integration o E2E
-   según `docs/testing.md`; no subas de capa por comodidad ni bajes saltándote la persistencia.
+   según «Unit, component e integration»; no subas de capa por comodidad ni bajes saltándote
+   la persistencia.
 3. **Un test sobrevive a un rediseño o refactor.** Si cambiar colores, tipografía, tamaños o
    posición lo rompe, probaba diseño: la estética se revisa a mano y ningún test compara píxeles.
    Localiza por rol y nombre accesible, etiqueta, texto o un hook `data-*` de datos, nunca por
@@ -147,7 +148,7 @@ narrativa.
 
 ## Fuentes
 
-- Repo: `docs/testing.md`, `docs/playwright.md`, `CODING_STANDARDS.md`, `CONTRIBUTING.md` y los ADR
+- Repo: `docs/playwright.md`, `CODING_STANDARDS.md`, `CONTRIBUTING.md` y los ADR
   citados en ellos.
 - Vitest: <https://vitest.dev/guide/learn/testing-in-practice>,
   <https://vitest.dev/guide/mocking>, <https://vitest.dev/guide/parallelism>,

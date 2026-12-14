@@ -6,7 +6,7 @@ import {
   computeLiabilityValue,
   getSnapshotValue,
   getWealthByMonth,
-  matchesInvestmentAsset,
+  movementBelongsToInvestmentAsset,
   round2,
   slug,
   type Entity,
@@ -50,7 +50,9 @@ const transactions: Transaction[] = [
     month: 1,
     type: 'investment',
     accountId: 'revolut',
-    categoryId: 'Fondos Indexados',
+    destinationAccountId: 'fondos-indexados',
+    // La categoría no atribuye la cuenta (#622): esta dice otra cosa a propósito.
+    categoryId: 'Crypto',
     amount: 500,
   },
   {
@@ -68,14 +70,10 @@ const transactions: Transaction[] = [
     month: 2,
     type: 'investment',
     accountId: 'santander',
+    destinationAccountId: 'crypto',
     categoryId: 'Crypto',
     amount: 80,
   },
-]
-
-const categories = [
-  { id: 'Fondos Indexados', kind: 'investment' as const, name: 'Fondos Indexados', sortOrder: 0 },
-  { id: 'Crypto', kind: 'investment' as const, name: 'Crypto', sortOrder: 1 },
 ]
 
 const snapshots: Record<string, Snapshot> = {
@@ -91,12 +89,20 @@ describe('finance-core helpers', () => {
     expect(slug('  ETF Plata + Oro  ')).toBe('etf-plata-oro')
   })
 
-  it('resuelve snapshots y coincidencias de activos desde los helpers compartidos', () => {
+  it('resuelve snapshots y la cuenta del movimiento desde los helpers compartidos', () => {
     expect(getSnapshotValue(snapshots, 2, 'revolut')).toBe(1800)
     expect(getSnapshotValue(snapshots, 1, 'revolut')).toBeNull()
-    expect(matchesInvestmentAsset('Fondos Indexados', investments[0])).toBe(true)
-    expect(matchesInvestmentAsset('fondos-indexados', investments[0])).toBe(true)
-    expect(matchesInvestmentAsset('Crypto', investments[0])).toBe(false)
+    // #622: solo manda la cuenta destino del movimiento (ADR 0012).
+    const fondos = investments[0]
+    const crypto = investments[1]
+    expect(movementBelongsToInvestmentAsset(transactions[2], fondos)).toBe(true)
+    expect(movementBelongsToInvestmentAsset(transactions[2], crypto)).toBe(false)
+    expect(
+      movementBelongsToInvestmentAsset(
+        { ...transactions[2], destinationAccountId: undefined },
+        fondos,
+      ),
+    ).toBe(false)
   })
 
   it('calcula saldo de cuenta considerando snapshot previo', () => {
@@ -107,15 +113,13 @@ describe('finance-core helpers', () => {
     expect(revolutMonth1).toBe(1800)
   })
 
-  it('calcula valor de inversión por categoría y snapshot', () => {
+  it('calcula valor de inversión por cuenta destino y snapshot', () => {
     const fundsMonth0 = computeInvestmentValue(
       'fondos-indexados',
       1,
       investments,
       transactions,
       snapshots,
-      undefined,
-      categories,
     )
     expect(fundsMonth0).toBe(2500)
 
@@ -125,20 +129,10 @@ describe('finance-core helpers', () => {
       investments,
       transactions,
       snapshots,
-      undefined,
-      categories,
     )
     expect(fundsMonth1).toBe(2800)
 
-    const cryptoMonth1 = computeInvestmentValue(
-      'crypto',
-      2,
-      investments,
-      transactions,
-      snapshots,
-      undefined,
-      categories,
-    )
+    const cryptoMonth1 = computeInvestmentValue('crypto', 2, investments, transactions, snapshots)
     expect(cryptoMonth1).toBe(380)
   })
 
@@ -182,14 +176,7 @@ describe('finance-core helpers', () => {
   })
 
   it('calcula patrimonio neto mensual', () => {
-    const wealthMonth1 = getWealthByMonth(
-      2,
-      accounts,
-      transactions,
-      snapshots,
-      undefined,
-      categories,
-    )
+    const wealthMonth1 = getWealthByMonth(2, accounts, transactions, snapshots)
 
     expect(wealthMonth1).toEqual({
       liquidity: 2100,

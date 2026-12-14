@@ -10,7 +10,7 @@ import type { SyncCommandInput } from '../../src/lib/server/sync/command-schemas
 
 describe('settings responses arriving out of order', () => {
   it('keeps newer welcome progress when an older acknowledgement arrives', () => {
-    const model = { ...emptyReadModel(), settings: { version: 3, onboardingCompleted: 1 } }
+    const model = { ...emptyReadModel(), settings: { version: 3, onboardingCompleted: true } }
     const next = applyRemoteChanges(
       model,
       [
@@ -28,7 +28,7 @@ describe('settings responses arriving out of order', () => {
   })
 
   it('applies newer settings received from another device', () => {
-    const model = { ...emptyReadModel(), settings: { version: 2, onboardingCompleted: 0 } }
+    const model = { ...emptyReadModel(), settings: { version: 2, onboardingCompleted: false } }
     const next = applyRemoteChanges(
       model,
       [
@@ -41,7 +41,7 @@ describe('settings responses arriving out of order', () => {
       ],
       4,
     )
-    expect(next.settings).toEqual({ version: 3, onboardingCompleted: 1 })
+    expect(next.settings).toEqual({ version: 3, onboardingCompleted: true })
   })
 })
 
@@ -57,7 +57,6 @@ describe('pending commands over the read model (#605)', () => {
         currency: 'EUR',
         amount: -1206.2,
         operation: {
-          symbol: 'VWCE',
           instrumentId: 'instrument-1',
           side: 'buy',
           units: 10,
@@ -72,23 +71,107 @@ describe('pending commands over the read model (#605)', () => {
     expect(next.transactions).toEqual([
       expect.objectContaining({
         id: 'pending-transaction',
-        tradeDetail: {
-          symbol: 'VWCE',
-          instrumentId: 'instrument-1',
-          side: 'buy',
-          quantity: '10',
-          price: 120.5,
-          fee: 1.2,
-          currency: 'EUR',
-        },
+        instrumentId: 'instrument-1',
+        side: 'buy',
+        units: 10,
+        unitPrice: 120.5,
+        fee: 1.2,
       }),
     ])
+  })
+
+  const decodedInvestment = {
+    id: 'tx-1',
+    date: '2026-01-10',
+    accountingMonth: null,
+    type: 'investment' as const,
+    accountId: 'account-1',
+    destinationAccountId: 'investment-1',
+    categoryId: null,
+    description: 'Compra',
+    amount: -1206.2,
+    currency: 'EUR',
+    time: null,
+    declared: false,
+    instrumentId: 'instrument-1',
+    symbol: 'VWCE',
+    side: 'buy' as const,
+    units: 10,
+    unitPrice: 120.5,
+    fee: 1.2,
+  }
+
+  it('a queued update that leaves investment (operation: null) clears the flattened operation', () => {
+    const model = { ...emptyReadModel(), transactions: [decodedInvestment] }
+    const next = applyPendingCommands(model, [
+      {
+        commandId: 'leave-investment',
+        action: 'update',
+        entityType: 'transaction',
+        entityId: 'tx-1',
+        baseVersion: 1,
+        patch: { type: 'expense', operation: null },
+      },
+    ])
+    expect(next.transactions[0]).toMatchObject({ id: 'tx-1', type: 'expense' })
+    for (const field of ['instrumentId', 'symbol', 'side', 'units', 'unitPrice', 'fee']) {
+      expect(next.transactions[0]).not.toHaveProperty(field)
+    }
+  })
+
+  it('a queued update with a new operation replaces the flattened fields, stale symbol included', () => {
+    const model = { ...emptyReadModel(), transactions: [decodedInvestment] }
+    const next = applyPendingCommands(model, [
+      {
+        commandId: 'sell-instead',
+        action: 'update',
+        entityType: 'transaction',
+        entityId: 'tx-1',
+        baseVersion: 1,
+        patch: {
+          operation: {
+            instrumentId: 'instrument-2',
+            side: 'sell',
+            units: 2,
+            unitPrice: 50,
+            fee: 0,
+          },
+        },
+      },
+    ])
+    expect(next.transactions[0]).toEqual(
+      expect.objectContaining({
+        instrumentId: 'instrument-2',
+        side: 'sell',
+        units: 2,
+        unitPrice: 50,
+        fee: 0,
+      }),
+    )
+    expect(next.transactions[0]).not.toHaveProperty('symbol')
+  })
+
+  it('a queued update without an operation keeps the flattened operation', () => {
+    const model = { ...emptyReadModel(), transactions: [decodedInvestment] }
+    const next = applyPendingCommands(model, [
+      {
+        commandId: 'rename',
+        action: 'update',
+        entityType: 'transaction',
+        entityId: 'tx-1',
+        baseVersion: 1,
+        patch: { description: 'Renombrada' },
+      },
+    ])
+    expect(next.transactions[0]).toEqual(
+      expect.objectContaining({ description: 'Renombrada', side: 'buy', units: 10 }),
+    )
   })
 
   it('applies a queued update addressed by the server id and then its remove', () => {
     const model = {
       ...emptyReadModel(),
-      accounts: [{ id: 'server-account', name: 'Vieja' }],
+      accounts: [{ id: 'server-account', name: 'Vieja', kind: 'cash' as const, openingBalance: 0 }],
     }
     const commands: SyncCommandInput[] = [
       {
@@ -172,13 +255,22 @@ describe('remote data is validated on entry (#605)', () => {
       entityType: 'account',
       entityId: 'account-1',
       changeType: 'create',
-      payload: JSON.stringify({ id: 'account-1', name: 'Cuenta', version: 1 }),
+      payload: JSON.stringify({
+        id: 'account-1',
+        name: 'Cuenta',
+        kind: 'cash',
+        currency: 'EUR',
+        openingBalance: 10,
+        version: 1,
+      }),
       createdAt: '2026-01-01T00:00:00.000Z',
     } as unknown as RemoteChange
 
     const next = applyRemoteChanges(emptyReadModel(), [change], 3)
 
-    expect(next.accounts).toEqual([{ id: 'account-1', name: 'Cuenta', version: 1 }])
+    expect(next.accounts).toEqual([
+      { id: 'account-1', name: 'Cuenta', kind: 'cash', openingBalance: 10, version: 1 },
+    ])
     expect(next.revision).toBe(3)
   })
 
@@ -187,14 +279,40 @@ describe('remote data is validated on entry (#605)', () => {
       ...emptyReadModel(),
       revision: 4,
       year: 2026,
-      accounts: [{ id: 'account-1', name: 'Cuenta', kind: 'cash' }],
-      instruments: [{ id: 'catalog-1', symbol: 'VWCE', quotes: [{ price: 120 }] }],
+      accounts: [
+        { id: 'account-1', name: 'Cuenta', kind: 'cash', currency: 'EUR', openingBalance: 5 },
+      ],
+      instruments: [
+        {
+          id: 'catalog-1',
+          symbol: 'VWCE',
+          currency: 'EUR',
+          provider: 'yahoo',
+          userInstrument: { id: 'tracking-1' },
+          quotes: [{ price: 120, currency: 'EUR', quotedAt: '2026-01-01T00:00:00.000Z' }],
+        },
+      ],
     }
 
     const parsed = parseSyncBootstrap(payload)
 
-    expect(parsed.accounts).toEqual(payload.accounts)
-    expect(parsed.instruments).toEqual(payload.instruments)
+    expect(parsed.accounts).toEqual([
+      { id: 'account-1', name: 'Cuenta', kind: 'cash', openingBalance: 5 },
+    ])
+    // El catálogo entra decodificado (#620): `type`/`market` con nombre y
+    // valor del State, no la fila del servidor tal cual.
+    expect(parsed.instruments).toEqual([
+      {
+        id: 'catalog-1',
+        symbol: 'VWCE',
+        type: 'stock',
+        market: '',
+        currency: 'EUR',
+        provider: 'yahoo',
+        userInstrument: { id: 'tracking-1' },
+        quotes: [{ price: 120, currency: 'EUR', quotedAt: '2026-01-01T00:00:00.000Z' }],
+      },
+    ])
     expect(parsed.revision).toBe(4)
   })
 

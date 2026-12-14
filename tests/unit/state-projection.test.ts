@@ -28,10 +28,15 @@ function bootstrap(): SyncBootstrap {
         id: 'server-transaction',
         accountId: 'server-account',
         categoryId: 'server-category',
+        destinationAccountId: null,
         type: 'income',
         date: '2026-01-10',
         description: 'Nómina',
         amount: 1500,
+        currency: 'EUR',
+        time: null,
+        declared: false,
+        accountingMonth: null,
       },
     ],
     subscriptions: [],
@@ -42,6 +47,8 @@ function bootstrap(): SyncBootstrap {
     wealthSnapshots: [],
     contributions: [],
     userInstruments: [],
+    stockeventsSymbolMappings: [],
+    stockeventsCashSyncEntries: [],
   }
 }
 
@@ -74,14 +81,13 @@ describe('projectSyncState', () => {
         name: 'ETF',
         kind: 'investment',
         openingBalance: 0,
-        isArchived: true,
+        archived: true,
       },
       {
         id: 'server-tr',
         name: 'Trade Republic',
         kind: 'investment',
         openingBalance: 0,
-        isArchived: false,
       },
     )
 
@@ -99,7 +105,7 @@ describe('projectSyncState', () => {
       id: `snapshot-${year}`,
       year,
       month: 1,
-      balances: [{ id: `balance-${year}`, accountId: 'server-account', balance: year }],
+      balances: [{ accountId: 'server-account', balance: year }],
     }))
 
     const state = projectSyncState(data, 2026)
@@ -115,7 +121,16 @@ describe('projectSyncState', () => {
     const b = bootstrap()
     b.settings = { currency: 'usd' }
     b.goals = [
-      { id: 'goal-short', key: 'short', name: 'Mi objetivo', targetYear: 2027, targetAmount: 5000 },
+      {
+        id: 'goal-short',
+        key: 'short',
+        categoryId: null,
+        name: 'Mi objetivo',
+        targetYear: 2027,
+        targetMonth: null,
+        monthlyAmount: null,
+        targetAmount: 5000,
+      },
     ]
 
     const state = projectSyncState(b, 2026)
@@ -145,7 +160,7 @@ describe('projectSyncState', () => {
         portfolioDate: '2026-01-31',
         portfolioValue: 15000,
         flow: 300,
-        allocations: [{ id: 'allocation-1', accountId: 'server-account', amount: 300 }],
+        allocations: [{ accountId: 'server-account', amount: 300 }],
       },
     ]
 
@@ -170,6 +185,7 @@ describe('projectSyncState', () => {
         accountId: 'server-account',
         categoryId: 'server-category',
         frequency: 'monthly',
+        active: true,
         // 30 de febrero no existe: la única validación ISO (utils) lo rechaza
         // y la proyección cae a la fecha de creación, como con cualquier
         // valor que no sea una fecha.
@@ -215,18 +231,35 @@ describe('projectSyncState', () => {
     })
     b.recurringRules.push({
       id: 'server-rule',
-      name: 'Regla',
+      description: 'Regla',
       type: 'investment',
+      accountId: 'server-asset',
+      destinationAccountId: null,
+      categoryId: null,
+      amount: 500,
       frequency: 'monthly',
+      interval: 1,
+      startDate: '2026-01-01',
+      endDate: null,
+      active: true,
+      lastExecutionDate: null,
+      nextOccurrenceDate: null,
     })
     b.pendingMovements = [
       {
         id: 'server-pm-inv',
-        recurringRuleId: 'server-rule',
+        occurrenceKey: 'server-rule:2026-02-15',
+        ruleId: 'server-rule',
+        occurrenceDate: '2026-02-15',
+        accountingMonth: null,
         accountId: 'server-asset',
+        destinationAccountId: null,
         categoryId: 'server-inv-cat',
         type: 'investment',
-        dueDate: '2026-02-15',
+        description: '',
+        transactionId: null,
+        createdAt: '',
+        updatedAt: '',
         amount: 500,
         symbol: 'AAPL',
         side: 'buy',
@@ -264,15 +297,27 @@ describe('projectSyncState', () => {
 
   it('projects a catalog instrument without quote config by its server id, quotes included (#613)', () => {
     const b = bootstrap()
-    b.userInstruments = [{ id: 'tracking-1', instrumentId: 'catalog-1', alias: 'server-account' }]
+    b.userInstruments = [
+      {
+        id: 'tracking-1',
+        instrumentId: 'catalog-1',
+        symbol: null,
+        market: null,
+        type: null,
+        currency: null,
+        provider: null,
+        quoteSymbol: null,
+      },
+    ]
     b.instruments = [
       {
         id: 'catalog-1',
         symbol: 'VUSA',
-        assetClass: 'etf',
+        type: 'etf',
+        market: 'XETRA',
         currency: 'EUR',
         provider: 'yahoo',
-        userInstrument: { id: 'tracking-1', alias: 'server-account' },
+        userInstrument: { id: 'tracking-1' },
         quotes: [
           { id: 'quote-1', price: 42.5, currency: 'EUR', quotedAt: '2026-01-10T10:00:00.000Z' },
         ],
@@ -281,14 +326,11 @@ describe('projectSyncState', () => {
     b.transactions[0] = {
       ...b.transactions[0],
       type: 'investment',
-      tradeDetail: {
-        instrumentId: 'catalog-1',
-        side: 'buy',
-        quantity: 2,
-        price: 40,
-        fee: 0,
-        currency: 'EUR',
-      },
+      instrumentId: 'catalog-1',
+      side: 'buy',
+      units: 2,
+      unitPrice: 40,
+      fee: 0,
     }
 
     const state = projectSyncState(b)
@@ -297,7 +339,6 @@ describe('projectSyncState', () => {
       expect.objectContaining({
         id: 'catalog-1',
         symbol: 'VUSA',
-        investmentAssetId: 'server-account',
       }),
     ])
     expect(state.quotes['catalog-1']).toEqual(

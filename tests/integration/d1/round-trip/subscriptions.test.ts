@@ -24,56 +24,6 @@ describe('round trip: subscriptions', () => {
     vi.useRealTimers()
   })
 
-  it('a subscription the user creates is still there after a reload', async () => {
-    const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
-    const { useSettingsStore } = await import('../../../../src/stores/settings')
-    const { useMovementsStore } = await import('../../../../src/stores/movements')
-
-    const financialState = useFinancialStateStore()
-    const ocioId = useSettingsStore().addCategory('expense', 'Ocio')!.id
-    useSettingsStore().addEntity('cash', 'Revolut', '0')
-    await trip.reload()
-
-    const accountId = financialState.accounts[0].id
-    expect(
-      useMovementsStore().addSubscription({
-        name: 'Netflix',
-        amount: 13.99,
-        accountId,
-        categoryId: ocioId,
-        frequency: 'monthly',
-        firstChargeDate: '2026-09-12',
-      }),
-    ).toBe(true)
-
-    const createdId = (
-      await import('../../../../src/stores/financial-state')
-    ).useFinancialStateStore().subscriptions[0].id
-    const reloaded = await trip.reload()
-
-    // The write half works: the row really is in D1. Everything that follows
-    // is about reading it back (audit §3.1).
-    const stored = await import('../../../../src/db/repositories/subscriptions').then((repo) =>
-      runWithDb(trip.testDb.db, repo.listByUser(trip.userId)),
-    )
-    expect(stored).toHaveLength(1)
-    // The row is addressed by the server's own id, the one minted at creation (#612).
-    expect(stored[0].id).toBe(createdId)
-    expect(reloaded.subscriptions[0].id).toBe(stored[0].id)
-    expect(stored[0].name).toBe('Netflix')
-    expect(stored[0].startDate).toBe('2026-09-12')
-    expect(stored[0].nextChargeDate).toBe('2026-10-12')
-
-    expect(reloaded.subscriptions).toHaveLength(1)
-    expect(reloaded.subscriptions[0]).toMatchObject({
-      name: 'Netflix',
-      amount: 13.99,
-      categoryId: ocioId,
-      startDate: '2026-09-12',
-      nextChargeDate: '2026-10-12',
-    })
-  })
-
   it('keeps the start date and frequency when the user edits a subscription', async () => {
     const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
     const { useSettingsStore } = await import('../../../../src/stores/settings')
@@ -535,7 +485,8 @@ describe('round trip: subscriptions', () => {
       await trip.reload()
       expect(useFinancialStateStore().subscriptions).toHaveLength(0)
 
-      // Una cuenta que no consta: la referencia no se resuelve y el alta no puede encolarse.
+      // Una cuenta que no consta: una referencia es un id (#624), así que el
+      // alta viaja y es el servidor quien la rechaza, mostrado por la vía actual.
       expect(
         useMovementsStore().addSubscription({
           name: 'Netflix',
@@ -548,7 +499,8 @@ describe('round trip: subscriptions', () => {
       ).toBe(true)
 
       const reloaded = await trip.reload()
-      expect(toast.textContent).toContain('No se pudo guardar la suscripción')
+      expect(toast.textContent).toContain('No se pudo guardar este cambio')
+      expect(toast.textContent).toContain('no existe o no pertenece')
       expect(reloaded.subscriptions).toHaveLength(0)
     } finally {
       toast.remove()

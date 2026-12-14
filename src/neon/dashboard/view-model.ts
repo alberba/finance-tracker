@@ -390,14 +390,7 @@ function historicalChartPoints(state: State, period: Period, range: ChartRange):
     const transactions = years.get(year) ?? []
     const snapshots = snapshotsByMonth(state.wealthSnapshots, year)
     for (const month of ALL_MONTHS.slice(year === start.year ? monthIndex(start.month) : 0)) {
-      const { net, investment } = getWealthByMonth(
-        month,
-        state.accounts,
-        transactions,
-        snapshots,
-        state.instruments,
-        state.categories,
-      )
+      const { net, investment } = getWealthByMonth(month, state.accounts, transactions, snapshots)
       points.push({ year, month, net, investment })
     }
   }
@@ -617,8 +610,6 @@ function wealthBlock(
           state.accounts,
           transactions,
           snapshotsByMonth(state.wealthSnapshots, period.year),
-          state.instruments,
-          state.categories,
         ).net,
     ),
   ]

@@ -106,7 +106,6 @@ test.describe('Inversión', () => {
       state.instruments = [
         {
           id: 'e2e-vwce',
-          investmentAssetId: state.accounts.find((a) => a.name === 'Fondos Indexados')!.id,
           type: 'etf',
           symbol: 'VWCE',
           market: 'XETRA',
@@ -176,9 +175,7 @@ test.describe('Inversión', () => {
     await expect(
       tracker.investmentSection.getByRole('heading', { name: 'Movimientos' }),
     ).toBeVisible()
-    await expect(
-      tracker.investmentSection.getByText('Aportación fondo indexado').first(),
-    ).toBeVisible()
+    await expect(tracker.investmentSection.getByText('Compra · 2 × 100,00 €').first()).toBeVisible()
 
     await tracker.investmentSection.getByRole('link', { name: 'Volver a Inversión' }).click()
     await expect(page).toHaveURL(/\/inversion$/)
@@ -279,7 +276,9 @@ test.describe('Inversión', () => {
       .click()
     await saved
     await expect(accounts.getByRole('heading', { name: 'Instrumentos' })).toBeVisible()
-    const vwce = tracker.investmentInstrumentRows
+    // La semilla trae FNDX y BTC; el helper añade su VWCE.
+    await expect(tracker.investmentInstrumentRows).toHaveCount(3)
+    const vwce = tracker.investmentInstrumentRows.filter({ hasText: 'VWCE' })
     await expect(vwce).toHaveCount(1)
     await expect(vwce).toContainText('VWCE')
     await expect(vwce).toContainText('1 cuenta')
@@ -295,7 +294,9 @@ test.describe('Inversión', () => {
       .click()
     const etf = accounts.locator('[data-investment-type="etf"]')
     await expect(etf.getByRole('heading', { name: 'ETF' })).toBeVisible()
-    await expect(etf.locator('[data-investment-instrument]')).toContainText('VWCE')
+    await expect(
+      etf.locator('[data-investment-instrument]').filter({ hasText: 'VWCE' }),
+    ).toContainText('VWCE')
 
     await etf.getByRole('button', { name: 'Ver VWCE' }).click()
     await expect(page).toHaveURL(/\/inversion\?instrumento=[^&]+$/)

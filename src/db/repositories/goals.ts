@@ -1,4 +1,4 @@
-/** `goals` repository (WP6) — savings/investment targets. */
+/** `goals` repository — savings/investment targets. */
 
 import { and, eq } from 'drizzle-orm'
 import { Effect } from 'effect'

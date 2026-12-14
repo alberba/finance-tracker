@@ -1,6 +1,9 @@
+import { Effect } from 'effect'
+
 import type { Category } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
-import { resolveEntityId, syncCreate, syncRemove, syncUpdate } from './command-mapping'
+import { syncCreate, syncRemove, syncUpdate, type IntentionError } from './command-mapping'
+import type { ClientRuntimeServices } from './runtime'
 
 /**
  * Category writes as domain intentions (#607, the first entity to fix the
@@ -9,45 +12,58 @@ import { resolveEntityId, syncCreate, syncRemove, syncUpdate } from './command-m
  * command is rebuilt from the live state in the store, never from a stale
  * before/after snapshot or a name lookup: renaming is one `update` of the
  * same row, so everything referencing the id keeps hanging off it.
+ *
+ * Intentions return effects (#625); the store action that accepted the
+ * change runs them and shows a typed failure.
  */
 
 /** Publishes the creation of a category already in the live state, under its minted id. */
-export async function publishCategoryCreate(category: Category): Promise<void> {
-  await syncCreate('category', category.id, {
-    name: category.name,
-    kind: category.kind,
-    sortOrder: category.sortOrder,
-    emoji: category.emoji ?? null,
+export function publishCategoryCreate(
+  category: Category,
+): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    yield* syncCreate('category', category.id, {
+      name: category.name,
+      kind: category.kind,
+      sortOrder: category.sortOrder,
+      emoji: category.emoji ?? null,
+    })
+  })
+}
+
+/** Publishes the live name of the category with this id. */
+export function publishCategoryRename(
+  id: string,
+): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const category = liveCategory(id)
+    if (!category) return
+    yield* syncUpdate('category', id, { name: category.name }, category.version)
+  })
+}
+
+/** Publishes the emoji override of the category with this id (`null` resets it). */
+export function publishCategoryEmoji(
+  id: string,
+  emoji: string | null,
+): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const category = liveCategory(id)
+    yield* syncUpdate('category', id, { emoji }, category?.version)
   })
 }
 
 /**
- * The id to reference a category by, waiting for its still-queued create to
- * land in the outbox first: a movement, goal or budget cell that references
- * a just-created category must not overtake its create in the queue (the
- * server would reject the reference). Falls back to the id itself when no
- * create is in flight (already synced, or never published).
+ * Publishes the removal of the category with this id. `version` is the one
+ * the caller saw before removing it from the State (#624).
  */
-export async function settledCategoryId(id: string | null): Promise<string | null> {
-  if (!id) return null
-  return (await resolveEntityId('category', id)) ?? id
-}
-
-/** Publishes the live name of the category with this id. */
-export async function publishCategoryRename(id: string): Promise<void> {
-  const category = liveCategory(id)
-  if (!category) return
-  await syncUpdate('category', id, { name: category.name })
-}
-
-/** Publishes the emoji override of the category with this id (`null` resets it). */
-export async function publishCategoryEmoji(id: string, emoji: string | null): Promise<void> {
-  await syncUpdate('category', id, { emoji })
-}
-
-/** Publishes the removal of the category with this id. */
-export async function publishCategoryRemove(id: string): Promise<void> {
-  await syncRemove('category', id)
+export function publishCategoryRemove(
+  id: string,
+  version?: number,
+): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    yield* syncRemove('category', id, version)
+  })
 }
 
 /**
@@ -56,16 +72,23 @@ export async function publishCategoryRemove(id: string): Promise<void> {
  * before the move), in the new order — not one upsert per row deduced from
  * comparing name lists.
  */
-export async function publishCategoryOrder(
+export function publishCategoryOrder(
   previousSortOrders: ReadonlyMap<string, number>,
-): Promise<void> {
-  const ordered = [...useFinancialStateStore().state.categories].sort(
-    (a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id),
-  )
-  for (const category of ordered) {
-    if (previousSortOrders.get(category.id) === category.sortOrder) continue
-    await syncUpdate('category', category.id, { sortOrder: category.sortOrder })
-  }
+): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const ordered = [...useFinancialStateStore().state.categories].sort(
+      (a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id),
+    )
+    for (const category of ordered) {
+      if (previousSortOrders.get(category.id) === category.sortOrder) continue
+      yield* syncUpdate(
+        'category',
+        category.id,
+        { sortOrder: category.sortOrder },
+        category.version,
+      )
+    }
+  })
 }
 
 function liveCategory(id: string): Category | null {

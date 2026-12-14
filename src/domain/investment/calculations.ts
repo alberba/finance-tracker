@@ -3,7 +3,6 @@ import {
   computeAccountBalance as coreAccountBalance,
   computeInvestmentValue as coreInvestmentValue,
   getWealthByMonth as coreWealthByMonth,
-  matchesInvestmentAsset,
   movementBelongsToInvestmentAsset,
   type Entity,
   type Snapshot,
@@ -12,12 +11,9 @@ import {
 } from '../../lib/finance-core'
 import { accountsOfKind } from '../../lib/accounts'
 import { snapshotsByMonth } from '../../lib/wealth-snapshots'
-import { categoryNameOf } from '../../lib/categories'
 import { findLiquidityTargets } from '../../scripts/contribution-workflow'
 import type { State } from '../../scripts/types'
 import { round2 } from '../../scripts/utils'
-
-export { matchesInvestmentAsset }
 
 /** The investment accounts of the one collection (#608): a derived reading. */
 function assets(state: State): Entity[] {
@@ -35,15 +31,7 @@ function snapshots(state: State): Record<string, Snapshot> {
 }
 
 export function computeInvestmentValue(state: State, assetId: string, month: MonthOrStart): number {
-  return coreInvestmentValue(
-    assetId,
-    month,
-    assets(state),
-    transactions(state),
-    snapshots(state),
-    state.instruments,
-    state.categories,
-  )
+  return coreInvestmentValue(assetId, month, assets(state), transactions(state), snapshots(state))
 }
 
 export function computeAccountBalance(
@@ -61,14 +49,7 @@ export function computeAccountBalance(
 }
 
 export function wealthByMonth(state: State, month: MonthOrStart): WealthTotals {
-  return coreWealthByMonth(
-    month,
-    accounts(state),
-    transactions(state),
-    snapshots(state),
-    state.instruments,
-    state.categories,
-  )
+  return coreWealthByMonth(month, accounts(state), transactions(state), snapshots(state))
 }
 
 export function isBitvavoBrokerAccount(state: State, accountId: string): boolean {
@@ -123,16 +104,7 @@ export function computeInvestedCapitalByAsset(
   const contributions = state.transactions.reduce((sum, item) => {
     if (item.type !== 'investment') return sum
     if (Number(item.month) > month) return sum
-    if (
-      !movementBelongsToInvestmentAsset(
-        item,
-        asset as Entity,
-        assets(state),
-        state.instruments,
-        categoryNameOf(state.categories, item.categoryId),
-      )
-    )
-      return sum
+    if (!movementBelongsToInvestmentAsset(item, asset as Entity)) return sum
     return sum + Number(item.amount || 0)
   }, 0)
   return round2(openingCapital + contributions)

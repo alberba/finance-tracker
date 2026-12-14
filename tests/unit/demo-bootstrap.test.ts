@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { buildDemoSeed } from '../../src/data/demo-seed'
 import demoBootstrap from '../../src/data/demo-bootstrap.json'
+import { parseSyncBootstrap } from '../../src/lib/client/sync-read-model'
 import { projectSyncState } from '../../src/lib/client/state-projection'
 import type { State } from '../../src/scripts/types'
 
@@ -12,15 +13,28 @@ import type { State } from '../../src/scripts/types'
  */
 const DEMO_SEED_NOW = new Date('2026-12-10T10:00:00.000Z')
 
+/**
+ * The sync `version` (and budget row ids) ride on the projected entities
+ * since #624 but are not visible data: the seed has none to compare against,
+ * so the visible reading drops them.
+ */
+function withoutSyncIdentity<T extends { version?: number }>(entity: T): Omit<T, 'version'> {
+  const { version: _version, ...rest } = entity
+  void _version
+  return rest
+}
+
 function visibleState(state: State) {
   return {
-    accounts: state.accounts,
-    categories: [...state.categories].sort(
-      (a, b) =>
-        ['income', 'expense', 'saving', 'investment'].indexOf(a.kind) -
-          ['income', 'expense', 'saving', 'investment'].indexOf(b.kind) ||
-        a.sortOrder - b.sortOrder,
-    ),
+    accounts: state.accounts.map(withoutSyncIdentity),
+    categories: [...state.categories]
+      .sort(
+        (a, b) =>
+          ['income', 'expense', 'saving', 'investment'].indexOf(a.kind) -
+            ['income', 'expense', 'saving', 'investment'].indexOf(b.kind) ||
+          a.sortOrder - b.sortOrder,
+      )
+      .map(withoutSyncIdentity),
     transactions: [...state.transactions]
       .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
       .map((transaction) => ({
@@ -40,14 +54,21 @@ function visibleState(state: State) {
         units: transaction.units ?? null,
         unitPrice: transaction.unitPrice ?? null,
       })),
-    subscriptions: state.subscriptions,
-    wealthSnapshots: [...state.wealthSnapshots].sort(
-      (a, b) => a.year - b.year || a.month - b.month,
-    ),
-    budgetCells: [...state.budgetCells].sort(
-      (a, b) => a.year - b.year || a.month - b.month || a.categoryId.localeCompare(b.categoryId),
-    ),
-    goals: state.goals,
+    subscriptions: state.subscriptions.map(withoutSyncIdentity),
+    wealthSnapshots: [...state.wealthSnapshots]
+      .sort((a, b) => a.year - b.year || a.month - b.month)
+      .map(withoutSyncIdentity),
+    budgetCells: [...state.budgetCells]
+      .sort(
+        (a, b) => a.year - b.year || a.month - b.month || a.categoryId.localeCompare(b.categoryId),
+      )
+      .map((cell) => {
+        const { id: _id, version: _version, ...visible } = cell
+        void _id
+        void _version
+        return visible
+      }),
+    goals: state.goals.map(withoutSyncIdentity),
     contributions: [...state.contributions]
       .sort((a, b) => (a.portfolioDate || a.date).localeCompare(b.portfolioDate || b.date))
       .map((contribution) => ({
@@ -61,14 +82,12 @@ function visibleState(state: State) {
       })),
     instruments: state.instruments.map((instrument) => ({
       id: instrument.id,
-      investmentAssetId: instrument.investmentAssetId,
       type: instrument.type,
       symbol: instrument.symbol,
       market: instrument.market,
       currency: instrument.currency,
-      provider: instrument.provider,
+      provider: instrument.provider ?? null,
       active: instrument.active,
-      openingUnits: instrument.openingUnits ?? 0,
     })),
     quotes: Object.fromEntries(
       Object.entries(state.quotes).map(([id, quote]) => [
@@ -76,8 +95,8 @@ function visibleState(state: State) {
         { price: quote.price, currency: quote.currency, previousClose: quote.previousClose },
       ]),
     ),
-    recurringRules: state.recurringRules,
-    pendingMovements: state.pendingMovements,
+    recurringRules: state.recurringRules.map(withoutSyncIdentity),
+    pendingMovements: state.pendingMovements.map(withoutSyncIdentity),
     currency: state.currency,
     year: state.year,
   }
@@ -85,7 +104,10 @@ function visibleState(state: State) {
 
 describe('bootstrap de ejemplo del demo', () => {
   const expected = buildDemoSeed(DEMO_SEED_NOW)
-  const projected = projectSyncState(JSON.parse(JSON.stringify(demoBootstrap)), expected.year)
+  const projected = projectSyncState(
+    parseSyncBootstrap(JSON.parse(JSON.stringify(demoBootstrap))),
+    expected.year,
+  )
 
   it('proyecta los mismos datos visibles que la semilla demo', () => {
     expect(visibleState(projected)).toEqual(visibleState(expected))

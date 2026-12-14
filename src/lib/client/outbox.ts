@@ -1,5 +1,5 @@
 /**
- * Persistent, ordered client outbox (WP7) mirroring `POST /api/sync`'s
+ * Persistent, ordered client outbox mirroring `POST /api/sync`'s
  * command contract exactly — it validates every enqueued command against
  * the same `syncCommandSchema` the server uses
  * (`src/lib/server/sync/command-schemas.ts`, imported read-only), so a
@@ -317,7 +317,7 @@ function editablePatch(
  * may mint the entity's own identity (`id`, ADR 0001) and the server accepts
  * it in the same `create` — the bare schemas would reject it and drop the
  * write (issue #143). Enqueueing a bad command would otherwise poison the
- * batch (WP4's fail-fast semantics).
+ * batch (`POST /api/sync` is fail-fast).
  */
 export const enqueue = (
   command: OutboxCommandInput,
@@ -422,7 +422,7 @@ export const listAll = (): Effect.Effect<OutboxEntry[], ClientStorageError, Clie
     return result
   })
 
-/** Returns the next `limit` entries to send, in FIFO order (WP4 batches ≤5). */
+/** Returns the next `limit` entries to send, in FIFO order (batches are ≤5). */
 export const peekBatch = (
   limit = 5,
 ): Effect.Effect<OutboxEntry[], ClientStorageError, ClientStorage> =>

@@ -10,6 +10,7 @@ import { formatMonthName } from '../lib/format'
 import { publishWealthSnapshotSave } from '../lib/client/wealth-snapshot'
 import { wealthSnapshotOf } from '../lib/wealth-snapshots'
 import { useFinancialStateStore } from './financial-state'
+import { useSyncStore } from './sync'
 import { useUiStore } from './ui'
 
 export const useWealthStore = defineStore('wealth', () => {
@@ -60,7 +61,10 @@ export const useWealthStore = defineStore('wealth', () => {
         }
       })
     })
-    void publishWealthSnapshotSave(snapshotId, { create: created })
+    void useSyncStore().runIntention(
+      publishWealthSnapshotSave(snapshotId, { create: created }),
+      undefined,
+    )
     if (notify) showToast(`Snapshot de ${formatMonthName(targetMonth).toLowerCase()} guardado.`)
   }
 

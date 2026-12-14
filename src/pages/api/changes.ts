@@ -1,5 +1,5 @@
 /**
- * `GET /api/changes?since&cursor` (WP4) — pure read, never writes. Walks
+ * `GET /api/changes?since&cursor` — pure read, never writes. Walks
  * `sync_changes` for every change with `revision > since`, for the
  * authenticated user only. `cursor` is accepted as an alias for `since`
  * (both name the same revision cursor) so a client that persisted its

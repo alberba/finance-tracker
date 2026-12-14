@@ -8,13 +8,20 @@ import NeonInvestmentInstrumentPositions from '../../src/neon/sections/investmen
 import { makeState } from '../helpers/state'
 import type { Transaction } from '../../src/scripts/types'
 
-function buy(id: string, month: Month, units: number, price: number, extra: Partial<Transaction> = {}): Transaction {
+function buy(
+  id: string,
+  month: Month,
+  units: number,
+  price: number,
+  extra: Partial<Transaction> = {},
+): Transaction {
   return {
     id,
     date: `2026-0${month}-10`,
     month,
     type: 'investment',
     accountId: 'cash',
+    destinationAccountId: 'crypto',
     categoryId: 'Crypto',
     description: 'Compra ETH',
     amount: units * price,
@@ -43,10 +50,9 @@ function ethDetail() {
     instruments: [
       {
         id: 'i-eth',
-        investmentAssetId: 'crypto',
         type: 'crypto',
         symbol: 'ETH',
-        market: '',
+        market: 'cripto',
         currency: 'EUR',
         provider: 'yahoo',
         active: true,
@@ -55,7 +61,11 @@ function ethDetail() {
     quotes: {},
     transactions: [
       buy('t1', 1, 10, 100, { instrumentId: 'i-eth' }),
-      buy('t2', 2, 4, 120, { categoryId: 'Bitvavo' }),
+      buy('t2', 2, 4, 120, {
+        categoryId: 'Bitvavo',
+        instrumentId: 'i-eth',
+        destinationAccountId: 'bitvavo',
+      }),
     ],
     wealthSnapshots: [
       { id: 'snap-2026-03', year: 2026, month: 3, balances: { crypto: 1200, bitvavo: 600 } },

@@ -1,17 +1,24 @@
 /**
- * Transactions + investment-trade-detail extension repository (WP6).
+ * Transactions + investment-trade-detail extension repository.
  *
- * `investmentTradeDetails.quantity` is a decimal string, not a minimal-unit
- * money column (see `src/db/schema/transactions.ts`), so it passes through
- * unconverted; `priceMinor`/`feeMinor` go through the money boundary like
- * every other amount column.
+ * The column translation lives only here (#623): `investmentTradeDetails.quantity`
+ * is a decimal string (see `src/db/schema/transactions.ts`) and surfaces as
+ * the number `units`; `priceMinor`/`feeMinor` go through the money boundary
+ * like every other amount column and surface as `unitPrice`/`fee`. Above
+ * this repository the operation only ever speaks `units`/`unitPrice`.
  */
 
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import { lift } from '../database'
 import { fromMinorUnits, toMinorUnits } from '../../lib/money'
 import type { RemoteOperation } from '../../lib/bitvavo-types'
-import { investmentTradeDetails, transactions } from '../schema'
+import {
+  investmentTradeDetails,
+  marketInstruments,
+  syncCommands,
+  transactions,
+  userInstruments,
+} from '../schema'
 import {
   type Db,
   RejectedCommandError,
@@ -29,9 +36,10 @@ export type TransactionRow = Omit<typeof transactions.$inferSelect, 'amountMinor
 }
 export type InvestmentTradeDetailRow = Omit<
   typeof investmentTradeDetails.$inferSelect,
-  'priceMinor' | 'feeMinor'
+  'quantity' | 'priceMinor' | 'feeMinor'
 > & {
-  price: number
+  units: number
+  unitPrice: number
   fee: number
 }
 
@@ -42,8 +50,8 @@ export type InvestmentTradeDetailRow = Omit<
  * at all.
  */
 export interface MovementOperationInput {
-  symbol?: string | null
-  instrumentId?: string | null
+  /** Catalog instrument id (#622): every operation points at one. */
+  instrumentId: string
   side: string
   units: number
   unitPrice: number
@@ -119,8 +127,15 @@ async function createSql(
       throw new RejectedCommandError('El ahorro necesita una cuenta destino.')
     }
     await assertSavingAccounts(db, userId, { accountId: input.accountId, destinationAccountId })
-  } else if (destinationAccountId) {
+  } else if (input.type === 'investment') {
+    // #622: una inversión nace con su cuenta y con su operación.
+    if (!destinationAccountId) {
+      throw new RejectedCommandError('La inversión necesita una cuenta destino.')
+    }
     await assertInvestmentDestination(db, userId, destinationAccountId)
+    if (!input.operation) {
+      throw new RejectedCommandError('La inversión necesita su operación e instrumento.')
+    }
   }
   const now = nowIso()
   const [row] = await db
@@ -193,8 +208,15 @@ async function updateSql(
       accountId: nextAccountId,
       destinationAccountId: nextDestination,
     })
-  } else if (nextType === 'investment' && nextDestination) {
-    await assertInvestmentDestination(db, userId, nextDestination)
+  } else if (nextType === 'investment') {
+    if (!nextDestination) {
+      throw new RejectedCommandError('La inversión necesita una cuenta destino.')
+    }
+    // A destination already stored is not revalidated (an imported movement
+    // may land in the configured account); a new one must be an investment account.
+    if (nextDestination !== existing.destinationAccountId) {
+      await assertInvestmentDestination(db, userId, nextDestination)
+    }
   }
   const [row] = await db
     .update(transactions)
@@ -295,11 +317,10 @@ async function bulkInsertSql(
 
 export interface CreateInvestmentTradeDetailInput {
   transactionId: string
-  instrumentId?: string | null
-  symbol?: string | null
+  instrumentId: string
   side: string
-  quantity: string
-  price: number
+  units: number
+  unitPrice: number
   fee: number
   currency: string
 }
@@ -307,10 +328,12 @@ export interface CreateInvestmentTradeDetailInput {
 function toInvestmentTradeDetailRow(
   row: typeof investmentTradeDetails.$inferSelect,
 ): InvestmentTradeDetailRow {
+  const { quantity, priceMinor, feeMinor, ...rest } = row
   return {
-    ...row,
-    price: fromMinorUnits(row.priceMinor, row.currency),
-    fee: fromMinorUnits(row.feeMinor, row.currency),
+    ...rest,
+    units: Number(quantity),
+    unitPrice: fromMinorUnits(priceMinor, row.currency),
+    fee: fromMinorUnits(feeMinor, row.currency),
   }
 }
 
@@ -378,11 +401,10 @@ async function createTradeDetailSql(
     .values({
       userId,
       transactionId: input.transactionId,
-      instrumentId: input.instrumentId ?? null,
-      symbol: input.symbol ?? null,
+      instrumentId: input.instrumentId,
       side: input.side,
-      quantity: input.quantity,
-      priceMinor: toMinorUnits(input.price, input.currency),
+      quantity: String(input.units),
+      priceMinor: toMinorUnits(input.unitPrice, input.currency),
       feeMinor: toMinorUnits(input.fee, input.currency),
       currency: input.currency,
       createdAt: now,
@@ -398,6 +420,60 @@ async function createTradeDetailSql(
  * removes it. `undefined` means the caller said nothing about the operation
  * and the stored one is left alone; `null` means there is none.
  */
+/**
+ * The operation's instrument must exist in the catalog, and the user tracks
+ * it: a ficha is created when missing, so a movement never points at an
+ * instrument the person does not have (#622). Returns the catalog id to
+ * store: a client-minted provisional id resolves through the applied
+ * tracking-link create that carried it (its identity may have matched an
+ * existing catalog row created elsewhere).
+ */
+async function assertInstrumentTracked(
+  db: Db,
+  userId: string,
+  instrumentId: string,
+): Promise<string> {
+  const [catalog] = await db
+    .select({ id: marketInstruments.id })
+    .from(marketInstruments)
+    .where(eq(marketInstruments.id, instrumentId))
+  let resolvedId = instrumentId
+  if (!catalog) {
+    const mapped = await db
+      .select({
+        instrumentId: sql<string>`json_extract(${syncCommands.result}, '$.entity.instrumentId')`,
+      })
+      .from(syncCommands)
+      .where(
+        and(
+          eq(syncCommands.userId, userId),
+          eq(syncCommands.status, 'applied'),
+          sql`json_extract(${syncCommands.payload}, '$.data.instrumentId') = ${instrumentId}`,
+        ),
+      )
+      .limit(1)
+    const mappedId = mapped[0]?.instrumentId
+    if (!mappedId) throw new RejectedCommandError('Instrumento no encontrado.')
+    const [existing] = await db
+      .select({ id: marketInstruments.id })
+      .from(marketInstruments)
+      .where(eq(marketInstruments.id, mappedId))
+    if (!existing) throw new RejectedCommandError('Instrumento no encontrado.')
+    resolvedId = mappedId
+  }
+  const [link] = await db
+    .select({ id: userInstruments.id })
+    .from(userInstruments)
+    .where(and(eq(userInstruments.userId, userId), eq(userInstruments.instrumentId, resolvedId)))
+  if (!link) {
+    const now = nowIso()
+    await db
+      .insert(userInstruments)
+      .values({ userId, instrumentId: resolvedId, createdAt: now, updatedAt: now })
+  }
+  return resolvedId
+}
+
 async function writeOperation(
   db: Db,
   userId: string,
@@ -426,9 +502,15 @@ async function writeOperation(
     }
     return
   }
+  if (!['buy', 'sell', 'opening'].includes(operation.side)) {
+    throw new RejectedCommandError('Lado de la operación no válido.')
+  }
+  if (!operation.instrumentId) {
+    throw new RejectedCommandError('La operación necesita su instrumento.')
+  }
+  const instrumentId = await assertInstrumentTracked(db, userId, operation.instrumentId)
   const values = {
-    instrumentId: operation.instrumentId ?? null,
-    symbol: operation.symbol ?? null,
+    instrumentId,
     side: operation.side,
     quantity: String(operation.units),
     priceMinor: toMinorUnits(operation.unitPrice, currency),

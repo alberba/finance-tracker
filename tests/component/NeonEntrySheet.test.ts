@@ -10,17 +10,21 @@ import { useUiStore } from '../../src/stores/ui'
 
 const showToast = vi.hoisted(() => vi.fn())
 vi.mock('../../src/scripts/toast', () => ({ showToast }))
-vi.mock('../../src/lib/client/movement-commands', () => ({
-  publishMovementCreate: vi.fn(),
-  publishMovementUpdate: vi.fn(),
-  publishMovementRemove: vi.fn(),
-  publishMovementsCreate: vi.fn(),
-  publishMovementsUpdate: vi.fn(),
-  publishMovementsRemove: vi.fn(),
-  buildMovementSavePublication: vi.fn(),
-  buildMovementData: vi.fn(),
-  movementFingerprint: vi.fn(),
-}))
+vi.mock('../../src/lib/client/movement-commands', async () => {
+  const { Effect } = await import('effect')
+  const published = vi.fn(() => Effect.succeed(true))
+  return {
+    publishMovementCreate: published,
+    publishMovementUpdate: published,
+    publishMovementRemove: published,
+    publishMovementsCreate: published,
+    publishMovementsUpdate: published,
+    publishMovementsRemove: published,
+    buildMovementSavePublication: vi.fn(() => Effect.succeed(null)),
+    buildMovementData: vi.fn(() => Effect.succeed(null)),
+    movementFingerprint: vi.fn(),
+  }
+})
 
 let pinia: Pinia
 const wrappers: { unmount(): void }[] = []
@@ -136,7 +140,6 @@ describe('NeonEntrySheet: compra desde Inversión', () => {
       draft.instruments = [
         {
           id: 'i-eth',
-          investmentAssetId: 'crypto',
           type: 'crypto',
           symbol: 'ETH',
           market: 'CRYPTO',

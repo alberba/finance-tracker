@@ -27,7 +27,9 @@ export function computeInvestmentMovement(input: InvestmentDraftInput): Investme
     normalizedUnits * normalizedUnitPrice +
       (input.side === 'sell' ? -normalizedFee : normalizedFee),
   )
-  const signedAmount = input.side === 'sell' ? round2(-grossAmount) : grossAmount
+  // Apertura (#622): títulos ya tenidos —coste en el precio, ni un euro sale.
+  const signedAmount =
+    input.side === 'opening' ? 0 : input.side === 'sell' ? round2(-grossAmount) : grossAmount
 
   return {
     normalizedSymbol,
@@ -58,7 +60,7 @@ export function buildInvestmentDescription(
   units: number,
   symbol: string,
 ): string {
-  const action = side === 'sell' ? 'Venta' : 'Compra'
+  const action = side === 'sell' ? 'Venta' : side === 'opening' ? 'Apertura' : 'Compra'
   return `${action} ${formatUnits(units)} ${symbol}`.trim()
 }
 

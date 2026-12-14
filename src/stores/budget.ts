@@ -7,10 +7,10 @@ import { buildBudgetViewModel } from '../domain/budget/view-model'
 import { plannedAmount, upsertBudgetCell } from '../lib/budget-cells'
 import { categoriesOfKind, categoryNameOf } from '../lib/categories'
 import { publishBudgetCellSet } from '../lib/client/budget-write'
-import { settledCategoryId } from '../lib/client/category-write'
 import type { Category } from '../scripts/types'
 import { round2 } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
+import { useSyncStore } from './sync'
 
 export const useBudgetStore = defineStore('budget', () => {
   const financialStateStore = useFinancialStateStore()
@@ -30,12 +30,14 @@ export const useBudgetStore = defineStore('budget', () => {
       // Addressed by the cell's own natural key — category, explicit year,
       // month (ADR 0001; audit §4.4): the intention carries its year, so
       // editing another year's cell never depends on the active year. The
-      // category id is the one the cell already carries; its create, if
-      // still queued, lands first in the same flush.
-      const settledId = await settledCategoryId(categoryId)
-      if (!settledId) return
+      // category id is the one the cell already carries (#624); its create,
+      // if still landing in the queue, is awaited inside the intention so
+      // the cell does not overtake it.
       for (const [month, amount] of amounts) {
-        await publishBudgetCellSet(settledId, year, month, amount, currency)
+        await useSyncStore().runIntention(
+          publishBudgetCellSet(categoryId, year, month, amount, currency),
+          undefined,
+        )
       }
     })()
   }

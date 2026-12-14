@@ -7,8 +7,7 @@
   "scripts": {
     "cf:types": "wrangler types",
     "d1:migrate:local": "wrangler d1 migrations apply finance-tracker-db --local --persist-to .wrangler/state",
-    "db:repair-links": "tsx scripts/repair-instrument-links.ts",
-    "db:merge-accounts": "tsx scripts/merge-accounts-into-instruments.ts",
+    "db:migrate-instruments": "tsx scripts/migrate-instruments.ts",
     "reports:backfill": "tsx scripts/reports-backfill.ts",
     "setup:worktree": "bash scripts/setup-worktree.sh",
     "dev": "astro dev",

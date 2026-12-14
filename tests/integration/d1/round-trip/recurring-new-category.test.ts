@@ -50,6 +50,7 @@ function confirmAsNewCategoryInvestment() {
   return useRecurringStore().confirmPending(pendingId, {
     type: 'investment',
     accountId: BROKER_ID,
+    destinationAccountId: BROKER_ID,
     categoryId: category.id,
     description: 'Compra ETH',
     amount: 1,

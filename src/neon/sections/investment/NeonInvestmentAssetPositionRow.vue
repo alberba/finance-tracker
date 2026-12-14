@@ -32,7 +32,7 @@ const kind = computed(() =>
 )
 
 const LINK =
-  'text-row text-text outline-accent min-w-0 truncate font-bold after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-[-2px]'
+  'text-row text-text outline-accent min-w-0 truncate font-bold after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-[-2px] pointer-coarse:min-h-11'
 
 function onOpen(event: MouseEvent, instrumentId: string): void {
   // A modified click keeps the browser's own way of opening a link.

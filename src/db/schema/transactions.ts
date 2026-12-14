@@ -1,6 +1,7 @@
 /** Transactions and their optional investment-trade extension. */
 
-import { sqliteTable, text, integer, index, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { check, sqliteTable, text, integer, index, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { sql } from 'drizzle-orm'
 import {
   idColumn,
   createdAtColumn,
@@ -58,6 +59,11 @@ export const transactions = sqliteTable(
     // Per-account statement view.
     index('transactions_user_id_account_id_date_idx').on(table.userId, table.accountId, table.date),
     uniqueIndex('transactions_user_external_idx').on(table.userId, table.externalId),
+    // #622: an investment operation always carries its account (the destination).
+    check(
+      'transactions_investment_destination_check',
+      sql`${table.type} <> 'investment' or ${table.destinationAccountId} is not null`,
+    ),
   ],
 )
 
@@ -66,7 +72,7 @@ export const transactions = sqliteTable(
  * fields. `quantity` is stored as a decimal string (not `REAL`/`INTEGER`)
  * since fractional share/crypto units are not minimal-unit money amounts —
  * `src/lib/number.ts`'s `round8` remains the float-based
- * display concern for these, per WP2's scope note.
+ * display concern for these.
  */
 export const investmentTradeDetails = sqliteTable(
   'investment_trade_details',
@@ -79,11 +85,11 @@ export const investmentTradeDetails = sqliteTable(
       .notNull()
       .unique()
       .references(() => transactions.id, { onDelete: 'cascade' }),
-    instrumentId: text('instrument_id').references(() => marketInstruments.id),
-    // The ticker the user typed. `instrument_id` only resolves once the symbol
-    // matches a known instrument, so without this column the symbol of every
-    // movement on an untracked ticker is lost (audit §4.3).
-    symbol: text('symbol'),
+    // Every operation points at a catalog instrument (#622): no loose symbol.
+    instrumentId: text('instrument_id')
+      .notNull()
+      .references(() => marketInstruments.id),
+    /** `buy`, `sell` or `opening` (the pre-existing holding, amount 0). */
     side: text('side').notNull(),
     quantity: text('quantity').notNull(),
     priceMinor: moneyMinorColumn('price_minor'),
@@ -92,5 +98,8 @@ export const investmentTradeDetails = sqliteTable(
     createdAt: createdAtColumn(),
     updatedAt: updatedAtColumn(),
   },
-  (table) => [index('investment_trade_details_user_id_idx').on(table.userId)],
+  (table) => [
+    index('investment_trade_details_user_id_idx').on(table.userId),
+    check('investment_trade_details_side_check', sql`${table.side} in ('buy', 'sell', 'opening')`),
+  ],
 )

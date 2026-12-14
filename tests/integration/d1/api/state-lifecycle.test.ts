@@ -227,7 +227,9 @@ describe('POST /api/state/reset', () => {
 
     const accounts = await runWithDb(testDb.db, accountsRepository.listByUser(principal.userId))
     expect(accounts).toEqual([])
-    expect(await runWithDb(testDb.db, bitvavoRepository.getConnection(principal.userId))).toBeUndefined()
+    expect(
+      await runWithDb(testDb.db, bitvavoRepository.getConnection(principal.userId)),
+    ).toBeUndefined()
   })
 
   it('rejects deleting an account still used by a Bitvavo connection', async () => {
@@ -249,9 +251,9 @@ describe('POST /api/state/reset', () => {
       }),
     )
 
-    await expect(runWithDb(testDb.db, accountsRepository.remove(principal.userId, account.id))).rejects.toThrow(
-      'La cuenta tiene movimientos u otros datos asociados',
-    )
+    await expect(
+      runWithDb(testDb.db, accountsRepository.remove(principal.userId, account.id)),
+    ).rejects.toThrow('La cuenta tiene movimientos u otros datos asociados')
   })
 
   it('wipes owned children too, without leaving orphans or failing mid-way (§2.6)', async () => {
@@ -273,25 +275,35 @@ describe('POST /api/state/reset', () => {
     )
 
     // A part of a transaction: its investment operation.
+    const marketRepository = await import('../../../../src/db/repositories/market')
+    const destination = await runWithDb(
+      testDb.db,
+      accountsRepository.create(principal.userId, {
+        name: 'Cartera a borrar',
+        kind: 'investment',
+        currency: 'EUR',
+        openingBalance: 0,
+      }),
+    )
+    const instrument = await runWithDb(
+      testDb.db,
+      marketRepository.createInstrument({
+        symbol: 'TEST',
+        market: '',
+        type: 'etf',
+        currency: 'EUR',
+      }),
+    )
     const investmentTx = await runWithDb(
       testDb.db,
       transactionsRepository.create(principal.userId, {
         accountId: account.id,
+        destinationAccountId: destination.id,
         type: 'investment',
         date: '2026-09-01',
         amount: 100,
         currency: 'EUR',
-      }),
-    )
-    await runWithDb(
-      testDb.db,
-      transactionsRepository.createTradeDetail(principal.userId, {
-        transactionId: investmentTx.id,
-        side: 'buy',
-        quantity: '1',
-        price: 100,
-        fee: 1,
-        currency: 'EUR',
+        operation: { instrumentId: instrument.id, side: 'buy', units: 1, unitPrice: 100, fee: 1 },
       }),
     )
 

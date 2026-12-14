@@ -22,6 +22,7 @@ function operation(
     month: Number(date.slice(5, 7)) as Month,
     type: 'investment',
     accountId: 'broker',
+    destinationAccountId: category.toLowerCase(),
     categoryId: category,
     description: `${side === 'buy' ? 'Compra' : 'Venta'} ${units} VWCE`,
     amount: side === 'buy' ? gross + fee : gross - fee,
@@ -29,6 +30,7 @@ function operation(
     units,
     unitPrice,
     symbol: 'VWCE',
+    instrumentId: 'i-vwce',
     fee,
     declared,
   }
@@ -63,6 +65,7 @@ function portfolio(overrides: Record<string, unknown> = {}): State {
         type: 'investment',
         accountId: 'broker',
         categoryId: 'Oro',
+        destinationAccountId: 'oro',
         description: 'Aportación oro',
         amount: 200,
       },
@@ -74,7 +77,6 @@ function portfolio(overrides: Record<string, unknown> = {}): State {
     instruments: [
       {
         id: 'i-vwce',
-        investmentAssetId: 'fondos',
         type: 'etf',
         symbol: 'VWCE',
         market: 'XETRA',
@@ -150,7 +152,6 @@ describe('assetDetail', () => {
         ...portfolio().instruments,
         {
           id: 'i-iwda',
-          investmentAssetId: 'fondos',
           type: 'etf',
           symbol: 'IWDA',
           market: 'XETRA',
@@ -192,7 +193,7 @@ describe('assetDetail', () => {
         operation: 'Venta',
         fee: 'Comisión 1,00 €',
         feeCharged: true,
-        quantity: '5 × 130,00 €',
+        detail: '5 × 130,00 €',
         total: '+649,00 €',
       },
       expect.objectContaining({
@@ -205,7 +206,7 @@ describe('assetDetail', () => {
       expect.objectContaining({
         id: 't1',
         fee: 'Comisión 1,50 €',
-        quantity: '10 × 100,00 €',
+        detail: '10 × 100,00 €',
       }),
     ])
   })
@@ -216,7 +217,7 @@ describe('assetDetail', () => {
 
   it('un movimiento sin títulos se lista con su descripción', () => {
     const row = detailOf('oro')?.years[0].rows[0]
-    expect(row).toMatchObject({ operation: 'Aportación oro', side: null, quantity: '', fee: '' })
+    expect(row).toMatchObject({ operation: 'Aportación oro', side: null, detail: '', fee: '' })
     expect(detailOf('oro')?.count).toBe('1 operación')
   })
 

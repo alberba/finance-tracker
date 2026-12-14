@@ -16,6 +16,7 @@ import { startRoundTrip, type RoundTrip } from './harness'
 import { runWithDb } from '../../../../src/db/database'
 
 const accountId = 'movement-account'
+const investmentAccountId = 'movement-investment'
 const categoryIds = { Acciones: '', Fondos: '', Ocio: '', Nómina: '' }
 let investmentInput = {
   date: '2026-09-12',
@@ -28,6 +29,7 @@ let investmentInput = {
   fee: '1.20',
   movementCurrency: 'USD',
   accountId,
+  destinationAccountId: investmentAccountId,
   declared: true,
 }
 
@@ -43,6 +45,16 @@ describe('round trip: shared movement commands (#263)', () => {
           id: accountId,
           name: 'MyInvestor',
           kind: 'cash',
+          currency: 'EUR',
+          openingBalance: 0,
+        }),
+      )
+      await runWithDb(
+        db,
+        accounts.create(userId, {
+          id: investmentAccountId,
+          name: 'Cartera',
+          kind: 'investment',
           currency: 'EUR',
           openingBalance: 0,
         }),
@@ -67,7 +79,8 @@ describe('round trip: shared movement commands (#263)', () => {
         db,
         market.createInstrument({
           symbol: 'VWCE',
-          normalizedSymbol: 'VWCE',
+          market: '',
+          type: 'etf',
           provider: 'yahoo',
           currency: 'USD',
         }),
@@ -78,14 +91,14 @@ describe('round trip: shared movement commands (#263)', () => {
         db,
         market.createUserInstrument(userId, {
           instrumentId: instrument.id,
-          alias: accountId,
         }),
       )
       const canonicalInstrument = await runWithDb(
         db,
         market.createInstrument({
           symbol: 'IWDA',
-          normalizedSymbol: 'IWDA',
+          market: '',
+          type: 'etf',
           provider: 'yahoo',
           currency: 'USD',
         }),
@@ -94,7 +107,6 @@ describe('round trip: shared movement commands (#263)', () => {
         db,
         market.createUserInstrument(userId, {
           instrumentId: canonicalInstrument.id,
-          alias: accountId,
         }),
       )
     })
@@ -165,10 +177,10 @@ describe('round trip: shared movement commands (#263)', () => {
       .find((payload) => payload.tradeDetail)
     expect(createPayload).toMatchObject({
       tradeDetail: {
-        symbol: 'VWCE',
+        instrumentId,
         side: 'buy',
-        quantity: '10',
-        price: 120.5,
+        units: 10,
+        unitPrice: 120.5,
         fee: 1.2,
         currency: 'USD',
       },
@@ -293,7 +305,7 @@ describe('round trip: shared movement commands (#263)', () => {
     },
   )
 
-  it('keeps an investment without an operation and its own currency after reload', async () => {
+  it('una inversión sin cuenta destino no se publica (#622)', async () => {
     useMovementsStore().addTransaction({
       date: '2026-09-12',
       month: 9,
@@ -303,27 +315,11 @@ describe('round trip: shared movement commands (#263)', () => {
       description: 'Inversión sin operación',
       amount: 100,
     })
-    const first = await trip.reload()
-    useFinancialStateStore().commitState((draft) => {
-      draft.transactions[0].movementCurrency = 'USD'
-    })
-    useMovementsStore().saveEdit(first.transactions[0].id, {
-      date: '2026-09-12',
-      accountId,
-      type: 'investment',
-      categoryId: categoryIds.Acciones,
-      description: 'Inversión revisada sin operación',
-      amount: '100',
-    })
-
     const reloaded = await trip.reload()
-    expect(reloaded.transactions[0].movementCurrency).toBe('USD')
-    expect(reloaded.transactions[0]).not.toHaveProperty('side')
-    expect(reloaded.transactions[0]).not.toHaveProperty('units')
-    expect(reloaded.transactions[0]).not.toHaveProperty('unitPrice')
+    expect(reloaded.transactions).toHaveLength(0)
   })
 
-  it('does not invent an operation when an expense becomes an investment', async () => {
+  it('convertir un gasto en inversión sin cuenta destino no se publica (#622)', async () => {
     useMovementsStore().addTransaction({
       date: '2026-09-12',
       month: 9,
@@ -343,7 +339,7 @@ describe('round trip: shared movement commands (#263)', () => {
       amount: '100',
     })
     const reloaded = await trip.reload()
-    expect(reloaded.transactions[0]).toMatchObject({ type: 'investment', amount: 100 })
+    expect(reloaded.transactions[0]).toMatchObject({ type: 'expense', amount: 100 })
     expect(reloaded.transactions[0]).not.toHaveProperty('side')
     expect(reloaded.transactions[0]).not.toHaveProperty('units')
     expect(reloaded.transactions[0]).not.toHaveProperty('unitPrice')
@@ -412,6 +408,7 @@ describe('round trip: shared movement commands (#263)', () => {
           id: 'pending-purchase',
           recurringRuleId: 'purchase-rule',
           accountId,
+          destinationAccountId: investmentAccountId,
           amount: 1206.2,
           currency: 'EUR',
           dueDate: '2026-09-12',
@@ -468,7 +465,11 @@ describe('round trip: shared movement commands (#263)', () => {
     })
     trip.setOffline(false)
     const reloaded = await trip.reload()
-    expect(reloaded.transactions[0]).toMatchObject(offline.transactions[0])
+    // Everything the offline State showed survives the sync; only the
+    // version moves on (#624: the State now carries it).
+    const { version: offlineVersion, ...expected } = offline.transactions[0]
+    expect(reloaded.transactions[0]).toMatchObject(expected)
+    expect(reloaded.transactions[0].version).toBeGreaterThan(offlineVersion ?? 0)
   })
 
   it('can reference an account still awaiting server confirmation', async () => {

@@ -241,7 +241,13 @@
       "accountId": "myinvestor",
       "description": "Aportación fondo indexado",
       "amount": 200,
-      "categoryId": "seed-category-investment-0"
+      "categoryId": "seed-category-investment-0",
+      "symbol": "FNDX",
+      "instrumentId": "seed-vwce",
+      "side": "buy",
+      "units": 2,
+      "unitPrice": 100,
+      "destinationAccountId": "fondos-indexados"
     },
     {
       "id": "seed-tx-013",
@@ -251,7 +257,13 @@
       "accountId": "bitvavo",
       "description": "Compra cripto",
       "amount": 50,
-      "categoryId": "seed-category-investment-8"
+      "categoryId": "seed-category-investment-8",
+      "symbol": "BTC",
+      "instrumentId": "seed-btc",
+      "side": "buy",
+      "units": 0.001,
+      "unitPrice": 50000,
+      "destinationAccountId": "crypto"
     },
     {
       "id": "seed-tx-014",
@@ -371,7 +383,13 @@
       "accountId": "myinvestor",
       "description": "Aportación fondo indexado",
       "amount": 200,
-      "categoryId": "seed-category-investment-0"
+      "categoryId": "seed-category-investment-0",
+      "symbol": "FNDX",
+      "instrumentId": "seed-vwce",
+      "side": "buy",
+      "units": 2,
+      "unitPrice": 100,
+      "destinationAccountId": "fondos-indexados"
     },
     {
       "id": "seed-tx-026",
@@ -501,7 +519,13 @@
       "accountId": "myinvestor",
       "description": "Aportación fondo indexado",
       "amount": 200,
-      "categoryId": "seed-category-investment-0"
+      "categoryId": "seed-category-investment-0",
+      "symbol": "FNDX",
+      "instrumentId": "seed-vwce",
+      "side": "buy",
+      "units": 2,
+      "unitPrice": 100,
+      "destinationAccountId": "fondos-indexados"
     },
     {
       "id": "seed-tx-039",
@@ -511,7 +535,13 @@
       "accountId": "bitvavo",
       "description": "Compra cripto",
       "amount": 50,
-      "categoryId": "seed-category-investment-8"
+      "categoryId": "seed-category-investment-8",
+      "symbol": "BTC",
+      "instrumentId": "seed-btc",
+      "side": "buy",
+      "units": 0.001,
+      "unitPrice": 50000,
+      "destinationAccountId": "crypto"
     }
   ],
   "wealthSnapshots": [
@@ -2526,6 +2556,26 @@
       "kind": "investment",
       "name": "Crypto",
       "sortOrder": 8
+    }
+  ],
+  "instruments": [
+    {
+      "id": "seed-vwce",
+      "type": "etf",
+      "symbol": "FNDX",
+      "market": "XETRA",
+      "currency": "EUR",
+      "provider": "yahoo",
+      "active": true
+    },
+    {
+      "id": "seed-btc",
+      "type": "crypto",
+      "symbol": "BTC",
+      "market": "cripto",
+      "currency": "EUR",
+      "provider": "coingecko",
+      "active": true
     }
   ]
 }
