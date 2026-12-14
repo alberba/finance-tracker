@@ -21,20 +21,27 @@ const HEAVY = [
 const LOGS = '.scratch/gate'
 const TAIL = 40
 
-function step([name, command, args]) {
+export function step([name, command, args]) {
   const log = resolve(LOGS, `${name}.log`)
   const out = createWriteStream(log)
   const started = Date.now()
   return new Promise((done) => {
-    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] })
-    child.stdout.pipe(out, { end: false })
-    child.stderr.pipe(out, { end: false })
-    child.on('close', (code) => {
+    let finished = false
+    const finish = (code) => {
+      if (finished) return
+      finished = true
       out.end()
       const seconds = ((Date.now() - started) / 1000).toFixed(1)
       console.log(`${code === 0 ? 'ok  ' : 'FALLA'} ${name.padEnd(12)} ${seconds.padStart(5)} s`)
       done({ name, log, ok: code === 0 })
-    })
+    }
+    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] })
+    child.stdout.pipe(out, { end: false })
+    child.stderr.pipe(out, { end: false })
+    // Sin binario (p. ej. `bunx` fuera del PATH), `spawn` emite `error` y no siempre `close`
+    // con código: sin esto el gate rompía con stack trace en vez de marcar el paso FALLA.
+    child.on('error', () => finish(1))
+    child.on('close', (code) => finish(code))
   })
 }
 
