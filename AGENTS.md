@@ -20,8 +20,10 @@
 - See a UI change: `bun run shot <ruta…>` (1512 and 390 px, demo data or `--account`, dark theme,
   no entry animation; starts this worktree's server if needed) writes PNGs to `.scratch/shots/`.
   Don't write ad-hoc Playwright scripts for screenshots.
-- Run, log in locally or deploy: read [self-hosting](docs/operations/self-hosting.md) for
-  `bun run dev:worktree`/`dev:account` (daily work, own data), Docker, SQLite and production on Oracle; [authentication](docs/operations/authentication.md) for Better Auth.
+- Run or log in locally (dev server, `dev:account`, `shot`, `db:query`, phone): read
+  [dev-local](docs/operations/dev-local.md). Docker, SQLite and production on Oracle:
+  [self-hosting](docs/operations/self-hosting.md); Better Auth:
+  [authentication](docs/operations/authentication.md).
 - Coding and review: [CODING_STANDARDS.md](CODING_STANDARDS.md) is authoritative, including the
   Standards axis of `/code-review`. Report conflicting narrative docs as drift.
 - Tests (Vitest, Vue, Astro or Playwright): before writing, modifying or deleting one, read

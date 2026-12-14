@@ -22,7 +22,7 @@ Con varios worktrees a la vez, usa `bun run dev:worktree` en lugar de `bun run d
 del worktree (4321 en el checkout principal) y ajusta `BETTER_AUTH_URL` en `.dev.vars` para que el
 login de Better Auth coincida con él. Se para con `bunx astro dev stop`.
 Para entrar con tu cuenta y tus datos (export JSON): `bun run dev:account <correo> [export.json]`,
-detallado en [self-hosting](docs/operations/self-hosting.md#desarrollo-diario-bun-run-devworktree).
+detallado en [desarrollo local](docs/operations/dev-local.md).
 
 Sesiones y proveedores de login: [autenticación](docs/operations/authentication.md).
 Node/SQLite, Docker y arranque o archivado de worktrees en Orca:

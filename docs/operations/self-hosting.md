@@ -2,49 +2,8 @@
 
 ## Desarrollo diario: `bun run dev:worktree`
 
-Para trabajar en el código y el diseño, sin Docker:
-
-```sh
-bun run setup:worktree   # una vez por worktree: .dev.vars (con su BETTER_AUTH_URL), dependencias y D1 local
-bun run dev:worktree     # Astro con hot reload en el puerto del worktree
-```
-
-`bun run dev:status` dice en qué worktree y rama estás, si el servidor de este worktree está en
-marcha (y en qué URL), si `BETTER_AUTH_URL` no coincide con su puerto y qué cuentas hay en la D1
-local. Solo lee. Un servidor en el puerto de otro worktree usa otra D1: tu contraseña no vale allí.
-
-`bun run db:query "<sql>"` consulta en solo lectura la D1 local de este worktree (sin SQL, lista las
-tablas).
-
-Para probar en un móvil real:
-
-- Misma Wi-Fi (iPhone o Android): `bun run dev:worktree --lan` escucha en la red y pone
-  `BETTER_AUTH_URL` en la IP local (`http://192.168.x.y:<puerto>`). Usa esa URL también en el
-  ordenador: con `localhost` el login da «invalid origin». `/demo` no necesita login.
-- Android por USB: `adb reverse tcp:<puerto> tcp:<puerto>` y abre `http://localhost:<puerto>` en el
-  móvil, con `bun run dev:worktree` normal.
-
-`bun run shot <ruta…>` captura páginas de este worktree a 1512 y 390 px en `.scratch/shots/`, con
-los datos de la demo o, con `--account <correo>`, con la cuenta de `dev:account` (`--help` para
-tema, anchos y página completa). Si no hay servidor lo arranca.
-
-En una sesión de Claude Code, el hook `SessionStart` de `.claude/settings.json` ejecuta
-`setup:worktree` solo si al worktree le faltan dependencias, `.dev.vars` o la D1 local, y
-reinstala si `bun.lock` cambió (salida en `.data/agent-setup.log`).
-
-`dev:worktree` usa 4321 en el checkout principal y un puerto propio en cada worktree, y ajusta
-`BETTER_AUTH_URL` en `.dev.vars` a ese puerto (o al de la variable `PORT`, que usa la vista previa de `.claude/launch.json`); se para con `bunx astro dev stop`. Para entrar
-con tu cuenta y tus datos (un export JSON de Datos → Exportar, por ejemplo el de producción):
-
-```sh
-bun run dev:account tu@correo.example ~/Downloads/finance-tracker-AAAA-MM-DD.json
-```
-
-Crea la cuenta (o le pone contraseña nueva si ya existe) en la D1 local, guarda la contraseña en
-`.data/dev-account-password` e importa el JSON sustituyendo los datos de esa cuenta; sin JSON solo
-deja la cuenta. Necesita el servidor en marcha para importar. Las credenciales de integraciones
-no viajan en el export, y los instrumentos propios cuyo instrumento de mercado no exista en la D1
-local se omiten. Producción no se toca.
+Preparar el worktree, arrancar Astro sin Docker, entrar con tu cuenta, capturar la app y probar en
+el móvil: [desarrollo local](dev-local.md).
 
 ## Docker en OrbStack
 
