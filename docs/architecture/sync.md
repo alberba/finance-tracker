@@ -2,8 +2,9 @@
 
 El camino de un campo se lee en el código: la entrada de cada entidad en
 `src/lib/server/sync/entity-registry.ts` (con su mitad compartida en `command-schemas.ts`) ata
-Comando, tabla, repositorio, colección y ejemplo de contrato, y
-`tests/integration/d1/round-trip/entity-contract.test.ts` comprueba cada campo. Aquí queda solo
+Comando, tabla, repositorio, colección, decodificador de la copia JSON y ejemplo de contrato, y
+`tests/integration/d1/round-trip/entity-contract.test.ts` comprueba cada campo, también al
+exportar → importar → exportar. Aquí queda solo
 lo que el código no cuenta: el patrón, dos decisiones y la concurrencia entre pestañas.
 
 ## Patrón por entidad
@@ -63,12 +64,3 @@ ADR 0003 rebasa contra la versión, no contra una edición posterior. Por eso la
 misma regla recurrente se publican en orden de aceptación y ninguna sale mientras otra anterior
 siga sin resolver. Cada módulo detalla sus garantías en su cabecera: `movement-publication.ts`,
 `durable-intents.ts`, `instrument-link.ts`, `recurring-write.ts` y `recurring-rule-write.ts`.
-
-## Fuera de la cadena: la copia JSON
-
-Exportación e importación recorren las colecciones del registro: la exportación aplica el gancho
-`projectExportRow` de la entrada cuando la copia difiere de la fila (la `operation` del
-movimiento), y la importación recrea cada colección con el constructor de filas de su entidad en
-`src/pages/api/data/import.ts`, donde un campo nuevo de la copia sí se añade a mano.
-`tests/integration/d1/api/data-export-import.test.ts` (`seedFullDataset`) comprueba que exportar
-→ importar → exportar no pierde nada: rellena el campo nuevo en la semilla.
