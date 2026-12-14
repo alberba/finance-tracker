@@ -25,6 +25,3 @@ Consecuencias que no se ven en el código:
 - `tagged: true` de pdfmake no genera un PDF accesible: el árbol de estructura queda vacío.
   Aceptamos esa limitación; ninguna candidata la resuelve.
 - Los emojis y los caracteres fuera del juego latino no se representan con estas fuentes.
-
-La comparación completa y sus fuentes están en
-[pdf-cliente-informe-2026-10-29](../research/pdf-cliente-informe-2026-10-29.md).

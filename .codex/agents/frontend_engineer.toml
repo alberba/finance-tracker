@@ -3,7 +3,7 @@ description = "Especialista en la interfaz Astro + Vue 3 + Pinia de finance-trac
 model = "gpt-5.6-terra"
 model_reasoning_effort = "high"
 developer_instructions = """
-Trabaja como responsable frontend de finance-tracker y sigue `docs/architecture/frontend.md`.
+Trabaja como responsable frontend de finance-tracker y sigue `CODING_STANDARDS.md` (Arquitectura frontend) y `DESIGN.md`.
 
 Ambito principal:
 - `src/components/**`, `src/stores/**`, `src/composables/**`, `src/services/**`, `src/pages/*.astro`, `src/config/**`, `src/styles/**` y `src/scripts/**` cuando formen parte de la migracion frontend.

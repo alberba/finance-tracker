@@ -188,8 +188,8 @@ Estructura de tests:
 - `tests/e2e/`: recorridos E2E de cada sección (`neon-*.spec.ts`, escritorio y móvil)
 - `playwright.config.ts`: configuración de E2E y `webServer`
 
-La estrategia de Vitest y sus comandos están documentados en
-[`docs/testing.md`](docs/testing.md). La configuración y el diagnóstico de los
+La estrategia de Vitest y sus comandos están en
+[`TESTING_STANDARDS.md`](TESTING_STANDARDS.md). La configuración y el diagnóstico de los
 flujos de navegador están en [`docs/playwright.md`](docs/playwright.md).
 
 ## Reportes web

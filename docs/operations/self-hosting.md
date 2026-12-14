@@ -32,35 +32,16 @@ bun run local:setup
 bun run local:up
 ```
 
-`local:up` arranca Astro en modo desarrollo con hot reload y muestra la URL de esta instancia cuando el contenedor está listo. El checkout
-principal usa el puerto 4321; cada worktree obtiene otro puerto, guardado en
-`.data/selfhost-port` y reutilizado en los siguientes arranques. Si un puerto está ocupado
-por otra aplicación, se busca uno libre. Cada proyecto conserva su propio volumen SQLite.
-La URL de autenticación se ajusta al puerto de la instancia.
+`local:up` muestra la URL de la instancia (4321 en el checkout principal, otro puerto
+estable en cada worktree), con hot reload y un volumen SQLite propio por worktree. Los
+datos empiezan vacíos; se cargan con una copia JSON desde Datos. `bun run local:up:prod`
+prueba la compilación de producción con el mismo puerto y volumen. Si cambias las
+dependencias, vuelve a ejecutar `bun run local:up`; `bun run local:down` lo para.
 
-El correo y la contraseña inicial están en
-`.env.selfhost`, creado con permisos privados y excluido de Git y de la imagen Docker.
-La configuración se guarda en el checkout principal y los worktrees la usan mediante
-un enlace simbólico: al editar ese archivo, todos reciben los mismos cambios.
-`bun run local:up`, `bun run local:down` y `bun run setup:worktree` preparan el enlace automáticamente.
-Si un worktree tenía una configuración propia, se conserva en `.env.selfhost.local`
-antes de enlazar la compartida; si ya hay una copia, se usa un sufijo numérico.
-Selecciona «Contraseña» y entra con correo y contraseña. El administrador inicial ya tiene el correo verificado;
-no necesitas configurar un proveedor de correo para este acceso.
-
-La primera creación de la imagen descarga y prepara las dependencias y puede superar un minuto. Las siguientes reutilizan la caché de bun y las capas de Docker, compartidas entre worktrees. En desarrollo, el código y la configuración se montan desde el worktree: los cambios en Vue, Astro y CSS aparecen en el navegador sin reconstruir la imagen. Las dependencias Linux permanecen dentro del contenedor; no se monta el `node_modules` de macOS. Si cambias las dependencias, vuelve a ejecutar `bun run local:up`.
-
-Para probar la compilación de producción con el mismo puerto y volumen, usa `bun run local:up:prod`. Para volver al hot reload, usa `bun run local:up`.
-
-El servidor usa Astro con Node y SQLite local; no consulta D1 ni requiere Cloudflare
-Access. La sincronización está activada en ambos modos de Docker. Los datos empiezan vacíos,
-independientes de producción. El importador de Datos admite la copia JSON de la
-aplicación; esto no migra las cuentas de autenticación de Cloudflare.
-
-```sh
-bun run local:down
-bun run local:up
-```
+El correo y la contraseña inicial están en `.env.selfhost` (privado, fuera de Git y de
+la imagen), compartido entre worktrees por enlace simbólico al checkout principal.
+Selecciona «Contraseña» y entra con correo y contraseña: el administrador inicial ya
+tiene el correo verificado.
 
 El volumen `finance-data` conserva la base de datos al parar, recrear o actualizar el
 contenedor. No uses `docker compose down -v` si quieres conservarla. Las migraciones
@@ -74,36 +55,6 @@ copiar solo el archivo `.sqlite` en caliente puede omitir datos del journal WAL.
 El correo de verificación, OTP y recuperación requiere `RESEND_API_KEY` y
 `RESEND_FROM` en `.env.selfhost`. Google/GitHub necesitan credenciales propias y
 callbacks para este origen. Las passkeys se pueden usar en `localhost`.
-
-## Recuperar reportes anteriores tras desplegar la migración
-
-La tabla de propiedad de «Mis reportes» (`issue_reports`, en la migración base `0000_base.sql`)
-guarda una fila por issue enviada. Las issues enviadas antes de que existiera la tabla no
-tienen fila y no aparecen hasta recuperarlas una vez. Hazlo con una copia de
-`finance.sqlite` (o sobre el volumen inmediatamente después de la copia diaria) y con las mismas
-variables de GitHub que usa el servidor (`GITHUB_ISSUE_TOKEN` o `GITHUB_TOKEN`, `GITHUB_OWNER`,
-`GITHUB_REPO`).
-
-```sh
-# 1) Simulación: no escribe nada. Revisa el recuento y las issues saltadas.
-bun run reports:backfill --sqlite=/ruta/a/finance-tracker.sqlite
-
-# 2) Aplicación: inserta solo las filas que faltan.
-bun run reports:backfill --sqlite=/ruta/a/finance-tracker.sqlite --execute
-
-# 3) Opcional: deja el SQL para aplicarlo a D1 con wrangler.
-bun run reports:backfill --execute --remote-sql-out=.data/reports-backfill.sql
-```
-
-En el paso 3 la lista de usuarios contra la que se valida el plan sigue siendo la de
-`--sqlite`, no la de D1. Usa una copia reciente de producción. Además, cada `INSERT`
-del fichero lleva una guarda `WHERE EXISTS (SELECT 1 FROM users …)`: si una cuenta ya no
-existe en D1, esa fila se omite en lugar de romper la clave foránea y abortar el resto.
-
-El comando es idempotente y puede repetirse. Lee las issues con label `source:web-report` paginando
-la API REST (nunca el buscador) y se salta, listándolas al final, las que no tienen bloque
-`### Reportero`, lo tienen modificado o cuyo `Identificador` no corresponde a ninguna cuenta. Se
-lanza una sola vez tras el despliegue; las altas posteriores se registran solas.
 
 ## Migrar los instrumentos a símbolo + mercado (#622)
 
@@ -169,11 +120,6 @@ ssh servidor 'cd ~/finance-prod && docker compose up -d'
 Después, en Inversión, las unidades de BTC y ETH deben ser la suma de todas sus compras (con las
 aperturas incluidas) y cada instrumento debe figurar en las cuentas de sus movimientos.
 
-Las reparaciones anteriores de un solo uso (`db:repair-links` de #558 y `db:merge-accounts` de
-#564) se retiraron con este cambio: ya se habían ejecutado sobre producción y lo que hacían a mano
-el paso 2 lo hace ahora para todas las cuentas (vincular por símbolo, corregir el instrumento y
-fijar la cuenta de cada operación).
-
 ## Diferencia con preview
 
 `bun run preview` prueba la compilación de Cloudflare mediante workerd. Este despliegue
@@ -232,17 +178,10 @@ expone la app a Internet.
   `location /` de NPM.
 - **Passkeys y OAuth**: el RP ID es el dominio de `BETTER_AUTH_URL`, así que cambiar de dominio
   exige registrar passkeys nuevas. Las callbacks son `/api/auth/callback/{google,github}`.
-- **Despliegue automático**: `.github/workflows/deploy.yml` se ejecuta cuando el CI de `main`
-  de un push termina en verde (o a mano con `workflow_dispatch` sobre `main`). Espera solo
-  la verificación de que el árbol del push coincide con el validado en una PR verde; si no se
-  puede verificar, ejecuta lint/tipos, Vitest y migraciones D1. El build de CI solo corre en PR
-  y a mano: el despliegue construye la imagen del merge. La regresión extensa es semanal o manual,
-  en otro workflow, y no dispara despliegues. Entra a Tailscale como nodo efímero,
-  envía `git archive` del commit probado a `~/finance-tracker`, construye la imagen, recrea el
-  contenedor y espera al healthcheck. Requiere un entorno `production` con los secretos
-  `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET` (cliente OAuth de Tailscale con el tag `tag:ci`, que
-  la ACL debe dejar llegar por SSH al servidor), `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`,
-  `DEPLOY_HOST` (IP Tailscale) y `DEPLOY_USER`.
+- **Despliegue automático**: `.github/workflows/deploy.yml`, cuando el CI de un push a `main`
+  termina en verde (o a mano con `workflow_dispatch`). Necesita un entorno `production` con
+  los secretos que lee el workflow. El cliente OAuth de Tailscale lleva el tag `tag:ci`, y la
+  ACL debe dejarle llegar por SSH al servidor.
 - **Actualizar a mano**: enviar el árbol a `~/finance-tracker` (por ejemplo `git ls-files -co
 --exclude-standard | tar -cf - -T - | ssh servidor 'tar -x -C ~/finance-tracker'`),
   `docker build -t finance-tracker:selfhost .` y `docker compose up -d --force-recreate`.
@@ -387,41 +326,11 @@ La misma imagen y el mismo volumen sirven en cualquier servidor con Docker. Ante
 configura `BETTER_AUTH_URL` con tu URL HTTPS y usa `docker compose --env-file .env.selfhost up`;
 prepara el correo y backups del volumen y de las
 claves. El puerto de Compose solo escucha en loopback para conectar tu proxy inverso.
-Detrás de un proxy inverso, define `CLIENT_IP_HEADER=x-real-ip` (o la cabecera que tu proxy
-sobrescriba con la IP real). Sin ella Better Auth usa `cf-connecting-ip`, que un cliente
-puede falsificar fuera de Cloudflare.
+Detrás de un proxy inverso, define `CLIENT_IP_HEADER` como en Oracle. Para Sentry del
+servidor, añade `SENTRY_DSN` al `.env`; sin él no se envía ningún evento del servidor.
 
-Sentry del servidor usa el SDK Node en este destino. El middleware lo inicializa en la
-primera petición si `SENTRY_DSN` está en el `.env`; sin DSN no se envía ningún evento del
-servidor. Además de los 500 de las rutas, viajan los fallos auxiliares del reporte web
-(`report.stage` = `enrich` o `upload`, `report.reason` = estado HTTP, `timeout`, `shape`,
-`network`...), siempre sin texto del usuario, claves ni cuerpos del proveedor. La integración
-cliente existente sigue activa. No se han exportado ni modificado datos de Cloudflare.
+## Orca
 
-### Archivado de worktrees en Orca
-
-`bun run local:archive` elimina el contenedor, la imagen, la red y el volumen de datos de este worktree, si existen. El volumen contiene su SQLite: el archivado descarta esos datos. El checkout principal está protegido y el `.env.selfhost` compartido se conserva.
-
-Para instalar el script en una ruta estable del checkout principal, ejecuta `bun run local:archive:install`. Esto permite ejecutar el hook también en ramas antiguas que no contienen el script. Para conservar la identidad de un proyecto anterior, ejecuta una vez `bun run local:up` con esta versión antes de detenerlo; así el archivado podrá identificar también su volumen cuando ya no quede contenedor. Configura este hook en Orca → Ajustes → finance-tracker → Script de archivado:
-
-```sh
-export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-node "$ORCA_ROOT_PATH/.data/orca/archive-local.mjs" "$ORCA_WORKTREE_PATH"
-```
-
-La instalación se mantiene fuera de Git; vuelve a ejecutar el instalador cuando actualices el script.
-
-### Configuración de Orca para desarrollo diario
-
-Script de configuración (prepara dependencias, variables y D1 local, instala la limpieza compartida y abre Astro con hot reload):
-
-```sh
-set -eu
-export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-cd "$ORCA_WORKTREE_PATH"
-bun run setup:worktree
-bun run local:archive:install
-exec bun run dev --host 127.0.0.1
-```
-
-Astro muestra el puerto asignado y elige otro si está ocupado. Abre esa URL con `/?demo=1` para usar datos sintéticos. El script de archivado es el del apartado anterior; usa una ruta del checkout principal para seguir disponible aunque la rama archivada no lo contenga.
+`orca.yaml` define los scripts de preparación y archivado de cada worktree. El archivado
+(`bun run local:archive`) borra el contenedor y el volumen SQLite del worktree: sus datos
+se pierden. El checkout principal está protegido.
