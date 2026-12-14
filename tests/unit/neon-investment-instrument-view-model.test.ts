@@ -9,7 +9,6 @@ import type { Instrument, Quote, State, Transaction } from '../../src/scripts/ty
 function instrument(id: string, accountId: string, symbol: string): Instrument {
   return {
     id,
-    investmentAssetId: accountId,
     type: 'crypto',
     symbol,
     market: 'CRYPTO',

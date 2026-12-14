@@ -154,7 +154,6 @@ export interface Subscription {
 
 export interface Instrument {
   id: string
-  investmentAssetId: string
   type: InstrumentType
   symbol: string
   /** Provider ticker; absent means the visible symbol is used for lookup. */
@@ -163,7 +162,6 @@ export interface Instrument {
   currency: string
   provider: string
   active: boolean
-  openingUnits?: number
   holdingUnits?: number
   holdingsAsOf?: string
   holdingsUpdatedAt?: string
@@ -189,7 +187,7 @@ export interface Quote {
   changePercent: number | null
 }
 
-export type InstrumentQuoteConfig = Omit<Instrument, 'id' | 'investmentAssetId'>
+export type InstrumentQuoteConfig = Omit<Instrument, 'id'>
 
 /**
  * A recurring rule as the server stores it (#613): its own id — the primary

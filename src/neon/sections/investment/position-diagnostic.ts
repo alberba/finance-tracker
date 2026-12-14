@@ -32,7 +32,6 @@ export function diagnosePositions(
           tx,
           asset,
           investmentAccounts,
-          state.instruments,
           categoryNameOf(state.categories, tx.categoryId),
         )
       )

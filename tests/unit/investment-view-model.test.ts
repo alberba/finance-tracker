@@ -69,7 +69,7 @@ describe('buildInvestmentDashboardViewModel · posiciones', () => {
     expect(oro.weight).toBeCloseTo((200 / 2400) * 100)
   })
 
-  it('atribuye el movimiento por instrumentId aunque la categoría no coincida', () => {
+  it('atribuye el movimiento por su cuenta destino aunque la categoría no coincida (ADR-0012)', () => {
     const state = portfolio({
       accounts: [
         { id: 'broker', kind: 'cash', name: 'Broker', openingBalance: 0 },
@@ -91,6 +91,7 @@ describe('buildInvestmentDashboardViewModel · posiciones', () => {
         {
           ...buy('t-aapl', 'AAPL', '2026-01-10', 1, 100, 'AAPL'),
           instrumentId: 'inst-aapl',
+          destinationAccountId: 'acciones',
         },
       ],
     })

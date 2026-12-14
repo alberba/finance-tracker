@@ -29,9 +29,7 @@ describe('configuración de cotizaciones persistente', () => {
 
   it('conserva el símbolo y el proveedor al reiniciar el cliente', async () => {
     let market = useMarketStore()
-    const cryptoId = useFinancialStateStore().state.accounts[0].id
     market.addInstrument({
-      investmentAssetId: cryptoId,
       type: 'crypto',
       symbol: 'BTC',
       quoteSymbol: 'BTC-EUR',
@@ -50,7 +48,6 @@ describe('configuración de cotizaciones persistente', () => {
         symbol: 'BTC',
         quoteSymbol: 'BTC-EUR',
         provider: 'yahoo',
-        investmentAssetId: cryptoId,
       }),
     ])
   })
@@ -58,7 +55,6 @@ describe('configuración de cotizaciones persistente', () => {
   it('conserva una configuración pendiente al reiniciar sin conexión y permite eliminarla', async () => {
     trip.setOffline(true)
     useMarketStore().addInstrument({
-      investmentAssetId: useFinancialStateStore().state.accounts[0].id,
       type: 'crypto',
       symbol: 'BTC-EUR',
       market: '',
@@ -75,34 +71,34 @@ describe('configuración de cotizaciones persistente', () => {
     expect((await trip.reload()).instruments).toHaveLength(0)
   })
 
-  it('no permite asignar la cotización a una cuenta de otro usuario', async () => {
+  it('la configuración de un símbolo no se filtra entre usuarios', async () => {
     const other = await seedUser(trip.testDb.db, 'other-quote-user@example.com')
-    const account = (await runWithDb(trip.testDb.db, accountsRepository.listByUser(trip.userId)))[0]
-    await expect(
-      runWithDb(
-        trip.testDb.db,
-        marketRepository.createUserInstrument(other.id, {
-          instrumentId: 'unmaterialized',
-          alias: account.id,
-          quoteConfig: {
-            type: 'crypto',
-            symbol: 'BTC-EUR',
-            provider: 'yahoo',
-            market: '',
-            currency: 'EUR',
-            active: true,
-          },
-        }),
-      ),
-    ).rejects.toThrow(/no existe o no pertenece/i)
+    // ADR-0012: no fixed account travels with the configuration any more;
+    // what keeps users apart is the user scope of the row itself.
+    await runWithDb(
+      trip.testDb.db,
+      marketRepository.createUserInstrument(other.id, {
+        instrumentId: 'unmaterialized',
+        quoteConfig: {
+          type: 'crypto',
+          symbol: 'BTC-EUR',
+          provider: 'yahoo',
+          market: '',
+          currency: 'EUR',
+          active: true,
+        },
+      }),
+    )
+    expect(
+      await runWithDb(trip.testDb.db, marketRepository.listUserInstrumentsByUser(trip.userId)),
+    ).toEqual([])
     expect(
       await runWithDb(trip.testDb.db, marketRepository.listUserInstrumentsByUser(other.id)),
-    ).toEqual([])
+    ).toHaveLength(1)
   })
 
-  it('elimina también la configuración al borrar su agrupación', async () => {
+  it('conserva la configuración al borrar una cuenta (ADR-0012: sin cuenta fija)', async () => {
     useMarketStore().addInstrument({
-      investmentAssetId: useFinancialStateStore().state.accounts[0].id,
       type: 'crypto',
       symbol: 'BTC-EUR',
       market: '',
@@ -111,6 +107,8 @@ describe('configuración de cotizaciones persistente', () => {
     })
     expect((await trip.reload()).instruments).toHaveLength(1)
     useSettingsStore().removeEntity(useFinancialStateStore().state.accounts[0].id)
-    expect((await trip.reload()).instruments).toHaveLength(0)
+    const reloaded = await trip.reload()
+    expect(reloaded.accounts).toHaveLength(0)
+    expect(reloaded.instruments).toHaveLength(1)
   })
 })

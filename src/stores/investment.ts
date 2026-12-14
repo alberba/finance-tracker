@@ -36,7 +36,7 @@ export interface NewInvestmentMovementInput {
   fee: string
   movementCurrency: string
   accountId: string
-  /** The investment account the instrument lands in; defaults to the one of its instrument. */
+  /** The investment account the instrument lands in; defaults to the last one used with this symbol. */
   destinationAccountId?: string
   declared: boolean
   toCash?: boolean
@@ -55,24 +55,37 @@ export const useInvestmentStore = defineStore('investment', () => {
     categoriesOfKind(financialStateStore.state.categories, 'investment'),
   )
 
-  /** The instrument a symbol names; with several, the one in the destination account. */
-  function findInstrumentId(symbol: string, destinationAccountId?: string): string | undefined {
+  /** The instrument a symbol names; undefined when several match (no fixed account any more, ADR-0012). */
+  function findInstrumentId(symbol: string): string | undefined {
     const matches = financialStateStore.state.instruments.filter((instrument) =>
       symbolsMatchInstrument(symbol, instrument),
     )
-    if (matches.length === 1) return matches[0].id
-    const inDestination = matches.filter(
-      (instrument) => instrument.investmentAssetId === destinationAccountId,
-    )
-    return inDestination.length === 1 ? inDestination[0].id : undefined
+    return matches.length === 1 ? matches[0].id : undefined
   }
 
-  /** The investment account a symbol belongs to by default: the one of its instrument. */
-  function defaultInvestmentAccountId(symbol: string): string | undefined {
-    const instrumentId = findInstrumentId(normalizeInvestmentSymbol(symbol))
-    return financialStateStore.state.instruments.find(
-      (instrument) => instrument.id === instrumentId,
-    )?.investmentAssetId
+  /**
+   * The investment account last used with this symbol (ADR-0012): the entry
+   * form proposes it, but the movement itself carries the destination.
+   */
+  function lastUsedInvestmentAccountId(symbol: string): string | undefined {
+    const normalized = normalizeInvestmentSymbol(symbol)
+    if (!normalized) return undefined
+    const movements = financialStateStore.state.transactions
+      .filter((tx) => {
+        if (tx.type !== 'investment' || !tx.destinationAccountId) return false
+        const txSymbol =
+          tx.symbol ??
+          financialStateStore.state.instruments.find((item) => item.id === tx.instrumentId)
+            ?.symbol ??
+          ''
+        return normalizeInvestmentSymbol(txSymbol) === normalized
+      })
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+    const destination = movements[0]?.destinationAccountId
+    return destination &&
+      financialStateStore.activeInvestmentAccounts.some((asset) => asset.id === destination)
+      ? destination
+      : undefined
   }
 
   function isBitvavoBrokerAccount(accountId: string): boolean {
@@ -105,11 +118,11 @@ export const useInvestmentStore = defineStore('investment', () => {
     ui.investmentMonth = month
   }
 
-  /** The chosen investment account when it exists, otherwise the one of the symbol's instrument. */
+  /** The chosen investment account when it exists, otherwise the last one used with this symbol. */
   function resolveDestination(chosen: string | undefined, symbol: string): string | undefined {
     const known = (id: string | undefined) =>
       financialStateStore.activeInvestmentAccounts.some((asset) => asset.id === id) ? id : undefined
-    return known(chosen?.trim()) ?? known(defaultInvestmentAccountId(symbol))
+    return known(chosen?.trim()) ?? known(lastUsedInvestmentAccountId(symbol))
   }
 
   function addMovement(input: NewInvestmentMovementInput): boolean {
@@ -153,7 +166,7 @@ export const useInvestmentStore = defineStore('investment', () => {
       input.destinationAccountId,
       computed.normalizedSymbol,
     )
-    const instrumentId = findInstrumentId(computed.normalizedSymbol, destinationAccountId)
+    const instrumentId = findInstrumentId(computed.normalizedSymbol)
 
     const transaction: Transaction = {
       id: uid('tx'),
@@ -191,7 +204,7 @@ export const useInvestmentStore = defineStore('investment', () => {
     dashboardViewModel,
     isBitvavoBrokerAccount,
     resolveInvestmentCategory,
-    defaultInvestmentAccountId,
+    lastUsedInvestmentAccountId,
     setReturnMode,
     setMonth,
     addMovement,

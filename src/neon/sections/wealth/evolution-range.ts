@@ -80,7 +80,6 @@ export function wealthTimeline(
         state.accounts,
         transactions,
         snapshots,
-        state.instruments,
         state.categories,
       )
       past.push({ year: pastYear, month, value: net, open: false })

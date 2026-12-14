@@ -35,7 +35,6 @@ it('guarda el ticker elegido al dar de alta el símbolo', async () => {
   })
   const market = useMarketStore()
   market.addInstrument({
-    investmentAssetId: 'asset',
     type: 'etf',
     symbol: 'XDWH.XETRA',
     quoteSymbol: 'XDWH.DE',
@@ -63,7 +62,6 @@ it('al cambiar el ticker de un activo enlazado lo guarda y conserva el símbolo 
   })
   const market = useMarketStore()
   market.addInstrument({
-    investmentAssetId: 'asset',
     type: 'etf',
     symbol: 'VANGUARD',
     market: '',

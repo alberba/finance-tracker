@@ -74,7 +74,6 @@ function portfolio(overrides: Record<string, unknown> = {}): State {
     instruments: [
       {
         id: 'i-vwce',
-        investmentAssetId: 'fondos',
         type: 'etf',
         symbol: 'VWCE',
         market: 'XETRA',
@@ -150,7 +149,6 @@ describe('assetDetail', () => {
         ...portfolio().instruments,
         {
           id: 'i-iwda',
-          investmentAssetId: 'fondos',
           type: 'etf',
           symbol: 'IWDA',
           market: 'XETRA',

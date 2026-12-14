@@ -172,7 +172,6 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
   const userInstruments = state.instruments.map((instrument) => ({
     id: instrument.id,
     instrumentId: instrument.id,
-    alias: instrument.investmentAssetId,
     version: 1,
   }))
   const instruments = state.instruments.map((instrument) => {
@@ -184,11 +183,9 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
       currency: instrument.currency,
       provider: instrument.provider,
       market: instrument.market,
-      openingUnits: instrument.openingUnits ?? 0,
       userInstrument: {
         id: instrument.id,
-        alias: instrument.investmentAssetId,
-      },
+          },
       quotes: quote
         ? [
             {

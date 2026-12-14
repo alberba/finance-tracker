@@ -421,14 +421,19 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     (row) => row.quoteConfig && typeof row.quoteConfig === 'object',
   )
   const trackingRows = new Map(bootstrap.userInstruments.map((row) => [row.id, row]))
-  projected.instruments = configured.map(
-    (row) =>
-      ({
-        ...(row.quoteConfig as InstrumentQuoteConfig),
-        id: row.id,
-        investmentAssetId: String(row.alias || ''),
-      }) satisfies Instrument,
-  )
+  projected.instruments = configured.map((row) => {
+    // ADR-0012: opening titles died with the instrument's fixed account.
+    // A stored quoteConfig from before may still carry `openingUnits`;
+    // it is dropped here rather than projected into the State.
+    const { openingUnits: _droppedOpeningUnits, ...quoteConfig } = row.quoteConfig as {
+      openingUnits?: unknown
+    } & InstrumentQuoteConfig
+    void _droppedOpeningUnits
+    return {
+      ...quoteConfig,
+      id: row.id,
+    } satisfies Instrument
+  })
   projected.instruments.push(
     ...(bootstrap.instruments || [])
       .filter((instrument) => {
@@ -439,19 +444,15 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
         // A catalog instrument with no private configuration is addressed by
         // its own server id (#613).
         id: String(instrument.id),
-        investmentAssetId: String(instrument.userInstrument.alias || ''),
         type: String(instrument.assetClass || 'stock') as State['instruments'][number]['type'],
         symbol: String(instrument.symbol),
-        // El catálogo real no lleva mercado ni unidades de apertura (viven en
-        // la configuración privada); el bootstrap de ejemplo del demo sí los
-        // trae en la fila, y se conservan cuando están (#606).
+        // El catálogo real no lleva mercado (vive en la configuración
+        // privada); el bootstrap de ejemplo del demo sí lo trae en la fila,
+        // y se conserva cuando está (#606).
         market: String(instrument.market || ''),
         currency: String(instrument.currency),
         provider: String(instrument.provider),
         active: true,
-        ...(typeof instrument.openingUnits === 'number'
-          ? { openingUnits: Number(instrument.openingUnits) }
-          : {}),
       })),
   )
   projected.quotes = Object.fromEntries(

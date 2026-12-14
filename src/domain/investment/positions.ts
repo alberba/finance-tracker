@@ -77,8 +77,8 @@ interface Holding {
 
 /**
  * The investment account a movement belongs to: its explicit destination
- * account, then its instrument's account, then its category. The rule
- * lives in `movementBelongsToInvestmentAsset`, shared with the account's value.
+ * account, then its category (ADR-0012). The rule lives in
+ * `movementBelongsToInvestmentAsset`, shared with the account's value.
  */
 export function accountOfMovement(state: State, tx: Transaction): string | null {
   const assets = accountsOfKind(state.accounts, 'investment') as Entity[]
@@ -87,7 +87,6 @@ export function accountOfMovement(state: State, tx: Transaction): string | null 
       tx,
       asset,
       assets,
-      state.instruments,
       categoryNameOf(state.categories, tx.categoryId),
     ),
   )
@@ -96,27 +95,19 @@ export function accountOfMovement(state: State, tx: Transaction): string | null 
 
 /**
  * The instrument a movement trades: the linked one or, for a movement that
- * carries only a symbol, the instrument with that symbol (the one in the
- * movement's own account first).
+ * carries only a symbol, the instrument with that symbol (the active one
+ * first). ADR-0012: an instrument has no fixed account any more, so there
+ * is no per-account disambiguation left — symbol+market identity is the
+ * instrument, and duplicates are prevented at configuration time.
  */
-export function instrumentOfMovement(
-  state: State,
-  tx: Transaction,
-  accountId: string,
-): Instrument | null {
+export function instrumentOfMovement(state: State, tx: Transaction): Instrument | null {
   if (tx.instrumentId) {
     const linked = state.instruments.find((item) => item.id === tx.instrumentId)
     if (linked) return linked
   }
   if (!tx.symbol) return null
   const matches = state.instruments.filter((item) => symbolsMatchInstrument(tx.symbol, item))
-  return (
-    matches.find((item) => item.investmentAssetId === accountId && item.active) ??
-    matches.find((item) => item.investmentAssetId === accountId) ??
-    matches.find((item) => item.active) ??
-    matches[0] ??
-    null
-  )
+  return matches.find((item) => item.active) ?? matches[0] ?? null
 }
 
 interface AccountMovements {
@@ -147,7 +138,7 @@ function collectMovements(state: State, month: MonthOrStart): AccountMovements {
     const units = Number(tx.units)
     if (!tx.side || !Number.isFinite(units) || units <= 0) continue
     if (!accountId) continue
-    const instrument = instrumentOfMovement(state, tx, accountId)
+    const instrument = instrumentOfMovement(state, tx)
     if (!instrument) continue
     const key = `${accountId}\u0000${instrument.id}`
     const holding = holdings.get(key) ?? {

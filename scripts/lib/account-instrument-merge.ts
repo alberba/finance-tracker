@@ -345,7 +345,7 @@ export async function buildAccountMergePlan(
         accountsOfKind(state.accounts, 'investment'),
         state.transactions,
         snapshotsByMonth(state.wealthSnapshots, year),
-        state.instruments,
+        state.categories,
       )
     }
     for (const snapshot of snapshotRows.filter((row) => row.year === year)) {
@@ -488,10 +488,16 @@ function ownerResolver(
     openingBalance: 0,
   })
   const assets = accountRows.filter((row) => row.kind === 'investment').map(asEntity)
-  const links = tracked.map((row) => ({
-    id: row.instrumentId,
-    investmentAssetId: clientIdOf.get(String(row.alias)) || String(row.alias ?? ''),
-  }))
+  // Historical attribution for pre-ADR-0012 rows only: this repair script must
+  // still recognize movements whose account came from the instrument's
+  // fixed alias, which the app no longer consults. Scoped to the script so
+  // the historical rule cannot leak back into the product path.
+  const aliasAccountIdOf = new Map(
+    tracked.map((row) => [
+      row.instrumentId,
+      row.alias ? (clientIdOf.get(row.alias) ?? row.alias) : null,
+    ]),
+  )
   const account = sourceRows.map((row) => ({ row, asset: asEntity(row) }))
 
   return (movement: {
@@ -508,9 +514,14 @@ function ownerResolver(
         (movement.destinationAccountId && clientIdOf.get(movement.destinationAccountId)) ||
         undefined,
     }
+    const aliasAccountId = movement.instrumentId
+      ? aliasAccountIdOf.get(movement.instrumentId)
+      : undefined
     return (
-      account.find(({ asset }) =>
-        movementBelongsToInvestmentAsset(tx, asset, assets, links, categoryName),
+      account.find(
+        ({ asset }) =>
+          movementBelongsToInvestmentAsset(tx, asset, assets, categoryName) ||
+          aliasAccountId === asset.id,
       )?.row ?? null
     )
   }
@@ -583,7 +594,7 @@ export async function measureMergeInvariants(db: Db, userId: string): Promise<Me
         state.accounts,
         state.transactions,
         snapshotsByMonth(state.wealthSnapshots, year),
-        state.instruments,
+        state.categories,
       )
       netWorthMinor[`${year}-${String(month).padStart(2, '0')}`] = toMinorUnits(net, state.currency)
     }

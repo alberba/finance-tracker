@@ -87,7 +87,7 @@ function add(): void {
               :model-value="row.ticker"
               :label="`Símbolo de cotización de ${row.name}`"
               placeholder="Sin símbolo"
-              @commit="actions.setTicker(row.id, $event, row.symbol)"
+              @commit="actions.setTicker($event, row.symbol)"
             />
             <span v-if="row.provider" class="text-muted text-meta truncate px-2.5">{{
               row.provider
@@ -98,7 +98,7 @@ function add(): void {
               class="text-accent-text text-meta outline-accent justify-self-start rounded-xs px-2.5 font-bold underline underline-offset-2 focus-visible:outline-2"
               :aria-label="`Usar ${suggestions[row.symbol]} como símbolo de cotización de ${row.name}`"
               data-ticker-suggestion
-              @click="actions.setTicker(row.id, suggestions[row.symbol], row.symbol)"
+              @click="actions.setTicker(suggestions[row.symbol], row.symbol)"
             >
               Usar {{ suggestions[row.symbol] }}
             </button>

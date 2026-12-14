@@ -26,7 +26,6 @@ import { categoriesOfKind } from '../lib/categories'
 import type { Account, AccountKind, BudgetType, Category, State } from '../scripts/types'
 import { parseFloatSafe, parseIntSafe, round2, slug } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
-import { useMarketStore } from './market'
 
 export type ReorderDirection = 'up' | 'down'
 
@@ -302,12 +301,6 @@ export const useSettingsStore = defineStore('settings', () => {
         return
       }
     }
-    const quoteIds =
-      account.kind === 'investment'
-        ? financialStateStore.instruments
-            .filter((instrument) => instrument.investmentAssetId === id)
-            .map((instrument) => instrument.id)
-        : []
     const wasTwrLiquidity =
       account.kind === 'cash' &&
       (financialStateStore.state.twrLiquidityAccountIds || []).includes(id)
@@ -325,17 +318,12 @@ export const useSettingsStore = defineStore('settings', () => {
         )
       }
       if (account.kind === 'investment') {
-        // Its quote instruments only show on its card: they go with it.
-        const gone = new Set(
-          draft.instruments.filter((item) => item.investmentAssetId === id).map((item) => item.id),
-        )
-        draft.instruments = draft.instruments.filter((item) => !gone.has(item.id))
-        gone.forEach((instrumentId) => delete draft.quotes[instrumentId])
+        // ADR-0012: quote instruments are per symbol, not per account, so
+        // they stay; only this account's row (and its category) goes.
         createdCategories = syncInvestmentCategoriesWithAssets(draft)
       }
     })
     publishCreatedCategories(createdCategories)
-    for (const quoteId of quoteIds) useMarketStore().removeInstrument(quoteId)
     // Note (documented leftover): the cascade above also drops the
     // account's transactions/subscriptions from local state, but only the
     // `account` row's own removal is synced here — cascading those deletes

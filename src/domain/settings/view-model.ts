@@ -116,21 +116,23 @@ export interface AssetsViewModel {
 }
 
 /**
- * Each investment asset with all that hangs from it: its quote instruments,
- * the movements linked to them or waiting to be, and the symbols Stock Events
- * syncs for it. A movement symbol goes to the asset of its linked instrument,
- * else of an instrument it matches, else of the asset named by its category.
+ * Each investment asset with all that hangs from it: the instruments its
+ * movements trade, the movements linked to them or waiting to be, and the
+ * symbols Stock Events syncs for it. A movement belongs to its destination
+ * account, else to the asset named by its category (ADR-0012).
  */
 export function buildAssetsViewModel(state: State): AssetsViewModel {
   const investments = state.transactions.filter((tx) => tx.type === 'investment')
-  const assetByInstrument = new Map(
-    state.instruments.map((instrument) => [instrument.id, instrument.investmentAssetId]),
-  )
   const investmentAccounts = accountsOfKind(state.accounts, 'investment')
   const assetIdByName = new Map(investmentAccounts.map((asset) => [asset.name, asset.id]))
   const assetIds = new Set(investmentAccounts.map((asset) => asset.id))
   const symbolsByAsset = new Map<string, Set<string>>()
   const orphans = new Set<string>()
+  // ADR-0012: an instrument has no fixed account; it hangs from an asset
+  // only through the movements that trade it there (their destination, or
+  // the asset named by their category — the same attribution the position
+  // math uses). An instrument no movement claims is an orphan symbol.
+  const instrumentOwners = new Map<string, Set<string>>()
 
   function claim(assetId: string | undefined, symbol: string): boolean {
     if (!assetId || !assetIds.has(assetId) || !symbol) return false
@@ -140,25 +142,65 @@ export function buildAssetsViewModel(state: State): AssetsViewModel {
     return true
   }
 
-  state.instruments.forEach((instrument) => {
-    const symbol = normalizeSymbol(instrument.symbol)
-    if (!claim(instrument.investmentAssetId, symbol) && symbol) orphans.add(symbol)
-  })
+  function ownerOf(tx: (typeof investments)[number]): string | undefined {
+    if (tx.destinationAccountId && assetIds.has(tx.destinationAccountId)) {
+      return tx.destinationAccountId
+    }
+    return assetIdByName.get(categoryNameOf(state.categories, tx.categoryId))
+  }
+
   investments.forEach((tx) => {
     const symbol = normalizeSymbol(tx.symbol)
-    if (!symbol) return
-    const owner =
-      (tx.instrumentId && assetByInstrument.get(tx.instrumentId)) ||
-      state.instruments.find((instrument) => symbolsMatchInstrument(symbol, instrument))
-        ?.investmentAssetId ||
-      assetIdByName.get(categoryNameOf(state.categories, tx.categoryId))
-    if (!claim(owner, symbol)) orphans.add(symbol)
+    const owner = ownerOf(tx)
+    if (owner && symbol) claim(owner, symbol)
+    else if (symbol) orphans.add(symbol)
+    if (!owner) return
+    const matched =
+      tx.instrumentId && state.instruments.some((item) => item.id === tx.instrumentId)
+        ? [tx.instrumentId]
+        : symbol
+          ? state.instruments
+              .filter((instrument) => symbolsMatchInstrument(symbol, instrument))
+              .map((instrument) => instrument.id)
+          : []
+    for (const instrumentId of matched) {
+      const owners = instrumentOwners.get(instrumentId) ?? new Set<string>()
+      owners.add(owner)
+      instrumentOwners.set(instrumentId, owners)
+      const instrument = state.instruments.find((item) => item.id === instrumentId)
+      if (instrument) claim(owner, normalizeSymbol(instrument.symbol))
+    }
+  })
+  // A symbol-less movement still hangs from the asset named by its
+  // category: it claims the instruments it is pending for, so they list
+  // under that asset instead of vanishing as orphans.
+  state.instruments.forEach((instrument) => {
+    if (instrumentOwners.has(instrument.id)) return
+    for (const tx of investments) {
+      const owner = ownerOf(tx)
+      if (!owner) continue
+      const assetName = investmentAccounts.find((asset) => asset.id === owner)?.name
+      if (!assetName) continue
+      if (isUnlinkedMovementForInstrument(tx, instrument, assetName, state.categories)) {
+        const owners = instrumentOwners.get(instrument.id) ?? new Set<string>()
+        owners.add(owner)
+        instrumentOwners.set(instrument.id, owners)
+        claim(owner, normalizeSymbol(instrument.symbol))
+        break
+      }
+    }
+  })
+  state.instruments.forEach((instrument) => {
+    if (!instrumentOwners.has(instrument.id)) {
+      const symbol = normalizeSymbol(instrument.symbol)
+      if (symbol) orphans.add(symbol)
+    }
   })
   symbolsByAsset.forEach((symbols) => symbols.forEach((symbol) => orphans.delete(symbol)))
 
   const assets = activeEntities(investmentAccounts).map((asset) => {
     const instruments = state.instruments
-      .filter((instrument) => instrument.investmentAssetId === asset.id)
+      .filter((instrument) => instrumentOwners.get(instrument.id)?.has(asset.id))
       .map((instrument) => ({
         id: instrument.id,
         symbol: instrument.symbol,

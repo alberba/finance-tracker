@@ -323,7 +323,6 @@ describe('valoración de cartera', () => {
       instruments: [
         {
           id: 'crypto-eth',
-          investmentAssetId: 'crypto',
           type: 'crypto',
           symbol: 'ETH',
           market: '',
@@ -375,7 +374,6 @@ describe('valoración de cartera', () => {
       instruments: [
         {
           id: 'aged-mi',
-          investmentAssetId: 'aged',
           type: 'etf',
           symbol: 'AGED.MI',
           market: '',
@@ -412,7 +410,6 @@ describe('valoración de cartera', () => {
         instruments: [
           {
             id: 'eth',
-            investmentAssetId: 'crypto',
             type: 'crypto',
             symbol: 'ETH',
             market: '',
@@ -422,7 +419,6 @@ describe('valoración de cartera', () => {
           },
           {
             id: 'btc',
-            investmentAssetId: 'crypto',
             type: 'crypto',
             symbol: 'BTC',
             market: '',
@@ -447,7 +443,6 @@ describe('valoración de cartera', () => {
         instruments: [
           {
             id: 'btc',
-            investmentAssetId: 'crypto',
             type: 'crypto',
             symbol: 'BTC',
             market: '',

@@ -63,7 +63,7 @@ const form = reactive({
     activeInvestmentAccountId(props.preset?.destinationAccountId) ??
     activeInvestmentAccountId(
       props.preset?.symbol
-        ? investmentStore.defaultInvestmentAccountId(props.preset.symbol)
+        ? investmentStore.lastUsedInvestmentAccountId(props.preset.symbol)
         : undefined,
     ) ??
     financialStateStore.activeInvestmentAccounts[0]?.id ??
@@ -86,7 +86,7 @@ watch(
   () => form.symbol,
   (symbol) => {
     if (investmentAccountPicked) return
-    const account = activeInvestmentAccountId(investmentStore.defaultInvestmentAccountId(symbol))
+    const account = activeInvestmentAccountId(investmentStore.lastUsedInvestmentAccountId(symbol))
     if (account) form.investmentAccountId = account
   },
 )

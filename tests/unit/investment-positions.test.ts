@@ -9,10 +9,9 @@ import type { Month } from '../../src/lib/month'
 import { makeState } from '../helpers/state'
 import type { Instrument, Quote, State, Transaction } from '../../src/scripts/types'
 
-function instrument(id: string, accountId: string, symbol: string, type: Instrument['type'] = 'crypto'): Instrument {
+function instrument(id: string, _accountId: string, symbol: string, type: Instrument['type'] = 'crypto'): Instrument {
   return {
     id,
-    investmentAssetId: accountId,
     type,
     symbol,
     market: 'CRYPTO',
@@ -290,7 +289,7 @@ describe('cuenta de inversión destino del movimiento', () => {
       transactions,
     })
 
-  it('la cuenta destino explícita manda sobre la del instrumento', () => {
+  it('la cuenta destino explícita manda sobre la categoría', () => {
     const state = withBitvavo([
       operation('t1', '2026-01-10', 'buy', 2, 100, {
         instrumentId: 'i-eth',
@@ -327,15 +326,14 @@ describe('cuenta de inversión destino del movimiento', () => {
     ])
   })
 
-  it('sin cuenta destino, manda la cuenta del instrumento sobre la categoría', () => {
+  it('sin cuenta destino, manda la categoría: el instrumento ya no tiene cuenta fija (ADR-0012)', () => {
     const state = withBitvavo([
       operation('t1', '2026-01-10', 'buy', 1, 100, { instrumentId: 'i-eth', categoryId: 'Oro' }),
     ])
 
-    expect(buildAccountPositions(state, 3).map((position) => position.accountId)).toEqual([
-      'crypto',
-    ])
-    expect(computeInvestmentValue(state, 'oro', 3)).toBe(0)
+    expect(buildAccountPositions(state, 3).map((position) => position.accountId)).toEqual(['oro'])
+    expect(computeInvestmentValue(state, 'crypto', 3)).toBe(0)
+    expect(computeInvestmentValue(state, 'oro', 3)).toBe(100)
   })
 
   it('sin cuenta destino ni instrumento, la categoría atribuye el movimiento', () => {

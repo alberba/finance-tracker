@@ -6,7 +6,6 @@ import type { Instrument, Transaction } from '../../src/scripts/types'
 
 const bitcoin: Instrument = {
   id: 'bitcoin',
-  investmentAssetId: 'crypto',
   type: 'crypto',
   symbol: 'BTC-EUR',
   market: '',

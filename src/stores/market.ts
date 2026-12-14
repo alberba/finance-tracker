@@ -7,7 +7,6 @@ import { fetchMarketQuotes } from '../services/market-api'
 import { runClientHttp } from '../lib/client/runtime'
 import type { Instrument, InstrumentType } from '../scripts/types'
 import { newId } from '../lib/client/ids'
-import { settledId } from '../lib/client/entity-write'
 import { syncCreate, syncUpdate, syncRemove } from '../lib/client/command-mapping'
 import { isReadOnlyDemoActive } from '../lib/client/demo-source'
 import {
@@ -20,7 +19,6 @@ import { useSyncStore } from './sync'
 const CLOCK_INTERVAL_MS = 60_000
 
 export interface NewInstrumentInput {
-  investmentAssetId: string
   type: InstrumentType
   symbol: string
   quoteSymbol?: string
@@ -53,17 +51,16 @@ export const useMarketStore = defineStore('market', () => {
     configurationWrites = configurationWrites
       .then(async () => {
         if (syncStore.userId !== ownerId) return
-        const alias = await settledId('account', snapshot.investmentAssetId)
-        if (!alias) throw new Error('No se pudo guardar la agrupación del símbolo.')
         const { id } = snapshot
         const quoteConfig: Partial<Instrument> = { ...snapshot }
         delete quoteConfig.id
-        delete quoteConfig.investmentAssetId
         const trackingId = (await syncStore.getUserInstrumentId(id)) ?? id
         if (syncStore.userId !== ownerId) return
+        // ADR-0012: a quote configuration no longer carries a fixed account;
+        // movements carry their own destination.
         const saved = create
-          ? await syncCreate('userInstrument', id, { instrumentId: id, alias, quoteConfig })
-          : await syncUpdate('userInstrument', trackingId, { alias, quoteConfig })
+          ? await syncCreate('userInstrument', id, { instrumentId: id, quoteConfig })
+          : await syncUpdate('userInstrument', trackingId, { quoteConfig })
         if (saved === false) throw new Error('No se pudo guardar la cotización.')
       })
       .catch((error) => {
@@ -74,8 +71,7 @@ export const useMarketStore = defineStore('market', () => {
 
   function addInstrument(input: NewInstrumentInput): boolean {
     const symbol = input.symbol.trim().toUpperCase()
-    const assetId = input.investmentAssetId.trim()
-    if (!symbol || !assetId) return false
+    if (!symbol) return false
     if (
       instruments.value.some(
         (instrument) =>
@@ -88,7 +84,6 @@ export const useMarketStore = defineStore('market', () => {
     financialStateStore.commitState((draft) => {
       draft.instruments.push({
         id,
-        investmentAssetId: assetId,
         type: input.type,
         symbol,
         ...(input.quoteSymbol?.trim()

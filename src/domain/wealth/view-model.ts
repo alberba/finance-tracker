@@ -132,7 +132,6 @@ export function buildWealthViewModel(
         investmentAssets,
         transactions,
         from,
-        undefined,
         state.categories,
       ),
     liability: (id, m) => computeLiabilityValue(id, m, liabilities, from),

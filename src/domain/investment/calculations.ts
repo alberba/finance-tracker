@@ -41,7 +41,6 @@ export function computeInvestmentValue(state: State, assetId: string, month: Mon
     assets(state),
     transactions(state),
     snapshots(state),
-    state.instruments,
     state.categories,
   )
 }
@@ -66,7 +65,6 @@ export function wealthByMonth(state: State, month: MonthOrStart): WealthTotals {
     accounts(state),
     transactions(state),
     snapshots(state),
-    state.instruments,
     state.categories,
   )
 }
@@ -128,7 +126,6 @@ export function computeInvestedCapitalByAsset(
         item,
         asset as Entity,
         assets(state),
-        state.instruments,
         categoryNameOf(state.categories, item.categoryId),
       )
     )

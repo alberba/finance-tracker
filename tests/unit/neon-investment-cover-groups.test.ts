@@ -17,7 +17,6 @@ const NBSP = ' '
 function instrument(id: string, accountId: string, symbol: string, type: Instrument['type']): Instrument {
   return {
     id,
-    investmentAssetId: accountId,
     type,
     symbol,
     market: 'X',

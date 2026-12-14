@@ -1,10 +1,12 @@
 import { observeReportOutcome } from '../../../lib/client/report-observations'
 import { useToast } from '../../../composables/useToast'
-import { inferInstrumentType } from '../../../domain/investment/symbol-matching'
+import {
+  inferInstrumentType,
+  symbolsMatchInstrument,
+} from '../../../domain/investment/symbol-matching'
 import { formatMoney } from '../../../lib/format'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMarketStore } from '../../../stores/market'
-import { accountsOfKind } from '../../../lib/accounts'
 import type { AccountKind } from '../../../scripts/types'
 import { useSettingsStore } from '../../../stores/settings'
 import type { PendingDeletion } from './deletion'
@@ -58,7 +60,7 @@ export const ENTITY_WORDS: Record<
 
 const CONSEQUENCES: Record<EntityKind, string> = {
   cash: 'Se eliminan también sus movimientos y suscripciones. ',
-  investment: 'Se quitan también sus instrumentos de cotización; sus movimientos se conservan. ',
+  investment: 'Sus movimientos e instrumentos de cotización se conservan. ',
   liability: '',
 }
 
@@ -93,20 +95,13 @@ export function useEntityActions(kind: EntityKind) {
     }
     if (!settingsStore.addEntity(kind, name, opening)) return false
     if (kind === 'investment' && symbol.trim()) {
-      const trimmed = name.trim()
-      const asset = accountsOfKind(financialStateStore.state.accounts, 'investment').find(
-        (item) => item.name === trimmed,
-      )
-      if (asset) {
-        marketStore.addInstrument({
-          investmentAssetId: asset.id,
-          type: inferInstrumentType(symbol),
-          symbol,
-          market: '',
-          currency: financialStateStore.currency,
-          provider: 'yahoo',
-        })
-      }
+      marketStore.addInstrument({
+        type: inferInstrumentType(symbol),
+        symbol,
+        market: '',
+        currency: financialStateStore.currency,
+        provider: 'yahoo',
+      })
     }
     return true
   }
@@ -116,9 +111,13 @@ export function useEntityActions(kind: EntityKind) {
    * one if it has none, and an empty ticker unlinks it (its movements stay).
    * The visible symbol of a new instrument is the one its movements carry.
    */
-  function setTicker(assetId: string, ticker: string, movementSymbol: string): void {
+  function setTicker(ticker: string, movementSymbol: string): void {
     const quoteSymbol = ticker.trim().toUpperCase()
-    const instrument = marketStore.instruments.find((item) => item.investmentAssetId === assetId)
+    // ADR-0012: no fixed account links an instrument to an asset; the asset's
+    // instrument is the one its movements' symbol names.
+    const instrument = movementSymbol.trim()
+      ? marketStore.instruments.find((item) => symbolsMatchInstrument(movementSymbol, item))
+      : undefined
     if (instrument) {
       if (!quoteSymbol) marketStore.removeInstrument(instrument.id)
       else marketStore.setQuoteTicker(instrument.id, quoteSymbol)
@@ -126,7 +125,6 @@ export function useEntityActions(kind: EntityKind) {
     }
     if (!quoteSymbol) return
     marketStore.addInstrument({
-      investmentAssetId: assetId,
       type: inferInstrumentType(quoteSymbol),
       symbol: movementSymbol.trim() || quoteSymbol,
       quoteSymbol,

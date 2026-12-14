@@ -17,7 +17,6 @@ export interface PortfolioValuation {
   totalValue: number
   dailyChangePercent: number | null
   instruments: InstrumentValuation[]
-  byAsset: Record<string, number>
 }
 
 export interface ValuationOptions {
@@ -30,10 +29,10 @@ export function calculateInstrumentUnits(
   instrument: Instrument,
   transactions: Transaction[],
 ): number {
+  // ADR-0012: positions come only from movements (plus a current holdings
+  // snapshot when one exists). Manual opening titles no longer seed units.
   const hasCurrentSnapshot = hasCurrentHoldingsSnapshot(instrument, transactions)
-  const startingUnits = hasCurrentSnapshot
-    ? Number(instrument.holdingUnits)
-    : Number(instrument.openingUnits || 0)
+  const startingUnits = hasCurrentSnapshot ? Number(instrument.holdingUnits) : 0
   return round8(
     startingUnits +
       transactions.reduce((total, transaction) => {
@@ -106,16 +105,9 @@ export function buildPortfolioValuation(
       ),
     )
 
-  const byAsset: Record<string, number> = {}
-  valuations.forEach((valuation) => {
-    byAsset[valuation.instrument.investmentAssetId] = round2(
-      (byAsset[valuation.instrument.investmentAssetId] || 0) + valuation.value,
-    )
-  })
-
   const totalValue = round2(valuations.reduce((total, valuation) => total + valuation.value, 0))
   const dailyChangePercent = calculateWeightedChange(valuations)
-  return { baseCurrency, totalValue, dailyChangePercent, instruments: valuations, byAsset }
+  return { baseCurrency, totalValue, dailyChangePercent, instruments: valuations }
 }
 
 function buildInstrumentValuation(

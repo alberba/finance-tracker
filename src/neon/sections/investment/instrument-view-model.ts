@@ -1,7 +1,6 @@
 import { INSTRUMENT_TYPE_LABEL } from '../../../domain/investment/instrument-labels'
 import { groupByInstrument } from '../../../domain/investment/grouping'
 import {
-  accountOfMovement,
   instrumentOfMovement,
   type AccountPosition,
 } from '../../../domain/investment/positions'
@@ -86,7 +85,7 @@ function instrumentOperations(state: State, instrumentId: string): Transaction[]
       (tx): tx is Transaction =>
         tx.type === 'investment' &&
         isOperation(tx) &&
-        instrumentOfMovement(state, tx, accountOfMovement(state, tx) ?? '')?.id === instrumentId,
+        instrumentOfMovement(state, tx)?.id === instrumentId,
     )
     .sort(newestFirst)
 }

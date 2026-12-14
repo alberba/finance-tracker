@@ -27,7 +27,6 @@ import { unlinkedMovementIdsForInstrument } from '../../domain/investment/symbol
 import type { Instrument, Transaction } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
-import { settledId } from './entity-write'
 import { isReadOnlyDemoActive } from './demo-source'
 import {
   isUnresolvedIntent,
@@ -90,13 +89,13 @@ export async function linkInstrumentMovements(
   const syncStore = useSyncStore()
   const instrument = financialStore.instruments.find((item) => item.id === request.instrumentId)
   if (!instrument) return { targets: 0, accepted: false }
-  const assetName = financialStore.investmentAccounts.find(
-    (asset) => asset.id === instrument.investmentAssetId,
-  )?.name
+  // ADR-0012: the instrument has no fixed account, so there is no asset
+  // name to offer symbol-less movements; they match by category alone —
+  // the same fallback the position attribution uses without a destination.
   const targetIds = unlinkedMovementIdsForInstrument(
     financialStore.transactions,
     instrument,
-    assetName,
+    undefined,
     financialStore.state.categories,
   )
   if (targetIds.length === 0) return { targets: 0, accepted: false }
@@ -125,9 +124,7 @@ export async function linkInstrumentMovements(
     // the server and left the local projection.
     payload: encodeIntentRequest({
       instrumentId: instrument.id,
-      investmentAssetId: instrument.investmentAssetId,
       quoteConfig: liveConfiguration(instrument).quoteConfig,
-      ...(assetName ? { assetName } : {}),
     }),
     ...(dependency?.acceptance ?? {}),
   })
@@ -181,14 +178,13 @@ async function captureConfigurationDependency(
 
 interface ConfigurationSource {
   instrumentId: string
-  investmentAssetId: string
   quoteConfig: Record<string, unknown>
 }
 
 /** The quote configuration as it lives in the financial state right now. */
 function liveConfiguration(instrument: Instrument): ConfigurationSource {
-  const { id, investmentAssetId, ...quoteConfig } = instrument
-  return { instrumentId: id, investmentAssetId, quoteConfig }
+  const { id, ...quoteConfig } = instrument
+  return { instrumentId: id, quoteConfig }
 }
 
 /** The instrument a link intent targets, from either payload generation. */
@@ -204,31 +200,24 @@ function persistedConfiguration(payload: IntentPayload): ConfigurationSource | n
   const enveloped = decodeIntentRequest<Partial<ConfigurationSource>>(payload)
   if (enveloped) {
     return typeof enveloped.instrumentId === 'string' &&
-      typeof enveloped.investmentAssetId === 'string' &&
       enveloped.quoteConfig !== null &&
       typeof enveloped.quoteConfig === 'object'
       ? {
           instrumentId: enveloped.instrumentId,
-          investmentAssetId: enveloped.investmentAssetId,
           quoteConfig: enveloped.quoteConfig as Record<string, unknown>,
         }
       : null
   }
   if (hasIntentEnvelope(payload)) return null
   // Forma anterior al sobre: scalar ids beside a stringified quoteConfig.
-  const { instrumentId, investmentAssetId, quoteConfig } = payload
-  if (
-    typeof instrumentId !== 'string' ||
-    typeof investmentAssetId !== 'string' ||
-    typeof quoteConfig !== 'string'
-  )
-    return null
+  // Its investmentAssetId scalar is simply no longer read (ADR-0012).
+  const { instrumentId, quoteConfig } = payload
+  if (typeof instrumentId !== 'string' || typeof quoteConfig !== 'string') return null
   try {
     const parsed = JSON.parse(quoteConfig) as unknown
     if (!parsed || typeof parsed !== 'object') return null
     return {
       instrumentId,
-      investmentAssetId,
       quoteConfig: parsed as Record<string, unknown>,
     }
   } catch {
@@ -247,8 +236,6 @@ async function buildConfigurationCommand(
   source: ConfigurationSource,
 ): Promise<OutboxCommandInput | null> {
   const syncStore = useSyncStore()
-  const alias = await settledId('account', source.investmentAssetId)
-  if (!alias) return null
   const trackingId = await syncStore.getUserInstrumentId(source.instrumentId)
   if (!trackingId) {
     return {
@@ -257,7 +244,6 @@ async function buildConfigurationCommand(
       data: {
         id: source.instrumentId,
         instrumentId: source.instrumentId,
-        alias,
         quoteConfig: source.quoteConfig,
       },
     }
@@ -269,7 +255,7 @@ async function buildConfigurationCommand(
     entityType: 'userInstrument',
     entityId: ref.entityId,
     baseVersion: ref.version,
-    patch: { alias, quoteConfig: source.quoteConfig },
+    patch: { quoteConfig: source.quoteConfig },
   }
 }
 

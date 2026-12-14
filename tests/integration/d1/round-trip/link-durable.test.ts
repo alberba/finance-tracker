@@ -6,9 +6,10 @@ import {
   listIntents,
   retryIntent,
 } from '../../../../src/lib/client/intent-execution'
+import { runWithDb } from '../../../../src/db/database'
+import * as transactionsRepository from '../../../../src/db/repositories/transactions'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useMarketStore } from '../../../../src/stores/market'
-import { useMovementsStore } from '../../../../src/stores/movements'
 import { openStorage, wipeOutbox } from '../../../helpers/client-storage'
 import {
   addLinkInstrument,
@@ -164,16 +165,24 @@ describe('vinculación durable y recuperable (#490)', () => {
 
   it('muestra el resultado parcial real y descarta solo lo pendiente', async () => {
     const instrumentId = await configuredInstrument(trip)
-    useMovementsStore().addTransaction({
-      date: '2026-01-16',
-      month: 1,
-      type: 'investment',
-      accountId: CASH_ID,
-      categoryId: useFinancialStateStore().state.categories.find((c) => c.name === 'Link Asset')!
-        .id,
-      description: 'Compra tardía',
-      amount: 50,
-    })
+    // ADR-0012: link targets resolve by symbol/instrument identity; the
+    // old asset-name category guess no longer targets symbol-less rows, so
+    // the late movement carries its LINK operation (unlinked) like the
+    // seeded one does.
+    await runWithDb(
+      trip.testDb.db,
+      transactionsRepository.create(trip.userId, {
+        accountId: CASH_ID,
+        categoryId: useFinancialStateStore().state.categories.find((c) => c.name === 'Link Asset')!
+          .id,
+        type: 'investment',
+        date: '2026-01-16',
+        amount: -50,
+        currency: 'EUR',
+        description: 'Compra tardía',
+        operation: { symbol: 'LINK', side: 'buy', units: 1, unitPrice: 50, fee: 0 },
+      }),
+    )
     await trip.reload()
 
     const held = trip.holdSync((commands) =>

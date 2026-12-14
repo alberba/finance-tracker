@@ -4760,19 +4760,16 @@
     {
       "id": "fondo-msci-world",
       "instrumentId": "fondo-msci-world",
-      "alias": "fondos-indexados",
       "version": 1
     },
     {
       "id": "btc",
       "instrumentId": "btc",
-      "alias": "criptomonedas",
       "version": 1
     },
     {
       "id": "eth",
       "instrumentId": "eth",
-      "alias": "criptomonedas",
       "version": 1
     }
   ],
@@ -4784,10 +4781,8 @@
       "currency": "EUR",
       "provider": "yahoo",
       "market": "XLON",
-      "openingUnits": 152.4,
       "userInstrument": {
-        "id": "fondo-msci-world",
-        "alias": "fondos-indexados"
+        "id": "fondo-msci-world"
       },
       "quotes": [
         {
@@ -4806,10 +4801,8 @@
       "currency": "EUR",
       "provider": "coingecko",
       "market": "",
-      "openingUnits": 0.026,
       "userInstrument": {
-        "id": "btc",
-        "alias": "criptomonedas"
+        "id": "btc"
       },
       "quotes": [
         {
@@ -4828,10 +4821,8 @@
       "currency": "EUR",
       "provider": "coingecko",
       "market": "",
-      "openingUnits": 0,
       "userInstrument": {
-        "id": "eth",
-        "alias": "criptomonedas"
+        "id": "eth"
       },
       "quotes": [
         {

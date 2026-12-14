@@ -114,7 +114,6 @@ describe('finance-core helpers', () => {
       investments,
       transactions,
       snapshots,
-      undefined,
       categories,
     )
     expect(fundsMonth0).toBe(2500)
@@ -125,7 +124,6 @@ describe('finance-core helpers', () => {
       investments,
       transactions,
       snapshots,
-      undefined,
       categories,
     )
     expect(fundsMonth1).toBe(2800)
@@ -136,7 +134,6 @@ describe('finance-core helpers', () => {
       investments,
       transactions,
       snapshots,
-      undefined,
       categories,
     )
     expect(cryptoMonth1).toBe(380)
@@ -187,7 +184,6 @@ describe('finance-core helpers', () => {
       accounts,
       transactions,
       snapshots,
-      undefined,
       categories,
     )
 

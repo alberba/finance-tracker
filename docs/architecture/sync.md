@@ -34,9 +34,10 @@ ellos, se pierde o el comando se rechaza; #205 fue un constructor que no lo llev
      borra el destino al cambiar de tipo; pasar de ahorro a inversión o al revés tampoco lo
      arrastra. El servidor exige que sea de efectivo en un ahorro y de inversión en una inversión.
      La proyección lo devuelve a `Transaction.destinationAccountId` solo en esos dos tipos. Al
-     atribuir una inversión a su cuenta, manda el destino explícito, luego la cuenta de su
-     instrumento y por último la categoría (`movementBelongsToInvestmentAsset`,
-     `src/lib/finance-core.ts`).
+     atribuir una inversión a su cuenta manda solo el destino explícito del movimiento y, en su
+     defecto, la categoría (`movementBelongsToInvestmentAsset`, `src/lib/finance-core.ts`): el
+     instrumento no tiene cuenta fija desde ADR-0012, y el formulario propone la última usada
+     con ese símbolo.
    - Para operaciones importadas de Bitvavo, emite únicamente declarado y descripción. Los stores
      mantienen las restricciones de edición y borrado.
    - Los ajustes van por `syncSettingsUpdate` (`src/lib/client/command-mapping.ts`).
@@ -162,8 +163,9 @@ reservas y publicación atómica— permanecen en `durable-intents.ts`, `movemen
 
 Las cotizaciones se configuran por símbolo con `userInstrument.quoteConfig`: símbolo visible,
 ticker de consulta opcional (`quoteSymbol`), proveedor,
-mercado, moneda y títulos manuales son privados del usuario. `alias` referencia su cuenta de
-agrupación. El alta materializa la referencia del catálogo global sin modificar definiciones de
+mercado y moneda son privados del usuario. El instrumento no tiene cuenta fija ni títulos
+iniciales manuales (ADR-0012): la posición sale solo de movimientos, y la columna `alias`/`openingUnits`
+quedan dormidas hasta su retirada en servidor/BD (#644). El alta materializa la referencia del catálogo global sin modificar definiciones de
 otros usuarios; los cambios del proveedor y ticker actualizan solo la configuración privada.
 La proyección toma esa configuración de `userInstruments`, incluidos los comandos pendientes,
 y conserva los precios transitorios solo si no cambia su fuente.

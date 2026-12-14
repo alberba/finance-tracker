@@ -8,7 +8,6 @@ import type { Instrument, State, Transaction } from '../../src/scripts/types'
 function instrument(id: string, symbol: string, currency = 'EUR'): Instrument {
   return {
     id,
-    investmentAssetId: 'crypto',
     type: 'crypto',
     symbol,
     market: 'CRYPTO',

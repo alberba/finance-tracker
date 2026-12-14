@@ -186,7 +186,6 @@ describe('fusión de las cuentas-ETF en instrumentos de Trade Republic', () => {
         state.accounts,
         state.transactions,
         snapshotsByMonth(state.wealthSnapshots, 2026),
-        state.instruments,
       ).net
     // Corriente + Acciones + las cinco cuentas-ETF (saldo arrastrado y movimientos incluidos).
     expect(net(1)).toBe(4900)

@@ -27,7 +27,6 @@ const loadQuote = (
 
 const instrument: Instrument = {
   id: 'asset-vwce',
-  investmentAssetId: 'asset',
   type: 'etf',
   symbol: 'VWCE',
   market: 'XETRA',

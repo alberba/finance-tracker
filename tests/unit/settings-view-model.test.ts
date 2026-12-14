@@ -9,7 +9,6 @@ import type { Instrument, State, Transaction } from '../../src/scripts/types'
 
 function instrument(partial: Partial<Instrument> & Pick<Instrument, 'id' | 'symbol'>): Instrument {
   return {
-    investmentAssetId: 'fund',
     type: 'etf',
     market: '',
     currency: 'EUR',
@@ -115,7 +114,10 @@ describe('buildAssetsViewModel', () => {
           { id: 'fund', kind: 'investment', name: 'Fondo', openingBalance: 0 },
           { id: 'old', kind: 'investment', name: 'Viejo', openingBalance: 0, archived: true },
         ],
-        instruments: [instrument({ id: 'vwce', symbol: 'VWCE', investmentAssetId: 'old' })],
+        instruments: [instrument({ id: 'vwce', symbol: 'VWCE' })],
+        transactions: [
+          buy({ symbol: 'VWCE', instrumentId: 'vwce', destinationAccountId: 'old' }),
+        ],
       }),
     )
 
@@ -137,15 +139,8 @@ describe('buildAssetsViewModel', () => {
   it('gives an asset the symbols its movements use, not only its instrument symbol', () => {
     const vm = buildAssetsViewModel(
       state({
-        instruments: [
-          instrument({
-            id: 'aged',
-            symbol: 'AGED.MI',
-            provider: 'yahoo',
-            investmentAssetId: 'gold',
-          }),
-        ],
-        transactions: [buy({ symbol: 'AGED', categoryId: 'Otra' })],
+        instruments: [instrument({ id: 'aged', symbol: 'AGED.MI', provider: 'yahoo' })],
+        transactions: [buy({ symbol: 'AGED', categoryId: 'Otra', destinationAccountId: 'gold' })],
       }),
     )
 
@@ -175,7 +170,7 @@ describe('buildAssetsViewModel · activos que ya no existen', () => {
   it('leaves apart the symbols of an instrument whose asset is gone', () => {
     const vm = buildAssetsViewModel(
       state({
-        instruments: [instrument({ id: 'old', symbol: 'OLD', investmentAssetId: 'deleted' })],
+        instruments: [instrument({ id: 'old', symbol: 'OLD' })],
         transactions: [buy({ symbol: 'OLD', instrumentId: 'old', categoryId: 'Borrado' })],
       }),
     )

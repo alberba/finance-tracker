@@ -432,7 +432,6 @@ export async function addLinkInstrument(): Promise<string> {
   const market = useMarketStore()
   expect(
     market.addInstrument({
-      investmentAssetId: LINK_ASSET_ID,
       type: 'etf',
       symbol: 'LINK',
       market: '',

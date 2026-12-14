@@ -161,28 +161,16 @@ export function computeAccountBalance(
   return round2(balance)
 }
 
-type InstrumentAssetLink = { id: string; investmentAssetId: string }
-
 /**
- * Whether a movement belongs to an investment asset. An explicit
- * `instrumentId` wins over the category: the category is a label the user can
- * rename, while the instrument carries the real asset link. Category matching
- * stays as the fallback for movements without an instrument.
+ * Whether a category label names this investment asset (by slug or by the
+ * asset's own name). This is the fallback attribution for movements that
+ * carry no destination account: ADR-0012 abolished the instrument's fixed
+ * account, so only the movement itself — its destination first, then this
+ * category match — decides where it belongs.
  */
-export function matchesInvestmentAsset(
-  category: string,
-  asset: Entity,
-  instrumentId?: string,
-  instruments?: InstrumentAssetLink[],
-): boolean {
+export function matchesInvestmentAsset(category: string, asset: Entity): boolean {
   if (!category || !asset) {
     return false
-  }
-  if (instrumentId && instruments) {
-    const instrument = instruments.find((item) => item.id === instrumentId)
-    if (instrument) {
-      return instrument.investmentAssetId === asset.id
-    }
   }
   const categorySlug = slug(category)
   return (
@@ -191,22 +179,21 @@ export function matchesInvestmentAsset(
 }
 
 /**
- * Whether an investment movement belongs to an investment account. The rule:
- * the explicit destination account first (ADR 0007), then the instrument's
- * account, then the category. A destination that is no longer one of
+ * Whether an investment movement belongs to an investment account. The rule
+ * (ADR-0012): the movement's own destination account decides alone; without
+ * one, the category match decides. A destination that is no longer one of
  * the accounts does not decide, so the movement is not orphaned by it.
  */
 export function movementBelongsToInvestmentAsset(
   tx: Pick<Transaction, 'categoryId' | 'instrumentId' | 'destinationAccountId'>,
   asset: Entity,
   assets: Entity[],
-  instruments?: InstrumentAssetLink[],
   categoryName?: string,
 ): boolean {
   if (tx.destinationAccountId && assets.some((item) => item.id === tx.destinationAccountId)) {
     return tx.destinationAccountId === asset.id
   }
-  return matchesInvestmentAsset(categoryName ?? '', asset, tx.instrumentId, instruments)
+  return matchesInvestmentAsset(categoryName ?? '', asset)
 }
 
 export function computeInvestmentValue(
@@ -215,7 +202,6 @@ export function computeInvestmentValue(
   assets: Entity[],
   transactions: Transaction[],
   snapshots: Record<string, Snapshot>,
-  instruments?: InstrumentAssetLink[],
   categories: readonly Category[] = [],
 ): number {
   const asset = assets.find((item) => item.id === assetId)
@@ -245,7 +231,6 @@ export function computeInvestmentValue(
         item,
         asset,
         assets,
-        instruments,
         categoryNameOf(categories, item.categoryId),
       )
     ) {
@@ -286,7 +271,6 @@ export function getWealthByMonth(
   accounts: Entity[],
   transactions: Transaction[],
   snapshots: Record<string, Snapshot>,
-  instruments?: InstrumentAssetLink[],
   categories: readonly Category[] = [],
 ): WealthTotals {
   const investmentAssets = accounts.filter((item) => item.kind === 'investment')
@@ -305,7 +289,6 @@ export function getWealthByMonth(
         investmentAssets,
         transactions,
         snapshots,
-        instruments,
         categories,
       ),
     0,

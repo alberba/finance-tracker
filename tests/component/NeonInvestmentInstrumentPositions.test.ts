@@ -43,7 +43,6 @@ function ethDetail() {
     instruments: [
       {
         id: 'i-eth',
-        investmentAssetId: 'crypto',
         type: 'crypto',
         symbol: 'ETH',
         market: '',

@@ -204,7 +204,6 @@ export function buildMonthlyReportViewModel(input: {
     state.accounts,
     state.transactions,
     snapshotsByMonth(state.wealthSnapshots, state.year),
-    undefined,
     state.categories,
   )
 

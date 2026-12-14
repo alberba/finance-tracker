@@ -198,7 +198,6 @@ function assetMovements(state: State, position: InvestmentAccount): Transaction[
           tx,
           asset,
           investmentAccounts,
-          state.instruments,
           categoryNameOf(state.categories, tx.categoryId),
         ),
     )

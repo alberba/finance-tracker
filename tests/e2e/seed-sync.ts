@@ -202,7 +202,6 @@ function buildSeedExport(seed: State) {
     })),
     userInstruments: seed.instruments.map((i) => ({
       instrumentId: i.id,
-      alias: i.investmentAssetId,
       quoteConfig: {
         type: i.type,
         symbol: i.symbol,
@@ -278,7 +277,6 @@ export async function holdVwceInFondos(page: Page): Promise<void> {
     state.instruments = [
       {
         id: 'e2e-vwce',
-        investmentAssetId: state.accounts.find((a) => a.name === 'Fondos Indexados')!.id,
         type: 'etf',
         symbol: 'VWCE',
         market: 'XETRA',

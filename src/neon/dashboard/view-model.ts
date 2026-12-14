@@ -395,7 +395,6 @@ function historicalChartPoints(state: State, period: Period, range: ChartRange):
         state.accounts,
         transactions,
         snapshots,
-        state.instruments,
         state.categories,
       )
       points.push({ year, month, net, investment })
@@ -617,7 +616,6 @@ function wealthBlock(
           state.accounts,
           transactions,
           snapshotsByMonth(state.wealthSnapshots, period.year),
-          state.instruments,
           state.categories,
         ).net,
     ),

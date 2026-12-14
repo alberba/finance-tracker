@@ -283,10 +283,8 @@ async function createUserInstrumentSql(
   input: CreateUserInstrumentInput,
 ): Promise<UserInstrumentRow> {
   await assertOwnedReferences(db, userId, { categoryId: input.categoryId })
-  if (input.quoteConfig) {
-    if (!input.alias) throw new Error('Falta la cuenta de inversión del símbolo.')
-    await assertOwnedReferences(db, userId, { accountId: input.alias })
-  }
+  // ADR-0012 (client side): a quote configuration no longer requires a
+  // fixed account; the alias column is dormant until its removal (#644).
   const instrumentId = input.quoteConfig
     ? await materializeQuoteInstrument(db, input.quoteConfig)
     : input.instrumentId
@@ -319,11 +317,6 @@ async function updateUserInstrumentSql(
     return undefined
   }
   await assertOwnedReferences(db, userId, { categoryId: input.categoryId })
-  if (input.quoteConfig || (existing.quoteConfig && input.alias !== undefined)) {
-    const accountId = input.alias ?? existing.alias
-    if (!accountId) throw new Error('Falta la cuenta de inversión del símbolo.')
-    await assertOwnedReferences(db, userId, { accountId })
-  }
   const [row] = await db
     .update(userInstruments)
     .set({

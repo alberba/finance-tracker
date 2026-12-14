@@ -106,7 +106,6 @@ test.describe('Inversión', () => {
       state.instruments = [
         {
           id: 'e2e-vwce',
-          investmentAssetId: state.accounts.find((a) => a.name === 'Fondos Indexados')!.id,
           type: 'etf',
           symbol: 'VWCE',
           market: 'XETRA',
