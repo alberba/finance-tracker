@@ -139,6 +139,8 @@ export default defineConfig({
       sourcemaps: { disable: !process.env.SENTRY_AUTH_TOKEN },
       release: { create: Boolean(process.env.SENTRY_AUTH_TOKEN) },
       telemetry: false,
+      // Carga diferida del SDK de cliente: ver `sentry.client.deferred.js`.
+      clientInitPath: 'sentry.client.deferred.js',
       // Server-side Sentry lives in the Worker entry (`wrangler.toml` -> `main`,
       // see `sentry.server.config.ts`): this integration's automatic Worker wrap
       // does not apply with `@astrojs/cloudflare` v14

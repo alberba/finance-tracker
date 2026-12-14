@@ -28,7 +28,7 @@ vi.mock('../../src/lib/client/error-reporting', async (importOriginal) => {
 })
 
 // El SDK real nunca se carga.
-vi.mock('@sentry/browser', () => sentry)
+vi.mock('../../src/lib/client/sentry-loader', () => ({ loadSentry: async () => sentry }))
 
 const reportMock = vi.mocked(reportApiErrorToSentry)
 const FALLBACK_MESSAGE = 'No se pudieron cargar los eventos'

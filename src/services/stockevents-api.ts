@@ -71,7 +71,7 @@ export const createStockEventsTransaction = (
       if (!body.transaction) {
         // Un 2xx sin transacción es un contrato roto del servidor, no un error de quien usa la app.
         const error = new ApiClientError('invalid-response', { endpoint, fallbackMessage })
-        reportApiErrorToSentry(error)
+        void reportApiErrorToSentry(error)
         return Effect.fail(error)
       }
       return Effect.succeed(body.transaction)

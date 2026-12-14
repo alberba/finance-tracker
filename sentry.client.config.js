@@ -25,3 +25,6 @@ Sentry.init({
   replaysSessionSampleRate: 0,
   replaysOnErrorSampleRate: 0,
 })
+
+// Lo que usa el resto del cliente, a través de `src/lib/client/sentry-loader.ts`.
+export { captureException, withScope } from '@sentry/astro'
