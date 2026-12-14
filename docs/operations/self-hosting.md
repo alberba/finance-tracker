@@ -2,26 +2,8 @@
 
 ## Desarrollo diario: `bun run dev:worktree`
 
-Para trabajar en el código y el diseño, sin Docker:
-
-```sh
-bun run setup:worktree   # una vez por worktree: .dev.vars (con su BETTER_AUTH_URL), dependencias y SQLite local
-bun run dev:worktree     # Astro con hot reload en el puerto del worktree
-```
-
-`dev:worktree` usa 4321 en el checkout principal y un puerto propio en cada worktree, y ajusta
-`BETTER_AUTH_URL` en `.dev.vars` a ese puerto (o al de la variable `PORT`, que usa la vista previa de `.claude/launch.json`); se para con `bunx astro dev stop`. Para entrar
-con tu cuenta y tus datos (un export JSON de Datos → Exportar, por ejemplo el de producción):
-
-```sh
-bun run dev:account tu@correo.example ~/Downloads/finance-tracker-AAAA-MM-DD.json
-```
-
-Crea la cuenta (o le pone contraseña nueva si ya existe) en la SQLite local (`.data/finance.sqlite`), guarda la contraseña en
-`.data/dev-account-password` e importa el JSON sustituyendo los datos de esa cuenta; sin JSON solo
-deja la cuenta. Necesita el servidor en marcha para importar. Las credenciales de integraciones
-no viajan en el export, y los instrumentos propios cuyo instrumento de mercado no exista en la base
-local se omiten. Producción no se toca.
+Preparar el worktree, arrancar Astro sin Docker, entrar con tu cuenta, capturar la app y probar en
+el móvil: [desarrollo local](dev-local.md).
 
 ## Docker en OrbStack
 
@@ -155,6 +137,21 @@ expone la app a Internet.
   `/var/backups/finance`. Para restaurar: parar la app, descomprimir sobre
   `finance.sqlite` del volumen (propietario UID 1000), borrar `-wal` y `-shm` y arrancar.
   Están en el mismo servidor: añade una copia externa si los datos importan.
+
+### Un 502 en el dominio
+
+NPM devuelve 502 cuando el contenedor no responde en `<ip-tailscale>:4321`; casi siempre es que
+la app está en bucle de reinicio al arrancar, no un fallo de una pantalla. Antes de mirar código:
+
+```sh
+ssh servidor 'docker ps -a --filter name=finance-prod --format "{{.Names}} {{.Status}}"'
+ssh servidor 'docker logs --tail 80 finance-prod-app-1'
+```
+
+`Restarting` con un error de arranque en los logs señala la causa: una migración que falla o una
+`local_migrations` con migraciones que ya no existen (ver el runbook de #615, abajo), o una variable
+que falta en `.env`. Diagnosticar es solo leer: reiniciar, migrar o tocar el volumen se le pregunta
+antes al usuario. Si `docker ps` dice `Up (healthy)`, el problema está en NPM o en Tailscale.
 
 ## Despliegue de la migración base (#615): marcar producción a mano
 

@@ -22,7 +22,7 @@ Con varios worktrees a la vez, usa `bun run dev:worktree` en lugar de `bun run d
 del worktree (4321 en el checkout principal) y ajusta `BETTER_AUTH_URL` en `.dev.vars` para que el
 login de Better Auth coincida con él. Se para con `bunx astro dev stop`.
 Para entrar con tu cuenta y tus datos (export JSON): `bun run dev:account <correo> [export.json]`,
-detallado en [self-hosting](docs/operations/self-hosting.md#desarrollo-diario-bun-run-devworktree).
+detallado en [desarrollo local](docs/operations/dev-local.md).
 
 Sesiones y proveedores de login: [autenticación](docs/operations/authentication.md).
 Node/SQLite, Docker y arranque o archivado de worktrees en Orca:
@@ -65,7 +65,7 @@ siguientes, aunque estén dentro de `docs/`.
 Para esos cambios, ejecuta el gate de calidad y smoke en secuencia:
 
 ```bash
-bun run gate                   # dependencias + lint + tipos + unit/component/integration
+bun run gate                   # dependencias + docs, luego lint, tipos y Vitest en paralelo
 bun run test:e2e:smoke          # recorridos críticos
 ```
 
@@ -91,6 +91,8 @@ Page Objects en `tests/e2e/pages`). Lista el directorio antes de abrir un ficher
 
 ## Pull requests
 
+- La base es la rama de la que saliste: si sale de una épica (`epic/*`) o de otra rama sin mezclar,
+  la PR va contra esa rama, no contra `main`. `bun run pr:base` la calcula.
 - Describe **qué** cambia y **por qué**; el diff ya cuenta el cómo.
 - Enlaza la issue de origen. Un PR sin issue detrás debería explicar en su cuerpo qué lo motivó.
 - Un cambio funcional de frontend llega con cobertura E2E nueva o actualizada.

@@ -7,10 +7,13 @@ import { pathToFileURL } from 'node:url'
 // A bad merge emptied CODING_STANDARDS.md once (#454) and reviews ran against nothing.
 const ENTRY = 'AGENTS.md'
 const LINK = /\[[^\]]*\]\(([^)\s#]+)(?:#[^)]*)?\)/g
+// A Markdown path in backticks (`docs/testing.md`) is a reference too: the same bad merge emptied
+// docs/testing.md and the link-only check let it through.
+const CODE_PATH = /`([\w./-]+\.md)`/g
 
 export default async function checkAgentDocs(entry = ENTRY) {
   const text = await readFile(entry, 'utf8')
-  const targets = [...text.matchAll(LINK)]
+  const targets = [...text.matchAll(LINK), ...text.matchAll(CODE_PATH)]
     .map((match) => match[1])
     .filter((target) => !/^[a-z]+:/i.test(target))
   const problems = []

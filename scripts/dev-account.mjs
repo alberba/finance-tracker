@@ -69,6 +69,26 @@ function serverOrigin() {
   return new URL(url ?? 'http://localhost:4321').origin
 }
 
+/**
+ * Why a sign-in against the local server failed, in terms of what to do. Both usual causes came up
+ * when agents ran this: a server on that port from another worktree (other SQLite, so the password does
+ * not match) and a BETTER_AUTH_URL that no longer matches the port the server listens on.
+ */
+function signInFailure(status, origin) {
+  if (status === 401)
+    return (
+      `${origin} rechaza la contraseña (401): el servidor de ese puerto no usa la SQLite de este ` +
+      'worktree (¿es el de otro worktree o el checkout principal?). Detén ese servidor y arranca ' +
+      'bun run dev:worktree aquí.'
+    )
+  if (status === 403)
+    return (
+      `${origin} rechaza el origen (403): BETTER_AUTH_URL de .dev.vars no coincide con el puerto ` +
+      'del servidor. Reinicia bun run dev:worktree, que la reescribe.'
+    )
+  return `El inicio de sesión en ${origin} falló (${status}).`
+}
+
 async function importExport(origin, email, password, file) {
   const headers = { 'Content-Type': 'application/json', Origin: origin }
   let signIn
@@ -81,7 +101,7 @@ async function importExport(origin, email, password, file) {
   } catch {
     throw new Error(`No responde ${origin}: arranca bun run dev:worktree y vuelve a ejecutarlo.`)
   }
-  if (!signIn.ok) throw new Error(`El inicio de sesión falló (${signIn.status}).`)
+  if (!signIn.ok) throw new Error(signInFailure(signIn.status, origin))
   const cookie = signIn.headers
     .getSetCookie()
     .map((value) => value.split(';')[0])
@@ -92,7 +112,12 @@ async function importExport(origin, email, password, file) {
     body: readFileSync(file),
   })
   const result = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(`La importación falló (${response.status}).`)
+  if (!response.ok) {
+    const detail = typeof result.error === 'string' ? `: ${result.error}` : ''
+    throw new Error(
+      `La importación falló (${response.status})${detail}. La causa está en la salida del servidor.`,
+    )
+  }
   return result
 }
 

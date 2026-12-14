@@ -56,6 +56,10 @@ Better Auth (los contratos están en [autenticación](docs/operations/authentica
 - `http://localhost:4321/?demo=1`: la demo con datos sintéticos.
 - Con la cabecera `X-Test-User-Email: developer@e2e.test`: tus datos locales, como en los E2E.
   Por ejemplo, `agent-browser open http://localhost:4321 --headers '{"X-Test-User-Email":"developer@e2e.test"}'`.
+- Con tu cuenta y un export de producción: `bun run dev:account`.
+
+Varios worktrees, capturas, consultas a la SQLite local y pruebas en el móvil:
+[desarrollo local](docs/operations/dev-local.md).
 
 ### Mercado y reglas recurrentes
 
