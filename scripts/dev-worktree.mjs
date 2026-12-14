@@ -60,7 +60,9 @@ async function run(extraArgs) {
   const host = lan ? lanAddress() : 'localhost'
   if (!host) throw new Error('--lan: no hay una IPv4 privada en en*/eth*/wl*. ¿Wi-Fi conectado?')
   writeAuthUrl(port, host)
-  if (lan) args.push('--host', '0.0.0.0')
+  // Solo en la interfaz de la Wi-Fi: enlazar en 0.0.0.0 también expondría el servidor en
+  // túneles VPN y cualquier otra red del equipo.
+  if (lan) args.push('--host', host)
   console.log(`Servidor de desarrollo en http://${host}:${port}`)
   if (lan)
     console.log(
