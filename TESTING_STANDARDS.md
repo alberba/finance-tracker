@@ -118,6 +118,9 @@ narrativa.
   proyecto (`bunx vitest run --project unit <ruta>`); no esperes al final para el bucle rojo.
 - Verificación final, antes de la PR: `bun run gate` (dependencias, documentos, lint, tipos y suite) y
   después las specs E2E que cubren lo que has tocado; el CI ejecuta las suites de navegador completas.
+  El gate ya paraleliza sus pasos y solo enseña la cola de los que fallan (logs en `.scratch/gate/`):
+  no lo cortes con `| tail` ni lo repitas para ver el error. Un cambio solo de Markdown no necesita
+  gate: `bun run check:docs` y `git diff --check`.
 - Las suites pesadas (Vitest completo, `gate`, E2E) van una detrás de otra, nunca a la vez: compiten
   por CPU y una corrida interrumpida no deja resultado.
 - E2E: `bun run test:e2e:install` una vez; `bun run test:e2e --project=chromium` para funcional;

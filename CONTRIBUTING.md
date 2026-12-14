@@ -67,7 +67,7 @@ siguientes, aunque estén dentro de `docs/`.
 Para esos cambios, ejecuta el gate de calidad y smoke en secuencia:
 
 ```bash
-bun run gate                   # dependencias + lint + tipos + unit/component/integration
+bun run gate                   # dependencias + docs, luego lint, tipos y Vitest en paralelo
 bun run test:e2e:smoke          # recorridos críticos
 ```
 

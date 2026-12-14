@@ -24,7 +24,7 @@
     "check": "astro check && vue-tsc --noEmit",
     "check:vue": "vue-tsc --noEmit",
     "lint": "eslint .",
-    "gate": "bun run check:deps && bun run check:docs && bun run lint && bun run check && bun run test",
+    "gate": "node scripts/gate.mjs",
     "lint:fix": "eslint . --fix",
     "test": "vitest run",
     "test:all": "node scripts/test-all.mjs",

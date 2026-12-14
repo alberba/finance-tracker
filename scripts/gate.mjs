@@ -1,0 +1,69 @@
+import { spawn } from 'node:child_process'
+import { createWriteStream, mkdirSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+// `bun run gate`: las comprobaciones de CONTRIBUTING antes de abrir la PR. Corrían en serie
+// (lint, astro check, vue-tsc y Vitest, ~90 s) y su salida se cortaba con `| tail` y se repetía
+// para ver qué había fallado. Ahora las rápidas van primero, las pesadas en paralelo (~45 s), cada
+// paso escribe su log en .scratch/gate/ y al final solo se enseña la cola de los que fallan.
+
+const FAST = [
+  ['deps', 'bun', ['run', 'check:deps']],
+  ['docs', 'bun', ['run', 'check:docs']],
+]
+const HEAVY = [
+  ['lint', 'bun', ['run', 'lint']],
+  ['astro-check', 'bunx', ['astro', 'check']],
+  ['vue-tsc', 'bunx', ['vue-tsc', '--noEmit']],
+  ['test', 'bun', ['run', 'test']],
+]
+const LOGS = '.scratch/gate'
+const TAIL = 40
+
+function step([name, command, args]) {
+  const log = resolve(LOGS, `${name}.log`)
+  const out = createWriteStream(log)
+  const started = Date.now()
+  return new Promise((done) => {
+    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] })
+    child.stdout.pipe(out, { end: false })
+    child.stderr.pipe(out, { end: false })
+    child.on('close', (code) => {
+      out.end()
+      const seconds = ((Date.now() - started) / 1000).toFixed(1)
+      console.log(`${code === 0 ? 'ok  ' : 'FALLA'} ${name.padEnd(12)} ${seconds.padStart(5)} s`)
+      done({ name, log, ok: code === 0 })
+    })
+  })
+}
+
+/** The last lines of a log, without the blank ones a failing run leaves at the end. */
+function tail(text, lines = TAIL) {
+  return text.trimEnd().split('\n').slice(-lines).join('\n')
+}
+
+async function run() {
+  mkdirSync(LOGS, { recursive: true })
+  const started = Date.now()
+  const fast = await Promise.all(FAST.map(step))
+  // Sin dependencias al día, lint, tipos y tests fallan por razones ajenas al cambio.
+  const results = fast.every((result) => result.ok)
+    ? [...fast, ...(await Promise.all(HEAVY.map(step)))]
+    : fast
+  const failed = results.filter((result) => !result.ok)
+  for (const { name, log } of failed) {
+    console.log(`\n── ${name} (${log}) ──\n${tail(readFileSync(log, 'utf8'))}`)
+  }
+  const seconds = Math.round((Date.now() - started) / 1000)
+  console.log(
+    failed.length
+      ? `\nGate en rojo (${seconds} s): ${failed.map((result) => result.name).join(', ')}. Logs completos en ${LOGS}/.`
+      : `\nGate en verde (${seconds} s).`,
+  )
+  process.exitCode = failed.length ? 1 : 0
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  await run()
+}
