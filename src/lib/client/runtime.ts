@@ -31,14 +31,22 @@ export const createClientRuntime = async (
   userId: string,
   request: typeof fetch = fetch,
 ): Promise<ClientRuntime> => {
-  const cache = await Effect.runPromise(openIdbCache(userId))
-  let outbox: IDBDatabase
-  try {
-    outbox = await Effect.runPromise(openOutbox(userId))
-  } catch (error) {
-    cache.close()
-    throw error
+  // Both databases open at once: on a first visit each one is created and
+  // upgraded, and the startup waits for the slower one, not for the sum.
+  const [opened, openedOutbox] = await Promise.allSettled([
+    Effect.runPromise(openIdbCache(userId)),
+    Effect.runPromise(openOutbox(userId)),
+  ])
+  if (opened.status === 'rejected') {
+    if (openedOutbox.status === 'fulfilled') openedOutbox.value.close()
+    throw opened.reason
   }
+  if (openedOutbox.status === 'rejected') {
+    opened.value.close()
+    throw openedOutbox.reason
+  }
+  const cache = opened.value
+  const outbox = openedOutbox.value
   const storage = { cache, outbox }
   let disposed = false
 
