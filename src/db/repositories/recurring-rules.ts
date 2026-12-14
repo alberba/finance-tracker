@@ -268,7 +268,7 @@ async function removeSql(
     return false
   }
   // A pending movement is a generated occurrence of its rule (`recurring_rule_id`
-  // is NOT NULL, no ON DELETE CASCADE, and D1 always enforces it), so it goes
+  // is NOT NULL, no ON DELETE CASCADE, and SQLite enforces it), so it goes
   // with the rule instead of blocking its removal (audit §2.6 pattern).
   await db
     .delete(pendingMovements)

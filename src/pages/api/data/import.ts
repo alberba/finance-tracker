@@ -281,7 +281,7 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
     return jsonResponse({ ok: true, ...summary }, 200)
   })
 
-/** Settings flags travel as `0`/`1` from D1 or as booleans; anything else leaves the stored value. */
+/** Settings flags travel as `0`/`1` from the database or as booleans; anything else leaves the stored value. */
 function optionalStep(value: unknown): number | undefined {
   return Number.isInteger(value) && (value as number) >= 0 ? (value as number) : undefined
 }

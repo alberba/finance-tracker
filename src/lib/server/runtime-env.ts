@@ -1,5 +1,3 @@
-import { env as cloudflareEnv } from 'cloudflare:workers'
-
 export interface RuntimeEnv {
   BETTER_AUTH_URL?: string
   BETTER_AUTH_SECRET?: string
@@ -9,17 +7,15 @@ export interface RuntimeEnv {
   GOOGLE_CLIENT_SECRET?: string
   GITHUB_CLIENT_ID?: string
   GITHUB_CLIENT_SECRET?: string
-  /** Loopback-only external mail server for real Worker E2E. */
+  /** Loopback-only external mail server for the authentication E2E. */
   TEST_RESEND_URL?: string
-  /** Relational database — Drizzle client factory in `src/db/client.ts`. */
-  finance_tracker_db?: unknown
   GITHUB_ISSUE_TOKEN?: string
   GITHUB_TOKEN?: string
   GITHUB_OWNER?: string
   GITHUB_REPO?: string
   /**
    * Login de la cuenta que publica las aclaraciones, para tokens de GitHub App
-   * que no pueden llamar a `/user` (#340 [D1]). Opcional.
+   * que no pueden llamar a `/user` (#340). Opcional.
    */
   GITHUB_BOT_LOGIN?: string
   SENTRY_DSN?: string
@@ -33,6 +29,13 @@ export interface RuntimeEnv {
    * loopback request origin, so a deployed flag cannot enable impersonation.
    */
   TEST_AUTH_ENABLED?: string
+  /**
+   * Vitest-only seam: a real `Db` over the test's SQLite, injected through
+   * `locals` so route tests exercise production code without mocking
+   * `src/db/client`. Production request code never populates it; the cast to
+   * `Db` lives in `src/db/client.ts`.
+   */
+  db?: unknown
   /**
    * Base64-encoded AES-256 key used by
    * `src/lib/server/crypto/data-encryption.ts` to encrypt/decrypt
@@ -48,7 +51,7 @@ export interface RuntimeEnv {
   DATA_ENCRYPTION_KEY_PREVIOUS?: string
   /** Version number of `DATA_ENCRYPTION_KEY`. Defaults to `1` when unset. */
   DATA_ENCRYPTION_KEY_VERSION?: string
-  /** Trusted client-IP header behind a self-hosted proxy; defaults to `cf-connecting-ip`. */
+  /** Trusted client-IP header behind a self-hosted proxy; defaults to `cf-connecting-ip` (see `clientIpHeader`). */
   CLIENT_IP_HEADER?: string
   /** "true" answers every request with a 503 maintenance page (see `maintenance.ts`). */
   MAINTENANCE_MODE?: string
@@ -57,14 +60,9 @@ export interface RuntimeEnv {
 type LocalsWithTestRuntime = { runtimeEnv?: RuntimeEnv }
 
 /**
- * Astro 6+ exposes Cloudflare bindings through `cloudflare:workers` rather
- * than `locals.runtime.env`. `runtimeEnv` is an explicit Vitest-only seam;
- * production request code never populates it.
+ * The server's configuration: the process environment. `runtimeEnv` is an
+ * explicit Vitest-only seam; production request code never populates it.
  */
 export function getRuntimeEnv(locals?: App.Locals): RuntimeEnv {
-  return (locals as LocalsWithTestRuntime | undefined)?.runtimeEnv ?? (cloudflareEnv as RuntimeEnv)
-}
-
-export function getRuntimeEnvFromLocals(locals: App.Locals): RuntimeEnv {
-  return getRuntimeEnv(locals)
+  return (locals as LocalsWithTestRuntime | undefined)?.runtimeEnv ?? (process.env as RuntimeEnv)
 }

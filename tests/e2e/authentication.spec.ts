@@ -1,5 +1,5 @@
 import { test, expect, type TestInfo } from '@playwright/test'
-import { spawnSync } from 'node:child_process'
+import Database from 'better-sqlite3'
 import { resolve } from 'node:path'
 import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { AuthenticationPage } from './pages/AuthenticationPage'
@@ -23,25 +23,15 @@ INSERT INTO auth_role(user_id,role) VALUES('${id}','admin');
 UPDATE auth_policy SET public_registration = 0;`
   executeSql(sql)
 }
+/** Writes to the server's SQLite directly, as another process sharing the WAL file. */
 function executeSql(sql: string) {
-  const result = spawnSync(
-    'bunx',
-    [
-      'wrangler',
-      'd1',
-      'execute',
-      'finance-auth-e2e',
-      '--local',
-      '--persist-to',
-      process.env.AUTH_TEST_STATE_PATH!,
-      '--config',
-      resolve('.scratch/auth/wrangler.toml'),
-      '--command',
-      sql,
-    ],
-    { encoding: 'utf8' },
-  )
-  expect(result.status, result.stderr + result.stdout).toBe(0)
+  const sqlite = new Database(resolve(process.env.AUTH_TEST_STATE_PATH!, 'finance.sqlite'))
+  try {
+    sqlite.pragma('busy_timeout = 5000')
+    sqlite.exec(sql)
+  } finally {
+    sqlite.close()
+  }
 }
 
 test('private pages and financial APIs require a Better Auth session @smoke', async ({ page }) => {
@@ -327,7 +317,7 @@ test('public registration verifies a password account before granting financial 
   await context.close()
 })
 
-test('two verified registrations cannot consume the same last D1 invitation place', async ({
+test('two verified registrations cannot consume the same last invitation place', async ({
   page,
   browser,
 }, info) => {

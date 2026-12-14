@@ -29,7 +29,7 @@ narrativa.
    sembrar. Aísla y limpia el almacenamiento (IndexedDB, SQLite, `localStorage`) por test y por
    usuario.
 5. **Mockea el límite externo, no la unidad que validas.** `fetch`, proveedores de mercado, reloj,
-   criptografía, correo y `cloudflare:workers` se controlan en el borde. Los repositorios, SQLite
+   criptografía y correo se controlan en el borde. Los repositorios, SQLite
    real, IndexedDB real y los stores bajo prueba se usan de verdad cuando la garantía es de
    persistencia. No mockees `src/domain`, `src/services`, `src/stores`, `src/db` ni el sujeto bajo
    prueba para que el test pase. `clearMocks`/`restoreMocks` ya están activos: no los desactives.

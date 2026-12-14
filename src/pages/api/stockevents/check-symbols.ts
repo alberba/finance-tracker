@@ -18,7 +18,7 @@ export const POST: APIRoute = async ({ request, locals }) =>
     if (!checks.length) return json({ results: [] })
     try {
       return json({
-        results: await runServer(getDb(locals), checkStockEventsSymbols(apiKey, checks)),
+        results: await runServer(getDb(), checkStockEventsSymbols(apiKey, checks)),
       })
     } catch (error) {
       return errorResponse(error)

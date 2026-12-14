@@ -31,11 +31,8 @@ export const lift =
     query((db) => fn(db, ...args))
 
 /**
- * Runs an effect inside one database transaction over the current `Database`.
- *
- * The driver-level transaction is opened by `runInTransaction` (native SQLite)
- * or skipped where the driver owns it (D1), so this keeps the exact behaviour
- * the Promise-based callers had while letting the body stay in Effect.
+ * Runs an effect inside one database transaction over the current `Database`
+ * (`runInTransaction`), letting the body stay in Effect.
  */
 export const transaction = <A, E>(
   effect: Effect.Effect<A, E, Database>,
@@ -67,10 +64,7 @@ export const transaction = <A, E>(
  * Transitional edge: runs a repository effect against `db` from Promise-based code.
  * Rejects with the driver's original error so existing callers keep their behaviour.
  */
-export async function runWithDb<A, E>(
-  db: Db,
-  effect: Effect.Effect<A, E, Database>,
-): Promise<A> {
+export async function runWithDb<A, E>(db: Db, effect: Effect.Effect<A, E, Database>): Promise<A> {
   try {
     return await Effect.runPromise(Effect.provideService(effect, Database, db))
   } catch (error) {

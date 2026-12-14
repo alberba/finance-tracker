@@ -72,7 +72,7 @@ export function stringOr(value: unknown, fallback: string): string {
   return String(value ?? fallback)
 }
 
-/** Flags travel as `0`/`1` from D1 or as booleans. */
+/** Flags travel as `0`/`1` from the database or as booleans. */
 export function isFlagSet(value: unknown): boolean {
   return value === 1 || value === true
 }

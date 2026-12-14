@@ -7,7 +7,7 @@ import * as privateReports from '../../../db/repositories/private-reports'
 import { signReportReceipt, verifyReportReceipt } from '../../../lib/server/issue-reports/receipt'
 import { reportScreenSchema } from '../../../lib/server/report-diagnostic-schema'
 import { jsonResponse, requirePrincipal, withApiErrorHandling } from '../../../lib/server/api-auth'
-import { getRuntimeEnvFromLocals } from '../../../lib/server/cloudflare-env'
+import { getRuntimeEnv } from '../../../lib/server/runtime-env'
 import { reportApiRouteFailure, reportReportSideFailure } from '../../../lib/server/error-tracking'
 import { createIssueFromWebReport } from '../../../lib/server/github-issues'
 import { parseIssueReportPayload } from '../../../lib/server/issue-report-schema'
@@ -25,11 +25,11 @@ export const POST: APIRoute = async ({ request, locals }) =>
 
     try {
       const payload = parseIssueReportPayload(await request.json())
-      const db = getDb(locals)
+      const db = getDb()
       const now = new Date().toISOString()
       await runServer(db, privateReports.purgeExpired(now))
 
-      const env = getRuntimeEnvFromLocals(locals)
+      const env = getRuntimeEnv(locals)
       const recovered = payload.receipt
         ? await verifyReportReceipt(payload.receipt, principal.userId, env.BETTER_AUTH_SECRET)
         : null

@@ -12,7 +12,7 @@ import {
   type ReportTopic,
 } from '../../domain/reports/diagnostic'
 import { sanitizeReporterText } from '../../domain/reports/reporter-comment'
-import type { RuntimeEnv } from './cloudflare-env'
+import type { RuntimeEnv } from './runtime-env'
 import { Http } from './http'
 import { fetchRepositoryId, GITHUB_API_BASE, githubConfig, githubHeaders } from './github-api'
 import { uploadIssueAttachment } from './issue-attachments'
@@ -77,9 +77,7 @@ function publishAttachments(
     if (attachments.length === 0) return ''
     const http = yield* Http
     const lines = ['### Capturas']
-    const repositoryId = yield* fetchRepositoryId(config).pipe(
-      Effect.orElseSucceed(() => null),
-    )
+    const repositoryId = yield* fetchRepositoryId(config).pipe(Effect.orElseSucceed(() => null))
     for (const attachment of attachments) {
       // Los corchetes romperían la referencia Markdown; el nombre solo es alt text.
       const alt = attachment.name.replace(/[[\]()]/g, '')

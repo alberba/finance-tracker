@@ -1,7 +1,6 @@
 /**
- * Opciones de Sentry del servidor, compartidas por el Worker (`withSentry` en
- * `sentry.server.config.ts`) y por el destino Node (`initServerErrorTracking`),
- * para que el contrato de privacidad no pueda divergir entre los dos.
+ * Opciones de Sentry del servidor (`initServerErrorTracking`): el contrato de
+ * privacidad de lo que viaja a Sentry.
  */
 
 const DENIED_HEADERS = ['forwarded', '-ip', 'remote-', 'via', '-user']

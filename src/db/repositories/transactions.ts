@@ -265,7 +265,7 @@ async function removeSql(
   }
   if (existing.remoteOperation)
     throw new RejectedCommandError('No se puede borrar un movimiento de Bitvavo.')
-  // The FK has no ON DELETE CASCADE and D1 always enforces it.
+  // The FK has no ON DELETE CASCADE and SQLite enforces it.
   await db
     .delete(investmentTradeDetails)
     .where(

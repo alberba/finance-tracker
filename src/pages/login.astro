@@ -2,7 +2,7 @@
 import { runServer } from '../lib/server/runtime'
 import NeonAccessPage from '../neon/auth/NeonAccessPage.astro'
 import '../styles/global.css'
-import { getRuntimeEnv } from '../lib/server/cloudflare-env'
+import { getRuntimeEnv } from '../lib/server/runtime-env'
 import { getDb } from '../db/client'
 import { createAuthentication } from '../lib/server/auth/better-auth'
 import { registrationInvitation } from '../db/repositories/authentication'
@@ -16,7 +16,7 @@ const hasSessionCookie = /(?:^|;\s*)(?:__Secure-)?better-auth\.session_token(?:\
 )
 if (hasSessionCookie) {
   try {
-    const session = await createAuthentication(getDb(Astro.locals), env).api.getSession({
+    const session = await createAuthentication(getDb(), env).api.getSession({
       headers: Astro.request.headers,
       query: { disableCookieCache: true },
     })
@@ -33,7 +33,7 @@ const initialReference =
   initialError && reference && /^[a-f0-9]{32}$/.test(reference) ? reference : undefined
 if (invitation) {
   try {
-    await runServer(getDb(Astro.locals), registrationInvitation(invitation))
+    await runServer(getDb(), registrationInvitation(invitation))
     Astro.cookies.set('finance-invitation', invitation, {
       httpOnly: true,
       sameSite: 'lax',

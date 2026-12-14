@@ -2,7 +2,7 @@
 # Prepara un worktree recién creado (o el checkout principal) para dev y E2E.
 # `.dev.vars` está en .gitignore, así que un worktree nuevo no lo tiene: sin él
 # el fixture E2E no puede inyectar una identidad local. Sin las
-# migraciones locales, `bun run dev` arranca contra una D1 vacía.
+# migraciones locales, `bun run dev` arranca contra una SQLite vacía.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -20,7 +20,7 @@ if [[ ! -f .dev.vars ]]; then
   fi
 fi
 
-# La variable que CI escribe para Playwright (.github/workflows/playwright.yml).
+# El atajo de identidad de los tests en el servidor de desarrollo (src/middleware.ts).
 ensure_var() {
   grep -q "^$1=" .dev.vars || { printf '%s=%s\n' "$1" "$2" >> .dev.vars; echo "setup-worktree: añadido $1"; }
 }
@@ -35,5 +35,5 @@ node scripts/dev-worktree.mjs --sync-url
 
 bun install --frozen-lockfile
 
-bun run d1:migrate:local >/dev/null
-echo "setup-worktree: migraciones D1 locales aplicadas"
+bun run db:migrate:local >/dev/null
+echo "setup-worktree: migraciones de la SQLite local aplicadas"

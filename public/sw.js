@@ -13,8 +13,7 @@ const APP_SHELL = [
   '/fonts/manrope-latin-wght.woff2',
 ]
 
-// Cache reads ignore `Vary`: static assets can answer `Vary: Origin` (the
-// Cloudflare preview does), and the request that filled an entry need not carry
+// Cache reads ignore `Vary`: static assets can answer `Vary: Origin`, and the request that filled an entry need not carry
 // the same headers as the CORS font request that reads it. Entries are keyed by
 // URL.
 

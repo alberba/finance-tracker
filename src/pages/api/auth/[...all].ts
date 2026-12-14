@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro'
 import { getDb } from '../../../db/client'
 import { createAuthentication } from '../../../lib/server/auth/better-auth'
-import { getRuntimeEnv } from '../../../lib/server/cloudflare-env'
+import { getRuntimeEnv } from '../../../lib/server/runtime-env'
 import { reportAccessFailure } from '../../../lib/server/error-tracking'
 import { jsonResponse } from '../../../lib/server/api-auth'
 
@@ -18,7 +18,7 @@ function unavailableResponse(): Response {
 const handle: APIRoute = async ({ request, locals }) => {
   try {
     const env = getRuntimeEnv(locals)
-    const response = await createAuthentication(getDb(locals), env).handler(request)
+    const response = await createAuthentication(getDb(), env).handler(request)
     if (response.status >= 500) return unavailableResponse()
     const location = response.headers.get('Location')
     if (location && new URL(request.url).pathname.startsWith('/api/auth/callback/')) {

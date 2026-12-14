@@ -1,36 +1,18 @@
 import Database from 'better-sqlite3'
 import { randomBytes } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { hashPassword } from 'better-auth/crypto'
 import { upsertEnvVar } from './dev-worktree.mjs'
-import { provisionLocalAdministrator } from './local-init.mjs'
+import { migrateLocalDatabase, provisionLocalAdministrator } from './local-init.mjs'
 
-// `bun run dev:account <correo> [export.json]`: una cuenta con contraseña en la D1 local de
+// `bun run dev:account <correo> [export.json]`: una cuenta con contraseña en la SQLite local de
 // `bun run dev`, y opcionalmente los datos de un export JSON de la aplicación (Datos → Exportar).
 // Sirve para probar en local con los datos propios sin tocar producción.
 
-const D1_FOLDER = '.wrangler/state/v3/d1/miniflare-D1DatabaseObject'
+const DATABASE = process.env.SQLITE_PATH ?? '.data/finance.sqlite'
 const PASSWORD_FILE = '.data/dev-account-password'
-
-/** The local D1 file: the one SQLite file of miniflare that holds the auth tables. */
-export function findLocalD1(folder = D1_FOLDER) {
-  if (!existsSync(folder)) return null
-  for (const name of readdirSync(folder)) {
-    if (!name.endsWith('.sqlite') || name === 'metadata.sqlite') continue
-    const sqlite = new Database(resolve(folder, name), { readonly: true })
-    try {
-      const table = sqlite
-        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'auth_user'")
-        .get()
-      if (table) return resolve(folder, name)
-    } finally {
-      sqlite.close()
-    }
-  }
-  return null
-}
 
 /**
  * Leaves `email` able to sign in with `password`: creates the admitted, verified account when it is
@@ -118,12 +100,12 @@ async function run([email, file]) {
   if (!email) throw new Error('Uso: bun run dev:account <correo> [export.json]')
   if (file && !existsSync(file)) throw new Error(`No existe ${file}.`)
   const secretAdded = ensureAuthSecret()
-  const path = findLocalD1()
-  if (!path) throw new Error('No hay D1 local: ejecuta bun run setup:worktree.')
   const password = readPassword()
-  const sqlite = new Database(path)
+  mkdirSync(dirname(DATABASE), { recursive: true })
+  const sqlite = new Database(DATABASE)
   let outcome
   try {
+    migrateLocalDatabase(sqlite)
     outcome = await setLocalAccount(sqlite, email, password)
   } finally {
     sqlite.close()

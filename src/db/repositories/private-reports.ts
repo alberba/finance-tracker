@@ -15,23 +15,12 @@ import { decodeBase64, encodeBase64 } from '../../domain/reports/issue-attachmen
 import type { ReportDiagnostic } from '../../domain/reports/diagnostic'
 import type { ThreadAttachment, ThreadItem } from '../../domain/reports/report-entry'
 import type { ResolvedAttachment } from '../../lib/server/issue-report-schema'
-import { runInTransaction, type Db } from './shared'
+import type { Db } from './shared'
 
 const CAPTURE_TTL_MS = 30 * 24 * 60 * 60 * 1000
-// Keep each D1 row below its size limit, even for a maximum-size screenshot.
+// Keep each row small, even for a maximum-size screenshot.
 const FILE_PART_BYTES = 512 * 1024
 type Statement = BatchItem<'sqlite'> & PromiseLike<unknown>
-
-async function atomic(db: Db, first: Statement, ...rest: Statement[]) {
-  if ('batch' in db && typeof db.batch === 'function') {
-    await db.batch([first, ...rest])
-  } else {
-    await runInTransaction(db, async () => {
-      await first
-      for (const operation of rest) await operation
-    })
-  }
-}
 
 function attachmentLink(file: { id: string; name: string }): ThreadAttachment {
   return { name: file.name, url: `/api/report-files/${file.id}` }
@@ -88,8 +77,7 @@ async function saveSubmissionSql(db: Db, userId: string, input: Submission) {
       db.insert(reportDiagnostics).values({ reportId: id, capture: input.diagnostic, expiresAt }),
     )
   }
-  await atomic(
-    db,
+  await db.batch([
     db.insert(issueReports).values({
       id,
       userId,
@@ -101,7 +89,7 @@ async function saveSubmissionSql(db: Db, userId: string, input: Submission) {
       caseReference: input.caseReference,
     }),
     ...statements,
-  )
+  ])
 }
 
 type CommentRow = typeof reportPrivateComments.$inferSelect
@@ -173,7 +161,7 @@ async function addCommentSql(
   const id = privateCommentId()
   const row = { id, reportId, text, createdAt: now, editedAt: null }
   const files = addFiles(db, reportId, id, attachments)
-  await atomic(db, db.insert(reportPrivateComments).values(row), ...files.statements)
+  await db.batch([db.insert(reportPrivateComments).values(row), ...files.statements])
   return toComment(row, files.links, true)
 }
 
@@ -198,8 +186,7 @@ async function updateCommentSql(
   if (kept.length !== new Set(input.keepAttachments).size) return { status: 'invalid' } as const
   const removed = existing.filter((file) => !kept.includes(file))
   const files = addFiles(db, reportId, commentId, input.attachments)
-  await atomic(
-    db,
+  await db.batch([
     db
       .update(reportPrivateComments)
       .set({ text: input.text, editedAt: now })
@@ -208,7 +195,7 @@ async function updateCommentSql(
       db.delete(reportPrivateFiles).where(eq(reportPrivateFiles.id, file.id)),
     ),
     ...files.statements,
-  )
+  ])
   return {
     status: 'updated',
     comment: toComment(
@@ -313,8 +300,7 @@ async function changeGrantSql(
             eq(reportSupportGrants.supportUserId, supportUserId),
           ),
         )
-  await atomic(
-    db,
+  await db.batch([
     operation,
     db.insert(reportSupportAudit).values({
       issueNumber,
@@ -323,7 +309,7 @@ async function changeGrantSql(
       action: enable ? 'grant' : 'revoke',
       occurredAt: now,
     }),
-  )
+  ])
   return true
 }
 
@@ -350,13 +336,12 @@ async function diagnosticExpirySql(db: Db, userId: string, issueNumber: number, 
 async function withdrawSql(db: Db, userId: string, issueNumber: number, now: string) {
   const [report] = await ownReport(db, userId, issueNumber)
   if (!report) return false
-  await atomic(
-    db,
+  await db.batch([
     db.delete(reportDiagnostics).where(eq(reportDiagnostics.reportId, report.id)),
     db
       .insert(reportSupportAudit)
       .values({ issueNumber, actorId: userId, action: 'withdraw', occurredAt: now }),
-  )
+  ])
   return true
 }
 

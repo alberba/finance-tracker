@@ -8,7 +8,7 @@
 
 import { Effect } from 'effect'
 
-import type { RuntimeEnv } from '../cloudflare-env'
+import type { RuntimeEnv } from '../runtime-env'
 import { Database, type DatabaseError } from '../../../db/database'
 import { describeReport } from '../../../domain/reports/report-description'
 import * as issueReportsRepository from '../../../db/repositories/issue-reports'

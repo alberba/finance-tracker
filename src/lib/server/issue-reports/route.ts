@@ -80,6 +80,6 @@ export function runReportsRoute(
         return Effect.succeed(reportsErrorResponse(error))
       }),
     )
-    return runServer(getDb(locals), handled)
+    return runServer(getDb(), handled)
   })
 }

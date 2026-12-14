@@ -1,26 +1,34 @@
 /**
- * Drizzle D1 client factory for the relational database.
+ * The server's database: one SQLite connection per process, at `SQLITE_PATH`.
  *
- * By design, repositories are the *only* code allowed to
- * call this factory and touch D1 directly — API routes must go through a
- * repository, never call `getDb`/`drizzle` themselves.
+ * Repositories are the *only* code allowed to call this factory and touch the
+ * database directly — API routes must go through a repository, never call
+ * `getDb`/`drizzle` themselves. Migrations are applied before the server
+ * starts (`scripts/local-init.mjs`).
  */
 
-import { drizzle, type DrizzleD1Database } from "drizzle-orm/d1";
-import * as schema from "./schema";
-import { getRuntimeEnv } from "../lib/server/cloudflare-env";
+import Database from 'better-sqlite3'
+import { getRuntimeEnv } from '../lib/server/runtime-env'
+import { createDb, type Db } from './sqlite'
 
-export type Db = DrizzleD1Database<typeof schema>;
+export type { Db }
 
-// Keep Cloudflare's runtime binding behind the Drizzle boundary without
-// importing generated Worker types into the SQLite test runtime.
-type D1BindingLike = Parameters<typeof drizzle>[0];
+let db: Db | undefined
 
-/** Wraps the `finance_tracker_db` D1 binding in a typed Drizzle client. */
-export function getDb(locals: App.Locals): Db {
-  const binding = getRuntimeEnv(locals).finance_tracker_db;
-  if (!binding) {
-    throw new Error("D1 binding 'finance_tracker_db' no está disponible en runtime.");
+/**
+ * Opens the connection on first use and reuses it for every request. A `Db`
+ * injected through `locals.runtimeEnv` (the Vitest-only seam in
+ * `runtime-env.ts`) wins, so route tests run against a real database.
+ */
+export function getDb(locals?: App.Locals): Db {
+  const injected = getRuntimeEnv(locals).db as Db | undefined
+  if (injected) return injected
+  if (!db) {
+    const sqlite = new Database(process.env.SQLITE_PATH ?? '.data/finance.sqlite')
+    sqlite.pragma('foreign_keys = ON')
+    sqlite.pragma('journal_mode = WAL')
+    sqlite.pragma('busy_timeout = 5000')
+    db = createDb(sqlite)
   }
-  return drizzle(binding as D1BindingLike, { schema });
+  return db
 }

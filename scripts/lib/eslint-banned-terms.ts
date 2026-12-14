@@ -7,7 +7,7 @@ import type { Rule } from 'eslint'
  * named the former JSON model and its second incarnation must not come back
  * as identifiers, literals or comments. Longer version numbers are fine —
  * the patterns need a word boundary and no following digit, so a vendored
- * `@astrojs/cloudflare` v14 comment is not flagged.
+ * `Astro v14` comment is not flagged.
  *
  * The only exception, and no other: third-party service URLs whose paths
  * carry a version segment we do not own (Stock Events, Bitvavo, Google

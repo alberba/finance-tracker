@@ -7,7 +7,7 @@ import { runWithDb } from '../../../../src/db/database'
 
 /**
  * FINANCE-TRACKER-7: the batch loaders used to pass every id of a dataset to a
- * single `inArray(...)`, which D1 rejects with `too many SQL variables` once
+ * single `inArray(...)`, which SQLite rejects with `too many SQL variables` once
  * the dataset outgrows its per-statement parameter ceiling. 130 ids — more
  * than two full chunks — exercise the chunked assembly path that is always
  * active, not a feature flag.

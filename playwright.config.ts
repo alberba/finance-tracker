@@ -5,13 +5,12 @@ import { createPlaywrightRuntime } from './playwright.shared'
 export default defineConfig(
   createPlaywrightRuntime({
     port: 4321,
-    runtime: 'node',
     htmlOutputFolder: 'playwright-report',
     blobOutputDir: 'blob-report',
     tag: '@sync',
   }),
   {
-    // A scenario owns its isolated user; each CI shard has its own D1.
+    // A scenario owns its isolated user; each CI shard has its own SQLite.
     fullyParallel: true,
     projects: [
       ...[

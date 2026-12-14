@@ -3,7 +3,7 @@ import type { APIRoute } from 'astro'
 import { ZodError } from 'zod'
 
 import { jsonResponse } from '../../../../../lib/server/api-auth'
-import { getRuntimeEnvFromLocals } from '../../../../../lib/server/cloudflare-env'
+import { getRuntimeEnv } from '../../../../../lib/server/runtime-env'
 import { createCommentSchema } from '../../../../../lib/server/issue-reports/comment-schema'
 import { RATE_LIMITED_MESSAGE } from '../../../../../lib/server/issue-reports/errors'
 import {
@@ -37,7 +37,7 @@ export const POST: APIRoute = ({ locals, params, request }) =>
         principal.userId,
         issueNumber,
         parsed.data,
-        getRuntimeEnvFromLocals(locals),
+        getRuntimeEnv(locals),
       )
       return jsonResponse({ ok: true, comment }, 201)
     })

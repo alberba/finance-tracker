@@ -14,7 +14,7 @@ import { round2 } from '../lib/number'
  * (PRNG con semilla fija) y relativos a la fecha actual, para que la demo
  * siempre muestre un año en curso con movimientos verosímiles sin exponer
  * ningún dato real. Se importa tanto en el servidor (siembra del namespace
- * `demo` en D1) como en el cliente (seed base cuando el modo demo está activo).
+ * `demo` en la base) como en el cliente (seed base cuando el modo demo está activo).
  */
 
 function mulberry32(seed: number): () => number {

@@ -16,7 +16,7 @@ export const DELETE: APIRoute = async ({ params, locals }) =>
     const number = parseNumericParam(params.number, ISSUE_NUMBER_PATTERN)
     const removed =
       number &&
-      (await runServer(getDb(locals), withdraw(principal.userId, number, new Date().toISOString())))
+      (await runServer(getDb(), withdraw(principal.userId, number, new Date().toISOString())))
     return removed
       ? new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })
       : jsonResponse({ error: 'Reporte no disponible.' }, 404)

@@ -9,7 +9,7 @@ const sentry = vi.hoisted(() => ({
   captureException: vi.fn(),
 }))
 
-vi.mock('@sentry/cloudflare', () => sentry)
+vi.mock('@sentry/node', () => sentry)
 
 const setTag = vi.fn()
 const setFingerprint = vi.fn()
