@@ -14,7 +14,7 @@
   mobile). It exceeds one Read (~25k tokens): list its sections with `grep -n '^##' DESIGN.md`,
   read _Do's and Don'ts_ and the sections you touch, not the whole file. The UI lives in `src/neon/`; shared code (`domain`, `lib`, `stores`…) never imports it
   (`bun run lint` enforces it).
-<- Bitvavo import or sync: read [bitvavo](docs/architecture/bitvavo.md).
+- Bitvavo import or sync: read [bitvavo](docs/architecture/bitvavo.md).
 - Where am I, is this worktree's dev server up, how do I log in: `bun run dev:status` (read-only;
   the SessionStart hook prints it). Never start dev in the main checkout from a worktree session.
 - See a UI change: `bun run shot <ruta…>` (1512 and 390 px, demo data or `--account`, dark theme,
