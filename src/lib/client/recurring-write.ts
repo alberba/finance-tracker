@@ -47,6 +47,7 @@ import {
   type ResolvedPendingEdit,
 } from '../../domain/recurring/pending'
 import type { InvestmentSide, Transaction } from '../../scripts/types'
+import { isTransfer } from '../../domain/transactions/movement-types'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
 import { awaitQueuedCreate, type IntentionError } from './command-mapping'
@@ -642,7 +643,7 @@ function buildPendingConfirmationCommand(
     if (!accountId) return null
     yield* awaitQueuedCreate('account', accountId)
     let destinationAccountId: string | null = null
-    if (decision.resolved.type === 'saving') {
+    if (isTransfer(decision.resolved.type)) {
       if (!decision.resolved.destinationAccountId) return null
       destinationAccountId = decision.resolved.destinationAccountId
       yield* awaitQueuedCreate('account', destinationAccountId)

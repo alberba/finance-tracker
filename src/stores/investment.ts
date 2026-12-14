@@ -23,6 +23,7 @@ import { useMarketStore } from './market'
 import { categoriesOfKind } from '../lib/categories'
 import { publishMovementCreate } from '../lib/client/movement-commands'
 import type { Transaction } from '../scripts/types'
+import { isTrade } from '../domain/transactions/movement-types'
 import { monthFromISO, todayISO, uid } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
@@ -81,8 +82,7 @@ export const useInvestmentStore = defineStore('investment', () => {
     if (!instrumentId) return undefined
     const latest = financialStateStore.state.transactions
       .filter(
-        (tx) =>
-          tx.type === 'investment' && tx.instrumentId === instrumentId && tx.destinationAccountId,
+        (tx) => isTrade(tx.type) && tx.instrumentId === instrumentId && tx.destinationAccountId,
       )
       .toSorted(
         (a, b) =>

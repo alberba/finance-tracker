@@ -2,6 +2,7 @@ import { Data, Effect } from 'effect'
 import { z } from 'zod'
 import Decimal from 'decimal.js'
 import { RejectedCommandError } from '../../../db/repositories/shared'
+import { isTrade } from '../../../domain/transactions/movement-types'
 import { DatabaseError, type Database as DatabaseService } from '../../../db/database'
 import { DataEncryptionError } from '../crypto/data-encryption'
 import { Http } from '../http'
@@ -266,7 +267,7 @@ export function previewBitvavo(
               const detail = details.get(m.id)
               return (
                 !m.remoteOperation &&
-                m.type === 'investment' &&
+                isTrade(m.type) &&
                 m.accountId === config.accountId &&
                 m.date === op.date &&
                 detail?.side === op.side &&

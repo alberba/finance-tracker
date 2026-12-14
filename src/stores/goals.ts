@@ -11,6 +11,7 @@ import {
   publishSavingGoalUpdate,
 } from '../lib/client/saving-goal-write'
 import type { Category, Goal, GoalKey } from '../scripts/types'
+import { MOVEMENT_TYPES } from '../domain/transactions/movement-types'
 import { round2 } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
@@ -57,7 +58,7 @@ export const useGoalsStore = defineStore('goals', () => {
 
   function savingCategoryExists(categoryId: string | null): boolean {
     return financialStateStore.state.categories.some(
-      (category) => category.id === categoryId && category.kind === 'saving',
+      (category) => category.id === categoryId && MOVEMENT_TYPES[category.kind].savingsGoal,
     )
   }
 
@@ -75,15 +76,16 @@ export const useGoalsStore = defineStore('goals', () => {
     const trimmedName = name.trim()
     if (!trimmedName) return null
     const existing = financialStateStore.state.categories.find(
-      (category) => category.kind === 'saving' && category.name === trimmedName,
+      (category) => MOVEMENT_TYPES[category.kind].savingsGoal && category.name === trimmedName,
     )
     if (existing) return existing
     const category: Category = {
       id: newId(),
       kind: 'saving',
       name: trimmedName,
-      sortOrder: financialStateStore.state.categories.filter((item) => item.kind === 'saving')
-        .length,
+      sortOrder: financialStateStore.state.categories.filter(
+        (item) => MOVEMENT_TYPES[item.kind].savingsGoal,
+      ).length,
     }
     financialStateStore.commitState((draft) => {
       draft.categories.push(category)

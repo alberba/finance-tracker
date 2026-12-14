@@ -1,5 +1,6 @@
 import { ALL_MONTHS, type Month, type MonthOrStart } from './month'
 import { round2 } from './number'
+import { isTrade, movementType } from '../domain/transactions/movement-types'
 
 export { round2 }
 
@@ -135,7 +136,8 @@ export function computeAccountBalance(
   transactions.forEach((item) => {
     const isOrigin = item.accountId === accountId
     // A saving also lands in its destination account (ADR 0007).
-    const isDestination = item.type === 'saving' && item.destinationAccountId === accountId
+    const flow = movementType(item.type)?.flow
+    const isDestination = flow === 'transfer' && item.destinationAccountId === accountId
     if (!isOrigin && !isDestination) {
       return
     }
@@ -145,13 +147,13 @@ export function computeAccountBalance(
     }
 
     const amount = Number(item.amount || 0)
-    if (item.type === 'saving') {
+    if (flow === 'transfer') {
       // Moves between cash accounts: out of the origin, into the destination, net worth unchanged.
       if (isOrigin) balance -= amount
       if (isDestination) balance += amount
-    } else if (item.type === 'income') {
+    } else if (flow === 'in') {
       balance += amount
-    } else if (item.type === 'expense' || item.type === 'investment') {
+    } else if (flow === 'out') {
       balance -= amount
     }
   })
@@ -194,7 +196,7 @@ export function computeInvestmentValue(
   }
 
   transactions.forEach((item) => {
-    if (item.type !== 'investment') {
+    if (!isTrade(item.type)) {
       return
     }
     const txMonth = Number(item.month)

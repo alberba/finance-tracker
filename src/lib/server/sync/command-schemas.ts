@@ -39,6 +39,7 @@ import { dashboardLayoutSchema } from '../../dashboard-layout'
 import { investmentGroupingSchema } from '../../investment-grouping'
 
 import { validator, type Validator } from '../../schema'
+import { TRANSACTION_TYPES } from '../../../scripts/types'
 
 const nullableString = Schema.NullOr(Schema.String)
 const nonEmpty = Schema.String.check(Schema.isMinLength(1))
@@ -446,7 +447,8 @@ const optionalVersion = Schema.optional(nonNegativeInt)
 const monthLiteral = Schema.Literals([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
 const monthInRange = intInRange(1, 12)
 const investmentSide = Schema.Literals(['buy', 'sell', 'opening'])
-const transactionType = Schema.Literals(['income', 'expense', 'saving', 'investment'])
+// The movement types are declared once (#629): a new one reaches the decoded rows.
+const transactionType = Schema.Literals(TRANSACTION_TYPES)
 const accountKind = Schema.Literals(['cash', 'investment', 'liability'])
 
 /** A nullable reference as the `State` names it: trimmed, empty becomes `null`. */

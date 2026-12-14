@@ -2,6 +2,7 @@
 
 import { and, eq } from 'drizzle-orm'
 import { lift } from '../database'
+import { carriesDestination, isTrade, isTransfer } from '../../domain/transactions/movement-types'
 import { fromMinorUnits, toMinorUnits } from '../../lib/money'
 import { pendingMovements, recurringRules } from '../schema'
 import {
@@ -133,16 +134,15 @@ async function createSql(
     accountId: input.accountId,
     categoryId: input.categoryId,
   })
-  const destinationAccountId =
-    input.type === 'saving' || input.type === 'investment'
-      ? (input.destinationAccountId ?? null)
-      : null
-  if (input.type === 'saving') {
+  const destinationAccountId = carriesDestination(input.type)
+    ? (input.destinationAccountId ?? null)
+    : null
+  if (isTransfer(input.type)) {
     if (!destinationAccountId) {
       throw new RejectedCommandError('El ahorro necesita una cuenta destino.')
     }
     await assertSavingAccounts(db, userId, { accountId: input.accountId, destinationAccountId })
-  } else if (input.type === 'investment' && destinationAccountId) {
+  } else if (isTrade(input.type) && destinationAccountId) {
     await assertInvestmentDestination(db, userId, destinationAccountId)
   }
   const now = nowIso()
@@ -192,13 +192,12 @@ async function updateSql(
   const nextAmount = input.amount ?? existing.amount
   const nextType = input.type ?? existing.type
   const nextAccountId = input.accountId === undefined ? existing.accountId : input.accountId
-  const nextDestination =
-    nextType !== 'saving' && nextType !== 'investment'
-      ? null
-      : input.destinationAccountId === undefined
-        ? existing.destinationAccountId
-        : input.destinationAccountId
-  if (nextType === 'saving') {
+  const nextDestination = !carriesDestination(nextType)
+    ? null
+    : input.destinationAccountId === undefined
+      ? existing.destinationAccountId
+      : input.destinationAccountId
+  if (isTransfer(nextType)) {
     if (!nextDestination) {
       throw new RejectedCommandError('El ahorro necesita una cuenta destino.')
     }
@@ -207,7 +206,7 @@ async function updateSql(
       destinationAccountId: nextDestination,
     })
   } else if (
-    nextType === 'investment' &&
+    isTrade(nextType) &&
     nextDestination &&
     nextDestination !== existing.destinationAccountId
   ) {

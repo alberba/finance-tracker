@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { computed } from 'vue'
 
 import { buildSettingsViewModel } from '../domain/settings/view-model'
+import { isTrade, isTransfer, MOVEMENT_TYPES } from '../domain/transactions/movement-types'
 import { useToast } from '../composables/useToast'
 import { newId } from '../lib/client/ids'
 import {
@@ -44,14 +45,14 @@ function syncInvestmentCategoriesWithAssets(draft: State): Category[] {
   const created: Category[] = []
   for (const asset of accountsOfKind(draft.accounts, 'investment')) {
     const exists = draft.categories.some(
-      (category) => category.kind === 'investment' && category.name === asset.name,
+      (category) => MOVEMENT_TYPES[category.kind].trade && category.name === asset.name,
     )
     if (exists) continue
     const category: Category = {
       id: newId(),
       kind: 'investment',
       name: asset.name,
-      sortOrder: draft.categories.filter((item) => item.kind === 'investment').length,
+      sortOrder: draft.categories.filter((item) => MOVEMENT_TYPES[item.kind].trade).length,
     }
     draft.categories.push(category)
     created.push(category)
@@ -279,14 +280,14 @@ export const useSettingsStore = defineStore('settings', () => {
     const uses = [
       [
         state.transactions.filter(
-          (tx) => tx.type === 'saving' && tx.destinationAccountId === accountId,
+          (tx) => isTransfer(tx.type) && tx.destinationAccountId === accountId,
         ).length,
         'ahorro',
         'ahorros',
       ],
       [
         state.recurringRules.filter(
-          (rule) => rule.type === 'saving' && rule.destinationAccountId === accountId,
+          (rule) => isTransfer(rule.type) && rule.destinationAccountId === accountId,
         ).length,
         'regla recurrente de ahorro',
         'reglas recurrentes de ahorro',
@@ -294,7 +295,7 @@ export const useSettingsStore = defineStore('settings', () => {
       [
         state.pendingMovements.filter(
           (item) =>
-            item.type === 'saving' &&
+            isTransfer(item.type) &&
             item.status === 'pending' &&
             item.destinationAccountId === accountId,
         ).length,
@@ -311,7 +312,7 @@ export const useSettingsStore = defineStore('settings', () => {
   /** What keeps an investment account as the destination of purchases and sales, in words. */
   function investmentDestinationUse(accountId: string): string {
     const count = financialStateStore.state.transactions.filter(
-      (tx) => tx.type === 'investment' && tx.destinationAccountId === accountId,
+      (tx) => isTrade(tx.type) && tx.destinationAccountId === accountId,
     ).length
     return count > 0
       ? `${count} ${count === 1 ? 'movimiento de inversión' : 'movimientos de inversión'}`
@@ -449,7 +450,7 @@ export const useSettingsStore = defineStore('settings', () => {
   function removeCategory(id: string): void {
     const current = financialStateStore.state.categories.find((category) => category.id === id)
     if (!current) return
-    if (current.kind === 'saving') {
+    if (MOVEMENT_TYPES[current.kind].savingsGoal) {
       const goal = financialStateStore.state.goals.find((item) => item.categoryId === id)
       if (goal) {
         showToast(

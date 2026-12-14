@@ -43,6 +43,7 @@ import { asMonth } from '../../../lib/month'
 import { monthFromISO } from '../../../scripts/utils'
 import { parseInvestmentGrouping } from '../../../lib/investment-grouping'
 import { runServer } from '../../../lib/server/runtime'
+import { isTrade } from '../../../domain/transactions/movement-types'
 import type { Db } from '../../../db/repositories/shared'
 import * as wealthRepository from '../../../db/repositories/wealth'
 import * as contributionsRepository from '../../../db/repositories/contributions'
@@ -166,7 +167,7 @@ const IMPORT_ENTITY_ROWS: Record<SyncEntityType, ImportEntityRows> = {
       }
       const operation = await importOperation(ctx.tx, row.operation, ctx)
       // #622: una inversión sin operación ni instrumento no se puede crear.
-      if (String(row.type ?? '') === 'investment' && !operation) {
+      if (isTrade(String(row.type ?? '')) && !operation) {
         ctx.skipped('transactions')
         continue
       }

@@ -38,6 +38,7 @@
 import { Effect } from 'effect'
 
 import type { PendingMovement, RecurringRule, TransactionType } from '../../scripts/types'
+import { isTransfer } from '../../domain/transactions/movement-types'
 import { distinctAccountingMonth } from '../../domain/recurring/pending'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
@@ -989,7 +990,7 @@ function resolveDestination(template: {
   destinationAccountId?: string
 }): Effect.Effect<string | null | undefined, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
-    if (template.type !== 'saving') return null
+    if (!isTransfer(template.type)) return null
     if (!template.destinationAccountId) return undefined
     yield* awaitQueuedCreate('account', template.destinationAccountId)
     return template.destinationAccountId

@@ -19,6 +19,7 @@ import {
   type SymbolCheckResult,
 } from '../services/stockevents-api'
 import type { Transaction } from '../scripts/types'
+import { isTrade } from '../domain/transactions/movement-types'
 import { categoryNameOf } from '../lib/categories'
 import { syncSettingsUpdate } from '../lib/client/command-mapping'
 import { useFinancialStateStore } from './financial-state'
@@ -79,7 +80,7 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
       if (instrument.symbol) symbols.add(instrument.symbol.toUpperCase())
     })
     financialStateStore.state.transactions.forEach((tx) => {
-      if (tx.type === 'investment' && tx.symbol) symbols.add(tx.symbol.toUpperCase())
+      if (isTrade(tx.type) && tx.symbol) symbols.add(tx.symbol.toUpperCase())
     })
     return Array.from(symbols).sort((a, b) => a.localeCompare(b))
   })
@@ -98,7 +99,7 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
       ...financialStateStore.state.transactions
         .filter(
           (tx) =>
-            tx.type === 'investment' &&
+            isTrade(tx.type) &&
             categoryNameOf(financialStateStore.state.categories, tx.categoryId)
               .trim()
               .toLowerCase() === 'crypto',
