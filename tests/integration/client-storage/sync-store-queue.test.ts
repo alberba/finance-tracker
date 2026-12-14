@@ -210,6 +210,9 @@ describe('useSyncStore — queue never stays poisoned (audit §2)', () => {
     ]
     const store = useSyncStore()
     await expect(store.init(userId)).resolves.toBeUndefined()
+    // El arranque no pide cambios justo tras el bootstrap (la revisión ya es
+    // la del servidor); el siguiente ciclo sí, y avanza sin aplicarlos.
+    await store.syncNow()
     expect(store.revision).toBe(1)
   })
 

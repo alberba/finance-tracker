@@ -165,6 +165,8 @@ export const useSyncStore = defineStore('sync', () => {
   let flushing = false
   // See `flush()`'s doc comment for why this exists.
   let flushAgainRequested = false
+  /** Batches posted to `/api/sync`: a cycle that sent none has nothing new to pull back. */
+  let postedBatches = 0
   let retryAttempt = 0
   let retryTimer: ReturnType<typeof setTimeout> | null = null
   let initialized = false
@@ -376,8 +378,15 @@ export const useSyncStore = defineStore('sync', () => {
 
   function syncCycle(): SyncEffect<void, SyncFailure> {
     return Effect.gen(function* () {
-      if (!readModel || readModelStale) yield* bootstrapUnlocked()
-      yield* pullUnlocked()
+      // A bootstrap is the server's state at its own revision: pulling right
+      // after it asks for nothing new and only adds round trips to startup.
+      // If the flush sends something, the pull after it brings the result
+      // back; otherwise the next cycle (focus, reconnection, the 5 s check)
+      // catches whatever came since, as it does after any pull.
+      const bootstrapped = !readModel || readModelStale
+      const postedBefore = postedBatches
+      if (bootstrapped) yield* bootstrapUnlocked()
+      else yield* pullUnlocked()
       // Publish whatever is ready before the flush, so a link accepted
       // offline reaches the queue in this same cycle.
       yield* resumeIntents()
@@ -393,7 +402,7 @@ export const useSyncStore = defineStore('sync', () => {
         yield* resumeIntents()
       }
       if ((syncStatus.value as SyncStatus) === 'error') return
-      yield* pullUnlocked()
+      if (!bootstrapped || postedBatches !== postedBefore) yield* pullUnlocked()
       yield* resumeIntents()
     })
   }
@@ -1011,6 +1020,7 @@ export const useSyncStore = defineStore('sync', () => {
         releaseIntentClaims(intentSeqs).pipe(Effect.orElseSucceed(() => undefined))
 
       syncStatus.value = 'syncing'
+      postedBatches += 1
       const outcome = yield* sendRequest('/api/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Finance-User-Id': sendingUserId! },
