@@ -26,7 +26,7 @@ describe("pending-movements repository", () => {
     testDb.close();
   });
 
-  it("rejects creating a pending movement for a non-existent rule (WP10 ownership guard, formerly a raw FK violation)", async () => {
+  it("rejects creating a pending movement for a non-existent rule (ownership guard, formerly a raw FK violation)", async () => {
     const { db } = testDb;
     const user = await seedUser(db);
     await expect(

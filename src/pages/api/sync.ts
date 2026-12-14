@@ -1,5 +1,5 @@
 /**
- * `POST /api/sync` (WP4) — applies a batch of ≤5 client-submitted sync
+ * `POST /api/sync` — applies a batch of ≤5 client-submitted sync
  * commands. Each command is reserved for at-most-once application and its
  * update/delete is guarded by `baseVersion`; the batch halts fail-fast on the
  * first conflict. Repeated completed commands return their stored result.

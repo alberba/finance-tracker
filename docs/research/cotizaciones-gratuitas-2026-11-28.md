@@ -1,8 +1,8 @@
 # Cotizaciones gratuitas de símbolos — 2026-11-28
 
 Pregunta: «Búscame una manera gratuita de poder trasladar la cotización de los símbolos».
-Este documento amplía [investment-portfolio-data-2026-10-18](investment-portfolio-data-2026-10-18.md)
-con los proveedores que aquella revisión no cubrió y con pruebas hechas hoy. No es asesoramiento legal:
+Catálogo de fuentes para decidir respaldos y fondos sin dato (#503, #524). Las cifras de cuotas y
+precios son del 2026-11-28 y pueden haber cambiado. No es asesoramiento legal:
 las lecturas de términos de uso son literales y se marcan como interpretación cuando lo son.
 
 ## Resumen y recomendación
@@ -31,9 +31,8 @@ por importación CSV/Excel, con el límite de 15 valores del plan gratuito.
    minuto y 10.000 al mes, y obliga a atribuir. Divisas: **Frankfurter** (BCE), sin clave ni cuotas.
 4. **ISIN → ticker: OpenFIGI**, gratuito y sin clave (25 peticiones/min), con identificadores de
    dominio público. Sirve como ayuda para resolver símbolos. No da precios.
-5. **Revisar el respaldo actual de Twelve Data.** El plan Basic se licencia como «Internal
-   non-display usage» y declara 3 mercados. Mostrar esos precios en el panel no está claramente
-   permitido, y tampoco consta que Basic cubra bolsas europeas (detalle abajo).
+5. **Twelve Data: retirado.** El plan Basic se licencia como «Internal non-display usage»; la app
+   ya no lo usa y cotiza desde Yahoo los instrumentos guardados con él (detalle abajo).
 
 Ninguna fuente gratuita verificada sustituye a Yahoo con cobertura europea y de fondos, refresco
 frecuente y sin clave. Todas las alternativas oficiales gratuitas fallan en al menos una de esas
@@ -68,22 +67,9 @@ datos.
   o el buscador de PP para ISIN → ticker; CoinGecko o un exchange público para cripto. Los fondos
   sin dato en ninguna fuente, como `ES0165237019`, necesitan precio manual o la web de la gestora.
 
-## Qué pide hoy la app
+## Volumen de referencia
 
-Leído del código en esta rama (`free-symbol-quotes-transfer`, base `ce6e57aa`):
-
-| Necesidad                     | Dónde                                                           | Qué usa                                                                                                                                                                                                                                              |
-| ----------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Precio actual por instrumento | `src/lib/server/market-data.ts` (`loadMarketQuote`)             | `yahooFinance.quote(símbolo)`: `regularMarketPrice`, `currency` (convierte `GBp`/`GBX` a GBP), `regularMarketPreviousClose`, `regularMarketChangePercent`, `regularMarketTime` y `exchangeDataDelayedBy`. Caché de 120 s y enfriamiento tras un 429. |
-| Respaldo de precio            | mismo archivo                                                   | Si Yahoo da 429 o ≥500, pasa a `MARKET_DATA_PROVIDER` (`twelve-data` o `coingecko`) cuando hay clave. Si todo falla, conserva el último precio válido marcado `stale`.                                                                               |
-| Refresco                      | `src/composables/useLiveQuotes.ts`, `src/stores/market.ts`      | Cada 5 min con la pestaña visible, y al cambiar los instrumentos. Mínimo 60 s entre refrescos no forzados.                                                                                                                                           |
-| Búsqueda de símbolos          | `src/lib/server/market-search.ts`                               | `yahooFinance.search` (10 resultados). Respaldo en `api.twelvedata.com/symbol_search`. Devuelve símbolo, nombre, bolsa, divisa y tipo.                                                                                                               |
-| Histórico                     | `src/lib/server/benchmark-history.ts`                           | `yahooFinance.chart(..., interval: '1mo')`: cierres mensuales de índices de referencia (`EUNL.DE`, `SXR8.DE`, `^IBEX`, `SXRV.DE`, `EXSA.DE`).                                                                                                        |
-| Tipos de activo               | `src/scripts/types.ts`                                          | `InstrumentType = 'stock' \| 'etf' \| 'fund' \| 'crypto'`; `QuoteProvider = 'yahoo' \| 'twelve-data' \| 'coingecko'`.                                                                                                                                |
-| Símbolo de cripto             | `src/domain/investment/symbol-matching.ts` (`yahooQuoteSymbol`) | `BTC` → `BTC-EUR`, porque en Yahoo el `BTC` a secas es otro valor.                                                                                                                                                                                   |
-| Stock Events                  | `src/lib/server/stockevents.ts`, `src/stores/stockevents.ts`    | Solo escritura de listas, símbolos y operaciones. Valida símbolos con un alta y borrado de prueba. Un 403 significa «sin Pro».                                                                                                                       |
-
-Volumen orientativo: 10 instrumentos con la app abierta 8 h generan unas 96 rondas × 10 ≈ 960
+10 instrumentos con la app abierta 8 h y refresco cada 5 min generan unas 96 rondas × 10 ≈ 960
 peticiones al día, menos lo que absorba la caché. Con esa cifra quedan descartadas como fuente
 principal todas las cuotas diarias de 20–250 peticiones.
 
@@ -172,7 +158,7 @@ principal todas las cuotas diarias de 20–250 peticiones.
 - **Sin verificar:** el sufijo de Madrid y que la clave gratuita resuelva fondos europeos con
   `0P`/ISIN. Hay que probarlo con una cuenta (no se registró ninguna).
 
-### Twelve Data (respaldo configurado hoy)
+### Twelve Data (retirado)
 
 - Basic: 8 créditos por minuto y 800 al día, $0. Marcado «Internal non-display usage», «Markets:
   3» y tiempo real para acciones y ETF de EE. UU., forex y cripto. «Real-time EU market data» y
@@ -744,15 +730,12 @@ dieron resultados relevantes. «—» = dato no recogido.
 - **Términos:** casi todas las opciones gratuitas son solo para uso personal y prohíben
   redistribuir. Si la app se abre a otros usuarios (hay `userId` y sincronización multiusuario),
   ninguna de estas licencias gratuitas lo cubre.
-- **Twelve Data Basic como respaldo visible** probablemente incumple su licencia de no
-  visualización.
 - **Tiingo** es incompatible con guardar cotizaciones en el estado persistente.
 - **Morningstar `lt`** depende de una clave pública no documentada (`klr5zyak8x`) y de términos que
   prohíben la extracción automatizada: si se integra, tratarlo como respaldo opcional con caché
   larga (el valor liquidativo es diario) y no como fuente única.
 - **Fondos:** valor liquidativo diario. Un fondo con hora de ayer no está «retrasado», y conviene
-  que `MARKET_QUOTE_STALE_MINUTES` no lo marque como fallo
-  (ver [investment-portfolio-data-2026-10-18](investment-portfolio-data-2026-10-18.md)).
+  que `MARKET_QUOTE_STALE_MINUTES` no lo marque como fallo.
 
 ## Preguntas abiertas
 
@@ -761,10 +744,9 @@ dieron resultados relevantes. «—» = dato no recogido.
 2. ¿Cuántos instrumentos hay y de qué bolsas o fondos? Con eso se decide si EODHD Free (20 al día)
    alcanza como respaldo diario.
 3. ¿Se acepta el riesgo de términos de Yahoo para uso personal, o se prefiere pagar un plan con
-   licencia de visualización? Las referencias de la revisión anterior son EODHD EOD a ~€20/mes o
-   Twelve Data Grow.
+   licencia de visualización? Las referencias son EODHD EOD a ~€20/mes o Twelve Data Grow.
 4. Pendiente de probar con cuenta gratuita (no se registró ninguna): cobertura real de EODHD para
-   `SAN.MC`/BME y fondos europeos, y los 3 mercados de Twelve Data Basic.
+   `SAN.MC`/BME y fondos europeos.
 5. ¿Qué fondos de la cartera real no tienen dato en Yahoo? Para esos, ¿se acepta Morningstar `lt`
    como respaldo, o se prefiere un precio manual o un «feed» configurable (URL con `{ISIN}` + ruta
    JSON, al estilo de Portfolio Performance y Ghostfolio)?

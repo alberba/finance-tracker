@@ -16,7 +16,7 @@ describe('transactions repository', () => {
     testDb.close()
   })
 
-  it('rejects creating a transaction for a non-existent account (WP10 ownership guard, formerly a raw FK violation)', async () => {
+  it('rejects creating a transaction for a non-existent account (ownership guard, formerly a raw FK violation)', async () => {
     const { db } = testDb
     const user = await seedUser(db)
     await expect(

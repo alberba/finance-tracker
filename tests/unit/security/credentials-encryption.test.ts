@@ -22,7 +22,7 @@ const encrypt = (env: Parameters<typeof encryptValue>[0], plaintext: string) =>
 const decrypt = (env: Parameters<typeof decryptValue>[0], envelope: Parameters<typeof decryptValue>[1]) =>
   Effect.runPromise(decryptValue(env, envelope))
 
-describe("data-encryption (WP12)", () => {
+describe("data-encryption", () => {
   it("round-trips plaintext through encrypt/decrypt", async () => {
     const env: DataEncryptionEnv = { DATA_ENCRYPTION_KEY: KEY_ORIGINAL };
     const envelope = await encrypt(env, PLAINTEXT);
@@ -117,7 +117,7 @@ describe("data-encryption (WP12)", () => {
   });
 });
 
-describe("integration-credentials repository ciphertext at rest (WP12)", () => {
+describe("integration-credentials repository ciphertext at rest", () => {
   const env: DataEncryptionEnv = { DATA_ENCRYPTION_KEY: KEY_ORIGINAL };
 
   it("never persists the plaintext secret in the ciphertext column", async () => {

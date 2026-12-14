@@ -1,7 +1,7 @@
 /**
  * Drizzle D1 client factory for the relational database.
  *
- * Per WP6's design decision, repositories are the *only* code allowed to
+ * By design, repositories are the *only* code allowed to
  * call this factory and touch D1 directly — API routes must go through a
  * repository, never call `getDb`/`drizzle` themselves.
  */

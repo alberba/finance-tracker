@@ -97,7 +97,7 @@ export type SyncStatus = 'idle' | 'syncing' | 'error'
  * Shape of one entry in `POST /api/sync`'s `results` array
  * (`CommandOutcome` in `src/lib/server/sync/apply-command.ts`).
  *
- * WP10 fix: `status` previously used a client-invented vocabulary
+ * Fix: `status` previously used a client-invented vocabulary
  * (`'ok' | 'error' | 'skipped'`) that the server never actually sends —
  * `apply-command.ts`'s real `CommandStatus` is `'applied' | 'not_found' |
  * 'noop'` (plus the shared `'conflict'`, which is why conflicts alone
@@ -1204,10 +1204,10 @@ export const useSyncStore = defineStore('sync', () => {
   }
 
   /**
-   * Pops up to 5 outbox entries and POSTs them to `/api/sync` (WP4's batch
-   * cap).
+   * Pops up to 5 outbox entries and POSTs them to `/api/sync` (the server's
+   * batch cap).
    *
-   * WP10 fix: a caller that arrives while a flush is already in-flight
+   * Fix: a caller that arrives while a flush is already in-flight
    * (`flushing` true — every mutation's `enqueueCommand` fires its own
    * `void flush()`, so this is the common case, not an edge case) used to
    * just no-op and be forgotten, with no `flushAgainRequested`-style

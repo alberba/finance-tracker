@@ -1,4 +1,4 @@
-/** `recurring_rules` repository (WP6). */
+/** `recurring_rules` repository. */
 
 import { and, eq } from 'drizzle-orm'
 import { lift } from '../database'

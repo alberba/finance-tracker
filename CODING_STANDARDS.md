@@ -3,8 +3,8 @@
 Las reglas que debe cumplir el código de este repo, reunidas en un solo sitio. Es la fuente que
 revisa el eje **Standards** de `/code-review`, y la lista contra la que se contrasta un diff.
 
-Los documentos de `docs/` siguen siendo la narrativa y el porqué: `docs/architecture/frontend.md`
-explica las capas y los ADR, las decisiones. Este fichero extrae de ellos lo que es una **regla**.
+Los documentos de `docs/` siguen siendo la narrativa y el porqué: los ADR, las decisiones. Este
+fichero extrae de ellos lo que es una **regla**.
 Si alguno contradice a este, es deriva que hay que corregir, no una excepción: manda este fichero y se actualiza el otro.
 
 ## Lo que ya aplica el tooling
@@ -22,12 +22,13 @@ Una observación de revisión sobre comillas, indentación o import order es rui
 
 ## Arquitectura frontend
 
-Fuente: `docs/architecture/frontend.md`.
-
 - Astro renderiza shell, rutas y markup sin reactividad propia. Vue queda para islas interactivas,
-  con Composition API. El patrón por sección de `docs/architecture/frontend.md` orienta la
-  organización; un composable o adaptador debe tener una responsabilidad propia, como gestionar
-  ciclo de vida o traducir una integración. Delegar una llamada o renombrar métodos, por sí solo,
+  con Composition API. Cada sección sigue un patrón que orienta, sin obligar a las tres capas en
+  cada operación: selectores puros en `src/domain/<sección>/view-model.ts`; un store en
+  `src/stores/<sección>.ts` que expone el view-model como `computed` sobre
+  `useFinancialStateStore().state` y muta con `commitState`; y el componente, que lee el store con
+  `storeToRefs` y emite acciones explícitas. Un composable o adaptador debe tener una
+  responsabilidad propia, como gestionar ciclo de vida o traducir una integración. Delegar una llamada o renombrar métodos, por sí solo,
   no justifica otra capa.
 - `src/neon/app/AppShell.astro` solo compone documento, marco y secciones. El marco y la navegación
   viven en `src/neon/layout`.

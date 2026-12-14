@@ -13,18 +13,18 @@ import { createTestDb, type TestDatabase } from '../../integration/d1/setup'
 import { seedUser } from '../../integration/d1/repositories/fixtures'
 
 /**
- * WP10 security suite — "no cross-account access by ID guessing".
+ * Security suite — "no cross-account access by ID guessing".
  *
  * `apply-command.ts` is the single write path every `/api/sync` command
  * flows through; every mutation is scoped by `userId` at the repository
- * boundary (WP6 design decision — every repository method takes `userId`
+ * boundary (design decision — every repository method takes `userId`
  * explicitly and never trusts an ambient value). These tests attack that
  * boundary directly: user B submits a syntactically valid command
  * addressing user A's real entity id, and must never be able to read,
  * mutate, or delete it — not even learn it exists (a `not_found`
  * conflict-free response, not a 403 that would confirm the id is valid).
  */
-describe('apply-command cross-tenant isolation (WP10)', () => {
+describe('apply-command cross-tenant isolation', () => {
   let testDb: TestDatabase
 
   beforeEach(() => {

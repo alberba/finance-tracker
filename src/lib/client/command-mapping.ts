@@ -16,7 +16,7 @@
  * - Money amounts are NOT converted to minor units here. `entityCreateSchemas`
  *   /`entityUpdateSchemas` (`command-schemas.ts`) declare `amount` etc. as
  *   plain decimal `z.number()` — the same shape the domain layer already
- *   uses — because the repository layer (`src/db/repositories/*`, WP6)
+ *   uses — because the repository layer (`src/db/repositories/*`)
  *   does the integer-minor-unit conversion at the D1 read/write boundary,
  *   not at the API/command boundary. `src/lib/money.ts`'s own doc comment
  *   confirms this ("this module does not change any existing call site").
@@ -71,7 +71,7 @@
  * - `stockevents.ts` syncs its settings through `settingsUpdate`
  *   (`stockeventsEnabled`, `stockeventsCashMappings`) and its symbol/cash
  *   rows through the `stockeventsMapping`/`stockeventsCashEntry` entities.
- *   Only `integration_credentials` stays excluded (WP12 owns encryption).
+ *   Only `integration_credentials` stays excluded.
  * - Accounts are addressed by their own id since #608 — see
  *   `account-write.ts`, which publishes their intentions; the kind travels
  *   on the account itself, not on the list the UI showed it in.

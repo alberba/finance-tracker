@@ -1,5 +1,5 @@
 /**
- * Wealth snapshots + per-account snapshot balances repository (WP6).
+ * Wealth snapshots + per-account snapshot balances repository.
  *
  * `snapshotBalances` has no `currency` sibling requirement of its own beyond
  * the column already declared on the table (each balance is money-boundary
