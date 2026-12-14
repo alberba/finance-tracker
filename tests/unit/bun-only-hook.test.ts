@@ -23,6 +23,12 @@ describe.skipIf(!hasJq)('hook bun-only (.claude/hooks/bun-only.sh)', () => {
     'time -p npm install',
     'npm view react; pnpm add foo',
     'FOO=1 npx playwright test',
+    'env FOO=1 pnpm add foo',
+    'env -i pnpm add foo',
+    'env -u FOO pnpm add foo',
+    'sudo -u root pnpm add foo',
+    'sudo --user root npm ci',
+    'command -v pnpm; pnpm add foo',
     'cd /tmp && npm ci',
     'cat <<EOF\ncuerpo\nEOF\npnpm add foo',
   ])('blocks: %s', (command) => {
@@ -31,6 +37,8 @@ describe.skipIf(!hasJq)('hook bun-only (.claude/hooks/bun-only.sh)', () => {
 
   it.each([
     'npm view react',
+    'command -v pnpm',
+    'command -V npm',
     'grep "pnpm" package.json',
     'echo pnpm',
     'ls pnpm-lock.yaml',

@@ -6,7 +6,7 @@
 # Solo cuenta lo que se ejecuta, evaluado por segmentos (separados por ; && || | & ( ) ` o un
 # salto de línea): fuera el texto entre comillas y el cuerpo de los heredocs, pero el escaneo
 # se retoma tras el terminador del heredoc. En cada segmento manda la primera palabra tras
-# quitar prefijos (sudo, time, command…, keywords de control y asignaciones de entorno), así
+# quitar prefijos (sudo, time, command, env…, keywords de control y asignaciones de entorno), así
 # que `sudo pnpm …`, un `pnpm` a final de línea y la excepción de `npm view` acotada a su
 # propio segmento (`npm view react; pnpm add …` sí bloquea) funcionan. Es una heurística para
 # hábitos del agente, no una frontera de seguridad: `bash -c 'pnpm …'` no se ve porque el
@@ -41,6 +41,8 @@ while IFS= read -r segment; do
 
   # Quita prefijos hasta quedarse con la palabra que manda en el segmento.
   after_prefix=0
+  last_prefix=""
+  skip_segment=0
   while [[ -n "$segment" ]]; do
     [[ "$segment" =~ ^[^[:space:]]+[[:space:]]*(.*)$ ]] || break
     first="${segment%%[[:space:]]*}"
@@ -48,13 +50,36 @@ while IFS= read -r segment; do
     case "$first" in
       if | then | do | else | elif | while | until | '!' | '{')
         segment="$rest" ;;
-      sudo | time | command | builtin | exec | nohup)
+      sudo | time | command | builtin | exec | nohup | env)
         segment="$rest"
-        after_prefix=1 ;;
+        after_prefix=1
+        last_prefix="$first" ;;
       -*)
         # Flags del prefijo (`sudo -E …`, `time -p …`); sin prefijo previo no se tocan.
         [[ "$after_prefix" == 1 ]] || break
-        segment="$rest" ;;
+        # `command -v/-V pnpm` es una consulta, como el `npm view` de abajo: este segmento
+        # no invoca nada. (El flag activo tras otro prefijo sí se consume y se sigue.)
+        if [[ "$last_prefix" == command && "$first" =~ ^-[A-Za-z]*[vV] ]]; then
+          skip_segment=1
+          break
+        fi
+        segment="$rest"
+        # Flags con argumento separado (`sudo -u root …`, `env -u FOO …`): se consume el valor.
+        # Solo los de cada prefijo: el `-p` de `time`/`command` no lleva argumento.
+        consume_arg=0
+        if [[ "$last_prefix" == sudo ]]; then
+          case "$first" in
+            -u | -g | -h | -p | -r | -C | -T | -t | --user | --group | --host | --prompt | --role)
+              consume_arg=1 ;;
+          esac
+        fi
+        if [[ "$last_prefix" == env && ("$first" == '-u' || "$first" == '--unset') ]]; then
+          consume_arg=1
+        fi
+        if [[ "$consume_arg" == 1 ]]; then
+          [[ "$segment" =~ ^[^[:space:]]+[[:space:]]*(.*)$ ]] && segment="${BASH_REMATCH[1]}"
+        fi
+        ;;
       [A-Za-z_]*=*)
         segment="$rest"
         after_prefix=0 ;;
@@ -62,6 +87,7 @@ while IFS= read -r segment; do
         break ;;
     esac
   done
+  [[ "$skip_segment" == 0 ]] || continue
 
   [[ "$segment" =~ ^(pnpm|npm|npx)([[:space:]]+|$) ]] || continue
   tool="${BASH_REMATCH[1]}"
