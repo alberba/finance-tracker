@@ -19,6 +19,12 @@
  * `wealthSnapshot` write their nested rows on create/update, and the Stock
  * Events entities upsert/coerce instead of plain CRUD. Bootstrap, export and
  * import walk this registry (see `attach`, `yearFilter`, `projectExportRow`).
+ *
+ * `backup` is the inverse of `projectExportRow` (#630): it decodes one row of
+ * the JSON backup into its repository's create input and restores it. The
+ * decoder must name every field of that input (`AllFields`), so a field the
+ * repository gains and the backup forgets is a compile error; the contract
+ * example also travels export → import → export.
  */
 
 import { Effect } from 'effect'
@@ -56,6 +62,42 @@ import {
 } from '../../../db/schema'
 import type { EntityCreatePayload, EntityUpdatePayload, SyncEntityType } from './command-schemas'
 import { nestOperation, type FlatOperation } from '../../operation'
+import { asMonth } from '../../month'
+import { monthFromISO } from '../../../scripts/utils'
+import { isTrade } from '../../../domain/transactions/movement-types'
+import type { RemoteOperation } from '../../bitvavo-types'
+import type { CreateAccountInput, CreateCategoryInput } from '../../../db/repositories/accounts'
+import type { CreateTransactionInput } from '../../../db/repositories/transactions'
+import type { CreateSubscriptionInput } from '../../../db/repositories/subscriptions'
+import type { CreateRecurringRuleInput } from '../../../db/repositories/recurring-rules'
+import type { CreatePendingMovementInput } from '../../../db/repositories/pending-movements'
+import type { CreateBudgetEntryInput } from '../../../db/repositories/budget-entries'
+import type { CreateGoalInput } from '../../../db/repositories/goals'
+import type {
+  CreateContributionAllocationInput,
+  CreateContributionInput,
+} from '../../../db/repositories/contributions'
+import type { CreateUserInstrumentInput } from '../../../db/repositories/market'
+import type {
+  CreateSnapshotBalanceInput,
+  CreateWealthSnapshotInput,
+} from '../../../db/repositories/wealth'
+import type { CreateStockeventsSymbolMappingInput } from '../../../db/repositories/stockevents-symbol-mappings'
+import type { UpsertCashSyncEntryInput } from '../../../db/repositories/stockevents-cash-mappings'
+import {
+  asRows,
+  decodeBackupOperation,
+  instrumentTypeOf,
+  isFlagSet,
+  isObject,
+  numberOr,
+  optionalNumber,
+  optionalString,
+  stringOr,
+  type AllFields,
+  type BackupRefs,
+  type BackupRow,
+} from './backup-row'
 
 /** A repository row as the command applier sees it: identity, version and payload fields. */
 export interface VersionedEntityRow {
@@ -85,6 +127,28 @@ export interface EntityContractExample<Create, Update> {
     bootstrap: Record<string, unknown>
     state: Record<string, unknown>
   }
+}
+
+/**
+ * How an entry's rows come back from the JSON backup (#630). `decode` turns
+ * a backup row into the repository's create input — `null` skips the row,
+ * when a reference it needs did not import — and `restore` writes it. The
+ * decoded `id` is always `undefined`: the import gives every row a new id
+ * and remaps the references to it (see `src/pages/api/data/import.ts`).
+ */
+export interface BackupCodec<Input> {
+  decode(row: BackupRow, refs: BackupRefs): RowEffect<AllFields<Input> | null>
+  restore(userId: string, input: Input, refs: BackupRefs): RowEffect<{ id: string }>
+}
+
+/** A contribution restores with its allocations; each names its account. */
+type ContributionBackupInput = CreateContributionInput & {
+  allocations: AllFields<Omit<CreateContributionAllocationInput, 'contributionId'>>[]
+}
+
+/** A wealth snapshot restores with its balances; each names its account. */
+type WealthSnapshotBackupInput = CreateWealthSnapshotInput & {
+  balances: AllFields<Omit<CreateSnapshotBalanceInput, 'snapshotId'>>[]
 }
 
 interface EntityEntryBase {
@@ -119,12 +183,17 @@ interface EntityEntryBase {
   yearFilter?(row: { date?: unknown; year?: unknown }, year: number): boolean
   /** Projects a listed row for the JSON backup export; absent means the row travels as-is. */
   projectExportRow?(row: Record<string, unknown>): Record<string, unknown>
+  backup: {
+    decode(row: BackupRow, refs: BackupRefs): RowEffect<unknown>
+    restore(userId: string, input: never, refs: BackupRefs): RowEffect<{ id: string }>
+  }
 }
 
 interface EntityEntry<
   Create,
   Update,
   Table extends SQLiteTable & { $inferSelect: Record<string, unknown> },
+  Backup,
   Nested extends string = never,
 > {
   collection: string
@@ -148,6 +217,7 @@ interface EntityEntry<
   attach?: EntityEntryBase['attach']
   yearFilter?: EntityEntryBase['yearFilter']
   projectExportRow?: EntityEntryBase['projectExportRow']
+  backup: BackupCodec<Backup>
 }
 
 const asRow = (row: unknown): VersionedEntityRow => row as VersionedEntityRow
@@ -232,10 +302,23 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       remove: (userId, id, expectedVersion) =>
         accountsRepository.remove(userId, id, expectedVersion),
     },
+    backup: {
+      decode: (row) =>
+        Effect.sync(() => ({
+          id: undefined,
+          name: stringOr(row.name, ''),
+          kind: stringOr(row.kind, ''),
+          currency: stringOr(row.currency, 'EUR'),
+          openingBalance: numberOr(row.openingBalance, 0),
+          isArchived: Boolean(row.isArchived),
+        })),
+      restore: (userId, input) => accountsRepository.create(userId, input),
+    },
   } satisfies EntityEntry<
     EntityCreatePayload<'account'>,
     EntityUpdatePayload<'account'>,
-    typeof accounts
+    typeof accounts,
+    CreateAccountInput
   >,
   category: {
     collection: 'categories',
@@ -298,10 +381,22 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       remove: (userId, id, expectedVersion) =>
         accountsRepository.removeCategory(userId, id, expectedVersion),
     },
+    backup: {
+      decode: (row) =>
+        Effect.sync(() => ({
+          id: undefined,
+          name: stringOr(row.name, ''),
+          kind: stringOr(row.kind, ''),
+          sortOrder: numberOr(row.sortOrder, 0),
+          emoji: optionalString(row.emoji),
+        })),
+      restore: (userId, input) => accountsRepository.createCategory(userId, input),
+    },
   } satisfies EntityEntry<
     EntityCreatePayload<'category'>,
     EntityUpdatePayload<'category'>,
-    typeof categories
+    typeof categories,
+    CreateCategoryInput
   >,
   transaction: {
     collection: 'transactions',
@@ -491,10 +586,46 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         operation: tradeDetail ? (nestOperation(tradeDetail) ?? null) : null,
       }
     },
+    backup: {
+      decode: (row, refs) =>
+        Effect.gen(function* () {
+          const accountId = refs.id('account', row.accountId)
+          const categoryId = refs.optionalId('category', row.categoryId)
+          const destinationAccountId = refs.optionalId('account', row.destinationAccountId)
+          if (!accountId || categoryId === undefined || destinationAccountId === undefined) {
+            return null
+          }
+          const type = stringOr(row.type, '')
+          const operation = yield* decodeBackupOperation(row.operation, refs)
+          // #622: an investment without an operation (or its instrument) cannot be created.
+          if (isTrade(type) && !operation) return null
+          return {
+            id: undefined,
+            accountId,
+            categoryId,
+            destinationAccountId,
+            type,
+            date: stringOr(row.date, ''),
+            description: optionalString(row.description),
+            amount: numberOr(row.amount, 0),
+            currency: stringOr(row.currency, 'EUR'),
+            time: optionalString(row.time),
+            declared: Boolean(row.declared),
+            accountingMonth: asMonth(row.accountingMonth),
+            operation,
+            externalId: optionalString(row.externalId),
+            remoteOperation: isObject(row.remoteOperation)
+              ? (row.remoteOperation as unknown as RemoteOperation)
+              : null,
+          }
+        }),
+      restore: (userId, input) => transactionsRepository.create(userId, input),
+    },
   } satisfies EntityEntry<
     EntityCreatePayload<'transaction'>,
     EntityUpdatePayload<'transaction'>,
     typeof transactions,
+    CreateTransactionInput,
     'operation'
   >,
   subscription: {
@@ -593,10 +724,32 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       remove: (userId, id, expectedVersion) =>
         subscriptionsRepository.remove(userId, id, expectedVersion),
     },
+    backup: {
+      decode: (row, refs) =>
+        Effect.sync(() => {
+          const accountId = refs.optionalId('account', row.accountId)
+          const categoryId = refs.optionalId('category', row.categoryId)
+          if (accountId === undefined || categoryId === undefined) return null
+          return {
+            id: undefined,
+            name: stringOr(row.name, ''),
+            accountId,
+            categoryId,
+            amount: numberOr(row.amount, 0),
+            currency: stringOr(row.currency, 'EUR'),
+            startDate: optionalString(row.startDate),
+            nextChargeDate: optionalString(row.nextChargeDate),
+            frequency: stringOr(row.frequency, 'monthly'),
+            isActive: row.isActive === undefined ? true : Boolean(row.isActive),
+          }
+        }),
+      restore: (userId, input) => subscriptionsRepository.create(userId, input),
+    },
   } satisfies EntityEntry<
     EntityCreatePayload<'subscription'>,
     EntityUpdatePayload<'subscription'>,
-    typeof subscriptions
+    typeof subscriptions,
+    CreateSubscriptionInput
   >,
   recurringRule: {
     collection: 'recurringRules',
@@ -774,10 +927,45 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       remove: (userId, id, expectedVersion) =>
         recurringRulesRepository.remove(userId, id, expectedVersion),
     },
+    backup: {
+      decode: (row, refs) =>
+        Effect.sync(() => {
+          const accountId = refs.optionalId('account', row.accountId)
+          const categoryId = refs.optionalId('category', row.categoryId)
+          const destinationAccountId = refs.optionalId('account', row.destinationAccountId)
+          if (accountId === undefined || categoryId === undefined) return null
+          if (destinationAccountId === undefined) return null
+          return {
+            id: undefined,
+            name: stringOr(row.name, ''),
+            type: stringOr(row.type, ''),
+            accountId,
+            destinationAccountId,
+            categoryId,
+            amount: numberOr(row.amount, 0),
+            currency: stringOr(row.currency, 'EUR'),
+            frequency: stringOr(row.frequency, 'monthly'),
+            interval: typeof row.interval === 'number' ? row.interval : undefined,
+            startDate: optionalString(row.startDate),
+            endDate: optionalString(row.endDate),
+            lastExecutionDate: optionalString(row.lastExecutionDate),
+            nextRunDate: optionalString(row.nextRunDate),
+            symbol: optionalString(row.symbol),
+            side: optionalString(row.side),
+            units: optionalNumber(row.units),
+            unitPrice: optionalNumber(row.unitPrice),
+            fee: optionalNumber(row.fee),
+            time: optionalString(row.time),
+            status: typeof row.status === 'string' ? row.status : undefined,
+          }
+        }),
+      restore: (userId, input) => recurringRulesRepository.create(userId, input),
+    },
   } satisfies EntityEntry<
     EntityCreatePayload<'recurringRule'>,
     EntityUpdatePayload<'recurringRule'>,
-    typeof recurringRules
+    typeof recurringRules,
+    CreateRecurringRuleInput
   >,
   pendingMovement: {
     collection: 'pendingMovements',
@@ -942,10 +1130,49 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       remove: (userId, id, expectedVersion) =>
         pendingMovementsRepository.remove(userId, id, expectedVersion),
     },
+    backup: {
+      decode: (row, refs) =>
+        Effect.sync(() => {
+          const recurringRuleId = refs.id('recurringRule', row.recurringRuleId)
+          const accountId = refs.optionalId('account', row.accountId)
+          const categoryId = refs.optionalId('category', row.categoryId)
+          const destinationAccountId = refs.optionalId('account', row.destinationAccountId)
+          if (!recurringRuleId || accountId === undefined || categoryId === undefined) return null
+          if (destinationAccountId === undefined) return null
+          const dueDate = stringOr(row.dueDate, '')
+          const accountingMonth = asMonth(row.accountingMonth)
+          return {
+            id: undefined,
+            recurringRuleId,
+            accountId,
+            destinationAccountId,
+            categoryId,
+            amount: numberOr(row.amount, 0),
+            currency: stringOr(row.currency, 'EUR'),
+            dueDate,
+            accountingMonth:
+              accountingMonth && accountingMonth !== monthFromISO(dueDate) ? accountingMonth : null,
+            type: optionalString(row.type),
+            description: optionalString(row.description),
+            symbol: optionalString(row.symbol),
+            side: optionalString(row.side),
+            units: optionalNumber(row.units),
+            unitPrice: optionalNumber(row.unitPrice),
+            fee: optionalNumber(row.fee),
+            time: optionalString(row.time),
+            // The client's own movement id, kept as is: the import never
+            // re-creates a movement under it, so there is nothing to remap.
+            transactionId: optionalString(row.transactionId),
+            status: typeof row.status === 'string' ? row.status : undefined,
+          }
+        }),
+      restore: (userId, input) => pendingMovementsRepository.create(userId, input),
+    },
   } satisfies EntityEntry<
     EntityCreatePayload<'pendingMovement'>,
     EntityUpdatePayload<'pendingMovement'>,
-    typeof pendingMovements
+    typeof pendingMovements,
+    CreatePendingMovementInput
   >,
   budgetEntry: {
     collection: 'budgetEntries',
@@ -1014,10 +1241,27 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         budgetEntriesRepository.remove(userId, id, expectedVersion),
     },
     yearFilter: (row, year) => row.year === year,
+    backup: {
+      decode: (row, refs) =>
+        Effect.sync(() => {
+          const categoryId = refs.id('category', row.categoryId)
+          if (!categoryId) return null
+          return {
+            id: undefined,
+            categoryId,
+            year: numberOr(row.year, new Date().getFullYear()),
+            month: numberOr(row.month, 1),
+            amount: numberOr(row.amount, 0),
+            currency: stringOr(row.currency, 'EUR'),
+          }
+        }),
+      restore: (userId, input) => budgetEntriesRepository.create(userId, input),
+    },
   } satisfies EntityEntry<
     EntityCreatePayload<'budgetEntry'>,
     EntityUpdatePayload<'budgetEntry'>,
-    typeof budgetEntries
+    typeof budgetEntries,
+    CreateBudgetEntryInput
   >,
   goal: {
     collection: 'goals',
@@ -1107,7 +1351,31 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         Effect.map(goalsRepository.update(userId, id, patch, expectedVersion), asMaybeRow),
       remove: (userId, id, expectedVersion) => goalsRepository.remove(userId, id, expectedVersion),
     },
-  } satisfies EntityEntry<EntityCreatePayload<'goal'>, EntityUpdatePayload<'goal'>, typeof goals>,
+    backup: {
+      decode: (row, refs) =>
+        Effect.sync(() => {
+          const categoryId = refs.optionalId('category', row.categoryId)
+          if (categoryId === undefined) return null
+          return {
+            id: undefined,
+            key: stringOr(row.key, ''),
+            categoryId,
+            name: stringOr(row.name, ''),
+            targetYear: optionalNumber(row.targetYear),
+            targetMonth: optionalNumber(row.targetMonth),
+            monthlyAmount: optionalNumber(row.monthlyAmount),
+            targetAmount: numberOr(row.targetAmount, 0),
+            currency: stringOr(row.currency, 'EUR'),
+          }
+        }),
+      restore: (userId, input) => goalsRepository.create(userId, input),
+    },
+  } satisfies EntityEntry<
+    EntityCreatePayload<'goal'>,
+    EntityUpdatePayload<'goal'>,
+    typeof goals,
+    CreateGoalInput
+  >,
   contribution: {
     collection: 'contributions',
     table: contributions,
@@ -1247,10 +1515,49 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           allocations: allocations.get((row as VersionedEntityRow).id) ?? [],
         }))
       }),
+    backup: {
+      decode: (row, refs) =>
+        Effect.sync(() => ({
+          id: undefined,
+          date: stringOr(row.date, ''),
+          amount: numberOr(row.amount, 0),
+          currency: stringOr(row.currency, 'EUR'),
+          portfolioDate: optionalString(row.portfolioDate),
+          portfolioValue: optionalNumber(row.portfolioValue),
+          flow: optionalNumber(row.flow),
+          allocations: asRows(row.allocations).flatMap((allocation) => {
+            const accountId = refs.optionalId('account', allocation.accountId)
+            if (accountId === undefined) {
+              refs.skipped('contributionAllocations')
+              return []
+            }
+            return [
+              {
+                accountId,
+                amount: numberOr(allocation.amount, 0),
+                currency: stringOr(allocation.currency, 'EUR'),
+              },
+            ]
+          }),
+        })),
+      restore: (userId, { allocations, ...input }, refs) =>
+        Effect.gen(function* () {
+          const created = yield* contributionsRepository.create(userId, input)
+          for (const allocation of allocations) {
+            yield* contributionsRepository.createAllocation(userId, {
+              ...allocation,
+              contributionId: created.id,
+            })
+            refs.imported('contributionAllocations')
+          }
+          return created
+        }),
+    },
   } satisfies EntityEntry<
     EntityCreatePayload<'contribution'>,
     EntityUpdatePayload<'contribution'>,
     typeof contributions,
+    ContributionBackupInput,
     'allocations'
   >,
   userInstrument: {
@@ -1333,10 +1640,35 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       remove: (userId, id, expectedVersion) =>
         marketRepository.removeUserInstrument(userId, id, expectedVersion),
     },
+    backup: {
+      decode: (row, refs) =>
+        Effect.sync(() => {
+          // #622: the ficha is only the link; the catalog travelled in
+          // `instruments`, or travels in the row itself in an older backup.
+          const instrumentId =
+            typeof row.instrumentId === 'string'
+              ? (refs.instruments.get(row.instrumentId) ?? row.instrumentId)
+              : null
+          if (!instrumentId && typeof row.symbol !== 'string') return null
+          return {
+            id: undefined,
+            instrumentId,
+            symbol: optionalString(row.symbol),
+            market: optionalString(row.market),
+            type: instrumentTypeOf(row),
+            provider: optionalString(row.provider),
+            quoteSymbol: optionalString(row.quoteSymbol),
+            name: optionalString(row.name),
+            currency: optionalString(row.currency) ?? 'EUR',
+          }
+        }),
+      restore: (userId, input) => marketRepository.createUserInstrument(userId, input),
+    },
   } satisfies EntityEntry<
     EntityCreatePayload<'userInstrument'>,
     EntityUpdatePayload<'userInstrument'>,
     typeof userInstruments,
+    CreateUserInstrumentInput,
     'symbol' | 'market' | 'type' | 'currency' | 'provider' | 'quoteSymbol'
   >,
   wealthSnapshot: {
@@ -1455,10 +1787,43 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         }))
       }),
     yearFilter: (row, year) => row.year === year,
+    backup: {
+      decode: (row, refs) =>
+        Effect.sync(() => ({
+          id: undefined,
+          snapshotDate: stringOr(row.snapshotDate, ''),
+          year: numberOr(row.year, new Date().getFullYear()),
+          month: numberOr(row.month, 1),
+          balances: asRows(row.balances).flatMap((balance) => {
+            const accountId = refs.optionalId('account', balance.accountId)
+            if (accountId === undefined) {
+              refs.skipped('snapshotBalances')
+              return []
+            }
+            return [
+              {
+                accountId,
+                balance: numberOr(balance.balance, 0),
+                currency: stringOr(balance.currency, 'EUR'),
+              },
+            ]
+          }),
+        })),
+      restore: (userId, { balances, ...input }, refs) =>
+        Effect.gen(function* () {
+          const created = yield* wealthRepository.create(userId, input)
+          for (const balance of balances) {
+            yield* wealthRepository.createBalance(userId, { ...balance, snapshotId: created.id })
+            refs.imported('snapshotBalances')
+          }
+          return created
+        }),
+    },
   } satisfies EntityEntry<
     EntityCreatePayload<'wealthSnapshot'>,
     EntityUpdatePayload<'wealthSnapshot'>,
     typeof wealthSnapshots,
+    WealthSnapshotBackupInput,
     'balances'
   >,
   stockeventsMapping: {
@@ -1558,10 +1923,27 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       remove: (userId, id, expectedVersion) =>
         stockeventsSymbolMappingsRepository.remove(userId, id, expectedVersion),
     },
+    backup: {
+      decode: (row, refs) =>
+        Effect.sync(() => {
+          const categoryId = refs.optionalId('category', row.categoryId)
+          if (categoryId === undefined) return null
+          return {
+            id: undefined,
+            categoryId,
+            stockeventsSymbol: stringOr(row.stockeventsSymbol, ''),
+            sync: isFlagSet(row.sync),
+            watchlistId: optionalString(row.watchlistId),
+            hidden: isFlagSet(row.hidden),
+          }
+        }),
+      restore: (userId, input) => stockeventsSymbolMappingsRepository.create(userId, input),
+    },
   } satisfies EntityEntry<
     EntityCreatePayload<'stockeventsMapping'>,
     EntityUpdatePayload<'stockeventsMapping'>,
-    typeof stockeventsSymbolMappings
+    typeof stockeventsSymbolMappings,
+    CreateStockeventsSymbolMappingInput
   >,
   stockeventsCashEntry: {
     collection: 'stockeventsCashSyncEntries',
@@ -1679,10 +2061,28 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       remove: (userId, id, expectedVersion) =>
         stockeventsCashMappingsRepository.removeSyncEntry(userId, id, expectedVersion),
     },
+    backup: {
+      decode: (row, refs) =>
+        Effect.sync(() => {
+          const accountId = refs.optionalId('account', row.accountId)
+          if (accountId === undefined) return null
+          if (typeof row.watchlistId !== 'string' || !row.watchlistId) return null
+          return {
+            id: undefined,
+            contributionDate: stringOr(row.contributionDate, ''),
+            accountId,
+            watchlistId: row.watchlistId,
+            syncedAmount: numberOr(row.syncedAmount, 0),
+            currency: stringOr(row.currency, 'EUR'),
+          }
+        }),
+      restore: (userId, input) => stockeventsCashMappingsRepository.upsertSyncEntry(userId, input),
+    },
   } satisfies EntityEntry<
     EntityCreatePayload<'stockeventsCashEntry'>,
     EntityUpdatePayload<'stockeventsCashEntry'>,
-    typeof stockeventsCashSyncEntries
+    typeof stockeventsCashSyncEntries,
+    UpsertCashSyncEntryInput
   >,
 } satisfies Record<SyncEntityType, EntityEntryBase>
 

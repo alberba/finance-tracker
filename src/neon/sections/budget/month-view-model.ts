@@ -2,6 +2,7 @@ import type { BudgetRow, BudgetViewModel } from '../../../domain/budget/view-mod
 import { formatMoney, formatMonthName, formatSignedMoney } from '../../../lib/format'
 import { ALL_MONTHS, asMonth, atMonth, type Month } from '../../../lib/month'
 import { round2 } from '../../../lib/number'
+import { isSpending } from '../../../domain/transactions/movement-types'
 import type { Transaction } from '../../../scripts/types'
 
 // «Este mes», the cover of Presupuesto (artboard «Presupuesto · 2560 px»,
@@ -156,7 +157,7 @@ export function dailyCumulative(
   const prefix = `${year}-${String(month).padStart(2, '0')}-`
   const daily = Array<number>(upTo).fill(0)
   for (const tx of transactions) {
-    if (tx.type !== 'expense' || !tx.date?.startsWith(prefix)) continue
+    if (!isSpending(tx.type) || !tx.date?.startsWith(prefix)) continue
     const day = Number(tx.date.slice(8, 10))
     if (day >= 1 && day <= upTo) daily[day - 1] += Number(tx.amount) || 0
   }

@@ -6,6 +6,7 @@ import type { BudgetType } from '../../../scripts/types'
 import NeonBudgetPlanEditor from './NeonBudgetPlanEditor.vue'
 import NeonBudgetYearBar from './NeonBudgetYearBar.vue'
 import {
+  excessTone,
   monthAria,
   PAST_LABEL,
   remainingHead,
@@ -81,7 +82,7 @@ function toneClass(tone: 'gain' | 'loss' | null): string {
             :class="line.actual === null ? 'text-muted' : toneClass(line.tone)"
             >{{ line.actual === null ? '—' : whole(line.actual) }}</span
           >
-          <NeonBudgetYearBar :bar="line.bar" :excess="type === 'income' ? 'gain' : 'loss'" large />
+          <NeonBudgetYearBar :bar="line.bar" :excess="excessTone(type)" large />
           <span class="min-w-0">
             <NeonBudgetPlanEditor
               v-if="editing === line.categoryId"
@@ -115,11 +116,7 @@ function toneClass(tone: 'gain' | 'loss' | null): string {
             :class="list.total.actual === null ? 'text-muted' : toneClass(list.total.tone)"
             >{{ list.total.actual === null ? '—' : whole(list.total.actual) }}</span
           >
-          <NeonBudgetYearBar
-            :bar="list.total.bar"
-            :excess="type === 'income' ? 'gain' : 'loss'"
-            large
-          />
+          <NeonBudgetYearBar :bar="list.total.bar" :excess="excessTone(type)" large />
           <span class="text-muted text-[15px] font-semibold"
             >de {{ whole(list.total.plan) }} €</span
           >

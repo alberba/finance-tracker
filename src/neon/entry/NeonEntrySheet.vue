@@ -18,6 +18,7 @@ import { formatMonthName, formatShortDate, formatWeekdayDate } from '../../lib/f
 import { monthFromDate } from '../../lib/month'
 import { parseDecimal } from '../../lib/number'
 import { categoryNameOf } from '../../lib/categories'
+import { isTrade, hasCashDestination } from '../../domain/transactions/movement-types'
 import { computeInvestmentMovement } from '../../scripts/investment-movements'
 import type { InvestmentSide, PendingMovement, TransactionType } from '../../scripts/types'
 import { monthFromISO, todayISO } from '../../scripts/utils'
@@ -278,8 +279,10 @@ const accountingMonthHint = computed(() =>
     ? ''
     : `Cuenta en ${formatMonthName(form.month).toLocaleLowerCase('es')}`,
 )
-const isSaving = computed(() => form.type === 'saving')
-const showOperation = computed(() => editing.value && form.type === 'investment')
+/** The type moves money to a destination account it cannot go without (a saving). */
+const needsDestination = computed(() => hasCashDestination(form.type))
+const isTradeType = computed(() => isTrade(form.type))
+const showOperation = computed(() => editing.value && isTradeType.value)
 const SIDE_OPTIONS: ReadonlyArray<{ value: InvestmentSide; label: string }> = [
   { value: 'buy', label: 'Compra' },
   { value: 'sell', label: 'Venta' },
@@ -389,12 +392,12 @@ watch(() => form.accountId, ensureDestination)
 function adaptAccountToType(type: TransactionType, previous: TransactionType): void {
   const assets = assetOptions.value
   const accounts = accountOptions.value
-  if (type === 'investment') {
+  if (isTrade(type)) {
     const known = [...assets, ...accounts].some((option) => option.value === form.accountId)
     if (!known) form.accountId = assets[0]?.value ?? accounts[0]?.value ?? ''
     return
   }
-  if (previous === 'investment' && investmentTotal.value > 0) {
+  if (isTrade(previous) && investmentTotal.value > 0) {
     form.amount = String(investmentTotal.value)
   }
   if (assets.some((option) => option.value === form.accountId)) {
@@ -403,7 +406,7 @@ function adaptAccountToType(type: TransactionType, previous: TransactionType): v
 }
 
 function ensureDestination(): void {
-  if (filling || !isSaving.value) return
+  if (filling || !needsDestination.value) return
   if (!destinationOptions.value.some((option) => option.value === form.destinationAccountId)) {
     form.destinationAccountId = destinationOptions.value[0]?.value ?? ''
   }
@@ -1090,11 +1093,11 @@ const labelClass = ENTRY_LABEL_CLASS
               v-model="form.accountId"
               tile
               :icon="ACCOUNT_ICON"
-              :label="isSaving ? 'De' : 'Cuenta'"
+              :label="needsDestination ? 'De' : 'Cuenta'"
               :options="accountOptions"
             />
             <NeonEntryPicker
-              v-if="isSaving"
+              v-if="needsDestination"
               v-model="form.destinationAccountId"
               tile
               :icon="ACCOUNT_ICON"
@@ -1106,7 +1109,7 @@ const labelClass = ENTRY_LABEL_CLASS
               tile
               label="Categoría"
               searchable
-              :class="isSaving && 'col-span-full'"
+              :class="needsDestination && 'col-span-full'"
               :icon="categoryIcon(form.type, selectedCategoryLabel)"
               :options="categoryChoices"
               :recent="recentCategoryChoices"
@@ -1261,7 +1264,7 @@ const labelClass = ENTRY_LABEL_CLASS
             </select>
           </label>
           <label :class="labelClass">
-            {{ isSaving ? 'Cuenta origen' : 'Cuenta' }}
+            {{ needsDestination ? 'Cuenta origen' : 'Cuenta' }}
             <select v-model="form.accountId" name="accountId" :class="fieldClass">
               <template v-if="showOperation">
                 <optgroup v-if="assetOptions.length" label="Activos de inversión">
@@ -1286,7 +1289,7 @@ const labelClass = ENTRY_LABEL_CLASS
               </template>
             </select>
           </label>
-          <label v-if="isSaving" :class="[labelClass, 'col-span-full']">
+          <label v-if="needsDestination" :class="[labelClass, 'col-span-full']">
             Cuenta destino
             <select
               v-model="form.destinationAccountId"
@@ -1319,11 +1322,11 @@ const labelClass = ENTRY_LABEL_CLASS
               v-model="form.accountId"
               field
               :icon="ACCOUNT_ICON"
-              :label="isSaving ? 'Cuenta origen' : 'Cuenta'"
+              :label="needsDestination ? 'Cuenta origen' : 'Cuenta'"
               :options="accountOptions"
             />
             <NeonEntryPicker
-              v-if="isSaving"
+              v-if="needsDestination"
               v-model="form.destinationAccountId"
               field
               :icon="ACCOUNT_ICON"
@@ -1333,7 +1336,7 @@ const labelClass = ENTRY_LABEL_CLASS
             <NeonEntryPicker
               v-model="form.categoryId"
               field
-              :class="isSaving && 'col-span-full'"
+              :class="needsDestination && 'col-span-full'"
               label="Categoría"
               searchable
               :icon="categoryIcon(form.type, selectedCategoryLabel)"
@@ -1425,10 +1428,7 @@ const labelClass = ENTRY_LABEL_CLASS
           </div>
         </fieldset>
 
-        <p
-          v-if="!editing && !investmentOnly && form.type === 'investment'"
-          class="text-muted text-[13px]"
-        >
+        <p v-if="!editing && !investmentOnly && isTradeType" class="text-muted text-[13px]">
           ¿Compras o vendes títulos? Regístralo en
           <a
             href="/inversion"

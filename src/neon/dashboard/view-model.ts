@@ -20,6 +20,7 @@ import type {
   TransactionType,
 } from '../../scripts/types'
 import { accountingYear, monthTotals, signedAmount } from '../../domain/transactions/registry'
+import { isSpending, isTransfer, netSign } from '../../domain/transactions/movement-types'
 import { buildGoalsViewModel } from '../../domain/goals/view-model'
 import { buildInvestmentDashboardViewModel } from '../../domain/investment/view-model'
 import { buildLineChart, type LabelledLineChart } from '../ui/line-chart'
@@ -343,7 +344,7 @@ export function buildNeonDashboardViewModel({
         return {
           id: item.id,
           description: item.description,
-          amount: item.type === 'saving' ? money(Math.abs(item.amount)) : signed(amount),
+          amount: isTransfer(item.type) ? money(Math.abs(item.amount)) : signed(amount),
           due: `vence el ${formatDayMonth(item.occurrenceDate)}`,
           tone: amount > 0 ? 'gain' : 'neutral',
         }
@@ -430,6 +431,9 @@ function incomeSplit(
   }
 }
 
+/** The mark an amount carries by how it moves the net; a transfer carries none. */
+const SIGN_MARK: Record<1 | -1 | 0, string> = { 1: '+', [-1]: '−', 0: '' }
+
 function monthRows(
   transactions: Transaction[],
   period: Period,
@@ -443,7 +447,7 @@ function monthRows(
     const values = history.map((totals) => totals[kind])
     const highest = Math.max(...values, 0)
     const format = (value: number) =>
-      value === 0 ? money(0) : `${kind === 'income' ? '+' : '−'}${money(value)}`
+      value === 0 ? money(0) : `${SIGN_MARK[netSign(kind)]}${money(value)}`
     return {
       kind,
       label: ROW_LABEL[kind],
@@ -475,7 +479,7 @@ function spendingPace(
       transactions
         .filter(
           (tx) =>
-            tx.type === 'expense' && inPeriod(tx, target) && Number(tx.date.slice(8, 10)) <= day,
+            isSpending(tx.type) && inPeriod(tx, target) && Number(tx.date.slice(8, 10)) <= day,
         )
         .reduce((sum, tx) => sum + Number(tx.amount || 0), 0),
     )
@@ -504,7 +508,7 @@ function spendingPace(
 function cumulativeSpending(transactions: Transaction[], target: Period, upTo: number): number[] {
   const byDay = new Array<number>(upTo).fill(0)
   for (const tx of transactions) {
-    if (tx.type !== 'expense' || !inPeriod(tx, target)) continue
+    if (!isSpending(tx.type) || !inPeriod(tx, target)) continue
     const day = Math.min(Math.max(Number(tx.date.slice(8, 10)) || 1, 1), upTo)
     byDay[day - 1] += Number(tx.amount || 0)
   }
@@ -770,7 +774,7 @@ function recentBlock(
     .map((tx, index, list) => {
       const amount = Math.abs(Number(tx.amount || 0))
       // A saving moves money between accounts: no sign.
-      const sign = tx.type === 'income' ? '+' : tx.type === 'saving' ? '' : '−'
+      const sign = SIGN_MARK[netSign(tx.type)]
       const date = String(tx.date)
       return {
         id: tx.id,
@@ -795,7 +799,7 @@ function categoriesBlock(
 ): NeonDashboardViewModel['categories'] {
   const spent = new Map<string, number>()
   state.transactions
-    .filter((tx) => tx.type === 'expense' && inPeriod(tx, period))
+    .filter((tx) => isSpending(tx.type) && inPeriod(tx, period))
     .forEach((tx) => {
       const key = tx.categoryId ?? ''
       spent.set(key, (spent.get(key) ?? 0) + Number(tx.amount || 0))

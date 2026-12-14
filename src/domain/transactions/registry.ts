@@ -2,6 +2,7 @@ import type { Month } from '../../lib/month'
 import { round2 } from '../../lib/number'
 import type { TransactionSort } from '../../scripts/transactions'
 import { TRANSACTION_TYPES, type Transaction } from '../../scripts/types'
+import { netSign } from './movement-types'
 
 type Dated = Pick<Transaction, 'date' | 'month'>
 
@@ -78,9 +79,8 @@ export interface MonthGroup {
  * moves money between cash accounts so it leaves the net alone.
  */
 export function signedAmount(tx: Pick<Transaction, 'type' | 'amount'>): number {
-  const amount = Number(tx.amount || 0)
-  if (tx.type === 'saving') return 0
-  return tx.type === 'income' ? amount : -amount
+  const sign = netSign(tx.type)
+  return sign === 0 ? 0 : sign * Number(tx.amount || 0)
 }
 
 /** Whether a movement passes the search, type and account filters. */

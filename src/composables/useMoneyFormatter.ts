@@ -4,6 +4,7 @@ import {
   formatSignedMoney as formatSignedMoneyIn,
 } from '../lib/format'
 import { signedAmount } from '../domain/transactions/registry'
+import { isTransfer } from '../domain/transactions/movement-types'
 import { useFinancialStateStore } from '../stores/financial-state'
 
 /**
@@ -22,7 +23,7 @@ export function useMoneyFormatter() {
 
   /** A movement's amount as the user reads it: signed by its effect, or plain for a saving. */
   function formatMovementAmount(movement: { type: string; amount: unknown }): string {
-    if (movement.type === 'saving') return formatMoney(Math.abs(Number(movement.amount) || 0))
+    if (isTransfer(movement.type)) return formatMoney(Math.abs(Number(movement.amount) || 0))
     return formatSignedMoney(signedAmount(movement as Parameters<typeof signedAmount>[0]))
   }
 

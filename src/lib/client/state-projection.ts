@@ -4,6 +4,7 @@ import {
   sanitizeFlowAllocations,
 } from '../../scripts/contribution-workflow'
 import { getFirstUpcomingChargeDate } from '../../scripts/subscriptions'
+import { carriesDestination } from '../../domain/transactions/movement-types'
 import {
   isInstrumentType,
   isSubscriptionFrequency,
@@ -47,15 +48,13 @@ export interface SyncBootstrap extends SyncEntityCollections {
 
 /**
  * The destination account of a movement template, as the local id of that
- * account: the cash account of a saving or, when `investment` is allowed,
- * the investment account of an investment. Absent otherwise.
+ * account: the cash account of a saving or the investment account of an
+ * investment. Absent for a type that carries none.
  */
-function projectDestination(
-  entity: { type: string; destinationAccountId: string | null },
-  { investment = false }: { investment?: boolean } = {},
-): { destinationAccountId?: string } {
-  const carries = entity.type === 'saving' || (investment && entity.type === 'investment')
-  return carries && entity.destinationAccountId
+function projectDestination(entity: { type: string; destinationAccountId: string | null }): {
+  destinationAccountId?: string
+} {
+  return carriesDestination(entity.type) && entity.destinationAccountId
     ? { destinationAccountId: entity.destinationAccountId }
     : {}
 }
@@ -160,7 +159,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       month: asMonth(transaction.accountingMonth) ?? monthFromISO(transaction.date ?? '') ?? 1,
       type: transaction.type,
       accountId: transaction.accountId ?? '',
-      ...projectDestination(transaction, { investment: true }),
+      ...projectDestination(transaction),
       categoryId: transaction.categoryId,
       description: transaction.description ?? '',
       amount: transaction.amount,
@@ -341,7 +340,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     ({ destinationAccountId, frequency, side, ...rule }) => {
       return {
         ...rule,
-        ...projectDestination({ type: rule.type, destinationAccountId }, { investment: true }),
+        ...projectDestination({ type: rule.type, destinationAccountId }),
         frequency: frequency as RecurringFrequency,
         ...(side ? { side } : {}),
       }
@@ -352,7 +351,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       return {
         ...pending,
         ...(side ? { side } : {}),
-        ...projectDestination({ type: pending.type, destinationAccountId }, { investment: true }),
+        ...projectDestination({ type: pending.type, destinationAccountId }),
         ...(accountingMonth != null && accountingMonth !== monthFromISO(pending.occurrenceDate)
           ? { accountingMonth: accountingMonth as Month }
           : {}),

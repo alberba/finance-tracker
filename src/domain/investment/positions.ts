@@ -4,6 +4,7 @@ import { movementBelongsToInvestmentAsset, type Entity } from '../../lib/finance
 import type { MonthOrStart } from '../../lib/month'
 import type { Instrument, InstrumentType, State, Transaction } from '../../scripts/types'
 import { computeInvestmentValue } from './calculations'
+import { isTrade } from '../transactions/movement-types'
 import { returnPercent } from './return-percent'
 import { lastOperationUnitPrice, quoteUnitPrice } from './valuation'
 
@@ -108,7 +109,7 @@ function collectMovements(state: State, month: MonthOrStart): AccountMovements {
     ]),
   )
   const owned = state.transactions
-    .filter((tx) => tx.type === 'investment' && Number(tx.month) <= month)
+    .filter((tx) => isTrade(tx.type) && Number(tx.month) <= month)
     .map((tx) => ({ tx, accountId: accountOfMovement(state, tx) }))
   for (const { tx, accountId } of owned) {
     if (accountId)

@@ -22,6 +22,7 @@ import {
   type MovementRemoval,
 } from '../lib/client/movement-commands'
 import { accountingYear, buildMonthGroups, registryYears } from '../domain/transactions/registry'
+import { hasCashDestination, isTrade, isTransfer } from '../domain/transactions/movement-types'
 import {
   isTransactionType,
   type BudgetType,
@@ -274,7 +275,7 @@ export const useMovementsStore = defineStore('movements', () => {
       showToast('El importe debe ser mayor que 0.')
       return false
     }
-    if (input.type === 'saving' && !isValidSavingAccounts(input)) {
+    if (isTransfer(input.type) && !isValidSavingAccounts(input)) {
       showToast(SAVING_ACCOUNTS_MESSAGE)
       return false
     }
@@ -285,7 +286,7 @@ export const useMovementsStore = defineStore('movements', () => {
       month: input.month,
       type: input.type,
       accountId: input.accountId,
-      ...(input.type === 'saving' ? { destinationAccountId: input.destinationAccountId } : {}),
+      ...(isTransfer(input.type) ? { destinationAccountId: input.destinationAccountId } : {}),
       categoryId: input.categoryId || null,
       description: input.description.trim(),
       amount: round2(input.amount),
@@ -306,7 +307,7 @@ export const useMovementsStore = defineStore('movements', () => {
     const description = fields.description.trim()
     const amount = parseFloatSafe(fields.amount, 0)
 
-    const requiresPositiveAmount = type !== 'investment'
+    const requiresPositiveAmount = !isTrade(type)
     const invalidAmount = requiresPositiveAmount ? amount <= 0 : amount === 0
 
     if (!date || !accountId || !type || invalidAmount || !isTransactionType(type)) {
@@ -314,7 +315,7 @@ export const useMovementsStore = defineStore('movements', () => {
       return false
     }
     const destinationAccountId = fields.destinationAccountId?.trim() ?? ''
-    if (type === 'saving' && !isValidSavingAccounts({ accountId, destinationAccountId })) {
+    if (isTransfer(type) && !isValidSavingAccounts({ accountId, destinationAccountId })) {
       showToast(SAVING_ACCOUNTS_MESSAGE)
       return false
     }
@@ -328,14 +329,13 @@ export const useMovementsStore = defineStore('movements', () => {
       tx.date = date
       tx.month = fields.month ?? monthFromISO(date) ?? tx.month
       tx.accountId = accountId
-      const wasInvestment = tx.type === 'investment'
+      const wasInvestment = isTrade(tx.type)
       tx.type = type
-      if (type === 'saving') tx.destinationAccountId = destinationAccountId
+      if (isTransfer(type)) tx.destinationAccountId = destinationAccountId
       // An investment keeps the investment account it lands in: the edit form
       // does not offer it, so only an explicit one changes it.
-      else if (type === 'investment' && destinationAccountId)
-        tx.destinationAccountId = destinationAccountId
-      else if (!(type === 'investment' && wasInvestment)) delete tx.destinationAccountId
+      else if (isTrade(type) && destinationAccountId) tx.destinationAccountId = destinationAccountId
+      else if (!(isTrade(type) && wasInvestment)) delete tx.destinationAccountId
       tx.categoryId = categoryId
       tx.description = description
       tx.amount = round2(amount)
@@ -395,7 +395,7 @@ export const useMovementsStore = defineStore('movements', () => {
       showToast('Tipo de movimiento no válido.')
       return
     }
-    if (newType === 'saving') {
+    if (hasCashDestination(newType)) {
       showToast('Un ahorro necesita cuenta destino: edítalo uno a uno.')
       return
     }
@@ -408,7 +408,7 @@ export const useMovementsStore = defineStore('movements', () => {
           return
         }
         // A saving cannot leave from its own destination.
-        if (!newType && item.type === 'saving' && item.destinationAccountId === newAccountId) {
+        if (!newType && isTransfer(item.type) && item.destinationAccountId === newAccountId) {
           return
         }
         updated += 1

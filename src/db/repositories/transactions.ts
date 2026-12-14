@@ -10,6 +10,7 @@
 
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { lift } from '../database'
+import { carriesDestination, isTrade, isTransfer } from '../../domain/transactions/movement-types'
 import { fromMinorUnits, toMinorUnits } from '../../lib/money'
 import type { RemoteOperation } from '../../lib/bitvavo-types'
 import {
@@ -120,14 +121,15 @@ async function createSql(
     accountId: input.accountId,
     categoryId: input.categoryId,
   })
-  const carriesDestination = input.type === 'saving' || input.type === 'investment'
-  const destinationAccountId = carriesDestination ? (input.destinationAccountId ?? null) : null
-  if (input.type === 'saving') {
+  const destinationAccountId = carriesDestination(input.type)
+    ? (input.destinationAccountId ?? null)
+    : null
+  if (isTransfer(input.type)) {
     if (!destinationAccountId) {
       throw new RejectedCommandError('El ahorro necesita una cuenta destino.')
     }
     await assertSavingAccounts(db, userId, { accountId: input.accountId, destinationAccountId })
-  } else if (input.type === 'investment') {
+  } else if (isTrade(input.type)) {
     // #622: una inversión nace con su cuenta y con su operación.
     if (!destinationAccountId) {
       throw new RejectedCommandError('La inversión necesita una cuenta destino.')
@@ -192,15 +194,14 @@ async function updateSql(
   // Another type drops the destination; staying keeps it unless the patch says otherwise.
   // Switching between saving and investment never carries the old one over: one is a
   // cash account and the other an investment account.
-  const nextDestination =
-    nextType !== 'saving' && nextType !== 'investment'
-      ? null
-      : input.destinationAccountId === undefined
-        ? nextType === existing.type
-          ? existing.destinationAccountId
-          : null
-        : input.destinationAccountId
-  if (nextType === 'saving') {
+  const nextDestination = !carriesDestination(nextType)
+    ? null
+    : input.destinationAccountId === undefined
+      ? nextType === existing.type
+        ? existing.destinationAccountId
+        : null
+      : input.destinationAccountId
+  if (isTransfer(nextType)) {
     if (!nextDestination) {
       throw new RejectedCommandError('El ahorro necesita una cuenta destino.')
     }
@@ -208,7 +209,7 @@ async function updateSql(
       accountId: nextAccountId,
       destinationAccountId: nextDestination,
     })
-  } else if (nextType === 'investment') {
+  } else if (isTrade(nextType)) {
     if (!nextDestination) {
       throw new RejectedCommandError('La inversión necesita una cuenta destino.')
     }
@@ -485,7 +486,7 @@ async function writeOperation(
   // Only an investment movement has an operation. Turning one into a gasto
   // drops it, even when the caller said nothing: otherwise the movement would
   // keep títulos and precio it no longer has any meaning for.
-  if (type !== 'investment') {
+  if (!isTrade(type)) {
     const stale = await getTradeDetailByTransactionSql(db, userId, transactionId)
     if (stale) {
       await removeTradeDetailSql(db, userId, stale.id)

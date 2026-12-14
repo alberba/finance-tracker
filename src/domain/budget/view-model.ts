@@ -7,6 +7,7 @@ import {
   type Month,
 } from '../../lib/month'
 import { plannedAmount } from '../../lib/budget-cells'
+import { everyMovementType, MOVEMENT_TYPES } from '../transactions/movement-types'
 import type { Tone } from '../../lib/tone'
 import { decorateCategoryLabel } from '../../scripts/category-emoji'
 import { MONTHS, type BudgetType, type State } from '../../scripts/types'
@@ -62,7 +63,12 @@ export interface BudgetViewModel {
   types: Record<BudgetType, BudgetTypeViewModel>
 }
 
-export const BUDGET_TYPES: BudgetType[] = ['expense', 'income', 'saving', 'investment']
+export const BUDGET_TYPES: readonly BudgetType[] = everyMovementType([
+  'expense',
+  'income',
+  'saving',
+  'investment',
+])
 
 function currentMonthOf(year: number, now: Date): number {
   if (year < now.getFullYear()) return MONTHS.length + 1
@@ -75,11 +81,11 @@ export function statusOf(month: Month, current: number): BudgetMonthStatus {
   return month === current ? 'current' : 'planned'
 }
 
-/** Overspending is bad news for expenses and investment; falling short, for income. */
+/** Passing a ceiling budget is bad news; for a floor one (income), falling short is. */
 export function toneOf(type: BudgetType, diff: number): Tone | null {
   if (Math.abs(diff) < 0.005) return null
   const over = diff > 0
-  return over === (type === 'income') ? 'gain' : 'loss'
+  return over === (MOVEMENT_TYPES[type].budget === 'floor') ? 'gain' : 'loss'
 }
 
 function monthlyActuals(state: State, type: BudgetType): Map<string, number[]> {

@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
 
 import type { Transaction } from '../../scripts/types'
+import { carriesDestination, isTrade } from '../../domain/transactions/movement-types'
 import { monthFromISO } from '../../scripts/utils'
 import {
   findInstrumentByIdentity,
@@ -257,14 +258,12 @@ export function buildMovementData(
     if (!accountId) return null
     yield* awaitQueuedCreate('account', accountId)
     // A saving is meaningless without a destination: skip until it has one.
-    // An investment's account is its destination, mandatory (#622).
+    // An investment's account is its destination, mandatory too (#622).
     const destinationAccountId =
-      (movement.type === 'saving' || movement.type === 'investment') &&
-      movement.destinationAccountId
+      carriesDestination(movement.type) && movement.destinationAccountId
         ? movement.destinationAccountId
         : null
-    if (movement.type === 'saving' && !destinationAccountId) return null
-    if (movement.type === 'investment' && !destinationAccountId) return null
+    if (carriesDestination(movement.type) && !destinationAccountId) return null
     if (destinationAccountId) yield* awaitQueuedCreate('account', destinationAccountId)
     const categoryId = movement.categoryId
     if (categoryId) yield* awaitQueuedCreate('category', categoryId)
@@ -296,7 +295,7 @@ function buildOperation(
   currency: string,
 ): MovementEffect<ReturnType<typeof nestOperation> | null | undefined> {
   return Effect.gen(function* () {
-    if (movement.type !== 'investment') return null
+    if (!isTrade(movement.type)) return null
     // Omission preserves the stored operation. Null is reserved for leaving investment.
     // Completeness is checked before resolving the instrument, so an
     // incomplete operation never creates one (#623, Operation module).

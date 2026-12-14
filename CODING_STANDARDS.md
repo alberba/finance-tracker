@@ -46,6 +46,10 @@ Una observación de revisión sobre comillas, indentación o import order es rui
   autoalojadas viven en `public/fonts` y se sirven desde el propio dominio.
 - Tailwind entra por `src/styles/global.css` con `@import "tailwindcss"` y el plugin Vite
   `@tailwindcss/vite`.
+- Lo que depende del tipo de movimiento se declara una vez por tipo: un rasgo de `MOVEMENT_TYPES`
+  (`src/domain/transactions/movement-types.ts`) o un `Record<TransactionType, …>`, nunca una
+  comparación con un literal de tipo. La regla `movement-type/no-type-literal-comparison` lo
+  vigila; en los `.vue`, sin tipos, solo ve los casos sintácticos.
 - La semilla generada desde Excel es un fixture de tests: vive en `tests/fixtures/seed.json` y
   la app no la importa. No se versionan payloads generados como TypeScript largo.
 
