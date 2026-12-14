@@ -13,6 +13,14 @@ bun run dev:worktree     # Astro con hot reload en el puerto del worktree
 marcha (y en qué URL), si `BETTER_AUTH_URL` no coincide con su puerto y qué cuentas hay en la D1
 local. Solo lee. Un servidor en el puerto de otro worktree usa otra D1: tu contraseña no vale allí.
 
+Para probar en un móvil real:
+
+- Misma Wi-Fi (iPhone o Android): `bun run dev:worktree --lan` escucha en la red y pone
+  `BETTER_AUTH_URL` en la IP local (`http://192.168.x.y:<puerto>`). Usa esa URL también en el
+  ordenador: con `localhost` el login da «invalid origin». `/demo` no necesita login.
+- Android por USB: `adb reverse tcp:<puerto> tcp:<puerto>` y abre `http://localhost:<puerto>` en el
+  móvil, con `bun run dev:worktree` normal.
+
 `bun run shot <ruta…>` captura páginas de este worktree a 1512 y 390 px en `.scratch/shots/`, con
 los datos de la demo o, con `--account <correo>`, con la cuenta de `dev:account` (`--help` para
 tema, anchos y página completa). Si no hay servidor lo arranca.
