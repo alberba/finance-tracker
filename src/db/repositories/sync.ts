@@ -1,5 +1,5 @@
 /**
- * Sync/audit infrastructure repository (WP6) consumed by WP4's
+ * Sync/audit infrastructure repository consumed by the
  * `/api/changes` + `/api/sync` endpoints: the per-user revision cursor,
  * the idempotent command log, and the entity-change log.
  */
@@ -89,7 +89,7 @@ async function getCommandSql(
 }
 
 /**
- * Inserts a new command row. Callers implementing idempotent replay (WP4)
+ * Inserts a new command row. Callers implementing idempotent replay
  * should check `getCommand` first — `id` is the client's `commandId` and is
  * the table's primary key, so a duplicate insert throws a unique-constraint
  * error rather than silently overwriting.

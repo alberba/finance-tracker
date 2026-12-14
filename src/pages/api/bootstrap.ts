@@ -1,5 +1,5 @@
 /**
- * `GET /api/bootstrap?year` (WP4) — pure read, never writes: this never
+ * `GET /api/bootstrap?year` — pure read, never writes: this never
  * auto-seeds on miss. Returns the full private dataset a client needs to initialize
  * its local cache, plus the current sync revision cursor so it can resume
  * incremental sync via `GET /api/changes?since=<revision>` afterwards.

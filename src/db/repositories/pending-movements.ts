@@ -1,4 +1,4 @@
-/** `pending_movements` repository (WP6) — generated, not-yet-confirmed recurring occurrences. */
+/** `pending_movements` repository — generated, not-yet-confirmed recurring occurrences. */
 
 import { and, eq } from 'drizzle-orm'
 import { lift } from '../database'

@@ -1,4 +1,4 @@
-/** `audit_events` repository (WP6) — append-only audit trail. */
+/** `audit_events` repository — append-only audit trail. */
 
 import { and, eq } from 'drizzle-orm'
 import { lift } from '../database'
@@ -47,7 +47,7 @@ async function createSql(
 
 /**
  * No `update` — audit events are append-only by design. `remove` exists only
- * for retention-window cleanup tooling (WP11), not for routine use.
+ * for retention-window cleanup tooling, not for routine use.
  */
 async function removeSql(db: Db, userId: string, id: string): Promise<boolean> {
   const existing = await getSql(db, userId, id)

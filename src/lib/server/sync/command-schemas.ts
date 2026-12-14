@@ -1,5 +1,5 @@
 /**
- * Effect Schema schemas for `POST /api/sync` command payloads (WP4, fase 7).
+ * Effect Schema schemas for `POST /api/sync` command payloads.
  *
  * A sync command is one of five discriminated shapes (on the `action`
  * field): `create`, `update`, `remove` (each scoped to one of the
@@ -16,7 +16,7 @@
  * `safeParse` in `src/lib/schema.ts`, the behaviour the `.strict()` zod
  * schemas provided.
  *
- * Deliberately out of scope (left for a later WP, see WP4 report):
+ * Deliberately out of scope:
  * `investment_trade_details` (a sub-entity of an aggregate root, not addressed
  * directly by a sync command here). Sub-entities the user edits travel nested
  * instead, the same way an investment operation travels nested inside its
@@ -25,7 +25,7 @@
  * `contribution_allocations` inside `contribution.allocations`, and
  * `twr_liquidity_accounts` as the whole selection in
  * `settingsUpdate.patch.twrLiquidityAccountIds`.
- * `integration_credentials` (WP12 owns encryption semantics) and the
+ * `integration_credentials` and the
  * global `market_instruments` catalog (not per-user data; the per-user
  * tracking link is the `userInstrument` entity). `stockevents_symbol_mappings` carries its own `version`
  * column, so it syncs as the `stockeventsMapping` entity; the Stock Events
@@ -1582,7 +1582,7 @@ export const syncCommandSchema = validator(syncCommand)
 
 export type SyncCommandInput = Schema.Schema.Type<typeof syncCommand>
 
-/** `POST /api/sync` batches at most 5 commands per request (WP4 design decision). */
+/** `POST /api/sync` batches at most 5 commands per request. */
 export const syncBatchSchema = validator(
   Schema.Struct({
     commands: Schema.Array(syncCommand).check(Schema.isMinLength(1), Schema.isMaxLength(5)),

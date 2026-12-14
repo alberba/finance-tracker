@@ -1,5 +1,5 @@
 /**
- * Transactions + investment-trade-detail extension repository (WP6).
+ * Transactions + investment-trade-detail extension repository.
  *
  * The column translation lives only here (#623): `investmentTradeDetails.quantity`
  * is a decimal string (see `src/db/schema/transactions.ts`) and surfaces as

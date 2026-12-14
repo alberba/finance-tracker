@@ -1,18 +1,18 @@
 /**
- * WP5 — real D1 test tier.
+ * Real D1 test tier.
  *
  * This tier applies the real `migrations/*.sql` files against an
  * actual SQLite engine (`better-sqlite3`) — the same dialect D1 runs on —
  * and wraps it with the *same* Drizzle schema (`src/db/schema`) that
  * `src/db/client.ts#getDb` binds to the real D1 binding in production.
- * Repository tests (WP6) and API-route tests (WP4) should build their
+ * Repository tests and API-route tests should build their
  * fixtures on top of `createTestDb()` rather than hand-rolling SQL.
  *
  * `better-sqlite3` was chosen over `node:sqlite` for this tier because
  * Drizzle's bundled `node:sqlite` support is incomplete (its prepared
  * statements don't expose the `.raw()` accessor Drizzle's sqlite-core
  * dialect needs for `select` queries with a `fields` mapping), so the
- * full query builder — which WP6's repositories will rely on — does not
+ * full query builder — which the repositories rely on — does not
  * work end-to-end against it. `drizzle-orm/better-sqlite3` is a
  * first-class, fully-supported driver and gives an identical dialect
  * without that gap. `wrangler`'s `getPlatformProxy`/Miniflare was also

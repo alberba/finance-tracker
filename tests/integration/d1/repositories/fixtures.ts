@@ -1,4 +1,4 @@
-/** Shared seed helpers for WP6 repository integration tests. */
+/** Shared seed helpers for repository integration tests. */
 
 import { users, accounts, categories } from '../../../../src/db/schema'
 import type { TestDb } from '../setup'

@@ -1,7 +1,7 @@
 /**
  * Third-party integration credentials and symbol mappings. `ciphertext` is
- * a plain `TEXT` column here — WP12 adds the AES-GCM encrypt/decrypt layer
- * on top; this WP only declares the shape.
+ * a plain `TEXT` column here — the repository adds the AES-GCM encrypt/decrypt layer
+ * on top; this file only declares the shape.
  */
 
 import { sqliteTable, text, integer, index, uniqueIndex } from "drizzle-orm/sqlite-core";

@@ -1,7 +1,7 @@
 /**
- * Accounts, categories and TWR liquidity-account repository (WP6).
+ * Accounts, categories and TWR liquidity-account repository.
  *
- * Money conversion happens at this boundary (per WP2/WP6): callers pass and
+ * Money conversion happens at this boundary: callers pass and
  * receive plain decimal `openingBalance` floats, never the stored
  * `opening_balance_minor` integer directly.
  */

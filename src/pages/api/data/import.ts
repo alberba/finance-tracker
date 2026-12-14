@@ -1,10 +1,10 @@
 /**
- * `POST /api/data/import` (WP4) — accepts the same shape `GET
+ * `POST /api/data/import` — accepts the same shape `GET
  * /api/data/export` produces (every collection optional) and re-creates it
  * for the authenticated user, inside one transaction.
  *
  * Every imported row gets a **new** server-generated id (repositories never
- * accept a client-supplied `id` — see WP1's "UUIDv7 generated server-side"
+ * accept a client-supplied `id` — see the "UUIDv7 generated server-side"
  * design decision), so foreign keys in the import payload (`accountId`,
  * `categoryId`, `recurringRuleId`, `contributionId`, `snapshotId`) are
  * remapped from the payload's old ids to the newly created rows' ids as

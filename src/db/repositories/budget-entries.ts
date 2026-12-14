@@ -1,4 +1,4 @@
-/** `budget_entries` repository (WP6) — one category's planned amount for a (year, month). */
+/** `budget_entries` repository — one category's planned amount for a (year, month). */
 
 import { and, eq } from 'drizzle-orm'
 import { lift } from '../database'

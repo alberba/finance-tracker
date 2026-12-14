@@ -1,7 +1,7 @@
 /**
- * Per-command sync-command applier (WP4), consumed by `POST /api/sync`.
+ * Per-command sync-command applier, consumed by `POST /api/sync`.
  *
- * Design (per `docs/archive/work-packages.md` WP4):
+ * Design:
  * - Each command is reserved before mutation, so concurrent replay of one
  *   `commandId` is applied at most once. Node + SQLite also wraps the remaining
  *   writes in a transaction; D1 executes them sequentially because it has no
@@ -19,7 +19,7 @@
  *
  * Entities are addressed through the registry (`entity-registry.ts`): this
  * applier holds no per-entity `switch` — each entry binds its repository and
- * its optional loading/creation/edit hooks. Only WP6 repositories are called,
+ * its optional loading/creation/edit hooks. Only repositories are called,
  * through the registry — never raw Drizzle/SQL — per the "repositories are
  * the sole caller of Drizzle" design decision.
  */

@@ -1,9 +1,9 @@
 /**
- * `GET /api/data/export` (WP4) — pure read, never writes. Dumps the
- * authenticated user's full private dataset as JSON, for backup or the
- * WP11 rollback path. `integration_credentials` is unconditionally
+ * `GET /api/data/export` — pure read, never writes. Dumps the
+ * authenticated user's full private dataset as JSON, for backup or
+ * rollback. `integration_credentials` is unconditionally
  * excluded — per the plan, credentials are never exported, encrypted or
- * not (WP12 owns that table; another agent owns its files this wave).
+ * not.
  *
  * The rows come from the shared private read (`private-read.ts`); this route
  * only adds the backup metadata and walks the entity registry (#619) for the

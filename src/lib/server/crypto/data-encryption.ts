@@ -1,5 +1,5 @@
 /**
- * Versioned AES-GCM data-encryption layer (WP12).
+ * Versioned AES-GCM data-encryption layer.
  *
  * Encrypts/decrypts small secret strings (today: the Stock Events API key,
  * stored in `integration_credentials.ciphertext`) using the Web Crypto API,
