@@ -42,6 +42,7 @@ import {
   type OutboxEntry,
   type OutboxPublication,
 } from './outbox'
+import type { MovementPublicationRecord } from './movement-publication'
 import { ClientStorage, storageError, type ClientStorageError } from './storage'
 
 /** A value that survives IndexedDB's structured clone unchanged. */
@@ -123,17 +124,12 @@ export interface AcceptDurableIntentInput {
   publications?: readonly IntentPublicationInput[]
 }
 
-/** A movement publication record to commit with an acceptance (generation 1). */
-export interface IntentPublicationInput {
-  id: string
-  status: 'active' | 'deleted'
-  type: string
-  instrumentId: string | null
-  unlinked: boolean
-  origin: 'movement' | 'instrumentLink'
-  fingerprint: string
-  writerId: string
-}
+/**
+ * A movement publication record to commit with an acceptance (generation 1):
+ * the movement-publication record minus the two fields acceptance itself
+ * stamps. One shape, defined there, so the two writers cannot drift apart.
+ */
+export type IntentPublicationInput = Omit<MovementPublicationRecord, 'generation' | 'updatedAt'>
 
 /** A still-queued command the accepted intent takes ownership of. */
 export interface AdoptIntentCommandInput {
@@ -1392,6 +1388,11 @@ function abortQuietly(tx: IDBTransaction): void {
 }
 
 // -- low-level helpers shared with the movement publication transaction (#489/#490) --
+// These two live here, not in movement-publication, even though that module
+// is their only caller: they read and refresh intent records with this
+// module's own steps/derived-state logic, inside the caller's transaction.
+// Moving them would move that logic (or invert the ownership) for the sake
+// of hiding an `IDBTransaction` parameter that is the transaction's join key.
 
 export interface IntentPublicationSlot {
   intent: DurableIntentRecord
