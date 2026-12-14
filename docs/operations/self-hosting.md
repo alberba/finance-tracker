@@ -9,6 +9,10 @@ bun run setup:worktree   # una vez por worktree: .dev.vars (con su BETTER_AUTH_U
 bun run dev:worktree     # Astro con hot reload en el puerto del worktree
 ```
 
+En una sesión de Claude Code, el hook `SessionStart` de `.claude/settings.json` ejecuta
+`setup:worktree` solo si al worktree le faltan dependencias, `.dev.vars` o la D1 local, y
+reinstala si `bun.lock` cambió (salida en `.data/agent-setup.log`).
+
 `dev:worktree` usa 4321 en el checkout principal y un puerto propio en cada worktree, y ajusta
 `BETTER_AUTH_URL` en `.dev.vars` a ese puerto (o al de la variable `PORT`, que usa la vista previa de `.claude/launch.json`); se para con `bunx astro dev stop`. Para entrar
 con tu cuenta y tus datos (un export JSON de Datos → Exportar, por ejemplo el de producción):
