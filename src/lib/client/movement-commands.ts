@@ -1,10 +1,8 @@
 import type { Transaction } from '../../scripts/types'
-import { monthFromISO } from '../../scripts/utils'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
 import { linkTargetFor } from './link-targets'
-import { settledCategoryId } from './category-write'
-import { settledAccountId } from './account-write'
+import { buildMovementCommandData, movementFingerprint } from './movement-template'
 import type { MovementCommandPlan, MovementPublicationInput } from './movement-publication'
 
 /**
@@ -119,7 +117,7 @@ export async function buildMovementSavePublication(
   if (!live) {
     return buildMovementRemovalPublication({ id, lastKnown: known ?? fallbackMovement(id) })
   }
-  const data = await buildMovementData(live, useFinancialStateStore().currency)
+  const data = await buildMovementCommandData(live, useFinancialStateStore().currency)
   if (data === null) return null
   // The movement may have been deleted while its references resolved: publish
   // the removal instead of resurrecting it from this build.
@@ -194,98 +192,3 @@ function fallbackMovement(id: string): Transaction {
   }
 }
 
-/** Builds the command payload for one movement from its current state. */
-export async function buildMovementData(
-  movement: Transaction,
-  currency: string,
-): Promise<Record<string, unknown> | null> {
-  if (movement.remoteOperation) {
-    return { declared: Boolean(movement.declared), description: movement.description }
-  }
-  const accountId = await settledAccountId(movement.accountId)
-  if (!accountId) return null
-  // A saving is meaningless without a resolvable destination: skip until it resolves.
-  // An investment may carry the investment account it lands in; unresolved, it waits too.
-  const destinationAccountId =
-    (movement.type === 'saving' || movement.type === 'investment') && movement.destinationAccountId
-      ? await settledAccountId(movement.destinationAccountId)
-      : null
-  if (movement.type === 'saving' && !destinationAccountId) return null
-  if (movement.type === 'investment' && movement.destinationAccountId && !destinationAccountId)
-    return null
-  // The movement already carries its category's own id (#607); wait for a
-  // just-created category's own create to land in the queue first, so the
-  // two commands reach the server in order.
-  const categoryId = await settledCategoryId(movement.categoryId)
-  const operation = await buildOperation(movement)
-  return {
-    accountId,
-    // Explicit null clears the destination when a saving becomes another type.
-    destinationAccountId,
-    categoryId,
-    type: movement.type,
-    date: movement.date,
-    description: movement.description,
-    amount: movement.amount,
-    currency: movement.movementCurrency || currency,
-    time: movement.time ?? null,
-    declared: Boolean(movement.declared),
-    // Only a month other than the date's is stored; otherwise it follows the date.
-    accountingMonth: movement.month === monthFromISO(movement.date) ? null : movement.month,
-    // ADR 0002: the operation travels nested inside the movement command —
-    // amount and operation are written together or not at all. The client
-    // State keeps it flattened (see docs/architecture/sync.md).
-    ...(operation === undefined ? {} : { operation }),
-  }
-}
-
-async function buildOperation(movement: Transaction) {
-  if (movement.type !== 'investment') return null
-  // Omission preserves the stored operation. Null is reserved for leaving investment.
-  if (
-    (movement.side !== 'buy' && movement.side !== 'sell') ||
-    typeof movement.units !== 'number' ||
-    !Number.isFinite(movement.units) ||
-    typeof movement.unitPrice !== 'number' ||
-    !Number.isFinite(movement.unitPrice)
-  )
-    return undefined
-  const instrumentId = movement.instrumentId
-    ? await useSyncStore().getInstrumentId(movement.instrumentId)
-    : null
-  return {
-    symbol: movement.symbol ?? null,
-    ...(instrumentId ? { instrumentId } : {}),
-    side: movement.side,
-    units: movement.units,
-    unitPrice: movement.unitPrice,
-    fee: Number(movement.fee) || 0,
-  }
-}
-
-/**
- * The movement state a publication is built from, as a compact fingerprint.
- * It identifies whether a tab that lost the generation race already sees the
- * other tab's write; it is not a snapshot that could be replayed.
- */
-export function movementFingerprint(movement: Transaction): string {
-  return JSON.stringify([
-    movement.type,
-    movement.date,
-    movement.month,
-    movement.accountId,
-    movement.destinationAccountId ?? null,
-    movement.categoryId,
-    movement.description,
-    movement.amount,
-    movement.movementCurrency ?? null,
-    movement.time ?? null,
-    Boolean(movement.declared),
-    movement.side ?? null,
-    movement.symbol ?? null,
-    movement.instrumentId ?? null,
-    movement.units ?? null,
-    movement.unitPrice ?? null,
-    movement.fee ?? null,
-  ])
-}

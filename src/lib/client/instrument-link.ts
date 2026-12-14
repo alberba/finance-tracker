@@ -38,7 +38,7 @@ import {
   type IntentWaitReason,
 } from './durable-intents'
 import { forgetLinkTargets, rememberLinkTargets } from './link-targets'
-import { buildMovementData, movementFingerprint } from './movement-commands'
+import { buildMovementCommandData, movementFingerprint } from './movement-template'
 import {
   movementPublicationWriterId,
   type MovementPublicationInput,
@@ -465,7 +465,7 @@ async function publishLinkedTarget(
       continue
     }
 
-    const data = await buildMovementData(live, currency)
+    const data = await buildMovementCommandData(live, currency)
     if (!data) {
       // A required private reference (account/category) is still unresolved;
       // keep the intent pending instead of publishing an incomplete command.
@@ -567,7 +567,7 @@ export async function recoverLinkedMovement(conflict: LinkedMovementConflict): P
   const live = financialStore.transactions.find((item) => item.id === conflict.movementId)
   if (!live || live.type !== 'investment') return false
   if (live.instrumentId && live.instrumentId !== conflict.instrumentId) return false
-  const data = await buildMovementData(live, financialStore.currency)
+  const data = await buildMovementCommandData(live, financialStore.currency)
   if (!data) return false
   const ref = await syncStore.getEntityRef('transaction', conflict.movementId)
   const [result] = await syncStore.publishMovementCommands([

@@ -46,9 +46,6 @@ import {
 import type { InvestmentSide, Transaction } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
-import { settledCategoryId } from './category-write'
-import { settledAccountId } from './account-write'
-import { resolveEntityId } from './command-mapping'
 import { isReadOnlyDemoActive } from './demo-source'
 import {
   isUnresolvedIntent,
@@ -59,12 +56,15 @@ import {
   type IntentPayload,
   type IntentWaitReason,
 } from './durable-intents'
-import { buildMovementData, movementFingerprint } from './movement-commands'
+import {
+  buildMovementCommandData,
+  buildPendingConfirmationCommand,
+  movementFingerprint,
+} from './movement-template'
 import { movementPublicationWriterId } from './movement-publication'
 import type { OutboxCommandInput } from './outbox'
 import {
   RECONCILING_MESSAGE,
-  operationData,
   payloadNumber,
   payloadText,
   stepOf,
@@ -406,7 +406,10 @@ async function buildAcceptanceMovementCommand(
   request: PendingConfirmationRequest,
 ): Promise<OutboxCommandInput | null> {
   try {
-    const data = await buildMovementData(request.transaction, useFinancialStateStore().currency)
+    const data = await buildMovementCommandData(
+      request.transaction,
+      useFinancialStateStore().currency,
+    )
     if (!data) return null
     return {
       action: 'create',
@@ -541,7 +544,10 @@ async function publishPendingConfirmation(intentId: string): Promise<void> {
     // Movement first: the pending update must never reference a movement whose
     // command could not exist.
     if (movement.state === 'pending') {
-      const data = await buildMovementData(decision.transaction, useFinancialStateStore().currency)
+      const data = await buildMovementCommandData(
+        decision.transaction,
+        useFinancialStateStore().currency,
+      )
       if (!data) {
         await syncStore.markIntentWaiting(intentId, 'private-configuration')
         return
@@ -573,7 +579,15 @@ async function publishPendingConfirmation(intentId: string): Promise<void> {
     )
     if (!afterMovement || stepOf(afterMovement, MOVEMENT_STEP)?.state !== 'confirmed') return
     if (pending.state !== 'pending') return
-    const command = await buildPendingConfirmationCommand(decision)
+    const command = await buildPendingConfirmationCommand(
+      {
+        pendingId: decision.pendingId,
+        ruleId: decision.ruleId,
+        resolved: decision.resolved,
+        transactionId: decision.transaction.id,
+      },
+      useFinancialStateStore().currency,
+    )
     if (!command) {
       await syncStore.markIntentWaiting(intentId, 'private-configuration')
       return
@@ -582,59 +596,6 @@ async function publishPendingConfirmation(intentId: string): Promise<void> {
   } catch {
     // A transient failure leaves the reservation accepted: the next resume
     // retries with the same identity. Do not mark it failed here.
-  }
-}
-
-async function buildPendingConfirmationCommand(
-  decision: StoredDecision,
-): Promise<OutboxCommandInput | null> {
-  const syncStore = useSyncStore()
-  // Without a confirmed (or at least queued) pending row there is nothing the
-  // update can address yet; the reservation waits instead of inventing a link.
-  const ref = await syncStore.getEntityRef('pendingMovement', decision.pendingId)
-  if (!ref) return null
-  const recurringRuleId = await resolveEntityId('recurringRule', decision.ruleId)
-  if (!recurringRuleId) return null
-  const accountId = await settledAccountId(decision.resolved.accountId)
-  if (!accountId) return null
-  let destinationAccountId: string | null = null
-  if (decision.resolved.type === 'saving') {
-    if (!decision.resolved.destinationAccountId) return null
-    destinationAccountId = await settledAccountId(decision.resolved.destinationAccountId)
-    if (!destinationAccountId) return null
-  } else if (
-    decision.resolved.type === 'investment' &&
-    decision.resolved.destinationAccountId
-  ) {
-    // An investment may carry the investment account it lands in; present but
-    // unresolved, the confirmation waits instead of dropping it (ADR-0012).
-    destinationAccountId = await settledAccountId(decision.resolved.destinationAccountId)
-    if (!destinationAccountId) return null
-  }
-  const categoryId = await settledCategoryId(decision.resolved.categoryId)
-  if (!categoryId) return null
-  const transactionId = await resolveEntityId('transaction', decision.transaction.id)
-  if (!transactionId) return null
-  return {
-    action: 'update',
-    entityType: 'pendingMovement',
-    entityId: ref.entityId,
-    baseVersion: ref.version,
-    patch: {
-      recurringRuleId,
-      accountId,
-      destinationAccountId,
-      categoryId,
-      amount: decision.resolved.amount,
-      currency: useFinancialStateStore().currency,
-      dueDate: decision.resolved.occurrenceDate,
-      accountingMonth: decision.resolved.accountingMonth ?? null,
-      type: decision.resolved.type,
-      description: decision.resolved.description,
-      ...operationData(decision.resolved),
-      transactionId,
-      status: 'confirmed',
-    },
   }
 }
 

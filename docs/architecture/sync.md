@@ -9,7 +9,8 @@ ellos, se pierde o el comando se rechaza; #205 fue un constructor que no lo llev
    (`publishMovementCreate` / `publishMovementUpdate` / `publishMovementRemove` y sus
    equivalentes en lote) reciben el id del movimiento fijado al aceptar la acción. Inversión,
    Movimientos, confirmación de pendientes y `Vincular movimientos` usan la misma conversión
-   (`buildMovementData`) y publicación. Cada comando se construye releyendo el movimiento
+   (`buildMovementCommandData` en `src/lib/client/movement-template.ts`, que también convierte
+   reglas recurrentes, pendientes y el patch de confirmación) y publicación. Cada comando se construye releyendo el movimiento
    actual del estado vivo —nunca una lista antes/después— y se escribe junto a su
    **generación persistida** en una sola transacción de IndexedDB de la cola
    (`src/lib/client/movement-publication.ts`): así una edición o un borrado posterior —también
@@ -146,7 +147,7 @@ servidor no tiene comando de orden en bloque.
 
 **La Operación va aplanada en el cliente.** En el `State`, un movimiento de inversión lleva
 `side`, `units`, `unitPrice`, `fee`, `symbol` e `instrumentId` como campos propios; la proyección
-los toma del `tradeDetail` y `buildMovementData` los vuelve a anidar en `operation`. La ADR 0002
+los toma del `tradeDetail` y `buildMovementCommandData` los vuelve a anidar en `operation`. La ADR 0002
 manda sobre el comando, no sobre la memoria, y los campos opcionales representan una operación
 incompleta que la escritura conserva omitiendo `operation`.
 

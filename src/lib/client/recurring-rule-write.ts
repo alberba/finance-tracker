@@ -34,13 +34,14 @@
  * `recurring-intent-support.ts` is shared with the pending-confirmation module.
  */
 
-import type { PendingMovement, RecurringRule, TransactionType } from '../../scripts/types'
-import { distinctAccountingMonth } from '../../domain/recurring/pending'
+import type { PendingMovement, RecurringRule } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
-import { settledCategoryId } from './category-write'
-import { settledAccountId } from './account-write'
 import { resolveEntityId, syncUpdate } from './command-mapping'
+import {
+  buildPendingMovementCommandData,
+  buildRecurringRuleCommandData,
+} from './movement-template'
 import { isReadOnlyDemoActive } from './demo-source'
 import {
   isUnresolvedIntent,
@@ -55,7 +56,6 @@ import {
   RECONCILING_MESSAGE,
   isDurableStep,
   mintNonce,
-  operationData,
   stepOf,
 } from './recurring-intent-support'
 
@@ -302,7 +302,11 @@ export async function savePendingMovement(
   }
   const ruleId = await resolveEntityId('recurringRule', pending.ruleId)
   if (!ruleId) return { accepted: false }
-  const data = await buildPendingData(pending, useFinancialStateStore().currency, ruleId)
+  const data = await buildPendingMovementCommandData(
+    pending,
+    useFinancialStateStore().currency,
+    ruleId,
+  )
   if (!data) return { accepted: false }
   const saved = await syncUpdate('pendingMovement', pending.id, data)
   if (saved === false) return { accepted: false }
@@ -598,7 +602,7 @@ async function publishRuleStep(
 ): Promise<PublicationOutcome> {
   if (stored.action === 'refresh') return 'completed'
   if (stored.action === 'remove') return publishRuleRemoval(intentId, stored)
-  const data = await buildRuleData(stored)
+  const data = await buildRecurringRuleCommandData(stored.rule, stored.currency)
   if (!data) return 'blocked'
   if (stored.action === 'create') {
     return publishCommands(intentId, [
@@ -688,7 +692,7 @@ async function publishPendingStep(
     await useSyncStore().completeIntentStep(intentId, step)
     return 'completed'
   }
-  const data = await buildPendingData(pending, stored.currency, ruleId)
+  const data = await buildPendingMovementCommandData(pending, stored.currency, ruleId)
   if (!data) return 'blocked'
   return publishCommands(intentId, [
     {
@@ -789,13 +793,7 @@ async function buildRuleStepCommand(
   currency: string,
 ): Promise<OutboxCommandInput | null> {
   if (request.action === 'refresh' || request.action === 'remove') return null
-  const data = await buildRuleData({
-    action: request.action,
-    rule: request.rule,
-    pendings: [...request.pendings],
-    calendar: request.calendar,
-    currency,
-  })
+  const data = await buildRecurringRuleCommandData(request.rule, currency)
   if (!data) return null
   if (request.action === 'create') {
     return {
@@ -824,85 +822,6 @@ async function buildRuleStepCommand(
     baseVersion: 0,
     patch: data,
   }
-}
-
-async function buildRuleData(stored: StoredRuleWrite): Promise<Record<string, unknown> | null> {
-  const rule = stored.rule
-  const accountId = await settledAccountId(rule.accountId)
-  if (!accountId) return null
-  const destinationAccountId = await resolveDestination(rule)
-  if (destinationAccountId === undefined) return null
-  const categoryId = await settledCategoryId(rule.categoryId)
-  if (!categoryId) return null
-  return {
-    name: rule.description,
-    type: rule.type,
-    accountId,
-    destinationAccountId,
-    categoryId,
-    amount: rule.amount,
-    currency: stored.currency,
-    frequency: rule.frequency,
-    interval: rule.interval,
-    startDate: rule.startDate,
-    endDate: rule.endDate,
-    lastExecutionDate: rule.lastExecutionDate,
-    nextRunDate: rule.nextOccurrenceDate,
-    ...operationData(rule),
-    status: rule.active ? 'active' : 'paused',
-  }
-}
-
-async function buildPendingData(
-  pending: PendingMovement,
-  currency: string,
-  recurringRuleId: string,
-): Promise<Record<string, unknown> | null> {
-  const accountId = await settledAccountId(pending.accountId)
-  if (!accountId) return null
-  const destinationAccountId = await resolveDestination(pending)
-  if (destinationAccountId === undefined) return null
-  const categoryId = await settledCategoryId(pending.categoryId)
-  if (!categoryId) return null
-  const transactionId = pending.transactionId
-    ? await resolveEntityId('transaction', pending.transactionId)
-    : null
-  if (pending.transactionId && !transactionId) return null
-  return {
-    recurringRuleId,
-    accountId,
-    destinationAccountId,
-    categoryId,
-    amount: pending.amount,
-    currency,
-    dueDate: pending.occurrenceDate,
-    accountingMonth:
-      pending.accountingMonth !== undefined
-        ? (distinctAccountingMonth(pending.occurrenceDate, pending.accountingMonth) ?? null)
-        : null,
-    type: pending.type,
-    description: pending.description,
-    ...operationData(pending),
-    transactionId,
-    status: pending.status,
-  }
-}
-
-/**
- * The server id of the template's destination (ADR-0012): a saving's cash
- * account or an investment's investment account. `null` when the template
- * carries none — for a saving the caller then skips the command, because a
- * saving without a destination is meaningless; for an investment a missing
- * destination simply sends `null`. `undefined` when a destination is present
- * but cannot be resolved yet, so the caller skips the command and waits.
- */
-async function resolveDestination(template: {
-  type: TransactionType
-  destinationAccountId?: string
-}): Promise<string | null | undefined> {
-  if (template.type !== 'saving' && template.type !== 'investment') return null
-  if (!template.destinationAccountId) return template.type === 'saving' ? undefined : null
-  return (await settledAccountId(template.destinationAccountId)) ?? undefined
 }
 
 // -- projection ----------------------------------------------------------------

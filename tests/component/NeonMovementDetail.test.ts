@@ -15,7 +15,12 @@ vi.mock('../../src/lib/client/movement-commands', () => ({
   publishMovementsUpdate: vi.fn(),
   publishMovementsRemove: vi.fn(),
   buildMovementSavePublication: vi.fn(),
-  buildMovementData: vi.fn(),
+}))
+vi.mock('../../src/lib/client/movement-template', () => ({
+  buildMovementCommandData: vi.fn(),
+  buildRecurringRuleCommandData: vi.fn(),
+  buildPendingMovementCommandData: vi.fn(),
+  buildPendingConfirmationCommand: vi.fn(),
   movementFingerprint: vi.fn(),
 }))
 
