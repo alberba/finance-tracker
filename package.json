@@ -13,6 +13,7 @@
     "dev": "astro dev",
     "dev:worktree": "node scripts/dev-worktree.mjs",
     "dev:account": "node scripts/dev-account.mjs",
+    "dev:status": "node scripts/dev-status.mjs",
     "build": "astro build",
     "audit:prod": "bun scripts/audit-prod.mjs",
     "benchmark:performance": "node scripts/benchmark-performance.mjs",

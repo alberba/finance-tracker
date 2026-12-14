@@ -2,7 +2,7 @@
 # SessionStart: un worktree de T3 Code nace sin node_modules ni .dev.vars (están en .gitignore) y
 # sin D1 local, así que el primer `bun run check`, Prettier o Vitest del agente fallaba con
 # «Cannot find package». Prepara el worktree si falta algo; si ya está listo no cuesta nada.
-# Lo que imprime en stdout entra en el contexto de la sesión.
+# Después imprime `bun run dev:status`. Lo que sale por stdout entra en el contexto de la sesión.
 set -uo pipefail
 cd "${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}" || exit 0
 export PATH="$HOME/.bun/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
@@ -24,4 +24,7 @@ elif ! cmp -s bun.lock node_modules/.installed-bun.lock; then
     echo "bun install --frozen-lockfile ha fallado al empezar la sesión; revisa $log."
   fi
 fi
+
+# Orientación: worktree, rama, servidor de este worktree y cómo entrar (bun run dev:status).
+node scripts/dev-status.mjs 2>/dev/null
 exit 0

@@ -9,6 +9,10 @@ bun run setup:worktree   # una vez por worktree: .dev.vars (con su BETTER_AUTH_U
 bun run dev:worktree     # Astro con hot reload en el puerto del worktree
 ```
 
+`bun run dev:status` dice en qué worktree y rama estás, si el servidor de este worktree está en
+marcha (y en qué URL), si `BETTER_AUTH_URL` no coincide con su puerto y qué cuentas hay en la D1
+local. Solo lee. Un servidor en el puerto de otro worktree usa otra D1: tu contraseña no vale allí.
+
 En una sesión de Claude Code, el hook `SessionStart` de `.claude/settings.json` ejecuta
 `setup:worktree` solo si al worktree le faltan dependencias, `.dev.vars` o la D1 local, y
 reinstala si `bun.lock` cambió (salida en `.data/agent-setup.log`).
