@@ -44,6 +44,19 @@ import {
 } from './movement-template'
 import { isReadOnlyDemoActive } from './demo-source'
 import {
+  acceptIntent,
+  cancelIntentStep,
+  completeIntentStep,
+  deleteIntent,
+  discardIntent,
+  failIntent,
+  listIntents,
+  listUnresolvedIntentsOfKind,
+  markIntentWaiting,
+  publishIntentCommands,
+  retryIntent,
+} from './intent-execution'
+import {
   isUnresolvedIntent,
   type DurableIntentState,
   type IntentCommandInput,
@@ -172,7 +185,7 @@ export async function saveRecurringRule(
   // keeps the intent waiting instead of inventing a command.
   const ruleCommand =
     request.action === 'refresh' ? null : await buildRuleStepCommand(request, currency)
-  const accepted = await syncStore.acceptIntent({
+  const accepted = await acceptIntent({
     id: intentId,
     kind: RECURRING_RULE_WRITE_KIND,
     ownerUserId,
@@ -227,14 +240,14 @@ export async function removeRecurringRule(rule: RecurringRule): Promise<Recurrin
     return { accepted: true, ruleId: rule.id, intentId: null }
   }
 
-  const pendingWrites = (await syncStore.listIntents()).filter(
+  const pendingWrites = (await listIntents()).filter(
     (view) =>
       view.intent.kind === RECURRING_RULE_WRITE_KIND &&
       view.intent.ownerUserId === ownerUserId &&
       ruleIdFromIntentId(view.intent.id) === rule.id &&
       isUnresolvedIntent(view.intent),
   )
-  for (const view of pendingWrites) await syncStore.discardIntent(view.intent.id)
+  for (const view of pendingWrites) await discardIntent(view.intent.id)
 
   // Nothing was ever queued for this rule: the deletion has no durable work.
   const ref = await syncStore.getEntityRef('recurringRule', rule.id)
@@ -261,7 +274,7 @@ export async function removeRecurringRule(rule: RecurringRule): Promise<Recurrin
         baseVersion: ref.version,
       }
     : null
-  const accepted = await syncStore.acceptIntent({
+  const accepted = await acceptIntent({
     id: intentId,
     kind: RECURRING_RULE_WRITE_KIND,
     ownerUserId,
@@ -321,13 +334,8 @@ export async function savePendingMovement(
  */
 export async function resumeRecurringRuleWrites(): Promise<void> {
   if (isReadOnlyDemoActive()) return
-  const syncStore = useSyncStore()
-  if (!syncStore.userId) return
   const ruleIds = new Set<string>()
-  for (const view of await syncStore.listIntents()) {
-    if (view.intent.kind !== RECURRING_RULE_WRITE_KIND) continue
-    if (view.intent.ownerUserId !== syncStore.userId) continue
-    if (!isUnresolvedIntent(view.intent)) continue
+  for (const view of await listUnresolvedIntentsOfKind(RECURRING_RULE_WRITE_KIND)) {
     const ruleId = ruleIdFromIntentId(view.intent.id)
     if (ruleId) ruleIds.add(ruleId)
   }
@@ -344,7 +352,7 @@ export async function resumeRecurringRuleWrites(): Promise<void> {
  */
 async function publishRuleWritesFor(ruleId: string): Promise<void> {
   const syncStore = useSyncStore()
-  const views = (await syncStore.listIntents())
+  const views = (await listIntents())
     .filter(
       (view) =>
         view.intent.kind === RECURRING_RULE_WRITE_KIND &&
@@ -367,7 +375,7 @@ async function publishRuleWritesFor(ruleId: string): Promise<void> {
     // the newer accepted change may proceed, and the failure keeps its retry.
     if (view.intent.failure || view.intent.discardRequested) continue
     await publishRuleWrite(view.intent.id)
-    const after = (await syncStore.listIntents()).find((item) => item.intent.id === view.intent.id)
+    const after = (await listIntents()).find((item) => item.intent.id === view.intent.id)
     if (!after) continue
     if (
       isUnresolvedIntent(after.intent) &&
@@ -389,7 +397,7 @@ export async function retryRecurringRuleWrites(ruleId: string): Promise<Recurrin
   if (isReadOnlyDemoActive() || !syncStore.userId) {
     return { accepted: false, ruleId, intentId: null, reason: 'invalid' }
   }
-  const views = (await syncStore.listIntents())
+  const views = (await listIntents())
     .filter(
       (view) =>
         view.intent.kind === RECURRING_RULE_WRITE_KIND &&
@@ -403,7 +411,7 @@ export async function retryRecurringRuleWrites(ruleId: string): Promise<Recurrin
   let lastIntentId: string | null = null
   for (const view of views) {
     if (view.intent.discardRequested) continue
-    const retried = await syncStore.retryIntent(view.intent.id)
+    const retried = await retryIntent(view.intent.id)
     if (!retried) {
       return {
         accepted: false,
@@ -430,7 +438,7 @@ export async function discardRecurringRuleWrites(
 ): Promise<RecurringRuleWriteDiscard> {
   const syncStore = useSyncStore()
   if (isReadOnlyDemoActive() || !syncStore.userId) return { discarded: true, kept: 0 }
-  const views = (await syncStore.listIntents()).filter(
+  const views = (await listIntents()).filter(
     (view) =>
       view.intent.kind === RECURRING_RULE_WRITE_KIND &&
       view.intent.ownerUserId === syncStore.userId &&
@@ -440,7 +448,7 @@ export async function discardRecurringRuleWrites(
   let kept = 0
   let reconciling = false
   for (const view of views) {
-    const result = await syncStore.discardIntent(view.intent.id)
+    const result = await discardIntent(view.intent.id)
     if (!result) {
       return {
         discarded: false,
@@ -476,7 +484,7 @@ export async function recurringRuleWriteStatuses(
 ): Promise<RecurringRuleWriteStatus[]> {
   const syncStore = useSyncStore()
   if (isReadOnlyDemoActive() || !syncStore.userId) return []
-  return (await syncStore.listIntents())
+  return (await listIntents())
     .filter(
       (view) =>
         view.intent.kind === RECURRING_RULE_WRITE_KIND &&
@@ -524,7 +532,7 @@ function calendarChanged(rule: RecurringRule, calendar: RecurringRule): boolean 
  */
 async function publishRuleWrite(intentId: string): Promise<void> {
   for (let round = 0; round < 8; round += 1) {
-    const view = (await useSyncStore().listIntents()).find((item) => item.intent.id === intentId)
+    const view = (await listIntents()).find((item) => item.intent.id === intentId)
     if (!view) return
     if (view.intent.kind !== RECURRING_RULE_WRITE_KIND) return
     if (view.intent.ownerUserId !== useSyncStore().userId) return
@@ -535,7 +543,7 @@ async function publishRuleWrite(intentId: string): Promise<void> {
     if (view.intent.failure || view.intent.discardRequested) return
     const stored = decodeRequest(view.intent.payload)
     if (!stored) {
-      await useSyncStore().failIntent(intentId, 'No se pudo leer el cambio guardado.')
+      await failIntent(intentId, 'No se pudo leer el cambio guardado.')
       return
     }
     const ruleStep = stepOf(view, RULE_STEP)
@@ -589,7 +597,7 @@ async function settleOutcome(intentId: string, outcome: PublicationOutcome): Pro
       // publishing a second command for the same effect.
       return true
     case 'blocked':
-      await useSyncStore().markIntentWaiting(intentId, 'private-configuration')
+      await markIntentWaiting(intentId, 'private-configuration')
       return false
     case 'failed':
       return false
@@ -664,11 +672,11 @@ async function publishRuleRemoval(
   if (queued) {
     if (queued.attempts > 0) return 'blocked'
     await syncStore.cancelPendingCreate('recurringRule', (data) => data.id === stored.rule.id)
-    await syncStore.completeIntentStep(intentId, RULE_STEP)
+    await completeIntentStep(intentId, RULE_STEP)
     return 'completed'
   }
   if (!ruleInState(stored.rule.id)) {
-    await syncStore.completeIntentStep(intentId, RULE_STEP)
+    await completeIntentStep(intentId, RULE_STEP)
     return 'completed'
   }
   return 'blocked'
@@ -681,7 +689,7 @@ async function publishPendingStep(
 ): Promise<PublicationOutcome> {
   const pending = stored.pendings.find((item) => item.id === pendingId)
   if (!pending) {
-    await useSyncStore().cancelIntentStep(intentId, pendingStep(pendingId))
+    await cancelIntentStep(intentId, pendingStep(pendingId))
     return 'completed'
   }
   const step = pendingStep(pendingId)
@@ -689,7 +697,7 @@ async function publishPendingStep(
   if (!ruleId) return (await discardIfRuleGone(intentId, stored)) ? 'completed' : 'blocked'
   // This device already shows the occurrence: no command is needed for it.
   if (pendingAlreadyShown(pending)) {
-    await useSyncStore().completeIntentStep(intentId, step)
+    await completeIntentStep(intentId, step)
     return 'completed'
   }
   const data = await buildPendingMovementCommandData(pending, stored.currency, ruleId)
@@ -721,7 +729,7 @@ async function publishCalendarStep(
   stored: StoredRuleWrite,
 ): Promise<PublicationOutcome> {
   if (!stored.calendar) {
-    await useSyncStore().completeIntentStep(intentId, CALENDAR_STEP)
+    await completeIntentStep(intentId, CALENDAR_STEP)
     return 'completed'
   }
   const target = await resolveRuleTarget(stored.rule.id)
@@ -748,7 +756,7 @@ async function publishCommands(
   intentId: string,
   commands: Array<{ step: string; command: OutboxCommandInput; occurrence?: IntentOccurrence }>,
 ): Promise<PublicationOutcome> {
-  const result = await useSyncStore().publishIntentCommands(intentId, commands)
+  const result = await publishIntentCommands(intentId, commands)
   if (!result) return 'failed'
   if (result.published.length > 0) return 'published'
   // The step was already advanced (another tab) or blocked (failed/discarded).
@@ -778,7 +786,7 @@ async function discardIfRuleGone(intentId: string, stored: StoredRuleWrite): Pro
   if (stored.action === 'create' || stored.action === 'remove') return false
   if (ruleInState(stored.rule.id)) return false
   if (await resolveEntityId('recurringRule', stored.rule.id)) return false
-  await useSyncStore().discardIntent(intentId)
+  await discardIntent(intentId)
   return true
 }
 
@@ -843,8 +851,7 @@ function projectWrite(request: RecurringRuleWriteRequest): void {
 }
 
 async function projectFromIntent(intentId: string): Promise<void> {
-  const syncStore = useSyncStore()
-  const view = (await syncStore.listIntents()).find((item) => item.intent.id === intentId)
+  const view = (await listIntents()).find((item) => item.intent.id === intentId)
   if (!view || view.intent.kind !== RECURRING_RULE_WRITE_KIND) return
   const stored = decodeRequest(view.intent.payload)
   if (!stored) return
@@ -1004,8 +1011,7 @@ function isPending(value: unknown): value is PendingMovement {
 }
 
 async function pruneSettledRuleWrites(): Promise<void> {
-  const syncStore = useSyncStore()
-  for (const view of await syncStore.listIntents()) {
+  for (const view of await listIntents()) {
     if (view.intent.kind !== RECURRING_RULE_WRITE_KIND) continue
     await pruneRuleWrite(view.intent.id)
   }
@@ -1017,9 +1023,9 @@ async function pruneSettledRuleWrites(): Promise<void> {
  * key) and no queued command references the record any more.
  */
 async function pruneRuleWrite(intentId: string): Promise<void> {
-  const view = (await useSyncStore().listIntents()).find((item) => item.intent.id === intentId)
+  const view = (await listIntents()).find((item) => item.intent.id === intentId)
   if (!view || !isUnresolvedIntent(view.intent)) return
   if (view.steps.every((step) => step.state === 'confirmed' || step.state === 'cancelled')) {
-    await useSyncStore().deleteIntent(intentId)
+    await deleteIntent(intentId)
   }
 }

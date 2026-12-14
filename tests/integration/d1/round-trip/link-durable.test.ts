@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { discardIntent, listIntents, retryIntent } from '../../../../src/lib/client/intent-execution'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useMarketStore } from '../../../../src/stores/market'
 import { useMovementsStore } from '../../../../src/stores/movements'
@@ -135,7 +136,7 @@ describe('vinculación durable y recuperable (#490)', () => {
     expect(failed.intent.failure).toContain('ya no existe')
     expect(await trip.pending()).toHaveLength(0)
 
-    await trip.syncStore.retryIntent(failed.intent.id)
+    await retryIntent(failed.intent.id)
     await waitForIntent(trip, (view) => view.intent.state === 'confirmed')
     const updates = trip
       .commandBatches()
@@ -195,7 +196,7 @@ describe('vinculación durable y recuperable (#490)', () => {
     expect(partial.intent.failure).toContain('ya no existe')
     expect(await trip.pending()).toHaveLength(0)
 
-    const discard = await trip.syncStore.discardIntent(partial.intent.id)
+    const discard = await discardIntent(partial.intent.id)
     expect(discard).toMatchObject({ finalized: true, cancelled: 1, kept: 1 })
     const [after] = await trip.intents()
     expect(after.intent.state).toBe('partial')
@@ -294,7 +295,7 @@ describe('ciclo de vida del trabajo durable (#490)', () => {
 
     const otherUser = `other-${trip.userId}`
     await trip.syncStore.init(otherUser)
-    expect(await trip.syncStore.listIntents()).toHaveLength(0)
+    expect(await listIntents()).toHaveLength(0)
 
     const original = await openStorage(trip.userId)
     try {

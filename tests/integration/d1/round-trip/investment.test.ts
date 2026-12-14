@@ -6,9 +6,42 @@
  * represented, and editing one emits nothing at all).
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type {
+  IntentCommandInput,
+  PublishIntentCommandsResult,
+} from '../../../../src/lib/client/durable-intents'
 import { accountsOfKind } from '../../../../src/lib/accounts'
 import { startRoundTrip, type RoundTrip } from './harness'
+
+// Intent publication now lives in `intent-execution`; the publish-failure
+// cases below hook that module's publication instead of patching the store.
+const executionPublishHook = vi.hoisted(
+  () =>
+    ({
+      current: null as
+        | ((intentId: string, commands: IntentCommandInput[]) => Promise<unknown>)
+        | null,
+      actual: null as ((
+        intentId: string,
+        commands: IntentCommandInput[],
+      ) => Promise<PublishIntentCommandsResult | null>) | null,
+    }) as {
+      current: ((intentId: string, commands: IntentCommandInput[]) => Promise<unknown>) | null
+      actual: ((intentId: string, commands: IntentCommandInput[]) => Promise<unknown>) | null
+    },
+)
+vi.mock('../../../../src/lib/client/intent-execution', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/client/intent-execution')>()
+  executionPublishHook.actual = actual.publishIntentCommands
+  return {
+    ...actual,
+    publishIntentCommands: (intentId: string, commands: IntentCommandInput[]) =>
+      executionPublishHook.current
+        ? executionPublishHook.current(intentId, commands)
+        : actual.publishIntentCommands(intentId, commands),
+  }
+})
 
 async function seedAccountAndCategory(trip: RoundTrip) {
   const { useSettingsStore } = await import('../../../../src/stores/settings')
@@ -152,9 +185,9 @@ describe('round trip: inversión', () => {
     // The acceptance transaction owns the rule command; the occurrences are
     // published right after. Interrupting that publication leaves the accepted
     // rule in the durable intent, not just in memory.
-    const realPublish = trip.syncStore.publishIntentCommands.bind(trip.syncStore)
+    const realPublish = executionPublishHook.actual!
     let rejectPendings = true
-    trip.syncStore.publishIntentCommands = async (intentId, commands) => {
+    executionPublishHook.current = async (intentId, commands) => {
       if (rejectPendings && commands.some((entry) => entry.step.startsWith('pending:'))) {
         rejectPendings = false
         return null
@@ -178,7 +211,7 @@ describe('round trip: inversión', () => {
       .openPendingMovements.map((pending) => pending.id)
       .sort()
     expect(acceptedIds).toHaveLength(2)
-    trip.syncStore.publishIntentCommands = realPublish
+    executionPublishHook.current = null
 
     // A restart resumes the publication from the intent: the same occurrence
     // ids come back instead of a regenerated set.
@@ -205,9 +238,9 @@ describe('round trip: inversión', () => {
     Object.assign(window, { __FINANCE_TODAY__: '2026-10-01' })
     trip.setOffline(true)
     const { useRecurringStore } = await import('../../../../src/stores/recurring')
-    const realPublish = trip.syncStore.publishIntentCommands.bind(trip.syncStore)
+    const realPublish = executionPublishHook.actual!
     let rejectPendings = true
-    trip.syncStore.publishIntentCommands = async (intentId, commands) => {
+    executionPublishHook.current = async (intentId, commands) => {
       if (rejectPendings && commands.some((entry) => entry.step.startsWith('pending:'))) {
         rejectPendings = false
         return null
@@ -231,7 +264,7 @@ describe('round trip: inversión', () => {
           (entry as { command: { entityType: string } }).command.entityType === 'pendingMovement',
       ),
     ).toBe(false)
-    trip.syncStore.publishIntentCommands = realPublish
+    executionPublishHook.current = null
 
     // The restart resumes the accepted intent; the refreshed calendar must
     // not regenerate or duplicate what the intent already decided.

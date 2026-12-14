@@ -61,6 +61,17 @@ import {
   buildPendingConfirmationCommand,
   movementFingerprint,
 } from './movement-template'
+import {
+  acceptPendingConfirmation,
+  deleteIntent,
+  discardIntent,
+  failIntent,
+  listIntents,
+  listUnresolvedIntentsOfKind,
+  markIntentWaiting,
+  publishIntentCommands,
+  retryIntent,
+} from './intent-execution'
 import { movementPublicationWriterId } from './movement-publication'
 import type { OutboxCommandInput } from './outbox'
 import {
@@ -165,7 +176,7 @@ export async function confirmPendingMovement(
   // not already durable. If a required reference is still unresolved, the
   // reservation is accepted as waiting and publishes the movement later.
   const movementCommand = await buildAcceptanceMovementCommand(request)
-  const accepted = await syncStore.acceptPendingConfirmation({
+  const accepted = await acceptPendingConfirmation({
     id: intentId,
     kind: PENDING_CONFIRMATION_KIND,
     ownerUserId,
@@ -225,7 +236,7 @@ export async function confirmPendingMovement(
   // A failure or an explicit discard was the previous word on this pending: a
   // new confirmation is a new command attempt over the same movement identity.
   if (needsExplicitRetry(accepted)) {
-    const retried = await syncStore.retryIntent(intentId)
+    const retried = await retryIntent(intentId)
     if (!retried) {
       return { accepted: false, reason: 'storage', message: syncStore.lastError ?? undefined }
     }
@@ -250,13 +261,8 @@ export async function confirmPendingMovement(
  */
 export async function resumePendingConfirmations(): Promise<void> {
   if (isReadOnlyDemoActive()) return
-  const syncStore = useSyncStore()
-  if (!syncStore.userId) return
-  const views = await syncStore.listIntents()
+  const views = await listUnresolvedIntentsOfKind(PENDING_CONFIRMATION_KIND)
   for (const view of views) {
-    if (view.intent.kind !== PENDING_CONFIRMATION_KIND) continue
-    if (view.intent.ownerUserId !== syncStore.userId) continue
-    if (!isUnresolvedIntent(view.intent)) continue
     const decision = decodeDecision(view.intent.payload)
     if (!decision) continue
     // A definitive failure or a discard waits for the user's explicit retry.
@@ -283,9 +289,8 @@ export async function resumePendingConfirmations(): Promise<void> {
  * and partial reservations are kept on purpose.
  */
 async function pruneSettledConfirmations(): Promise<void> {
-  const syncStore = useSyncStore()
   const financialStore = useFinancialStateStore()
-  const views = await syncStore.listIntents()
+  const views = await listIntents()
   for (const view of views) {
     if (view.intent.kind !== PENDING_CONFIRMATION_KIND) continue
     if (view.intent.state !== 'confirmed') continue
@@ -296,7 +301,7 @@ async function pruneSettledConfirmations(): Promise<void> {
     )
     if (!pending || pending.status !== 'confirmed') continue
     if (pending.transactionId !== decision.transaction.id) continue
-    await syncStore.deleteIntent(view.intent.id)
+    await deleteIntent(view.intent.id)
   }
 }
 
@@ -311,7 +316,7 @@ export async function retryPendingConfirmation(
   const syncStore = useSyncStore()
   if (!syncStore.userId) return { accepted: false, reason: 'not-found' }
   const intentId = pendingConfirmationIntentId(pendingId)
-  const view = (await syncStore.listIntents()).find((item) => item.intent.id === intentId)
+  const view = (await listIntents()).find((item) => item.intent.id === intentId)
   if (!view) return { accepted: false, reason: 'not-found' }
   const decision = decodeDecision(view.intent.payload)
   if (!decision) return { accepted: false, reason: 'storage' }
@@ -322,7 +327,7 @@ export async function retryPendingConfirmation(
       message: RECONCILING_MESSAGE,
     }
   }
-  const retried = await syncStore.retryIntent(intentId)
+  const retried = await retryIntent(intentId)
   if (!retried)
     return { accepted: false, reason: 'storage', message: syncStore.lastError ?? undefined }
   const projected = await projectStoredDecision(intentId, decision)
@@ -344,10 +349,10 @@ export async function discardPendingConfirmation(
   const syncStore = useSyncStore()
   if (!syncStore.userId) return { discarded: true, keptMovement: false }
   const intentId = pendingConfirmationIntentId(pendingId)
-  const view = (await syncStore.listIntents()).find((item) => item.intent.id === intentId)
+  const view = (await listIntents()).find((item) => item.intent.id === intentId)
   if (!view) return { discarded: true, keptMovement: false }
   const decision = decodeDecision(view.intent.payload)
-  const result = await syncStore.discardIntent(intentId)
+  const result = await discardIntent(intentId)
   if (!result) {
     return {
       discarded: false,
@@ -368,7 +373,7 @@ export async function discardPendingConfirmation(
     // Keep the pending confirmed and linked to that movement (reconciling the
     // link in this projection) and surface the partial result.
     if (decision) reconcileConfirmedLink(decision)
-    await syncStore.failIntent(intentId, PARTIAL_CONFIRMATION_MESSAGE)
+    await failIntent(intentId, PARTIAL_CONFIRMATION_MESSAGE)
     return { discarded: true, keptMovement: true, message: PARTIAL_CONFIRMATION_MESSAGE }
   }
   if (decision) revertProjection(decision)
@@ -383,7 +388,7 @@ export async function pendingConfirmationStatus(
   const syncStore = useSyncStore()
   if (!syncStore.userId) return null
   const intentId = pendingConfirmationIntentId(pendingId)
-  const view = (await syncStore.listIntents()).find((item) => item.intent.id === intentId)
+  const view = (await listIntents()).find((item) => item.intent.id === intentId)
   if (!view) return null
   const decision = decodeDecision(view.intent.payload)
   if (!decision) return null
@@ -486,7 +491,7 @@ async function projectStoredDecision(
     else current.updatedAt = decision.pendingUpdatedAt
   })
   if (projected.failure) {
-    await useSyncStore().failIntent(intentId, projected.failure.message)
+    await failIntent(intentId, projected.failure.message)
     return { accepted: false, ...projected.failure }
   }
   return { accepted: true }
@@ -528,7 +533,7 @@ function revertProjection(decision: StoredDecision): void {
 async function publishPendingConfirmation(intentId: string): Promise<void> {
   const syncStore = useSyncStore()
   try {
-    const view = (await syncStore.listIntents()).find((item) => item.intent.id === intentId)
+    const view = (await listIntents()).find((item) => item.intent.id === intentId)
     if (!view) return
     if (view.intent.kind !== PENDING_CONFIRMATION_KIND) return
     if (view.intent.ownerUserId !== syncStore.userId) return
@@ -549,7 +554,7 @@ async function publishPendingConfirmation(intentId: string): Promise<void> {
         useFinancialStateStore().currency,
       )
       if (!data) {
-        await syncStore.markIntentWaiting(intentId, 'private-configuration')
+        await markIntentWaiting(intentId, 'private-configuration')
         return
       }
       const [result] = await syncStore.publishMovementCommands([
@@ -564,7 +569,7 @@ async function publishPendingConfirmation(intentId: string): Promise<void> {
         },
       ])
       if (!result || result.outcome === 'unresolved') {
-        await syncStore.markIntentWaiting(intentId, 'private-configuration')
+        await markIntentWaiting(intentId, 'private-configuration')
         return
       }
       if (result.outcome !== 'published') return
@@ -574,7 +579,7 @@ async function publishPendingConfirmation(intentId: string): Promise<void> {
     // acknowledgement so a movement the server rejects can never leave a
     // dangling pending→movement link. This is the one extra round trip the
     // "movement before pending" guarantee costs.
-    const afterMovement = (await syncStore.listIntents()).find(
+    const afterMovement = (await listIntents()).find(
       (item) => item.intent.id === intentId,
     )
     if (!afterMovement || stepOf(afterMovement, MOVEMENT_STEP)?.state !== 'confirmed') return
@@ -589,10 +594,10 @@ async function publishPendingConfirmation(intentId: string): Promise<void> {
       useFinancialStateStore().currency,
     )
     if (!command) {
-      await syncStore.markIntentWaiting(intentId, 'private-configuration')
+      await markIntentWaiting(intentId, 'private-configuration')
       return
     }
-    await syncStore.publishIntentCommands(intentId, [{ step: PENDING_STEP, command }])
+    await publishIntentCommands(intentId, [{ step: PENDING_STEP, command }])
   } catch {
     // A transient failure leaves the reservation accepted: the next resume
     // retries with the same identity. Do not mark it failed here.

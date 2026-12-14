@@ -38,6 +38,18 @@ import {
   type IntentWaitReason,
 } from './durable-intents'
 import { forgetLinkTargets, rememberLinkTargets } from './link-targets'
+import {
+  acceptIntent,
+  cancelIntentStep,
+  completeIntentStep,
+  failIntent,
+  findIntentCommand,
+  findQueuedUserInstrumentCommand,
+  listIntents,
+  markIntentWaiting,
+  publishIntentCommands,
+  reopenIntentStep,
+} from './intent-execution'
 import { buildMovementCommandData, movementFingerprint } from './movement-template'
 import {
   movementPublicationWriterId,
@@ -97,7 +109,7 @@ export async function linkInstrumentMovements(
   // Durable acceptance comes first: nothing is reported or projected as
   // accepted until the intent, its original ids and its configuration
   // dependency are in IndexedDB.
-  const accepted = await syncStore.acceptIntent({
+  const accepted = await acceptIntent({
     kind: 'instrumentLink',
     ownerUserId: ownerId,
     targetIds,
@@ -153,7 +165,7 @@ async function captureConfigurationDependency(
   const syncStore = useSyncStore()
   if (await syncStore.getInstrumentId(instrument.id)) return null
   const trackingId = await syncStore.getUserInstrumentId(instrument.id)
-  const queued = await syncStore.findQueuedUserInstrumentCommand(instrument.id, trackingId)
+  const queued = await findQueuedUserInstrumentCommand(instrument.id, trackingId)
   if (queued && queued.action !== 'remove')
     return { acceptance: { adopt: [{ step: LINK_CONFIGURATION_STEP, seq: queued.seq }] } }
   const command = await buildConfigurationCommand(liveConfiguration(instrument))
@@ -273,7 +285,7 @@ async function executeInstrumentLink(execution: InstrumentLinkExecution): Promis
     void syncStore.syncNow()
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    await syncStore.failIntent(execution.intentId, message).catch(() => undefined)
+    await failIntent(execution.intentId, message).catch(() => undefined)
     execution.onError(message)
   }
 }
@@ -287,7 +299,7 @@ export async function resumeInstrumentLinks(): Promise<void> {
   if (isReadOnlyDemoActive()) return
   const syncStore = useSyncStore()
   if (!syncStore.userId) return
-  const views = await syncStore.listIntents()
+  const views = await listIntents()
   for (const view of views) {
     if (view.intent.kind !== 'instrumentLink') continue
     if (view.intent.ownerUserId !== syncStore.userId) continue
@@ -314,7 +326,7 @@ export async function resumeInstrumentLinks(): Promise<void> {
 async function resumeLinkIntent(intentId: string): Promise<void> {
   const syncStore = useSyncStore()
   const financialStore = useFinancialStateStore()
-  const view = (await syncStore.listIntents()).find((item) => item.intent.id === intentId)
+  const view = (await listIntents()).find((item) => item.intent.id === intentId)
   if (!view || !isUnresolvedIntent(view.intent)) return
   if (view.intent.failure || view.intent.discardRequested) return
   const instrumentId = view.intent.payload.instrumentId
@@ -326,7 +338,7 @@ async function resumeLinkIntent(intentId: string): Promise<void> {
   if (configuration) {
     if (configuration.state === 'failed' || configuration.state === 'cancelled') return
     if (configuration.state === 'queued' || configuration.state === 'sending') {
-      if (await syncStore.findIntentCommand(intentId, LINK_CONFIGURATION_STEP)) {
+      if (await findIntentCommand(intentId, LINK_CONFIGURATION_STEP)) {
         // The queue owns it; the flush confirms it and the resume that follows
         // the confirmation wakes the movement steps.
         return
@@ -335,16 +347,16 @@ async function resumeLinkIntent(intentId: string): Promise<void> {
       // reference is already visible the effect exists; otherwise rebuild the
       // same content as a fresh (idempotent) attempt.
       if (await syncStore.getInstrumentId(instrumentId)) {
-        await syncStore.completeIntentStep(intentId, LINK_CONFIGURATION_STEP)
+        await completeIntentStep(intentId, LINK_CONFIGURATION_STEP)
       } else {
-        await syncStore.reopenIntentStep(intentId, LINK_CONFIGURATION_STEP)
+        await reopenIntentStep(intentId, LINK_CONFIGURATION_STEP)
       }
       return resumeLinkIntent(intentId)
     }
     if (configuration.state === 'pending') {
       const catalogId = await syncStore.getInstrumentId(instrumentId)
       if (catalogId) {
-        await syncStore.completeIntentStep(intentId, LINK_CONFIGURATION_STEP)
+        await completeIntentStep(intentId, LINK_CONFIGURATION_STEP)
         return resumeLinkIntent(intentId)
       }
       const instrument = financialStore.instruments.find((item) => item.id === instrumentId)
@@ -352,33 +364,33 @@ async function resumeLinkIntent(intentId: string): Promise<void> {
       const queued =
         instrument || trackingId
           ? null
-          : await syncStore.findQueuedUserInstrumentCommand(instrumentId, trackingId)
+          : await findQueuedUserInstrumentCommand(instrumentId, trackingId)
       if (!instrument && queued?.action === 'remove') {
         // The user deleted the quote while the link waited: its later choice
         // wins instead of resurrecting the configuration.
-        await syncStore.failIntent(intentId, 'La cotización se eliminó; descarta la vinculación.')
+        await failIntent(intentId, 'La cotización se eliminó; descarta la vinculación.')
         return
       }
       const source = instrument
         ? liveConfiguration(instrument)
         : persistedConfiguration(view.intent.payload)
       if (!source) {
-        await syncStore.failIntent(intentId, 'La cotización ya no existe en este dispositivo.')
+        await failIntent(intentId, 'La cotización ya no existe en este dispositivo.')
         return
       }
       const command = await buildConfigurationCommand(source)
       if (!command) {
-        await syncStore.markIntentWaiting(intentId, 'private-configuration')
+        await markIntentWaiting(intentId, 'private-configuration')
         return
       }
-      const published = await syncStore.publishIntentCommands(intentId, [
+      const published = await publishIntentCommands(intentId, [
         { step: LINK_CONFIGURATION_STEP, command },
       ])
       if (published?.published.length) {
         void syncStore.syncNow()
       } else if (published) {
         // Another tab already moved the step forward; its confirmation wakes us.
-        await syncStore.markIntentWaiting(intentId, 'catalog')
+        await markIntentWaiting(intentId, 'catalog')
       }
       return
     }
@@ -388,7 +400,7 @@ async function resumeLinkIntent(intentId: string): Promise<void> {
   if (!catalogId) {
     // Temporary: the confirmation that materializes the reference is either
     // in flight (configuration step queued) or pending a cache refresh.
-    await syncStore.markIntentWaiting(intentId, 'catalog')
+    await markIntentWaiting(intentId, 'catalog')
     void syncStore.syncNow()
     return
   }
@@ -418,18 +430,18 @@ async function publishLinkedTarget(
     if (!movement || movement.type !== 'investment') {
       // Deleted or no longer an investment: the continuation must not
       // resurrect it. The cancelling transaction is the durable record.
-      await syncStore.cancelIntentStep(intentId, movementId)
+      await cancelIntentStep(intentId, movementId)
       return
     }
 
     const record = (await syncStore.readMovementPublications([movementId])).get(movementId)
     if (!isCompatible(record, instrumentId)) {
-      await syncStore.cancelIntentStep(intentId, movementId)
+      await cancelIntentStep(intentId, movementId)
       return
     }
     if (movement.instrumentId && movement.instrumentId !== instrumentId) {
       // A later explicit link to another instrument wins.
-      await syncStore.cancelIntentStep(intentId, movementId)
+      await cancelIntentStep(intentId, movementId)
       return
     }
 
@@ -445,7 +457,7 @@ async function publishLinkedTarget(
     }
     const live = financialStore.transactions.find((item) => item.id === movementId)
     if (!live || live.type !== 'investment') {
-      await syncStore.cancelIntentStep(intentId, movementId)
+      await cancelIntentStep(intentId, movementId)
       return
     }
     const fingerprint = movementFingerprint(live)
@@ -469,7 +481,7 @@ async function publishLinkedTarget(
     if (!data) {
       // A required private reference (account/category) is still unresolved;
       // keep the intent pending instead of publishing an incomplete command.
-      await syncStore.markIntentWaiting(intentId, 'private-configuration')
+      await markIntentWaiting(intentId, 'private-configuration')
       return
     }
     const ref = await syncStore.getEntityRef('transaction', movementId)
@@ -492,12 +504,12 @@ async function publishLinkedTarget(
     if (!result) return
     if (result.outcome === 'published' || result.outcome === 'skipped') return
     if (result.outcome === 'unresolved') {
-      await syncStore.markIntentWaiting(intentId, 'private-configuration')
+      await markIntentWaiting(intentId, 'private-configuration')
       return
     }
     // Stale: the persisted generation moved after this attempt was built.
     if (!isCompatible(result.record, instrumentId)) {
-      await syncStore.cancelIntentStep(intentId, movementId)
+      await cancelIntentStep(intentId, movementId)
       return
     }
     if (result.record?.writerId === writerId) continue

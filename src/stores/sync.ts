@@ -20,29 +20,14 @@ import {
   type PendingCreateMatch,
 } from '../lib/client/outbox'
 import {
-  acceptDurableIntent as acceptDurableIntentEffect,
-  acceptOrReadDurableIntent,
-  cancelIntentStep as cancelIntentStepEffect,
   claimIntentCommands,
   commitIntentCommands,
-  completeIntentStep as completeIntentStepEffect,
   countDurableWork,
-  deleteDurableIntent,
-  discardDurableIntent,
-  failDurableIntent as failDurableIntentEffect,
   isUnresolvedIntent,
   listDurableIntents,
-  markIntentWaiting as markIntentWaitingEffect,
-  publishIntentCommands as publishIntentCommandsEffect,
   releaseIntentClaims,
-  reopenIntentStep as reopenIntentStepEffect,
-  retryDurableIntent,
-  type AcceptDurableIntentInput,
   type DurableIntentView,
-  type IntentCommandInput,
   type IntentCommandOutcome,
-  type IntentWaitReason,
-  type PublishIntentCommandsResult,
 } from '../lib/client/durable-intents'
 import {
   movementPublicationWriterId,
@@ -276,20 +261,13 @@ export const useSyncStore = defineStore('sync', () => {
    * next startup/reconnection retries it.
    */
   function resumeIntents(): SyncEffect<void> {
+    // The dispatch itself (owner order, lazy owner imports) lives in
+    // `intent-execution.ts`; this store only provides the cycle edge. The
+    // import stays dynamic: the owner modules import this store.
     return Effect.promise(async () => {
       if (!isReady() || isReadOnlyDemoActive()) return
-      const [
-        { resumeInstrumentLinks },
-        { resumePendingConfirmations },
-        { resumeRecurringRuleWrites },
-      ] = await Promise.all([
-        import('../lib/client/instrument-link'),
-        import('../lib/client/recurring-write'),
-        import('../lib/client/recurring-rule-write'),
-      ])
-      await resumeInstrumentLinks()
-      await resumePendingConfirmations()
-      await resumeRecurringRuleWrites()
+      const { resumeAllIntents } = await import('../lib/client/intent-execution')
+      await resumeAllIntents()
     }).pipe(
       Effect.catch((error) =>
         Effect.sync(() => {
@@ -629,229 +607,6 @@ export const useSyncStore = defineStore('sync', () => {
         outcome: 'unresolved' as const,
         generation: 0,
       }))
-    }
-  }
-
-  // -- durable intents (#490) -------------------------------------------------
-
-  /** Accepts an intent only after its record and fixed targets are durable. */
-  async function acceptIntent(input: AcceptDurableIntentInput): Promise<DurableIntentView | null> {
-    if (isReadOnlyDemoActive() || !isReady()) return null
-    try {
-      const view = await run(acceptDurableIntentEffect(input))
-      await run(refreshIntentState())
-      return view
-    } catch (error) {
-      surfaceEnqueueError(error)
-      return null
-    }
-  }
-
-  /** The current intent records, refreshed from IndexedDB. */
-  async function listIntents(): Promise<DurableIntentView[]> {
-    if (isReadOnlyDemoActive() || !isReady()) return []
-    try {
-      const views = await run(listDurableIntents())
-      intents.value = views
-      return views
-    } catch (error) {
-      lastError.value = errorMessage(error, 'No se pudieron leer las vinculaciones guardadas.')
-      return intents.value
-    }
-  }
-
-  /**
-   * Publishes the commands of named intent steps atomically with their
-   * progress. The link module owns which commands and in what order; this is
-   * only the store edge that runs the transaction and refreshes the status.
-   */
-  async function publishIntentCommands(
-    id: string,
-    commands: IntentCommandInput[],
-  ): Promise<PublishIntentCommandsResult | null> {
-    if (isReadOnlyDemoActive() || !isReady()) return null
-    try {
-      const result = await run(publishIntentCommandsEffect(id, commands))
-      await run(refreshIntentState())
-      if (result.published.length > 0) void syncNow()
-      return result
-    } catch (error) {
-      surfaceEnqueueError(error)
-      return null
-    }
-  }
-
-  /** The still-queued command a named intent step owns, if any. */
-  async function findIntentCommand(intentId: string, step: string): Promise<OutboxEntry | null> {
-    if (isReadOnlyDemoActive() || !isReady()) return null
-    const entries = await run(listOutbox())
-    return (
-      entries.find((entry) => entry.intent?.intentId === intentId && entry.intent.step === step) ??
-      null
-    )
-  }
-
-  /**
-   * Queued private quote configuration for an instrument, if the ordinary
-   * editor path already wrote one. The link adopts it instead of publishing a
-   * duplicate.
-   */
-  async function findQueuedUserInstrumentCommand(
-    instrumentId: string,
-    trackingId: string | null,
-  ): Promise<{ seq: number; commandId: string; action: 'create' | 'update' | 'remove' } | null> {
-    if (isReadOnlyDemoActive() || !isReady()) return null
-    try {
-      const entries = await run(listOutbox())
-      const match = entries.find((entry) => {
-        if (entry.intent) return false
-        const command = entry.command
-        if (!('entityType' in command) || command.entityType !== 'userInstrument') return false
-        if (command.action === 'create') {
-          const data = command.data as { id?: unknown; instrumentId?: unknown }
-          return data.id === instrumentId || data.instrumentId === instrumentId
-        }
-        if (command.action === 'remove')
-          return command.entityId === instrumentId || command.entityId === trackingId
-        return (
-          command.action === 'update' &&
-          (command.entityId === instrumentId || command.entityId === trackingId)
-        )
-      })
-      return match
-        ? {
-            seq: match.seq,
-            commandId: match.command.commandId,
-            action: match.command.action as 'create' | 'update' | 'remove',
-          }
-        : null
-    } catch (error) {
-      lastError.value = errorMessage(error, 'No se pudo leer la configuración pendiente.')
-      return null
-    }
-  }
-
-  /** The read model already proves a dependency effect; do not resend it. */
-  async function completeIntentStep(id: string, step: string): Promise<void> {
-    if (isReadOnlyDemoActive() || !isReady()) return
-    try {
-      await run(completeIntentStepEffect(id, step))
-      await run(refreshIntentState())
-    } catch (error) {
-      lastError.value = errorMessage(error, 'No se pudo confirmar la vinculación.')
-    }
-  }
-
-  /** Rebuilds a step whose command disappeared before being acknowledged. */
-  async function reopenIntentStep(id: string, step: string): Promise<void> {
-    if (isReadOnlyDemoActive() || !isReady()) return
-    try {
-      await run(reopenIntentStepEffect(id, step))
-      await run(refreshIntentState())
-    } catch (error) {
-      lastError.value = errorMessage(error, 'No se pudo retomar la vinculación.')
-    }
-  }
-
-  async function markIntentWaiting(id: string, reason: IntentWaitReason): Promise<void> {
-    if (isReadOnlyDemoActive() || !isReady()) return
-    try {
-      await run(markIntentWaitingEffect(id, reason))
-      await run(refreshIntentState())
-    } catch (error) {
-      lastError.value = errorMessage(error, 'No se pudo guardar el estado de la vinculación.')
-    }
-  }
-
-  async function failIntent(id: string, message: string): Promise<void> {
-    if (isReadOnlyDemoActive() || !isReady()) return
-    try {
-      await run(failDurableIntentEffect(id, message))
-      await run(refreshIntentState())
-    } catch (error) {
-      lastError.value = errorMessage(error, 'No se pudo guardar el fallo de la vinculación.')
-    }
-  }
-
-  async function cancelIntentStep(id: string, step: string): Promise<void> {
-    if (isReadOnlyDemoActive() || !isReady()) return
-    try {
-      await run(cancelIntentStepEffect(id, step))
-      await run(refreshIntentState())
-    } catch (error) {
-      lastError.value = errorMessage(error, 'No se pudo cancelar el objetivo de la vinculación.')
-    }
-  }
-
-  /** Explicit retry: same movement identity, a new command attempt. */
-  async function retryIntent(id: string): Promise<DurableIntentView | null> {
-    if (isReadOnlyDemoActive() || !isReady()) return null
-    try {
-      const view = await run(retryDurableIntent(id))
-      await run(refreshIntentState())
-      if (view) {
-        await run(resumeIntents())
-        if (pendingCount.value > 0) void syncNow()
-      }
-      return view
-    } catch (error) {
-      lastError.value = errorMessage(error, 'No se pudo reintentar la vinculación.')
-      return null
-    }
-  }
-
-  /**
-   * Cancels what is still cancellable. An already-claimed request is
-   * reconciled by the normal flush before the discard is reported as final.
-   */
-  async function discardIntent(id: string) {
-    if (isReadOnlyDemoActive() || !isReady()) return null
-    try {
-      const result = await run(discardDurableIntent(id))
-      await run(refreshIntentState())
-      if (result && !result.finalized) void syncNow()
-      return result
-    } catch (error) {
-      lastError.value = errorMessage(error, 'No se pudo descartar la vinculación.')
-      return null
-    }
-  }
-
-  /** Publishes pending intent commands now, even offline (they are queue-local). */
-  async function resumePendingIntents(): Promise<void> {
-    if (isReadOnlyDemoActive() || !isReady()) return
-    await run(resumeIntents())
-    await run(refreshIntentState().pipe(Effect.orElseSucceed(() => undefined)))
-  }
-
-  /**
-   * Accepts a durable confirmation keyed by the financial action, or returns
-   * the record a concurrent tab already wrote. Idempotent by construction.
-   */
-  async function acceptPendingConfirmation(
-    input: AcceptDurableIntentInput & { id: string },
-  ): Promise<DurableIntentView | null> {
-    if (isReadOnlyDemoActive() || !isReady()) return null
-    try {
-      const { view } = await run(acceptOrReadDurableIntent(input))
-      await run(refreshIntentState())
-      return view
-    } catch (error) {
-      surfaceEnqueueError(error)
-      return null
-    }
-  }
-
-  /** Forgets a settled intent once it can no longer prevent a duplicate. */
-  async function deleteIntent(id: string): Promise<boolean> {
-    if (isReadOnlyDemoActive() || !isReady()) return false
-    try {
-      const deleted = await run(deleteDurableIntent(id))
-      if (deleted) await run(refreshIntentState())
-      return deleted
-    } catch (error) {
-      lastError.value = errorMessage(error, 'No se pudo retirar una intención confirmada.')
-      return false
     }
   }
 
@@ -1653,21 +1408,11 @@ export const useSyncStore = defineStore('sync', () => {
     peekPendingCreateId,
     mergeIntoPendingCreate,
     cancelPendingCreate,
-    acceptIntent,
-    acceptPendingConfirmation,
-    deleteIntent,
-    publishIntentCommands,
-    listIntents,
-    findIntentCommand,
-    findQueuedUserInstrumentCommand,
-    completeIntentStep,
-    reopenIntentStep,
-    markIntentWaiting,
-    failIntent,
-    cancelIntentStep,
-    retryIntent,
-    discardIntent,
-    resumePendingIntents,
+    // Intent operations live in `intent-execution.ts` (the Pinia edge over
+    // `durable-intents`); the store exposes only readiness and the storage
+    // runner they need, plus the reactive intent state they refresh.
+    isReady,
+    runStorage: run,
   }
 })
 
@@ -1676,7 +1421,8 @@ function versionOf(entity: CachedEntity): number {
   return typeof raw === 'number' ? raw : 0
 }
 
-function errorMessage(error: unknown, fallback: string): string {
+/** Shared by the store and the intent-execution edge for user-facing failures. */
+export function errorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error) return error.message
   if (typeof error === 'object' && error !== null && 'message' in error) {
     const message = (error as { message?: unknown }).message

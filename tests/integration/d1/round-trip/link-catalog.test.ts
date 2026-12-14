@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as marketRepository from '../../../../src/db/repositories/market'
 import * as transactionsRepository from '../../../../src/db/repositories/transactions'
 import { runWithDb } from '../../../../src/db/database'
+import { discardIntent, retryIntent } from '../../../../src/lib/client/intent-execution'
 import { useMarketStore } from '../../../../src/stores/market'
 import {
   addLinkInstrument,
@@ -171,7 +172,7 @@ describe('vinculación con una cotización recién configurada (#491)', () => {
       await runWithDb(trip.testDb.db, marketRepository.listUserInstrumentsByUser(trip.userId)),
     ).toHaveLength(0)
 
-    const discarded = await trip.syncStore.discardIntent(failed.intent.id)
+    const discarded = await discardIntent(failed.intent.id)
     expect(discarded).toMatchObject({ finalized: true, cancelled: 2, kept: 0 })
     const [view] = await trip.intents()
     expect(view.steps.every((step) => step.state === 'cancelled')).toBe(true)
@@ -188,7 +189,7 @@ describe('vinculación con una cotización recién configurada (#491)', () => {
     await trip.reload()
     const failed = await waitForIntent(trip, (view) => view.intent.state === 'failed')
 
-    await trip.syncStore.retryIntent(failed.intent.id)
+    await retryIntent(failed.intent.id)
     await waitForIntent(trip, (view) => view.intent.state === 'confirmed')
 
     const attempts = (

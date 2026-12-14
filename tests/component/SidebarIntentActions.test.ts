@@ -20,6 +20,7 @@ import {
   PARTIAL_CONFIRMATION_MESSAGE,
   resumePendingConfirmations,
 } from '../../src/lib/client/recurring-write'
+import { listIntents } from '../../src/lib/client/intent-execution'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useRecurringStore } from '../../src/stores/recurring'
 import { useSyncStore } from '../../src/stores/sync'
@@ -138,7 +139,7 @@ async function setupPendingConfirmation(): Promise<{ pendingId: string; transact
   } finally {
     pendingDb.close()
   }
-  await syncStore.listIntents()
+  await listIntents()
   return { pendingId: 'srv-pending', transactionId: outcome.transactionId }
 }
 
