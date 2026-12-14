@@ -28,6 +28,9 @@ function summarize(runs) {
 
 async function installPerformanceObservers(page) {
   await page.addInitScript(() => {
+    // The demo opens the guided tour, whose overlay blocks the navigation clicks.
+    window.localStorage.setItem('finance-tour-desktop-seen', '1')
+    window.localStorage.setItem('finance-tour-mobile-seen', '1')
     const metrics = {
       appReadyMs: 0,
       largestContentfulPaintMs: 0,
