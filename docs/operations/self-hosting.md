@@ -13,6 +13,9 @@ bun run dev:worktree     # Astro con hot reload en el puerto del worktree
 marcha (y en qué URL), si `BETTER_AUTH_URL` no coincide con su puerto y qué cuentas hay en la D1
 local. Solo lee. Un servidor en el puerto de otro worktree usa otra D1: tu contraseña no vale allí.
 
+`bun run db:query "<sql>"` consulta en solo lectura la D1 local de este worktree (sin SQL, lista las
+tablas).
+
 Para probar en un móvil real:
 
 - Misma Wi-Fi (iPhone o Android): `bun run dev:worktree --lan` escucha en la red y pone
