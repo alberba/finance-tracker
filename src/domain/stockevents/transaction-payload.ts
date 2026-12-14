@@ -3,6 +3,7 @@ import type {
   StockEventsSymbolMapping,
   Transaction,
 } from '../../scripts/types'
+import { isTrade } from '../transactions/movement-types'
 
 export interface StockEventsTransactionPayload {
   watchlistId: string
@@ -50,7 +51,7 @@ export function buildStockEventsTransactionPayload(
   toCash = false,
   isCrypto = false,
 ): StockEventsTransactionPayload | null {
-  if (tx.type !== 'investment' || !tx.symbol || !watchlistId) {
+  if (!isTrade(tx.type) || !tx.symbol || !watchlistId) {
     return null
   }
   const units = Number(tx.units)

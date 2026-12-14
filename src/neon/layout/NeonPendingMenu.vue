@@ -6,7 +6,7 @@ import { useMoneyFormatter } from '../../composables/useMoneyFormatter'
 import { signedAmount } from '../../domain/transactions/registry'
 import { categoryNameOf } from '../../lib/categories'
 import { formatDayMonth, formatDueLabel } from '../../lib/format'
-import type { PendingMovement } from '../../scripts/types'
+import type { PendingMovement, TransactionType } from '../../scripts/types'
 import { todayISO } from '../../scripts/utils'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useRecurringStore } from '../../stores/recurring'
@@ -29,6 +29,14 @@ const recurringStore = useRecurringStore()
 const financialStateStore = useFinancialStateStore()
 const { formatMovementAmount, formatSignedMoney } = useMoneyFormatter()
 const { openPendingEdit } = useEntrySheet()
+
+/** Income reads in gain; the rest in plain text. */
+const AMOUNT_TEXT: Record<TransactionType, string> = {
+  expense: 'text-text',
+  income: 'text-gain',
+  investment: 'text-text',
+  saving: 'text-text',
+}
 
 const pending = computed(() => recurringStore.openPendingMovements)
 const triggerLabel = computed(() => {
@@ -156,7 +164,7 @@ function skip(): void {
           <span class="flex items-center gap-0.5">
             <span
               class="font-display text-figure-row font-semibold whitespace-nowrap tabular-nums"
-              :class="item.type === 'income' ? 'text-gain' : 'text-text'"
+              :class="AMOUNT_TEXT[item.type]"
             >
               {{ formatMovementAmount(item) }}
             </span>

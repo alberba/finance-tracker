@@ -2,6 +2,7 @@ import type { BudgetRow, BudgetViewModel } from '../../../domain/budget/view-mod
 import { formatMoney, formatMonthName } from '../../../lib/format'
 import { ALL_MONTHS, asMonth, atMonth, type Month } from '../../../lib/month'
 import { round2 } from '../../../lib/number'
+import { MOVEMENT_TYPES } from '../../../domain/transactions/movement-types'
 import type { BudgetType } from '../../../scripts/types'
 
 // «Hacer el presupuesto» of Presupuesto (artboard «Presupuesto ·
@@ -40,32 +41,13 @@ export interface PrepareGroup {
   rows: PrepareRow[]
 }
 
-const GROUP_DEFS: {
-  type: BudgetType
-  label: string
-  note: string
-  swatch: string
-}[] = [
-  {
-    type: 'income',
-    label: 'Lo que entra',
-    note: 'Ingresos que esperas este mes.',
-    swatch: 'bg-soft',
-  },
-  {
-    type: 'expense',
-    label: 'Gastos',
-    note: 'Lo que pagas y lo que gastas cada mes.',
-    swatch: 'bg-peach',
-  },
-  { type: 'saving', label: 'Ahorro', note: 'Apartado para tus objetivos.', swatch: 'bg-lilac3' },
-  {
-    type: 'investment',
-    label: 'Inversión',
-    note: 'Las compras recurrentes del mes.',
-    swatch: 'bg-lilac',
-  },
-]
+/** Every budget type's group, in the order the sheet shows them. */
+const GROUP_DEFS: Record<BudgetType, { label: string; note: string; swatch: string }> = {
+  income: { label: 'Lo que entra', note: 'Ingresos que esperas este mes.', swatch: 'bg-soft' },
+  expense: { label: 'Gastos', note: 'Lo que pagas y lo que gastas cada mes.', swatch: 'bg-peach' },
+  saving: { label: 'Ahorro', note: 'Apartado para tus objetivos.', swatch: 'bg-lilac3' },
+  investment: { label: 'Inversión', note: 'Las compras recurrentes del mes.', swatch: 'bg-lilac' },
+}
 
 /** The month to prepare: the one after the month in progress; null in December, in a past year or in a future one. */
 export function prepareTarget(view: BudgetViewModel): Month | null {
@@ -107,14 +89,12 @@ function buildRow(type: BudgetType, row: BudgetRow, current: Month, target: Mont
 /** Every budget type as a group with its categories as rows; types without categories keep an empty group. */
 export function buildPrepareGroups(view: BudgetViewModel, target: Month): PrepareGroup[] {
   const current = asMonth(view.currentMonth) ?? 1
-  return GROUP_DEFS.map((def) => ({
-    type: def.type,
-    id: def.type,
-    label: def.label,
-    note: def.note,
-    swatch: def.swatch,
-    income: def.type === 'income',
-    rows: view.types[def.type].rows.map((row) => buildRow(def.type, row, current, target)),
+  return (Object.keys(GROUP_DEFS) as BudgetType[]).map((type) => ({
+    type,
+    id: type,
+    ...GROUP_DEFS[type],
+    income: MOVEMENT_TYPES[type].flow === 'in',
+    rows: view.types[type].rows.map((row) => buildRow(type, row, current, target)),
   }))
 }
 
@@ -149,9 +129,17 @@ export function seedValue(row: PrepareRow, mode: StartMode): number {
   return row.average ?? row.current
 }
 
+/** The types whose ± moves in large steps: income and investment. */
+const LARGE_STEP: Record<BudgetType, boolean> = {
+  income: true,
+  expense: false,
+  saving: false,
+  investment: true,
+}
+
 /** The amount a ± press moves: income and investment move in large steps, the rest by size. */
 export function stepFor(type: BudgetType, value: number): number {
-  if (type === 'income' || type === 'investment') return 50
+  if (LARGE_STEP[type]) return 50
   return value < 100 ? 5 : 10
 }
 

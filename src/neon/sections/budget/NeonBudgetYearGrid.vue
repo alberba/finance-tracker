@@ -7,6 +7,7 @@ import NeonBudgetPlanEditor from './NeonBudgetPlanEditor.vue'
 import NeonBudgetYearBar from './NeonBudgetYearBar.vue'
 import {
   gridAria,
+  excessTone,
   gridLegend,
   saveLabel,
   shortMonth,
@@ -156,7 +157,7 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
                   v-if="view === 'quarter'"
                   class="basis-full"
                   :bar="cell.bar"
-                  :excess="type === 'income' ? 'gain' : 'loss'"
+                  :excess="excessTone(type)"
                 />
               </div>
             </td>

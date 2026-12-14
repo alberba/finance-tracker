@@ -1,4 +1,5 @@
 import { buildSavingGoals } from '../../../domain/goals/view-model'
+import { movementType } from '../../../domain/transactions/movement-types'
 import { categoryById, categoryNameOf } from '../../../lib/categories'
 import { savingGoals } from '../../../lib/goals'
 import { formatMonthName, formatNumber } from '../../../lib/format'
@@ -74,7 +75,7 @@ export interface GoalPlan {
 export function goalPlans(state: Pick<State, 'goals' | 'transactions' | 'categories'>): GoalPlan[] {
   const first = new Map<string, string>()
   for (const tx of state.transactions) {
-    if (tx.type !== 'saving' || !tx.date) continue
+    if (!movementType(tx.type)?.savingsGoal || !tx.date) continue
     if (!tx.categoryId) continue
     const seen = first.get(tx.categoryId)
     if (!seen || tx.date < seen) first.set(tx.categoryId, tx.date)
@@ -291,7 +292,7 @@ export function monthlySaving(
       (cell) =>
         cell.year === year &&
         cell.month === month &&
-        categoryById(state.categories, cell.categoryId)?.kind === 'saving',
+        (movementType(categoryById(state.categories, cell.categoryId)?.kind)?.savingsGoal ?? false),
     )
     .reduce((sum, cell) => sum + Number(cell.amount || 0), 0)
 }

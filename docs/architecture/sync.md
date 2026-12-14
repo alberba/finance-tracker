@@ -72,15 +72,3 @@ movimiento), y la importación recrea cada colección con el constructor de fila
 `src/pages/api/data/import.ts`, donde un campo nuevo de la copia sí se añade a mano.
 `tests/integration/d1/api/data-export-import.test.ts` (`seedFullDataset`) comprueba que exportar
 → importar → exportar no pierde nada: rellena el campo nuevo en la semilla.
-
-## Tocar el tipo de movimiento
-
-Añadir o cambiar un tipo (`income`, `expense`, `investment`, `saving`…) afecta además a sitios que
-el compilador no siempre marca. Tras `bun run check`, busca el tipo con `grep -rn` en:
-
-- `src/lib/finance-core.ts` y `src/neon/dashboard/view-model.ts`: totales y patrimonio.
-- `src/domain/transactions/registry.ts`, `src/neon/entry/` (tipos de la hoja de alta,
-  `entry-types.ts`) y `src/neon/sections/transactions/`: etiquetas y formulario.
-- `src/stores/recurring.ts` y `src/domain/recurring/pending.ts`: reglas y pendientes.
-- `src/data/demo-seed.ts` (y regenerar `src/data/demo-bootstrap.json` con `bunx tsx scripts/generate-demo-bootstrap.ts`) y `src/lib/client/webmcp.ts`.
-- `tests/unit/finance-core.test.ts` y `tests/unit/neon-dashboard-view-model.test.ts`.

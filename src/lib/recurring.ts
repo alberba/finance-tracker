@@ -1,4 +1,5 @@
 import type { PendingMovement, RecurringRule } from '../scripts/types'
+import { MOVEMENT_TYPES } from '../domain/transactions/movement-types'
 
 /**
  * Derived readings of the recurring collections (#613, following the pattern
@@ -25,11 +26,11 @@ export function pendingMovementsOfRule(
 }
 
 /**
- * The rules that generate pending movements: every type except investment,
- * whose repeating purchases live in Inversión and are not listed here.
+ * The rules that generate pending movements (`generatesPendings`): not an
+ * investment, whose repeating purchases live in Inversión and are not listed here.
  */
 export function rulesThatGeneratePendings(
   recurringRules: readonly RecurringRule[] | undefined,
 ): RecurringRule[] {
-  return (recurringRules ?? []).filter((rule) => rule.type !== 'investment')
+  return (recurringRules ?? []).filter((rule) => MOVEMENT_TYPES[rule.type].generatesPendings)
 }

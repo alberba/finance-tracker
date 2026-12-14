@@ -1,5 +1,6 @@
 import type { DiagnosticCode } from '../../../domain/reports/diagnostic'
 import { positionValue } from '../../../domain/investment/view-model'
+import { isTrade } from '../../../domain/transactions/movement-types'
 import { accountsOfKind } from '../../../lib/accounts'
 import { movementBelongsToInvestmentAsset } from '../../../lib/finance-core'
 import { ALL_MONTHS, type Month } from '../../../lib/month'
@@ -18,7 +19,7 @@ export function diagnosePositions(
   const visible = selected.filter((asset) => visibleIds.includes(asset.id))
   const checks: DiagnosticCode[] = [visible.length ? 'position-visible' : 'position-empty']
   const later = ALL_MONTHS.filter((candidate) => candidate > month)
-  const moves = state.transactions.filter((tx) => tx.type === 'investment')
+  const moves = state.transactions.filter((tx) => isTrade(tx.type))
 
   const attribution = new Set<DiagnosticCode>()
   const instruments = new Set(state.instruments.map((instrument) => instrument.id))

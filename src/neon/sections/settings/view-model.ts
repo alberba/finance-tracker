@@ -1,6 +1,7 @@
 import { INSTRUMENT_TYPE_LABEL, providerLabel } from '../../../domain/investment/instrument-labels'
 import { ruleMonthlyEquivalent } from '../../../domain/investment/view-model'
 import { frequencyText } from '../../../domain/recurring/occurrences'
+import { isTransfer, netSign } from '../../../domain/transactions/movement-types'
 import type { AssetRowViewModel, StockEventsSyncSummary } from '../../../domain/settings/view-model'
 import type { NeonTheme } from '../../../lib/client/neon-theme'
 import { activeEntities } from '../../../lib/finance-core'
@@ -248,16 +249,15 @@ export function rulesTable(
         : rule.active
           ? 'Sin vencimientos'
           : 'En pausa',
-    amount:
-      rule.type === 'saving'
-        ? formatMoney(rule.amount)
-        : formatSignedMoney(rule.type === 'income' ? rule.amount : -rule.amount),
-    income: rule.type === 'income',
+    amount: isTransfer(rule.type)
+      ? formatMoney(rule.amount)
+      : formatSignedMoney(netSign(rule.type) * rule.amount),
+    income: netSign(rule.type) > 0,
     active: rule.active,
   }))
   const net = own
-    .filter((rule) => rule.active && rule.type !== 'saving')
-    .reduce((sum, rule) => sum + (rule.type === 'income' ? 1 : -1) * ruleMonthlyEquivalent(rule), 0)
+    .filter((rule) => rule.active && !isTransfer(rule.type))
+    .reduce((sum, rule) => sum + netSign(rule.type) * ruleMonthlyEquivalent(rule), 0)
   return { rows, net, netText: `≈ ${formatSignedMoney(net)}` }
 }
 

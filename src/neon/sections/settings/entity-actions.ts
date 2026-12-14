@@ -1,6 +1,7 @@
 import { observeReportOutcome } from '../../../lib/client/report-observations'
 import { useToast } from '../../../composables/useToast'
 import { inferInstrumentType } from '../../../domain/investment/symbol-matching'
+import { isTrade } from '../../../domain/transactions/movement-types'
 import { formatMoney } from '../../../lib/format'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMarketStore } from '../../../stores/market'
@@ -115,7 +116,7 @@ export function useEntityActions(kind: EntityKind) {
     const quoteSymbol = ticker.trim().toUpperCase()
     const heldIds = new Set(
       financialStateStore.state.transactions
-        .filter((tx) => tx.type === 'investment' && tx.destinationAccountId === assetId)
+        .filter((tx) => isTrade(tx.type) && tx.destinationAccountId === assetId)
         .map((tx) => tx.instrumentId)
         .filter((id): id is string => Boolean(id)),
     )

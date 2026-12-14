@@ -1,5 +1,6 @@
 import type { Instrument, Quote, State, Transaction } from '../../scripts/types'
 import { round2, round8 } from '../../lib/number'
+import { isTrade } from '../transactions/movement-types'
 
 export interface InstrumentValuation {
   instrument: Instrument
@@ -43,7 +44,7 @@ export function calculateInstrumentUnits(
 }
 
 function isTransactionForInstrument(transaction: Transaction, instrument: Instrument): boolean {
-  return transaction.type === 'investment' && transaction.instrumentId === instrument.id
+  return isTrade(transaction.type) && transaction.instrumentId === instrument.id
 }
 
 /**
@@ -61,7 +62,7 @@ export function lastOperationUnitPrice(
   const latest = transactions
     .filter(
       (transaction) =>
-        transaction.type === 'investment' &&
+        isTrade(transaction.type) &&
         transaction.instrumentId === instrumentId &&
         (!destinationAccountId || transaction.destinationAccountId === destinationAccountId) &&
         Number.isFinite(Number(transaction.unitPrice)) &&

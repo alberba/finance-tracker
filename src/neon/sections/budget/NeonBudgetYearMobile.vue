@@ -17,6 +17,7 @@ import NeonBudgetYearBar from './NeonBudgetYearBar.vue'
 import {
   buildMonthList,
   defaultCursor,
+  excessTone,
   monthAria,
   moveCursor,
   navigation,
@@ -49,7 +50,7 @@ const list = computed(() =>
 const planRow = computed(
   () => current.value.rows.find((row) => row.categoryId === planCategoryId.value) ?? null,
 )
-const excess = computed(() => (type.value === 'income' ? 'gain' : 'loss'))
+const excess = computed(() => excessTone(type.value))
 
 const financial = useFinancialStateStore()
 useScreenDiagnostic('budget', () =>

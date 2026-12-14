@@ -15,6 +15,7 @@ import {
 import { ALL_MONTHS, asMonth, atMonth, type Month } from '../../../lib/month'
 import { parseDecimal, round2 } from '../../../lib/number'
 import type { Tone } from '../../../lib/tone'
+import { MOVEMENT_TYPES } from '../../../domain/transactions/movement-types'
 import type { BudgetType } from '../../../scripts/types'
 
 // «El año», the yearly screen of Presupuesto (artboard «Presupuesto ·
@@ -45,9 +46,19 @@ export const REMAINING_LABEL: Record<BudgetType, string> = {
   investment: 'Queda por invertir',
 }
 
+/** Whether the type's budget is a target to reach (income) rather than a ceiling. */
+function isFloor(type: BudgetType): boolean {
+  return MOVEMENT_TYPES[type].budget === 'floor'
+}
+
+/** How a bar paints what passes the budget: good news on a target, bad on a ceiling. */
+export function excessTone(type: BudgetType): Tone {
+  return isFloor(type) ? 'gain' : 'loss'
+}
+
 /** Header of the month list's last column. */
 export function remainingHead(type: BudgetType): string {
-  return type === 'income' ? 'Falta o sobra' : 'Queda o pasado'
+  return isFloor(type) ? 'Falta o sobra' : 'Queda o pasado'
 }
 
 /** «septiembre». */
@@ -86,7 +97,7 @@ export function deviationTone(
 ): Tone | null {
   const diff = actual - plan
   if (Math.abs(diff) < 0.005) return null
-  if (type === 'income') return diff > 0 ? 'gain' : closed ? 'loss' : null
+  if (isFloor(type)) return diff > 0 ? 'gain' : closed ? 'loss' : null
   return diff > 0 ? 'loss' : null
 }
 
@@ -387,10 +398,9 @@ export function buildGrid(
 
 /** The legend over the grid. */
 export function gridLegend(type: BudgetType, view: YearView): string {
-  const tones =
-    type === 'income'
-      ? 'En verde, lo que supera lo previsto; en rojo, lo que queda por debajo.'
-      : 'En rojo, lo que se sale del presupuesto.'
+  const tones = isFloor(type)
+    ? 'En verde, lo que supera lo previsto; en rojo, lo que queda por debajo.'
+    : 'En rojo, lo que se sale del presupuesto.'
   return (
     `Cifra grande: lo ${PAST_LABEL[type].toLowerCase()}. Debajo, el presupuesto: haz clic para cambiarlo. ${tones}` +
     `${view === 'quarter' ? ' La raya marca el presupuesto.' : ''} El nombre de la categoría abre su plan del año.`
@@ -424,7 +434,7 @@ export interface MonthLine {
 
 export function remainingText(type: BudgetType, left: number): string {
   if (Math.abs(left) < 0.005) return 'Sin diferencia'
-  const word = type === 'income' ? (left > 0 ? 'Falta' : 'Sobra') : left > 0 ? 'Queda' : 'Pasado'
+  const word = isFloor(type) ? (left > 0 ? 'Falta' : 'Sobra') : left > 0 ? 'Queda' : 'Pasado'
   return `${word} ${whole(left)} €`
 }
 

@@ -2,6 +2,7 @@ import type { InvestmentEntryPreset } from '../../../composables/useEntrySheet'
 import { returnPercent } from '../../../domain/investment/return-percent'
 import type { PositionEvolution } from '../../../domain/investment/position-evolution'
 import type { AccountPosition, UninstrumentedHolding } from '../../../domain/investment/positions'
+import { isTrade } from '../../../domain/transactions/movement-types'
 import type {
   InvestmentAccount,
   InvestmentDashboardViewModel,
@@ -191,8 +192,7 @@ function assetMovements(state: State, position: InvestmentAccount): Transaction[
   if (!asset) return []
   return state.transactions
     .filter(
-      (tx): tx is Transaction =>
-        tx.type === 'investment' && movementBelongsToInvestmentAsset(tx, asset),
+      (tx): tx is Transaction => isTrade(tx.type) && movementBelongsToInvestmentAsset(tx, asset),
     )
     .sort(newestFirst)
 }
@@ -467,7 +467,7 @@ export function assetDetail(
       categoryId:
         last?.categoryId ??
         state.categories.find(
-          (category) => category.kind === 'investment' && category.name === position.name,
+          (category) => isTrade(category.kind) && category.name === position.name,
         )?.id ??
         null,
       accountId: last?.accountId,

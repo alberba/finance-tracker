@@ -3,6 +3,7 @@ import { computed } from 'vue'
 
 import { useSetup } from '../../../composables/useSetup'
 import { accountsOfKind } from '../../../lib/accounts'
+import type { BudgetType } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import NeonButton from '../../ui/NeonButton.vue'
 
@@ -10,6 +11,14 @@ import NeonButton from '../../ui/NeonButton.vue'
 // that had none) the app can't register anything yet, so it asks for one.
 const financial = useFinancialStateStore()
 const setup = useSetup()
+
+/** The categories the setup counts: the income and expense ones it walks through. */
+const SETUP_CATEGORY: Record<BudgetType, boolean> = {
+  income: true,
+  expense: true,
+  saving: false,
+  investment: false,
+}
 
 const lines = computed(() => {
   const { state } = financial
@@ -36,9 +45,7 @@ const lines = computed(() => {
     {
       label: 'Categorías',
       value: count(
-        state.categories.filter(
-          (category) => category.kind === 'income' || category.kind === 'expense',
-        ).length,
+        state.categories.filter((category) => SETUP_CATEGORY[category.kind]).length,
         'categoría',
         'categorías',
         'Ninguna',
