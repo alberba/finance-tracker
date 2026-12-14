@@ -20,6 +20,11 @@
 - See a UI change: `bun run shot <ruta…>` (1512 and 390 px, demo data or `--account`, dark theme,
   no entry animation; starts this worktree's server if needed) writes PNGs to `.scratch/shots/`.
   Don't write ad-hoc Playwright scripts for screenshots.
+- Browser preview tools (T3 `preview_*`, Claude Browser): run `bun run dev:status` first, because a
+  server from an earlier turn is gone (`ERR_CONNECTION_REFUSED`, 6 times). Open your own tab: an
+  old `tabId` may be closed or belong to another session. Reload with `preview_navigate`, not
+  `location.reload()` inside `preview_evaluate` (the evaluation dies with the page). Target
+  elements by role, label or `data-*`, not by a class that matches every row (strict mode).
 - Run or log in locally (dev server, `dev:account`, `shot`, `db:query`, phone): read
   [dev-local](docs/operations/dev-local.md). Docker, SQLite and production on Oracle:
   [self-hosting](docs/operations/self-hosting.md); Better Auth:
