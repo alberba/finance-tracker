@@ -427,6 +427,53 @@ describe('round trip: cuenta de inversión destino', () => {
     })
   })
 
+  it('keeps the investment destination along a recurring rule, its pending and the confirmed movement', async () => {
+    Object.assign(window, { __FINANCE_TODAY__: '2026-10-01' })
+    const { useRecurringStore } = await import('../../../../src/stores/recurring')
+    const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
+    const cryptoCategoryId = useFinancialStateStore().state.categories.find(
+      (category) => category.kind === 'investment' && category.name === 'Crypto',
+    )!.id
+    expect(
+      await useRecurringStore().addRule({
+        type: 'investment',
+        accountId: ids.cash,
+        destinationAccountId: ids.bitvavo,
+        categoryId: cryptoCategoryId,
+        description: 'Compra mensual ETH',
+        amount: 200,
+        symbol: 'ETH',
+        side: 'buy',
+        units: 2,
+        unitPrice: 100,
+        fee: 0,
+        frequency: 'monthly',
+        interval: 1,
+        startDate: '2026-10-01',
+      }),
+    ).toBe(true)
+
+    const withPending = await trip.reload()
+    expect(withPending.recurringRules[0]).toMatchObject({
+      type: 'investment',
+      destinationAccountId: ids.bitvavo,
+    })
+    expect(withPending.pendingMovements[0]).toMatchObject({
+      type: 'investment',
+      destinationAccountId: ids.bitvavo,
+    })
+
+    expect(
+      (await useRecurringStore().confirmPending(withPending.pendingMovements[0].id)).accepted,
+    ).toBe(true)
+    const confirmed = await trip.reload()
+    expect(confirmed.transactions.find((tx) => tx.type === 'investment')).toMatchObject({
+      accountId: ids.cash,
+      destinationAccountId: ids.bitvavo,
+    })
+    delete (window as Window & { __FINANCE_TODAY__?: string }).__FINANCE_TODAY__
+  })
+
   it('keeps the investment account when the movement is edited', async () => {
     const { useMovementsStore } = await import('../../../../src/stores/movements')
     await buy(ids.bitvavo)

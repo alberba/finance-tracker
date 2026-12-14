@@ -889,16 +889,19 @@ async function buildPendingData(
 }
 
 /**
- * The server id of a saving's destination, `null` when the template is not a
- * saving (clears a stale one) and `undefined` when it is a saving whose
- * destination cannot be resolved yet, so the caller skips the command.
+ * The server id of the template's destination (ADR-0012): a saving's cash
+ * account or an investment's investment account. `null` when the template
+ * carries none — for a saving the caller then skips the command, because a
+ * saving without a destination is meaningless; for an investment a missing
+ * destination simply sends `null`. `undefined` when a destination is present
+ * but cannot be resolved yet, so the caller skips the command and waits.
  */
 async function resolveDestination(template: {
   type: TransactionType
   destinationAccountId?: string
 }): Promise<string | null | undefined> {
-  if (template.type !== 'saving') return null
-  if (!template.destinationAccountId) return undefined
+  if (template.type !== 'saving' && template.type !== 'investment') return null
+  if (!template.destinationAccountId) return template.type === 'saving' ? undefined : null
   return (await settledAccountId(template.destinationAccountId)) ?? undefined
 }
 

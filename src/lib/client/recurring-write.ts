@@ -602,6 +602,14 @@ async function buildPendingConfirmationCommand(
     if (!decision.resolved.destinationAccountId) return null
     destinationAccountId = await settledAccountId(decision.resolved.destinationAccountId)
     if (!destinationAccountId) return null
+  } else if (
+    decision.resolved.type === 'investment' &&
+    decision.resolved.destinationAccountId
+  ) {
+    // An investment may carry the investment account it lands in; present but
+    // unresolved, the confirmation waits instead of dropping it (ADR-0012).
+    destinationAccountId = await settledAccountId(decision.resolved.destinationAccountId)
+    if (!destinationAccountId) return null
   }
   const categoryId = await settledCategoryId(decision.resolved.categoryId)
   if (!categoryId) return null
