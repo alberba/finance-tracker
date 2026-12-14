@@ -4,8 +4,8 @@ El camino de un campo se lee en el código: la entrada de cada entidad en
 `src/lib/server/sync/entity-registry.ts` (con su mitad compartida en `command-schemas.ts`) ata
 Comando, tabla, repositorio, colección, decodificador de la copia JSON y ejemplo de contrato, y
 `tests/integration/d1/round-trip/entity-contract.test.ts` comprueba cada campo, también al
-exportar → importar → exportar. Aquí queda solo
-lo que el código no cuenta: el patrón, dos decisiones y la concurrencia entre pestañas.
+exportar → importar → exportar. Aquí queda solo lo que el código no cuenta: el patrón, dos
+decisiones y la concurrencia entre pestañas.
 
 ## Patrón por entidad
 
