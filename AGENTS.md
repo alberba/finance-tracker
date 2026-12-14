@@ -33,6 +33,17 @@
 - Adding or changing E2E cases, running E2E, CI or browser failures: read
   [playwright](docs/playwright.md).
 
+## Delegation
+
+`/implement-spec` and other fan-outs ask for maximum concurrency; here that hit the API rate limit
+and killed three implementers mid-ticket at once (#560, #561, #563). In this repo:
+
+- At most 3 implementer subagents running at a time; queue the rest of the frontier.
+- Each implementer commits after every green step and pushes its branch, so a resume after a
+  rate limit starts from the last commit, not from scratch.
+- `delegate_task` children run with `runtimeMode: "full-access"`: without it `html_preview`
+  rejects a file path ("only full-access threads may pass a path"), which failed 9 times.
+
 ## Execution
 
 Use `bun` (`bun install --frozen-lockfile`, `bun run <script>`, `bunx`); discover commands in `package.json`. Never `bun test`: it is Bun's own runner, not the `test` script.
