@@ -258,6 +258,14 @@ expone la app a Internet.
   arranque no crea otro administrador. `TEST_AUTH_ENABLED` no debe existir nunca.
 - **NPM**: proxy host `<dominio>` → `http://<ip-tailscale>:4321`, certificado Let's Encrypt,
   Force SSL y Websockets. No hace falta configuración avanzada.
+- **Compresión y caché**: la imagen arranca `server/node.mjs`, que envuelve el servidor
+  standalone de `@astrojs/node` (mismo `HOST`, `PORT` y TLS). El build Node deja junto a cada
+  fichero de `dist/client` sus variantes `.br` y `.gz`, y el servidor entrega la que acepte el
+  navegador sin comprimir por petición; el HTML y el JSON que renderiza Astro salen en brotli o
+  gzip con su `Content-Length`. `/_astro/*` es inmutable un año; fuentes, iconos y manifest, un
+  día más una semana de `stale-while-revalidate`; `sw.js`, `no-cache`. NPM no necesita activar
+  gzip: deja pasar las respuestas que ya traen `Content-Encoding` y no recomprime.
+  `node dist/server/entry.mjs` sigue arrancando, pero sin compresión.
 - **IP del cliente**: `CLIENT_IP_HEADER=x-real-ip`, que NPM sobrescribe con la IP real. Una
   cabecera `proxy_set_header` a nivel de servidor no sirve: nginx no la hereda en el
   `location /` de NPM.

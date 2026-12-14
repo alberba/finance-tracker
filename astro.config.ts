@@ -1,5 +1,7 @@
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import type { AstroIntegration } from 'astro'
 import { defineConfig } from 'astro/config'
 import cloudflare from '@astrojs/cloudflare'
 import node from '@astrojs/node'
@@ -13,6 +15,7 @@ import svgLoader from 'vite-svg-loader'
 import { sentryAstro as sentry } from '@sentry/astro/integration'
 
 import { hoistTransitiveImports } from './scripts/lib/vite-hoist-transitive-imports'
+import { precompressDirectory } from './server/precompress.mjs'
 
 const require = createRequire(import.meta.url)
 const selfHosted = process.env.DEPLOY_TARGET === 'node'
@@ -110,6 +113,22 @@ export default defineConfig({
   },
 
   integrations: [
+    ...(selfHosted
+      ? [
+          {
+            // `server/node.mjs` serves these `.br`/`.gz` siblings instead of compressing per request.
+            name: 'precompress-client-files',
+            hooks: {
+              'astro:build:done': async ({ dir, logger }) => {
+                const { files, bytes, brotliBytes } = await precompressDirectory(fileURLToPath(dir))
+                logger.info(
+                  `${files} files: ${Math.round(bytes / 1024)} kB → ${Math.round(brotliBytes / 1024)} kB brotli`,
+                )
+              },
+            },
+          } satisfies AstroIntegration,
+        ]
+      : []),
     vue({
       appEntrypoint: '/src/vue-app',
     }),

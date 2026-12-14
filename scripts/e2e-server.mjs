@@ -67,7 +67,7 @@ if (!nodeRuntime) {
   copyFileSync(resolve(dirname(configPath), '.dev.vars'), resolve(output, 'server/.dev.vars'))
 }
 const server = nodeRuntime
-  ? spawn(process.execPath, [resolve(output, 'server/entry.mjs')], { stdio: 'inherit', env })
+  ? spawn(process.execPath, [resolve('server/node.mjs'), output], { stdio: 'inherit', env })
   : spawn(
       'bunx',
       [
