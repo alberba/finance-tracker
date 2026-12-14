@@ -44,12 +44,16 @@ import {
 } from './movement-template'
 import { isReadOnlyDemoActive } from './demo-source'
 import {
+  UNREADABLE_INTENT_MESSAGE,
   acceptIntent,
   cancelIntentStep,
   completeIntentStep,
+  decodeIntentRequest,
   deleteIntent,
   discardIntent,
+  encodeIntentRequest,
   failIntent,
+  hasIntentEnvelope,
   listIntents,
   listUnresolvedIntentsOfKind,
   markIntentWaiting,
@@ -543,7 +547,7 @@ async function publishRuleWrite(intentId: string): Promise<void> {
     if (view.intent.failure || view.intent.discardRequested) return
     const stored = decodeRequest(view.intent.payload)
     if (!stored) {
-      await failIntent(intentId, 'No se pudo leer el cambio guardado.')
+      await failIntent(intentId, UNREADABLE_INTENT_MESSAGE)
       return
     }
     const ruleStep = stepOf(view, RULE_STEP)
@@ -960,31 +964,38 @@ function encodeRequest(request: RecurringRuleWriteRequest, currency: string): In
     calendar: request.calendar,
     currency,
   }
-  return {
-    ruleId: request.rule.id,
-    action: request.action,
-    data: JSON.stringify(stored),
-  }
+  return encodeIntentRequest(stored)
 }
 
 function decodeRequest(payload: IntentPayload): StoredRuleWrite | null {
+  // Sobre de versión 1 primero; the pre-envelope shape (a `data` JSON blob beside
+  // scalar ruleId/action keys) is still decoded for intents accepted before
+  // it. Both paths land on the same validation.
+  const enveloped = decodeIntentRequest<unknown>(payload)
+  if (enveloped !== null) return validateStoredRuleWrite(enveloped)
+  if (hasIntentEnvelope(payload)) return null
   const raw = payload.data
   if (typeof raw !== 'string' || !raw) return null
   try {
-    const parsed = JSON.parse(raw) as Partial<StoredRuleWrite> | null
-    if (!parsed || typeof parsed !== 'object') return null
-    if (typeof parsed.action !== 'string' || !isAction(parsed.action)) return null
-    if (!isRule(parsed.rule)) return null
-    const pendings = Array.isArray(parsed.pendings) ? parsed.pendings.filter(isPending) : []
-    return {
-      action: parsed.action,
-      rule: parsed.rule,
-      pendings,
-      calendar: isRule(parsed.calendar) ? parsed.calendar : null,
-      currency: typeof parsed.currency === 'string' && parsed.currency ? parsed.currency : 'EUR',
-    }
+    return validateStoredRuleWrite(JSON.parse(raw) as unknown)
   } catch {
     return null
+  }
+}
+
+function validateStoredRuleWrite(parsed: unknown): StoredRuleWrite | null {
+  if (!parsed || typeof parsed !== 'object') return null
+  const candidate = parsed as Partial<StoredRuleWrite>
+  if (typeof candidate.action !== 'string' || !isAction(candidate.action)) return null
+  if (!isRule(candidate.rule)) return null
+  const pendings = Array.isArray(candidate.pendings) ? candidate.pendings.filter(isPending) : []
+  return {
+    action: candidate.action,
+    rule: candidate.rule,
+    pendings,
+    calendar: isRule(candidate.calendar) ? candidate.calendar : null,
+    currency:
+      typeof candidate.currency === 'string' && candidate.currency ? candidate.currency : 'EUR',
   }
 }
 

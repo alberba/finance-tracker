@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../../../src/scripts/demo-mode', () => ({ isDemoMode: vi.fn(() => false) }))
 
 import {
+  acceptDurableIntent,
   listAll,
   listDurableIntents,
   openStorage,
@@ -15,6 +16,7 @@ import {
   type OutboxEntry,
 } from '../../helpers/client-storage'
 import { createTestPinia } from '../../helpers/pinia'
+import { decodeIntentRequest } from '../../../src/lib/client/intent-execution'
 import { resumeRecurringRuleWrites } from '../../../src/lib/client/recurring-rule-write'
 import { useFinancialStateStore } from '../../../src/stores/financial-state'
 import { useRecurringStore } from '../../../src/stores/recurring'
@@ -245,7 +247,10 @@ describe('regla recurrente — fases durables y reanudación (#493)', () => {
       interrupted.map((entry) => (entry.command as { entityType?: string }).entityType),
     ).toEqual(['recurringRule'])
     const ruleId = (interrupted[0].command as unknown as { data: { id: string } }).data.id
-    expect((await readIntents())[0].intent.payload.ruleId).toBe(ruleId)
+    expect(
+      decodeIntentRequest<{ rule: { id: string } }>((await readIntents())[0].intent.payload)?.rule
+        .id,
+    ).toBe(ruleId)
 
     // A restart resumes the stored occurrences with their accepted ids, once.
     await resumeRecurringRuleWrites()
@@ -299,5 +304,103 @@ describe('regla recurrente — fases durables y reanudación (#493)', () => {
       nextRunDate: '2026-04-01',
     })
     expect(await readCommands()).toHaveLength(3)
+  })
+
+  it('reanuda una intención guardada con el payload anterior al sobre (data JSON)', async () => {
+    setupState()
+    await startSync()
+    await seedRefs()
+
+    const ruleId = 'rule-anterior'
+    const pendingId = 'pending-anterior'
+    const rule = {
+      id: ruleId,
+      type: 'expense',
+      accountId: 'srv-account',
+      categoryId: 'srv-cat-vivienda',
+      description: 'Alquiler anterior',
+      amount: 900,
+      frequency: 'monthly',
+      interval: 1,
+      startDate: '2026-03-01',
+      endDate: null,
+      active: true,
+      lastExecutionDate: null,
+      nextOccurrenceDate: '2026-04-01',
+    }
+    const pending = {
+      id: pendingId,
+      occurrenceKey: `${ruleId}:2026-03-01`,
+      ruleId,
+      occurrenceDate: '2026-03-01',
+      type: 'expense',
+      accountId: 'srv-account',
+      categoryId: 'srv-cat-vivienda',
+      description: 'Alquiler anterior',
+      amount: 900,
+      status: 'pending',
+      createdAt: '2026-03-01T00:00:00.000Z',
+      updatedAt: '2026-03-01T00:00:00.000Z',
+      transactionId: null,
+    }
+    const storage = await openStorage(USER_ID)
+    try {
+      await acceptDurableIntent(storage, {
+        id: `recurringRuleWrite:${ruleId}:nonce-anterior`,
+        kind: 'recurringRuleWrite',
+        ownerUserId: USER_ID,
+        targetIds: [ruleId, pendingId],
+        payload: {
+          ruleId,
+          action: 'create',
+          data: JSON.stringify({
+            action: 'create',
+            rule,
+            pendings: [pending],
+            calendar: { ...rule, lastExecutionDate: '2026-03-01' },
+            currency: 'EUR',
+          }),
+        },
+        steps: ['rule', `pending:${pendingId}`, 'calendar'],
+      })
+    } finally {
+      storage.close()
+    }
+
+    await resumeRecurringRuleWrites()
+
+    expect((await readCommands()).map(commandLabel)).toEqual([
+      'recurringRule:create',
+      'pendingMovement:create',
+      'recurringRule:update',
+    ])
+  })
+
+  it('marca fallida una intención cuyo sobre ya no se puede leer, en vez de saltarla siempre', async () => {
+    setupState()
+    await startSync()
+    await seedRefs()
+
+    const ruleId = 'rule-roto'
+    const storage = await openStorage(USER_ID)
+    try {
+      await acceptDurableIntent(storage, {
+        id: `recurringRuleWrite:${ruleId}:nonce-roto`,
+        kind: 'recurringRuleWrite',
+        ownerUserId: USER_ID,
+        targetIds: [ruleId],
+        payload: { v: 1, data: '{esto no es json' },
+        steps: ['rule'],
+      })
+    } finally {
+      storage.close()
+    }
+
+    await resumeRecurringRuleWrites()
+
+    const view = (await readIntents())[0]
+    expect(view.intent.failure).toBe('No se pudo leer el cambio guardado.')
+    expect(view.intent.state).toBe('failed')
+    expect(await readCommands()).toHaveLength(0)
   })
 })

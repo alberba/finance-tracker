@@ -39,12 +39,16 @@ import {
 } from './durable-intents'
 import { forgetLinkTargets, rememberLinkTargets } from './link-targets'
 import {
+  UNREADABLE_INTENT_MESSAGE,
   acceptIntent,
   cancelIntentStep,
   completeIntentStep,
+  decodeIntentRequest,
+  encodeIntentRequest,
   failIntent,
   findIntentCommand,
   findQueuedUserInstrumentCommand,
+  hasIntentEnvelope,
   listIntents,
   markIntentWaiting,
   publishIntentCommands,
@@ -114,16 +118,17 @@ export async function linkInstrumentMovements(
     ownerUserId: ownerId,
     targetIds,
     steps: [...(dependency ? [LINK_CONFIGURATION_STEP] : []), ...targetIds],
-    // The accepted private configuration travels with the intent (scalar
-    // fields: the payload is not a place for a structured snapshot). It lets
-    // a definitive configuration failure be retried after a reload even when
-    // the quote never reached the server and left the local projection.
-    payload: {
+    // The accepted private configuration travels with the intent in the
+    // versioned envelope (`persistedConfiguration` also reads the older
+    // scalar-plus-stringified shape). It lets a definitive configuration
+    // failure be retried after a reload even when the quote never reached
+    // the server and left the local projection.
+    payload: encodeIntentRequest({
       instrumentId: instrument.id,
       investmentAssetId: instrument.investmentAssetId,
-      quoteConfig: JSON.stringify(liveConfiguration(instrument).quoteConfig),
+      quoteConfig: liveConfiguration(instrument).quoteConfig,
       ...(assetName ? { assetName } : {}),
-    },
+    }),
     ...(dependency?.acceptance ?? {}),
   })
   if (!accepted) return { targets: targetIds.length, accepted: false }
@@ -186,8 +191,31 @@ function liveConfiguration(instrument: Instrument): ConfigurationSource {
   return { instrumentId: id, investmentAssetId, quoteConfig }
 }
 
+/** The instrument a link intent targets, from either payload generation. */
+function linkInstrumentIdOf(payload: IntentPayload): string | null {
+  const enveloped = decodeIntentRequest<{ instrumentId?: unknown }>(payload)
+  if (enveloped) return typeof enveloped.instrumentId === 'string' ? enveloped.instrumentId : null
+  if (hasIntentEnvelope(payload)) return null
+  return typeof payload.instrumentId === 'string' ? payload.instrumentId : null
+}
+
 /** The configuration accepted with the intent, for rebuilding after a reload. */
 function persistedConfiguration(payload: IntentPayload): ConfigurationSource | null {
+  const enveloped = decodeIntentRequest<Partial<ConfigurationSource>>(payload)
+  if (enveloped) {
+    return typeof enveloped.instrumentId === 'string' &&
+      typeof enveloped.investmentAssetId === 'string' &&
+      enveloped.quoteConfig !== null &&
+      typeof enveloped.quoteConfig === 'object'
+      ? {
+          instrumentId: enveloped.instrumentId,
+          investmentAssetId: enveloped.investmentAssetId,
+          quoteConfig: enveloped.quoteConfig as Record<string, unknown>,
+        }
+      : null
+  }
+  if (hasIntentEnvelope(payload)) return null
+  // Forma anterior al sobre: scalar ids beside a stringified quoteConfig.
   const { instrumentId, investmentAssetId, quoteConfig } = payload
   if (
     typeof instrumentId !== 'string' ||
@@ -312,8 +340,8 @@ export async function resumeInstrumentLinks(): Promise<void> {
     // The link's expected instrument is a page-local fact; rehydrate it after
     // a reload so an ordinary edit that clears the instrument is still
     // recorded as the user's later explicit unlink.
-    const linkedInstrumentId = view.intent.payload.instrumentId
-    if (typeof linkedInstrumentId === 'string') {
+    const linkedInstrumentId = linkInstrumentIdOf(view.intent.payload)
+    if (linkedInstrumentId) {
       rememberLinkTargets(view.intent.ownerUserId, view.intent.targetIds, linkedInstrumentId)
     }
     // A definitive failure waits for the user's explicit retry; a discard
@@ -329,8 +357,13 @@ async function resumeLinkIntent(intentId: string): Promise<void> {
   const view = (await listIntents()).find((item) => item.intent.id === intentId)
   if (!view || !isUnresolvedIntent(view.intent)) return
   if (view.intent.failure || view.intent.discardRequested) return
-  const instrumentId = view.intent.payload.instrumentId
-  if (typeof instrumentId !== 'string') return
+  const instrumentId = linkInstrumentIdOf(view.intent.payload)
+  if (!instrumentId) {
+    // Without the target instrument nothing can be rebuilt: fail visibly
+    // instead of skipping this intent on every resume forever.
+    await failIntent(intentId, UNREADABLE_INTENT_MESSAGE)
+    return
+  }
 
   // The private configuration is the first dependency: the movement's
   // operation must carry the server's catalog reference, never the local id.

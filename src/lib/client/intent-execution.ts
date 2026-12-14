@@ -41,9 +41,50 @@ import {
   type PublishIntentCommandsResult,
 } from './durable-intents'
 import { isReadOnlyDemoActive } from './demo-source'
+import type { IntentPayload } from './durable-intents'
 import { useToast } from '../../composables/useToast'
 import { InvalidCommandError, listAll as listOutbox, type OutboxEntry } from './outbox'
 import { errorMessage, useSyncStore } from '../../stores/sync'
+
+/**
+ * The one stored shape every new intent payload takes: a version marker
+ * plus the owner's request as JSON. Payloads written before this envelope
+ * (flat scalars for confirmations, a `data` JSON blob for rule writes, a
+ * stringified `quoteConfig` for links) carry no `v` marker; each owner
+ * keeps a decoder for the earlier shape for them, and `decodeIntentRequest` returns
+ * `null` for them so the earlier reader runs. No record field is versioned
+ * in the database schema: the marker travels inside the payload itself.
+ */
+const INTENT_PAYLOAD_VERSION = 1
+
+/** Encodes an owner's accepted request into its stored payload. */
+export function encodeIntentRequest(request: unknown): IntentPayload {
+  return { v: INTENT_PAYLOAD_VERSION, data: JSON.stringify(request) }
+}
+
+/**
+ * Decodes a payload written by `encodeIntentRequest`. Returns `null` for
+ * earlier payloads without the marker, corrupt JSON, and non-object results —
+ * callers then try their decoder for the earlier shape, and if that also fails the
+ * intent is marked failed instead of being skipped forever.
+ */
+export function decodeIntentRequest<T>(payload: IntentPayload): T | null {
+  if (payload.v !== INTENT_PAYLOAD_VERSION || typeof payload.data !== 'string') return null
+  try {
+    const parsed: unknown = JSON.parse(payload.data)
+    return parsed !== null && typeof parsed === 'object' ? (parsed as T) : null
+  } catch {
+    return null
+  }
+}
+
+/** Whether a payload carries the envelope marker (even if it no longer parses). */
+export function hasIntentEnvelope(payload: IntentPayload): boolean {
+  return payload.v === INTENT_PAYLOAD_VERSION
+}
+
+/** The visible failure every owner records for an unreadable stored request. */
+export const UNREADABLE_INTENT_MESSAGE = 'No se pudo leer el cambio guardado.'
 
 type SyncStore = ReturnType<typeof useSyncStore>
 

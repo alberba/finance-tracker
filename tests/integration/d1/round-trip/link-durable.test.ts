@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { discardIntent, listIntents, retryIntent } from '../../../../src/lib/client/intent-execution'
+import {
+  decodeIntentRequest,
+  discardIntent,
+  listIntents,
+  retryIntent,
+} from '../../../../src/lib/client/intent-execution'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useMarketStore } from '../../../../src/stores/market'
 import { useMovementsStore } from '../../../../src/stores/movements'
@@ -78,8 +83,10 @@ describe('vinculación durable y recuperable (#490)', () => {
     expect(acceptedView.intent).toMatchObject({
       state: 'sending',
       targetIds: [targetId],
-      payload: { instrumentId },
     })
+    expect(decodeIntentRequest<{ instrumentId: string }>(acceptedView.intent.payload)).toMatchObject(
+      { instrumentId },
+    )
     const queued = await waitQueuedIntentCommand(trip)
 
     // A reload while offline keeps both the intent and its command.

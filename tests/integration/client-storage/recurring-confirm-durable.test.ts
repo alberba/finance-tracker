@@ -16,6 +16,7 @@ import {
   wipeIdbCache,
   wipeOutbox,
 } from '../../helpers/client-storage'
+import { decodeIntentRequest } from '../../../src/lib/client/intent-execution'
 import { resumePendingConfirmations } from '../../../src/lib/client/recurring-write'
 import { useFinancialStateStore } from '../../../src/stores/financial-state'
 import { useRecurringStore } from '../../../src/stores/recurring'
@@ -239,12 +240,14 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
       targetIds: ['srv-pending'],
       state: 'sending',
     })
-    expect(view.intent.payload).toMatchObject({
-      transactionId: outcome.transactionId,
+    expect(decodeIntentRequest(view.intent.payload)).toMatchObject({
       pendingId: 'srv-pending',
-      description: 'Alquiler ajustado',
-      amount: 925,
-      occurrenceDate: '2024-02-03',
+      transaction: { id: outcome.transactionId },
+      resolved: {
+        description: 'Alquiler ajustado',
+        amount: 925,
+        occurrenceDate: '2024-02-03',
+      },
     })
     const create = entries[0].command
     if (create.action !== 'create') throw new Error('Se esperaba un create')

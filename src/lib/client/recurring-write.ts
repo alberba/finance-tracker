@@ -62,10 +62,14 @@ import {
   movementFingerprint,
 } from './movement-template'
 import {
+  UNREADABLE_INTENT_MESSAGE,
   acceptPendingConfirmation,
+  decodeIntentRequest,
   deleteIntent,
   discardIntent,
+  encodeIntentRequest,
   failIntent,
+  hasIntentEnvelope,
   listIntents,
   listUnresolvedIntentsOfKind,
   markIntentWaiting,
@@ -264,7 +268,12 @@ export async function resumePendingConfirmations(): Promise<void> {
   const views = await listUnresolvedIntentsOfKind(PENDING_CONFIRMATION_KIND)
   for (const view of views) {
     const decision = decodeDecision(view.intent.payload)
-    if (!decision) continue
+    if (!decision) {
+      // An unreadable stored request can never rebuild its commands: fail it
+      // visibly instead of skipping it on every resume forever.
+      await failIntent(view.intent.id, UNREADABLE_INTENT_MESSAGE)
+      continue
+    }
     // A definitive failure or a discard waits for the user's explicit retry.
     // If the movement was already confirmed, the pending must still be
     // re-projected as confirmed and linked after a reload: the server may
@@ -319,7 +328,10 @@ export async function retryPendingConfirmation(
   const view = (await listIntents()).find((item) => item.intent.id === intentId)
   if (!view) return { accepted: false, reason: 'not-found' }
   const decision = decodeDecision(view.intent.payload)
-  if (!decision) return { accepted: false, reason: 'storage' }
+  if (!decision) {
+    await failIntent(intentId, UNREADABLE_INTENT_MESSAGE)
+    return { accepted: false, reason: 'storage' }
+  }
   if (view.intent.discardRequested) {
     return {
       accepted: false,
@@ -540,7 +552,10 @@ async function publishPendingConfirmation(intentId: string): Promise<void> {
     if (!isUnresolvedIntent(view.intent)) return
     if (view.intent.failure || view.intent.discardRequested) return
     const decision = decodeDecision(view.intent.payload)
-    if (!decision) return
+    if (!decision) {
+      await failIntent(intentId, UNREADABLE_INTENT_MESSAGE)
+      return
+    }
     const movement = stepOf(view, MOVEMENT_STEP)
     const pending = stepOf(view, PENDING_STEP)
     if (!movement || !pending) return
@@ -607,35 +622,68 @@ async function publishPendingConfirmation(intentId: string): Promise<void> {
 // -- persist / restore the decided intent --------------------------------------
 
 function encodeDecision(request: PendingConfirmationRequest): IntentPayload {
-  const { resolved, transaction } = request
-  return {
+  // The whole decision as the stored request (sobre de versión 1). The flat-scalar
+  // encoding this replaced is still decoded below for intents accepted
+  // before it; `decodeDecision` tells the two apart by the envelope marker.
+  return encodeIntentRequest({
     pendingId: request.pendingId,
     ruleId: request.ruleId,
-    transactionId: transaction.id,
-    occurrenceDate: resolved.occurrenceDate,
-    type: resolved.type,
-    accountId: resolved.accountId,
-    destinationAccountId: resolved.destinationAccountId ?? null,
-    categoryId: resolved.categoryId,
-    description: resolved.description,
-    amount: resolved.amount,
-    signedAmount: resolved.signedAmount,
-    month: transaction.month,
+    resolved: request.resolved,
+    transaction: {
+      ...request.transaction,
+      createdAt: request.transaction.createdAt ?? new Date().toISOString(),
+    },
     edited: request.edited,
-    symbol: resolved.symbol ?? null,
-    side: resolved.side ?? null,
-    units: resolved.units ?? null,
-    unitPrice: resolved.unitPrice ?? null,
-    fee: resolved.fee ?? null,
-    time: resolved.time ?? null,
-    declared: Boolean(transaction.declared),
-    movementCreatedAt: transaction.createdAt ?? new Date().toISOString(),
     pendingCreatedAt: request.pendingCreatedAt,
     pendingUpdatedAt: request.pendingUpdatedAt,
-  }
+  })
 }
 
 function decodeDecision(payload: IntentPayload): StoredDecision | null {
+  const enveloped = decodeIntentRequest<Partial<StoredDecision>>(payload)
+  if (enveloped) {
+    const { pendingId, ruleId, resolved, transaction } = enveloped
+    if (
+      typeof pendingId !== 'string' ||
+      !pendingId ||
+      typeof ruleId !== 'string' ||
+      !ruleId ||
+      !resolved ||
+      typeof resolved !== 'object' ||
+      typeof resolved.type !== 'string' ||
+      typeof resolved.accountId !== 'string' ||
+      !transaction ||
+      typeof transaction !== 'object' ||
+      typeof transaction.id !== 'string' ||
+      !transaction.id
+    )
+      return null
+    return {
+      pendingId,
+      ruleId,
+      resolved: resolved as ResolvedPendingEdit,
+      transaction: {
+        ...(transaction as Transaction),
+        createdAt:
+          typeof transaction.createdAt === 'string' && transaction.createdAt
+            ? transaction.createdAt
+            : new Date().toISOString(),
+      },
+      edited: enveloped.edited === true,
+      pendingCreatedAt:
+        typeof enveloped.pendingCreatedAt === 'string' && enveloped.pendingCreatedAt
+          ? enveloped.pendingCreatedAt
+          : '',
+      pendingUpdatedAt:
+        typeof enveloped.pendingUpdatedAt === 'string' && enveloped.pendingUpdatedAt
+          ? enveloped.pendingUpdatedAt
+          : '',
+    }
+  }
+  // An enveloped payload that no longer parses is corrupt, not from before the envelope: do
+  // not fall through to the flat reader, which would also fail — just later.
+  if (hasIntentEnvelope(payload)) return null
+  // Flat scalars from before the envelope payloads (accepted before the envelope existed).
   const pendingId = payloadText(payload, 'pendingId')
   const ruleId = payloadText(payload, 'ruleId')
   const transactionId = payloadText(payload, 'transactionId')
