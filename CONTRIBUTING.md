@@ -93,6 +93,8 @@ Page Objects en `tests/e2e/pages`). Lista el directorio antes de abrir un ficher
 
 ## Pull requests
 
+- La base es la rama de la que saliste: si sale de una épica (`epic/*`) o de otra rama sin mezclar,
+  la PR va contra esa rama, no contra `main`. `bun run pr:base` la calcula.
 - Describe **qué** cambia y **por qué**; el diff ya cuenta el cómo.
 - Enlaza la issue de origen. Un PR sin issue detrás debería explicar en su cuerpo qué lo motivó.
 - Un cambio funcional de frontend llega con cobertura E2E nueva o actualizada.
