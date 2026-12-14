@@ -6,7 +6,7 @@
 
 import { Data, Effect } from 'effect'
 
-import type { RuntimeEnv } from './cloudflare-env'
+import type { RuntimeEnv } from './runtime-env'
 import { Http } from './http'
 
 export const GITHUB_API_BASE = 'https://api.github.com'

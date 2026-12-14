@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 // contrato de privacidad de lo que sale hacia Sentry.
 const sentry = vi.hoisted(() => ({ captureException: vi.fn(), withScope: vi.fn() }))
 
-vi.mock('@sentry/cloudflare', () => sentry)
+vi.mock('@sentry/node', () => sentry)
 
 import { reportApiRouteFailure } from '../../src/lib/server/error-tracking'
 

@@ -28,7 +28,7 @@ export const POST: APIRoute = async ({ params, request, locals }) =>
       return jsonResponse({ error: 'Otra persona administradora debe conceder el acceso.' }, 403)
     }
     const changed = await runServer(
-      getDb(locals),
+      getDb(),
       changeGrant(number, principal.userId, supportUserId, enabled, new Date().toISOString()),
     )
     return changed

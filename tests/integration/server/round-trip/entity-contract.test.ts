@@ -3,15 +3,19 @@
  * (`entity-registry.ts > example`) viaja Comando → aplicar → bootstrap →
  * decodificación → `State`, y cada campo llega igual, en el alta y en la
  * edición: un campo que solo viaje en el payload de `update` (o que el
- * `update` pierda yendo) hace fallar el test de su entidad. Sin DOM: la
- * capa es integración (SQLite real, regla 11 de TESTING_STANDARDS).
+ * `update` pierda yendo) hace fallar el test de su entidad. El alta pasa
+ * además por la copia JSON (#630): exportar → importar en otro usuario →
+ * exportar devuelve la misma fila, así que un campo que el decodificador de
+ * copia de la entidad pierda también la hace fallar. Sin DOM: la capa es
+ * integración (SQLite real, regla 11 de TESTING_STANDARDS).
  *
  * La aserción es por subconjunto: el ejemplo declara los campos con valores
  * distintivos (nunca el defecto) y el resto de la fila puede traer lo suyo
  * (versión, timestamps, columnas de almacenamiento).
  */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import type { AuthPrincipal } from '../../../../src/lib/server/auth/principal'
 import * as accountsRepository from '../../../../src/db/repositories/accounts'
 import * as marketRepository from '../../../../src/db/repositories/market'
 import * as recurringRulesRepository from '../../../../src/db/repositories/recurring-rules'
@@ -28,6 +32,11 @@ import { buildBootstrapPayload } from '../../../../src/lib/server/bootstrap-payl
 import { parseSyncBootstrap, STATE_COLLECTIONS } from '../../../../src/lib/client/sync-read-model'
 import { projectSyncState } from '../../../../src/lib/client/state-projection'
 import { createTestDb, type TestDatabase } from '../setup'
+
+let currentDb: TestDatabase['db']
+vi.mock('../../../../src/db/client', () => ({
+  getDb: () => currentDb,
+}))
 
 /** Fixed identities the examples reference; seeded directly, never through the contract itself. */
 const SEED = {
@@ -59,6 +68,70 @@ function subsetMatches(received: unknown, expected: unknown): boolean {
     )
   }
   return Object.is(received, expected)
+}
+
+type Row = Record<string, unknown>
+
+const VOLATILE_KEYS = new Set(['id', 'userId', 'createdAt', 'updatedAt', 'version'])
+const REFERENCE_KEYS = new Set([
+  'accountId',
+  'destinationAccountId',
+  'categoryId',
+  'recurringRuleId',
+  'snapshotId',
+  'contributionId',
+])
+
+/**
+ * One exported collection with the server-minted ids and timestamps removed
+ * and each reference replaced by the name of the row it points at, so the
+ * same data held by two users compares equal.
+ */
+function comparableCollection(exported: Row, collection: string): unknown {
+  const names = new Map<string, string>()
+  for (const key of ['accounts', 'categories', 'recurringRules']) {
+    for (const row of exported[key] as Row[]) names.set(String(row.id), String(row.name))
+  }
+  const strip = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(strip)
+    if (!value || typeof value !== 'object') return value
+    return Object.fromEntries(
+      Object.entries(value as Row)
+        .filter(([key]) => !VOLATILE_KEYS.has(key))
+        .map(([key, field]) => [
+          key,
+          REFERENCE_KEYS.has(key) && typeof field === 'string'
+            ? `→${names.get(field) ?? '?'}`
+            : strip(field),
+        ]),
+    )
+  }
+  return strip(exported[collection])
+}
+
+async function exportFor(principal: AuthPrincipal): Promise<Row> {
+  const { GET } = await import('../../../../src/pages/api/data/export')
+  return (await (await GET({ locals: { principal } } as never)).json()) as Row
+}
+
+async function importFor(principal: AuthPrincipal, backup: Row): Promise<Row> {
+  const { POST } = await import('../../../../src/pages/api/data/import')
+  const url = new URL('https://example.test/api/data/import?mode=replace')
+  const response = await POST({
+    request: new Request(url.href, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(backup),
+    }),
+    locals: { principal },
+    url,
+  } as never)
+  expect(response.status).toBe(200)
+  return (await response.json()) as Row
+}
+
+function principalFor(user: { id: string; email: string }): AuthPrincipal {
+  return { userId: user.id, email: user.email, provider: 'better-auth', subject: user.id }
 }
 
 function expectSubset(received: unknown, expected: unknown, label: string): void {
@@ -176,6 +249,7 @@ describe('contrato por entidad: cada campo cruza Comando → State (#621)', () =
       const example = SYNC_ENTITY_REGISTRY[entityType].example
       expect(example, `${entityType} sin ejemplo en el registro`).toBeDefined()
       const testDb = createTestDb()
+      currentDb = testDb.db
       try {
         const [user] = await testDb.db
           .insert(users)
@@ -218,6 +292,29 @@ describe('contrato por entidad: cada campo cruza Comando → State (#621)', () =
           subsetMatches(item, example.state),
         )
         expect(landed, `${entityType}: ningún elemento del State casa el ejemplo`).toBeDefined()
+
+        // La copia JSON: exportar → importar en otro usuario → exportar
+        // devuelve la colección igual, campo a campo (#630).
+        const backup = await exportFor(principalFor(user))
+        const [restoredUser] = await testDb.db
+          .insert(users)
+          .values({
+            email: `contract-${entityType}-restored@example.com`,
+            createdAt: CONTRACT_NOW,
+            updatedAt: CONTRACT_NOW,
+          })
+          .returning()
+        const restoredPrincipal = principalFor(restoredUser)
+        const importResult = await importFor(restoredPrincipal, backup)
+        expect(importResult.skipped, `${entityType}: filas omitidas al importar`).toEqual({})
+        const restored = await exportFor(restoredPrincipal)
+        expect((backup[collection] as Row[]).length, `${entityType}: copia vacía`).toBeGreaterThan(
+          0,
+        )
+        expect(
+          comparableCollection(restored, collection),
+          `${entityType}: exportar → importar → exportar`,
+        ).toEqual(comparableCollection(backup, collection))
 
         // La edición recorre el mismo camino con su propio ejemplo: un
         // campo que solo exista en el payload de `update` no puede perderse

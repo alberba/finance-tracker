@@ -3,12 +3,15 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import Database from 'better-sqlite3'
-import { findLocalD1 } from './dev-account.mjs'
 import { availablePort, preferredPort, primaryCheckout } from './local-compose.mjs'
 
 // `bun run dev:status`: dónde estoy y cómo veo la app. Los agentes lo descubrían a base de
 // `git worktree list`, `lsof -i`, `ps` y `cat .dev.vars` en cada sesión, y confundían el servidor
-// de otro worktree (otra D1) con el suyo. Solo lee: no arranca ni para nada.
+// de otro worktree (otra SQLite) con el suyo. Solo lee: no arranca ni para nada.
+
+// La SQLite local de este worktree (la de `bun run setup:worktree`); `SQLITE_PATH` la mueve,
+// como en dev-account.
+const LOCAL_DB = process.env.SQLITE_PATH ?? '.data/finance.sqlite'
 
 /** The dev server Astro recorded for this checkout (`.astro/dev.json`), when its process lives. */
 export function runningServer(lockFile = '.astro/dev.json', alive = processAlive) {
@@ -36,9 +39,8 @@ function authUrl() {
 }
 
 function localAccounts() {
-  const path = findLocalD1()
-  if (!path) return null
-  const sqlite = new Database(path, { readonly: true })
+  if (!existsSync(LOCAL_DB)) return null
+  const sqlite = new Database(LOCAL_DB, { readonly: true })
   try {
     return sqlite
       .prepare('SELECT email FROM auth_user ORDER BY created_at')
@@ -58,8 +60,10 @@ export async function devStatus() {
     `Worktree: ${checkout}${checkout === main ? ' (checkout principal)' : ''} · rama ${branch || '(detached)'}`,
   ]
 
-  if (!existsSync('node_modules') || !existsSync('.dev.vars') || !findLocalD1()) {
-    lines.push('Sin preparar: falta node_modules, .dev.vars o la D1 local → bun run setup:worktree')
+  if (!existsSync('node_modules') || !existsSync('.dev.vars') || !existsSync(LOCAL_DB)) {
+    lines.push(
+      'Sin preparar: falta node_modules, .dev.vars o la SQLite local → bun run setup:worktree',
+    )
     return lines
   }
 
@@ -81,7 +85,7 @@ export async function devStatus() {
   const accounts = localAccounts() ?? []
   lines.push(
     accounts.length
-      ? `Cuentas en la D1 local: ${accounts.join(', ')}. Contraseña de dev:account: .data/dev-account-password`
+      ? `Cuentas en la SQLite local: ${accounts.join(', ')}. Contraseña de dev:account: .data/dev-account-password`
       : 'Sin cuentas locales: bun run dev:account <correo> [export.json] crea una (o entra en /demo sin login).',
   )
   return lines

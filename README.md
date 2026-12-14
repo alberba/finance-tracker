@@ -47,7 +47,8 @@ bun run dev
 ```
 
 `bun run setup:worktree` crea `.dev.vars` (con el atajo de autenticación de test) y aplica las
-migraciones D1 locales. Sirve igual en el checkout principal que en un worktree.
+migraciones a la SQLite local (`.data/finance.sqlite`). Sirve igual en el checkout principal que
+en un worktree. `bun run dev` lee su configuración de `.dev.vars`.
 
 En local `http://localhost:4321` carga, pero sus llamadas a `/api/*` responden 401 sin sesión de
 Better Auth (los contratos están en [autenticación](docs/operations/authentication.md)). Para entrar:
@@ -57,14 +58,14 @@ Better Auth (los contratos están en [autenticación](docs/operations/authentica
   Por ejemplo, `agent-browser open http://localhost:4321 --headers '{"X-Test-User-Email":"developer@e2e.test"}'`.
 - Con tu cuenta y un export de producción: `bun run dev:account`.
 
-Varios worktrees, capturas, consultas a la D1 local y pruebas en el móvil:
+Varios worktrees, capturas, consultas a la SQLite local y pruebas en el móvil:
 [desarrollo local](docs/operations/dev-local.md).
 
 ### Mercado y reglas recurrentes
 
 Configura el símbolo de cada activo en la columna «Cotización» de `Configuración → Activos`. Si sus movimientos llevan símbolo y el activo aún no tiene uno, la columna propone el de Yahoo («Usar XDWH.DE», «Usar BTC-EUR»): la misma acción en una bolsa en euros antes que en EE. UU. o Londres, y una criptomoneda en euros. Yahoo Finance es el proveedor por defecto y no necesita clave: usa símbolos de Yahoo como `VWCE.DE`, `AGED.MI` o `BTC-EUR`. Un fondo también se puede enlazar por su ISIN o su código de Morningstar (`0P…`): si Yahoo no lo cotiza, el valor liquidativo diario sale de Morningstar, también sin clave. Las cotizaciones y la búsqueda se consultan en el servidor mediante `yahoo-finance2`; la librería no se envía al navegador. CoinGecko, opcional, requiere `COINGECKO_API_KEY` en el `.env` de producción ([self-hosting](docs/operations/self-hosting.md#producción-en-oracle)) o en `.dev.vars` en local.
 
-`MARKET_DATA_PROVIDER`, `MARKET_QUOTE_STALE_MINUTES` y `MARKET_QUOTE_CACHE_SECONDS` son variables públicas de runtime (en producción, del `.env`; en desarrollo, de `wrangler.toml`). La caché local está en 300 segundos para no consumir créditos innecesariamente en el plan gratuito. Los vencimientos de reglas se generan al abrir la aplicación y permanecen fuera de balances hasta confirmarlos.
+`MARKET_DATA_PROVIDER`, `MARKET_QUOTE_STALE_MINUTES` y `MARKET_QUOTE_CACHE_SECONDS` son variables públicas de runtime (en producción, del `.env`; en desarrollo, de `.dev.vars`). La caché local está en 300 segundos para no consumir créditos innecesariamente en el plan gratuito. Los vencimientos de reglas se generan al abrir la aplicación y permanecen fuera de balances hasta confirmarlos.
 
 Para probar Yahoo en local, ejecuta `bun run setup:worktree` y arranca `bun run dev`; no hace falta configurar una API key. El símbolo visible y el ticker de consulta son independientes: puedes mostrar `BTC` y consultar `BTC-EUR`. Cada resultado y el ticker elegido tienen un enlace a su ficha de Yahoo para comprobar el activo, el mercado y la moneda antes de guardarlo. Ambos símbolos, el proveedor y los títulos manuales se sincronizan por usuario y sobreviven a las recargas.
 
@@ -76,47 +77,20 @@ Para una clave CoinGecko Demo usa `COINGECKO_API_PLAN=demo`; para una clave Pro 
 
 El campo editable `Títulos` de `Valoración actual de cartera` fija el saldo real en ese momento; los movimientos anteriores quedan fuera y las compras y ventas posteriores de ese símbolo actualizan automáticamente la tenencia, sin crear movimientos históricos ficticios.
 
-## Deploy en Cloudflare Workers + D1 (anterior)
+## Base de datos y despliegue
 
-> **Ya no es producción.** Producción corre la imagen Docker (Node + SQLite) en un servidor
-> Oracle ARM, detrás de un proxy inverso; ver [self-hosting](docs/operations/self-hosting.md).
-> Esta sección y `wrangler.toml` describen el destino Cloudflare, que el código aún admite.
+El servidor es Astro con Node y SQLite (`better-sqlite3`), en desarrollo, tests y producción.
+`SQLITE_PATH` elige el fichero (por defecto `.data/finance.sqlite`). Al cambiar `src/db/schema/`,
+la migración se escribe a mano en `migrations/` con el siguiente número libre tras la base
+(`0000_base.sql` contiene el esquema completo); `scripts/local-init.mjs` las aplica por orden de
+nombre: `bun run db:migrate:local` en local, y el arranque de los E2E y de la imagen Docker.
 
-### 1) Configuración D1
+Producción corre la imagen Docker en un servidor propio (Oracle ARM), detrás de Nginx Proxy
+Manager, con la base en un volumen: ver [self-hosting](docs/operations/self-hosting.md#producción-en-oracle).
+`.node-version` y `packageManager` fijan Node y bun (gestor de paquetes; el runtime es Node).
 
-`wrangler.toml` declara únicamente la base D1 relacional:
-
-| Binding              | Base                 | Migraciones   | Contenido                                     |
-| -------------------- | -------------------- | ------------- | --------------------------------------------- |
-| `finance_tracker_db` | `finance-tracker-db` | `migrations/` | Modelo relacional (_sync_), el que usa la app |
-
-Al cambiar `src/db/schema/`, la migración se escribe a mano en `migrations/` con el siguiente número libre tras la base (`0000_base.sql` contiene el esquema completo); wrangler y el arranque local las aplican por orden de nombre.
-
-Aplicar migraciones:
-
-```bash
-bun run d1:migrate:local    # local (tests y E2E)
-```
-
-Si cambias `wrangler.toml`, regenera tipos:
-
-```bash
-bun run cf:types
-```
-
-### 2) Despliegue
-
-Producción corre en un servidor propio (Oracle ARM) con Docker, detrás de Nginx Proxy
-Manager; la base es SQLite en un volumen. Cloudflare Workers y D1 ya no se usan en
-producción: los pasos están en [self-hosting](docs/operations/self-hosting.md#producción-en-oracle).
-El `wrangler.toml` de la raíz solo sirve ya para desarrollo, `bun run preview` y los tests
-(workerd + D1 local); `.node-version` y `packageManager` fijan Node y bun (gestor de paquetes; el runtime es Node).
-
-### 3) Autenticación integrada
-
-La aplicación usa Better Auth y roles persistidos en D1. Configura las claves y proveedores según
-[autenticación](docs/operations/authentication.md). Las cabeceras de Cloudflare Access no autorizan
-peticiones y no existe un selector de protocolo de persistencia.
+La aplicación usa Better Auth y roles persistidos en la base. Configura las claves y proveedores
+según [autenticación](docs/operations/authentication.md).
 
 ## Validación
 
@@ -133,22 +107,11 @@ Los errores llegan a Sentry por dos caminos independientes:
   compartida de cliente (`src/lib/client/error-reporting.ts`) marca cada fallo
   de API que no provocó quien usa la app con `api.endpoint` (sin query string),
   `api.category` y `api.status`.
-- Servidor (destino Cloudflare/workerd; el servidor Node de producción no pasa por este entry): `wrangler.toml` apunta `main` a `sentry.server.config.ts`, que
-  envuelve el handler de `@astrojs/cloudflare` con `Sentry.withSentry()` de
-  `@sentry/cloudflare`. `withApiErrorHandling`
-  (`src/lib/server/api-auth.ts`) marca los fallos de ruta no controlados con
-  `api.route` y `http.response.status_code`.
-
-La entrada del Worker se cablea a mano en lugar de apoyarse en la integración de
-`@sentry/astro` (que en `astro.config.ts` queda con `server: false`): con
-`@astrojs/cloudflare` v14 esa integración ya no aplica su envoltorio automático
-a la entrada emitida
-([getsentry/sentry-javascript#21901](https://github.com/getsentry/sentry-javascript/issues/21901)),
-así que el Worker se desplegaría con Sentry del lado servidor desactivado en
-silencio.
-
-El DSN vive en `[vars] SENTRY_DSN` de `wrangler.toml` y no es un secreto: el
-mismo valor ya viaja en el bundle de cliente.
+- Servidor: el middleware inicializa `@sentry/node` en la primera petición si
+  `SENTRY_DSN` está en el entorno (`src/lib/server/error-tracking.ts`).
+  `withApiErrorHandling` (`src/lib/server/api-auth.ts`) marca los fallos de ruta
+  no controlados con `api.route` y `http.response.status_code`. La integración
+  `@sentry/astro` de `astro.config.ts` queda con `server: false`.
 
 Contrato de privacidad: con `dataCollection.userInfo` desactivado y sin cuerpos
 HTTP en ninguno de los dos SDK —y con la integración `Console` fuera del SDK

@@ -1,13 +1,11 @@
 import Database from 'better-sqlite3'
-import { drizzle } from 'drizzle-orm/d1'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createSqliteBinding } from '../../src/lib/server/local/sqlite-binding'
+import { connectionOf, createDb, type Db } from '../../src/db/sqlite'
 import { migrateLocalDatabase } from '../../scripts/local-init.mjs'
 import * as schema from '../../src/db/schema'
 import * as accountsRepository from '../../src/db/repositories/accounts'
 import * as transactionsRepository from '../../src/db/repositories/transactions'
 import * as marketRepository from '../../src/db/repositories/market'
-import { interactiveTransaction } from '../../src/db/transaction-capability'
 import * as syncRepository from '../../src/db/repositories/sync'
 import { resolvePrincipal } from '../../src/lib/server/auth/principal'
 import { applyOneCommand } from '../../src/lib/server/sync/apply-command'
@@ -15,30 +13,30 @@ import { POST as initialize } from '../../src/pages/api/state/initialize'
 import { POST as reset } from '../../src/pages/api/state/reset'
 import { POST as importData } from '../../src/pages/api/data/import'
 import { GET as exportData } from '../../src/pages/api/data/export'
-import type { Db } from '../../src/db/client'
 import { runWithDb } from '../../src/db/database'
 
 let sqlite: Database.Database
 let db: Db
 let locals: App.Locals
-let binding: ReturnType<typeof createSqliteBinding>
+
 beforeEach(async () => {
   sqlite = new Database(':memory:')
   migrateLocalDatabase(sqlite)
-  binding = createSqliteBinding(sqlite)
-  db = drizzle(binding as Parameters<typeof drizzle>[0], { schema })
+  db = createDb(sqlite)
   await db.insert(schema.users).values([
     { id: 'owner', email: 'owner@example.test', createdAt: '2026-01-01', updatedAt: '2026-01-01' },
     { id: 'other', email: 'other@example.test', createdAt: '2026-01-01', updatedAt: '2026-01-01' },
   ])
   locals = {
+    // Route handlers pick the Db up through the runtime-env seam (getDb),
+    // so these tests run production code against this real database.
+    runtimeEnv: { db },
     principal: {
       userId: 'owner',
       email: 'owner@example.test',
       provider: 'test',
       subject: 'owner',
     },
-    runtimeEnv: { finance_tracker_db: binding },
   } as App.Locals
 })
 afterEach(() => sqlite.close())
@@ -223,7 +221,7 @@ it('rolls back a command including changes, cursor and result while retaining it
   })
 })
 
-it('applies the same command concurrently only once through the production binding', async () => {
+it('applies the same command concurrently only once through one shared connection', async () => {
   const command = {
     commandId: 'same-command',
     action: 'create' as const,
@@ -337,12 +335,13 @@ it('preserves another user importing concurrently while the first import rolls b
   const loggedError = vi.spyOn(console, 'error').mockImplementation(() => {})
   const entered = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
-  const transaction = binding[interactiveTransaction]
+  const connection = connectionOf(sqlite)
+  const transaction = connection.transaction.bind(connection)
   const enqueued = Promise.withResolvers<void>()
   let started = 0
-  // Hold the real transaction at the backend boundary after the route fails,
+  // Hold the real transaction at the connection after the route fails,
   // letting the other request enqueue before rollback, without timers.
-  binding[interactiveTransaction] = (fn) => {
+  connection.transaction = <T>(fn: () => Promise<T>) => {
     const pending = transaction(async () => {
       try {
         return await fn()

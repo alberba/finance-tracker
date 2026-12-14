@@ -22,10 +22,7 @@ export const POST: APIRoute = async ({ request, locals }) =>
     try {
       return json(
         {
-          transaction: await runServer(
-            getDb(locals),
-            createStockEventsTransaction(apiKey, payload),
-          ),
+          transaction: await runServer(getDb(), createStockEventsTransaction(apiKey, payload)),
         },
         201,
       )

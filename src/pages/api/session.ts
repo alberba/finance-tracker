@@ -14,7 +14,7 @@ import { runServer } from '../../lib/server/runtime'
 export const GET: APIRoute = async ({ locals }) =>
   withApiErrorHandling('/api/session', async () => {
     const principal = requirePrincipal(locals)
-    const db = getDb(locals)
+    const db = getDb()
     const revisionRow = await runServer(db, syncRepository.getRevision(principal.userId))
 
     return jsonResponse(

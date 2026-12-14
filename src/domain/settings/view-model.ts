@@ -1,5 +1,6 @@
 import type { StatusTone } from '../investment/quote-status'
 import { isUnlinkedMovementForInstrument, normalizeSymbol } from '../investment/symbol-matching'
+import { isTrade } from '../transactions/movement-types'
 import { categoriesOfKind } from '../../lib/categories'
 import { activeEntities } from '../../lib/finance-core'
 import { getCategoryEmoji } from '../../scripts/category-emoji'
@@ -118,7 +119,7 @@ export interface AssetsViewModel {
  * them or waiting to be, and the symbols Stock Events syncs for it.
  */
 export function buildAssetsViewModel(state: State): AssetsViewModel {
-  const investments = state.transactions.filter((tx) => tx.type === 'investment')
+  const investments = state.transactions.filter((tx) => isTrade(tx.type))
   const instrumentById = new Map(state.instruments.map((instrument) => [instrument.id, instrument]))
   const investmentAccounts = accountsOfKind(state.accounts, 'investment')
   const assetIds = new Set(investmentAccounts.map((asset) => asset.id))

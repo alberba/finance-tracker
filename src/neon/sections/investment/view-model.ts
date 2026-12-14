@@ -3,6 +3,7 @@ import {
   computeInvestmentValue,
 } from '../../../domain/investment/calculations'
 import { getContributionEntriesFromSnapshots } from '../../../domain/investment/contributions'
+import { isTrade } from '../../../domain/transactions/movement-types'
 import type { QuoteStatusSummary } from '../../../domain/investment/quote-status'
 import type {
   InvestmentDashboardViewModel,
@@ -714,7 +715,7 @@ export function sortByKey<T>(
 export function feeRows(state: State, month: Month, investedCapital: number): CardRow[] {
   const prefix = `${state.year}-`
   const fees = state.transactions
-    .filter((tx) => tx.type === 'investment' && tx.date.startsWith(prefix) && tx.month <= month)
+    .filter((tx) => isTrade(tx.type) && tx.date.startsWith(prefix) && tx.month <= month)
     .reduce((sum, tx) => sum + (Number(tx.fee) || 0), 0)
   return [
     { label: `Pagadas en ${state.year}`, value: formatMoney(round2(fees)), tone: 'neutral' },

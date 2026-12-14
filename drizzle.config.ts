@@ -6,12 +6,10 @@ import { defineConfig } from 'drizzle-kit'
  * `0000_base.sql` holds the full schema — including the auth admission
  * trigger and the seed row that the Drizzle schema does not represent —
  * and each later change adds the next numbered file. Applied by
- * `d1:migrate:local` (wrangler, local D1) and by `scripts/local-init.mjs`
- * (local SQLite and the Docker image).
+ * `scripts/local-init.mjs` (`db:migrate:local`, E2E and the Docker image).
  */
 export default defineConfig({
   dialect: 'sqlite',
-  driver: 'd1-http',
   schema: './src/db/schema/index.ts',
   out: './migrations',
   verbose: true,

@@ -1,4 +1,5 @@
 import type { Instrument, InstrumentQuoteSource, InstrumentType } from '../../scripts/types'
+import { isTrade } from '../transactions/movement-types'
 
 /** The market every crypto instrument shares (#622, ADR 0012): Bitvavo's `BTC` is that instrument, directly. */
 export const CRYPTO_MARKET = 'cripto'
@@ -82,7 +83,7 @@ export function isUnlinkedMovementForInstrument(
   transaction: { type: string; symbol?: string; categoryId?: string | null; instrumentId?: string },
   instrument: Instrument,
 ): boolean {
-  if (transaction.type !== 'investment' || transaction.instrumentId === instrument.id) return false
+  if (!isTrade(transaction.type) || transaction.instrumentId === instrument.id) return false
   return symbolsMatchInstrument(transaction.symbol, instrument)
 }
 

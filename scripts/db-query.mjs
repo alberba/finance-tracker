@@ -1,12 +1,15 @@
 import Database from 'better-sqlite3'
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { findLocalD1 } from './dev-account.mjs'
 
-// `bun run db:query "<sql>"`: consulta de solo lectura a la D1 local de este worktree (la de
-// `bun run dev:worktree`). Los agentes buscaban a mano el .sqlite correcto entre los de miniflare
-// y lanzaban sqlite3 o better-sqlite3 desde el scratchpad, donde no resuelve. Sin SQL, lista las
-// tablas. La conexión es readonly: un UPDATE o DELETE falla.
+// `bun run db:query "<sql>"`: consulta de solo lectura a la SQLite local de este worktree (la de
+// `bun run dev:worktree`). Los agentes lanzaban sqlite3 o better-sqlite3 desde el scratchpad,
+// donde el import no resuelve. Sin SQL, lista las tablas. La conexión es readonly: un UPDATE o
+// DELETE falla.
+
+// La de `bun run setup:worktree`; `SQLITE_PATH` la mueve, como en dev-account.
+const LOCAL_DB = process.env.SQLITE_PATH ?? '.data/finance.sqlite'
 
 function query(sqlite, sql) {
   const statement = sqlite.prepare(sql)
@@ -14,9 +17,8 @@ function query(sqlite, sql) {
 }
 
 function run([sql]) {
-  const path = findLocalD1()
-  if (!path) throw new Error('No hay D1 local: ejecuta bun run setup:worktree.')
-  const sqlite = new Database(path, { readonly: true })
+  if (!existsSync(LOCAL_DB)) throw new Error('No hay SQLite local: ejecuta bun run setup:worktree.')
+  const sqlite = new Database(LOCAL_DB, { readonly: true })
   try {
     const rows = query(
       sqlite,

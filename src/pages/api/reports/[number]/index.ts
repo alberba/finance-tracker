@@ -2,7 +2,7 @@ import { Effect } from 'effect'
 import type { APIRoute } from 'astro'
 
 import { jsonResponse } from '../../../../lib/server/api-auth'
-import { getRuntimeEnvFromLocals } from '../../../../lib/server/cloudflare-env'
+import { getRuntimeEnv } from '../../../../lib/server/runtime-env'
 import {
   invalidParam,
   ISSUE_NUMBER_PATTERN,
@@ -17,11 +17,7 @@ export const GET: APIRoute = ({ locals, params }) =>
     const issueNumber = parseNumericParam(params.number, ISSUE_NUMBER_PATTERN)
     if (issueNumber === null) return Effect.fail(invalidParam('number'))
     return Effect.gen(function* () {
-      const detail = yield* getReportDetail(
-        principal.userId,
-        issueNumber,
-        getRuntimeEnvFromLocals(locals),
-      )
+      const detail = yield* getReportDetail(principal.userId, issueNumber, getRuntimeEnv(locals))
       return jsonResponse({ ok: true, detail }, 200)
     })
   })

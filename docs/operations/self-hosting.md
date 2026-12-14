@@ -102,44 +102,6 @@ ssh servidor 'cd ~/finance-prod && docker compose up -d'
 Después, en Inversión, las unidades de BTC y ETH deben ser la suma de todas sus compras (con las
 aperturas incluidas) y cada instrumento debe figurar en las cuentas de sus movimientos.
 
-## Diferencia con preview
-
-`bun run preview` prueba la compilación de Cloudflare mediante workerd. Este despliegue
-ejecuta un servidor Node de producción dentro de Docker. La compilación habitual
-sigue seleccionando Cloudflare (es la que ejercitan los tests); Docker usa `DEPLOY_TARGET=node`.
-
-La frontera SQLite mantiene los métodos que consume el cliente Drizzle D1 para
-reutilizar los repositorios. En Node, `runInTransaction` ejecuta `BEGIN IMMEDIATE` y
-conserva la propiedad de la conexión durante todo el callback async, hasta `COMMIT`
-o `ROLLBACK`. Importar (también reemplazar), inicializar, restablecer y provisionar
-usuario/identidad confirman todas sus escrituras o revierten todas. Cada comando sync
-incluye entidad, operación, cambios, cursor, auditoría y resultado en esa unidad.
-
-La reserva del comando se confirma antes de la unidad de escritura: un fallo de
-infraestructura deja una reserva `processing`, recuperable cuando vence su lease.
-Los rechazos se guardan después del rollback; el replay, los conflictos y la parada
-del lote mantienen su contrato. El lote completo no constituye una sola transacción.
-
-Todas las lecturas, escrituras y batches que pasan por el binding comparten una cola
-por conexión física, incluso con distintos handles Drizzle. Las peticiones ajenas
-esperan hasta que termina la transacción; no ven escrituras pendientes ni participan
-en su rollback. Los batches siguen siendo atómicos, también dentro de un callback. Los statements
-preparados no exponen la conexión ni una ejecución síncrona pública; todos sus
-métodos respetan la cola y rechazan SQL de control transaccional, incluidos
-`COMMIT`, `ROLLBACK` y `SAVEPOINT`. Ese control pertenece al binding.
-No se debe acceder directamente a la conexión nativa mientras el servidor la usa.
-Los callbacks deben esperar sus consultas y no lanzar trabajo en segundo plano:
-una tarea que hereda un propietario ya terminado recibe un error. Las transacciones
-interactivas anidadas no están soportadas. Mantén cortos los callbacks: bloquean la
-cola, y una llamada de red dentro de ellos retrasa las demás peticiones.
-
-La capacidad se selecciona por backend/conexión. Un fallo real al iniciar SQLite se
-propaga sin ejecutar el callback ni desactivar otra conexión. Cloudflare D1 mantiene
-sus batches atómicos y sus operaciones interactivas secuenciales de mejor esfuerzo,
-sin garantía de rollback entre consultas: no ofrece esa capacidad. No se envían
-`BEGIN` ni `SAVEPOINT` a D1 para descubrirla. Estas garantías locales corresponden
-a un único servidor Node y SQLite; no requieren cambiar de motor.
-
 ## Producción en Oracle
 
 Producción corre desde octubre de 2026 en un servidor Ubuntu ARM con Docker, detrás de
@@ -314,7 +276,7 @@ la copia del paso 2 en el volumen y vuelve a desplegar la versión anterior.
 - **Reexporta** una copia JSON de Datos y guárdala donde conserves las exportaciones:
   las exportaciones anteriores a la unificación ya no se importan.
 
-Las bases locales de desarrollo (D1 local de wrangler y SQLite de Docker en cada
+Las bases locales de desarrollo (SQLite de `.data/` y de Docker en cada
 worktree) no se marcan: se borran y se recrean con la migración base.
 
 ## En otro servidor

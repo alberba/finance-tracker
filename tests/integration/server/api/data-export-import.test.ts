@@ -57,7 +57,14 @@ function comparable(exported: Row): Row {
   return strip(exported) as Row
 }
 
-/** One row in every collection the export carries, with the optional fields filled in. */
+/**
+ * One row in every collection the export carries, for the restore as a
+ * whole: replace semantics, the collections outside the registry
+ * (`instruments`, `twrLiquidityAccounts`, `stockeventsCashMappings`,
+ * `settings`) and what no command carries (a Bitvavo movement's identity).
+ * Each registry entity's fields are covered by its contract example
+ * (`entity-contract.test.ts`, #630), not by filling them in here.
+ */
 async function seedFullDataset(db: TestDatabase['db'], userId: string): Promise<void> {
   const account = await runWithDb(
     db,

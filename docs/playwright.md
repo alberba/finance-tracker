@@ -4,10 +4,10 @@ Las reglas de test y E2E están en [TESTING_STANDARDS.md](../TESTING_STANDARDS.m
 este documento es el runbook de la suite de navegador. Si hay contradicción, manda el estándar.
 
 La suite de navegador se divide en recorridos funcionales, smoke y escenarios especializados
-de sync. Todo cliente autenticado usa sync. Funcional ejecuta el
-build Node + SQLite de producción; sync ejecuta el Worker compilado con D1 local, y autenticación
-ejecuta otro Worker compilado con proveedores simulados. `playwright.shared.ts` configura los dos primeros
-runtimes. Los tres conservan usuarios aislados y las APIs reales de inicialización/importación.
+de sync. Todo cliente autenticado usa sync. Las tres ejecutan el build Node + SQLite de
+producción sobre una base temporal; autenticación añade proveedores simulados.
+`playwright.shared.ts` configura funcional y sync. Las tres conservan usuarios aislados y las APIs
+reales de inicialización/importación.
 
 ## Comandos
 
@@ -99,9 +99,8 @@ estima con la media por caso. Para recalibrar, combina los blob reports de un ru
 ## Mantener el presupuesto
 
 Antes de añadir escenarios, aplica los [criterios E2E de los estándares](../TESTING_STANDARDS.md#e2e).
-El coste dominante era repetir preparación y arranque: D1 emulada añade un intercambio entre
-procesos a cada consulta y la importación hace muchas. Por eso los recorridos de producto usan
-SQLite transaccional del runtime de producción; Worker/D1 sigue cubierto por sync y auth.
+El coste dominante es repetir preparación y arranque, sobre todo las importaciones con muchas
+consultas.
 
 Los 360 s son de reloj: ejecuta la medición local con la máquina libre (otra sesión corriendo
 Vitest basta para romperla) y comprueba la carga que anota el informe. Si local y CI discrepan,
@@ -113,16 +112,16 @@ repetidos, la capa de prueba y el aislamiento antes de modificar concurrencia.
 - Antes de probar un worktree nuevo o después de cambiar de rama/lockfile, ejecuta
   `bun run setup:worktree`: sincroniza dependencias con `--frozen-lockfile`, prepara `.dev.vars`
   y aplica migraciones. El setup también sincroniza un `node_modules` que ya exista.
-  Sin `TEST_AUTH_ENABLED`, las llamadas de autenticación de test no inicializan el usuario aislado.
-  Las identidades de prueba no tienen privilegios especiales de propietario.
+  El servidor de los E2E no lee `.dev.vars` (solo `COINGECKO_API_KEY`): activa él mismo
+  `TEST_AUTH_ENABLED` y genera sus secretos. Las identidades de prueba no tienen privilegios especiales de propietario.
 - `bun run test:e2e` arranca su propio servidor (`reuseExistingServer: false`) en un puerto derivado
   de la ruta del worktree. En CI usa 4321 (4322 para sync). Para un servidor ya arrancado,
   pásalo con `PLAYWRIGHT_BASE_URL`.
 - Las compilaciones y las cachés Vite de los tests viven en `.scratch/`, separadas de `dist/` y
   del dev server del usuario. Las bases de datos son temporales por invocación y se borran al salir.
-  D1 usa tmpfs en Linux para evitar fsync por fila al preparar datos; los contenedores reservan 1 GiB
+  SQLite usa tmpfs en Linux para evitar fsync por fila al preparar datos; los contenedores reservan 1 GiB
   de memoria compartida. `PLAYWRIGHT_STORAGE_DIR` permite elegir otro directorio temporal.
-- El Worker de auth tiene su propia caché y compilación. No pares el `bun run dev` del usuario.
+- El servidor de auth tiene su propia caché y compilación. No pares el `bun run dev` del usuario.
 
 Para saber si un fallo ya existía, lanza el spec en un worktree de `main`; `git stash` usa una
 pila compartida entre worktrees y no se toca:

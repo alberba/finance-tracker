@@ -12,9 +12,9 @@ recoge las decisiones de seguridad y los pasos del operador.
   autoriza ni selecciona datos. Es obligatorio para `/api/sync` con Better Auth.
 - Un usuario de autenticación pendiente no tiene espacio financiero. Un trigger
   confirma correo verificado, política y cupo, consume una plaza y crea `users`
-  mediante una sola sentencia SQLite. Si falla, toda esa sentencia se revierte.
-  No se usa el wrapper de transacciones de dominio para esta admisión: D1 (tests y
-  `preview`) no acepta `BEGIN` arbitrario. El registro completado es idempotente por usuario.
+  mediante una sola sentencia SQLite, dentro de la transacción que inicializa además
+  su espacio financiero. Si algo falla, se revierte todo. El registro completado es
+  idempotente por usuario.
 - Enlaces de invitación aleatorios; la base guarda solo su SHA-256. Cupo y vigencia
   configurables. La cookie de invitación es HttpOnly/SameSite=Lax. El límite y la
   caducidad se comprueban al completar, también en OAuth. Una invitación nueva
@@ -89,7 +89,7 @@ Better Auth consume el código y crea una nueva sesión del mismo usuario. La
 respuesta propaga su cookie y devuelve `proof`, válido cinco minutos, guardado
 hasheado y ligado a usuario, sesión nueva y propósito. `consumeAuthenticationProof`
 se usa únicamente desde el servidor, después de comprobar la sesión actual en
-D1. Es de un solo uso: no es una edad de sesión, timestamp de token ni renovación.
+la base. Es de un solo uso: no es una edad de sesión, timestamp de token ni renovación.
 La operación de PIN de #274 debe coordinar el consumo con su propio cambio para
 que un fallo obligue a pedir una nueva prueba, sin permitir reutilizar una prueba
 consumida. Esta issue no implementa el PIN ni el bloqueo local.

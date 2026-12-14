@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro'
 import { z } from 'zod'
 import { getDb } from '../../db/client'
 import { createAuthentication } from '../../lib/server/auth/better-auth'
-import { getRuntimeEnv } from '../../lib/server/cloudflare-env'
+import { getRuntimeEnv } from '../../lib/server/runtime-env'
 import { jsonResponse } from '../../lib/server/api-auth'
 
 const recovery = z.object({
@@ -18,7 +18,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       400,
     )
   try {
-    const auth = createAuthentication(getDb(locals), getRuntimeEnv(locals))
+    const auth = createAuthentication(getDb(), getRuntimeEnv(locals))
     // Better Auth consumes the recovery OTP atomically and revokes existing sessions.
     const reset = await auth.handler(
       new Request(new URL('/api/auth/email-otp/reset-password', request.url), {

@@ -1,3 +1,9 @@
+import {
+  hasCashDestination,
+  isSpending,
+  isTransfer,
+  movementTypeOptions,
+} from '../../../domain/transactions/movement-types'
 import { signedAmount, type MonthGroup } from '../../../domain/transactions/registry'
 import {
   formatDayMonth,
@@ -105,12 +111,12 @@ export function hasExtraFilters(extra: ExtraFilters): boolean {
 }
 
 /** The type chips: one type at a time, none chosen means every type. */
-export const TYPE_CHIPS: ReadonlyArray<{ value: TransactionType; label: string }> = [
-  { value: 'expense', label: 'Gastos' },
-  { value: 'income', label: 'Ingresos' },
-  { value: 'saving', label: 'Ahorros' },
-  { value: 'investment', label: 'Inversión' },
-]
+export const TYPE_CHIPS = movementTypeOptions({
+  expense: 'Gastos',
+  income: 'Ingresos',
+  saving: 'Ahorros',
+  investment: 'Inversión',
+})
 
 /** The single type the chips narrow to, or null when every type shows. */
 export function chosenType(types: string[]): TransactionType | null {
@@ -141,15 +147,20 @@ const TYPE_NOUN: Record<TransactionType, string> = {
 /** How a figure is painted: income in gain, investment in lilac, the rest in text. */
 export type AmountTone = 'gain' | 'lilac' | 'text'
 
+const AMOUNT_TONE: Record<TransactionType, AmountTone> = {
+  income: 'gain',
+  expense: 'text',
+  saving: 'text',
+  investment: 'lilac',
+}
+
 export function amountTone(type: TransactionType): AmountTone {
-  if (type === 'income') return 'gain'
-  if (type === 'investment') return 'lilac'
-  return 'text'
+  return AMOUNT_TONE[type]
 }
 
 /** A movement's amount as read: signed by its effect, plain for a saving. */
 export function movementAmount(tx: Pick<Transaction, 'type' | 'amount'>, currency = 'EUR'): string {
-  if (tx.type === 'saving') return formatMoney(Math.abs(Number(tx.amount) || 0), currency)
+  if (isTransfer(tx.type)) return formatMoney(Math.abs(Number(tx.amount) || 0), currency)
   return formatSignedMoney(signedAmount(tx), currency)
 }
 
@@ -216,7 +227,7 @@ export function ledgerRow(tx: Transaction, context: LedgerContext): LedgerRowVie
   const description = tx.description || name
   const amount = movementAmount(tx, context.currency)
   const account =
-    tx.type === 'saving' && tx.destinationAccountId
+    isTransfer(tx.type) && tx.destinationAccountId
       ? `${context.accountName(tx.accountId)} → ${context.accountName(tx.destinationAccountId)}`
       : context.accountName(tx.accountId)
   return {
@@ -408,11 +419,11 @@ export function movementDetail(
   const fields: DetailField[] = [
     { label: 'Fecha', value: formatLongDate(tx.date) },
     {
-      label: tx.type === 'saving' ? 'Cuenta origen' : 'Cuenta',
+      label: isTransfer(tx.type) ? 'Cuenta origen' : 'Cuenta',
       value: context.accountName(tx.accountId),
     },
   ]
-  if (tx.type === 'saving' && tx.destinationAccountId) {
+  if (isTransfer(tx.type) && tx.destinationAccountId) {
     fields.push({ label: 'Cuenta destino', value: context.accountName(tx.destinationAccountId) })
   }
   fields.push(
@@ -425,14 +436,14 @@ export function movementDetail(
   }
 
   let budget: BudgetUse | null = null
-  const planned = tx.type === 'expense' ? context.plannedFor(tx) : 0
+  const planned = isSpending(tx.type) ? context.plannedFor(tx) : 0
   if (planned > 0) {
     const year = tx.date.slice(0, 4)
     const spent = round2(
       all
         .filter(
           (other) =>
-            other.type === 'expense' &&
+            isSpending(other.type) &&
             other.categoryId === tx.categoryId &&
             Number(other.month) === Number(tx.month) &&
             other.date.slice(0, 4) === year,
@@ -538,13 +549,11 @@ export function selectionSummary(
 
 /**
  * Types a selection can change to. Not «Ahorro»: a saving needs a destination
- * account, so it is edited one by one.
+ * cash account chosen for each movement, so it is edited one by one.
  */
-export const BULK_TYPES: ReadonlyArray<{ value: TransactionType; label: string }> = [
-  { value: 'expense', label: 'Gasto' },
-  { value: 'income', label: 'Ingreso' },
-  { value: 'investment', label: 'Inversión' },
-]
+export const BULK_TYPES = movementTypeOptions(TYPE_LABEL).filter(
+  (option) => !hasCashDestination(option.value),
+)
 
 /**
  * The type whose categories the bulk bar offers: the new type, or the one every

@@ -4,14 +4,9 @@ import { and, eq } from 'drizzle-orm'
 import { Effect } from 'effect'
 import { query } from '../database'
 import { fromMinorUnits, toMinorUnits } from '../../lib/money'
+import { movementType } from '../../domain/transactions/movement-types'
 import { categories, goals } from '../schema'
-import {
-  type Db,
-  RejectedCommandError,
-  clientIdentity,
-  nowIso,
-  versionGuard,
-} from './shared'
+import { type Db, RejectedCommandError, clientIdentity, nowIso, versionGuard } from './shared'
 
 export type GoalRow = Omit<
   typeof goals.$inferSelect,
@@ -88,7 +83,7 @@ async function assertSavingCategory(
   if (!category) {
     throw new RejectedCommandError('La categoría indicada no existe o no pertenece al usuario.')
   }
-  if (category.kind !== 'saving') {
+  if (!movementType(category.kind)?.savingsGoal) {
     throw new RejectedCommandError('Un objetivo de ahorro necesita una categoría de ahorro.')
   }
 }

@@ -19,7 +19,7 @@ export const GET: APIRoute = async ({ params, locals }) =>
     const number = parseNumericParam(params.number, ISSUE_NUMBER_PATTERN)
     if (!principal.isAdmin || !number) return jsonResponse({ error: 'Caso no disponible.' }, 404)
     const report = await runServer(
-      getDb(locals),
+      getDb(),
       readSupportCase(number, principal.userId, new Date().toISOString()),
     )
     return report

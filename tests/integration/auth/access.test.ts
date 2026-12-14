@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { createTestDb, type TestDatabase } from '../d1/setup'
+import { createTestDb, type TestDatabase } from '../server/setup'
 import { createAuthentication } from '../../../src/lib/server/auth/better-auth'
 import type { Db } from '../../../src/db/client'
 import { runWithDb } from '../../../src/db/database'
@@ -60,7 +60,9 @@ it('admits verified users with an invitation and preserves the financial princip
   )
   expect(response.status).toBe(200)
   const body = await response.json()
-  expect(await runWithDb(database.db as unknown as Db, authenticatedPrincipal(body.user.id))).toMatchObject({
+  expect(
+    await runWithDb(database.db as unknown as Db, authenticatedPrincipal(body.user.id)),
+  ).toMatchObject({
     email,
     userId: body.user.id,
   })
@@ -89,7 +91,10 @@ it('keeps other sessions valid during ordinary email-code login', async () => {
 it('allows only the available invitation places across simultaneous completions', async () => {
   const { createInvitation, registrationAdministration } =
     await import('../../../src/db/repositories/authentication')
-  const { token } = await runWithDb(database.db as unknown as Db, createInvitation('administrator', 1))
+  const { token } = await runWithDb(
+    database.db as unknown as Db,
+    createInvitation('administrator', 1),
+  )
   const emails = ['one@example.com', 'two@example.com']
   for (const email of emails)
     await post('/email-otp/send-verification-otp', { email, type: 'sign-in' })
@@ -109,9 +114,10 @@ it('allows only the available invitation places across simultaneous completions'
     ),
   )
   expect(responses.map((response) => response.status).sort()).toEqual([200, 403])
-  expect((await runWithDb(database.db as unknown as Db, registrationAdministration())).invitations[0].uses).toBe(
-    1,
-  )
+  expect(
+    (await runWithDb(database.db as unknown as Db, registrationAdministration())).invitations[0]
+      .uses,
+  ).toBe(1)
 })
 
 it('does not admit a password registration before email verification', async () => {
@@ -124,7 +130,9 @@ it('does not admit a password registration before email verification', async () 
     password: 'long-password-for-test',
   })
   expect(response.status).toBe(200)
-  expect((await runWithDb(database.db as unknown as Db, registrationAdministration())).invitations).toEqual([])
+  expect(
+    (await runWithDb(database.db as unknown as Db, registrationAdministration())).invitations,
+  ).toEqual([])
   const login = await post('/sign-in/email', {
     email: 'password@example.com',
     password: 'long-password-for-test',
@@ -206,7 +214,10 @@ it('email recovery closes previous sessions and allows a new password session', 
 it('checks the invitation again when verification completes after revocation', async () => {
   const { createInvitation, revokeInvitation, registrationAdministration } =
     await import('../../../src/db/repositories/authentication')
-  const { token, id } = await runWithDb(database.db as unknown as Db, createInvitation('administrator'))
+  const { token, id } = await runWithDb(
+    database.db as unknown as Db,
+    createInvitation('administrator'),
+  )
   const email = 'revoked-invite@example.com'
   const response = await auth.handler(
     new Request('http://localhost:4321/api/auth/sign-up/email', {
@@ -223,9 +234,10 @@ it('checks the invitation again when verification completes after revocation', a
   await runWithDb(database.db as unknown as Db, revokeInvitation(id))
   await post('/email-otp/send-verification-otp', { email, type: 'sign-in' })
   expect((await post('/sign-in/email-otp', { email, otp: codes.get(email) })).status).toBe(403)
-  expect((await runWithDb(database.db as unknown as Db, registrationAdministration())).invitations[0].uses).toBe(
-    0,
-  )
+  expect(
+    (await runWithDb(database.db as unknown as Db, registrationAdministration())).invitations[0]
+      .uses,
+  ).toBe(0)
 })
 
 it('bounds verification attempts and refuses reuse of a consumed code', async () => {
@@ -273,12 +285,13 @@ it('does not complete admission or consume a place when email delivery fails', a
     }),
   )
   expect(response.ok).toBe(false)
-  expect((await runWithDb(database.db as unknown as Db, registrationAdministration())).invitations[0].uses).toBe(
-    0,
-  )
+  expect(
+    (await runWithDb(database.db as unknown as Db, registrationAdministration())).invitations[0]
+      .uses,
+  ).toBe(0)
 })
 
-it('shares rate limits between separate authentication instances backed by the same D1', async () => {
+it('shares rate limits between separate authentication instances backed by the same database', async () => {
   const second = createAuthentication(
     database.db as unknown as Db,
     {
@@ -339,7 +352,10 @@ it('rejects an expired invitation without consuming a place', async () => {
     await import('../../../src/db/repositories/authentication')
   const { authInvitation } = await import('../../../src/db/schema')
   const { eq } = await import('drizzle-orm')
-  const { token, id } = await runWithDb(database.db as unknown as Db, createInvitation('administrator'))
+  const { token, id } = await runWithDb(
+    database.db as unknown as Db,
+    createInvitation('administrator'),
+  )
   await database.db
     .update(authInvitation)
     .set({ expiresAt: new Date(0) })
@@ -358,7 +374,8 @@ it('rejects an expired invitation without consuming a place', async () => {
     }),
   )
   expect(response.status).toBe(403)
-  expect((await runWithDb(database.db as unknown as Db, registrationAdministration())).invitations[0].uses).toBe(
-    0,
-  )
+  expect(
+    (await runWithDb(database.db as unknown as Db, registrationAdministration())).invitations[0]
+      .uses,
+  ).toBe(0)
 })

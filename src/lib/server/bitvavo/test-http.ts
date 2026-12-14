@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { RuntimeEnv } from '../cloudflare-env'
+import type { RuntimeEnv } from '../runtime-env'
 import type { AuthPrincipal } from '../auth/principal'
 import { isLocalTestRequest } from '../request-security'
 import { RejectedCommandError } from '../../../db/repositories/shared'

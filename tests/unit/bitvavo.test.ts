@@ -104,7 +104,7 @@ describe('Bitvavo account history', () => {
     ])
   })
 
-  it('asks for manual redirects, which workerd supports, and refuses to follow one', async () => {
+  it('asks for manual redirects and refuses to follow one', async () => {
     const http = vi
       .fn<typeof fetch>()
       .mockResolvedValue(

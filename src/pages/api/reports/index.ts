@@ -2,7 +2,7 @@ import { Effect } from 'effect'
 import type { APIRoute } from 'astro'
 
 import { jsonResponse } from '../../../lib/server/api-auth'
-import { getRuntimeEnvFromLocals } from '../../../lib/server/cloudflare-env'
+import { getRuntimeEnv } from '../../../lib/server/runtime-env'
 import { RATE_LIMITED_MESSAGE } from '../../../lib/server/issue-reports/errors'
 import {
   invalidParam,
@@ -27,7 +27,7 @@ export const GET: APIRoute = ({ locals, request }) =>
     return Effect.gen(function* () {
       const result = yield* listReports(
         principal.userId,
-        getRuntimeEnvFromLocals(locals),
+        getRuntimeEnv(locals),
         cursor ? { cursor } : {},
       )
       return jsonResponse({ ok: true, ...result }, 200)

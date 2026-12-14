@@ -11,7 +11,6 @@
     "test-results",
     "test-results-*",
     ".scratch",
-    "node_modules",
-    "worker-configuration.d.ts"
+    "node_modules"
   ]
 }

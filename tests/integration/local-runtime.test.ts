@@ -1,22 +1,17 @@
 import Database from 'better-sqlite3'
-import { drizzle } from 'drizzle-orm/d1'
-import { drizzle as nativeDrizzle } from 'drizzle-orm/better-sqlite3'
+import { sql } from 'drizzle-orm'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { createSqliteBinding } from '../../src/lib/server/local/sqlite-binding'
+import { createDb, runInTransaction, type Db } from '../../src/db/sqlite'
 import { migrateLocalDatabase, provisionLocalAdministrator } from '../../scripts/local-init.mjs'
 import { createAuthentication } from '../../src/lib/server/auth/better-auth'
 import * as schema from '../../src/db/schema'
-import { runInTransaction } from '../../src/db/repositories/shared'
-import type { Db } from '../../src/db/client'
 
 let sqlite: Database.Database
 let db: Db
 beforeEach(() => {
   sqlite = new Database(':memory:')
   migrateLocalDatabase(sqlite)
-  // Drizzle types require the full Workers binding; this boundary implements
-  // the prepared queries and atomic batch methods actually used by the app.
-  db = drizzle(createSqliteBinding(sqlite) as Parameters<typeof drizzle>[0], { schema })
+  db = createDb(sqlite)
 })
 afterEach(() => sqlite.close())
 
@@ -84,7 +79,7 @@ it('logs in with a real session and preserves the administrator on restart', asy
   expect(await db.select().from(schema.authRole)).toMatchObject([{ role: 'admin' }])
 })
 
-it('rolls back an async domain operation through the production binding', async () => {
+it('rolls back an async domain operation', async () => {
   await expect(
     runInTransaction(db, async (tx) => {
       await tx.insert(schema.users).values({
@@ -99,6 +94,15 @@ it('rolls back an async domain operation through the production binding', async 
   ).rejects.toThrow('interrupted')
   expect(await db.select().from(schema.users)).toEqual([])
 })
+
+/** A query reports the connection's refusal as its cause; a batch reports it directly. */
+async function expectTransactionControlRefused(operation: Promise<unknown>) {
+  const error = (await operation.then(
+    () => undefined,
+    (thrown: unknown) => thrown,
+  )) as { message?: string; cause?: { message?: string } } | undefined
+  expect(error?.cause?.message ?? error?.message).toMatch('Transaction control')
+}
 
 function user(id: string) {
   return { id, email: `${id}@example.test`, createdAt: '2026-01-01', updatedAt: '2026-01-01' }
@@ -118,7 +122,7 @@ it('commits all async writes and returns the callback result', async () => {
 it('isolates another handle and its atomic batch until an async rollback', async () => {
   const entered = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
-  const other = drizzle(createSqliteBinding(sqlite) as Parameters<typeof drizzle>[0], { schema })
+  const other = createDb(sqlite)
   const failing = runInTransaction(db, async (tx) => {
     await tx.insert(schema.users).values(user('uncommitted'))
     entered.resolve()
@@ -157,6 +161,17 @@ it('serializes two interactive operations without losing the successful request'
   expect(await db.select().from(schema.users)).toMatchObject([{ id: 'survivor' }])
 })
 
+it('rejects a nested interactive operation without rolling back the outer one', async () => {
+  await runInTransaction(db, async (tx) => {
+    await tx.insert(schema.users).values(user('outer'))
+    await expect(runInTransaction(tx, async () => {})).rejects.toThrow(
+      'Nested SQLite transactions are unsupported.',
+    )
+    await tx.insert(schema.users).values(user('after'))
+  })
+  expect((await db.select().from(schema.users)).map((row) => row.id)).toEqual(['outer', 'after'])
+})
+
 it('propagates a real BEGIN failure without running the callback or disabling another connection', async () => {
   sqlite.exec('BEGIN')
   let called = false
@@ -175,26 +190,6 @@ it('propagates a real BEGIN failure without running the callback or disabling an
   ).rejects.toThrow('rollback')
   expect(await db.select().from(schema.users)).toEqual([])
 })
-
-it.each(['local', 'native'] as const)(
-  'D1 capability does not disable rollback on %s SQLite',
-  async (backend) => {
-    const binding = createSqliteBinding(sqlite)
-    const d1 = drizzle(
-      { prepare: binding.prepare, batch: binding.batch } as Parameters<typeof drizzle>[0],
-      { schema },
-    )
-    await runInTransaction(d1, async () => undefined)
-    const handle = backend === 'local' ? db : nativeDrizzle(sqlite, { schema })
-    await expect(
-      runInTransaction(handle, async (tx) => {
-        await tx.insert(schema.users).values(user('rollback'))
-        throw new Error('rollback')
-      }),
-    ).rejects.toThrow('rollback')
-    expect(await handle.select().from(schema.users)).toEqual([])
-  },
-)
 
 it('rolls back an atomic batch inside an interactive operation', async () => {
   await expect(
@@ -234,26 +229,6 @@ it('rejects work inherited from a completed transaction', async () => {
   expect(await db.select().from(schema.users)).toEqual([])
 })
 
-it('rejects batches spanning physical connections before executing any writes', async () => {
-  const otherSqlite = new Database(':memory:')
-  try {
-    migrateLocalDatabase(otherSqlite)
-    const binding = createSqliteBinding(sqlite)
-    const other = createSqliteBinding(otherSqlite)
-    const insert = 'INSERT INTO users (id, email, created_at, updated_at) VALUES (?, ?, ?, ?)'
-    await expect(
-      binding.batch([
-        binding.prepare(insert).bind('first', 'first@example.test', '2026-01-01', '2026-01-01'),
-        other.prepare(insert).bind('second', 'second@example.test', '2026-01-01', '2026-01-01'),
-      ]),
-    ).rejects.toThrow('must belong to its connection')
-    expect((await binding.prepare('SELECT id FROM users').all()).results).toEqual([])
-    expect((await other.prepare('SELECT id FROM users').all()).results).toEqual([])
-  } finally {
-    otherSqlite.close()
-  }
-})
-
 it.each([
   'BEGIN IMMEDIATE',
   'SAVEPOINT foreign_transaction',
@@ -263,35 +238,29 @@ it.each([
   'RELEASE foreign_transaction',
   '; /* transaction control */ COMMIT',
   '-- transaction control\nROLLBACK',
-])('retains transaction ownership when a statement attempts %s', async (sql) => {
-  const binding = createSqliteBinding(sqlite)
+])('retains transaction ownership when a statement attempts %s', async (statement) => {
   await expect(
     runInTransaction(db, async (tx) => {
       await tx.insert(schema.users).values(user('uncommitted'))
-      await expect(binding.prepare(sql).run()).rejects.toThrow('Transaction control')
+      await expectTransactionControlRefused(tx.run(sql.raw(statement)))
       throw new Error('rollback owner')
     }),
   ).rejects.toThrow('rollback owner')
   expect(await db.select().from(schema.users)).toEqual([])
 })
 
-it.each(['first', 'raw', 'all'] as const)(
-  'rejects transaction control consistently through %s',
-  async (method) => {
-    const binding = createSqliteBinding(sqlite)
-    await expect(binding.prepare('COMMIT')[method]()).rejects.toThrow('Transaction control')
-  },
-)
+it.each([
+  ['run', () => db.run(sql.raw('COMMIT'))],
+  ['all', () => db.all(sql.raw('COMMIT'))],
+  ['get', () => db.get(sql.raw('COMMIT'))],
+  ['values', () => db.values(sql.raw('COMMIT'))],
+] as const)('rejects transaction control consistently through %s', async (_method, query) => {
+  await expectTransactionControlRefused(query())
+})
 
 it('rolls back prior batch writes when a transaction-control statement is rejected', async () => {
-  const binding = createSqliteBinding(sqlite)
-  await expect(
-    binding.batch([
-      binding
-        .prepare('INSERT INTO users (id, email, created_at, updated_at) VALUES (?, ?, ?, ?)')
-        .bind('uncommitted', 'uncommitted@example.test', '2026-01-01', '2026-01-01'),
-      binding.prepare('COMMIT'),
-    ]),
-  ).rejects.toThrow('Transaction control')
+  await expectTransactionControlRefused(
+    db.batch([db.insert(schema.users).values(user('uncommitted')), db.run(sql.raw('COMMIT'))]),
+  )
   expect(await db.select().from(schema.users)).toEqual([])
 })

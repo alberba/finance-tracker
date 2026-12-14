@@ -1,5 +1,6 @@
 import { categoriesOfKind } from '../../lib/categories'
 import type { BudgetType, Category, State } from '../../scripts/types'
+import { isSpending } from './movement-types'
 
 /** The categories of a type: a derived reading of the one collection (#607). */
 export function getCategoriesForType(state: State, type: BudgetType): Category[] {
@@ -7,17 +8,17 @@ export function getCategoriesForType(state: State, type: BudgetType): Category[]
 }
 
 /**
- * Categories for a transaction type. Expense categories are ordered by how
+ * Categories for a transaction type. Spending categories are ordered by how
  * often they are used so the most frequent ones surface first in the picker.
  */
 export function getOrderedCategoriesForType(state: State, type: BudgetType): Category[] {
   const categories = getCategoriesForType(state, type)
-  if (type !== 'expense') {
+  if (!isSpending(type)) {
     return categories
   }
 
   const usageByCategoryId = state.transactions.reduce<Record<string, number>>((acc, tx) => {
-    if (tx.type !== 'expense' || !tx.categoryId) {
+    if (tx.type !== type || !tx.categoryId) {
       return acc
     }
     acc[tx.categoryId] = (acc[tx.categoryId] || 0) + 1

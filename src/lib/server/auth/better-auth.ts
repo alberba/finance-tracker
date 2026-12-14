@@ -13,7 +13,7 @@ import {
   authenticatedPrincipal,
   registrationInvitation,
 } from '../../../db/repositories/authentication'
-import type { RuntimeEnv } from '../cloudflare-env'
+import type { RuntimeEnv } from '../runtime-env'
 import { runWithDb } from '../../../db/database'
 
 export interface AuthenticationEmail {
@@ -32,7 +32,7 @@ function localAuthenticationTest(env: RuntimeEnv): boolean {
 }
 
 /**
- * Header that carries the client IP. Cloudflare sets `cf-connecting-ip` itself; a
+ * Header that carries the client IP, defaulting to `cf-connecting-ip`. A
  * self-hosted proxy must opt in through `CLIENT_IP_HEADER` (e.g. `x-real-ip`) and
  * overwrite that header, otherwise a client could forge its own rate-limit bucket.
  */

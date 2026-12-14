@@ -30,6 +30,7 @@ import {
 import { Cause, Effect } from 'effect'
 
 import type { Instrument, Transaction } from '../../scripts/types'
+import { isTrade } from '../../domain/transactions/movement-types'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
 import { newId } from './ids'
@@ -545,7 +546,7 @@ function publishLinkedTarget(
     while (attempts < 3) {
       attempts += 1
       const movement = financialStore.transactions.find((item) => item.id === movementId)
-      if (!movement || movement.type !== 'investment') {
+      if (!movement || !isTrade(movement.type)) {
         // Deleted or no longer an investment: the continuation must not
         // resurrect it. The cancelling transaction is the durable record.
         yield* syncStore.cancelIntentStepEffect(intentId, movementId)
@@ -580,7 +581,7 @@ function publishLinkedTarget(
         if (transaction) transaction.instrumentId = instrumentId
       })
       const live = financialStore.transactions.find((item) => item.id === movementId)
-      if (!live || live.type !== 'investment') {
+      if (!live || !isTrade(live.type)) {
         yield* syncStore.cancelIntentStepEffect(intentId, movementId)
         return
       }
@@ -673,7 +674,7 @@ function isCompatible(
 ): boolean {
   if (!record) return true
   if (record.status === 'deleted') return false
-  if (record.type !== 'investment') return false
+  if (!isTrade(record.type)) return false
   if (record.unlinked) return false
   if (
     record.instrumentId !== null &&
@@ -710,7 +711,7 @@ export function recoverLinkedMovement(
     const movement = financialStore.transactions.find(
       (item): item is Transaction => item.id === conflict.movementId,
     )
-    if (!movement || movement.type !== 'investment') return false
+    if (!movement || !isTrade(movement.type)) return false
     if (!movement.instrumentId) {
       financialStore.commitState((draft) => {
         const transaction = draft.transactions.find((item) => item.id === conflict.movementId)
@@ -718,7 +719,7 @@ export function recoverLinkedMovement(
       })
     }
     const live = financialStore.transactions.find((item) => item.id === conflict.movementId)
-    if (!live || live.type !== 'investment') return false
+    if (!live || !isTrade(live.type)) return false
     if (live.instrumentId && live.instrumentId !== conflict.instrumentId) return false
     const data = yield* buildMovementData(live, financialStore.currency)
     if (!data) return false

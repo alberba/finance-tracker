@@ -24,7 +24,7 @@ function administrator(locals: App.Locals) {
 export const GET: APIRoute = ({ locals }) =>
   withApiErrorHandling('/api/admin/registration', async () => {
     administrator(locals)
-    return jsonResponse(await runServer(getDb(locals), registrationAdministration()), 200)
+    return jsonResponse(await runServer(getDb(), registrationAdministration()), 200)
   })
 const actionSchema = z.discriminatedUnion('action', [
   z.object({
@@ -41,10 +41,13 @@ export const POST: APIRoute = ({ request, locals }) =>
     const principal = administrator(locals)
     const parsed = actionSchema.safeParse(await request.json().catch(() => null))
     if (!parsed.success) return jsonResponse({ error: 'Datos de administración no válidos.' }, 400)
-    const db = getDb(locals)
+    const db = getDb()
     const action = parsed.data
     if (action.action === 'create') {
-      const invitation = await runServer(db, createInvitation(principal.userId, action.maxUses, action.days))
+      const invitation = await runServer(
+        db,
+        createInvitation(principal.userId, action.maxUses, action.days),
+      )
       return jsonResponse(
         {
           ...invitation,
@@ -54,7 +57,8 @@ export const POST: APIRoute = ({ request, locals }) =>
       )
     }
     if (action.action === 'revoke') await runServer(db, revokeInvitation(action.id))
-    if (action.action === 'policy') await runServer(db, updateRegistrationPolicy(action.publicRegistration))
+    if (action.action === 'policy')
+      await runServer(db, updateRegistrationPolicy(action.publicRegistration))
     if (action.action === 'grant-admin') await runServer(db, grantAdministrator(action.userId))
     return jsonResponse({ success: true }, 200)
   })
