@@ -17,6 +17,9 @@
 <- Bitvavo import or sync: read [bitvavo](docs/architecture/bitvavo.md).
 - Where am I, is this worktree's dev server up, how do I log in: `bun run dev:status` (read-only;
   the SessionStart hook prints it). Never start dev in the main checkout from a worktree session.
+- See a UI change: `bun run shot <ruta…>` (1512 and 390 px, demo data or `--account`, dark theme,
+  no entry animation; starts this worktree's server if needed) writes PNGs to `.scratch/shots/`.
+  Don't write ad-hoc Playwright scripts for screenshots.
 - Run, log in locally or deploy: read [self-hosting](docs/operations/self-hosting.md) for
   `bun run dev:worktree`/`dev:account` (daily work, own data), Docker, SQLite and production on Oracle; [authentication](docs/operations/authentication.md) for Better Auth.
 - Coding and review: [CODING_STANDARDS.md](CODING_STANDARDS.md) is authoritative, including the

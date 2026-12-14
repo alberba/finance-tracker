@@ -14,6 +14,7 @@
     "dev:worktree": "node scripts/dev-worktree.mjs",
     "dev:account": "node scripts/dev-account.mjs",
     "dev:status": "node scripts/dev-status.mjs",
+    "shot": "node scripts/screenshot.mjs",
     "build": "astro build",
     "audit:prod": "bun scripts/audit-prod.mjs",
     "benchmark:performance": "node scripts/benchmark-performance.mjs",

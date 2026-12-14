@@ -13,6 +13,10 @@ bun run dev:worktree     # Astro con hot reload en el puerto del worktree
 marcha (y en qué URL), si `BETTER_AUTH_URL` no coincide con su puerto y qué cuentas hay en la D1
 local. Solo lee. Un servidor en el puerto de otro worktree usa otra D1: tu contraseña no vale allí.
 
+`bun run shot <ruta…>` captura páginas de este worktree a 1512 y 390 px en `.scratch/shots/`, con
+los datos de la demo o, con `--account <correo>`, con la cuenta de `dev:account` (`--help` para
+tema, anchos y página completa). Si no hay servidor lo arranca.
+
 En una sesión de Claude Code, el hook `SessionStart` de `.claude/settings.json` ejecuta
 `setup:worktree` solo si al worktree le faltan dependencias, `.dev.vars` o la D1 local, y
 reinstala si `bun.lock` cambió (salida en `.data/agent-setup.log`).
