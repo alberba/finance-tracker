@@ -54,7 +54,7 @@
  * - `wealth.ts`'s `saveSnapshot` publishes the snapshot by its own id
  *   (`publishWealthSnapshotSave` in `wealth-snapshot.ts`), with its balances
  *   nested under `data.balances` (resolved to server `account` ids via
- *   `settledAccountId`) — see `command-schemas.ts`'s doc comment for why
+ *   `settledId`) — see `command-schemas.ts`'s doc comment for why
  *   `snapshot_balances` travels nested instead of as its own command.
  * - `market.ts` syncs private quote configuration and holdings through
  *   `userInstrument.quoteConfig`. Its creation materializes the shared
@@ -155,7 +155,7 @@ export async function syncCreate(
   entityType: SyncEntityType,
   id: string,
   data: JsonRecord,
-): Promise<boolean | void> {
+): Promise<boolean> {
   const syncStore = useSyncStore()
   const entityId = typeof data.id === 'string' && data.id ? data.id : id
   const key = entityCreateKey(syncStore.userId, entityType, entityId)
@@ -189,7 +189,7 @@ export async function syncUpdate(
   entityType: SyncEntityType,
   localId: string,
   patch: JsonRecord,
-): Promise<boolean | void> {
+): Promise<boolean> {
   const syncStore = useSyncStore()
   const ref = await syncStore.getEntityRef(entityType, localId)
   if (ref) {
@@ -214,7 +214,7 @@ export async function syncUpdate(
 export async function syncRemove(
   entityType: SyncEntityType,
   localId: string,
-): Promise<boolean | void> {
+): Promise<boolean> {
   const syncStore = useSyncStore()
   const ref = await syncStore.getEntityRef(entityType, localId)
   if (ref) {
@@ -250,18 +250,17 @@ export async function syncUpsertByKey(
   matches: EntityMatch,
   data: JsonRecord,
   updateData: JsonRecord = data,
-): Promise<void> {
+): Promise<boolean> {
   const syncStore = useSyncStore()
   const ref = await syncStore.findEntityRef(entityType, matches)
   if (ref) {
-    await enqueueUpdate(syncStore, entityType, ref, updateData)
-    return
+    return Boolean(await enqueueUpdate(syncStore, entityType, ref, updateData))
   }
   const merged = await syncStore.mergeIntoPendingCreate(entityType, matches, data)
   if (merged !== false) {
-    return
+    return true
   }
-  await syncCreate(entityType, newId(), data)
+  return syncCreate(entityType, newId(), data)
 }
 
 /**

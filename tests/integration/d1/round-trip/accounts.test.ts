@@ -44,12 +44,15 @@ describe('round trip: cuentas por id', () => {
     const freshFinancial = (
       await import('../../../../src/stores/financial-state')
     ).useFinancialStateStore()
-    const { publishAccountSetArchived } = await import('../../../../src/lib/client/account-write')
     freshFinancial.commitState((draft) => {
       const item = draft.accounts.find((entry) => entry.id === accountId)
       if (item) item.archived = true
     })
-    await publishAccountSetArchived(accountId!)
+    // No production path publishes the archived flag today (its old
+    // publish helper was deleted with candidate 3); the round trip still
+    // proves the server stores it when a command carries it.
+    const { syncUpdate } = await import('../../../../src/lib/client/command-mapping')
+    await syncUpdate('account', accountId!, { isArchived: true })
 
     const reloaded = await trip.reload()
     const changed = reloaded.accounts.find((item) => item.id === accountId)

@@ -1,12 +1,12 @@
 import type { Account } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
+import { resolveEntityId, syncSettingsUpdate } from './command-mapping'
 import {
-  resolveEntityId,
-  syncCreate,
-  syncRemove,
-  syncSettingsUpdate,
-  syncUpdate,
-} from './command-mapping'
+  publishCreatedEntity,
+  publishEntityRemove,
+  publishEntityUpdate,
+  type EntityWriteAdapter,
+} from './entity-write'
 
 /**
  * Account writes as domain intentions (#608, following the pattern #607
@@ -15,12 +15,19 @@ import {
  * from the live state in the store, never from a stale before/after
  * snapshot or from the list the account happens to sit in: changing the
  * kind is one `update` of the same row, so everything referencing the id
- * keeps hanging off it.
+ * keeps hanging off it. The shared publish mechanics (live read, outcome)
+ * live in `entity-write.ts`; this module is the account adapter.
  */
 
+const accountAdapter = (buildData: EntityWriteAdapter<Account>['buildData']) => ({
+  entityType: 'account' as const,
+  collection: (state: { accounts: readonly Account[] }) => state.accounts,
+  buildData,
+})
+
 /** Publishes the creation of an account already in the live state, under its minted id. */
-export async function publishAccountCreate(account: Account): Promise<void> {
-  await syncCreate('account', account.id, {
+export async function publishAccountCreate(account: Account): Promise<boolean> {
+  return publishCreatedEntity('account', account.id, {
     name: account.name,
     kind: account.kind,
     currency: useFinancialStateStore().currency,
@@ -29,47 +36,28 @@ export async function publishAccountCreate(account: Account): Promise<void> {
   })
 }
 
-/**
- * The id to reference an account by, waiting for its still-queued create to
- * land in the outbox first: a movement, snapshot or instrument that
- * references a just-created account must not overtake its create in the
- * queue (the server would reject the reference). Null when the account is
- * not known yet — no cached row and no queued create — so durable writes
- * stay pending until their reference appears, exactly as they did when the
- * id still had to be resolved from the local list.
- */
-export async function settledAccountId(id: string | null): Promise<string | null> {
-  if (!id) return null
-  return resolveEntityId('account', id)
-}
-
 /** Publishes the live name and opening balance of the account with this id. */
-export async function publishAccountUpdate(id: string): Promise<void> {
-  const account = liveAccount(id)
-  if (!account) return
-  await syncUpdate('account', id, {
-    name: account.name,
-    openingBalance: account.openingBalance,
-  })
+export async function publishAccountUpdate(id: string): Promise<boolean> {
+  return publishEntityUpdate(
+    accountAdapter(async (account) => ({
+      name: account.name,
+      openingBalance: account.openingBalance,
+    })),
+    id,
+  )
 }
 
 /** Publishes the live kind of the account with this id: its type change (#608). */
-export async function publishAccountKindChange(id: string): Promise<void> {
-  const account = liveAccount(id)
-  if (!account) return
-  await syncUpdate('account', id, { kind: account.kind })
-}
-
-/** Publishes the live archived flag of the account with this id. */
-export async function publishAccountSetArchived(id: string): Promise<void> {
-  const account = liveAccount(id)
-  if (!account) return
-  await syncUpdate('account', id, { isArchived: Boolean(account.archived) })
+export async function publishAccountKindChange(id: string): Promise<boolean> {
+  return publishEntityUpdate(
+    accountAdapter(async (account) => ({ kind: account.kind })),
+    id,
+  )
 }
 
 /** Publishes the removal of the account with this id. */
-export async function publishAccountRemove(id: string): Promise<void> {
-  await syncRemove('account', id)
+export async function publishAccountRemove(id: string): Promise<boolean> {
+  return publishEntityRemove('account', id)
 }
 
 /**
@@ -84,8 +72,4 @@ export async function syncTwrLiquidityAccounts(accountIds: readonly string[]): P
     if (accountId) twrLiquidityAccountIds.push(accountId)
   }
   await syncSettingsUpdate({ twrLiquidityAccountIds })
-}
-
-function liveAccount(id: string): Account | null {
-  return useFinancialStateStore().state.accounts.find((account) => account.id === id) ?? null
 }

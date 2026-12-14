@@ -7,7 +7,7 @@ import { fetchMarketQuotes } from '../services/market-api'
 import { runClientHttp } from '../lib/client/runtime'
 import type { Instrument, InstrumentType } from '../scripts/types'
 import { newId } from '../lib/client/ids'
-import { settledAccountId } from '../lib/client/account-write'
+import { settledId } from '../lib/client/entity-write'
 import { syncCreate, syncUpdate, syncRemove } from '../lib/client/command-mapping'
 import { isReadOnlyDemoActive } from '../lib/client/demo-source'
 import {
@@ -53,7 +53,7 @@ export const useMarketStore = defineStore('market', () => {
     configurationWrites = configurationWrites
       .then(async () => {
         if (syncStore.userId !== ownerId) return
-        const alias = await settledAccountId(snapshot.investmentAssetId)
+        const alias = await settledId('account', snapshot.investmentAssetId)
         if (!alias) throw new Error('No se pudo guardar la agrupación del símbolo.')
         const { id } = snapshot
         const quoteConfig: Partial<Instrument> = { ...snapshot }

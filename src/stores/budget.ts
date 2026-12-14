@@ -6,8 +6,7 @@ import { useToast } from '../composables/useToast'
 import { buildBudgetViewModel } from '../domain/budget/view-model'
 import { plannedAmount, upsertBudgetCell } from '../lib/budget-cells'
 import { categoriesOfKind, categoryNameOf } from '../lib/categories'
-import { publishBudgetCellSet } from '../lib/client/budget-write'
-import { settledCategoryId } from '../lib/client/category-write'
+import { publishBudgetCells } from '../lib/client/budget-write'
 import type { Category } from '../scripts/types'
 import { round2 } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
@@ -25,19 +24,11 @@ export const useBudgetStore = defineStore('budget', () => {
 
   function syncMonths(categoryId: string, year: number, amounts: Map<Month, number>): void {
     if (!amounts.size || !categoryId) return
-    const currency = financialStateStore.currency
-    void (async () => {
-      // Addressed by the cell's own natural key — category, explicit year,
-      // month (ADR 0001; audit §4.4): the intention carries its year, so
-      // editing another year's cell never depends on the active year. The
-      // category id is the one the cell already carries; its create, if
-      // still queued, lands first in the same flush.
-      const settledId = await settledCategoryId(categoryId)
-      if (!settledId) return
-      for (const [month, amount] of amounts) {
-        await publishBudgetCellSet(settledId, year, month, amount, currency)
-      }
-    })()
+    // Addressed by the cell's own natural key — category, explicit year,
+    // month (ADR 0001; audit §4.4): the intention carries its year, so
+    // editing another year's cell never depends on the active year. The
+    // category settling and the per-month publication live in budget-write.
+    void publishBudgetCells(categoryId, year, amounts, financialStateStore.currency)
   }
 
   /** Fixes one cell's amount: the year travels in the intention (#609). */

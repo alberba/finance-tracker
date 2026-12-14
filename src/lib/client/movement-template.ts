@@ -46,9 +46,8 @@ import type {
   TransactionType,
 } from '../../scripts/types'
 import type { SyncEntityType } from '../server/sync/command-schemas'
-import { settledAccountId } from './account-write'
-import { settledCategoryId } from './category-write'
 import { resolveEntityId } from './command-mapping'
+import { settledId } from './entity-write'
 import type { OutboxCommandInput } from './outbox'
 import { useSyncStore } from '../../stores/sync'
 
@@ -81,8 +80,10 @@ export interface MovementTemplateResolver {
 
 /** The production adapter: every lookup against the live sync store. */
 export const liveMovementTemplateResolver: MovementTemplateResolver = {
-  resolveAccountId: (id) => settledAccountId(id),
-  resolveCategoryId: (id) => settledCategoryId(id),
+  resolveAccountId: (id) => settledId('account', id),
+  // The movement form never waits on its category (see the module header):
+  // unresolved, the category travels by its own id, as it always has.
+  resolveCategoryId: async (id) => (await settledId('category', id)) ?? id,
   resolveEntityId: (entityType, localId) => resolveEntityId(entityType, localId),
   confirmedRef: (entityType, localId) => useSyncStore().getEntityRef(entityType, localId),
   instrumentId: (localId) => useSyncStore().getInstrumentId(localId),

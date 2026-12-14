@@ -20,6 +20,7 @@ import {
   syncTwrLiquidityAccounts,
 } from '../lib/client/account-write'
 import { syncSettingsUpdate } from '../lib/client/command-mapping'
+import { liveEntityById } from '../lib/client/entity-write'
 import { accountsOfKind } from '../lib/accounts'
 import { categoriesOfKind } from '../lib/categories'
 import type { Account, AccountKind, BudgetType, Category, State } from '../scripts/types'
@@ -127,7 +128,7 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   function liveAccount(id: string): Account | null {
-    return financialStateStore.state.accounts.find((account) => account.id === id) ?? null
+    return liveEntityById(financialStateStore.state.accounts, id)
   }
 
   /**
