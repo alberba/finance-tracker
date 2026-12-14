@@ -11,7 +11,8 @@
   (`src/lib/server/sync/entity-registry.ts`); read [sync](docs/architecture/sync.md) for the
   per-entity pattern, cross-tab concurrency and the movement type checklist.
 - UI or `/design`: [DESIGN.md](DESIGN.md) is authoritative (tokens, themes, fonts, responsive,
-  mobile). The UI lives in `src/neon/`; shared code (`domain`, `lib`, `stores`…) never imports it
+  mobile). It exceeds one Read (~25k tokens): list its sections with `grep -n '^##' DESIGN.md`,
+  read _Do's and Don'ts_ and the sections you touch, not the whole file. The UI lives in `src/neon/`; shared code (`domain`, `lib`, `stores`…) never imports it
   (`bun run lint` enforces it).
 <- Bitvavo import or sync: read [bitvavo](docs/architecture/bitvavo.md).
 - Where am I, is this worktree's dev server up, how do I log in: `bun run dev:status` (read-only;
