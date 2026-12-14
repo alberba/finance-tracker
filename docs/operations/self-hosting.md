@@ -176,6 +176,21 @@ expone la app a Internet.
   `finance.sqlite` del volumen (propietario UID 1000), borrar `-wal` y `-shm` y arrancar.
   Están en el mismo servidor: añade una copia externa si los datos importan.
 
+### Un 502 en el dominio
+
+NPM devuelve 502 cuando el contenedor no responde en `<ip-tailscale>:4321`; casi siempre es que
+la app está en bucle de reinicio al arrancar, no un fallo de una pantalla. Antes de mirar código:
+
+```sh
+ssh servidor 'docker ps -a --filter name=finance-prod --format "{{.Names}} {{.Status}}"'
+ssh servidor 'docker logs --tail 80 finance-prod-app-1'
+```
+
+`Restarting` con un error de arranque en los logs señala la causa: una migración que falla o una
+`local_migrations` con migraciones que ya no existen (ver el runbook de #615, abajo), o una variable
+que falta en `.env`. Diagnosticar es solo leer: reiniciar, migrar o tocar el volumen se le pregunta
+antes al usuario. Si `docker ps` dice `Up (healthy)`, el problema está en NPM o en Tailscale.
+
 ## Despliegue de la migración base (#615): marcar producción a mano
 
 La cadena de migraciones anterior se ha unificado en una sola migración base,
