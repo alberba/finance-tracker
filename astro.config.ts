@@ -12,6 +12,8 @@ import svgLoader from 'vite-svg-loader'
 
 import { sentryAstro as sentry } from '@sentry/astro/integration'
 
+import { hoistTransitiveImports } from './scripts/lib/vite-hoist-transitive-imports'
+
 const require = createRequire(import.meta.url)
 const selfHosted = process.env.DEPLOY_TARGET === 'node'
 const sqlitePath = resolve(process.env.SQLITE_PATH ?? '.data/finance.sqlite')
@@ -104,7 +106,7 @@ export default defineConfig({
       ],
     },
     envPrefix: ['PUBLIC_', 'AUTH_TEST_PORT'],
-    plugins: [tailwindcss(), svgLoader()],
+    plugins: [tailwindcss(), svgLoader(), hoistTransitiveImports()],
   },
 
   integrations: [
