@@ -47,5 +47,6 @@ During `/implement`, run typecheck and targeted tests often; the final verificat
   dies when your turn ends: for the user, ask them to start it.
 - Local data: `bun run db:query "<sql>"` (read-only). To reproduce with the user's real data, ask
   for a JSON export and load it with `bun run dev:account <email> <file>`.
-- Waiting on CI: `watch_pull_request` when available, or `gh pr checks <n> --watch --fail-fast` in the
-  background. Never a foreground `sleep`; `gh pr checks` exits 8 while checks are pending.
+- Waiting on CI: `watch_pull_request` when available, or `bun run ci:wait [pr]` in the background: it
+  waits for the checks and prints the tail of each failed job's log. Never a foreground `sleep` or a
+  `gh pr checks` loop (it exits 8 while checks are pending).
