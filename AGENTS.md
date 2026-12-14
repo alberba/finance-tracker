@@ -36,3 +36,14 @@
 Use `bun` (`bun install --frozen-lockfile`, `bun run <script>`, `bunx`); discover commands in `package.json`. Never `bun test`: it is Bun's own runner, not the `test` script.
 During `/implement`, run typecheck and targeted tests often; the final verification is in
 [TESTING_STANDARDS](TESTING_STANDARDS.md) › Ejecución.
+
+- Targeted loop: `bunx vitest run <file>`, `bun run test:changed`, `bun run check:vue`; one E2E spec:
+  `bun run test:e2e tests/e2e/<spec>.spec.ts --project=chromium --reporter=line` (~16 s; `*-mobile`
+  specs use `--project=mobile-chrome`). The full gate or E2E suite only at the end, never two at once.
+- Dev server: run by an agent, `bun run dev:worktree` returns once the server is up and leaves it in
+  the background. No `&`, `nohup` or `until curl` loops; stop it with `bunx astro dev stop`. In T3 it
+  dies when your turn ends: for the user, ask them to start it.
+- Local data: `bun run db:query "<sql>"` (read-only). To reproduce with the user's real data, ask
+  for a JSON export and load it with `bun run dev:account <email> <file>`.
+- Waiting on CI: `watch_pull_request` when available, or `gh pr checks <n> --watch --fail-fast` in the
+  background. Never a foreground `sleep`; `gh pr checks` exits 8 while checks are pending.
