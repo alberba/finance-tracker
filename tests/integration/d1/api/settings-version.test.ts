@@ -8,11 +8,35 @@ import { runWithDb } from '../../../../src/db/database'
 import * as syncRepository from '../../../../src/db/repositories/sync'
 import { projectSyncState } from '../../../../src/lib/client/state-projection'
 import { settingsUpdateCommandSchema } from '../../../../src/lib/server/sync/command-schemas'
+import { applyPullPage, renderProjectedState } from '../../../../src/lib/client/read-path'
 import {
-  applyPendingCommands,
   applyRemoteChanges,
   emptyReadModel,
+  type RemoteChange,
 } from '../../../../src/lib/client/sync-read-model'
+import type { SyncCommandInput } from '../../../../src/lib/server/sync/command-schemas'
+import type { SyncBootstrap } from '../../../../src/lib/client/state-projection'
+
+const NO_PREVIOUS_QUOTES = { instruments: [], quotes: {} }
+
+/** Renders through the read path, as the store does — no hand chaining. */
+function render(
+  model: SyncBootstrap,
+  pending: readonly SyncCommandInput[] = [],
+): ReturnType<typeof renderProjectedState> {
+  return renderProjectedState(model, pending, 2026, NO_PREVIOUS_QUOTES)
+}
+
+/** Applies one pull page through the read-path decision. */
+function appliedModel(
+  model: SyncBootstrap,
+  changes: RemoteChange[],
+  revision: number,
+): SyncBootstrap {
+  const decision = applyPullPage(model, { revision, changes }, model.revision)
+  if (decision.kind !== 'applied') throw new Error(`pull page: ${decision.kind}`)
+  return decision.model
+}
 
 /**
  * `user_settings` has no `entityId` to address, so `baseVersion` is its only
@@ -197,23 +221,21 @@ describe('dashboard layout through sync', () => {
         action: 'settingsUpdate',
         patch: { dashboardLayout: layout },
       })
-      expect(
-        projectSyncState(applyPendingCommands(emptyReadModel(), [command])).dashboardLayout,
-      ).toEqual(layout)
+      expect(render(emptyReadModel(), [command]).dashboardLayout).toEqual(layout)
       const result = await runWithDb(database.db, applySyncBatch(user.id, [command]))
       expect(result.results[0].status).toBe('applied')
       expect(
         (await runWithDb(database.db, userSettingsRepository.get(user.id)))?.dashboardLayout,
       ).toEqual(layout)
       const changes = await runWithDb(database.db, syncRepository.listChangesSince(user.id, 0))
-      const remote = applyRemoteChanges(emptyReadModel(), changes, result.revision)
-      expect(projectSyncState(remote).dashboardLayout).toEqual(layout)
+      const remote = appliedModel(emptyReadModel(), changes, result.revision)
+      expect(render(remote).dashboardLayout).toEqual(layout)
       const reset = settingsUpdateCommandSchema.parse({
         commandId: 'layout-reset',
         action: 'settingsUpdate',
         patch: { dashboardLayout: null },
       })
-      expect(projectSyncState(applyPendingCommands(remote, [reset])).dashboardLayout).toBeNull()
+      expect(render(remote, [reset]).dashboardLayout).toBeNull()
       await runWithDb(database.db, applySyncBatch(user.id, [reset]))
       expect(
         (await runWithDb(database.db, userSettingsRepository.get(user.id)))?.dashboardLayout,
@@ -234,17 +256,15 @@ describe('investment grouping through sync', () => {
         action: 'settingsUpdate',
         patch: { investmentGrouping: 'type' },
       })
-      expect(
-        projectSyncState(applyPendingCommands(emptyReadModel(), [command])).investmentGrouping,
-      ).toBe('type')
+      expect(render(emptyReadModel(), [command]).investmentGrouping).toBe('type')
       const result = await runWithDb(database.db, applySyncBatch(user.id, [command]))
       expect(result.results[0].status).toBe('applied')
       expect(
         (await runWithDb(database.db, userSettingsRepository.get(user.id)))?.investmentGrouping,
       ).toBe('type')
       const changes = await runWithDb(database.db, syncRepository.listChangesSince(user.id, 0))
-      const remote = applyRemoteChanges(emptyReadModel(), changes, result.revision)
-      expect(projectSyncState(remote).investmentGrouping).toBe('type')
+      const remote = appliedModel(emptyReadModel(), changes, result.revision)
+      expect(render(remote).investmentGrouping).toBe('type')
     } finally {
       database.close()
     }

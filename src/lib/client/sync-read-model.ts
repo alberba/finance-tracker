@@ -19,6 +19,8 @@ import { Schema } from 'effect'
 
 import { validator } from '../schema'
 import {
+  SETTINGS_BOOLEAN_FIELDS,
+  settingsFlagToStored,
   transactionOperationSchema,
   type SyncCommandInput,
   type SyncEntityType,
@@ -256,16 +258,8 @@ export function applyPendingCommands(
       const patch = command.patch as Record<string, unknown>
       const settings = { ...((next.settings as Record<string, unknown> | null) ?? {}) }
       for (const [key, value] of Object.entries(patch)) {
-        if (
-          key === 'onboardingPresented' ||
-          key === 'onboardingDismissed' ||
-          key === 'onboardingCompleted' ||
-          key === 'tourDesktopSeen' ||
-          key === 'tourMobileSeen' ||
-          key === 'stockeventsEnabled' ||
-          key === 'stockeventsTradesToCash'
-        ) {
-          settings[key] = value === true ? 1 : 0
+        if ((SETTINGS_BOOLEAN_FIELDS as readonly string[]).includes(key)) {
+          settings[key] = settingsFlagToStored(value) ?? 0
         } else if (key === 'stockeventsCashMappings') {
           settings['stockeventsCashMappings'] = value
         } else if (key === 'twrLiquidityAccountIds') {

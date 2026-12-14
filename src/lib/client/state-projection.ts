@@ -15,6 +15,7 @@ import {
 import { DEFAULT_INVESTMENT_GROUPING } from '../investment-grouping'
 import { asMonth } from '../month'
 import { isValidISODate, monthFromISO, todayISO } from '../../scripts/utils'
+import { storedSettingsFlag } from '../server/sync/command-schemas'
 import type { CachedEntity } from './idb-cache'
 
 export interface SyncBootstrap {
@@ -104,16 +105,16 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     currency: String(bootstrap.settings?.currency || 'EUR')
       .toUpperCase()
       .slice(0, 3),
-    onboardingPresented: bootstrap.settings?.onboardingPresented === 1,
-    onboardingDismissed: bootstrap.settings?.onboardingDismissed === 1,
-    onboardingCompleted: bootstrap.settings?.onboardingCompleted === 1,
+    onboardingPresented: storedSettingsFlag(bootstrap.settings?.onboardingPresented),
+    onboardingDismissed: storedSettingsFlag(bootstrap.settings?.onboardingDismissed),
+    onboardingCompleted: storedSettingsFlag(bootstrap.settings?.onboardingCompleted),
     onboardingStep:
       Number.isInteger(bootstrap.settings?.onboardingStep) &&
       (bootstrap.settings?.onboardingStep as number) >= 0
         ? (bootstrap.settings?.onboardingStep as number)
         : 0,
-    tourDesktopSeen: bootstrap.settings?.tourDesktopSeen === 1,
-    tourMobileSeen: bootstrap.settings?.tourMobileSeen === 1,
+    tourDesktopSeen: storedSettingsFlag(bootstrap.settings?.tourDesktopSeen),
+    tourMobileSeen: storedSettingsFlag(bootstrap.settings?.tourMobileSeen),
     theme: (bootstrap.settings?.theme ?? null) as State['theme'],
     dashboardLayout: (bootstrap.settings?.dashboardLayout ?? null) as State['dashboardLayout'],
     investmentGrouping: (bootstrap.settings?.investmentGrouping ??
@@ -491,10 +492,10 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
   )
   const stockeventsEnabledRaw =
     bootstrap.settings?.stockeventsEnabled ?? bootstrap.settings?.stockevents_enabled
-  projected.stockEvents.enabled = stockeventsEnabledRaw === true || stockeventsEnabledRaw === 1
+  projected.stockEvents.enabled = storedSettingsFlag(stockeventsEnabledRaw)
   const tradesToCashRaw =
     bootstrap.settings?.stockeventsTradesToCash ?? bootstrap.settings?.stockevents_trades_to_cash
-  projected.stockEvents.tradesToCash = tradesToCashRaw === true || tradesToCashRaw === 1
+  projected.stockEvents.tradesToCash = storedSettingsFlag(tradesToCashRaw)
   projected.stockEvents.symbolMappings = (bootstrap.stockeventsSymbolMappings || []).map(
     (mapping) => ({
       symbol: String(mapping.stockeventsSymbol || '').toUpperCase(),

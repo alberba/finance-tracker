@@ -57,16 +57,15 @@ import {
 import { resetLinkTargets } from '../lib/client/link-targets'
 import { createClientRuntime, type ClientRuntime } from '../lib/client/runtime'
 import { ClientStorage, type ClientStorageError } from '../lib/client/storage'
+import { parseSyncBootstrap, type RemoteChange } from '../lib/client/sync-read-model'
 import {
-  applyPendingCommands,
-  applyRemoteChanges,
-  parseSyncBootstrap,
-  type RemoteChange,
-} from '../lib/client/sync-read-model'
+  absorbConfirmedChanges,
+  applyPullPage,
+  renderProjectedState,
+} from '../lib/client/read-path'
 import { watchSyncConnection, withSyncLock } from '../lib/client/sync-connection'
-import { projectSyncState, type SyncBootstrap } from '../lib/client/state-projection'
+import type { SyncBootstrap } from '../lib/client/state-projection'
 import { wipeAllClientData } from '../lib/client/wipe'
-import { quoteSourceKey } from '../domain/investment/symbol-matching'
 import { useFinancialStateStore } from './financial-state'
 import { type CommandStatus, type SyncEntityType } from '../lib/server/sync/command-schemas'
 
@@ -223,25 +222,16 @@ export const useSyncStore = defineStore('sync', () => {
     return Effect.gen(function* () {
       if (!readModel || detached) return
       const pending = yield* listOutbox()
-      const projected = pending.length
-        ? applyPendingCommands(
-            readModel,
-            pending.map((entry) => entry.command),
-          )
-        : readModel
       const financialStateStore = useFinancialStateStore(ownPinia)
-      const nextState = projectSyncState(projected, financialStateStore.year)
-      // Live prices are transient; a settings acknowledgement must not erase
-      // them. Carry them only while the source still identifies the same quote.
-      for (const instrument of nextState.instruments) {
-        const previous = financialStateStore.instruments.find((row) => row.id === instrument.id)
-        if (previous && quoteSourceKey(previous) === quoteSourceKey(instrument)) {
-          const quote = financialStateStore.quotes[instrument.id]
-          if (quote && !nextState.quotes[instrument.id]) nextState.quotes[instrument.id] = quote
-        }
-      }
-      // The projection already normalized this state once; installing it
+      // Overlay → Proyección → live-quote carry-over lives in read-path;
+      // the projection already normalized this state once, so installing it
       // must not normalize it again (#605).
+      const nextState = renderProjectedState(
+        readModel,
+        pending.map((entry) => entry.command),
+        financialStateStore.year,
+        { instruments: financialStateStore.instruments, quotes: financialStateStore.quotes },
+      )
       financialStateStore.replaceState(nextState)
     })
   }
@@ -677,7 +667,7 @@ export const useSyncStore = defineStore('sync', () => {
     return Effect.gen(function* () {
       if (changes.length === 0) return true
       if (!readModel) return true
-      readModel = yield* saveReadModel(applyRemoteChanges(readModel, changes, readModel.revision))
+      readModel = yield* saveReadModel(absorbConfirmedChanges(readModel, changes))
       return true
     }).pipe(
       Effect.catchTag('ClientStorageError', (error) =>
@@ -1086,21 +1076,16 @@ export const useSyncStore = defineStore('sync', () => {
           hasMore?: boolean
           requiresBootstrap?: boolean
         }
-        if (
-          body.requiresBootstrap ||
-          body.changes.some(
-            (change) => change.entityType === 'userInstrument' || change.entityType === 'reset',
-          )
-        ) {
+        const decision = applyPullPage(readModel, body, revision.value)
+        if (decision.kind === 'bootstrap-required') {
           yield* bootstrapUnlocked()
           return
         }
-        if (!Number.isSafeInteger(body.revision) || body.revision < revision.value) {
+        if (decision.kind === 'invalid-revision') {
           return yield* failSync('La revisión remota no es válida.')
         }
-        if (body.changes.length || body.revision !== revision.value) {
-          const next = applyRemoteChanges(readModel, body.changes, body.revision)
-          readModel = yield* saveReadModel(next)
+        if (decision.changed) {
+          readModel = yield* saveReadModel(decision.model)
           revision.value = readModel.revision
           yield* renderReadModel()
         }
