@@ -3,9 +3,8 @@
  *
  * Design:
  * - Each command is reserved before mutation, so concurrent replay of one
- *   `commandId` is applied at most once. Node + SQLite also wraps the remaining
- *   writes in a transaction; D1 executes them sequentially because it has no
- *   interactive multi-statement transaction API.
+ *   `commandId` is applied at most once. The remaining writes run in one
+ *   transaction.
  * - Idempotent replay: `sync_commands.id` (the client's `commandId`) is the
  *   table's primary key. If a command with the same id was already
  *   processed, its stored `result` is returned verbatim — the mutation is
@@ -414,8 +413,8 @@ function performMutation(
 /**
  * Detects a primary-key/unique violation through any wrapping layer.
  *
- * D1 surfaces it as `D1_ERROR: UNIQUE constraint failed: ...`, but Drizzle
- * rethrows as `DrizzleQueryError: Failed query: ...` with the D1 error as
+ * SQLite surfaces it as `UNIQUE constraint failed: ...`, but Drizzle
+ * rethrows as `DrizzleQueryError: Failed query: ...` with the SQLite error as
  * `cause` — matching only the outer message misses it (FINANCE-TRACKER-6:
  * a retried command then 500s instead of replaying its stored result), so
  * the whole `cause` chain is inspected.
@@ -549,7 +548,7 @@ export function applyOneCommand(
       return yield* Effect.failCause(exit.cause)
     }
     // Finalize with the outer handle (the SQLite transaction was rolled
-    // back; D1 has none) so the reservation never stays `processing` and a
+    // back) so the reservation never stays `processing` and a
     // replay returns the rejection. Guards throw before any write.
     const outcome: Omit<CommandOutcome, 'commandId' | 'replayed'> = {
       status: 'rejected',

@@ -725,7 +725,7 @@ function optionalNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
-/** Settings flags travel as `0`/`1` from D1 or as booleans; anything else leaves the stored value. */
+/** Settings flags travel as `0`/`1` from the database or as booleans; anything else leaves the stored value. */
 function optionalStep(value: unknown): number | undefined {
   return Number.isInteger(value) && (value as number) >= 0 ? (value as number) : undefined
 }

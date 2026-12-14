@@ -13,7 +13,7 @@ export const GET: APIRoute = async ({ params, locals }) =>
       return jsonResponse({ error: 'Adjunto no disponible.' }, 404)
     }
     const file = await runServer(
-      getDb(locals),
+      getDb(),
       readFile(params.id, principal.userId, principal.isAdmin === true, new Date().toISOString()),
     )
     if (!file) return jsonResponse({ error: 'Adjunto no disponible.' }, 404)

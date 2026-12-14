@@ -1,5 +1,4 @@
 import { and, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm'
-import type { BatchItem } from 'drizzle-orm/batch'
 import Decimal from 'decimal.js'
 import {
   accounts as sqliteAccounts,
@@ -14,13 +13,7 @@ import {
   integrationCredentials,
 } from '../schema'
 import type { EncryptedEnvelope } from '../../lib/server/crypto/data-encryption'
-import {
-  nowIso,
-  runInTransaction,
-  type Db,
-  RejectedCommandError,
-  assertOwnedReferences,
-} from './shared'
+import { nowIso, type Db, RejectedCommandError, assertOwnedReferences } from './shared'
 import * as transactionRepository from './transactions'
 import * as market from './market'
 import { lift, runWithDb } from '../database'
@@ -63,7 +56,7 @@ async function saveConnectionSql(
     throw new RejectedCommandError('La reserva de Bitvavo ha caducado.')
   await assertOwnedReferences(db, userId, { accountId: input.accountId })
   const now = nowIso()
-  await atomic(db, [
+  await db.batch([
     db
       .update(bitvavoConnections)
       .set({
@@ -196,7 +189,7 @@ async function finishRangeSql(
     ...skippedNow,
   ])
   const status: BitvavoSyncStatus = remaining.size ? 'warning' : 'success'
-  await atomic(db, [
+  await db.batch([
     db
       .update(bitvavoConnections)
       .set({
@@ -279,7 +272,7 @@ async function disconnectSql(db: Db, userId: string, token: string) {
   const connection = await getConnectionSql(db, userId)
   if (connection && connection.lockToken !== token)
     throw new RejectedCommandError('La reserva de Bitvavo ha caducado.')
-  await atomic(db, [
+  await db.batch([
     db.delete(bitvavoPreviews).where(eq(bitvavoPreviews.userId, userId)),
     db.delete(bitvavoSkipped).where(eq(bitvavoSkipped.userId, userId)),
     db.delete(bitvavoConnections).where(eq(bitvavoConnections.userId, userId)),
@@ -322,22 +315,6 @@ async function listAuditSql(db: Db, userId: string) {
     .from(integrationAuditEvents)
     .where(eq(integrationAuditEvents.userId, userId))
     .orderBy(integrationAuditEvents.createdAt)
-}
-
-async function atomic(
-  db: Db,
-  statements: [
-    BatchItem<'sqlite'> & PromiseLike<unknown>,
-    ...(BatchItem<'sqlite'> & PromiseLike<unknown>)[],
-  ],
-) {
-  if ('batch' in db && typeof db.batch === 'function') {
-    await db.batch(statements)
-  } else {
-    await runInTransaction(db, async () => {
-      for (const statement of statements) await statement
-    })
-  }
 }
 
 async function listInstrumentsSql(db: Db, userId: string) {
@@ -553,7 +530,7 @@ async function applyOperationSql(
     // vocabulary (#623); the DB-shaped `detail` stays in the insert below.
     tradeDetail: publishedTradeDetail(operation, instrumentId),
   }
-  await atomic(db, [
+  await db.batch([
     db
       .insert(transactions)
       .values({
@@ -616,7 +593,7 @@ async function correctOperationSql(
     remoteOperation: operation,
     updatedAt: now,
   }
-  await atomic(db, [
+  await db.batch([
     db
       .update(transactions)
       .set({ ...values, version: sql`${transactions.version} + 1` })
@@ -672,7 +649,7 @@ async function linkInstrumentSql(
   const relinked = nestOperation({ ...flattenOperation(detail), instrumentId })
   if (!relinked) throw new RejectedCommandError('Operación ausente.')
   const now = nowIso()
-  await atomic(db, [
+  await db.batch([
     db
       .update(investmentTradeDetails)
       .set({ instrumentId, updatedAt: now })

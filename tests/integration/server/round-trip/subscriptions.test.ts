@@ -2,7 +2,7 @@
 /**
  * Round trip for subscriptions — audit §3.1, bug (a) of issue #134.
  *
- * The row does reach D1; what fails is reading it back, so only a test that
+ * The row does reach the database; what fails is reading it back, so only a test that
  * crosses both directions can see it.
  */
 

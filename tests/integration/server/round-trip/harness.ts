@@ -35,18 +35,8 @@ import { buildBootstrapPayload } from '../../../../src/lib/server/bootstrap-payl
 import { listChangesSince } from '../../../../src/db/repositories/sync'
 import type { State } from '../../../../src/scripts/types'
 import { createTestDb, type TestDatabase } from '../setup'
-import type { Db } from '../../../../src/db/client'
 import { runWithDb } from '../../../../src/db/database'
 import type { listDurableIntents } from '../../../helpers/client-storage'
-
-/**
- * The test database is better-sqlite3-backed, so it lacks D1's `batch`. No
- * server code under test uses it; this keeps the seam honest without widening
- * the production type.
- */
-function asServerDb(db: TestDatabase['db']): Db {
-  return db as unknown as Db
-}
 
 export interface RoundTrip {
   /** The user every command is applied as. */
@@ -178,12 +168,12 @@ export async function startRoundTrip(
         return json({ error: 'Sesión expirada.' }, 401)
       }
       if (url.startsWith('/api/bootstrap')) {
-        return json(await runWithDb(asServerDb(testDb.db), buildBootstrapPayload(user.id)))
+        return json(await runWithDb(testDb.db, buildBootstrapPayload(user.id)))
       }
       if (url.startsWith('/api/changes')) {
         if (changesFailing) throw new TypeError('Failed to fetch')
         const since = Number(new URL(url, 'https://test.local').searchParams.get('since') ?? 0)
-        const changes = await runWithDb(asServerDb(testDb.db), listChangesSince(user.id, since))
+        const changes = await runWithDb(testDb.db, listChangesSince(user.id, since))
         return json({ revision: changes.at(-1)?.revision ?? since, changes })
       }
       if (url === '/api/sync') {
@@ -206,7 +196,7 @@ export async function startRoundTrip(
           const rejection = rejectCommand
           rejectCommand = null
           const applied = await runWithDb(
-            asServerDb(testDb.db),
+            testDb.db,
             applySyncBatch(
               user.id,
               commands.filter((command) => command.commandId !== rejection.commandId) as never,
@@ -227,10 +217,7 @@ export async function startRoundTrip(
             halted: applied.halted,
           })
         }
-        const result = await runWithDb(
-          asServerDb(testDb.db),
-          applySyncBatch(user.id, commands as never),
-        )
+        const result = await runWithDb(testDb.db, applySyncBatch(user.id, commands as never))
         if (loseResponse) {
           loseResponse = false
           throw new TypeError('Failed to fetch')
@@ -354,7 +341,7 @@ export async function startRoundTrip(
       }
     },
     asOtherDevice: async (commands) => {
-      await runWithDb(asServerDb(testDb.db), applySyncBatch(user.id, commands as never))
+      await runWithDb(testDb.db, applySyncBatch(user.id, commands as never))
     },
     reloadOffline: async () => {
       await quiesce()

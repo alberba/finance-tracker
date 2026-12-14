@@ -13,8 +13,8 @@ COINGECKO_API_PLAN=demo
 
 # Solo para desarrollo local / Playwright (WP8): habilita la cabecera
 # `X-Test-User-Email` como atajo de autenticación sin sesión Better Auth
-# (ver src/middleware.ts). NUNCA definir esta variable en wrangler.toml
-# [vars] ni en ningún entorno desplegado — solo aquí y en CI efímero.
+# (ver src/middleware.ts). NUNCA definir esta variable en el `.env`
+# de producción ni en ningún entorno desplegado — solo aquí y en CI efímero.
 TEST_AUTH_ENABLED=true
 
 # GitHub: alta de reportes y seguimiento en «Mis reportes».

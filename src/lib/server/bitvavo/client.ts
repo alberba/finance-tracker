@@ -90,7 +90,7 @@ const requestPage = Effect.fnUntraced(function* (
     try: async (signal) => {
       const response = await http.request(`https://api.bitvavo.com${path}`, {
         method: 'GET',
-        // workerd rejects `redirect: 'error'`; a redirect is refused below instead.
+        // A redirect is not followed: it is refused below.
         redirect: 'manual',
         signal,
         headers: {

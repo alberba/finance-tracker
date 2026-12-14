@@ -34,7 +34,6 @@ export default defineConfig([
     ignores: [
       'dist/**',
       '.astro/**',
-      '.wrangler/**',
       '.scratch/**',
       'node_modules/**',
       'playwright-report/**',

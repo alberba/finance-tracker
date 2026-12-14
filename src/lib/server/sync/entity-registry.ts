@@ -12,7 +12,7 @@
  * A new `SyncEntityType` without an entry here fails the `satisfies` below.
  *
  * Each entry also carries its fixed contract example (#621) — `example` —
- * driven by `tests/integration/d1/round-trip/entity-contract.test.ts`.
+ * driven by `tests/integration/server/round-trip/entity-contract.test.ts`.
  *
  * Entities with their own logic override the default repository behaviour:
  * `transaction` attaches its `tradeDetail`, `contribution` and
@@ -72,7 +72,7 @@ type RowEffect<A> = Effect.Effect<A, DatabaseError, Database>
  * in the bootstrap, and the fragment it must land as in the projected
  * `State` — and the same trio for the `update` payload, so a field that
  * only travels on update cannot be lost silently either.
- * `tests/integration/d1/round-trip/entity-contract.test.ts` drives each
+ * `tests/integration/server/round-trip/entity-contract.test.ts` drives each
  * example Comando → aplicar → bootstrap → decodificación → `State`.
  * Registry entries cannot omit it: `EntityEntry` requires it per entity.
  */

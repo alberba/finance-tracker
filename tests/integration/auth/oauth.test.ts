@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { generateKeyPair, exportJWK, SignJWT } from 'jose'
-import { createTestDb, type TestDatabase } from '../d1/setup'
+import { createTestDb, type TestDatabase } from '../server/setup'
 import type { Db } from '../../../src/db/client'
 import { createAuthentication } from '../../../src/lib/server/auth/better-auth'
 import {
@@ -113,7 +113,10 @@ async function oauth(provider: string, cookie = '', linking = false) {
 }
 for (const provider of ['google', 'github']) {
   it(`admits a verified ${provider} registration through the invitation boundary`, async () => {
-    const { token } = await runWithDb(database.db as unknown as Db, createInvitation('administrator', 1))
+    const { token } = await runWithDb(
+      database.db as unknown as Db,
+      createInvitation('administrator', 1),
+    )
     const { response, cookie } = await oauth(provider, `finance-invitation=${token}`)
     expect(response.headers.get('location')).toBe('/')
     const session = await auth.api.getSession({ headers: new Headers({ cookie }) })
@@ -121,7 +124,8 @@ for (const provider of ['google', 'github']) {
       await runWithDb(database.db as unknown as Db, authenticatedPrincipal(session!.user.id)),
     ).toMatchObject({ email })
     expect(
-      (await runWithDb(database.db as unknown as Db, registrationAdministration())).invitations[0].uses,
+      (await runWithDb(database.db as unknown as Db, registrationAdministration())).invitations[0]
+        .uses,
     ).toBe(1)
   })
   it(`does not grant private access for an unverified ${provider} email`, async () => {
@@ -130,7 +134,9 @@ for (const provider of ['google', 'github']) {
     const { cookie } = await oauth(provider)
     const session = await auth.api.getSession({ headers: new Headers({ cookie }) })
     expect(session?.user.emailVerified).toBe(false)
-    expect(await runWithDb(database.db as unknown as Db, authenticatedPrincipal(session!.user.id))).toBeNull()
+    expect(
+      await runWithDb(database.db as unknown as Db, authenticatedPrincipal(session!.user.id)),
+    ).toBeNull()
   })
 }
 it('rejects implicit matching-email linking and allows deliberate verified linking', async () => {
@@ -166,7 +172,10 @@ it('does not link an unverified provider even when the user deliberately request
 
 it('external provider failure leaves the invitation available for retry', async () => {
   const loggedError = vi.spyOn(console, 'error').mockImplementation(() => {})
-  const { token } = await runWithDb(database.db as unknown as Db, createInvitation('administrator', 1))
+  const { token } = await runWithDb(
+    database.db as unknown as Db,
+    createInvitation('administrator', 1),
+  )
   const externalFetch = globalThis.fetch
   vi.stubGlobal('fetch', async () =>
     Response.json({ error: 'temporarily_unavailable' }, { status: 503 }),
@@ -177,13 +186,15 @@ it('external provider failure leaves the invitation available for retry', async 
   expect(loggedError.mock.calls[0].map(String).join(' ')).toContain(
     'GitHub OAuth token exchange failed',
   )
-  expect((await runWithDb(database.db as unknown as Db, registrationAdministration())).invitations[0].uses).toBe(
-    0,
-  )
+  expect(
+    (await runWithDb(database.db as unknown as Db, registrationAdministration())).invitations[0]
+      .uses,
+  ).toBe(0)
   vi.stubGlobal('fetch', externalFetch)
   const retried = await oauth('github', `finance-invitation=${token}`)
   expect(retried.response.headers.get('location')).toBe('/')
-  expect((await runWithDb(database.db as unknown as Db, registrationAdministration())).invitations[0].uses).toBe(
-    1,
-  )
+  expect(
+    (await runWithDb(database.db as unknown as Db, registrationAdministration())).invitations[0]
+      .uses,
+  ).toBe(1)
 })

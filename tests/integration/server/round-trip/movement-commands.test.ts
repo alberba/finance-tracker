@@ -146,7 +146,7 @@ describe('round trip: shared movement commands (#263)', () => {
     expect((await trip.testDb.db.select().from(transactions))[0].accountingMonth).toBeNull()
   })
 
-  it('keeps December (12) apart from the date month on the way to D1 and back (#337)', async () => {
+  it('keeps December (12) apart from the date month on the way to the server and back (#337)', async () => {
     expect(
       useMovementsStore().addTransaction({
         date: '2026-11-30',

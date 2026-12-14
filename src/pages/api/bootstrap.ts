@@ -39,6 +39,6 @@ export const GET: APIRoute = async ({ request, locals }) =>
       return jsonResponse({ error: "Parámetro 'year' inválido." }, 400)
     }
 
-    const payload = await runServer(getDb(locals), buildBootstrapPayload(principal.userId, year))
+    const payload = await runServer(getDb(), buildBootstrapPayload(principal.userId, year))
     return jsonResponse(payload, 200)
   })

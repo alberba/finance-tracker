@@ -40,7 +40,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
-/** Cuerpo de una pantalla de borde (Cloudflare Access) o de un 502 HTML. */
+/** Cuerpo de una pantalla de un proxy o de un 502 HTML. */
 function htmlResponse(status: number): Response {
   return new Response('<!doctype html><html><body>Access denied</body></html>', { status })
 }

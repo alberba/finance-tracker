@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * Round trip for borrados — audit §2.6: D1 enforces every FK and the DDL
+ * Round trip for borrados — audit §2.6: SQLite enforces every FK and the DDL
  * declares no `ON DELETE CASCADE`, so a delete that doesn't clean up what it
  * owns, or reject what it doesn't, used to surface as a raw
  * `FOREIGN KEY constraint failed` (a 500 that jams the sync queue) instead

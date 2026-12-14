@@ -1,7 +1,7 @@
-/** Calendar month, 1 (January) to 12 (December), as in D1 and sync commands. */
+/** Calendar month, 1 (January) to 12 (December), as in the database and sync commands. */
 export type Month = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12
 
-/** Validates a value at the edge (user input, ISO date, D1 row); null when it is no month. */
+/** Validates a value at the edge (user input, ISO date, database row); null when it is no month. */
 export function asMonth(value: unknown): Month | null {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 12
     ? (value as Month)

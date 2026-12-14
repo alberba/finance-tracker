@@ -1,8 +1,10 @@
 import { generateKeyPair, exportJWK, SignJWT } from 'jose'
 import { createServer } from 'node:http'
 import { spawnSync, spawn } from 'node:child_process'
-import { mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdirSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
+import Database from 'better-sqlite3'
+import { migrateLocalDatabase } from '../../../scripts/local-init.mjs'
 
 process.on('exit', () => rmSync(process.env.AUTH_TEST_STATE_PATH, { recursive: true, force: true }))
 const port = Number(process.env.AUTH_TEST_PORT ?? 4466)
@@ -69,78 +71,42 @@ const server = createServer(async (request, response) => {
   }
 })
 await new Promise((done) => server.listen(mailPort, '127.0.0.1', done))
-mkdirSync('.scratch/auth', { recursive: true })
-const config = resolve('.scratch/auth/wrangler.toml')
-writeFileSync(
-  config,
-  `name = "finance-auth-e2e"
-main = "../../sentry.server.config.ts"
-compatibility_date = "2026-02-23"
-compatibility_flags = ["nodejs_compat"]
-[[d1_databases]]
-binding = "finance_tracker_db"
-database_name = "finance-auth-e2e"
-database_id = "${crypto.randomUUID()}"
-migrations_dir = "../../migrations"
-[vars]
-TEST_AUTH_ENABLED = "true"
-BETTER_AUTH_URL = "http://localhost:${port}"
-BETTER_AUTH_SECRET = "local-e2e-secret-for-authentication-only-275"
-RESEND_API_KEY = "re_local-test"
-RESEND_FROM = "Finanzas <access@example.test>"
-GOOGLE_CLIENT_ID = "google-e2e"
-GOOGLE_CLIENT_SECRET = "google-e2e-secret"
-GITHUB_CLIENT_ID = "github-e2e"
-GITHUB_CLIENT_SECRET = "github-e2e-secret"
-TEST_RESEND_URL = "http://127.0.0.1:${mailPort}"
-`,
-)
-const migration = spawnSync(
-  'bunx',
-  [
-    'wrangler',
-    'd1',
-    'migrations',
-    'apply',
-    'finance-auth-e2e',
-    '--local',
-    '--persist-to',
-    process.env.AUTH_TEST_STATE_PATH,
-    '--config',
-    config,
-  ],
-  { stdio: 'inherit' },
-)
-if (migration.status !== 0) process.exit(migration.status ?? 1)
+const statePath = process.env.AUTH_TEST_STATE_PATH
+mkdirSync(statePath, { recursive: true })
+const sqlitePath = resolve(statePath, 'finance.sqlite')
+const sqlite = new Database(sqlitePath)
+try {
+  migrateLocalDatabase(sqlite)
+} finally {
+  sqlite.close()
+}
 const buildDirectory = resolve('.scratch/auth/build')
 const appEnv = {
   ...process.env,
-  CLOUDFLARE_CONFIG_PATH: config,
-  CLOUDFLARE_PERSIST_PATH: process.env.AUTH_TEST_STATE_PATH,
+  TEST_AUTH_ENABLED: 'true',
+  BETTER_AUTH_URL: `http://localhost:${port}`,
+  BETTER_AUTH_SECRET: 'local-e2e-secret-for-authentication-only-275',
+  RESEND_API_KEY: 're_local-test',
+  RESEND_FROM: 'Finanzas <access@example.test>',
+  GOOGLE_CLIENT_ID: 'google-e2e',
+  GOOGLE_CLIENT_SECRET: 'google-e2e-secret',
+  GITHUB_CLIENT_ID: 'github-e2e',
+  GITHUB_CLIENT_SECRET: 'github-e2e-secret',
+  TEST_RESEND_URL: `http://127.0.0.1:${mailPort}`,
+  SQLITE_PATH: sqlitePath,
   AUTH_E2E_NETWORK: 'true',
   AUTH_TEST_PORT: String(port),
   PLAYWRIGHT_VITE_CACHE_DIR: resolve('.scratch/auth/vite'),
   PLAYWRIGHT_BUILD_DIR: buildDirectory,
+  HOST: '127.0.0.1',
+  PORT: String(port),
 }
 const build = spawnSync('bun', ['run', 'build'], { stdio: 'inherit', env: appEnv })
 if (build.status !== 0) process.exit(build.status ?? 1)
-const app = spawn(
-  'bunx',
-  [
-    'wrangler',
-    'dev',
-    '--config',
-    resolve(buildDirectory, 'server/wrangler.json'),
-    '--ip',
-    '127.0.0.1',
-    '--port',
-    String(port),
-    '--persist-to',
-    process.env.AUTH_TEST_STATE_PATH,
-    '--local',
-  ],
-  { stdio: 'inherit', env: appEnv },
-)
+const app = spawn(process.execPath, [resolve(buildDirectory, 'server/entry.mjs')], {
+  stdio: 'inherit',
+  env: appEnv,
+})
 for (const signal of ['SIGTERM', 'SIGINT'])
   process.on(signal, () => {
     app.kill(signal)

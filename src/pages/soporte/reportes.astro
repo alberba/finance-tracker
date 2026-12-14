@@ -15,7 +15,7 @@ const issueNumber = parseNumericParam(number, ISSUE_NUMBER_PATTERN)
 let failed = false
 const report = issueNumber
   ? await runServer(
-      getDb(Astro.locals),
+      getDb(),
       readSupportCase(issueNumber, principal.userId, new Date().toISOString()),
     ).catch(() => {
       failed = true

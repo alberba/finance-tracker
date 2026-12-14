@@ -5,7 +5,7 @@ import { getDb } from './db/client'
 import { authenticatedPrincipal } from './db/repositories/authentication'
 import { createAuthentication } from './lib/server/auth/better-auth'
 import { resolvePrincipal, type AuthPrincipal } from './lib/server/auth/principal'
-import { getRuntimeEnv, type RuntimeEnv } from './lib/server/cloudflare-env'
+import { getRuntimeEnv, type RuntimeEnv } from './lib/server/runtime-env'
 import { initServerErrorTracking } from './lib/server/error-tracking'
 import { isPublicDemoNavigation } from './lib/server/demo-access'
 import { isMaintenanceMode, maintenanceResponse } from './lib/server/maintenance'
@@ -69,7 +69,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
       let testPrincipal: AuthPrincipal | undefined
       try {
         testPrincipal = await runServer(
-          getDb(context.locals),
+          getDb(),
           resolvePrincipal({
             provider: TEST_AUTH_PROVIDER,
             subject: testEmail,
@@ -96,7 +96,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   try {
-    const db = getDb(context.locals)
+    const db = getDb()
     const auth = createAuthentication(db, env)
     const sessionResponse = await auth.api.getSession({
       headers: context.request.headers,

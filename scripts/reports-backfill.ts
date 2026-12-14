@@ -9,10 +9,8 @@
  * Uso:
  *   bun run reports:backfill
  *   bun run reports:backfill --execute --sqlite=.data/finance-tracker.sqlite
- *   bun run reports:backfill --execute --remote-sql-out=.data/reports-backfill.sql
  */
 
-import { writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 
@@ -23,7 +21,6 @@ import * as issueReportsRepository from '../src/db/repositories/issue-reports'
 import { nowIso } from '../src/db/repositories/shared'
 import { users } from '../src/db/schema'
 import { Http } from '../src/lib/server/http'
-import { uuidv7 } from '../src/lib/server/uuidv7'
 import { openLocalDb } from './lib/local-db'
 import {
   buildBackfillPlan,
@@ -177,47 +174,6 @@ export function runReportsBackfill(options: {
   })
 }
 
-function sqlLiteral(value: string): string {
-  return `'${value.replace(/'/g, "''")}'`
-}
-
-/**
- * INSERT para D1, con ids nuevos: la fila de destino solo depende de (user, issue).
- *
- * La comprobación de usuarios del plan se hace contra la SQLite local, que
- * puede no coincidir con D1. La guarda `WHERE EXISTS` vuelve a validar el
- * `user_id` en la base de destino: si allí no existe, esa fila se omite en vez
- * de romper la clave foránea y abortar el resto del fichero.
- */
-export function buildRemoteSql(plan: BackfillPlan): string[] {
-  return plan.toInsert.map((row) => {
-    const userId = sqlLiteral(row.userId)
-    const values = [
-      sqlLiteral(uuidv7()),
-      userId,
-      String(row.issueNumber),
-      sqlLiteral(row.submittedAt),
-      sqlLiteral(row.lastSeenAt),
-    ]
-    return `INSERT INTO issue_reports (id, user_id, issue_number, submitted_at, last_seen_at) SELECT ${values.join(', ')} WHERE EXISTS (SELECT 1 FROM users WHERE id = ${userId}) ON CONFLICT DO NOTHING;`
-  })
-}
-
-export function writeRemoteSql(plan: BackfillPlan, outPath: string): number {
-  const statements = buildRemoteSql(plan)
-  const file = [
-    '-- Generado por scripts/reports-backfill.ts (--remote-sql-out).',
-    '-- Aplicar con: wrangler d1 execute finance-tracker-db --remote --file=<este fichero>',
-    '-- Cada INSERT exige que el user_id exista en la D1 de destino; si falta,',
-    '-- se omite la fila y no se rompe la clave foránea.',
-    '',
-    ...statements,
-    '',
-  ].join('\n')
-  writeFileSync(outPath, file, 'utf8')
-  return statements.length
-}
-
 const HELP = `
 Uso: bun run reports:backfill [opciones]
 
@@ -229,9 +185,6 @@ Opciones:
   --execute             Aplica el plan (por defecto solo simula)
   --dry-run             Fuerza la simulación (sin escrituras)
   --json                Emite el plan en JSON; el texto humano va a stderr
-  --remote-sql-out=<r>  Escribe INSERT ... ON CONFLICT DO NOTHING para D1. Los
-                        usuarios se validan contra --sqlite; el SQL vuelve a
-                        comprobar cada user_id contra la D1 de destino.
   --help                Muestra esta ayuda
 `
 
@@ -239,11 +192,10 @@ async function main(argv: string[]): Promise<void> {
   const { values } = parseArgs({
     args: argv,
     options: {
-      'sqlite': { type: 'string', default: '.data/finance-tracker.sqlite' },
+      sqlite: { type: 'string', default: '.data/finance-tracker.sqlite' },
       execute: { type: 'boolean', default: false },
       'dry-run': { type: 'boolean', default: false },
       json: { type: 'boolean', default: false },
-      'remote-sql-out': { type: 'string' },
       help: { type: 'boolean', default: false },
     },
   })
@@ -267,10 +219,6 @@ async function main(argv: string[]): Promise<void> {
     )
     log(formatBackfillPlan(result.plan))
     if (result.executed) log(`Insertadas: ${result.inserted}`)
-    if (values['remote-sql-out']) {
-      const count = writeRemoteSql(result.plan, values['remote-sql-out'] as string)
-      log(`SQL remoto escrito: ${count} sentencias en ${values['remote-sql-out']}`)
-    }
     if (values.json) {
       console.log(
         JSON.stringify({ ...result.plan, inserted: result.inserted, executed: result.executed }),

@@ -17,7 +17,7 @@
  *   /`entityUpdateSchemas` (`command-schemas.ts`) declare `amount` etc. as
  *   plain decimal `z.number()` — the same shape the domain layer already
  *   uses — because the repository layer (`src/db/repositories/*`)
- *   does the integer-minor-unit conversion at the D1 read/write boundary,
+ *   does the integer-minor-unit conversion at the database read/write boundary,
  *   not at the API/command boundary. `src/lib/money.ts`'s own doc comment
  *   confirms this ("this module does not change any existing call site").
  *   So this file never imports it.
@@ -26,7 +26,7 @@
  *
  * An entity created from now on carries the identity the client minted for
  * it — a UUID sent as `data.id` in its `create`, which is its primary key in
- * D1 too (ADR 0001). A reference is that id and nothing else: intentions
+ * the server too (ADR 0001). A reference is that id and nothing else: intentions
  * carry ids, never a lookup. The outbox is FIFO, so a referenced create
  * queued ahead arrives first; a reference that does not exist server-side
  * is rejected there and shown like any other rejection. The one thing a

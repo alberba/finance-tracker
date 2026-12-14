@@ -10,7 +10,7 @@ export const GET: APIRoute = async ({ locals }) =>
     const apiKey = await readApiKey(locals)
     if (!apiKey) return json({ error: 'Falta la API key de Stock Events' }, 400)
     try {
-      return json({ watchlists: await runServer(getDb(locals), listStockEventsWatchlists(apiKey)) })
+      return json({ watchlists: await runServer(getDb(), listStockEventsWatchlists(apiKey)) })
     } catch (error) {
       return errorResponse(error)
     }

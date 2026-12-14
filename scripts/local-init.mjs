@@ -83,11 +83,15 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve('scripts/local-init.
   const sqlite = new Database(path)
   try {
     migrateLocalDatabase(sqlite)
-    await provisionLocalAdministrator(
-      sqlite,
-      process.env.LOCAL_ADMIN_EMAIL,
-      process.env.LOCAL_ADMIN_PASSWORD,
-    )
+    // `--migrate-only` (bun run db:migrate:local): the developer's database, whose
+    // account comes from `bun run dev:account`.
+    if (!process.argv.includes('--migrate-only')) {
+      await provisionLocalAdministrator(
+        sqlite,
+        process.env.LOCAL_ADMIN_EMAIL,
+        process.env.LOCAL_ADMIN_PASSWORD,
+      )
+    }
     console.log('Base de datos local preparada.')
   } finally {
     sqlite.close()

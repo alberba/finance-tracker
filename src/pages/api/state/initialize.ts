@@ -35,9 +35,12 @@ export const POST: APIRoute = async ({ request, locals }) =>
         await runServer(tx, syncRepository.ensureRevision(userId))
         return { alreadyInitialized: true, settings: existingSettings }
       }
-      const settings = await runServer(tx, userSettingsRepository.create(userId, {
-        currency: requestedCurrency ?? 'EUR',
-      }))
+      const settings = await runServer(
+        tx,
+        userSettingsRepository.create(userId, {
+          currency: requestedCurrency ?? 'EUR',
+        }),
+      )
       const categories = await runServer(tx, accountsRepository.listCategoriesByUser(userId))
       await runServer(tx, syncRepository.ensureRevision(userId))
       return { alreadyInitialized: false, settings, categories }

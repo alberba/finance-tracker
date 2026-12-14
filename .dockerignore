@@ -2,7 +2,6 @@ node_modules
 dist
 .git
 .astro
-.wrangler
 .data
 .scratch
 .env*

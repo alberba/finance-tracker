@@ -1,18 +1,13 @@
 import Database from 'better-sqlite3'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { verifyPassword } from 'better-auth/crypto'
 import { afterEach, describe, expect, it } from 'vitest'
-import { findLocalD1, setLocalAccount } from '../../scripts/dev-account.mjs'
+import { setLocalAccount } from '../../scripts/dev-account.mjs'
 import { migrateLocalDatabase } from '../../scripts/local-init.mjs'
 
 let sqlite: Database.Database | undefined
-let folder: string | undefined
 afterEach(() => {
   sqlite?.close()
-  if (folder) rmSync(folder, { recursive: true, force: true })
-  sqlite = folder = undefined
+  sqlite = undefined
 })
 
 function database() {
@@ -60,23 +55,5 @@ describe('setLocalAccount', () => {
     db.prepare("DELETE FROM auth_account WHERE provider_id = 'credential'").run()
     await setLocalAccount(db, 'yo@ejemplo.test', 'otra-clave-larga')
     expect(credential(db, 'yo@ejemplo.test')).toHaveLength(1)
-  })
-})
-
-describe('findLocalD1', () => {
-  it('picks the miniflare file that holds the auth tables', () => {
-    folder = mkdtempSync(join(tmpdir(), 'dev-account-'))
-    mkdirSync(folder, { recursive: true })
-    new Database(join(folder, 'metadata.sqlite')).close()
-    new Database(join(folder, 'other.sqlite')).close()
-    const d1 = new Database(join(folder, 'app.sqlite'))
-    migrateLocalDatabase(d1)
-    d1.close()
-    writeFileSync(join(folder, 'notes.txt'), '')
-    expect(findLocalD1(folder)).toBe(join(folder, 'app.sqlite'))
-  })
-
-  it('returns null without a local D1', () => {
-    expect(findLocalD1(join(tmpdir(), 'no-such-d1-folder'))).toBeNull()
   })
 })

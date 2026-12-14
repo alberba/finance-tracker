@@ -17,7 +17,7 @@ const sentry = vi.hoisted(() => ({
   setTag: vi.fn(),
   addEventProcessor: vi.fn(),
 }))
-vi.mock('@sentry/cloudflare', () => ({
+vi.mock('@sentry/node', () => ({
   captureException: sentry.captureException,
   captureMessage: sentry.captureMessage,
   withScope: (callback: (scope: { setTag: typeof sentry.setTag }) => unknown) => callback(sentry),

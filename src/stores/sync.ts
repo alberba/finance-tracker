@@ -1558,7 +1558,7 @@ export const useSyncStore = defineStore('sync', () => {
     return Effect.gen(function* () {
       syncStatus.value = 'error'
       lastError.value = message
-      // A transient Worker failure cannot invalidate an accepted local edit.
+      // A transient server failure cannot invalidate an accepted local edit.
       if (reachedServer) {
         yield* recordFailure(batch[0].seq, message).pipe(Effect.orElseSucceed(() => undefined))
       }

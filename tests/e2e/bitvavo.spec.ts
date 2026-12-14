@@ -4,7 +4,7 @@ import fixture from '../unit/fixtures/bitvavo-real-sanitized.json' with { type: 
 import { BitvavoPage } from './pages/BitvavoPage'
 import { syncTestHeaders } from './seed-sync'
 
-// Real D1 and server routes, with only the external Bitvavo HTTP boundary replaced.
+// Real SQLite and server routes, with only the external Bitvavo HTTP boundary replaced.
 test('imports a closed preview, retains exact data after reload and synchronizes another client @smoke', async ({
   browser,
 }) => {
