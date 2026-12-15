@@ -81,6 +81,10 @@ describe('useSyncStore — queue never stays poisoned (audit §2)', () => {
   }
 
   it('drops a command the server rejects and keeps flushing the rest', async () => {
+    // The 5 s connection check would run a successful cycle that clears the
+    // drop error before the assertion below reads it — freeze only that
+    // interval so the assertion measures this cycle alone.
+    vi.useFakeTimers({ toFake: ['setInterval'] })
     onSync = (commands) =>
       json({
         results: commands.map((c, i) =>
@@ -161,6 +165,9 @@ describe('useSyncStore — queue never stays poisoned (audit §2)', () => {
     ]
     const store = useSyncStore()
     await expect(store.init(userId)).resolves.toBeUndefined()
+    // El arranque no pide cambios justo tras el bootstrap (la revisión ya es
+    // la del servidor); el siguiente ciclo sí, y avanza sin aplicarlos.
+    await store.syncNow()
     expect(store.revision).toBe(1)
   })
 
@@ -201,9 +208,13 @@ describe('useSyncStore — queue never stays poisoned (audit §2)', () => {
     })
 
     // No dialog, no manual choice: the retry fires on its own and the
-    // outbox drains without anyone calling a resolution function.
-    await vi.waitFor(async () => expect(await queued()).toHaveLength(0))
-    expect(sent.at(-1)?.baseVersion).toBe(7)
+    // outbox drains without anyone calling a resolution function. Wait for
+    // the retry send itself: the queue is also momentarily empty between
+    // the conflict drop and the retry append.
+    await vi.waitFor(async () => {
+      expect(await queued()).toHaveLength(0)
+      expect(sent.at(-1)?.baseVersion).toBe(7)
+    })
   })
 
   it('keeps flushing an unrelated queued command after another one conflicts (ADR 0003)', async () => {
@@ -284,8 +295,10 @@ describe('useSyncStore — queue never stays poisoned (audit §2)', () => {
     // The settings singleton has no `entityId`, so without the explicit
     // rebase the stale `baseVersion` would conflict forever and the entry
     // would never leave the outbox.
-    await vi.waitFor(async () => expect(await queued()).toHaveLength(0))
-    expect(sent.at(-1)).toMatchObject({ action: 'settingsUpdate', baseVersion: 4 })
+    await vi.waitFor(async () => {
+      expect(await queued()).toHaveLength(0)
+      expect(sent.at(-1)).toMatchObject({ action: 'settingsUpdate', baseVersion: 4 })
+    })
   })
 })
 

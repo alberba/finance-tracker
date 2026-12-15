@@ -8,7 +8,7 @@ import {
   type Snapshot,
   type Transaction,
 } from '../../lib/finance-core'
-import { accountsOfKind, cashAccounts } from '../../lib/accounts'
+import { accountsOfKind } from '../../lib/accounts'
 import { formatMonthName } from '../../lib/format'
 import { round2 } from '../../lib/number'
 import { hasSnapshotBalances, snapshotsByMonth, wealthSnapshotOf } from '../../lib/wealth-snapshots'
@@ -110,7 +110,7 @@ export function buildWealthViewModel(
   month: Month,
   year: number = state.year,
 ): WealthViewModel {
-  const accounts = cashAccounts(state.accounts) as Entity[]
+  const accounts = accountsOfKind(state.accounts, 'cash') as Entity[]
   const investmentAssets = accountsOfKind(state.accounts, 'investment') as Entity[]
   const liabilities = accountsOfKind(state.accounts, 'liability') as Entity[]
   const transactions = state.transactions as Transaction[]

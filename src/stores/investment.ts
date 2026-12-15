@@ -56,8 +56,6 @@ export const useInvestmentStore = defineStore('investment', () => {
   const { showToast } = useToast()
   const ui = uiStore.ui
 
-  /** The cash accounts an investment movement is paid from: a derived reading (#608). */
-  const cashAccounts = computed(() => financialStateStore.cashAccounts)
   const investmentCategories = computed(() =>
     categoriesOfKind(financialStateStore.state.categories, 'investment'),
   )
@@ -222,13 +220,21 @@ export const useInvestmentStore = defineStore('investment', () => {
     financialStateStore.commitState((draft) => {
       draft.transactions.push(transaction)
     })
+    const warnIfInvestmentNotSaved = (published: Promise<boolean>) =>
+      void published.then((saved) => {
+        if (!saved) showToast('No se pudo guardar el movimiento de inversión.')
+      })
     if (createdInstrument) {
       void (async () => {
         await useMarketStore().queueInstrumentCreate(createdInstrument)
-        await useSyncStore().runIntention(publishMovementCreate(transaction.id, transaction), false)
+        warnIfInvestmentNotSaved(
+          useSyncStore().runIntention(publishMovementCreate(transaction.id, transaction), false),
+        )
       })()
     } else {
-      void useSyncStore().runIntention(publishMovementCreate(transaction.id, transaction), false)
+      warnIfInvestmentNotSaved(
+        useSyncStore().runIntention(publishMovementCreate(transaction.id, transaction), false),
+      )
     }
     showToast('Movimiento de inversión guardado.')
     void stockEventsStore.syncMovement(transaction, { toCash: input.toCash })
@@ -236,7 +242,6 @@ export const useInvestmentStore = defineStore('investment', () => {
   }
 
   return {
-    cashAccounts,
     investmentCategories,
     dashboardViewModel,
     isBitvavoBrokerAccount,

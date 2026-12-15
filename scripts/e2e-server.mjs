@@ -30,7 +30,8 @@ try {
 }
 const build = spawnSync('bun', ['run', 'build'], { stdio: 'inherit', env })
 if (build.status !== 0) process.exit(build.status ?? 1)
-const server = spawn(process.execPath, [resolve(output, 'server/entry.mjs')], {
+// server/node.mjs wraps the standalone entry (precompressed assets, compressed HTML).
+const server = spawn(process.execPath, [resolve('server/node.mjs'), output], {
   stdio: 'inherit',
   env,
 })

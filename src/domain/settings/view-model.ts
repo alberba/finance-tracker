@@ -4,7 +4,7 @@ import { isTrade } from '../transactions/movement-types'
 import { categoriesOfKind } from '../../lib/categories'
 import { activeEntities } from '../../lib/finance-core'
 import { getCategoryEmoji } from '../../scripts/category-emoji'
-import { accountsOfKind, cashAccounts } from '../../lib/accounts'
+import { accountsOfKind } from '../../lib/accounts'
 import type { Account, BudgetType, Instrument, State } from '../../scripts/types'
 
 export interface CategoryTagViewModel {
@@ -40,7 +40,7 @@ export function buildSettingsViewModel(state: State): SettingsViewModel {
   return {
     year: state.year,
     currency: state.currency || 'EUR',
-    cashAccounts: cashAccounts(state.accounts),
+    cashAccounts: accountsOfKind(state.accounts, 'cash'),
     investmentAccounts: accountsOfKind(state.accounts, 'investment'),
     liabilityAccounts: accountsOfKind(state.accounts, 'liability'),
     incomeCategories: buildCategoryTags(state, 'income'),
@@ -69,7 +69,7 @@ export function buildAccountRows(state: State): AccountRowViewModel[] {
       mapping.watchlistId,
     ]),
   )
-  return cashAccounts(state.accounts).map((account) => {
+  return accountsOfKind(state.accounts, 'cash').map((account) => {
     const twrLiquidity = liquidity.has(account.id)
     return {
       id: account.id,
@@ -125,7 +125,6 @@ export function buildAssetsViewModel(state: State): AssetsViewModel {
   const assetIds = new Set(investmentAccounts.map((asset) => asset.id))
   const symbolsByAsset = new Map<string, Set<string>>()
   const orphans = new Set<string>()
-
   function claim(assetId: string | undefined, symbol: string): boolean {
     if (!assetId || !assetIds.has(assetId) || !symbol) return false
     const symbols = symbolsByAsset.get(assetId) ?? new Set<string>()

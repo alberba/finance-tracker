@@ -1,11 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, shallowRef } from 'vue'
 
-import {
-  cashAccounts as deriveCashAccounts,
-  investmentAccounts as deriveInvestmentAccounts,
-  liabilityAccounts as deriveLiabilityAccounts,
-} from '../lib/accounts'
+import { accountsOfKind } from '../lib/accounts'
 import { DEFAULT_INVESTMENT_GROUPING } from '../lib/investment-grouping'
 import { activeEntities } from '../lib/finance-core'
 import { newId } from '../lib/client/ids'
@@ -96,9 +92,9 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
   const year = computed(() => state.value.year)
   /** Every account, by id and kind (#608); the by-kind lists below are derived from it. */
   const accounts = computed(() => state.value.accounts)
-  const cashAccounts = computed(() => deriveCashAccounts(state.value.accounts))
-  const investmentAccountsList = computed(() => deriveInvestmentAccounts(state.value.accounts))
-  const liabilityAccounts = computed(() => deriveLiabilityAccounts(state.value.accounts))
+  const cashAccounts = computed(() => accountsOfKind(state.value.accounts, 'cash'))
+  const investmentAccountsList = computed(() => accountsOfKind(state.value.accounts, 'investment'))
+  const liabilityAccounts = computed(() => accountsOfKind(state.value.accounts, 'liability'))
   const transactions = computed(() => state.value.transactions)
   const subscriptions = computed(() => state.value.subscriptions)
   /** Every budget cell, of every year (#609); a year's plan is derived from it. */
@@ -134,11 +130,15 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
     errorMessage.value = message
   }
 
-  function patchState(mutator: (draft: State) => void): State {
+  /**
+   * The one door for mutating State: clone, mutate, renormalize the sorted
+   * collections, install. Changing the active year moves nothing here
+   * (#610): the snapshots of every year stay in the one collection, and the
+   * year's reading is derived.
+   */
+  function commitState(mutator: (draft: State) => void): State {
     const draft = clone(state.value)
     mutator(draft)
-    // Changing the active year moves nothing here (#610): the snapshots of
-    // every year stay in the one collection, and the year's reading is derived.
     draft.transactions.sort(byDateThenId)
     draft.contributions.sort((a, b) =>
       byDateThenId(
@@ -149,9 +149,6 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
     return replaceState(draft)
   }
 
-  function commitState(mutator: (draft: State) => void): State {
-    return patchState(mutator)
-  }
 
   return {
     state,
@@ -176,7 +173,6 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
     pendingMovements,
     replaceState,
     failLoad,
-    patchState,
     commitState,
   }
 })

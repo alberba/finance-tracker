@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
-import { defineConfig } from 'astro/config'
+import { fileURLToPath } from 'node:url'
 import type { AstroIntegration } from 'astro'
+import { defineConfig } from 'astro/config'
 import node from '@astrojs/node'
 
 import tailwindcss from '@tailwindcss/vite'
@@ -12,6 +13,9 @@ import vue from '@astrojs/vue'
 import svgLoader from 'vite-svg-loader'
 
 import { sentryAstro as sentry } from '@sentry/astro/integration'
+
+import { hoistTransitiveImports } from './scripts/lib/vite-hoist-transitive-imports'
+import { precompressDirectory } from './server/precompress.mjs'
 
 const require = createRequire(import.meta.url)
 const sqlitePath = resolve(process.env.SQLITE_PATH ?? '.data/finance.sqlite')
@@ -101,11 +105,23 @@ export default defineConfig({
     // bundles Better Auth so its provider calls go through the simulated network.
     ssr: oauthNetwork ? { noExternal: [/^better-auth/, /^@better-auth\//] } : {},
     envPrefix: ['PUBLIC_', 'AUTH_TEST_PORT'],
-    plugins: [tailwindcss(), svgLoader()],
+    plugins: [tailwindcss(), svgLoader(), hoistTransitiveImports()],
   },
 
   integrations: [
     devVars,
+    {
+      // `server/node.mjs` serves these `.br`/`.gz` siblings instead of compressing per request.
+      name: 'precompress-client-files',
+      hooks: {
+        'astro:build:done': async ({ dir, logger }) => {
+          const { files, bytes, brotliBytes } = await precompressDirectory(fileURLToPath(dir))
+          logger.info(
+            `${files} files: ${Math.round(bytes / 1024)} kB → ${Math.round(brotliBytes / 1024)} kB brotli`,
+          )
+        },
+      },
+    } satisfies AstroIntegration,
     vue({
       appEntrypoint: '/src/vue-app',
     }),
@@ -116,6 +132,8 @@ export default defineConfig({
       sourcemaps: { disable: !process.env.SENTRY_AUTH_TOKEN },
       release: { create: Boolean(process.env.SENTRY_AUTH_TOKEN) },
       telemetry: false,
+      // Carga diferida del SDK de cliente: ver `sentry.client.deferred.js`.
+      clientInitPath: 'sentry.client.deferred.js',
       // Server-side Sentry is initialized by the middleware on the first request
       // (`initServerErrorTracking`), with the privacy options of `sentry-options.ts`.
       enabled: { client: true, server: false },

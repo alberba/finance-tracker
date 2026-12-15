@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, onUpdated, useTemplateRef } from 'vue'
 
-import { fitCount } from './fit-list'
+import { observeFitTarget, scheduleFit, unobserveFitTarget, type FitTarget } from './fit-list'
 
 // A list that shows as many rows as its box has room for, never a half one
 // and never scrolling (DESIGN.md, «Inicio en escritorio»): the home's widgets
@@ -16,33 +16,22 @@ import { fitCount } from './fit-list'
 const list = useTemplateRef<HTMLElement>('list')
 const emit = defineEmits<{ fitted: [count: number] }>()
 
+// The lists of a page are fitted together (`fit-list.ts`): each one asks for
+// a fit and one pass shows every row, measures them all with a single layout
+// and hides the overflow, before the browser paints.
+let target: FitTarget | undefined
+
 function fit(): void {
-  const element = list.value
-  if (!element) return
-  const rows = Array.from(element.children) as HTMLElement[]
-  // Measure with every row in place, then hide the ones that overflow. All in
-  // one task, so the browser never paints the in-between.
-  for (const row of rows) row.hidden = false
-  const count = fitCount(
-    rows.map((row) => row.offsetTop + row.offsetHeight),
-    element.clientHeight,
-  )
-  rows.forEach((row, index) => (row.hidden = index >= count))
-  // A row that opens or folds (row-motion.ts) changes height over several
-  // frames: the list refits as it goes, so a row pushed out hides in time.
-  for (const row of rows) observer?.observe(row)
-  emit('fitted', count)
+  if (target) scheduleFit(target)
 }
 
-let observer: ResizeObserver | undefined
 // A row that has folded away leaves the list outside a render.
 let mutations: MutationObserver | undefined
 onMounted(() => {
-  if (typeof ResizeObserver !== 'undefined' && list.value) {
-    observer = new ResizeObserver(fit)
-    observer.observe(list.value)
-  }
-  if (typeof MutationObserver !== 'undefined' && list.value) {
+  if (!list.value) return
+  target = { list: list.value, fitted: (count) => emit('fitted', count) }
+  observeFitTarget(target)
+  if (typeof MutationObserver !== 'undefined') {
     mutations = new MutationObserver(fit)
     mutations.observe(list.value, { childList: true })
   }
@@ -52,7 +41,8 @@ onMounted(() => {
 })
 onUpdated(fit)
 onBeforeUnmount(() => {
-  observer?.disconnect()
+  if (target) unobserveFitTarget(target)
+  target = undefined
   mutations?.disconnect()
 })
 </script>

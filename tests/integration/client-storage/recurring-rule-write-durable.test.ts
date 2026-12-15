@@ -304,4 +304,6 @@ describe('regla recurrente — fases durables y reanudación (#493)', () => {
     })
     expect(await readCommands()).toHaveLength(3)
   })
+
+
 })

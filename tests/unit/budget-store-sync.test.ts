@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../src/scripts/demo-mode', () => ({ isDemoMode: vi.fn(() => false) }))
 
+
 import {
   listAll,
   openStorage,
@@ -208,4 +209,6 @@ describe('budget store — sync wiring keeps identity out of the update patch (i
       outboxDb.close()
     }
   })
+
+
 })

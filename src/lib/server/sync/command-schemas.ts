@@ -1513,6 +1513,34 @@ export const removeCommandSchema = validator(
 )
 
 /**
+ * The boolean settings flags, stored as 0/1 columns and carried as booleans
+ * in settings patches. One list for every conversion site (pending overlay,
+ * projection, replay comparison, repository writes) so a new flag cannot be
+ * forgotten in one of them.
+ */
+export const SETTINGS_BOOLEAN_FIELDS = [
+  'onboardingPresented',
+  'onboardingDismissed',
+  'onboardingCompleted',
+  'tourDesktopSeen',
+  'tourMobileSeen',
+  'stockeventsEnabled',
+  'stockeventsTradesToCash',
+] as const
+
+export type SettingsBooleanField = (typeof SETTINGS_BOOLEAN_FIELDS)[number]
+
+/** A stored flag (`1`, or a boolean not yet converted) as the boolean it means. */
+export function storedSettingsFlag(value: unknown): boolean {
+  return value === true || value === 1
+}
+
+/** A patch flag as its stored 0/1, or `undefined` when the patch carries no boolean. */
+export function settingsFlagToStored(value: unknown): 0 | 1 | undefined {
+  return typeof value === 'boolean' ? (value ? 1 : 0) : undefined
+}
+
+/**
  * `user_settings` is a per-user singleton: addressed by `userId` alone, so
  * there is no `entityId` to point at. `baseVersion` is the row's `version` as
  * the client last saw it, sent when the client knows one, so a settings write

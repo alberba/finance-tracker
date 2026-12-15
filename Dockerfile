@@ -24,6 +24,7 @@ RUN --mount=type=cache,id=finance-tracker-bun,target=/root/.bun/install/cache rm
 
 FROM dependencies AS build
 COPY astro.config.ts tsconfig.json sentry.client.config.js ./
+COPY server ./server
 COPY src ./src
 COPY public ./public
 RUN bun run build
@@ -34,9 +35,11 @@ ENV NODE_ENV=production HOST=0.0.0.0 PORT=4321 SQLITE_PATH=/app/data/finance.sql
 COPY --from=production-dependencies /app/node_modules ./node_modules
 COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/dist ./dist
+COPY server ./server
 COPY migrations ./migrations
 COPY scripts/local-init.mjs ./scripts/local-init.mjs
 RUN mkdir data && chown node:node data
 USER node
 EXPOSE 4321
-CMD ["sh", "-c", "node scripts/local-init.mjs && exec node dist/server/entry.mjs"]
+# server/node.mjs wraps the Astro standalone server: precompressed assets and compressed HTML/JSON.
+CMD ["sh", "-c", "node scripts/local-init.mjs && exec node server/node.mjs"]

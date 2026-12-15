@@ -40,7 +40,7 @@ beforeEach(() => {
   showToast.mockClear()
   pinia = createPinia()
   setActivePinia(pinia)
-  useFinancialStateStore().patchState((draft) => {
+  useFinancialStateStore().commitState((draft) => {
     draft.accounts = [
       { id: 'corriente', kind: 'cash', name: 'Corriente', openingBalance: 0 },
       { id: 'hucha', kind: 'cash', name: 'Hucha', openingBalance: 0 },
@@ -131,7 +131,7 @@ describe('NeonEntrySheet', () => {
 
 describe('NeonEntrySheet: compra desde Inversión', () => {
   beforeEach(() => {
-    useFinancialStateStore().patchState((draft) => {
+    useFinancialStateStore().commitState((draft) => {
       draft.accounts = [
         ...draft.accounts,
         { id: 'crypto', kind: 'investment', name: 'Crypto', openingBalance: 0 },
@@ -202,7 +202,7 @@ describe('NeonEntrySheet: compra desde Inversión', () => {
 
 describe('NeonEntrySheet: cuentas de inversión archivadas', () => {
   beforeEach(() => {
-    useFinancialStateStore().patchState((draft) => {
+    useFinancialStateStore().commitState((draft) => {
       draft.accounts = [
         ...draft.accounts,
         { id: 'etf', kind: 'investment', name: 'ETF', openingBalance: 0, archived: true },
@@ -281,7 +281,7 @@ describe('NeonEntrySheet: mes contable visible y en todos los flujos (#573)', ()
   })
 
   it('el alta de inversión guarda un mes contable distinto del de la fecha', async () => {
-    useFinancialStateStore().patchState((draft) => {
+    useFinancialStateStore().commitState((draft) => {
       draft.accounts = [
         ...draft.accounts,
         { id: 'crypto', kind: 'investment', name: 'Crypto', openingBalance: 0 },
@@ -305,7 +305,7 @@ describe('NeonEntrySheet: mes contable visible y en todos los flujos (#573)', ()
   })
 
   it('al confirmar un pendiente desde la hoja, el movimiento cuenta en el mes elegido', async () => {
-    useFinancialStateStore().patchState((draft) => {
+    useFinancialStateStore().commitState((draft) => {
       draft.pendingMovements = [
         {
           id: 'pm-exp',
@@ -340,5 +340,45 @@ describe('NeonEntrySheet: mes contable visible y en todos los flujos (#573)', ()
 
     await vi.waitFor(() => expect(transactions()).toHaveLength(1))
     expect(transactions()[0]).toMatchObject({ date: '2026-02-01', month: 3 })
+  })
+
+  it('al confirmar un pendiente con el importe vacío avisa y deja la hoja abierta', async () => {
+    useFinancialStateStore().commitState((draft) => {
+      draft.pendingMovements = [
+        {
+          id: 'pm-exp',
+          occurrenceKey: 'rule-exp:2026-02-01',
+          ruleId: 'rule-exp',
+          occurrenceDate: '2026-02-01',
+          type: 'expense',
+          accountId: 'corriente',
+          categoryId: 'Comida',
+          description: 'Compra',
+          amount: 50,
+          status: 'pending',
+          createdAt: '2026-02-01T00:00:00.000Z',
+          updatedAt: '2026-02-01T00:00:00.000Z',
+          transactionId: null,
+        },
+      ]
+    })
+    const wrapper = mount(NeonEntrySheet, {
+      attachTo: document.body,
+      global: { plugins: [pinia] },
+    })
+    wrappers.push(wrapper)
+    useEntrySheet().openPendingEdit(useFinancialStateStore().state.pendingMovements[0])
+    await nextTick()
+    await nextTick()
+
+    await wrapper.get('[name="amount"]').setValue('')
+    await wrapper.get('form').trigger('submit')
+    await nextTick()
+
+    expect(showToast).toHaveBeenCalledWith(
+      'Revisa la descripción, la fecha y que el importe sea mayor que 0.',
+    )
+    expect(transactions()).toHaveLength(0)
+    expect(useEntrySheet().open.value).toBe(true)
   })
 })

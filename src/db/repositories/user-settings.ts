@@ -1,6 +1,10 @@
 /** `user_settings` repository — one row per user, currency/locale/theme prefs. */
 
 import type { DashboardLayoutPreference } from '../../lib/dashboard-layout'
+import {
+  SETTINGS_BOOLEAN_FIELDS,
+  settingsFlagToStored,
+} from '../../lib/server/sync/command-schemas'
 import type { InvestmentGrouping } from '../../lib/investment-grouping'
 
 import { and, eq } from 'drizzle-orm'
@@ -62,14 +66,10 @@ async function createSql(
       theme: input.theme ?? null,
       dashboardLayout: input.dashboardLayout ?? null,
       investmentGrouping: input.investmentGrouping ?? null,
-      onboardingPresented: input.onboardingPresented ? 1 : 0,
-      onboardingDismissed: input.onboardingDismissed ? 1 : 0,
-      onboardingCompleted: input.onboardingCompleted ? 1 : 0,
       onboardingStep: input.onboardingStep ?? 0,
-      tourDesktopSeen: input.tourDesktopSeen ? 1 : 0,
-      tourMobileSeen: input.tourMobileSeen ? 1 : 0,
-      stockeventsEnabled: input.stockeventsEnabled ? 1 : 0,
-      stockeventsTradesToCash: input.stockeventsTradesToCash ? 1 : 0,
+      ...Object.fromEntries(
+        SETTINGS_BOOLEAN_FIELDS.map((field) => [field, settingsFlagToStored(input[field]) ?? 0]),
+      ),
       createdAt: now,
       updatedAt: now,
     })
@@ -99,45 +99,12 @@ async function updateSql(
         input.investmentGrouping === undefined
           ? existing.investmentGrouping
           : input.investmentGrouping,
-      stockeventsEnabled:
-        input.stockeventsEnabled === undefined
-          ? existing.stockeventsEnabled
-          : input.stockeventsEnabled
-            ? 1
-            : 0,
-      stockeventsTradesToCash:
-        input.stockeventsTradesToCash === undefined
-          ? existing.stockeventsTradesToCash
-          : input.stockeventsTradesToCash
-            ? 1
-            : 0,
-      onboardingPresented:
-        input.onboardingPresented === undefined
-          ? existing.onboardingPresented
-          : input.onboardingPresented
-            ? 1
-            : 0,
-      onboardingDismissed:
-        input.onboardingDismissed === undefined
-          ? existing.onboardingDismissed
-          : input.onboardingDismissed
-            ? 1
-            : 0,
-      onboardingCompleted:
-        input.onboardingCompleted === undefined
-          ? existing.onboardingCompleted
-          : input.onboardingCompleted
-            ? 1
-            : 0,
       onboardingStep: input.onboardingStep ?? existing.onboardingStep,
-      tourDesktopSeen:
-        input.tourDesktopSeen === undefined
-          ? existing.tourDesktopSeen
-          : input.tourDesktopSeen
-            ? 1
-            : 0,
-      tourMobileSeen:
-        input.tourMobileSeen === undefined ? existing.tourMobileSeen : input.tourMobileSeen ? 1 : 0,
+      ...Object.fromEntries(
+        SETTINGS_BOOLEAN_FIELDS.map(
+          (field) => [field, settingsFlagToStored(input[field]) ?? existing[field]],
+        ),
+      ),
       updatedAt: nowIso(),
       version: existing.version + 1,
     })

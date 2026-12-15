@@ -47,7 +47,10 @@ import {
   type ResolvedPendingEdit,
 } from '../../domain/recurring/pending'
 import type { InvestmentSide, Transaction } from '../../scripts/types'
-import { isTransfer } from '../../domain/transactions/movement-types'
+import {
+  carriesDestination,
+  hasCashDestination,
+} from '../../domain/transactions/movement-types'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
 import { awaitQueuedCreate, type IntentionError } from './command-mapping'
@@ -274,7 +277,13 @@ export function resumePendingConfirmations(): Effect.Effect<
       if (view.intent.ownerUserId !== syncStore.userId) continue
       if (!isUnresolvedIntent(view.intent)) continue
       const decision = decodeDecision(view.intent.payload)
-      if (!decision) continue
+      if (!decision) {
+        // An unreadable stored request can never rebuild its commands: fail
+        // it visibly instead of skipping it on every resume forever (the
+        // same policy rule writes already apply to their payloads).
+        yield* syncStore.failIntentEffect(view.intent.id, 'No se pudo leer el cambio guardado.')
+        continue
+      }
       // A definitive failure or a discard waits for the user's explicit retry.
       // If the movement was already confirmed, the pending must still be
       // re-projected as confirmed and linked after a reload: the server may
@@ -565,7 +574,10 @@ function publishPendingConfirmation(
     if (!isUnresolvedIntent(view.intent)) return
     if (view.intent.failure || view.intent.discardRequested) return
     const decision = decodeDecision(view.intent.payload)
-    if (!decision) return
+    if (!decision) {
+      yield* syncStore.failIntentEffect(intentId, 'No se pudo leer el cambio guardado.')
+      return
+    }
     const movement = stepOf(view, MOVEMENT_STEP)
     const pending = stepOf(view, PENDING_STEP)
     if (!movement || !pending) return
@@ -643,10 +655,13 @@ function buildPendingConfirmationCommand(
     if (!accountId) return null
     yield* awaitQueuedCreate('account', accountId)
     let destinationAccountId: string | null = null
-    if (isTransfer(decision.resolved.type)) {
-      if (!decision.resolved.destinationAccountId) return null
-      destinationAccountId = decision.resolved.destinationAccountId
-      yield* awaitQueuedCreate('account', destinationAccountId)
+    if (carriesDestination(decision.resolved.type)) {
+      if (!decision.resolved.destinationAccountId) {
+        if (hasCashDestination(decision.resolved.type)) return null
+      } else {
+        destinationAccountId = decision.resolved.destinationAccountId
+        yield* awaitQueuedCreate('account', destinationAccountId)
+      }
     }
     const categoryId = decision.resolved.categoryId
     if (!categoryId) return null

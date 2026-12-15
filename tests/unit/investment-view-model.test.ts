@@ -104,7 +104,7 @@ describe('buildInvestmentDashboardViewModel · posiciones', () => {
     expect(oro.weight).toBeCloseTo((200 / 2400) * 100)
   })
 
-  it('atribuye el movimiento por instrumentId aunque la categoría no coincida', () => {
+  it('atribuye el movimiento por su cuenta destino aunque la categoría no coincida (ADR-0012)', () => {
     const state = portfolio({
       accounts: [
         { id: 'broker', kind: 'cash', name: 'Broker', openingBalance: 0 },

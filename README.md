@@ -103,8 +103,10 @@ bun run check
 
 Los errores llegan a Sentry por dos caminos independientes:
 
-- Cliente: `@sentry/astro` inyecta `sentry.client.config.js`. La pieza
-  compartida de cliente (`src/lib/client/error-reporting.ts`) marca cada fallo
+- Cliente: `@sentry/astro` inyecta `sentry.client.deferred.js`, que carga
+  `sentry.client.config.js` tras `load` + idle (o al primer fallo de API,
+  vía `src/lib/client/sentry-loader.ts`): el SDK no compite con el arranque.
+  La pieza compartida de cliente (`src/lib/client/error-reporting.ts`) marca cada fallo
   de API que no provocó quien usa la app con `api.endpoint` (sin query string),
   `api.category` y `api.status`.
 - Servidor: el middleware inicializa `@sentry/node` en la primera petición si

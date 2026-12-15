@@ -38,7 +38,10 @@
 import { Effect } from 'effect'
 
 import type { PendingMovement, RecurringRule, TransactionType } from '../../scripts/types'
-import { isTransfer } from '../../domain/transactions/movement-types'
+import {
+  carriesDestination,
+  hasCashDestination,
+} from '../../domain/transactions/movement-types'
 import { distinctAccountingMonth } from '../../domain/recurring/pending'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
@@ -981,17 +984,22 @@ function buildPendingData(
 }
 
 /**
- * The server id of a saving's destination, `null` when the template is not a
- * saving (clears a stale one) and `undefined` when it is a saving whose
- * destination cannot be resolved yet, so the caller skips the command.
+ * The server id of the template's destination (ADR-0012): a saving's cash
+ * account or an investment's investment account. `null` when the template
+ * carries none — for a saving the caller then skips the command (`undefined`
+ * below), because a saving without a destination is meaningless; for an
+ * investment a missing destination simply sends `null`. `undefined` when
+ * a destination is present but cannot be resolved yet, so the caller skips
+ * the command and waits.
  */
 function resolveDestination(template: {
   type: TransactionType
   destinationAccountId?: string
 }): Effect.Effect<string | null | undefined, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
-    if (!isTransfer(template.type)) return null
-    if (!template.destinationAccountId) return undefined
+    if (!carriesDestination(template.type)) return null
+    if (!template.destinationAccountId)
+      return hasCashDestination(template.type) ? undefined : null
     yield* awaitQueuedCreate('account', template.destinationAccountId)
     return template.destinationAccountId
   })

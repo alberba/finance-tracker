@@ -335,12 +335,14 @@ describe('projectSyncState', () => {
 
     const state = projectSyncState(b)
 
+    // The row's dormant alias no longer projects (ADR-0012).
     expect(state.instruments).toEqual([
       expect.objectContaining({
         id: 'catalog-1',
         symbol: 'VUSA',
       }),
     ])
+    expect(state.instruments[0]).not.toHaveProperty('investmentAssetId')
     expect(state.quotes['catalog-1']).toEqual(
       expect.objectContaining({ instrumentId: 'catalog-1', price: 42.5 }),
     )

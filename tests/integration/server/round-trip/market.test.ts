@@ -86,7 +86,7 @@ describe('configuración de cotizaciones persistente', () => {
     ).toEqual([])
   })
 
-  it('elimina también la configuración al borrar su agrupación', async () => {
+  it('conserva la configuración al borrar una cuenta (ADR-0012: sin cuenta fija)', async () => {
     useMarketStore().addInstrument({
       type: 'crypto',
       symbol: 'BTC-EUR',
@@ -96,6 +96,8 @@ describe('configuración de cotizaciones persistente', () => {
     })
     expect((await trip.reload()).instruments).toHaveLength(1)
     useSettingsStore().removeEntity(useFinancialStateStore().state.accounts[0].id)
-    expect((await trip.reload()).instruments).toHaveLength(1)
+    const reloaded = await trip.reload()
+    expect(reloaded.accounts).toHaveLength(0)
+    expect(reloaded.instruments).toHaveLength(1)
   })
 })

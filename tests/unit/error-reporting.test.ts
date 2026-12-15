@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 // contrato de privacidad de lo que sale hacia Sentry.
 const sentry = vi.hoisted(() => ({ captureException: vi.fn(), withScope: vi.fn() }))
 
-vi.mock('@sentry/browser', () => sentry)
+vi.mock('../../src/lib/client/sentry-loader', () => ({ loadSentry: async () => sentry }))
 
 import { ApiClientError, apiErrorTitle } from '../../src/lib/client/api-error'
 import { reportApiErrorToSentry } from '../../src/lib/client/error-reporting'
@@ -48,10 +48,10 @@ function capturedError(): Error {
 }
 
 describe('reportApiErrorToSentry', () => {
-  it('manda solo la ruta sin query, la categoría y el estado, en ese orden', () => {
+  it('manda solo la ruta sin query, la categoría y el estado, en ese orden', async () => {
     const error = serverError()
 
-    reportApiErrorToSentry(error)
+    await reportApiErrorToSentry(error)
 
     expect(setTag.mock.calls).toEqual([
       ['api.endpoint', '/api/stockevents/sync'],
@@ -62,10 +62,10 @@ describe('reportApiErrorToSentry', () => {
     expect(capturedError().message).toBe(apiErrorTitle(error))
   })
 
-  it('captura un resumen propio y nunca el mensaje que trajo la API', () => {
+  it('captura un resumen propio y nunca el mensaje que trajo la API', async () => {
     const error = serverErrorWithProviderText()
 
-    reportApiErrorToSentry(error)
+    await reportApiErrorToSentry(error)
 
     const captured = capturedError()
     expect(captured.message).toBe('Fallo de API [server-error] en /api/stockevents/sync (503)')
@@ -74,13 +74,13 @@ describe('reportApiErrorToSentry', () => {
     expect(captured.message).not.toContain('Stock Events respondió')
   })
 
-  it('omite el tag de estado cuando el error no trae status', () => {
+  it('omite el tag de estado cuando el error no trae status', async () => {
     const error = new ApiClientError('offline', {
       endpoint: '/api/state',
       fallbackMessage: 'No hay conexión',
     })
 
-    reportApiErrorToSentry(error)
+    await reportApiErrorToSentry(error)
 
     expect(setTag.mock.calls).toEqual([
       ['api.endpoint', '/api/state'],
@@ -89,7 +89,7 @@ describe('reportApiErrorToSentry', () => {
     expect(capturedError().message).toBe('Fallo de API [offline] en /api/state (sin respuesta)')
   })
 
-  it('un SDK caído no rompe el camino del error ya clasificado', () => {
+  it('un SDK caído no rompe el camino del error ya clasificado', async () => {
     sentry.withScope.mockImplementation(() => {
       throw new Error('Sentry no disponible')
     })
@@ -97,7 +97,7 @@ describe('reportApiErrorToSentry', () => {
 
     // El reporte es best-effort: el error tipado no puede quedar reemplazado
     // por un fallo de telemetría.
-    expect(() => reportApiErrorToSentry(serverError())).not.toThrow()
+    await expect(reportApiErrorToSentry(serverError())).resolves.toBeUndefined()
     expect(sentry.captureException).not.toHaveBeenCalled()
   })
 })

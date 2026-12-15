@@ -6,14 +6,14 @@
  *
  * Since #609 the budget is stored as cells addressed by (categoryId, year,
  * month) — the server's natural key — and each year's 12-month plan is a
- * derived reading (`plannedYear`), never a stored array. Editing a cell
+ * derived reading, never a stored array. Editing a cell
  * carries its year explicitly, so it does not depend on the active year.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { startRoundTrip, type RoundTrip } from './harness'
 import { runWithDb } from '../../../../src/db/database'
-import { plannedAmount, plannedYear } from '../../../../src/lib/budget-cells'
+import { plannedAmount } from '../../../../src/lib/budget-cells'
 
 /** Seeds a category the way older production rows were written: id from its name. */
 async function seedCategory(db: RoundTrip['testDb']['db'], userId: string, name: string) {
@@ -112,7 +112,6 @@ describe('round trip: presupuesto y categorías', () => {
       const reloaded = await trip.reload()
 
       expect(plannedAmount(reloaded.budgetCells, ocioId, year, 12)).toBe(500)
-      expect(plannedYear(reloaded.budgetCells, ocioId, year)[11]).toBe(500)
     })
 
     it("does not overwrite last year's amount when editing this year's (§4.4)", async () => {
@@ -157,7 +156,6 @@ describe('round trip: presupuesto y categorías', () => {
       expect(reloadedWithoutCurrentCell.year).toBe(currentYear)
       // No cell was saved for the active year yet: last year's amount must not leak in.
       expect(plannedAmount(reloadedWithoutCurrentCell.budgetCells, ocioId, currentYear, 1)).toBe(0)
-      expect(plannedYear(reloadedWithoutCurrentCell.budgetCells, ocioId, previousYear)[0]).toBe(100)
 
       // Switching the active year does not move cells between years: the
       // collection is the same, and each year's derived plan reads its own.
@@ -166,9 +164,6 @@ describe('round trip: presupuesto y categorías', () => {
         draft.year = previousYear
       })
       expect(useFinancialStateStore().state.budgetCells).toEqual(cellsBeforeSwitch)
-      expect(plannedYear(useFinancialStateStore().state.budgetCells, ocioId, previousYear)[0]).toBe(
-        100,
-      )
       useFinancialStateStore().commitState((draft) => {
         draft.year = currentYear
       })
@@ -198,7 +193,6 @@ describe('round trip: presupuesto y categorías', () => {
 
       const reloaded = await trip.reload()
       expect(plannedAmount(reloaded.budgetCells, ocioId, otherYear, 3)).toBe(175)
-      expect(plannedYear(reloaded.budgetCells, ocioId, otherYear)[2]).toBe(175)
     })
 
     it('keeps both cells when two are edited back-to-back for a category that has never synced (§4.7)', async () => {

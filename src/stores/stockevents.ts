@@ -131,7 +131,7 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
         credentialConfigured.value = await runClientHttp(fetchStockEventsCredentialStatus())
         credentialStatusLoaded = true
         if (settings.value.apiKey) {
-          financialStateStore.patchState((draft) => {
+          financialStateStore.commitState((draft) => {
             draft.stockEvents.apiKey = ''
           })
         }
@@ -153,7 +153,7 @@ export const useStockEventsStore = defineStore('stockEvents', () => {
     try {
       credentialConfigured.value = await runClientHttp(saveStockEventsCredential(value))
       credentialStatusLoaded = true
-      financialStateStore.patchState((draft) => {
+      financialStateStore.commitState((draft) => {
         draft.stockEvents.apiKey = ''
       })
       observeReportOutcome('settings', 'settings-saved', 'connections')

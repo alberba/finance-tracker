@@ -1,6 +1,6 @@
 import { computed, type Ref } from 'vue'
 
-import { useMovementsStore } from '../../../stores/movements'
+import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useUiStore } from '../../../stores/ui'
 import type { FilterOption } from './NeonFilterChip.vue'
 import { swapLedger } from './ledger-swap'
@@ -20,7 +20,7 @@ const TYPE_DOT: Record<string, string> = {
  * of the desktop and by the phone's filter sheet.
  */
 export function useRegistryFilters(extra: Ref<ExtraFilters>) {
-  const movementsStore = useMovementsStore()
+  const financialStateStore = useFinancialStateStore()
   const filters = useUiStore().ui.txFilters
 
   const typeOptions: FilterOption[] = [
@@ -34,7 +34,7 @@ export function useRegistryFilters(extra: Ref<ExtraFilters>) {
 
   const accountOptions = computed<FilterOption[]>(() => [
     { value: '', label: 'Todas' },
-    ...movementsStore.cashAccounts.map((account) => ({ value: account.id, label: account.name })),
+    ...financialStateStore.cashAccounts.map((account) => ({ value: account.id, label: account.name })),
   ])
   const account = computed(() => filters.accountIds[0] ?? '')
   const accountLabel = computed(

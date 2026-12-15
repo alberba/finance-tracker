@@ -32,9 +32,11 @@ import * as stockeventsCashMappingsRepository from '../../../db/repositories/sto
 import * as syncRepository from '../../../db/repositories/sync'
 import * as auditEventsRepository from '../../../db/repositories/audit-events'
 import {
+  SETTINGS_BOOLEAN_FIELDS,
   entityCreatePayloadSchemas,
   entityUpdateSchemas,
   haltsBatch,
+  settingsFlagToStored,
   type CommandStatus,
   type SyncCommandInput,
   type SyncEntityType,
@@ -142,30 +144,10 @@ function performMutation(
         const { twrLiquidityAccountIds, stockeventsCashMappings, ...settingsPatch } = command.patch
         // The row stores the flag as `0`/`1`; the patch carries a boolean, so
         // replay detection must compare like with like.
-        const settingsPatchForCompare = {
-          ...settingsPatch,
-          ...(typeof settingsPatch.onboardingPresented === 'boolean'
-            ? { onboardingPresented: settingsPatch.onboardingPresented ? 1 : 0 }
-            : {}),
-          ...(typeof settingsPatch.onboardingDismissed === 'boolean'
-            ? { onboardingDismissed: settingsPatch.onboardingDismissed ? 1 : 0 }
-            : {}),
-          ...(typeof settingsPatch.onboardingCompleted === 'boolean'
-            ? { onboardingCompleted: settingsPatch.onboardingCompleted ? 1 : 0 }
-            : {}),
-          ...(typeof settingsPatch.tourDesktopSeen === 'boolean'
-            ? { tourDesktopSeen: settingsPatch.tourDesktopSeen ? 1 : 0 }
-            : {}),
-          ...(typeof settingsPatch.tourMobileSeen === 'boolean'
-            ? { tourMobileSeen: settingsPatch.tourMobileSeen ? 1 : 0 }
-            : {}),
-
-          ...(typeof settingsPatch.stockeventsEnabled === 'boolean'
-            ? { stockeventsEnabled: settingsPatch.stockeventsEnabled ? 1 : 0 }
-            : {}),
-          ...(typeof settingsPatch.stockeventsTradesToCash === 'boolean'
-            ? { stockeventsTradesToCash: settingsPatch.stockeventsTradesToCash ? 1 : 0 }
-            : {}),
+        const settingsPatchForCompare: Record<string, unknown> = { ...settingsPatch }
+        for (const field of SETTINGS_BOOLEAN_FIELDS) {
+          const stored = settingsFlagToStored(settingsPatch[field])
+          if (stored !== undefined) settingsPatchForCompare[field] = stored
         }
         const existing = yield* userSettingsRepository.get(userId)
         // Same contract as `update`: a stale `baseVersion` is a replay when the

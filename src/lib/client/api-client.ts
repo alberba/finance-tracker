@@ -45,7 +45,7 @@ function buildRequestInit(init: ApiRequestInit): RequestInit {
  * y lo devuelve para poder fallarlo en la misma línea.
  */
 function reported(error: ApiClientError): ApiClientError {
-  if (shouldReportApiError(error)) reportApiErrorToSentry(error)
+  if (shouldReportApiError(error)) void reportApiErrorToSentry(error)
   return error
 }
 

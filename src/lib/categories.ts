@@ -8,7 +8,7 @@ import type { BudgetType, Category } from '../scripts/types'
  * A reference whose category is gone (deleted) reads as «Sin categoría».
  */
 
-export const NO_CATEGORY_NAME = 'Sin categoría'
+const NO_CATEGORY_NAME = 'Sin categoría'
 
 /** The categories of one kind, in their stored order. */
 export function categoriesOfKind(
@@ -18,11 +18,6 @@ export function categoriesOfKind(
   return (categories ?? [])
     .filter((category) => category.kind === kind)
     .toSorted((a, b) => a.sortOrder - b.sortOrder)
-}
-
-/** The names of one kind, in order: the derived list the pickers display. */
-export function categoryNamesOfKind(categories: readonly Category[], kind: BudgetType): string[] {
-  return categoriesOfKind(categories, kind).map((category) => category.name)
 }
 
 export function categoryById(
@@ -41,6 +36,3 @@ export function categoryNameOf(
   return categoryById(categories, id)?.name ?? NO_CATEGORY_NAME
 }
 
-export function categoryIndex(categories: readonly Category[]): Map<string, Category> {
-  return new Map(categories.map((category) => [category.id, category]))
-}

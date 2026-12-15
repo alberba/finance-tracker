@@ -1,4 +1,4 @@
-import { ALL_MONTHS, type Month } from './month'
+import type { Month } from './month'
 import type { BudgetCell } from '../scripts/types'
 
 /**
@@ -9,7 +9,7 @@ import type { BudgetCell } from '../scripts/types'
  * 12-month array. A missing cell reads as 0.
  */
 
-export function budgetCellKey(categoryId: string, year: number, month: Month): string {
+function budgetCellKey(categoryId: string, year: number, month: Month): string {
   return `${categoryId}:${year}:${month}`
 }
 
@@ -27,29 +27,7 @@ export function plannedAmount(
   )
 }
 
-/** One year's plan for a category: the twelve months (1-12) as a derived reading. */
-export function plannedYear(
-  cells: readonly BudgetCell[] | undefined,
-  categoryId: string,
-  year: number,
-): number[] {
-  return ALL_MONTHS.map((month) => plannedAmount(cells, categoryId, year, month))
-}
-
-/** Every cell of one year, in stored order. */
-export function budgetCellsOfYear(
-  cells: readonly BudgetCell[] | undefined,
-  year: number,
-): BudgetCell[] {
-  return (cells ?? []).filter((cell) => cell.year === year)
-}
-
-/**
- * The cells with this one's amount set: the same cell replaced, or appended when new.
- * A replacement that does not carry the server row's `id`/`version` keeps the
- * ones the cell already had (#624): a local amount edit must not forget which
- * row (and seen version) its sync command addresses.
- */
+/** The cells with this one's amount set: the same cell replaced, or appended when new. */
 export function upsertBudgetCell(
   cells: readonly BudgetCell[] | undefined,
   cell: BudgetCell,
