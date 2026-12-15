@@ -22,7 +22,7 @@ import {
 import { syncSettingsUpdate } from '../lib/client/command-mapping'
 import { liveEntityById } from '../lib/client/entity-write'
 import { accountsOfKind } from '../lib/accounts'
-import { categoriesOfKind } from '../lib/categories'
+import { categoriesOfKind, categoryById } from '../lib/categories'
 import type { Account, AccountKind, BudgetType, Category, State } from '../scripts/types'
 import { parseFloatSafe, parseIntSafe, round2, slug } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
@@ -378,7 +378,7 @@ export const useSettingsStore = defineStore('settings', () => {
    */
   function renameCategory(id: string, name: string): boolean {
     const trimmedName = name.trim()
-    const current = financialStateStore.state.categories.find((category) => category.id === id)
+    const current = categoryById(financialStateStore.state.categories, id)
     if (!trimmedName || !current) {
       observeReportOutcome('settings', 'settings-rejected', 'categories')
       return false
@@ -393,7 +393,7 @@ export const useSettingsStore = defineStore('settings', () => {
     if (current.name === trimmedName) return true
 
     financialStateStore.commitState((draft) => {
-      const item = draft.categories.find((entry) => entry.id === id)
+      const item = categoryById(draft.categories, id)
       if (item) item.name = trimmedName
     })
     void publishCategoryRename(id)
@@ -403,7 +403,7 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   function removeCategory(id: string): void {
-    const current = financialStateStore.state.categories.find((category) => category.id === id)
+    const current = categoryById(financialStateStore.state.categories, id)
     if (!current) return
     if (current.kind === 'saving') {
       const goal = financialStateStore.state.goals.find((item) => item.categoryId === id)
@@ -450,7 +450,7 @@ export const useSettingsStore = defineStore('settings', () => {
     }
 
     financialStateStore.commitState((draft) => {
-      const item = draft.categories.find((entry) => entry.id === id)
+      const item = categoryById(draft.categories, id)
       if (item) item.emoji = trimmedEmoji
     })
     void publishCategoryEmoji(id, trimmedEmoji)
@@ -460,7 +460,7 @@ export const useSettingsStore = defineStore('settings', () => {
 
   function resetCategoryEmoji(id: string): void {
     financialStateStore.commitState((draft) => {
-      const item = draft.categories.find((entry) => entry.id === id)
+      const item = categoryById(draft.categories, id)
       if (item) delete item.emoji
     })
     void publishCategoryEmoji(id, null)

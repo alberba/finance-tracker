@@ -56,8 +56,8 @@ const form = reactive({
   symbol: props.preset?.symbol ?? '',
   categoryId: props.preset?.categoryId ?? '',
   accountId:
-    investmentStore.cashAccounts.find((account) => account.id === props.preset?.accountId)?.id ??
-    investmentStore.cashAccounts[0]?.id ??
+    financialStateStore.cashAccounts.find((account) => account.id === props.preset?.accountId)?.id ??
+    financialStateStore.cashAccounts[0]?.id ??
     '',
   investmentAccountId:
     activeInvestmentAccountId(props.preset?.destinationAccountId) ??
@@ -99,7 +99,7 @@ const isBitvavo = computed(() => investmentStore.isBitvavoBrokerAccount(form.acc
 const canSync = computed(() => stockEventsStore.canSyncSymbol(form.symbol))
 
 const brokerOptions = computed(() =>
-  investmentStore.cashAccounts.map((account) => ({ value: account.id, label: account.name })),
+  financialStateStore.cashAccounts.map((account) => ({ value: account.id, label: account.name })),
 )
 const investmentAccountOptions = computed(() =>
   financialStateStore.activeInvestmentAccounts.map((asset) => ({

@@ -2,21 +2,15 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
+import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useUiStore } from '../../src/stores/ui'
 import {
   NO_EXTRA_FILTERS,
   type ExtraFilters,
 } from '../../src/neon/sections/transactions/registry-view-model'
 
-const accounts = vi.hoisted(() => ({ list: [] as Array<{ id: string; name: string }> }))
-
-vi.mock('../../src/stores/movements', () => ({
-  useMovementsStore: () => ({
-    get cashAccounts() {
-      return accounts.list
-    },
-  }),
-}))
+// Cash accounts now read from the financial store directly (candidate 7):
+// the test seeds them there instead of stubbing a movements computed.
 // The view transition is covered on its own; here every change applies at once.
 vi.mock('../../src/neon/sections/transactions/ledger-swap', () => ({
   swapLedger: (update: () => void) => update(),
@@ -32,10 +26,12 @@ function setup(extra: ExtraFilters = { ...NO_EXTRA_FILTERS }) {
 describe('useRegistryFilters', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    accounts.list = [
-      { id: 'a1', name: 'Nómina' },
-      { id: 'a2', name: 'Ahorro' },
-    ]
+    useFinancialStateStore().commitState((draft) => {
+      draft.accounts = [
+        { id: 'a1', kind: 'cash', name: 'Nómina', openingBalance: 0 },
+        { id: 'a2', kind: 'cash', name: 'Ahorro', openingBalance: 0 },
+      ]
+    })
   })
 
   it('sin tipo elegido son todos, y con un tipo muestra su nombre', () => {

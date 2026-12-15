@@ -80,15 +80,3 @@ export function snapshotBalancesOfKind(
   }
   return balances
 }
-
-/** The snapshots with this one replaced by id, or appended when it is new. */
-export function upsertWealthSnapshot(
-  snapshots: readonly WealthSnapshot[] | undefined,
-  snapshot: WealthSnapshot,
-): WealthSnapshot[] {
-  const next = [...(snapshots ?? [])]
-  const index = next.findIndex((existing) => existing.id === snapshot.id)
-  if (index >= 0) next[index] = snapshot
-  else next.push(snapshot)
-  return next
-}

@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { useToast } from '../composables/useToast'
 import { buildGoalsViewModel, previewGoalEdit, type GoalDraft } from '../domain/goals/view-model'
 import { publishCategoryCreate } from '../lib/client/category-write'
+import { goalById } from '../lib/goals'
 import { newId } from '../lib/client/ids'
 import {
   publishSavingGoalCreate,
@@ -120,7 +121,7 @@ export const useGoalsStore = defineStore('goals', () => {
   function updateSavingGoal(id: string, input: SavingGoalInput): boolean {
     if (!validSavingGoal(input)) return false
     financialStateStore.commitState((draft) => {
-      const goal = draft.goals.find((item) => item.id === id)
+      const goal = goalById(draft.goals, id)
       if (!goal) return
       goal.name = input.name.trim()
       goal.categoryId = input.categoryId

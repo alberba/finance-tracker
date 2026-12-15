@@ -12,6 +12,7 @@ import {
   type InstrumentQuoteConfig,
   type State,
 } from '../../scripts/types'
+import { accountsOfKind } from '../accounts'
 import { DEFAULT_INVESTMENT_GROUPING } from '../investment-grouping'
 import { asMonth } from '../month'
 import { isValidISODate, monthFromISO, todayISO } from '../../scripts/utils'
@@ -167,9 +168,9 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     projected.twrLiquidityAccountIds =
       configured.length > 0
         ? configured
-        : deriveDefaultLiquidityAccountIds(
-            projected.accounts.filter((account) => account.kind === 'cash'),
-          ).filter((accountId) => validAccountIds.has(accountId))
+        : deriveDefaultLiquidityAccountIds(accountsOfKind(projected.accounts, 'cash')).filter(
+            (accountId) => validAccountIds.has(accountId),
+          )
   }
 
   // Categories keep the server's own id (#607): the lists by type and the

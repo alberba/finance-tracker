@@ -17,21 +17,6 @@ export function accountsOfKind(
   return (accounts ?? []).filter((account) => account.kind === kind)
 }
 
-/** The cash accounts: where movements are paid from and savings land. */
-export function cashAccounts(accounts: readonly Account[] | undefined): Account[] {
-  return accountsOfKind(accounts, 'cash')
-}
-
-/** The investment accounts: where instruments are held. */
-export function investmentAccounts(accounts: readonly Account[] | undefined): Account[] {
-  return accountsOfKind(accounts, 'investment')
-}
-
-/** The liability accounts: loans and debts. */
-export function liabilityAccounts(accounts: readonly Account[] | undefined): Account[] {
-  return accountsOfKind(accounts, 'liability')
-}
-
 export function accountById(
   accounts: readonly Account[] | undefined,
   id: string | null | undefined,
