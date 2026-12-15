@@ -1,0 +1,240 @@
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
+
+const showToast = vi.hoisted(() => vi.fn())
+vi.mock('../../src/scripts/toast', () => ({ showToast }))
+vi.mock('../../src/lib/client/movement-commands', () => ({
+  publishMovementCreate: vi.fn(),
+  publishMovementUpdate: vi.fn(),
+  publishMovementRemove: vi.fn(),
+  publishMovementsCreate: vi.fn(),
+  publishMovementsUpdate: vi.fn(),
+  publishMovementsRemove: vi.fn(),
+  buildMovementSavePublication: vi.fn(),
+}))
+vi.mock('../../src/lib/client/movement-template', () => ({
+  buildMovementCommandData: vi.fn(),
+  buildRecurringRuleCommandData: vi.fn(),
+  buildPendingMovementCommandData: vi.fn(),
+  buildPendingConfirmationCommand: vi.fn(),
+  movementFingerprint: vi.fn(),
+}))
+
+import { useEntrySheet } from '../../src/composables/useEntrySheet'
+import { useEntryForm } from '../../src/neon/entry/use-entry-form'
+import { useFinancialStateStore } from '../../src/stores/financial-state'
+import type { PendingMovement } from '../../src/scripts/types'
+
+let pinia: Pinia
+const hooks = {
+  validateDate: vi.fn(() => true),
+  saveInvestment: vi.fn(() => true),
+  afterReset: vi.fn(),
+  investmentOnly: vi.fn(() => false),
+}
+
+beforeEach(() => {
+  vi.unstubAllGlobals()
+  vi.stubGlobal('matchMedia', (media: string) => ({
+    matches: media.includes('width >='),
+    media,
+    addEventListener() {},
+    removeEventListener() {},
+  }))
+  showToast.mockClear()
+  hooks.validateDate.mockClear()
+  hooks.saveInvestment.mockClear()
+  hooks.afterReset.mockClear()
+  hooks.investmentOnly.mockReturnValue(false)
+  pinia = createPinia()
+  setActivePinia(pinia)
+  useFinancialStateStore().patchState((draft) => {
+    draft.accounts = [
+      { id: 'corriente', kind: 'cash', name: 'Corriente', openingBalance: 0 },
+      { id: 'hucha', kind: 'cash', name: 'Hucha', openingBalance: 0 },
+      { id: 'crypto', kind: 'investment', name: 'Crypto', openingBalance: 0 },
+    ]
+    draft.categories = [
+      { id: 'Comida', kind: 'expense', name: 'Comida', sortOrder: 0 },
+      { id: 'Nómina', kind: 'income', name: 'Nómina', sortOrder: 0 },
+      { id: 'Fondo de emergencia', kind: 'saving', name: 'Fondo de emergencia', sortOrder: 0 },
+      { id: 'Fondos', kind: 'investment', name: 'Fondos', sortOrder: 0 },
+      { id: 'Crypto', kind: 'investment', name: 'Crypto', sortOrder: 1 },
+    ]
+    draft.transactions = []
+    draft.pendingMovements = []
+    draft.instruments = [
+      {
+        id: 'i-eth',
+        type: 'crypto',
+        symbol: 'ETH',
+        market: '',
+        currency: 'EUR',
+        provider: 'coingecko',
+        active: true,
+      },
+    ]
+  })
+})
+
+afterEach(() => {
+  useEntrySheet().closeEntrySheet()
+  vi.unstubAllGlobals()
+})
+
+function pendingInvestment(): PendingMovement {
+  return {
+    id: 'pm-inv',
+    occurrenceKey: 'rule-inv:2026-02-01',
+    ruleId: 'rule-inv',
+    occurrenceDate: '2026-02-01',
+    type: 'investment',
+    accountId: 'crypto',
+    categoryId: 'Crypto',
+    description: 'Compra ETH',
+    amount: 200,
+    symbol: 'ETH',
+    side: 'buy',
+    units: 2,
+    unitPrice: 100,
+    fee: 0,
+    status: 'pending',
+    createdAt: '2026-02-01T00:00:00.000Z',
+    updatedAt: '2026-02-01T00:00:00.000Z',
+    transactionId: null,
+  }
+}
+
+describe('useEntryForm adaptation', () => {
+  it('leaving investment while editing moves the account to cash and keeps the operation total', async () => {
+    const entry = useEntrySheet()
+    const item = pendingInvestment()
+    entry.openPendingEdit(item)
+    const { form, fillFromPending } = useEntryForm(hooks)
+    fillFromPending(item)
+    await nextTick()
+    await nextTick()
+    expect(form.type).toBe('investment')
+    expect(form.accountId).toBe('crypto')
+
+    form.type = 'expense'
+    await nextTick()
+
+    expect(form.accountId).toBe('corriente')
+    expect(form.amount).toBe('200')
+  })
+
+  it('filling from a pending does not let the watchers replace its own account, category or destination', async () => {
+    const entry = useEntrySheet()
+    const item: PendingMovement = {
+      id: 'pm-sav',
+      occurrenceKey: 'rule-sav:2026-02-01',
+      ruleId: 'rule-sav',
+      occurrenceDate: '2026-02-01',
+      type: 'saving',
+      accountId: 'corriente',
+      // The pending's own destination, even one the options would exclude:
+      // the fill must not let ensureDestination swap it on the way in.
+      destinationAccountId: 'corriente',
+      categoryId: 'Fondo de emergencia',
+      description: 'Ahorro',
+      amount: 80,
+      status: 'pending',
+      createdAt: '2026-02-01T00:00:00.000Z',
+      updatedAt: '2026-02-01T00:00:00.000Z',
+      transactionId: null,
+    }
+    entry.openPendingEdit(item)
+    const { form, fillFromPending } = useEntryForm(hooks)
+    fillFromPending(item)
+    await nextTick()
+    await nextTick()
+    await nextTick()
+
+    expect(form.type).toBe('saving')
+    expect(form.accountId).toBe('corriente')
+    expect(form.destinationAccountId).toBe('corriente')
+    expect(form.categoryId).toBe('Fondo de emergencia')
+  })
+})
+
+describe('useEntryForm save dispatch', () => {
+  it('a new movement settles the calculator, saves and closes', async () => {
+    useEntrySheet().openEntrySheet()
+    const { form, save } = useEntryForm(hooks)
+    form.type = 'expense'
+    form.amount = '12,5'
+    form.accountId = 'corriente'
+    form.categoryId = 'Comida'
+    form.date = '2026-09-12'
+
+    await save()
+
+    expect(useFinancialStateStore().transactions).toHaveLength(1)
+    expect(useFinancialStateStore().transactions[0]).toMatchObject({ amount: 12.5 })
+    expect(useEntrySheet().open.value).toBe(false)
+  })
+
+  it('add-another resets through the hook and stays open', async () => {
+    useEntrySheet().openEntrySheet()
+    const { form, save } = useEntryForm(hooks)
+    form.amount = '10'
+    form.accountId = 'corriente'
+    form.categoryId = 'Comida'
+    form.date = '2026-09-12'
+
+    await save(true)
+
+    expect(hooks.afterReset).toHaveBeenCalled()
+    expect(useEntrySheet().open.value).toBe(true)
+    expect(useFinancialStateStore().transactions).toHaveLength(1)
+  })
+
+  it('the investment branch delegates to the registered saver and closes on success', async () => {
+    hooks.investmentOnly.mockReturnValue(true)
+    useEntrySheet().openEntrySheet()
+    const { save } = useEntryForm(hooks)
+
+    await save()
+
+    expect(hooks.saveInvestment).toHaveBeenCalled()
+    expect(useEntrySheet().open.value).toBe(false)
+  })
+
+  it('an invalid pending confirmation warns and stays open instead of closing silently', async () => {
+    const item: PendingMovement = {
+      id: 'pm-exp',
+      occurrenceKey: 'rule-exp:2026-02-01',
+      ruleId: 'rule-exp',
+      occurrenceDate: '2026-02-01',
+      type: 'expense',
+      accountId: 'corriente',
+      categoryId: 'Comida',
+      description: 'Compra',
+      amount: 50,
+      status: 'pending',
+      createdAt: '2026-02-01T00:00:00.000Z',
+      updatedAt: '2026-02-01T00:00:00.000Z',
+      transactionId: null,
+    }
+    useFinancialStateStore().patchState((draft) => {
+      draft.pendingMovements = [item]
+    })
+    useEntrySheet().openPendingEdit(item)
+    const { form, fillFromPending, save } = useEntryForm(hooks)
+    fillFromPending(item)
+    await nextTick()
+    await nextTick()
+    form.amount = ''
+
+    await save()
+    await nextTick()
+
+    expect(showToast).toHaveBeenCalledWith(
+      'Revisa la descripción, la fecha y que el importe sea mayor que 0.',
+    )
+    expect(useEntrySheet().open.value).toBe(true)
+    expect(useFinancialStateStore().transactions).toHaveLength(0)
+  })
+})
