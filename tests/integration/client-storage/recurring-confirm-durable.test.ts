@@ -419,4 +419,23 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
     await wipeIdbCache(otherUser)
     await wipeOutbox(otherUser)
   })
+
+  it('marca fallida una confirmación cuyo payload ya no se puede leer, en vez de saltarla siempre', async () => {
+    setupState([expensePending()])
+    const syncStore = await startSync()
+
+    await syncStore.acceptIntent({
+      id: 'pendingConfirmation:srv-pending',
+      kind: 'pendingConfirmation',
+      ownerUserId: USER_ID,
+      targetIds: ['srv-pending'],
+      payload: { basura: 1 },
+      steps: ['movement', 'pending'],
+    })
+
+    await syncStore.runEffect(resumePendingConfirmations())
+
+    expect(syncStore.intents[0].intent.failure).toBe('No se pudo leer el cambio guardado.')
+    expect(syncStore.intents[0].intent.state).toBe('failed')
+  })
 })

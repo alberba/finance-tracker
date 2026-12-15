@@ -277,7 +277,13 @@ export function resumePendingConfirmations(): Effect.Effect<
       if (view.intent.ownerUserId !== syncStore.userId) continue
       if (!isUnresolvedIntent(view.intent)) continue
       const decision = decodeDecision(view.intent.payload)
-      if (!decision) continue
+      if (!decision) {
+        // An unreadable stored request can never rebuild its commands: fail
+        // it visibly instead of skipping it on every resume forever (the
+        // same policy rule writes already apply to their payloads).
+        yield* syncStore.failIntentEffect(view.intent.id, 'No se pudo leer el cambio guardado.')
+        continue
+      }
       // A definitive failure or a discard waits for the user's explicit retry.
       // If the movement was already confirmed, the pending must still be
       // re-projected as confirmed and linked after a reload: the server may
@@ -568,7 +574,10 @@ function publishPendingConfirmation(
     if (!isUnresolvedIntent(view.intent)) return
     if (view.intent.failure || view.intent.discardRequested) return
     const decision = decodeDecision(view.intent.payload)
-    if (!decision) return
+    if (!decision) {
+      yield* syncStore.failIntentEffect(intentId, 'No se pudo leer el cambio guardado.')
+      return
+    }
     const movement = stepOf(view, MOVEMENT_STEP)
     const pending = stepOf(view, PENDING_STEP)
     if (!movement || !pending) return
