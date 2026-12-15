@@ -49,7 +49,7 @@ beforeEach(() => {
   hooks.investmentOnly.mockReturnValue(false)
   pinia = createPinia()
   setActivePinia(pinia)
-  useFinancialStateStore().patchState((draft) => {
+  useFinancialStateStore().commitState((draft) => {
     draft.accounts = [
       { id: 'corriente', kind: 'cash', name: 'Corriente', openingBalance: 0 },
       { id: 'hucha', kind: 'cash', name: 'Hucha', openingBalance: 0 },
@@ -218,7 +218,7 @@ describe('useEntryForm save dispatch', () => {
       updatedAt: '2026-02-01T00:00:00.000Z',
       transactionId: null,
     }
-    useFinancialStateStore().patchState((draft) => {
+    useFinancialStateStore().commitState((draft) => {
       draft.pendingMovements = [item]
     })
     useEntrySheet().openPendingEdit(item)

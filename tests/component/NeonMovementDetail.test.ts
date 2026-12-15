@@ -42,7 +42,7 @@ const wrappers: { unmount(): void }[] = []
 beforeEach(() => {
   pinia = createPinia()
   setActivePinia(pinia)
-  useFinancialStateStore().patchState((draft) => {
+  useFinancialStateStore().commitState((draft) => {
     draft.accounts = [{ id: 'corriente', kind: 'cash', name: 'Corriente', openingBalance: 0 }]
     draft.categories = [
       { id: 'Nómina', kind: 'income', name: 'Nómina', sortOrder: 0 },

@@ -8,6 +8,7 @@ import {
 } from '../lib/accounts'
 import { DEFAULT_INVESTMENT_GROUPING } from '../lib/investment-grouping'
 import { activeEntities } from '../lib/finance-core'
+import { useToast } from '../composables/useToast'
 import { newId } from '../lib/client/ids'
 import type { State } from '../scripts/types'
 import { clone } from '../scripts/utils'
@@ -134,11 +135,15 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
     errorMessage.value = message
   }
 
-  function patchState(mutator: (draft: State) => void): State {
+  /**
+   * The one door for mutating State: clone, mutate, renormalize the sorted
+   * collections, install. Changing the active year moves nothing here
+   * (#610): the snapshots of every year stay in the one collection, and the
+   * year's reading is derived.
+   */
+  function commitState(mutator: (draft: State) => void): State {
     const draft = clone(state.value)
     mutator(draft)
-    // Changing the active year moves nothing here (#610): the snapshots of
-    // every year stay in the one collection, and the year's reading is derived.
     draft.transactions.sort(byDateThenId)
     draft.contributions.sort((a, b) =>
       byDateThenId(
@@ -149,8 +154,28 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
     return replaceState(draft)
   }
 
-  function commitState(mutator: (draft: State) => void): State {
-    return patchState(mutator)
+  /**
+   * The acceptance half of a write: run the publish (already committed to
+   * State by the caller) and surface its outcome once. A `false` — the
+   * command never queued, typically an unresolved reference — toasts
+   * `failureMessage` when given; a rejected publish is caught the same
+   * way instead of escaping as an unhandled rejection. The local commit
+   * always stays: this is the offline-first model, the queue retries.
+   * Returns whether the command queued. Success toasts stay at call sites
+   * (synchronous and optimistic where they already are).
+   */
+  async function acceptWrite(
+    publish: () => Promise<boolean>,
+    options?: { failureMessage?: string },
+  ): Promise<boolean> {
+    let saved: boolean
+    try {
+      saved = await publish()
+    } catch {
+      saved = false
+    }
+    if (!saved && options?.failureMessage) useToast().showToast(options.failureMessage)
+    return saved
   }
 
   return {
@@ -176,7 +201,7 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
     pendingMovements,
     replaceState,
     failLoad,
-    patchState,
     commitState,
+    acceptWrite,
   }
 })

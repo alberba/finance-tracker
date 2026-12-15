@@ -192,7 +192,9 @@ export const useInvestmentStore = defineStore('investment', () => {
     financialStateStore.commitState((draft) => {
       draft.transactions.push(transaction)
     })
-    void publishMovementCreate(transaction.id, transaction)
+    void financialStateStore.acceptWrite(() => publishMovementCreate(transaction.id, transaction), {
+      failureMessage: 'No se pudo guardar el movimiento de inversión.',
+    })
     showToast('Movimiento de inversión guardado.')
     void stockEventsStore.syncMovement(transaction, { toCash: input.toCash })
     return true

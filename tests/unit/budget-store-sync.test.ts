@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../src/scripts/demo-mode', () => ({ isDemoMode: vi.fn(() => false) }))
 
+const showToast = vi.hoisted(() => vi.fn())
+vi.mock('../../src/scripts/toast', () => ({ showToast }))
+
 import {
   listAll,
   openStorage,
@@ -208,6 +211,29 @@ describe('budget store — sync wiring keeps identity out of the update patch (i
       expect(
         entries.map((entry) => (entry.command as { data?: { year: number } }).data?.year),
       ).toEqual([2032, 2032])
+    } finally {
+      outboxDb.close()
+    }
+  })
+
+  it('surfaces a budget save whose category never resolves instead of passing silently', async () => {
+    const syncStore = useSyncStore()
+    await syncStore.init(USER_ID)
+    syncStore.connection = 'offline'
+    activeStore = syncStore
+    showToast.mockClear()
+
+    // No such category in cache or queue: the cell commits locally, but the
+    // publish waits — and now says so (acceptWrite), where before the
+    // returned false was discarded by the fire-and-forget call.
+    useBudgetStore().updateBudgetValue('ghost-category', 2032, 4, 100)
+
+    await vi.waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith('No se pudo guardar el presupuesto.'),
+    )
+    const outboxDb = await openStorage(USER_ID)
+    try {
+      expect(await listAll(outboxDb)).toHaveLength(0)
     } finally {
       outboxDb.close()
     }

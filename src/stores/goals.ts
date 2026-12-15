@@ -33,13 +33,9 @@ export const useGoalsStore = defineStore('goals', () => {
   /**
    * A savings-goal save that cannot be queued (an unresolved category, above
    * all) must not pass as saved: the success notice already shown is
-   * replaced by the failure (#612).
+   * replaced by the failure (#612). `acceptWrite` owns that surfacing.
    */
-  function warnIfGoalNotSaved(published: Promise<boolean>): void {
-    void published.then((saved) => {
-      if (!saved) showToast('No se pudo guardar el objetivo de ahorro.')
-    })
-  }
+  const GOAL_FAILURE_MESSAGE = 'No se pudo guardar el objetivo de ahorro.'
 
   /** Deadline and monthly amount as given, rounded; what the input leaves out stays out. */
   function savingGoalPlan(
@@ -114,7 +110,9 @@ export const useGoalsStore = defineStore('goals', () => {
         ...savingGoalPlan(input),
       })
     })
-    warnIfGoalNotSaved(publishSavingGoalCreate(id))
+    void financialStateStore.acceptWrite(() => publishSavingGoalCreate(id), {
+      failureMessage: GOAL_FAILURE_MESSAGE,
+    })
     showToast(message)
     return true
   }
@@ -129,7 +127,9 @@ export const useGoalsStore = defineStore('goals', () => {
       goal.targetAmount = round2(input.targetAmount)
       Object.assign(goal, savingGoalPlan(input))
     })
-    warnIfGoalNotSaved(publishSavingGoalUpdate(id))
+    void financialStateStore.acceptWrite(() => publishSavingGoalUpdate(id), {
+      failureMessage: GOAL_FAILURE_MESSAGE,
+    })
     showToast('Objetivo de ahorro guardado.')
     return true
   }
@@ -150,7 +150,9 @@ export const useGoalsStore = defineStore('goals', () => {
       }
     })
     for (const id of affectedIds) {
-      warnIfGoalNotSaved(publishSavingGoalUpdate(id))
+      void financialStateStore.acceptWrite(() => publishSavingGoalUpdate(id), {
+      failureMessage: GOAL_FAILURE_MESSAGE,
+    })
     }
     showToast(message)
   }
@@ -160,7 +162,9 @@ export const useGoalsStore = defineStore('goals', () => {
       const index = draft.goals.findIndex((item) => item.id === id)
       if (index >= 0) draft.goals.splice(index, 1)
     })
-    warnIfGoalNotSaved(publishSavingGoalRemove(id))
+    void financialStateStore.acceptWrite(() => publishSavingGoalRemove(id), {
+      failureMessage: GOAL_FAILURE_MESSAGE,
+    })
     showToast('Objetivo de ahorro eliminado.')
   }
 

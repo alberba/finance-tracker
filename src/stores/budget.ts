@@ -27,8 +27,12 @@ export const useBudgetStore = defineStore('budget', () => {
     // Addressed by the cell's own natural key — category, explicit year,
     // month (ADR 0001; audit §4.4): the intention carries its year, so
     // editing another year's cell never depends on the active year. The
-    // category settling and the per-month publication live in budget-write.
-    void publishBudgetCells(categoryId, year, amounts, financialStateStore.currency)
+    // category settling and the per-month publication live in budget-write;
+    // a cell that never queues now surfaces instead of passing silently.
+    void financialStateStore.acceptWrite(
+      () => publishBudgetCells(categoryId, year, amounts, financialStateStore.currency),
+      { failureMessage: 'No se pudo guardar el presupuesto.' },
+    )
   }
 
   /** Fixes one cell's amount: the year travels in the intention (#609). */

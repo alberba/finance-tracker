@@ -138,13 +138,10 @@ export const useMovementsStore = defineStore('movements', () => {
   /**
    * A subscription save that cannot be queued (an unresolved account, above
    * all) must not pass as saved: the success notice already shown is
-   * replaced by the failure (#612).
+   * replaced by the failure (#612). `acceptWrite` owns that surfacing.
    */
-  function warnIfSubscriptionNotSaved(published: Promise<boolean>): void {
-    void published.then((saved) => {
-      if (!saved) showToast('No se pudo guardar la suscripción.')
-    })
-  }
+  const SUBSCRIPTION_FAILURE_MESSAGE = 'No se pudo guardar la suscripción.'
+  const MOVEMENT_FAILURE_MESSAGE = 'No se pudo guardar el movimiento.'
 
   /** A saving moves money between two different cash accounts. */
   function isValidSavingAccounts(input: {
@@ -292,7 +289,9 @@ export const useMovementsStore = defineStore('movements', () => {
     financialStateStore.commitState((draft) => {
       draft.transactions.push(transaction)
     })
-    void publishMovementCreate(transaction.id, transaction)
+    void financialStateStore.acceptWrite(() => publishMovementCreate(transaction.id, transaction), {
+      failureMessage: MOVEMENT_FAILURE_MESSAGE,
+    })
     return true
   }
 
@@ -339,7 +338,9 @@ export const useMovementsStore = defineStore('movements', () => {
       tx.description = description
       tx.amount = round2(amount)
     })
-    void publishMovementUpdate(id, known)
+    void financialStateStore.acceptWrite(() => publishMovementUpdate(id, known), {
+      failureMessage: MOVEMENT_FAILURE_MESSAGE,
+    })
     showToast('Movimiento actualizado.')
     return true
   }
@@ -354,7 +355,10 @@ export const useMovementsStore = defineStore('movements', () => {
     financialStateStore.commitState((draft) => {
       draft.transactions = draft.transactions.filter((item) => item.id !== id)
     })
-    void publishMovementRemove({ id, lastKnown: target })
+    void financialStateStore.acceptWrite(
+      () => publishMovementRemove({ id, lastKnown: target }),
+      { failureMessage: MOVEMENT_FAILURE_MESSAGE },
+    )
     ui.txSelectedIds = ui.txSelectedIds.filter((itemId) => itemId !== id)
     if (notify) showToast('Movimiento eliminado.')
     return true
@@ -371,7 +375,9 @@ export const useMovementsStore = defineStore('movements', () => {
     financialStateStore.commitState((draft) => {
       draft.transactions.push(restored)
     })
-    void publishMovementCreate(id, restored)
+    void financialStateStore.acceptWrite(() => publishMovementCreate(id, restored), {
+      failureMessage: MOVEMENT_FAILURE_MESSAGE,
+    })
     return id
   }
 
@@ -425,7 +431,10 @@ export const useMovementsStore = defineStore('movements', () => {
         }
       })
     })
-    void publishMovementsUpdate([...knownById.keys()], knownById)
+    void financialStateStore.acceptWrite(
+      () => publishMovementsUpdate([...knownById.keys()], knownById),
+      { failureMessage: MOVEMENT_FAILURE_MESSAGE },
+    )
     showToast(`Actualizadas ${updated} filas.`)
   }
 
@@ -445,7 +454,9 @@ export const useMovementsStore = defineStore('movements', () => {
         (item) => item.remoteOperation || !selectedIds.has(item.id),
       )
     })
-    void publishMovementsRemove(removals)
+    void financialStateStore.acceptWrite(() => publishMovementsRemove(removals), {
+      failureMessage: MOVEMENT_FAILURE_MESSAGE,
+    })
     ui.txSelectedIds = []
     showToast(`Eliminadas ${removed} filas.`)
   }
@@ -458,13 +469,15 @@ export const useMovementsStore = defineStore('movements', () => {
       generatedIds = materialized.generatedIds
       advancedIds = materialized.advancedIds
     })
-    await publishMovementsCreate(generatedIds)
+    await financialStateStore.acceptWrite(() => publishMovementsCreate(generatedIds), {
+      failureMessage: MOVEMENT_FAILURE_MESSAGE,
+    })
     // Recovered dates must be saved even when their first charge is still in
     // the future; advanced ones carry their new next charge (#612).
     for (const id of new Set([...recoveredIds, ...advancedIds])) {
-      if (!(await publishSubscriptionUpdate(id))) {
-        showToast('No se pudo guardar la suscripción.')
-      }
+      await financialStateStore.acceptWrite(() => publishSubscriptionUpdate(id), {
+        failureMessage: SUBSCRIPTION_FAILURE_MESSAGE,
+      })
     }
   }
 
@@ -503,10 +516,14 @@ export const useMovementsStore = defineStore('movements', () => {
       generatedCount = generated.generatedCount
       generatedIds = generated.generatedIds
     })
-    warnIfSubscriptionNotSaved(publishSubscriptionCreate(subscriptionId))
+    void financialStateStore.acceptWrite(() => publishSubscriptionCreate(subscriptionId), {
+      failureMessage: SUBSCRIPTION_FAILURE_MESSAGE,
+    })
     // `materializeDueSubscriptions` may also push already-due charges as
     // ordinary transactions in the same commit — publish those creates too.
-    void publishMovementsCreate(generatedIds)
+    void financialStateStore.acceptWrite(() => publishMovementsCreate(generatedIds), {
+      failureMessage: MOVEMENT_FAILURE_MESSAGE,
+    })
     showToast(
       generatedCount > 0
         ? `Suscripción guardada y ${generatedCount} gasto generado.`
@@ -542,7 +559,9 @@ export const useMovementsStore = defineStore('movements', () => {
       subscription.startDate = dates.startDate
       subscription.nextChargeDate = dates.nextChargeDate
     })
-    warnIfSubscriptionNotSaved(publishSubscriptionUpdate(id))
+    void financialStateStore.acceptWrite(() => publishSubscriptionUpdate(id), {
+      failureMessage: SUBSCRIPTION_FAILURE_MESSAGE,
+    })
     showToast('Suscripción actualizada.')
     return true
   }
@@ -557,7 +576,9 @@ export const useMovementsStore = defineStore('movements', () => {
         subscription.active = active
       }
     })
-    warnIfSubscriptionNotSaved(publishSubscriptionUpdate(id))
+    void financialStateStore.acceptWrite(() => publishSubscriptionUpdate(id), {
+      failureMessage: SUBSCRIPTION_FAILURE_MESSAGE,
+    })
     showToast(active ? 'Suscripción reactivada.' : 'Suscripción pausada.')
   }
 
@@ -565,7 +586,9 @@ export const useMovementsStore = defineStore('movements', () => {
     financialStateStore.commitState((draft) => {
       draft.subscriptions = draft.subscriptions.filter((item) => item.id !== id)
     })
-    warnIfSubscriptionNotSaved(publishSubscriptionRemove(id))
+    void financialStateStore.acceptWrite(() => publishSubscriptionRemove(id), {
+      failureMessage: SUBSCRIPTION_FAILURE_MESSAGE,
+    })
     showToast('Suscripción eliminada. Sus gastos ya creados se conservan.')
   }
 
