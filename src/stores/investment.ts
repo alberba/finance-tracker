@@ -222,13 +222,21 @@ export const useInvestmentStore = defineStore('investment', () => {
     financialStateStore.commitState((draft) => {
       draft.transactions.push(transaction)
     })
+    const warnIfInvestmentNotSaved = (published: Promise<boolean>) =>
+      void published.then((saved) => {
+        if (!saved) showToast('No se pudo guardar el movimiento de inversión.')
+      })
     if (createdInstrument) {
       void (async () => {
         await useMarketStore().queueInstrumentCreate(createdInstrument)
-        await useSyncStore().runIntention(publishMovementCreate(transaction.id, transaction), false)
+        warnIfInvestmentNotSaved(
+          useSyncStore().runIntention(publishMovementCreate(transaction.id, transaction), false),
+        )
       })()
     } else {
-      void useSyncStore().runIntention(publishMovementCreate(transaction.id, transaction), false)
+      warnIfInvestmentNotSaved(
+        useSyncStore().runIntention(publishMovementCreate(transaction.id, transaction), false),
+      )
     }
     showToast('Movimiento de inversión guardado.')
     void stockEventsStore.syncMovement(transaction, { toCash: input.toCash })

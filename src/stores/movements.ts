@@ -148,6 +148,17 @@ export const useMovementsStore = defineStore('movements', () => {
     })
   }
 
+  /**
+   * A movement save that cannot be queued (an unresolved account) must not
+   * pass as saved either: the optimistic success notice is replaced by the
+   * failure, same as subscriptions above (#612 pattern).
+   */
+  function warnIfMovementNotSaved(published: Promise<boolean>): void {
+    void published.then((saved) => {
+      if (!saved) showToast('No se pudo guardar el movimiento.')
+    })
+  }
+
   /** A saving moves money between two different cash accounts. */
   function isValidSavingAccounts(input: {
     accountId: string
@@ -294,7 +305,9 @@ export const useMovementsStore = defineStore('movements', () => {
     financialStateStore.commitState((draft) => {
       draft.transactions.push(transaction)
     })
-    void useSyncStore().runIntention(publishMovementCreate(transaction.id, transaction), false)
+    warnIfMovementNotSaved(
+      useSyncStore().runIntention(publishMovementCreate(transaction.id, transaction), false),
+    )
     return true
   }
 
@@ -340,7 +353,7 @@ export const useMovementsStore = defineStore('movements', () => {
       tx.description = description
       tx.amount = round2(amount)
     })
-    void useSyncStore().runIntention(publishMovementUpdate(id, known), false)
+    warnIfMovementNotSaved(useSyncStore().runIntention(publishMovementUpdate(id, known), false))
     showToast('Movimiento actualizado.')
     return true
   }
@@ -355,7 +368,9 @@ export const useMovementsStore = defineStore('movements', () => {
     financialStateStore.commitState((draft) => {
       draft.transactions = draft.transactions.filter((item) => item.id !== id)
     })
-    void useSyncStore().runIntention(publishMovementRemove({ id, lastKnown: target }), false)
+    warnIfMovementNotSaved(
+      useSyncStore().runIntention(publishMovementRemove({ id, lastKnown: target }), false),
+    )
     ui.txSelectedIds = ui.txSelectedIds.filter((itemId) => itemId !== id)
     if (notify) showToast('Movimiento eliminado.')
     return true
@@ -372,7 +387,7 @@ export const useMovementsStore = defineStore('movements', () => {
     financialStateStore.commitState((draft) => {
       draft.transactions.push(restored)
     })
-    void useSyncStore().runIntention(publishMovementCreate(id, restored), false)
+    warnIfMovementNotSaved(useSyncStore().runIntention(publishMovementCreate(id, restored), false))
     return id
   }
 
@@ -426,9 +441,8 @@ export const useMovementsStore = defineStore('movements', () => {
         }
       })
     })
-    void useSyncStore().runIntention(
-      publishMovementsUpdate([...knownById.keys()], knownById),
-      false,
+    warnIfMovementNotSaved(
+      useSyncStore().runIntention(publishMovementsUpdate([...knownById.keys()], knownById), false),
     )
     showToast(`Actualizadas ${updated} filas.`)
   }
@@ -449,7 +463,7 @@ export const useMovementsStore = defineStore('movements', () => {
         (item) => item.remoteOperation || !selectedIds.has(item.id),
       )
     })
-    void useSyncStore().runIntention(publishMovementsRemove(removals), false)
+    warnIfMovementNotSaved(useSyncStore().runIntention(publishMovementsRemove(removals), false))
     ui.txSelectedIds = []
     showToast(`Eliminadas ${removed} filas.`)
   }
@@ -462,7 +476,11 @@ export const useMovementsStore = defineStore('movements', () => {
       generatedIds = materialized.generatedIds
       advancedIds = materialized.advancedIds
     })
-    await useSyncStore().runIntention(publishMovementsCreate(generatedIds), false)
+    if (
+      !(await useSyncStore().runIntention(publishMovementsCreate(generatedIds), false))
+    ) {
+      showToast('No se pudo guardar el movimiento.')
+    }
     // Recovered dates must be saved even when their first charge is still in
     // the future; advanced ones carry their new next charge (#612).
     for (const id of new Set([...recoveredIds, ...advancedIds])) {
@@ -512,7 +530,9 @@ export const useMovementsStore = defineStore('movements', () => {
     )
     // `materializeDueSubscriptions` may also push already-due charges as
     // ordinary transactions in the same commit — publish those creates too.
-    void useSyncStore().runIntention(publishMovementsCreate(generatedIds), false)
+    warnIfMovementNotSaved(
+      useSyncStore().runIntention(publishMovementsCreate(generatedIds), false),
+    )
     showToast(
       generatedCount > 0
         ? `Suscripción guardada y ${generatedCount} gasto generado.`
