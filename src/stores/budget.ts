@@ -17,7 +17,6 @@ export const useBudgetStore = defineStore('budget', () => {
   const { showToast } = useToast()
 
   const viewModel = computed(() => buildBudgetViewModel(financialStateStore.state))
-  const budgetCells = computed(() => financialStateStore.budgetCells)
 
   function getCategoriesForType(type: Category['kind']): Category[] {
     return categoriesOfKind(financialStateStore.state.categories, type)
@@ -84,7 +83,6 @@ export const useBudgetStore = defineStore('budget', () => {
 
   return {
     viewModel,
-    budgetCells,
     getCategoriesForType,
     updateBudgetValue,
     saveBudgetPlan,

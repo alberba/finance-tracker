@@ -56,8 +56,6 @@ export const useInvestmentStore = defineStore('investment', () => {
   const { showToast } = useToast()
   const ui = uiStore.ui
 
-  /** The cash accounts an investment movement is paid from: a derived reading (#608). */
-  const cashAccounts = computed(() => financialStateStore.cashAccounts)
   const investmentCategories = computed(() =>
     categoriesOfKind(financialStateStore.state.categories, 'investment'),
   )
@@ -244,7 +242,6 @@ export const useInvestmentStore = defineStore('investment', () => {
   }
 
   return {
-    cashAccounts,
     investmentCategories,
     dashboardViewModel,
     isBitvavoBrokerAccount,

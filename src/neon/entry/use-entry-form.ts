@@ -180,7 +180,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
   }
 
   const accountOptions = computed(() =>
-    movementsStore.cashAccounts.map((account) => ({ value: account.id, label: account.name })),
+    financialStateStore.cashAccounts.map((account) => ({ value: account.id, label: account.name })),
   )
   const assetOptions = computed(() =>
     financialStateStore.activeInvestmentAccounts.map((asset) => ({
@@ -363,7 +363,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
     form.description = ''
     form.date = date
     onDateChange()
-    form.accountId = movementsStore.cashAccounts[0]?.id ?? ''
+    form.accountId = financialStateStore.cashAccounts[0]?.id ?? ''
     form.categoryId = categoryOptions.value[0]?.id ?? ''
     form.destinationAccountId = ''
     ensureDestination()

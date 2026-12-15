@@ -5,6 +5,7 @@ import { computed, watch } from 'vue'
 
 import { useToast } from '../composables/useToast'
 import { getOrderedCategoriesForType } from '../domain/transactions/categories'
+import { accountIndex } from '../lib/accounts'
 import { categoryNameOf } from '../lib/categories'
 import { newId } from '../lib/client/ids'
 import {
@@ -173,18 +174,12 @@ export const useMovementsStore = defineStore('movements', () => {
     )
   }
 
-  const accountNameById = computed(() => {
-    const map = new Map<string, string>()
-    financialStateStore.accounts.forEach((account) => map.set(account.id, account.name))
-    return map
-  })
+  const accountIndexById = computed(() => accountIndex(financialStateStore.accounts))
 
   function getAccountName(accountId: string): string {
-    return accountNameById.value.get(accountId) || accountId || '-'
+    return accountIndexById.value.get(accountId)?.name || accountId || '-'
   }
 
-  /** The cash accounts a movement can be paid from: a derived reading (#608). */
-  const cashAccounts = computed(() => financialStateStore.cashAccounts)
   const subscriptions = computed(() => financialStateStore.subscriptions)
 
   const years = computed(() => registryYears(financialStateStore.transactions, currentYear()))
@@ -599,7 +594,6 @@ export const useMovementsStore = defineStore('movements', () => {
   }
 
   return {
-    cashAccounts,
     subscriptions,
     years,
     monthGroups,
