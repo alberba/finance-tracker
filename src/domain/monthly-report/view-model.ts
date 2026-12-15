@@ -6,6 +6,7 @@ import { round2 } from '../../lib/number'
 import { snapshotsByMonth } from '../../lib/wealth-snapshots'
 import type { State, Transaction, TransactionType } from '../../scripts/types'
 import { hasTypeRestriction, registryMatcher, type RegistryFilters } from '../transactions/registry'
+import { MOVEMENT_TYPES, isTransfer, type MovementTypeTraits } from '../transactions/movement-types'
 import type { MonthlyReportPeriod } from './period'
 
 /** What a report reads: movements, account names and what the position is built from. */
@@ -22,6 +23,13 @@ const TYPE_LABEL: Record<TransactionType, string> = {
   expense: 'Gastos',
   saving: 'Ahorros',
   investment: 'Inversión',
+}
+
+/** How the report shows a movement moving money: a transfer stays between the user's accounts. */
+const DIRECTION: Record<MovementTypeTraits['flow'], MonthlyReportMovementRow['direction']> = {
+  in: 'in',
+  out: 'out',
+  transfer: 'none',
 }
 
 export interface MonthlyReportSummary {
@@ -190,12 +198,12 @@ export function buildMonthlyReportViewModel(input: {
     description: tx.description,
     category: categoryNameOf(state.categories, tx.categoryId),
     account:
-      tx.type === 'saving' && tx.destinationAccountId
+      isTransfer(tx.type) && tx.destinationAccountId
         ? `${accountName(tx.accountId)} → ${accountName(tx.destinationAccountId)}`
         : accountName(tx.accountId),
     type: tx.type,
     amount: Number(tx.amount || 0),
-    direction: tx.type === 'saving' ? 'none' : tx.type === 'income' ? 'in' : 'out',
+    direction: DIRECTION[MOVEMENT_TYPES[tx.type].flow],
   }))
 
   const month = asMonth(Number(today.slice(5, 7))) ?? 12
@@ -204,7 +212,6 @@ export function buildMonthlyReportViewModel(input: {
     state.accounts,
     state.transactions,
     snapshotsByMonth(state.wealthSnapshots, state.year),
-    state.categories,
   )
 
   return {

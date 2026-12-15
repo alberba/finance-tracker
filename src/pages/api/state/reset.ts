@@ -1,11 +1,10 @@
 /**
- * `POST /api/state/reset` (WP4) — it wipes the authenticated user's own
+ * `POST /api/state/reset` — it wipes the authenticated user's own
  * private rows across every table (per-user "empezar de cero") and re-seeds the
  * same defaults as `POST /api/state/initialize`.
  *
- * `integration_credentials` is deliberately left untouched (WP12 owns that
- * table's lifecycle; a reset should not silently revoke a configured
- * integration).
+ * `integration_credentials` is deliberately left untouched (a reset should
+ * not silently revoke a configured integration).
  */
 
 import type { APIRoute } from 'astro'

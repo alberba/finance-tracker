@@ -1,5 +1,5 @@
 /**
- * Contributions + contribution-allocations repository (WP6).
+ * Contributions + contribution-allocations repository.
  *
  * `contributions.portfolioValueMinor`/`flowMinor` are derived TWR metrics
  * stored in the same row's `currency`'s minimal unit (see

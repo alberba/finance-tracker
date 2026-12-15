@@ -6,12 +6,12 @@ import { instrumentDetail } from '../../src/neon/sections/investment/instrument-
 import { makeState } from '../helpers/state'
 import type { Instrument, Quote, State, Transaction } from '../../src/scripts/types'
 
-function instrument(id: string, accountId: string, symbol: string): Instrument {
+function instrument(id: string, symbol: string): Instrument {
   return {
     id,
     type: 'crypto',
     symbol,
-    market: 'CRYPTO',
+    market: 'cripto',
     currency: 'EUR',
     provider: 'yahoo',
     active: true,
@@ -33,6 +33,7 @@ function operation(
     month: Number(date.slice(5, 7)) as Month,
     type: 'investment',
     accountId: 'cash',
+    destinationAccountId: 'crypto',
     categoryId: 'Crypto',
     description: `${side} ${units}`,
     amount: side === 'buy' ? total : -total,
@@ -77,14 +78,19 @@ function portfolio(overrides: Record<string, unknown> = {}): State {
       { id: 'Crypto', kind: 'investment', name: 'Crypto', sortOrder: 0 },
       { id: 'Bitvavo', kind: 'investment', name: 'Bitvavo', sortOrder: 1 },
     ],
-    instruments: [instrument('i-btc', 'crypto', 'BTC'), instrument('i-eth', 'crypto', 'ETH')],
+    instruments: [instrument('i-btc', 'BTC'), instrument('i-eth', 'ETH')],
     quotes: ethQuote(150),
     transactions: [
       operation('t1', '2026-01-10', 'buy', 1, 1000, { instrumentId: 'i-btc', symbol: 'BTC' }),
       operation('t2', '2026-01-20', 'buy', 8, 100, { instrumentId: 'i-eth', symbol: 'ETH' }),
       operation('t3', '2026-02-12', 'buy', 4, 100, { instrumentId: 'i-eth', symbol: 'ETH' }),
       operation('t4', '2026-02-20', 'sell', 2, 130, { instrumentId: 'i-eth', symbol: 'ETH' }),
-      operation('t5', '2026-03-02', 'buy', 4, 120, { categoryId: 'Bitvavo', symbol: 'ETH' }),
+      operation('t5', '2026-03-02', 'buy', 4, 120, {
+        categoryId: 'Bitvavo',
+        symbol: 'ETH',
+        instrumentId: 'i-eth',
+        destinationAccountId: 'bitvavo',
+      }),
     ],
     wealthSnapshots: [],
     contributions: [],

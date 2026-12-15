@@ -13,6 +13,7 @@ import { categoryNameOf } from '../../lib/categories'
 import { savingGoals as deriveSavingGoals, wealthGoalOf } from '../../lib/goals'
 import { snapshotsByMonth } from '../../lib/wealth-snapshots'
 import { getInvestmentBuckets } from '../investment/buckets'
+import { MOVEMENT_TYPES } from '../transactions/movement-types'
 
 export type GoalGroup = 'net' | 'investment'
 
@@ -115,7 +116,6 @@ function buildCurrentMap(state: State, month: Month): Record<GoalKey, number> {
     state.accounts as Entity[],
     state.transactions as Transaction[],
     monthlySnapshots,
-    state.categories,
   )
   const { fundsValue, cryptoValue } = getInvestmentBuckets(
     investmentAccounts,
@@ -127,7 +127,6 @@ function buildCurrentMap(state: State, month: Month): Record<GoalKey, number> {
         investmentAccounts,
         state.transactions as Transaction[],
         monthlySnapshots,
-        state.categories,
       ),
   )
 
@@ -234,7 +233,7 @@ export interface SavingGoalRowViewModel {
 export function buildSavingGoals(state: State): SavingGoalRowViewModel[] {
   const savedByCategory = new Map<string, number>()
   for (const tx of state.transactions) {
-    if (tx.type !== 'saving' || !tx.categoryId) continue
+    if (!MOVEMENT_TYPES[tx.type].savingsGoal || !tx.categoryId) continue
     savedByCategory.set(
       tx.categoryId,
       (savedByCategory.get(tx.categoryId) ?? 0) + Number(tx.amount || 0),

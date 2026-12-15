@@ -14,7 +14,7 @@ import type { Instrument, Quote, Transaction } from '../../src/scripts/types'
 
 const NBSP = ' '
 
-function instrument(id: string, accountId: string, symbol: string, type: Instrument['type']): Instrument {
+function instrument(id: string, symbol: string, type: Instrument['type']): Instrument {
   return {
     id,
     type,
@@ -79,9 +79,9 @@ function state() {
       { kind: 'investment', id: 'tr', name: 'Trade Republic', openingBalance: 0 },
     ],
     instruments: [
-      instrument('i-btc', 'bitvavo', 'BTC', 'crypto'),
-      instrument('i-eth', 'bitvavo', 'ETH', 'crypto'),
-      instrument('i-xdwh', 'tr', 'XDWH', 'etf'),
+      instrument('i-btc', 'BTC', 'crypto'),
+      instrument('i-eth', 'ETH', 'crypto'),
+      instrument('i-xdwh', 'XDWH', 'etf'),
     ],
     quotes: {
       'i-btc': quote('i-btc', 3000),

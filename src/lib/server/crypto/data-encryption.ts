@@ -1,10 +1,9 @@
 /**
- * Versioned AES-GCM data-encryption layer (WP12).
+ * Versioned AES-GCM data-encryption layer.
  *
  * Encrypts/decrypts small secret strings (today: the Stock Events API key,
- * stored in `integration_credentials.ciphertext`) using the Web Crypto API,
- * which is available in both Cloudflare Workers (production) and Node's
- * `node:crypto` webcrypto shim (unit tests) — no extra dependency needed.
+ * stored in `integration_credentials.ciphertext`) using the Web Crypto API
+ * that Node provides — no extra dependency needed.
  *
  * Key material comes from env vars, never hard-coded:
  * - `DATA_ENCRYPTION_KEY`: base64-encoded 32-byte (AES-256-GCM) key, the

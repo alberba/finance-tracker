@@ -6,7 +6,7 @@ import {
   issueAuthenticationProof,
   NEW_AUTHENTICATION_PURPOSE,
 } from '../../lib/server/auth/new-authentication'
-import { getRuntimeEnv } from '../../lib/server/cloudflare-env'
+import { getRuntimeEnv } from '../../lib/server/runtime-env'
 import { runServer } from '../../lib/server/runtime'
 import { jsonResponse, requirePrincipal, withApiErrorHandling } from '../../lib/server/api-auth'
 
@@ -24,7 +24,7 @@ export const POST: APIRoute = ({ request, locals }) =>
     const parsed = proofRequest.safeParse(await request.json().catch(() => null))
     if (!parsed.success || !principal.email)
       return jsonResponse({ error: 'Solicitud de prueba no válida.' }, 400)
-    const db = getDb(locals)
+    const db = getDb()
     const auth = createAuthentication(db, getRuntimeEnv(locals))
     try {
       if (parsed.data.action === 'send') {

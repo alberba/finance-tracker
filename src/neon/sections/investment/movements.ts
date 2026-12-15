@@ -16,7 +16,7 @@ export interface AssetMovementRow {
   /** A fee was charged: «Sin comisión» is not worth a line of its own. */
   feeCharged: boolean
   /** «10 × 120,00 €». */
-  quantity: string
+  detail: string
   total: string
 }
 
@@ -52,9 +52,7 @@ function movementRow(tx: Transaction): AssetMovementRow {
     operation: title,
     fee: operation ? (fee > 0 ? `Comisión ${formatMoney(fee)}` : 'Sin comisión') : '',
     feeCharged: operation && fee > 0,
-    quantity: operation
-      ? `${formatDecimal(units)} × ${formatMoney(Number(tx.unitPrice) || 0)}`
-      : '',
+    detail: operation ? `${formatDecimal(units)} × ${formatMoney(Number(tx.unitPrice) || 0)}` : '',
     total,
   }
 }

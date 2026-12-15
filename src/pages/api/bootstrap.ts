@@ -1,5 +1,5 @@
 /**
- * `GET /api/bootstrap?year` (WP4) — pure read, never writes: this never
+ * `GET /api/bootstrap?year` — pure read, never writes: this never
  * auto-seeds on miss. Returns the full private dataset a client needs to initialize
  * its local cache, plus the current sync revision cursor so it can resume
  * incremental sync via `GET /api/changes?since=<revision>` afterwards.
@@ -39,6 +39,6 @@ export const GET: APIRoute = async ({ request, locals }) =>
       return jsonResponse({ error: "Parámetro 'year' inválido." }, 400)
     }
 
-    const payload = await runServer(getDb(locals), buildBootstrapPayload(principal.userId, year))
+    const payload = await runServer(getDb(), buildBootstrapPayload(principal.userId, year))
     return jsonResponse(payload, 200)
   })

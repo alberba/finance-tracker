@@ -74,7 +74,7 @@ async function markSeenSql(
   return updated.length > 0
 }
 
-/** Backfill: inserta solo las que faltan, por lotes que respetan el límite de D1. */
+/** Backfill: inserta solo las que faltan, por lotes que respetan el límite de variables por sentencia. */
 async function insertManyIfMissingSql(db: Db, rows: IssueReportSubmission[]): Promise<number> {
   let inserted = 0
   const columnsPerRow = 4

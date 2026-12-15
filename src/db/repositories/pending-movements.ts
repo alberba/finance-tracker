@@ -1,14 +1,15 @@
-/** `pending_movements` repository (WP6) — generated, not-yet-confirmed recurring occurrences. */
+/** `pending_movements` repository — generated, not-yet-confirmed recurring occurrences. */
 
 import { and, eq } from 'drizzle-orm'
 import { lift } from '../database'
+import { carriesDestination, isTrade, isTransfer } from '../../domain/transactions/movement-types'
 import { fromMinorUnits, toMinorUnits } from '../../lib/money'
 import { pendingMovements } from '../schema'
 import {
   type Db,
   RejectedCommandError,
-  assertInvestmentDestination,
   assertOwnedReferences,
+  assertInvestmentDestination,
   assertSavingAccounts,
   clientIdentity,
   nowIso,
@@ -135,15 +136,15 @@ async function createSql(
     categoryId: input.categoryId,
     recurringRuleId: input.recurringRuleId,
   })
-  // A saving (cash account) or an investment (investment account) carries one (ADR-0012).
-  const carriesDestination = input.type === 'saving' || input.type === 'investment'
-  const destinationAccountId = carriesDestination ? (input.destinationAccountId ?? null) : null
-  if (input.type === 'saving') {
+  const destinationAccountId = carriesDestination(input.type)
+    ? (input.destinationAccountId ?? null)
+    : null
+  if (isTransfer(input.type)) {
     if (!destinationAccountId) {
       throw new RejectedCommandError('El ahorro necesita una cuenta destino.')
     }
     await assertSavingAccounts(db, userId, { accountId: input.accountId, destinationAccountId })
-  } else if (destinationAccountId) {
+  } else if (isTrade(input.type) && destinationAccountId) {
     await assertInvestmentDestination(db, userId, destinationAccountId)
   }
   const now = nowIso()
@@ -188,18 +189,12 @@ async function updateSql(
   const nextAmount = input.amount ?? existing.amount
   const nextType = input.type === undefined ? existing.type : input.type
   const nextAccountId = input.accountId === undefined ? existing.accountId : input.accountId
-  // Another type drops the destination; staying keeps it unless the patch says
-  // otherwise. Switching between saving and investment never carries the old
-  // one over: one is a cash account and the other an investment account.
-  const nextDestination =
-    nextType !== 'saving' && nextType !== 'investment'
-      ? null
-      : input.destinationAccountId === undefined
-        ? nextType === existing.type
-          ? existing.destinationAccountId
-          : null
-        : input.destinationAccountId
-  if (nextType === 'saving') {
+  const nextDestination = !carriesDestination(nextType)
+    ? null
+    : input.destinationAccountId === undefined
+      ? existing.destinationAccountId
+      : input.destinationAccountId
+  if (isTransfer(nextType)) {
     if (!nextDestination) {
       throw new RejectedCommandError('El ahorro necesita una cuenta destino.')
     }
@@ -207,7 +202,11 @@ async function updateSql(
       accountId: nextAccountId,
       destinationAccountId: nextDestination,
     })
-  } else if (nextType === 'investment' && nextDestination) {
+  } else if (
+    isTrade(nextType) &&
+    nextDestination &&
+    nextDestination !== existing.destinationAccountId
+  ) {
     await assertInvestmentDestination(db, userId, nextDestination)
   }
   const [row] = await db

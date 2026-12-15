@@ -2,11 +2,11 @@ import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 
 /**
- * WP10 — multi-user isolation E2E through the authenticated sync flow.
+ * Multi-user isolation E2E through the authenticated sync flow.
  *
  * Two independent browser contexts stand in for "user A" and "user B",
- * each authenticated via the `X-Test-User-Email` shim (`src/middleware.ts`,
- * WP3/WP8 — only honored when `TEST_AUTH_ENABLED=true` and
+ * each authenticated via the `X-Test-User-Email` shim (`src/middleware.ts`
+ * — only honored when `TEST_AUTH_ENABLED=true` and
  * `AUTH_ENFORCED` is off, this repo's CI/dev-only configuration).
  *
  * Each test user is provisioned only in the relational store and sync isolation follows the

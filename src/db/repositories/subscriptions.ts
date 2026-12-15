@@ -1,4 +1,4 @@
-/** `subscriptions` repository (WP6). */
+/** `subscriptions` repository. */
 
 import { and, eq } from 'drizzle-orm'
 import { lift } from '../database'

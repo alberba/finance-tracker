@@ -16,6 +16,7 @@ import {
   nextOccurrenceDate,
   todayISO,
 } from './occurrences'
+import { carriesDestination, isTrade, isTransfer } from '../transactions/movement-types'
 
 export interface PendingGenerationResult {
   pendingMovements: PendingMovement[]
@@ -140,16 +141,15 @@ export function resolvePendingEdit(
   edit: Partial<PendingMovementEdit>,
 ): ResolvedPendingEdit | null {
   const type = edit.type ?? pending.type
-  const investment =
-    type === 'investment'
-      ? computeInvestmentMovement({
-          side: edit.side ?? pending.side ?? 'buy',
-          symbol: edit.symbol ?? pending.symbol ?? '',
-          units: edit.units ?? pending.units ?? 0,
-          unitPrice: edit.unitPrice ?? pending.unitPrice ?? 0,
-          fee: edit.fee ?? pending.fee ?? 0,
-        })
-      : null
+  const investment = isTrade(type)
+    ? computeInvestmentMovement({
+        side: edit.side ?? pending.side ?? 'buy',
+        symbol: edit.symbol ?? pending.symbol ?? '',
+        units: edit.units ?? pending.units ?? 0,
+        unitPrice: edit.unitPrice ?? pending.unitPrice ?? 0,
+        fee: edit.fee ?? pending.fee ?? 0,
+      })
+    : null
   const amount = investment
     ? Math.abs(investment.signedAmount)
     : round2(edit.amount ?? pending.amount)
@@ -172,10 +172,9 @@ export function resolvePendingEdit(
     occurrenceDate,
     ...(accountingMonth ? { accountingMonth } : {}),
     accountId: edit.accountId ?? pending.accountId,
-    destinationAccountId:
-      type === 'saving' || type === 'investment'
-        ? (edit.destinationAccountId ?? pending.destinationAccountId)
-        : undefined,
+    destinationAccountId: carriesDestination(type)
+      ? (edit.destinationAccountId ?? pending.destinationAccountId)
+      : undefined,
     categoryId: edit.categoryId ?? pending.categoryId,
     description: (edit.description ?? pending.description).trim(),
     amount,
@@ -203,7 +202,7 @@ export function isValidPendingEdit(fields: ResolvedPendingEdit): boolean {
     fields.categoryId &&
     fields.description &&
     fields.amount > 0 &&
-    (fields.type !== 'investment' ||
+    (!isTrade(fields.type) ||
       (fields.symbol && (fields.units ?? 0) > 0 && (fields.unitPrice ?? 0) > 0)),
   )
 }
@@ -234,14 +233,13 @@ export function confirmFieldsFromPending(pending: PendingMovement): ResolvedPend
     occurrenceDate: pending.occurrenceDate,
     ...(accountingMonth ? { accountingMonth } : {}),
     accountId: pending.accountId,
-    destinationAccountId:
-      pending.type === 'saving' || pending.type === 'investment'
-        ? pending.destinationAccountId
-        : undefined,
+    destinationAccountId: carriesDestination(pending.type)
+      ? pending.destinationAccountId
+      : undefined,
     categoryId: pending.categoryId,
     description: pending.description.trim(),
     amount: pending.amount,
-    signedAmount: pending.type === 'investment' && pending.side === 'sell' ? -amount : amount,
+    signedAmount: isTrade(pending.type) && pending.side === 'sell' ? -amount : amount,
     symbol: pending.symbol,
     side: pending.side,
     units: pending.units,
@@ -262,10 +260,7 @@ export function applyPendingEdit(
   if (fields.accountingMonth) current.accountingMonth = fields.accountingMonth
   else delete current.accountingMonth
   current.accountId = fields.accountId
-  if (
-    (fields.type === 'saving' || fields.type === 'investment') &&
-    fields.destinationAccountId
-  ) {
+  if (carriesDestination(fields.type) && fields.destinationAccountId) {
     current.destinationAccountId = fields.destinationAccountId
   } else {
     delete current.destinationAccountId
@@ -273,7 +268,7 @@ export function applyPendingEdit(
   current.categoryId = fields.categoryId
   current.description = fields.description
   current.amount = fields.amount
-  if (fields.type === 'investment') {
+  if (isTrade(fields.type)) {
     if (fields.symbol) current.symbol = fields.symbol
     if (fields.side) current.side = fields.side
     if (fields.units !== undefined) current.units = fields.units
@@ -337,7 +332,7 @@ export function isValidSaving(input: {
   destinationAccountId?: string
 }): boolean {
   return (
-    input.type !== 'saving' ||
+    !isTransfer(input.type) ||
     (Boolean(input.destinationAccountId) && input.destinationAccountId !== input.accountId)
   )
 }

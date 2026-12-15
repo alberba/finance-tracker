@@ -32,11 +32,24 @@ test('editing an investment from Movimientos preserves its data after sync and r
             entityType: 'category',
             data: { id: randomUUID(), name: 'Acciones', kind: 'investment' },
           },
+          {
+            commandId: randomUUID(),
+            action: 'create',
+            entityType: 'account',
+            data: {
+              id: randomUUID(),
+              name: 'Cartera',
+              kind: 'investment',
+              currency: 'EUR',
+              openingBalance: 0,
+            },
+          },
         ],
       },
     })
     expect(seed.ok()).toBe(true)
     expect((await seed.json()).results.map((result: { status: string }) => result.status)).toEqual([
+      'applied',
       'applied',
       'applied',
     ])

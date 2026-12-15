@@ -1,7 +1,7 @@
 /**
- * Accounts, categories and TWR liquidity-account repository (WP6).
+ * Accounts, categories and TWR liquidity-account repository.
  *
- * Money conversion happens at this boundary (per WP2/WP6): callers pass and
+ * Money conversion happens at this boundary: callers pass and
  * receive plain decimal `openingBalance` floats, never the stored
  * `opening_balance_minor` integer directly.
  */
@@ -23,7 +23,6 @@ import {
   subscriptions,
   transactions,
   twrLiquidityAccounts,
-  userInstruments,
 } from '../schema'
 import {
   type Db,
@@ -38,7 +37,7 @@ import {
 } from './shared'
 
 /**
- * No FK in the DDL cascades and D1 always enforces them, so deleting a
+ * No FK in the DDL cascades and SQLite enforces them, so deleting a
  * still-referenced account/category would fail with a raw constraint error.
  * Rejecting it up front keeps the sync queue moving (audit §2.6).
  */
@@ -350,7 +349,6 @@ async function removeCategorySql(
       { table: subscriptions, column: subscriptions.categoryId },
       { table: budgetEntries, column: budgetEntries.categoryId },
       { table: goals, column: goals.categoryId },
-      { table: userInstruments, column: userInstruments.categoryId },
       { table: stockeventsSymbolMappings, column: stockeventsSymbolMappings.categoryId },
     ],
     id,

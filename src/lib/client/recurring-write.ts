@@ -15,9 +15,10 @@
  * `recurring-rule-write.ts` (#493), with only the small protocol vocabulary in
  * `recurring-intent-support.ts` shared.
  *
- * Boundary (ADR-0006): this module is invoked exclusively from Pinia actions,
- * the documented edge where promises are executed. The Effect-based storage
- * protocol stays in `durable-intents`/`movement-publication`/`outbox`.
+ * Boundary (ADR-0006, #625): this module returns effects; the recurring
+ * store's actions run them through the sync store's runner and show their
+ * typed failures. The Effect-based storage protocol stays in
+ * `durable-intents`/`movement-publication`/`outbox`.
  *
  * Guarantees:
  * - A reservation is unique per pending (its intent id is derived from the
@@ -38,14 +39,19 @@
  *   grow without bound.
  */
 
+import { Cause, Effect } from 'effect'
+
 import {
   applyPendingEdit,
   distinctAccountingMonth,
   type ResolvedPendingEdit,
 } from '../../domain/recurring/pending'
 import type { InvestmentSide, Transaction } from '../../scripts/types'
+import { isTransfer } from '../../domain/transactions/movement-types'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
+import { awaitQueuedCreate, type IntentionError } from './command-mapping'
+import type { ClientRuntimeServices } from './runtime'
 import { isReadOnlyDemoActive } from './demo-source'
 import {
   isUnresolvedIntent,
@@ -56,30 +62,12 @@ import {
   type IntentPayload,
   type IntentWaitReason,
 } from './durable-intents'
-import {
-  buildMovementCommandData,
-  buildPendingConfirmationCommand,
-  movementFingerprint,
-} from './movement-template'
-import {
-  UNREADABLE_INTENT_MESSAGE,
-  acceptPendingConfirmation,
-  decodeIntentRequest,
-  deleteIntent,
-  discardIntent,
-  encodeIntentRequest,
-  failIntent,
-  hasIntentEnvelope,
-  listIntents,
-  listUnresolvedIntentsOfKind,
-  markIntentWaiting,
-  publishIntentCommands,
-  retryIntent,
-} from './intent-execution'
+import { buildMovementData, movementFingerprint } from './movement-commands'
 import { movementPublicationWriterId } from './movement-publication'
 import type { OutboxCommandInput } from './outbox'
 import {
   RECONCILING_MESSAGE,
+  operationData,
   payloadNumber,
   payloadText,
   stepOf,
@@ -99,6 +87,11 @@ interface PendingConfirmationRequest {
   /** The pending row's own timestamps, preserved across a reload. */
   pendingCreatedAt: string
   pendingUpdatedAt: string
+  /**
+   * The pending's version as seen at acceptance (#624): the version the
+   * pending update will base on, whenever the resume publishes it.
+   */
+  pendingVersion?: number
 }
 
 type PendingConfirmationFailureReason =
@@ -150,6 +143,7 @@ interface StoredDecision {
   edited: boolean
   pendingCreatedAt: string
   pendingUpdatedAt: string
+  pendingVersion?: number
 }
 
 // -- public interface ---------------------------------------------------------
@@ -160,102 +154,104 @@ interface StoredDecision {
  * off; it never waits for the server. Without an authenticated sync runtime
  * (demo or fixtures) it keeps the previous memory-only behaviour.
  */
-export async function confirmPendingMovement(
+export function confirmPendingMovement(
   request: PendingConfirmationRequest,
-): Promise<PendingConfirmationOutcome> {
-  if (isReadOnlyDemoActive()) {
-    projectDecision(request)
-    return { accepted: true, transactionId: request.transaction.id }
-  }
-  const syncStore = useSyncStore()
-  const ownerUserId = syncStore.userId
-  if (!ownerUserId) {
-    projectDecision(request)
-    return { accepted: true, transactionId: request.transaction.id }
-  }
+): Effect.Effect<PendingConfirmationOutcome, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    if (isReadOnlyDemoActive()) {
+      projectDecision(request)
+      return { accepted: true, transactionId: request.transaction.id }
+    }
+    const syncStore = useSyncStore()
+    const ownerUserId = syncStore.userId
+    if (!ownerUserId) {
+      projectDecision(request)
+      return { accepted: true, transactionId: request.transaction.id }
+    }
 
-  const intentId = pendingConfirmationIntentId(request.pendingId)
-  // The movement command commits in the same transaction that accepts the
-  // reservation (#490/#491): there is no accepted state whose first effect is
-  // not already durable. If a required reference is still unresolved, the
-  // reservation is accepted as waiting and publishes the movement later.
-  const movementCommand = await buildAcceptanceMovementCommand(request)
-  const accepted = await acceptPendingConfirmation({
-    id: intentId,
-    kind: PENDING_CONFIRMATION_KIND,
-    ownerUserId,
-    targetIds: [request.pendingId],
-    steps: [MOVEMENT_STEP, PENDING_STEP],
-    payload: encodeDecision(request),
-    ...(movementCommand
-      ? {
-          commands: [{ step: MOVEMENT_STEP, command: movementCommand }],
-          // The generation record is durable with the command itself (#489):
-          // a movement accepted here is not an implicit generation 0 for the
-          // link module, it is a published movement.
-          publications: [
-            {
-              id: request.transaction.id,
-              status: 'active' as const,
-              type: request.transaction.type,
-              instrumentId: request.transaction.instrumentId ?? null,
-              unlinked: false,
-              origin: 'movement' as const,
-              fingerprint: movementFingerprint(request.transaction),
-              writerId: movementPublicationWriterId(),
-            },
-          ],
-        }
-      : { waitingFor: 'private-configuration' as const }),
-  })
-  if (!accepted) {
-    return {
-      accepted: false,
-      reason: 'storage',
-      message: syncStore.lastError ?? undefined,
+    const intentId = pendingConfirmationIntentId(request.pendingId)
+    // The movement command commits in the same transaction that accepts the
+    // reservation (#490/#491): there is no accepted state whose first effect is
+    // not already durable. If a required reference is still unresolved, the
+    // reservation is accepted as waiting and publishes the movement later.
+    const movementCommand = yield* buildAcceptanceMovementCommand(request)
+    const accepted = yield* syncStore.acceptPendingConfirmationEffect({
+      id: intentId,
+      kind: PENDING_CONFIRMATION_KIND,
+      ownerUserId,
+      targetIds: [request.pendingId],
+      steps: [MOVEMENT_STEP, PENDING_STEP],
+      payload: encodeDecision(request),
+      ...(movementCommand
+        ? {
+            commands: [{ step: MOVEMENT_STEP, command: movementCommand }],
+            // The generation record is durable with the command itself (#489):
+            // a movement accepted here is not an implicit generation 0 for the
+            // link module, it is a published movement.
+            publications: [
+              {
+                id: request.transaction.id,
+                status: 'active' as const,
+                type: request.transaction.type,
+                instrumentId: request.transaction.instrumentId ?? null,
+                unlinked: false,
+                origin: 'movement' as const,
+                fingerprint: movementFingerprint(request.transaction),
+                writerId: movementPublicationWriterId(),
+              },
+            ],
+          }
+        : { waitingFor: 'private-configuration' as const }),
+    })
+    if (!accepted) {
+      return {
+        accepted: false,
+        reason: 'storage',
+        message: syncStore.lastError ?? undefined,
+      }
     }
-  }
-  if (accepted.intent.ownerUserId !== ownerUserId) {
-    return {
-      accepted: false,
-      reason: 'storage',
-      message: 'La confirmación pertenece a otra sesión.',
+    if (accepted.intent.ownerUserId !== ownerUserId) {
+      return {
+        accepted: false,
+        reason: 'storage',
+        message: 'La confirmación pertenece a otra sesión.',
+      }
     }
-  }
-  const stored = decodeDecision(accepted.intent.payload)
-  if (!stored) {
-    return {
-      accepted: false,
-      reason: 'storage',
-      message: 'No se pudo leer la confirmación guardada.',
+    const stored = decodeDecision(accepted.intent.payload)
+    if (!stored) {
+      return {
+        accepted: false,
+        reason: 'storage',
+        message: 'No se pudo leer la confirmación guardada.',
+      }
     }
-  }
-  if (accepted.intent.discardRequested) {
-    return {
-      accepted: false,
-      reason: 'reconciling',
-      message: RECONCILING_MESSAGE,
+    if (accepted.intent.discardRequested) {
+      return {
+        accepted: false,
+        reason: 'reconciling',
+        message: RECONCILING_MESSAGE,
+      }
     }
-  }
-  // A failure or an explicit discard was the previous word on this pending: a
-  // new confirmation is a new command attempt over the same movement identity.
-  if (needsExplicitRetry(accepted)) {
-    const retried = await retryIntent(intentId)
-    if (!retried) {
-      return { accepted: false, reason: 'storage', message: syncStore.lastError ?? undefined }
+    // A failure or an explicit discard was the previous word on this pending: a
+    // new confirmation is a new command attempt over the same movement identity.
+    if (needsExplicitRetry(accepted)) {
+      const retried = yield* syncStore.retryIntentEffect(intentId)
+      if (!retried) {
+        return { accepted: false, reason: 'storage', message: syncStore.lastError ?? undefined }
+      }
+      const retriedDecision = decodeDecision(retried.intent.payload)
+      if (!retriedDecision) return { accepted: false, reason: 'storage' }
+      const projected = yield* projectStoredDecision(intentId, retriedDecision)
+      if (!projected.accepted) return projected
+      yield* publishPendingConfirmation(intentId)
+      return { accepted: true, transactionId: retriedDecision.transaction.id }
     }
-    const retriedDecision = decodeDecision(retried.intent.payload)
-    if (!retriedDecision) return { accepted: false, reason: 'storage' }
-    const projected = await projectStoredDecision(intentId, retriedDecision)
+
+    const projected = yield* projectStoredDecision(intentId, stored)
     if (!projected.accepted) return projected
-    void publishPendingConfirmation(intentId)
-    return { accepted: true, transactionId: retriedDecision.transaction.id }
-  }
-
-  const projected = await projectStoredDecision(intentId, stored)
-  if (!projected.accepted) return projected
-  if (isUnresolvedIntent(accepted.intent)) void publishPendingConfirmation(intentId)
-  return { accepted: true, transactionId: stored.transaction.id }
+    if (isUnresolvedIntent(accepted.intent)) yield* publishPendingConfirmation(intentId)
+    return { accepted: true, transactionId: stored.transaction.id }
+  })
 }
 
 /**
@@ -263,32 +259,38 @@ export async function confirmPendingMovement(
  * queue does not own yet. Called at startup, on reconnection and after a
  * catalog/config confirmation; it never decides the financial values again.
  */
-export async function resumePendingConfirmations(): Promise<void> {
-  if (isReadOnlyDemoActive()) return
-  const views = await listUnresolvedIntentsOfKind(PENDING_CONFIRMATION_KIND)
-  for (const view of views) {
-    const decision = decodeDecision(view.intent.payload)
-    if (!decision) {
-      // An unreadable stored request can never rebuild its commands: fail it
-      // visibly instead of skipping it on every resume forever.
-      await failIntent(view.intent.id, UNREADABLE_INTENT_MESSAGE)
-      continue
+export function resumePendingConfirmations(): Effect.Effect<
+  void,
+  IntentionError,
+  ClientRuntimeServices
+> {
+  return Effect.gen(function* () {
+    if (isReadOnlyDemoActive()) return
+    const syncStore = useSyncStore()
+    if (!syncStore.userId) return
+    const views = yield* syncStore.listIntentsEffect()
+    for (const view of views) {
+      if (view.intent.kind !== PENDING_CONFIRMATION_KIND) continue
+      if (view.intent.ownerUserId !== syncStore.userId) continue
+      if (!isUnresolvedIntent(view.intent)) continue
+      const decision = decodeDecision(view.intent.payload)
+      if (!decision) continue
+      // A definitive failure or a discard waits for the user's explicit retry.
+      // If the movement was already confirmed, the pending must still be
+      // re-projected as confirmed and linked after a reload: the server may
+      // still report the pending row open (its update was the rejected step),
+      // and reopening it locally would offer a second confirmation. The
+      // reservation remains either way.
+      if (view.intent.failure || view.intent.discardRequested) {
+        if (stepOf(view, MOVEMENT_STEP)?.state === 'confirmed') reconcileConfirmedLink(decision)
+        continue
+      }
+      const projected = yield* projectStoredDecision(view.intent.id, decision)
+      if (!projected.accepted) continue
+      yield* publishPendingConfirmation(view.intent.id)
     }
-    // A definitive failure or a discard waits for the user's explicit retry.
-    // If the movement was already confirmed, the pending must still be
-    // re-projected as confirmed and linked after a reload: the server may
-    // still report the pending row open (its update was the rejected step),
-    // and reopening it locally would offer a second confirmation. The
-    // reservation remains either way.
-    if (view.intent.failure || view.intent.discardRequested) {
-      if (stepOf(view, MOVEMENT_STEP)?.state === 'confirmed') reconcileConfirmedLink(decision)
-      continue
-    }
-    const projected = await projectStoredDecision(view.intent.id, decision)
-    if (!projected.accepted) continue
-    await publishPendingConfirmation(view.intent.id)
-  }
-  await pruneSettledConfirmations()
+    yield* pruneSettledConfirmations()
+  })
 }
 
 /**
@@ -297,55 +299,57 @@ export async function resumePendingConfirmations(): Promise<void> {
  * closed, so it can no longer enable a second movement. Unresolved, discarded
  * and partial reservations are kept on purpose.
  */
-async function pruneSettledConfirmations(): Promise<void> {
-  const financialStore = useFinancialStateStore()
-  const views = await listIntents()
-  for (const view of views) {
-    if (view.intent.kind !== PENDING_CONFIRMATION_KIND) continue
-    if (view.intent.state !== 'confirmed') continue
-    const decision = decodeDecision(view.intent.payload)
-    if (!decision) continue
-    const pending = financialStore.state.pendingMovements.find(
-      (item) => item.id === decision.pendingId,
-    )
-    if (!pending || pending.status !== 'confirmed') continue
-    if (pending.transactionId !== decision.transaction.id) continue
-    await deleteIntent(view.intent.id)
-  }
+function pruneSettledConfirmations(): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const syncStore = useSyncStore()
+    const financialStore = useFinancialStateStore()
+    const views = yield* syncStore.listIntentsEffect()
+    for (const view of views) {
+      if (view.intent.kind !== PENDING_CONFIRMATION_KIND) continue
+      if (view.intent.state !== 'confirmed') continue
+      const decision = decodeDecision(view.intent.payload)
+      if (!decision) continue
+      const pending = financialStore.state.pendingMovements.find(
+        (item) => item.id === decision.pendingId,
+      )
+      if (!pending || pending.status !== 'confirmed') continue
+      if (pending.transactionId !== decision.transaction.id) continue
+      yield* syncStore.deleteIntentEffect(view.intent.id)
+    }
+  })
 }
 
 /**
  * Explicit retry of a failed or discarded confirmation: same reservation,
  * same movement id, new command attempts only for the steps that need one.
  */
-export async function retryPendingConfirmation(
+export function retryPendingConfirmation(
   pendingId: string,
-): Promise<PendingConfirmationOutcome> {
-  if (isReadOnlyDemoActive()) return { accepted: false, reason: 'not-found' }
-  const syncStore = useSyncStore()
-  if (!syncStore.userId) return { accepted: false, reason: 'not-found' }
-  const intentId = pendingConfirmationIntentId(pendingId)
-  const view = (await listIntents()).find((item) => item.intent.id === intentId)
-  if (!view) return { accepted: false, reason: 'not-found' }
-  const decision = decodeDecision(view.intent.payload)
-  if (!decision) {
-    await failIntent(intentId, UNREADABLE_INTENT_MESSAGE)
-    return { accepted: false, reason: 'storage' }
-  }
-  if (view.intent.discardRequested) {
-    return {
-      accepted: false,
-      reason: 'reconciling',
-      message: RECONCILING_MESSAGE,
+): Effect.Effect<PendingConfirmationOutcome, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    if (isReadOnlyDemoActive()) return { accepted: false, reason: 'not-found' }
+    const syncStore = useSyncStore()
+    if (!syncStore.userId) return { accepted: false, reason: 'not-found' }
+    const intentId = pendingConfirmationIntentId(pendingId)
+    const view = (yield* syncStore.listIntentsEffect()).find((item) => item.intent.id === intentId)
+    if (!view) return { accepted: false, reason: 'not-found' }
+    const decision = decodeDecision(view.intent.payload)
+    if (!decision) return { accepted: false, reason: 'storage' }
+    if (view.intent.discardRequested) {
+      return {
+        accepted: false,
+        reason: 'reconciling',
+        message: RECONCILING_MESSAGE,
+      }
     }
-  }
-  const retried = await retryIntent(intentId)
-  if (!retried)
-    return { accepted: false, reason: 'storage', message: syncStore.lastError ?? undefined }
-  const projected = await projectStoredDecision(intentId, decision)
-  if (!projected.accepted) return projected
-  void publishPendingConfirmation(intentId)
-  return { accepted: true, transactionId: decision.transaction.id }
+    const retried = yield* syncStore.retryIntentEffect(intentId)
+    if (!retried)
+      return { accepted: false, reason: 'storage', message: syncStore.lastError ?? undefined }
+    const projected = yield* projectStoredDecision(intentId, decision)
+    if (!projected.accepted) return projected
+    yield* publishPendingConfirmation(intentId)
+    return { accepted: true, transactionId: decision.transaction.id }
+  })
 }
 
 /**
@@ -354,90 +358,95 @@ export async function retryPendingConfirmation(
  * partial state is persisted for the status surface. An in-flight request is
  * reconciled first and reported as such.
  */
-export async function discardPendingConfirmation(
+export function discardPendingConfirmation(
   pendingId: string,
-): Promise<PendingConfirmationDiscard> {
-  if (isReadOnlyDemoActive()) return { discarded: true, keptMovement: false }
-  const syncStore = useSyncStore()
-  if (!syncStore.userId) return { discarded: true, keptMovement: false }
-  const intentId = pendingConfirmationIntentId(pendingId)
-  const view = (await listIntents()).find((item) => item.intent.id === intentId)
-  if (!view) return { discarded: true, keptMovement: false }
-  const decision = decodeDecision(view.intent.payload)
-  const result = await discardIntent(intentId)
-  if (!result) {
-    return {
-      discarded: false,
-      keptMovement: false,
-      message: syncStore.lastError ?? 'No se pudo descartar la confirmación.',
+): Effect.Effect<PendingConfirmationDiscard, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    if (isReadOnlyDemoActive()) return { discarded: true, keptMovement: false }
+    const syncStore = useSyncStore()
+    if (!syncStore.userId) return { discarded: true, keptMovement: false }
+    const intentId = pendingConfirmationIntentId(pendingId)
+    const view = (yield* syncStore.listIntentsEffect()).find((item) => item.intent.id === intentId)
+    if (!view) return { discarded: true, keptMovement: false }
+    const decision = decodeDecision(view.intent.payload)
+    const result = yield* syncStore.discardIntentEffect(intentId)
+    if (!result) {
+      return {
+        discarded: false,
+        keptMovement: false,
+        message: syncStore.lastError ?? 'No se pudo descartar la confirmación.',
+      }
     }
-  }
-  if (!result.finalized) {
-    return {
-      discarded: false,
-      keptMovement: result.kept > 0,
-      message: RECONCILING_MESSAGE,
+    if (!result.finalized) {
+      return {
+        discarded: false,
+        keptMovement: result.kept > 0,
+        message: RECONCILING_MESSAGE,
+      }
     }
-  }
-  if (result.kept > 0) {
-    // The movement is confirmed: reverting it would be another financial
-    // action, and reopening the pending would enable a second confirmation.
-    // Keep the pending confirmed and linked to that movement (reconciling the
-    // link in this projection) and surface the partial result.
-    if (decision) reconcileConfirmedLink(decision)
-    await failIntent(intentId, PARTIAL_CONFIRMATION_MESSAGE)
-    return { discarded: true, keptMovement: true, message: PARTIAL_CONFIRMATION_MESSAGE }
-  }
-  if (decision) revertProjection(decision)
-  return { discarded: true, keptMovement: false }
+    if (result.kept > 0) {
+      // The movement is confirmed: reverting it would be another financial
+      // action, and reopening the pending would enable a second confirmation.
+      // Keep the pending confirmed and linked to that movement (reconciling the
+      // link in this projection) and surface the partial result.
+      if (decision) reconcileConfirmedLink(decision)
+      yield* syncStore.failIntentEffect(intentId, PARTIAL_CONFIRMATION_MESSAGE)
+      return { discarded: true, keptMovement: true, message: PARTIAL_CONFIRMATION_MESSAGE }
+    }
+    if (decision) revertProjection(decision)
+    return { discarded: true, keptMovement: false }
+  })
 }
 
 /** The reservation state for one pending, or `null` when there is none. */
-export async function pendingConfirmationStatus(
+export function pendingConfirmationStatus(
   pendingId: string,
-): Promise<PendingConfirmationStatus | null> {
-  if (isReadOnlyDemoActive()) return null
-  const syncStore = useSyncStore()
-  if (!syncStore.userId) return null
-  const intentId = pendingConfirmationIntentId(pendingId)
-  const view = (await listIntents()).find((item) => item.intent.id === intentId)
-  if (!view) return null
-  const decision = decodeDecision(view.intent.payload)
-  if (!decision) return null
-  const movement = stepOf(view, MOVEMENT_STEP)
-  const pending = stepOf(view, PENDING_STEP)
-  return {
-    pendingId,
-    transactionId: decision.transaction.id,
-    state: view.intent.state,
-    movementQueued: movement?.state === 'queued' || movement?.state === 'sending',
-    movementConfirmed: movement?.state === 'confirmed',
-    pendingLinked: pending?.state === 'confirmed',
-    waitingFor: view.intent.waitingFor,
-    failure: view.intent.failure,
-    discarded: view.intent.state === 'discarded',
-  }
+): Effect.Effect<PendingConfirmationStatus | null, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    if (isReadOnlyDemoActive()) return null
+    const syncStore = useSyncStore()
+    if (!syncStore.userId) return null
+    const intentId = pendingConfirmationIntentId(pendingId)
+    const view = (yield* syncStore.listIntentsEffect()).find((item) => item.intent.id === intentId)
+    if (!view) return null
+    const decision = decodeDecision(view.intent.payload)
+    if (!decision) return null
+    const movement = stepOf(view, MOVEMENT_STEP)
+    const pending = stepOf(view, PENDING_STEP)
+    return {
+      pendingId,
+      transactionId: decision.transaction.id,
+      state: view.intent.state,
+      movementQueued: movement?.state === 'queued' || movement?.state === 'sending',
+      movementConfirmed: movement?.state === 'confirmed',
+      pendingLinked: pending?.state === 'confirmed',
+      waitingFor: view.intent.waitingFor,
+      failure: view.intent.failure,
+      discarded: view.intent.state === 'discarded',
+    }
+  })
 }
 
-async function buildAcceptanceMovementCommand(
+function buildAcceptanceMovementCommand(
   request: PendingConfirmationRequest,
-): Promise<OutboxCommandInput | null> {
-  try {
-    const data = await buildMovementCommandData(
-      request.transaction,
-      useFinancialStateStore().currency,
-    )
-    if (!data) return null
-    return {
-      action: 'create',
-      entityType: 'transaction',
-      data: { ...data, id: request.transaction.id },
-    }
-  } catch {
-    // A reference that cannot be resolved keeps the reservation waiting; it is
-    // never a reason to report the confirmation as failed.
-    return null
-  }
+): Effect.Effect<OutboxCommandInput | null, IntentionError, ClientRuntimeServices> {
+  const build: Effect.Effect<OutboxCommandInput | null, IntentionError, ClientRuntimeServices> =
+    Effect.gen(function* () {
+      const data = yield* buildMovementData(request.transaction, useFinancialStateStore().currency)
+      if (!data) return null
+      return {
+        action: 'create',
+        entityType: 'transaction',
+        data: { ...data, id: request.transaction.id },
+      }
+    })
+  // A reference that cannot be resolved keeps the reservation waiting; it is
+  // never a reason to report the confirmation as failed.
+  return build.pipe(
+    Effect.catchCause((cause) =>
+      Cause.hasInterruptsOnly(cause) ? Effect.failCause(cause) : Effect.succeed(null),
+    ),
+  )
 }
 
 // -- projection ---------------------------------------------------------------
@@ -461,52 +470,54 @@ function projectDecision(decision: PendingConfirmationRequest): void {
   })
 }
 
-async function projectStoredDecision(
+function projectStoredDecision(
   intentId: string,
   decision: StoredDecision,
-): Promise<ProjectionOutcome> {
-  const financialStore = useFinancialStateStore()
-  const projected: {
-    failure: { reason: PendingConfirmationFailureReason; message: string } | null
-  } = { failure: null }
-  financialStore.commitState((draft) => {
-    const current = draft.pendingMovements.find((item) => item.id === decision.pendingId)
-    if (!current) {
-      projected.failure = { reason: 'not-found', message: 'El pendiente ya no está disponible.' }
-      return
-    }
-    if (current.status === 'confirmed') {
-      if (current.transactionId && current.transactionId !== decision.transaction.id) {
-        projected.failure = {
-          reason: 'conflict',
-          message: 'Este pendiente ya se confirmó con otro movimiento.',
+): Effect.Effect<ProjectionOutcome, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const financialStore = useFinancialStateStore()
+    const projected: {
+      failure: { reason: PendingConfirmationFailureReason; message: string } | null
+    } = { failure: null }
+    financialStore.commitState((draft) => {
+      const current = draft.pendingMovements.find((item) => item.id === decision.pendingId)
+      if (!current) {
+        projected.failure = { reason: 'not-found', message: 'El pendiente ya no está disponible.' }
+        return
+      }
+      if (current.status === 'confirmed') {
+        if (current.transactionId && current.transactionId !== decision.transaction.id) {
+          projected.failure = {
+            reason: 'conflict',
+            message: 'Este pendiente ya se confirmó con otro movimiento.',
+          }
+          return
+        }
+        // Already projected (a reload, a repeated call or the outbox overlay):
+        // keep the accepted movement visible without touching the pending again.
+        if (!draft.transactions.some((item) => item.id === decision.transaction.id)) {
+          draft.transactions.push({ ...decision.transaction })
         }
         return
       }
-      // Already projected (a reload, a repeated call or the outbox overlay):
-      // keep the accepted movement visible without touching the pending again.
+      if (current.status !== 'pending') {
+        projected.failure = { reason: 'conflict', message: 'El pendiente ya no está abierto.' }
+        return
+      }
       if (!draft.transactions.some((item) => item.id === decision.transaction.id)) {
         draft.transactions.push({ ...decision.transaction })
       }
-      return
+      current.status = 'confirmed'
+      current.transactionId = decision.transaction.id
+      if (decision.edited) applyPendingEdit(current, decision.resolved, decision.pendingUpdatedAt)
+      else current.updatedAt = decision.pendingUpdatedAt
+    })
+    if (projected.failure) {
+      yield* useSyncStore().failIntentEffect(intentId, projected.failure.message)
+      return { accepted: false, ...projected.failure }
     }
-    if (current.status !== 'pending') {
-      projected.failure = { reason: 'conflict', message: 'El pendiente ya no está abierto.' }
-      return
-    }
-    if (!draft.transactions.some((item) => item.id === decision.transaction.id)) {
-      draft.transactions.push({ ...decision.transaction })
-    }
-    current.status = 'confirmed'
-    current.transactionId = decision.transaction.id
-    if (decision.edited) applyPendingEdit(current, decision.resolved, decision.pendingUpdatedAt)
-    else current.updatedAt = decision.pendingUpdatedAt
+    return { accepted: true }
   })
-  if (projected.failure) {
-    await failIntent(intentId, projected.failure.message)
-    return { accepted: false, ...projected.failure }
-  }
-  return { accepted: true }
 }
 
 /**
@@ -542,20 +553,19 @@ function revertProjection(decision: StoredDecision): void {
 
 // -- publication --------------------------------------------------------------
 
-async function publishPendingConfirmation(intentId: string): Promise<void> {
-  const syncStore = useSyncStore()
-  try {
-    const view = (await listIntents()).find((item) => item.intent.id === intentId)
+function publishPendingConfirmation(
+  intentId: string,
+): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+  const publish = Effect.gen(function* () {
+    const syncStore = useSyncStore()
+    const view = (yield* syncStore.listIntentsEffect()).find((item) => item.intent.id === intentId)
     if (!view) return
     if (view.intent.kind !== PENDING_CONFIRMATION_KIND) return
     if (view.intent.ownerUserId !== syncStore.userId) return
     if (!isUnresolvedIntent(view.intent)) return
     if (view.intent.failure || view.intent.discardRequested) return
     const decision = decodeDecision(view.intent.payload)
-    if (!decision) {
-      await failIntent(intentId, UNREADABLE_INTENT_MESSAGE)
-      return
-    }
+    if (!decision) return
     const movement = stepOf(view, MOVEMENT_STEP)
     const pending = stepOf(view, PENDING_STEP)
     if (!movement || !pending) return
@@ -564,15 +574,12 @@ async function publishPendingConfirmation(intentId: string): Promise<void> {
     // Movement first: the pending update must never reference a movement whose
     // command could not exist.
     if (movement.state === 'pending') {
-      const data = await buildMovementCommandData(
-        decision.transaction,
-        useFinancialStateStore().currency,
-      )
+      const data = yield* buildMovementData(decision.transaction, useFinancialStateStore().currency)
       if (!data) {
-        await markIntentWaiting(intentId, 'private-configuration')
+        yield* syncStore.markIntentWaitingEffect(intentId, 'private-configuration')
         return
       }
-      const [result] = await syncStore.publishMovementCommands([
+      const [result] = yield* syncStore.publishMovementCommandsEffect([
         {
           movementId: decision.transaction.id,
           plan: { action: 'create', data: { ...data, id: decision.transaction.id } },
@@ -584,7 +591,7 @@ async function publishPendingConfirmation(intentId: string): Promise<void> {
         },
       ])
       if (!result || result.outcome === 'unresolved') {
-        await markIntentWaiting(intentId, 'private-configuration')
+        yield* syncStore.markIntentWaitingEffect(intentId, 'private-configuration')
         return
       }
       if (result.outcome !== 'published') return
@@ -594,96 +601,114 @@ async function publishPendingConfirmation(intentId: string): Promise<void> {
     // acknowledgement so a movement the server rejects can never leave a
     // dangling pending→movement link. This is the one extra round trip the
     // "movement before pending" guarantee costs.
-    const afterMovement = (await listIntents()).find(
+    const afterMovement = (yield* syncStore.listIntentsEffect()).find(
       (item) => item.intent.id === intentId,
     )
     if (!afterMovement || stepOf(afterMovement, MOVEMENT_STEP)?.state !== 'confirmed') return
     if (pending.state !== 'pending') return
-    const command = await buildPendingConfirmationCommand(
-      {
-        pendingId: decision.pendingId,
-        ruleId: decision.ruleId,
-        resolved: decision.resolved,
-        transactionId: decision.transaction.id,
-      },
-      useFinancialStateStore().currency,
-    )
+    const command = yield* buildPendingConfirmationCommand(decision)
     if (!command) {
-      await markIntentWaiting(intentId, 'private-configuration')
+      yield* syncStore.markIntentWaitingEffect(intentId, 'private-configuration')
       return
     }
-    await publishIntentCommands(intentId, [{ step: PENDING_STEP, command }])
-  } catch {
-    // A transient failure leaves the reservation accepted: the next resume
-    // retries with the same identity. Do not mark it failed here.
-  }
+    yield* syncStore.publishIntentCommandsEffect(intentId, [{ step: PENDING_STEP, command }])
+  })
+  // A transient failure leaves the reservation accepted: the next resume
+  // retries with the same identity. Do not mark it failed here.
+  return publish.pipe(
+    Effect.catchCause((cause) =>
+      Cause.hasInterruptsOnly(cause) ? Effect.failCause(cause) : Effect.void,
+    ),
+  )
+}
+
+function buildPendingConfirmationCommand(
+  decision: StoredDecision,
+): Effect.Effect<OutboxCommandInput | null, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    // References are ids (#624). The pending update bases on the version seen
+    // at acceptance, stored with the reservation; reservations written before
+    // that fall back to the version the State carries now. Without any
+    // version the pending row has not been acknowledged yet and the
+    // reservation waits instead of inventing a link.
+    const pendingVersion =
+      decision.pendingVersion ??
+      useFinancialStateStore().state.pendingMovements.find((item) => item.id === decision.pendingId)
+        ?.version
+    if (typeof pendingVersion !== 'number') return null
+    const recurringRuleId = decision.ruleId
+    if (!recurringRuleId) return null
+    yield* awaitQueuedCreate('recurringRule', recurringRuleId)
+    const accountId = decision.resolved.accountId
+    if (!accountId) return null
+    yield* awaitQueuedCreate('account', accountId)
+    let destinationAccountId: string | null = null
+    if (isTransfer(decision.resolved.type)) {
+      if (!decision.resolved.destinationAccountId) return null
+      destinationAccountId = decision.resolved.destinationAccountId
+      yield* awaitQueuedCreate('account', destinationAccountId)
+    }
+    const categoryId = decision.resolved.categoryId
+    if (!categoryId) return null
+    yield* awaitQueuedCreate('category', categoryId)
+    const transactionId = decision.transaction.id
+    return {
+      action: 'update',
+      entityType: 'pendingMovement',
+      entityId: decision.pendingId,
+      baseVersion: pendingVersion,
+      patch: {
+        recurringRuleId,
+        accountId,
+        destinationAccountId,
+        categoryId,
+        amount: decision.resolved.amount,
+        currency: useFinancialStateStore().currency,
+        dueDate: decision.resolved.occurrenceDate,
+        accountingMonth: decision.resolved.accountingMonth ?? null,
+        type: decision.resolved.type,
+        description: decision.resolved.description,
+        ...operationData(decision.resolved),
+        transactionId,
+        status: 'confirmed',
+      },
+    }
+  })
 }
 
 // -- persist / restore the decided intent --------------------------------------
 
 function encodeDecision(request: PendingConfirmationRequest): IntentPayload {
-  // The whole decision as the stored request (sobre de versión 1). The flat-scalar
-  // encoding this replaced is still decoded below for intents accepted
-  // before it; `decodeDecision` tells the two apart by the envelope marker.
-  return encodeIntentRequest({
+  const { resolved, transaction } = request
+  return {
     pendingId: request.pendingId,
     ruleId: request.ruleId,
-    resolved: request.resolved,
-    transaction: {
-      ...request.transaction,
-      createdAt: request.transaction.createdAt ?? new Date().toISOString(),
-    },
+    transactionId: transaction.id,
+    occurrenceDate: resolved.occurrenceDate,
+    type: resolved.type,
+    accountId: resolved.accountId,
+    destinationAccountId: resolved.destinationAccountId ?? null,
+    categoryId: resolved.categoryId,
+    description: resolved.description,
+    amount: resolved.amount,
+    signedAmount: resolved.signedAmount,
+    month: transaction.month,
     edited: request.edited,
+    symbol: resolved.symbol ?? null,
+    side: resolved.side ?? null,
+    units: resolved.units ?? null,
+    unitPrice: resolved.unitPrice ?? null,
+    fee: resolved.fee ?? null,
+    time: resolved.time ?? null,
+    declared: Boolean(transaction.declared),
+    movementCreatedAt: transaction.createdAt ?? new Date().toISOString(),
     pendingCreatedAt: request.pendingCreatedAt,
     pendingUpdatedAt: request.pendingUpdatedAt,
-  })
+    ...(request.pendingVersion !== undefined ? { pendingVersion: request.pendingVersion } : {}),
+  }
 }
 
 function decodeDecision(payload: IntentPayload): StoredDecision | null {
-  const enveloped = decodeIntentRequest<Partial<StoredDecision>>(payload)
-  if (enveloped) {
-    const { pendingId, ruleId, resolved, transaction } = enveloped
-    if (
-      typeof pendingId !== 'string' ||
-      !pendingId ||
-      typeof ruleId !== 'string' ||
-      !ruleId ||
-      !resolved ||
-      typeof resolved !== 'object' ||
-      typeof resolved.type !== 'string' ||
-      typeof resolved.accountId !== 'string' ||
-      !transaction ||
-      typeof transaction !== 'object' ||
-      typeof transaction.id !== 'string' ||
-      !transaction.id
-    )
-      return null
-    return {
-      pendingId,
-      ruleId,
-      resolved: resolved as ResolvedPendingEdit,
-      transaction: {
-        ...(transaction as Transaction),
-        createdAt:
-          typeof transaction.createdAt === 'string' && transaction.createdAt
-            ? transaction.createdAt
-            : new Date().toISOString(),
-      },
-      edited: enveloped.edited === true,
-      pendingCreatedAt:
-        typeof enveloped.pendingCreatedAt === 'string' && enveloped.pendingCreatedAt
-          ? enveloped.pendingCreatedAt
-          : '',
-      pendingUpdatedAt:
-        typeof enveloped.pendingUpdatedAt === 'string' && enveloped.pendingUpdatedAt
-          ? enveloped.pendingUpdatedAt
-          : '',
-    }
-  }
-  // An enveloped payload that no longer parses is corrupt, not from before the envelope: do
-  // not fall through to the flat reader, which would also fail — just later.
-  if (hasIntentEnvelope(payload)) return null
-  // Flat scalars from before the envelope payloads (accepted before the envelope existed).
   const pendingId = payloadText(payload, 'pendingId')
   const ruleId = payloadText(payload, 'ruleId')
   const transactionId = payloadText(payload, 'transactionId')
@@ -762,6 +787,7 @@ function decodeDecision(payload: IntentPayload): StoredDecision | null {
     declared: payload.declared === true,
     createdAt: movementCreatedAt,
   }
+  const pendingVersion = payloadNumber(payload, 'pendingVersion')
   return {
     pendingId,
     ruleId,
@@ -770,6 +796,7 @@ function decodeDecision(payload: IntentPayload): StoredDecision | null {
     edited: payload.edited === true,
     pendingCreatedAt,
     pendingUpdatedAt,
+    ...(pendingVersion !== null ? { pendingVersion } : {}),
   }
 }
 
@@ -798,23 +825,26 @@ export const isRecurringIntentKind = (kind: DurableIntentKind): boolean =>
  * could be applied. The caller (shell/status surface) stays ignorant of the
  * kind-specific guarantees.
  */
-export async function runRecurringIntentAction(
+export function runRecurringIntentAction(
   intent: DurableIntentRecord,
   action: 'retry' | 'discard',
-): Promise<boolean> {
-  if (intent.kind === PENDING_CONFIRMATION_KIND) {
-    const pendingId = payloadText(intent.payload, 'pendingId') ?? intent.targetIds[0] ?? null
-    if (!pendingId) return false
-    if (action === 'retry') return (await retryPendingConfirmation(pendingId)).accepted
-    return (await discardPendingConfirmation(pendingId)).discarded
-  }
-  if (intent.kind === 'recurringRuleWrite') {
-    const ruleId = payloadText(intent.payload, 'ruleId') ?? intent.targetIds[0] ?? null
-    if (!ruleId) return false
-    const { retryRecurringRuleWrites, discardRecurringRuleWrites } =
-      await import('./recurring-rule-write')
-    if (action === 'retry') return (await retryRecurringRuleWrites(ruleId)).accepted
-    return (await discardRecurringRuleWrites(ruleId)).discarded
-  }
-  return false
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    if (intent.kind === PENDING_CONFIRMATION_KIND) {
+      const pendingId = payloadText(intent.payload, 'pendingId') ?? intent.targetIds[0] ?? null
+      if (!pendingId) return false
+      if (action === 'retry') return (yield* retryPendingConfirmation(pendingId)).accepted
+      return (yield* discardPendingConfirmation(pendingId)).discarded
+    }
+    if (intent.kind === 'recurringRuleWrite') {
+      const ruleId = payloadText(intent.payload, 'ruleId') ?? intent.targetIds[0] ?? null
+      if (!ruleId) return false
+      const { retryRecurringRuleWrites, discardRecurringRuleWrites } = yield* Effect.promise(
+        () => import('./recurring-rule-write'),
+      )
+      if (action === 'retry') return (yield* retryRecurringRuleWrites(ruleId)).accepted
+      return (yield* discardRecurringRuleWrites(ruleId)).discarded
+    }
+    return false
+  })
 }

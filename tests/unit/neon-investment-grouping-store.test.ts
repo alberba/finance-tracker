@@ -4,9 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { syncSettingsUpdate } from '../../src/lib/client/command-mapping'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 
-vi.mock('../../src/lib/client/command-mapping', () => ({
-  syncSettingsUpdate: vi.fn(async () => {}),
-}))
+vi.mock('../../src/lib/client/command-mapping', async () => {
+  const { Effect } = await import('effect')
+  return { syncSettingsUpdate: vi.fn(() => Effect.void) }
+})
 
 vi.mock('../../src/scripts/demo-mode', () => ({ isDemoMode: vi.fn(() => false) }))
 

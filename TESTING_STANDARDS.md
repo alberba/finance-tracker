@@ -4,9 +4,9 @@
 puede nombrar, el test no se escribe; si ya existe, se poda. Un test es una especificación de
 comportamiento observable, no una descripción de la implementación.
 
-Este documento manda sobre cualquier otra regla de test del repositorio. `docs/testing.md` y
-`docs/playwright.md` explican la estrategia, los comandos y el porqué; `CODING_STANDARDS.md` resume
-las reglas y remite aquí. Si una narrativa contradice este fichero, es deriva y se corrige la
+Este documento manda sobre cualquier otra regla de test del repositorio. `docs/playwright.md`
+explica la estrategia, los comandos y el porqué de la suite de navegador; `CODING_STANDARDS.md`
+resume las reglas y remite aquí. Si una narrativa contradice este fichero, es deriva y se corrige la
 narrativa.
 
 ## Escribir
@@ -16,7 +16,8 @@ narrativa.
    mutación inventada para que el test falle no cuenta. Deja en la PR la tabla
    _mutación → tests que fallan_ de los tests nuevos o reescritos; un test sin fila no se entrega.
 2. **La capa más baja que represente la regla con fidelidad.** Unit, component, integration o E2E
-   según `docs/testing.md`; no subas de capa por comodidad ni bajes saltándote la persistencia.
+   según «Unit, component e integration»; no subas de capa por comodidad ni bajes saltándote
+   la persistencia.
 3. **Un test sobrevive a un rediseño o refactor.** Si cambiar colores, tipografía, tamaños o
    posición lo rompe, probaba diseño: la estética se revisa a mano y ningún test compara píxeles.
    Localiza por rol y nombre accesible, etiqueta, texto o un hook `data-*` de datos, nunca por
@@ -28,7 +29,7 @@ narrativa.
    sembrar. Aísla y limpia el almacenamiento (IndexedDB, SQLite, `localStorage`) por test y por
    usuario.
 5. **Mockea el límite externo, no la unidad que validas.** `fetch`, proveedores de mercado, reloj,
-   criptografía, correo y `cloudflare:workers` se controlan en el borde. Los repositorios, SQLite
+   criptografía y correo se controlan en el borde. Los repositorios, SQLite
    real, IndexedDB real y los stores bajo prueba se usan de verdad cuando la garantía es de
    persistencia. No mockees `src/domain`, `src/services`, `src/stores`, `src/db` ni el sujeto bajo
    prueba para que el test pase. `clearMocks`/`restoreMocks` ya están activos: no los desactives.
@@ -115,8 +116,13 @@ narrativa.
 
 - `bun run test` es el comando por defecto (las tres capas). Durante el trabajo, acota por fichero o
   proyecto (`bunx vitest run --project unit <ruta>`); no esperes al final para el bucle rojo.
+  `bun run test:changed` corre solo los tests que importan lo que has cambiado sin commitear
+  (`bun run test:changed main`, lo cambiado en la rama); la suite completa, en el gate.
 - Verificación final, antes de la PR: `bun run gate` (dependencias, documentos, lint, tipos y suite) y
   después las specs E2E que cubren lo que has tocado; el CI ejecuta las suites de navegador completas.
+  El gate ya paraleliza sus pasos y solo enseña la cola de los que fallan (logs en `.scratch/gate/`):
+  no lo cortes con `| tail` ni lo repitas para ver el error. Un cambio solo de Markdown no necesita
+  gate: `bun run check:docs` y `git diff --check`.
 - Las suites pesadas (Vitest completo, `gate`, E2E) van una detrás de otra, nunca a la vez: compiten
   por CPU y una corrida interrumpida no deja resultado.
 - E2E: `bun run test:e2e:install` una vez; `bun run test:e2e --project=chromium` para funcional;
@@ -147,7 +153,7 @@ narrativa.
 
 ## Fuentes
 
-- Repo: `docs/testing.md`, `docs/playwright.md`, `CODING_STANDARDS.md`, `CONTRIBUTING.md` y los ADR
+- Repo: `docs/playwright.md`, `CODING_STANDARDS.md`, `CONTRIBUTING.md` y los ADR
   citados en ellos.
 - Vitest: <https://vitest.dev/guide/learn/testing-in-practice>,
   <https://vitest.dev/guide/mocking>, <https://vitest.dev/guide/parallelism>,

@@ -1,6 +1,5 @@
-import { Effect } from 'effect'
-
 import { wipeAllClientData } from '../../lib/client/wipe'
+import { runDetachedEffect } from '../../lib/client/runtime'
 import { pinia } from '../../stores/pinia'
 import { useSyncStore } from '../../stores/sync'
 
@@ -29,12 +28,11 @@ export async function logOut(session: LogoutSession | null): Promise<boolean> {
   }
   // The auth client (better-auth + passkey) is only needed to sign out;
   // loading it with the startup shell made every page pay for it.
-  const { authentication, requireAuthenticationResult } = await import(
-    '../../lib/client/authentication'
-  )
+  const { authentication, requireAuthenticationResult } =
+    await import('../../lib/client/authentication')
   await requireAuthenticationResult(await authentication.signOut())
   if (syncStore.userId) await syncStore.logout({ discardPending: true })
-  else if (session?.user?.id) await Effect.runPromise(wipeAllClientData(session.user.id))
+  else if (session?.user?.id) await runDetachedEffect(wipeAllClientData(session.user.id))
   window.location.href = '/login'
   return true
 }

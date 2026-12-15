@@ -9,12 +9,12 @@ import type { Month } from '../../src/lib/month'
 import { makeState } from '../helpers/state'
 import type { Instrument, Quote, State, Transaction } from '../../src/scripts/types'
 
-function instrument(id: string, _accountId: string, symbol: string, type: Instrument['type'] = 'crypto'): Instrument {
+function instrument(id: string, symbol: string, type: Instrument['type'] = 'crypto'): Instrument {
   return {
     id,
     type,
     symbol,
-    market: 'CRYPTO',
+    market: type === 'crypto' ? 'cripto' : '',
     currency: 'EUR',
     provider: 'yahoo',
     active: true,
@@ -36,6 +36,7 @@ function operation(
     month: Number(date.slice(5, 7)) as Month,
     type: 'investment',
     accountId: 'cash',
+    destinationAccountId: 'crypto',
     categoryId: 'Crypto',
     description: `${side} ${units}`,
     amount: side === 'buy' ? total : -total,
@@ -75,7 +76,7 @@ function crypto(overrides: Record<string, unknown> = {}): State {
       { id: 'Crypto', kind: 'investment', name: 'Crypto', sortOrder: 0 },
       { id: 'Oro', kind: 'investment', name: 'Oro', sortOrder: 1 },
     ],
-    instruments: [instrument('i-btc', 'crypto', 'BTC'), instrument('i-eth', 'crypto', 'ETH')],
+    instruments: [instrument('i-btc', 'BTC'), instrument('i-eth', 'ETH')],
     quotes: {},
     transactions: [
       operation('t1', '2026-01-10', 'buy', 1, 1000, { instrumentId: 'i-btc', symbol: 'BTC' }),
@@ -185,6 +186,7 @@ describe('buildAccountPositions', () => {
           categoryId: 'Crypto',
           description: 'Aportación por importe',
           amount: 500,
+          destinationAccountId: 'crypto',
           instrumentId: 'i-btc',
           side: 'buy',
         },
@@ -231,15 +233,12 @@ describe('buildAccountPositions', () => {
     expect(eth).toMatchObject({ units: 6, averagePrice: 100 })
   })
 
-  it('vincula por símbolo el movimiento al que le falta el instrumento', () => {
+  it('un movimiento sin instrumento no forma posición aunque su símbolo case con uno (#622)', () => {
     const state = crypto({
       transactions: [operation('t1', '2026-01-10', 'buy', 3, 100, { symbol: 'ETH' })],
     })
 
-    const positions = inAccount(buildAccountPositions(state, 3), 'crypto')
-
-    expect(positions).toHaveLength(1)
-    expect(positions[0]).toMatchObject({ instrumentId: 'i-eth', units: 3 })
+    expect(inAccount(buildAccountPositions(state, 3), 'crypto')).toHaveLength(0)
   })
 
   it('solo cuenta los movimientos hasta el mes de análisis', () => {
@@ -250,15 +249,13 @@ describe('buildAccountPositions', () => {
 
   it('no mezcla las posiciones de cuentas distintas', () => {
     const state = crypto({
-      instruments: [
-        instrument('i-btc', 'crypto', 'BTC'),
-        instrument('i-sgln', 'oro', 'SGLN', 'etf'),
-      ],
+      instruments: [instrument('i-btc', 'BTC'), instrument('i-sgln', 'SGLN', 'etf')],
       transactions: [
         operation('t1', '2026-01-10', 'buy', 1, 1000, { instrumentId: 'i-btc' }),
         operation('t2', '2026-01-11', 'buy', 4, 50, {
           instrumentId: 'i-sgln',
           categoryId: 'Oro',
+          destinationAccountId: 'oro',
         }),
       ],
     })
@@ -289,7 +286,7 @@ describe('cuenta de inversión destino del movimiento', () => {
       transactions,
     })
 
-  it('la cuenta destino explícita manda sobre la categoría', () => {
+  it('la cuenta destino del movimiento decide dónde está la posición', () => {
     const state = withBitvavo([
       operation('t1', '2026-01-10', 'buy', 2, 100, {
         instrumentId: 'i-eth',
@@ -309,7 +306,10 @@ describe('cuenta de inversión destino del movimiento', () => {
 
   it('un instrumento comprado en dos cuentas es una posición en cada una', () => {
     const state = withBitvavo([
-      operation('t1', '2026-01-10', 'buy', 1, 100, { instrumentId: 'i-eth' }),
+      operation('t1', '2026-01-10', 'buy', 1, 100, {
+        instrumentId: 'i-eth',
+        destinationAccountId: 'crypto',
+      }),
       operation('t2', '2026-01-11', 'buy', 3, 100, {
         instrumentId: 'i-eth',
         destinationAccountId: 'bitvavo',
@@ -326,23 +326,21 @@ describe('cuenta de inversión destino del movimiento', () => {
     ])
   })
 
-  it('sin cuenta destino, manda la categoría: el instrumento ya no tiene cuenta fija (ADR-0012)', () => {
+  it('sin cuenta destino el movimiento no suma a ninguna cuenta, aunque la categoría nombre otra (#622)', () => {
     const state = withBitvavo([
-      operation('t1', '2026-01-10', 'buy', 1, 100, { instrumentId: 'i-eth', categoryId: 'Oro' }),
+      operation('t1', '2026-01-10', 'buy', 1, 100, {
+        instrumentId: 'i-eth',
+        categoryId: 'Oro',
+        destinationAccountId: undefined,
+      }),
     ])
 
-    expect(buildAccountPositions(state, 3).map((position) => position.accountId)).toEqual(['oro'])
+    expect(buildAccountPositions(state, 3)).toEqual([])
+    expect(computeInvestmentValue(state, 'oro', 3)).toBe(0)
     expect(computeInvestmentValue(state, 'crypto', 3)).toBe(0)
-    expect(computeInvestmentValue(state, 'oro', 3)).toBe(100)
   })
 
-  it('sin cuenta destino ni instrumento, la categoría atribuye el movimiento', () => {
-    const state = withBitvavo([operation('t1', '2026-01-10', 'buy', 1, 100, { categoryId: 'Oro' })])
-
-    expect(computeInvestmentValue(state, 'oro', 3)).toBe(100)
-  })
-
-  it('una cuenta destino que ya no existe no deja el movimiento huérfano', () => {
+  it('una cuenta destino que ya no existe no atribuye el movimiento a ninguna cuenta', () => {
     const state = withBitvavo([
       operation('t1', '2026-01-10', 'buy', 1, 100, {
         instrumentId: 'i-eth',
@@ -350,7 +348,8 @@ describe('cuenta de inversión destino del movimiento', () => {
       }),
     ])
 
-    expect(computeInvestmentValue(state, 'crypto', 3)).toBe(100)
+    expect(buildAccountPositions(state, 3)).toEqual([])
+    expect(computeInvestmentValue(state, 'crypto', 3)).toBe(0)
   })
 })
 

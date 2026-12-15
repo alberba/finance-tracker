@@ -1,6 +1,6 @@
 import type { Instrument, Quote, State, Transaction } from '../../scripts/types'
 import { round2, round8 } from '../../lib/number'
-import { symbolsMatchInstrument } from './symbol-matching'
+import { isTrade } from '../transactions/movement-types'
 
 export interface InstrumentValuation {
   instrument: Instrument
@@ -25,64 +25,59 @@ export interface ValuationOptions {
   fxRates?: Record<string, number>
 }
 
+/**
+ * Units held of an instrument (#622, ADR 0012): only its movements count —
+ * buys and openings add, sales subtract — with no stored starting units.
+ */
 export function calculateInstrumentUnits(
   instrument: Instrument,
   transactions: Transaction[],
 ): number {
-  // ADR-0012: positions come only from movements (plus a current holdings
-  // snapshot when one exists). Manual opening titles no longer seed units.
-  const hasCurrentSnapshot = hasCurrentHoldingsSnapshot(instrument, transactions)
-  const startingUnits = hasCurrentSnapshot ? Number(instrument.holdingUnits) : 0
   return round8(
-    startingUnits +
-      transactions.reduce((total, transaction) => {
-        if (
-          !isTransactionForInstrument(transaction, instrument) ||
-          !isTransactionAfterHoldingsCutoff(transaction, instrument, hasCurrentSnapshot)
-        )
-          return total
-        const units = Number(transaction.units || 0)
-        if (!Number.isFinite(units) || units <= 0) return total
-        return total + (transaction.side === 'sell' ? -units : units)
-      }, 0),
+    transactions.reduce((total, transaction) => {
+      if (!isTransactionForInstrument(transaction, instrument)) return total
+      const units = Number(transaction.units || 0)
+      if (!Number.isFinite(units) || units <= 0) return total
+      return total + (transaction.side === 'sell' ? -units : units)
+    }, 0),
   )
-}
-
-function hasCurrentHoldingsSnapshot(instrument: Instrument, transactions: Transaction[]): boolean {
-  if (instrument.holdingUnits === undefined || !instrument.holdingsUpdatedAt) return false
-  if (instrument.holdingsSource === 'manual') return true
-  // Snapshots without source are older data. If movements already exist for
-  // the instrument, prefer those movements to avoid double counting them.
-  return !transactions.some(
-    (transaction) =>
-      transaction.type === 'investment' &&
-      (transaction.instrumentId === instrument.id ||
-        (symbolsMatchInstrument(transaction.symbol, instrument) && !transaction.instrumentId)),
-  )
-}
-
-function isTransactionAfterHoldingsCutoff(
-  transaction: Transaction,
-  instrument: Instrument,
-  hasCurrentSnapshot: boolean,
-): boolean {
-  if (!hasCurrentSnapshot) return true
-  if (
-    transaction.createdAt &&
-    instrument.holdingsUpdatedAt &&
-    Date.parse(transaction.createdAt) <= Date.parse(instrument.holdingsUpdatedAt)
-  )
-    return false
-  if (transaction.createdAt && instrument.holdingsUpdatedAt) return true
-  return Boolean(instrument.holdingsAsOf && transaction.date > instrument.holdingsAsOf)
 }
 
 function isTransactionForInstrument(transaction: Transaction, instrument: Instrument): boolean {
-  if (transaction.type !== 'investment') return false
-  if (transaction.instrumentId) return transaction.instrumentId === instrument.id
-  // A movement without a link still counts when its symbol is the instrument's,
-  // even if other movements of the instrument are linked explicitly.
-  return symbolsMatchInstrument(transaction.symbol, instrument)
+  return isTrade(transaction.type) && transaction.instrumentId === instrument.id
+}
+
+/**
+ * What one unit was last traded at, in the base currency: the latest
+ * operation's price (an opening's is its cost price). The valuation of an
+ * instrument with no price source (#622, ADR 0012).
+ */
+export function lastOperationUnitPrice(
+  transactions: readonly Transaction[],
+  instrumentId: string,
+  baseCurrency: string,
+  fxRates: Record<string, number> = {},
+  destinationAccountId?: string,
+): number | null {
+  const latest = transactions
+    .filter(
+      (transaction) =>
+        isTrade(transaction.type) &&
+        transaction.instrumentId === instrumentId &&
+        (!destinationAccountId || transaction.destinationAccountId === destinationAccountId) &&
+        Number.isFinite(Number(transaction.unitPrice)) &&
+        Number(transaction.unitPrice) > 0,
+    )
+    .toSorted(
+      (left, right) =>
+        String(left.date).localeCompare(String(right.date)) ||
+        String(left.createdAt ?? '').localeCompare(String(right.createdAt ?? '')) ||
+        String(left.id).localeCompare(String(right.id)),
+    )
+    .at(-1)
+  if (!latest) return null
+  const currency = String(latest.movementCurrency || 'EUR').toUpperCase()
+  return Number(latest.unitPrice) * getExchangeRate(currency, baseCurrency, fxRates)
 }
 
 export function buildPortfolioValuation(
@@ -120,7 +115,12 @@ function buildInstrumentValuation(
 ): InstrumentValuation {
   const quote = state.quotes[instrument.id] || null
   const units = calculateInstrumentUnits(instrument, state.transactions)
-  const unitPrice = quoteUnitPrice(quote, instrument, baseCurrency, fxRates)
+  // No price source: valued at the last operation's price (#622).
+  const unitPrice =
+    quoteUnitPrice(quote, instrument, baseCurrency, fxRates) ??
+    (instrument.provider
+      ? null
+      : lastOperationUnitPrice(state.transactions, instrument.id, baseCurrency, fxRates))
   const value = unitPrice === null ? 0 : round2(units * unitPrice)
   const staleByAge = quote ? isQuoteStale(quote, now, maxAgeMinutes) : true
   const status =

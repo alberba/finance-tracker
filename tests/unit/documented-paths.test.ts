@@ -2,9 +2,9 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-// Docs and config that name a repo path keep naming one that exists. docs/archive,
-// docs/design and docs/research are dated records and keep the paths of their day.
-const HISTORICAL = new Set(['archive', 'design', 'research'])
+// Docs and config that name a repo path keep naming one that exists. docs/design
+// and docs/research are dated records and keep the paths of their day.
+const HISTORICAL = new Set(['design', 'research'])
 const ROOT_FILES = [
   'AGENTS.md',
   'CODING_STANDARDS.md',

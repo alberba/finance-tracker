@@ -1,4 +1,4 @@
-/** `user_settings` repository (WP6) — one row per user, currency/locale/theme prefs. */
+/** `user_settings` repository — one row per user, currency/locale/theme prefs. */
 
 import type { DashboardLayoutPreference } from '../../lib/dashboard-layout'
 import {

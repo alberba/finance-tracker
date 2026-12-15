@@ -40,7 +40,7 @@ function cryptoDetail(withEvolution = false) {
     id,
     type: 'crypto',
     symbol,
-    market: '',
+    market: 'cripto',
     currency: 'EUR',
     provider: 'yahoo',
     active: true,

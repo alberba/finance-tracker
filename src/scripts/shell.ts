@@ -5,7 +5,6 @@ import { initReportsBadge } from './app/reports-badge'
 import { getNeonThemeController } from '../lib/client/neon-theme'
 import { logOut } from './app/logout'
 import { pinia } from '../stores/pinia'
-import { discardIntent, retryIntent } from '../lib/client/intent-execution'
 import { useSyncStore } from '../stores/sync'
 import { describeCheckAge } from '../lib/client/sync-connection'
 import { isRecurringIntentKind, runRecurringIntentAction } from '../lib/client/recurring-write'
@@ -272,11 +271,11 @@ function initSyncMenu(): void {
       const target = syncStore.intents.find((view) => view.intent.id === intent.intent.id)
       if (!target) return Promise.resolve(false)
       if (isRecurringIntentKind(target.intent.kind)) {
-        return runRecurringIntentAction(target.intent, action)
+        return syncStore.runIntention(runRecurringIntentAction(target.intent, action), false)
       }
       return action === 'retry'
-        ? retryIntent(target.intent.id).then(() => true)
-        : discardIntent(target.intent.id).then((result) => result !== null)
+        ? syncStore.retryIntent(target.intent.id).then(() => true)
+        : syncStore.discardIntent(target.intent.id).then((result) => result !== null)
     }
 
     intentRetryEl?.addEventListener('click', () => {

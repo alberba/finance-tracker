@@ -5,7 +5,6 @@ import { computed, watch } from 'vue'
 
 import { useToast } from '../composables/useToast'
 import { getOrderedCategoriesForType } from '../domain/transactions/categories'
-import { accountIndex } from '../lib/accounts'
 import { categoryNameOf } from '../lib/categories'
 import { newId } from '../lib/client/ids'
 import {
@@ -23,6 +22,7 @@ import {
   type MovementRemoval,
 } from '../lib/client/movement-commands'
 import { accountingYear, buildMonthGroups, registryYears } from '../domain/transactions/registry'
+import { hasCashDestination, isTrade, isTransfer } from '../domain/transactions/movement-types'
 import {
   isTransactionType,
   type BudgetType,
@@ -42,6 +42,7 @@ import {
   uid,
 } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
+import { useSyncStore } from './sync'
 import { useUiStore } from './ui'
 
 /**
@@ -139,10 +140,13 @@ export const useMovementsStore = defineStore('movements', () => {
   /**
    * A subscription save that cannot be queued (an unresolved account, above
    * all) must not pass as saved: the success notice already shown is
-   * replaced by the failure (#612). `acceptWrite` owns that surfacing.
+   * replaced by the failure (#612).
    */
-  const SUBSCRIPTION_FAILURE_MESSAGE = 'No se pudo guardar la suscripción.'
-  const MOVEMENT_FAILURE_MESSAGE = 'No se pudo guardar el movimiento.'
+  function warnIfSubscriptionNotSaved(published: Promise<boolean>): void {
+    void published.then((saved) => {
+      if (!saved) showToast('No se pudo guardar la suscripción.')
+    })
+  }
 
   /** A saving moves money between two different cash accounts. */
   function isValidSavingAccounts(input: {
@@ -158,12 +162,18 @@ export const useMovementsStore = defineStore('movements', () => {
     )
   }
 
-  const accountIndexById = computed(() => accountIndex(financialStateStore.accounts))
+  const accountNameById = computed(() => {
+    const map = new Map<string, string>()
+    financialStateStore.accounts.forEach((account) => map.set(account.id, account.name))
+    return map
+  })
 
   function getAccountName(accountId: string): string {
-    return accountIndexById.value.get(accountId)?.name || accountId || '-'
+    return accountNameById.value.get(accountId) || accountId || '-'
   }
 
+  /** The cash accounts a movement can be paid from: a derived reading (#608). */
+  const cashAccounts = computed(() => financialStateStore.cashAccounts)
   const subscriptions = computed(() => financialStateStore.subscriptions)
 
   const years = computed(() => registryYears(financialStateStore.transactions, currentYear()))
@@ -265,7 +275,7 @@ export const useMovementsStore = defineStore('movements', () => {
       showToast('El importe debe ser mayor que 0.')
       return false
     }
-    if (input.type === 'saving' && !isValidSavingAccounts(input)) {
+    if (isTransfer(input.type) && !isValidSavingAccounts(input)) {
       showToast(SAVING_ACCOUNTS_MESSAGE)
       return false
     }
@@ -276,7 +286,7 @@ export const useMovementsStore = defineStore('movements', () => {
       month: input.month,
       type: input.type,
       accountId: input.accountId,
-      ...(input.type === 'saving' ? { destinationAccountId: input.destinationAccountId } : {}),
+      ...(isTransfer(input.type) ? { destinationAccountId: input.destinationAccountId } : {}),
       categoryId: input.categoryId || null,
       description: input.description.trim(),
       amount: round2(input.amount),
@@ -284,9 +294,7 @@ export const useMovementsStore = defineStore('movements', () => {
     financialStateStore.commitState((draft) => {
       draft.transactions.push(transaction)
     })
-    void financialStateStore.acceptWrite(() => publishMovementCreate(transaction.id, transaction), {
-      failureMessage: MOVEMENT_FAILURE_MESSAGE,
-    })
+    void useSyncStore().runIntention(publishMovementCreate(transaction.id, transaction), false)
     return true
   }
 
@@ -299,7 +307,7 @@ export const useMovementsStore = defineStore('movements', () => {
     const description = fields.description.trim()
     const amount = parseFloatSafe(fields.amount, 0)
 
-    const requiresPositiveAmount = type !== 'investment'
+    const requiresPositiveAmount = !isTrade(type)
     const invalidAmount = requiresPositiveAmount ? amount <= 0 : amount === 0
 
     if (!date || !accountId || !type || invalidAmount || !isTransactionType(type)) {
@@ -307,7 +315,7 @@ export const useMovementsStore = defineStore('movements', () => {
       return false
     }
     const destinationAccountId = fields.destinationAccountId?.trim() ?? ''
-    if (type === 'saving' && !isValidSavingAccounts({ accountId, destinationAccountId })) {
+    if (isTransfer(type) && !isValidSavingAccounts({ accountId, destinationAccountId })) {
       showToast(SAVING_ACCOUNTS_MESSAGE)
       return false
     }
@@ -321,21 +329,18 @@ export const useMovementsStore = defineStore('movements', () => {
       tx.date = date
       tx.month = fields.month ?? monthFromISO(date) ?? tx.month
       tx.accountId = accountId
-      const wasInvestment = tx.type === 'investment'
+      const wasInvestment = isTrade(tx.type)
       tx.type = type
-      if (type === 'saving') tx.destinationAccountId = destinationAccountId
+      if (isTransfer(type)) tx.destinationAccountId = destinationAccountId
       // An investment keeps the investment account it lands in: the edit form
       // does not offer it, so only an explicit one changes it.
-      else if (type === 'investment' && destinationAccountId)
-        tx.destinationAccountId = destinationAccountId
-      else if (!(type === 'investment' && wasInvestment)) delete tx.destinationAccountId
+      else if (isTrade(type) && destinationAccountId) tx.destinationAccountId = destinationAccountId
+      else if (!(isTrade(type) && wasInvestment)) delete tx.destinationAccountId
       tx.categoryId = categoryId
       tx.description = description
       tx.amount = round2(amount)
     })
-    void financialStateStore.acceptWrite(() => publishMovementUpdate(id, known), {
-      failureMessage: MOVEMENT_FAILURE_MESSAGE,
-    })
+    void useSyncStore().runIntention(publishMovementUpdate(id, known), false)
     showToast('Movimiento actualizado.')
     return true
   }
@@ -350,10 +355,7 @@ export const useMovementsStore = defineStore('movements', () => {
     financialStateStore.commitState((draft) => {
       draft.transactions = draft.transactions.filter((item) => item.id !== id)
     })
-    void financialStateStore.acceptWrite(
-      () => publishMovementRemove({ id, lastKnown: target }),
-      { failureMessage: MOVEMENT_FAILURE_MESSAGE },
-    )
+    void useSyncStore().runIntention(publishMovementRemove({ id, lastKnown: target }), false)
     ui.txSelectedIds = ui.txSelectedIds.filter((itemId) => itemId !== id)
     if (notify) showToast('Movimiento eliminado.')
     return true
@@ -370,9 +372,7 @@ export const useMovementsStore = defineStore('movements', () => {
     financialStateStore.commitState((draft) => {
       draft.transactions.push(restored)
     })
-    void financialStateStore.acceptWrite(() => publishMovementCreate(id, restored), {
-      failureMessage: MOVEMENT_FAILURE_MESSAGE,
-    })
+    void useSyncStore().runIntention(publishMovementCreate(id, restored), false)
     return id
   }
 
@@ -395,7 +395,7 @@ export const useMovementsStore = defineStore('movements', () => {
       showToast('Tipo de movimiento no válido.')
       return
     }
-    if (newType === 'saving') {
+    if (hasCashDestination(newType)) {
       showToast('Un ahorro necesita cuenta destino: edítalo uno a uno.')
       return
     }
@@ -408,7 +408,7 @@ export const useMovementsStore = defineStore('movements', () => {
           return
         }
         // A saving cannot leave from its own destination.
-        if (!newType && item.type === 'saving' && item.destinationAccountId === newAccountId) {
+        if (!newType && isTransfer(item.type) && item.destinationAccountId === newAccountId) {
           return
         }
         updated += 1
@@ -426,9 +426,9 @@ export const useMovementsStore = defineStore('movements', () => {
         }
       })
     })
-    void financialStateStore.acceptWrite(
-      () => publishMovementsUpdate([...knownById.keys()], knownById),
-      { failureMessage: MOVEMENT_FAILURE_MESSAGE },
+    void useSyncStore().runIntention(
+      publishMovementsUpdate([...knownById.keys()], knownById),
+      false,
     )
     showToast(`Actualizadas ${updated} filas.`)
   }
@@ -449,9 +449,7 @@ export const useMovementsStore = defineStore('movements', () => {
         (item) => item.remoteOperation || !selectedIds.has(item.id),
       )
     })
-    void financialStateStore.acceptWrite(() => publishMovementsRemove(removals), {
-      failureMessage: MOVEMENT_FAILURE_MESSAGE,
-    })
+    void useSyncStore().runIntention(publishMovementsRemove(removals), false)
     ui.txSelectedIds = []
     showToast(`Eliminadas ${removed} filas.`)
   }
@@ -464,15 +462,13 @@ export const useMovementsStore = defineStore('movements', () => {
       generatedIds = materialized.generatedIds
       advancedIds = materialized.advancedIds
     })
-    await financialStateStore.acceptWrite(() => publishMovementsCreate(generatedIds), {
-      failureMessage: MOVEMENT_FAILURE_MESSAGE,
-    })
+    await useSyncStore().runIntention(publishMovementsCreate(generatedIds), false)
     // Recovered dates must be saved even when their first charge is still in
     // the future; advanced ones carry their new next charge (#612).
     for (const id of new Set([...recoveredIds, ...advancedIds])) {
-      await financialStateStore.acceptWrite(() => publishSubscriptionUpdate(id), {
-        failureMessage: SUBSCRIPTION_FAILURE_MESSAGE,
-      })
+      if (!(await useSyncStore().runIntention(publishSubscriptionUpdate(id), false))) {
+        showToast('No se pudo guardar la suscripción.')
+      }
     }
   }
 
@@ -511,14 +507,12 @@ export const useMovementsStore = defineStore('movements', () => {
       generatedCount = generated.generatedCount
       generatedIds = generated.generatedIds
     })
-    void financialStateStore.acceptWrite(() => publishSubscriptionCreate(subscriptionId), {
-      failureMessage: SUBSCRIPTION_FAILURE_MESSAGE,
-    })
+    warnIfSubscriptionNotSaved(
+      useSyncStore().runIntention(publishSubscriptionCreate(subscriptionId), false),
+    )
     // `materializeDueSubscriptions` may also push already-due charges as
     // ordinary transactions in the same commit — publish those creates too.
-    void financialStateStore.acceptWrite(() => publishMovementsCreate(generatedIds), {
-      failureMessage: MOVEMENT_FAILURE_MESSAGE,
-    })
+    void useSyncStore().runIntention(publishMovementsCreate(generatedIds), false)
     showToast(
       generatedCount > 0
         ? `Suscripción guardada y ${generatedCount} gasto generado.`
@@ -554,9 +548,7 @@ export const useMovementsStore = defineStore('movements', () => {
       subscription.startDate = dates.startDate
       subscription.nextChargeDate = dates.nextChargeDate
     })
-    void financialStateStore.acceptWrite(() => publishSubscriptionUpdate(id), {
-      failureMessage: SUBSCRIPTION_FAILURE_MESSAGE,
-    })
+    warnIfSubscriptionNotSaved(useSyncStore().runIntention(publishSubscriptionUpdate(id), false))
     showToast('Suscripción actualizada.')
     return true
   }
@@ -571,23 +563,23 @@ export const useMovementsStore = defineStore('movements', () => {
         subscription.active = active
       }
     })
-    void financialStateStore.acceptWrite(() => publishSubscriptionUpdate(id), {
-      failureMessage: SUBSCRIPTION_FAILURE_MESSAGE,
-    })
+    warnIfSubscriptionNotSaved(useSyncStore().runIntention(publishSubscriptionUpdate(id), false))
     showToast(active ? 'Suscripción reactivada.' : 'Suscripción pausada.')
   }
 
   function deleteSubscription(id: string): void {
+    const version = financialStateStore.subscriptions.find((item) => item.id === id)?.version
     financialStateStore.commitState((draft) => {
       draft.subscriptions = draft.subscriptions.filter((item) => item.id !== id)
     })
-    void financialStateStore.acceptWrite(() => publishSubscriptionRemove(id), {
-      failureMessage: SUBSCRIPTION_FAILURE_MESSAGE,
-    })
+    warnIfSubscriptionNotSaved(
+      useSyncStore().runIntention(publishSubscriptionRemove(id, version), false),
+    )
     showToast('Suscripción eliminada. Sus gastos ya creados se conservan.')
   }
 
   return {
+    cashAccounts,
     subscriptions,
     years,
     monthGroups,

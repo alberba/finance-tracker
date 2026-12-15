@@ -1,5 +1,52 @@
-import { categoryNameOf } from '../../lib/categories'
-import type { Category, Instrument, InstrumentQuoteSource } from '../../scripts/types'
+import type { Instrument, InstrumentQuoteSource, InstrumentType } from '../../scripts/types'
+import { isTrade } from '../transactions/movement-types'
+
+/** The market every crypto instrument shares (#622, ADR 0012): Bitvavo's `BTC` is that instrument, directly. */
+export const CRYPTO_MARKET = 'cripto'
+
+/**
+ * The market an instrument belongs to, as its identity key part: crypto is
+ * always `cripto`; anything else is the market as written, upper-cased
+ * (empty when unknown, as for an instrument typed from the entry form).
+ */
+export function marketKeyFor(market: string | null | undefined, type?: string | null): string {
+  return type === 'crypto'
+    ? CRYPTO_MARKET
+    : String(market ?? '')
+        .trim()
+        .toUpperCase()
+}
+
+/** The identity of an instrument (#622): visible symbol + market. */
+export function instrumentIdentityKey(
+  instrument: Pick<Instrument, 'symbol' | 'market' | 'type'>,
+): string {
+  return `${normalizeSymbol(instrument.symbol)}|${marketKeyFor(instrument.market, instrument.type)}`
+}
+
+/**
+ * The instrument a typed symbol names: the exact (symbol, market) match,
+ * or — when the market is not in play — the only instrument with that
+ * symbol. `undefined` when several share the symbol under different
+ * markets and none matches exactly: the caller creates a new one.
+ */
+export function findInstrumentByIdentity(
+  instruments: readonly Pick<Instrument, 'id' | 'symbol' | 'market' | 'type'>[],
+  symbol: string,
+  market?: string | null,
+  type?: InstrumentType | null,
+): (typeof instruments)[number] | undefined {
+  const wanted = `${normalizeSymbol(symbol)}|${marketKeyFor(market, type)}`
+  const exact = instruments.find((instrument) => instrumentIdentityKey(instrument) === wanted)
+  if (exact) return exact
+  // An explicit market (even the empty one) asks for that exact identity;
+  // only an unspecified market may fall back to the unique symbol match.
+  if (market !== undefined || type === 'crypto') return undefined
+  const bySymbol = instruments.filter(
+    (instrument) => normalizeSymbol(instrument.symbol) === normalizeSymbol(symbol),
+  )
+  return bySymbol.length === 1 ? bySymbol[0] : undefined
+}
 
 export function symbolsMatchInstrument(
   transactionSymbol: unknown,
@@ -10,7 +57,7 @@ export function symbolsMatchInstrument(
   if (normalizedTransactionSymbol === normalizedInstrumentSymbol) return true
   const normalizedQuoteSymbol = normalizeSymbol(instrument.quoteSymbol || instrument.symbol)
   if (normalizedTransactionSymbol === normalizedQuoteSymbol) return true
-  if (instrument.provider.toLowerCase() !== 'yahoo') return false
+  if (String(instrument.provider ?? '').toLowerCase() !== 'yahoo') return false
   if (instrument.type === 'crypto') {
     return (
       stripCryptoQuoteCurrency(normalizedTransactionSymbol) ===
@@ -27,19 +74,17 @@ export function symbolsMatchInstrument(
   )
 }
 
-/** A movement the instrument would take when its existing movements are linked. */
+/**
+ * A movement that points at another instrument (or none, in old data)
+ * whose symbol this instrument would take when linked. The account no
+ * longer plays a part: the linking movement carries its own destination.
+ */
 export function isUnlinkedMovementForInstrument(
   transaction: { type: string; symbol?: string; categoryId?: string | null; instrumentId?: string },
   instrument: Instrument,
-  assetName?: string,
-  categories: readonly Category[] = [],
 ): boolean {
-  if (transaction.type !== 'investment' || transaction.instrumentId) return false
-  if (symbolsMatchInstrument(transaction.symbol, instrument)) return true
-  return (
-    !transaction.symbol &&
-    Boolean(assetName && categoryNameOf(categories, transaction.categoryId) === assetName)
-  )
+  if (!isTrade(transaction.type) || transaction.instrumentId === instrument.id) return false
+  return symbolsMatchInstrument(transaction.symbol, instrument)
 }
 
 /**
@@ -55,16 +100,9 @@ export function unlinkedMovementIdsForInstrument<
     categoryId?: string | null
     instrumentId?: string
   },
->(
-  transactions: readonly T[],
-  instrument: Instrument,
-  assetName?: string,
-  categories: readonly Category[] = [],
-): string[] {
+>(transactions: readonly T[], instrument: Instrument): string[] {
   return transactions
-    .filter((transaction) =>
-      isUnlinkedMovementForInstrument(transaction, instrument, assetName, categories),
-    )
+    .filter((transaction) => isUnlinkedMovementForInstrument(transaction, instrument))
     .map((transaction) => transaction.id)
 }
 

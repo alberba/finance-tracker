@@ -1,5 +1,5 @@
 /**
- * Web Crypto key handling for the client-side cache (WP7).
+ * Web Crypto key handling for the client-side cache.
  *
  * The AES-GCM key is generated `extractable: false` and stored as a
  * `CryptoKey` object directly in IndexedDB (structured-clone-able,
@@ -9,7 +9,7 @@
  * unreadable even if the cache database itself somehow survived.
  *
  * This is defense-in-depth for the IndexedDB cache at rest on the device,
- * not a replacement for WP12's server-side `integration_credentials`
+ * not a replacement for the server-side `integration_credentials`
  * encryption — those are separate concerns.
  *
  * Every operation is an `Effect` with a typed `ClientStorageError`: opening

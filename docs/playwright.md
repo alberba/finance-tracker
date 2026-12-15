@@ -4,10 +4,10 @@ Las reglas de test y E2E están en [TESTING_STANDARDS.md](../TESTING_STANDARDS.m
 este documento es el runbook de la suite de navegador. Si hay contradicción, manda el estándar.
 
 La suite de navegador se divide en recorridos funcionales, smoke y escenarios especializados
-de sync. Todo cliente autenticado usa sync. Funcional ejecuta el
-build Node + SQLite de producción; sync ejecuta el Worker compilado con D1 local, y autenticación
-ejecuta otro Worker compilado con proveedores simulados. `playwright.shared.ts` configura los dos primeros
-runtimes. Los tres conservan usuarios aislados y las APIs reales de inicialización/importación.
+de sync. Todo cliente autenticado usa sync. Las tres ejecutan el build Node + SQLite de
+producción sobre una base temporal; autenticación añade proveedores simulados.
+`playwright.shared.ts` configura funcional y sync. Las tres conservan usuarios aislados y las APIs
+reales de inicialización/importación.
 
 ## Comandos
 
@@ -63,90 +63,46 @@ con `bun run test:e2e --project=firefox` o `bun run test:e2e --project=webkit`. 
 comparten los escenarios de desktop.
 `bun run test:e2e --project='*'` incluye todos los proyectos.
 
-## Estabilidad
+## Diagnóstico
 
-- Cada escenario crea un usuario aislado, inicializa su espacio por la API y carga los datos de
-  prueba mediante el formato de backup de la aplicación. Los runners de CI tienen bases SQLite/D1 independientes.
-- La navegación espera `html[data-finance-ready="true"]`, que señala hidratación y bindings completos.
-  Para recargar, `tracker.reload()`; lint rechaza `page.reload()` en los specs.
-- Funcional paraleliza escenarios sobre usuarios y contextos propios. Autenticación conserva
-  un worker porque sus pruebas modifican la política global; sync conserva su planificación serial.
-  Trace y vídeo conservan su función diagnóstica.
-- En CI, un caso que solo pasa al reintentarlo también falla el gate (`failOnFlakyTests`).
-  El reintento conserva su función diagnóstica; no convierte una carrera en un resultado verde.
-- Los vídeos del runtime compartido se graban a 30 fps con cursor, resaltado del objetivo y título
-  de acción. Firefox y WebKit capturan hasta 25 fps. En local, añade `--retries=1` para grabar el
-  reintento de un fallo.
-- `@smoke` identifica recorridos críticos.
-- Desktop cubre los flujos funcionales. Pixel 5 cubre el smoke móvil una sola vez.
-- No uses `waitForTimeout`; espera una respuesta, URL, locator o señal explícita de la aplicación.
+Las reglas de aislamiento, esperas, `@smoke` y reintentos están en
+[TESTING_STANDARDS › E2E](../TESTING_STANDARDS.md#e2e). Para diagnosticar un fallo:
 
-Si una prueba falla, abre `playwright-report/index.html`. Las trazas se inspeccionan con:
-
-```bash
-bunx playwright show-trace test-results/ruta-a-trace.zip
-```
+- Abre `playwright-report/index.html`. Las trazas se inspeccionan con
+  `bunx playwright show-trace test-results/ruta-a-trace.zip`.
+- El vídeo se graba en el primer reintento. En local no hay reintentos: añade `--retries=1` para
+  grabar el de un fallo.
+- En CI, el artifact `playwright-report` combina los blob reports cuando falla funcional o sync.
 
 ## CI
 
-Una PR ejecuta calidad en tres jobs paralelos (lint y typecheck, Vitest sin cobertura,
-y migraciones D1 más build) y un único job de navegador: `@smoke` de la app y `@smoke` de
-autenticación. No necesita labels. Los cambios que solo modifican Markdown no disparan CI;
-los scripts y la configuración dentro de `docs/` sí lo hacen. Añadir un label no repite el CI.
+El reparto de jobs está en `.github/workflows/` (`playwright.yml` para PR y push,
+`browser-regression.yml` para la regresión completa). Lo que no se ve en los YAML:
 
-En los pushes a `main`, `Reuse validated PR` busca un run de **CI** de PR terminado en verde,
-para el head de la PR que produjo ese merge. Descarga su artifact `validated-tree` (siete días)
-y compara el árbol Git realmente probado con el del push: incluye código, configuración y workflows.
-Un árbol idéntico reutiliza la validación y omite lint/tipos, Vitest y migraciones. Si cambió el
-contenido del merge, es un push directo, caducó el artifact o falla la consulta a GitHub, se ejecutan
-esos checks de respaldo. Nunca se reutiliza un run fallido o incompleto.
+- En la PR, los navegadores solo ejecutan smoke. **Browser regression** (lunes 05:00 UTC y
+  `workflow_dispatch`) ejecuta todo lo demás y no bloquea el despliegue: para cambios de riesgo,
+  lánzalo sobre la rama de la PR antes de mezclar.
+- El build de CI nunca corre en push: el despliegue ya construye la imagen Docker del commit
+  mezclado. El despliegue espera el CI verde del push sin repetir navegadores.
+- Los jobs instalan el Chromium que corresponde a `@playwright/test` del lockfile: un bump del
+  paquete trae su navegador solo. Las fuentes se sirven desde `public/fonts`, así que el render no
+  depende de las del sistema.
+- Autenticación corre con un solo worker: sus pruebas reescriben `auth_policy`, una fila global
+  que comparten todos los usuarios.
+- Antes de abrir la PR, aplica la [validación según el cambio](../CONTRIBUTING.md#antes-de-abrir-el-pr).
 
-El build de CI se ejecuta en PR y ejecuciones manuales, nunca en push: el despliegue ya construye
-la imagen Docker del commit mezclado antes de recrear el contenedor. El despliegue de Oracle espera
-el CI verde del push (validación reutilizada o checks de respaldo), sin repetir navegadores.
-Una ejecución manual de **CI** ejecuta calidad y build y no dispara despliegue.
-
-**Browser regression** (`browser-regression.yml`) ejecuta Vitest, autenticación, funcional en cuatro
-shards y sync, los lunes a las 05:00 UTC y bajo demanda con
-`workflow_dispatch` sobre la rama seleccionada. No forma parte del gate de entrega ni dispara
-el despliegue. Para cambios de riesgo, ejecuta este workflow en la rama de la PR antes de mezclar;
-los fallos programados quedan visibles en Actions y en las notificaciones de GitHub del workflow.
-
-Antes de abrir la PR, aplica la [validación según el cambio](../CONTRIBUTING.md#antes-de-abrir-el-pr):
-solo texto documental requiere revisión de enlaces, instrucciones, formato y diff;
-código, configuración o contenido ejecutable requieren gate y smoke en secuencia.
-Los jobs de navegador corren en `ubuntu-latest` e instalan con `playwright install --with-deps` el
-Chromium que corresponde a `@playwright/test` en el lockfile: no hay etiqueta de imagen que
-actualizar, así que un bump del paquete trae su navegador solo. Las fuentes de la interfaz se sirven
-desde `public/fonts`, así que el render no depende de las fuentes del sistema. El setup común (bun,
-Node, install con lockfile, incluido el addon SQLite precompilado, y la caché de Chromium por
-versión de Playwright) vive en `.github/actions/setup`. El job final comprueba el tiempo desde el
-inicio del workflow, incluida la preparación y espera de runners, contra el presupuesto de
-360 segundos.
-La auditoría de dependencias vive en `audit.yml` (semanal y manual).
-
-Los cuatro shards funcionales se asignan por duración, manteniendo cada spec en un runner. El historial
-en `tests/e2e/functional-durations.json` viene del CI #37229326363 (commit `b40f81a`); cada entrada
-contiene milisegundos totales y número de casos. `scripts/e2e-functional-shard.ts` descubre los
-specs actuales con Playwright y estima los nuevos con la media por caso, de modo que añadir un
-spec no requiere registrarlo para que corra. Para recalibrar, combina los blob reports con
+Los cuatro shards funcionales se asignan por duración con `tests/e2e/functional-durations.json`
+(milisegundos totales y número de casos por spec). Un spec nuevo no necesita registrarse: se
+estima con la media por caso. Para recalibrar, combina los blob reports de un run de CI con
 `bunx playwright merge-reports --reporter json <directorio>` y actualiza los totales por spec.
-
-El artifact `playwright-report` combina los blob reports cuando falla funcional o sync.
-Las ejecuciones anteriores de la misma rama se cancelan y los artifacts se conservan siete días.
-El despliegue usa un workflow independiente: ver `docs/operations/self-hosting.md`.
 
 ## Mantener el presupuesto
 
-Antes de añadir escenarios, aplica los [criterios E2E de los estándares](../CODING_STANDARDS.md#e2e).
-El coste dominante era repetir preparación y arranque: D1 emulada añade un intercambio entre
-procesos a cada consulta y la importación hace muchas. Los recorridos de producto ahora usan
-SQLite transaccional del runtime de producción; Worker/D1 sigue cubierto por sync y auth.
-Los runtimes de navegador corren en paralelo, con puertos, bases, builds y cachés independientes.
+Antes de añadir escenarios, aplica los [criterios E2E de los estándares](../TESTING_STANDARDS.md#e2e).
+El coste dominante es repetir preparación y arranque, sobre todo las importaciones con muchas
+consultas.
 
-Después de cambiar la infraestructura, ejecuta una vez `bun run test:all` y una vez Browser regression
-sobre el mismo commit. Guarda resultados, duración y enlace de CI; un retry exitoso no cuenta como
-estabilidad. Los 360 s son de reloj: ejecuta la local con la máquina libre (otra sesión corriendo
+Los 360 s son de reloj: ejecuta la medición local con la máquina libre (otra sesión corriendo
 Vitest basta para romperla) y comprueba la carga que anota el informe. Si local y CI discrepan,
 manda CI, cuyo runner no comparte CPU. Si se excede el presupuesto, revisa primero los arranques
 repetidos, la capa de prueba y el aislamiento antes de modificar concurrencia.
@@ -156,16 +112,16 @@ repetidos, la capa de prueba y el aislamiento antes de modificar concurrencia.
 - Antes de probar un worktree nuevo o después de cambiar de rama/lockfile, ejecuta
   `bun run setup:worktree`: sincroniza dependencias con `--frozen-lockfile`, prepara `.dev.vars`
   y aplica migraciones. El setup también sincroniza un `node_modules` que ya exista.
-  Sin `TEST_AUTH_ENABLED`, las llamadas de autenticación de test no inicializan el usuario aislado.
-  Las identidades de prueba no tienen privilegios especiales de propietario.
+  El servidor de los E2E no lee `.dev.vars` (solo `COINGECKO_API_KEY`): activa él mismo
+  `TEST_AUTH_ENABLED` y genera sus secretos. Las identidades de prueba no tienen privilegios especiales de propietario.
 - `bun run test:e2e` arranca su propio servidor (`reuseExistingServer: false`) en un puerto derivado
   de la ruta del worktree. En CI usa 4321 (4322 para sync). Para un servidor ya arrancado,
   pásalo con `PLAYWRIGHT_BASE_URL`.
 - Las compilaciones y las cachés Vite de los tests viven en `.scratch/`, separadas de `dist/` y
   del dev server del usuario. Las bases de datos son temporales por invocación y se borran al salir.
-  D1 usa tmpfs en Linux para evitar fsync por fila al preparar datos; los contenedores reservan 1 GiB
+  SQLite usa tmpfs en Linux para evitar fsync por fila al preparar datos; los contenedores reservan 1 GiB
   de memoria compartida. `PLAYWRIGHT_STORAGE_DIR` permite elegir otro directorio temporal.
-- El Worker de auth tiene su propia caché y compilación. No pares el `bun run dev` del usuario.
+- El servidor de auth tiene su propia caché y compilación. No pares el `bun run dev` del usuario.
 
 Para saber si un fallo ya existía, lanza el spec en un worktree de `main`; `git stash` usa una
 pila compartida entre worktrees y no se toca:

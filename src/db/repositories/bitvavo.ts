@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm'
-import type { BatchItem } from 'drizzle-orm/batch'
 import Decimal from 'decimal.js'
 import {
+  accounts as sqliteAccounts,
   bitvavoConnections,
   bitvavoPreviews,
   bitvavoSkipped,
@@ -13,13 +13,7 @@ import {
   integrationCredentials,
 } from '../schema'
 import type { EncryptedEnvelope } from '../../lib/server/crypto/data-encryption'
-import {
-  nowIso,
-  runInTransaction,
-  type Db,
-  RejectedCommandError,
-  assertOwnedReferences,
-} from './shared'
+import { nowIso, type Db, RejectedCommandError, assertOwnedReferences } from './shared'
 import * as transactionRepository from './transactions'
 import * as market from './market'
 import { lift, runWithDb } from '../database'
@@ -30,6 +24,7 @@ import type {
   RemoteOperation,
   SkippedOperation,
 } from '../../lib/bitvavo-types'
+import { flattenOperation, nestOperation, tradeDetailOf } from '../../lib/operation'
 
 async function getConnectionSql(db: Db, userId: string) {
   const [row] = await db
@@ -61,7 +56,7 @@ async function saveConnectionSql(
     throw new RejectedCommandError('La reserva de Bitvavo ha caducado.')
   await assertOwnedReferences(db, userId, { accountId: input.accountId })
   const now = nowIso()
-  await atomic(db, [
+  await db.batch([
     db
       .update(bitvavoConnections)
       .set({
@@ -194,7 +189,7 @@ async function finishRangeSql(
     ...skippedNow,
   ])
   const status: BitvavoSyncStatus = remaining.size ? 'warning' : 'success'
-  await atomic(db, [
+  await db.batch([
     db
       .update(bitvavoConnections)
       .set({
@@ -277,7 +272,7 @@ async function disconnectSql(db: Db, userId: string, token: string) {
   const connection = await getConnectionSql(db, userId)
   if (connection && connection.lockToken !== token)
     throw new RejectedCommandError('La reserva de Bitvavo ha caducado.')
-  await atomic(db, [
+  await db.batch([
     db.delete(bitvavoPreviews).where(eq(bitvavoPreviews.userId, userId)),
     db.delete(bitvavoSkipped).where(eq(bitvavoSkipped.userId, userId)),
     db.delete(bitvavoConnections).where(eq(bitvavoConnections.userId, userId)),
@@ -322,22 +317,6 @@ async function listAuditSql(db: Db, userId: string) {
     .orderBy(integrationAuditEvents.createdAt)
 }
 
-async function atomic(
-  db: Db,
-  statements: [
-    BatchItem<'sqlite'> & PromiseLike<unknown>,
-    ...(BatchItem<'sqlite'> & PromiseLike<unknown>)[],
-  ],
-) {
-  if ('batch' in db && typeof db.batch === 'function') {
-    await db.batch(statements)
-  } else {
-    await runInTransaction(db, async () => {
-      for (const statement of statements) await statement
-    })
-  }
-}
-
 async function listInstrumentsSql(db: Db, userId: string) {
   const links = await runWithDb(db, market.listUserInstrumentsByUser(userId))
   return runWithDb(db, market.listInstrumentsByIds(links.map((link) => link.instrumentId)))
@@ -345,7 +324,57 @@ async function listInstrumentsSql(db: Db, userId: string) {
 
 async function matchingInstrumentsSql(db: Db, userId: string, symbol: string) {
   const instruments = await listInstrumentsSql(db, userId)
-  return instruments.filter((instrument) => instrument.normalizedSymbol === symbol)
+  // #622: identity is (visible symbol, mercado); Bitvavo symbols are crypto.
+  return instruments.filter(
+    (instrument) => instrument.normalizedSymbol === symbol && instrument.market === 'cripto',
+  )
+}
+
+/**
+ * The investment account an imported operation lands in (#622): every
+ * operation carries one. The configured account itself when it is an
+ * investment account; else the destination the same instrument already
+ * uses; else an investment account of the same name as the configured one;
+ * else the only investment account; else the configured account.
+ */
+async function resolveDestinationSql(
+  db: Db,
+  userId: string,
+  configuredAccountId: string,
+  instrumentId: string,
+): Promise<string> {
+  const owned = await db.select().from(sqliteAccounts).where(eq(sqliteAccounts.userId, userId))
+  const byId = new Map(owned.map((account) => [account.id, account]))
+  const configured = byId.get(configuredAccountId)
+  if (configured?.kind === 'investment') return configured.id
+  const details = await db
+    .select({ destinationAccountId: transactions.destinationAccountId })
+    .from(investmentTradeDetails)
+    .innerJoin(transactions, eq(investmentTradeDetails.transactionId, transactions.id))
+    .where(
+      and(
+        eq(investmentTradeDetails.userId, userId),
+        eq(investmentTradeDetails.instrumentId, instrumentId),
+      ),
+    )
+    .orderBy(sql`${transactions.date} desc`)
+  const held = details.find(
+    (row) => row.destinationAccountId && byId.get(row.destinationAccountId)?.kind === 'investment',
+  )
+  if (held?.destinationAccountId) return held.destinationAccountId
+  const investments = owned.filter(
+    (account) => account.kind === 'investment' && !account.isArchived,
+  )
+  const sameName = investments.find(
+    (account) =>
+      account.name.trim().toLowerCase() ===
+      String(configured?.name ?? '')
+        .trim()
+        .toLowerCase(),
+  )
+  if (sameName) return sameName.id
+  if (investments.length === 1) return investments[0].id
+  return configuredAccountId
 }
 
 export type OperationOutcome = 'created' | 'updated' | 'unchanged'
@@ -385,11 +414,11 @@ function amountMinorOf(operation: RemoteOperation): number {
   return amountMinor
 }
 
-function tradeDetailOf(
+function tradeDetailValues(
   userId: string,
   transactionId: string,
   operation: RemoteOperation,
-  instrumentId: string | null,
+  instrumentId: string,
   createdAt: string,
   now: string,
 ) {
@@ -397,7 +426,6 @@ function tradeDetailOf(
     userId,
     transactionId,
     instrumentId,
-    symbol: operation.symbol,
     side: operation.side,
     quantity: operation.quantity,
     priceMinor: new Decimal(operation.unitPrice).times(100).toDecimalPlaces(0).toNumber(),
@@ -408,9 +436,36 @@ function tradeDetailOf(
   }
 }
 
+/**
+ * The fila this repository publishes above itself (#623): the provider
+ * operation nested through the Operation module, never the DB-shaped row.
+ */
+function publishedTradeDetail(operation: RemoteOperation, instrumentId: string) {
+  const nested = nestOperation({
+    instrumentId,
+    side: operation.side,
+    units: Number(operation.quantity),
+    unitPrice: Number(operation.unitPrice),
+    fee: Number(operation.fee),
+  })
+  if (!nested) throw new RejectedCommandError('Operación Bitvavo incompleta.')
+  return tradeDetailOf(nested, 'EUR')
+}
+
+/**
+ * The catalog instrument for a Bitvavo symbol (#622): matched by (symbol,
+ * `cripto`) among the user's instruments; created (catalog + tracking
+ * link) when the symbol is new, without consulting any provider.
+ */
 async function uniqueInstrumentSql(db: Db, userId: string, symbol: string) {
   const matches = await matchingInstrumentsSql(db, userId, symbol)
-  return matches.length === 1 ? matches[0].id : null
+  if (matches.length === 1) return matches[0].id
+  const catalog = await runWithDb(
+    db,
+    market.findOrCreateInstrument({ symbol, market: 'cripto', type: 'crypto', currency: 'EUR' }),
+  )
+  await runWithDb(db, market.ensureUserInstrument(userId, catalog.id))
+  return catalog.id
 }
 
 /**
@@ -439,12 +494,16 @@ async function applyOperationSql(
   if (transactionId && (!existing || existing.remoteOperation))
     throw new RejectedCommandError('El movimiento manual ya no está disponible.')
   const instrumentId = await uniqueInstrumentSql(db, userId, operation.symbol)
+  const destinationAccountId =
+    existing?.destinationAccountId ??
+    (await resolveDestinationSql(db, userId, accountId, instrumentId))
   const id = existing?.id ?? `bitvavo:${userId}:${operation.externalId}`
   const amountMinor = amountMinorOf(operation)
   const now = nowIso()
-  const detail = tradeDetailOf(userId, id, operation, instrumentId, now, now)
+  const detail = tradeDetailValues(userId, id, operation, instrumentId, now, now)
   const values = {
     accountId,
+    destinationAccountId,
     type: 'investment',
     date: operation.date,
     time: operation.time,
@@ -467,9 +526,11 @@ async function applyOperationSql(
     declared: existing?.declared ?? false,
     createdAt: existing?.createdAt ?? now,
     version: (existing?.version ?? 0) + 1,
-    tradeDetail: { ...detail, price: Number(operation.unitPrice), fee: Number(operation.fee) },
+    // The sync payload above this repository speaks the Operation module's
+    // vocabulary (#623); the DB-shaped `detail` stays in the insert below.
+    tradeDetail: publishedTradeDetail(operation, instrumentId),
   }
-  await atomic(db, [
+  await db.batch([
     db
       .insert(transactions)
       .values({
@@ -513,7 +574,7 @@ async function correctOperationSql(
     current?.instrumentId ?? (await uniqueInstrumentSql(db, userId, operation.symbol))
   const amountMinor = amountMinorOf(operation)
   const now = nowIso()
-  const detail = tradeDetailOf(
+  const detail = tradeDetailValues(
     userId,
     transactionId,
     operation,
@@ -521,14 +582,18 @@ async function correctOperationSql(
     current?.createdAt ?? now,
     now,
   )
+  const destinationAccountId =
+    movement.destinationAccountId ??
+    (await resolveDestinationSql(db, userId, movement.accountId, instrumentId))
   const values = {
+    destinationAccountId,
     date: operation.date,
     time: operation.time,
     amountMinor,
     remoteOperation: operation,
     updatedAt: now,
   }
-  await atomic(db, [
+  await db.batch([
     db
       .update(transactions)
       .set({ ...values, version: sql`${transactions.version} + 1` })
@@ -546,7 +611,7 @@ async function correctOperationSql(
         ...values,
         amount: amountMinor / 100,
         version: movement.version + 1,
-        tradeDetail: { ...detail, price: Number(operation.unitPrice), fee: Number(operation.fee) },
+        tradeDetail: publishedTradeDetail(operation, instrumentId),
       },
       now,
     ),
@@ -581,8 +646,10 @@ async function linkInstrumentSql(
     transactionRepository.getTradeDetailByTransaction(userId, transactionId),
   )
   if (!detail) throw new RejectedCommandError('Operación ausente.')
+  const relinked = nestOperation({ ...flattenOperation(detail), instrumentId })
+  if (!relinked) throw new RejectedCommandError('Operación ausente.')
   const now = nowIso()
-  await atomic(db, [
+  await db.batch([
     db
       .update(investmentTradeDetails)
       .set({ instrumentId, updatedAt: now })
@@ -603,7 +670,7 @@ async function linkInstrumentSql(
       {
         ...movement,
         version: movement.version + 1,
-        tradeDetail: { ...detail, instrumentId },
+        tradeDetail: tradeDetailOf(relinked, detail.currency),
       },
       now,
     ),

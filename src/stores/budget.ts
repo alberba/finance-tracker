@@ -6,16 +6,18 @@ import { useToast } from '../composables/useToast'
 import { buildBudgetViewModel } from '../domain/budget/view-model'
 import { plannedAmount, upsertBudgetCell } from '../lib/budget-cells'
 import { categoriesOfKind, categoryNameOf } from '../lib/categories'
-import { publishBudgetCells } from '../lib/client/budget-write'
+import { publishBudgetCellSet } from '../lib/client/budget-write'
 import type { Category } from '../scripts/types'
 import { round2 } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
+import { useSyncStore } from './sync'
 
 export const useBudgetStore = defineStore('budget', () => {
   const financialStateStore = useFinancialStateStore()
   const { showToast } = useToast()
 
   const viewModel = computed(() => buildBudgetViewModel(financialStateStore.state))
+  const budgetCells = computed(() => financialStateStore.budgetCells)
 
   function getCategoriesForType(type: Category['kind']): Category[] {
     return categoriesOfKind(financialStateStore.state.categories, type)
@@ -23,15 +25,21 @@ export const useBudgetStore = defineStore('budget', () => {
 
   function syncMonths(categoryId: string, year: number, amounts: Map<Month, number>): void {
     if (!amounts.size || !categoryId) return
-    // Addressed by the cell's own natural key — category, explicit year,
-    // month (ADR 0001; audit §4.4): the intention carries its year, so
-    // editing another year's cell never depends on the active year. The
-    // category settling and the per-month publication live in budget-write;
-    // a cell that never queues now surfaces instead of passing silently.
-    void financialStateStore.acceptWrite(
-      () => publishBudgetCells(categoryId, year, amounts, financialStateStore.currency),
-      { failureMessage: 'No se pudo guardar el presupuesto.' },
-    )
+    const currency = financialStateStore.currency
+    void (async () => {
+      // Addressed by the cell's own natural key — category, explicit year,
+      // month (ADR 0001; audit §4.4): the intention carries its year, so
+      // editing another year's cell never depends on the active year. The
+      // category id is the one the cell already carries (#624); its create,
+      // if still landing in the queue, is awaited inside the intention so
+      // the cell does not overtake it.
+      for (const [month, amount] of amounts) {
+        await useSyncStore().runIntention(
+          publishBudgetCellSet(categoryId, year, month, amount, currency),
+          undefined,
+        )
+      }
+    })()
   }
 
   /** Fixes one cell's amount: the year travels in the intention (#609). */
@@ -76,6 +84,7 @@ export const useBudgetStore = defineStore('budget', () => {
 
   return {
     viewModel,
+    budgetCells,
     getCategoriesForType,
     updateBudgetValue,
     saveBudgetPlan,

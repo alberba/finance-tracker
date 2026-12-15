@@ -4,7 +4,6 @@ import { computed } from 'vue'
 import { useToast } from '../composables/useToast'
 import { buildGoalsViewModel, previewGoalEdit, type GoalDraft } from '../domain/goals/view-model'
 import { publishCategoryCreate } from '../lib/client/category-write'
-import { goalById } from '../lib/goals'
 import { newId } from '../lib/client/ids'
 import {
   publishSavingGoalCreate,
@@ -12,8 +11,10 @@ import {
   publishSavingGoalUpdate,
 } from '../lib/client/saving-goal-write'
 import type { Category, Goal, GoalKey } from '../scripts/types'
+import { MOVEMENT_TYPES } from '../domain/transactions/movement-types'
 import { round2 } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
+import { useSyncStore } from './sync'
 import { useUiStore } from './ui'
 
 export type SavingGoalInput = Omit<Goal, 'id' | 'key'>
@@ -34,9 +35,13 @@ export const useGoalsStore = defineStore('goals', () => {
   /**
    * A savings-goal save that cannot be queued (an unresolved category, above
    * all) must not pass as saved: the success notice already shown is
-   * replaced by the failure (#612). `acceptWrite` owns that surfacing.
+   * replaced by the failure (#612).
    */
-  const GOAL_FAILURE_MESSAGE = 'No se pudo guardar el objetivo de ahorro.'
+  function warnIfGoalNotSaved(published: Promise<boolean>): void {
+    void published.then((saved) => {
+      if (!saved) showToast('No se pudo guardar el objetivo de ahorro.')
+    })
+  }
 
   /** Deadline and monthly amount as given, rounded; what the input leaves out stays out. */
   function savingGoalPlan(
@@ -53,7 +58,7 @@ export const useGoalsStore = defineStore('goals', () => {
 
   function savingCategoryExists(categoryId: string | null): boolean {
     return financialStateStore.state.categories.some(
-      (category) => category.id === categoryId && category.kind === 'saving',
+      (category) => category.id === categoryId && MOVEMENT_TYPES[category.kind].savingsGoal,
     )
   }
 
@@ -71,20 +76,21 @@ export const useGoalsStore = defineStore('goals', () => {
     const trimmedName = name.trim()
     if (!trimmedName) return null
     const existing = financialStateStore.state.categories.find(
-      (category) => category.kind === 'saving' && category.name === trimmedName,
+      (category) => MOVEMENT_TYPES[category.kind].savingsGoal && category.name === trimmedName,
     )
     if (existing) return existing
     const category: Category = {
       id: newId(),
       kind: 'saving',
       name: trimmedName,
-      sortOrder: financialStateStore.state.categories.filter((item) => item.kind === 'saving')
-        .length,
+      sortOrder: financialStateStore.state.categories.filter(
+        (item) => MOVEMENT_TYPES[item.kind].savingsGoal,
+      ).length,
     }
     financialStateStore.commitState((draft) => {
       draft.categories.push(category)
     })
-    void publishCategoryCreate(category)
+    void useSyncStore().runIntention(publishCategoryCreate(category), undefined)
     return category
   }
 
@@ -111,9 +117,7 @@ export const useGoalsStore = defineStore('goals', () => {
         ...savingGoalPlan(input),
       })
     })
-    void financialStateStore.acceptWrite(() => publishSavingGoalCreate(id), {
-      failureMessage: GOAL_FAILURE_MESSAGE,
-    })
+    warnIfGoalNotSaved(useSyncStore().runIntention(publishSavingGoalCreate(id), false))
     showToast(message)
     return true
   }
@@ -121,16 +125,14 @@ export const useGoalsStore = defineStore('goals', () => {
   function updateSavingGoal(id: string, input: SavingGoalInput): boolean {
     if (!validSavingGoal(input)) return false
     financialStateStore.commitState((draft) => {
-      const goal = goalById(draft.goals, id)
+      const goal = draft.goals.find((item) => item.id === id)
       if (!goal) return
       goal.name = input.name.trim()
       goal.categoryId = input.categoryId
       goal.targetAmount = round2(input.targetAmount)
       Object.assign(goal, savingGoalPlan(input))
     })
-    void financialStateStore.acceptWrite(() => publishSavingGoalUpdate(id), {
-      failureMessage: GOAL_FAILURE_MESSAGE,
-    })
+    warnIfGoalNotSaved(useSyncStore().runIntention(publishSavingGoalUpdate(id), false))
     showToast('Objetivo de ahorro guardado.')
     return true
   }
@@ -151,21 +153,18 @@ export const useGoalsStore = defineStore('goals', () => {
       }
     })
     for (const id of affectedIds) {
-      void financialStateStore.acceptWrite(() => publishSavingGoalUpdate(id), {
-      failureMessage: GOAL_FAILURE_MESSAGE,
-    })
+      warnIfGoalNotSaved(useSyncStore().runIntention(publishSavingGoalUpdate(id), false))
     }
     showToast(message)
   }
 
   function removeSavingGoal(id: string): void {
+    const version = financialStateStore.state.goals.find((item) => item.id === id)?.version
     financialStateStore.commitState((draft) => {
       const index = draft.goals.findIndex((item) => item.id === id)
       if (index >= 0) draft.goals.splice(index, 1)
     })
-    void financialStateStore.acceptWrite(() => publishSavingGoalRemove(id), {
-      failureMessage: GOAL_FAILURE_MESSAGE,
-    })
+    warnIfGoalNotSaved(useSyncStore().runIntention(publishSavingGoalRemove(id, version), false))
     showToast('Objetivo de ahorro eliminado.')
   }
 

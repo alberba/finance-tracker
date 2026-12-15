@@ -4,10 +4,9 @@
  */
 
 import Database from 'better-sqlite3'
-import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
-import * as schema from '../../src/db/schema'
+import { createDb, type Db } from '../../src/db/sqlite'
 
 const MIGRATIONS_DIR = resolve(process.cwd(), 'migrations')
 
@@ -18,7 +17,7 @@ function readMigrationFiles(): string[] {
     .map((name) => readFileSync(resolve(MIGRATIONS_DIR, name), 'utf8'))
 }
 
-/** Mirrors `tests/integration/d1/setup.ts`'s statement splitting. */
+/** Mirrors `tests/integration/server/setup.ts`'s statement splitting. */
 function splitStatements(sql: string): string[] {
   return sql
     .split('--> statement-breakpoint')
@@ -26,7 +25,7 @@ function splitStatements(sql: string): string[] {
     .filter(Boolean)
 }
 
-export type LocalDb = BetterSQLite3Database<typeof schema>
+export type LocalDb = Db
 
 export interface LocalDatabase {
   db: LocalDb
@@ -47,6 +46,6 @@ export function openLocalDb(path: string): LocalDatabase {
       }
     }
   }
-  const db = drizzle(sqlite, { schema })
+  const db = createDb(sqlite)
   return { db, sqlite, close: () => sqlite.close() }
 }

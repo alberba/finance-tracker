@@ -1,7 +1,7 @@
 import { StockEventsApiError } from '../../../lib/server/stockevents'
 import { createJsonResponse } from '../../../lib/server/json-response'
 import { getDb } from '../../../db/client'
-import { getRuntimeEnvFromLocals } from '../../../lib/server/cloudflare-env'
+import { getRuntimeEnv } from '../../../lib/server/runtime-env'
 import { integrationCredentialsRepository } from '../../../db/repositories'
 import { requirePrincipal } from '../../../lib/server/api-auth'
 import { runServer } from '../../../lib/server/runtime'
@@ -12,8 +12,8 @@ const STOCKEVENTS_PROVIDER = 'stockevents'
 
 export async function readApiKey(locals: App.Locals): Promise<string> {
   const principal = requirePrincipal(locals)
-  const db = getDb(locals)
-  const env = getRuntimeEnvFromLocals(locals)
+  const db = getDb()
+  const env = getRuntimeEnv(locals)
   const credential = await runServer(
     db,
     integrationCredentialsRepository.getByProvider(principal.userId, STOCKEVENTS_PROVIDER, env),

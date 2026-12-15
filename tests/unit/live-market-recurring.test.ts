@@ -216,36 +216,42 @@ describe('reglas recurrentes y pendientes', () => {
     vi.stubGlobal('document', { getElementById: () => null })
     try {
       const financialStore = useFinancialStateStore()
-      financialStore.replaceState(makeState({
-        year: 2024,
-        currency: 'EUR',
-        accounts: [{ kind: 'cash', id: 'broker', name: 'Broker', openingBalance: 0 }],
-        categories: [
-          { id: 'Fondos Indexados', kind: 'investment', name: 'Fondos Indexados', sortOrder: 0 },
-        ],
-        transactions: [],
-        wealthSnapshots: [],
-        budgetCells: [],
-        goals: [],
-        contributions: [],
-        recurringRules: [],
-        pendingMovements: [],
-        instruments: [],
-        quotes: {},
-        stockEvents: {
-          enabled: true,
-          apiKey: 'se_live_key',
-          symbolMappings: [
-            { symbol: 'VWCE', sync: true, watchlistId: 'wl-1', targetSymbol: '', hidden: false },
+      financialStore.replaceState(
+        makeState({
+          year: 2024,
+          currency: 'EUR',
+          accounts: [
+            { kind: 'cash', id: 'broker', name: 'Broker', openingBalance: 0 },
+            { kind: 'investment', id: 'fondos-acc', name: 'Fondos Indexados', openingBalance: 0 },
           ],
-        },
-      }))
+          categories: [
+            { id: 'Fondos Indexados', kind: 'investment', name: 'Fondos Indexados', sortOrder: 0 },
+          ],
+          transactions: [],
+          wealthSnapshots: [],
+          budgetCells: [],
+          goals: [],
+          contributions: [],
+          recurringRules: [],
+          pendingMovements: [],
+          instruments: [],
+          quotes: {},
+          stockEvents: {
+            enabled: true,
+            apiKey: 'se_live_key',
+            symbolMappings: [
+              { symbol: 'VWCE', sync: true, watchlistId: 'wl-1', targetSymbol: '', hidden: false },
+            ],
+          },
+        }),
+      )
 
       const store = useRecurringStore()
       expect(
         await store.addRule({
           type: 'investment',
           accountId: 'broker',
+          destinationAccountId: 'fondos-acc',
           categoryId: 'Fondos Indexados',
           description: 'Aportación VWCE',
           amount: 100,
@@ -287,109 +293,111 @@ describe('reglas recurrentes y pendientes', () => {
   })
 })
 describe('valoración de cartera', () => {
-  it('corrige snapshots antiguos cuando los movimientos ya estaban enlazados', () => {
+  it('las unidades salen solo de los movimientos enlazados (#622)', () => {
     const financialStore = useFinancialStateStore()
-    financialStore.replaceState(makeState({
-      year: 2024,
-      currency: 'EUR',
-      accounts: [
-        { kind: 'cash', id: 'broker', name: 'Broker', openingBalance: 0 },
-        { kind: 'investment', id: 'crypto', name: 'Crypto', openingBalance: 0 },
-      ],
-      categories: [{ id: 'Crypto', kind: 'investment', name: 'Crypto', sortOrder: 0 }],
-      transactions: [
-        {
-          id: 'eth-buy',
-          date: '2024-01-01',
-          month: 1,
-          type: 'investment',
-          accountId: 'broker',
-          categoryId: 'Crypto',
-          description: 'Compra ETH',
-          amount: 2000,
-          symbol: 'ETH',
-          instrumentId: 'crypto-eth',
-          side: 'buy',
-          units: 1,
-          unitPrice: 2000,
-        },
-      ],
-      wealthSnapshots: [],
-      budgetCells: [],
-      goals: [],
-      contributions: [],
-      recurringRules: [],
-      pendingMovements: [],
-      instruments: [
-        {
-          id: 'crypto-eth',
-          type: 'crypto',
-          symbol: 'ETH',
-          market: '',
-          currency: 'EUR',
-          provider: 'coingecko',
-          active: true,
-          holdingUnits: 0,
-          holdingsAsOf: '2026-07-10',
-          holdingsUpdatedAt: '2026-07-10T10:00:00.000Z',
-        },
-      ],
-      quotes: {},
-    }))
+    financialStore.replaceState(
+      makeState({
+        year: 2024,
+        currency: 'EUR',
+        accounts: [
+          { kind: 'cash', id: 'broker', name: 'Broker', openingBalance: 0 },
+          { kind: 'investment', id: 'crypto', name: 'Crypto', openingBalance: 0 },
+        ],
+        categories: [{ id: 'Crypto', kind: 'investment', name: 'Crypto', sortOrder: 0 }],
+        transactions: [
+          {
+            id: 'eth-buy',
+            date: '2024-01-01',
+            month: 1,
+            type: 'investment',
+            accountId: 'broker',
+            categoryId: 'Crypto',
+            description: 'Compra ETH',
+            amount: 2000,
+            symbol: 'ETH',
+            instrumentId: 'crypto-eth',
+            side: 'buy',
+            units: 1,
+            unitPrice: 2000,
+          },
+        ],
+        wealthSnapshots: [],
+        budgetCells: [],
+        goals: [],
+        contributions: [],
+        recurringRules: [],
+        pendingMovements: [],
+        instruments: [
+          {
+            id: 'crypto-eth',
+            type: 'crypto',
+            symbol: 'ETH',
+            market: 'cripto',
+            currency: 'EUR',
+            provider: 'coingecko',
+            active: true,
+          },
+        ],
+        quotes: {},
+      }),
+    )
     const marketStore = useMarketStore()
     expect(marketStore.valuation.instruments[0].units).toBe(1)
   })
 
-  it('suma los títulos de AGED con el ticker AGED.MI sin vincular el movimiento', () => {
+  it('suma los títulos de AGED vinculados por su instrumento', () => {
     const financialStore = useFinancialStateStore()
-    financialStore.replaceState(makeState({
-      year: 2024,
-      currency: 'EUR',
-      accounts: [
-        { kind: 'cash', id: 'broker', name: 'Broker', openingBalance: 0 },
-        { kind: 'investment', id: 'aged', name: 'ETF AGED', openingBalance: 0 },
-      ],
-      categories: [{ id: 'ETF AGED', kind: 'investment', name: 'ETF AGED', sortOrder: 0 }],
-      transactions: [
-        {
-          id: 'aged-buy',
-          date: '2024-01-01',
-          month: 1,
-          type: 'investment',
-          accountId: 'broker',
-          categoryId: 'ETF AGED',
-          description: 'Compra AGED',
-          amount: 45,
-          symbol: 'AGED',
-          side: 'buy',
-          units: 5,
-        },
-      ],
-      wealthSnapshots: [],
-      budgetCells: [],
-      goals: [],
-      contributions: [],
-      recurringRules: [],
-      pendingMovements: [],
-      instruments: [
-        {
-          id: 'aged-mi',
-          type: 'etf',
-          symbol: 'AGED.MI',
-          market: '',
-          currency: 'EUR',
-          provider: 'yahoo',
-          active: true,
-        },
-      ],
-      quotes: {},
-    }))
+    financialStore.replaceState(
+      makeState({
+        year: 2024,
+        currency: 'EUR',
+        accounts: [
+          { kind: 'cash', id: 'broker', name: 'Broker', openingBalance: 0 },
+          { kind: 'investment', id: 'aged', name: 'ETF AGED', openingBalance: 0 },
+        ],
+        categories: [{ id: 'ETF AGED', kind: 'investment', name: 'ETF AGED', sortOrder: 0 }],
+        transactions: [
+          {
+            id: 'aged-buy',
+            date: '2024-01-01',
+            month: 1,
+            type: 'investment',
+            accountId: 'broker',
+            categoryId: 'ETF AGED',
+            description: 'Compra AGED',
+            amount: 45,
+            symbol: 'AGED',
+            instrumentId: 'aged-mi',
+            side: 'buy',
+            units: 5,
+          },
+        ],
+        wealthSnapshots: [],
+        budgetCells: [],
+        goals: [],
+        contributions: [],
+        recurringRules: [],
+        pendingMovements: [],
+        instruments: [
+          {
+            id: 'aged-mi',
+            type: 'etf',
+            symbol: 'AGED',
+            market: '',
+            currency: 'EUR',
+            provider: 'yahoo',
+            active: true,
+          },
+        ],
+        quotes: {},
+      }),
+    )
 
     const marketStore = useMarketStore()
     expect(marketStore.valuation.instruments[0].units).toBe(5)
   })
 
-  it('cuenta los movimientos que solo casan por símbolo aunque el instrumento tenga otros enlazados', () => {
+  it('un movimiento sin instrumento no suma títulos a ninguno (#622)', () => {
     const buy = (id: string, units: number, instrumentId?: string) => ({
       id,
       date: '2026-01-01',
@@ -433,7 +441,8 @@ describe('valoración de cartera', () => {
       { now: new Date('2026-01-02T00:00:00Z') },
     )
 
-    expect(valuation.instruments.find((item) => item.instrument.id === 'eth')?.units).toBe(3)
+    expect(valuation.instruments.find((item) => item.instrument.id === 'eth')?.units).toBe(1)
+    expect(valuation.instruments.find((item) => item.instrument.id === 'btc')?.units).toBe(4)
   })
 
   it('suma títulos, convierte moneda y marca cotizaciones antiguas', () => {
@@ -445,7 +454,7 @@ describe('valoración de cartera', () => {
             id: 'btc',
             type: 'crypto',
             symbol: 'BTC',
-            market: '',
+            market: 'cripto',
             currency: 'USD',
             provider: 'coingecko',
             active: true,
@@ -477,6 +486,7 @@ describe('valoración de cartera', () => {
             description: 'Compra',
             amount: 1000,
             symbol: 'BTC',
+            instrumentId: 'btc',
             side: 'buy',
             units: 0.1,
           },
@@ -490,6 +500,7 @@ describe('valoración de cartera', () => {
             description: 'Venta',
             amount: -100,
             symbol: 'BTC',
+            instrumentId: 'btc',
             side: 'sell',
             units: 0.02,
           },

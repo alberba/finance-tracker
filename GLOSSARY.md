@@ -1,6 +1,6 @@
 # Finance Tracker
 
-Gestor de finanzas personales multiusuario. Los datos viven en SQLite (modelo relacional, _sync_; D1 en el destino Cloudflare)
+Gestor de finanzas personales multiusuario. Los datos viven en SQLite (modelo relacional, _sync_)
 y el cliente trabaja offline-first contra una cola de comandos.
 
 ## Language
@@ -37,9 +37,17 @@ movimiento, nunca por su mes contable.
 _Avoid_: mes del informe, cierre (es un punto de valoración de la cartera)
 
 **Operación**:
-La compra o venta que da contenido a un movimiento de inversión: símbolo, títulos, precio
-unitario y comisión. Viaja siempre dentro del comando del movimiento, nunca por separado.
+La compra, venta o apertura que da contenido a un movimiento de inversión: instrumento,
+títulos, precio unitario y comisión. Apunta siempre a un instrumento y lleva obligatoriamente
+la cuenta de inversión destino. Viaja siempre dentro del comando del movimiento, nunca por
+separado.
 _Avoid_: trade suelto, detalle
+
+**Movimiento de apertura**:
+El movimiento de inversión que recoge los títulos que ya se tenían al empezar a apuntarlos:
+fecha, títulos y precio de coste, sin dinero que salga de ninguna cuenta (importe cero). Es la
+única fuente de los títulos iniciales de una posición.
+_Avoid_: saldo inicial de títulos, holding manual
 
 **Plantilla de movimiento**:
 El conjunto de datos que describe qué movimiento hay que crear: tipo, importe, categoría,
@@ -104,16 +112,21 @@ misma.
 _Avoid_: regla recurrente, cargo fijo
 
 **Instrumento**:
-Lo que se compra y se vende: BTC, ETH, XDWH… Tiene un símbolo, un tipo (acción, ETF, fondo o
-cripto) y una cotización. No es un sitio donde haya dinero: eso es una cuenta, y por eso una
-cuenta no lleva símbolo (ADR 0011).
-_Avoid_: activo, valor, ticker (es el símbolo con el que cotiza)
+Lo que se compra y se vende: BTC, ETH, XDWH… Su identidad es el símbolo visible más el mercado
+(XDWH en Xetra no es XDWH en Londres; las criptos usan el mercado «cripto»), único en el
+catálogo compartido, que guarda además su tipo, su divisa y, si la tiene, su fuente de precio
+(proveedor y ticker). Un instrumento sin fuente se valora al precio de su última operación. La
+ficha de cada persona es solo el enlace con el catálogo: no guarda copia de sus datos, ni una
+cuenta fija, ni títulos iniciales. No es un sitio donde haya dinero: eso es una cuenta, y por
+eso una cuenta no lleva símbolo (ADR 0011, 0012).
+_Avoid_: activo, valor, ticker (es el símbolo con el que cotiza en su fuente)
 
 **Posición**:
 Lo que se tiene de un instrumento en una cuenta de inversión: títulos, precio medio de compra,
 valor, capital invertido, ganancia y peso dentro de la cuenta. Su clave es la pareja cuenta ×
-instrumento; una posición sin títulos no existe y los movimientos sin instrumento o sin títulos
-suman a la cuenta pero no forman posición.
+instrumento y sale solo de los movimientos —la apertura incluida— atribuidos a la cuenta por su
+destino obligatorio (ADR 0012). Una posición sin títulos no existe y los movimientos sin
+títulos suman a la cuenta pero no forman posición.
 _Avoid_: holding, activo (a secas), posición de una cuenta (la cuenta tiene posiciones, no es una)
 
 **Cierre**:

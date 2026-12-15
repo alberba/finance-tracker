@@ -1,8 +1,8 @@
 import { defineConfig } from 'vitest/config'
 
 /**
- * WP5 — separate config for the real-persistence test tier: real D1
- * (better-sqlite3-backed) plus `tests/integration/client-storage/`, which
+ * Separate config for the real-persistence test tier: real SQLite
+ * (`better-sqlite3`) plus `tests/integration/client-storage/`, which
  * runs the client queue/cache against `fake-indexeddb` (TESTING_STANDARDS 11).
  *
  * Kept apart from `vitest.config.ts` (which scopes `tests/unit/**` only,
@@ -11,11 +11,6 @@ import { defineConfig } from 'vitest/config'
  * and heavier than the pure unit tier.
  */
 export default defineConfig({
-  resolve: {
-    alias: {
-      'cloudflare:workers': new URL('./tests/stubs/cloudflare-workers.ts', import.meta.url).pathname,
-    },
-  },
   test: {
     name: 'integration',
     include: ['tests/integration/**/*.test.ts'],

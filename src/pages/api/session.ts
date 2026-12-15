@@ -1,5 +1,5 @@
 /**
- * `GET /api/session` (WP4) — pure read, never writes. Returns the
+ * `GET /api/session` — pure read, never writes. Returns the
  * authenticated principal plus the user's current sync revision cursor, so
  * a client can decide whether it needs to bootstrap or can resume from its
  * last known revision.
@@ -14,7 +14,7 @@ import { runServer } from '../../lib/server/runtime'
 export const GET: APIRoute = async ({ locals }) =>
   withApiErrorHandling('/api/session', async () => {
     const principal = requirePrincipal(locals)
-    const db = getDb(locals)
+    const db = getDb()
     const revisionRow = await runServer(db, syncRepository.getRevision(principal.userId))
 
     return jsonResponse(

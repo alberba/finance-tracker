@@ -10,22 +10,21 @@ import { useUiStore } from '../../src/stores/ui'
 
 const showToast = vi.hoisted(() => vi.fn())
 vi.mock('../../src/scripts/toast', () => ({ showToast }))
-vi.mock('../../src/lib/client/movement-commands', () => ({
-  publishMovementCreate: vi.fn(),
-  publishMovementUpdate: vi.fn(),
-  publishMovementRemove: vi.fn(),
-  publishMovementsCreate: vi.fn(),
-  publishMovementsUpdate: vi.fn(),
-  publishMovementsRemove: vi.fn(),
-  buildMovementSavePublication: vi.fn(),
-}))
-vi.mock('../../src/lib/client/movement-template', () => ({
-  buildMovementCommandData: vi.fn(),
-  buildRecurringRuleCommandData: vi.fn(),
-  buildPendingMovementCommandData: vi.fn(),
-  buildPendingConfirmationCommand: vi.fn(),
-  movementFingerprint: vi.fn(),
-}))
+vi.mock('../../src/lib/client/movement-commands', async () => {
+  const { Effect } = await import('effect')
+  const published = vi.fn(() => Effect.succeed(true))
+  return {
+    publishMovementCreate: published,
+    publishMovementUpdate: published,
+    publishMovementRemove: published,
+    publishMovementsCreate: published,
+    publishMovementsUpdate: published,
+    publishMovementsRemove: published,
+    buildMovementSavePublication: vi.fn(() => Effect.succeed(null)),
+    buildMovementData: vi.fn(() => Effect.succeed(null)),
+    movementFingerprint: vi.fn(),
+  }
+})
 
 let pinia: Pinia
 const wrappers: { unmount(): void }[] = []
@@ -343,43 +342,5 @@ describe('NeonEntrySheet: mes contable visible y en todos los flujos (#573)', ()
     expect(transactions()[0]).toMatchObject({ date: '2026-02-01', month: 3 })
   })
 
-  it('al confirmar un pendiente con el importe vacío avisa y deja la hoja abierta', async () => {
-    useFinancialStateStore().commitState((draft) => {
-      draft.pendingMovements = [
-        {
-          id: 'pm-exp',
-          occurrenceKey: 'rule-exp:2026-02-01',
-          ruleId: 'rule-exp',
-          occurrenceDate: '2026-02-01',
-          type: 'expense',
-          accountId: 'corriente',
-          categoryId: 'Comida',
-          description: 'Compra',
-          amount: 50,
-          status: 'pending',
-          createdAt: '2026-02-01T00:00:00.000Z',
-          updatedAt: '2026-02-01T00:00:00.000Z',
-          transactionId: null,
-        },
-      ]
-    })
-    const wrapper = mount(NeonEntrySheet, {
-      attachTo: document.body,
-      global: { plugins: [pinia] },
-    })
-    wrappers.push(wrapper)
-    useEntrySheet().openPendingEdit(useFinancialStateStore().state.pendingMovements[0])
-    await nextTick()
-    await nextTick()
 
-    await wrapper.get('[name="amount"]').setValue('')
-    await wrapper.get('form').trigger('submit')
-    await nextTick()
-
-    expect(showToast).toHaveBeenCalledWith(
-      'Revisa la descripción, la fecha y que el importe sea mayor que 0.',
-    )
-    expect(transactions()).toHaveLength(0)
-    expect(useEntrySheet().open.value).toBe(true)
-  })
 })

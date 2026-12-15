@@ -1,15 +1,15 @@
 import { formatMonthName } from '../../lib/format'
 import { ALL_MONTHS, type Month } from '../../lib/month'
-import type { TransactionType } from '../../scripts/types'
+import { movementTypeOptions } from '../../domain/transactions/movement-types'
 import { monthFromISO } from '../../scripts/utils'
 
 /** The movement types in the order the entry sheet offers them (DESIGN.md, Segmentado). */
-export const ENTRY_TYPES: ReadonlyArray<{ value: TransactionType; label: string }> = [
-  { value: 'expense', label: 'Gasto' },
-  { value: 'income', label: 'Ingreso' },
-  { value: 'saving', label: 'Ahorro' },
-  { value: 'investment', label: 'Inversión' },
-]
+export const ENTRY_TYPES = movementTypeOptions({
+  expense: 'Gasto',
+  income: 'Ingreso',
+  saving: 'Ahorro',
+  investment: 'Inversión',
+})
 
 /** The twelve months as picker options («Cuenta en el mes»). */
 export const MONTH_OPTIONS = ALL_MONTHS.map((month) => ({

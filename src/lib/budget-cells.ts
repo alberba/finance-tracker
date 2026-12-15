@@ -37,7 +37,15 @@ export function upsertBudgetCell(
   const index = next.findIndex(
     (existing) => budgetCellKey(existing.categoryId, existing.year, existing.month) === key,
   )
-  if (index >= 0) next[index] = cell
-  else next.push(cell)
+  if (index >= 0) {
+    const existing = next[index]
+    next[index] = {
+      ...cell,
+      ...(cell.id === undefined && existing.id !== undefined ? { id: existing.id } : {}),
+      ...(cell.version === undefined && existing.version !== undefined
+        ? { version: existing.version }
+        : {}),
+    }
+  } else next.push(cell)
   return next
 }

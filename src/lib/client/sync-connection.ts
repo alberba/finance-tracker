@@ -1,5 +1,7 @@
 import { Effect, Exit } from 'effect'
 
+import { runEffectExit } from './runtime'
+
 interface SyncConnectionCallbacks {
   changed: () => void
   online: () => void
@@ -56,8 +58,7 @@ export const withSyncLock = <A, E, R>(
     const context = yield* Effect.context<R>()
     const name = `finance-tracker-sync:${userId}`
     const locks = typeof navigator === 'undefined' ? undefined : navigator.locks
-    const program = () =>
-      Effect.runPromiseExit(Effect.provideContext(effect, context)) as Promise<Exit.Exit<A, E>>
+    const program = () => runEffectExit(effect, context)
 
     let exit: Exit.Exit<A, E>
     if (locks) {

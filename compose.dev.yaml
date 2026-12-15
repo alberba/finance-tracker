@@ -13,6 +13,4 @@ services:
       - ./migrations:/app/migrations:ro
       - ./astro.config.ts:/app/astro.config.ts:ro
       - ./tsconfig.json:/app/tsconfig.json:ro
-      - ./wrangler.toml:/app/wrangler.toml:ro
-      - ./sentry.server.config.ts:/app/sentry.server.config.ts:ro
       - ./sentry.client.config.js:/app/sentry.client.config.js:ro

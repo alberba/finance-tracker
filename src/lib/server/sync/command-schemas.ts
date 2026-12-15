@@ -1,5 +1,5 @@
 /**
- * Effect Schema schemas for `POST /api/sync` command payloads (WP4, fase 7).
+ * Effect Schema schemas for `POST /api/sync` command payloads.
  *
  * A sync command is one of five discriminated shapes (on the `action`
  * field): `create`, `update`, `remove` (each scoped to one of the
@@ -16,7 +16,7 @@
  * `safeParse` in `src/lib/schema.ts`, the behaviour the `.strict()` zod
  * schemas provided.
  *
- * Deliberately out of scope (left for a later WP, see WP4 report):
+ * Deliberately out of scope:
  * `investment_trade_details` (a sub-entity of an aggregate root, not addressed
  * directly by a sync command here). Sub-entities the user edits travel nested
  * instead, the same way an investment operation travels nested inside its
@@ -25,18 +25,21 @@
  * `contribution_allocations` inside `contribution.allocations`, and
  * `twr_liquidity_accounts` as the whole selection in
  * `settingsUpdate.patch.twrLiquidityAccountIds`.
- * `integration_credentials` (WP12 owns encryption semantics) and the
- * global `market_instruments`/`market_quotes` reference tables (not
- * per-user data). `stockevents_symbol_mappings` carries its own `version`
+ * `integration_credentials` and the
+ * global `market_instruments` catalog (not per-user data; the per-user
+ * tracking link is the `userInstrument` entity). `stockevents_symbol_mappings` carries its own `version`
  * column, so it syncs as the `stockeventsMapping` entity; the Stock Events
  * `enabled` flag and cash mappings travel inside `settingsUpdate`.
  */
 
-import { Schema } from 'effect'
+import { Schema, SchemaGetter } from 'effect'
+import { flattenOperation } from '../../operation'
+import { remoteOperationSchema } from '../../bitvavo-types'
 import { dashboardLayoutSchema } from '../../dashboard-layout'
 import { investmentGroupingSchema } from '../../investment-grouping'
 
 import { validator, type Validator } from '../../schema'
+import { TRANSACTION_TYPES } from '../../../scripts/types'
 
 const nullableString = Schema.NullOr(Schema.String)
 const nonEmpty = Schema.String.check(Schema.isMinLength(1))
@@ -50,23 +53,22 @@ const intInRange = (minimum: number, maximum: number) =>
   Schema.Int.check(Schema.isGreaterThanOrEqualTo(minimum), Schema.isLessThanOrEqualTo(maximum))
 const nonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 
-/** Private quote source and holdings; shared catalog definitions remain immutable. */
-const quoteConfiguration = Schema.Struct({
-  type: Schema.Literals(['stock', 'etf', 'fund', 'crypto']),
-  symbol: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
-  quoteSymbol: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100))),
-  market: Schema.String.check(Schema.isMaxLength(100)),
-  currency: Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/)),
-  provider: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(50)),
-  active: Schema.Boolean,
-  openingUnits: Schema.optional(finite),
-  holdingUnits: Schema.optional(finite.check(Schema.isGreaterThanOrEqualTo(0))),
-  holdingsAsOf: Schema.optional(Schema.String),
-  holdingsUpdatedAt: Schema.optional(Schema.String),
-  holdingsSource: Schema.optional(Schema.Literal('manual')),
-})
+/**
+ * A catalog instrument definition (#622): creating a tracking link with a
+ * typed symbol finds-or-creates the shared catalog row by (symbol, market);
+ * editing a link patches these fields on the catalog row (the price source
+ * lives there, once). No per-user copy survives.
+ */
+const instrumentType = Schema.Literals(['stock', 'etf', 'fund', 'crypto'])
 
-export const quoteConfigurationSchema = validator(quoteConfiguration)
+const instrumentCatalogFields = {
+  symbol: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100))),
+  market: Schema.optional(Schema.String.check(Schema.isMaxLength(100))),
+  type: Schema.optional(instrumentType),
+  currency: Schema.optional(Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/))),
+  provider: Schema.optional(nullableString),
+  quoteSymbol: Schema.optional(nullableString),
+}
 
 /**
  * Outcome of one command in `POST /api/sync`'s `results`, shared with the
@@ -106,6 +108,32 @@ export const SYNC_ENTITY_TYPES = [
 
 export type SyncEntityType = (typeof SYNC_ENTITY_TYPES)[number]
 
+/**
+ * The bootstrap/read-model collection each entity lives in (#619). This map —
+ * with the command schemas below — is the shared half of the entity registry
+ * (`entity-registry.ts` binds each entry to its table and repository on the
+ * server); the client read model (`SYNC_COLLECTIONS` in
+ * `src/lib/client/sync-read-model.ts`) re-exports it so no module keeps a
+ * parallel list of collections.
+ */
+export const SYNC_COLLECTIONS = {
+  account: 'accounts',
+  category: 'categories',
+  transaction: 'transactions',
+  subscription: 'subscriptions',
+  recurringRule: 'recurringRules',
+  pendingMovement: 'pendingMovements',
+  budgetEntry: 'budgetEntries',
+  goal: 'goals',
+  contribution: 'contributions',
+  userInstrument: 'userInstruments',
+  wealthSnapshot: 'wealthSnapshots',
+  stockeventsMapping: 'stockeventsSymbolMappings',
+  stockeventsCashEntry: 'stockeventsCashSyncEntries',
+} as const satisfies Record<SyncEntityType, string>
+
+export type SyncCollectionName = (typeof SYNC_COLLECTIONS)[keyof typeof SYNC_COLLECTIONS]
+
 const entityTypeSchema = Schema.Literals(SYNC_ENTITY_TYPES)
 
 /** One account's balance nested inside a `wealthSnapshot` command — see the module doc comment. */
@@ -142,9 +170,9 @@ const operationFields = {
  */
 export const transactionOperationSchema = validator(
   Schema.Struct({
-    symbol: optionalText,
-    instrumentId: optionalText,
-    side: nonEmpty,
+    // Catalog instrument id (#622): the only reference, no loose symbol.
+    instrumentId: nonEmpty,
+    side: Schema.Literals(['buy', 'sell', 'opening']),
     units: finite,
     unitPrice: finite,
     fee: finite,
@@ -258,10 +286,8 @@ const entityCreateFields = {
     allocations: Schema.optional(Schema.Array(contributionAllocation)),
   },
   userInstrument: {
-    instrumentId: nonEmpty,
-    categoryId: optionalText,
-    alias: optionalText,
-    quoteConfig: Schema.optional(quoteConfiguration),
+    instrumentId: optionalText,
+    ...instrumentCatalogFields,
   },
   wealthSnapshot: {
     snapshotDate: nonEmpty,
@@ -323,9 +349,7 @@ const updateFields = {
   // create payload: identity and grouping live outside the editable fields.
   budgetEntry: { amount: Schema.optional(finite), currency: Schema.optional(nonEmpty) },
   userInstrument: {
-    categoryId: optionalText,
-    alias: optionalText,
-    quoteConfig: Schema.optional(quoteConfiguration),
+    ...instrumentCatalogFields,
   },
   stockeventsMapping: {
     categoryId: optionalText,
@@ -360,6 +384,19 @@ const updateSchemas = Object.fromEntries(
   Object.entries(updateFields).map(([entityType, fields]) => [entityType, Schema.Struct(fields)]),
 ) as unknown as Record<SyncEntityType, EntitySchema>
 
+/**
+ * The validated payload shapes per entity, as types (#619). The server entity
+ * registry binds each one to its Drizzle table: a field that leaves the
+ * command without leaving the registry entry (or a column that leaves the
+ * table) is a compile error there.
+ */
+export type EntityCreatePayload<T extends SyncEntityType> = Schema.Schema.Type<
+  Schema.Struct<PayloadFields[T]>
+>
+export type EntityUpdatePayload<T extends SyncEntityType> = Schema.Schema.Type<
+  Schema.Struct<UpdateFields[T]>
+>
+
 export const entityCreateSchemas: Record<
   SyncEntityType,
   Validator<Record<string, unknown>>
@@ -381,6 +418,1065 @@ export const entityUpdateSchemas: Record<
 > = Object.fromEntries(
   Object.entries(updateSchemas).map(([entityType, schema]) => [entityType, validator(schema)]),
 ) as Record<SyncEntityType, Validator<Record<string, unknown>>>
+
+/**
+ * Read-model row decoding (#620): one Effect schema per entity, living here
+ * with the rest of the shared registry, that takes a server row
+ * (repository shape: major-unit amounts, `isActive`/`isArchived` flags,
+ * `amount`/`name` on movement templates…) and decodes it once to the shape
+ * the client's read model and `State` use (`active`, `archived`,
+ * `description` on a rule, `ruleId`/`occurrenceDate` on a pending…).
+ *
+ * - The decoded type carries `version` when the row had one: optimistic
+ *   concurrency reads it from the `State` entity it decoded into (#624),
+ *   so it must survive the decode.
+ * - `transaction` flattens its nested `tradeDetail` into the movement's
+ *   own fields here (#623, via the Operation module): the decoded row is
+ *   the `State` shape, with no movement special case downstream.
+ *   `userInstrument` keeps its row shape (#622 cites it separately).
+ * - A field of the wrong type rejects the whole row at the door (#620):
+ *   nothing downstream coerces it back to `0` or `''`.
+ * - The encode side is the inverse mapping where one exists; the client
+ *   only decodes, and the transaction codec is decode-only (nesting lives
+ *   in the Operation module, `#623`).
+ */
+const flagValue = Schema.Union([Schema.Boolean, Schema.Literals([0, 1])])
+const flagToBool = (value: boolean | 0 | 1 | undefined): boolean => value === true || value === 1
+const optionalFlag = Schema.optional(flagValue)
+const optionalVersion = Schema.optional(nonNegativeInt)
+const monthLiteral = Schema.Literals([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+const monthInRange = intInRange(1, 12)
+const investmentSide = Schema.Literals(['buy', 'sell', 'opening'])
+// The movement types are declared once (#629): a new one reaches the decoded rows.
+const transactionType = Schema.Literals(TRANSACTION_TYPES)
+const accountKind = Schema.Literals(['cash', 'investment', 'liability'])
+
+/** A nullable reference as the `State` names it: trimmed, empty becomes `null`. */
+const cleanId = (value: string | null | undefined): string | null => {
+  const trimmed = (value ?? '').trim()
+  return trimmed || null
+}
+
+function rowCodec<From extends Schema.Top, To extends Schema.Top>(
+  from: From,
+  to: To,
+  decode: (row: Schema.Schema.Type<From>) => Schema.Schema.Type<To>,
+  encode?: (decoded: Schema.Schema.Type<To>) => Schema.Schema.Type<From>,
+) {
+  // `decodeTo` speaks in Encoded/Type views; for the plain structs here both
+  // coincide, which the generic signature cannot prove — cast at this seam.
+  // A codec without an encode is decode-only (forbidden encoding): the
+  // transaction codec is one, so `src/lib/operation.ts` stays the single
+  // flatten/nest module and this schema only flattens on the way in.
+  return from.pipe(
+    Schema.decodeTo(to, {
+      decode: SchemaGetter.transform(decode),
+      encode: encode ? SchemaGetter.transform(encode) : (SchemaGetter.forbiddenEncoding as never),
+    } as never),
+  )
+}
+
+const accountRow = Schema.Struct({
+  id: nonEmpty,
+  name: nonEmpty,
+  kind: accountKind,
+  currency: Schema.optional(Schema.String),
+  openingBalance: finite,
+  isArchived: optionalFlag,
+  version: optionalVersion,
+})
+const accountDecoded = Schema.Struct({
+  id: nonEmpty,
+  kind: accountKind,
+  name: Schema.String,
+  openingBalance: finite,
+  archived: Schema.optional(Schema.Boolean),
+  version: optionalVersion,
+})
+const accountRowCodec = rowCodec(
+  accountRow,
+  accountDecoded,
+  (row) => ({
+    id: row.id,
+    kind: row.kind,
+    name: row.name,
+    openingBalance: row.openingBalance,
+    ...(flagToBool(row.isArchived) ? { archived: true as const } : {}),
+    ...(row.version !== undefined ? { version: row.version } : {}),
+  }),
+  (decoded) => ({
+    id: decoded.id,
+    name: decoded.name,
+    kind: decoded.kind,
+    openingBalance: decoded.openingBalance,
+    isArchived: decoded.archived ?? false,
+    ...(decoded.version !== undefined ? { version: decoded.version } : {}),
+  }),
+)
+
+const categoryRow = Schema.Struct({
+  id: nonEmpty,
+  name: nonEmpty,
+  kind: transactionType,
+  sortOrder: Schema.optional(int),
+  emoji: optionalText,
+  version: optionalVersion,
+})
+const categoryDecoded = Schema.Struct({
+  id: nonEmpty,
+  kind: transactionType,
+  name: Schema.String,
+  sortOrder: int,
+  emoji: Schema.optional(Schema.NullOr(Schema.String)),
+  version: optionalVersion,
+})
+const categoryRowCodec = rowCodec(
+  categoryRow,
+  categoryDecoded,
+  (row) => ({
+    id: row.id,
+    kind: row.kind,
+    name: row.name,
+    sortOrder: row.sortOrder ?? 0,
+    // Sin emoji en el State cuando la fila no trae uno usable (null o vacío).
+    ...(row.emoji ? { emoji: row.emoji } : {}),
+    ...(row.version !== undefined ? { version: row.version } : {}),
+  }),
+  (decoded) => ({
+    id: decoded.id,
+    name: decoded.name,
+    kind: decoded.kind,
+    sortOrder: decoded.sortOrder,
+    ...(decoded.emoji !== undefined ? { emoji: decoded.emoji } : {}),
+    ...(decoded.version !== undefined ? { version: decoded.version } : {}),
+  }),
+)
+
+const tradeDetailRow = Schema.Struct({
+  symbol: optionalText,
+  instrumentId: optionalText,
+  side: investmentSide,
+  units: finite,
+  unitPrice: finite,
+  fee: finite,
+  currency: Schema.optional(nullableString),
+})
+
+const transactionRow = Schema.Struct({
+  id: nonEmpty,
+  accountId: Schema.optional(nullableString),
+  categoryId: Schema.optional(nullableString),
+  destinationAccountId: Schema.optional(nullableString),
+  type: transactionType,
+  date: nonEmpty,
+  description: Schema.optional(nullableString),
+  amount: finite,
+  currency: Schema.optional(nonEmpty),
+  time: Schema.optional(nullableString),
+  declared: optionalFlag,
+  accountingMonth: Schema.optional(Schema.NullOr(monthInRange)),
+  remoteOperation: Schema.optional(Schema.NullOr(remoteOperationSchema.schema)),
+  tradeDetail: Schema.optional(Schema.NullOr(tradeDetailRow)),
+  createdAt: Schema.optional(Schema.String),
+  version: optionalVersion,
+})
+const transactionDecoded = Schema.Struct({
+  id: nonEmpty,
+  date: Schema.String,
+  accountingMonth: Schema.NullOr(monthInRange),
+  type: transactionType,
+  accountId: Schema.String,
+  destinationAccountId: Schema.NullOr(Schema.String),
+  categoryId: Schema.NullOr(Schema.String),
+  description: Schema.NullOr(Schema.String),
+  amount: finite,
+  currency: Schema.String,
+  time: Schema.NullOr(Schema.String),
+  declared: Schema.Boolean,
+  remoteOperation: Schema.optional(remoteOperationSchema.schema),
+  // The operation flattened (#623): the decoded movement carries the same
+  // fields the `State` holds, so no downstream reader special-cases it.
+  instrumentId: Schema.optional(Schema.String),
+  symbol: Schema.optional(Schema.NullOr(Schema.String)),
+  side: Schema.optional(investmentSide),
+  units: Schema.optional(finite),
+  unitPrice: Schema.optional(finite),
+  fee: Schema.optional(finite),
+  createdAt: Schema.optional(Schema.String),
+  version: optionalVersion,
+})
+const transactionRowCodec = rowCodec(
+  transactionRow,
+  transactionDecoded,
+  (row) => ({
+    id: row.id,
+    date: row.date,
+    accountingMonth: row.accountingMonth ?? null,
+    type: row.type,
+    accountId: row.accountId ?? '',
+    destinationAccountId: cleanId(row.destinationAccountId),
+    categoryId: cleanId(row.categoryId),
+    description: row.description ?? null,
+    amount: row.amount,
+    currency: row.currency ?? '',
+    time: row.time ?? null,
+    declared: flagToBool(row.declared),
+    ...(row.remoteOperation != null ? { remoteOperation: row.remoteOperation } : {}),
+    ...(row.tradeDetail ? flattenOperation(row.tradeDetail) : {}),
+    ...(row.createdAt !== undefined ? { createdAt: row.createdAt } : {}),
+    ...(row.version !== undefined ? { version: row.version } : {}),
+  }),
+  // No encode: nesting a decoded movement back into a row is the Operation
+  // module's job (`nestOperation`/`tradeDetailOf` in `../operation`), used
+  // by the command builder and the export — this codec only decodes.
+)
+
+const subscriptionRow = Schema.Struct({
+  id: nonEmpty,
+  name: nonEmpty,
+  categoryId: Schema.optional(nullableString),
+  accountId: Schema.optional(nullableString),
+  amount: finite,
+  currency: Schema.optional(Schema.String),
+  frequency: nonEmpty,
+  startDate: Schema.optional(nullableString),
+  nextChargeDate: Schema.optional(nullableString),
+  isActive: optionalFlag,
+  createdAt: Schema.optional(Schema.String),
+  version: optionalVersion,
+})
+const subscriptionDecoded = Schema.Struct({
+  id: nonEmpty,
+  name: Schema.String,
+  amount: finite,
+  accountId: Schema.String,
+  categoryId: Schema.NullOr(Schema.String),
+  frequency: Schema.String,
+  startDate: Schema.NullOr(Schema.String),
+  nextChargeDate: Schema.NullOr(Schema.String),
+  active: Schema.Boolean,
+  createdAt: Schema.optional(Schema.String),
+  version: optionalVersion,
+})
+const subscriptionRowCodec = rowCodec(
+  subscriptionRow,
+  subscriptionDecoded,
+  (row) => ({
+    id: row.id,
+    name: row.name,
+    amount: row.amount,
+    accountId: row.accountId ?? '',
+    categoryId: cleanId(row.categoryId),
+    frequency: row.frequency,
+    startDate: row.startDate ?? null,
+    nextChargeDate: row.nextChargeDate ?? null,
+    // La columna tiene default activo (1); el booleano de la fila ya lo trae resuelto.
+    active: row.isActive === undefined ? true : flagToBool(row.isActive),
+    ...(row.createdAt !== undefined ? { createdAt: row.createdAt } : {}),
+    ...(row.version !== undefined ? { version: row.version } : {}),
+  }),
+  (decoded) => ({
+    id: decoded.id,
+    name: decoded.name,
+    categoryId: decoded.categoryId,
+    accountId: decoded.accountId,
+    amount: decoded.amount,
+    frequency: decoded.frequency,
+    startDate: decoded.startDate,
+    nextChargeDate: decoded.nextChargeDate,
+    isActive: decoded.active,
+    ...(decoded.createdAt !== undefined ? { createdAt: decoded.createdAt } : {}),
+    ...(decoded.version !== undefined ? { version: decoded.version } : {}),
+  }),
+)
+
+/** Operation columns a rule/pending carries flat; `null` on the row means absent in the State. */
+const operationRowFields = {
+  symbol: Schema.optional(nullableString),
+  side: Schema.optional(Schema.NullOr(investmentSide)),
+  units: Schema.optional(nullableFinite),
+  unitPrice: Schema.optional(nullableFinite),
+  fee: Schema.optional(nullableFinite),
+  time: Schema.optional(nullableString),
+}
+const operationDecodedFields = {
+  symbol: Schema.optional(Schema.String),
+  side: Schema.optional(investmentSide),
+  units: Schema.optional(finite),
+  unitPrice: Schema.optional(finite),
+  fee: Schema.optional(finite),
+  time: Schema.optional(Schema.String),
+}
+type InvestmentSideValue = Schema.Schema.Type<typeof investmentSide>
+const decodeOperationFields = (row: {
+  symbol?: string | null
+  side?: InvestmentSideValue | null
+  units?: number | null
+  unitPrice?: number | null
+  fee?: number | null
+  time?: string | null
+}) => ({
+  ...(row.symbol != null ? { symbol: row.symbol } : {}),
+  ...(row.side != null ? { side: row.side } : {}),
+  ...(row.units != null ? { units: row.units } : {}),
+  ...(row.unitPrice != null ? { unitPrice: row.unitPrice } : {}),
+  ...(row.fee != null ? { fee: row.fee } : {}),
+  ...(row.time != null ? { time: row.time } : {}),
+})
+const encodeOperationFields = (decoded: {
+  symbol?: string
+  side?: InvestmentSideValue
+  units?: number
+  unitPrice?: number
+  fee?: number
+  time?: string
+}) => ({
+  symbol: decoded.symbol ?? null,
+  side: decoded.side ?? null,
+  units: decoded.units ?? null,
+  unitPrice: decoded.unitPrice ?? null,
+  fee: decoded.fee ?? null,
+  time: decoded.time ?? null,
+})
+
+const recurringRuleRow = Schema.Struct({
+  id: nonEmpty,
+  name: nonEmpty,
+  type: transactionType,
+  accountId: Schema.optional(nullableString),
+  destinationAccountId: Schema.optional(nullableString),
+  categoryId: Schema.optional(nullableString),
+  amount: finite,
+  currency: Schema.optional(Schema.String),
+  frequency: nonEmpty,
+  interval: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
+  startDate: Schema.optional(nullableString),
+  endDate: Schema.optional(nullableString),
+  lastExecutionDate: Schema.optional(nullableString),
+  nextRunDate: Schema.optional(nullableString),
+  ...operationRowFields,
+  status: Schema.optional(Schema.String),
+  version: optionalVersion,
+})
+const recurringRuleDecoded = Schema.Struct({
+  id: nonEmpty,
+  type: transactionType,
+  accountId: Schema.String,
+  destinationAccountId: Schema.NullOr(Schema.String),
+  categoryId: Schema.NullOr(Schema.String),
+  description: Schema.String,
+  amount: finite,
+  ...operationDecodedFields,
+  frequency: Schema.String,
+  interval: int,
+  startDate: Schema.String,
+  endDate: Schema.NullOr(Schema.String),
+  active: Schema.Boolean,
+  lastExecutionDate: Schema.NullOr(Schema.String),
+  nextOccurrenceDate: Schema.NullOr(Schema.String),
+  version: optionalVersion,
+})
+const recurringRuleRowCodec = rowCodec(
+  recurringRuleRow,
+  recurringRuleDecoded,
+  (row) => ({
+    id: row.id,
+    type: row.type,
+    accountId: row.accountId ?? '',
+    destinationAccountId: cleanId(row.destinationAccountId),
+    categoryId: cleanId(row.categoryId),
+    description: row.name,
+    amount: row.amount,
+    ...decodeOperationFields(row),
+    frequency: row.frequency,
+    interval: row.interval ?? 1,
+    startDate: row.startDate ?? row.nextRunDate ?? '',
+    endDate: row.endDate ?? null,
+    active: row.status === 'active',
+    lastExecutionDate: row.lastExecutionDate ?? null,
+    nextOccurrenceDate: row.nextRunDate ?? null,
+    ...(row.version !== undefined ? { version: row.version } : {}),
+  }),
+  (decoded) => ({
+    id: decoded.id,
+    name: decoded.description,
+    type: decoded.type,
+    accountId: decoded.accountId,
+    destinationAccountId: decoded.destinationAccountId,
+    categoryId: decoded.categoryId,
+    amount: decoded.amount,
+    ...encodeOperationFields(decoded),
+    frequency: decoded.frequency,
+    interval: decoded.interval,
+    startDate: decoded.startDate,
+    endDate: decoded.endDate,
+    lastExecutionDate: decoded.lastExecutionDate,
+    nextRunDate: decoded.nextOccurrenceDate,
+    status: decoded.active ? 'active' : 'paused',
+    ...(decoded.version !== undefined ? { version: decoded.version } : {}),
+  }),
+)
+
+const pendingMovementRow = Schema.Struct({
+  id: nonEmpty,
+  recurringRuleId: nonEmpty,
+  accountId: Schema.optional(nullableString),
+  destinationAccountId: Schema.optional(nullableString),
+  categoryId: Schema.optional(nullableString),
+  amount: finite,
+  currency: Schema.optional(Schema.String),
+  dueDate: nonEmpty,
+  accountingMonth: Schema.optional(Schema.NullOr(monthInRange)),
+  type: Schema.optional(Schema.NullOr(transactionType)),
+  description: Schema.optional(nullableString),
+  ...operationRowFields,
+  transactionId: Schema.optional(nullableString),
+  status: Schema.optional(Schema.String),
+  createdAt: Schema.optional(nullableString),
+  updatedAt: Schema.optional(nullableString),
+  version: optionalVersion,
+})
+const pendingMovementDecoded = Schema.Struct({
+  id: nonEmpty,
+  occurrenceKey: Schema.String,
+  ruleId: Schema.String,
+  occurrenceDate: Schema.String,
+  accountingMonth: Schema.NullOr(monthInRange),
+  type: transactionType,
+  accountId: Schema.String,
+  destinationAccountId: Schema.NullOr(Schema.String),
+  categoryId: Schema.NullOr(Schema.String),
+  description: Schema.String,
+  amount: finite,
+  ...operationDecodedFields,
+  status: Schema.String,
+  createdAt: Schema.String,
+  updatedAt: Schema.String,
+  transactionId: Schema.NullOr(Schema.String),
+  version: optionalVersion,
+})
+const pendingMovementRowCodec = rowCodec(
+  pendingMovementRow,
+  pendingMovementDecoded,
+  (row) => ({
+    id: row.id,
+    occurrenceKey: `${row.recurringRuleId}:${row.dueDate}`,
+    ruleId: row.recurringRuleId,
+    occurrenceDate: row.dueDate,
+    accountingMonth: row.accountingMonth ?? null,
+    type: row.type ?? 'expense',
+    accountId: row.accountId ?? '',
+    destinationAccountId: cleanId(row.destinationAccountId),
+    categoryId: cleanId(row.categoryId),
+    description: row.description ?? '',
+    amount: row.amount,
+    ...decodeOperationFields(row),
+    status: row.status ?? 'pending',
+    createdAt: row.createdAt ?? '',
+    updatedAt: row.updatedAt ?? '',
+    transactionId: row.transactionId ?? null,
+    ...(row.version !== undefined ? { version: row.version } : {}),
+  }),
+  (decoded) => ({
+    id: decoded.id,
+    recurringRuleId: decoded.ruleId,
+    accountId: decoded.accountId,
+    destinationAccountId: decoded.destinationAccountId,
+    categoryId: decoded.categoryId,
+    amount: decoded.amount,
+    dueDate: decoded.occurrenceDate,
+    accountingMonth: decoded.accountingMonth,
+    type: decoded.type,
+    description: decoded.description,
+    ...encodeOperationFields(decoded),
+    transactionId: decoded.transactionId,
+    status: decoded.status,
+    createdAt: decoded.createdAt,
+    updatedAt: decoded.updatedAt,
+    ...(decoded.version !== undefined ? { version: decoded.version } : {}),
+  }),
+)
+
+const budgetEntryRow = Schema.Struct({
+  id: nonEmpty,
+  categoryId: nonEmpty,
+  year: int,
+  month: monthInRange,
+  amount: finite,
+  currency: Schema.optional(Schema.String),
+  version: optionalVersion,
+})
+const budgetEntryDecoded = Schema.Struct({
+  id: nonEmpty,
+  categoryId: Schema.String,
+  year: int,
+  month: monthLiteral,
+  amount: finite,
+  version: optionalVersion,
+})
+const budgetEntryRowCodec = rowCodec(
+  budgetEntryRow,
+  budgetEntryDecoded,
+  (row) => ({
+    id: row.id,
+    categoryId: row.categoryId,
+    year: row.year,
+    month: row.month as Schema.Schema.Type<typeof monthLiteral>,
+    amount: row.amount,
+    ...(row.version !== undefined ? { version: row.version } : {}),
+  }),
+  (decoded) => ({
+    id: decoded.id,
+    categoryId: decoded.categoryId,
+    year: decoded.year,
+    month: decoded.month,
+    amount: decoded.amount,
+    ...(decoded.version !== undefined ? { version: decoded.version } : {}),
+  }),
+)
+
+const goalRow = Schema.Struct({
+  id: nonEmpty,
+  key: nonEmpty,
+  categoryId: Schema.optional(nullableString),
+  name: nonEmpty,
+  targetYear: Schema.optional(Schema.NullOr(int)),
+  targetMonth: Schema.optional(Schema.NullOr(int)),
+  monthlyAmount: Schema.optional(nullableFinite),
+  targetAmount: finite,
+  currency: Schema.optional(Schema.String),
+  version: optionalVersion,
+})
+const goalDecoded = Schema.Struct({
+  id: nonEmpty,
+  key: Schema.String,
+  categoryId: Schema.NullOr(Schema.String),
+  name: Schema.String,
+  targetYear: Schema.NullOr(int),
+  targetMonth: Schema.NullOr(int),
+  monthlyAmount: Schema.NullOr(finite),
+  targetAmount: finite,
+  version: optionalVersion,
+})
+const goalRowCodec = rowCodec(
+  goalRow,
+  goalDecoded,
+  (row) => ({
+    id: row.id,
+    key: row.key,
+    categoryId: cleanId(row.categoryId),
+    name: row.name,
+    targetYear: row.targetYear ?? null,
+    targetMonth: row.targetMonth ?? null,
+    monthlyAmount: row.monthlyAmount ?? null,
+    targetAmount: row.targetAmount,
+    ...(row.version !== undefined ? { version: row.version } : {}),
+  }),
+  (decoded) => ({
+    id: decoded.id,
+    key: decoded.key,
+    categoryId: decoded.categoryId,
+    name: decoded.name,
+    targetYear: decoded.targetYear,
+    targetMonth: decoded.targetMonth,
+    monthlyAmount: decoded.monthlyAmount,
+    targetAmount: decoded.targetAmount,
+    ...(decoded.version !== undefined ? { version: decoded.version } : {}),
+  }),
+)
+
+const contributionAllocationRow = Schema.Struct({
+  accountId: Schema.optional(nullableString),
+  amount: finite,
+})
+const contributionRow = Schema.Struct({
+  id: nonEmpty,
+  date: nonEmpty,
+  amount: finite,
+  currency: Schema.optional(Schema.String),
+  portfolioDate: Schema.optional(nullableString),
+  portfolioValue: Schema.optional(nullableFinite),
+  flow: Schema.optional(nullableFinite),
+  allocations: Schema.optional(Schema.Array(contributionAllocationRow)),
+  version: optionalVersion,
+})
+const contributionDecoded = Schema.Struct({
+  id: nonEmpty,
+  date: Schema.String,
+  amount: finite,
+  portfolioDate: Schema.NullOr(Schema.String),
+  portfolioValue: Schema.NullOr(finite),
+  flow: Schema.NullOr(finite),
+  allocations: Schema.Array(
+    Schema.Struct({ accountId: Schema.NullOr(Schema.String), amount: finite }),
+  ),
+  version: optionalVersion,
+})
+const contributionRowCodec = rowCodec(
+  contributionRow,
+  contributionDecoded,
+  (row) => ({
+    id: row.id,
+    date: row.date,
+    amount: row.amount,
+    portfolioDate: row.portfolioDate ?? null,
+    portfolioValue: row.portfolioValue ?? null,
+    flow: row.flow ?? null,
+    allocations: (row.allocations ?? []).map((allocation) => ({
+      accountId: allocation.accountId ?? null,
+      amount: allocation.amount,
+    })),
+    ...(row.version !== undefined ? { version: row.version } : {}),
+  }),
+  (decoded) => ({
+    id: decoded.id,
+    date: decoded.date,
+    amount: decoded.amount,
+    portfolioDate: decoded.portfolioDate,
+    portfolioValue: decoded.portfolioValue,
+    flow: decoded.flow,
+    allocations: decoded.allocations,
+    ...(decoded.version !== undefined ? { version: decoded.version } : {}),
+  }),
+)
+
+const userInstrumentRow = Schema.Struct({
+  id: nonEmpty,
+  instrumentId: Schema.optional(nullableString),
+  symbol: Schema.optional(nullableString),
+  market: Schema.optional(nullableString),
+  type: Schema.optional(nullableString),
+  currency: Schema.optional(nullableString),
+  provider: Schema.optional(nullableString),
+  quoteSymbol: Schema.optional(nullableString),
+  version: optionalVersion,
+})
+const userInstrumentDecoded = Schema.Struct({
+  id: nonEmpty,
+  instrumentId: Schema.NullOr(Schema.String),
+  symbol: Schema.NullOr(Schema.String),
+  market: Schema.NullOr(Schema.String),
+  type: Schema.NullOr(Schema.String),
+  currency: Schema.NullOr(Schema.String),
+  provider: Schema.NullOr(Schema.String),
+  quoteSymbol: Schema.NullOr(Schema.String),
+  version: optionalVersion,
+})
+const userInstrumentRowCodec = rowCodec(
+  userInstrumentRow,
+  userInstrumentDecoded,
+  (row) => ({
+    id: row.id,
+    instrumentId: row.instrumentId ?? null,
+    symbol: row.symbol ?? null,
+    market: row.market ?? null,
+    type: row.type ?? null,
+    currency: row.currency ?? null,
+    provider: row.provider ?? null,
+    quoteSymbol: row.quoteSymbol ?? null,
+    ...(row.version !== undefined ? { version: row.version } : {}),
+  }),
+  (decoded) => ({
+    id: decoded.id,
+    instrumentId: decoded.instrumentId,
+    symbol: decoded.symbol,
+    market: decoded.market,
+    type: decoded.type,
+    currency: decoded.currency,
+    provider: decoded.provider,
+    quoteSymbol: decoded.quoteSymbol,
+    ...(decoded.version !== undefined ? { version: decoded.version } : {}),
+  }),
+)
+
+const wealthSnapshotBalanceRow = Schema.Struct({
+  accountId: Schema.optional(nullableString),
+  balance: finite,
+  currency: Schema.optional(Schema.String),
+})
+const wealthSnapshotRow = Schema.Struct({
+  id: nonEmpty,
+  snapshotDate: Schema.optional(nullableString),
+  year: int,
+  month: monthInRange,
+  balances: Schema.optional(Schema.Array(wealthSnapshotBalanceRow)),
+  version: optionalVersion,
+})
+const wealthSnapshotDecoded = Schema.Struct({
+  id: nonEmpty,
+  year: int,
+  month: monthLiteral,
+  balances: Schema.Array(
+    Schema.Struct({ accountId: Schema.NullOr(Schema.String), balance: finite }),
+  ),
+  version: optionalVersion,
+})
+const wealthSnapshotRowCodec = rowCodec(
+  wealthSnapshotRow,
+  wealthSnapshotDecoded,
+  (row) => ({
+    id: row.id,
+    year: row.year,
+    month: row.month as Schema.Schema.Type<typeof monthLiteral>,
+    balances: (row.balances ?? []).map((balance) => ({
+      accountId: balance.accountId ?? null,
+      balance: balance.balance,
+    })),
+    ...(row.version !== undefined ? { version: row.version } : {}),
+  }),
+  (decoded) => ({
+    id: decoded.id,
+    year: decoded.year,
+    month: decoded.month,
+    balances: decoded.balances,
+    ...(decoded.version !== undefined ? { version: decoded.version } : {}),
+  }),
+)
+
+const stockeventsMappingRow = Schema.Struct({
+  id: nonEmpty,
+  categoryId: Schema.optional(nullableString),
+  stockeventsSymbol: nonEmpty,
+  sync: optionalFlag,
+  watchlistId: Schema.optional(nullableString),
+  hidden: optionalFlag,
+  version: optionalVersion,
+})
+const stockeventsMappingDecoded = Schema.Struct({
+  id: nonEmpty,
+  categoryId: Schema.NullOr(Schema.String),
+  stockeventsSymbol: Schema.String,
+  sync: Schema.Boolean,
+  watchlistId: Schema.NullOr(Schema.String),
+  hidden: Schema.Boolean,
+  version: optionalVersion,
+})
+const stockeventsMappingRowCodec = rowCodec(
+  stockeventsMappingRow,
+  stockeventsMappingDecoded,
+  (row) => ({
+    id: row.id,
+    categoryId: cleanId(row.categoryId),
+    stockeventsSymbol: row.stockeventsSymbol,
+    sync: flagToBool(row.sync),
+    watchlistId: row.watchlistId ?? null,
+    hidden: flagToBool(row.hidden),
+    ...(row.version !== undefined ? { version: row.version } : {}),
+  }),
+  (decoded) => ({
+    id: decoded.id,
+    categoryId: decoded.categoryId,
+    stockeventsSymbol: decoded.stockeventsSymbol,
+    sync: decoded.sync,
+    watchlistId: decoded.watchlistId,
+    hidden: decoded.hidden,
+    ...(decoded.version !== undefined ? { version: decoded.version } : {}),
+  }),
+)
+
+const stockeventsCashEntryRow = Schema.Struct({
+  id: nonEmpty,
+  contributionDate: nonEmpty,
+  accountId: Schema.optional(nullableString),
+  watchlistId: nonEmpty,
+  syncedAmount: finite,
+  currency: Schema.optional(Schema.String),
+  version: optionalVersion,
+})
+const stockeventsCashEntryDecoded = Schema.Struct({
+  id: nonEmpty,
+  contributionDate: Schema.String,
+  accountId: Schema.NullOr(Schema.String),
+  watchlistId: Schema.String,
+  syncedAmount: finite,
+  version: optionalVersion,
+})
+const stockeventsCashEntryRowCodec = rowCodec(
+  stockeventsCashEntryRow,
+  stockeventsCashEntryDecoded,
+  (row) => ({
+    id: row.id,
+    contributionDate: row.contributionDate,
+    accountId: row.accountId ?? null,
+    watchlistId: row.watchlistId,
+    syncedAmount: row.syncedAmount,
+    ...(row.version !== undefined ? { version: row.version } : {}),
+  }),
+  (decoded) => ({
+    id: decoded.id,
+    contributionDate: decoded.contributionDate,
+    accountId: decoded.accountId,
+    watchlistId: decoded.watchlistId,
+    syncedAmount: decoded.syncedAmount,
+    ...(decoded.version !== undefined ? { version: decoded.version } : {}),
+  }),
+)
+
+const entityRowCodecs = {
+  account: accountRowCodec,
+  category: categoryRowCodec,
+  transaction: transactionRowCodec,
+  subscription: subscriptionRowCodec,
+  recurringRule: recurringRuleRowCodec,
+  pendingMovement: pendingMovementRowCodec,
+  budgetEntry: budgetEntryRowCodec,
+  goal: goalRowCodec,
+  contribution: contributionRowCodec,
+  userInstrument: userInstrumentRowCodec,
+  wealthSnapshot: wealthSnapshotRowCodec,
+  stockeventsMapping: stockeventsMappingRowCodec,
+  stockeventsCashEntry: stockeventsCashEntryRowCodec,
+} satisfies Record<SyncEntityType, Schema.Top>
+
+const entityDecodedTargets = {
+  account: accountDecoded,
+  category: categoryDecoded,
+  transaction: transactionDecoded,
+  subscription: subscriptionDecoded,
+  recurringRule: recurringRuleDecoded,
+  pendingMovement: pendingMovementDecoded,
+  budgetEntry: budgetEntryDecoded,
+  goal: goalDecoded,
+  contribution: contributionDecoded,
+  userInstrument: userInstrumentDecoded,
+  wealthSnapshot: wealthSnapshotDecoded,
+  stockeventsMapping: stockeventsMappingDecoded,
+  stockeventsCashEntry: stockeventsCashEntryDecoded,
+} satisfies Record<SyncEntityType, Schema.Top>
+
+/** The read-model entity each collection holds after decoding its server row (#620). */
+export type DecodedSyncEntity<T extends SyncEntityType> = Schema.Schema.Type<
+  (typeof entityDecodedTargets)[T]
+>
+export type DecodedAccount = DecodedSyncEntity<'account'>
+export type DecodedCategory = DecodedSyncEntity<'category'>
+export type DecodedTransaction = DecodedSyncEntity<'transaction'>
+export type DecodedSubscription = DecodedSyncEntity<'subscription'>
+export type DecodedRecurringRule = DecodedSyncEntity<'recurringRule'>
+export type DecodedPendingMovement = DecodedSyncEntity<'pendingMovement'>
+export type DecodedBudgetEntry = DecodedSyncEntity<'budgetEntry'>
+export type DecodedGoal = DecodedSyncEntity<'goal'>
+export type DecodedContribution = DecodedSyncEntity<'contribution'>
+export type DecodedUserInstrument = DecodedSyncEntity<'userInstrument'>
+export type DecodedWealthSnapshot = DecodedSyncEntity<'wealthSnapshot'>
+export type DecodedStockeventsMapping = DecodedSyncEntity<'stockeventsMapping'>
+export type DecodedStockeventsCashEntry = DecodedSyncEntity<'stockeventsCashEntry'>
+
+/** Wire row → decoded entity, per entity: the one decoder network and cache data enter through. */
+export const entityRowValidators: { [T in SyncEntityType]: Validator<DecodedSyncEntity<T>> } =
+  Object.fromEntries(
+    Object.entries(entityRowCodecs).map(([entityType, schema]) => [
+      entityType,
+      validator(schema, { onExcessProperty: 'ignore' }),
+    ]),
+  ) as { [T in SyncEntityType]: Validator<DecodedSyncEntity<T>> }
+
+/** Decoded entity → decoded entity, for validating what the cache already decoded. */
+export const entityDecodedValidators: { [T in SyncEntityType]: Validator<DecodedSyncEntity<T>> } =
+  Object.fromEntries(
+    Object.entries(entityDecodedTargets).map(([entityType, schema]) => [
+      entityType,
+      validator(schema, { onExcessProperty: 'ignore' }),
+    ]),
+  ) as { [T in SyncEntityType]: Validator<DecodedSyncEntity<T>> }
+
+/**
+ * The `user_settings` singleton, decoded like an entity (#620): flag columns
+ * arrive as `0`/`1` (or booleans from a settings acknowledgement) and leave
+ * as booleans. Fields stay optional — a settings change payload may carry a
+ * partial row, and the projection supplies the defaults.
+ */
+const twrLiquidityAccountRow = Schema.Struct({
+  id: Schema.optional(Schema.String),
+  accountId: nonEmpty,
+  name: Schema.optional(nullableString),
+})
+
+const settingsRow = Schema.Struct({
+  version: optionalVersion,
+  currency: Schema.optional(Schema.String),
+  locale: Schema.optional(nullableString),
+  theme: Schema.optional(nullableString),
+  onboardingPresented: optionalFlag,
+  onboardingDismissed: optionalFlag,
+  onboardingCompleted: optionalFlag,
+  onboardingStep: Schema.optional(int),
+  tourDesktopSeen: optionalFlag,
+  tourMobileSeen: optionalFlag,
+  dashboardLayout: Schema.optional(Schema.NullOr(dashboardLayoutSchema)),
+  investmentGrouping: Schema.optional(Schema.NullOr(investmentGroupingSchema)),
+  stockeventsEnabled: optionalFlag,
+  stockeventsTradesToCash: optionalFlag,
+  twrLiquidityAccountIds: Schema.optional(Schema.Array(nonEmpty)),
+  /** Rows echoed back when a settings acknowledgement carries the TWR selection. */
+  twrLiquidityAccounts: Schema.optional(Schema.Array(twrLiquidityAccountRow)),
+  stockeventsCashMappings: Schema.optional(
+    Schema.Array(Schema.Struct({ accountId: nullableString, watchlistId: Schema.String })),
+  ),
+})
+const settingsDecoded = Schema.Struct({
+  version: optionalVersion,
+  currency: Schema.optional(Schema.String),
+  locale: Schema.optional(Schema.NullOr(Schema.String)),
+  theme: Schema.optional(Schema.NullOr(Schema.String)),
+  onboardingPresented: Schema.optional(Schema.Boolean),
+  onboardingDismissed: Schema.optional(Schema.Boolean),
+  onboardingCompleted: Schema.optional(Schema.Boolean),
+  onboardingStep: Schema.optional(nonNegativeInt),
+  tourDesktopSeen: Schema.optional(Schema.Boolean),
+  tourMobileSeen: Schema.optional(Schema.Boolean),
+  dashboardLayout: Schema.optional(Schema.NullOr(dashboardLayoutSchema)),
+  investmentGrouping: Schema.optional(Schema.NullOr(investmentGroupingSchema)),
+  stockeventsEnabled: Schema.optional(Schema.Boolean),
+  stockeventsTradesToCash: Schema.optional(Schema.Boolean),
+  twrLiquidityAccountIds: Schema.optional(Schema.Array(Schema.String)),
+  twrLiquidityAccounts: Schema.optional(Schema.Array(twrLiquidityAccountRow)),
+  stockeventsCashMappings: Schema.optional(
+    Schema.Array(
+      Schema.Struct({ accountId: Schema.NullOr(Schema.String), watchlistId: Schema.String }),
+    ),
+  ),
+})
+const settingsRowCodec = rowCodec(
+  settingsRow,
+  settingsDecoded,
+  (row) => ({
+    ...(row.version !== undefined ? { version: row.version } : {}),
+    ...(row.currency !== undefined ? { currency: row.currency } : {}),
+    ...(row.locale !== undefined ? { locale: row.locale } : {}),
+    ...(row.theme !== undefined ? { theme: row.theme } : {}),
+    ...(row.onboardingPresented !== undefined
+      ? { onboardingPresented: flagToBool(row.onboardingPresented) }
+      : {}),
+    ...(row.onboardingDismissed !== undefined
+      ? { onboardingDismissed: flagToBool(row.onboardingDismissed) }
+      : {}),
+    ...(row.onboardingCompleted !== undefined
+      ? { onboardingCompleted: flagToBool(row.onboardingCompleted) }
+      : {}),
+    ...(row.onboardingStep !== undefined && row.onboardingStep >= 0
+      ? { onboardingStep: row.onboardingStep }
+      : {}),
+    ...(row.tourDesktopSeen !== undefined
+      ? { tourDesktopSeen: flagToBool(row.tourDesktopSeen) }
+      : {}),
+    ...(row.tourMobileSeen !== undefined ? { tourMobileSeen: flagToBool(row.tourMobileSeen) } : {}),
+    ...(row.dashboardLayout !== undefined ? { dashboardLayout: row.dashboardLayout } : {}),
+    ...(row.investmentGrouping !== undefined ? { investmentGrouping: row.investmentGrouping } : {}),
+    ...(row.stockeventsEnabled !== undefined
+      ? { stockeventsEnabled: flagToBool(row.stockeventsEnabled) }
+      : {}),
+    ...(row.stockeventsTradesToCash !== undefined
+      ? { stockeventsTradesToCash: flagToBool(row.stockeventsTradesToCash) }
+      : {}),
+    ...(row.twrLiquidityAccountIds !== undefined
+      ? { twrLiquidityAccountIds: row.twrLiquidityAccountIds }
+      : {}),
+    ...(row.twrLiquidityAccounts !== undefined
+      ? { twrLiquidityAccounts: row.twrLiquidityAccounts }
+      : {}),
+    ...(row.stockeventsCashMappings !== undefined
+      ? { stockeventsCashMappings: row.stockeventsCashMappings }
+      : {}),
+  }),
+  (decoded) => decoded as Schema.Schema.Type<typeof settingsRow>,
+)
+
+export type DecodedSettings = Schema.Schema.Type<typeof settingsDecoded>
+export type DecodedTwrLiquidityAccount = Schema.Schema.Type<typeof twrLiquidityAccountRow>
+export const settingsRowValidator = validator(settingsRowCodec, {
+  onExcessProperty: 'ignore',
+})
+export const settingsDecodedValidator = validator(settingsDecoded, {
+  onExcessProperty: 'ignore',
+})
+
+/**
+ * The shared catalog instrument (#622), decoded like an entity (#620): the
+ * bootstrap row names its kind `assetClass` and leaves `market` nullable;
+ * the decoded shape — the one the `State`'s `Instrument` derives from —
+ * carries `type` (the domain's instrument types) and a `market` string.
+ * A kind outside the domain rejects the row at the door instead of being
+ * coerced by hand in the projection. The price source (`provider`,
+ * `quoteSymbol`) stays optional: no source, no quote to fetch.
+ */
+const catalogQuote = Schema.Struct({
+  id: Schema.optional(Schema.String),
+  price: finite,
+  currency: nonEmpty,
+  quotedAt: nonEmpty,
+  previousClose: Schema.optional(Schema.NullOr(finite)),
+  changePercent: Schema.optional(Schema.NullOr(finite)),
+})
+const catalogUserInstrument = Schema.Struct({
+  id: nonEmpty,
+  instrumentId: Schema.optional(Schema.String),
+})
+const catalogInstrumentRow = Schema.Struct({
+  id: nonEmpty,
+  symbol: nonEmpty,
+  normalizedSymbol: Schema.optional(nullableString),
+  assetClass: Schema.optional(Schema.NullOr(instrumentType)),
+  currency: nonEmpty,
+  provider: Schema.optional(nullableString),
+  quoteSymbol: Schema.optional(nullableString),
+  market: Schema.optional(nullableString),
+  userInstrument: catalogUserInstrument,
+  quotes: Schema.optional(Schema.Array(catalogQuote)),
+})
+const catalogInstrumentDecoded = Schema.Struct({
+  id: nonEmpty,
+  symbol: nonEmpty,
+  normalizedSymbol: Schema.optional(nullableString),
+  type: instrumentType,
+  currency: nonEmpty,
+  provider: Schema.optional(nullableString),
+  quoteSymbol: Schema.optional(nullableString),
+  market: Schema.String,
+  userInstrument: catalogUserInstrument,
+  quotes: Schema.optional(Schema.Array(catalogQuote)),
+})
+const catalogInstrumentRowCodec = rowCodec(
+  catalogInstrumentRow,
+  catalogInstrumentDecoded,
+  (row) => ({
+    id: row.id,
+    symbol: row.symbol,
+    ...(row.normalizedSymbol !== undefined ? { normalizedSymbol: row.normalizedSymbol } : {}),
+    type: row.assetClass ?? 'stock',
+    currency: row.currency,
+    ...(row.provider !== undefined ? { provider: row.provider } : {}),
+    ...(row.quoteSymbol !== undefined ? { quoteSymbol: row.quoteSymbol } : {}),
+    market: row.market ?? '',
+    userInstrument: row.userInstrument,
+    ...(row.quotes !== undefined ? { quotes: row.quotes } : {}),
+  }),
+  (decoded) => ({
+    id: decoded.id,
+    symbol: decoded.symbol,
+    ...(decoded.normalizedSymbol !== undefined
+      ? { normalizedSymbol: decoded.normalizedSymbol }
+      : {}),
+    assetClass: decoded.type,
+    currency: decoded.currency,
+    ...(decoded.provider !== undefined ? { provider: decoded.provider } : {}),
+    ...(decoded.quoteSymbol !== undefined ? { quoteSymbol: decoded.quoteSymbol } : {}),
+    market: decoded.market,
+    userInstrument: decoded.userInstrument,
+    ...(decoded.quotes !== undefined ? { quotes: decoded.quotes } : {}),
+  }),
+)
+
+export type DecodedCatalogQuote = Schema.Schema.Type<typeof catalogQuote>
+export type DecodedCatalogInstrument = Schema.Schema.Type<typeof catalogInstrumentDecoded>
+/** Bootstrap catalog row → decoded instrument, like every other entity's row. */
+export const catalogInstrumentRowValidator = validator(catalogInstrumentRowCodec, {
+  onExcessProperty: 'ignore',
+})
+/** Decoded instrument → decoded instrument, for validating what the cache already decoded. */
+export const catalogInstrumentDecodedValidator = validator(catalogInstrumentDecoded, {
+  onExcessProperty: 'ignore',
+})
 
 const baseCommandFields = {
   commandId: nonEmpty,
@@ -516,7 +1612,7 @@ export const syncCommandSchema = validator(syncCommand)
 
 export type SyncCommandInput = Schema.Schema.Type<typeof syncCommand>
 
-/** `POST /api/sync` batches at most 5 commands per request (WP4 design decision). */
+/** `POST /api/sync` batches at most 5 commands per request. */
 export const syncBatchSchema = validator(
   Schema.Struct({
     commands: Schema.Array(syncCommand).check(Schema.isMinLength(1), Schema.isMaxLength(5)),

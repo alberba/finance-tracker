@@ -1,9 +1,7 @@
 import { observeReportOutcome } from '../../../lib/client/report-observations'
 import { useToast } from '../../../composables/useToast'
-import {
-  inferInstrumentType,
-  symbolsMatchInstrument,
-} from '../../../domain/investment/symbol-matching'
+import { inferInstrumentType } from '../../../domain/investment/symbol-matching'
+import { isTrade } from '../../../domain/transactions/movement-types'
 import { formatMoney } from '../../../lib/format'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMarketStore } from '../../../stores/market'
@@ -60,7 +58,7 @@ export const ENTITY_WORDS: Record<
 
 const CONSEQUENCES: Record<EntityKind, string> = {
   cash: 'Se eliminan también sus movimientos y suscripciones. ',
-  investment: 'Sus movimientos e instrumentos de cotización se conservan. ',
+  investment: 'Sus movimientos se conservan y sus instrumentos siguen en el catálogo. ',
   liability: '',
 }
 
@@ -95,6 +93,8 @@ export function useEntityActions(kind: EntityKind) {
     }
     if (!settingsStore.addEntity(kind, name, opening)) return false
     if (kind === 'investment' && symbol.trim()) {
+      // #622: un instrumento ya no pertenece a una cuenta; se crea suelto y
+      // las operaciones lo irán ligando a sus cuentas destino.
       marketStore.addInstrument({
         type: inferInstrumentType(symbol),
         symbol,
@@ -107,19 +107,24 @@ export function useEntityActions(kind: EntityKind) {
   }
 
   /**
-   * The ticker an asset is quoted by: changes the instrument it has, creates
-   * one if it has none, and an empty ticker unlinks it (its movements stay).
-   * The visible symbol of a new instrument is the one its movements carry.
+   * The ticker an asset is quoted by (#622): the price source of the first
+   * instrument the asset holds — an empty ticker leaves it with no source
+   * (valued at its last operation) — or of a new instrument when the asset
+   * holds none yet, visible by the symbol its movements carry.
    */
-  function setTicker(ticker: string, movementSymbol: string): void {
+  function setTicker(assetId: string, ticker: string, movementSymbol: string): void {
     const quoteSymbol = ticker.trim().toUpperCase()
-    // ADR-0012: no fixed account links an instrument to an asset; the asset's
-    // instrument is the one its movements' symbol names.
-    const instrument = movementSymbol.trim()
-      ? marketStore.instruments.find((item) => symbolsMatchInstrument(movementSymbol, item))
-      : undefined
+    const heldIds = new Set(
+      financialStateStore.state.transactions
+        .filter((tx) => isTrade(tx.type) && tx.destinationAccountId === assetId)
+        .map((tx) => tx.instrumentId)
+        .filter((id): id is string => Boolean(id)),
+    )
+    const instrument = marketStore.instruments
+      .filter((item) => heldIds.has(item.id))
+      .toSorted((a, b) => a.symbol.localeCompare(b.symbol))[0]
     if (instrument) {
-      if (!quoteSymbol) marketStore.removeInstrument(instrument.id)
+      if (!quoteSymbol) marketStore.clearQuoteTicker(instrument.id)
       else marketStore.setQuoteTicker(instrument.id, quoteSymbol)
       return
     }

@@ -1,5 +1,5 @@
 /**
- * Sync/audit infrastructure consumed by WP4's `/api/changes` + `/api/sync`
+ * Sync/audit infrastructure consumed by the `/api/changes` + `/api/sync`
  * endpoints. `sync_commands.id` doubles as the client-supplied `commandId`
  * used for idempotent replay (a repeated `POST /api/sync` with the same
  * `commandId` must return the prior result, not re-apply the mutation).
@@ -25,7 +25,7 @@ export const userRevisions = sqliteTable(
 /**
  * A client-submitted sync command. `id` IS the client's `commandId` — the
  * primary key itself enforces idempotency on replay (`INSERT ... ON
- * CONFLICT(id) DO NOTHING`-style handling happens in WP4's apply-command).
+ * CONFLICT(id) DO NOTHING`-style handling happens in apply-command).
  */
 export const syncCommands = sqliteTable(
   "sync_commands",

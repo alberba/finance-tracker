@@ -58,7 +58,7 @@ function submit(): void {
     ? actions.save(props.row, name.value, balance.value)
     : actions.add(name.value, balance.value, symbol.value)
   if (done && props.row && withSymbol.value && symbol.value.trim() !== (props.row.ticker ?? '')) {
-    actions.setTicker(symbol.value, props.row.symbol ?? '')
+    actions.setTicker(props.row.id, symbol.value, props.row.symbol ?? '')
   }
   if (done) open.value = false
 }

@@ -1,6 +1,6 @@
 /** Server-side error tracking for unhandled API route failures. */
 
-import * as Sentry from '@sentry/cloudflare'
+import * as Sentry from '@sentry/node'
 import { sentryServerOptions } from './sentry-options'
 
 export interface ApiRouteFailure {
@@ -54,21 +54,17 @@ export function reportApiRouteFailure(error: unknown, failure: ApiRouteFailure):
   }
 }
 
-let nodeInitialized = false
+let initialized = false
 
 /**
- * Inicializa Sentry en el destino Node (self-hosted). En el Worker lo hace
- * `withSentry` y aquí no se hace nada. En Node el alias de Vite resuelve
- * `@sentry/cloudflare` a `@sentry/node`, que sí exporta `init`; el tipo de
- * Cloudflare no lo declara. Sin DSN no se inicializa, y `captureException`
- * queda en no-op.
+ * Inicializa Sentry en el servidor. Sin DSN no se inicializa, y
+ * `captureException` queda en no-op.
  */
 export function initServerErrorTracking(dsn: string | undefined): void {
-  if (nodeInitialized || !dsn) return
-  nodeInitialized = true
-  const { init } = Sentry as unknown as { init?: (options: object) => void }
+  if (initialized || !dsn) return
+  initialized = true
   try {
-    init?.(sentryServerOptions(dsn))
+    Sentry.init(sentryServerOptions(dsn))
   } catch {
     console.error('[api] No se pudo inicializar Sentry en el servidor.')
   }

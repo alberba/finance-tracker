@@ -13,6 +13,7 @@ import {
   type PendingMovementEdit,
 } from '../domain/recurring/pending'
 import { todayISO } from '../domain/recurring/occurrences'
+import { carriesDestination, isTrade } from '../domain/transactions/movement-types'
 import {
   openPendingMovements as openPendingMovementsOf,
   pendingMovementsOfRule,
@@ -32,6 +33,7 @@ import {
   retryRecurringRuleWrites,
   savePendingMovement as savePendingMovementWrite,
   saveRecurringRule,
+  type RecurringRuleWriteDiscard,
   type RecurringRuleWriteOutcome,
   type RecurringRuleWriteStatus,
 } from '../lib/client/recurring-rule-write'
@@ -43,6 +45,7 @@ import type {
 } from '../scripts/types'
 import { round2, uid } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
+import { useSyncStore } from './sync'
 import { useStockEventsStore } from './stockevents'
 
 export interface NewRecurringRuleInput {
@@ -65,6 +68,7 @@ export interface NewRecurringRuleInput {
 }
 
 export const useRecurringStore = defineStore('recurring', () => {
+  const syncStore = useSyncStore()
   const financialStateStore = useFinancialStateStore()
   const stockEventsStore = useStockEventsStore()
   const { showToast } = useToast()
@@ -93,7 +97,15 @@ export const useRecurringStore = defineStore('recurring', () => {
     calendar: RecurringRule | null,
     message: string,
   ): Promise<boolean> {
-    const outcome = await saveRecurringRule({ action, rule, pendings, calendar })
+    const outcome = await syncStore.runIntention(
+      saveRecurringRule({ action, rule, pendings, calendar }),
+      {
+        accepted: false,
+        ruleId: rule.id,
+        intentId: null,
+        reason: 'storage',
+      },
+    )
     if (!outcome.accepted) {
       showToast(
         outcome.message ??
@@ -126,16 +138,19 @@ export const useRecurringStore = defineStore('recurring', () => {
     for (const calendar of changedRules) {
       const current = rules.value.find((item) => item.id === calendar.id)
       if (!current) continue
-      await saveRecurringRule({
-        action: 'refresh',
-        rule: current,
-        pendings: pendingMovementsOfRule(newPendings, calendar.id),
-        calendar:
-          current.lastExecutionDate !== calendar.lastExecutionDate ||
-          current.nextOccurrenceDate !== calendar.nextOccurrenceDate
-            ? calendar
-            : null,
-      })
+      await syncStore.runIntention(
+        saveRecurringRule({
+          action: 'refresh',
+          rule: current,
+          pendings: pendingMovementsOfRule(newPendings, calendar.id),
+          calendar:
+            current.lastExecutionDate !== calendar.lastExecutionDate ||
+            current.nextOccurrenceDate !== calendar.nextOccurrenceDate
+              ? calendar
+              : null,
+        }),
+        { accepted: false, ruleId: calendar.id, intentId: null, reason: 'storage' },
+      )
     }
     return result.createdCount
   }
@@ -154,7 +169,7 @@ export const useRecurringStore = defineStore('recurring', () => {
       id: uid('rule'),
       type: input.type,
       accountId: input.accountId,
-      ...((input.type === 'saving' || input.type === 'investment') && input.destinationAccountId
+      ...(carriesDestination(input.type) && input.destinationAccountId
         ? { destinationAccountId: input.destinationAccountId }
         : {}),
       categoryId: input.categoryId,
@@ -190,12 +205,15 @@ export const useRecurringStore = defineStore('recurring', () => {
   async function toggleRule(id: string, active: boolean): Promise<void> {
     const current = rules.value.find((rule) => rule.id === id)
     if (!current || current.active === active) return
-    const outcome = await saveRecurringRule({
-      action: 'update',
-      rule: { ...current, active },
-      pendings: [],
-      calendar: null,
-    })
+    const outcome = await syncStore.runIntention(
+      saveRecurringRule({
+        action: 'update',
+        rule: { ...current, active },
+        pendings: [],
+        calendar: null,
+      }),
+      { accepted: false, ruleId: id, intentId: null, reason: 'storage' },
+    )
     if (!outcome.accepted) {
       showToast(outcome.message ?? '⚠️ El cambio aún no está guardado.')
     }
@@ -205,7 +223,12 @@ export const useRecurringStore = defineStore('recurring', () => {
   async function removeRule(id: string): Promise<void> {
     const rule = rules.value.find((item) => item.id === id)
     if (!rule) return
-    const outcome = await removeRecurringRule(rule)
+    const outcome = await syncStore.runIntention(removeRecurringRule(rule), {
+      accepted: false,
+      ruleId: rule.id,
+      intentId: null,
+      reason: 'storage',
+    })
     if (!outcome.accepted) {
       showToast(outcome.message ?? '⚠️ La regla aún no se ha podido eliminar.')
     }
@@ -226,21 +249,32 @@ export const useRecurringStore = defineStore('recurring', () => {
     if (!pending) {
       // Not open: either an accepted reservation is already projected, or the
       // pending was confirmed elsewhere. Reuse the reserved identity if any.
-      return retryPendingConfirmation(id)
+      return syncStore.runIntention(retryPendingConfirmation(id), {
+        accepted: false,
+        reason: 'storage',
+      })
     }
     const fields = edit ? resolvePendingEdit(pending, edit) : confirmFieldsFromPending(pending)
     if (!fields) return { accepted: false, reason: 'invalid' }
+    // #622: una inversión confirmada lleva su cuenta destino, obligatoria.
+    if (isTrade(fields.type) && !fields.destinationAccountId) {
+      return { accepted: false, reason: 'invalid' }
+    }
     const now = new Date().toISOString()
     const transaction = buildPendingTransaction(fields, uid('tx'), now)
-    const outcome = await confirmPendingMovementWrite({
-      pendingId: id,
-      ruleId: pending.ruleId,
-      resolved: fields,
-      transaction,
-      edited: Boolean(edit),
-      pendingCreatedAt: pending.createdAt,
-      pendingUpdatedAt: now,
-    })
+    const outcome = await syncStore.runIntention(
+      confirmPendingMovementWrite({
+        pendingId: id,
+        ruleId: pending.ruleId,
+        resolved: fields,
+        transaction,
+        edited: Boolean(edit),
+        pendingCreatedAt: pending.createdAt,
+        pendingUpdatedAt: now,
+        pendingVersion: pending.version,
+      }),
+      { accepted: false, reason: 'storage' },
+    )
     // Only the movement that was actually accepted is reported to Stock
     // Events; a repeat reuses the stored one and never re-fires the side effect.
     if (outcome.accepted && outcome.transactionId === transaction.id) {
@@ -256,7 +290,7 @@ export const useRecurringStore = defineStore('recurring', () => {
     if (!fields) return false
     const draft = { ...pending }
     applyPendingEdit(draft, fields, new Date().toISOString())
-    const saved = await savePendingMovementWrite(draft)
+    const saved = await syncStore.runIntention(savePendingMovementWrite(draft), { accepted: false })
     if (!saved.accepted) {
       showToast('⚠️ El pendiente aún no está guardado.')
       return false
@@ -271,7 +305,7 @@ export const useRecurringStore = defineStore('recurring', () => {
     )
     if (!pending) return
     const draft = { ...pending, status, updatedAt: new Date().toISOString() }
-    const saved = await savePendingMovementWrite(draft)
+    const saved = await syncStore.runIntention(savePendingMovementWrite(draft), { accepted: false })
     if (!saved.accepted) {
       showToast('⚠️ El cambio aún no está guardado.')
       return
@@ -281,16 +315,21 @@ export const useRecurringStore = defineStore('recurring', () => {
 
   /** Retries the failed/discarded durable writes of one rule. */
   function retryRuleWrite(id: string): Promise<RecurringRuleWriteOutcome> {
-    return retryRecurringRuleWrites(id)
+    return syncStore.runIntention(retryRecurringRuleWrites(id), {
+      accepted: false,
+      ruleId: id,
+      intentId: null,
+      reason: 'invalid',
+    })
   }
 
   /** Discards what is still cancellable without reverting confirmed effects. */
-  function discardRuleWrite(id: string): ReturnType<typeof discardRecurringRuleWrites> {
-    return discardRecurringRuleWrites(id)
+  function discardRuleWrite(id: string): Promise<RecurringRuleWriteDiscard> {
+    return syncStore.runIntention(discardRecurringRuleWrites(id), { discarded: false, kept: 0 })
   }
 
   function ruleWriteStatus(id?: string): Promise<RecurringRuleWriteStatus[]> {
-    return recurringRuleWriteStatuses(id)
+    return syncStore.runIntention(recurringRuleWriteStatuses(id), [])
   }
 
   return {
@@ -305,10 +344,15 @@ export const useRecurringStore = defineStore('recurring', () => {
     toggleRule,
     removeRule,
     confirmPending,
-    retryConfirmation: (id: string) => retryPendingConfirmation(id),
-    discardConfirmation: (id: string) => discardPendingConfirmation(id),
+    retryConfirmation: (id: string) =>
+      syncStore.runIntention(retryPendingConfirmation(id), { accepted: false, reason: 'storage' }),
+    discardConfirmation: (id: string) =>
+      syncStore.runIntention(discardPendingConfirmation(id), {
+        discarded: false,
+        keptMovement: false,
+      }),
     pendingConfirmationStatus: (id: string): Promise<PendingConfirmationStatus | null> =>
-      readPendingConfirmationStatus(id),
+      syncStore.runIntention(readPendingConfirmationStatus(id), null),
     editPending,
     skipPending: (id: string) => changePendingStatus(id, 'skipped'),
     retryRuleWrite,

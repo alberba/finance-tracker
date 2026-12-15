@@ -1,12 +1,12 @@
 /**
- * Shared column builders for the relational schema (WP1).
+ * Shared column builders for the relational schema.
  *
  * Conventions applied across every table:
  * - PKs are `TEXT` UUIDv7 strings, generated server-side (`uuidv7()` from
  *   `src/lib/server/uuidv7.ts`) — never client-supplied, never autoincrement.
  * - Money is always an `INTEGER` minimal-unit column + a sibling `TEXT`
  *   `currency` (ISO 4217, or an internal pseudo-code for crypto) column,
- *   never `REAL` — per WP1's "never REAL" design decision.
+ *   never `REAL`.
  * - Timestamps are ISO-8601 strings (`TEXT`).
  */
 

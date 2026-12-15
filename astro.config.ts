@@ -1,9 +1,9 @@
+import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { AstroIntegration } from 'astro'
 import { defineConfig } from 'astro/config'
-import cloudflare from '@astrojs/cloudflare'
 import node from '@astrojs/node'
 
 import tailwindcss from '@tailwindcss/vite'
@@ -18,23 +18,36 @@ import { hoistTransitiveImports } from './scripts/lib/vite-hoist-transitive-impo
 import { precompressDirectory } from './server/precompress.mjs'
 
 const require = createRequire(import.meta.url)
-const selfHosted = process.env.DEPLOY_TARGET === 'node'
 const sqlitePath = resolve(process.env.SQLITE_PATH ?? '.data/finance.sqlite')
-const oauthNetworkAliases =
-  process.env.AUTH_E2E_NETWORK === 'true'
-    ? [
-        {
-          find: /^@better-fetch\/fetch$/,
-          replacement: resolve('tests/e2e/authentication/oauth-fetch.mjs'),
-        },
-        {
-          find: 'authentication-external-fetch',
-          replacement: require
-            .resolve('@better-fetch/fetch', { paths: [dirname(require.resolve('better-auth'))] })
-            .replace('index.cjs', 'index.js'),
-        },
-      ]
-    : []
+const oauthNetwork = process.env.AUTH_E2E_NETWORK === 'true'
+const oauthNetworkAliases = oauthNetwork
+  ? [
+      {
+        find: /^@better-fetch\/fetch$/,
+        replacement: resolve('tests/e2e/authentication/oauth-fetch.mjs'),
+      },
+      {
+        find: 'authentication-external-fetch',
+        replacement: require
+          .resolve('@better-fetch/fetch', { paths: [dirname(require.resolve('better-auth'))] })
+          .replace('index.cjs', 'index.js'),
+      },
+    ]
+  : []
+
+/**
+ * `astro dev` reads the worktree's `.dev.vars` into the process environment,
+ * which is where the server reads its configuration. Variables already set
+ * (Docker's `.env.selfhost`, a launcher's `PORT`) win.
+ */
+const devVars: AstroIntegration = {
+  name: 'finance-tracker:dev-vars',
+  hooks: {
+    'astro:config:setup': ({ command }) => {
+      if (command === 'dev' && existsSync('.dev.vars')) process.loadEnvFile('.dev.vars')
+    },
+  },
+}
 
 export default defineConfig({
   output: 'server',
@@ -44,14 +57,7 @@ export default defineConfig({
     enabled: false,
   },
 
-  adapter: selfHosted
-    ? node({ mode: 'standalone' })
-    : cloudflare({
-        configPath: process.env.CLOUDFLARE_CONFIG_PATH,
-        persistState: process.env.CLOUDFLARE_PERSIST_PATH
-          ? { path: process.env.CLOUDFLARE_PERSIST_PATH }
-          : true,
-      }),
+  adapter: node({ mode: 'standalone' }),
 
   server: {
     host: true,
@@ -75,8 +81,7 @@ export default defineConfig({
     },
     server: {
       // Runtime and test artifacts change while the dev server is serving
-      // requests: SQLite WAL files, the local D1 state and Playwright's reports
-      // and traces. Watching them made Vite reload the app mid-request, which
+      // requests: SQLite WAL files and Playwright's reports and traces. Watching them made Vite reload the app mid-request, which
       // surfaced as intermittent "fetch failed" errors.
       watch: {
         ignored: [
@@ -84,7 +89,6 @@ export default defineConfig({
           `${sqlitePath}-wal`,
           `${sqlitePath}-shm`,
           `${sqlitePath}-journal`,
-          '**/.wrangler/**',
           '**/.scratch/**',
           '**/.data/**',
           '**/blob-report/**',
@@ -95,40 +99,29 @@ export default defineConfig({
       },
     },
     resolve: {
-      alias: [
-        ...oauthNetworkAliases,
-        ...(selfHosted
-          ? [
-              {
-                find: 'cloudflare:workers',
-                replacement: resolve('src/lib/server/local/runtime.ts'),
-              },
-              { find: '@sentry/cloudflare', replacement: '@sentry/node' },
-            ]
-          : []),
-      ],
+      alias: oauthNetworkAliases,
     },
+    // The aliases only reach code Vite bundles: the authentication E2E build
+    // bundles Better Auth so its provider calls go through the simulated network.
+    ssr: oauthNetwork ? { noExternal: [/^better-auth/, /^@better-auth\//] } : {},
     envPrefix: ['PUBLIC_', 'AUTH_TEST_PORT'],
     plugins: [tailwindcss(), svgLoader(), hoistTransitiveImports()],
   },
 
   integrations: [
-    ...(selfHosted
-      ? [
-          {
-            // `server/node.mjs` serves these `.br`/`.gz` siblings instead of compressing per request.
-            name: 'precompress-client-files',
-            hooks: {
-              'astro:build:done': async ({ dir, logger }) => {
-                const { files, bytes, brotliBytes } = await precompressDirectory(fileURLToPath(dir))
-                logger.info(
-                  `${files} files: ${Math.round(bytes / 1024)} kB → ${Math.round(brotliBytes / 1024)} kB brotli`,
-                )
-              },
-            },
-          } satisfies AstroIntegration,
-        ]
-      : []),
+    devVars,
+    {
+      // `server/node.mjs` serves these `.br`/`.gz` siblings instead of compressing per request.
+      name: 'precompress-client-files',
+      hooks: {
+        'astro:build:done': async ({ dir, logger }) => {
+          const { files, bytes, brotliBytes } = await precompressDirectory(fileURLToPath(dir))
+          logger.info(
+            `${files} files: ${Math.round(bytes / 1024)} kB → ${Math.round(brotliBytes / 1024)} kB brotli`,
+          )
+        },
+      },
+    } satisfies AstroIntegration,
     vue({
       appEntrypoint: '/src/vue-app',
     }),
@@ -141,10 +134,8 @@ export default defineConfig({
       telemetry: false,
       // Carga diferida del SDK de cliente: ver `sentry.client.deferred.js`.
       clientInitPath: 'sentry.client.deferred.js',
-      // Server-side Sentry lives in the Worker entry (`wrangler.toml` -> `main`,
-      // see `sentry.server.config.ts`): this integration's automatic Worker wrap
-      // does not apply with `@astrojs/cloudflare` v14
-      // (getsentry/sentry-javascript#21901).
+      // Server-side Sentry is initialized by the middleware on the first request
+      // (`initServerErrorTracking`), with the privacy options of `sentry-options.ts`.
       enabled: { client: true, server: false },
       autoInstrumentation: { requestHandler: false },
     }),

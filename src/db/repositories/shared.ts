@@ -1,8 +1,7 @@
 /**
- * Shared helpers for the WP6 repository layer.
+ * Shared helpers for the repository layer.
  *
- * Per `docs/archive/work-packages.md` WP6's design decisions, repositories
- * under `src/db/repositories/*` are the *only* code allowed to call Drizzle
+ * Repositories under `src/db/repositories/*` are the *only* code allowed to call Drizzle
  * directly — API routes and maintenance scripts go through these
  * modules, never raw SQL. Every exported method here (and in every sibling
  * repository file) takes `userId` explicitly and scopes every query by it,
@@ -10,26 +9,12 @@
  * the schema already enforces it via FK.
  */
 
-import { and, eq, sql, is } from 'drizzle-orm'
-import { DrizzleD1Database } from 'drizzle-orm/d1'
-import { interactiveTransaction, type TransactionBinding } from '../transaction-capability'
-import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core'
+import { and, eq } from 'drizzle-orm'
 import * as schema from '../schema'
 
-/**
- * Repository-facing Drizzle handle type.
- *
- * Deliberately driver-agnostic (`BaseSQLiteDatabase<any, any, ...>` rather
- * than `DrizzleD1Database`, which `src/db/client.ts#getDb` returns in
- * production): WP5's integration tier (`tests/integration/d1/setup.ts`)
- * exercises these same repository functions against a `better-sqlite3`
- * (`'sync'`) driver instead of D1's (`'async'`) one, and both concrete
- * classes structurally satisfy this looser type. Every call site still
- * `await`s the result, which is a no-op on an already-resolved value, so
- * this has no runtime effect either way.
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- driver-agnostic on purpose, see doc comment above
-export type Db = BaseSQLiteDatabase<any, any, typeof schema>
+import type { Db } from '../sqlite'
+
+export { runInTransaction, type Db } from '../sqlite'
 
 /** Current timestamp in the ISO-8601 string format every table's timestamp columns use. */
 export function nowIso(): string {
@@ -37,11 +22,11 @@ export function nowIso(): string {
 }
 
 /**
- * Maximum number of bound parameters a single D1 statement accepts.
+ * Maximum number of bound parameters a single statement accepts.
  *
  * FINANCE-TRACKER-7: `GET /api/bootstrap` returned a 500 with
- * `D1_ERROR: too many SQL variables` because its batch loaders handed every
- * id of the user's dataset to one `inArray(...)`, and SQLite/D1 rejects a
+ * `too many SQL variables` because its batch loaders handed every
+ * id of the user's dataset to one `inArray(...)`, and SQLite rejects a
  * statement that binds more parameters than this ceiling. The batch loaders
  * are the ones that build those lists, so the fix belongs to this layer:
  * every unbounded `inArray` here must go through {@link chunkIds} instead of
@@ -125,42 +110,6 @@ export function normalizeEmail(email: string): string {
 }
 
 /**
- * Local bindings own the connection across async callbacks. D1 explicitly
- * retains sequential, best-effort writes; a failed BEGIN never selects it.
- * Native SQLite test handles serialize manual transactions by connection;
- * production local reads and writes must use the owned binding.
- */
-const nativeTransactions = new WeakMap<object, Promise<unknown>>()
-
-export async function runInTransaction<T>(db: Db, fn: (db: Db) => Promise<T>): Promise<T> {
-  const client = ('$client' in db ? db.$client : undefined) as TransactionBinding | undefined
-  if (client?.[interactiveTransaction]) {
-    return client[interactiveTransaction](() => fn(db))
-  }
-  if (is(db, DrizzleD1Database)) return fn(db)
-  const connection = client ?? db
-  const previous = nativeTransactions.get(connection) ?? Promise.resolve()
-  const result = previous.then(() => runNativeTransaction(db, fn))
-  nativeTransactions.set(
-    connection,
-    result.catch(() => {}),
-  )
-  return result
-}
-
-async function runNativeTransaction<T>(db: Db, fn: (db: Db) => Promise<T>): Promise<T> {
-  await db.run(sql.raw('begin'))
-  try {
-    const result = await fn(db)
-    await db.run(sql`commit`)
-    return result
-  } catch (error) {
-    await db.run(sql`rollback`)
-    throw error
-  }
-}
-
-/**
  * A write that can never succeed as submitted (dangling/foreign reference,
  * entity still in use). `applyOneCommand` turns it into a terminal
  * `rejected` outcome instead of a 500 the client would retry forever.
@@ -227,7 +176,7 @@ export async function assertInvestmentDestination(
 }
 
 /**
- * Cross-tenant FK-ownership guard (WP10 security fix).
+ * Cross-tenant FK-ownership guard (security fix).
  *
  * `accountId`/`categoryId` columns on `transactions`, `subscriptions`,
  * `recurring_rules`, `pending_movements`, and `categoryId` on

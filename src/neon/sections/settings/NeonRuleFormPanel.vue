@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, watch } from 'vue'
 
+import { hasCashDestination } from '../../../domain/transactions/movement-types'
 import type { RecurringFrequency } from '../../../scripts/types'
 import { todayISO } from '../../../scripts/utils'
 import { useFinancialStateStore } from '../../../stores/financial-state'
@@ -53,13 +54,16 @@ const accounts = computed(() => financialStateStore.cashAccounts)
 const categories = computed(() => movementsStore.orderedCategories(form.type))
 // A saving never lands in the account it leaves.
 const destinations = computed(() => accounts.value.filter((a) => a.id !== form.accountId))
-const isSaving = computed(() => form.type === 'saving')
+const needsDestination = computed(() => hasCashDestination(form.type))
 
 function settle(): void {
   if (!categories.value.some((category) => category.id === form.categoryId)) {
     form.categoryId = categories.value[0]?.id ?? ''
   }
-  if (isSaving.value && !destinations.value.some((a) => a.id === form.destinationAccountId)) {
+  if (
+    needsDestination.value &&
+    !destinations.value.some((a) => a.id === form.destinationAccountId)
+  ) {
     form.destinationAccountId = destinations.value[0]?.id ?? ''
   }
 }
@@ -92,7 +96,7 @@ const valid = computed(
     Boolean(form.description.trim() && form.accountId && form.categoryId && form.startDate) &&
     amount.value !== null &&
     amount.value > 0 &&
-    (!isSaving.value || Boolean(form.destinationAccountId)),
+    (!needsDestination.value || Boolean(form.destinationAccountId)),
 )
 
 function save(): void {
@@ -100,7 +104,7 @@ function save(): void {
   const created = recurringStore.addRule({
     type: form.type,
     accountId: form.accountId,
-    destinationAccountId: isSaving.value ? form.destinationAccountId : undefined,
+    destinationAccountId: needsDestination.value ? form.destinationAccountId : undefined,
     categoryId: form.categoryId || null,
     description: form.description.trim(),
     amount: amount.value ?? 0,
@@ -178,7 +182,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
       </label>
 
       <label :class="labelClass">
-        {{ isSaving ? 'Cuenta origen' : 'Cuenta' }}
+        {{ needsDestination ? 'Cuenta origen' : 'Cuenta' }}
         <select v-model="form.accountId" name="accountId" :class="fieldClass">
           <option v-for="account in accounts" :key="account.id" :value="account.id">
             {{ account.name }}
@@ -186,7 +190,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
         </select>
       </label>
 
-      <label v-if="isSaving" :class="labelClass">
+      <label v-if="needsDestination" :class="labelClass">
         Cuenta destino
         <select v-model="form.destinationAccountId" name="destinationAccountId" :class="fieldClass">
           <option v-for="account in destinations" :key="account.id" :value="account.id">

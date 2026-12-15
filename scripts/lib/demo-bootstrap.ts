@@ -7,6 +7,7 @@
  * fichero con la semilla para que ambos no se separen.
  */
 import { monthFromISO } from '../../src/scripts/utils'
+import { nestOperation, tradeDetailOf } from '../../src/lib/operation'
 import type { BudgetType, State } from '../../src/scripts/types'
 
 /** Fecha fija del ejemplo: la misma que compara el test del bootstrap. */
@@ -43,34 +44,39 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
   const categoryIdFor = (categoryId: string | null): string | null =>
     categoryId && knownCategoryIds.has(categoryId) ? categoryId : null
 
-  const transactions = state.transactions.map((transaction) => ({
-    id: transaction.id,
-    type: transaction.type,
-    date: transaction.date,
-    accountingMonth:
-      transaction.month === monthFromISO(transaction.date) ? null : transaction.month,
-    accountId: transaction.accountId,
-    destinationAccountId: transaction.destinationAccountId ?? null,
-    categoryId: categoryIdFor(transaction.categoryId),
-    description: transaction.description,
-    amount: transaction.amount,
-    currency: transaction.movementCurrency ?? currency,
-    declared: transaction.declared ?? false,
-    time: transaction.time ?? null,
-    tradeDetail:
+  const transactions = state.transactions.map((transaction) => {
+    // The fila nests through the Operation module (#623); the demo seed's
+    // zero defaults for a missing figure are the example's own, as before.
+    const operation =
       transaction.type === 'investment' && transaction.side
-        ? {
-            symbol: transaction.symbol ?? null,
-            instrumentId: transaction.instrumentId ?? null,
+        ? nestOperation({
+            instrumentId: transaction.instrumentId ?? '',
             side: transaction.side,
-            quantity: String(transaction.units ?? 0),
-            price: transaction.unitPrice ?? 0,
+            units: transaction.units ?? 0,
+            unitPrice: transaction.unitPrice ?? 0,
             fee: transaction.fee ?? 0,
-            currency: transaction.movementCurrency ?? currency,
-          }
+          })
+        : undefined
+    return {
+      id: transaction.id,
+      type: transaction.type,
+      date: transaction.date,
+      accountingMonth:
+        transaction.month === monthFromISO(transaction.date) ? null : transaction.month,
+      accountId: transaction.accountId,
+      destinationAccountId: transaction.destinationAccountId ?? null,
+      categoryId: categoryIdFor(transaction.categoryId),
+      description: transaction.description,
+      amount: transaction.amount,
+      currency: transaction.movementCurrency ?? currency,
+      declared: transaction.declared ?? false,
+      time: transaction.time ?? null,
+      tradeDetail: operation
+        ? tradeDetailOf(operation, transaction.movementCurrency ?? currency)
         : null,
-    version: 1,
-  }))
+      version: 1,
+    }
+  })
 
   const subscriptions = state.subscriptions.map((subscription) => ({
     id: subscription.id,
@@ -170,7 +176,7 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
   }))
 
   const userInstruments = state.instruments.map((instrument) => ({
-    id: instrument.id,
+    id: `user-${instrument.id}`,
     instrumentId: instrument.id,
     version: 1,
   }))
@@ -179,13 +185,15 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
     return {
       id: instrument.id,
       symbol: instrument.symbol,
+      normalizedSymbol: instrument.symbol.toUpperCase(),
       assetClass: instrument.type,
       currency: instrument.currency,
-      provider: instrument.provider,
+      provider: instrument.provider ?? null,
+      quoteSymbol: instrument.quoteSymbol ?? null,
       market: instrument.market,
       userInstrument: {
-        id: instrument.id,
-          },
+        id: `user-${instrument.id}`,
+      },
       quotes: quote
         ? [
             {

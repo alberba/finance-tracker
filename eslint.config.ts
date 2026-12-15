@@ -10,6 +10,7 @@ import tseslint from 'typescript-eslint'
 
 import { bannedTerms } from './scripts/lib/eslint-banned-terms'
 import { designBoundary } from './scripts/lib/eslint-design-boundary'
+import { movementType } from './scripts/lib/eslint-transaction-type'
 import { withVueStyleBlocks } from './scripts/lib/eslint-vue-style-blocks'
 
 const sharedGlobals = {
@@ -34,7 +35,6 @@ export default defineConfig([
     ignores: [
       'dist/**',
       '.astro/**',
-      '.wrangler/**',
       '.scratch/**',
       'node_modules/**',
       'playwright-report/**',
@@ -110,6 +110,21 @@ export default defineConfig([
     files: ['src/**/*.{js,mjs,cjs,ts,mts,cts,vue,astro}'],
     plugins: { 'design-boundary': designBoundary },
     rules: { 'design-boundary/no-shared-to-design-imports': 'error' },
+  },
+  {
+    // Decisions by movement type live in tables (#629): no comparison with a
+    // type literal.
+    files: ['src/**/*.ts', 'src/**/*.vue'],
+    ignores: ['**/*.astro/**'],
+    plugins: { 'movement-type': movementType },
+    rules: { 'movement-type/no-type-literal-comparison': 'error' },
+  },
+  {
+    // The rule reads types in TypeScript files. Vue files get its syntactic
+    // checks only: loading them into the program makes the lint nine times slower.
+    files: ['src/**/*.ts'],
+    ignores: ['**/*.astro/**'],
+    languageOptions: { parserOptions: { projectService: true } },
   },
   {
     files: ['tests/e2e/**/*.spec.ts'],

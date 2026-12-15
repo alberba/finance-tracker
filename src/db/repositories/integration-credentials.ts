@@ -1,5 +1,5 @@
 /**
- * `integration_credentials` repository (WP6, encryption wired in WP12).
+ * `integration_credentials` repository (with encryption).
  *
  * Every method here encrypts on write and decrypts on read via
  * `src/lib/server/crypto/data-encryption.ts` — callers only ever see the

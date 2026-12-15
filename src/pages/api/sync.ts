@@ -1,5 +1,5 @@
 /**
- * `POST /api/sync` (WP4) — applies a batch of ≤5 client-submitted sync
+ * `POST /api/sync` — applies a batch of ≤5 client-submitted sync
  * commands. Each command is reserved for at-most-once application and its
  * update/delete is guarded by `baseVersion`; the batch halts fail-fast on the
  * first conflict. Repeated completed commands return their stored result.
@@ -28,7 +28,7 @@ export const POST: APIRoute = async ({ request, locals }) =>
       return jsonResponse({ error: 'Payload de sync inválido.', issues: parsed.issues }, 400)
     }
 
-    const db = getDb(locals)
+    const db = getDb()
     const batchResult = await runServer(
       db,
       applySyncBatch(principal.userId, [...parsed.data.commands]),

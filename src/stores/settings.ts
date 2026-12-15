@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { computed } from 'vue'
 
 import { buildSettingsViewModel } from '../domain/settings/view-model'
+import { isTrade, isTransfer, MOVEMENT_TYPES } from '../domain/transactions/movement-types'
 import { useToast } from '../composables/useToast'
 import { newId } from '../lib/client/ids'
 import {
@@ -20,14 +21,18 @@ import {
   syncTwrLiquidityAccounts,
 } from '../lib/client/account-write'
 import { syncSettingsUpdate } from '../lib/client/command-mapping'
-import { liveEntityById } from '../lib/client/entity-write'
+import { runClientHttp } from '../lib/client/runtime'
 import { accountsOfKind } from '../lib/accounts'
-import { categoriesOfKind, categoryById } from '../lib/categories'
+import { categoriesOfKind } from '../lib/categories'
 import type { Account, AccountKind, BudgetType, Category, State } from '../scripts/types'
 import { parseFloatSafe, parseIntSafe, round2, slug } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
+import { useSyncStore } from './sync'
 
 export type ReorderDirection = 'up' | 'down'
+
+/** The settings patch a `settingsUpdate` carries (command-mapping's shape). */
+export type SettingsPatch = Parameters<typeof syncSettingsUpdate>[0]
 
 export type EntityField = 'name' | 'openingBalance'
 
@@ -40,14 +45,14 @@ function syncInvestmentCategoriesWithAssets(draft: State): Category[] {
   const created: Category[] = []
   for (const asset of accountsOfKind(draft.accounts, 'investment')) {
     const exists = draft.categories.some(
-      (category) => category.kind === 'investment' && category.name === asset.name,
+      (category) => MOVEMENT_TYPES[category.kind].trade && category.name === asset.name,
     )
     if (exists) continue
     const category: Category = {
       id: newId(),
       kind: 'investment',
       name: asset.name,
-      sortOrder: draft.categories.filter((item) => item.kind === 'investment').length,
+      sortOrder: draft.categories.filter((item) => MOVEMENT_TYPES[item.kind].trade).length,
     }
     draft.categories.push(category)
     created.push(category)
@@ -57,7 +62,7 @@ function syncInvestmentCategoriesWithAssets(draft: State): Category[] {
 
 function publishCreatedCategories(categories: readonly Category[]): void {
   for (const category of categories) {
-    void publishCategoryCreate(category)
+    void useSyncStore().runIntention(publishCategoryCreate(category), undefined)
   }
 }
 
@@ -83,14 +88,46 @@ export const useSettingsStore = defineStore('settings', () => {
     showToast('Configuración general guardada.')
   }
 
+  /**
+   * Applies a settings patch to the live state and queues it (#625 review):
+   * the one store action the theme, setup, tour and presentation stores go
+   * through, so only store actions run the sync runner — composables and
+   * neon components never execute an Effect.
+   */
+  function applySettingsPatch(patch: SettingsPatch): Promise<void> {
+    financialStateStore.commitState((draft) => Object.assign(draft, patch))
+    return useSyncStore().runIntention(syncSettingsUpdate(patch), undefined)
+  }
+
   function saveCurrency(currency: string): void {
-    financialStateStore.commitState((draft) => {
-      draft.currency = String(currency || draft.currency || 'EUR')
-        .toUpperCase()
-        .slice(0, 3)
-    })
-    void syncSettingsUpdate({ currency: financialStateStore.currency })
+    const next = String(currency || financialStateStore.state.currency || 'EUR')
+      .toUpperCase()
+      .slice(0, 3)
+    void applySettingsPatch({ currency: next })
     observeReportOutcome('settings', 'settings-saved', 'preferences')
+  }
+
+  /**
+   * Whether the deployment uses Better Auth (PIN/passkey security settings
+   * available) and whether this user is an admin, for the settings section.
+   * The HTTP effect runs here, in a store action, not in the composable.
+   */
+  async function fetchSecurityAvailability(): Promise<{ available: boolean; admin: boolean }> {
+    try {
+      const { authenticationRequest } = await import('../lib/client/authentication-request')
+      const session = await runClientHttp(
+        authenticationRequest<{
+          user: { isAdmin?: boolean }
+          authentication?: string
+        }>('/api/session'),
+      )
+      return {
+        available: session.authentication === 'better-auth',
+        admin: session.user.isAdmin === true,
+      }
+    } catch {
+      return { available: false, admin: false }
+    }
   }
 
   /** Whether an account counts as liquidity: money the user could use tomorrow. */
@@ -99,7 +136,10 @@ export const useSettingsStore = defineStore('settings', () => {
       const others = (draft.twrLiquidityAccountIds || []).filter((id) => id !== accountId)
       draft.twrLiquidityAccountIds = liquid ? [...others, accountId] : others
     })
-    void syncTwrLiquidityAccounts(financialStateStore.state.twrLiquidityAccountIds)
+    void useSyncStore().runIntention(
+      syncTwrLiquidityAccounts(financialStateStore.state.twrLiquidityAccountIds),
+      undefined,
+    )
   }
 
   /**
@@ -127,7 +167,7 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   function liveAccount(id: string): Account | null {
-    return liveEntityById(financialStateStore.state.accounts, id)
+    return financialStateStore.state.accounts.find((account) => account.id === id) ?? null
   }
 
   /**
@@ -157,7 +197,7 @@ export const useSettingsStore = defineStore('settings', () => {
       }
     })
     publishCreatedCategories(createdCategories)
-    void publishAccountCreate(account)
+    void useSyncStore().runIntention(publishAccountCreate(account), undefined)
     observeReportOutcome('settings', 'settings-saved', ENTITY_SUBVIEW[kind])
     showToast('Elemento agregado.')
     return true
@@ -183,7 +223,7 @@ export const useSettingsStore = defineStore('settings', () => {
       }
     })
     publishCreatedCategories(createdCategories)
-    if (account) void publishAccountUpdate(id)
+    if (account) void useSyncStore().runIntention(publishAccountUpdate(id), undefined)
   }
 
   /** Saves the name and opening balance of an account's card at once. */
@@ -207,7 +247,7 @@ export const useSettingsStore = defineStore('settings', () => {
       }
     })
     publishCreatedCategories(createdCategories)
-    void publishAccountUpdate(id)
+    void useSyncStore().runIntention(publishAccountUpdate(id), undefined)
     observeReportOutcome('settings', 'settings-saved', ENTITY_SUBVIEW[account.kind])
     showToast('Cambios guardados.')
     return true
@@ -228,7 +268,7 @@ export const useSettingsStore = defineStore('settings', () => {
       const item = draft.accounts.find((entry) => entry.id === id)
       if (item) item.kind = kind
     })
-    void publishAccountKindChange(id)
+    void useSyncStore().runIntention(publishAccountKindChange(id), undefined)
     observeReportOutcome('settings', 'settings-saved', ENTITY_SUBVIEW[kind])
     showToast('Tipo actualizado.')
     return true
@@ -240,14 +280,14 @@ export const useSettingsStore = defineStore('settings', () => {
     const uses = [
       [
         state.transactions.filter(
-          (tx) => tx.type === 'saving' && tx.destinationAccountId === accountId,
+          (tx) => isTransfer(tx.type) && tx.destinationAccountId === accountId,
         ).length,
         'ahorro',
         'ahorros',
       ],
       [
         state.recurringRules.filter(
-          (rule) => rule.type === 'saving' && rule.destinationAccountId === accountId,
+          (rule) => isTransfer(rule.type) && rule.destinationAccountId === accountId,
         ).length,
         'regla recurrente de ahorro',
         'reglas recurrentes de ahorro',
@@ -255,7 +295,7 @@ export const useSettingsStore = defineStore('settings', () => {
       [
         state.pendingMovements.filter(
           (item) =>
-            item.type === 'saving' &&
+            isTransfer(item.type) &&
             item.status === 'pending' &&
             item.destinationAccountId === accountId,
         ).length,
@@ -272,7 +312,7 @@ export const useSettingsStore = defineStore('settings', () => {
   /** What keeps an investment account as the destination of purchases and sales, in words. */
   function investmentDestinationUse(accountId: string): string {
     const count = financialStateStore.state.transactions.filter(
-      (tx) => tx.type === 'investment' && tx.destinationAccountId === accountId,
+      (tx) => isTrade(tx.type) && tx.destinationAccountId === accountId,
     ).length
     return count > 0
       ? `${count} ${count === 1 ? 'movimiento de inversión' : 'movimientos de inversión'}`
@@ -318,8 +358,8 @@ export const useSettingsStore = defineStore('settings', () => {
         )
       }
       if (account.kind === 'investment') {
-        // ADR-0012: quote instruments are per symbol, not per account, so
-        // they stay; only this account's row (and its category) goes.
+        // #622: sus instrumentos son del catálogo compartido y pueden
+        // tener posiciones en otras cuentas: se quedan.
         createdCategories = syncInvestmentCategoriesWithAssets(draft)
       }
     })
@@ -331,11 +371,16 @@ export const useSettingsStore = defineStore('settings', () => {
     // emitting a `remove` per affected transaction/subscription.
     if (wasTwrLiquidity) {
       // The liquidity mark references the account, so it goes first.
-      void syncTwrLiquidityAccounts(financialStateStore.state.twrLiquidityAccountIds).then(() =>
-        publishAccountRemove(id),
-      )
+      void useSyncStore()
+        .runIntention(
+          syncTwrLiquidityAccounts(financialStateStore.state.twrLiquidityAccountIds),
+          undefined,
+        )
+        .then(() => {
+          void useSyncStore().runIntention(publishAccountRemove(id, account.version), undefined)
+        })
     } else {
-      void publishAccountRemove(id)
+      void useSyncStore().runIntention(publishAccountRemove(id, account.version), undefined)
     }
     showToast('Elemento eliminado.')
   }
@@ -366,7 +411,7 @@ export const useSettingsStore = defineStore('settings', () => {
     financialStateStore.commitState((draft) => {
       draft.categories.push(category)
     })
-    void publishCategoryCreate(category)
+    void useSyncStore().runIntention(publishCategoryCreate(category), undefined)
     observeReportOutcome('settings', 'settings-saved', 'categories')
     showToast('Categoría agregada.')
     return category
@@ -378,7 +423,7 @@ export const useSettingsStore = defineStore('settings', () => {
    */
   function renameCategory(id: string, name: string): boolean {
     const trimmedName = name.trim()
-    const current = categoryById(financialStateStore.state.categories, id)
+    const current = financialStateStore.state.categories.find((category) => category.id === id)
     if (!trimmedName || !current) {
       observeReportOutcome('settings', 'settings-rejected', 'categories')
       return false
@@ -393,19 +438,19 @@ export const useSettingsStore = defineStore('settings', () => {
     if (current.name === trimmedName) return true
 
     financialStateStore.commitState((draft) => {
-      const item = categoryById(draft.categories, id)
+      const item = draft.categories.find((entry) => entry.id === id)
       if (item) item.name = trimmedName
     })
-    void publishCategoryRename(id)
+    void useSyncStore().runIntention(publishCategoryRename(id), undefined)
     observeReportOutcome('settings', 'settings-saved', 'categories')
     showToast('Categoría renombrada.')
     return true
   }
 
   function removeCategory(id: string): void {
-    const current = categoryById(financialStateStore.state.categories, id)
+    const current = financialStateStore.state.categories.find((category) => category.id === id)
     if (!current) return
-    if (current.kind === 'saving') {
+    if (MOVEMENT_TYPES[current.kind].savingsGoal) {
       const goal = financialStateStore.state.goals.find((item) => item.categoryId === id)
       if (goal) {
         showToast(
@@ -417,7 +462,7 @@ export const useSettingsStore = defineStore('settings', () => {
     financialStateStore.commitState((draft) => {
       draft.categories = draft.categories.filter((item) => item.id !== id)
     })
-    void publishCategoryRemove(id)
+    void useSyncStore().runIntention(publishCategoryRemove(id, current.version), undefined)
     showToast('Categoría eliminada.')
   }
 
@@ -439,7 +484,7 @@ export const useSettingsStore = defineStore('settings', () => {
       })
     })
     // One intention publishes the sortOrder of the rows that moved.
-    void publishCategoryOrder(previousSortOrders)
+    void useSyncStore().runIntention(publishCategoryOrder(previousSortOrders), undefined)
   }
 
   function setCategoryEmoji(id: string, emoji: string): void {
@@ -450,25 +495,27 @@ export const useSettingsStore = defineStore('settings', () => {
     }
 
     financialStateStore.commitState((draft) => {
-      const item = categoryById(draft.categories, id)
+      const item = draft.categories.find((entry) => entry.id === id)
       if (item) item.emoji = trimmedEmoji
     })
-    void publishCategoryEmoji(id, trimmedEmoji)
+    void useSyncStore().runIntention(publishCategoryEmoji(id, trimmedEmoji), undefined)
     observeReportOutcome('settings', 'settings-saved', 'categories')
     showToast('Emoji actualizado.')
   }
 
   function resetCategoryEmoji(id: string): void {
     financialStateStore.commitState((draft) => {
-      const item = categoryById(draft.categories, id)
+      const item = draft.categories.find((entry) => entry.id === id)
       if (item) delete item.emoji
     })
-    void publishCategoryEmoji(id, null)
+    void useSyncStore().runIntention(publishCategoryEmoji(id, null), undefined)
     showToast('Emoji restablecido.')
   }
 
   return {
     viewModel,
+    applySettingsPatch,
+    fetchSecurityAvailability,
     saveGeneral,
     addEntity,
     updateEntityField,

@@ -3,7 +3,7 @@ import type { APIRoute } from 'astro'
 import { ZodError } from 'zod'
 
 import { jsonResponse } from '../../../../../lib/server/api-auth'
-import { getRuntimeEnvFromLocals } from '../../../../../lib/server/cloudflare-env'
+import { getRuntimeEnv } from '../../../../../lib/server/runtime-env'
 import { updateCommentSchema } from '../../../../../lib/server/issue-reports/comment-schema'
 import { RATE_LIMITED_MESSAGE } from '../../../../../lib/server/issue-reports/errors'
 import {
@@ -48,7 +48,7 @@ export const PATCH: APIRoute = ({ locals, params, request }) =>
         issueNumber,
         commentId,
         parsed.data,
-        getRuntimeEnvFromLocals(locals),
+        getRuntimeEnv(locals),
       )
       return jsonResponse({ ok: true, comment }, 200)
     })
@@ -65,10 +65,7 @@ export const DELETE: APIRoute = ({ locals, params }) =>
       return Effect.succeed(jsonResponse({ ok: false, error: RATE_LIMITED_MESSAGE }, 429))
     }
 
-    return deleteComment(
-      principal.userId,
-      issueNumber,
-      commentId,
-      getRuntimeEnvFromLocals(locals),
-    ).pipe(Effect.as(noContent()))
+    return deleteComment(principal.userId, issueNumber, commentId, getRuntimeEnv(locals)).pipe(
+      Effect.as(noContent()),
+    )
   })

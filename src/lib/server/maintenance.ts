@@ -1,6 +1,6 @@
 /** Maintenance switch: while `MAINTENANCE_MODE` is "true" every request gets a 503. */
 
-import type { RuntimeEnv } from './cloudflare-env'
+import type { RuntimeEnv } from './runtime-env'
 
 const RETRY_AFTER_SECONDS = '3600'
 

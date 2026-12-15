@@ -1,4 +1,5 @@
-import { sqliteTable, text, integer, index, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { check, sqliteTable, text, integer, index, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { sql } from 'drizzle-orm'
 
 export const authUser = sqliteTable('auth_user', {
   id: text('id').primaryKey(),
@@ -96,16 +97,27 @@ export const authRateLimit = sqliteTable('auth_rate_limit', {
   lastRequest: integer('last_request').notNull(),
 })
 
-export const authInvitation = sqliteTable('auth_invitation', {
-  id: text('id').primaryKey(),
-  tokenHash: text('token_hash').notNull().unique(),
-  maxUses: integer('max_uses').notNull(),
-  uses: integer('uses').notNull(),
-  expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
-  revoked: integer('revoked', { mode: 'boolean' }).notNull(),
-  createdBy: text('created_by').notNull(),
-  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
-})
+export const authInvitation = sqliteTable(
+  'auth_invitation',
+  {
+    id: text('id').primaryKey(),
+    tokenHash: text('token_hash').notNull().unique(),
+    maxUses: integer('max_uses').notNull(),
+    uses: integer('uses').notNull(),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+    revoked: integer('revoked', { mode: 'boolean' }).notNull(),
+    createdBy: text('created_by').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  // Espejos de los CHECK de la migración base sobre usos de la invitación.
+  (table) => [
+    check('auth_invitation_max_uses_positive_check', sql`${table.maxUses} > 0`),
+    check(
+      'auth_invitation_uses_within_max_check',
+      sql`${table.uses} >= 0 and ${table.uses} <= ${table.maxUses}`,
+    ),
+  ],
+)
 
 export const authAdmission = sqliteTable('auth_admission', {
   userId: text('user_id')
@@ -116,13 +128,18 @@ export const authAdmission = sqliteTable('auth_admission', {
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
 })
 
-export const authRole = sqliteTable('auth_role', {
-  userId: text('user_id')
-    .primaryKey()
-    .notNull()
-    .references(() => authUser.id, { onDelete: 'cascade' }),
-  role: text('role').notNull(),
-})
+export const authRole = sqliteTable(
+  'auth_role',
+  {
+    userId: text('user_id')
+      .primaryKey()
+      .notNull()
+      .references(() => authUser.id, { onDelete: 'cascade' }),
+    role: text('role').notNull(),
+  },
+  // Espejo del CHECK de la migración base: el único rol es administrador.
+  (table) => [check('auth_role_admin_check', sql`${table.role} = 'admin'`)],
+)
 
 export const authPolicy = sqliteTable('auth_policy', {
   id: text('id').primaryKey(),
@@ -142,5 +159,9 @@ export const authProof = sqliteTable(
     purpose: text('purpose').notNull(),
     expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
   },
-  (table) => [index('auth_proof_expiry_idx').on(table.expiresAt)],
+  (table) => [
+    index('auth_proof_expiry_idx').on(table.expiresAt),
+    // Espejo del CHECK de la migración base: el único propósito es recuperar el PIN local.
+    check('auth_proof_purpose_check', sql`${table.purpose} = 'local-pin-recovery'`),
+  ],
 )

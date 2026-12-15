@@ -1,5 +1,5 @@
 /**
- * Users + user identities repository (WP6).
+ * Users + user identities repository.
  *
  * `users.id` IS the tenant identity that every other table's `user_id` FKs
  * to (see `src/db/schema/users.ts`), so unlike every other repository in
@@ -122,7 +122,7 @@ async function getIdentitySql(
   return row
 }
 
-/** Global lookup by `(provider, subject)` — used by WP3 before a `userId` is known. */
+/** Global lookup by `(provider, subject)` — used by provisioning before a `userId` is known. */
 async function getIdentityByProviderSubjectSql(
   db: Db,
   provider: string,

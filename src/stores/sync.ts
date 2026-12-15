@@ -1,4 +1,4 @@
-import { Data, Effect } from 'effect'
+import { Cause, Data, Effect } from 'effect'
 import { defineStore, getActivePinia } from 'pinia'
 import { computed, onScopeDispose, shallowRef } from 'vue'
 
@@ -20,32 +20,46 @@ import {
   type PendingCreateMatch,
 } from '../lib/client/outbox'
 import {
+  acceptDurableIntent as acceptDurableIntentPrimitive,
+  acceptOrReadDurableIntent,
+  cancelIntentStep as cancelIntentStepPrimitive,
   claimIntentCommands,
   commitIntentCommands,
+  completeIntentStep as completeIntentStepPrimitive,
   countDurableWork,
+  deleteDurableIntent,
+  discardDurableIntent,
+  type DiscardIntentResult,
+  failDurableIntent as failDurableIntentPrimitive,
   isUnresolvedIntent,
   listDurableIntents,
+  markIntentWaiting as markIntentWaitingPrimitive,
+  publishIntentCommands as publishIntentCommandsPrimitive,
   releaseIntentClaims,
+  reopenIntentStep as reopenIntentStepPrimitive,
+  retryDurableIntent,
+  type AcceptDurableIntentInput,
   type DurableIntentView,
+  type IntentCommandInput,
   type IntentCommandOutcome,
+  type IntentWaitReason,
+  type PublishIntentCommandsResult,
 } from '../lib/client/durable-intents'
 import {
   movementPublicationWriterId,
-  publishMovementCommands as publishMovementCommandsEffect,
-  readMovementPublications as readMovementPublicationsEffect,
+  publishMovementCommands as publishMovementCommandsPrimitive,
+  readMovementPublications as readMovementPublicationsPrimitive,
   type MovementPublicationInput,
   type MovementPublicationRecord,
   type MovementPublicationResult,
 } from '../lib/client/movement-publication'
 import {
-  getCachedBootstrap,
   getCachedSettings,
-  getAllEntities,
   getRevision as getCachedRevision,
+  loadCachedReadModel,
   putEntities,
   saveReadModel,
   setCachedSettings,
-  type CachedEntity,
 } from '../lib/client/idb-cache'
 import {
   readJson,
@@ -55,17 +69,24 @@ import {
   type ClientNetworkError,
 } from '../lib/client/http'
 import { resetLinkTargets } from '../lib/client/link-targets'
-import { createClientRuntime, type ClientRuntime } from '../lib/client/runtime'
-import { ClientStorage, type ClientStorageError } from '../lib/client/storage'
-import { parseSyncBootstrap, type RemoteChange } from '../lib/client/sync-read-model'
 import {
-  absorbConfirmedChanges,
-  applyPullPage,
-  renderProjectedState,
-} from '../lib/client/read-path'
+  createClientRuntime,
+  runDetachedEffect,
+  type ClientRuntime,
+  type ClientRuntimeServices,
+} from '../lib/client/runtime'
+import { ClientStorage, type ClientStorageError } from '../lib/client/storage'
+import {
+  applyPendingCommands,
+  applyRemoteChanges,
+  decodeConfirmedEntity,
+  parseSyncBootstrap,
+  type RemoteChange,
+} from '../lib/client/sync-read-model'
 import { watchSyncConnection, withSyncLock } from '../lib/client/sync-connection'
-import type { SyncBootstrap } from '../lib/client/state-projection'
+import { projectSyncState, type SyncBootstrap } from '../lib/client/state-projection'
 import { wipeAllClientData } from '../lib/client/wipe'
+import { quoteSourceKey } from '../domain/investment/symbol-matching'
 import { useFinancialStateStore } from './financial-state'
 import { type CommandStatus, type SyncEntityType } from '../lib/server/sync/command-schemas'
 
@@ -76,7 +97,7 @@ export type SyncStatus = 'idle' | 'syncing' | 'error'
  * Shape of one entry in `POST /api/sync`'s `results` array
  * (`CommandOutcome` in `src/lib/server/sync/apply-command.ts`).
  *
- * WP10 fix: `status` previously used a client-invented vocabulary
+ * Fix: `status` previously used a client-invented vocabulary
  * (`'ok' | 'error' | 'skipped'`) that the server never actually sends —
  * `apply-command.ts`'s real `CommandStatus` is `'applied' | 'not_found' |
  * 'noop'` (plus the shared `'conflict'`, which is why conflicts alone
@@ -85,8 +106,9 @@ export type SyncStatus = 'idle' | 'syncing' | 'error'
  * acknowledged out of the outbox, and (worse) `applyResultToCache` never
  * ran, so no entity this device didn't itself just create ever gained a
  * server id/version in `cacheDb` — silently breaking every downstream
- * `getEntityRef` lookup (`command-mapping.ts`'s `syncUpdate`/`syncRemove`/
- * `resolveEntityId`) for anything but same-command-cycle self-reference.
+ * per-entity cache lookup for anything but same-command-cycle
+ * self-reference. (Since #624 those lookups are gone altogether: intentions
+ * carry the id and the version the `State` carries.)
  * `currentVersion`/`message` (present on `conflict`/`not_found`) are also
  * added here to match the real payload.
  */
@@ -149,8 +171,6 @@ export const useSyncStore = defineStore('sync', () => {
   let flushing = false
   // See `flush()`'s doc comment for why this exists.
   let flushAgainRequested = false
-  /** Batches posted to `/api/sync`: a cycle that sent none has nothing new to pull back. */
-  let postedBatches = 0
   let retryAttempt = 0
   let retryTimer: ReturnType<typeof setTimeout> | null = null
   let initialized = false
@@ -186,7 +206,8 @@ export const useSyncStore = defineStore('sync', () => {
   }
 
   function demoReadModel(): SyncBootstrap {
-    return structuredClone(demoBootstrap) as unknown as SyncBootstrap
+    // The demo adapter enters by the same decoder as the network (#620).
+    return parseSyncBootstrap(structuredClone(demoBootstrap))
   }
 
   /**
@@ -200,6 +221,41 @@ export const useSyncStore = defineStore('sync', () => {
       return Promise.reject(new SyncError({ message: 'La sincronización no está iniciada.' }))
     }
     return active.run(effect)
+  }
+
+  /**
+   * The store edge for an intention effect (#625): a domain-store action
+   * hands its effect here and gets a promise back, so components and
+   * composables keep calling store actions as before and never execute
+   * effects themselves. Without a per-user runtime the effect runs
+   * detached — the sync primitives below then answer their not-ready
+   * value without touching storage, and a service-free effect (a test
+   * double) still runs.
+   */
+  async function runEffect<A, E>(effect: Effect.Effect<A, E, ClientRuntimeServices>): Promise<A> {
+    const active = runtime
+    if (!active) return runDetachedEffect(effect as Effect.Effect<A, E>)
+    return active.run(effect)
+  }
+
+  /**
+   * Runs an intention effect and, when it fails, shows the typed failure
+   * the way this store has always shown a failed enqueue (ADR-0006, #625):
+   * the intention's `InvalidCommandError`/`ClientStorageError` arrives
+   * here typed and this store decides how to present it, then the caller
+   * gets `fallback` — the value the old promise wrapper returned — so a
+   * fire-and-forget intention never becomes an unhandled rejection.
+   */
+  async function runIntention<A, E>(
+    effect: Effect.Effect<A, E, ClientRuntimeServices>,
+    fallback: A,
+  ): Promise<A> {
+    try {
+      return await runEffect(effect)
+    } catch (error) {
+      surfaceEnqueueError(error)
+      return fallback
+    }
   }
 
   function identityHeaders(): Record<string, string> {
@@ -222,16 +278,25 @@ export const useSyncStore = defineStore('sync', () => {
     return Effect.gen(function* () {
       if (!readModel || detached) return
       const pending = yield* listOutbox()
+      const projected = pending.length
+        ? applyPendingCommands(
+            readModel,
+            pending.map((entry) => entry.command),
+          )
+        : readModel
       const financialStateStore = useFinancialStateStore(ownPinia)
-      // Overlay → Proyección → live-quote carry-over lives in read-path;
-      // the projection already normalized this state once, so installing it
+      const nextState = projectSyncState(projected, financialStateStore.year)
+      // Live prices are transient; a settings acknowledgement must not erase
+      // them. Carry them only while the source still identifies the same quote.
+      for (const instrument of nextState.instruments) {
+        const previous = financialStateStore.instruments.find((row) => row.id === instrument.id)
+        if (previous && quoteSourceKey(previous) === quoteSourceKey(instrument)) {
+          const quote = financialStateStore.quotes[instrument.id]
+          if (quote && !nextState.quotes[instrument.id]) nextState.quotes[instrument.id] = quote
+        }
+      }
+      // The projection already normalized this state once; installing it
       // must not normalize it again (#605).
-      const nextState = renderProjectedState(
-        readModel,
-        pending.map((entry) => entry.command),
-        financialStateStore.year,
-        { instruments: financialStateStore.instruments, quotes: financialStateStore.quotes },
-      )
       financialStateStore.replaceState(nextState)
     })
   }
@@ -251,20 +316,50 @@ export const useSyncStore = defineStore('sync', () => {
    * next startup/reconnection retries it.
    */
   function resumeIntents(): SyncEffect<void> {
-    // The dispatch itself (owner order, lazy owner imports) lives in
-    // `intent-execution.ts`; this store only provides the cycle edge. The
-    // import stays dynamic: the owner modules import this store.
-    return Effect.promise(async () => {
+    return Effect.gen(function* () {
       if (!isReady() || isReadOnlyDemoActive()) return
-      const { resumeAllIntents } = await import('../lib/client/intent-execution')
-      await resumeAllIntents()
+      const [
+        { resumeInstrumentLinks },
+        { resumePendingConfirmations },
+        { resumeRecurringRuleWrites },
+      ] = yield* Effect.promise(() =>
+        Promise.all([
+          import('../lib/client/instrument-link'),
+          import('../lib/client/recurring-write'),
+          import('../lib/client/recurring-rule-write'),
+        ]),
+      )
+      yield* resumeInstrumentLinks()
+      yield* resumePendingConfirmations()
+      yield* resumeRecurringRuleWrites()
     }).pipe(
-      Effect.catch((error) =>
-        Effect.sync(() => {
-          lastError.value = errorMessage(error, 'No se pudo reanudar un cambio guardado.')
-        }),
+      Effect.catchCause((cause): Effect.Effect<void> =>
+        Cause.hasInterruptsOnly(cause)
+          ? (Effect.failCause(cause) as unknown as Effect.Effect<void>)
+          : Effect.sync(() => {
+              lastError.value = errorMessage(
+                Cause.squash(cause),
+                'No se pudo reanudar un cambio guardado.',
+              )
+            }),
       ),
     )
+  }
+
+  /**
+   * Runs one accepted instrument link's execution in the background (#625
+   * review): the store action that owns the runner, so the intention module
+   * that accepted the link never executes an Effect itself. The module is
+   * imported dynamically, as in `resumeIntents`, to avoid the cycle.
+   */
+  async function runInstrumentLinkBackground(
+    intentId: string,
+    ownerId: string,
+    instrumentId: string,
+    onError: (message: string) => void,
+  ): Promise<void> {
+    const { executeInstrumentLink } = await import('../lib/client/instrument-link')
+    await runEffect(executeInstrumentLink({ intentId, ownerId, instrumentId, onError }))
   }
 
   /** An unloaded page: stops every background read, send and render of this client. */
@@ -346,31 +441,28 @@ export const useSyncStore = defineStore('sync', () => {
 
   function syncCycle(): SyncEffect<void, SyncFailure> {
     return Effect.gen(function* () {
-      // A bootstrap is the server's state at its own revision: pulling right
-      // after it asks for nothing new and only adds round trips to startup.
-      // If the flush sends something, the pull after it brings the result
-      // back; otherwise the next cycle (focus, reconnection, the 5 s check)
-      // catches whatever came since, as it does after any pull.
-      const bootstrapped = !readModel || readModelStale
-      const postedBefore = postedBatches
-      if (bootstrapped) yield* bootstrapUnlocked()
-      else yield* pullUnlocked()
+      if (!readModel || readModelStale) yield* bootstrapUnlocked()
+      yield* pullUnlocked()
       // Publish whatever is ready before the flush, so a link accepted
       // offline reaches the queue in this same cycle.
       yield* resumeIntents()
       yield* flushEffect()
       if (configurationConfirmed) {
         // The flush confirmed a quote configuration: its absorbed row is the
-        // catalog reference the dependent link needs (#491). Resume right
-        // here, before the pull, so an interrupted cache read cannot keep the
-        // link waiting. Only this confirmation wakes the dependent steps;
-        // publishing from the generic hook after any conflict would rebuild a
-        // command over a read model that still carries the conflicted queue.
+        // catalog reference the dependent link needs (#491). Render it into
+        // the State first (#624: the link now reads the acknowledged
+        // tracking link — id and version — from there, not from a cache),
+        // then resume right here, before the pull, so an interrupted pull
+        // cannot keep the link waiting. Only this confirmation wakes the
+        // dependent steps; publishing from the generic hook after any
+        // conflict would rebuild a command over a read model that still
+        // carries the conflicted queue.
         configurationConfirmed = false
+        yield* renderReadModel()
         yield* resumeIntents()
       }
       if ((syncStatus.value as SyncStatus) === 'error') return
-      if (!bootstrapped || postedBatches !== postedBefore) yield* pullUnlocked()
+      yield* pullUnlocked()
       yield* resumeIntents()
     })
   }
@@ -448,7 +540,10 @@ export const useSyncStore = defineStore('sync', () => {
       }
       const cached = await run(
         Effect.gen(function* () {
-          const bootstrap = yield* getCachedBootstrap<SyncBootstrap>()
+          // A cache from another shape version (or with rows that no longer
+          // decode) is discarded inside `loadCachedReadModel` — the outbox
+          // queue survives — and the full sync below reloads from the server.
+          const bootstrap = yield* loadCachedReadModel()
           const cachedRevision = yield* getCachedRevision()
           const pending = yield* countDurableWork()
           return { bootstrap, cachedRevision, pending }
@@ -554,50 +649,466 @@ export const useSyncStore = defineStore('sync', () => {
     })
   }
 
+  /**
+   * The intention-facing enqueue (#625): validates and appends a command,
+   * refreshes the pending counter and attempts an immediate flush. Unlike
+   * `appendCommand` above (the flush's own retry path, which surfaces and
+   * moves on), this one fails with the typed error — `InvalidCommandError`
+   * for a payload the shared contract rejects, `ClientStorageError` when
+   * the queue cannot be written — and the store action that runs the
+   * intention decides how to show it (`runIntention`). Not ready (no
+   * runtime, demo fixtures) it succeeds with `null`, as before.
+   */
+  function enqueueCommandEffect(
+    command: OutboxCommandInput,
+  ): SyncEffect<OutboxEntry | null, InvalidCommandError | ClientStorageError> {
+    return Effect.gen(function* () {
+      if (!isReady()) return null
+      const entry = yield* enqueue(command)
+      pendingCount.value = yield* countDurableWork().pipe(
+        Effect.orElseSucceed(() => pendingCount.value),
+      )
+      // En el demo el comando queda en su cola local y nunca se envía (#606);
+      // el cambio ya se ve porque el store mutó el estado antes de encolar.
+      if (entry && !isLocalDemo()) void syncNow()
+      return entry
+    })
+  }
+
   /** Validates and appends a command to the cola de comandos, then attempts an immediate flush. */
   async function enqueueCommand(command: OutboxCommandInput): Promise<OutboxEntry | null> {
-    if (!isReady()) {
-      return null
-    }
-    const entry = await run(appendCommand(command))
-    // En el demo el comando queda en su cola local y nunca se envía (#606);
-    // el cambio ya se ve porque el store mutó el estado antes de encolar.
-    if (entry && !isLocalDemo()) void syncNow()
-    return entry
+    if (!isReady()) return null
+    return runIntention(enqueueCommandEffect(command), null)
+  }
+
+  function unresolvedPublications(
+    inputs: readonly MovementPublicationInput[],
+  ): MovementPublicationResult[] {
+    return inputs.map((input) => ({
+      movementId: input.movementId,
+      outcome: 'unresolved' as const,
+      generation: 0,
+    }))
   }
 
   /**
    * Publishes movement commands atomically with their persisted generations
    * (#489). The queue remains the only source of truth: a publication only
-   * writes commands, and the immediate flush follows the usual path.
+   * writes commands, and the immediate flush follows the usual path. A
+   * typed failure is surfaced here and read back as `unresolved` for every
+   * input — the value movement intentions already branch on — so this
+   * effect succeeds with that value instead of failing its caller (#625).
    */
-  async function publishMovementCommands(
+  function publishMovementCommandsEffect(
     inputs: MovementPublicationInput[],
-  ): Promise<MovementPublicationResult[]> {
-    if (!isReady() || inputs.length === 0) {
-      return inputs.map((input) => ({
-        movementId: input.movementId,
-        outcome: 'unresolved' as const,
-        generation: 0,
-      }))
-    }
-    try {
-      const results = await run(publishMovementCommandsEffect(inputs))
-      await run(refreshIntentState())
-      pendingCount.value = await run(
-        countDurableWork().pipe(Effect.orElseSucceed(() => pendingCount.value)),
+  ): SyncEffect<MovementPublicationResult[]> {
+    return Effect.gen(function* () {
+      if (!isReady() || inputs.length === 0) return unresolvedPublications(inputs)
+      const results = yield* publishMovementCommandsPrimitive(inputs)
+      yield* refreshIntentState().pipe(Effect.orElseSucceed(() => undefined))
+      pendingCount.value = yield* countDurableWork().pipe(
+        Effect.orElseSucceed(() => pendingCount.value),
       )
       // En el demo la publicación queda en la cola local, sin envío (#606).
       if (!isLocalDemo() && results.some((result) => result.outcome === 'published')) void syncNow()
       return results
-    } catch (error) {
-      surfaceEnqueueError(error)
-      return inputs.map((input) => ({
-        movementId: input.movementId,
-        outcome: 'unresolved' as const,
-        generation: 0,
-      }))
+    }).pipe(
+      Effect.catchTag('InvalidCommandError', (error) =>
+        Effect.sync(() => {
+          surfaceEnqueueError(error)
+          return unresolvedPublications(inputs)
+        }),
+      ),
+      Effect.catchTag('ClientStorageError', (error) =>
+        Effect.sync(() => {
+          surfaceEnqueueError(error)
+          return unresolvedPublications(inputs)
+        }),
+      ),
+    )
+  }
+
+  async function publishMovementCommands(
+    inputs: MovementPublicationInput[],
+  ): Promise<MovementPublicationResult[]> {
+    if (!isReady() || inputs.length === 0) return unresolvedPublications(inputs)
+    return runIntention(publishMovementCommandsEffect(inputs), unresolvedPublications(inputs))
+  }
+
+  // -- durable intents (#490) -------------------------------------------------
+  // The intention-facing primitives (#625): each returns an Effect and keeps
+  // exactly the failure value its promise wrapper used to produce — a typed
+  // storage failure is caught by tag, shown in `lastError` (or, for
+  // acceptance, as an enqueue error), and read back as null/false/void, so
+  // the durable modules branch exactly as before. The promise wrappers stay
+  // for the store callers that already speak Promise (shell, tests).
+
+  function acceptIntentEffect(
+    input: AcceptDurableIntentInput,
+  ): SyncEffect<DurableIntentView | null> {
+    return Effect.gen(function* () {
+      if (isReadOnlyDemoActive() || !isReady()) return null
+      const view = yield* acceptDurableIntentPrimitive(input)
+      yield* refreshIntentState()
+      return view
+    }).pipe(
+      Effect.catchTag('ClientStorageError', (error) =>
+        Effect.sync(() => {
+          surfaceEnqueueError(error)
+          return null
+        }),
+      ),
+    )
+  }
+
+  /** Accepts an intent only after its record and fixed targets are durable. */
+  async function acceptIntent(input: AcceptDurableIntentInput): Promise<DurableIntentView | null> {
+    if (isReadOnlyDemoActive() || !isReady()) return null
+    return runIntention(acceptIntentEffect(input), null)
+  }
+
+  function listIntentsEffect(): SyncEffect<DurableIntentView[]> {
+    return Effect.gen(function* () {
+      if (isReadOnlyDemoActive() || !isReady()) return []
+      const views = yield* listDurableIntents()
+      intents.value = views
+      return views
+    }).pipe(
+      Effect.catchTag('ClientStorageError', (error) =>
+        Effect.sync(() => {
+          lastError.value = errorMessage(error, 'No se pudieron leer las vinculaciones guardadas.')
+          return intents.value
+        }),
+      ),
+    )
+  }
+
+  /** The current intent records, refreshed from IndexedDB. */
+  async function listIntents(): Promise<DurableIntentView[]> {
+    if (isReadOnlyDemoActive() || !isReady()) return []
+    return runIntention(listIntentsEffect(), intents.value)
+  }
+
+  /**
+   * Publishes the commands of named intent steps atomically with their
+   * progress. The link module owns which commands and in what order; this is
+   * only the store edge that runs the transaction and refreshes the status.
+   */
+  function publishIntentCommandsEffect(
+    id: string,
+    commands: IntentCommandInput[],
+  ): SyncEffect<PublishIntentCommandsResult | null> {
+    return Effect.gen(function* () {
+      if (isReadOnlyDemoActive() || !isReady()) return null
+      const result = yield* publishIntentCommandsPrimitive(id, commands)
+      yield* refreshIntentState()
+      if (result.published.length > 0) void syncNow()
+      return result
+    }).pipe(
+      Effect.catchTag('InvalidCommandError', (error) =>
+        Effect.sync(() => {
+          surfaceEnqueueError(error)
+          return null
+        }),
+      ),
+      Effect.catchTag('ClientStorageError', (error) =>
+        Effect.sync(() => {
+          surfaceEnqueueError(error)
+          return null
+        }),
+      ),
+    )
+  }
+
+  async function publishIntentCommands(
+    id: string,
+    commands: IntentCommandInput[],
+  ): Promise<PublishIntentCommandsResult | null> {
+    if (isReadOnlyDemoActive() || !isReady()) return null
+    return runIntention(publishIntentCommandsEffect(id, commands), null)
+  }
+
+  /** The still-queued command a named intent step owns, if any. */
+  function findIntentCommandEffect(
+    intentId: string,
+    step: string,
+  ): SyncEffect<OutboxEntry | null, ClientStorageError> {
+    return Effect.gen(function* () {
+      if (isReadOnlyDemoActive() || !isReady()) return null
+      const entries = yield* listOutbox()
+      return (
+        entries.find(
+          (entry) => entry.intent?.intentId === intentId && entry.intent.step === step,
+        ) ?? null
+      )
+    })
+  }
+
+  async function findIntentCommand(intentId: string, step: string): Promise<OutboxEntry | null> {
+    if (isReadOnlyDemoActive() || !isReady()) return null
+    return run(findIntentCommandEffect(intentId, step))
+  }
+
+  type QueuedUserInstrumentCommand = {
+    seq: number
+    commandId: string
+    action: 'create' | 'update' | 'remove'
+    entityId: string
+  }
+
+  /**
+   * Queued private quote configuration for an instrument, if the ordinary
+   * editor path already wrote one. The link adopts it instead of publishing a
+   * duplicate.
+   */
+  function findQueuedUserInstrumentCommandEffect(
+    instrumentId: string,
+    trackingId: string | null,
+  ): SyncEffect<QueuedUserInstrumentCommand | null> {
+    return Effect.gen(function* () {
+      if (isReadOnlyDemoActive() || !isReady()) return null
+      const entries = yield* listOutbox()
+      const match = entries.find((entry) => {
+        if (entry.intent) return false
+        const command = entry.command
+        if (!('entityType' in command) || command.entityType !== 'userInstrument') return false
+        if (command.action === 'create') {
+          const data = command.data as { id?: unknown; instrumentId?: unknown }
+          return data.id === instrumentId || data.instrumentId === instrumentId
+        }
+        if (command.action === 'remove')
+          return command.entityId === instrumentId || command.entityId === trackingId
+        return (
+          command.action === 'update' &&
+          (command.entityId === instrumentId || command.entityId === trackingId)
+        )
+      })
+      return match
+        ? {
+            seq: match.seq,
+            commandId: match.command.commandId,
+            action: match.command.action as 'create' | 'update' | 'remove',
+            entityId:
+              match.command.action === 'create'
+                ? String((match.command.data as { id?: unknown }).id ?? '')
+                : String((match.command as { entityId?: unknown }).entityId ?? ''),
+          }
+        : null
+    }).pipe(
+      Effect.catchTag('ClientStorageError', (error) =>
+        Effect.sync(() => {
+          lastError.value = errorMessage(error, 'No se pudo leer la configuración pendiente.')
+          return null
+        }),
+      ),
+    )
+  }
+
+  async function findQueuedUserInstrumentCommand(
+    instrumentId: string,
+    trackingId: string | null,
+  ): Promise<QueuedUserInstrumentCommand | null> {
+    if (isReadOnlyDemoActive() || !isReady()) return null
+    return runIntention(findQueuedUserInstrumentCommandEffect(instrumentId, trackingId), null)
+  }
+
+  function intentStepEffect(
+    step: Effect.Effect<void, ClientStorageError, ClientServices>,
+    failureMessage: string,
+  ): SyncEffect<void> {
+    return Effect.gen(function* () {
+      if (isReadOnlyDemoActive() || !isReady()) return
+      yield* step
+      yield* refreshIntentState()
+    }).pipe(
+      Effect.catchTag('ClientStorageError', (error) =>
+        Effect.sync(() => {
+          lastError.value = errorMessage(error, failureMessage)
+        }),
+      ),
+    )
+  }
+
+  function completeIntentStepEffect(id: string, step: string): SyncEffect<void> {
+    return intentStepEffect(
+      completeIntentStepPrimitive(id, step),
+      'No se pudo confirmar la vinculación.',
+    )
+  }
+
+  /** The read model already proves a dependency effect; do not resend it. */
+  async function completeIntentStep(id: string, step: string): Promise<void> {
+    if (isReadOnlyDemoActive() || !isReady()) return
+    await runIntention(completeIntentStepEffect(id, step), undefined)
+  }
+
+  function reopenIntentStepEffect(id: string, step: string): SyncEffect<void> {
+    return intentStepEffect(
+      reopenIntentStepPrimitive(id, step),
+      'No se pudo retomar la vinculación.',
+    )
+  }
+
+  /** Rebuilds a step whose command disappeared before being acknowledged. */
+  async function reopenIntentStep(id: string, step: string): Promise<void> {
+    if (isReadOnlyDemoActive() || !isReady()) return
+    await runIntention(reopenIntentStepEffect(id, step), undefined)
+  }
+
+  function markIntentWaitingEffect(id: string, reason: IntentWaitReason): SyncEffect<void> {
+    return intentStepEffect(
+      markIntentWaitingPrimitive(id, reason),
+      'No se pudo guardar el estado de la vinculación.',
+    )
+  }
+
+  async function markIntentWaiting(id: string, reason: IntentWaitReason): Promise<void> {
+    if (isReadOnlyDemoActive() || !isReady()) return
+    await runIntention(markIntentWaitingEffect(id, reason), undefined)
+  }
+
+  function failIntentEffect(id: string, message: string): SyncEffect<void> {
+    return intentStepEffect(
+      failDurableIntentPrimitive(id, message),
+      'No se pudo guardar el fallo de la vinculación.',
+    )
+  }
+
+  async function failIntent(id: string, message: string): Promise<void> {
+    if (isReadOnlyDemoActive() || !isReady()) return
+    await runIntention(failIntentEffect(id, message), undefined)
+  }
+
+  function cancelIntentStepEffect(id: string, step: string): SyncEffect<void> {
+    return intentStepEffect(
+      cancelIntentStepPrimitive(id, step),
+      'No se pudo cancelar el objetivo de la vinculación.',
+    )
+  }
+
+  async function cancelIntentStep(id: string, step: string): Promise<void> {
+    if (isReadOnlyDemoActive() || !isReady()) return
+    await runIntention(cancelIntentStepEffect(id, step), undefined)
+  }
+
+  function retryIntentEffect(id: string): SyncEffect<DurableIntentView | null> {
+    return Effect.gen(function* () {
+      if (isReadOnlyDemoActive() || !isReady()) return null
+      const view = yield* retryDurableIntent(id)
+      yield* refreshIntentState()
+      return view
+    }).pipe(
+      Effect.catchTag('ClientStorageError', (error) =>
+        Effect.sync(() => {
+          lastError.value = errorMessage(error, 'No se pudo reintentar la vinculación.')
+          return null
+        }),
+      ),
+    )
+  }
+
+  /** Explicit retry: same movement identity, a new command attempt. */
+  async function retryIntent(id: string): Promise<DurableIntentView | null> {
+    if (isReadOnlyDemoActive() || !isReady()) return null
+    const view = await runIntention(retryIntentEffect(id), null)
+    if (view) {
+      await run(resumeIntents())
+      if (pendingCount.value > 0) void syncNow()
     }
+    return view
+  }
+
+  function discardIntentEffect(id: string): SyncEffect<DiscardIntentResult | null> {
+    return Effect.gen(function* () {
+      if (isReadOnlyDemoActive() || !isReady()) return null
+      const result = yield* discardDurableIntent(id)
+      yield* refreshIntentState()
+      if (result && !result.finalized) void syncNow()
+      return result
+    }).pipe(
+      Effect.catchTag('ClientStorageError', (error) =>
+        Effect.sync(() => {
+          lastError.value = errorMessage(error, 'No se pudo descartar la vinculación.')
+          return null
+        }),
+      ),
+    )
+  }
+
+  /**
+   * Cancels what is still cancellable. An already-claimed request is
+   * reconciled by the normal flush before the discard is reported as final.
+   */
+  async function discardIntent(id: string) {
+    if (isReadOnlyDemoActive() || !isReady()) return null
+    return runIntention(discardIntentEffect(id), null)
+  }
+
+  /** Publishes pending intent commands now, even offline (they are queue-local). */
+  async function resumePendingIntents(): Promise<void> {
+    if (isReadOnlyDemoActive() || !isReady()) return
+    await run(resumeIntents())
+    await run(refreshIntentState().pipe(Effect.orElseSucceed(() => undefined)))
+  }
+
+  function acceptPendingConfirmationEffect(
+    input: AcceptDurableIntentInput & { id: string },
+  ): SyncEffect<DurableIntentView | null> {
+    return Effect.gen(function* () {
+      if (isReadOnlyDemoActive() || !isReady()) return null
+      const { view } = yield* acceptOrReadDurableIntent(input)
+      yield* refreshIntentState()
+      return view
+    }).pipe(
+      Effect.catchTag('ClientStorageError', (error) =>
+        Effect.sync(() => {
+          surfaceEnqueueError(error)
+          return null
+        }),
+      ),
+    )
+  }
+
+  /**
+   * Accepts a durable confirmation keyed by the financial action, or returns
+   * the record a concurrent tab already wrote. Idempotent by construction.
+   */
+  async function acceptPendingConfirmation(
+    input: AcceptDurableIntentInput & { id: string },
+  ): Promise<DurableIntentView | null> {
+    if (isReadOnlyDemoActive() || !isReady()) return null
+    return runIntention(acceptPendingConfirmationEffect(input), null)
+  }
+
+  function deleteIntentEffect(id: string): SyncEffect<boolean> {
+    return Effect.gen(function* () {
+      if (isReadOnlyDemoActive() || !isReady()) return false
+      const deleted = yield* deleteDurableIntent(id)
+      if (deleted) yield* refreshIntentState()
+      return deleted
+    }).pipe(
+      Effect.catchTag('ClientStorageError', (error) =>
+        Effect.sync(() => {
+          lastError.value = errorMessage(error, 'No se pudo retirar una intención confirmada.')
+          return false
+        }),
+      ),
+    )
+  }
+
+  /** Forgets a settled intent once it can no longer prevent a duplicate. */
+  async function deleteIntent(id: string): Promise<boolean> {
+    if (isReadOnlyDemoActive() || !isReady()) return false
+    return runIntention(deleteIntentEffect(id), false)
+  }
+
+  function readMovementPublicationsEffect(
+    movementIds: readonly string[],
+  ): SyncEffect<Map<string, MovementPublicationRecord>, ClientStorageError> {
+    return Effect.gen(function* () {
+      if (isReadOnlyDemoActive() || !isReady() || movementIds.length === 0) return new Map()
+      return yield* readMovementPublicationsPrimitive(movementIds)
+    })
   }
 
   /** Reads the persisted publication generations of some movements. */
@@ -667,7 +1178,7 @@ export const useSyncStore = defineStore('sync', () => {
     return Effect.gen(function* () {
       if (changes.length === 0) return true
       if (!readModel) return true
-      readModel = yield* saveReadModel(absorbConfirmedChanges(readModel, changes))
+      readModel = yield* saveReadModel(applyRemoteChanges(readModel, changes, readModel.revision))
       return true
     }).pipe(
       Effect.catchTag('ClientStorageError', (error) =>
@@ -686,14 +1197,17 @@ export const useSyncStore = defineStore('sync', () => {
     entity: unknown,
   ): SyncEffect<void, ClientStorageError> {
     if (entity === null || typeof entity !== 'object') return Effect.void
-    return putEntities(entityType, [entity as CachedEntity])
+    // The per-entity stores hold decoded entities like the read model (#620).
+    const decoded = decodeConfirmedEntity(entityType, entity)
+    if (!decoded) return Effect.void
+    return putEntities(entityType, [decoded])
   }
 
   /**
-   * Pops up to 5 outbox entries and POSTs them to `/api/sync` (WP4's batch
-   * cap).
+   * Pops up to 5 outbox entries and POSTs them to `/api/sync` (the server's
+   * batch cap).
    *
-   * WP10 fix: a caller that arrives while a flush is already in-flight
+   * Fix: a caller that arrives while a flush is already in-flight
    * (`flushing` true — every mutation's `enqueueCommand` fires its own
    * `void flush()`, so this is the common case, not an edge case) used to
    * just no-op and be forgotten, with no `flushAgainRequested`-style
@@ -765,7 +1279,6 @@ export const useSyncStore = defineStore('sync', () => {
         releaseIntentClaims(intentSeqs).pipe(Effect.orElseSucceed(() => undefined))
 
       syncStatus.value = 'syncing'
-      postedBatches += 1
       const outcome = yield* sendRequest('/api/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Finance-User-Id': sendingUserId! },
@@ -1045,7 +1558,7 @@ export const useSyncStore = defineStore('sync', () => {
     return Effect.gen(function* () {
       syncStatus.value = 'error'
       lastError.value = message
-      // A transient Worker failure cannot invalidate an accepted local edit.
+      // A transient server failure cannot invalidate an accepted local edit.
       if (reachedServer) {
         yield* recordFailure(batch[0].seq, message).pipe(Effect.orElseSucceed(() => undefined))
       }
@@ -1076,21 +1589,35 @@ export const useSyncStore = defineStore('sync', () => {
           hasMore?: boolean
           requiresBootstrap?: boolean
         }
-        const decision = applyPullPage(readModel, body, revision.value)
-        if (decision.kind === 'bootstrap-required') {
+        if (
+          body.requiresBootstrap ||
+          body.changes.some(
+            (change) => change.entityType === 'userInstrument' || change.entityType === 'reset',
+          )
+        ) {
           yield* bootstrapUnlocked()
           return
         }
-        if (decision.kind === 'invalid-revision') {
+        if (!Number.isSafeInteger(body.revision) || body.revision < revision.value) {
           return yield* failSync('La revisión remota no es válida.')
         }
-        if (decision.changed) {
-          readModel = yield* saveReadModel(decision.model)
+        if (body.changes.length || body.revision !== revision.value) {
+          const next = applyRemoteChanges(readModel, body.changes, body.revision)
+          readModel = yield* saveReadModel(next)
           revision.value = readModel.revision
           yield* renderReadModel()
         }
         hasMore = body.hasMore === true
       } while (hasMore)
+    })
+  }
+
+  function getSettingsVersionEffect(): SyncEffect<number | null, ClientStorageError> {
+    return Effect.gen(function* () {
+      if (!isReady()) return null
+      const settings = yield* getCachedSettings<{ version?: unknown } | null>()
+      const version = settings?.version
+      return typeof version === 'number' ? version : null
     })
   }
 
@@ -1104,93 +1631,17 @@ export const useSyncStore = defineStore('sync', () => {
    */
   async function getSettingsVersion(): Promise<number | null> {
     if (!isReady()) return null
-    return run(
-      Effect.gen(function* () {
-        const settings = yield* getCachedSettings<{ version?: unknown } | null>()
-        const version = settings?.version
-        return typeof version === 'number' ? version : null
-      }),
-    )
+    return run(getSettingsVersionEffect())
   }
 
-  /**
-   * Resolves a locally-known entity to its `{entityId, version}` by scanning
-   * the local IndexedDB cache (populated by bootstrap/pull and by prior
-   * successful `create`/`update` sync results — see `applyResultToCache`).
-   *
-   * An entity carries the identity the client minted for it (ADR 0001) as
-   * its primary key in D1 too, so the local id *is* the server id and the
-   * row is found by that id directly.
-   *
-   * Returns `null` when sync isn't ready or the entity hasn't
-   * synced/been created server-side yet — `src/lib/client/command-mapping.ts`
-   * (WP7b) falls back to `mergeIntoPendingCreate`/`cancelPendingCreate` in
-   * that case.
-   */
-  async function getEntityRef(
+  function peekPendingCreateEffect(
     entityType: SyncEntityType,
-    localId: string,
-  ): Promise<{ entityId: string; version: number } | null> {
-    if (!isReady()) return null
-    return run(
-      Effect.gen(function* () {
-        const entities = yield* getAllEntities(entityType)
-        const match = entities.find((entity) => entity.id === localId)
-        if (!match) return null
-        return { entityId: match.id, version: versionOf(match) }
-      }),
-    )
-  }
-
-  /**
-   * Resolves an entity by a predicate over its cached row instead of by id
-   * — for aggregates whose identity is a real natural key (a category's
-   * name+kind, a budget cell's `(categoryId, year, month)`, a snapshot's
-   * `(year, month)`). Matching on the row's own columns is a query, not a
-   * derived correlation id (ADR 0001).
-   */
-  async function findEntityRef(
-    entityType: SyncEntityType,
-    matches: (entity: Record<string, unknown>) => boolean,
-  ): Promise<{ entityId: string; version: number } | null> {
-    if (!isReady()) return null
-    return run(
-      Effect.gen(function* () {
-        const entities = yield* getAllEntities(entityType)
-        const match = entities.find((entity) => matches(entity as Record<string, unknown>))
-        if (!match) return null
-        return { entityId: match.id, version: versionOf(match) }
-      }),
-    )
-  }
-
-  /** Global instruments live in the cached bootstrap, outside the per-entity sync collections. */
-  async function getInstrumentId(localId: string): Promise<string | null> {
-    if (!isReady()) return null
-    return run(
-      Effect.gen(function* () {
-        const bootstrap = yield* getCachedBootstrap<SyncBootstrap>()
-        const configured = bootstrap?.userInstruments.find(
-          (row) => row.id === localId && row.quoteConfig,
-        )
-        if (configured) return String(configured.instrumentId)
-        const instruments = bootstrap?.instruments ?? []
-        const instrument = instruments.find((row) => row.id === localId)
-        return instrument?.id ?? null
-      }),
-    )
-  }
-
-  /** Resolves a catalog instrument to this user's tracking row. */
-  async function getUserInstrumentId(localId: string): Promise<string | null> {
-    if (!isReady()) return null
-    return run(
-      Effect.gen(function* () {
-        const bootstrap = yield* getCachedBootstrap<SyncBootstrap>()
-        const instrument = bootstrap?.instruments?.find((row) => row.id === localId)
-        return instrument?.userInstrument.id ?? null
-      }),
-    )
+    matches: PendingCreateMatch,
+  ): SyncEffect<OutboxEntry | null, ClientStorageError> {
+    return Effect.gen(function* () {
+      if (!isReady()) return null
+      return (yield* findPendingCreate(entityType, matches)) ?? null
+    })
   }
 
   /**
@@ -1208,7 +1659,20 @@ export const useSyncStore = defineStore('sync', () => {
     matches: PendingCreateMatch,
   ): Promise<OutboxEntry | null> {
     if (!isReady()) return null
-    return (await run(findPendingCreate(entityType, matches))) ?? null
+    return run(peekPendingCreateEffect(entityType, matches))
+  }
+
+  function peekPendingCreateIdEffect(
+    entityType: SyncEntityType,
+    matches: PendingCreateMatch,
+  ): SyncEffect<string | null, ClientStorageError> {
+    return Effect.gen(function* () {
+      if (!isReady()) return null
+      const pending = yield* findPendingCreate(entityType, matches)
+      if (!pending || pending.command.action !== 'create') return null
+      const id = (pending.command.data as { id?: unknown }).id
+      return typeof id === 'string' ? id : null
+    })
   }
 
   async function peekPendingCreateId(
@@ -1216,14 +1680,28 @@ export const useSyncStore = defineStore('sync', () => {
     matches: PendingCreateMatch,
   ): Promise<string | null> {
     if (!isReady()) return null
-    return run(
-      Effect.gen(function* () {
-        const pending = yield* findPendingCreate(entityType, matches)
-        if (!pending || pending.command.action !== 'create') return null
-        const id = (pending.command.data as { id?: unknown }).id
-        return typeof id === 'string' ? id : null
-      }),
-    )
+    return run(peekPendingCreateIdEffect(entityType, matches))
+  }
+
+  function mergeIntoPendingCreateEffect(
+    entityType: SyncEntityType,
+    matches: PendingCreateMatch,
+    patch: Record<string, unknown>,
+  ): SyncEffect<boolean, ClientStorageError> {
+    return Effect.gen(function* () {
+      if (!isReady()) return false
+      const pending = yield* findPendingCreate(entityType, matches)
+      if (!pending) return false
+      yield* amendPendingCreate(pending.seq, patch).pipe(
+        Effect.catchTag('InvalidCommandError', (error) =>
+          Effect.sync(() => surfaceEnqueueError(error)),
+        ),
+        Effect.catchTag('ClientStorageError', (error) =>
+          Effect.sync(() => surfaceEnqueueError(error)),
+        ),
+      )
+      return true
+    })
   }
 
   /**
@@ -1247,21 +1725,21 @@ export const useSyncStore = defineStore('sync', () => {
     patch: Record<string, unknown>,
   ): Promise<boolean> {
     if (!isReady()) return false
-    return run(
-      Effect.gen(function* () {
-        const pending = yield* findPendingCreate(entityType, matches)
-        if (!pending) return false
-        yield* amendPendingCreate(pending.seq, patch).pipe(
-          Effect.catchTag('InvalidCommandError', (error) =>
-            Effect.sync(() => surfaceEnqueueError(error)),
-          ),
-          Effect.catchTag('ClientStorageError', (error) =>
-            Effect.sync(() => surfaceEnqueueError(error)),
-          ),
-        )
-        return true
-      }),
-    )
+    return run(mergeIntoPendingCreateEffect(entityType, matches, patch))
+  }
+
+  function cancelPendingCreateEffect(
+    entityType: SyncEntityType,
+    matches: PendingCreateMatch,
+  ): SyncEffect<boolean, ClientStorageError> {
+    return Effect.gen(function* () {
+      if (!isReady()) return false
+      const pending = yield* findPendingCreate(entityType, matches)
+      if (!pending) return false
+      yield* discardOutboxEntry(pending.seq)
+      pendingCount.value = yield* countDurableWork()
+      return true
+    })
   }
 
   /**
@@ -1274,15 +1752,7 @@ export const useSyncStore = defineStore('sync', () => {
     matches: PendingCreateMatch,
   ): Promise<boolean> {
     if (!isReady()) return false
-    return run(
-      Effect.gen(function* () {
-        const pending = yield* findPendingCreate(entityType, matches)
-        if (!pending) return false
-        yield* discardOutboxEntry(pending.seq)
-        pendingCount.value = yield* countDurableWork()
-        return true
-      }),
-    )
+    return run(cancelPendingCreateEffect(entityType, matches))
   }
 
   /**
@@ -1307,7 +1777,7 @@ export const useSyncStore = defineStore('sync', () => {
       const { recoverLinkedMovement } = await import('../lib/client/instrument-link')
       for (const conflict of conflicts) {
         try {
-          await recoverLinkedMovement(conflict)
+          await run(recoverLinkedMovement(conflict))
         } catch (error) {
           lastError.value = errorMessage(error, 'No se pudo reintentar la vinculación.')
           showToast('⚠️ No se pudo reintentar la vinculación de un movimiento.')
@@ -1343,7 +1813,7 @@ export const useSyncStore = defineStore('sync', () => {
     // connection would block the deletion.
     await leavingRuntime?.dispose()
     if (leavingUserId && leavingUserId !== DEMO_USER_ID) {
-      await Effect.runPromise(wipeAllClientData(leavingUserId))
+      await runDetachedEffect(wipeAllClientData(leavingUserId))
       resetLinkTargets(leavingUserId)
     }
     initialized = false
@@ -1384,30 +1854,57 @@ export const useSyncStore = defineStore('sync', () => {
     dispose,
     prepareLogout,
     logout,
-    getEntityRef,
     getSettingsVersion,
-    findEntityRef,
-    getInstrumentId,
-    getUserInstrumentId,
     peekPendingCreate,
     peekPendingCreateId,
     mergeIntoPendingCreate,
     cancelPendingCreate,
-    // Intent operations live in `intent-execution.ts` (the Pinia edge over
-    // `durable-intents`); the store exposes only readiness and the storage
-    // runner they need, plus the reactive intent state they refresh.
-    isReady,
-    runStorage: run,
+    acceptIntent,
+    acceptPendingConfirmation,
+    deleteIntent,
+    publishIntentCommands,
+    listIntents,
+    findIntentCommand,
+    findQueuedUserInstrumentCommand,
+    completeIntentStep,
+    reopenIntentStep,
+    markIntentWaiting,
+    failIntent,
+    cancelIntentStep,
+    retryIntent,
+    discardIntent,
+    resumePendingIntents,
+    // The intention edge (#625): effects for the modules below this store,
+    // and the only runner those modules' callers use.
+    runEffect,
+    runIntention,
+    runInstrumentLinkBackground,
+    enqueueCommandEffect,
+    publishMovementCommandsEffect,
+    readMovementPublicationsEffect,
+    acceptIntentEffect,
+    acceptPendingConfirmationEffect,
+    publishIntentCommandsEffect,
+    listIntentsEffect,
+    findIntentCommandEffect,
+    findQueuedUserInstrumentCommandEffect,
+    completeIntentStepEffect,
+    reopenIntentStepEffect,
+    markIntentWaitingEffect,
+    failIntentEffect,
+    cancelIntentStepEffect,
+    retryIntentEffect,
+    discardIntentEffect,
+    deleteIntentEffect,
+    getSettingsVersionEffect,
+    peekPendingCreateEffect,
+    peekPendingCreateIdEffect,
+    mergeIntoPendingCreateEffect,
+    cancelPendingCreateEffect,
   }
 })
 
-function versionOf(entity: CachedEntity): number {
-  const raw = (entity as { version?: unknown }).version
-  return typeof raw === 'number' ? raw : 0
-}
-
-/** Shared by the store and the intent-execution edge for user-facing failures. */
-export function errorMessage(error: unknown, fallback: string): string {
+function errorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error) return error.message
   if (typeof error === 'object' && error !== null && 'message' in error) {
     const message = (error as { message?: unknown }).message

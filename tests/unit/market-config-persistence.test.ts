@@ -1,37 +1,38 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, expect, it, vi } from 'vitest'
 
-const { create, update, resolve, session } = vi.hoisted(() => ({
+const { create, update } = vi.hoisted(() => ({
   create: vi.fn(),
   update: vi.fn(),
-  resolve: vi.fn(),
-  session: { userId: 'quote-owner', getUserInstrumentId: vi.fn(async () => null) },
 }))
 vi.mock('../../src/lib/client/command-mapping', () => ({
   syncCreate: create,
   syncUpdate: update,
-  resolveEntityId: resolve,
   syncRemove: vi.fn(),
 }))
 vi.mock('../../src/lib/client/demo-source', () => ({ isReadOnlyDemoActive: () => false }))
-vi.mock('../../src/stores/sync', () => ({ useSyncStore: () => session }))
+import { Effect } from 'effect'
+
 import { useMarketStore } from '../../src/stores/market'
+import { useSyncStore } from '../../src/stores/sync'
 
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
+  // The real sync store, never initialized: its runner executes the mocked
+  // intention effects detached, and its userId is the write's owner (#625).
+  useSyncStore().userId = 'quote-owner'
 })
 
-it('guarda el ticker elegido al dar de alta el símbolo', async () => {
+it('guarda el ticker elegido al dar de alta el símbolo, en la definición del catálogo (#622)', async () => {
   let persisted: Record<string, unknown> | null = null
-  resolve.mockImplementation(async (type: string) => (type === 'account' ? 'owned-asset' : null))
-  create.mockImplementation(async (_type, _id, data) => {
+  create.mockImplementation((_type, _id, data) => {
     persisted ??= data
-    return true
+    return Effect.succeed(true)
   })
-  update.mockImplementation(async (_type, _id, patch) => {
+  update.mockImplementation((_type, _id, patch) => {
     persisted = { ...persisted, ...patch }
-    return true
+    return Effect.succeed(true)
   })
   const market = useMarketStore()
   market.addInstrument({
@@ -44,21 +45,25 @@ it('guarda el ticker elegido al dar de alta el símbolo', async () => {
   })
   await vi.waitFor(() => {
     expect(persisted).toMatchObject({
-      quoteConfig: { symbol: 'XDWH.XETRA', quoteSymbol: 'XDWH.DE' },
+      symbol: 'XDWH.XETRA',
+      quoteSymbol: 'XDWH.DE',
+      provider: 'yahoo',
+      instrumentId: expect.any(String),
     })
+    expect(persisted).not.toHaveProperty('quoteConfig')
+    expect(persisted).not.toHaveProperty('alias')
   })
 })
 
-it('al cambiar el ticker de un activo enlazado lo guarda y conserva el símbolo de sus movimientos', async () => {
+it('al cambiar el ticker lo guarda en el catálogo y conserva el símbolo visible', async () => {
   const persisted: Record<string, unknown>[] = []
-  resolve.mockImplementation(async (type: string) => (type === 'account' ? 'owned-asset' : null))
-  create.mockImplementation(async (_type, _id, data) => {
+  create.mockImplementation((_type, _id, data) => {
     persisted.push(data)
-    return true
+    return Effect.succeed(true)
   })
-  update.mockImplementation(async (_type, _id, patch) => {
+  update.mockImplementation((_type, _id, patch) => {
     persisted.push(patch)
-    return true
+    return Effect.succeed(true)
   })
   const market = useMarketStore()
   market.addInstrument({
@@ -70,11 +75,32 @@ it('al cambiar el ticker de un activo enlazado lo guarda y conserva el símbolo 
   })
   const [instrument] = market.instruments
 
+  // The tracking link has synced: its id and seen version ride on the
+  // instrument in the State (#624), which is what the edit addresses.
+  const { useFinancialStateStore } = await import('../../src/stores/financial-state')
+  useFinancialStateStore().commitState((draft) => {
+    const item = draft.instruments.find((entry) => entry.id === instrument.id)
+    if (item) {
+      item.trackingId = 'tracking-1'
+      item.version = 1
+    }
+  })
+
   expect(market.setQuoteTicker(instrument.id, 'ie00b03hd191')).toBe(true)
 
   await vi.waitFor(() => {
     expect(persisted.at(-1)).toMatchObject({
-      quoteConfig: { symbol: 'VANGUARD', quoteSymbol: 'IE00B03HD191', type: 'fund' },
+      symbol: 'VANGUARD',
+      quoteSymbol: 'IE00B03HD191',
+      type: 'fund',
     })
   })
+  // The edit addresses the tracking link by the id and seen version the
+  // instrument carries (#624).
+  expect(update).toHaveBeenCalledWith(
+    'userInstrument',
+    'tracking-1',
+    expect.objectContaining({ symbol: 'VANGUARD' }),
+    1,
+  )
 })

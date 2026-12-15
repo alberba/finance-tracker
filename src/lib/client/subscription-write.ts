@@ -1,12 +1,15 @@
+import { Effect } from 'effect'
+
 import type { Subscription } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import {
-  publishEntityCreate,
-  publishEntityRemove,
-  publishEntityUpdate,
-  settledId,
-  type EntityWriteAdapter,
-} from './entity-write'
+  awaitQueuedCreate,
+  syncCreate,
+  syncRemove,
+  syncUpdate,
+  type IntentionError,
+} from './command-mapping'
+import type { ClientRuntimeServices } from './runtime'
 
 /**
  * Subscription writes as domain intentions (#612, following the pattern #607
@@ -14,25 +17,27 @@ import {
  * and deleting a subscription are addressed by the subscription's own id —
  * fixed when the user accepts the change — and each command is rebuilt from
  * the live state in the store, never from a before/after list diff. The
- * account and category travel by their own ids, settled through
- * `entity-write.ts`'s one rule: a reference that cannot be resolved yet
- * (its create has not landed in the queue) makes the write wait, except
- * the optional category, which then travels as `null`.
+ * account and category travel by their own ids (#624); a referenced create
+ * still landing in this tab's queue is awaited so FIFO keeps the order.
  *
  * Returns `false` when a required reference cannot be resolved or the queue
  * leaves the command unapplied, so the caller can show the failure instead
- * of reporting a save that never happened.
+ * of reporting a save that never happened. A typed queueing failure fails
+ * the effect instead (#625); the store action running it shows it and
+ * reads the failure back as `false`.
  */
 
-const subscriptionAdapter: EntityWriteAdapter<Subscription> = {
-  entityType: 'subscription',
-  collection: (state) => state.subscriptions,
-  buildData: async (subscription) => {
-    const accountId = await settledId('account', subscription.accountId)
+function subscriptionData(
+  subscription: Subscription,
+): Effect.Effect<Record<string, unknown> | null, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const accountId = subscription.accountId
     if (!accountId) return null
+    yield* awaitQueuedCreate('account', accountId)
+    if (subscription.categoryId) yield* awaitQueuedCreate('category', subscription.categoryId)
     return {
       name: subscription.name,
-      categoryId: await settledId('category', subscription.categoryId),
+      categoryId: subscription.categoryId,
       accountId,
       amount: subscription.amount,
       currency: useFinancialStateStore().currency,
@@ -41,20 +46,51 @@ const subscriptionAdapter: EntityWriteAdapter<Subscription> = {
       frequency: subscription.frequency,
       isActive: subscription.active,
     }
-  },
+  })
 }
 
 /** Publishes the creation of the subscription with this id, already in the live state. */
-export async function publishSubscriptionCreate(id: string): Promise<boolean> {
-  return publishEntityCreate(subscriptionAdapter, id)
+export function publishSubscriptionCreate(
+  id: string,
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const subscription = liveSubscription(id)
+    if (!subscription) return false
+    const data = yield* subscriptionData(subscription)
+    if (!data || !liveSubscription(id)) return false
+    return (yield* syncCreate('subscription', id, data)) !== false
+  })
 }
 
 /** Publishes the live state of the subscription with this id as an edit. */
-export async function publishSubscriptionUpdate(id: string): Promise<boolean> {
-  return publishEntityUpdate(subscriptionAdapter, id)
+export function publishSubscriptionUpdate(
+  id: string,
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const subscription = liveSubscription(id)
+    if (!subscription) return false
+    const version = subscription.version
+    const data = yield* subscriptionData(subscription)
+    if (!data || !liveSubscription(id)) return false
+    return (yield* syncUpdate('subscription', id, data, version)) !== false
+  })
 }
 
-/** Publishes the removal of the subscription with this id. */
-export async function publishSubscriptionRemove(id: string): Promise<boolean> {
-  return publishEntityRemove('subscription', id)
+/**
+ * Publishes the removal of the subscription with this id. `version` is the
+ * one the caller saw before removing it from the State (#624).
+ */
+export function publishSubscriptionRemove(
+  id: string,
+  version?: number,
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    return (yield* syncRemove('subscription', id, version)) !== false
+  })
+}
+
+function liveSubscription(id: string): Subscription | null {
+  return (
+    useFinancialStateStore().subscriptions.find((subscription) => subscription.id === id) ?? null
+  )
 }

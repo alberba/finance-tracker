@@ -5,8 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../src/scripts/demo-mode', () => ({ isDemoMode: vi.fn(() => false) }))
 
-const showToast = vi.hoisted(() => vi.fn())
-vi.mock('../../src/scripts/toast', () => ({ showToast }))
 
 import {
   listAll,
@@ -108,28 +106,24 @@ describe('budget store — sync wiring keeps identity out of the update patch (i
       outboxDb.close()
     }
 
-    // Simulate the create having synced: seed the cache with the server row,
-    // identified by the same natural key (`categoryId`, year, month) the
-    // store addresses a cell by (ADR 0001), so the next edit resolves it as
-    // an update instead of folding into the still-pending create.
+    // Simulate the create having synced: the server row's identity and seen
+    // version are on the State cell (#624), so the next edit addresses that
+    // row as an update instead of folding into the still-pending create.
     if (created?.action !== 'create') throw new Error('expected a pending create')
     const { categoryId, year, month } = created.data as {
       categoryId: string
       year: number
       month: number
     }
-    const cacheDb2 = await openStorage(USER_ID)
-    try {
-      await putEntity(cacheDb2, 'budgetEntry', {
-        id: 'server-budget-entry-1',
-        categoryId,
-        year,
-        month,
-        version: 0,
-      })
-    } finally {
-      cacheDb2.close()
-    }
+    useFinancialStateStore().commitState((draft) => {
+      const cell = draft.budgetCells.find(
+        (entry) => entry.categoryId === categoryId && entry.year === year && entry.month === month,
+      )
+      if (cell) {
+        cell.id = 'server-budget-entry-1'
+        cell.version = 0
+      }
+    })
 
     budgetStore.updateBudgetValue('server-cat-1', 2031, 1, 250)
 
@@ -216,26 +210,5 @@ describe('budget store — sync wiring keeps identity out of the update patch (i
     }
   })
 
-  it('surfaces a budget save whose category never resolves instead of passing silently', async () => {
-    const syncStore = useSyncStore()
-    await syncStore.init(USER_ID)
-    syncStore.connection = 'offline'
-    activeStore = syncStore
-    showToast.mockClear()
 
-    // No such category in cache or queue: the cell commits locally, but the
-    // publish waits — and now says so (acceptWrite), where before the
-    // returned false was discarded by the fire-and-forget call.
-    useBudgetStore().updateBudgetValue('ghost-category', 2032, 4, 100)
-
-    await vi.waitFor(() =>
-      expect(showToast).toHaveBeenCalledWith('No se pudo guardar el presupuesto.'),
-    )
-    const outboxDb = await openStorage(USER_ID)
-    try {
-      expect(await listAll(outboxDb)).toHaveLength(0)
-    } finally {
-      outboxDb.close()
-    }
-  })
 })

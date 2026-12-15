@@ -16,7 +16,6 @@ import {
   wipeIdbCache,
   wipeOutbox,
 } from '../../helpers/client-storage'
-import { decodeIntentRequest } from '../../../src/lib/client/intent-execution'
 import { resumePendingConfirmations } from '../../../src/lib/client/recurring-write'
 import { useFinancialStateStore } from '../../../src/stores/financial-state'
 import { useRecurringStore } from '../../../src/stores/recurring'
@@ -39,6 +38,8 @@ function expensePending(overrides: Partial<PendingMovement> = {}): PendingMoveme
     categoryId: 'srv-cat-vivienda',
     description: 'Alquiler',
     amount: 900,
+    // The version this device saw (#624): the pending update bases on it.
+    version: 1,
     status: 'pending',
     createdAt: '2024-02-01T00:00:00.000Z',
     updatedAt: '2024-02-01T00:00:00.000Z',
@@ -50,24 +51,26 @@ function expensePending(overrides: Partial<PendingMovement> = {}): PendingMoveme
 function setupState(pendingMovements: PendingMovement[]) {
   setActivePinia(createTestPinia())
   const financialStore = useFinancialStateStore()
-  financialStore.replaceState(makeState({
-    year: 2024,
-    currency: 'EUR',
-    accounts: [{ kind: 'cash', id: 'srv-account', name: 'Cuenta', openingBalance: 1000 }],
-    categories: [
-      { id: 'srv-cat-vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 },
-      { id: 'srv-cat-ocio', kind: 'expense', name: 'Ocio', sortOrder: 1 },
-    ],
-    transactions: [],
-    wealthSnapshots: [],
-    budgetCells: [],
-    goals: [],
-    contributions: [],
-    recurringRules: [],
-    pendingMovements,
-    instruments: [],
-    quotes: {},
-  }))
+  financialStore.replaceState(
+    makeState({
+      year: 2024,
+      currency: 'EUR',
+      accounts: [{ kind: 'cash', id: 'srv-account', name: 'Cuenta', openingBalance: 1000 }],
+      categories: [
+        { id: 'srv-cat-vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 },
+        { id: 'srv-cat-ocio', kind: 'expense', name: 'Ocio', sortOrder: 1 },
+      ],
+      transactions: [],
+      wealthSnapshots: [],
+      budgetCells: [],
+      goals: [],
+      contributions: [],
+      recurringRules: [],
+      pendingMovements,
+      instruments: [],
+      quotes: {},
+    }),
+  )
   return { financialStore, recurringStore: useRecurringStore() }
 }
 
@@ -240,14 +243,12 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
       targetIds: ['srv-pending'],
       state: 'sending',
     })
-    expect(decodeIntentRequest(view.intent.payload)).toMatchObject({
+    expect(view.intent.payload).toMatchObject({
+      transactionId: outcome.transactionId,
       pendingId: 'srv-pending',
-      transaction: { id: outcome.transactionId },
-      resolved: {
-        description: 'Alquiler ajustado',
-        amount: 925,
-        occurrenceDate: '2024-02-03',
-      },
+      description: 'Alquiler ajustado',
+      amount: 925,
+      occurrenceDate: '2024-02-03',
     })
     const create = entries[0].command
     if (create.action !== 'create') throw new Error('Se esperaba un create')
@@ -289,7 +290,7 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
     } finally {
       queueDb.close()
     }
-    await resumePendingConfirmations()
+    await useSyncStore().runEffect(resumePendingConfirmations())
 
     // The acked movement command was retired from the queue; only the pending
     // update that references the confirmed movement remains.
@@ -354,7 +355,7 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
     } finally {
       acknowledgement.close()
     }
-    await resumePendingConfirmations()
+    await useSyncStore().runEffect(resumePendingConfirmations())
 
     const pendingEntry = await vi.waitFor(
       async () => {
@@ -380,7 +381,7 @@ describe('confirmPending — aceptación durable y recuperable (#492)', () => {
 
     // Both steps are confirmed and the pending is linked in local state: the
     // reservation can be forgotten without enabling a second movement.
-    await resumePendingConfirmations()
+    await useSyncStore().runEffect(resumePendingConfirmations())
     expect(await readIntents()).toHaveLength(0)
     expect(await readCommands()).toHaveLength(0)
   })

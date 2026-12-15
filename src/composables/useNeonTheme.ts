@@ -1,8 +1,8 @@
 import { computed, onBeforeUnmount, shallowRef, watch } from 'vue'
 
-import { syncSettingsUpdate } from '../lib/client/command-mapping'
 import { getNeonThemeController, NEON_THEMES, type NeonTheme } from '../lib/client/neon-theme'
 import { useFinancialStateStore } from '../stores/financial-state'
+import { useSettingsStore } from '../stores/settings'
 
 function isNeonTheme(value: unknown): value is NeonTheme {
   return NEON_THEMES.some((theme) => theme === value)
@@ -26,10 +26,7 @@ export function useNeonTheme() {
     set: (value) => {
       controller.setPreference(value)
       if (financial.state.theme === value) return
-      financial.commitState((draft) => {
-        draft.theme = value
-      })
-      void syncSettingsUpdate({ theme: value })
+      void useSettingsStore().applySettingsPatch({ theme: value })
     },
   })
 

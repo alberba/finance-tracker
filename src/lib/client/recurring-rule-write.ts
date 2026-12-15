@@ -28,38 +28,23 @@
  * pre/post-calendar values as JSON. It is the reconstructible record #487 asks
  * for, and it never stores an old copy of a movement.
  *
- * Boundary (ADR-0006): this module is invoked exclusively from Pinia actions,
- * the documented edge where promises are executed. The Effect-based storage
- * protocol stays in `durable-intents`/`outbox`; only the small vocabulary in
+ * Boundary (ADR-0006, #625): this module returns effects; the recurring
+ * store's actions run them through the sync store's runner and show their
+ * typed failures. The Effect-based storage protocol stays in
+ * `durable-intents`/`outbox`; only the small vocabulary in
  * `recurring-intent-support.ts` is shared with the pending-confirmation module.
  */
 
-import type { PendingMovement, RecurringRule } from '../../scripts/types'
+import { Effect } from 'effect'
+
+import type { PendingMovement, RecurringRule, TransactionType } from '../../scripts/types'
+import { isTransfer } from '../../domain/transactions/movement-types'
+import { distinctAccountingMonth } from '../../domain/recurring/pending'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
-import { resolveEntityId, syncUpdate } from './command-mapping'
-import {
-  buildPendingMovementCommandData,
-  buildRecurringRuleCommandData,
-} from './movement-template'
+import { awaitQueuedCreate, syncUpdate, type IntentionError } from './command-mapping'
+import type { ClientRuntimeServices } from './runtime'
 import { isReadOnlyDemoActive } from './demo-source'
-import {
-  UNREADABLE_INTENT_MESSAGE,
-  acceptIntent,
-  cancelIntentStep,
-  completeIntentStep,
-  decodeIntentRequest,
-  deleteIntent,
-  discardIntent,
-  encodeIntentRequest,
-  failIntent,
-  hasIntentEnvelope,
-  listIntents,
-  listUnresolvedIntentsOfKind,
-  markIntentWaiting,
-  publishIntentCommands,
-  retryIntent,
-} from './intent-execution'
 import {
   isUnresolvedIntent,
   type DurableIntentState,
@@ -73,6 +58,7 @@ import {
   RECONCILING_MESSAGE,
   isDurableStep,
   mintNonce,
+  operationData,
   stepOf,
 } from './recurring-intent-support'
 
@@ -132,7 +118,7 @@ interface PendingMovementWriteOutcome {
   accepted: boolean
 }
 
-interface RecurringRuleWriteDiscard {
+export interface RecurringRuleWriteDiscard {
   discarded: boolean
   /** Confirmed steps that were kept (a rule already created server-side). */
   kept: number
@@ -167,68 +153,70 @@ const ruleIdFromIntentId = (intentId: string): string | null => {
  * publishes every step whose references can already be resolved. It never
  * waits for the server.
  */
-export async function saveRecurringRule(
+export function saveRecurringRule(
   request: RecurringRuleWriteRequest,
-): Promise<RecurringRuleWriteOutcome> {
-  const syncStore = useSyncStore()
-  const ownerUserId = syncStore.userId
-  if (isReadOnlyDemoActive() || !ownerUserId) {
-    // No durable queue in demo/fixtures: the in-memory projection is the only
-    // state, so the calendar is applied with the rest of the accepted change.
+): Effect.Effect<RecurringRuleWriteOutcome, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const syncStore = useSyncStore()
+    const ownerUserId = syncStore.userId
+    if (isReadOnlyDemoActive() || !ownerUserId) {
+      // No durable queue in demo/fixtures: the in-memory projection is the only
+      // state, so the calendar is applied with the rest of the accepted change.
+      projectWrite(request)
+      if (request.calendar) applyCalendar(request)
+      return { accepted: true, ruleId: request.rule.id, intentId: null }
+    }
+
+    const currency = useFinancialStateStore().currency
+    const intentId = recurringRuleWriteIntentId(request.rule.id, mintNonce())
+    const steps = stepsOf(request)
+    // The rule command is built up front so the acceptance can publish it in the
+    // same transaction (#490/#491): there is no accepted intent whose first
+    // effect is not already durable. A reference that cannot be resolved yet
+    // keeps the intent waiting instead of inventing a command.
+    const ruleCommand =
+      request.action === 'refresh' ? null : yield* buildRuleStepCommand(request, currency)
+    const accepted = yield* syncStore.acceptIntentEffect({
+      id: intentId,
+      kind: RECURRING_RULE_WRITE_KIND,
+      ownerUserId,
+      targetIds: [request.rule.id],
+      steps,
+      payload: encodeRequest(request, currency),
+      ...(ruleCommand
+        ? { commands: [{ step: RULE_STEP, command: ruleCommand }] }
+        : request.action === 'refresh'
+          ? {}
+          : { waitingFor: 'private-configuration' as const }),
+    })
+    if (!accepted) {
+      return {
+        accepted: false,
+        ruleId: request.rule.id,
+        intentId: null,
+        reason: 'storage',
+        message: syncStore.lastError ?? undefined,
+      }
+    }
+    if (accepted.intent.ownerUserId !== ownerUserId) {
+      return {
+        accepted: false,
+        ruleId: request.rule.id,
+        intentId: null,
+        reason: 'storage',
+        message: 'El cambio pertenece a otra sesión.',
+      }
+    }
+
+    // The intent payload makes the decision reconstructible from the first
+    // moment, so the optimistic projection is safe: a reload re-projects it.
     projectWrite(request)
-    if (request.calendar) applyCalendar(request)
-    return { accepted: true, ruleId: request.rule.id, intentId: null }
-  }
-
-  const currency = useFinancialStateStore().currency
-  const intentId = recurringRuleWriteIntentId(request.rule.id, mintNonce())
-  const steps = stepsOf(request)
-  // The rule command is built up front so the acceptance can publish it in the
-  // same transaction (#490/#491): there is no accepted intent whose first
-  // effect is not already durable. A reference that cannot be resolved yet
-  // keeps the intent waiting instead of inventing a command.
-  const ruleCommand =
-    request.action === 'refresh' ? null : await buildRuleStepCommand(request, currency)
-  const accepted = await acceptIntent({
-    id: intentId,
-    kind: RECURRING_RULE_WRITE_KIND,
-    ownerUserId,
-    targetIds: [request.rule.id],
-    steps,
-    payload: encodeRequest(request, currency),
-    ...(ruleCommand
-      ? { commands: [{ step: RULE_STEP, command: ruleCommand }] }
-      : request.action === 'refresh'
-        ? {}
-        : { waitingFor: 'private-configuration' as const }),
+    // The calendar only advances locally once its command exists (or is already
+    // confirmed): an occurrence that is not durable yet must not look covered.
+    yield* publishRuleWritesFor(request.rule.id)
+    yield* projectFromIntent(intentId)
+    return { accepted: true, ruleId: request.rule.id, intentId }
   })
-  if (!accepted) {
-    return {
-      accepted: false,
-      ruleId: request.rule.id,
-      intentId: null,
-      reason: 'storage',
-      message: syncStore.lastError ?? undefined,
-    }
-  }
-  if (accepted.intent.ownerUserId !== ownerUserId) {
-    return {
-      accepted: false,
-      ruleId: request.rule.id,
-      intentId: null,
-      reason: 'storage',
-      message: 'El cambio pertenece a otra sesión.',
-    }
-  }
-
-  // The intent payload makes the decision reconstructible from the first
-  // moment, so the optimistic projection is safe: a reload re-projects it.
-  projectWrite(request)
-  // The calendar only advances locally once its command exists (or is already
-  // confirmed): an occurrence that is not durable yet must not look covered.
-  await publishRuleWritesFor(request.rule.id)
-  await projectFromIntent(intentId)
-  return { accepted: true, ruleId: request.rule.id, intentId }
 }
 
 /**
@@ -236,71 +224,79 @@ export async function saveRecurringRule(
  * enqueued: only the rule `remove` is written, after discarding every
  * unresolved intent of the same rule so nothing can recreate it.
  */
-export async function removeRecurringRule(rule: RecurringRule): Promise<RecurringRuleWriteOutcome> {
-  const syncStore = useSyncStore()
-  const ownerUserId = syncStore.userId
-  if (isReadOnlyDemoActive() || !ownerUserId) {
-    projectRemoval(rule.id)
-    return { accepted: true, ruleId: rule.id, intentId: null }
-  }
-
-  const pendingWrites = (await listIntents()).filter(
-    (view) =>
-      view.intent.kind === RECURRING_RULE_WRITE_KIND &&
-      view.intent.ownerUserId === ownerUserId &&
-      ruleIdFromIntentId(view.intent.id) === rule.id &&
-      isUnresolvedIntent(view.intent),
-  )
-  for (const view of pendingWrites) await discardIntent(view.intent.id)
-
-  // Nothing was ever queued for this rule: the deletion has no durable work.
-  const ref = await syncStore.getEntityRef('recurringRule', rule.id)
-  const queued = ref
-    ? null
-    : await syncStore.peekPendingCreate('recurringRule', (data) => data.id === rule.id)
-  if (!ref && !queued) {
-    projectRemoval(rule.id)
-    return { accepted: true, ruleId: rule.id, intentId: null }
-  }
-
-  const request: RecurringRuleWriteRequest = {
-    action: 'remove',
-    rule,
-    pendings: [],
-    calendar: null,
-  }
-  const intentId = recurringRuleWriteIntentId(rule.id, mintNonce())
-  const ruleCommand = ref
-    ? {
-        action: 'remove' as const,
-        entityType: 'recurringRule' as const,
-        entityId: ref.entityId,
-        baseVersion: ref.version,
-      }
-    : null
-  const accepted = await acceptIntent({
-    id: intentId,
-    kind: RECURRING_RULE_WRITE_KIND,
-    ownerUserId,
-    targetIds: [rule.id],
-    steps: [RULE_STEP],
-    payload: encodeRequest(request, useFinancialStateStore().currency),
-    ...(ruleCommand
-      ? { commands: [{ step: RULE_STEP, command: ruleCommand }] }
-      : { waitingFor: 'private-configuration' as const }),
-  })
-  if (!accepted) {
-    return {
-      accepted: false,
-      ruleId: rule.id,
-      intentId: null,
-      reason: 'storage',
-      message: syncStore.lastError ?? undefined,
+export function removeRecurringRule(
+  rule: RecurringRule,
+): Effect.Effect<RecurringRuleWriteOutcome, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const syncStore = useSyncStore()
+    const ownerUserId = syncStore.userId
+    if (isReadOnlyDemoActive() || !ownerUserId) {
+      projectRemoval(rule.id)
+      return { accepted: true, ruleId: rule.id, intentId: null }
     }
-  }
-  projectRemoval(rule.id)
-  await publishRuleWritesFor(rule.id)
-  return { accepted: true, ruleId: rule.id, intentId }
+
+    const pendingWrites = (yield* syncStore.listIntentsEffect()).filter(
+      (view) =>
+        view.intent.kind === RECURRING_RULE_WRITE_KIND &&
+        view.intent.ownerUserId === ownerUserId &&
+        ruleIdFromIntentId(view.intent.id) === rule.id &&
+        isUnresolvedIntent(view.intent),
+    )
+    for (const view of pendingWrites) yield* syncStore.discardIntentEffect(view.intent.id)
+
+    // Nothing was ever queued for this rule: the deletion has no durable work.
+    // The seen version travels on the rule itself (#624); without one, only a
+    // still-queued create can still be cancelled by the removal step.
+    const seenVersion = typeof rule.version === 'number' ? rule.version : undefined
+    const queued =
+      seenVersion !== undefined
+        ? null
+        : yield* syncStore.peekPendingCreateEffect('recurringRule', (data) => data.id === rule.id)
+    if (seenVersion === undefined && !queued) {
+      projectRemoval(rule.id)
+      return { accepted: true, ruleId: rule.id, intentId: null }
+    }
+
+    const request: RecurringRuleWriteRequest = {
+      action: 'remove',
+      rule,
+      pendings: [],
+      calendar: null,
+    }
+    const intentId = recurringRuleWriteIntentId(rule.id, mintNonce())
+    const ruleCommand =
+      seenVersion !== undefined
+        ? {
+            action: 'remove' as const,
+            entityType: 'recurringRule' as const,
+            entityId: rule.id,
+            baseVersion: seenVersion,
+          }
+        : null
+    const accepted = yield* syncStore.acceptIntentEffect({
+      id: intentId,
+      kind: RECURRING_RULE_WRITE_KIND,
+      ownerUserId,
+      targetIds: [rule.id],
+      steps: [RULE_STEP],
+      payload: encodeRequest(request, useFinancialStateStore().currency),
+      ...(ruleCommand
+        ? { commands: [{ step: RULE_STEP, command: ruleCommand }] }
+        : { waitingFor: 'private-configuration' as const }),
+    })
+    if (!accepted) {
+      return {
+        accepted: false,
+        ruleId: rule.id,
+        intentId: null,
+        reason: 'storage',
+        message: syncStore.lastError ?? undefined,
+      }
+    }
+    projectRemoval(rule.id)
+    yield* publishRuleWritesFor(rule.id)
+    return { accepted: true, ruleId: rule.id, intentId }
+  })
 }
 
 /**
@@ -309,26 +305,24 @@ export async function removeRecurringRule(rule: RecurringRule): Promise<Recurrin
  * folded into its still-queued create when it has not synced yet. There is no
  * dependent write, so no intent is needed; the outbox transaction is atomic.
  */
-export async function savePendingMovement(
+export function savePendingMovement(
   pending: PendingMovement,
-): Promise<PendingMovementWriteOutcome> {
-  const syncStore = useSyncStore()
-  if (isReadOnlyDemoActive() || !syncStore.userId) {
+): Effect.Effect<PendingMovementWriteOutcome, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const syncStore = useSyncStore()
+    if (isReadOnlyDemoActive() || !syncStore.userId) {
+      projectPending(pending)
+      return { accepted: true }
+    }
+    const ruleId = pending.ruleId
+    if (!ruleId) return { accepted: false }
+    const data = yield* buildPendingData(pending, useFinancialStateStore().currency, ruleId)
+    if (!data) return { accepted: false }
+    const saved = yield* syncUpdate('pendingMovement', pending.id, data, pending.version)
+    if (saved === false) return { accepted: false }
     projectPending(pending)
     return { accepted: true }
-  }
-  const ruleId = await resolveEntityId('recurringRule', pending.ruleId)
-  if (!ruleId) return { accepted: false }
-  const data = await buildPendingMovementCommandData(
-    pending,
-    useFinancialStateStore().currency,
-    ruleId,
-  )
-  if (!data) return { accepted: false }
-  const saved = await syncUpdate('pendingMovement', pending.id, data)
-  if (saved === false) return { accepted: false }
-  projectPending(pending)
-  return { accepted: true }
+  })
 }
 
 /**
@@ -336,15 +330,26 @@ export async function savePendingMovement(
  * unresolved. Called at startup, on reconnection and after a configuration
  * confirmation; it never decides the financial values again.
  */
-export async function resumeRecurringRuleWrites(): Promise<void> {
-  if (isReadOnlyDemoActive()) return
-  const ruleIds = new Set<string>()
-  for (const view of await listUnresolvedIntentsOfKind(RECURRING_RULE_WRITE_KIND)) {
-    const ruleId = ruleIdFromIntentId(view.intent.id)
-    if (ruleId) ruleIds.add(ruleId)
-  }
-  for (const ruleId of ruleIds) await publishRuleWritesFor(ruleId)
-  await pruneSettledRuleWrites()
+export function resumeRecurringRuleWrites(): Effect.Effect<
+  void,
+  IntentionError,
+  ClientRuntimeServices
+> {
+  return Effect.gen(function* () {
+    if (isReadOnlyDemoActive()) return
+    const syncStore = useSyncStore()
+    if (!syncStore.userId) return
+    const ruleIds = new Set<string>()
+    for (const view of yield* syncStore.listIntentsEffect()) {
+      if (view.intent.kind !== RECURRING_RULE_WRITE_KIND) continue
+      if (view.intent.ownerUserId !== syncStore.userId) continue
+      if (!isUnresolvedIntent(view.intent)) continue
+      const ruleId = ruleIdFromIntentId(view.intent.id)
+      if (ruleId) ruleIds.add(ruleId)
+    }
+    for (const ruleId of ruleIds) yield* publishRuleWritesFor(ruleId)
+    yield* pruneSettledRuleWrites()
+  })
 }
 
 /**
@@ -354,41 +359,47 @@ export async function resumeRecurringRuleWrites(): Promise<void> {
  * the accepted edit, so the barrier is the ordering guarantee, not an
  * optimisation.
  */
-async function publishRuleWritesFor(ruleId: string): Promise<void> {
-  const syncStore = useSyncStore()
-  const views = (await listIntents())
-    .filter(
-      (view) =>
-        view.intent.kind === RECURRING_RULE_WRITE_KIND &&
-        view.intent.ownerUserId === syncStore.userId &&
-        ruleIdFromIntentId(view.intent.id) === ruleId,
-    )
-    .sort((left, right) => left.intent.createdAt.localeCompare(right.intent.createdAt))
-  // The accepted edits are projected in acceptance order, newest last: a
-  // change still waiting for an earlier one to settle is durable in its
-  // intent and must be visible after a reload even though no command carries
-  // it yet.
-  for (const view of views) {
-    if (!isUnresolvedIntent(view.intent)) continue
-    if (view.intent.failure || view.intent.discardRequested) continue
-    await projectFromIntent(view.intent.id)
-  }
-  for (const view of views) {
-    if (!isUnresolvedIntent(view.intent)) continue
-    // A definitive failure or an explicit discard is terminal for ordering:
-    // the newer accepted change may proceed, and the failure keeps its retry.
-    if (view.intent.failure || view.intent.discardRequested) continue
-    await publishRuleWrite(view.intent.id)
-    const after = (await listIntents()).find((item) => item.intent.id === view.intent.id)
-    if (!after) continue
-    if (
-      isUnresolvedIntent(after.intent) &&
-      !after.intent.failure &&
-      !after.intent.discardRequested
-    ) {
-      return
+function publishRuleWritesFor(
+  ruleId: string,
+): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const syncStore = useSyncStore()
+    const views = (yield* syncStore.listIntentsEffect())
+      .filter(
+        (view) =>
+          view.intent.kind === RECURRING_RULE_WRITE_KIND &&
+          view.intent.ownerUserId === syncStore.userId &&
+          ruleIdFromIntentId(view.intent.id) === ruleId,
+      )
+      .sort((left, right) => left.intent.createdAt.localeCompare(right.intent.createdAt))
+    // The accepted edits are projected in acceptance order, newest last: a
+    // change still waiting for an earlier one to settle is durable in its
+    // intent and must be visible after a reload even though no command carries
+    // it yet.
+    for (const view of views) {
+      if (!isUnresolvedIntent(view.intent)) continue
+      if (view.intent.failure || view.intent.discardRequested) continue
+      yield* projectFromIntent(view.intent.id)
     }
-  }
+    for (const view of views) {
+      if (!isUnresolvedIntent(view.intent)) continue
+      // A definitive failure or an explicit discard is terminal for ordering:
+      // the newer accepted change may proceed, and the failure keeps its retry.
+      if (view.intent.failure || view.intent.discardRequested) continue
+      yield* publishRuleWrite(view.intent.id)
+      const after = (yield* syncStore.listIntentsEffect()).find(
+        (item) => item.intent.id === view.intent.id,
+      )
+      if (!after) continue
+      if (
+        isUnresolvedIntent(after.intent) &&
+        !after.intent.failure &&
+        !after.intent.discardRequested
+      ) {
+        return
+      }
+    }
+  })
 }
 
 /**
@@ -396,39 +407,43 @@ async function publishRuleWritesFor(ruleId: string): Promise<void> {
  * acceptance order: the same rule/pending identities, new command attempts
  * only for the steps that need one.
  */
-export async function retryRecurringRuleWrites(ruleId: string): Promise<RecurringRuleWriteOutcome> {
-  const syncStore = useSyncStore()
-  if (isReadOnlyDemoActive() || !syncStore.userId) {
-    return { accepted: false, ruleId, intentId: null, reason: 'invalid' }
-  }
-  const views = (await listIntents())
-    .filter(
-      (view) =>
-        view.intent.kind === RECURRING_RULE_WRITE_KIND &&
-        view.intent.ownerUserId === syncStore.userId &&
-        ruleIdFromIntentId(view.intent.id) === ruleId,
-    )
-    .sort((left, right) => left.intent.createdAt.localeCompare(right.intent.createdAt))
-  if (views.length === 0) {
-    return { accepted: false, ruleId, intentId: null, reason: 'invalid' }
-  }
-  let lastIntentId: string | null = null
-  for (const view of views) {
-    if (view.intent.discardRequested) continue
-    const retried = await retryIntent(view.intent.id)
-    if (!retried) {
-      return {
-        accepted: false,
-        ruleId,
-        intentId: view.intent.id,
-        reason: 'storage',
-        message: syncStore.lastError ?? undefined,
-      }
+export function retryRecurringRuleWrites(
+  ruleId: string,
+): Effect.Effect<RecurringRuleWriteOutcome, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const syncStore = useSyncStore()
+    if (isReadOnlyDemoActive() || !syncStore.userId) {
+      return { accepted: false, ruleId, intentId: null, reason: 'invalid' }
     }
-    lastIntentId = view.intent.id
-  }
-  await publishRuleWritesFor(ruleId)
-  return { accepted: true, ruleId, intentId: lastIntentId }
+    const views = (yield* syncStore.listIntentsEffect())
+      .filter(
+        (view) =>
+          view.intent.kind === RECURRING_RULE_WRITE_KIND &&
+          view.intent.ownerUserId === syncStore.userId &&
+          ruleIdFromIntentId(view.intent.id) === ruleId,
+      )
+      .sort((left, right) => left.intent.createdAt.localeCompare(right.intent.createdAt))
+    if (views.length === 0) {
+      return { accepted: false, ruleId, intentId: null, reason: 'invalid' }
+    }
+    let lastIntentId: string | null = null
+    for (const view of views) {
+      if (view.intent.discardRequested) continue
+      const retried = yield* syncStore.retryIntentEffect(view.intent.id)
+      if (!retried) {
+        return {
+          accepted: false,
+          ruleId,
+          intentId: view.intent.id,
+          reason: 'storage',
+          message: syncStore.lastError ?? undefined,
+        }
+      }
+      lastIntentId = view.intent.id
+    }
+    yield* publishRuleWritesFor(ruleId)
+    return { accepted: true, ruleId, intentId: lastIntentId }
+  })
 }
 
 /**
@@ -437,77 +452,81 @@ export async function retryRecurringRuleWrites(ruleId: string): Promise<Recurrin
  * record stays visible as `partial` when only part of it landed. Cancelling
  * the whole remaining change never reverts a confirmed entity.
  */
-export async function discardRecurringRuleWrites(
+export function discardRecurringRuleWrites(
   ruleId: string,
-): Promise<RecurringRuleWriteDiscard> {
-  const syncStore = useSyncStore()
-  if (isReadOnlyDemoActive() || !syncStore.userId) return { discarded: true, kept: 0 }
-  const views = (await listIntents()).filter(
-    (view) =>
-      view.intent.kind === RECURRING_RULE_WRITE_KIND &&
-      view.intent.ownerUserId === syncStore.userId &&
-      ruleIdFromIntentId(view.intent.id) === ruleId &&
-      isUnresolvedIntent(view.intent),
-  )
-  let kept = 0
-  let reconciling = false
-  for (const view of views) {
-    const result = await discardIntent(view.intent.id)
-    if (!result) {
-      return {
-        discarded: false,
-        kept,
-        message: syncStore.lastError ?? 'No se pudo descartar el cambio.',
-      }
-    }
-    kept += result.kept
-    if (!result.finalized) reconciling = true
-  }
-  if (reconciling) {
-    return {
-      discarded: false,
-      kept,
-      message: RECONCILING_MESSAGE,
-    }
-  }
-  // A create that never reached the queue must disappear from the optimistic
-  // projection; a confirmed entity is never reverted.
-  for (const view of views) {
-    const stored = decodeRequest(view.intent.payload)
-    if (!stored || stored.action !== 'create') continue
-    const ruleStep = stepOf(view, RULE_STEP)
-    if (ruleStep?.state === 'confirmed') continue
-    projectDiscardOfCreate(stored.rule.id, stored.pendings)
-  }
-  return { discarded: true, kept }
-}
-
-/** The unresolved writes of one rule (or of every rule), as the status surface needs. */
-export async function recurringRuleWriteStatuses(
-  ruleId?: string,
-): Promise<RecurringRuleWriteStatus[]> {
-  const syncStore = useSyncStore()
-  if (isReadOnlyDemoActive() || !syncStore.userId) return []
-  return (await listIntents())
-    .filter(
+): Effect.Effect<RecurringRuleWriteDiscard, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const syncStore = useSyncStore()
+    if (isReadOnlyDemoActive() || !syncStore.userId) return { discarded: true, kept: 0 }
+    const views = (yield* syncStore.listIntentsEffect()).filter(
       (view) =>
         view.intent.kind === RECURRING_RULE_WRITE_KIND &&
         view.intent.ownerUserId === syncStore.userId &&
-        (ruleId === undefined || ruleIdFromIntentId(view.intent.id) === ruleId),
+        ruleIdFromIntentId(view.intent.id) === ruleId &&
+        isUnresolvedIntent(view.intent),
     )
-    .map((view) => {
-      const stored = decodeRequest(view.intent.payload)
-      return {
-        ruleId: ruleIdFromIntentId(view.intent.id) ?? '',
-        intentId: view.intent.id,
-        action: stored?.action ?? 'update',
-        state: view.intent.state,
-        waitingFor: view.intent.waitingFor,
-        failure: view.intent.failure,
-        discarded: view.intent.state === 'discarded',
-        steps: view.steps.map((step) => ({ step: step.step, state: step.state })),
+    let kept = 0
+    let reconciling = false
+    for (const view of views) {
+      const result = yield* syncStore.discardIntentEffect(view.intent.id)
+      if (!result) {
+        return {
+          discarded: false,
+          kept,
+          message: syncStore.lastError ?? 'No se pudo descartar el cambio.',
+        }
       }
-    })
+      kept += result.kept
+      if (!result.finalized) reconciling = true
+    }
+    if (reconciling) {
+      return {
+        discarded: false,
+        kept,
+        message: RECONCILING_MESSAGE,
+      }
+    }
+    // A create that never reached the queue must disappear from the optimistic
+    // projection; a confirmed entity is never reverted.
+    for (const view of views) {
+      const stored = decodeRequest(view.intent.payload)
+      if (!stored || stored.action !== 'create') continue
+      const ruleStep = stepOf(view, RULE_STEP)
+      if (ruleStep?.state === 'confirmed') continue
+      projectDiscardOfCreate(stored.rule.id, stored.pendings)
+    }
+    return { discarded: true, kept }
+  })
+}
+
+/** The unresolved writes of one rule (or of every rule), as the status surface needs. */
+export function recurringRuleWriteStatuses(
+  ruleId?: string,
+): Effect.Effect<RecurringRuleWriteStatus[], IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const syncStore = useSyncStore()
+    if (isReadOnlyDemoActive() || !syncStore.userId) return []
+    return (yield* syncStore.listIntentsEffect())
+      .filter(
+        (view) =>
+          view.intent.kind === RECURRING_RULE_WRITE_KIND &&
+          view.intent.ownerUserId === syncStore.userId &&
+          (ruleId === undefined || ruleIdFromIntentId(view.intent.id) === ruleId),
+      )
+      .map((view) => {
+        const stored = decodeRequest(view.intent.payload)
+        return {
+          ruleId: ruleIdFromIntentId(view.intent.id) ?? '',
+          intentId: view.intent.id,
+          action: stored?.action ?? 'update',
+          state: view.intent.state,
+          waitingFor: view.intent.waitingFor,
+          failure: view.intent.failure,
+          discarded: view.intent.state === 'discarded',
+          steps: view.steps.map((step) => ({ step: step.step, state: step.state })),
+        }
+      })
+  })
 }
 
 // -- steps --------------------------------------------------------------------
@@ -534,114 +553,127 @@ function calendarChanged(rule: RecurringRule, calendar: RecurringRule): boolean 
  * a separate transaction (so a crash between phases is resumable), and a step
  * only becomes publishable when the one before it is durable.
  */
-async function publishRuleWrite(intentId: string): Promise<void> {
-  for (let round = 0; round < 8; round += 1) {
-    const view = (await listIntents()).find((item) => item.intent.id === intentId)
-    if (!view) return
-    if (view.intent.kind !== RECURRING_RULE_WRITE_KIND) return
-    if (view.intent.ownerUserId !== useSyncStore().userId) return
-    if (!isUnresolvedIntent(view.intent)) {
-      await pruneRuleWrite(intentId)
-      return
-    }
-    if (view.intent.failure || view.intent.discardRequested) return
-    const stored = decodeRequest(view.intent.payload)
-    if (!stored) {
-      await failIntent(intentId, UNREADABLE_INTENT_MESSAGE)
-      return
-    }
-    const ruleStep = stepOf(view, RULE_STEP)
-    const pendingSteps = view.steps.filter((step) => step.step.startsWith(PENDING_STEP_PREFIX))
-    const calendarStep = stepOf(view, CALENDAR_STEP)
-
-    if (ruleStep?.state === 'pending') {
-      const outcome = await publishRuleStep(intentId, stored)
-      if (await settleOutcome(intentId, outcome)) continue
-      return
-    }
-    if (ruleStep && !isDurableStep(ruleStep)) return
-
-    const nextPending = pendingSteps.find((step) => step.state === 'pending')
-    if (nextPending) {
-      const outcome = await publishPendingStep(
-        intentId,
-        stored,
-        nextPending.step.slice(PENDING_STEP_PREFIX.length),
+function publishRuleWrite(
+  intentId: string,
+): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    for (let round = 0; round < 8; round += 1) {
+      const view = (yield* useSyncStore().listIntentsEffect()).find(
+        (item) => item.intent.id === intentId,
       )
-      if (await settleOutcome(intentId, outcome)) {
-        await projectFromIntent(intentId)
-        continue
+      if (!view) return
+      if (view.intent.kind !== RECURRING_RULE_WRITE_KIND) return
+      if (view.intent.ownerUserId !== useSyncStore().userId) return
+      if (!isUnresolvedIntent(view.intent)) {
+        yield* pruneRuleWrite(intentId)
+        return
       }
+      if (view.intent.failure || view.intent.discardRequested) return
+      const stored = decodeRequest(view.intent.payload)
+      if (!stored) {
+        yield* useSyncStore().failIntentEffect(intentId, 'No se pudo leer el cambio guardado.')
+        return
+      }
+      const ruleStep = stepOf(view, RULE_STEP)
+      const pendingSteps = view.steps.filter((step) => step.step.startsWith(PENDING_STEP_PREFIX))
+      const calendarStep = stepOf(view, CALENDAR_STEP)
+
+      if (ruleStep?.state === 'pending') {
+        const outcome = yield* publishRuleStep(intentId, stored)
+        if (yield* settleOutcome(intentId, outcome)) continue
+        return
+      }
+      if (ruleStep && !isDurableStep(ruleStep)) return
+
+      const nextPending = pendingSteps.find((step) => step.state === 'pending')
+      if (nextPending) {
+        const outcome = yield* publishPendingStep(
+          intentId,
+          stored,
+          nextPending.step.slice(PENDING_STEP_PREFIX.length),
+        )
+        if (yield* settleOutcome(intentId, outcome)) {
+          yield* projectFromIntent(intentId)
+          continue
+        }
+        return
+      }
+      if (pendingSteps.some((step) => !isDurableStep(step))) return
+
+      if (calendarStep?.state === 'pending') {
+        const outcome = yield* publishCalendarStep(intentId, stored)
+        if (yield* settleOutcome(intentId, outcome)) {
+          yield* projectFromIntent(intentId)
+          continue
+        }
+        return
+      }
+
+      yield* projectFromIntent(intentId)
       return
     }
-    if (pendingSteps.some((step) => !isDurableStep(step))) return
-
-    if (calendarStep?.state === 'pending') {
-      const outcome = await publishCalendarStep(intentId, stored)
-      if (await settleOutcome(intentId, outcome)) {
-        await projectFromIntent(intentId)
-        continue
-      }
-      return
-    }
-
-    await projectFromIntent(intentId)
-    return
-  }
+  })
 }
 
 /** Returns true when the publisher may go on to the next step. */
-async function settleOutcome(intentId: string, outcome: PublicationOutcome): Promise<boolean> {
-  switch (outcome) {
-    case 'published':
-    case 'completed':
-      return true
-    case 'skipped':
-      // Another tab advanced this step first: re-read the record instead of
-      // publishing a second command for the same effect.
-      return true
-    case 'blocked':
-      await markIntentWaiting(intentId, 'private-configuration')
-      return false
-    case 'failed':
-      return false
-  }
+function settleOutcome(
+  intentId: string,
+  outcome: PublicationOutcome,
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    switch (outcome) {
+      case 'published':
+      case 'completed':
+        return true
+      case 'skipped':
+        // Another tab advanced this step first: re-read the record instead of
+        // publishing a second command for the same effect.
+        return true
+      case 'blocked':
+        yield* useSyncStore().markIntentWaitingEffect(intentId, 'private-configuration')
+        return false
+      case 'failed':
+        return false
+    }
+  })
 }
 
-async function publishRuleStep(
+function publishRuleStep(
   intentId: string,
   stored: StoredRuleWrite,
-): Promise<PublicationOutcome> {
-  if (stored.action === 'refresh') return 'completed'
-  if (stored.action === 'remove') return publishRuleRemoval(intentId, stored)
-  const data = await buildRecurringRuleCommandData(stored.rule, stored.currency)
-  if (!data) return 'blocked'
-  if (stored.action === 'create') {
-    return publishCommands(intentId, [
+): Effect.Effect<PublicationOutcome, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    if (stored.action === 'refresh') return 'completed'
+    if (stored.action === 'remove') return yield* publishRuleRemoval(intentId, stored)
+    const data = yield* buildRuleData(stored)
+    if (!data) return 'blocked'
+    if (stored.action === 'create') {
+      return yield* publishCommands(intentId, [
+        {
+          step: RULE_STEP,
+          command: {
+            action: 'create',
+            entityType: 'recurringRule',
+            data: { ...data, id: stored.rule.id },
+          },
+        },
+      ])
+    }
+    const target = yield* resolveRuleTarget(stored.rule.id, stored.rule.version)
+    if (!target) return (yield* discardIfRuleGone(intentId, stored)) ? 'completed' : 'blocked'
+    return yield* publishCommands(intentId, [
       {
         step: RULE_STEP,
         command: {
-          action: 'create',
+          action: 'update',
           entityType: 'recurringRule',
-          data: { ...data, id: stored.rule.id },
+          entityId: target.entityId,
+          baseVersion: target.version,
+          patch: data,
         },
       },
     ])
-  }
-  const target = await resolveRuleTarget(stored.rule.id)
-  if (!target) return (await discardIfRuleGone(intentId, stored)) ? 'completed' : 'blocked'
-  return publishCommands(intentId, [
-    {
-      step: RULE_STEP,
-      command: {
-        action: 'update',
-        entityType: 'recurringRule',
-        entityId: target.entityId,
-        baseVersion: target.version,
-        patch: data,
-      },
-    },
-  ])
+  })
 }
 
 /**
@@ -650,76 +682,86 @@ async function publishRuleStep(
  * the create is already in flight the removal waits for its acknowledgement:
  * a `remove` addressed at a row that does not exist yet would be `not_found`.
  */
-async function publishRuleRemoval(
+function publishRuleRemoval(
   intentId: string,
   stored: StoredRuleWrite,
-): Promise<PublicationOutcome> {
-  const syncStore = useSyncStore()
-  const ref = await syncStore.getEntityRef('recurringRule', stored.rule.id)
-  if (ref) {
-    return publishCommands(intentId, [
-      {
-        step: RULE_STEP,
-        command: {
-          action: 'remove',
-          entityType: 'recurringRule',
-          entityId: ref.entityId,
-          baseVersion: ref.version,
+): Effect.Effect<PublicationOutcome, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const syncStore = useSyncStore()
+    // The seen version (accepted with the removal, or the State's now): a
+    // still-queued create is cancelled below instead of addressed.
+    const seenVersion = stored.rule.version ?? ruleVersionInState(stored.rule.id)
+    if (typeof seenVersion === 'number') {
+      return yield* publishCommands(intentId, [
+        {
+          step: RULE_STEP,
+          command: {
+            action: 'remove',
+            entityType: 'recurringRule',
+            entityId: stored.rule.id,
+            baseVersion: seenVersion,
+          },
         },
-      },
-    ])
-  }
-  const queued = await syncStore.peekPendingCreate(
-    'recurringRule',
-    (data) => data.id === stored.rule.id,
-  )
-  if (queued) {
-    if (queued.attempts > 0) return 'blocked'
-    await syncStore.cancelPendingCreate('recurringRule', (data) => data.id === stored.rule.id)
-    await completeIntentStep(intentId, RULE_STEP)
-    return 'completed'
-  }
-  if (!ruleInState(stored.rule.id)) {
-    await completeIntentStep(intentId, RULE_STEP)
-    return 'completed'
-  }
-  return 'blocked'
+      ])
+    }
+    const queued = yield* syncStore.peekPendingCreateEffect(
+      'recurringRule',
+      (data) => data.id === stored.rule.id,
+    )
+    if (queued) {
+      if (queued.attempts > 0) return 'blocked'
+      yield* syncStore.cancelPendingCreateEffect(
+        'recurringRule',
+        (data) => data.id === stored.rule.id,
+      )
+      yield* syncStore.completeIntentStepEffect(intentId, RULE_STEP)
+      return 'completed'
+    }
+    if (!ruleInState(stored.rule.id)) {
+      yield* syncStore.completeIntentStepEffect(intentId, RULE_STEP)
+      return 'completed'
+    }
+    return 'blocked'
+  })
 }
 
-async function publishPendingStep(
+function publishPendingStep(
   intentId: string,
   stored: StoredRuleWrite,
   pendingId: string,
-): Promise<PublicationOutcome> {
-  const pending = stored.pendings.find((item) => item.id === pendingId)
-  if (!pending) {
-    await cancelIntentStep(intentId, pendingStep(pendingId))
-    return 'completed'
-  }
-  const step = pendingStep(pendingId)
-  const ruleId = await resolveEntityId('recurringRule', stored.rule.id)
-  if (!ruleId) return (await discardIfRuleGone(intentId, stored)) ? 'completed' : 'blocked'
-  // This device already shows the occurrence: no command is needed for it.
-  if (pendingAlreadyShown(pending)) {
-    await completeIntentStep(intentId, step)
-    return 'completed'
-  }
-  const data = await buildPendingMovementCommandData(pending, stored.currency, ruleId)
-  if (!data) return 'blocked'
-  return publishCommands(intentId, [
-    {
-      step,
-      command: {
-        action: 'create',
-        entityType: 'pendingMovement',
-        data: { ...data, id: pending.id },
+): Effect.Effect<PublicationOutcome, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const pending = stored.pendings.find((item) => item.id === pendingId)
+    if (!pending) {
+      yield* useSyncStore().cancelIntentStepEffect(intentId, pendingStep(pendingId))
+      return 'completed'
+    }
+    const step = pendingStep(pendingId)
+    const ruleId = stored.rule.id
+    if (!ruleId) return (yield* discardIfRuleGone(intentId, stored)) ? 'completed' : 'blocked'
+    yield* awaitQueuedCreate('recurringRule', ruleId)
+    // This device already shows the occurrence: no command is needed for it.
+    if (pendingAlreadyShown(pending)) {
+      yield* useSyncStore().completeIntentStepEffect(intentId, step)
+      return 'completed'
+    }
+    const data = yield* buildPendingData(pending, stored.currency, ruleId)
+    if (!data) return 'blocked'
+    return yield* publishCommands(intentId, [
+      {
+        step,
+        command: {
+          action: 'create',
+          entityType: 'pendingMovement',
+          data: { ...data, id: pending.id },
+        },
+        // The cross-tab "one pending per rule+dueDate" invariant is enforced in
+        // the publication transaction itself (#493): a read before it could let
+        // two tabs queue the same occurrence.
+        occurrence: { ruleId, dueDate: pending.occurrenceDate },
       },
-      // The cross-tab "one pending per rule+dueDate" invariant is enforced in
-      // the publication transaction itself (#493): a read before it could let
-      // two tabs queue the same occurrence.
-      occurrence: { ruleId, dueDate: pending.occurrenceDate },
-    },
-  ])
+    ])
+  })
 }
 
 /**
@@ -728,57 +770,83 @@ async function publishPendingStep(
  * (ADR 0003 rebases it over the server's version on conflict); a confirmed
  * rule is addressed by its cached row and version.
  */
-async function publishCalendarStep(
+function publishCalendarStep(
   intentId: string,
   stored: StoredRuleWrite,
-): Promise<PublicationOutcome> {
-  if (!stored.calendar) {
-    await completeIntentStep(intentId, CALENDAR_STEP)
-    return 'completed'
-  }
-  const target = await resolveRuleTarget(stored.rule.id)
-  if (!target) return (await discardIfRuleGone(intentId, stored)) ? 'completed' : 'blocked'
-  const patch = {
-    lastExecutionDate: stored.calendar.lastExecutionDate,
-    nextRunDate: stored.calendar.nextOccurrenceDate,
-  }
-  return publishCommands(intentId, [
-    {
-      step: CALENDAR_STEP,
-      command: {
-        action: 'update',
-        entityType: 'recurringRule',
-        entityId: target.entityId,
-        baseVersion: target.version,
-        patch,
+): Effect.Effect<PublicationOutcome, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    if (!stored.calendar) {
+      yield* useSyncStore().completeIntentStepEffect(intentId, CALENDAR_STEP)
+      return 'completed'
+    }
+    const target = yield* resolveRuleTarget(stored.rule.id)
+    if (!target) return (yield* discardIfRuleGone(intentId, stored)) ? 'completed' : 'blocked'
+    const patch = {
+      lastExecutionDate: stored.calendar.lastExecutionDate,
+      nextRunDate: stored.calendar.nextOccurrenceDate,
+    }
+    return yield* publishCommands(intentId, [
+      {
+        step: CALENDAR_STEP,
+        command: {
+          action: 'update',
+          entityType: 'recurringRule',
+          entityId: target.entityId,
+          baseVersion: target.version,
+          patch,
+        },
       },
-    },
-  ])
+    ])
+  })
 }
 
-async function publishCommands(
+function publishCommands(
   intentId: string,
   commands: Array<{ step: string; command: OutboxCommandInput; occurrence?: IntentOccurrence }>,
-): Promise<PublicationOutcome> {
-  const result = await publishIntentCommands(intentId, commands)
-  if (!result) return 'failed'
-  if (result.published.length > 0) return 'published'
-  // The step was already advanced (another tab) or blocked (failed/discarded).
-  return 'skipped'
+): Effect.Effect<PublicationOutcome, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const result = yield* useSyncStore().publishIntentCommandsEffect(intentId, commands)
+    if (!result) return 'failed'
+    if (result.published.length > 0) return 'published'
+    // The step was already advanced (another tab) or blocked (failed/discarded).
+    return 'skipped'
+  })
 }
 
-async function resolveRuleTarget(
+/** The rule version this device's `State` carries now (#624). */
+function ruleVersionInState(ruleId: string): number | undefined {
+  const rule = useFinancialStateStore().state.recurringRules.find((item) => item.id === ruleId)
+  return rule && typeof rule.version === 'number' ? rule.version : undefined
+}
+
+/**
+ * The target of a rule update: its id, with the version to base on — the
+ * one accepted with the intent when the step carries it, else the version
+ * the `State` carries now (the calendar step, published after the rule
+ * step confirmed, bases on the row as the rule step left it). A rule whose
+ * create is still queued has no version yet: its client id is the row's
+ * primary key (ADR 0001) and the outbox is FIFO, so an update addressed at
+ * it with base 0 only reaches the server after the create, and a stale
+ * baseVersion is a conflict the sync store rebases (ADR 0003).
+ */
+function resolveRuleTarget(
   ruleId: string,
-): Promise<{ entityId: string; version: number } | null> {
-  const syncStore = useSyncStore()
-  const ref = await syncStore.getEntityRef('recurringRule', ruleId)
-  if (ref) return ref
-  // The create is queued but not acknowledged yet. Its client id is the row's
-  // primary key (ADR 0001) and the outbox is FIFO, so an update addressed at
-  // it only reaches the server after the create; a stale baseVersion is a
-  // conflict the sync store rebases (ADR 0003).
-  const resolvable = await resolveEntityId('recurringRule', ruleId)
-  return resolvable ? { entityId: resolvable, version: 0 } : null
+  acceptedVersion?: number,
+): Effect.Effect<
+  { entityId: string; version: number } | null,
+  IntentionError,
+  ClientRuntimeServices
+> {
+  return Effect.gen(function* () {
+    if (typeof acceptedVersion === 'number') return { entityId: ruleId, version: acceptedVersion }
+    const stateVersion = ruleVersionInState(ruleId)
+    if (typeof stateVersion === 'number') return { entityId: ruleId, version: stateVersion }
+    const queued = yield* useSyncStore().peekPendingCreateEffect(
+      'recurringRule',
+      (data) => data.id === ruleId,
+    )
+    return queued ? { entityId: ruleId, version: 0 } : null
+  })
 }
 
 /**
@@ -786,12 +854,21 @@ async function resolveRuleTarget(
  * the projection, no queued create and no confirmed row) has nothing left to
  * do; its remaining steps are cancelled instead of waiting forever.
  */
-async function discardIfRuleGone(intentId: string, stored: StoredRuleWrite): Promise<boolean> {
-  if (stored.action === 'create' || stored.action === 'remove') return false
-  if (ruleInState(stored.rule.id)) return false
-  if (await resolveEntityId('recurringRule', stored.rule.id)) return false
-  await discardIntent(intentId)
-  return true
+function discardIfRuleGone(
+  intentId: string,
+  stored: StoredRuleWrite,
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    if (stored.action === 'create' || stored.action === 'remove') return false
+    if (ruleInState(stored.rule.id)) return false
+    const queued = yield* useSyncStore().peekPendingCreateEffect(
+      'recurringRule',
+      (data) => data.id === stored.rule.id,
+    )
+    if (queued) return false
+    yield* useSyncStore().discardIntentEffect(intentId)
+    return true
+  })
 }
 
 /**
@@ -800,40 +877,124 @@ async function discardIfRuleGone(intentId: string, stored: StoredRuleWrite): Pro
  * same id with `baseVersion: 0` (FIFO puts the create first and ADR 0003
  * rebases the stale version); a confirmed rule is addressed at its cached row.
  */
-async function buildRuleStepCommand(
+function buildRuleStepCommand(
   request: RecurringRuleWriteRequest,
   currency: string,
-): Promise<OutboxCommandInput | null> {
-  if (request.action === 'refresh' || request.action === 'remove') return null
-  const data = await buildRecurringRuleCommandData(request.rule, currency)
-  if (!data) return null
-  if (request.action === 'create') {
-    return {
-      action: 'create',
-      entityType: 'recurringRule',
-      data: { ...data, id: request.rule.id },
+): Effect.Effect<OutboxCommandInput | null, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    if (request.action === 'refresh' || request.action === 'remove') return null
+    const data = yield* buildRuleData({
+      action: request.action,
+      rule: request.rule,
+      pendings: [...request.pendings],
+      calendar: request.calendar,
+      currency,
+    })
+    if (!data) return null
+    if (request.action === 'create') {
+      return {
+        action: 'create',
+        entityType: 'recurringRule',
+        data: { ...data, id: request.rule.id },
+      }
     }
-  }
-  const syncStore = useSyncStore()
-  const ref = await syncStore.getEntityRef('recurringRule', request.rule.id)
-  if (ref) {
+    const target = yield* resolveRuleTarget(request.rule.id, request.rule.version)
+    if (!target) return null
     return {
       action: 'update',
       entityType: 'recurringRule',
-      entityId: ref.entityId,
-      baseVersion: ref.version,
+      entityId: target.entityId,
+      baseVersion: target.version,
       patch: data,
     }
-  }
-  const resolvable = await resolveEntityId('recurringRule', request.rule.id)
-  if (!resolvable) return null
-  return {
-    action: 'update',
-    entityType: 'recurringRule',
-    entityId: resolvable,
-    baseVersion: 0,
-    patch: data,
-  }
+  })
+}
+
+function buildRuleData(
+  stored: StoredRuleWrite,
+): Effect.Effect<Record<string, unknown> | null, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const rule = stored.rule
+    const accountId = rule.accountId
+    if (!accountId) return null
+    yield* awaitQueuedCreate('account', accountId)
+    const destinationAccountId = yield* resolveDestination(rule)
+    if (destinationAccountId === undefined) return null
+    const categoryId = rule.categoryId
+    if (!categoryId) return null
+    yield* awaitQueuedCreate('category', categoryId)
+    return {
+      name: rule.description,
+      type: rule.type,
+      accountId,
+      destinationAccountId,
+      categoryId,
+      amount: rule.amount,
+      currency: stored.currency,
+      frequency: rule.frequency,
+      interval: rule.interval,
+      startDate: rule.startDate,
+      endDate: rule.endDate,
+      lastExecutionDate: rule.lastExecutionDate,
+      nextRunDate: rule.nextOccurrenceDate,
+      ...operationData(rule),
+      status: rule.active ? 'active' : 'paused',
+    }
+  })
+}
+
+function buildPendingData(
+  pending: PendingMovement,
+  currency: string,
+  recurringRuleId: string,
+): Effect.Effect<Record<string, unknown> | null, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const accountId = pending.accountId
+    if (!accountId) return null
+    yield* awaitQueuedCreate('account', accountId)
+    const destinationAccountId = yield* resolveDestination(pending)
+    if (destinationAccountId === undefined) return null
+    const categoryId = pending.categoryId
+    if (!categoryId) return null
+    yield* awaitQueuedCreate('category', categoryId)
+    // The linked transaction travels by its own id (#624).
+    const transactionId = pending.transactionId ?? null
+    return {
+      recurringRuleId,
+      accountId,
+      destinationAccountId,
+      categoryId,
+      amount: pending.amount,
+      currency,
+      dueDate: pending.occurrenceDate,
+      accountingMonth:
+        pending.accountingMonth !== undefined
+          ? (distinctAccountingMonth(pending.occurrenceDate, pending.accountingMonth) ?? null)
+          : null,
+      type: pending.type,
+      description: pending.description,
+      ...operationData(pending),
+      transactionId,
+      status: pending.status,
+    }
+  })
+}
+
+/**
+ * The server id of a saving's destination, `null` when the template is not a
+ * saving (clears a stale one) and `undefined` when it is a saving whose
+ * destination cannot be resolved yet, so the caller skips the command.
+ */
+function resolveDestination(template: {
+  type: TransactionType
+  destinationAccountId?: string
+}): Effect.Effect<string | null | undefined, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    if (!isTransfer(template.type)) return null
+    if (!template.destinationAccountId) return undefined
+    yield* awaitQueuedCreate('account', template.destinationAccountId)
+    return template.destinationAccountId
+  })
 }
 
 // -- projection ----------------------------------------------------------------
@@ -854,33 +1015,38 @@ function projectWrite(request: RecurringRuleWriteRequest): void {
   })
 }
 
-async function projectFromIntent(intentId: string): Promise<void> {
-  const view = (await listIntents()).find((item) => item.intent.id === intentId)
-  if (!view || view.intent.kind !== RECURRING_RULE_WRITE_KIND) return
-  const stored = decodeRequest(view.intent.payload)
-  if (!stored) return
-  const ruleStep = stepOf(view, RULE_STEP)
-  const calendarStep = stepOf(view, CALENDAR_STEP)
-  useFinancialStateStore().commitState((draft) => {
-    if (stored.action === 'remove') {
-      applyRemoval(draft, stored.rule.id)
-      return
-    }
-    const existing = draft.recurringRules.find((rule) => rule.id === stored.rule.id)
-    // A queued/confirmed rule command already carries this state (the read
-    // model overlay applied it); a still-pending step exists only in the
-    // intent, which is the reconstructible record of the accepted edit.
-    if (existing && stored.action !== 'refresh' && !(ruleStep && isDurableStep(ruleStep))) {
-      Object.assign(existing, stored.rule)
-    }
-    for (const pending of stored.pendings) addPending(draft, pending)
-    if (stored.calendar && calendarStep && isDurableStep(calendarStep)) {
-      const rule = draft.recurringRules.find((item) => item.id === stored.rule.id)
-      if (rule) {
-        rule.lastExecutionDate = stored.calendar.lastExecutionDate
-        rule.nextOccurrenceDate = stored.calendar.nextOccurrenceDate
+function projectFromIntent(
+  intentId: string,
+): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const syncStore = useSyncStore()
+    const view = (yield* syncStore.listIntentsEffect()).find((item) => item.intent.id === intentId)
+    if (!view || view.intent.kind !== RECURRING_RULE_WRITE_KIND) return
+    const stored = decodeRequest(view.intent.payload)
+    if (!stored) return
+    const ruleStep = stepOf(view, RULE_STEP)
+    const calendarStep = stepOf(view, CALENDAR_STEP)
+    useFinancialStateStore().commitState((draft) => {
+      if (stored.action === 'remove') {
+        applyRemoval(draft, stored.rule.id)
+        return
       }
-    }
+      const existing = draft.recurringRules.find((rule) => rule.id === stored.rule.id)
+      // A queued/confirmed rule command already carries this state (the read
+      // model overlay applied it); a still-pending step exists only in the
+      // intent, which is the reconstructible record of the accepted edit.
+      if (existing && stored.action !== 'refresh' && !(ruleStep && isDurableStep(ruleStep))) {
+        Object.assign(existing, stored.rule)
+      }
+      for (const pending of stored.pendings) addPending(draft, pending)
+      if (stored.calendar && calendarStep && isDurableStep(calendarStep)) {
+        const rule = draft.recurringRules.find((item) => item.id === stored.rule.id)
+        if (rule) {
+          rule.lastExecutionDate = stored.calendar.lastExecutionDate
+          rule.nextOccurrenceDate = stored.calendar.nextOccurrenceDate
+        }
+      }
+    })
   })
 }
 
@@ -964,38 +1130,31 @@ function encodeRequest(request: RecurringRuleWriteRequest, currency: string): In
     calendar: request.calendar,
     currency,
   }
-  return encodeIntentRequest(stored)
-}
-
-function decodeRequest(payload: IntentPayload): StoredRuleWrite | null {
-  // Sobre de versión 1 primero; the pre-envelope shape (a `data` JSON blob beside
-  // scalar ruleId/action keys) is still decoded for intents accepted before
-  // it. Both paths land on the same validation.
-  const enveloped = decodeIntentRequest<unknown>(payload)
-  if (enveloped !== null) return validateStoredRuleWrite(enveloped)
-  if (hasIntentEnvelope(payload)) return null
-  const raw = payload.data
-  if (typeof raw !== 'string' || !raw) return null
-  try {
-    return validateStoredRuleWrite(JSON.parse(raw) as unknown)
-  } catch {
-    return null
+  return {
+    ruleId: request.rule.id,
+    action: request.action,
+    data: JSON.stringify(stored),
   }
 }
 
-function validateStoredRuleWrite(parsed: unknown): StoredRuleWrite | null {
-  if (!parsed || typeof parsed !== 'object') return null
-  const candidate = parsed as Partial<StoredRuleWrite>
-  if (typeof candidate.action !== 'string' || !isAction(candidate.action)) return null
-  if (!isRule(candidate.rule)) return null
-  const pendings = Array.isArray(candidate.pendings) ? candidate.pendings.filter(isPending) : []
-  return {
-    action: candidate.action,
-    rule: candidate.rule,
-    pendings,
-    calendar: isRule(candidate.calendar) ? candidate.calendar : null,
-    currency:
-      typeof candidate.currency === 'string' && candidate.currency ? candidate.currency : 'EUR',
+function decodeRequest(payload: IntentPayload): StoredRuleWrite | null {
+  const raw = payload.data
+  if (typeof raw !== 'string' || !raw) return null
+  try {
+    const parsed = JSON.parse(raw) as Partial<StoredRuleWrite> | null
+    if (!parsed || typeof parsed !== 'object') return null
+    if (typeof parsed.action !== 'string' || !isAction(parsed.action)) return null
+    if (!isRule(parsed.rule)) return null
+    const pendings = Array.isArray(parsed.pendings) ? parsed.pendings.filter(isPending) : []
+    return {
+      action: parsed.action,
+      rule: parsed.rule,
+      pendings,
+      calendar: isRule(parsed.calendar) ? parsed.calendar : null,
+      currency: typeof parsed.currency === 'string' && parsed.currency ? parsed.currency : 'EUR',
+    }
+  } catch {
+    return null
   }
 }
 
@@ -1021,11 +1180,14 @@ function isPending(value: unknown): value is PendingMovement {
   )
 }
 
-async function pruneSettledRuleWrites(): Promise<void> {
-  for (const view of await listIntents()) {
-    if (view.intent.kind !== RECURRING_RULE_WRITE_KIND) continue
-    await pruneRuleWrite(view.intent.id)
-  }
+function pruneSettledRuleWrites(): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const syncStore = useSyncStore()
+    for (const view of yield* syncStore.listIntentsEffect()) {
+      if (view.intent.kind !== RECURRING_RULE_WRITE_KIND) continue
+      yield* pruneRuleWrite(view.intent.id)
+    }
+  })
 }
 
 /**
@@ -1033,10 +1195,16 @@ async function pruneSettledRuleWrites(): Promise<void> {
  * cannot be duplicated by repeating it (the client id is the row's primary
  * key) and no queued command references the record any more.
  */
-async function pruneRuleWrite(intentId: string): Promise<void> {
-  const view = (await listIntents()).find((item) => item.intent.id === intentId)
-  if (!view || !isUnresolvedIntent(view.intent)) return
-  if (view.steps.every((step) => step.state === 'confirmed' || step.state === 'cancelled')) {
-    await deleteIntent(intentId)
-  }
+function pruneRuleWrite(
+  intentId: string,
+): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const view = (yield* useSyncStore().listIntentsEffect()).find(
+      (item) => item.intent.id === intentId,
+    )
+    if (!view || !isUnresolvedIntent(view.intent)) return
+    if (view.steps.every((step) => step.state === 'confirmed' || step.state === 'cancelled')) {
+      yield* useSyncStore().deleteIntentEffect(intentId)
+    }
+  })
 }

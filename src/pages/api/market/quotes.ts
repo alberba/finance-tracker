@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro'
-import { getRuntimeEnvFromLocals } from '../../../lib/server/cloudflare-env'
+import { getRuntimeEnv } from '../../../lib/server/runtime-env'
 import { loadMarketQuote, type MarketDataEnv } from '../../../lib/server/market-data'
 import { createJsonResponse } from '../../../lib/server/json-response'
 import { runServer } from '../../../lib/server/runtime'
@@ -25,14 +25,14 @@ export const POST: APIRoute = async ({ request, locals }) =>
       }
 
       const fallbackQuotes = normalizeFallbackQuotes(body.fallbackQuotes)
-      const env = getRuntimeEnvFromLocals(locals) as MarketDataEnv
+      const env = getRuntimeEnv(locals) as MarketDataEnv
       const entries = await Promise.all(
         instruments.map(
           async (instrument) =>
             [
               instrument.id,
               await runServer(
-                getDb(locals),
+                getDb(),
                 loadMarketQuote({ instrument, fallback: fallbackQuotes[instrument.id] }, env),
               ),
             ] as const,

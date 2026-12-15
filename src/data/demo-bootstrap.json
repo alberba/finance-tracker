@@ -180,6 +180,52 @@
   "transactions": [
     {
       "id": "demo-tx-001",
+      "type": "investment",
+      "date": "2025-01-15",
+      "accountingMonth": null,
+      "accountId": "fondos-indexados",
+      "destinationAccountId": "fondos-indexados",
+      "categoryId": "demo-category-investment-1",
+      "description": "Apertura SWDA",
+      "amount": 0,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": {
+        "instrumentId": "fondo-msci-world",
+        "side": "opening",
+        "units": 152.4,
+        "unitPrice": 92,
+        "fee": 0,
+        "currency": "EUR"
+      },
+      "version": 1
+    },
+    {
+      "id": "demo-tx-002",
+      "type": "investment",
+      "date": "2025-02-15",
+      "accountingMonth": null,
+      "accountId": "criptomonedas",
+      "destinationAccountId": "criptomonedas",
+      "categoryId": "demo-category-investment-2",
+      "description": "Apertura BTC",
+      "amount": 0,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": {
+        "instrumentId": "btc",
+        "side": "opening",
+        "units": 0.026,
+        "unitPrice": 56000,
+        "fee": 0,
+        "currency": "EUR"
+      },
+      "version": 1
+    },
+    {
+      "id": "demo-tx-003",
       "type": "income",
       "date": "2026-01-01",
       "accountingMonth": null,
@@ -195,7 +241,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-002",
+      "id": "demo-tx-004",
       "type": "expense",
       "date": "2026-01-02",
       "accountingMonth": null,
@@ -211,7 +257,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-003",
+      "id": "demo-tx-005",
       "type": "expense",
       "date": "2026-01-05",
       "accountingMonth": null,
@@ -227,7 +273,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-004",
+      "id": "demo-tx-006",
       "type": "expense",
       "date": "2026-01-06",
       "accountingMonth": null,
@@ -243,7 +289,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-005",
+      "id": "demo-tx-007",
       "type": "expense",
       "date": "2026-01-04",
       "accountingMonth": null,
@@ -259,7 +305,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-006",
+      "id": "demo-tx-008",
       "type": "expense",
       "date": "2026-01-11",
       "accountingMonth": null,
@@ -275,7 +321,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-007",
+      "id": "demo-tx-009",
       "type": "expense",
       "date": "2026-01-18",
       "accountingMonth": null,
@@ -291,7 +337,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-008",
+      "id": "demo-tx-010",
       "type": "expense",
       "date": "2026-01-25",
       "accountingMonth": null,
@@ -307,7 +353,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-009",
+      "id": "demo-tx-011",
       "type": "expense",
       "date": "2026-01-09",
       "accountingMonth": null,
@@ -323,7 +369,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-010",
+      "id": "demo-tx-012",
       "type": "expense",
       "date": "2026-01-18",
       "accountingMonth": null,
@@ -339,12 +385,12 @@
       "version": 1
     },
     {
-      "id": "demo-tx-011",
+      "id": "demo-tx-013",
       "type": "investment",
       "date": "2026-01-03",
       "accountingMonth": null,
       "accountId": "cuenta-corriente",
-      "destinationAccountId": null,
+      "destinationAccountId": "fondos-indexados",
       "categoryId": "demo-category-investment-1",
       "description": "Aportación mensual fondo indexado",
       "amount": 300,
@@ -352,23 +398,22 @@
       "declared": true,
       "time": null,
       "tradeDetail": {
-        "symbol": "SWDA",
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "quantity": "3.26",
-        "price": 92.02,
+        "units": 3.26,
+        "unitPrice": 92.02,
         "fee": 0,
         "currency": "EUR"
       },
       "version": 1
     },
     {
-      "id": "demo-tx-012",
+      "id": "demo-tx-014",
       "type": "investment",
       "date": "2026-01-15",
       "accountingMonth": null,
       "accountId": "cuenta-corriente",
-      "destinationAccountId": null,
+      "destinationAccountId": "criptomonedas",
       "categoryId": "demo-category-investment-2",
       "description": "Compra periódica BTC",
       "amount": 50,
@@ -376,18 +421,17 @@
       "declared": true,
       "time": null,
       "tradeDetail": {
-        "symbol": "BTC",
         "instrumentId": "btc",
         "side": "buy",
-        "quantity": "0.00089286",
-        "price": 56000,
+        "units": 0.00089286,
+        "unitPrice": 56000,
         "fee": 0,
         "currency": "EUR"
       },
       "version": 1
     },
     {
-      "id": "demo-tx-013",
+      "id": "demo-tx-015",
       "type": "income",
       "date": "2026-02-01",
       "accountingMonth": null,
@@ -403,7 +447,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-014",
+      "id": "demo-tx-016",
       "type": "expense",
       "date": "2026-02-02",
       "accountingMonth": null,
@@ -419,7 +463,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-015",
+      "id": "demo-tx-017",
       "type": "expense",
       "date": "2026-02-05",
       "accountingMonth": null,
@@ -435,7 +479,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-016",
+      "id": "demo-tx-018",
       "type": "expense",
       "date": "2026-02-06",
       "accountingMonth": null,
@@ -451,7 +495,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-017",
+      "id": "demo-tx-019",
       "type": "expense",
       "date": "2026-02-04",
       "accountingMonth": null,
@@ -467,7 +511,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-018",
+      "id": "demo-tx-020",
       "type": "expense",
       "date": "2026-02-11",
       "accountingMonth": null,
@@ -483,7 +527,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-019",
+      "id": "demo-tx-021",
       "type": "expense",
       "date": "2026-02-18",
       "accountingMonth": null,
@@ -499,7 +543,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-020",
+      "id": "demo-tx-022",
       "type": "expense",
       "date": "2026-02-25",
       "accountingMonth": null,
@@ -515,7 +559,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-021",
+      "id": "demo-tx-023",
       "type": "expense",
       "date": "2026-02-09",
       "accountingMonth": null,
@@ -531,7 +575,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-022",
+      "id": "demo-tx-024",
       "type": "expense",
       "date": "2026-02-18",
       "accountingMonth": null,
@@ -547,7 +591,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-023",
+      "id": "demo-tx-025",
       "type": "expense",
       "date": "2026-02-17",
       "accountingMonth": null,
@@ -563,12 +607,12 @@
       "version": 1
     },
     {
-      "id": "demo-tx-024",
+      "id": "demo-tx-026",
       "type": "investment",
       "date": "2026-02-03",
       "accountingMonth": null,
       "accountId": "cuenta-corriente",
-      "destinationAccountId": null,
+      "destinationAccountId": "fondos-indexados",
       "categoryId": "demo-category-investment-1",
       "description": "Aportación mensual fondo indexado",
       "amount": 300,
@@ -576,23 +620,22 @@
       "declared": true,
       "time": null,
       "tradeDetail": {
-        "symbol": "SWDA",
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "quantity": "3.23",
-        "price": 94.38,
+        "units": 3.23,
+        "unitPrice": 94.38,
         "fee": 0,
         "currency": "EUR"
       },
       "version": 1
     },
     {
-      "id": "demo-tx-025",
+      "id": "demo-tx-027",
       "type": "investment",
       "date": "2026-02-16",
       "accountingMonth": null,
       "accountId": "cuenta-corriente",
-      "destinationAccountId": null,
+      "destinationAccountId": "criptomonedas",
       "categoryId": "demo-category-investment-2",
       "description": "Compra periódica ETH",
       "amount": 30,
@@ -600,18 +643,17 @@
       "declared": true,
       "time": null,
       "tradeDetail": {
-        "symbol": "ETH",
         "instrumentId": "eth",
         "side": "buy",
-        "quantity": "0.01094891",
-        "price": 2740,
+        "units": 0.01094891,
+        "unitPrice": 2740,
         "fee": 0,
         "currency": "EUR"
       },
       "version": 1
     },
     {
-      "id": "demo-tx-026",
+      "id": "demo-tx-028",
       "type": "income",
       "date": "2026-03-01",
       "accountingMonth": null,
@@ -627,7 +669,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-027",
+      "id": "demo-tx-029",
       "type": "expense",
       "date": "2026-03-02",
       "accountingMonth": null,
@@ -643,7 +685,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-028",
+      "id": "demo-tx-030",
       "type": "expense",
       "date": "2026-03-05",
       "accountingMonth": null,
@@ -659,7 +701,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-029",
+      "id": "demo-tx-031",
       "type": "expense",
       "date": "2026-03-06",
       "accountingMonth": null,
@@ -675,7 +717,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-030",
+      "id": "demo-tx-032",
       "type": "expense",
       "date": "2026-03-04",
       "accountingMonth": null,
@@ -691,7 +733,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-031",
+      "id": "demo-tx-033",
       "type": "expense",
       "date": "2026-03-11",
       "accountingMonth": null,
@@ -707,7 +749,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-032",
+      "id": "demo-tx-034",
       "type": "expense",
       "date": "2026-03-18",
       "accountingMonth": null,
@@ -723,7 +765,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-033",
+      "id": "demo-tx-035",
       "type": "expense",
       "date": "2026-03-25",
       "accountingMonth": null,
@@ -739,7 +781,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-034",
+      "id": "demo-tx-036",
       "type": "expense",
       "date": "2026-03-09",
       "accountingMonth": null,
@@ -755,7 +797,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-035",
+      "id": "demo-tx-037",
       "type": "expense",
       "date": "2026-03-18",
       "accountingMonth": null,
@@ -771,12 +813,12 @@
       "version": 1
     },
     {
-      "id": "demo-tx-036",
+      "id": "demo-tx-038",
       "type": "investment",
       "date": "2026-03-03",
       "accountingMonth": null,
       "accountId": "cuenta-corriente",
-      "destinationAccountId": null,
+      "destinationAccountId": "fondos-indexados",
       "categoryId": "demo-category-investment-1",
       "description": "Aportación mensual fondo indexado",
       "amount": 300,
@@ -784,23 +826,22 @@
       "declared": true,
       "time": null,
       "tradeDetail": {
-        "symbol": "SWDA",
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "quantity": "3.21",
-        "price": 93.61,
+        "units": 3.21,
+        "unitPrice": 93.61,
         "fee": 0,
         "currency": "EUR"
       },
       "version": 1
     },
     {
-      "id": "demo-tx-037",
+      "id": "demo-tx-039",
       "type": "investment",
       "date": "2026-03-15",
       "accountingMonth": null,
       "accountId": "cuenta-corriente",
-      "destinationAccountId": null,
+      "destinationAccountId": "criptomonedas",
       "categoryId": "demo-category-investment-2",
       "description": "Compra periódica BTC",
       "amount": 50,
@@ -808,18 +849,17 @@
       "declared": true,
       "time": null,
       "tradeDetail": {
-        "symbol": "BTC",
         "instrumentId": "btc",
         "side": "buy",
-        "quantity": "0.00087873",
-        "price": 56900,
+        "units": 0.00087873,
+        "unitPrice": 56900,
         "fee": 0,
         "currency": "EUR"
       },
       "version": 1
     },
     {
-      "id": "demo-tx-038",
+      "id": "demo-tx-040",
       "type": "income",
       "date": "2026-04-01",
       "accountingMonth": null,
@@ -835,7 +875,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-039",
+      "id": "demo-tx-041",
       "type": "expense",
       "date": "2026-04-02",
       "accountingMonth": null,
@@ -851,7 +891,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-040",
+      "id": "demo-tx-042",
       "type": "expense",
       "date": "2026-04-05",
       "accountingMonth": null,
@@ -867,7 +907,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-041",
+      "id": "demo-tx-043",
       "type": "expense",
       "date": "2026-04-06",
       "accountingMonth": null,
@@ -883,7 +923,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-042",
+      "id": "demo-tx-044",
       "type": "expense",
       "date": "2026-04-04",
       "accountingMonth": null,
@@ -899,7 +939,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-043",
+      "id": "demo-tx-045",
       "type": "expense",
       "date": "2026-04-11",
       "accountingMonth": null,
@@ -915,7 +955,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-044",
+      "id": "demo-tx-046",
       "type": "expense",
       "date": "2026-04-18",
       "accountingMonth": null,
@@ -931,7 +971,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-045",
+      "id": "demo-tx-047",
       "type": "expense",
       "date": "2026-04-25",
       "accountingMonth": null,
@@ -947,7 +987,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-046",
+      "id": "demo-tx-048",
       "type": "expense",
       "date": "2026-04-09",
       "accountingMonth": null,
@@ -963,7 +1003,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-047",
+      "id": "demo-tx-049",
       "type": "expense",
       "date": "2026-04-18",
       "accountingMonth": null,
@@ -979,12 +1019,12 @@
       "version": 1
     },
     {
-      "id": "demo-tx-048",
+      "id": "demo-tx-050",
       "type": "investment",
       "date": "2026-04-03",
       "accountingMonth": null,
       "accountId": "cuenta-corriente",
-      "destinationAccountId": null,
+      "destinationAccountId": "fondos-indexados",
       "categoryId": "demo-category-investment-1",
       "description": "Aportación mensual fondo indexado",
       "amount": 300,
@@ -992,23 +1032,22 @@
       "declared": true,
       "time": null,
       "tradeDetail": {
-        "symbol": "SWDA",
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "quantity": "3.18",
-        "price": 94.81,
+        "units": 3.18,
+        "unitPrice": 94.81,
         "fee": 0,
         "currency": "EUR"
       },
       "version": 1
     },
     {
-      "id": "demo-tx-049",
+      "id": "demo-tx-051",
       "type": "investment",
       "date": "2026-04-16",
       "accountingMonth": null,
       "accountId": "cuenta-corriente",
-      "destinationAccountId": null,
+      "destinationAccountId": "criptomonedas",
       "categoryId": "demo-category-investment-2",
       "description": "Compra periódica ETH",
       "amount": 30,
@@ -1016,18 +1055,17 @@
       "declared": true,
       "time": null,
       "tradeDetail": {
-        "symbol": "ETH",
         "instrumentId": "eth",
         "side": "buy",
-        "quantity": "0.0106383",
-        "price": 2820,
+        "units": 0.0106383,
+        "unitPrice": 2820,
         "fee": 0,
         "currency": "EUR"
       },
       "version": 1
     },
     {
-      "id": "demo-tx-050",
+      "id": "demo-tx-052",
       "type": "income",
       "date": "2026-05-01",
       "accountingMonth": null,
@@ -1043,7 +1081,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-051",
+      "id": "demo-tx-053",
       "type": "expense",
       "date": "2026-05-02",
       "accountingMonth": null,
@@ -1059,7 +1097,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-052",
+      "id": "demo-tx-054",
       "type": "expense",
       "date": "2026-05-05",
       "accountingMonth": null,
@@ -1075,7 +1113,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-053",
+      "id": "demo-tx-055",
       "type": "expense",
       "date": "2026-05-06",
       "accountingMonth": null,
@@ -1091,7 +1129,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-054",
+      "id": "demo-tx-056",
       "type": "expense",
       "date": "2026-05-04",
       "accountingMonth": null,
@@ -1107,7 +1145,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-055",
+      "id": "demo-tx-057",
       "type": "expense",
       "date": "2026-05-11",
       "accountingMonth": null,
@@ -1123,7 +1161,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-056",
+      "id": "demo-tx-058",
       "type": "expense",
       "date": "2026-05-18",
       "accountingMonth": null,
@@ -1139,7 +1177,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-057",
+      "id": "demo-tx-059",
       "type": "expense",
       "date": "2026-05-25",
       "accountingMonth": null,
@@ -1155,7 +1193,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-058",
+      "id": "demo-tx-060",
       "type": "expense",
       "date": "2026-05-09",
       "accountingMonth": null,
@@ -1171,7 +1209,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-059",
+      "id": "demo-tx-061",
       "type": "expense",
       "date": "2026-05-18",
       "accountingMonth": null,
@@ -1187,7 +1225,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-060",
+      "id": "demo-tx-062",
       "type": "expense",
       "date": "2026-05-17",
       "accountingMonth": null,
@@ -1203,12 +1241,12 @@
       "version": 1
     },
     {
-      "id": "demo-tx-061",
+      "id": "demo-tx-063",
       "type": "investment",
       "date": "2026-05-03",
       "accountingMonth": null,
       "accountId": "cuenta-corriente",
-      "destinationAccountId": null,
+      "destinationAccountId": "fondos-indexados",
       "categoryId": "demo-category-investment-1",
       "description": "Aportación mensual fondo indexado",
       "amount": 300,
@@ -1216,23 +1254,22 @@
       "declared": true,
       "time": null,
       "tradeDetail": {
-        "symbol": "SWDA",
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "quantity": "3.15",
-        "price": 96.76,
+        "units": 3.15,
+        "unitPrice": 96.76,
         "fee": 0,
         "currency": "EUR"
       },
       "version": 1
     },
     {
-      "id": "demo-tx-062",
+      "id": "demo-tx-064",
       "type": "investment",
       "date": "2026-05-15",
       "accountingMonth": null,
       "accountId": "cuenta-corriente",
-      "destinationAccountId": null,
+      "destinationAccountId": "criptomonedas",
       "categoryId": "demo-category-investment-2",
       "description": "Compra periódica BTC",
       "amount": 50,
@@ -1240,18 +1277,17 @@
       "declared": true,
       "time": null,
       "tradeDetail": {
-        "symbol": "BTC",
         "instrumentId": "btc",
         "side": "buy",
-        "quantity": "0.00086505",
-        "price": 57800,
+        "units": 0.00086505,
+        "unitPrice": 57800,
         "fee": 0,
         "currency": "EUR"
       },
       "version": 1
     },
     {
-      "id": "demo-tx-063",
+      "id": "demo-tx-065",
       "type": "income",
       "date": "2026-06-01",
       "accountingMonth": null,
@@ -1267,7 +1303,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-064",
+      "id": "demo-tx-066",
       "type": "expense",
       "date": "2026-06-02",
       "accountingMonth": null,
@@ -1283,7 +1319,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-065",
+      "id": "demo-tx-067",
       "type": "expense",
       "date": "2026-06-05",
       "accountingMonth": null,
@@ -1299,7 +1335,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-066",
+      "id": "demo-tx-068",
       "type": "expense",
       "date": "2026-06-06",
       "accountingMonth": null,
@@ -1315,7 +1351,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-067",
+      "id": "demo-tx-069",
       "type": "expense",
       "date": "2026-06-04",
       "accountingMonth": null,
@@ -1331,7 +1367,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-068",
+      "id": "demo-tx-070",
       "type": "expense",
       "date": "2026-06-11",
       "accountingMonth": null,
@@ -1347,7 +1383,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-069",
+      "id": "demo-tx-071",
       "type": "expense",
       "date": "2026-06-18",
       "accountingMonth": null,
@@ -1363,7 +1399,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-070",
+      "id": "demo-tx-072",
       "type": "expense",
       "date": "2026-06-25",
       "accountingMonth": null,
@@ -1379,7 +1415,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-071",
+      "id": "demo-tx-073",
       "type": "expense",
       "date": "2026-06-09",
       "accountingMonth": null,
@@ -1395,7 +1431,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-072",
+      "id": "demo-tx-074",
       "type": "expense",
       "date": "2026-06-18",
       "accountingMonth": null,
@@ -1411,12 +1447,12 @@
       "version": 1
     },
     {
-      "id": "demo-tx-073",
+      "id": "demo-tx-075",
       "type": "investment",
       "date": "2026-06-03",
       "accountingMonth": null,
       "accountId": "cuenta-corriente",
-      "destinationAccountId": null,
+      "destinationAccountId": "fondos-indexados",
       "categoryId": "demo-category-investment-1",
       "description": "Aportación mensual fondo indexado",
       "amount": 300,
@@ -1424,23 +1460,22 @@
       "declared": true,
       "time": null,
       "tradeDetail": {
-        "symbol": "SWDA",
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "quantity": "3.13",
-        "price": 96.32,
+        "units": 3.13,
+        "unitPrice": 96.32,
         "fee": 0,
         "currency": "EUR"
       },
       "version": 1
     },
     {
-      "id": "demo-tx-074",
+      "id": "demo-tx-076",
       "type": "investment",
       "date": "2026-06-16",
       "accountingMonth": null,
       "accountId": "cuenta-corriente",
-      "destinationAccountId": null,
+      "destinationAccountId": "criptomonedas",
       "categoryId": "demo-category-investment-2",
       "description": "Compra periódica ETH",
       "amount": 30,
@@ -1448,18 +1483,17 @@
       "declared": true,
       "time": null,
       "tradeDetail": {
-        "symbol": "ETH",
         "instrumentId": "eth",
         "side": "buy",
-        "quantity": "0.01034483",
-        "price": 2900,
+        "units": 0.01034483,
+        "unitPrice": 2900,
         "fee": 0,
         "currency": "EUR"
       },
       "version": 1
     },
     {
-      "id": "demo-tx-075",
+      "id": "demo-tx-077",
       "type": "income",
       "date": "2026-07-01",
       "accountingMonth": null,
@@ -1475,7 +1509,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-076",
+      "id": "demo-tx-078",
       "type": "expense",
       "date": "2026-07-02",
       "accountingMonth": null,
@@ -1491,7 +1525,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-077",
+      "id": "demo-tx-079",
       "type": "expense",
       "date": "2026-07-05",
       "accountingMonth": null,
@@ -1507,7 +1541,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-078",
+      "id": "demo-tx-080",
       "type": "expense",
       "date": "2026-07-06",
       "accountingMonth": null,
@@ -1523,7 +1557,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-079",
+      "id": "demo-tx-081",
       "type": "expense",
       "date": "2026-07-04",
       "accountingMonth": null,
@@ -1539,7 +1573,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-080",
+      "id": "demo-tx-082",
       "type": "expense",
       "date": "2026-07-11",
       "accountingMonth": null,
@@ -1555,7 +1589,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-081",
+      "id": "demo-tx-083",
       "type": "expense",
       "date": "2026-07-18",
       "accountingMonth": null,
@@ -1571,7 +1605,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-082",
+      "id": "demo-tx-084",
       "type": "expense",
       "date": "2026-07-25",
       "accountingMonth": null,
@@ -1587,7 +1621,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-083",
+      "id": "demo-tx-085",
       "type": "expense",
       "date": "2026-07-09",
       "accountingMonth": null,
@@ -1603,7 +1637,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-084",
+      "id": "demo-tx-086",
       "type": "expense",
       "date": "2026-07-18",
       "accountingMonth": null,
@@ -1619,12 +1653,12 @@
       "version": 1
     },
     {
-      "id": "demo-tx-085",
+      "id": "demo-tx-087",
       "type": "investment",
       "date": "2026-07-03",
       "accountingMonth": null,
       "accountId": "cuenta-corriente",
-      "destinationAccountId": null,
+      "destinationAccountId": "fondos-indexados",
       "categoryId": "demo-category-investment-1",
       "description": "Aportación mensual fondo indexado",
       "amount": 300,
@@ -1632,23 +1666,22 @@
       "declared": true,
       "time": null,
       "tradeDetail": {
-        "symbol": "SWDA",
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "quantity": "3.1",
-        "price": 98.39,
+        "units": 3.1,
+        "unitPrice": 98.39,
         "fee": 0,
         "currency": "EUR"
       },
       "version": 1
     },
     {
-      "id": "demo-tx-086",
+      "id": "demo-tx-088",
       "type": "investment",
       "date": "2026-07-15",
       "accountingMonth": null,
       "accountId": "cuenta-corriente",
-      "destinationAccountId": null,
+      "destinationAccountId": "criptomonedas",
       "categoryId": "demo-category-investment-2",
       "description": "Compra periódica BTC",
       "amount": 50,
@@ -1656,18 +1689,17 @@
       "declared": true,
       "time": null,
       "tradeDetail": {
-        "symbol": "BTC",
         "instrumentId": "btc",
         "side": "buy",
-        "quantity": "0.00085179",
-        "price": 58700,
+        "units": 0.00085179,
+        "unitPrice": 58700,
         "fee": 0,
         "currency": "EUR"
       },
       "version": 1
     },
     {
-      "id": "demo-tx-087",
+      "id": "demo-tx-089",
       "type": "income",
       "date": "2026-08-01",
       "accountingMonth": null,
@@ -1683,7 +1715,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-088",
+      "id": "demo-tx-090",
       "type": "expense",
       "date": "2026-08-02",
       "accountingMonth": null,
@@ -1699,7 +1731,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-089",
+      "id": "demo-tx-091",
       "type": "expense",
       "date": "2026-08-05",
       "accountingMonth": null,
@@ -1715,7 +1747,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-090",
+      "id": "demo-tx-092",
       "type": "expense",
       "date": "2026-08-06",
       "accountingMonth": null,
@@ -1731,7 +1763,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-091",
+      "id": "demo-tx-093",
       "type": "expense",
       "date": "2026-08-04",
       "accountingMonth": null,
@@ -1747,7 +1779,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-092",
+      "id": "demo-tx-094",
       "type": "expense",
       "date": "2026-08-11",
       "accountingMonth": null,
@@ -1763,7 +1795,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-093",
+      "id": "demo-tx-095",
       "type": "expense",
       "date": "2026-08-18",
       "accountingMonth": null,
@@ -1779,7 +1811,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-094",
+      "id": "demo-tx-096",
       "type": "expense",
       "date": "2026-08-25",
       "accountingMonth": null,
@@ -1795,7 +1827,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-095",
+      "id": "demo-tx-097",
       "type": "expense",
       "date": "2026-08-09",
       "accountingMonth": null,
@@ -1811,7 +1843,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-096",
+      "id": "demo-tx-098",
       "type": "expense",
       "date": "2026-08-18",
       "accountingMonth": null,
@@ -1827,7 +1859,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-097",
+      "id": "demo-tx-099",
       "type": "expense",
       "date": "2026-08-17",
       "accountingMonth": null,
@@ -1843,12 +1875,12 @@
       "version": 1
     },
     {
-      "id": "demo-tx-098",
+      "id": "demo-tx-100",
       "type": "investment",
       "date": "2026-08-03",
       "accountingMonth": null,
       "accountId": "cuenta-corriente",
-      "destinationAccountId": null,
+      "destinationAccountId": "fondos-indexados",
       "categoryId": "demo-category-investment-1",
       "description": "Aportación mensual fondo indexado",
       "amount": 300,
@@ -1856,23 +1888,22 @@
       "declared": true,
       "time": null,
       "tradeDetail": {
-        "symbol": "SWDA",
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "quantity": "3.07",
-        "price": 98.85,
+        "units": 3.07,
+        "unitPrice": 98.85,
         "fee": 0,
         "currency": "EUR"
       },
       "version": 1
     },
     {
-      "id": "demo-tx-099",
+      "id": "demo-tx-101",
       "type": "investment",
       "date": "2026-08-16",
       "accountingMonth": null,
       "accountId": "cuenta-corriente",
-      "destinationAccountId": null,
+      "destinationAccountId": "criptomonedas",
       "categoryId": "demo-category-investment-2",
       "description": "Compra periódica ETH",
       "amount": 30,
@@ -1880,18 +1911,17 @@
       "declared": true,
       "time": null,
       "tradeDetail": {
-        "symbol": "ETH",
         "instrumentId": "eth",
         "side": "buy",
-        "quantity": "0.01006711",
-        "price": 2980,
+        "units": 0.01006711,
+        "unitPrice": 2980,
         "fee": 0,
         "currency": "EUR"
       },
       "version": 1
     },
     {
-      "id": "demo-tx-100",
+      "id": "demo-tx-102",
       "type": "income",
       "date": "2026-09-01",
       "accountingMonth": null,
@@ -1907,7 +1937,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-101",
+      "id": "demo-tx-103",
       "type": "expense",
       "date": "2026-09-02",
       "accountingMonth": null,
@@ -1923,7 +1953,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-102",
+      "id": "demo-tx-104",
       "type": "expense",
       "date": "2026-09-05",
       "accountingMonth": null,
@@ -1939,7 +1969,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-103",
+      "id": "demo-tx-105",
       "type": "expense",
       "date": "2026-09-06",
       "accountingMonth": null,
@@ -1955,7 +1985,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-104",
+      "id": "demo-tx-106",
       "type": "expense",
       "date": "2026-09-04",
       "accountingMonth": null,
@@ -1971,7 +2001,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-105",
+      "id": "demo-tx-107",
       "type": "expense",
       "date": "2026-09-11",
       "accountingMonth": null,
@@ -1987,7 +2017,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-106",
+      "id": "demo-tx-108",
       "type": "expense",
       "date": "2026-09-18",
       "accountingMonth": null,
@@ -2003,7 +2033,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-107",
+      "id": "demo-tx-109",
       "type": "expense",
       "date": "2026-09-25",
       "accountingMonth": null,
@@ -2019,7 +2049,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-108",
+      "id": "demo-tx-110",
       "type": "expense",
       "date": "2026-09-09",
       "accountingMonth": null,
@@ -2035,7 +2065,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-109",
+      "id": "demo-tx-111",
       "type": "expense",
       "date": "2026-09-18",
       "accountingMonth": null,
@@ -2051,12 +2081,12 @@
       "version": 1
     },
     {
-      "id": "demo-tx-110",
+      "id": "demo-tx-112",
       "type": "investment",
       "date": "2026-09-03",
       "accountingMonth": null,
       "accountId": "cuenta-corriente",
-      "destinationAccountId": null,
+      "destinationAccountId": "fondos-indexados",
       "categoryId": "demo-category-investment-1",
       "description": "Aportación mensual fondo indexado",
       "amount": 300,
@@ -2064,23 +2094,22 @@
       "declared": true,
       "time": null,
       "tradeDetail": {
-        "symbol": "SWDA",
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "quantity": "3.05",
-        "price": 99.54,
+        "units": 3.05,
+        "unitPrice": 99.54,
         "fee": 0,
         "currency": "EUR"
       },
       "version": 1
     },
     {
-      "id": "demo-tx-111",
+      "id": "demo-tx-113",
       "type": "investment",
       "date": "2026-09-15",
       "accountingMonth": null,
       "accountId": "cuenta-corriente",
-      "destinationAccountId": null,
+      "destinationAccountId": "criptomonedas",
       "categoryId": "demo-category-investment-2",
       "description": "Compra periódica BTC",
       "amount": 50,
@@ -2088,18 +2117,17 @@
       "declared": true,
       "time": null,
       "tradeDetail": {
-        "symbol": "BTC",
         "instrumentId": "btc",
         "side": "buy",
-        "quantity": "0.00083893",
-        "price": 59600,
+        "units": 0.00083893,
+        "unitPrice": 59600,
         "fee": 0,
         "currency": "EUR"
       },
       "version": 1
     },
     {
-      "id": "demo-tx-112",
+      "id": "demo-tx-114",
       "type": "income",
       "date": "2026-10-01",
       "accountingMonth": null,
@@ -2115,7 +2143,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-113",
+      "id": "demo-tx-115",
       "type": "expense",
       "date": "2026-10-02",
       "accountingMonth": null,
@@ -2131,7 +2159,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-114",
+      "id": "demo-tx-116",
       "type": "expense",
       "date": "2026-10-05",
       "accountingMonth": null,
@@ -2147,7 +2175,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-115",
+      "id": "demo-tx-117",
       "type": "expense",
       "date": "2026-10-06",
       "accountingMonth": null,
@@ -2163,7 +2191,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-116",
+      "id": "demo-tx-118",
       "type": "expense",
       "date": "2026-10-04",
       "accountingMonth": null,
@@ -2179,7 +2207,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-117",
+      "id": "demo-tx-119",
       "type": "expense",
       "date": "2026-10-11",
       "accountingMonth": null,
@@ -2195,7 +2223,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-118",
+      "id": "demo-tx-120",
       "type": "expense",
       "date": "2026-10-18",
       "accountingMonth": null,
@@ -2211,7 +2239,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-119",
+      "id": "demo-tx-121",
       "type": "expense",
       "date": "2026-10-25",
       "accountingMonth": null,
@@ -2227,7 +2255,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-120",
+      "id": "demo-tx-122",
       "type": "expense",
       "date": "2026-10-09",
       "accountingMonth": null,
@@ -2243,7 +2271,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-121",
+      "id": "demo-tx-123",
       "type": "expense",
       "date": "2026-10-18",
       "accountingMonth": null,
@@ -2259,12 +2287,12 @@
       "version": 1
     },
     {
-      "id": "demo-tx-122",
+      "id": "demo-tx-124",
       "type": "investment",
       "date": "2026-10-03",
       "accountingMonth": null,
       "accountId": "cuenta-corriente",
-      "destinationAccountId": null,
+      "destinationAccountId": "fondos-indexados",
       "categoryId": "demo-category-investment-1",
       "description": "Aportación mensual fondo indexado",
       "amount": 300,
@@ -2272,23 +2300,22 @@
       "declared": true,
       "time": null,
       "tradeDetail": {
-        "symbol": "SWDA",
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "quantity": "3.02",
-        "price": 100.02,
+        "units": 3.02,
+        "unitPrice": 100.02,
         "fee": 0,
         "currency": "EUR"
       },
       "version": 1
     },
     {
-      "id": "demo-tx-123",
+      "id": "demo-tx-125",
       "type": "investment",
       "date": "2026-10-16",
       "accountingMonth": null,
       "accountId": "cuenta-corriente",
-      "destinationAccountId": null,
+      "destinationAccountId": "criptomonedas",
       "categoryId": "demo-category-investment-2",
       "description": "Compra periódica ETH",
       "amount": 30,
@@ -2296,18 +2323,17 @@
       "declared": true,
       "time": null,
       "tradeDetail": {
-        "symbol": "ETH",
         "instrumentId": "eth",
         "side": "buy",
-        "quantity": "0.00980392",
-        "price": 3060,
+        "units": 0.00980392,
+        "unitPrice": 3060,
         "fee": 0,
         "currency": "EUR"
       },
       "version": 1
     },
     {
-      "id": "demo-tx-124",
+      "id": "demo-tx-126",
       "type": "income",
       "date": "2026-11-01",
       "accountingMonth": null,
@@ -2323,7 +2349,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-125",
+      "id": "demo-tx-127",
       "type": "expense",
       "date": "2026-11-02",
       "accountingMonth": null,
@@ -2339,7 +2365,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-126",
+      "id": "demo-tx-128",
       "type": "expense",
       "date": "2026-11-05",
       "accountingMonth": null,
@@ -2355,7 +2381,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-127",
+      "id": "demo-tx-129",
       "type": "expense",
       "date": "2026-11-06",
       "accountingMonth": null,
@@ -2371,7 +2397,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-128",
+      "id": "demo-tx-130",
       "type": "expense",
       "date": "2026-11-04",
       "accountingMonth": null,
@@ -2387,7 +2413,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-129",
+      "id": "demo-tx-131",
       "type": "expense",
       "date": "2026-11-11",
       "accountingMonth": null,
@@ -2403,7 +2429,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-130",
+      "id": "demo-tx-132",
       "type": "expense",
       "date": "2026-11-18",
       "accountingMonth": null,
@@ -2419,7 +2445,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-131",
+      "id": "demo-tx-133",
       "type": "expense",
       "date": "2026-11-25",
       "accountingMonth": null,
@@ -2435,7 +2461,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-132",
+      "id": "demo-tx-134",
       "type": "expense",
       "date": "2026-11-09",
       "accountingMonth": null,
@@ -2451,7 +2477,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-133",
+      "id": "demo-tx-135",
       "type": "expense",
       "date": "2026-11-18",
       "accountingMonth": null,
@@ -2467,7 +2493,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-134",
+      "id": "demo-tx-136",
       "type": "expense",
       "date": "2026-11-17",
       "accountingMonth": null,
@@ -2483,12 +2509,12 @@
       "version": 1
     },
     {
-      "id": "demo-tx-135",
+      "id": "demo-tx-137",
       "type": "investment",
       "date": "2026-11-03",
       "accountingMonth": null,
       "accountId": "cuenta-corriente",
-      "destinationAccountId": null,
+      "destinationAccountId": "fondos-indexados",
       "categoryId": "demo-category-investment-1",
       "description": "Aportación mensual fondo indexado",
       "amount": 300,
@@ -2496,23 +2522,22 @@
       "declared": true,
       "time": null,
       "tradeDetail": {
-        "symbol": "SWDA",
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "quantity": "3",
-        "price": 101.9,
+        "units": 3,
+        "unitPrice": 101.9,
         "fee": 0,
         "currency": "EUR"
       },
       "version": 1
     },
     {
-      "id": "demo-tx-136",
+      "id": "demo-tx-138",
       "type": "investment",
       "date": "2026-11-15",
       "accountingMonth": null,
       "accountId": "cuenta-corriente",
-      "destinationAccountId": null,
+      "destinationAccountId": "criptomonedas",
       "categoryId": "demo-category-investment-2",
       "description": "Compra periódica BTC",
       "amount": 50,
@@ -2520,18 +2545,17 @@
       "declared": true,
       "time": null,
       "tradeDetail": {
-        "symbol": "BTC",
         "instrumentId": "btc",
         "side": "buy",
-        "quantity": "0.00082645",
-        "price": 60500,
+        "units": 0.00082645,
+        "unitPrice": 60500,
         "fee": 0,
         "currency": "EUR"
       },
       "version": 1
     },
     {
-      "id": "demo-tx-137",
+      "id": "demo-tx-139",
       "type": "income",
       "date": "2026-12-01",
       "accountingMonth": null,
@@ -2547,7 +2571,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-138",
+      "id": "demo-tx-140",
       "type": "expense",
       "date": "2026-12-02",
       "accountingMonth": null,
@@ -2563,7 +2587,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-139",
+      "id": "demo-tx-141",
       "type": "expense",
       "date": "2026-12-05",
       "accountingMonth": null,
@@ -2579,7 +2603,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-140",
+      "id": "demo-tx-142",
       "type": "expense",
       "date": "2026-12-06",
       "accountingMonth": null,
@@ -2595,7 +2619,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-141",
+      "id": "demo-tx-143",
       "type": "expense",
       "date": "2026-12-04",
       "accountingMonth": null,
@@ -2611,7 +2635,7 @@
       "version": 1
     },
     {
-      "id": "demo-tx-145",
+      "id": "demo-tx-147",
       "type": "expense",
       "date": "2026-12-09",
       "accountingMonth": null,
@@ -2627,12 +2651,12 @@
       "version": 1
     },
     {
-      "id": "demo-tx-147",
+      "id": "demo-tx-149",
       "type": "investment",
       "date": "2026-12-03",
       "accountingMonth": null,
       "accountId": "cuenta-corriente",
-      "destinationAccountId": null,
+      "destinationAccountId": "fondos-indexados",
       "categoryId": "demo-category-investment-1",
       "description": "Aportación mensual fondo indexado",
       "amount": 300,
@@ -2640,18 +2664,17 @@
       "declared": true,
       "time": null,
       "tradeDetail": {
-        "symbol": "SWDA",
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "quantity": "2.98",
-        "price": 101.25,
+        "units": 2.98,
+        "unitPrice": 101.25,
         "fee": 0,
         "currency": "EUR"
       },
       "version": 1
     },
     {
-      "id": "demo-tx-149",
+      "id": "demo-tx-151",
       "type": "income",
       "date": "2026-05-22",
       "accountingMonth": null,
@@ -4758,17 +4781,17 @@
   ],
   "userInstruments": [
     {
-      "id": "fondo-msci-world",
+      "id": "user-fondo-msci-world",
       "instrumentId": "fondo-msci-world",
       "version": 1
     },
     {
-      "id": "btc",
+      "id": "user-btc",
       "instrumentId": "btc",
       "version": 1
     },
     {
-      "id": "eth",
+      "id": "user-eth",
       "instrumentId": "eth",
       "version": 1
     }
@@ -4777,12 +4800,14 @@
     {
       "id": "fondo-msci-world",
       "symbol": "SWDA",
+      "normalizedSymbol": "SWDA",
       "assetClass": "fund",
       "currency": "EUR",
       "provider": "yahoo",
+      "quoteSymbol": null,
       "market": "XLON",
       "userInstrument": {
-        "id": "fondo-msci-world"
+        "id": "user-fondo-msci-world"
       },
       "quotes": [
         {
@@ -4797,12 +4822,14 @@
     {
       "id": "btc",
       "symbol": "BTC",
+      "normalizedSymbol": "BTC",
       "assetClass": "crypto",
       "currency": "EUR",
       "provider": "coingecko",
-      "market": "",
+      "quoteSymbol": null,
+      "market": "cripto",
       "userInstrument": {
-        "id": "btc"
+        "id": "user-btc"
       },
       "quotes": [
         {
@@ -4817,12 +4844,14 @@
     {
       "id": "eth",
       "symbol": "ETH",
+      "normalizedSymbol": "ETH",
       "assetClass": "crypto",
       "currency": "EUR",
       "provider": "coingecko",
-      "market": "",
+      "quoteSymbol": null,
+      "market": "cripto",
       "userInstrument": {
-        "id": "eth"
+        "id": "user-eth"
       },
       "quotes": [
         {

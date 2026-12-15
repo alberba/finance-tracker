@@ -1,9 +1,30 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  useTemplateRef,
+  watch,
+} from 'vue'
 
 import { useEntrySheet } from '../../composables/useEntrySheet'
 import { useMoneyFormatter } from '../../composables/useMoneyFormatter'
 import { useSectionNavigation } from '../../composables/useSectionNavigation'
+import { useToast } from '../../composables/useToast'
+import { formatMonthName, formatShortDate, formatWeekdayDate } from '../../lib/format'
+import { monthFromDate } from '../../lib/month'
+import { parseDecimal } from '../../lib/number'
+import { categoryNameOf } from '../../lib/categories'
+import { isTrade, hasCashDestination } from '../../domain/transactions/movement-types'
+import { computeInvestmentMovement } from '../../scripts/investment-movements'
+import type { InvestmentSide, PendingMovement, TransactionType } from '../../scripts/types'
+import { monthFromISO, todayISO } from '../../scripts/utils'
+import { useFinancialStateStore } from '../../stores/financial-state'
+import { useMovementsStore } from '../../stores/movements'
+import { useRecurringStore } from '../../stores/recurring'
 import { useUiStore } from '../../stores/ui'
 import { categoryIcon } from '../ui/category-icons'
 import {
@@ -12,8 +33,8 @@ import {
   ENTRY_LABEL_CLASS,
   ENTRY_TYPES,
   MONTH_OPTIONS,
+  nextAccountingMonth,
 } from './entry-types'
-import { useEntryForm } from './use-entry-form'
 import NeonEntryDatePicker from './NeonEntryDatePicker.vue'
 import NeonEntryInvestment from './NeonEntryInvestment.vue'
 import NeonEntryPicker from './NeonEntryPicker.vue'
@@ -21,17 +42,18 @@ import NeonChoiceMenu from '../ui/NeonChoiceMenu.vue'
 
 // New movements open as a modal on the desktop and fill the screen on a phone.
 // Pending movements keep their review sheet, including the investment operation
-// that can be changed before confirming. Form state, the amount calculator,
-// adaptation and save dispatch live in `useEntryForm`; this component owns
-// presentation only (dialog lifecycle, morph/drag, figure measuring, key
-// plumbing) and wires the DOM-bound inputs through its hooks.
+// that can be changed before confirming.
 const EXIT_MS = 200
 const DRAG_CLOSE_RATIO = 0.3
 const DRAG_CLOSE_VELOCITY = 0.11
 
 const { open, pending, investmentPreset, closeEntrySheet, takeReturnFocus } = useEntrySheet()
+const movementsStore = useMovementsStore()
+const recurringStore = useRecurringStore()
+const financialStateStore = useFinancialStateStore()
 const { formatMoney } = useMoneyFormatter()
 const uiStore = useUiStore()
+const { showToast } = useToast()
 const { navigateTo } = useSectionNavigation()
 
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
@@ -40,59 +62,28 @@ const grip = useTemplateRef<HTMLElement>('grip')
 const amountInput = useTemplateRef<HTMLInputElement>('amountInput')
 const datePicker = useTemplateRef<InstanceType<typeof NeonEntryDatePicker>>('datePicker')
 
+const form = reactive({
+  type: 'expense' as TransactionType,
+  amount: '',
+  description: '',
+  categoryId: '',
+  accountId: '',
+  destinationAccountId: '',
+  date: '',
+  month: monthFromDate(new Date()),
+  side: 'buy' as InvestmentSide,
+  symbol: '',
+  units: '',
+  unitPrice: '',
+  fee: '',
+  time: '',
+})
+
+const editing = computed(() => pending.value !== null)
 // A new movement started from Inversión can only be an investment: the sheet
 // opens on it with no type selector. Set each time the sheet opens.
 const investmentOnly = ref(false)
 const investmentForm = useTemplateRef<InstanceType<typeof NeonEntryInvestment>>('investmentForm')
-
-const {
-  form,
-  editing,
-  PAD_KEYS,
-  SAVE_LABEL,
-  amountShown,
-  CALC_OPS,
-  KEY_OPS,
-  calcTerms,
-  calcShown,
-  calcResultShown,
-  currencySymbol,
-  operate,
-  settleCalc,
-  press,
-  accountOptions,
-  assetOptions,
-  destinationOptions,
-  accountName,
-  destinationName,
-  investmentTotal,
-  isSaving,
-  showOperation,
-  SIDE_OPTIONS,
-  categoryOptions,
-  categoryChoices,
-  selectedCategoryLabel,
-  recentCategoryChoices,
-  typeIndex,
-  dateLine,
-  dateSummary,
-  dateChipText,
-  accountingMonthHint,
-  pickDate,
-  resetForNew,
-  fillFromPending,
-  fromShown,
-  save,
-} = useEntryForm({
-  validateDate: () => datePicker.value?.validate() ?? false,
-  saveInvestment: () => investmentForm.value?.save() ?? false,
-  afterReset: () => {
-    if (scrollArea.value) scrollArea.value.scrollTop = 0
-    amountInput.value?.focus({ preventScroll: true })
-  },
-  investmentOnly: () => investmentOnly.value,
-})
-
 // Each opening mounts the investment form afresh, so it starts empty.
 const openings = ref(0)
 // A new movement fills the screen on a phone, with its own keypad for the amount
@@ -103,6 +94,96 @@ const full = computed(() => narrow.value && !editing.value && !investmentOnly.va
 const sheet = computed(() => editing.value || (narrow.value && !full.value))
 // Presentations that grow out of their opener by clipping to it, not by scaling.
 const clipped = computed(() => sheet.value || full.value)
+const PAD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'] as const
+const SAVE_LABEL: Record<TransactionType, string> = {
+  expense: 'Guardar gasto',
+  income: 'Guardar ingreso',
+  saving: 'Guardar ahorro',
+  investment: 'Guardar inversión',
+}
+/** An amount as typed («1250,5») with its thousands grouped («1.250,5»). */
+function grouped(amount: string): string {
+  if (!amount) return ''
+  const [integer = '', decimals] = amount.replaceAll('.', '').split(',')
+  const whole = integer.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+  return decimals === undefined ? whole : `${whole},${decimals}`
+}
+/** The typed amount with its thousands grouped, as the full screen shows it. */
+const amountShown = computed(() => grouped(form.amount))
+
+// The keypad also adds, subtracts, multiplies and divides, one operator at a
+// time: the figure before it waits here (at most one), and the figure being
+// typed is `form.amount`. A second operator first settles the pending one
+// («36 × 4», then «+», gives «144 +»).
+type CalcOp = '+' | '−' | '×' | '÷'
+const CALC_OPS = [
+  { op: '+', label: 'Sumar' },
+  { op: '−', label: 'Restar' },
+  { op: '×', label: 'Multiplicar' },
+  { op: '÷', label: 'Dividir' },
+] as const satisfies ReadonlyArray<{ op: CalcOp; label: string }>
+const KEY_OPS: Partial<Record<string, CalcOp>> = { '+': '+', '-': '−', '*': '×', x: '×', '/': '÷' }
+const calcTerms = ref<Array<{ amount: string; op: CalcOp }>>([])
+const calcShown = computed(() =>
+  calcTerms.value.map((term) => `${grouped(term.amount)} ${term.op}`).join(' '),
+)
+/** What the pending operation comes to; null while there is none. */
+const calcResult = computed(() => {
+  const term = calcTerms.value[0]
+  if (!term) return null
+  const left = parseDecimal(term.amount)
+  // An operator with nothing typed after it does not count yet.
+  if (!form.amount) return left
+  const right = parseDecimal(form.amount)
+  if (term.op === '+') return left + right
+  if (term.op === '−') return left - right
+  if (term.op === '×') return left * right
+  return left / right
+})
+const currencySymbol = computed(() =>
+  financialStateStore.currency === 'EUR' ? '€' : financialStateStore.currency,
+)
+/** What the pending operation comes to, as money («115», «36,50», «−5»). */
+const calcResultShown = computed(() => {
+  const result = calcResult.value
+  if (result === null) return ''
+  if (!Number.isFinite(result)) return '—'
+  const shown = grouped(moneyText(Math.abs(result)))
+  return result < 0 ? `−${shown}` : shown
+})
+/** A result as money: two decimals, or none when it is whole («70», «36,50»). */
+function moneyText(value: number): string {
+  return value.toFixed(2).replace('.', ',').replace(/,00$/, '')
+}
+
+function operate(op: CalcOp): void {
+  const pending = calcTerms.value[0]
+  if (!form.amount) {
+    if (pending) pending.op = op
+    return
+  }
+  if (!pending) {
+    calcTerms.value = [{ amount: form.amount, op }]
+    form.amount = ''
+    return
+  }
+  const result = calcResult.value
+  // Dividing by zero settles nothing: the figure stays to be corrected.
+  if (result === null || !Number.isFinite(result)) return
+  calcTerms.value = [{ amount: moneyText(result), op }]
+  form.amount = ''
+}
+
+/**
+ * «=», and saving, take the sum's result as the amount, which can then be
+ * edited; one that is not positive leaves it empty.
+ */
+function settleCalc(): void {
+  const result = calcResult.value
+  if (result === null) return
+  calcTerms.value = []
+  form.amount = Number.isFinite(result) && result > 0 ? moneyText(result) : ''
+}
 
 // The figure shrinks with its length so a big amount, or a sum, still fits the screen.
 // The figure is 44px, and shrinks only as far as its line needs to fit the
@@ -124,7 +205,33 @@ watch([calcShown, amountShown, calcResultShown, full], async () => {
   line.scrollLeft = line.scrollWidth
   figureClipped.value = line.scrollWidth > line.clientWidth + 1
 })
+const accountName = computed(
+  () => accountOptions.value.find((option) => option.value === form.accountId)?.label ?? '',
+)
+const destinationName = computed(
+  () =>
+    destinationOptions.value.find((option) => option.value === form.destinationAccountId)?.label ??
+    '',
+)
 
+/** A key of the keypad: a digit, the decimal comma or erase. Two decimals at most. */
+function press(key: string): void {
+  const current = form.amount
+  if (key === '⌫') {
+    // With nothing typed, erasing takes back the last operator and its figure.
+    const last = !current && calcTerms.value.pop()
+    form.amount = last ? last.amount : current.slice(0, -1)
+    return
+  }
+  if (key === ',') {
+    if (!current.includes(',')) form.amount = `${current || '0'},`
+    return
+  }
+  const [whole = '', decimals] = current.split(',')
+  if (decimals !== undefined && decimals.length >= 2) return
+  if (decimals === undefined && whole.replace(/^0+/, '').length >= 7) return
+  form.amount = current === '0' ? key : current + key
+}
 
 function onPadKey(event: KeyboardEvent): void {
   if (!full.value || event.target instanceof HTMLInputElement) return
@@ -146,8 +253,209 @@ function onPadKey(event: KeyboardEvent): void {
   press(key)
 }
 
+const typeIndex = computed(() => ENTRY_TYPES.findIndex((option) => option.value === form.type))
+/** The day over the figure: «Hoy, 29 de noviembre», «Lunes, 12 de octubre · Cuenta en abril». */
+const dateLine = computed(() => {
+  const date = form.date || todayISO()
+  const weekday = formatWeekdayDate(date)
+  const day = date === todayISO() ? `Hoy, ${weekday.split(', ')[1] ?? weekday}` : weekday
+  return accountingMonthHint.value ? `${day} · ${accountingMonthHint.value}` : day
+})
+const dateSummary = computed(() => {
+  const date = form.date || todayISO()
+  const label = date === todayISO() ? 'Hoy' : formatShortDate(date)
+  return monthFromISO(date) === form.month ? label : `${label} · ${formatMonthName(form.month)}`
+})
+// The phone pill always names the month it counts in, so the entry point to
+// «Cuenta en el mes» is visible before opening its panel (#573).
+const dateChipText = computed(() =>
+  monthFromISO(form.date || todayISO()) === form.month
+    ? `${dateSummary.value} · ${formatMonthName(form.month)}`
+    : dateSummary.value,
+)
+// The accounting month only needs saying when it is not the day's own.
+const accountingMonthHint = computed(() =>
+  monthFromISO(form.date || todayISO()) === form.month
+    ? ''
+    : `Cuenta en ${formatMonthName(form.month).toLocaleLowerCase('es')}`,
+)
+/** The type moves money to a destination account it cannot go without (a saving). */
+const needsDestination = computed(() => hasCashDestination(form.type))
+const isTradeType = computed(() => isTrade(form.type))
+const showOperation = computed(() => editing.value && isTradeType.value)
+const SIDE_OPTIONS: ReadonlyArray<{ value: InvestmentSide; label: string }> = [
+  { value: 'buy', label: 'Compra' },
+  { value: 'sell', label: 'Venta' },
+]
+const accountOptions = computed(() =>
+  movementsStore.cashAccounts.map((account) => ({ value: account.id, label: account.name })),
+)
+const assetOptions = computed(() =>
+  financialStateStore.activeInvestmentAccounts.map((asset) => ({
+    value: asset.id,
+    label: asset.name,
+  })),
+)
+// The amount an investment operation records: gross for a purchase, net of
+// fees for a sale. The store recomputes it with the same function.
+const investmentTotal = computed(() => {
+  const operation = computeInvestmentMovement({
+    side: form.side,
+    symbol: form.symbol,
+    units: parseDecimal(form.units) || 0,
+    unitPrice: parseDecimal(form.unitPrice) || 0,
+    fee: parseDecimal(form.fee) || 0,
+  })
+  return Math.abs(operation.signedAmount)
+})
+// A saving never lands in the account it leaves.
+const destinationOptions = computed(() =>
+  accountOptions.value.filter((option) => option.value !== form.accountId),
+)
+interface CategoryOption {
+  id: string
+  label: string
+}
 
+const categoryOptions = computed<CategoryOption[]>(() => {
+  const options = movementsStore.orderedCategories(form.type).map((category) => ({
+    id: category.id,
+    label: category.name,
+  }))
+  // A pending movement keeps its category even if it is no longer in the list.
+  const original = pending.value
+  if (original && original.type === form.type && original.categoryId) {
+    if (!options.some((option) => option.id === original.categoryId)) {
+      options.unshift({
+        id: original.categoryId,
+        label: categoryNameOf(financialStateStore.state.categories, original.categoryId),
+      })
+    }
+  }
+  return options.length ? options : [{ id: '', label: 'Sin categoría' }]
+})
 
+const categoryChoices = computed(() =>
+  categoryOptions.value
+    .toSorted((a, b) => a.label.localeCompare(b.label, 'es'))
+    .map((option) => ({
+      label: option.label,
+      value: option.id,
+      icon: categoryIcon(form.type, option.label),
+    })),
+)
+
+const selectedCategoryLabel = computed(
+  () =>
+    categoryOptions.value.find((option) => option.id === form.categoryId)?.label ?? 'Sin categoría',
+)
+
+const recentCategoryChoices = computed(() => {
+  const lastUse = new Map<string, string>()
+  for (const movement of financialStateStore.transactions) {
+    if (movement.type !== form.type) continue
+    const key = `${movement.date} ${movement.time ?? ''} ${movement.createdAt ?? ''}`
+    if (!movement.categoryId) continue
+    if (key > (lastUse.get(movement.categoryId) ?? '')) lastUse.set(movement.categoryId, key)
+  }
+  return categoryChoices.value
+    .filter(({ value }) => lastUse.has(value))
+    .sort((a, b) => (lastUse.get(b.value) ?? '').localeCompare(lastUse.get(a.value) ?? ''))
+    .slice(0, 3)
+})
+
+function pickDate(date: string): void {
+  form.month = nextAccountingMonth(form.date, form.month, date)
+  form.date = date
+}
+
+// While the form is filled from a pending movement the watchers below stay
+// quiet: they would replace the pending movement's own account and category.
+let filling = false
+
+watch(
+  () => form.type,
+  (type, previous) => {
+    if (filling) return
+    if (!categoryOptions.value.some((option) => option.id === form.categoryId)) {
+      form.categoryId = categoryOptions.value[0]?.id ?? ''
+    }
+    if (editing.value) adaptAccountToType(type, previous)
+    ensureDestination()
+  },
+)
+watch(() => form.accountId, ensureDestination)
+
+// Editing a pending movement, an investment may sit in an investment asset and
+// any other type only in a cash account. Leaving an investment keeps the
+// figure its operation came to.
+function adaptAccountToType(type: TransactionType, previous: TransactionType): void {
+  const assets = assetOptions.value
+  const accounts = accountOptions.value
+  if (isTrade(type)) {
+    const known = [...assets, ...accounts].some((option) => option.value === form.accountId)
+    if (!known) form.accountId = assets[0]?.value ?? accounts[0]?.value ?? ''
+    return
+  }
+  if (isTrade(previous) && investmentTotal.value > 0) {
+    form.amount = String(investmentTotal.value)
+  }
+  if (assets.some((option) => option.value === form.accountId)) {
+    form.accountId = accounts[0]?.value ?? ''
+  }
+}
+
+function ensureDestination(): void {
+  if (filling || !needsDestination.value) return
+  if (!destinationOptions.value.some((option) => option.value === form.destinationAccountId)) {
+    form.destinationAccountId = destinationOptions.value[0]?.value ?? ''
+  }
+}
+
+function onDateChange(): void {
+  const month = monthFromISO(form.date)
+  if (month !== null) form.month = month
+}
+
+function resetForm(date = todayISO()): void {
+  calcTerms.value = []
+  form.type = investmentOnly.value ? 'investment' : 'expense'
+  form.amount = ''
+  form.description = ''
+  form.date = date
+  onDateChange()
+  form.accountId = movementsStore.cashAccounts[0]?.id ?? ''
+  form.categoryId = categoryOptions.value[0]?.id ?? ''
+  form.destinationAccountId = ''
+  ensureDestination()
+}
+
+function fillFromPending(item: PendingMovement): void {
+  filling = true
+  form.type = item.type || 'expense'
+  form.amount = String(item.amount)
+  form.description = item.description
+  form.categoryId = item.categoryId ?? ''
+  form.accountId = item.accountId
+  form.destinationAccountId = item.destinationAccountId ?? ''
+  form.date = item.occurrenceDate
+  form.month = item.accountingMonth ?? monthFromISO(item.occurrenceDate) ?? form.month
+  form.side = item.side ?? 'buy'
+  form.symbol = item.symbol ?? ''
+  form.units = String(item.units ?? 0)
+  form.unitPrice = String(item.unitPrice ?? 0)
+  form.fee = String(item.fee ?? 0)
+  form.time = item.time ?? ''
+  // The type watcher runs in the next flush; it must still see the flag.
+  void nextTick(() => (filling = false))
+}
+
+/** The amount as the store keeps it (no thousands dots) from what the full screen shows. */
+function fromShown(shown: string): string {
+  return /^\d{1,3}(?:\.\d{3})+(?:,\d*)?$/.test(shown)
+    ? shown.replaceAll('.', '')
+    : shown.replace('.', ',')
+}
 
 /** The operators, and erasing back into the sum, typed while the figure has the focus. */
 function onAmountKey(event: KeyboardEvent): void {
@@ -176,6 +484,71 @@ function updateAmount(event: Event): void {
   }
 }
 
+function save(addAnother = false): void {
+  if (!open.value) return
+  if (pending.value) return confirmPending(pending.value.id)
+  if (investmentOnly.value) {
+    if (investmentForm.value?.save()) closeEntrySheet()
+    return
+  }
+  settleCalc()
+  if (!datePicker.value?.validate()) return
+  const amount = parseDecimal(form.amount)
+  const added = movementsStore.addTransaction({
+    date: form.date || todayISO(),
+    month: form.month,
+    type: form.type,
+    accountId: form.accountId,
+    destinationAccountId: form.destinationAccountId,
+    categoryId: form.categoryId || null,
+    description: form.description,
+    amount: Number.isFinite(amount) ? amount : 0,
+  })
+  if (!added) return
+  showToast('Movimiento guardado.')
+  if (!addAnother) {
+    closeEntrySheet()
+    return
+  }
+  resetForm(form.date)
+  if (scrollArea.value) scrollArea.value.scrollTop = 0
+  amountInput.value?.focus({ preventScroll: true })
+}
+
+function confirmPending(id: string): void {
+  if (!datePicker.value?.validate()) return
+  if (!recurringStore.openPendingMovements.some((item) => item.id === id)) {
+    showToast('Este movimiento ya no está por confirmar.')
+    closeEntrySheet()
+    return
+  }
+  const amount = parseDecimal(form.amount)
+  const confirmed = recurringStore.confirmPending(id, {
+    type: form.type,
+    date: form.date,
+    accountingMonth: form.month,
+    accountId: form.accountId,
+    destinationAccountId: form.destinationAccountId,
+    categoryId: form.categoryId || null,
+    description: form.description,
+    amount: Number.isFinite(amount) ? amount : 0,
+    symbol: form.symbol,
+    side: form.side,
+    units: parseDecimal(form.units) || 0,
+    unitPrice: parseDecimal(form.unitPrice) || 0,
+    fee: parseDecimal(form.fee) || 0,
+    time: form.time,
+  })
+  if (!confirmed) {
+    showToast(
+      showOperation.value
+        ? 'Revisa la descripción, la fecha, el símbolo, los títulos y el precio.'
+        : 'Revisa la descripción, la fecha y que el importe sea mayor que 0.',
+    )
+    return
+  }
+  closeEntrySheet()
+}
 
 function openInvestmentMovements(): void {
   closeEntrySheet()
@@ -381,7 +754,7 @@ function present(): void {
   narrow.value = !window.matchMedia('(width >= 61.3125rem)').matches
   openings.value++
   if (pending.value) fillFromPending(pending.value)
-  else resetForNew(undefined, investmentOnly.value)
+  else resetForm()
   const returnTo = takeReturnFocus()
   if (!element.open) {
     opener =
@@ -720,11 +1093,11 @@ const labelClass = ENTRY_LABEL_CLASS
               v-model="form.accountId"
               tile
               :icon="ACCOUNT_ICON"
-              :label="isSaving ? 'De' : 'Cuenta'"
+              :label="needsDestination ? 'De' : 'Cuenta'"
               :options="accountOptions"
             />
             <NeonEntryPicker
-              v-if="isSaving"
+              v-if="needsDestination"
               v-model="form.destinationAccountId"
               tile
               :icon="ACCOUNT_ICON"
@@ -736,7 +1109,7 @@ const labelClass = ENTRY_LABEL_CLASS
               tile
               label="Categoría"
               searchable
-              :class="isSaving && 'col-span-full'"
+              :class="needsDestination && 'col-span-full'"
               :icon="categoryIcon(form.type, selectedCategoryLabel)"
               :options="categoryChoices"
               :recent="recentCategoryChoices"
@@ -861,7 +1234,7 @@ const labelClass = ENTRY_LABEL_CLASS
               aria-hidden="true"
               class="font-display text-muted text-[20px] leading-tight font-bold"
             >
-              {{ currencySymbol }}
+              {{ financialStateStore.currency === 'EUR' ? '€' : financialStateStore.currency }}
             </span>
           </span>
         </label>
@@ -891,7 +1264,7 @@ const labelClass = ENTRY_LABEL_CLASS
             </select>
           </label>
           <label :class="labelClass">
-            {{ isSaving ? 'Cuenta origen' : 'Cuenta' }}
+            {{ needsDestination ? 'Cuenta origen' : 'Cuenta' }}
             <select v-model="form.accountId" name="accountId" :class="fieldClass">
               <template v-if="showOperation">
                 <optgroup v-if="assetOptions.length" label="Activos de inversión">
@@ -916,7 +1289,7 @@ const labelClass = ENTRY_LABEL_CLASS
               </template>
             </select>
           </label>
-          <label v-if="isSaving" :class="[labelClass, 'col-span-full']">
+          <label v-if="needsDestination" :class="[labelClass, 'col-span-full']">
             Cuenta destino
             <select
               v-model="form.destinationAccountId"
@@ -949,11 +1322,11 @@ const labelClass = ENTRY_LABEL_CLASS
               v-model="form.accountId"
               field
               :icon="ACCOUNT_ICON"
-              :label="isSaving ? 'Cuenta origen' : 'Cuenta'"
+              :label="needsDestination ? 'Cuenta origen' : 'Cuenta'"
               :options="accountOptions"
             />
             <NeonEntryPicker
-              v-if="isSaving"
+              v-if="needsDestination"
               v-model="form.destinationAccountId"
               field
               :icon="ACCOUNT_ICON"
@@ -963,7 +1336,7 @@ const labelClass = ENTRY_LABEL_CLASS
             <NeonEntryPicker
               v-model="form.categoryId"
               field
-              :class="isSaving && 'col-span-full'"
+              :class="needsDestination && 'col-span-full'"
               label="Categoría"
               searchable
               :icon="categoryIcon(form.type, selectedCategoryLabel)"
@@ -1055,10 +1428,7 @@ const labelClass = ENTRY_LABEL_CLASS
           </div>
         </fieldset>
 
-        <p
-          v-if="!editing && !investmentOnly && form.type === 'investment'"
-          class="text-muted text-[13px]"
-        >
+        <p v-if="!editing && !investmentOnly && isTradeType" class="text-muted text-[13px]">
           ¿Compras o vendes títulos? Regístralo en
           <a
             href="/inversion"

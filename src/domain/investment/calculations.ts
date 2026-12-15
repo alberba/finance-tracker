@@ -3,7 +3,6 @@ import {
   computeAccountBalance as coreAccountBalance,
   computeInvestmentValue as coreInvestmentValue,
   getWealthByMonth as coreWealthByMonth,
-  matchesInvestmentAsset,
   movementBelongsToInvestmentAsset,
   type Entity,
   type Snapshot,
@@ -12,12 +11,10 @@ import {
 } from '../../lib/finance-core'
 import { accountsOfKind } from '../../lib/accounts'
 import { snapshotsByMonth } from '../../lib/wealth-snapshots'
-import { categoryNameOf } from '../../lib/categories'
 import { findLiquidityTargets } from '../../scripts/contribution-workflow'
 import type { State } from '../../scripts/types'
+import { isTrade } from '../transactions/movement-types'
 import { round2 } from '../../scripts/utils'
-
-export { matchesInvestmentAsset }
 
 /** The investment accounts of the one collection (#608): a derived reading. */
 function assets(state: State): Entity[] {
@@ -35,14 +32,7 @@ function snapshots(state: State): Record<string, Snapshot> {
 }
 
 export function computeInvestmentValue(state: State, assetId: string, month: MonthOrStart): number {
-  return coreInvestmentValue(
-    assetId,
-    month,
-    assets(state),
-    transactions(state),
-    snapshots(state),
-    state.categories,
-  )
+  return coreInvestmentValue(assetId, month, assets(state), transactions(state), snapshots(state))
 }
 
 export function computeAccountBalance(
@@ -60,13 +50,7 @@ export function computeAccountBalance(
 }
 
 export function wealthByMonth(state: State, month: MonthOrStart): WealthTotals {
-  return coreWealthByMonth(
-    month,
-    accounts(state),
-    transactions(state),
-    snapshots(state),
-    state.categories,
-  )
+  return coreWealthByMonth(month, accounts(state), transactions(state), snapshots(state))
 }
 
 export function isBitvavoBrokerAccount(state: State, accountId: string): boolean {
@@ -85,8 +69,8 @@ export function resolveInvestmentCategory(
   fallbackCategory: string,
 ): string | null {
   const investmentCategory = (name: string) =>
-    state.categories.find((category) => category.kind === 'investment' && category.name === name)
-      ?.id ?? null
+    state.categories.find((category) => isTrade(category.kind) && category.name === name)?.id ??
+    null
   if (isBitvavoBrokerAccount(state, accountId)) {
     return investmentCategory('Crypto')
   }
@@ -103,7 +87,7 @@ export function computeInvestedCapital(state: State, month: Month): number {
     0,
   )
   const contributions = state.transactions
-    .filter((item) => item.type === 'investment' && Number(item.month) <= month)
+    .filter((item) => isTrade(item.type) && Number(item.month) <= month)
     .reduce((sum, item) => sum + Number(item.amount || 0), 0)
   return round2(openingCapital + contributions)
 }
@@ -119,17 +103,9 @@ export function computeInvestedCapitalByAsset(
   }
   const openingCapital = Number(asset.openingBalance || 0)
   const contributions = state.transactions.reduce((sum, item) => {
-    if (item.type !== 'investment') return sum
+    if (!isTrade(item.type)) return sum
     if (Number(item.month) > month) return sum
-    if (
-      !movementBelongsToInvestmentAsset(
-        item,
-        asset as Entity,
-        assets(state),
-        categoryNameOf(state.categories, item.categoryId),
-      )
-    )
-      return sum
+    if (!movementBelongsToInvestmentAsset(item, asset as Entity)) return sum
     return sum + Number(item.amount || 0)
   }, 0)
   return round2(openingCapital + contributions)

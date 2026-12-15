@@ -1,9 +1,9 @@
 import type { PlaywrightTestConfig } from '@playwright/test'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { tmpdir } from 'node:os'
-import { unstable_getVarsForDev, unstable_readConfig } from 'wrangler'
+import { parseEnv } from 'node:util'
 import { browserConnectionOptions } from './playwright.browser'
 
 type PlaywrightRuntimeOptions = {
@@ -11,12 +11,11 @@ type PlaywrightRuntimeOptions = {
   htmlOutputFolder: string
   blobOutputDir: string
   tag: string
-  runtime?: 'node' | 'worker'
   env?: Record<string, string>
 }
 
 const isCI = Boolean(process.env.CI)
-const workerConfigId = (process.env.PLAYWRIGHT_WORKER_CONFIG_ID ??= randomBytes(8).toString('hex'))
+const runId = (process.env.PLAYWRIGHT_RUN_ID ??= randomBytes(8).toString('hex'))
 
 // Each worktree gets its own port so parallel worktrees never collide on 4321.
 // The offset is even, so configs whose base ports differ by one stay apart.
@@ -26,55 +25,25 @@ function worktreeOffset(): number {
   return 2 * (hash % 250)
 }
 
-// General E2E uses the same Worker and D1, with an isolated local auth origin.
-// Production vars and the developer's .dev.vars are never rewritten.
-function localWorkerConfig(port: number, baseURL: string): string {
-  const config = unstable_readConfig({ config: 'wrangler.toml' }, { hideWarnings: true })
-  const bindings = unstable_getVarsForDev(
-    config.configPath,
-    undefined,
-    config.vars,
-    undefined,
-    true,
-  )
-  const secrets = Object.fromEntries(
-    Object.entries(bindings)
-      .filter(([key, binding]) => binding.type === 'secret_text' && key === 'COINGECKO_API_KEY')
-      .map(([key, binding]) => [key, binding.value]),
-  )
-  const folder = resolve('.scratch', 'playwright', `${port}-${workerConfigId}`)
-  mkdirSync(folder, { recursive: true, mode: 0o700 })
-  const configPath = resolve(folder, 'wrangler.json')
-  // Playwright workers reload this module; rewriting the config restarts Vite.
-  if (existsSync(configPath) && existsSync(resolve(folder, '.dev.vars'))) return configPath
-  writeFileSync(
-    resolve(folder, '.dev.vars'),
-    Object.entries({
-      ...secrets,
-      TEST_AUTH_ENABLED: 'true',
-      BETTER_AUTH_SECRET: randomBytes(32).toString('hex'),
-      DATA_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
-    })
-      .map(([key, value]) => `${key}=${JSON.stringify(value)}`)
-      .join('\n'),
-    { mode: 0o600 },
-  )
-  writeFileSync(
-    configPath,
-    JSON.stringify({
-      name: 'finance-tracker-e2e',
-      main: config.main,
-      compatibility_date: config.compatibility_date,
-      compatibility_flags: config.compatibility_flags,
-      d1_databases: config.d1_databases.map((database: { migrations_dir?: string }) => ({
-        ...database,
-        migrations_dir: resolve(database.migrations_dir ?? 'migrations'),
-      })),
-      vars: { ...config.vars, BETTER_AUTH_URL: baseURL },
-    }),
-    { mode: 0o600 },
-  )
-  return configPath
+/**
+ * The E2E server's configuration: the test auth shim, fresh secrets and the
+ * public settings production also sets. Of the developer's `.dev.vars` only the
+ * market key travels; the rest of it is never read or rewritten.
+ */
+function serverEnv(baseURL: string): Record<string, string> {
+  const devVars = existsSync('.dev.vars') ? parseEnv(readFileSync('.dev.vars', 'utf8')) : {}
+  return {
+    ...(devVars.COINGECKO_API_KEY ? { COINGECKO_API_KEY: devVars.COINGECKO_API_KEY } : {}),
+    TEST_AUTH_ENABLED: 'true',
+    BETTER_AUTH_URL: baseURL,
+    BETTER_AUTH_SECRET: (process.env.PLAYWRIGHT_AUTH_SECRET ??= randomBytes(32).toString('hex')),
+    DATA_ENCRYPTION_KEY: (process.env.PLAYWRIGHT_DATA_KEY ??= randomBytes(32).toString('base64')),
+    GITHUB_OWNER: 'alberba',
+    GITHUB_REPO: 'finance-tracker',
+    MARKET_DATA_PROVIDER: 'yahoo',
+    MARKET_QUOTE_STALE_MINUTES: '15',
+    MARKET_QUOTE_CACHE_SECONDS: '300',
+  }
 }
 
 export function createPlaywrightRuntime({
@@ -83,19 +52,17 @@ export function createPlaywrightRuntime({
   blobOutputDir,
   tag,
   env,
-  runtime = 'worker',
 }: PlaywrightRuntimeOptions): PlaywrightTestConfig {
   const serverPort = isCI ? port : port + worktreeOffset()
   const localBaseURL = `http://127.0.0.1:${serverPort}`
   const externalBaseURL = process.env.PLAYWRIGHT_BASE_URL
   const baseURL = externalBaseURL ?? localBaseURL
-  // D1 is disposable per invocation; Linux tmpfs avoids fsync for every fixture row.
-  const persistPath = resolve(
+  // SQLite is disposable per invocation; Linux tmpfs avoids fsync for every fixture row.
+  const storagePath = resolve(
     process.env.PLAYWRIGHT_STORAGE_DIR ??
       (process.platform === 'linux' && existsSync('/dev/shm') ? '/dev/shm' : tmpdir()),
-    `finance-e2e-${workerConfigId}-${port}`,
+    `finance-e2e-${runId}-${port}`,
   )
-  const workerConfigPath = externalBaseURL ? undefined : localWorkerConfig(serverPort, localBaseURL)
   const serverCommand = `node scripts/e2e-server.mjs ${serverPort}`
 
   return {
@@ -145,10 +112,9 @@ export function createPlaywrightRuntime({
           timeout: 120_000,
           gracefulShutdown: { signal: 'SIGTERM', timeout: 5_000 },
           env: {
+            ...serverEnv(localBaseURL),
             ...env,
-            PLAYWRIGHT_RUNTIME: runtime,
-            CLOUDFLARE_CONFIG_PATH: workerConfigPath!,
-            CLOUDFLARE_PERSIST_PATH: persistPath,
+            E2E_STORAGE_PATH: storagePath,
           },
         },
   }

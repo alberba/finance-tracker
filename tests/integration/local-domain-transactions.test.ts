@@ -1,12 +1,11 @@
 import Database from 'better-sqlite3'
-import { drizzle } from 'drizzle-orm/d1'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createSqliteBinding } from '../../src/lib/server/local/sqlite-binding'
+import { connectionOf, createDb, type Db } from '../../src/db/sqlite'
 import { migrateLocalDatabase } from '../../scripts/local-init.mjs'
 import * as schema from '../../src/db/schema'
 import * as accountsRepository from '../../src/db/repositories/accounts'
 import * as transactionsRepository from '../../src/db/repositories/transactions'
-import { interactiveTransaction } from '../../src/db/transaction-capability'
+import * as marketRepository from '../../src/db/repositories/market'
 import * as syncRepository from '../../src/db/repositories/sync'
 import { resolvePrincipal } from '../../src/lib/server/auth/principal'
 import { applyOneCommand } from '../../src/lib/server/sync/apply-command'
@@ -14,30 +13,30 @@ import { POST as initialize } from '../../src/pages/api/state/initialize'
 import { POST as reset } from '../../src/pages/api/state/reset'
 import { POST as importData } from '../../src/pages/api/data/import'
 import { GET as exportData } from '../../src/pages/api/data/export'
-import type { Db } from '../../src/db/client'
 import { runWithDb } from '../../src/db/database'
 
 let sqlite: Database.Database
 let db: Db
 let locals: App.Locals
-let binding: ReturnType<typeof createSqliteBinding>
+
 beforeEach(async () => {
   sqlite = new Database(':memory:')
   migrateLocalDatabase(sqlite)
-  binding = createSqliteBinding(sqlite)
-  db = drizzle(binding as Parameters<typeof drizzle>[0], { schema })
+  db = createDb(sqlite)
   await db.insert(schema.users).values([
     { id: 'owner', email: 'owner@example.test', createdAt: '2026-01-01', updatedAt: '2026-01-01' },
     { id: 'other', email: 'other@example.test', createdAt: '2026-01-01', updatedAt: '2026-01-01' },
   ])
   locals = {
+    // Route handlers pick the Db up through the runtime-env seam (getDb),
+    // so these tests run production code against this real database.
+    runtimeEnv: { db },
     principal: {
       userId: 'owner',
       email: 'owner@example.test',
       provider: 'test',
       subject: 'owner',
     },
-    runtimeEnv: { finance_tracker_db: binding },
   } as App.Locals
 })
 afterEach(() => sqlite.close())
@@ -86,15 +85,34 @@ it.each(['initialize', 'reset', 'import', 'replace'] as const)(
           openingBalance: 25,
         }),
       )
+      const destination = await runWithDb(
+        db,
+        accountsRepository.create('owner', {
+          name: 'Cartera',
+          kind: 'investment',
+          currency: 'EUR',
+          openingBalance: 0,
+        }),
+      )
+      const instrument = await runWithDb(
+        db,
+        marketRepository.createInstrument({
+          symbol: 'TEST',
+          market: '',
+          type: 'etf',
+          currency: 'EUR',
+        }),
+      )
       await runWithDb(
         db,
         transactionsRepository.create('owner', {
           accountId: account.id,
+          destinationAccountId: destination.id,
           type: 'investment',
           date: '2026-01-01',
           amount: -10,
           currency: 'EUR',
-          operation: { symbol: 'TEST', side: 'buy', units: 1, unitPrice: 10, fee: 0 },
+          operation: { instrumentId: instrument.id, side: 'buy', units: 1, unitPrice: 10, fee: 0 },
         }),
       )
     }
@@ -183,12 +201,15 @@ it('rolls back a command including changes, cursor and result while retaining it
   sqlite.exec(`CREATE TRIGGER fail_result BEFORE UPDATE OF result ON sync_commands
     BEGIN SELECT RAISE(ABORT, 'injected result failure'); END`)
   await expect(
-    runWithDb(db, applyOneCommand('owner', {
-      commandId: 'failed-command',
-      action: 'create',
-      entityType: 'account',
-      data: { name: 'Rollback account', kind: 'cash', currency: 'EUR', openingBalance: 0 },
-    })),
+    runWithDb(
+      db,
+      applyOneCommand('owner', {
+        commandId: 'failed-command',
+        action: 'create',
+        entityType: 'account',
+        data: { name: 'Rollback account', kind: 'cash', currency: 'EUR', openingBalance: 0 },
+      }),
+    ),
   ).rejects.toThrow()
   expect(await runWithDb(db, accountsRepository.listByUser('owner'))).toEqual([])
   expect(await db.select().from(schema.syncChanges)).toEqual([])
@@ -200,7 +221,7 @@ it('rolls back a command including changes, cursor and result while retaining it
   })
 })
 
-it('applies the same command concurrently only once through the production binding', async () => {
+it('applies the same command concurrently only once through one shared connection', async () => {
   const command = {
     commandId: 'same-command',
     action: 'create' as const,
@@ -243,7 +264,9 @@ it('recovers a failed command after its lease expires and replays the committed 
   await expect(runWithDb(db, applyOneCommand('owner', command))).rejects.toMatchObject({
     cause: { message: 'injected result failure' },
   })
-  expect(await runWithDb(db, applyOneCommand('owner', command))).toMatchObject({ status: 'in_progress' })
+  expect(await runWithDb(db, applyOneCommand('owner', command))).toMatchObject({
+    status: 'in_progress',
+  })
   sqlite.exec('DROP TRIGGER fail_result')
   // Advance only this reservation's lease, independent of wall-clock ordering.
   sqlite
@@ -277,22 +300,30 @@ it('rolls back the investment operation and movement with sync metadata on a fin
       openingBalance: 0,
     }),
   )
+  const instrument = await runWithDb(
+    db,
+    marketRepository.createInstrument({ symbol: 'TEST', market: '', type: 'etf', currency: 'EUR' }),
+  )
   sqlite.exec(`CREATE TRIGGER fail_result BEFORE UPDATE OF result ON sync_commands
     BEGIN SELECT RAISE(ABORT, 'injected result failure'); END`)
   await expect(
-    runWithDb(db, applyOneCommand('owner', {
-      commandId: 'investment-command',
-      action: 'create',
-      entityType: 'transaction',
-      data: {
-        accountId: account.id,
-        type: 'investment',
-        date: '2026-01-01',
-        amount: -10,
-        currency: 'EUR',
-        operation: { symbol: 'TEST', side: 'buy', units: 1, unitPrice: 10, fee: 0 },
-      },
-    })),
+    runWithDb(
+      db,
+      applyOneCommand('owner', {
+        commandId: 'investment-command',
+        action: 'create',
+        entityType: 'transaction',
+        data: {
+          accountId: account.id,
+          destinationAccountId: account.id,
+          type: 'investment',
+          date: '2026-01-01',
+          amount: -10,
+          currency: 'EUR',
+          operation: { instrumentId: instrument.id, side: 'buy', units: 1, unitPrice: 10, fee: 0 },
+        },
+      }),
+    ),
   ).rejects.toThrow()
   expect(await db.select().from(schema.transactions)).toEqual([])
   expect(await db.select().from(schema.investmentTradeDetails)).toEqual([])
@@ -304,12 +335,13 @@ it('preserves another user importing concurrently while the first import rolls b
   const loggedError = vi.spyOn(console, 'error').mockImplementation(() => {})
   const entered = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
-  const transaction = binding[interactiveTransaction]
+  const connection = connectionOf(sqlite)
+  const transaction = connection.transaction.bind(connection)
   const enqueued = Promise.withResolvers<void>()
   let started = 0
-  // Hold the real transaction at the backend boundary after the route fails,
+  // Hold the real transaction at the connection after the route fails,
   // letting the other request enqueue before rollback, without timers.
-  binding[interactiveTransaction] = (fn) => {
+  connection.transaction = <T>(fn: () => Promise<T>) => {
     const pending = transaction(async () => {
       try {
         return await fn()
@@ -372,6 +404,7 @@ it.each(['', '?mode=replace'])(
         transactions: [
           {
             accountId: 'broker',
+            destinationAccountId: 'broker',
             type: 'investment',
             date: '2026-01-01',
             amount: -10,

@@ -22,6 +22,8 @@ const EMPTY = {
   contributions: [],
   userInstruments: [],
   wealthSnapshots: [],
+  stockeventsSymbolMappings: [],
+  stockeventsCashSyncEntries: [],
 }
 const REMOTE_ACCOUNT = {
   id: 'remote-account',
@@ -89,7 +91,12 @@ describe('review: read model across devices', () => {
     window.dispatchEvent(new Event('online'))
     await vi.waitFor(() => expect(sync.revision).toBe(1))
     await vi.waitFor(() => expect(sync.syncStatus).toBe('idle'))
-    expect(await sync.getEntityRef('account', REMOTE_ACCOUNT.id)).not.toBeNull()
+    // The received row reaches the State with its version (#624): that is
+    // what a later edit will base on.
+    expect(
+      useFinancialStateStore().accounts.find((account) => account.id === REMOTE_ACCOUNT.id)
+        ?.version,
+    ).toBe(REMOTE_ACCOUNT.version)
     expect(useFinancialStateStore().accounts.map((account) => account.name)).toContain(
       REMOTE_ACCOUNT.name,
     )
@@ -109,17 +116,16 @@ describe('review: read model across devices', () => {
       tradeDetail: {
         symbol: 'VWCE',
         side: 'buy',
-        quantity: '10',
-        price: 120.5,
+        units: 10,
+        unitPrice: 120.5,
         fee: 1.2,
         currency: 'EUR',
       },
     }
-    const transactionChange: Omit<typeof transaction, 'tradeDetail'> & {
-      tradeDetail?: typeof transaction.tradeDetail
-      declared: boolean
-    } = { ...transaction, declared: true }
-    delete transactionChange.tradeDetail
+    // A same-version partial row: no operation fields at all (#307/#623).
+    const { tradeDetail: _omitted, ...changeRest } = transaction
+    void _omitted
+    const transactionChange = { ...changeRest, declared: true }
     let initial = true
     vi.stubGlobal(
       'fetch',

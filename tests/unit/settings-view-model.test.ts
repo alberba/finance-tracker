@@ -85,9 +85,9 @@ describe('buildAssetsViewModel', () => {
       state({
         instruments: [instrument({ id: 'vwce', symbol: 'VWCE' })],
         transactions: [
-          buy({ symbol: 'VWCE', instrumentId: 'vwce' }),
-          buy({ symbol: 'VWCE', instrumentId: 'vwce' }),
-          buy({ symbol: 'VWCE' }),
+          buy({ symbol: 'VWCE', instrumentId: 'vwce', destinationAccountId: 'fund' }),
+          buy({ symbol: 'VWCE', instrumentId: 'vwce', destinationAccountId: 'fund' }),
+          buy({ symbol: 'VWCE', destinationAccountId: 'fund' }),
         ],
       }),
     )
@@ -115,9 +115,7 @@ describe('buildAssetsViewModel', () => {
           { id: 'old', kind: 'investment', name: 'Viejo', openingBalance: 0, archived: true },
         ],
         instruments: [instrument({ id: 'vwce', symbol: 'VWCE' })],
-        transactions: [
-          buy({ symbol: 'VWCE', instrumentId: 'vwce', destinationAccountId: 'old' }),
-        ],
+        transactions: [buy({ symbol: 'VWCE', instrumentId: 'vwce', destinationAccountId: 'old' })],
       }),
     )
 
@@ -125,22 +123,20 @@ describe('buildAssetsViewModel', () => {
     expect(vm.orphanSymbols).toEqual([])
   })
 
-  it('counts a movement without symbol as pending when its category is the asset', () => {
-    const vm = buildAssetsViewModel(
-      state({
-        instruments: [instrument({ id: 'vwce', symbol: 'VWCE' })],
-        transactions: [buy({ categoryId: 'Fondo' })],
-      }),
-    )
-
-    expect(vm.assets[0].pending).toBe(1)
-  })
-
   it('gives an asset the symbols its movements use, not only its instrument symbol', () => {
     const vm = buildAssetsViewModel(
       state({
-        instruments: [instrument({ id: 'aged', symbol: 'AGED.MI', provider: 'yahoo' })],
-        transactions: [buy({ symbol: 'AGED', categoryId: 'Otra', destinationAccountId: 'gold' })],
+        instruments: [
+          instrument({
+            id: 'aged',
+            symbol: 'AGED.MI',
+            provider: 'yahoo',
+          }),
+        ],
+        transactions: [
+          buy({ symbol: 'AGED.MI', instrumentId: 'aged', destinationAccountId: 'gold' }),
+          buy({ symbol: 'AGED', categoryId: 'Otra', destinationAccountId: 'gold' }),
+        ],
       }),
     )
 
@@ -148,9 +144,9 @@ describe('buildAssetsViewModel', () => {
     expect(vm.orphanSymbols).toEqual([])
   })
 
-  it('assigns a symbol by the category of its movements when no instrument matches', () => {
+  it('assigns a symbol by the destination of its movements when no instrument matches (#622)', () => {
     const vm = buildAssetsViewModel(
-      state({ transactions: [buy({ symbol: 'sgln', categoryId: 'Oro' })] }),
+      state({ transactions: [buy({ symbol: 'sgln', destinationAccountId: 'gold' })] }),
     )
 
     expect(vm.assets.find((asset) => asset.id === 'gold')?.symbols).toEqual(['SGLN'])

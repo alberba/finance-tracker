@@ -14,10 +14,13 @@ export const fetchMarketQuotes = (
 ): Effect.Effect<Record<string, Quote>, ApiClientError, ClientHttp> => {
   if (!instruments.length) return Effect.succeed({})
   if (isDemoMode()) return Effect.succeed(fallbackQuotes)
+  // Sin fuente no hay cotización que pedir (#622): se valora a la última operación.
+  const sourced = instruments.filter((instrument) => instrument.provider)
+  if (!sourced.length) return Effect.succeed({})
 
   return requestApiJson<{ quotes?: Record<string, Quote> }>('/api/market/quotes', {
     method: 'POST',
-    body: { instruments, fallbackQuotes },
+    body: { instruments: sourced, fallbackQuotes },
     fallbackMessage: 'No se pudieron cargar las cotizaciones',
   }).pipe(Effect.map((body) => body.quotes || {}))
 }

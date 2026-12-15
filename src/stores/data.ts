@@ -63,7 +63,7 @@ export const useDataStore = defineStore('data', () => {
 
   const summary = computed(() => buildDataSummaryViewModel(financialStateStore.state))
 
-  /** The JSON backup lives in D1 and a restore replaces what is there. */
+  /** The JSON backup lives on the server and a restore replaces what is there. */
   const backsUpServerData = !isDemoMode()
 
   /** Resolves to whether the file was produced; the toast already says why not. */

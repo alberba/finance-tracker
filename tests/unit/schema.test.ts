@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
 /**
- * WP1 acceptance criterion: every table has a `user_id` column and money
+ * Acceptance criterion: every table has a `user_id` column and money
  * columns use `INTEGER` (minimal unit), never `REAL`. Runs the base
  * migration `migrations/0000_base.sql` against a real in-memory SQLite engine
  * (via Node's built-in `node:sqlite`) and inspects `PRAGMA table_info`,
@@ -64,8 +64,7 @@ beforeAll(() => {
   const sql = readFileSync(MIGRATION_PATH, 'utf8')
   // The generated migration uses drizzle-kit's `--> statement-breakpoint`
   // marker between statements; `node:sqlite` executes one statement at a
-  // time via `exec`, so split on it the same way `wrangler d1 migrations`
-  // does internally.
+  // time via `exec`, so split on it.
   const statements = sql
     .split('--> statement-breakpoint')
     .map((s) => s.trim())

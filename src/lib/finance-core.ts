@@ -1,7 +1,6 @@
-import type { Category } from '../scripts/types'
-import { categoryNameOf } from './categories'
 import { ALL_MONTHS, type Month, type MonthOrStart } from './month'
 import { round2 } from './number'
+import { isTrade, movementType } from '../domain/transactions/movement-types'
 
 export { round2 }
 
@@ -137,7 +136,8 @@ export function computeAccountBalance(
   transactions.forEach((item) => {
     const isOrigin = item.accountId === accountId
     // A saving also lands in its destination account (ADR 0007).
-    const isDestination = item.type === 'saving' && item.destinationAccountId === accountId
+    const flow = movementType(item.type)?.flow
+    const isDestination = flow === 'transfer' && item.destinationAccountId === accountId
     if (!isOrigin && !isDestination) {
       return
     }
@@ -147,13 +147,13 @@ export function computeAccountBalance(
     }
 
     const amount = Number(item.amount || 0)
-    if (item.type === 'saving') {
+    if (flow === 'transfer') {
       // Moves between cash accounts: out of the origin, into the destination, net worth unchanged.
       if (isOrigin) balance -= amount
       if (isDestination) balance += amount
-    } else if (item.type === 'income') {
+    } else if (flow === 'in') {
       balance += amount
-    } else if (item.type === 'expense' || item.type === 'investment') {
+    } else if (flow === 'out') {
       balance -= amount
     }
   })
@@ -162,38 +162,16 @@ export function computeAccountBalance(
 }
 
 /**
- * Whether a category label names this investment asset (by slug or by the
- * asset's own name). This is the fallback attribution for movements that
- * carry no destination account: ADR-0012 abolished the instrument's fixed
- * account, so only the movement itself — its destination first, then this
- * category match — decides where it belongs.
- */
-export function matchesInvestmentAsset(category: string, asset: Entity): boolean {
-  if (!category || !asset) {
-    return false
-  }
-  const categorySlug = slug(category)
-  return (
-    categorySlug === asset.id || category.toLowerCase() === String(asset.name || '').toLowerCase()
-  )
-}
-
-/**
- * Whether an investment movement belongs to an investment account. The rule
- * (ADR-0012): the movement's own destination account decides alone; without
- * one, the category match decides. A destination that is no longer one of
- * the accounts does not decide, so the movement is not orphaned by it.
+ * Whether an investment movement belongs to an investment account. The
+ * account is the movement's own destination (#622, ADR 0012): mandatory on
+ * every operation, and the only rule — the instrument's former fixed
+ * account and the category (ADR 0011's order) no longer attribute anything.
  */
 export function movementBelongsToInvestmentAsset(
   tx: Pick<Transaction, 'categoryId' | 'instrumentId' | 'destinationAccountId'>,
   asset: Entity,
-  assets: Entity[],
-  categoryName?: string,
 ): boolean {
-  if (tx.destinationAccountId && assets.some((item) => item.id === tx.destinationAccountId)) {
-    return tx.destinationAccountId === asset.id
-  }
-  return matchesInvestmentAsset(categoryName ?? '', asset)
+  return Boolean(tx.destinationAccountId) && tx.destinationAccountId === asset.id
 }
 
 export function computeInvestmentValue(
@@ -202,7 +180,6 @@ export function computeInvestmentValue(
   assets: Entity[],
   transactions: Transaction[],
   snapshots: Record<string, Snapshot>,
-  categories: readonly Category[] = [],
 ): number {
   const asset = assets.find((item) => item.id === assetId)
   if (!asset) {
@@ -219,21 +196,14 @@ export function computeInvestmentValue(
   }
 
   transactions.forEach((item) => {
-    if (item.type !== 'investment') {
+    if (!isTrade(item.type)) {
       return
     }
     const txMonth = Number(item.month)
     if (txMonth <= startMonth || txMonth > month) {
       return
     }
-    if (
-      !movementBelongsToInvestmentAsset(
-        item,
-        asset,
-        assets,
-        categoryNameOf(categories, item.categoryId),
-      )
-    ) {
+    if (!movementBelongsToInvestmentAsset(item, asset)) {
       return
     }
     value += Number(item.amount || 0)
@@ -271,7 +241,6 @@ export function getWealthByMonth(
   accounts: Entity[],
   transactions: Transaction[],
   snapshots: Record<string, Snapshot>,
-  categories: readonly Category[] = [],
 ): WealthTotals {
   const investmentAssets = accounts.filter((item) => item.kind === 'investment')
   const liquidity = accounts
@@ -282,15 +251,7 @@ export function getWealthByMonth(
     )
   const investment = investmentAssets.reduce(
     (sum, item) =>
-      sum +
-      computeInvestmentValue(
-        item.id,
-        month,
-        investmentAssets,
-        transactions,
-        snapshots,
-        categories,
-      ),
+      sum + computeInvestmentValue(item.id, month, investmentAssets, transactions, snapshots),
     0,
   )
   const liabilitiesValue = accounts

@@ -2,6 +2,7 @@ import { createRequire } from 'node:module'
 import { expect, type APIRequestContext, type Page } from '@playwright/test'
 import { DEFAULT_INVESTMENT_GROUPING } from '../../src/lib/investment-grouping'
 import type { State } from '../../src/scripts/types'
+import { parseSyncBootstrap } from '../../src/lib/client/sync-read-model'
 import { projectSyncState } from '../../src/lib/client/state-projection'
 import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { monthFromISO } from '../../src/scripts/utils'
@@ -145,10 +146,14 @@ function buildSeedExport(seed: State) {
         accountingMonth:
           monthFromISO(transaction.date) === transaction.month ? null : transaction.month,
         remoteOperation: transaction.remoteOperation,
+        destinationAccountId:
+          transaction.destinationAccountId && accountIds.has(transaction.destinationAccountId)
+            ? transaction.destinationAccountId
+            : null,
         operation: transaction.side
           ? {
               side: transaction.side,
-              symbol: transaction.symbol,
+              instrumentId: transaction.instrumentId,
               units: transaction.units,
               unitPrice: transaction.unitPrice,
               fee: transaction.fee,
@@ -202,14 +207,16 @@ function buildSeedExport(seed: State) {
     })),
     userInstruments: seed.instruments.map((i) => ({
       instrumentId: i.id,
-      quoteConfig: {
-        type: i.type,
-        symbol: i.symbol,
-        market: i.market,
-        currency: i.currency,
-        provider: i.provider,
-        active: i.active,
-      },
+    })),
+    instruments: seed.instruments.map((i) => ({
+      id: i.id,
+      symbol: i.symbol,
+      normalizedSymbol: i.symbol.toUpperCase(),
+      market: i.market,
+      provider: i.provider ?? null,
+      quoteSymbol: i.quoteSymbol ?? null,
+      assetClass: i.type,
+      currency: i.currency,
     })),
     stockeventsSymbolMappings: seed.stockEvents.symbolMappings.map((m) => ({
       ...m,
@@ -253,7 +260,7 @@ export async function readScenarioState(page: Page): Promise<State> {
   await new FinanceTrackerPage(page).waitForSync()
   const response = await page.request.get('/api/bootstrap')
   expect(response.ok()).toBe(true)
-  return projectSyncState(await response.json())
+  return projectSyncState(parseSyncBootstrap(await response.json()))
 }
 
 /** Installs scenario edits through the existing backup contract, then reloads the app. */
@@ -279,7 +286,8 @@ export async function holdVwceInFondos(page: Page): Promise<void> {
         id: 'e2e-vwce',
         type: 'etf',
         symbol: 'VWCE',
-        market: 'XETRA',
+        // Mercado propio: la semilla ya trae un VWCE de Xetra con sus compras.
+        market: 'E2E',
         currency: 'EUR',
         provider: 'yahoo',
         active: true,
@@ -302,6 +310,7 @@ export async function holdVwceInFondos(page: Page): Promise<void> {
             (category) => category.kind === 'investment' && category.name === 'Fondos Indexados',
           )?.id ?? null,
         description: `Compra ${units} VWCE`,
+        destinationAccountId: state.accounts.find((a) => a.name === 'Fondos Indexados')!.id,
         amount: units * unitPrice,
         side: 'buy' as const,
         units,

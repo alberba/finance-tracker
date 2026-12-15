@@ -15,7 +15,7 @@ RUN --mount=type=cache,id=finance-tracker-bun,target=/root/.bun/install/cache bu
 FROM dependencies AS development
 RUN mkdir -p data .astro node_modules/.vite node_modules/.vite-temp node_modules/.astro && chown node:node /app data .astro node_modules/.vite node_modules/.vite-temp node_modules/.astro
 USER node
-ENV NODE_ENV=development DEPLOY_TARGET=node SQLITE_PATH=/app/data/finance.sqlite ASTRO_DEV_BACKGROUND=0
+ENV NODE_ENV=development SQLITE_PATH=/app/data/finance.sqlite ASTRO_DEV_BACKGROUND=0
 EXPOSE 4321
 CMD ["sh", "-c", "node scripts/local-init.mjs && exec node node_modules/astro/bin/astro.mjs dev --host 0.0.0.0 --port 4321"]
 
@@ -23,11 +23,10 @@ FROM dependencies AS production-dependencies
 RUN --mount=type=cache,id=finance-tracker-bun,target=/root/.bun/install/cache rm -rf node_modules && bun install --frozen-lockfile --production
 
 FROM dependencies AS build
-COPY astro.config.ts tsconfig.json wrangler.toml sentry.server.config.ts sentry.client.config.js ./
+COPY astro.config.ts tsconfig.json sentry.client.config.js ./
 COPY server ./server
 COPY src ./src
 COPY public ./public
-ENV DEPLOY_TARGET=node
 RUN bun run build
 
 FROM node:24.16.0-bookworm-slim

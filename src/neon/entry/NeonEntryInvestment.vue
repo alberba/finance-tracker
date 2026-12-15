@@ -39,6 +39,7 @@ const { formatMoney } = useMoneyFormatter()
 const SIDES: ReadonlyArray<{ value: InvestmentSide; label: string }> = [
   { value: 'buy', label: 'Compra' },
   { value: 'sell', label: 'Venta' },
+  { value: 'opening', label: 'Apertura' },
 ]
 
 function nowTime(): string {
@@ -63,7 +64,7 @@ const form = reactive({
     activeInvestmentAccountId(props.preset?.destinationAccountId) ??
     activeInvestmentAccountId(
       props.preset?.symbol
-        ? investmentStore.lastUsedInvestmentAccountId(props.preset.symbol)
+        ? investmentStore.defaultInvestmentAccountId(props.preset.symbol)
         : undefined,
     ) ??
     financialStateStore.activeInvestmentAccounts[0]?.id ??
@@ -86,7 +87,7 @@ watch(
   () => form.symbol,
   (symbol) => {
     if (investmentAccountPicked) return
-    const account = activeInvestmentAccountId(investmentStore.lastUsedInvestmentAccountId(symbol))
+    const account = activeInvestmentAccountId(investmentStore.defaultInvestmentAccountId(symbol))
     if (account) form.investmentAccountId = account
   },
 )
@@ -283,7 +284,13 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
 
   <div class="bg-bg rounded-field flex items-center justify-between gap-3 px-3 py-2.5">
     <span class="text-muted min-w-0 text-[13px] font-bold">
-      {{ selling ? 'Total de la venta' : 'Total de la compra' }}
+      {{
+        selling
+          ? 'Total de la venta'
+          : form.side === 'opening'
+            ? 'Apertura (sin importe)'
+            : 'Total de la compra'
+      }}
     </span>
     <output
       class="font-display shrink-0 text-[24px] leading-tight font-bold tracking-tight tabular-nums"
