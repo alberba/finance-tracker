@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed } from 'vue'
 
 import NeonBarDetail from '../../ui/NeonBarDetail.vue'
 import { OPERATION_ICONS } from './asset-icons'
 import { assetHref } from './asset-route'
 import { type AssetDetail } from './asset-view-model'
 import NeonInvestmentAssetPositions from './NeonInvestmentAssetPositions.vue'
-import NeonInvestmentAssetChart from './NeonInvestmentAssetChart.vue'
+import NeonInvestmentAccountChart from './NeonInvestmentAccountChart.vue'
 import NeonInvestmentAssetYears from './NeonInvestmentAssetYears.vue'
 import NeonInvestmentQuote from './NeonInvestmentQuote.vue'
 import { TONE_TEXT } from './view-model'
@@ -17,7 +17,7 @@ import { useMarketStore } from '../../../stores/market'
 // desktop one (NeonInvestmentAsset). The top bar keeps only «‹ VWCE». Two
 // screens, each an entry of the history (asset-route):
 //
-// - The summary: the asset's name and its price, the chart edge to edge (read
+// - The summary: the asset's name and its chart (read
 //   with the finger, the mouse or the arrows), a button with the units held
 //   that opens the movements, and «Tu posición» with a ring of its weight.
 // - The movements: the units in big figures with «Comprar» and «Vender» under
@@ -37,7 +37,7 @@ const emit = defineEmits<{
 const RING = 2 * Math.PI * 45
 
 // An account that holds one instrument charts its quote; with several or none,
-// the price of each operation against the average buy price.
+// its own evolution.
 const marketStore = useMarketStore()
 const instrument = computed(() => {
   const [only, ...others] = props.detail.positions
@@ -45,17 +45,6 @@ const instrument = computed(() => {
     ? marketStore.instruments.find((item) => item.id === only.instrumentId)
     : undefined
 })
-
-// The chart rests on today's point; a finger on it (or the arrow keys) reads another.
-const hot = ref<number | null>(null)
-const reading = computed(() => {
-  const points = props.detail.chart?.points ?? []
-  return points[hot.value ?? points.length - 1]
-})
-watch(
-  () => props.movements,
-  () => (hot.value = null),
-)
 
 function onBack(event: MouseEvent): void {
   event.preventDefault()
@@ -95,7 +84,7 @@ const PRESS =
   >
     <section
       class="grid min-w-0 gap-2.5"
-      :aria-label="instrument ? 'Cotización' : 'Precio y tus operaciones'"
+      :aria-label="instrument ? 'Cotización' : 'Evolución de la cuenta'"
     >
       <p
         class="font-display text-h1-detail tracking-h1 m-0 -mbe-2 leading-[1.15] font-bold"
@@ -105,25 +94,7 @@ const PRESS =
       </p>
 
       <NeonInvestmentQuote v-if="instrument" :instrument="instrument" touch />
-      <template v-else-if="detail.chart && reading">
-        <p
-          class="text-muted text-note m-0 flex min-h-[1.6em] flex-wrap items-baseline gap-x-3.5 gap-y-0.5 font-bold tabular-nums"
-          aria-live="polite"
-          data-asset-reading
-        >
-          <span
-            class="font-display text-text basis-full text-[38px] leading-[1.1] font-semibold tracking-[-0.02em]"
-          >
-            {{ reading.price }}
-          </span>
-          <span :class="TONE_TEXT[reading.deltaTone]">{{ reading.delta }}</span>
-          <span class="text-text order-2 font-extrabold">{{ reading.date }}</span>
-        </p>
-        <NeonInvestmentAssetChart v-model:hot="hot" :chart="detail.chart" touch :class="BLEED" />
-      </template>
-      <p v-else class="text-muted text-note m-0">
-        Aún no hay operaciones con precio para dibujar la gráfica.
-      </p>
+      <NeonInvestmentAccountChart v-else :chart="detail.chart" touch />
     </section>
 
     <div class="flex px-2">

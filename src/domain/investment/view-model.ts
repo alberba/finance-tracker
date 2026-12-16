@@ -53,6 +53,8 @@ export interface InvestmentAccount {
   weight: number
   /** Gain over invested capital per chart point, same labels as the portfolio chart. */
   series: ChartSeries
+  /** Value and what had gone in at each of those points. */
+  evolution: Array<{ value: number; invested: number }>
 }
 
 export interface InvestmentDashboardViewModel {
@@ -135,6 +137,10 @@ export function buildInvestmentDashboardViewModel(
 
   const accounts: InvestmentAccount[] = valued.map(({ asset, value }) => {
     const invested = computeInvestedCapitalByAsset(state, asset.id, month)
+    const evolution = chartPoints.map((m) => ({
+      value: computeInvestmentValue(state, asset.id, m),
+      invested: computeInvestedCapitalByAsset(state, asset.id, m),
+    }))
     return {
       id: asset.id,
       name: asset.name,
@@ -145,13 +151,9 @@ export function buildInvestmentDashboardViewModel(
       weight: positionTotal > 0 ? (value / positionTotal) * 100 : 0,
       series: {
         name: asset.name,
-        values: chartPoints.map((m) =>
-          toGainPercent(
-            computeInvestmentValue(state, asset.id, m),
-            computeInvestedCapitalByAsset(state, asset.id, m),
-          ),
-        ),
+        values: evolution.map((point) => toGainPercent(point.value, point.invested)),
       },
+      evolution,
     }
   })
 

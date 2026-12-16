@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 
 import NeonDetailHeader from '../../ui/NeonDetailHeader.vue'
 import { OPERATION_ICONS } from './asset-icons'
 import { type AssetDetail } from './asset-view-model'
 import NeonInvestmentAssetPositions from './NeonInvestmentAssetPositions.vue'
-import NeonInvestmentAssetChart from './NeonInvestmentAssetChart.vue'
+import NeonInvestmentAccountChart from './NeonInvestmentAccountChart.vue'
 import NeonInvestmentAssetYears from './NeonInvestmentAssetYears.vue'
 import NeonInvestmentQuote from './NeonInvestmentQuote.vue'
 import { TONE_TEXT } from './view-model'
@@ -13,9 +13,9 @@ import { useMarketStore } from '../../../stores/market'
 
 // The detail of an asset in Inversión (#439), desktop. The header is
 // the detail header («‹ VWCE», DESIGN.md): the arrow and the symbol, nothing
-// else. Under it two columns of cards: on the main one the price against the
-// operations that were made (the chart reads with the mouse or the arrow keys)
-// and the operations by year, with buying and selling; beside it, held in view
+// else. Under it two columns of cards: on the main one the quote or the
+// account's evolution (the chart reads with the mouse or the arrow keys) and
+// the operations by year, with buying and selling; beside it, held in view
 // while the list scrolls, the position: what it is worth, its result and its
 // figures.
 const props = defineProps<{ detail: AssetDetail }>()
@@ -27,16 +27,8 @@ const emit = defineEmits<{
   sell: [event: MouseEvent]
 }>()
 
-// The chart rests on today's point; moving over it (or the arrow keys) reads
-// another one, and the line above it says which.
-const hot = ref<number | null>(null)
-const reading = computed(() => {
-  const points = props.detail.chart?.points ?? []
-  return points[hot.value ?? points.length - 1]
-})
-
 // An account that holds one instrument charts its quote; with several or none,
-// the price of each operation against the average buy price. Each instrument's
+// its own evolution. Each instrument's
 // own quote is its own detail's business.
 const marketStore = useMarketStore()
 const instrument = computed(() => {
@@ -107,47 +99,12 @@ function onBack(event: MouseEvent): void {
                   {{ instrument.quoteSymbol || instrument.symbol }}
                 </span>
               </template>
-              <template v-else>Precio y tus operaciones</template>
+              <template v-else>Evolución de la cuenta</template>
             </h2>
-            <span
-              v-if="!instrument && detail.chart"
-              class="text-muted inline-flex items-center gap-3.5 text-xs font-bold"
-              aria-hidden="true"
-            >
-              <span class="inline-flex items-center gap-1.5">
-                <span class="bg-text size-2.5 rounded-full"></span>
-                Compra
-              </span>
-              <span class="inline-flex items-center gap-1.5">
-                <span class="border-text size-2.5 rounded-full border-2"></span>
-                Venta
-              </span>
-            </span>
           </header>
 
           <NeonInvestmentQuote v-if="instrument" :instrument="instrument" />
-          <template v-else-if="detail.chart && reading">
-            <p
-              class="m-0 flex min-h-[1.6em] flex-wrap items-baseline gap-x-3 gap-y-0.5 font-bold tabular-nums"
-              aria-live="polite"
-              data-asset-reading
-            >
-              <span
-                class="font-display text-[clamp(1.5rem,3cqi,2.25rem)] leading-[1.05] font-semibold tracking-[-0.03em]"
-              >
-                {{ reading.price }}
-              </span>
-              <span class="text-muted text-note">{{ reading.date }}</span>
-              <span class="text-note" :class="TONE_TEXT[reading.deltaTone]">
-                {{ reading.delta }}
-              </span>
-              <span v-if="reading.note" class="text-muted text-note">{{ reading.note }}</span>
-            </p>
-            <NeonInvestmentAssetChart v-model:hot="hot" :chart="detail.chart" />
-          </template>
-          <p v-else class="text-muted text-note m-0">
-            Aún no hay operaciones con precio para dibujar la gráfica.
-          </p>
+          <NeonInvestmentAccountChart v-else :chart="detail.chart" />
         </section>
 
         <section

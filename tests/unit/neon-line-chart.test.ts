@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildLineChart, chartPaths, frameMap, reframe } from '../../src/neon/ui/line-chart'
+import {
+  buildLineChart,
+  CHART_HEIGHT,
+  chartPaths,
+  frameMap,
+  reframe,
+} from '../../src/neon/ui/line-chart'
 
 describe('buildLineChart', () => {
   it('gives every point its place as a share of the width and of the height', () => {
@@ -17,6 +23,16 @@ describe('buildLineChart', () => {
     const chart = buildLineChart([500, 500, 500])
     expect(chart.line).not.toContain('NaN')
     expect(chart.ticks.length).toBeGreaterThan(0)
+  })
+
+  it('keeps the dashed reference inside the box when it runs above or below the series', () => {
+    const { reference } = buildLineChart([100, 110], [50, 300])
+    const heights = [...reference!.matchAll(/[ML][\d.-]+ ([\d.-]+)/g)].map((match) =>
+      Number(match[1]),
+    )
+    expect(heights).toHaveLength(2)
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(0)
+    expect(Math.max(...heights)).toBeLessThanOrEqual(CHART_HEIGHT)
   })
 
   it('draws nothing with a single point', () => {

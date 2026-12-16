@@ -308,6 +308,15 @@ function step(event: KeyboardEvent): void {
         class="motion-safe:animate-draw absolute inset-y-0 inset-s-(--plot-start) h-full w-[calc(100%-var(--chart-gutter))] overflow-visible"
         :class="travelling && '[clip-path:inset(-10%_-2px_-10%_0)]'"
       >
+        <path
+          v-if="chart.reference"
+          :d="chart.reference"
+          fill="none"
+          stroke="var(--color-faint)"
+          stroke-width="1"
+          stroke-dasharray="4 4"
+          vector-effect="non-scaling-stroke"
+        />
         <NeonChartSeries :line="solidLine" :area="shown.area" :tail="tail" :color="color" />
       </svg>
       <span

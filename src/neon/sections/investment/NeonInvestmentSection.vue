@@ -290,7 +290,6 @@ const evolution = useAccountEvolution({
 const asset = computed(() =>
   route.selected.value
     ? assetDetail(state.value, vm.value, route.selected.value, {
-        compact: !desktopFrame.value,
         evolution: evolution.value,
       })
     : null,
