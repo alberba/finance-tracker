@@ -128,6 +128,12 @@ function identityMatch(id: string): EntityMatch {
   return (entity) => entity.id === id
 }
 
+/**
+ * The version a row has when its `create` is applied: what a person who changes a row they have
+ * just added is looking at. If another device got there first, it conflicts and is rebased.
+ */
+const CREATED_VERSION = 1
+
 function warn(entityType: SyncEntityType, localId: string, verb: string): void {
   if (typeof console !== 'undefined') {
     console.warn(
@@ -239,9 +245,9 @@ export function awaitQueuedCreate(
 
 /**
  * Enqueues an `update` addressed by id with the version the intention
- * captured when the person accepted it, or folds the patch into its
- * still-queued `create` when it captured none (the create has not been
- * acknowledged). It never re-reads the version the `State` carries by the
+ * captured when the person accepted it. When it captured none, the row is one
+ * this device has just added: the patch folds into its still-queued `create`,
+ * or follows it as its own command once the create has been sent. It never re-reads the version the `State` carries by the
  * time it runs (#626 review): a fresher version landing meanwhile is the
  * other device's change, and sending it would overwrite that change
  * without the conflict/rebase notice. Warns (does not throw) if neither
@@ -260,11 +266,15 @@ export function syncUpdate(
         yield* enqueueUpdate(syncStore, entityType, { entityId: localId, version }, patch),
       )
     }
-    const merged = yield* syncStore.mergeIntoPendingCreateEffect(
-      entityType,
-      identityMatch(localId),
-      patch,
-    )
+    const matches = identityMatch(localId)
+    const merged =
+      (yield* syncStore.sentCreateIdEffect(entityType, matches)) === null &&
+      (yield* syncStore.mergeIntoPendingCreateEffect(entityType, matches, patch))
+    // Asked again after merging: the create may have left meanwhile, without the patch.
+    if ((yield* syncStore.sentCreateIdEffect(entityType, matches)) !== null) {
+      const created = { entityId: localId, version: CREATED_VERSION }
+      return Boolean(yield* enqueueUpdate(syncStore, entityType, created, patch))
+    }
     if (merged) return true
     warn(entityType, localId, 'actualizar')
     return false
@@ -273,8 +283,8 @@ export function syncUpdate(
 
 /**
  * Enqueues a `remove` addressed by id with the version the intention
- * captured when the person accepted it, or cancels the still-queued
- * `create` if the entity never synced. Like `syncUpdate`, it never
+ * captured when the person accepted it, cancels the still-queued `create` of
+ * a row that never left this device, or follows one already sent. Like `syncUpdate`, it never
  * re-reads the current `State` version as a fallback. Warns if neither
  * applies.
  */
@@ -288,7 +298,12 @@ export function syncRemove(
     if (typeof version === 'number') {
       return Boolean(yield* enqueueRemove(syncStore, entityType, { entityId: localId, version }))
     }
-    const cancelled = yield* syncStore.cancelPendingCreateEffect(entityType, identityMatch(localId))
+    const matches = identityMatch(localId)
+    if ((yield* syncStore.sentCreateIdEffect(entityType, matches)) !== null) {
+      const created = { entityId: localId, version: CREATED_VERSION }
+      return Boolean(yield* enqueueRemove(syncStore, entityType, created))
+    }
+    const cancelled = yield* syncStore.cancelPendingCreateEffect(entityType, matches)
     if (cancelled) return true
     warn(entityType, localId, 'eliminar')
     return false
@@ -332,6 +347,12 @@ export function syncUpsertByKey(
         { entityId: existing.id, version: existing.version },
         updateData,
       )
+      return
+    }
+    const sentId = yield* syncStore.sentCreateIdEffect(entityType, matches)
+    if (sentId !== null) {
+      const created = { entityId: sentId, version: CREATED_VERSION }
+      yield* enqueueUpdate(syncStore, entityType, created, updateData)
       return
     }
     const merged = yield* syncStore.mergeIntoPendingCreateEffect(entityType, matches, data)
