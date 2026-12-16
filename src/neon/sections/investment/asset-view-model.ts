@@ -10,6 +10,7 @@ import type {
 import { accountsOfKind } from '../../../lib/accounts'
 import { movementBelongsToInvestmentAsset } from '../../../lib/finance-core'
 import {
+  formatCompactMoney,
   formatDecimal,
   formatMoney,
   formatNumber,
@@ -19,21 +20,14 @@ import {
 } from '../../../lib/format'
 import { round2 } from '../../../lib/number'
 import type { State, Transaction } from '../../../scripts/types'
+import { buildLineChart, type LabelledLineChart } from '../../ui/line-chart'
 import { groupByYear, isOperation, newestFirst, type AssetYear } from './movements'
-import { resultFigures, signedPct, sparkPath, toneOf, UNPRICED_NOTE, type Tone } from './view-model'
+import { resultFigures, sparkPath, UNPRICED_NOTE, type Tone } from './view-model'
 
 // The detail of an asset in Inversión (artboard «Inversión · detalle de
-// activo (VWCE) · 2560 px», #439): what it is worth and how it did, its price
-// against the operations that were made, a few figures and the operations
-// themselves by year. Everything here is words and figures already formatted;
-// the components only lay them out.
-//
-// The mobile frame asks for a compact chart (`{ compact: true }`, #440); the rest
-// is the same detail.
-//
-// The app keeps no price history per asset, so the price line is drawn through
-// what is known: the price of each operation and today's price (the position's
-// value over its units).
+// activo (VWCE) · 2560 px», #439): what it is worth and how it did, month by
+// month, a few figures and the operations by year. Everything here is words and
+// figures already formatted; the components only lay them out.
 
 export interface AssetFigure {
   key: 'value' | 'result' | 'invested' | 'weight'
@@ -44,36 +38,10 @@ export interface AssetFigure {
   tone: Tone
 }
 
-/** A point of the price line: an operation. */
-export interface AssetPoint {
-  /** Share of the width (0–100). */
-  left: number
-  /** Share of the height from above (0–100). */
-  top: number
-  x: number
-  y: number
-  /** The date of the operation. */
-  date: string
-  price: string
-  /** Against the average buy price: «+4,2 % frente a tu media». */
-  delta: string
-  deltaTone: Tone
-  /** «Compra del 3 mar 2026». */
-  note: string
-  operation: 'buy' | 'sell'
-}
-
-export interface AssetChart {
-  viewBox: string
-  line: string
-  area: string
-  /** The average buy price as a dashed line, when it is inside the range. */
-  average: { d: string; top: number } | null
-  /** Years (or months, in a short history) under the line. */
-  ticks: Array<{ left: number; text: string }>
-  /** From the oldest operation to the newest. */
-  points: AssetPoint[]
-  label: string
+/** The account month by month: what it is worth against what went in (dashed). */
+export interface AccountChart extends LabelledLineChart {
+  /** What had gone in at each point, written out. */
+  invested: string[]
 }
 
 export interface AssetFact {
@@ -151,7 +119,7 @@ export interface AssetDetail {
   /** Some position has no quote: its value is its share of the account's. */
   unpricedNote: string | null
   figures: AssetFigure[]
-  chart: AssetChart | null
+  chart: AccountChart
   facts: AssetFact[]
   /** The units held, «15» and «títulos»; null for an asset without units. */
   units: { count: string; word: string } | null
@@ -162,28 +130,7 @@ export interface AssetDetail {
   entry: Omit<InvestmentEntryPreset, 'side'>
 }
 
-interface ChartFrame {
-  width: number
-  height: number
-  pad: { left: number; right: number; top: number; bottom: number }
-}
-
-/** The desktop chart, beside «En cifras». */
-const WIDE: ChartFrame = {
-  width: 880,
-  height: 280,
-  pad: { left: 8, right: 24, top: 16, bottom: 28 },
-}
-/** The mobile chart, edge to edge under the price (artboard «… móvil · Pixel 10»). */
-const COMPACT: ChartFrame = {
-  width: 412,
-  height: 266,
-  pad: { left: 14, right: 14, top: 24, bottom: 34 },
-}
 const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
-
-const round1 = (value: number) => Math.round(value * 10) / 10
-const share = (value: number, total: number) => Math.round((value / total) * 10000) / 100
 
 /** The asset's movements, newest first. */
 function assetMovements(state: State, position: InvestmentAccount): Transaction[] {
@@ -197,114 +144,36 @@ function assetMovements(state: State, position: InvestmentAccount): Transaction[
     .sort(newestFirst)
 }
 
-function parseDay(isoDate: string): number {
-  return Date.parse(`${isoDate.slice(0, 10)}T00:00:00Z`)
-}
-
-function tickLabels(first: number, last: number): Array<{ time: number; text: string }> {
-  const start = new Date(first)
-  const end = new Date(last)
-  const spanYears = end.getUTCFullYear() - start.getUTCFullYear()
-  const ticks: Array<{ time: number; text: string }> = []
-  if (spanYears >= 1) {
-    const step = spanYears > 6 ? 2 : 1
-    for (let year = start.getUTCFullYear() + 1; year <= end.getUTCFullYear(); year += step) {
-      ticks.push({ time: Date.UTC(year, 0, 1), text: String(year) })
-    }
-    return ticks
-  }
-  for (let month = start.getUTCMonth() + 1; ; month++) {
-    const time = Date.UTC(start.getUTCFullYear(), month, 1)
-    if (time > last) break
-    ticks.push({ time, text: MONTHS[new Date(time).getUTCMonth()] })
-  }
-  return ticks
-}
-
 /**
- * The price line: one point per operation, over time, ending at the newest.
- * There is no point for today: the asset's value divided by its units is not a
- * price (a movement without units inflates it), and the symbol's quote is not
- * shown yet (#524). Null without two operations on different days.
+ * The evolution of the account over the year, one point per month close after
+ * the opening one. It starts with the account's first money, so the months
+ * before it don't flatten the rest. An account can hold several instruments,
+ * whose prices share no scale (#570): what adds up is their value.
  */
-export function assetChart(
-  account: Pick<InvestmentAccount, 'name'>,
-  average: number | null,
-  movements: readonly Transaction[],
-  frame: ChartFrame = WIDE,
-): AssetChart | null {
-  const { width, height, pad: inset } = frame
-  const operations = movements
-    .filter((tx) => isOperation(tx) && Number(tx.unitPrice) > 0)
-    .map((tx) => ({ tx, time: parseDay(tx.date), price: Number(tx.unitPrice) }))
-    .sort((a, b) => a.time - b.time)
-  if (!operations.length) return null
-  const last = operations.at(-1)!
-  const end = last.time
-  if (end <= operations[0].time) return null
-
-  const sequence = operations
-  const prices = sequence.map((point) => point.price)
-  let low = Math.min(...prices, average ?? Infinity)
-  let high = Math.max(...prices, average ?? -Infinity)
-  const pad = (high - low) * 0.08 || high * 0.05 || 1
-  low -= pad
-  high += pad
-  // Two nearly equal prices must not read as a wild swing: keep a minimum span.
-  const minSpan = last.price * 0.4
-  if (high - low < minSpan) {
-    const middle = (high + low) / 2
-    low = middle - minSpan / 2
-    high = middle + minSpan / 2
-  }
-
-  const first = operations[0].time
-  const plotWidth = width - inset.left - inset.right
-  const plotHeight = height - inset.top - inset.bottom
-  const x = (time: number) => round1(inset.left + ((time - first) / (end - first)) * plotWidth)
-  const y = (price: number) => round1(inset.top + (1 - (price - low) / (high - low)) * plotHeight)
-
-  const line = sequence
-    .map((point, index) => `${index ? 'L' : 'M'}${x(point.time)} ${y(point.price)}`)
-    .join(' ')
-  const baseline = height - inset.bottom
-  const area = `${line} L${x(end)} ${baseline} L${x(first)} ${baseline} Z`
-
-  const points = sequence.map<AssetPoint>((point) => {
-    const versusAverage = average ? (point.price / average - 1) * 100 : 0
-    const side = point.tx.side === 'sell' ? 'sell' : 'buy'
+function accountChart({ name, evolution }: InvestmentAccount, year: number): AccountChart {
+  const funded = evolution.findIndex((point) => point.value !== 0 || point.invested !== 0)
+  const start = Math.min(Math.max(funded, 0), evolution.length - 2)
+  const shown = evolution.slice(start)
+  const geometry = buildLineChart(
+    shown.map((point) => point.value),
+    shown.map((point) => point.invested),
+  )
+  const invested = shown.map((point) => formatMoney(point.invested))
+  const readings = shown.map((point, index) => {
+    const month = start + index
     return {
-      x: x(point.time),
-      y: y(point.price),
-      left: share(x(point.time), width),
-      top: share(y(point.price), height),
-      date: formatShortDate(point.tx.date),
-      price: formatMoney(round2(point.price)),
-      delta: average ? `${signedPct(versusAverage)} frente a tu media` : '',
-      deltaTone: toneOf(versusAverage),
-      note: side === 'sell' ? 'Venta' : 'Compra',
-      operation: side,
+      name: month ? `${MONTHS[month - 1]} ${year}` : `Inicio de ${year}`,
+      value: formatMoney(point.value),
+      note: `has puesto ${invested[index]}`,
     }
   })
-
-  const averageInside = average !== null && average > low && average < high
-  const history = `${formatShortDate(operations[0].tx.date)} – ${formatShortDate(last.tx.date)}`
   return {
-    viewBox: `0 0 ${width} ${height}`,
-    line,
-    area,
-    average: averageInside
-      ? {
-          d: `M${inset.left} ${y(average)} H${width - inset.right}`,
-          top: share(y(average), height),
-        }
-      : null,
-    ticks: tickLabels(first, end).map(({ time, text }) => ({
-      left: share(x(time), width),
-      text,
-    })),
-    points,
-    label: `Precio de ${account.name} (${history}): ${formatMoney(round2(operations[0].price))} en la primera operación y ${formatMoney(round2(last.price))} en la última, con ${operations.length} ${operations.length === 1 ? 'operación marcada' : 'operaciones marcadas'}.`,
+    ...geometry,
+    labels: shown.map((_, index) => (start + index ? MONTHS[start + index - 1] : 'inicio')),
+    tickLabels: geometry.ticks.map((tick) => formatCompactMoney(tick.value)),
+    readings,
+    invested,
+    label: `Evolución de ${name}: lo que vale frente a lo que has puesto`,
   }
 }
 
@@ -415,7 +284,7 @@ export function assetDetail(
   state: State,
   vm: InvestmentDashboardViewModel,
   positionId: string,
-  { compact = false, evolution = [] }: { compact?: boolean; evolution?: PositionEvolution[] } = {},
+  { evolution = [] }: { evolution?: PositionEvolution[] } = {},
 ): AssetDetail | null {
   const position = vm.accounts.find((candidate) => candidate.id === positionId)
   if (!position) return null
@@ -457,7 +326,7 @@ export function assetDetail(
         tone: 'neutral',
       },
     ],
-    chart: assetChart(position, average, movements, compact ? COMPACT : WIDE),
+    chart: accountChart(position, state.year),
     facts: assetFacts(average, movements),
     units: unitsHeld(single),
     position: assetPosition(position, average),

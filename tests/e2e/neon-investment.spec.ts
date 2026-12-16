@@ -194,6 +194,23 @@ test.describe('Inversión', () => {
     ).toBeVisible()
   })
 
+  test('una cuenta con dos instrumentos dibuja su evolución y se recorre mes a mes', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.goto()
+    // Fondos Indexados already holds FNDX in the seed.
+    await holdVwceInFondos(page)
+    await tracker.openInvestment()
+    await tracker.investmentSection.getByRole('button', { name: 'Ver Fondos Indexados' }).click()
+    await expect(tracker.investmentSection.getByRole('link', { name: 'VWCE' })).toBeVisible()
+    await expect(tracker.investmentSection.getByRole('link', { name: 'FNDX' })).toBeVisible()
+
+    const evolution = tracker.investmentSection.getByRole('slider', { name: /^Evolución de / })
+    await evolution.press('ArrowLeft')
+    await expect(evolution).toHaveAttribute('aria-valuetext', /^feb 2026: .+€, has puesto .+€$/)
+  })
+
   test('abre un instrumento desde las posiciones de su cuenta, vuelve a la cuenta y sobrevive a la recarga', async ({
     page,
     tracker,

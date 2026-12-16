@@ -19,6 +19,8 @@ export interface LineChartGeometry {
   lastTop: number
   /** Every point of the line: `x` is the share of the width (0–100), `top` of the height from above. */
   points: Array<{ x: number; top: number }>
+  /** `d` of the dashed line the series is read against, when there is one. */
+  reference?: string
 }
 
 /** The geometry with what to write around it: month labels, gridline values and a name. */
@@ -43,16 +45,22 @@ export function niceStep(raw: number): number {
 const round1 = (value: number) => Math.round(value * 10) / 10
 const round2 = (value: number) => Math.round(value * 100) / 100
 
-export function buildLineChart(values: readonly number[]): LineChartGeometry {
+/** `reference` is a second series on the same points and scale, drawn dashed. */
+export function buildLineChart(
+  values: readonly number[],
+  reference: readonly number[] = [],
+): LineChartGeometry {
   if (values.length < 2) return { line: '', area: '', ticks: [], lastTop: 50, points: [] }
-  const min = Math.min(...values)
-  const max = Math.max(...values)
+  const min = Math.min(...values, ...reference)
+  const max = Math.max(...values, ...reference)
   const span = max - min || Math.abs(max) * 0.1 || 1
   const low = min - span * 0.08
   const high = max + span * 0.08
   const x = (index: number) => round1((index / (values.length - 1)) * CHART_WIDTH)
   const y = (value: number) => round1(CHART_HEIGHT - ((value - low) / (high - low)) * CHART_HEIGHT)
-  const line = values.map((value, index) => `${index ? 'L' : 'M'}${x(index)} ${y(value)}`).join(' ')
+  const path = (series: readonly number[]) =>
+    series.map((value, index) => `${index ? 'L' : 'M'}${x(index)} ${y(value)}`).join(' ')
+  const line = path(values)
   // A gridline hugging the top or bottom edge would crowd the month labels or the card's title.
   const gridlines = (step: number) => {
     const found: LineChartGeometry['ticks'] = []
@@ -75,6 +83,7 @@ export function buildLineChart(values: readonly number[]): LineChartGeometry {
       x: round2((index / (values.length - 1)) * 100),
       top: round2((y(value) / CHART_HEIGHT) * 100),
     })),
+    ...(reference.length ? { reference: path(reference) } : {}),
   }
 }
 

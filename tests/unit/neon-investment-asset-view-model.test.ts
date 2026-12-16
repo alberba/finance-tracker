@@ -238,33 +238,29 @@ describe('assetDetail', () => {
   })
 })
 
-describe('assetDetail · gráfica de precio', () => {
-  it('dibuja un punto por operación, en orden de fecha y sin punto de hoy', () => {
-    const chart = detailOf('fondos')?.chart
-    expect(chart?.points.map((point) => [point.date, point.price, point.operation])).toEqual([
-      ['10 ene 2026', '100,00 €', 'buy'],
-      ['15 feb 2026', '120,00 €', 'buy'],
-      ['5 mar 2026', '130,00 €', 'sell'],
+describe('assetDetail · evolución de la cuenta', () => {
+  it('con varios instrumentos sigue el valor de la cuenta desde el primer dinero, no los precios de cada uno', () => {
+    const { transactions } = portfolio()
+    const state = portfolio({
+      transactions: [
+        ...transactions.filter((tx) => tx.side === 'buy'),
+        {
+          ...operation('t5', 'Fondos', '2026-03-02', 'buy', 2, 50),
+          symbol: 'IWDA',
+          instrumentId: 'i-iwda',
+        },
+      ],
+    })
+
+    const chart = detailOf('fondos', state)?.chart
+
+    // The year opens at zero: the line starts in January, with the first purchase.
+    expect(chart?.readings.map((point) => [point.name, point.value])).toEqual([
+      ['ene 2026', '1.001,50\u00a0€'],
+      ['feb 2026', '2.201,50\u00a0€'],
+      ['mar 2026', '1.980,00\u00a0€'],
     ])
-    expect(chart?.points[0].left).toBeLessThan(chart?.points[2].left ?? 0)
-  })
-
-  it('compara cada precio con la media de compra', () => {
-    const [first, , sale] = detailOf('fondos')?.chart?.points ?? []
-    expect(first.delta).toBe('−9,1 % frente a tu media')
-    expect(first.deltaTone).toBe('loss')
-    expect(sale.delta).toBe('+18,2 % frente a tu media')
-    expect(sale.note).toBe('Venta')
-  })
-
-  it('sin operaciones con precio no hay gráfica', () => {
-    expect(detailOf('oro')?.chart).toBeNull()
-  })
-
-  it('el texto alternativo cuenta el recorrido del precio', () => {
-    expect(detailOf('fondos')?.chart?.label).toBe(
-      'Precio de Fondos (10 ene 2026 – 5 mar 2026): 100,00 € en la primera operación y 130,00 € en la última, con 3 operaciones marcadas.',
-    )
+    expect(chart?.invested).toEqual(['1.001,50\u00a0€', '2.201,50\u00a0€', '2.301,50\u00a0€'])
   })
 })
 
