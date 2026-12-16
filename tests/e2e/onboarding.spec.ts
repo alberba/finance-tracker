@@ -268,6 +268,9 @@ test.describe('Puesta en marcha (sync)', () => {
       const backup = await exported.body()
       await initialize(context.request)
       await openSetup(page)
+      // Opening the wizard is itself a change; a restore is refused while any is still unsent.
+      await expectSettings(context.request, { onboardingPresented: 1 })
+      await expect(page.locator('#sidebar-sync-status')).toHaveText(/^Sincronizado ·/)
       const imported = page.waitForResponse((response) =>
         response.url().includes('/api/data/import?mode=replace'),
       )
