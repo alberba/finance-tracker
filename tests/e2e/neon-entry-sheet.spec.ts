@@ -13,7 +13,7 @@ const TYPES = [
   { label: 'Gasto', description: 'Hoja gasto' },
   { label: 'Ingreso', description: 'Hoja ingreso' },
   { label: 'Ahorro', description: 'Hoja ahorro' },
-  { label: 'Inversión', description: 'Hoja inversión' },
+  { label: 'Inversión', description: 'Compra 2 VWCE' },
 ] as const
 
 test.describe('Mini modal de alta', () => {
@@ -57,13 +57,26 @@ test.describe('Mini modal de alta', () => {
     for (const { label, description } of TYPES) {
       await expect(sheet(page)).toBeVisible()
       await tracker.pickEntryType(label)
-      await typeOnKeypad(sheet(page), '12,34')
-      await expect(sheet(page).getByRole('textbox', { name: 'Importe' })).toHaveValue('12,34')
-      await sheet(page).getByLabel('Nota').fill(description)
       if (label === 'Inversión') {
+        // It asks for the operation: an amount alone is not an investment (#622).
+        const purchase = page.getByRole('dialog', { name: 'Nueva inversión' })
+        await purchase.getByLabel('Símbolo').fill('VWCE')
+        await purchase.getByLabel('Títulos').fill('2')
+        await purchase.getByLabel('Precio', { exact: true }).fill('100')
+        const saved = expectSyncCommand(
+          page,
+          (command) =>
+            command.action === 'create' &&
+            command.entityType === 'transaction' &&
+            command.data.type === 'investment',
+        )
         await tracker.entrySaveButton.click()
+        await saved
         await expect(sheet(page)).toBeHidden()
       } else {
+        await typeOnKeypad(sheet(page), '12,34')
+        await expect(sheet(page).getByRole('textbox', { name: 'Importe' })).toHaveValue('12,34')
+        await sheet(page).getByLabel('Nota').fill(description)
         await sheet(page).getByRole('button', { name: 'Guardar y añadir otro' }).click()
         await expect(sheet(page)).toBeVisible()
         await expect(sheet(page).getByLabel('Nota')).toHaveValue('')
@@ -302,6 +315,8 @@ test.describe('Editar y confirmar un pendiente', () => {
         id: 'vwce-rule',
         type: 'investment',
         accountId: state.accounts[0].id,
+        // Required since #622: the investment account the titles land in.
+        destinationAccountId: state.accounts.find((account) => account.kind === 'investment')!.id,
         categoryId: state.categories.find(
           (c) => c.kind === 'investment' && c.name === 'Fondos Indexados',
         )!.id,
@@ -336,7 +351,7 @@ test.describe('Editar y confirmar un pendiente', () => {
     await openPendingEdit(page, 'Alquiler')
     await expect(amount).toHaveValue('900')
     const pendingAfterCancel = (await readScenarioState(page)).pendingMovements.find(
-      (item) => item.ruleId === 'rent-rule',
+      (item) => item.description === 'Alquiler',
     )
     expect(pendingAfterCancel).toMatchObject({ status: 'pending', amount: 900 })
 
@@ -365,7 +380,7 @@ test.describe('Editar y confirmar un pendiente', () => {
     await tracker.reload()
     await expect(page.locator('[data-pending-trigger]')).toHaveAccessibleName('Por confirmar')
     const state = await readScenarioState(page)
-    expect(state.pendingMovements.find((item) => item.ruleId === 'rent-rule')).toMatchObject({
+    expect(state.pendingMovements.find((item) => item.description === 'Alquiler')).toMatchObject({
       status: 'confirmed',
       amount: 950,
     })

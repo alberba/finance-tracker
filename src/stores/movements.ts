@@ -23,7 +23,7 @@ import {
   type MovementRemoval,
 } from '../lib/client/movement-commands'
 import { accountingYear, buildMonthGroups, registryYears } from '../domain/transactions/registry'
-import { hasCashDestination, isTrade, isTransfer } from '../domain/transactions/movement-types'
+import { carriesDestination, isTrade, isTransfer } from '../domain/transactions/movement-types'
 import {
   isTransactionType,
   type BudgetType,
@@ -123,6 +123,8 @@ export interface EditedSubscriptionInput {
 
 const SAVING_ACCOUNTS_MESSAGE =
   'El ahorro necesita una cuenta de efectivo de origen y otra distinta de destino.'
+const INVESTMENT_OPERATION_MESSAGE =
+  'Una inversión necesita su símbolo, sus títulos y su precio: regístrala como compra o venta.'
 
 function currentYear(): number {
   return Number(todayISO().slice(0, 4))
@@ -285,6 +287,11 @@ export const useMovementsStore = defineStore('movements', () => {
       showToast(SAVING_ACCOUNTS_MESSAGE)
       return false
     }
+    // The server refuses an investment without its operation (#622); the investment store adds those.
+    if (isTrade(input.type)) {
+      showToast(INVESTMENT_OPERATION_MESSAGE)
+      return false
+    }
 
     const transaction: Transaction = {
       id: uid('tx'),
@@ -405,8 +412,8 @@ export const useMovementsStore = defineStore('movements', () => {
       showToast('Tipo de movimiento no válido.')
       return
     }
-    if (hasCashDestination(newType)) {
-      showToast('Un ahorro necesita cuenta destino: edítalo uno a uno.')
+    if (carriesDestination(newType)) {
+      showToast('Un ahorro o una inversión necesitan más datos: apúntalos uno a uno.')
       return
     }
 

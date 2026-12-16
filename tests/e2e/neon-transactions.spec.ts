@@ -210,16 +210,16 @@ test.describe('Movimientos', () => {
     await expect(bar).toContainText('2 seleccionados')
     await expect(bar).toContainText('−23,00 €')
 
-    await bar.getByLabel('Cambiar tipo').selectOption('investment')
-    await bar.getByLabel('Cambiar categoría').selectOption('Fondos Indexados')
+    await bar.getByLabel('Cambiar tipo').selectOption('income')
+    await bar.getByLabel('Cambiar categoría').selectOption('Nómina')
     await bar.getByRole('button', { name: 'Aplicar' }).click()
-    await expect(row(page, 'Fondos Indexados')).toHaveCount(2)
+    await expect(row(page, 'Nómina')).toHaveCount(2)
     await expect(bar).toContainText('2 seleccionados')
 
     // The change stays after reloading.
     await tracker.reload()
     await tracker.transactionSearch.fill('e2e-lote')
-    await expect(row(page, 'Fondos Indexados')).toHaveCount(2)
+    await expect(row(page, 'Nómina')).toHaveCount(2)
     await ledger(page).getByRole('button', { name: 'Seleccionar e2e-lote-a' }).click()
     await section(page).getByRole('button', { name: 'Seleccionar todo' }).click()
 

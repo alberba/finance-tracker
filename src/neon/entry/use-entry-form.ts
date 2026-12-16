@@ -12,7 +12,7 @@ import { monthFromISO, todayISO } from '../../scripts/utils'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useMovementsStore } from '../../stores/movements'
 import { useRecurringStore } from '../../stores/recurring'
-import { hasCashDestination, isTrade } from '../../domain/transactions/movement-types'
+import { carriesDestination, isTrade } from '../../domain/transactions/movement-types'
 import { categoryIcon } from '../ui/category-icons'
 import { ENTRY_TYPES, nextAccountingMonth } from './entry-types'
 
@@ -97,7 +97,13 @@ export function useEntryForm(hooks: EntryFormHooks) {
     { op: '×', label: 'Multiplicar' },
     { op: '÷', label: 'Dividir' },
   ] as const satisfies ReadonlyArray<{ op: CalcOp; label: string }>
-  const KEY_OPS: Partial<Record<string, CalcOp>> = { '+': '+', '-': '−', '*': '×', x: '×', '/': '÷' }
+  const KEY_OPS: Partial<Record<string, CalcOp>> = {
+    '+': '+',
+    '-': '−',
+    '*': '×',
+    x: '×',
+    '/': '÷',
+  }
   const calcTerms = ref<Array<{ amount: string; op: CalcOp }>>([])
   const calcShown = computed(() =>
     calcTerms.value.map((term) => `${grouped(term.amount)} ${term.op}`).join(' '),
@@ -200,9 +206,12 @@ export function useEntryForm(hooks: EntryFormHooks) {
     })
     return Math.abs(operation.signedAmount)
   })
-  // A saving never lands in the account it leaves.
+  // An investment lands in an investment account (#622); a saving, in a cash account other than the
+  // one it leaves.
   const destinationOptions = computed(() =>
-    accountOptions.value.filter((option) => option.value !== form.accountId),
+    isTrade(form.type)
+      ? assetOptions.value
+      : accountOptions.value.filter((option) => option.value !== form.accountId),
   )
   const accountName = computed(
     () => accountOptions.value.find((option) => option.value === form.accountId)?.label ?? '',
@@ -213,8 +222,8 @@ export function useEntryForm(hooks: EntryFormHooks) {
         ?.label ?? '',
   )
 
-  /** The type moves money to a destination account it cannot go without (a saving). */
-  const needsDestination = computed(() => hasCashDestination(form.type))
+  /** The type moves money to a destination account it cannot go without (a saving, an investment). */
+  const needsDestination = computed(() => carriesDestination(form.type))
   const isTradeType = computed(() => isTrade(form.type))
   const showOperation = computed(() => editing.value && isTradeType.value)
   const SIDE_OPTIONS: ReadonlyArray<{ value: InvestmentSide; label: string }> = [
@@ -453,7 +462,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
     if (!outcome.accepted) {
       showToast(
         showOperation.value
-          ? 'Revisa la descripción, la fecha, el símbolo, los títulos y el precio.'
+          ? 'Revisa la descripción, la fecha, la cuenta destino, el símbolo, los títulos y el precio.'
           : 'Revisa la descripción, la fecha y que el importe sea mayor que 0.',
       )
       return
