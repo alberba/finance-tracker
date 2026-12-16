@@ -198,6 +198,13 @@ test.describe('Inversión', () => {
     page,
     tracker,
   }) => {
+    // The month closes arrive late, with the chart already being read.
+    let arrive = () => {}
+    const arrived = new Promise<void>((resolve) => (arrive = resolve))
+    await page.route('**/api/market/closes?**', async (route) => {
+      await arrived
+      await route.fulfill({ json: { closes: [400, 500, 600, 700] } })
+    })
     await tracker.goto()
     // Fondos Indexados already holds FNDX in the seed.
     await holdVwceInFondos(page)
@@ -208,7 +215,15 @@ test.describe('Inversión', () => {
 
     const evolution = tracker.investmentSection.getByRole('slider', { name: /^Evolución de / })
     await evolution.press('ArrowLeft')
-    await expect(evolution).toHaveAttribute('aria-valuetext', /^feb 2026: .+€, has puesto .+€$/)
+    const february = /^feb 2026: .+€, has puesto .+€$/
+    await expect(evolution).toHaveAttribute('aria-valuetext', february)
+
+    // Prices that arrive draw each position without taking the reader back to the top of the page.
+    const line = tracker.investmentSection.getByRole('img', { name: /^Evolución de VWCE/ })
+    await expect(line).toHaveCount(0)
+    arrive()
+    await expect(line).toBeVisible()
+    await expect(evolution).toHaveAttribute('aria-valuetext', february)
   })
 
   test('abre un instrumento desde las posiciones de su cuenta, vuelve a la cuenta y sobrevive a la recarga', async ({
