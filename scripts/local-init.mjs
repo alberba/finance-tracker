@@ -29,10 +29,26 @@ export function migrateLocalDatabase(sqlite, directory = resolve('migrations')) 
   }
   for (const name of files) {
     if (sqlite.prepare('SELECT name FROM local_migrations WHERE name = ?').get(name)) continue
-    sqlite.transaction(() => {
-      sqlite.exec(readFileSync(resolve(directory, name), 'utf8'))
-      sqlite.prepare('INSERT INTO local_migrations VALUES (?)').run(name)
-    })()
+    // SQLite ignores `PRAGMA foreign_keys` inside a transaction, so the
+    // `foreign_keys=OFF` at the top of a table-rebuild migration does nothing
+    // there: the DROP TABLE of the old parent then fails on any row that
+    // references it. Switch it off around the transaction instead and check the
+    // result before committing (https://sqlite.org/lang_altertable.html#otheralter).
+    sqlite.pragma('foreign_keys = OFF')
+    try {
+      sqlite.transaction(() => {
+        sqlite.exec(readFileSync(resolve(directory, name), 'utf8'))
+        const violations = sqlite.pragma('foreign_key_check')
+        if (violations.length > 0) {
+          throw new Error(
+            `La migración ${name} deja ${violations.length} filas que violan una clave foránea.`,
+          )
+        }
+        sqlite.prepare('INSERT INTO local_migrations VALUES (?)').run(name)
+      })()
+    } finally {
+      sqlite.pragma('foreign_keys = ON')
+    }
   }
   sqlite.exec(
     'CREATE TABLE IF NOT EXISTS app_state (id TEXT PRIMARY KEY, payload TEXT NOT NULL, updated_at TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 0)',
