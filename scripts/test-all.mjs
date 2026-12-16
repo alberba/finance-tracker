@@ -37,12 +37,13 @@ async function run([name, args, executable = 'bun']) {
   phases.push({ name, seconds: (performance.now() - start) / 1000, status })
   return status === 0
 }
-// Vitest stays native; browser tests use the same image as CI on every desktop OS.
+// Browsers run natively. `--linux` puts Chromium in Playwright's Linux image instead, to look into a
+// failure only CI shows: on a Mac that takes more than twice the time and 3.5 GB for the VM.
 const browserOnly = process.argv.includes('--browser-only')
-const native = Boolean(process.env.CI) || browserOnly
+const linux = process.argv.includes('--linux') && !process.env.CI && !browserOnly
 const selected = browserOnly ? commands.slice(1) : [commands[0]]
 if (!browserOnly) {
-  if (native) selected.push(...commands.slice(1))
+  if (!linux) selected.push(...commands.slice(1))
   else {
     selected.push([
       'Linux browser suite',
@@ -51,10 +52,20 @@ if (!browserOnly) {
     ])
   }
 }
-// Browser runtimes own separate databases, ports and Vite caches. Vitest runs
-// first to keep its module transforms away from the browsers' CPU load.
-if (browserOnly) await Promise.all(selected.map(run))
-else if (await run(selected[0])) await Promise.all(selected.slice(1).map(run))
+// Never more than two browsers at once, which is what fits in a laptop's memory: the functional suite
+// opens two by itself; sync and authentication open one each, so they go together. A red Vitest
+// stops here; a red browser suite does not hide the others.
+const alone = selected.filter((phase) => phase !== commands[2] && phase !== commands[3])
+const together = selected.filter((phase) => !alone.includes(phase))
+let go = true
+for (const phase of alone) {
+  const ok = await run(phase)
+  if (!ok && phase === commands[0]) {
+    go = false
+    break
+  }
+}
+if (go) await Promise.all(together.map(run))
 const seconds = (performance.now() - started) / 1000
 const passed = phases.length === selected.length && phases.every(({ status }) => status === 0)
 const date = new Date().toISOString()
