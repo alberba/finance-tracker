@@ -23,7 +23,9 @@ FROM dependencies AS production-dependencies
 RUN --mount=type=cache,id=finance-tracker-bun,target=/root/.bun/install/cache rm -rf node_modules && bun install --frozen-lockfile --production
 
 FROM dependencies AS build
-COPY astro.config.ts tsconfig.json sentry.client.config.js ./
+COPY astro.config.ts tsconfig.json sentry.client.config.js sentry.client.deferred.js ./
+# astro.config.ts imports this plugin; without it the config does not load.
+COPY scripts/lib/vite-hoist-transitive-imports.ts ./scripts/lib/
 COPY server ./server
 COPY src ./src
 COPY public ./public
