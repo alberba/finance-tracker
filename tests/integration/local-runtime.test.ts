@@ -1,5 +1,8 @@
 import Database from 'better-sqlite3'
 import { sql } from 'drizzle-orm'
+import { copyFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { createDb, runInTransaction, type Db } from '../../src/db/sqlite'
 import { migrateLocalDatabase, provisionLocalAdministrator } from '../../scripts/local-init.mjs'
@@ -29,6 +32,30 @@ it('reapplies migrations without losing financial data', async () => {
   })
   migrateLocalDatabase(sqlite)
   expect(await db.select().from(schema.users)).toMatchObject([{ id: 'owner' }])
+})
+
+it('migrates a database whose instruments are already in use without dropping them', () => {
+  const baseOnly = mkdtempSync(join(tmpdir(), 'base-only-'))
+  copyFileSync('migrations/0000_base.sql', join(baseOnly, '0000_base.sql'))
+  const old = new Database(':memory:')
+  try {
+    migrateLocalDatabase(old, baseOnly)
+    old.exec(`
+      INSERT INTO users (id, email, created_at, updated_at) VALUES ('owner', 'o@example.test', '2026-01-01', '2026-01-01');
+      INSERT INTO market_instruments (id, symbol, normalized_symbol, provider, currency, created_at, updated_at)
+        VALUES ('btc', 'BTC', 'BTC', 'coingecko', 'EUR', '2026-01-01', '2026-01-01');
+      INSERT INTO user_instruments (id, user_id, instrument_id, created_at, updated_at)
+        VALUES ('held', 'owner', 'btc', '2026-01-01', '2026-01-01');
+    `)
+    migrateLocalDatabase(old)
+    expect(old.prepare('SELECT instrument_id FROM user_instruments').all()).toEqual([
+      { instrument_id: 'btc' },
+    ])
+    expect(old.pragma('foreign_keys', { simple: true })).toBe(1)
+  } finally {
+    old.close()
+    rmSync(baseOnly, { recursive: true })
+  }
 })
 
 it('rolls back every statement when an atomic batch fails', async () => {
