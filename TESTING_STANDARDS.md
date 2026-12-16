@@ -115,16 +115,19 @@ narrativa.
 ## Ejecución
 
 - `bun run test` es el comando por defecto (las tres capas). Durante el trabajo, acota por fichero o
-  proyecto (`bunx vitest run --project unit <ruta>`); no esperes al final para el bucle rojo.
+  capa (`bun run test:unit <ruta>`); no esperes al final para el bucle rojo.
   `bun run test:changed` corre solo los tests que importan lo que has cambiado sin commitear
   (`bun run test:changed main`, lo cambiado en la rama); la suite completa, en el gate.
 - Verificación final, antes de la PR: `bun run gate` (dependencias, documentos, lint, tipos y suite) y
   después las specs E2E que cubren lo que has tocado; el CI ejecuta las suites de navegador completas.
-  El gate ya paraleliza sus pasos y solo enseña la cola de los que fallan (logs en `.scratch/gate/`):
+  El gate va paso a paso, reutiliza el lint y los tipos de lo que no ha cambiado (`.scratch/cache/`) y
+  solo enseña la cola de los que fallan (logs en `.scratch/gate/`):
   no lo cortes con `| tail` ni lo repitas para ver el error. Un cambio solo de Markdown no necesita
   gate: `bun run check:docs` y `git diff --check`.
 - Las suites pesadas (Vitest completo, `gate`, E2E) van una detrás de otra, nunca a la vez: compiten
-  por CPU y una corrida interrumpida no deja resultado.
+  por CPU y memoria, y una corrida interrumpida no deja resultado.
+- Los ficheros de Vitest comparten worker salvo los que sustituyen módulos (`vi.mock`, `vi.hoisted`…),
+  que van aparte solos (`vitest.shared.ts`): un test limpia los globales, stores y relojes que toca.
 - E2E: `bun run test:e2e:install` una vez; `bun run test:e2e --project=chromium` para funcional;
   `bun run test:e2e:sync` para offline y sincronización.
 - Worktrees: `bun run setup:worktree` antes de probar. `bun run test:e2e` arranca su propio servidor en un
