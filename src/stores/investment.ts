@@ -170,6 +170,10 @@ export const useInvestmentStore = defineStore('investment', () => {
       input.categoryId,
       computed.normalizedSymbol,
     )
+    if (!categoryId) {
+      showToast('Selecciona una categoría de inversión.')
+      return false
+    }
     const destinationAccountId = resolveDestination(
       input.destinationAccountId,
       computed.normalizedSymbol,

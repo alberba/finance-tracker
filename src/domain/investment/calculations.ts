@@ -72,7 +72,8 @@ export function resolveInvestmentCategory(
     state.categories.find((category) => isTrade(category.kind) && category.name === name)?.id ??
     null
   if (isBitvavoBrokerAccount(state, accountId)) {
-    return investmentCategory('Crypto')
+    const crypto = investmentCategory('Crypto')
+    if (crypto) return crypto
   }
   const normalized = String(categoryId || '').trim()
   if (normalized) {

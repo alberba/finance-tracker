@@ -409,3 +409,125 @@ describe('NeonEntrySheet: mes contable visible y en todos los flujos (#573)', ()
     expect(useEntrySheet().open.value).toBe(true)
   })
 })
+
+describe('NeonEntrySheet: lo que falta para apuntar una inversión (#330)', () => {
+  const requirements = (wrapper: Awaited<ReturnType<typeof openSheet>>) =>
+    wrapper
+      .findAll('[data-investment-requirement]')
+      .map((row) => row.attributes('data-investment-requirement'))
+
+  async function create(wrapper: Awaited<ReturnType<typeof openSheet>>, name?: string) {
+    if (name) await wrapper.get('[name="requirementName"]').setValue(name)
+    await wrapper.get('form').trigger('submit')
+    await nextTick()
+  }
+
+  async function buy(wrapper: Awaited<ReturnType<typeof openSheet>>) {
+    await wrapper.get('[name="symbol"]').setValue('VWCE')
+    await wrapper.get('[name="units"]').setValue('2')
+    await wrapper.get('[name="unitPrice"]').setValue('100')
+    await wrapper.get('form').trigger('submit')
+  }
+
+  beforeEach(() => {
+    useUiStore().ui.activeSection = 'investment'
+  })
+
+  it('sin cuentas, las crea en la hoja y deja apuntar la compra en ellas', async () => {
+    const store = useFinancialStateStore()
+    store.commitState((draft) => {
+      draft.accounts = []
+      draft.categories = draft.categories.filter((category) => category.kind !== 'investment')
+    })
+    const wrapper = await openSheet()
+
+    expect(requirements(wrapper)).toEqual(['cash', 'investment'])
+    expect(wrapper.find('[name="symbol"]').exists()).toBe(false)
+
+    await wrapper.get('[name="requirementBalance"]').setValue('1500')
+    await create(wrapper, 'Nómina')
+    await create(wrapper, 'Trade Republic')
+    await buy(wrapper)
+
+    const [bank, broker] = store.state.accounts
+    expect(bank).toMatchObject({ kind: 'cash', name: 'Nómina', openingBalance: 1500 })
+    expect(broker).toMatchObject({ kind: 'investment', name: 'Trade Republic', openingBalance: 0 })
+    expect(transactions()[0]).toMatchObject({
+      accountId: bank?.id,
+      destinationAccountId: broker?.id,
+      categoryId: store.state.categories.find((item) => item.name === 'Trade Republic')?.id,
+    })
+  })
+
+  it('desde Apuntar, elegir «Inversión» también pide la cuenta que falta', async () => {
+    useUiStore().ui.activeSection = 'transactions'
+    const wrapper = await openSheet()
+    await wrapper.get('[data-entry-type="investment"]').trigger('click')
+
+    expect(requirements(wrapper)).toEqual(['investment'])
+    await wrapper.get('[data-entry-type="expense"]').trigger('click')
+    expect(requirements(wrapper)).toEqual([])
+    await wrapper.get('[data-entry-type="investment"]').trigger('click')
+
+    await create(wrapper, 'Trade Republic')
+    await buy(wrapper)
+
+    const broker = useFinancialStateStore().state.accounts.find(
+      (account) => account.kind === 'investment',
+    )
+    expect(transactions()[0]).toMatchObject({ symbol: 'VWCE', destinationAccountId: broker?.id })
+  })
+
+  it('sin categoría de inversión, la pide antes de mostrar la operación', async () => {
+    const store = useFinancialStateStore()
+    store.commitState((draft) => {
+      draft.accounts.push({ id: 'tr', kind: 'investment', name: 'TR', openingBalance: 0 })
+      draft.categories = draft.categories.filter((category) => category.kind !== 'investment')
+    })
+    const wrapper = await openSheet()
+
+    expect(requirements(wrapper)).toEqual(['category'])
+
+    await create(wrapper)
+    await buy(wrapper)
+
+    const category = store.state.categories.find((item) => item.kind === 'investment')
+    expect(category?.name).toBe('Inversión')
+    expect(transactions()[0]).toMatchObject({ categoryId: category?.id })
+  })
+
+  it.each([
+    ['sin «Crypto» guarda la categoría ofrecida', false, 'Fondos'],
+    ['con «Crypto» la impone', true, 'Crypto'],
+  ])('un broker Bitvavo %s', async (_case, withCrypto, expected) => {
+    useFinancialStateStore().commitState((draft) => {
+      draft.accounts = [
+        { id: 'bitvavo', kind: 'cash', name: 'Bitvavo', openingBalance: 0 },
+        { id: 'cripto', kind: 'investment', name: 'Cripto', openingBalance: 0 },
+      ]
+      if (withCrypto)
+        draft.categories.push({ id: 'Crypto', kind: 'investment', name: 'Crypto', sortOrder: 1 })
+    })
+    const wrapper = await openSheet()
+    await buy(wrapper)
+
+    expect(transactions()[0]).toMatchObject({ categoryId: expected })
+  })
+
+  it('si la categoría desaparece con la hoja abierta, no guarda ni crea el instrumento', async () => {
+    const store = useFinancialStateStore()
+    store.commitState((draft) => {
+      draft.accounts.push({ id: 'tr', kind: 'investment', name: 'TR', openingBalance: 0 })
+    })
+    const wrapper = await openSheet()
+    store.commitState((draft) => {
+      draft.categories = draft.categories.filter((category) => category.kind !== 'investment')
+    })
+    await buy(wrapper)
+
+    expect(showToast).toHaveBeenCalledWith('Selecciona una categoría de inversión.')
+    expect(transactions()).toHaveLength(0)
+    expect(store.state.instruments).toHaveLength(0)
+    expect((wrapper.get('[name="symbol"]').element as HTMLInputElement).value).toBe('VWCE')
+  })
+})

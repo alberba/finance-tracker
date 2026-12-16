@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto'
+import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
+import type { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { syncTestHeaders } from './seed-sync'
 
-test('sin cuentas no se apuntan movimientos, y crear una lo desbloquea', async ({
-  page,
-  tracker,
-  testUserEmail,
-}) => {
+async function startWithoutAccounts(
+  page: Page,
+  tracker: FinanceTrackerPage,
+  testUserEmail: string,
+) {
   await tracker.goto()
   // Start from a clean slate through the supported state APIs: reset wipes the
   // seeded scenario (accounts, movements, categories) and re-seeds defaults,
@@ -28,6 +30,14 @@ test('sin cuentas no se apuntan movimientos, y crear una lo desbloquea', async (
   })
   expect(completed.ok(), await completed.text()).toBe(true)
   await tracker.reload()
+}
+
+test('sin cuentas no se apuntan movimientos, y crear una lo desbloquea', async ({
+  page,
+  tracker,
+  testUserEmail,
+}) => {
+  await startWithoutAccounts(page, tracker, testUserEmail)
 
   const create = tracker.transactionsSection.getByRole('button', {
     name: 'Nuevo movimiento',
@@ -61,4 +71,30 @@ test('sin cuentas no se apuntan movimientos, y crear una lo desbloquea', async (
   await tracker.openTransactions()
   await expect(create).toBeDisabled()
   await expect(requirement).toBeVisible()
+})
+
+test('sin cuentas, la hoja de Inversión las crea y apunta la compra', async ({
+  page,
+  tracker,
+  testUserEmail,
+}) => {
+  await startWithoutAccounts(page, tracker, testUserEmail)
+
+  await tracker.openInvestment()
+  await tracker.openEntrySheet()
+  const sheet = tracker.entrySheet
+  await sheet.getByLabel('Nombre').fill('Nómina')
+  await sheet.getByRole('button', { name: 'Crear una cuenta', exact: true }).click()
+  await sheet.getByLabel('Nombre').fill('Trade Republic')
+  await sheet.getByRole('button', { name: 'Crear una cuenta de inversión' }).click()
+
+  await sheet.getByLabel('Símbolo').fill('VWCE')
+  await sheet.getByLabel('Títulos').fill('2')
+  await sheet.getByLabel('Precio').fill('100')
+  await tracker.entrySaveButton.click()
+  await expect(sheet).toBeHidden()
+  // After a reload: the purchase and its accounts were kept, not only shown.
+  await tracker.reload()
+  await tracker.openTransactions()
+  await expect(tracker.transactionsSection.getByText(/VWCE/).first()).toBeVisible()
 })

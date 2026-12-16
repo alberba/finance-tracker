@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 import { useAccountRequirement } from '../../composables/useAccountRequirement'
 import { useEntrySheet } from '../../composables/useEntrySheet'
+import { useUiStore } from '../../stores/ui'
 
 // «Apuntar» button of the mobile frame (DESIGN.md, FAB): a round «+» beside the
 // floating bottom bar that opens the entry sheet, on every screen. A screen that
@@ -8,6 +11,9 @@ import { useEntrySheet } from '../../composables/useEntrySheet'
 // takes the place: it hides.
 const { needsAccount } = useAccountRequirement()
 const { openEntrySheet } = useEntrySheet()
+const uiStore = useUiStore()
+// In Inversión the sheet itself creates the account that is missing (#330).
+const disabled = computed(() => needsAccount.value && uiStore.ui.activeSection !== 'investment')
 </script>
 
 <template>
@@ -15,7 +21,7 @@ const { openEntrySheet } = useEntrySheet()
     type="button"
     class="bg-accent text-on-accent outline-text frame:hidden fixed inset-e-3 inset-be-[calc(16px+env(safe-area-inset-bottom,0px))] z-40 grid size-16 place-items-center rounded-full shadow-[0_10px_24px_oklch(0%_0_none/0.35)] focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 in-[:has([data-bottom-dock])]:hidden motion-safe:transition-transform motion-safe:duration-140 motion-safe:ease-out motion-safe:enabled:active:scale-[0.94]"
     aria-label="Apuntar"
-    :disabled="needsAccount"
+    :disabled="disabled"
     data-fab-apuntar
     @click="openEntrySheet"
   >
