@@ -303,6 +303,11 @@ export const useSyncStore = defineStore('sync', () => {
     })
   }
 
+  /** The version of a recurring rule the server last confirmed to this device. */
+  function confirmedRuleVersion(ruleId: string): number | undefined {
+    return readModel?.recurringRules.find((rule) => rule.id === ruleId)?.version
+  }
+
   /** Reads the durable intents and their work count without rendering anything. */
   function refreshIntentState(): SyncEffect<void, ClientStorageError> {
     return Effect.gen(function* () {
@@ -1908,6 +1913,7 @@ export const useSyncStore = defineStore('sync', () => {
     deleteIntentEffect,
     getSettingsVersionEffect,
     peekPendingCreateEffect,
+    confirmedRuleVersion,
     peekPendingCreateIdEffect,
     mergeIntoPendingCreateEffect,
     cancelPendingCreateEffect,
