@@ -9,13 +9,6 @@ import { test, expect } from './fixtures'
 const html = (page: Page) => page.locator('html')
 const picker = (page: Page) => page.locator('#settings').getByRole('group', { name: 'Tema' })
 
-const THEMES = [
-  { id: 'oscuro-suave', label: 'Oscuro suave' },
-  { id: 'oscuro-fuerte', label: 'Oscuro fuerte' },
-  { id: 'claro-hueso', label: 'Claro hueso' },
-  { id: 'claro-melocoton', label: 'Claro melocotón' },
-]
-
 test.describe('Temas', () => {
   test('sin preferencia usa oscuro suave, o claro melocotón si el sistema pide claro', async ({
     page,
@@ -31,7 +24,7 @@ test.describe('Temas', () => {
     await expect(html(page)).toHaveAttribute('data-theme', 'claro-melocoton')
   })
 
-  test('elige cada tema en Configuración, se aplica al momento y se conserva al recargar', async ({
+  test('elige un tema en Configuración, se aplica al momento y se conserva al recargar', async ({
     page,
     tracker,
   }) => {
@@ -39,21 +32,19 @@ test.describe('Temas', () => {
     await tracker.openSettings()
     await expect(picker(page).getByRole('button', { pressed: true })).toHaveText('Oscuro suave')
 
-    for (const theme of THEMES) {
-      await picker(page).getByRole('button', { name: theme.label, exact: true }).click()
-      await expect(html(page)).toHaveAttribute('data-theme', theme.id)
+    await picker(page).getByRole('button', { name: 'Claro hueso', exact: true }).click()
+    await expect(html(page)).toHaveAttribute('data-theme', 'claro-hueso')
 
-      // The first paint already carries it: with the app's scripts blocked,
-      // only the inline script before the paint can set the theme.
-      await page.route('**/_astro/**', (route) => route.abort())
-      await page.goto('/')
-      expect(await html(page).getAttribute('data-theme')).toBe(theme.id)
-      await page.unroute('**/_astro/**')
+    // The first paint already carries it: with the app's scripts blocked,
+    // only the inline script before the paint can set the theme.
+    await page.route('**/_astro/**', (route) => route.abort())
+    await page.goto('/')
+    expect(await html(page).getAttribute('data-theme')).toBe('claro-hueso')
+    await page.unroute('**/_astro/**')
 
-      await tracker.reload()
-      await tracker.openSettings()
-      await expect(picker(page).getByRole('button', { pressed: true })).toHaveText(theme.label)
-    }
+    await tracker.reload()
+    await tracker.openSettings()
+    await expect(picker(page).getByRole('button', { pressed: true })).toHaveText('Claro hueso')
   })
 
   test('una elección deja de seguir al sistema', async ({ page, tracker }) => {

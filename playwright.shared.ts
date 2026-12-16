@@ -74,7 +74,9 @@ export function createPlaywrightRuntime({
     forbidOnly: isCI,
     failOnFlakyTests: isCI,
     retries: isCI ? 1 : 0,
-    workers: process.env.CI ? 2 : 4,
+    // Each worker is a Chromium of its own. Four finish the functional suite in 108 s instead of
+    // 150 s, but take 3 GB instead of 2: on a free machine, pass `--workers=4`.
+    workers: 2,
     maxFailures: isCI ? 10 : 1,
     reporter: isCI
       ? [['dot'], ['blob', { outputDir: blobOutputDir }]]
@@ -87,7 +89,9 @@ export function createPlaywrightRuntime({
       extraHTTPHeaders: {
         'X-Test-User-Email': 'developer@e2e.test',
       },
-      trace: 'retain-on-first-failure',
+      // Recording every passing test costs a third of the CPU; locally, rerun the failing spec with
+      // `--trace on`.
+      trace: isCI ? 'retain-on-first-failure' : 'off',
       screenshot: 'only-on-failure',
       video: {
         mode: 'on-first-retry',

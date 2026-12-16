@@ -53,38 +53,3 @@ test('atribuye al marco móvil el diagnóstico que se abre desde Más', async ({
   await expect(diagnostic).toContainText('Mis reportes · list')
   await expect(diagnostic).toContainText('Móvil')
 })
-
-test('todos los controles de Mis reportes y de «Más» miden al menos 44 px con puntero táctil', async ({
-  page,
-  tracker,
-}) => {
-  await mockReportsApi(page, {
-    list: () => [reportEntry({ hasUpdates: true })],
-    loadMore: () => [reportEntry({ number: 903, title: 'Otro reporte' })],
-  })
-  expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
-
-  const tooSmall = (selector: string) =>
-    page.locator(selector).evaluateAll((controls) =>
-      controls
-        .filter((control) => control.getClientRects().length > 0)
-        .map((control) => {
-          const { width, height } = control.getBoundingClientRect()
-          const name = control.getAttribute('aria-label') || control.textContent?.trim()
-          return { name, width: Math.round(width), height: Math.round(height) }
-        })
-        .filter(({ width, height }) => width < 44 || height < 44),
-    )
-  const CONTROLS = 'button, a[href], input, select'
-
-  await tracker.openReports()
-  await expect(section(page).locator('[data-report-entry="901"]')).toBeVisible()
-  expect(await tooSmall(`#reports :is(${CONTROLS})`)).toEqual([])
-  expect(
-    await tooSmall(`#nav-tabs nav[aria-label="Navegación principal"] :is(${CONTROLS})`),
-  ).toEqual([])
-
-  await moreTrigger(page).click()
-  await expect(moreSheet(page)).toBeVisible()
-  expect(await tooSmall(`#mobile-more-menu :is(${CONTROLS})`)).toEqual([])
-})

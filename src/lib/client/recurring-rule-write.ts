@@ -38,10 +38,7 @@
 import { Effect } from 'effect'
 
 import type { PendingMovement, RecurringRule, TransactionType } from '../../scripts/types'
-import {
-  carriesDestination,
-  hasCashDestination,
-} from '../../domain/transactions/movement-types'
+import { carriesDestination, hasCashDestination } from '../../domain/transactions/movement-types'
 import { distinctAccountingMonth } from '../../domain/recurring/pending'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
@@ -691,9 +688,9 @@ function publishRuleRemoval(
 ): Effect.Effect<PublicationOutcome, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     const syncStore = useSyncStore()
-    // The seen version (accepted with the removal, or the State's now): a
+    // The seen version (accepted with the removal, or the confirmed row's): a
     // still-queued create is cancelled below instead of addressed.
-    const seenVersion = stored.rule.version ?? ruleVersionInState(stored.rule.id)
+    const seenVersion = latestRuleVersion(stored.rule.id, stored.rule.version)
     if (typeof seenVersion === 'number') {
       return yield* publishCommands(intentId, [
         {
@@ -816,16 +813,21 @@ function publishCommands(
   })
 }
 
-/** The rule version this device's `State` carries now (#624). */
-function ruleVersionInState(ruleId: string): number | undefined {
-  const rule = useFinancialStateStore().state.recurringRules.find((item) => item.id === ruleId)
-  return rule && typeof rule.version === 'number' ? rule.version : undefined
+/**
+ * The version a rule step bases on: the one accepted with the intent, or the confirmed row's when
+ * the server has moved on. After a conflict the step is rebuilt from here, and the accepted version
+ * alone would conflict again forever. It is not read from the `State`, where an accepted removal
+ * has already taken the rule away.
+ */
+function latestRuleVersion(ruleId: string, acceptedVersion?: number): number | undefined {
+  const confirmed = useSyncStore().confirmedRuleVersion(ruleId)
+  if (acceptedVersion === undefined || confirmed === undefined) return acceptedVersion ?? confirmed
+  return Math.max(acceptedVersion, confirmed)
 }
 
 /**
- * The target of a rule update: its id, with the version to base on — the
- * one accepted with the intent when the step carries it, else the version
- * the `State` carries now (the calendar step, published after the rule
+ * The target of a rule update: its id, with the version to base on
+ * (`latestRuleVersion`; the calendar step, published after the rule
  * step confirmed, bases on the row as the rule step left it). A rule whose
  * create is still queued has no version yet: its client id is the row's
  * primary key (ADR 0001) and the outbox is FIFO, so an update addressed at
@@ -841,9 +843,8 @@ function resolveRuleTarget(
   ClientRuntimeServices
 > {
   return Effect.gen(function* () {
-    if (typeof acceptedVersion === 'number') return { entityId: ruleId, version: acceptedVersion }
-    const stateVersion = ruleVersionInState(ruleId)
-    if (typeof stateVersion === 'number') return { entityId: ruleId, version: stateVersion }
+    const version = latestRuleVersion(ruleId, acceptedVersion)
+    if (version !== undefined) return { entityId: ruleId, version }
     const queued = yield* useSyncStore().peekPendingCreateEffect(
       'recurringRule',
       (data) => data.id === ruleId,
@@ -998,8 +999,7 @@ function resolveDestination(template: {
 }): Effect.Effect<string | null | undefined, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     if (!carriesDestination(template.type)) return null
-    if (!template.destinationAccountId)
-      return hasCashDestination(template.type) ? undefined : null
+    if (!template.destinationAccountId) return hasCashDestination(template.type) ? undefined : null
     yield* awaitQueuedCreate('account', template.destinationAccountId)
     return template.destinationAccountId
   })
@@ -1044,7 +1044,10 @@ function projectFromIntent(
       // model overlay applied it); a still-pending step exists only in the
       // intent, which is the reconstructible record of the accepted edit.
       if (existing && stored.action !== 'refresh' && !(ruleStep && isDurableStep(ruleStep))) {
-        Object.assign(existing, stored.rule)
+        // The edit is the user's; the version is the server's, and never goes back.
+        Object.assign(existing, stored.rule, {
+          version: latestRuleVersion(stored.rule.id, stored.rule.version),
+        })
       }
       for (const pending of stored.pendings) addPending(draft, pending)
       if (stored.calendar && calendarStep && isDurableStep(calendarStep)) {

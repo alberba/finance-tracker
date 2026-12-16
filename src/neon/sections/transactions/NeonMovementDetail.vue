@@ -60,7 +60,7 @@ const categories = computed(() => {
 
 // Every opening starts in reading mode.
 watch(
-  () => [open.value, props.movement?.id],
+  [open, () => props.movement?.id],
   () => {
     editing.value = false
   },

@@ -15,13 +15,10 @@ export default defineConfig({
   use: {
     connectOptions: browserConnectionOptions,
     baseURL: `http://localhost:${port}`,
-    trace: 'retain-on-first-failure',
+    trace: process.env.CI ? 'retain-on-first-failure' : 'off',
     screenshot: 'only-on-failure',
   },
-  projects: [
-    { name: 'chromium-auth', use: { ...devices['Desktop Chrome'] } },
-    { name: 'mobile-auth', grep: /@smoke/, use: { ...devices['Pixel 5'] } },
-  ],
+  projects: [{ name: 'chromium-auth', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
     command: 'node tests/e2e/authentication/server.mjs',
     url: `http://localhost:${port}/login`,

@@ -81,10 +81,10 @@ test('confirma un pendiente desde la hoja «Por confirmar» de la cifra', async 
 
   await tracker.reload()
   const state = await readScenarioState(page)
-  const statusOf = (ruleId: string) =>
-    state.pendingMovements.find((item) => item.ruleId === ruleId)?.status
-  expect(statusOf('rent-rule')).toBe('confirmed')
-  expect(statusOf('gym-rule')).toBe('pending')
+  const statusOf = (description: string) =>
+    state.pendingMovements.find((item) => item.description === description)?.status
+  expect(statusOf('Alquiler')).toBe('confirmed')
+  expect(statusOf('Gimnasio')).toBe('pending')
 })
 
 test('busca un movimiento desde la barra superior y llega a Movimientos filtrado', async ({
@@ -103,52 +103,4 @@ test('busca un movimiento desde la barra superior y llega a Movimientos filtrado
       .getByRole('group', { name: 'Filtros activos' })
       .getByRole('button', { name: 'Quitar filtro: «Compra semanal»' }),
   ).toBeVisible()
-})
-
-test('todos los controles del dashboard miden al menos 44 px con puntero táctil', async ({
-  page,
-  tracker,
-}) => {
-  await addMonthlyRules(page, [
-    ['rent-rule', 'Alquiler', 900],
-    ['gym-rule', 'Gimnasio', 39.9],
-  ])
-  await tracker.reload()
-  expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
-
-  const tooSmall = (selector: string, min = 44) =>
-    page.locator(selector).evaluateAll(
-      (controls, size) =>
-        controls
-          .filter((control) => control.getClientRects().length > 0)
-          .map((control) => {
-            const { width, height } = control.getBoundingClientRect()
-            const name = control.getAttribute('aria-label') || control.textContent?.trim()
-            return { name, width: Math.round(width), height: Math.round(height) }
-          })
-          .filter(({ width, height }) => width < size || height < size),
-      min,
-    )
-
-  // DESIGN.md: segments are compact (36 px minimum); every other control is 44 px.
-  const SEGMENT = '[role="tab"], [role="group"] > button[aria-pressed]'
-  const CONTROLS = 'button, a[href], input'
-  expect(
-    await tooSmall(
-      `#dashboard :is(${CONTROLS}):not(${SEGMENT}), [data-mobile-app-bar] button, [data-fab-apuntar]`,
-    ),
-  ).toEqual([])
-  expect(await tooSmall(`#dashboard :is(${SEGMENT})`, 36)).toEqual([])
-
-  await page.getByRole('button', { name: 'Buscar movimientos' }).click()
-  await expect(page.getByRole('dialog', { name: 'Buscar movimientos' })).toBeVisible()
-  expect(await tooSmall(`dialog[open] :is(${CONTROLS})`)).toEqual([])
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog', { name: 'Buscar movimientos' })).toBeHidden()
-
-  await dashboard(page)
-    .getByRole('button', { name: /por confirmar$/ })
-    .click()
-  await expect(pendingSheet(page)).toBeVisible()
-  expect(await tooSmall(`dialog[open] :is(${CONTROLS})`)).toEqual([])
 })

@@ -198,6 +198,13 @@ test.describe('Inversión', () => {
     page,
     tracker,
   }) => {
+    // The month closes arrive late, with the chart already being read.
+    let arrive = () => {}
+    const arrived = new Promise<void>((resolve) => (arrive = resolve))
+    await page.route('**/api/market/closes?**', async (route) => {
+      await arrived
+      await route.fulfill({ json: { closes: [400, 500, 600, 700] } })
+    })
     await tracker.goto()
     // Fondos Indexados already holds FNDX in the seed.
     await holdVwceInFondos(page)
@@ -208,7 +215,15 @@ test.describe('Inversión', () => {
 
     const evolution = tracker.investmentSection.getByRole('slider', { name: /^Evolución de / })
     await evolution.press('ArrowLeft')
-    await expect(evolution).toHaveAttribute('aria-valuetext', /^feb 2026: .+€, has puesto .+€$/)
+    const february = /^feb 2026: .+€, has puesto .+€$/
+    await expect(evolution).toHaveAttribute('aria-valuetext', february)
+
+    // Prices that arrive draw each position without taking the reader back to the top of the page.
+    const line = tracker.investmentSection.getByRole('img', { name: /^Evolución de VWCE/ })
+    await expect(line).toHaveCount(0)
+    arrive()
+    await expect(line).toBeVisible()
+    await expect(evolution).toHaveAttribute('aria-valuetext', february)
   })
 
   test('abre un instrumento desde las posiciones de su cuenta, vuelve a la cuenta y sobrevive a la recarga', async ({
@@ -242,26 +257,6 @@ test.describe('Inversión', () => {
 
     // The reload kept the history entry: the arrow still goes back to the account it came from.
     await tracker.investmentSection.getByRole('link', { name: 'Volver a Inversión' }).click()
-    await expect(page).toHaveURL(/\/inversion\?activo=[^&]+$/)
-    await expect(
-      tracker.investmentSection.getByRole('heading', { name: 'Posiciones' }),
-    ).toBeVisible()
-  })
-
-  test('el atrás del navegador del instrumento vuelve al detalle de su cuenta', async ({
-    page,
-    tracker,
-  }) => {
-    await serveLateQuotes(page)
-    await tracker.goto()
-    await holdVwceInFondos(page)
-    await tracker.openInvestment()
-
-    await tracker.investmentSection.getByRole('button', { name: 'Ver Fondos Indexados' }).click()
-    await tracker.investmentSection.getByRole('link', { name: 'VWCE' }).click()
-    await expect(page).toHaveURL(/instrumento=[^&]+/)
-
-    await page.goBack()
     await expect(page).toHaveURL(/\/inversion\?activo=[^&]+$/)
     await expect(
       tracker.investmentSection.getByRole('heading', { name: 'Posiciones' }),

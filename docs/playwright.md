@@ -15,7 +15,7 @@ reales de inicialización/importación.
 bun run test:all               # Vitest + funcional + sync + auth; máximo 360 s
 bun run test:e2e:install       # instala Chromium una vez
 bun run test:e2e:smoke         # recorridos críticos etiquetados @smoke
-bun run test:e2e               # funcional
+bun run test:e2e               # funcional, con 2 navegadores; --workers=4 si la máquina está libre
 bun run test:e2e:shuffle       # funcional, en orden aleatorio; imprime la semilla
 bun run test:e2e:install:all   # instala también Firefox y WebKit
 bun run test:e2e:cross-browser # smoke opcional en Firefox y WebKit
@@ -26,22 +26,23 @@ bun run test:e2e:headed        # navegador visible sobre el build Node
 bun run test:e2e:ui            # interfaz interactiva de Playwright
 ```
 
-`test:all` ejecuta Vitest en el host y los navegadores en la imagen Linux oficial de Playwright,
-con la versión instalada de `@playwright/test`. El runner y los servidores permanecen en el host,
-con su Node y sus addons nativos; Playwright conecta Chromium por WebSocket y expone solo la red
-loopback del cliente. Así macOS y Linux ejecutan el mismo Chromium sin sustituir el addon SQLite
-del desarrollador. Requiere dependencias instaladas y Docker arrancado;
-descarga la imagen la primera vez. Prepara esa imagen antes de medir (el equivalente a instalar
-Chromium) con la etiqueta que deriva el script de la versión instalada:
+`test:all` ejecuta Vitest y después los navegadores con el Chromium local. Nunca hay más de dos a la
+vez: la funcional abre dos y después van sync y auth, con uno cada una.
+
+Para investigar un fallo que solo sale en CI, `bun run test:all --linux` mueve Chromium a la imagen
+Linux oficial de Playwright, con la versión instalada de `@playwright/test`; el runner, los
+servidores y SQLite siguen en el host. En un Mac tarda más del doble (492 s frente a 208 s los
+navegadores) y la máquina virtual ocupa 3,5 GB: no es para el uso diario. Requiere Docker arrancado
+y la imagen:
 
 `docker pull mcr.microsoft.com/playwright:v$(node -p 'require("@playwright/test/package.json").version')-noble`
 
-La descarga inicial no es una medición de la suite. En CI cada job instala el Chromium de la versión
+En CI cada job instala el Chromium de la versión
 de `@playwright/test` del lockfile y lo restaura de una caché cuya clave es esa versión.
 
 El comando devuelve error si hay fallos o supera 360 segundos. Guarda el resultado, los tiempos
 por fase, las fases fallidas y la carga media de la máquina (al empezar y al acabar) en
-`.scratch/test-suite/last-run.json`; los tiempos de navegador están en `browser-run.json`.
+`.scratch/test-suite/last-run.json`; con `--linux`, los de navegador están en `browser-run.json`.
 También conserva un JSON fechado por invocación para demostrar ejecuciones consecutivas y, junto a
 él, la salida completa de cada fase (`<fecha>-<fase>.log`): un fallo se diagnostica desde ahí.
 No incluye lint/typecheck: para el gate de contribución sigue aplicando `bun run gate`.
@@ -68,8 +69,9 @@ comparten los escenarios de desktop.
 Las reglas de aislamiento, esperas, `@smoke` y reintentos están en
 [TESTING_STANDARDS › E2E](../TESTING_STANDARDS.md#e2e). Para diagnosticar un fallo:
 
-- Abre `playwright-report/index.html`. Las trazas se inspeccionan con
-  `bunx playwright show-trace test-results/ruta-a-trace.zip`.
+- Abre `playwright-report/index.html`. En local no se graban trazas (cuestan un tercio de la CPU):
+  repite el spec que falla con `--trace on` y ábrela con
+  `bunx playwright show-trace test-results-<puerto>/<test>/trace.zip`.
 - El vídeo se graba en el primer reintento. En local no hay reintentos: añade `--retries=1` para
   grabar el de un fallo.
 - En CI, el artifact `playwright-report` combina los blob reports cuando falla funcional o sync.
@@ -117,11 +119,13 @@ repetidos, la capa de prueba y el aislamiento antes de modificar concurrencia.
 - `bun run test:e2e` arranca su propio servidor (`reuseExistingServer: false`) en un puerto derivado
   de la ruta del worktree. En CI usa 4321 (4322 para sync). Para un servidor ya arrancado,
   pásalo con `PLAYWRIGHT_BASE_URL`.
-- Las compilaciones y las cachés Vite de los tests viven en `.scratch/`, separadas de `dist/` y
-  del dev server del usuario. Las bases de datos son temporales por invocación y se borran al salir.
+- Las compilaciones y las cachés Vite de los tests viven en `.scratch/playwright/`, separadas de
+  `dist/` y del dev server del usuario. Se compila una vez por estado del código y la comparten
+  funcional, sync y bitvavo: repetir un spec sin tocar la app no vuelve a compilar. Para forzarlo,
+  borra `.scratch/playwright/`. Las que llevan un día sin usarse se borran solas. Las bases de datos son temporales por invocación y se borran al salir.
   SQLite usa tmpfs en Linux para evitar fsync por fila al preparar datos; los contenedores reservan 1 GiB
   de memoria compartida. `PLAYWRIGHT_STORAGE_DIR` permite elegir otro directorio temporal.
-- El servidor de auth tiene su propia caché y compilación. No pares el `bun run dev` del usuario.
+- Auth tiene su propia compilación, con los proveedores simulados dentro. No pares el `bun run dev` del usuario.
 
 Para saber si un fallo ya existía, lanza el spec en un worktree de `main`; `git stash` usa una
 pila compartida entre worktrees y no se toca:

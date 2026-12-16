@@ -3,10 +3,11 @@ import { createWriteStream, mkdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-// `bun run gate`: las comprobaciones de CONTRIBUTING antes de abrir la PR. Corrían en serie
-// (lint, astro check, vue-tsc y Vitest, ~90 s) y su salida se cortaba con `| tail` y se repetía
-// para ver qué había fallado. Ahora las rápidas van primero, las pesadas en paralelo (~45 s), cada
-// paso escribe su log en .scratch/gate/ y al final solo se enseña la cola de los que fallan.
+// `bun run gate`: las comprobaciones de CONTRIBUTING antes de abrir la PR. Las pesadas van de una en
+// una: juntas llegaban a 2,9 GB de memoria y dejaban sin CPU a los tests, que caducaban. Lint y tipos
+// reutilizan lo que no ha cambiado (`.scratch/cache/`), así que repetir el gate cuesta sobre todo
+// Vitest. Cada paso escribe su log en .scratch/gate/ y al final solo se enseña la cola de los que
+// fallan.
 
 const FAST = [
   ['deps', 'bun', ['run', 'check:deps']],
@@ -14,8 +15,9 @@ const FAST = [
 ]
 const HEAVY = [
   ['lint', 'bun', ['run', 'lint']],
-  ['astro-check', 'bunx', ['astro', 'check']],
-  ['vue-tsc', 'bunx', ['vue-tsc', '--noEmit']],
+  // Antes que vue-tsc: genera los tipos de `.astro/` que aquel lee.
+  ['astro-check', 'bun', ['run', 'check:astro']],
+  ['vue-tsc', 'bun', ['run', 'check:vue']],
   ['test', 'bun', ['run', 'test']],
 ]
 const LOGS = '.scratch/gate'
@@ -55,9 +57,10 @@ async function run() {
   const started = Date.now()
   const fast = await Promise.all(FAST.map(step))
   // Sin dependencias al día, lint, tipos y tests fallan por razones ajenas al cambio.
-  const results = fast.every((result) => result.ok)
-    ? [...fast, ...(await Promise.all(HEAVY.map(step)))]
-    : fast
+  const results = [...fast]
+  if (fast.every((result) => result.ok)) {
+    for (const heavy of HEAVY) results.push(await step(heavy))
+  }
   const failed = results.filter((result) => !result.ok)
   for (const { name, log } of failed) {
     console.log(`\n── ${name} (${log}) ──\n${tail(readFileSync(log, 'utf8'))}`)

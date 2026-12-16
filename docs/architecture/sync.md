@@ -25,6 +25,10 @@ fallo; si el id no existe en el servidor, el rechazo salta por la vía actual de
 sincronización. Reordenar categorías publica un `update` de `sortOrder` por categoría que cambia:
 el servidor no tiene comando de orden en bloque.
 
+Un `create` que ya ha salido hacia el servidor no se modifica ni se retira de la cola: quizá esté
+aplicado. Cambiar o eliminar la fila recién creada viaja detrás como comando propio, sobre la versión 1
+(`sentCreateIdEffect`). Solo se pliega en el `create` mientras no se ha intentado enviar.
+
 **La Operación va aplanada en el cliente.** En el `State`, un movimiento de inversión lleva
 `side`, `units`, `unitPrice`, `fee` e `instrumentId` como campos propios (el `symbol` es una
 lectura derivada del instrumento para mostrarlo, nunca un dato guardado). Solo

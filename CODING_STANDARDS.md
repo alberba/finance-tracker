@@ -16,7 +16,7 @@ No revises a mano nada de esto; falla solo en CI.
   que toca (`bunx prettier --write <rutas>`), nunca un directorio entero.
 - Lint: `eslint.config.ts` (TypeScript, Vue, Astro, CSS con tokens Tailwind 4, también en los
   bloques `<style>` de Vue).
-- Tipos: `bun run check` (`astro check` + `vue-tsc --noEmit`, incluidos los SFC Vue).
+- Tipos: `bun run check` (`astro check` para los `.astro` y `vue-tsc` para el resto, incluidos los SFC Vue).
 
 Una observación de revisión sobre comillas, indentación o import order es ruido.
 

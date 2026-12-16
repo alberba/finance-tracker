@@ -5,7 +5,7 @@
  * and reordering is one intention that persists.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { startRoundTrip, type RoundTrip } from './harness'
 import { categoriesOfKind } from '../../../../src/lib/categories'
 import { plannedAmount } from '../../../../src/lib/budget-cells'
@@ -96,5 +96,92 @@ describe('round trip: categorías por id', () => {
     expect(
       categoriesOfKind(reloaded.categories, 'expense').map((category) => category.name),
     ).toEqual(['Transporte', 'Ocio'])
+  })
+
+  describe('un cambio justo después del alta llega al servidor', () => {
+    const CREATE = (commands: unknown[]) =>
+      commands.some((command) => (command as { action: string }).action === 'create')
+
+    /** Leaves the new row without a version in the state, the moment the person acts. */
+    const MOMENTS = {
+      'con el alta en camino': async (add: () => void, act: () => void) => {
+        const gate = trip.holdSync(CREATE)
+        add()
+        await gate.entered
+        act()
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        gate.release()
+      },
+      'con la respuesta del alta perdida': async (add: () => void, act: () => void) => {
+        trip.loseNextResponse()
+        add()
+        await vi.waitFor(() => expect(trip.syncStore.syncStatus).toBe('error'))
+        act()
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      },
+      'con el alta aceptada y sin releer': async (add: () => void, act: () => void) => {
+        trip.failChangesAfterNextSync()
+        add()
+        await vi.waitFor(async () => {
+          expect(trip.commandBatches().some(CREATE)).toBe(true)
+          expect(await trip.pending()).toHaveLength(0)
+        })
+        act()
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        trip.setChangesFailing(false)
+      },
+    }
+    const moments = Object.entries(MOMENTS)
+
+    async function openSettings() {
+      const { useSettingsStore } = await import('../../../../src/stores/settings')
+      useSettingsStore().addCategory('expense', 'Ocio')
+      await trip.reload()
+      return (await import('../../../../src/stores/settings')).useSettingsStore()
+    }
+
+    it.each(moments)('subirla, %s', async (_moment, during) => {
+      const settings = await openSettings()
+      let id = ''
+      await during(
+        () => (id = settings.addCategory('expense', 'Mascotas')!.id),
+        () => settings.reorderCategory('expense', id, 'up'),
+      )
+
+      const { categories } = await trip.reload()
+      expect(
+        categoriesOfKind(categories, 'expense').map(({ name, sortOrder }) => [name, sortOrder]),
+      ).toEqual([
+        ['Mascotas', 0],
+        ['Ocio', 1],
+      ])
+    })
+
+    it.each(moments)('eliminarla, %s', async (_moment, during) => {
+      const settings = await openSettings()
+      let id = ''
+      await during(
+        () => (id = settings.addCategory('expense', 'Mascotas')!.id),
+        () => settings.removeCategory(id),
+      )
+
+      const { categories } = await trip.reload()
+      expect(categories.map(({ name }) => name)).toEqual(['Ocio'])
+    })
+
+    it.each(moments)('corregir una celda de presupuesto, %s', async (_moment, during) => {
+      await openSettings()
+      const { useBudgetStore } = await import('../../../../src/stores/budget')
+      const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
+      const { categories, year } = useFinancialStateStore().state
+      const budget = useBudgetStore()
+      await during(
+        () => budget.updateBudgetValue(categories[0]!.id, year, 1, 100),
+        () => budget.updateBudgetValue(categories[0]!.id, year, 1, 150),
+      )
+
+      const { budgetCells } = await trip.reload()
+      expect(plannedAmount(budgetCells, categories[0]!.id, year, 1)).toBe(150)
+    })
   })
 })

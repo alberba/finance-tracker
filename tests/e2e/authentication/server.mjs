@@ -1,9 +1,10 @@
 import { generateKeyPair, exportJWK, SignJWT } from 'jose'
 import { createServer } from 'node:http'
-import { spawnSync, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { mkdirSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import Database from 'better-sqlite3'
+import { e2eBuild } from '../../../scripts/lib/e2e-build.mjs'
 import { migrateLocalDatabase } from '../../../scripts/local-init.mjs'
 
 process.on('exit', () => rmSync(process.env.AUTH_TEST_STATE_PATH, { recursive: true, force: true }))
@@ -80,7 +81,6 @@ try {
 } finally {
   sqlite.close()
 }
-const buildDirectory = resolve('.scratch/auth/build')
 const appEnv = {
   ...process.env,
   TEST_AUTH_ENABLED: 'true',
@@ -96,13 +96,11 @@ const appEnv = {
   SQLITE_PATH: sqlitePath,
   AUTH_E2E_NETWORK: 'true',
   AUTH_TEST_PORT: String(port),
-  PLAYWRIGHT_VITE_CACHE_DIR: resolve('.scratch/auth/vite'),
-  PLAYWRIGHT_BUILD_DIR: buildDirectory,
   HOST: '127.0.0.1',
   PORT: String(port),
 }
-const build = spawnSync('bun', ['run', 'build'], { stdio: 'inherit', env: appEnv })
-if (build.status !== 0) process.exit(build.status ?? 1)
+// The simulated provider network is bundled into this build.
+const buildDirectory = e2eBuild(appEnv, { name: 'auth', inputs: ['tests/e2e/authentication'] })
 const app = spawn(process.execPath, [resolve(buildDirectory, 'server/entry.mjs')], {
   stdio: 'inherit',
   env: appEnv,

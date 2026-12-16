@@ -76,7 +76,6 @@ describe('NeonEntrySheet', () => {
     ['expense', 'Comida'],
     ['income', 'Nómina'],
     ['saving', 'Fondo de emergencia'],
-    ['investment', 'Fondos'],
   ] as const)('saves a %s', async (type, category) => {
     const wrapper = await openSheet()
     await wrapper.get(`[data-entry-type="${type}"]`).trigger('click')
@@ -85,6 +84,34 @@ describe('NeonEntrySheet', () => {
 
     expect(transactions()).toHaveLength(1)
     expect(transactions()[0]).toMatchObject({ type, categoryId: category, amount: 12.5 })
+    expect(useEntrySheet().open.value).toBe(false)
+  })
+
+  it('asks for the operation when «Inversión» is chosen outside Inversión, and lets one go back', async () => {
+    useFinancialStateStore().commitState((draft) => {
+      draft.accounts.push({ id: 'broker', kind: 'investment', name: 'Broker', openingBalance: 0 })
+    })
+    const wrapper = await openSheet()
+    await wrapper.get('[data-entry-type="investment"]').trigger('click')
+    expect(wrapper.find('[name="amount"]').exists()).toBe(false)
+    await wrapper.get('[data-entry-type="expense"]').trigger('click')
+    expect(wrapper.find('[name="amount"]').exists()).toBe(true)
+
+    await wrapper.get('[data-entry-type="investment"]').trigger('click')
+    await wrapper.get('[name="symbol"]').setValue('VWCE')
+    await wrapper.get('[name="units"]').setValue('2')
+    await wrapper.get('[name="unitPrice"]').setValue('100')
+    await wrapper.get('form').trigger('submit')
+
+    expect(transactions()).toMatchObject([
+      {
+        type: 'investment',
+        symbol: 'VWCE',
+        units: 2,
+        unitPrice: 100,
+        destinationAccountId: 'broker',
+      },
+    ])
     expect(useEntrySheet().open.value).toBe(false)
   })
 
@@ -430,6 +457,25 @@ describe('NeonEntrySheet: lo que falta para apuntar una inversión (#330)', () =
       destinationAccountId: broker?.id,
       categoryId: store.state.categories.find((item) => item.name === 'Trade Republic')?.id,
     })
+  })
+
+  it('desde Apuntar, elegir «Inversión» también pide la cuenta que falta', async () => {
+    useUiStore().ui.activeSection = 'transactions'
+    const wrapper = await openSheet()
+    await wrapper.get('[data-entry-type="investment"]').trigger('click')
+
+    expect(requirements(wrapper)).toEqual(['investment'])
+    await wrapper.get('[data-entry-type="expense"]').trigger('click')
+    expect(requirements(wrapper)).toEqual([])
+    await wrapper.get('[data-entry-type="investment"]').trigger('click')
+
+    await create(wrapper, 'Trade Republic')
+    await buy(wrapper)
+
+    const broker = useFinancialStateStore().state.accounts.find(
+      (account) => account.kind === 'investment',
+    )
+    expect(transactions()[0]).toMatchObject({ symbol: 'VWCE', destinationAccountId: broker?.id })
   })
 
   it('sin categoría de inversión, la pide antes de mostrar la operación', async () => {

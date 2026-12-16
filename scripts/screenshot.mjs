@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -17,32 +18,51 @@ const USAGE = `Uso: bun run shot <ruta…> [opciones]
   bun run shot / /inversion --width 1512       solo escritorio
   bun run shot /patrimonio --account yo@x.es   con la cuenta de bun run dev:account
   bun run shot /presupuesto --theme claro-hueso --full
+  bun run shot /inversion --empty --click "Nueva operación|Apuntar"
+
+  --click <nombre>   pulsa un botón, enlace o pestaña antes de capturar; se repite para
+                     encadenar pasos. «a|b»: el que esté a la vista (el nombre cambia en móvil)
+  --empty            usuario nuevo sin cuentas ni movimientos, sin puesta en marcha ni visita
 
   --width <n,n>      anchos (por defecto 1512,390; < 600 se trata como móvil)
   --theme <nombre>   oscuro-suave | oscuro-fuerte | claro-hueso | claro-melocoton
   --account <correo> entra con la contraseña de .data/dev-account-password (dev:account)
   --full             página completa en vez de la ventana
   --out <dir>        carpeta de salida (por defecto .scratch/shots)
-  --base <url>       servidor a usar (por defecto el de este worktree; lo arranca si no hay)`
+  --base <url>       servidor a usar (por defecto el de este worktree; si no hay, lo arranca
+                     y lo para al acabar)`
 
 const THEMES = ['oscuro-suave', 'oscuro-fuerte', 'claro-hueso', 'claro-melocoton']
 
-/** The page to open: demo data unless an account signs in. */
-export function shotUrl(base, route, { account } = {}) {
+/** The page to open: demo data unless an account signs in or the user is an empty one. */
+export function shotUrl(base, route, { account, empty } = {}) {
   const url = new URL(route.startsWith('/') ? route : `/${route}`, base)
-  if (!account) url.searchParams.set('demo', '1')
+  if (!account && !empty) url.searchParams.set('demo', '1')
   return url.href
 }
 
-/** File name for a route at a width: `/movimientos` at 390 → `movimientos-390.png`. */
-export function shotName(route, width, theme) {
-  const slug = route.replace(/^\/+|\/+$/g, '').replace(/[^\w-]+/g, '_') || 'inicio'
-  return `${slug}-${width}${theme ? `-${theme}` : ''}.png`
+/**
+ * File name for a route at a width: `/movimientos` at 390 → `movimientos-390.png`. What was clicked
+ * is part of it, so the states of one route do not overwrite each other.
+ * @param {string} route
+ * @param {number} width
+ * @param {{ theme?: string, click?: string[], empty?: boolean }} [options]
+ */
+export function shotName(route, width, { theme, click = [], empty } = {}) {
+  const slug = (text) =>
+    text
+      .normalize('NFD')
+      .replace(/\p{M}/gu, '')
+      .replace(/[^\w-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+  const parts = [slug(route) || 'inicio', ...click.map((name) => slug(name.split('|')[0]))]
+  return `${[...parts, ...(empty ? ['vacio'] : []), width, ...(theme ? [theme] : [])].join('-')}.png`
 }
 
+/** This worktree's server, and how to stop it when it was started here: idle, it holds 850 MB. */
 async function ensureServer() {
   const running = runningServer()
-  if (running) return running.url
+  if (running) return { url: running.url, stop: () => {} }
   console.log('No hay servidor en este worktree: arrancando bun run dev:worktree…')
   // Astro deja el servidor en segundo plano cuando lo lanza un agente; aun así, en T3 muere al
   // acabar el turno. Para el usuario, que lo arranque él.
@@ -50,7 +70,7 @@ async function ensureServer() {
   for (let i = 0; i < 120; i++) {
     await new Promise((done) => setTimeout(done, 500))
     const server = runningServer()
-    if (server) return server.url
+    if (server) return { url: server.url, stop: () => process.kill(server.pid, 'SIGTERM') }
   }
   throw new Error('El servidor no arrancó en 60 s: mira .astro/dev.log.')
 }
@@ -68,6 +88,77 @@ async function signIn(context, base, email) {
     )
 }
 
+/**
+ * A new user with no accounts or movements, through the same local test identity as the E2E suite
+ * (TEST_AUTH_ENABLED, which setup:worktree sets), with the setup wizard and
+ * the tour done: the tour would leave the requested route for the dashboard.
+ */
+async function enterEmpty(context, base) {
+  const email = `shot-${randomUUID()}@shot.test`
+  const identity = { 'X-Test-User-Email': email }
+  await context.setExtraHTTPHeaders(identity)
+  const call = async (method, path, options = {}) => {
+    const response = await context.request[method](new URL(path, base).href, {
+      ...options,
+      headers: { ...identity, ...options.headers },
+    })
+    if (!response.ok())
+      throw new Error(`--empty: ${path} respondió ${response.status()}: ${await response.text()}`)
+    return response.json()
+  }
+  await call('post', '/api/state/initialize', { data: {} })
+  const { user } = await call('get', '/api/session')
+  await call('post', '/api/sync', {
+    headers: { 'X-Finance-User-Id': user.id },
+    data: {
+      commands: [
+        {
+          commandId: randomUUID(),
+          action: 'settingsUpdate',
+          patch: {
+            onboardingPresented: true,
+            onboardingCompleted: true,
+            tourDesktopSeen: true,
+            tourMobileSeen: true,
+          },
+        },
+      ],
+    },
+  })
+}
+
+/** Clicks the visible control of that name (`a|b`: either), and lets what it opens settle. */
+async function clickByName(page, names) {
+  // An open dialog covers the page: only what is inside can be pressed.
+  const dialog = page.locator('dialog[open]').last()
+  const root = (await dialog.count()) ? dialog : page
+  const controls = names
+    .split('|')
+    .flatMap((name) =>
+      ['button', 'link', 'tab', 'radio', 'menuitemradio'].map((role) =>
+        root.getByRole(role, { name: name.trim(), exact: true }),
+      ),
+    )
+    .reduce((all, one) => all.or(one))
+  await controls
+    .filter({ visible: true })
+    .first()
+    .click({ timeout: 10_000 })
+    .catch((error) => {
+      throw new Error(`--click "${names}": no se pudo pulsar.\n${error.message}`)
+    })
+  await page.waitForLoadState('networkidle').catch(() => {})
+  // Finite animations only: an endless one never finishes.
+  await page.evaluate(() =>
+    Promise.allSettled(
+      document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
+        .map((animation) => animation.finished),
+    ),
+  )
+}
+
 async function run(argv) {
   const { values, positionals } = parseArgs({
     args: argv,
@@ -76,6 +167,8 @@ async function run(argv) {
       width: { type: 'string', default: '1512,390' },
       theme: { type: 'string' },
       account: { type: 'string' },
+      click: { type: 'string', multiple: true, default: [] },
+      empty: { type: 'boolean', default: false },
       full: { type: 'boolean', default: false },
       out: { type: 'string', default: '.scratch/shots' },
       base: { type: 'string' },
@@ -85,14 +178,19 @@ async function run(argv) {
   if (values.help || positionals.length === 0) return console.log(USAGE)
   if (values.theme && !THEMES.includes(values.theme))
     throw new Error(`Tema desconocido: ${values.theme}. Son: ${THEMES.join(', ')}.`)
+  if (values.account && values.empty) throw new Error('--account y --empty se excluyen.')
   const widths = values.width.split(',').map(Number)
   if (widths.some((width) => !Number.isInteger(width) || width < 200))
     throw new Error(`Anchos no válidos: ${values.width}.`)
 
-  const base = values.base ?? (await ensureServer())
   const out = resolve(values.out)
   mkdirSync(out, { recursive: true })
-  const browser = await chromium.launch()
+  const server = values.base ? { url: values.base, stop: () => {} } : await ensureServer()
+  const base = server.url
+  const browser = await chromium.launch().catch((error) => {
+    server.stop()
+    throw error
+  })
   try {
     for (const width of widths) {
       const mobile = width < 600
@@ -112,6 +210,7 @@ async function run(argv) {
         if (theme) localStorage.setItem('neon-theme', theme)
       }, values.theme ?? null)
       if (values.account) await signIn(context, base, values.account)
+      if (values.empty) await enterEmpty(context, base)
       const page = await context.newPage()
       const errors = []
       page.on('pageerror', (error) => errors.push(error.message))
@@ -123,7 +222,8 @@ async function run(argv) {
         await page.locator('html[data-finance-ready="true"]').waitFor({ timeout: 30_000 })
         await page.waitForLoadState('networkidle').catch(() => {})
         await page.evaluate(() => document.fonts.ready)
-        const path = resolve(out, shotName(route, width, values.theme))
+        for (const names of values.click) await clickByName(page, names)
+        const path = resolve(out, shotName(route, width, values))
         await page.screenshot({ path, fullPage: values.full })
         console.log(path)
       }
@@ -132,6 +232,7 @@ async function run(argv) {
     }
   } finally {
     await browser.close()
+    server.stop()
   }
 }
 

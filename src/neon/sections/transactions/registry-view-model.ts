@@ -1,5 +1,5 @@
 import {
-  hasCashDestination,
+  carriesDestination,
   isSpending,
   isTransfer,
   movementTypeOptions,
@@ -548,11 +548,11 @@ export function selectionSummary(
 }
 
 /**
- * Types a selection can change to. Not «Ahorro»: a saving needs a destination
- * cash account chosen for each movement, so it is edited one by one.
+ * Types a selection can change to. Not «Ahorro» (it needs a destination account) or «Inversión» (it
+ * needs its operation): those are set movement by movement.
  */
 export const BULK_TYPES = movementTypeOptions(TYPE_LABEL).filter(
-  (option) => !hasCashDestination(option.value),
+  (option) => !carriesDestination(option.value),
 )
 
 /**

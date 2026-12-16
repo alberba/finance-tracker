@@ -81,6 +81,7 @@ import {
   applyRemoteChanges,
   decodeConfirmedEntity,
   parseSyncBootstrap,
+  SYNC_COLLECTIONS,
   type RemoteChange,
 } from '../lib/client/sync-read-model'
 import { watchSyncConnection, withSyncLock } from '../lib/client/sync-connection'
@@ -134,6 +135,9 @@ const RETRY_BASE_DELAY_MS = 1000
 const RETRY_MAX_DELAY_MS = 30_000
 
 export const useSyncStore = defineStore('sync', () => {
+  // Outbox entries this client has tried to send. The server may already have applied what they
+  // carried, so nothing can be folded into them or withdrawn with them any more.
+  const sentSeqs = new Set<number>()
   // Late async renders must reach this store's own Pinia, not whichever is active by then.
   const ownPinia = getActivePinia()
   const { showToast } = useToast()
@@ -301,6 +305,11 @@ export const useSyncStore = defineStore('sync', () => {
       // must not normalize it again (#605).
       financialStateStore.replaceState(nextState)
     })
+  }
+
+  /** The version of a recurring rule the server last confirmed to this device. */
+  function confirmedRuleVersion(ruleId: string): number | undefined {
+    return readModel?.recurringRules.find((rule) => rule.id === ruleId)?.version
   }
 
   /** Reads the durable intents and their work count without rendering anything. */
@@ -1273,6 +1282,7 @@ export const useSyncStore = defineStore('sync', () => {
       const [head] = yield* peekBatch(1)
       const peeked = head && head.attempts > 0 ? [head] : yield* peekBatch(5)
       if (peeked.length === 0) return
+      for (const entry of peeked) sentSeqs.add(entry.seq)
       if (userId.value !== sendingUserId || runtime !== sendingRuntime) return
 
       // Transactional claim: two tabs (also without Web Locks) cannot both
@@ -1693,6 +1703,30 @@ export const useSyncStore = defineStore('sync', () => {
     return run(peekPendingCreateIdEffect(entityType, matches))
   }
 
+  /**
+   * The id of a row whose `create` has left this client: on its way, or confirmed while the `State`
+   * has not shown its version yet. A change to it needs its own command; `null` means the `create`
+   * is still here to amend, or there is none.
+   */
+  function sentCreateIdEffect(
+    entityType: SyncEntityType,
+    matches: PendingCreateMatch,
+  ): SyncEffect<string | null, ClientStorageError> {
+    return Effect.gen(function* () {
+      if (!isReady()) return null
+      const pending = yield* findPendingCreate(entityType, matches)
+      if (pending) {
+        if (!sentSeqs.has(pending.seq) || pending.command.action !== 'create') return null
+        const id = (pending.command.data as { id?: unknown }).id
+        return typeof id === 'string' ? id : null
+      }
+      const rows = (readModel?.[SYNC_COLLECTIONS[entityType]] ?? []) as unknown as Array<
+        Record<string, unknown> & { id: string }
+      >
+      return rows.find(matches)?.id ?? null
+    })
+  }
+
   function mergeIntoPendingCreateEffect(
     entityType: SyncEntityType,
     matches: PendingCreateMatch,
@@ -1908,7 +1942,9 @@ export const useSyncStore = defineStore('sync', () => {
     deleteIntentEffect,
     getSettingsVersionEffect,
     peekPendingCreateEffect,
+    confirmedRuleVersion,
     peekPendingCreateIdEffect,
+    sentCreateIdEffect,
     mergeIntoPendingCreateEffect,
     cancelPendingCreateEffect,
   }

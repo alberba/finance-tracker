@@ -524,6 +524,50 @@ describe('regla recurrente durable (#493)', () => {
     expect(await trip.pending()).toEqual([])
   })
 
+  it.each([
+    ['pausa', false],
+    ['elimina', true],
+  ])(
+    '%s una regla que otro dispositivo cambió antes: se reaplica sobre su versión, sin reenviar en bucle',
+    async (_, removes) => {
+      await useRecurringStore().addRule({
+        type: 'expense',
+        accountId: seeded.accountId,
+        categoryId: seeded.viviendaId,
+        description: 'Alquiler',
+        amount: 900,
+        frequency: 'monthly',
+        interval: 1,
+        startDate: '2026-03-01',
+      })
+      await trip.reload()
+      const [rule] = useRecurringStore().rules
+      trip.setOffline(true)
+      await trip.asOtherDevice([
+        {
+          commandId: 'other-device-edit',
+          action: 'update',
+          entityType: 'recurringRule',
+          entityId: rule.id,
+          baseVersion: rule.version,
+          patch: { nextRunDate: '2026-05-01' },
+        },
+      ])
+      if (removes) await useRecurringStore().removeRule(rule.id)
+      else await useRecurringStore().toggleRule(rule.id, false)
+
+      trip.setOffline(false)
+      const batchesBefore = trip.commandBatches().length
+      const synced = await trip.reload()
+
+      if (removes) expect(synced.recurringRules).toEqual([])
+      else expect(synced.recurringRules).toMatchObject([{ id: rule.id, active: false }])
+      expect(await trip.pending()).toEqual([])
+      // At most the stale attempt and the one rebuilt over the server's version.
+      expect(trip.commandBatches().length - batchesBefore).toBeLessThanOrEqual(2)
+    },
+  )
+
   it('elimina una regla sin conexión sin encolar pendientes condenados por la cascada', async () => {
     const recurring = useRecurringStore()
     const created = await recurring.addRule({

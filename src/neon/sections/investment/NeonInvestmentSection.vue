@@ -317,11 +317,12 @@ useScreenDiagnostic('investment', () => ({
 }))
 
 // Opening or leaving the detail, or its movements, starts a new page.
+// One source each: a single getter returning them all would also fire on every new price.
 watch(
-  () => [
-    asset.value?.id ?? null,
-    instrument.value?.id ?? null,
-    route.movements.value && !desktopFrame.value,
+  [
+    () => asset.value?.id ?? null,
+    () => instrument.value?.id ?? null,
+    () => route.movements.value && !desktopFrame.value,
   ],
   async () => {
     await nextTick()

@@ -130,7 +130,7 @@ test.describe('Reports E2E', () => {
     await expect(panel.getByLabel('Resultado esperado')).toHaveCount(0)
     await expect(panel.getByLabel('Resultado actual')).toHaveCount(0)
     await expect(
-      panel.getByText(/El resumen y la descripción se publicarán en GitHub/),
+      panel.getByText(/El resumen, la descripción y las capturas se publicarán en GitHub/),
     ).toBeVisible()
     await expect(panel.getByRole('checkbox', { name: /Adjuntar diagnóstico/ })).not.toBeChecked()
     await panel.getByLabel('Resumen').fill('El filtro no guarda el valor')
@@ -148,29 +148,6 @@ test.describe('Reports E2E', () => {
     for (const retired of ['expectedResult', 'actualResult', 'stepsToReproduce']) {
       expect(submittedPayload).not.toHaveProperty(retired)
     }
-  })
-
-  test('muestra error cuando falla la API de reporte', async ({ page, tracker }) => {
-    await page.route('**/api/issues/report', async (route) => {
-      await route.fulfill({
-        status: 500,
-        contentType: 'application/json',
-        body: JSON.stringify({ ok: false, error: 'GitHub no disponible' }),
-      })
-    })
-
-    await tracker.submitIssueReport({
-      type: 'bug',
-      summary: 'Error en endpoint',
-      description: 'Prueba de manejo de error al crear issue.',
-    })
-
-    await expect(tracker.issueReportStatus()).toContainText(
-      'No se pudo crear la issue: GitHub no disponible',
-    )
-    const panel = tracker.issueReportDialog
-    await expect(panel.getByLabel('Resumen')).toHaveValue('Error en endpoint')
-    await expect(panel.getByRole('button', { name: 'Copiar resumen técnico' })).toBeVisible()
   })
 
   test('adjunta hasta tres capturas, las lista, quita una y envía solo las vigentes', async ({

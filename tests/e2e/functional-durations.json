@@ -1,38 +1,126 @@
 {
   "dashboard-flows.spec.ts": {
-    "durationMs": 12146,
-    "tests": 6
+    "durationMs": 3736,
+    "tests": 2
   },
   "demo-mode.spec.ts": {
-    "durationMs": 7611,
-    "tests": 2
+    "durationMs": 11616,
+    "tests": 3
   },
   "mobile-smoke.spec.ts": {
-    "durationMs": 21028,
-    "tests": 8
+    "durationMs": 3071,
+    "tests": 3
+  },
+  "neon-budget-mobile.spec.ts": {
+    "durationMs": 6319,
+    "tests": 3
   },
   "neon-budget.spec.ts": {
-    "durationMs": 21400,
-    "tests": 3
+    "durationMs": 16336,
+    "tests": 4
+  },
+  "neon-dashboard-mobile.spec.ts": {
+    "durationMs": 8802,
+    "tests": 2
+  },
+  "neon-dashboard.spec.ts": {
+    "durationMs": 26413,
+    "tests": 6
   },
   "neon-data.spec.ts": {
-    "durationMs": 6000,
+    "durationMs": 11146,
     "tests": 3
   },
+  "neon-entry-sheet.spec.ts": {
+    "durationMs": 25662,
+    "tests": 8
+  },
+  "neon-goals-mobile.spec.ts": {
+    "durationMs": 4046,
+    "tests": 1
+  },
   "neon-goals.spec.ts": {
-    "durationMs": 7500,
+    "durationMs": 7032,
     "tests": 2
+  },
+  "neon-investment-mobile.spec.ts": {
+    "durationMs": 4626,
+    "tests": 2
+  },
+  "neon-investment.spec.ts": {
+    "durationMs": 25478,
+    "tests": 8
+  },
+  "neon-mobile-frame.spec.ts": {
+    "durationMs": 6175,
+    "tests": 2
+  },
+  "neon-reports-mobile.spec.ts": {
+    "durationMs": 1881,
+    "tests": 2
+  },
+  "neon-reports.spec.ts": {
+    "durationMs": 12250,
+    "tests": 5
+  },
+  "neon-settings-mobile.spec.ts": {
+    "durationMs": 4533,
+    "tests": 1
+  },
+  "neon-settings.spec.ts": {
+    "durationMs": 16203,
+    "tests": 6
+  },
+  "neon-theme.spec.ts": {
+    "durationMs": 5183,
+    "tests": 3
+  },
+  "neon-transactions-mobile.spec.ts": {
+    "durationMs": 5603,
+    "tests": 2
+  },
+  "neon-transactions.spec.ts": {
+    "durationMs": 20885,
+    "tests": 6
+  },
+  "neon-wealth-mobile.spec.ts": {
+    "durationMs": 1224,
+    "tests": 1
   },
   "neon-wealth.spec.ts": {
-    "durationMs": 8600,
-    "tests": 2
+    "durationMs": 7964,
+    "tests": 5
+  },
+  "recurring-confirm.spec.ts": {
+    "durationMs": 4823,
+    "tests": 1
+  },
+  "recurring-rule-offline.spec.ts": {
+    "durationMs": 3618,
+    "tests": 1
   },
   "reports.spec.ts": {
-    "durationMs": 17599,
-    "tests": 10
+    "durationMs": 13812,
+    "tests": 8
+  },
+  "section-navigation.spec.ts": {
+    "durationMs": 1568,
+    "tests": 2
+  },
+  "setup-requirements.spec.ts": {
+    "durationMs": 3447,
+    "tests": 1
+  },
+  "startup.spec.ts": {
+    "durationMs": 529,
+    "tests": 1
   },
   "subscriptions.spec.ts": {
-    "durationMs": 11829,
+    "durationMs": 17730,
     "tests": 4
+  },
+  "webmcp.spec.ts": {
+    "durationMs": 4338,
+    "tests": 1
   }
 }

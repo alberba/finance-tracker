@@ -4,7 +4,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, wa
 import { useEntrySheet } from '../../composables/useEntrySheet'
 import { useInvestmentRequirement } from '../../composables/useInvestmentRequirement'
 import { useMoneyFormatter } from '../../composables/useMoneyFormatter'
-import { useSectionNavigation } from '../../composables/useSectionNavigation'
 import { useUiStore } from '../../stores/ui'
 import { categoryIcon } from '../ui/category-icons'
 import {
@@ -34,7 +33,6 @@ const DRAG_CLOSE_VELOCITY = 0.11
 const { open, pending, investmentPreset, closeEntrySheet, takeReturnFocus } = useEntrySheet()
 const { formatMoney } = useMoneyFormatter()
 const uiStore = useUiStore()
-const { navigateTo } = useSectionNavigation()
 
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 const scrollArea = useTemplateRef<HTMLElement>('scrollArea')
@@ -44,11 +42,15 @@ const datePicker = useTemplateRef<InstanceType<typeof NeonEntryDatePicker>>('dat
 
 // A new movement started from Inversión can only be an investment: the sheet
 // opens on it with no type selector. Set each time the sheet opens.
-const investmentOnly = ref(false)
+const fromInvestment = ref(false)
+// An investment is always an operation (symbol, titles and price, #622): choosing «Inversión» in a
+// new movement brings its form too, with the type selector still there to change one's mind.
+const investmentOnly = computed(() => fromInvestment.value || (!editing.value && isTradeType.value))
 const investmentForm = useTemplateRef<InstanceType<typeof NeonEntryInvestment>>('investmentForm')
 // While an account or a category is missing, the sheet asks for it instead of
-// showing the operation. Decided on opening: once the operation's fields show,
-// nothing that arrives by sync takes them, and what was typed, away.
+// showing the operation. Decided on opening or on choosing «Inversión»: once the
+// operation's fields show, nothing that arrives by sync takes them, and what was
+// typed, away.
 const { missing: investmentMissing } = useInvestmentRequirement()
 const investmentSetup = ref(false)
 const setupForm = useTemplateRef<InstanceType<typeof NeonEntryInvestmentSetup>>('setupForm')
@@ -117,6 +119,11 @@ const {
   },
   investmentOnly: () => investmentOnly.value,
 })
+
+function decideInvestmentSetup(): void {
+  investmentSetup.value = investmentOnly.value && investmentMissing.value.length > 0
+}
+watch(investmentOnly, decideInvestmentSetup, { flush: 'sync' })
 
 // Each opening mounts the investment form afresh, so it starts empty.
 const openings = ref(0)
@@ -193,11 +200,6 @@ function updateAmount(event: Event): void {
   } else {
     input.value = full.value ? amountShown.value : form.amount
   }
-}
-
-function openInvestmentMovements(): void {
-  closeEntrySheet()
-  navigateTo('investment')
 }
 
 // --- Opening and closing -------------------------------------------------
@@ -395,12 +397,12 @@ function present(): void {
   resetDrag()
   // Always empty (or the pending movement's data), even when reopened while
   // the exit animation still runs.
-  investmentOnly.value = !pending.value && uiStore.ui.activeSection === 'investment'
-  investmentSetup.value = investmentOnly.value && investmentMissing.value.length > 0
+  fromInvestment.value = !pending.value && uiStore.ui.activeSection === 'investment'
   narrow.value = !window.matchMedia('(width >= 61.3125rem)').matches
   openings.value++
   if (pending.value) fillFromPending(pending.value)
-  else resetForNew(undefined, investmentOnly.value)
+  else resetForNew(undefined, fromInvestment.value)
+  decideInvestmentSetup()
   const returnTo = takeReturnFocus()
   if (!element.open) {
     opener =
@@ -802,7 +804,7 @@ const labelClass = ENTRY_LABEL_CLASS
         </template>
 
         <div
-          v-if="!investmentOnly && !full"
+          v-if="!fromInvestment && !full"
           class="relative flex p-1"
           :class="editing ? 'bg-panel2 rounded-pill gap-[3px]' : 'bg-bg rounded-pill gap-0.5'"
           :style="editing ? undefined : { '--entry-type-index': typeIndex }"
@@ -1074,17 +1076,6 @@ const labelClass = ENTRY_LABEL_CLASS
             </output>
           </div>
         </fieldset>
-
-        <p v-if="!editing && !investmentOnly && isTradeType" class="text-muted text-[13px]">
-          ¿Compras o vendes títulos? Regístralo en
-          <a
-            href="/inversion"
-            class="text-accent-text font-extrabold underline-offset-2 hover:underline"
-            @click.prevent="openInvestmentMovements"
-            >Inversión › Movimientos</a
-          >
-          para guardar símbolo, títulos y precio.
-        </p>
 
         <div v-if="editing" class="grid gap-2 pbs-2">
           <button
