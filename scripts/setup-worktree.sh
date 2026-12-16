@@ -33,7 +33,12 @@ ensure_var DATA_ENCRYPTION_KEY "$(openssl rand -base64 32)"
 # Better Auth valida el origen contra esta URL: la del puerto propio de este worktree.
 node scripts/dev-worktree.mjs --sync-url
 
-bun install --frozen-lockfile
+# La instalación falla a veces en un worktree nuevo («EEXIST… failed to link package», clonefile) y
+# pasa al repetirla: un reintento evita empezar la sesión sin dependencias.
+bun install --frozen-lockfile || {
+  echo "setup-worktree: bun install ha fallado; se reintenta una vez"
+  bun install --frozen-lockfile
+}
 
 bun run db:migrate:local >/dev/null
 echo "setup-worktree: migraciones de la SQLite local aplicadas"
