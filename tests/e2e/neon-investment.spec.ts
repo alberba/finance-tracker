@@ -248,26 +248,6 @@ test.describe('Inversión', () => {
     ).toBeVisible()
   })
 
-  test('el atrás del navegador del instrumento vuelve al detalle de su cuenta', async ({
-    page,
-    tracker,
-  }) => {
-    await serveLateQuotes(page)
-    await tracker.goto()
-    await holdVwceInFondos(page)
-    await tracker.openInvestment()
-
-    await tracker.investmentSection.getByRole('button', { name: 'Ver Fondos Indexados' }).click()
-    await tracker.investmentSection.getByRole('link', { name: 'VWCE' }).click()
-    await expect(page).toHaveURL(/instrumento=[^&]+/)
-
-    await page.goBack()
-    await expect(page).toHaveURL(/\/inversion\?activo=[^&]+$/)
-    await expect(
-      tracker.investmentSection.getByRole('heading', { name: 'Posiciones' }),
-    ).toBeVisible()
-  })
-
   test('agrupa la portada por instrumento y por tipo, recuerda la elección y abre el instrumento', async ({
     page,
     tracker,

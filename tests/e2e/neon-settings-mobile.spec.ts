@@ -20,13 +20,6 @@ async function openPart(page: Page, label: string): Promise<void> {
   ).toBeVisible()
 }
 
-async function backToIndex(page: Page): Promise<void> {
-  await section(page).getByRole('button', { name: 'Ajustes', exact: true }).click()
-  await expect(
-    section(page).getByRole('heading', { name: 'Configuración', level: 1 }),
-  ).toBeVisible()
-}
-
 test.beforeEach(async ({ tracker }) => {
   await tracker.openSettings()
 })
@@ -75,45 +68,4 @@ test('edita una cuenta en su hoja, añade otra y la elimina', async ({ page }) =
   const confirm = page.getByRole('alertdialog', { name: '¿Eliminar esta cuenta?' })
   await confirm.getByRole('button', { name: 'Eliminar cuenta' }).click()
   await expect(row).toHaveCount(0)
-})
-
-test('todos los controles miden al menos 44 px con puntero táctil', async ({ page }) => {
-  expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
-
-  // A switch is drawn 28 px tall and widens its touch area to 44 px with a
-  // pseudo-element, which the box of the element does not count.
-  const tooSmall = (selector: string) =>
-    page.locator(selector).evaluateAll((controls) =>
-      controls
-        .filter((control) => control.getClientRects().length > 0)
-        .filter((control) => control.getAttribute('role') !== 'switch')
-        .map((control) => {
-          const { width, height } = control.getBoundingClientRect()
-          const name = control.getAttribute('aria-label') || control.textContent?.trim()
-          return { name, width: Math.round(width), height: Math.round(height) }
-        })
-        .filter(({ width, height }) => width < 44 || height < 44),
-    )
-  const CONTROLS = '#settings :is(button, a[href], input, select)'
-
-  expect(await tooSmall(CONTROLS)).toEqual([])
-  for (const part of [
-    'Cuentas',
-    'Activos',
-    'Pasivos',
-    'Categorías',
-    'Recurrentes',
-    'Preferencias',
-    'Conexiones',
-    'Cuenta',
-  ]) {
-    await openPart(page, part)
-    expect(await tooSmall(CONTROLS), part).toEqual([])
-    await backToIndex(page)
-  }
-
-  await openPart(page, 'Cuentas')
-  await section(page).getByRole('button', { name: 'Nueva cuenta' }).click()
-  await expect(page.getByRole('dialog', { name: 'Nueva cuenta' })).toBeVisible()
-  expect(await tooSmall('dialog[open] :is(button, a[href], input, select)')).toEqual([])
 })

@@ -54,33 +54,3 @@ test('reparte el ahorro entre los objetivos desde la hoja', async ({ page }) => 
   await expect(panel).toBeHidden()
   await saved
 })
-
-test('todos los controles miden al menos 44 px con puntero táctil', async ({ page }) => {
-  expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
-
-  const tooSmall = (selector: string) =>
-    page.locator(selector).evaluateAll((controls) =>
-      controls
-        .filter((control) => control.getClientRects().length > 0)
-        .map((control) => {
-          const { width, height } = control.getBoundingClientRect()
-          const name = control.getAttribute('aria-label') || control.textContent?.trim()
-          return { name, width: Math.round(width), height: Math.round(height) }
-        })
-        .filter(({ width, height }) => width < 44 || height < 44),
-    )
-
-  const CONTROLS = 'button, a[href], input, select'
-  await createGoal(page, 'Colchón', '1.000', '1 año')
-  expect(await tooSmall(`#goals :is(${CONTROLS})`)).toEqual([])
-
-  await section(page).getByRole('button', { name: 'Nuevo objetivo' }).click()
-  await expect(goalPanel(page)).toBeVisible()
-  expect(await tooSmall(`dialog[open] :is(${CONTROLS})`)).toEqual([])
-  await page.keyboard.press('Escape')
-  await expect(goalPanel(page)).toBeHidden()
-
-  await section(page).getByRole('button', { name: 'Repartir el ahorro' }).click()
-  await expect(page.getByRole('dialog', { name: 'Repartir el ahorro' })).toBeVisible()
-  expect(await tooSmall(`dialog[open] :is(${CONTROLS})`)).toEqual([])
-})

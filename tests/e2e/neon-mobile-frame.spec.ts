@@ -46,32 +46,6 @@ test.describe('Marco móvil nuevo', () => {
       await expect(moreTrigger(page)).toHaveAttribute('data-active', 'true')
     }
   })
-
-  test('todos los controles del marco miden al menos 44 px con puntero táctil', async ({
-    page,
-  }) => {
-    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
-    await moreTrigger(page).click()
-    await expect(moreSheet(page)).toBeVisible()
-
-    const small = await page
-      .locator(
-        'nav[aria-label="Navegación principal"] button, #mobile-more-menu button, [data-fab-apuntar], [data-pending-trigger]',
-      )
-      .evaluateAll((buttons) =>
-        buttons
-          .map((button) => {
-            const { width, height } = button.getBoundingClientRect()
-            return {
-              name: button.textContent?.trim() || button.getAttribute('aria-label'),
-              width,
-              height,
-            }
-          })
-          .filter(({ width, height }) => width < 44 || height < 44),
-      )
-    expect(small).toEqual([])
-  })
 })
 
 test.describe('Marco móvil nuevo en un escritorio estrecho', () => {

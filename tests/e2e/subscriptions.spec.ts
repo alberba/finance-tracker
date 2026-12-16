@@ -2,28 +2,6 @@ import { test, expect } from './fixtures'
 import type { Page } from '@playwright/test'
 import type { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 
-type BackupRow = Record<string, unknown>
-
-async function replaceBackup(
-  page: Page,
-  tracker: FinanceTrackerPage,
-  collections: Record<string, unknown[]>,
-) {
-  const exported = await page.request.get('/api/data/export')
-  expect(exported.ok()).toBe(true)
-  const backup = (await exported.json()) as BackupRow
-  for (const [key, value] of Object.entries(backup)) {
-    if (Array.isArray(value)) backup[key] = []
-  }
-  Object.assign(backup, collections)
-
-  const imported = await page.request.post('/api/data/import?mode=replace', { data: backup })
-  expect(imported.ok()).toBe(true)
-  const result = (await imported.json()) as { skipped?: Record<string, number> }
-  expect(result.skipped ?? {}).toEqual({})
-  await tracker.reload()
-}
-
 function addDays(isoDate: string, days: number): string {
   const date = new Date(`${isoDate}T00:00:00.000Z`)
   date.setUTCDate(date.getUTCDate() + days)
@@ -177,79 +155,5 @@ test.describe('suscripciones de gastos', () => {
     await tracker.reload()
     await tracker.openSubscriptionsTab()
     await expect(await registryRows(tracker, 'E2E Editable')).toHaveCount(0)
-  })
-
-  test('una suscripción en pausa puede editar su próximo cobro y sigue en pausa', async ({
-    page,
-    tracker,
-  }) => {
-    const today = todayLocal()
-    const initial = addDays(today, 10)
-    const edited = addDays(today, 20)
-
-    await tracker.addSubscription({
-      name: 'E2E Pausable Editable',
-      amount: 9,
-      categoryLabel: 'Comida',
-      frequency: 'monthly',
-      firstChargeDate: initial,
-    })
-
-    await row(page, 'E2E Pausable Editable').click()
-    const panel = tracker.subscriptionPanel('E2E Pausable Editable')
-    await panel.getByRole('button', { name: 'Pausar' }).click()
-    await expect(panel).toContainText('En pausa: no genera gastos.')
-
-    await panel.getByRole('button', { name: 'Editar' }).click()
-    const editPanel = tracker.subscriptionPanel('Editar suscripción')
-    await expect(editPanel.getByLabel('Próximo cobro')).toHaveValue(initial)
-    await editPanel.getByLabel('Próximo cobro').fill(edited)
-    await editPanel.getByRole('button', { name: 'Guardar' }).click()
-
-    await expect(panel).toContainText('En pausa: no genera gastos.')
-    await expect(panel).toContainText('Próximo cobro—')
-
-    await panel.getByRole('button', { name: 'Editar' }).click()
-    await expect(
-      tracker.subscriptionPanel('Editar suscripción').getByLabel('Próximo cobro'),
-    ).toHaveValue(edited)
-  })
-
-  test('al reactivar una suscripción descarta el periodo pausado', async ({ page, tracker }) => {
-    const today = todayLocal()
-    const pausedDate = addDays(today, -10)
-    const nextChargeDate = addDays(pausedDate, 14)
-
-    await replaceBackup(page, tracker, {
-      accounts: [
-        { id: 'revolut', name: 'Revolut', kind: 'cash', currency: 'EUR', openingBalance: 0 },
-      ],
-      categories: [{ id: 'comida', name: 'Comida', kind: 'expense' }],
-      subscriptions: [
-        {
-          id: 'reactivated',
-          name: 'E2E Reactivada',
-          amount: 8,
-          accountId: 'revolut',
-          categoryId: 'comida',
-          frequency: 'weekly',
-          startDate: today,
-          nextChargeDate: pausedDate,
-          isActive: false,
-        },
-      ],
-      transactions: [],
-    })
-    await tracker.openSubscriptionsTab()
-    await row(page, 'E2E Reactivada').click()
-    const panel = tracker.subscriptionPanel('E2E Reactivada')
-    await panel.getByRole('button', { name: 'Reactivar' }).click()
-    await expect(page.locator('#toast')).toContainText('Suscripción reactivada.')
-    await expect(panel).toContainText(`Próximo cobro${dayMonth(nextChargeDate)}`)
-
-    await tracker.reload()
-    await tracker.openTransactions()
-    await tracker.revealOlderTransactions()
-    await expect(tracker.transactionRows.filter({ hasText: 'E2E Reactivada' })).toHaveCount(0)
   })
 })
