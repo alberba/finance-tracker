@@ -1,6 +1,6 @@
 import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vitest/config'
-import { layer } from './vitest.shared'
+import { layer } from './vitest.shared.ts'
 
 export default defineConfig({
   test: {
