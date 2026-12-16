@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 
 import { useEntrySheet } from '../../composables/useEntrySheet'
+import { useInvestmentRequirement } from '../../composables/useInvestmentRequirement'
 import { useMoneyFormatter } from '../../composables/useMoneyFormatter'
 import { useSectionNavigation } from '../../composables/useSectionNavigation'
 import { useUiStore } from '../../stores/ui'
@@ -16,6 +17,7 @@ import {
 import { useEntryForm } from './use-entry-form'
 import NeonEntryDatePicker from './NeonEntryDatePicker.vue'
 import NeonEntryInvestment from './NeonEntryInvestment.vue'
+import NeonEntryInvestmentSetup from './NeonEntryInvestmentSetup.vue'
 import NeonEntryPicker from './NeonEntryPicker.vue'
 import NeonChoiceMenu from '../ui/NeonChoiceMenu.vue'
 
@@ -44,6 +46,28 @@ const datePicker = useTemplateRef<InstanceType<typeof NeonEntryDatePicker>>('dat
 // opens on it with no type selector. Set each time the sheet opens.
 const investmentOnly = ref(false)
 const investmentForm = useTemplateRef<InstanceType<typeof NeonEntryInvestment>>('investmentForm')
+// While an account or a category is missing, the sheet asks for it instead of
+// showing the operation. Decided on opening: once the operation's fields show,
+// nothing that arrives by sync takes them, and what was typed, away.
+const { missing: investmentMissing } = useInvestmentRequirement()
+const investmentSetup = ref(false)
+const setupForm = useTemplateRef<InstanceType<typeof NeonEntryInvestmentSetup>>('setupForm')
+watch(
+  () => investmentMissing.value.length === 0,
+  (ready) => {
+    if (!ready || !investmentSetup.value) return
+    investmentSetup.value = false
+    void nextTick(() =>
+      scrollArea.value?.querySelector<HTMLElement>('input')?.focus({ preventScroll: true }),
+    )
+  },
+)
+
+function saveInvestment(): boolean {
+  if (!investmentSetup.value) return investmentForm.value?.save() ?? false
+  setupForm.value?.create()
+  return false
+}
 
 const {
   form,
@@ -86,7 +110,7 @@ const {
   save,
 } = useEntryForm({
   validateDate: () => datePicker.value?.validate() ?? false,
-  saveInvestment: () => investmentForm.value?.save() ?? false,
+  saveInvestment,
   afterReset: () => {
     if (scrollArea.value) scrollArea.value.scrollTop = 0
     amountInput.value?.focus({ preventScroll: true })
@@ -372,6 +396,7 @@ function present(): void {
   // Always empty (or the pending movement's data), even when reopened while
   // the exit animation still runs.
   investmentOnly.value = !pending.value && uiStore.ui.activeSection === 'investment'
+  investmentSetup.value = investmentOnly.value && investmentMissing.value.length > 0
   narrow.value = !window.matchMedia('(width >= 61.3125rem)').matches
   openings.value++
   if (pending.value) fillFromPending(pending.value)
@@ -817,8 +842,9 @@ const labelClass = ENTRY_LABEL_CLASS
           </button>
         </div>
 
+        <NeonEntryInvestmentSetup v-if="investmentSetup" ref="setupForm" :key="openings" />
         <NeonEntryInvestment
-          v-if="investmentOnly"
+          v-else-if="investmentOnly"
           ref="investmentForm"
           :key="openings"
           :preset="investmentPreset"
@@ -1140,7 +1166,7 @@ const labelClass = ENTRY_LABEL_CLASS
           </button>
         </div>
         <div
-          v-else
+          v-else-if="!investmentSetup"
           class="bg-panel border-line sticky inset-be-0 z-1 mx-[calc(var(--entry-gutter)*-1)] mbs-auto flex flex-col gap-1 border-bs px-(--entry-gutter) pbs-4 @min-[26rem]:flex-row-reverse @min-[26rem]:items-center @min-[26rem]:justify-start @min-[26rem]:gap-3"
           :class="'pbe-6'"
         >

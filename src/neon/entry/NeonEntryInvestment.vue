@@ -57,7 +57,8 @@ const form = reactive({
   symbol: props.preset?.symbol ?? '',
   categoryId: props.preset?.categoryId ?? '',
   accountId:
-    financialStateStore.cashAccounts.find((account) => account.id === props.preset?.accountId)?.id ??
+    financialStateStore.cashAccounts.find((account) => account.id === props.preset?.accountId)
+      ?.id ??
     financialStateStore.cashAccounts[0]?.id ??
     '',
   investmentAccountId:
@@ -112,13 +113,12 @@ const cryptoCategoryId = computed(
   () =>
     investmentStore.investmentCategories.find((category) => category.name === 'Crypto')?.id ?? '',
 )
+// Bitvavo only holds crypto: with a «Crypto» category it takes no other.
 const categoryOptions = computed(() =>
-  (isBitvavo.value
-    ? cryptoCategoryId.value
-      ? investmentStore.investmentCategories.filter(
-          (category) => category.id === cryptoCategoryId.value,
-        )
-      : []
+  (isBitvavo.value && cryptoCategoryId.value
+    ? investmentStore.investmentCategories.filter(
+        (category) => category.id === cryptoCategoryId.value,
+      )
     : investmentStore.investmentCategories
   ).map((category) => ({
     value: category.id,
@@ -132,17 +132,12 @@ const selectedCategoryLabel = computed(
       ?.name ?? 'Sin categoría',
 )
 
-// Bitvavo only holds crypto; leaving it goes back to a real category.
+// The chosen category is always one of those offered, also when they change.
 watch(
-  () => form.accountId,
-  () => {
-    if (isBitvavo.value) {
-      form.categoryId = cryptoCategoryId.value
-      return
-    }
-    const options = investmentStore.investmentCategories
-    if (!options.some((category) => category.id === form.categoryId)) {
-      form.categoryId = options[0]?.id ?? ''
+  categoryOptions,
+  (options) => {
+    if (!options.some((option) => option.value === form.categoryId)) {
+      form.categoryId = options[0]?.value ?? ''
     }
   },
   { immediate: true },
