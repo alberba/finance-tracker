@@ -44,8 +44,10 @@ mercado no exista en la SQLite local se omiten. Producción no se toca.
 
 - `bun run shot <ruta…>` captura páginas de este worktree a 1512 y 390 px en `.scratch/shots/`, con
   los datos de la demo o, con `--account <correo>`, con la cuenta de `dev:account`; en tema oscuro y
-  sin la animación de entrada (`--help` para tema, anchos y página completa). Si no hay servidor lo
-  arranca.
+  sin la animación de entrada (`--help` para tema, anchos y página completa). `--empty` entra con un
+  usuario nuevo sin datos y `--click "<nombre>"`, repetible, pulsa un control antes de capturar (una
+  hoja, un diálogo). Si no hay servidor lo arranca y lo
+  para al acabar; para varias capturas seguidas, deja uno con `bun run dev:worktree`.
 - `bun run db:query "<sql>"` consulta en solo lectura la SQLite local de este worktree (sin SQL, lista
   las tablas).
 
