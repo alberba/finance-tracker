@@ -19,8 +19,9 @@
 - Bitvavo import or sync: read [bitvavo](docs/architecture/bitvavo.md).
 - Where am I, is this worktree's dev server up, how do I log in: `bun run dev:status` (read-only;
   the SessionStart hook prints it). Never start dev in the main checkout from a worktree session.
-- See a UI change: `bun run shot <ruta…>` (1512 and 390 px, demo data or `--account`, dark theme,
-  no entry animation; starts this worktree's server if needed) writes PNGs to `.scratch/shots/`.
+- See a UI change: `bun run shot <ruta…>` (1512 and 390 px, demo data, `--account` or `--empty` for a
+  user with no data, dark theme, no entry animation; starts, and stops, this worktree's server if needed) writes
+  PNGs to `.scratch/shots/`. For a sheet or dialog, open it with `--click "<button name>"`.
   Don't write ad-hoc Playwright scripts for screenshots.
 - Browser preview tools (T3 `preview_*`, Claude Browser): run `bun run dev:status` first, because a
   server from an earlier turn is gone (`ERR_CONNECTION_REFUSED`, 6 times). Open your own tab: an
@@ -48,8 +49,11 @@ and killed three implementers mid-ticket at once (#560, #561, #563). In this rep
 - At most 3 implementer subagents running at a time; queue the rest of the frontier.
 - Each implementer commits after every green step and pushes its branch, so a resume after a
   rate limit starts from the last commit, not from scratch.
-- `delegate_task` children run with `runtimeMode: "full-access"`: without it `html_preview`
-  rejects a file path ("only full-access threads may pass a path"), which failed 9 times.
+- Implementers run targeted tests only; the coordinator runs `gate` and the E2E, once, at the end.
+  Each gate takes up to 1.9 GB and each E2E run 2 GB, and they add up across worktrees.
+- `delegate_task` children run with `runtimeMode: "full-access"`.
+- `html_preview` and `html_render` take a file `path` only in a full-access thread; in any other,
+  pass the page as `html` from the first call, with remote fonts instead of embedded ones.
 
 ## Execution
 
@@ -58,7 +62,7 @@ During `/implement`, run typecheck and targeted tests often; the final verificat
 [TESTING_STANDARDS](TESTING_STANDARDS.md) › Ejecución.
 
 - Targeted loop: `bunx vitest run <file>`, `bun run test:changed`, `bun run check:vue`; one E2E spec:
-  `bun run test:e2e tests/e2e/<spec>.spec.ts --project=chromium --reporter=line` (~16 s; `*-mobile`
+  `bun run test:e2e tests/e2e/<spec>.spec.ts --project=chromium --reporter=line` (~10 s; `*-mobile`
   specs use `--project=mobile-chrome`). The full gate or E2E suite only at the end, never two at once.
 - Dev server: run by an agent, `bun run dev:worktree` returns once the server is up and leaves it in
   the background. No `&`, `nohup` or `until curl` loops; stop it with `bunx astro dev stop`. In T3 it

@@ -74,7 +74,8 @@ _Avoid_: meta de ahorro, objetivo ligado a una cuenta
 **Cuenta**:
 Un sitio donde hay dinero, con un tipo: efectivo, inversión o pasivo. Las tres listas de la
 interfaz son vistas filtradas de lo mismo. Una cuenta de inversión (Trade Republic, Bitvavo…)
-contiene posiciones, no es un activo ni lleva símbolo.
+contiene posiciones, no es un activo ni lleva símbolo. Al crearla o renombrarla se crea, si no
+existe, una categoría de inversión con su nombre.
 _Avoid_: activo de inversión y pasivo como entidades propias
 
 **Cursor de sincronización**:
