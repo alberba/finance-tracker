@@ -1,0 +1,169 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
+
+import {
+  useInvestmentRequirement,
+  type InvestmentRequirement,
+} from '../../composables/useInvestmentRequirement'
+import { useToast } from '../../composables/useToast'
+import { useFinancialStateStore } from '../../stores/financial-state'
+import { useSettingsStore } from '../../stores/settings'
+import { useEntityActions } from '../sections/settings/entity-actions'
+import NeonButton from '../ui/NeonButton.vue'
+import { ENTRY_FIELD_CLASS, ENTRY_LABEL_CLASS } from './entry-types'
+
+// What is missing to write down an investment, created right in the sheet
+// (#330): one row each, the one being created unfolded. The sheet shows it in
+// place of the operation's fields and, on submit, calls `create()`.
+const { missing } = useInvestmentRequirement()
+const financialStateStore = useFinancialStateStore()
+const settingsStore = useSettingsStore()
+const cash = useEntityActions('cash')
+const investment = useEntityActions('investment')
+const { showToast } = useToast()
+
+const WORDS: Record<InvestmentRequirement, { title: string; why: string; example: string }> = {
+  cash: {
+    title: 'Una cuenta',
+    why: 'De donde sale el dinero de la compra.',
+    example: 'Cuenta nómina',
+  },
+  investment: {
+    title: 'Una cuenta de inversión',
+    why: 'Donde quedan los títulos.',
+    example: 'Trade Republic',
+  },
+  category: {
+    title: 'Una categoría de inversión',
+    why: 'Para agrupar tus operaciones.',
+    example: 'Fondos',
+  },
+}
+/** The category a new user starts with. */
+const DEFAULT_CATEGORY = 'Inversión'
+
+// What was asked for stays listed once created, with its name and a check.
+const asked = [...missing.value]
+const rows = computed(() =>
+  [...new Set([...asked, ...missing.value])].map((key) => ({
+    key,
+    ...WORDS[key],
+    done: !missing.value.includes(key),
+  })),
+)
+const chosen = ref<InvestmentRequirement | null>(null)
+const current = computed(() =>
+  chosen.value && missing.value.includes(chosen.value) ? chosen.value : missing.value[0],
+)
+
+const initialName = (key: InvestmentRequirement | undefined) =>
+  key === 'category' ? DEFAULT_CATEGORY : ''
+const name = ref(initialName(current.value))
+const balance = ref('')
+const nameInput = useTemplateRef<HTMLInputElement[]>('nameInput')
+
+function createdName(key: InvestmentRequirement): string | undefined {
+  if (key === 'cash') return financialStateStore.cashAccounts[0]?.name
+  if (key === 'investment') return financialStateStore.activeInvestmentAccounts[0]?.name
+  return undefined
+}
+
+function unfold(key: InvestmentRequirement | undefined): void {
+  chosen.value = key ?? null
+  name.value = initialName(key)
+  balance.value = ''
+  void nextTick(() => nameInput.value?.[0]?.focus())
+}
+
+function createCategory(): boolean {
+  if (name.value.trim()) return settingsStore.addCategory('investment', name.value) !== null
+  showToast('Indica un nombre.')
+  return false
+}
+
+const CREATE: Record<InvestmentRequirement, () => boolean> = {
+  cash: () => cash.add(name.value, balance.value),
+  // Its purchases are written down afterwards: a starting value would count them twice.
+  investment: () => investment.add(name.value, ''),
+  category: createCategory,
+}
+
+/** Creates the unfolded one and moves on to the next; the actions say what is wrong. */
+function create(): void {
+  if (!current.value) return
+  if (CREATE[current.value]()) unfold(missing.value[0])
+  else nameInput.value?.[0]?.focus()
+}
+
+defineExpose({ create })
+</script>
+
+<template>
+  <p class="text-soft text-[15px]">Antes de apuntar una inversión necesitas:</p>
+  <ul
+    class="border-ctrl-line rounded-card divide-line mbe-5 divide-y border border-dashed px-4.5"
+    aria-label="Lo que falta para apuntar una inversión"
+  >
+    <li
+      v-for="row in rows"
+      :key="row.key"
+      class="flex flex-wrap items-center gap-x-4 gap-y-3 py-3.5"
+      :data-investment-requirement="row.key"
+    >
+      <div class="grid min-w-0 flex-1 gap-0.5">
+        <span class="text-[16px] font-bold wrap-anywhere">
+          {{ (row.done && createdName(row.key)) || row.title }}
+        </span>
+        <span class="text-muted text-meta">{{ row.done ? `${row.title}, creada` : row.why }}</span>
+      </div>
+      <svg
+        v-if="row.done"
+        class="text-gain size-5 shrink-0"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="m5 12 4 4L19 6" />
+      </svg>
+      <div v-else-if="row.key === current" class="flex basis-full flex-wrap items-end gap-2">
+        <label :class="[ENTRY_LABEL_CLASS, 'flex-[1_1_9.5rem]']">
+          Nombre
+          <input
+            ref="nameInput"
+            v-model="name"
+            name="requirementName"
+            :placeholder="row.example"
+            :class="[ENTRY_FIELD_CLASS, 'placeholder:text-faint']"
+          />
+        </label>
+        <label v-if="row.key === 'cash'" :class="[ENTRY_LABEL_CLASS, 'flex-[0_1_7.5rem]']">
+          Saldo actual
+          <input
+            v-model="balance"
+            name="requirementBalance"
+            inputmode="decimal"
+            placeholder="0,00"
+            :class="[
+              ENTRY_FIELD_CLASS,
+              'font-display placeholder:text-faint text-end tabular-nums',
+            ]"
+          />
+        </label>
+        <NeonButton
+          type="submit"
+          class="ms-auto min-h-12"
+          :aria-label="`Crear ${row.title.toLowerCase()}`"
+        >
+          Crear
+        </NeonButton>
+      </div>
+      <NeonButton v-else :aria-label="`Crear ${row.title.toLowerCase()}`" @click="unfold(row.key)">
+        Crear
+      </NeonButton>
+    </li>
+  </ul>
+</template>
