@@ -137,6 +137,16 @@ describe('NeonMovementDetail: edición de fecha y mes contable (#573)', () => {
     })
   })
 
+  it('una sincronización que repite el mismo movimiento no cierra la edición', async () => {
+    const wrapper = await openEditor()
+    await typeDate(wrapper, '15/09/2026')
+
+    await wrapper.setProps({ movement: { ...payroll } })
+    await wrapper.get('form').trigger('submit')
+
+    expect(useFinancialStateStore().transactions[0]).toMatchObject({ date: '2026-09-15' })
+  })
+
   it('una fecha inválida bloquea el guardado con su aviso', async () => {
     const wrapper = await openEditor()
 
