@@ -107,7 +107,7 @@
     "decimal.js": "^10.6.0",
     "drizzle-orm": "^0.45.4",
     "effect": "4.2.0",
-    "jose": "^6.2.19",
+    "jose": "^6.3.1",
     "pdfmake": "0.3.16",
     "pinia": "^4.1.0",
     "prettier-plugin-tailwindcss": "^0.8.1",
