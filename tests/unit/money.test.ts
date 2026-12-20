@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { fromMinorUnits, minorUnitExponent, toMinorUnits } from '../../src/lib/money'
+import {
+  fromMinorUnits,
+  fromUnitPriceDecimal,
+  minorUnitExponent,
+  roundUnitPrice,
+  toMinorUnits,
+  toUnitPriceDecimal,
+} from '../../src/lib/money'
 
 describe('minorUnitExponent', () => {
   it('returns 2 for common currencies', () => {
@@ -69,5 +76,33 @@ describe('toMinorUnits / fromMinorUnits', () => {
         ).toBe(minor)
       }
     }
+  })
+})
+
+describe('toUnitPriceDecimal / fromUnitPriceDecimal', () => {
+  it('keeps sub-cent prices exact with up to twelve decimals', () => {
+    expect(toUnitPriceDecimal(0.00001234)).toBe('0.00001234')
+    expect(toUnitPriceDecimal(0.000000000001)).toBe('0.000000000001')
+    expect(toUnitPriceDecimal(120.5)).toBe('120.5')
+    expect(toUnitPriceDecimal('0.01789334395')).toBe('0.01789334395')
+    expect(toUnitPriceDecimal(0)).toBe('0')
+  })
+
+  it('round-trips stored prices through the domain number without losing decimals', () => {
+    for (const price of [0.00001234, 120.5, 0.000000000001]) {
+      expect(fromUnitPriceDecimal(toUnitPriceDecimal(price))).toBe(price)
+    }
+    expect(roundUnitPrice('123.456789012345')).toBe(123.456789012345)
+  })
+
+  it('normalizes exponent notation, trailing zeros and half-up rounding at twelve decimals', () => {
+    expect(toUnitPriceDecimal(1e-7)).toBe('0.0000001')
+    expect(toUnitPriceDecimal('1.2300')).toBe('1.23')
+    expect(toUnitPriceDecimal('0.0000000000005')).toBe('0.000000000001')
+  })
+
+  it('rejects non-finite prices instead of storing an invalid decimal', () => {
+    expect(() => toUnitPriceDecimal(Number.NaN)).toThrow()
+    expect(() => toUnitPriceDecimal(Number.POSITIVE_INFINITY)).toThrow()
   })
 })

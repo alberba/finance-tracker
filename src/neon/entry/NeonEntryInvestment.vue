@@ -5,6 +5,7 @@ import type { InvestmentEntryPreset } from '../../composables/useEntrySheet'
 
 import { useMoneyFormatter } from '../../composables/useMoneyFormatter'
 import type { Month } from '../../lib/month'
+import { toUnitPriceDecimal } from '../../lib/money'
 import { parseDecimal } from '../../lib/number'
 import { computeInvestmentMovement } from '../../scripts/investment-movements'
 import type { InvestmentSide } from '../../scripts/types'
@@ -169,6 +170,12 @@ function asInput(text: string): string {
   return Number.isFinite(value) ? String(value) : ''
 }
 
+/** A typed unit price with its full decimal precision and no exponent notation. */
+function asPriceInput(text: string): string {
+  const value = parseDecimal(text)
+  return Number.isFinite(value) ? toUnitPriceDecimal(value) : ''
+}
+
 const datePicker = useTemplateRef<InstanceType<typeof NeonEntryDatePicker>>('datePicker')
 // A new day carries its own month only when the month was still following it.
 function pickDate(date: string): void {
@@ -186,7 +193,7 @@ function save(): boolean {
     side: form.side,
     symbol: form.symbol,
     categoryId: form.categoryId || null,
-    unitPrice: asInput(form.unitPrice),
+    unitPrice: asPriceInput(form.unitPrice),
     units: asInput(form.units),
     fee: asInput(form.fee) || '0',
     movementCurrency: form.movementCurrency,

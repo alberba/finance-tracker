@@ -17,6 +17,7 @@ import {
   formatPercent,
   formatShortDate,
   formatSignedMoney,
+  formatUnitPrice,
 } from '../../../lib/format'
 import { round2 } from '../../../lib/number'
 import type { State, Transaction } from '../../../scripts/types'
@@ -185,7 +186,7 @@ function assetFacts(average: number | null, movements: readonly Transaction[]): 
   const fact = (label: string, value: string, note = '', tone: Tone = 'neutral') =>
     facts.push({ label, value, note, tone })
 
-  if (average !== null) fact('Precio medio de compra', formatMoney(average))
+  if (average !== null) fact('Precio medio de compra', formatUnitPrice(average))
   const firstBuy = buys.at(-1)
   if (firstBuy) fact('Primera compra', formatShortDate(firstBuy.date))
   fact('Comisiones pagadas', formatMoney(round2(fees)))
@@ -219,7 +220,7 @@ function positionLine(position: AccountPosition, evolution: PositionEvolution[])
     instrumentId: position.instrumentId,
     symbol: position.symbol,
     units: formatDecimal(position.units),
-    averagePrice: position.averagePrice === null ? '—' : formatMoney(position.averagePrice),
+    averagePrice: position.averagePrice === null ? '—' : formatUnitPrice(position.averagePrice),
     value: formatMoney(position.value),
     invested: formatMoney(position.invested),
     ...resultFigures(position),
@@ -251,7 +252,7 @@ function assetPosition(position: InvestmentAccount, average: number | null): Ass
   if (average !== null) {
     rows.push({
       label: 'Precio medio',
-      value: formatMoney(average),
+      value: formatUnitPrice(average),
       note: '',
       tone: 'neutral',
     })

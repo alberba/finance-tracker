@@ -33,8 +33,9 @@ aplicado. Cambiar o eliminar la fila recién creada viaja detrás como comando p
 `side`, `units`, `unitPrice`, `fee` e `instrumentId` como campos propios (el `symbol` es una
 lectura derivada del instrumento para mostrarlo, nunca un dato guardado). Solo
 `src/lib/operation.ts` (#623) aplana y anida. Por encima del repositorio la Operación habla
-`units`/`unitPrice` en números; las columnas `quantity` (texto) y `price_minor` no cambian y su
-traducción vive solo en el repositorio de movimientos. La ADR 0002 manda sobre el comando, no
+`units`/`unitPrice` en números; las columnas `quantity` (texto) y `unit_price` (texto decimal
+normalizado, hasta 12 decimales, #505) no cambian y su traducción vive solo en el repositorio de
+movimientos. La ADR 0002 manda sobre el comando, no
 sobre la memoria, y los campos opcionales representan una operación incompleta que la escritura
 conserva omitiendo `operation`. Su lado puede ser `buy`, `sell` u `opening` (el movimiento de
 apertura: títulos ya tenidos, coste en el precio e importe cero).

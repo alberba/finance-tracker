@@ -232,6 +232,41 @@ describe('round trip: inversión', () => {
     expect(await trip.pending()).toEqual([])
   })
 
+  it('round-trips a 0,00001234 unit price and computes its correct average price after reload', async () => {
+    const { useInvestmentStore } = await import('../../../../src/stores/investment')
+    const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
+    const { buildAccountPositions } = await import('../../../../src/domain/investment/positions')
+    const destinationAccountId = useFinancialStateStore().activeInvestmentAccounts[0]?.id
+
+    expect(
+      useInvestmentStore().addMovement({
+        date: '2026-09-12',
+        time: '10:30',
+        side: 'buy',
+        symbol: 'SHIB',
+        categoryId: accionesId,
+        unitPrice: '0.00001234',
+        units: '2000000',
+        fee: '0',
+        movementCurrency: 'EUR',
+        accountId,
+        destinationAccountId,
+        declared: false,
+      }),
+    ).toBe(true)
+
+    const reloaded = await trip.reload()
+    const transaction = reloaded.transactions.find((tx) => tx.type === 'investment')
+    expect(transaction).toMatchObject({ unitPrice: 0.00001234, units: 2_000_000, amount: 24.68 })
+
+    const [position] = buildAccountPositions(reloaded, 9, { accountId: destinationAccountId })
+    expect(position).toMatchObject({
+      symbol: 'SHIB',
+      units: 2_000_000,
+      averagePrice: 0.00001234,
+    })
+  })
+
   it("keeps a pending movement's type instead of calling it a gasto (§3.2c)", async () => {
     const { useRecurringStore } = await import('../../../../src/stores/recurring')
     await useRecurringStore().addRule({

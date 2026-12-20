@@ -3,7 +3,12 @@
 import { and, eq } from 'drizzle-orm'
 import { lift } from '../database'
 import { carriesDestination, isTrade, isTransfer } from '../../domain/transactions/movement-types'
-import { fromMinorUnits, toMinorUnits } from '../../lib/money'
+import {
+  fromMinorUnits,
+  fromUnitPriceDecimal,
+  toMinorUnits,
+  toUnitPriceDecimal,
+} from '../../lib/money'
 import { pendingMovements, recurringRules } from '../schema'
 import {
   type Db,
@@ -18,7 +23,7 @@ import {
 
 export type RecurringRuleRow = Omit<
   typeof recurringRules.$inferSelect,
-  'amountMinor' | 'unitPriceMinor' | 'feeMinor' | 'units'
+  'amountMinor' | 'unitPrice' | 'feeMinor' | 'units'
 > & {
   amount: number
   /** Operation fields — present only on an investment rule. */
@@ -76,12 +81,12 @@ export interface UpdateRecurringRuleInput {
 }
 
 function toRow(row: typeof recurringRules.$inferSelect): RecurringRuleRow {
-  const { amountMinor, unitPriceMinor, feeMinor, units, ...rest } = row
+  const { amountMinor, unitPrice, feeMinor, units, ...rest } = row
   return {
     ...rest,
     amount: fromMinorUnits(amountMinor, row.currency),
     units: units === null ? null : Number(units),
-    unitPrice: unitPriceMinor === null ? null : fromMinorUnits(unitPriceMinor, row.currency),
+    unitPrice: unitPrice === null ? null : fromUnitPriceDecimal(unitPrice),
     fee: feeMinor === null ? null : fromMinorUnits(feeMinor, row.currency),
   }
 }
@@ -102,10 +107,10 @@ function operationValues(
     symbol: input.symbol ?? null,
     side: input.side ?? null,
     units: input.units === null || input.units === undefined ? null : String(input.units),
-    unitPriceMinor:
+    unitPrice:
       input.unitPrice === null || input.unitPrice === undefined
         ? null
-        : toMinorUnits(input.unitPrice, currency),
+        : toUnitPriceDecimal(input.unitPrice),
     feeMinor:
       input.fee === null || input.fee === undefined ? null : toMinorUnits(input.fee, currency),
     time: input.time ?? null,

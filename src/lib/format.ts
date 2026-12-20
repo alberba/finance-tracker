@@ -120,6 +120,14 @@ export function formatQuotePrice(value: number, currency: string): string {
   return formatter ? withMinus(formatter.format(value)) : `${formatNumber(value, 2)} ${currency}`
 }
 
+/** A unit price in its own currency, keeping up to twelve decimals ("0,00001234 €"). */
+export function formatUnitPrice(value: unknown, currency = 'EUR'): string {
+  const code = currency.toUpperCase()
+  const numeric = toNumber(value)
+  const formatter = cachedFormatter({ style: 'currency', currency: code, maximumFractionDigits: 12 })
+  return formatter ? withMinus(formatter.format(numeric)) : `${formatNumber(numeric, 2)} ${code}`
+}
+
 function sign(value: number): string {
   if (value > 0) return '+'
   if (value < 0) return MINUS

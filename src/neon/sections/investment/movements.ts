@@ -1,4 +1,4 @@
-import { formatDayMonth, formatDecimal, formatMoney } from '../../../lib/format'
+import { formatDayMonth, formatDecimal, formatMoney, formatUnitPrice } from '../../../lib/format'
 import { round2 } from '../../../lib/number'
 import type { Transaction } from '../../../scripts/types'
 
@@ -52,7 +52,9 @@ function movementRow(tx: Transaction): AssetMovementRow {
     operation: title,
     fee: operation ? (fee > 0 ? `Comisión ${formatMoney(fee)}` : 'Sin comisión') : '',
     feeCharged: operation && fee > 0,
-    detail: operation ? `${formatDecimal(units)} × ${formatMoney(Number(tx.unitPrice) || 0)}` : '',
+    detail: operation
+      ? `${formatDecimal(units)} × ${formatUnitPrice(Number(tx.unitPrice) || 0)}`
+      : '',
     total,
   }
 }

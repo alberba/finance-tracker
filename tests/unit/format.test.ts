@@ -16,6 +16,7 @@ import {
   formatSignedMoney,
   formatStamp,
   formatTime,
+  formatUnitPrice,
   formatWeekdayDate,
   formatWholeAmount,
   MINUS,
@@ -98,6 +99,18 @@ describe('formatQuotePrice', () => {
 
   it('cae a un formato plano si la moneda no es válida', () => {
     expect(formatQuotePrice(1.5, 'XX')).toBe('1,50 XX')
+  })
+})
+
+describe('formatUnitPrice', () => {
+  it('conserva hasta doce decimales en el precio por título', () => {
+    expect(formatUnitPrice(0.00001234)).toBe(`0,00001234${NBSP}€`)
+    expect(formatUnitPrice(0.000000000001)).toBe(`0,000000000001${NBSP}€`)
+    expect(formatUnitPrice(130)).toBe(`130,00${NBSP}€`)
+  })
+
+  it('cae a un formato plano si la moneda no es válida', () => {
+    expect(formatUnitPrice(1.5, 'XX')).toBe('1,50 XX')
   })
 })
 

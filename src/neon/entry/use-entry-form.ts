@@ -4,6 +4,7 @@ import { useEntrySheet } from '../../composables/useEntrySheet'
 import { useToast } from '../../composables/useToast'
 import { formatMonthName, formatShortDate, formatWeekdayDate } from '../../lib/format'
 import { monthFromDate } from '../../lib/month'
+import { toUnitPriceDecimal } from '../../lib/money'
 import { parseDecimal } from '../../lib/number'
 import { categoryNameOf } from '../../lib/categories'
 import { computeInvestmentMovement } from '../../scripts/investment-movements'
@@ -391,7 +392,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
     form.side = item.side ?? 'buy'
     form.symbol = item.symbol ?? ''
     form.units = String(item.units ?? 0)
-    form.unitPrice = String(item.unitPrice ?? 0)
+    form.unitPrice = toUnitPriceDecimal(item.unitPrice ?? 0)
     form.fee = String(item.fee ?? 0)
     form.time = item.time ?? ''
     // The type watcher runs in the next flush; it must still see the flag.

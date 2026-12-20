@@ -69,10 +69,11 @@ export const transactions = sqliteTable(
 
 /**
  * 1:1 extension of an investment-type transaction with trade-specific
- * fields. `quantity` is stored as a decimal string (not `REAL`/`INTEGER`)
- * since fractional share/crypto units are not minimal-unit money amounts —
- * `src/lib/number.ts`'s `round8` remains the float-based
- * display concern for these.
+ * fields. `quantity` and `unit_price` are stored as normalized decimal
+ * strings (not `REAL`/`INTEGER`): fractional units and sub-cent prices do not
+ * fit minimal-unit money amounts. `unit_price` keeps up to 12 decimals via
+ * `src/lib/money.ts` (`toUnitPriceDecimal`/`fromUnitPriceDecimal`), while
+ * `fee_minor` remains INTEGER cents.
  */
 export const investmentTradeDetails = sqliteTable(
   'investment_trade_details',
@@ -92,7 +93,7 @@ export const investmentTradeDetails = sqliteTable(
     /** `buy`, `sell` or `opening` (the pre-existing holding, amount 0). */
     side: text('side').notNull(),
     quantity: text('quantity').notNull(),
-    priceMinor: moneyMinorColumn('price_minor'),
+    unitPrice: text('unit_price').notNull(),
     feeMinor: moneyMinorColumn('fee_minor'),
     currency: currencyColumn(),
     createdAt: createdAtColumn(),

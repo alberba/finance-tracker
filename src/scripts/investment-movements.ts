@@ -1,5 +1,6 @@
 import { parseFloatSafe, round2 } from './utils'
 import { isInvestmentSide, type InvestmentSide } from './types'
+import { roundUnitPrice } from '../lib/money'
 
 export interface InvestmentDraftInput {
   side: InvestmentSide
@@ -21,7 +22,7 @@ export interface InvestmentComputedFields {
 export function computeInvestmentMovement(input: InvestmentDraftInput): InvestmentComputedFields {
   const normalizedSymbol = normalizeInvestmentSymbol(input.symbol)
   const normalizedUnits = normalizeNonNegative(input.units, 8)
-  const normalizedUnitPrice = normalizeNonNegative(input.unitPrice, 6)
+  const normalizedUnitPrice = normalizeNonNegativeUnitPrice(input.unitPrice)
   const normalizedFee = normalizeNonNegative(input.fee, 2)
   const grossAmount = round2(
     normalizedUnits * normalizedUnitPrice +
@@ -70,6 +71,14 @@ function normalizeNonNegative(value: unknown, decimals: number): number {
     return 0
   }
   return parsed
+}
+
+function normalizeNonNegativeUnitPrice(value: unknown): number {
+  const parsed = parseFloatSafe(value, 0)
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    return 0
+  }
+  return roundUnitPrice(parsed)
 }
 
 function roundWithPrecision(value: number, decimals: number): number {
