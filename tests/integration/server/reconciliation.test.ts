@@ -1,0 +1,808 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+
+import * as integrationsRepository from '../../../src/db/repositories/integrations'
+import * as marketRepository from '../../../src/db/repositories/market'
+import * as pendingMovementsRepository from '../../../src/db/repositories/pending-movements'
+import * as recurringRulesRepository from '../../../src/db/repositories/recurring-rules'
+import * as syncRepository from '../../../src/db/repositories/sync'
+import * as transactionsRepository from '../../../src/db/repositories/transactions'
+import { runWithDb } from '../../../src/db/database'
+import {
+  proposeProviderOperation,
+  reconcileProviderOperation,
+  type ReconcileOptions,
+  type ReconcileProviderOperationInput,
+} from '../../../src/lib/server/reconciliation/service'
+import { createTestDb, type TestDatabase } from './setup'
+import { seedAccount, seedCategory, seedUser } from './repositories/fixtures'
+
+const PROVIDER = 'broker-falso'
+
+describe('reconciliation service (#662)', () => {
+  let testDb: TestDatabase
+
+  beforeEach(() => {
+    testDb = createTestDb()
+  })
+
+  afterEach(() => {
+    testDb.close()
+  })
+
+  async function setup() {
+    const { db } = testDb
+    const user = await seedUser(db)
+    const investment = await seedAccount(db, user.id, { name: 'Inversión', kind: 'investment' })
+    const category = await seedCategory(db, user.id, { name: 'Inversión', kind: 'investment' })
+    const instrument = await runWithDb(
+      db,
+      marketRepository.createInstrument({
+        symbol: 'ABC',
+        market: 'XETRA',
+        type: 'etf',
+        currency: 'EUR',
+      }),
+    )
+    const connection = await runWithDb(
+      db,
+      integrationsRepository.createConnection(user.id, {
+        provider: PROVIDER,
+        accountId: investment.id,
+      }),
+    )
+    const createRule = (overrides: Record<string, unknown> = {}) =>
+      runWithDb(
+        db,
+        recurringRulesRepository.create(user.id, {
+          name: 'Compra mensual ABC',
+          type: 'investment',
+          accountId: investment.id,
+          destinationAccountId: investment.id,
+          categoryId: category.id,
+          amount: 100,
+          currency: 'EUR',
+          frequency: 'monthly',
+          startDate: '2026-03-01',
+          nextRunDate: '2026-03-10',
+          instrumentId: instrument.id,
+          side: 'buy',
+          units: 1,
+          unitPrice: 100,
+          fee: 1,
+          ...overrides,
+        }),
+      )
+    const createOccurrence = (ruleId: string, overrides: Record<string, unknown> = {}) =>
+      runWithDb(
+        db,
+        pendingMovementsRepository.create(user.id, {
+          recurringRuleId: ruleId,
+          accountId: investment.id,
+          destinationAccountId: investment.id,
+          categoryId: category.id,
+          amount: 100,
+          currency: 'EUR',
+          dueDate: '2026-03-10',
+          type: 'investment',
+          description: 'Compra mensual ABC',
+          instrumentId: instrument.id,
+          side: 'buy',
+          units: 1,
+          unitPrice: 100,
+          fee: 1,
+          accountingMonth: 7,
+          ...overrides,
+        }),
+      )
+    const operation = (
+      overrides: Partial<ReconcileProviderOperationInput> = {},
+    ): ReconcileProviderOperationInput => ({
+      connectionId: connection.id,
+      provider: PROVIDER,
+      externalId: 'ext-1',
+      executedAt: '2026-03-12T10:00:00.000Z',
+      timeZone: 'Europe/Madrid',
+      side: 'buy',
+      instrumentId: instrument.id,
+      symbol: 'ABC',
+      quantity: '2',
+      unitPrice: '50',
+      fee: '1',
+      amount: '101',
+      currency: 'EUR',
+      ...overrides,
+    })
+    const reconcile = (
+      overrides: Partial<ReconcileProviderOperationInput> = {},
+      options: ReconcileOptions = {},
+    ) => runWithDb(db, reconcileProviderOperation(user.id, operation(overrides), options))
+    const propose = (
+      overrides: Partial<ReconcileProviderOperationInput> = {},
+      options: Omit<ReconcileOptions, 'decision' | 'fulfillOccurrence'> = {},
+    ) => runWithDb(db, proposeProviderOperation(user.id, operation(overrides), options))
+    const movements = () => runWithDb(db, transactionsRepository.listByUser(user.id))
+    const details = async (ids: string[]) =>
+      runWithDb(db, transactionsRepository.listTradeDetailsByTransactions(user.id, ids))
+    const occurrences = () => runWithDb(db, pendingMovementsRepository.listByUser(user.id))
+    const operations = () =>
+      runWithDb(db, integrationsRepository.listProviderOperationsByUser(user.id))
+    const links = () => runWithDb(db, integrationsRepository.listMovementLinksByUser(user.id))
+    const changes = () => runWithDb(db, syncRepository.listChangesSince(user.id, 0))
+    return {
+      user,
+      investment,
+      category,
+      instrument,
+      connection,
+      createRule,
+      createOccurrence,
+      operation,
+      reconcile,
+      propose,
+      movements,
+      details,
+      occurrences,
+      operations,
+      links,
+      changes,
+    }
+  }
+
+  it('creates one Movement and fulfills the pending occurrence when the operation arrives before confirmation', async () => {
+    const scenario = await setup()
+    const rule = await scenario.createRule()
+    const occurrence = await scenario.createOccurrence(rule.id)
+
+    // A symbol-only record resolves to the canonical Instrument of the catalog.
+    const first = await scenario.reconcile({ instrumentId: null, symbol: 'abc' })
+    expect(first.outcome).toBe('created')
+    expect(first.reason).toBeNull()
+    expect(first.operation).toMatchObject({
+      connectionId: scenario.connection.id,
+      provider: PROVIDER,
+      externalId: 'ext-1',
+      instrumentId: scenario.instrument.id,
+      symbol: 'ABC',
+      compatibility: 'compatible',
+      compatibilityReason: null,
+      version: 1,
+    })
+    expect(first.link).toMatchObject({
+      provider: PROVIDER,
+      connectionId: scenario.connection.id,
+      providerOperationId: first.operation?.id,
+      transactionId: first.movement?.id,
+      role: 'origin',
+      reason: 'Ocurrencia recurrente',
+      confidence: 'high',
+      version: 1,
+    })
+    expect(first.movement).toMatchObject({
+      accountId: scenario.investment.id,
+      destinationAccountId: scenario.investment.id,
+      categoryId: scenario.category.id,
+      type: 'investment',
+      date: '2026-03-12',
+      time: '11:00:00',
+      description: 'Compra mensual ABC',
+      amount: 101,
+      currency: 'EUR',
+      declared: false,
+      accountingMonth: 7,
+      version: 1,
+    })
+    expect(first.movement?.tradeDetail).toMatchObject({
+      instrumentId: scenario.instrument.id,
+      side: 'buy',
+      units: 2,
+      unitPrice: 50,
+      fee: 1,
+      currency: 'EUR',
+    })
+    expect(first.occurrence).toMatchObject({
+      id: occurrence.id,
+      status: 'confirmed',
+      transactionId: first.movement?.id,
+      version: 2,
+      // The occurrence keeps the planned template; the Movement holds real values.
+      amount: 100,
+      dueDate: '2026-03-10',
+    })
+
+    expect(await scenario.movements()).toHaveLength(1)
+    expect(await scenario.links()).toHaveLength(1)
+    expect(await scenario.operations()).toHaveLength(1)
+
+    const settledChanges = await scenario.changes()
+    expect(settledChanges.map((change) => `${change.entityType}:${change.changeType}`)).toEqual([
+      'transaction:create',
+      'pendingMovement:update',
+      'providerOperation:create',
+      'movementLink:create',
+    ])
+    expect(JSON.parse(settledChanges[0].payload!)).toMatchObject({
+      id: first.movement?.id,
+      version: 1,
+      tradeDetail: { units: 2, unitPrice: 50, fee: 1 },
+    })
+    expect(JSON.parse(settledChanges[1].payload!)).toMatchObject({
+      id: occurrence.id,
+      version: 2,
+      status: 'confirmed',
+      transactionId: first.movement?.id,
+    })
+    expect(JSON.parse(settledChanges[2].payload!)).toMatchObject({
+      id: first.operation?.id,
+      version: 1,
+    })
+    expect(JSON.parse(settledChanges[3].payload!)).toMatchObject({
+      id: first.link?.id,
+      version: 1,
+    })
+
+    // Retry: same decision, no new rows, no new sync changes, same versions.
+    const retried = await scenario.reconcile({ instrumentId: null, symbol: 'abc' })
+    expect(retried.outcome).toBe('linked')
+    expect(retried.operation?.id).toBe(first.operation?.id)
+    expect(retried.operation?.version).toBe(1)
+    expect(retried.link?.id).toBe(first.link?.id)
+    expect(retried.movement?.id).toBe(first.movement?.id)
+    expect(retried.movement?.version).toBe(1)
+    expect(retried.movementUpdated).toBe(false)
+    expect(retried.revision).toBeUndefined()
+    expect(await scenario.movements()).toHaveLength(1)
+    expect(await scenario.links()).toHaveLength(1)
+    expect(await scenario.operations()).toHaveLength(1)
+    expect(await scenario.changes()).toHaveLength(settledChanges.length)
+    expect((await scenario.occurrences())[0]).toMatchObject({
+      status: 'confirmed',
+      transactionId: first.movement?.id,
+      version: 2,
+    })
+  })
+
+  it('reuses the Movement of an already confirmed occurrence when the operation arrives afterwards', async () => {
+    const scenario = await setup()
+    const rule = await scenario.createRule()
+    const confirmedMovement = await runWithDb(
+      testDb.db,
+      transactionsRepository.create(scenario.user.id, {
+        accountId: scenario.investment.id,
+        categoryId: scenario.category.id,
+        destinationAccountId: scenario.investment.id,
+        type: 'investment',
+        date: '2026-03-09',
+        time: '08:00:00',
+        description: 'Mi descripción local',
+        amount: 95,
+        currency: 'EUR',
+        declared: true,
+        accountingMonth: 7,
+        operation: {
+          instrumentId: scenario.instrument.id,
+          side: 'buy',
+          units: 1,
+          unitPrice: 94,
+          fee: 1,
+        },
+      }),
+    )
+    const occurrence = await scenario.createOccurrence(rule.id, {
+      status: 'confirmed',
+      transactionId: confirmedMovement.id,
+      description: 'Plantilla local',
+      accountingMonth: 5,
+    })
+
+    const result = await scenario.reconcile()
+    expect(result.outcome).toBe('linked')
+    expect(result.movement?.id).toBe(confirmedMovement.id)
+    expect(result.movement?.version).toBe(2)
+    expect(result.movementUpdated).toBe(true)
+    expect(result.movement).toMatchObject({
+      accountId: scenario.investment.id,
+      destinationAccountId: scenario.investment.id,
+      categoryId: scenario.category.id,
+      type: 'investment',
+      date: '2026-03-12',
+      time: '11:00:00',
+      description: 'Mi descripción local',
+      amount: 101,
+      currency: 'EUR',
+      declared: true,
+      accountingMonth: 7,
+    })
+    expect(result.movement?.tradeDetail).toMatchObject({
+      instrumentId: scenario.instrument.id,
+      side: 'buy',
+      units: 2,
+      unitPrice: 50,
+      fee: 1,
+    })
+    expect(result.occurrence).toMatchObject({
+      id: occurrence.id,
+      status: 'confirmed',
+      transactionId: confirmedMovement.id,
+      version: 1,
+      amount: 100,
+      description: 'Plantilla local',
+      accountingMonth: 5,
+    })
+    expect(await scenario.movements()).toHaveLength(1)
+    expect(await scenario.links()).toHaveLength(1)
+
+    const settledChanges = await scenario.changes()
+    expect(settledChanges.map((change) => `${change.entityType}:${change.changeType}`)).toEqual([
+      'transaction:update',
+      'providerOperation:create',
+      'movementLink:create',
+    ])
+    expect(JSON.parse(settledChanges[0].payload!)).toMatchObject({
+      id: confirmedMovement.id,
+      version: 2,
+      description: 'Mi descripción local',
+      tradeDetail: { units: 2, unitPrice: 50, fee: 1 },
+    })
+
+    const retried = await scenario.reconcile()
+    expect(retried.outcome).toBe('linked')
+    expect(retried.movement?.version).toBe(2)
+    expect(await scenario.changes()).toHaveLength(settledChanges.length)
+  })
+
+  it('corrects a linked operation only in provider fields, preserving local metadata and never duplicating the Movement', async () => {
+    const scenario = await setup()
+    const rule = await scenario.createRule()
+    const confirmedMovement = await runWithDb(
+      testDb.db,
+      transactionsRepository.create(scenario.user.id, {
+        accountId: scenario.investment.id,
+        categoryId: scenario.category.id,
+        destinationAccountId: scenario.investment.id,
+        type: 'investment',
+        date: '2026-03-09',
+        description: 'Descripción local que manda',
+        amount: 95,
+        currency: 'EUR',
+        declared: true,
+        accountingMonth: 7,
+        operation: {
+          instrumentId: scenario.instrument.id,
+          side: 'buy',
+          units: 1,
+          unitPrice: 94,
+          fee: 1,
+        },
+      }),
+    )
+    const occurrence = await scenario.createOccurrence(rule.id, {
+      status: 'confirmed',
+      transactionId: confirmedMovement.id,
+    })
+    await scenario.reconcile()
+    expect((await scenario.movements())[0].version).toBe(2)
+
+    const otherInstrument = await runWithDb(
+      testDb.db,
+      marketRepository.createInstrument({
+        symbol: 'DEF',
+        market: 'XETRA',
+        type: 'etf',
+        currency: 'EUR',
+      }),
+    )
+    const corrected = await scenario.reconcile({
+      executedAt: '2026-03-11T09:30:00.000Z',
+      instrumentId: otherInstrument.id,
+      symbol: 'DEF',
+      quantity: '3',
+      unitPrice: '50',
+      fee: '1.5',
+      amount: '151.5',
+    })
+    expect(corrected.outcome).toBe('linked')
+    expect(corrected.movementUpdated).toBe(true)
+    expect(corrected.movement?.id).toBe(confirmedMovement.id)
+    expect(corrected.movement?.version).toBe(3)
+    expect(corrected.movement).toMatchObject({
+      accountId: scenario.investment.id,
+      destinationAccountId: scenario.investment.id,
+      categoryId: scenario.category.id,
+      description: 'Descripción local que manda',
+      declared: true,
+      accountingMonth: 7,
+      date: '2026-03-11',
+      time: '10:30:00',
+      amount: 151.5,
+      currency: 'EUR',
+    })
+    // Instrument is local metadata: the provider correction does not replace it.
+    expect(corrected.movement?.tradeDetail).toMatchObject({
+      instrumentId: scenario.instrument.id,
+      side: 'buy',
+      units: 3,
+      unitPrice: 50,
+      fee: 1.5,
+    })
+    expect(corrected.operation).toMatchObject({
+      externalId: 'ext-1',
+      instrumentId: otherInstrument.id,
+      symbol: 'DEF',
+      quantity: '3',
+      unitPrice: '50',
+      fee: '1.5',
+      amount: '151.5',
+      compatibility: 'compatible',
+      version: 2,
+    })
+    expect(corrected.link?.id).toBe((await scenario.links())[0].id)
+    expect(corrected.link?.version).toBe(1)
+    expect(await scenario.movements()).toHaveLength(1)
+    expect(await scenario.links()).toHaveLength(1)
+    expect((await scenario.occurrences())[0]).toMatchObject({
+      id: occurrence.id,
+      status: 'confirmed',
+      transactionId: confirmedMovement.id,
+      version: 1,
+    })
+
+    const changesAfterCorrection = await scenario.changes()
+    expect(
+      changesAfterCorrection.slice(-2).map((change) => `${change.entityType}:${change.changeType}`),
+    ).toEqual(['transaction:update', 'providerOperation:update'])
+
+    // Reapplying the correction is idempotent.
+    const repeated = await scenario.reconcile({
+      executedAt: '2026-03-11T09:30:00.000Z',
+      instrumentId: otherInstrument.id,
+      symbol: 'DEF',
+      quantity: '3',
+      unitPrice: '50',
+      fee: '1.5',
+      amount: '151.5',
+    })
+    expect(repeated.outcome).toBe('linked')
+    expect(repeated.movement?.version).toBe(3)
+    expect(repeated.operation?.version).toBe(2)
+    expect(repeated.movementUpdated).toBe(false)
+    expect(await scenario.changes()).toHaveLength(changesAfterCorrection.length)
+  })
+
+  it('moves an incompatible correction to review without breaking the link or touching the Movement', async () => {
+    const scenario = await setup()
+    const rule = await scenario.createRule()
+    const occurrence = await scenario.createOccurrence(rule.id)
+    const first = await scenario.reconcile()
+    const movementBefore = (await scenario.movements())[0]
+    const occurrenceBefore = (await scenario.occurrences())[0]
+    expect(first.outcome).toBe('created')
+
+    const correctedInput = {
+      quantity: '4',
+      unitPrice: '60',
+      fee: '2',
+      amount: '242',
+      compatibility: 'incompatible' as const,
+      compatibilityReason: 'Tipo de operación no soportado por el contrato.',
+    }
+    const reviewed = await scenario.reconcile(correctedInput)
+    expect(reviewed.outcome).toBe('review')
+    expect(reviewed.reason).toBe('Tipo de operación no soportado por el contrato.')
+    expect(reviewed.operation).toMatchObject({
+      id: first.operation?.id,
+      compatibility: 'pending_review',
+      compatibilityReason: 'Tipo de operación no soportado por el contrato.',
+      quantity: '4',
+      amount: '242',
+      version: 2,
+    })
+    expect(reviewed.link?.id).toBe(first.link?.id)
+    expect(reviewed.movement?.id).toBe(first.movement?.id)
+    expect(reviewed.movement?.version).toBe(movementBefore.version)
+    expect(reviewed.movement).toMatchObject({
+      amount: movementBefore.amount,
+      date: movementBefore.date,
+      description: movementBefore.description,
+    })
+    expect(reviewed.movement?.tradeDetail).toMatchObject({
+      instrumentId: scenario.instrument.id,
+      units: 2,
+      unitPrice: 50,
+      fee: 1,
+    })
+    expect((await scenario.occurrences())[0]).toMatchObject({
+      id: occurrence.id,
+      status: occurrenceBefore.status,
+      transactionId: movementBefore.id,
+      version: occurrenceBefore.version,
+    })
+    expect(await scenario.movements()).toHaveLength(1)
+    expect(await scenario.links()).toHaveLength(1)
+
+    const changesAfterReview = await scenario.changes()
+    expect(
+      changesAfterReview.slice(-1).map((change) => `${change.entityType}:${change.changeType}`),
+    ).toEqual(['providerOperation:update'])
+
+    // Retrying the same incompatible correction does not write again.
+    const retried = await scenario.reconcile(correctedInput)
+    expect(retried.outcome).toBe('review')
+    expect(retried.operation).toMatchObject({
+      compatibility: 'pending_review',
+      version: 2,
+    })
+    expect(retried.revision).toBeUndefined()
+    expect(await scenario.changes()).toHaveLength(changesAfterReview.length)
+    expect(await scenario.movements()).toHaveLength(1)
+    expect((await scenario.movements())[0].version).toBe(movementBefore.version)
+  })
+
+  it('proposes a manual Movement for review, never auto-links it, and links explicitly preserving local metadata', async () => {
+    const scenario = await setup()
+    const manual = await runWithDb(
+      testDb.db,
+      transactionsRepository.create(scenario.user.id, {
+        accountId: scenario.investment.id,
+        categoryId: scenario.category.id,
+        destinationAccountId: scenario.investment.id,
+        type: 'investment',
+        date: '2026-03-12',
+        time: '09:00:00',
+        description: 'Compra manual con notas',
+        amount: 100.99,
+        currency: 'EUR',
+        declared: true,
+        accountingMonth: 5,
+        operation: {
+          instrumentId: scenario.instrument.id,
+          side: 'buy',
+          units: 1,
+          unitPrice: 100,
+          fee: 0.99,
+        },
+      }),
+    )
+
+    const proposed = await scenario.propose()
+    expect(proposed.outcome).toBe('proposal')
+    expect(proposed.suggestion).toBe('review')
+    expect(proposed.proposals).toEqual([
+      expect.objectContaining({
+        kind: 'manualMovement',
+        transactionId: manual.id,
+        id: manual.id,
+        accountId: scenario.investment.id,
+        instrumentId: scenario.instrument.id,
+        side: 'buy',
+      }),
+    ])
+    expect(await scenario.operations()).toEqual([])
+    expect(await scenario.links()).toEqual([])
+    expect(await scenario.changes()).toEqual([])
+
+    const reviewed = await scenario.reconcile()
+    expect(reviewed.outcome).toBe('review')
+    expect(reviewed.reason).toMatch(/movimiento manual/i)
+    expect(reviewed.proposals.map((proposal) => proposal.id)).toEqual([manual.id])
+    expect(reviewed.operation).toMatchObject({
+      compatibility: 'pending_review',
+      compatibilityReason: reviewed.reason,
+      version: 1,
+    })
+    expect(await scenario.movements()).toHaveLength(1)
+    expect((await scenario.movements())[0].version).toBe(1)
+    expect(await scenario.links()).toEqual([])
+    const changesAfterReview = await scenario.changes()
+    expect(changesAfterReview.map((change) => `${change.entityType}:${change.changeType}`)).toEqual(
+      ['providerOperation:create'],
+    )
+
+    const retried = await scenario.reconcile()
+    expect(retried.outcome).toBe('review')
+    expect(retried.revision).toBeUndefined()
+    expect(await scenario.changes()).toHaveLength(changesAfterReview.length)
+
+    const linked = await scenario.reconcile(
+      {},
+      { decision: { kind: 'linkMovement', transactionId: manual.id } },
+    )
+    expect(linked.outcome).toBe('linked')
+    expect(linked.movement?.id).toBe(manual.id)
+    expect(linked.movement?.version).toBe(2)
+    expect(linked.movementUpdated).toBe(true)
+    expect(linked.movement).toMatchObject({
+      accountId: scenario.investment.id,
+      destinationAccountId: scenario.investment.id,
+      categoryId: scenario.category.id,
+      date: '2026-03-12',
+      time: '11:00:00',
+      description: 'Compra manual con notas',
+      amount: 101,
+      currency: 'EUR',
+      declared: true,
+      accountingMonth: 5,
+    })
+    expect(linked.movement?.tradeDetail).toMatchObject({
+      instrumentId: scenario.instrument.id,
+      side: 'buy',
+      units: 2,
+      unitPrice: 50,
+      fee: 1,
+    })
+    expect(linked.operation).toMatchObject({
+      id: reviewed.operation?.id,
+      compatibility: 'compatible',
+      compatibilityReason: null,
+      version: 2,
+    })
+    expect(linked.link).toMatchObject({
+      providerOperationId: linked.operation?.id,
+      transactionId: manual.id,
+      role: 'origin',
+      reason: 'Movimiento manual (resolución explícita)',
+      confidence: 'explicit',
+      version: 1,
+    })
+    expect(await scenario.movements()).toHaveLength(1)
+    expect(await scenario.links()).toHaveLength(1)
+    const settledChanges = await scenario.changes()
+    expect(
+      settledChanges.slice(-3).map((change) => `${change.entityType}:${change.changeType}`),
+    ).toEqual(['transaction:update', 'providerOperation:update', 'movementLink:create'])
+
+    const repeated = await scenario.reconcile(
+      {},
+      { decision: { kind: 'linkMovement', transactionId: manual.id } },
+    )
+    expect(repeated.outcome).toBe('linked')
+    expect(repeated.movement?.version).toBe(2)
+    expect(repeated.operation?.version).toBe(2)
+    expect(repeated.movementUpdated).toBe(false)
+    expect(await scenario.changes()).toHaveLength(settledChanges.length)
+  })
+
+  it('sends multiple occurrence candidates to review without creating a Movement', async () => {
+    const scenario = await setup()
+    const firstRule = await scenario.createRule({ name: 'Compra A' })
+    const secondRule = await scenario.createRule({ name: 'Compra B' })
+    const firstOccurrence = await scenario.createOccurrence(firstRule.id)
+    const secondOccurrence = await scenario.createOccurrence(secondRule.id, {
+      dueDate: '2026-03-11',
+    })
+
+    const result = await scenario.reconcile()
+    expect(result.outcome).toBe('review')
+    expect(result.reason).toMatch(/varios candidatos/i)
+    expect(result.proposals.map((proposal) => proposal.id)).toEqual([
+      firstOccurrence.id,
+      secondOccurrence.id,
+    ])
+    expect(result.operation).toMatchObject({
+      compatibility: 'pending_review',
+      compatibilityReason: result.reason,
+      version: 1,
+    })
+    expect(await scenario.movements()).toEqual([])
+    expect(await scenario.links()).toEqual([])
+    expect((await scenario.occurrences()).every((item) => item.status === 'pending')).toBe(true)
+    expect(
+      (await scenario.changes()).map((change) => `${change.entityType}:${change.changeType}`),
+    ).toEqual(['providerOperation:create'])
+  })
+
+  it('routes a second external record matching an already linked occurrence to review without duplicating the Movement', async () => {
+    const scenario = await setup()
+    const rule = await scenario.createRule()
+    await scenario.createOccurrence(rule.id)
+    const first = await scenario.reconcile()
+    expect(first.outcome).toBe('created')
+
+    const second = await scenario.reconcile({ externalId: 'ext-2' })
+    expect(second.outcome).toBe('review')
+    expect(second.reason).toMatch(/ya está vinculado a otro registro externo/i)
+    expect(second.operation).toMatchObject({
+      externalId: 'ext-2',
+      compatibility: 'pending_review',
+      compatibilityReason: second.reason,
+      version: 1,
+    })
+    expect(second.link).toBeUndefined()
+    expect(await scenario.movements()).toHaveLength(1)
+    expect(await scenario.links()).toHaveLength(1)
+    expect((await scenario.occurrences())[0]).toMatchObject({
+      status: 'confirmed',
+      transactionId: first.movement?.id,
+    })
+  })
+
+  it('stores incompatible records with status and reason and leaves them untouched on retry', async () => {
+    const scenario = await setup()
+    const incompatible = await scenario.reconcile({
+      externalId: 'ext-incompatible',
+      executedAt: null,
+      timeZone: null,
+      side: null,
+      instrumentId: null,
+      symbol: null,
+      quantity: null,
+      unitPrice: null,
+      fee: null,
+      amount: null,
+      currency: null,
+      compatibility: 'incompatible',
+      compatibilityReason: 'Operación no soportada por el contrato.',
+    })
+    expect(incompatible.outcome).toBe('incompatible')
+    expect(incompatible.reason).toBe('Operación no soportada por el contrato.')
+    expect(incompatible.operation).toMatchObject({
+      externalId: 'ext-incompatible',
+      compatibility: 'incompatible',
+      compatibilityReason: 'Operación no soportada por el contrato.',
+      executedAt: null,
+      version: 1,
+    })
+    expect(await scenario.movements()).toEqual([])
+    expect(await scenario.links()).toEqual([])
+    const changesAfterFirst = await scenario.changes()
+    expect(changesAfterFirst.map((change) => `${change.entityType}:${change.changeType}`)).toEqual([
+      'providerOperation:create',
+    ])
+
+    const retried = await scenario.reconcile({
+      externalId: 'ext-incompatible',
+      executedAt: null,
+      timeZone: null,
+      side: null,
+      instrumentId: null,
+      symbol: null,
+      quantity: null,
+      unitPrice: null,
+      fee: null,
+      amount: null,
+      currency: null,
+      compatibility: 'incompatible',
+      compatibilityReason: 'Operación no soportada por el contrato.',
+    })
+    expect(retried.outcome).toBe('incompatible')
+    expect(retried.revision).toBeUndefined()
+    expect(await scenario.changes()).toHaveLength(changesAfterFirst.length)
+    expect(await scenario.operations()).toHaveLength(1)
+
+    // Structurally incomplete records are stored with status/reason too.
+    const missingAmount = await scenario.reconcile({
+      externalId: 'ext-missing-amount',
+      amount: null,
+    })
+    expect(missingAmount.outcome).toBe('incompatible')
+    expect(missingAmount.reason).toMatch(/importe/i)
+    expect(missingAmount.operation).toMatchObject({
+      externalId: 'ext-missing-amount',
+      compatibility: 'incompatible',
+      compatibilityReason: missingAmount.reason,
+      amount: null,
+      version: 1,
+    })
+    expect(await scenario.movements()).toEqual([])
+    expect(await scenario.links()).toEqual([])
+  })
+
+  it('converges when the same external record is reconciled concurrently', async () => {
+    const scenario = await setup()
+    const rule = await scenario.createRule()
+    await scenario.createOccurrence(rule.id)
+
+    const [left, right] = await Promise.all([scenario.reconcile(), scenario.reconcile()])
+    expect(['created', 'linked']).toContain(left.outcome)
+    expect(['created', 'linked']).toContain(right.outcome)
+    expect(left.operation?.id).toBe(right.operation?.id)
+    expect(left.movement?.id).toBe(right.movement?.id)
+    expect(await scenario.movements()).toHaveLength(1)
+    expect(await scenario.links()).toHaveLength(1)
+    expect(await scenario.operations()).toHaveLength(1)
+    expect(await scenario.occurrences()).toHaveLength(1)
+    const entityTypes = (await scenario.changes()).map((change) => change.entityType)
+    expect(entityTypes.filter((type) => type === 'transaction')).toHaveLength(1)
+    expect(entityTypes.filter((type) => type === 'providerOperation')).toHaveLength(1)
+    expect(entityTypes.filter((type) => type === 'movementLink')).toHaveLength(1)
+  })
+})
