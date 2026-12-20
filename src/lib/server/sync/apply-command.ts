@@ -30,7 +30,6 @@ import * as accountsRepository from '../../../db/repositories/accounts'
 import * as userSettingsRepository from '../../../db/repositories/user-settings'
 import * as stockeventsCashMappingsRepository from '../../../db/repositories/stockevents-cash-mappings'
 import * as syncRepository from '../../../db/repositories/sync'
-import * as auditEventsRepository from '../../../db/repositories/audit-events'
 import {
   SETTINGS_BOOLEAN_FIELDS,
   entityCreatePayloadSchemas,
@@ -48,6 +47,7 @@ import {
   updateEntity,
   type VersionedEntityRow,
 } from './entity-registry'
+import { recordSyncChange } from './record-change'
 
 const PROCESSING_LEASE_MS = 30_000
 
@@ -86,33 +86,6 @@ function findByClientId(
   return Effect.gen(function* () {
     if (typeof id !== 'string' || !id) return undefined
     return yield* loadEntity(userId, entityType, id)
-  })
-}
-
-/** Records the change/audit trail and bumps the revision cursor for a successful mutation. */
-function recordChange(
-  userId: string,
-  entityType: SyncEntityType | 'userSettings',
-  entityId: string,
-  changeType: 'create' | 'update' | 'remove',
-  payload: unknown,
-): Effect.Effect<number, DatabaseError, Database> {
-  return Effect.gen(function* () {
-    const revisionRow = yield* syncRepository.bumpRevision(userId)
-    yield* syncRepository.createChange(userId, {
-      revision: revisionRow.revision,
-      entityType,
-      entityId,
-      changeType,
-      payload: payload === undefined ? null : JSON.stringify(payload),
-    })
-    yield* auditEventsRepository.create(userId, {
-      eventType: `sync.${changeType}`,
-      entityType,
-      entityId,
-      metadata: null,
-    })
-    return revisionRow.revision
   })
 }
 
@@ -220,7 +193,13 @@ function performMutation(
         // other device applies it as a whole and needs `version` to keep its
         // optimistic-concurrency guard (a patch has no version, so
         // `applyRemoteChanges` would discard it).
-        const revision = yield* recordChange(userId, 'userSettings', userId, 'update', entity)
+        const revision = yield* recordSyncChange(userId, {
+          entityType: 'userSettings',
+          entityId: userId,
+          changeType: 'update',
+          payload: entity,
+          audit: true,
+        })
         return {
           status: 'applied',
           entityType: 'userSettings',
@@ -251,7 +230,13 @@ function performMutation(
             entity: existing,
           }
         const row = yield* createEntity(userId, command.entityType, parsed)
-        const revision = yield* recordChange(userId, command.entityType, row.id, 'create', row)
+        const revision = yield* recordSyncChange(userId, {
+          entityType: command.entityType,
+          entityId: row.id,
+          changeType: 'create',
+          payload: row,
+          audit: true,
+        })
         return {
           status: 'applied',
           entityType: command.entityType,
@@ -316,13 +301,13 @@ function performMutation(
                 message: 'Entidad no encontrada.',
               }
         }
-        const revision = yield* recordChange(
-          userId,
-          command.entityType,
-          command.entityId,
-          'update',
-          row,
-        )
+        const revision = yield* recordSyncChange(userId, {
+          entityType: command.entityType,
+          entityId: command.entityId,
+          changeType: 'update',
+          payload: row,
+          audit: true,
+        })
         return {
           status: 'applied',
           entityType: command.entityType,
@@ -374,13 +359,13 @@ function performMutation(
                 message: 'Entidad no encontrada.',
               }
         }
-        const revision = yield* recordChange(
-          userId,
-          command.entityType,
-          command.entityId,
-          'remove',
-          null,
-        )
+        const revision = yield* recordSyncChange(userId, {
+          entityType: command.entityType,
+          entityId: command.entityId,
+          changeType: 'remove',
+          payload: null,
+          audit: true,
+        })
         return {
           status: 'applied',
           entityType: command.entityType,

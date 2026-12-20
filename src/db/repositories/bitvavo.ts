@@ -8,12 +8,18 @@ import {
   integrationAuditEvents,
   investmentTradeDetails,
   transactions,
-  userRevisions,
-  syncChanges,
   integrationCredentials,
 } from '../schema'
 import type { EncryptedEnvelope } from '../../lib/server/crypto/data-encryption'
-import { nowIso, type Db, RejectedCommandError, assertOwnedReferences } from './shared'
+import { recordSyncChange } from '../../lib/server/sync/record-change'
+import { fromMinorUnits } from '../../lib/money'
+import {
+  nowIso,
+  runInTransaction,
+  type Db,
+  RejectedCommandError,
+  assertOwnedReferences,
+} from './shared'
 import * as transactionRepository from './transactions'
 import * as market from './market'
 import { lift, runWithDb } from '../database'
@@ -469,13 +475,39 @@ async function uniqueInstrumentSql(db: Db, userId: string, symbol: string) {
   return catalog.id
 }
 
+/** The movement row as clients read it, paired with its published operation. */
+function publishedTransaction(
+  row: typeof transactions.$inferSelect,
+  tradeDetail: ReturnType<typeof tradeDetailOf>,
+) {
+  return {
+    ...row,
+    amount: fromMinorUnits(row.amountMinor, row.currency),
+    tradeDetail,
+  }
+}
+
 /**
  * Applies one remote operation by its external identity: creates it (or links
  * the chosen manual movement), updates its financial fields when Bitvavo
  * corrected it, or leaves it unchanged. Declaration, description, category,
  * account and the instrument link stay local.
+ *
+ * The whole read-write runs in one transaction, and the sync change publishes
+ * the row returned by the write: a concurrent local command cannot slip
+ * between the read and the batch leaving a stale payload version behind.
  */
 async function applyOperationSql(
+  db: Db,
+  userId: string,
+  accountId: string,
+  input: RemoteOperation,
+  transactionId: string | null,
+): Promise<OperationOutcome> {
+  return runInTransaction(db, (tx) => applyOperationTx(tx, userId, accountId, input, transactionId))
+}
+
+async function applyOperationTx(
   db: Db,
   userId: string,
   accountId: string,
@@ -487,7 +519,7 @@ async function applyOperationSql(
     .select({ id: transactions.id })
     .from(transactions)
     .where(and(eq(transactions.userId, userId), eq(transactions.externalId, operation.externalId)))
-  if (imported) return correctOperationSql(db, userId, imported.id, operation)
+  if (imported) return correctOperationTx(db, userId, imported.id, operation)
   await assertOwnedReferences(db, userId, { accountId })
   const existing = transactionId
     ? await runWithDb(db, transactionRepository.get(userId, transactionId))
@@ -517,46 +549,41 @@ async function applyOperationSql(
     remoteOperation: operation,
     updatedAt: now,
   }
-  const updated = {
-    ...existing,
-    ...values,
-    id,
-    userId,
-    categoryId: existing?.categoryId ?? null,
-    amount: amountMinor / 100,
-    declared: existing?.declared ?? false,
-    createdAt: existing?.createdAt ?? now,
-    version: (existing?.version ?? 0) + 1,
-    // The sync payload above this repository speaks the Operation module's
-    // vocabulary (#623); the DB-shaped `detail` stays in the insert below.
-    tradeDetail: publishedTradeDetail(operation, instrumentId),
-  }
-  await db.batch([
-    db
-      .insert(transactions)
-      .values({
-        ...values,
-        id,
-        userId,
-        categoryId: existing?.categoryId ?? null,
-        declared: existing?.declared ?? false,
-        createdAt: existing?.createdAt ?? now,
-        version: updated.version,
-      })
-      .onConflictDoUpdate({
-        target: transactions.id,
-        set: { ...values, version: sql`${transactions.version} + 1` },
-      }),
-    db
-      .insert(investmentTradeDetails)
-      .values(detail)
-      .onConflictDoUpdate({ target: investmentTradeDetails.transactionId, set: detail }),
-    ...transactionSyncStatements(db, userId, id, updated, now),
-  ])
+  const [stored] = await db
+    .insert(transactions)
+    .values({
+      ...values,
+      id,
+      userId,
+      categoryId: existing?.categoryId ?? null,
+      declared: existing?.declared ?? false,
+      createdAt: existing?.createdAt ?? now,
+    })
+    .onConflictDoUpdate({
+      target: transactions.id,
+      set: { ...values, version: sql`${transactions.version} + 1` },
+    })
+    .returning()
+  if (!stored) throw new RejectedCommandError('No se pudo guardar el movimiento Bitvavo.')
+  await db
+    .insert(investmentTradeDetails)
+    .values(detail)
+    .onConflictDoUpdate({ target: investmentTradeDetails.transactionId, set: detail })
+  // The sync payload above this repository speaks the Operation module's
+  // vocabulary (#623); the DB-shaped `detail` stays in the insert above.
+  await runWithDb(
+    db,
+    recordSyncChange(userId, {
+      entityType: 'transaction',
+      entityId: id,
+      changeType: 'upsert',
+      payload: publishedTransaction(stored, publishedTradeDetail(operation, instrumentId)),
+    }),
+  )
   return 'created'
 }
 
-async function correctOperationSql(
+async function correctOperationTx(
   db: Db,
   userId: string,
   transactionId: string,
@@ -594,29 +621,25 @@ async function correctOperationSql(
     remoteOperation: operation,
     updatedAt: now,
   }
-  await db.batch([
-    db
-      .update(transactions)
-      .set({ ...values, version: sql`${transactions.version} + 1` })
-      .where(and(eq(transactions.id, transactionId), eq(transactions.userId, userId))),
-    db
-      .insert(investmentTradeDetails)
-      .values(detail)
-      .onConflictDoUpdate({ target: investmentTradeDetails.transactionId, set: detail }),
-    ...transactionSyncStatements(
-      db,
-      userId,
-      transactionId,
-      {
-        ...movement,
-        ...values,
-        amount: amountMinor / 100,
-        version: movement.version + 1,
-        tradeDetail: publishedTradeDetail(operation, instrumentId),
-      },
-      now,
-    ),
-  ])
+  const [stored] = await db
+    .update(transactions)
+    .set({ ...values, version: sql`${transactions.version} + 1` })
+    .where(and(eq(transactions.id, transactionId), eq(transactions.userId, userId)))
+    .returning()
+  if (!stored) throw new RejectedCommandError('Movimiento Bitvavo no encontrado.')
+  await db
+    .insert(investmentTradeDetails)
+    .values(detail)
+    .onConflictDoUpdate({ target: investmentTradeDetails.transactionId, set: detail })
+  await runWithDb(
+    db,
+    recordSyncChange(userId, {
+      entityType: 'transaction',
+      entityId: transactionId,
+      changeType: 'upsert',
+      payload: publishedTransaction(stored, publishedTradeDetail(operation, instrumentId)),
+    }),
+  )
   return 'updated'
 }
 
@@ -636,22 +659,28 @@ async function linkInstrumentSql(
   transactionId: string,
   instrumentId: string,
 ) {
-  const movement = await runWithDb(db, transactionRepository.get(userId, transactionId))
-  if (!movement?.remoteOperation)
-    throw new RejectedCommandError('Movimiento Bitvavo no encontrado.')
-  const links = await runWithDb(db, market.listUserInstrumentsByUser(userId))
-  if (!links.some((link) => link.instrumentId === instrumentId))
-    throw new RejectedCommandError('Instrumento no disponible para este usuario.')
-  const detail = await runWithDb(
-    db,
-    transactionRepository.getTradeDetailByTransaction(userId, transactionId),
-  )
-  if (!detail) throw new RejectedCommandError('Operación ausente.')
-  const relinked = nestOperation({ ...flattenOperation(detail), instrumentId })
-  if (!relinked) throw new RejectedCommandError('Operación ausente.')
-  const now = nowIso()
-  await db.batch([
-    db
+  return runInTransaction(db, async (tx) => {
+    const movement = await runWithDb(tx, transactionRepository.get(userId, transactionId))
+    if (!movement?.remoteOperation)
+      throw new RejectedCommandError('Movimiento Bitvavo no encontrado.')
+    const links = await runWithDb(tx, market.listUserInstrumentsByUser(userId))
+    if (!links.some((link) => link.instrumentId === instrumentId))
+      throw new RejectedCommandError('Instrumento no disponible para este usuario.')
+    const detail = await runWithDb(
+      tx,
+      transactionRepository.getTradeDetailByTransaction(userId, transactionId),
+    )
+    if (!detail) throw new RejectedCommandError('Operación ausente.')
+    const relinked = nestOperation({ ...flattenOperation(detail), instrumentId })
+    if (!relinked) throw new RejectedCommandError('Operación ausente.')
+    const now = nowIso()
+    const [stored] = await tx
+      .update(transactions)
+      .set({ version: sql`${transactions.version} + 1`, updatedAt: now })
+      .where(and(eq(transactions.id, transactionId), eq(transactions.userId, userId)))
+      .returning()
+    if (!stored) throw new RejectedCommandError('Movimiento Bitvavo no encontrado.')
+    await tx
       .update(investmentTradeDetails)
       .set({ instrumentId, updatedAt: now })
       .where(
@@ -659,50 +688,17 @@ async function linkInstrumentSql(
           eq(investmentTradeDetails.transactionId, transactionId),
           eq(investmentTradeDetails.userId, userId),
         ),
-      ),
-    db
-      .update(transactions)
-      .set({ version: sql`${transactions.version} + 1`, updatedAt: now })
-      .where(and(eq(transactions.id, transactionId), eq(transactions.userId, userId))),
-    ...transactionSyncStatements(
-      db,
-      userId,
-      transactionId,
-      {
-        ...movement,
-        version: movement.version + 1,
-        tradeDetail: tradeDetailOf(relinked, detail.currency),
-      },
-      now,
-    ),
-  ])
-}
-
-function transactionSyncStatements(
-  db: Db,
-  userId: string,
-  transactionId: string,
-  payload: Record<string, unknown>,
-  now: string,
-) {
-  return [
-    db
-      .insert(userRevisions)
-      .values({ userId, revision: 1, updatedAt: now })
-      .onConflictDoUpdate({
-        target: userRevisions.userId,
-        set: { revision: sql`${userRevisions.revision} + 1`, updatedAt: now },
+      )
+    await runWithDb(
+      tx,
+      recordSyncChange(userId, {
+        entityType: 'transaction',
+        entityId: transactionId,
+        changeType: 'upsert',
+        payload: publishedTransaction(stored, tradeDetailOf(relinked, detail.currency)),
       }),
-    db.insert(syncChanges).values({
-      userId,
-      revision: sql`(select revision from user_revisions where user_id = ${userId})`,
-      entityType: 'transaction',
-      entityId: transactionId,
-      changeType: 'upsert',
-      payload: JSON.stringify(payload),
-      createdAt: now,
-    }),
-  ]
+    )
+  })
 }
 
 export const getConnection = lift(getConnectionSql)

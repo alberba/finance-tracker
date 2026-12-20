@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createTestDb, type TestDatabase } from './setup'
+import { createTestDb, type ExecutedStatement, type TestDatabase } from './setup'
 import * as users from '../../../src/db/repositories/users'
 import * as accounts from '../../../src/db/repositories/accounts'
 import * as transactions from '../../../src/db/repositories/transactions'
 import * as market from '../../../src/db/repositories/market'
 import * as credentials from '../../../src/db/repositories/integration-credentials'
+import * as syncRepository from '../../../src/db/repositories/sync'
 import * as bitvavo from '../../../src/db/repositories/bitvavo'
 import {
   configureBitvavo,
@@ -16,6 +17,8 @@ import {
 } from '../../../src/lib/server/bitvavo/import'
 import { buildBootstrapPayload } from '../../../src/lib/server/bootstrap-payload'
 import { applySyncBatch } from '../../../src/lib/server/sync/apply-command'
+import { applyRemoteChanges, parseSyncBootstrap } from '../../../src/lib/client/sync-read-model'
+import { projectSyncState } from '../../../src/lib/client/state-projection'
 import { runWithDb } from '../../../src/db/database'
 import { runServer } from '../../../src/lib/server/runtime'
 import fixture from '../../unit/fixtures/bitvavo-real-sanitized.json'
@@ -26,6 +29,7 @@ let testDb: TestDatabase
 let remote: unknown[]
 let requests: URL[]
 let status: number
+let onStatement: ((statement: ExecutedStatement) => void) | undefined
 const http: typeof fetch = async (input) => {
   requests.push(new URL(String(input)))
   if (status !== 200) return new Response('provider body with test-secret', { status })
@@ -33,7 +37,8 @@ const http: typeof fetch = async (input) => {
 }
 
 beforeEach(() => {
-  testDb = createTestDb()
+  onStatement = undefined
+  testDb = createTestDb({ onStatement: (statement) => onStatement?.(statement) })
   remote = [purchase, sale]
   requests = []
   status = 200
@@ -176,6 +181,82 @@ describe('incremental sync', () => {
         .prepare('SELECT unit_price FROM investment_trade_details')
         .all(),
     ).toEqual([{ unit_price: '0.00009876' }])
+  })
+
+  it('publishes the final row version when a local edit races a Bitvavo correction', async () => {
+    const { user } = await importedUser()
+    const before = await db(buildBootstrapPayload(user.id))
+    const movement = before.transactions.find((row) => row.externalId === purchase.transactionId)!
+    expect(before.transactions).toHaveLength(2)
+    remote = [{ ...purchase, feesAmount: '0.02789334395' }, sale]
+
+    // A local command arrives at the correction's read. Its continuation is
+    // created here, outside the correction's transaction context, so it runs
+    // like a concurrent `/api/sync` request on the shared connection.
+    let armed = true
+    let fireLocal!: () => void
+    onStatement = ({ sql, params }) => {
+      if (
+        armed &&
+        /^\s*select\b/i.test(sql) &&
+        /from\s+"?transactions"?/i.test(sql) &&
+        params.includes(movement.id)
+      ) {
+        armed = false
+        fireLocal()
+      }
+    }
+    const localTrigger = new Promise<void>((resolve) => {
+      fireLocal = resolve
+    })
+    const localEdit = localTrigger.then(() =>
+      db(
+        applySyncBatch(user.id, [
+          {
+            commandId: 'local-race-edit',
+            action: 'update',
+            entityType: 'transaction',
+            entityId: movement.id,
+            baseVersion: movement.version ?? 1,
+            patch: { declared: true, description: 'Edición local' },
+          },
+        ]),
+      ),
+    )
+
+    await run(syncBitvavo(user.id, env))
+    await localEdit
+
+    const changes = await db(syncRepository.listChangesSince(user.id, before.revision))
+    const latest = changes.at(-1)!
+    expect(latest).toMatchObject({
+      entityType: 'transaction',
+      entityId: movement.id,
+      changeType: 'upsert',
+    })
+    const after = await db(buildBootstrapPayload(user.id))
+    const row = after.transactions.find((item) => item.id === movement.id)!
+    expect(row.remoteOperation).toMatchObject({
+      fee: '0.02789334395',
+      cashAmount: '6.86',
+    })
+    expect(JSON.parse(latest.payload!)).toMatchObject({ version: row.version })
+
+    // The client applies the change stream and ends up with the server's row,
+    // including its real final version.
+    const client = projectSyncState(
+      applyRemoteChanges(parseSyncBootstrap(before), changes, after.revision),
+    )
+    const server = projectSyncState(parseSyncBootstrap(after))
+    const clientRow = client.transactions.find((item) => item.id === movement.id)
+    const serverRow = server.transactions.find((item) => item.id === movement.id)
+    expect(clientRow).toMatchObject({
+      version: row.version,
+      declared: serverRow!.declared,
+      description: serverRow!.description,
+      amount: serverRow!.amount,
+      remoteOperation: serverRow!.remoteOperation,
+    })
   })
 
   it('applies a remote correction and keeps declaration and the instrument link', async () => {
