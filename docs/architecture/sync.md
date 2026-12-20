@@ -40,6 +40,12 @@ sobre la memoria, y los campos opcionales representan una operación incompleta 
 conserva omitiendo `operation`. Su lado puede ser `buy`, `sell` u `opening` (el movimiento de
 apertura: títulos ya tenidos, coste en el precio e importe cero).
 
+Las plantillas de movimiento — reglas recurrentes y ocurrencias pendientes — llevan la
+operación aplanada con `instrumentId` (nunca un `symbol` suelto) y, en una inversión, la cuenta
+destino obligatoria; al confirmar se construye el movimiento con el mismo instrumento y cuenta.
+El catálogo es la única identidad: la migración `0004` resuelve los símbolos antiguos por
+coincidencia única y deja los ambiguos con `instrument_id` NULL para reparación, sin inventarlos.
+
 **Un objetivo de patrimonio sin fila no existe.** El catálogo de slots (títulos, orden y grupo)
 vive en `SLOTS` (`src/domain/goals/view-model.ts`); un slot sin fila del servidor se lee como no
 definido y no cuenta en los ritmos ni en el Dashboard. No se inventan importes.

@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import * as accounts from '../../../../src/db/repositories/accounts'
+import * as market from '../../../../src/db/repositories/market'
 import { runWithDb } from '../../../../src/db/database'
 import { categories, pendingMovements, transactions } from '../../../../src/db/schema'
 import { useRecurringStore } from '../../../../src/stores/recurring'
@@ -21,6 +22,7 @@ const BROKER_ID = 'new-category-broker'
 
 let trip: RoundTrip
 let pendingId: string
+let ethInstrumentId: string
 
 beforeEach(async () => {
   trip = await startRoundTrip(async (db, userId) => {
@@ -35,6 +37,17 @@ beforeEach(async () => {
         openingBalance: 500,
       }),
     )
+    const eth = await runWithDb(
+      db,
+      market.createInstrument({
+        symbol: 'ETH',
+        market: 'cripto',
+        type: 'crypto',
+        currency: 'EUR',
+      }),
+    )
+    await runWithDb(db, market.createUserInstrument(userId, { instrumentId: eth.id }))
+    ethInstrumentId = eth.id
   })
   await trip.reload()
   pendingId = useRecurringStore().openPendingMovements[0].id
@@ -54,7 +67,7 @@ function confirmAsNewCategoryInvestment() {
     categoryId: category.id,
     description: 'Compra ETH',
     amount: 1,
-    symbol: 'eth',
+    instrumentId: ethInstrumentId,
     side: 'buy',
     units: 0.01,
     unitPrice: 1000,

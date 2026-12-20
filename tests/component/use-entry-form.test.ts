@@ -87,7 +87,7 @@ function pendingInvestment(): PendingMovement {
     categoryId: 'Crypto',
     description: 'Compra ETH',
     amount: 200,
-    symbol: 'ETH',
+    instrumentId: 'i-eth',
     side: 'buy',
     units: 2,
     unitPrice: 100,

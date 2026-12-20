@@ -10,7 +10,7 @@
  * `units`/`unitPrice`.
  */
 
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { lift } from '../database'
 import { carriesDestination, isTrade, isTransfer } from '../../domain/transactions/movement-types'
 import {
@@ -32,6 +32,7 @@ import {
   type Db,
   RejectedCommandError,
   assertOwnedReferences,
+  assertInstrumentTracked,
   assertInvestmentDestination,
   assertSavingAccounts,
   chunkIds,
@@ -446,60 +447,6 @@ async function createTradeDetailSql(
  * removes it. `undefined` means the caller said nothing about the operation
  * and the stored one is left alone; `null` means there is none.
  */
-/**
- * The operation's instrument must exist in the catalog, and the user tracks
- * it: a ficha is created when missing, so a movement never points at an
- * instrument the person does not have (#622). Returns the catalog id to
- * store: a client-minted provisional id resolves through the applied
- * tracking-link create that carried it (its identity may have matched an
- * existing catalog row created elsewhere).
- */
-async function assertInstrumentTracked(
-  db: Db,
-  userId: string,
-  instrumentId: string,
-): Promise<string> {
-  const [catalog] = await db
-    .select({ id: marketInstruments.id })
-    .from(marketInstruments)
-    .where(eq(marketInstruments.id, instrumentId))
-  let resolvedId = instrumentId
-  if (!catalog) {
-    const mapped = await db
-      .select({
-        instrumentId: sql<string>`json_extract(${syncCommands.result}, '$.entity.instrumentId')`,
-      })
-      .from(syncCommands)
-      .where(
-        and(
-          eq(syncCommands.userId, userId),
-          eq(syncCommands.status, 'applied'),
-          sql`json_extract(${syncCommands.payload}, '$.data.instrumentId') = ${instrumentId}`,
-        ),
-      )
-      .limit(1)
-    const mappedId = mapped[0]?.instrumentId
-    if (!mappedId) throw new RejectedCommandError('Instrumento no encontrado.')
-    const [existing] = await db
-      .select({ id: marketInstruments.id })
-      .from(marketInstruments)
-      .where(eq(marketInstruments.id, mappedId))
-    if (!existing) throw new RejectedCommandError('Instrumento no encontrado.')
-    resolvedId = mappedId
-  }
-  const [link] = await db
-    .select({ id: userInstruments.id })
-    .from(userInstruments)
-    .where(and(eq(userInstruments.userId, userId), eq(userInstruments.instrumentId, resolvedId)))
-  if (!link) {
-    const now = nowIso()
-    await db
-      .insert(userInstruments)
-      .values({ userId, instrumentId: resolvedId, createdAt: now, updatedAt: now })
-  }
-  return resolvedId
-}
-
 async function writeOperation(
   db: Db,
   userId: string,

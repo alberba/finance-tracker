@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as accounts from '../../../../src/db/repositories/accounts'
 import * as pendingRepository from '../../../../src/db/repositories/pending-movements'
 import * as rules from '../../../../src/db/repositories/recurring-rules'
+import * as market from '../../../../src/db/repositories/market'
 import { runWithDb } from '../../../../src/db/database'
 import { createTestPinia } from '../../../helpers/pinia'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
@@ -97,6 +98,16 @@ async function seedSavingPending(db: SeedDb, userId: string, accountId: string) 
     }),
   )
   await runWithDb(db, accounts.createCategory(userId, { name: 'Cripto', kind: 'investment' }))
+  const btc = await runWithDb(
+    db,
+    market.createInstrument({
+      symbol: 'BTC',
+      market: 'cripto',
+      type: 'crypto',
+      currency: 'EUR',
+    }),
+  )
+  await runWithDb(db, market.createUserInstrument(userId, { instrumentId: btc.id }))
   const savingCategory = await runWithDb(
     db,
     accounts.createCategory(userId, { name: 'Fondo de emergencia', kind: 'saving' }),
@@ -544,6 +555,9 @@ describe('confirmación recurrente durable con ahorro e inversión (#492)', () =
 
   it('conserva la operación de inversión', async () => {
     trip.setOffline(true)
+    const btcId = useFinancialStateStore().state.instruments.find(
+      (instrument) => instrument.symbol === 'BTC',
+    )!.id
     const investment = await useRecurringStore().confirmPending(seeded.pendingId, {
       type: 'investment',
       accountId: BROKER_ID,
@@ -551,7 +565,7 @@ describe('confirmación recurrente durable con ahorro e inversión (#492)', () =
       categoryId: useFinancialStateStore().state.categories.find((c) => c.name === 'Cripto')!.id,
       description: 'Compra BTC',
       amount: 1,
-      symbol: 'btc',
+      instrumentId: btcId,
       side: 'buy',
       units: 0.5,
       unitPrice: 20000,
@@ -565,6 +579,7 @@ describe('confirmación recurrente durable con ahorro e inversión (#492)', () =
     const movement = state.transactions.find((item) => item.id === investment.transactionId)
     expect(movement).toMatchObject({
       type: 'investment',
+      instrumentId: btcId,
       symbol: 'BTC',
       side: 'buy',
       units: 0.5,
@@ -578,6 +593,7 @@ describe('confirmación recurrente durable con ahorro e inversión (#492)', () =
     trip.setOffline(false)
     const synced = await trip.reload()
     expect(synced.transactions.find((item) => item.id === investment.transactionId)).toMatchObject({
+      instrumentId: btcId,
       symbol: 'BTC',
       side: 'buy',
       units: 0.5,

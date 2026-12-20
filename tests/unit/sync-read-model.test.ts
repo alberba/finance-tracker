@@ -101,6 +101,55 @@ describe('pending commands over the read model (#605)', () => {
     fee: 1.2,
   }
 
+  it('a queued recurring template carries instrumentId and null clears it (#654)', () => {
+    const model = applyPendingCommands(emptyReadModel(), [
+      {
+        commandId: 'create-pending-template',
+        action: 'create',
+        entityType: 'pendingMovement',
+        data: {
+          id: 'pending-template',
+          recurringRuleId: 'rule-1',
+          type: 'investment',
+          accountId: 'cash-1',
+          destinationAccountId: 'broker-1',
+          categoryId: 'cat-1',
+          amount: 100,
+          currency: 'EUR',
+          dueDate: '2026-03-01',
+          description: 'Compra',
+          instrumentId: 'instrument-1',
+          side: 'buy',
+          units: 1,
+          unitPrice: 100,
+          fee: 0,
+          time: '09:00',
+        },
+      },
+    ])
+    expect(model.pendingMovements[0]).toMatchObject({
+      id: 'pending-template',
+      instrumentId: 'instrument-1',
+      side: 'buy',
+      units: 1,
+      unitPrice: 100,
+    })
+
+    const cleared = applyPendingCommands(model, [
+      {
+        commandId: 'clear-pending-instrument',
+        action: 'update',
+        entityType: 'pendingMovement',
+        entityId: 'pending-template',
+        baseVersion: 1,
+        patch: { instrumentId: null, side: null, units: null, unitPrice: null, fee: null },
+      },
+    ])
+    expect(cleared.pendingMovements[0]).not.toHaveProperty('instrumentId')
+    expect(cleared.pendingMovements[0]).not.toHaveProperty('side')
+    expect(cleared.pendingMovements[0]).not.toHaveProperty('units')
+  })
+
   it('a queued update that leaves investment (operation: null) clears the flattened operation', () => {
     const model = { ...emptyReadModel(), transactions: [decodedInvestment] }
     const next = applyPendingCommands(model, [

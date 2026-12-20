@@ -55,7 +55,7 @@ export interface NewRecurringRuleInput {
   categoryId: string | null
   description: string
   amount: number
-  symbol?: string
+  instrumentId?: string
   side?: 'buy' | 'sell'
   units?: number
   unitPrice?: number
@@ -165,6 +165,13 @@ export const useRecurringStore = defineStore('recurring', () => {
       !isValidSaving(input)
     )
       return false
+    const investment = isTrade(input.type)
+    if (investment) {
+      if (!input.destinationAccountId || !input.instrumentId?.trim()) return false
+      if (!financialStateStore.state.instruments.some((item) => item.id === input.instrumentId)) {
+        return false
+      }
+    }
     const rule: RecurringRule = {
       id: uid('rule'),
       type: input.type,
@@ -175,7 +182,7 @@ export const useRecurringStore = defineStore('recurring', () => {
       categoryId: input.categoryId,
       description: input.description.trim(),
       amount: round2(input.amount),
-      ...(input.symbol?.trim() ? { symbol: input.symbol.trim().toUpperCase() } : {}),
+      ...(investment && input.instrumentId ? { instrumentId: input.instrumentId.trim() } : {}),
       ...(input.side ? { side: input.side } : {}),
       ...(input.units !== undefined ? { units: input.units } : {}),
       ...(input.unitPrice !== undefined ? { unitPrice: input.unitPrice } : {}),
@@ -256,12 +263,19 @@ export const useRecurringStore = defineStore('recurring', () => {
     }
     const fields = edit ? resolvePendingEdit(pending, edit) : confirmFieldsFromPending(pending)
     if (!fields) return { accepted: false, reason: 'invalid' }
-    // #622: una inversión confirmada lleva su cuenta destino, obligatoria.
-    if (isTrade(fields.type) && !fields.destinationAccountId) {
+    // #622/#654: una inversión confirmada lleva su cuenta destino y su
+    // instrumento del catálogo, obligatorios.
+    if (isTrade(fields.type) && (!fields.destinationAccountId || !fields.instrumentId)) {
       return { accepted: false, reason: 'invalid' }
     }
     const now = new Date().toISOString()
     const transaction = buildPendingTransaction(fields, uid('tx'), now)
+    if (transaction.instrumentId && !transaction.symbol) {
+      const instrument = financialStateStore.state.instruments.find(
+        (item) => item.id === transaction.instrumentId,
+      )
+      if (instrument?.symbol) transaction.symbol = instrument.symbol
+    }
     const outcome = await syncStore.runIntention(
       confirmPendingMovementWrite({
         pendingId: id,

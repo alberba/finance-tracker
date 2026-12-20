@@ -68,7 +68,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
     date: '',
     month: monthFromDate(new Date()),
     side: 'buy' as InvestmentSide,
-    symbol: '',
+    instrumentId: '',
     units: '',
     unitPrice: '',
     fee: '',
@@ -195,12 +195,26 @@ export function useEntryForm(hooks: EntryFormHooks) {
       label: asset.name,
     })),
   )
+  const instrumentOptions = computed(() =>
+    financialStateStore.state.instruments
+      .filter((instrument) => instrument.active !== false)
+      .map((instrument) => ({
+        value: instrument.id,
+        label: instrument.market
+          ? `${instrument.symbol} · ${instrument.market}`
+          : instrument.symbol,
+      }))
+      .toSorted(
+        (left, right) =>
+          left.label.localeCompare(right.label, 'es') || left.value.localeCompare(right.value),
+      ),
+  )
   // The amount an investment operation records: gross for a purchase, net of
   // fees for a sale. The store recomputes it with the same function.
   const investmentTotal = computed(() => {
     const operation = computeInvestmentMovement({
       side: form.side,
-      symbol: form.symbol,
+      symbol: '',
       units: parseDecimal(form.units) || 0,
       unitPrice: parseDecimal(form.unitPrice) || 0,
       fee: parseDecimal(form.fee) || 0,
@@ -330,6 +344,12 @@ export function useEntryForm(hooks: EntryFormHooks) {
       }
       if (editing.value) adaptAccountToType(type, previous)
       ensureDestination()
+      if (
+        isTrade(type) &&
+        !instrumentOptions.value.some((option) => option.value === form.instrumentId)
+      ) {
+        form.instrumentId = instrumentOptions.value[0]?.value ?? ''
+      }
     },
   )
   watch(() => form.accountId, ensureDestination)
@@ -376,6 +396,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
     form.accountId = financialStateStore.cashAccounts[0]?.id ?? ''
     form.categoryId = categoryOptions.value[0]?.id ?? ''
     form.destinationAccountId = ''
+    form.instrumentId = instrumentOptions.value[0]?.value ?? ''
     ensureDestination()
   }
 
@@ -390,7 +411,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
     form.date = item.occurrenceDate
     form.month = item.accountingMonth ?? monthFromISO(item.occurrenceDate) ?? form.month
     form.side = item.side ?? 'buy'
-    form.symbol = item.symbol ?? ''
+    form.instrumentId = item.instrumentId ?? ''
     form.units = String(item.units ?? 0)
     form.unitPrice = toUnitPriceDecimal(item.unitPrice ?? 0)
     form.fee = String(item.fee ?? 0)
@@ -453,7 +474,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
       categoryId: form.categoryId || null,
       description: form.description,
       amount: Number.isFinite(amount) ? amount : 0,
-      symbol: form.symbol,
+      instrumentId: form.instrumentId,
       side: form.side,
       units: parseDecimal(form.units) || 0,
       unitPrice: parseDecimal(form.unitPrice) || 0,
@@ -463,7 +484,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
     if (!outcome.accepted) {
       showToast(
         showOperation.value
-          ? 'Revisa la descripción, la fecha, la cuenta destino, el símbolo, los títulos y el precio.'
+          ? 'Revisa la descripción, la fecha, la cuenta destino, el instrumento, los títulos y el precio.'
           : 'Revisa la descripción, la fecha y que el importe sea mayor que 0.',
       )
       return
@@ -490,6 +511,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
     press,
     accountOptions,
     assetOptions,
+    instrumentOptions,
     destinationOptions,
     accountName,
     destinationName,

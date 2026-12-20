@@ -43,8 +43,8 @@ const datePicker = useTemplateRef<InstanceType<typeof NeonEntryDatePicker>>('dat
 // A new movement started from Inversión can only be an investment: the sheet
 // opens on it with no type selector. Set each time the sheet opens.
 const fromInvestment = ref(false)
-// An investment is always an operation (symbol, titles and price, #622): choosing «Inversión» in a
-// new movement brings its form too, with the type selector still there to change one's mind.
+// An investment is always an operation (instrument, titles and price, #622/#654): choosing «Inversión»
+// in a new movement brings its form too, with the type selector still there to change one's mind.
 const investmentOnly = computed(() => fromInvestment.value || (!editing.value && isTradeType.value))
 const investmentForm = useTemplateRef<InstanceType<typeof NeonEntryInvestment>>('investmentForm')
 // While an account or a category is missing, the sheet asks for it instead of
@@ -88,6 +88,7 @@ const {
   press,
   accountOptions,
   assetOptions,
+  instrumentOptions,
   destinationOptions,
   accountName,
   destinationName,
@@ -1041,8 +1042,17 @@ const labelClass = ENTRY_LABEL_CLASS
             </button>
           </div>
           <label :class="labelClass">
-            Símbolo
-            <input v-model="form.symbol" name="symbol" placeholder="VWCE" :class="fieldClass" />
+            Instrumento
+            <select v-model="form.instrumentId" name="instrumentId" :class="fieldClass">
+              <option value="" disabled>Elegir instrumento</option>
+              <option
+                v-for="instrument in instrumentOptions"
+                :key="instrument.value"
+                :value="instrument.value"
+              >
+                {{ instrument.label }}
+              </option>
+            </select>
           </label>
           <label :class="labelClass">
             Hora

@@ -10,6 +10,28 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { accountsOfKind } from '../../../../src/lib/accounts'
 import { startRoundTrip, type RoundTrip } from './harness'
 
+async function seedInstrument(
+  trip: RoundTrip,
+  input: { symbol: string; market: string; type: 'etf' | 'crypto' },
+): Promise<string> {
+  const { runWithDb } = await import('../../../../src/db/database')
+  const marketRepository = await import('../../../../src/db/repositories/market')
+  const created = await runWithDb(
+    trip.testDb.db as never,
+    marketRepository.createInstrument({
+      symbol: input.symbol,
+      market: input.market,
+      type: input.type,
+      currency: 'EUR',
+    }),
+  )
+  await runWithDb(
+    trip.testDb.db as never,
+    marketRepository.createUserInstrument(trip.userId, { instrumentId: created.id }),
+  )
+  return created.id
+}
+
 async function seedAccountAndCategory(trip: RoundTrip) {
   const { useSettingsStore } = await import('../../../../src/stores/settings')
   const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
@@ -18,11 +40,14 @@ async function seedAccountAndCategory(trip: RoundTrip) {
   const ocioId = useSettingsStore().addCategory('expense', 'Ocio')!.id
   useSettingsStore().addEntity('cash', 'MyInvestor', '0')
   useSettingsStore().addEntity('investment', 'Cartera', '0')
+  const vwceId = await seedInstrument(trip, { symbol: 'VWCE', market: 'XETRA', type: 'etf' })
+  const ethId = await seedInstrument(trip, { symbol: 'ETH', market: 'cripto', type: 'crypto' })
   // The account's own identity, read from the state instead of assumed from
   // its name: a new entity carries the id the client minted (ADR 0001).
-  const accountId = financialState.accounts[0].id
   await trip.reload()
-  return { accountId, accionesId, ocioId }
+  const accountId = financialState.accounts[0].id
+  const investmentAccountId = financialState.investmentAccounts[0].id
+  return { accountId, accionesId, ocioId, investmentAccountId, vwceId, ethId }
 }
 
 describe('round trip: inversión', () => {
@@ -30,10 +55,14 @@ describe('round trip: inversión', () => {
   let accountId: string
   let accionesId: string
   let ocioId: string
+  let investmentAccountId: string
+  let vwceId: string
+  let ethId: string
 
   beforeEach(async () => {
     trip = await startRoundTrip()
-    ;({ accountId, accionesId, ocioId } = await seedAccountAndCategory(trip))
+    ;({ accountId, accionesId, ocioId, investmentAccountId, vwceId, ethId } =
+      await seedAccountAndCategory(trip))
   })
 
   afterEach(() => {
@@ -272,10 +301,11 @@ describe('round trip: inversión', () => {
     await useRecurringStore().addRule({
       type: 'investment',
       accountId,
+      destinationAccountId: investmentAccountId,
       categoryId: accionesId,
       description: 'Aportación mensual VWCE',
       amount: 200,
-      symbol: 'VWCE',
+      instrumentId: vwceId,
       side: 'buy',
       units: 1.5,
       unitPrice: 133.33,
@@ -292,6 +322,8 @@ describe('round trip: inversión', () => {
     expect(reloaded.pendingMovements[0]).toMatchObject({
       type: 'investment',
       description: 'Aportación mensual VWCE',
+      instrumentId: vwceId,
+      destinationAccountId: investmentAccountId,
     })
   })
 
@@ -318,10 +350,11 @@ describe('round trip: inversión', () => {
       type: 'investment',
       date: '2026-09-02',
       accountId,
+      destinationAccountId: investmentAccountId,
       categoryId: accionesId,
       description: 'Reclasificado a Inversión',
       amount: 250,
-      symbol: 'VWCE',
+      instrumentId: ethId,
       side: 'buy',
       units: 2,
       unitPrice: 125,
@@ -336,12 +369,38 @@ describe('round trip: inversión', () => {
       type: 'investment',
       description: 'Reclasificado a Inversión',
       categoryId: accionesId,
-      symbol: 'VWCE',
+      instrumentId: ethId,
+      destinationAccountId: investmentAccountId,
       side: 'buy',
       units: 2,
       unitPrice: 125,
       fee: 1,
       time: '15:00',
+    })
+
+    // Editing the occurrence again without naming its instrument keeps it.
+    expect(
+      await useRecurringStore().editPending(pmId, {
+        type: 'investment',
+        date: '2026-09-02',
+        accountId,
+        destinationAccountId: investmentAccountId,
+        categoryId: accionesId,
+        description: 'Inversión editada sin tocar el instrumento',
+        amount: 250,
+        side: 'buy',
+        units: 3,
+        unitPrice: 125,
+        fee: 1,
+        time: '15:00',
+      }),
+    ).toBe(true)
+    reloaded = await trip.reload()
+    expect(reloaded.pendingMovements[0]).toMatchObject({
+      description: 'Inversión editada sin tocar el instrumento',
+      instrumentId: ethId,
+      destinationAccountId: investmentAccountId,
+      units: 3,
     })
   })
 })
@@ -349,6 +408,7 @@ describe('round trip: inversión', () => {
 describe('round trip: cuenta de inversión destino', () => {
   let trip: RoundTrip
   let ids: { cash: string; crypto: string; bitvavo: string }
+  let ethInstrumentId: string
 
   beforeEach(async () => {
     trip = await startRoundTrip()
@@ -359,6 +419,11 @@ describe('round trip: cuenta de inversión destino', () => {
     settings.addEntity('cash', 'Corriente', '0')
     settings.addEntity('investment', 'Crypto', '0')
     settings.addEntity('investment', 'Bitvavo', '0')
+    ethInstrumentId = await seedInstrument(trip, {
+      symbol: 'ETH',
+      market: 'cripto',
+      type: 'crypto',
+    })
     const [crypto, bitvavo] = financialState.investmentAccounts.map((asset) => asset.id)
     ids = { cash: financialState.accounts[0].id, crypto, bitvavo }
     await trip.reload()
@@ -414,7 +479,7 @@ describe('round trip: cuenta de inversión destino', () => {
         categoryId: cryptoCategoryId,
         description: 'Compra mensual ETH',
         amount: 200,
-        symbol: 'ETH',
+        instrumentId: ethInstrumentId,
         side: 'buy',
         units: 2,
         unitPrice: 100,
@@ -429,10 +494,12 @@ describe('round trip: cuenta de inversión destino', () => {
     expect(withPending.recurringRules[0]).toMatchObject({
       type: 'investment',
       destinationAccountId: ids.bitvavo,
+      instrumentId: ethInstrumentId,
     })
     expect(withPending.pendingMovements[0]).toMatchObject({
       type: 'investment',
       destinationAccountId: ids.bitvavo,
+      instrumentId: ethInstrumentId,
     })
 
     expect(
@@ -442,6 +509,7 @@ describe('round trip: cuenta de inversión destino', () => {
     expect(confirmed.transactions.find((tx) => tx.type === 'investment')).toMatchObject({
       accountId: ids.cash,
       destinationAccountId: ids.bitvavo,
+      instrumentId: ethInstrumentId,
     })
     delete (window as Window & { __FINANCE_TODAY__?: string }).__FINANCE_TODAY__
   })

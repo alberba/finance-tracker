@@ -14,6 +14,7 @@ import {
   type Db,
   RejectedCommandError,
   assertOwnedReferences,
+  assertInstrumentTracked,
   assertInvestmentDestination,
   assertSavingAccounts,
   clientIdentity,
@@ -45,7 +46,7 @@ export interface CreatePendingMovementInput {
   accountingMonth?: number | null
   type?: string | null
   description?: string | null
-  symbol?: string | null
+  instrumentId?: string | null
   side?: string | null
   units?: number | null
   unitPrice?: number | null
@@ -65,7 +66,7 @@ export interface UpdatePendingMovementInput {
   accountingMonth?: number | null
   type?: string | null
   description?: string | null
-  symbol?: string | null
+  instrumentId?: string | null
   side?: string | null
   units?: number | null
   unitPrice?: number | null
@@ -91,7 +92,7 @@ function templateValues(
   input: {
     type?: string | null
     description?: string | null
-    symbol?: string | null
+    instrumentId?: string | null
     side?: string | null
     units?: number | null
     unitPrice?: number | null
@@ -101,18 +102,21 @@ function templateValues(
   },
   currency: string,
 ) {
+  const trade = isTrade(input.type)
   return {
     type: input.type ?? null,
     description: input.description ?? null,
-    symbol: input.symbol ?? null,
-    side: input.side ?? null,
-    units: input.units === null || input.units === undefined ? null : String(input.units),
+    instrumentId: trade ? (input.instrumentId ?? null) : null,
+    side: trade ? (input.side ?? null) : null,
+    units: !trade || input.units === null || input.units === undefined ? null : String(input.units),
     unitPrice:
-      input.unitPrice === null || input.unitPrice === undefined
+      !trade || input.unitPrice === null || input.unitPrice === undefined
         ? null
         : toUnitPriceDecimal(input.unitPrice),
     feeMinor:
-      input.fee === null || input.fee === undefined ? null : toMinorUnits(input.fee, currency),
+      !trade || input.fee === null || input.fee === undefined
+        ? null
+        : toMinorUnits(input.fee, currency),
     time: input.time ?? null,
     transactionId: input.transactionId ?? null,
   }
@@ -144,13 +148,21 @@ async function createSql(
   const destinationAccountId = carriesDestination(input.type)
     ? (input.destinationAccountId ?? null)
     : null
+  let instrumentId: string | null = null
   if (isTransfer(input.type)) {
     if (!destinationAccountId) {
       throw new RejectedCommandError('El ahorro necesita una cuenta destino.')
     }
     await assertSavingAccounts(db, userId, { accountId: input.accountId, destinationAccountId })
-  } else if (isTrade(input.type) && destinationAccountId) {
+  } else if (isTrade(input.type)) {
+    if (!destinationAccountId) {
+      throw new RejectedCommandError('La inversión necesita una cuenta destino.')
+    }
     await assertInvestmentDestination(db, userId, destinationAccountId)
+    if (!input.instrumentId) {
+      throw new RejectedCommandError('La inversión necesita su operación e instrumento.')
+    }
+    instrumentId = await assertInstrumentTracked(db, userId, input.instrumentId)
   }
   const now = nowIso()
   const [row] = await db
@@ -166,7 +178,7 @@ async function createSql(
       currency: input.currency,
       dueDate: input.dueDate,
       accountingMonth: input.accountingMonth ?? null,
-      ...templateValues(input, input.currency),
+      ...templateValues({ ...input, instrumentId }, input.currency),
       status: input.status ?? 'pending',
       createdAt: now,
       updatedAt: now,
@@ -197,8 +209,11 @@ async function updateSql(
   const nextDestination = !carriesDestination(nextType)
     ? null
     : input.destinationAccountId === undefined
-      ? existing.destinationAccountId
+      ? nextType === existing.type
+        ? existing.destinationAccountId
+        : null
       : input.destinationAccountId
+  let nextInstrumentId: string | null = null
   if (isTransfer(nextType)) {
     if (!nextDestination) {
       throw new RejectedCommandError('El ahorro necesita una cuenta destino.')
@@ -207,12 +222,23 @@ async function updateSql(
       accountId: nextAccountId,
       destinationAccountId: nextDestination,
     })
-  } else if (
-    isTrade(nextType) &&
-    nextDestination &&
-    nextDestination !== existing.destinationAccountId
-  ) {
-    await assertInvestmentDestination(db, userId, nextDestination)
+  } else if (isTrade(nextType)) {
+    if (!nextDestination) {
+      throw new RejectedCommandError('La inversión necesita una cuenta destino.')
+    }
+    if (nextDestination !== existing.destinationAccountId) {
+      await assertInvestmentDestination(db, userId, nextDestination)
+    }
+    const targetInstrumentId =
+      input.instrumentId === undefined
+        ? existing.type === nextType
+          ? existing.instrumentId
+          : null
+        : input.instrumentId
+    if (!targetInstrumentId) {
+      throw new RejectedCommandError('La inversión necesita su operación e instrumento.')
+    }
+    nextInstrumentId = await assertInstrumentTracked(db, userId, targetInstrumentId)
   }
   const [row] = await db
     .update(pendingMovements)
@@ -229,7 +255,7 @@ async function updateSql(
         {
           type: nextType,
           description: input.description === undefined ? existing.description : input.description,
-          symbol: input.symbol === undefined ? existing.symbol : input.symbol,
+          instrumentId: nextInstrumentId,
           side: input.side === undefined ? existing.side : input.side,
           units: input.units === undefined ? existing.units : input.units,
           unitPrice: input.unitPrice === undefined ? existing.unitPrice : input.unitPrice,

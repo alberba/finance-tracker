@@ -102,6 +102,31 @@ ssh servidor 'cd ~/finance-prod && docker compose up -d'
 Después, en Inversión, las unidades de BTC y ETH deben ser la suma de todas sus compras (con las
 aperturas incluidas) y cada instrumento debe figurar en las cuentas de sus movimientos.
 
+## Reglas recurrentes: instrumento y cuenta destino (#654)
+
+`0004_recurrentes_instrumento_y_cuenta.sql` sustituye el `symbol` de texto de
+`recurring_rules` y `pending_movements` por `instrument_id` (Instrumento del catálogo) y
+conserva la Cuenta destino. La migración rellena los datos existentes de inversión resolviendo
+el símbolo por coincidencia única del catálogo (símbolo visible o, si no, ticker de fuente
+único como `VWCE.DE`), sin consultar proveedores ni crear instrumentos. Un símbolo que casa con
+varios instrumentos (el mismo símbolo en mercados distintos) o con ninguno queda con
+`instrument_id` NULL para reparación: no se adivina. Las reglas de ingreso, gasto y ahorro no
+cambian.
+
+Para listar las filas pendientes de reparar tras aplicar la migración:
+
+```sql
+SELECT 'recurring_rules' AS tabla, id, user_id, name AS descripcion
+  FROM recurring_rules WHERE type = 'investment' AND instrument_id IS NULL
+UNION ALL
+SELECT 'pending_movements', id, user_id, description
+  FROM pending_movements WHERE type = 'investment' AND instrument_id IS NULL;
+```
+
+Asigna a cada fila el `id` del instrumento correcto del catálogo antes de editarla o
+confirmarla; toda escritura nueva de una regla u ocurrencia de inversión exige Instrumento y
+Cuenta destino de inversión.
+
 ## Producción en Oracle
 
 Producción corre desde octubre de 2026 en un servidor Ubuntu ARM con Docker, detrás de

@@ -12,7 +12,11 @@ import { Effect } from 'effect'
 import type { Database, DatabaseError } from '../../../db/database'
 import * as marketRepository from '../../../db/repositories/market'
 import type { MovementOperationInput } from '../../../db/repositories/transactions'
-import { inferInstrumentType, marketKeyFor } from '../../../domain/investment/symbol-matching'
+import {
+  inferInstrumentType,
+  marketKeyFor,
+  normalizeSymbol,
+} from '../../../domain/investment/symbol-matching'
 import { isInvestmentSide, type InstrumentType } from '../../../scripts/types'
 import { nestOperation } from '../../operation'
 import type { ReadModelEntityType } from './command-schemas'
@@ -84,6 +88,55 @@ export function instrumentTypeOf(row: BackupRow): InstrumentType | undefined {
   if (typeof candidate === 'string' && (INSTRUMENT_TYPES as readonly string[]).includes(candidate))
     return candidate as InstrumentType
   return typeof row.symbol === 'string' ? inferInstrumentType(row.symbol) : undefined
+}
+
+/**
+ * The unique catalog instrument a saved symbol names (#654): exact visible
+ * symbol first, then the provider ticker (`quoteSymbol`) when the visible
+ * symbol has no match. Several instruments sharing the symbol in different
+ * markets are ambiguous and resolve to nothing — never guessed.
+ */
+export function uniqueCatalogInstrumentForSymbol(
+  symbol: string,
+  instruments: readonly { id: string; symbol: string; quoteSymbol?: string | null }[],
+): string | undefined {
+  const wanted = normalizeSymbol(symbol)
+  if (!wanted) return undefined
+  const bySymbol = instruments.filter((instrument) => normalizeSymbol(instrument.symbol) === wanted)
+  if (bySymbol.length === 1) return bySymbol[0].id
+  if (bySymbol.length > 1) return undefined
+  const byQuote = instruments.filter(
+    (instrument) =>
+      typeof instrument.quoteSymbol === 'string' &&
+      normalizeSymbol(instrument.quoteSymbol) === wanted,
+  )
+  return byQuote.length === 1 ? byQuote[0].id : undefined
+}
+
+/**
+ * The instrument a backup template row references (#654). A current backup
+ * carries the exported catalog id (remapped through `refs.instruments` or an
+ * existing catalog row); an older symbol-only template resolves a unique
+ * catalog match without creating an instrument. No match means the row is
+ * skipped, never invented.
+ */
+export function decodeBackupInstrumentId(
+  row: BackupRow,
+  refs: BackupRefs,
+): DecodeEffect<string | null> {
+  return Effect.gen(function* () {
+    const exportedId = optionalString(row.instrumentId)
+    if (exportedId) {
+      const mapped = refs.instruments.get(exportedId)
+      if (mapped) return mapped
+      const existing = yield* marketRepository.getInstrument(exportedId)
+      if (existing) return existing.id
+    }
+    const symbol = optionalString(row.symbol)
+    if (!symbol) return null
+    const instruments = yield* marketRepository.listInstruments()
+    return uniqueCatalogInstrumentForSymbol(symbol, instruments) ?? null
+  })
 }
 
 /**

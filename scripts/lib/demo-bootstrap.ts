@@ -159,7 +159,7 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
     name: rule.description,
     amount: rule.amount,
     currency,
-    symbol: rule.symbol ?? null,
+    instrumentId: rule.instrumentId ?? null,
     side: rule.side ?? null,
     units: rule.units ?? null,
     unitPrice: rule.unitPrice ?? null,

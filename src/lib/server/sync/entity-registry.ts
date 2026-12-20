@@ -106,6 +106,7 @@ import type {
 } from '../../../db/repositories/integrations'
 import {
   asRows,
+  decodeBackupInstrumentId,
   decodeBackupOperation,
   instrumentTypeOf,
   isFlagSet,
@@ -788,7 +789,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       endDate: 'endDate',
       lastExecutionDate: 'lastExecutionDate',
       nextRunDate: 'nextRunDate',
-      symbol: 'symbol',
+      instrumentId: 'instrumentId',
       side: 'side',
       units: 'units',
       unitPrice: 'unitPrice',
@@ -796,17 +797,17 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       time: 'time',
       status: 'status',
     },
-    // A saving rule: the only type whose destination survives to the State.
-    // The operation fields travel flat regardless — the example sets every
-    // field so dropping any of them fails this entity's contract.
+    // An investment rule: the only type that carries an operation and an
+    // investment destination. Every field is set so dropping any of them
+    // fails this entity's contract.
     example: {
       command: {
         id: 'contract-rule',
         name: 'Regla contrato',
-        type: 'saving',
+        type: 'investment',
         accountId: 'contract-seed-cash',
-        destinationAccountId: 'contract-seed-cash-2',
-        categoryId: 'contract-seed-saving-category',
+        destinationAccountId: 'contract-seed-investment',
+        categoryId: 'contract-seed-investment-category',
         amount: 200.25,
         currency: 'EUR',
         frequency: 'monthly',
@@ -815,7 +816,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         endDate: '2026-12-31',
         lastExecutionDate: '2026-02-01',
         nextRunDate: '2026-03-01',
-        symbol: 'VWCE',
+        instrumentId: 'contract-catalog-instrument',
         side: 'buy',
         units: 1.5,
         unitPrice: 0.00001234,
@@ -826,10 +827,10 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       bootstrap: {
         id: 'contract-rule',
         name: 'Regla contrato',
-        type: 'saving',
+        type: 'investment',
         accountId: 'contract-seed-cash',
-        destinationAccountId: 'contract-seed-cash-2',
-        categoryId: 'contract-seed-saving-category',
+        destinationAccountId: 'contract-seed-investment',
+        categoryId: 'contract-seed-investment-category',
         amount: 200.25,
         currency: 'EUR',
         frequency: 'monthly',
@@ -838,7 +839,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         endDate: '2026-12-31',
         lastExecutionDate: '2026-02-01',
         nextRunDate: '2026-03-01',
-        symbol: 'VWCE',
+        instrumentId: 'contract-catalog-instrument',
         side: 'buy',
         units: 1.5,
         unitPrice: 0.00001234,
@@ -849,10 +850,10 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       state: {
         id: 'contract-rule',
         description: 'Regla contrato',
-        type: 'saving',
+        type: 'investment',
         accountId: 'contract-seed-cash',
-        destinationAccountId: 'contract-seed-cash-2',
-        categoryId: 'contract-seed-saving-category',
+        destinationAccountId: 'contract-seed-investment',
+        categoryId: 'contract-seed-investment-category',
         amount: 200.25,
         frequency: 'monthly',
         interval: 2,
@@ -860,7 +861,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         endDate: '2026-12-31',
         lastExecutionDate: '2026-02-01',
         nextOccurrenceDate: '2026-03-01',
-        symbol: 'VWCE',
+        instrumentId: 'contract-catalog-instrument',
         side: 'buy',
         units: 1.5,
         unitPrice: 0.00001234,
@@ -871,10 +872,10 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       update: {
         command: {
           name: 'Regla contrato editada',
-          type: 'saving',
+          type: 'investment',
           accountId: 'contract-seed-cash-2',
-          destinationAccountId: 'contract-seed-cash',
-          categoryId: 'contract-seed-saving-category',
+          destinationAccountId: 'contract-seed-investment',
+          categoryId: 'contract-seed-investment-category',
           amount: 300.75,
           currency: 'USD',
           frequency: 'weekly',
@@ -883,7 +884,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           endDate: '2027-01-31',
           lastExecutionDate: '2026-03-01',
           nextRunDate: '2026-04-01',
-          symbol: 'FNDX',
+          instrumentId: 'contract-catalog-instrument',
           side: 'sell',
           units: 2.5,
           unitPrice: 0.000000000001,
@@ -894,10 +895,10 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         bootstrap: {
           id: 'contract-rule',
           name: 'Regla contrato editada',
-          type: 'saving',
+          type: 'investment',
           accountId: 'contract-seed-cash-2',
-          destinationAccountId: 'contract-seed-cash',
-          categoryId: 'contract-seed-saving-category',
+          destinationAccountId: 'contract-seed-investment',
+          categoryId: 'contract-seed-investment-category',
           amount: 300.75,
           currency: 'USD',
           frequency: 'weekly',
@@ -906,7 +907,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           endDate: '2027-01-31',
           lastExecutionDate: '2026-03-01',
           nextRunDate: '2026-04-01',
-          symbol: 'FNDX',
+          instrumentId: 'contract-catalog-instrument',
           side: 'sell',
           units: 2.5,
           unitPrice: 0.000000000001,
@@ -917,10 +918,10 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         state: {
           id: 'contract-rule',
           description: 'Regla contrato editada',
-          type: 'saving',
+          type: 'investment',
           accountId: 'contract-seed-cash-2',
-          destinationAccountId: 'contract-seed-cash',
-          categoryId: 'contract-seed-saving-category',
+          destinationAccountId: 'contract-seed-investment',
+          categoryId: 'contract-seed-investment-category',
           amount: 300.75,
           frequency: 'weekly',
           interval: 3,
@@ -928,7 +929,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           endDate: '2027-01-31',
           lastExecutionDate: '2026-03-01',
           nextOccurrenceDate: '2026-04-01',
-          symbol: 'FNDX',
+          instrumentId: 'contract-catalog-instrument',
           side: 'sell',
           units: 2.5,
           unitPrice: 0.000000000001,
@@ -949,16 +950,19 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
     },
     backup: {
       decode: (row, refs) =>
-        Effect.sync(() => {
+        Effect.gen(function* () {
           const accountId = refs.optionalId('account', row.accountId)
           const categoryId = refs.optionalId('category', row.categoryId)
           const destinationAccountId = refs.optionalId('account', row.destinationAccountId)
           if (accountId === undefined || categoryId === undefined) return null
           if (destinationAccountId === undefined) return null
+          const type = stringOr(row.type, '')
+          const instrumentId = isTrade(type) ? yield* decodeBackupInstrumentId(row, refs) : null
+          if (isTrade(type) && !instrumentId) return null
           return {
             id: undefined,
             name: stringOr(row.name, ''),
-            type: stringOr(row.type, ''),
+            type,
             accountId,
             destinationAccountId,
             categoryId,
@@ -970,7 +974,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
             endDate: optionalString(row.endDate),
             lastExecutionDate: optionalString(row.lastExecutionDate),
             nextRunDate: optionalString(row.nextRunDate),
-            symbol: optionalString(row.symbol),
+            instrumentId,
             side: optionalString(row.side),
             units: optionalNumber(row.units),
             unitPrice: optionalNumber(row.unitPrice),
@@ -1001,7 +1005,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       accountingMonth: 'accountingMonth',
       type: 'type',
       description: 'description',
-      symbol: 'symbol',
+      instrumentId: 'instrumentId',
       side: 'side',
       units: 'units',
       unitPrice: 'unitPrice',
@@ -1015,15 +1019,15 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         id: 'contract-pending',
         recurringRuleId: 'contract-seed-rule',
         accountId: 'contract-seed-cash',
-        destinationAccountId: 'contract-seed-cash-2',
-        categoryId: 'contract-seed-saving-category',
+        destinationAccountId: 'contract-seed-investment',
+        categoryId: 'contract-seed-investment-category',
         amount: 55.5,
         currency: 'EUR',
         dueDate: '2026-04-01',
         accountingMonth: 6,
-        type: 'saving',
+        type: 'investment',
         description: 'Pendiente contrato',
-        symbol: 'VWCE',
+        instrumentId: 'contract-catalog-instrument',
         side: 'sell',
         units: 2,
         unitPrice: 0.00001234,
@@ -1036,15 +1040,15 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         id: 'contract-pending',
         recurringRuleId: 'contract-seed-rule',
         accountId: 'contract-seed-cash',
-        destinationAccountId: 'contract-seed-cash-2',
-        categoryId: 'contract-seed-saving-category',
+        destinationAccountId: 'contract-seed-investment',
+        categoryId: 'contract-seed-investment-category',
         amount: 55.5,
         currency: 'EUR',
         dueDate: '2026-04-01',
         accountingMonth: 6,
-        type: 'saving',
+        type: 'investment',
         description: 'Pendiente contrato',
-        symbol: 'VWCE',
+        instrumentId: 'contract-catalog-instrument',
         side: 'sell',
         units: 2,
         unitPrice: 0.00001234,
@@ -1059,13 +1063,13 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         ruleId: 'contract-seed-rule',
         occurrenceDate: '2026-04-01',
         accountingMonth: 6,
-        type: 'saving',
+        type: 'investment',
         accountId: 'contract-seed-cash',
-        destinationAccountId: 'contract-seed-cash-2',
-        categoryId: 'contract-seed-saving-category',
+        destinationAccountId: 'contract-seed-investment',
+        categoryId: 'contract-seed-investment-category',
         description: 'Pendiente contrato',
         amount: 55.5,
-        symbol: 'VWCE',
+        instrumentId: 'contract-catalog-instrument',
         side: 'sell',
         units: 2,
         unitPrice: 0.00001234,
@@ -1077,15 +1081,15 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       update: {
         command: {
           accountId: 'contract-seed-cash-2',
-          destinationAccountId: 'contract-seed-cash',
-          categoryId: 'contract-seed-saving-category',
+          destinationAccountId: 'contract-seed-investment',
+          categoryId: 'contract-seed-investment-category',
           amount: 66.25,
           currency: 'USD',
           dueDate: '2026-05-01',
           accountingMonth: 8,
-          type: 'saving',
+          type: 'investment',
           description: 'Pendiente contrato editado',
-          symbol: 'FNDX',
+          instrumentId: 'contract-catalog-instrument',
           side: 'buy',
           units: 4,
           unitPrice: 0.000000000001,
@@ -1098,15 +1102,15 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           id: 'contract-pending',
           recurringRuleId: 'contract-seed-rule',
           accountId: 'contract-seed-cash-2',
-          destinationAccountId: 'contract-seed-cash',
-          categoryId: 'contract-seed-saving-category',
+          destinationAccountId: 'contract-seed-investment',
+          categoryId: 'contract-seed-investment-category',
           amount: 66.25,
           currency: 'USD',
           dueDate: '2026-05-01',
           accountingMonth: 8,
-          type: 'saving',
+          type: 'investment',
           description: 'Pendiente contrato editado',
-          symbol: 'FNDX',
+          instrumentId: 'contract-catalog-instrument',
           side: 'buy',
           units: 4,
           unitPrice: 0.000000000001,
@@ -1121,13 +1125,13 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           ruleId: 'contract-seed-rule',
           occurrenceDate: '2026-05-01',
           accountingMonth: 8,
-          type: 'saving',
+          type: 'investment',
           accountId: 'contract-seed-cash-2',
-          destinationAccountId: 'contract-seed-cash',
-          categoryId: 'contract-seed-saving-category',
+          destinationAccountId: 'contract-seed-investment',
+          categoryId: 'contract-seed-investment-category',
           description: 'Pendiente contrato editado',
           amount: 66.25,
-          symbol: 'FNDX',
+          instrumentId: 'contract-catalog-instrument',
           side: 'buy',
           units: 4,
           unitPrice: 0.000000000001,
@@ -1152,7 +1156,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
     },
     backup: {
       decode: (row, refs) =>
-        Effect.sync(() => {
+        Effect.gen(function* () {
           const recurringRuleId = refs.id('recurringRule', row.recurringRuleId)
           const accountId = refs.optionalId('account', row.accountId)
           const categoryId = refs.optionalId('category', row.categoryId)
@@ -1161,6 +1165,9 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           if (destinationAccountId === undefined) return null
           const dueDate = stringOr(row.dueDate, '')
           const accountingMonth = asMonth(row.accountingMonth)
+          const type = optionalString(row.type)
+          const instrumentId = isTrade(type) ? yield* decodeBackupInstrumentId(row, refs) : null
+          if (isTrade(type) && !instrumentId) return null
           return {
             id: undefined,
             recurringRuleId,
@@ -1172,9 +1179,9 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
             dueDate,
             accountingMonth:
               accountingMonth && accountingMonth !== monthFromISO(dueDate) ? accountingMonth : null,
-            type: optionalString(row.type),
+            type,
             description: optionalString(row.description),
-            symbol: optionalString(row.symbol),
+            instrumentId,
             side: optionalString(row.side),
             units: optionalNumber(row.units),
             unitPrice: optionalNumber(row.unitPrice),

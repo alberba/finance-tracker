@@ -531,3 +531,81 @@ describe('NeonEntrySheet: lo que falta para apuntar una inversión (#330)', () =
     expect((wrapper.get('[name="symbol"]').element as HTMLInputElement).value).toBe('VWCE')
   })
 })
+
+describe('NeonEntrySheet: editar un pendiente de inversión (#654)', () => {
+  it('muestra el instrumento del catálogo y lo conserva al confirmar', async () => {
+    useFinancialStateStore().commitState((draft) => {
+      draft.accounts = [
+        { id: 'corriente', kind: 'cash', name: 'Corriente', openingBalance: 0 },
+        { id: 'broker', kind: 'investment', name: 'Broker', openingBalance: 0 },
+      ]
+      draft.categories = [
+        ...draft.categories,
+        { id: 'Cripto', kind: 'investment', name: 'Cripto', sortOrder: 1 },
+      ]
+      draft.instruments = [
+        {
+          id: 'i-eth',
+          type: 'crypto',
+          symbol: 'ETH',
+          market: 'cripto',
+          currency: 'EUR',
+          provider: 'coingecko',
+          active: true,
+        },
+      ]
+      draft.pendingMovements = [
+        {
+          id: 'pm-inv',
+          occurrenceKey: 'rule-inv:2026-02-01',
+          ruleId: 'rule-inv',
+          occurrenceDate: '2026-02-01',
+          type: 'investment',
+          accountId: 'corriente',
+          destinationAccountId: 'broker',
+          categoryId: 'Cripto',
+          description: 'Compra ETH',
+          amount: 200,
+          instrumentId: 'i-eth',
+          side: 'buy',
+          units: 2,
+          unitPrice: 100,
+          fee: 0,
+          status: 'pending',
+          createdAt: '2026-02-01T00:00:00.000Z',
+          updatedAt: '2026-02-01T00:00:00.000Z',
+          transactionId: null,
+        },
+      ]
+    })
+    const wrapper = mount(NeonEntrySheet, {
+      attachTo: document.body,
+      global: { plugins: [pinia] },
+    })
+    wrappers.push(wrapper)
+    useEntrySheet().openPendingEdit(useFinancialStateStore().state.pendingMovements[0])
+    await nextTick()
+    await nextTick()
+    await nextTick()
+
+    const instrument = wrapper.get('select[name="instrumentId"]').element as HTMLSelectElement
+    expect(instrument.value).toBe('i-eth')
+    await wrapper.get('[name="units"]').setValue('3')
+    await wrapper.get('[name="unitPrice"]').setValue('120')
+    await wrapper.get('form').trigger('submit')
+
+    await vi.waitFor(() => expect(transactions()).toHaveLength(1))
+    expect(transactions()[0]).toMatchObject({
+      type: 'investment',
+      instrumentId: 'i-eth',
+      symbol: 'ETH',
+      destinationAccountId: 'broker',
+      units: 3,
+      unitPrice: 120,
+    })
+    expect(useFinancialStateStore().state.pendingMovements[0]).toMatchObject({
+      status: 'confirmed',
+      instrumentId: 'i-eth',
+    })
+  })
+})

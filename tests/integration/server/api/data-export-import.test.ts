@@ -165,6 +165,7 @@ async function seedFullDataset(db: TestDatabase['db'], userId: string): Promise<
       name: 'Aporte mensual',
       type: 'investment',
       accountId: account.id,
+      destinationAccountId: account.id,
       categoryId: category.id,
       amount: 200,
       currency: 'EUR',
@@ -174,7 +175,7 @@ async function seedFullDataset(db: TestDatabase['db'], userId: string): Promise<
       endDate: '2027-01-05',
       lastExecutionDate: '2026-03-05',
       nextRunDate: '2026-05-05',
-      symbol: 'VWCE',
+      instrumentId: instrument.id,
       side: 'buy',
       units: 2,
       unitPrice: 100,
@@ -188,6 +189,7 @@ async function seedFullDataset(db: TestDatabase['db'], userId: string): Promise<
     pendingMovementsRepository.create(userId, {
       recurringRuleId: rule.id,
       accountId: account.id,
+      destinationAccountId: account.id,
       categoryId: category.id,
       amount: 200,
       currency: 'EUR',
@@ -195,7 +197,7 @@ async function seedFullDataset(db: TestDatabase['db'], userId: string): Promise<
       accountingMonth: 6,
       type: 'investment',
       description: 'Aporte',
-      symbol: 'VWCE',
+      instrumentId: instrument.id,
       side: 'buy',
       units: 2,
       unitPrice: 100,
@@ -707,6 +709,124 @@ describe('GET /api/data/export + POST /api/data/import', () => {
       await exportGET({ locals: { principal: targetPrincipal } } as never)
     ).json()
     expect(comparable(restored)).toEqual(comparable(exported))
+  })
+
+  it('imports old template backups with symbol by unique catalog match and skips ambiguous ones (#654)', async () => {
+    const { POST } = await import('../../../../src/pages/api/data/import')
+    const url = new URL('https://example.test/api/data/import')
+    const response = await POST({
+      request: postJson(url.href, {
+        format: 'finance-tracker/export',
+        accounts: [
+          { id: 'cash', name: 'Corriente', kind: 'cash', currency: 'EUR', openingBalance: 0 },
+          {
+            id: 'broker',
+            name: 'Broker',
+            kind: 'investment',
+            currency: 'EUR',
+            openingBalance: 0,
+          },
+        ],
+        categories: [
+          {
+            id: 'inv-cat',
+            name: 'Inversión',
+            kind: 'investment',
+            sortOrder: 0,
+            emoji: null,
+          },
+        ],
+        instruments: [
+          { id: 'cat-vwce', symbol: 'VWCE', market: 'XETRA', type: 'etf', currency: 'EUR' },
+          { id: 'cat-xdwh-x', symbol: 'XDWH', market: 'XETRA', type: 'etf', currency: 'EUR' },
+          { id: 'cat-xdwh-l', symbol: 'XDWH', market: 'LONDON', type: 'etf', currency: 'EUR' },
+        ],
+        recurringRules: [
+          {
+            id: 'old-rule',
+            name: 'Compra VWCE',
+            type: 'investment',
+            accountId: 'cash',
+            destinationAccountId: 'broker',
+            categoryId: 'inv-cat',
+            amount: 100,
+            currency: 'EUR',
+            frequency: 'monthly',
+            symbol: 'vwce',
+            side: 'buy',
+            units: 1,
+            unitPrice: 100,
+            fee: 0,
+            time: '09:00',
+            status: 'active',
+          },
+          {
+            id: 'old-ambiguous',
+            name: 'Compra XDWH',
+            type: 'investment',
+            accountId: 'cash',
+            destinationAccountId: 'broker',
+            categoryId: 'inv-cat',
+            amount: 100,
+            currency: 'EUR',
+            frequency: 'monthly',
+            symbol: 'XDWH',
+            side: 'buy',
+            units: 1,
+            unitPrice: 100,
+            fee: 0,
+            time: '09:00',
+            status: 'active',
+          },
+        ],
+        pendingMovements: [
+          {
+            id: 'old-pending',
+            recurringRuleId: 'old-rule',
+            accountId: 'cash',
+            destinationAccountId: 'broker',
+            categoryId: 'inv-cat',
+            amount: 100,
+            currency: 'EUR',
+            dueDate: '2026-04-01',
+            type: 'investment',
+            description: 'Compra VWCE',
+            symbol: 'VWCE',
+            side: 'buy',
+            units: 1,
+            unitPrice: 100,
+            fee: 0,
+            time: '09:00',
+            status: 'pending',
+          },
+        ],
+      }),
+      locals: { principal },
+      url,
+    } as never)
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as {
+      imported: Record<string, number>
+      skipped: Record<string, number>
+    }
+    expect(body.imported).toMatchObject({ recurringRules: 1, pendingMovements: 1 })
+    expect(body.skipped).toEqual({ recurringRules: 1 })
+
+    const instruments = await runWithDb(testDb.db, marketRepository.listInstruments())
+    const vwce = instruments.find((instrument) => instrument.symbol === 'VWCE')!
+    const rules = await runWithDb(testDb.db, recurringRulesRepository.listByUser(principal.userId))
+    expect(rules).toHaveLength(1)
+    expect(rules[0]).toMatchObject({ name: 'Compra VWCE', instrumentId: vwce.id })
+    const pendings = await runWithDb(
+      testDb.db,
+      pendingMovementsRepository.listByUser(principal.userId),
+    )
+    expect(pendings).toHaveLength(1)
+    expect(pendings[0]).toMatchObject({
+      description: 'Compra VWCE',
+      instrumentId: vwce.id,
+      recurringRuleId: rules[0].id,
+    })
   })
 
   it('rejects a backup with the old format identifier with a clear message', async () => {

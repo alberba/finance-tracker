@@ -47,10 +47,7 @@ import {
   type ResolvedPendingEdit,
 } from '../../domain/recurring/pending'
 import type { InvestmentSide, Transaction } from '../../scripts/types'
-import {
-  carriesDestination,
-  hasCashDestination,
-} from '../../domain/transactions/movement-types'
+import { carriesDestination, isTrade } from '../../domain/transactions/movement-types'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
 import { awaitQueuedCreate, type IntentionError } from './command-mapping'
@@ -70,6 +67,7 @@ import { movementPublicationWriterId } from './movement-publication'
 import type { OutboxCommandInput } from './outbox'
 import {
   RECONCILING_MESSAGE,
+  awaitInstrumentTracking,
   operationData,
   payloadNumber,
   payloadText,
@@ -468,7 +466,7 @@ function projectDecision(decision: PendingConfirmationRequest): void {
   const financialStore = useFinancialStateStore()
   financialStore.commitState((draft) => {
     if (!draft.transactions.some((item) => item.id === decision.transaction.id)) {
-      draft.transactions.push({ ...decision.transaction })
+      draft.transactions.push({ ...transactionWithSymbol(decision.transaction) })
     }
     const current = draft.pendingMovements.find((item) => item.id === decision.pendingId)
     if (!current || current.status !== 'pending') return
@@ -505,7 +503,7 @@ function projectStoredDecision(
         // Already projected (a reload, a repeated call or the outbox overlay):
         // keep the accepted movement visible without touching the pending again.
         if (!draft.transactions.some((item) => item.id === decision.transaction.id)) {
-          draft.transactions.push({ ...decision.transaction })
+          draft.transactions.push({ ...transactionWithSymbol(decision.transaction) })
         }
         return
       }
@@ -514,7 +512,7 @@ function projectStoredDecision(
         return
       }
       if (!draft.transactions.some((item) => item.id === decision.transaction.id)) {
-        draft.transactions.push({ ...decision.transaction })
+        draft.transactions.push({ ...transactionWithSymbol(decision.transaction) })
       }
       current.status = 'confirmed'
       current.transactionId = decision.transaction.id
@@ -530,6 +528,19 @@ function projectStoredDecision(
 }
 
 /**
+ * Adds the display symbol derived from the catalog instrument (#654); the
+ * symbol is never stored or an identity, only a reading for the surfaces
+ * that show it before the next sync brings the projected movement.
+ */
+function transactionWithSymbol(transaction: Transaction): Transaction {
+  if (!transaction.instrumentId || transaction.symbol) return transaction
+  const instrument = useFinancialStateStore().state.instruments.find(
+    (item) => item.id === transaction.instrumentId,
+  )
+  return instrument?.symbol ? { ...transaction, symbol: instrument.symbol } : transaction
+}
+
+/**
  * Reconciles the pending→movement relation without undoing either side: the
  * confirmed movement stays in the ledger and the pending keeps pointing at it,
  * so no surface can offer another confirmation for the same pending. If the
@@ -539,7 +550,7 @@ function projectStoredDecision(
 function reconcileConfirmedLink(decision: StoredDecision): void {
   useFinancialStateStore().commitState((draft) => {
     if (!draft.transactions.some((item) => item.id === decision.transaction.id)) {
-      draft.transactions.push({ ...decision.transaction })
+      draft.transactions.push({ ...transactionWithSymbol(decision.transaction) })
     }
     const current = draft.pendingMovements.find((item) => item.id === decision.pendingId)
     if (!current) return
@@ -656,16 +667,16 @@ function buildPendingConfirmationCommand(
     yield* awaitQueuedCreate('account', accountId)
     let destinationAccountId: string | null = null
     if (carriesDestination(decision.resolved.type)) {
-      if (!decision.resolved.destinationAccountId) {
-        if (hasCashDestination(decision.resolved.type)) return null
-      } else {
-        destinationAccountId = decision.resolved.destinationAccountId
-        yield* awaitQueuedCreate('account', destinationAccountId)
-      }
+      if (!decision.resolved.destinationAccountId) return null
+      destinationAccountId = decision.resolved.destinationAccountId
+      yield* awaitQueuedCreate('account', destinationAccountId)
     }
     const categoryId = decision.resolved.categoryId
     if (!categoryId) return null
     yield* awaitQueuedCreate('category', categoryId)
+    if (isTrade(decision.resolved.type)) {
+      yield* awaitInstrumentTracking(decision.resolved.instrumentId)
+    }
     const transactionId = decision.transaction.id
     return {
       action: 'update',
@@ -709,7 +720,7 @@ function encodeDecision(request: PendingConfirmationRequest): IntentPayload {
     signedAmount: resolved.signedAmount,
     month: transaction.month,
     edited: request.edited,
-    symbol: resolved.symbol ?? null,
+    instrumentId: resolved.instrumentId ?? null,
     side: resolved.side ?? null,
     units: resolved.units ?? null,
     unitPrice: resolved.unitPrice ?? null,
@@ -768,7 +779,9 @@ function decodeDecision(payload: IntentPayload): StoredDecision | null {
     description,
     amount,
     signedAmount,
-    ...(payloadText(payload, 'symbol') ? { symbol: payloadText(payload, 'symbol')! } : {}),
+    ...(payloadText(payload, 'instrumentId')
+      ? { instrumentId: payloadText(payload, 'instrumentId')! }
+      : {}),
     ...(payloadText(payload, 'side')
       ? { side: payloadText(payload, 'side') as InvestmentSide }
       : {}),
@@ -793,7 +806,7 @@ function decodeDecision(payload: IntentPayload): StoredDecision | null {
     categoryId,
     description,
     amount: signedAmount,
-    ...(resolved.symbol ? { symbol: resolved.symbol } : {}),
+    ...(resolved.instrumentId ? { instrumentId: resolved.instrumentId } : {}),
     ...(resolved.side ? { side: resolved.side } : {}),
     ...(resolved.units !== undefined ? { units: resolved.units } : {}),
     ...(resolved.unitPrice !== undefined ? { unitPrice: resolved.unitPrice } : {}),
