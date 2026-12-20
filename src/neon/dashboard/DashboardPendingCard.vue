@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 
-import { getPathFromSection } from '../../scripts/app/dashboard-section-routing'
 import { useEntrySheet } from '../../composables/useEntrySheet'
-import type { SectionId } from '../../scripts/types'
 import { useRecurringStore } from '../../stores/recurring'
+import NeonPendingPanel from '../layout/NeonPendingPanel.vue'
 import NeonCard from '../ui/NeonCard.vue'
 import NeonEmptyState from '../ui/NeonEmptyState.vue'
 import NeonFitList from '../ui/NeonFitList.vue'
@@ -15,7 +14,11 @@ import type { NeonDashboardViewModel } from './view-model'
 // until confirmed. Each one is confirmed as it is, or edited in the entry sheet
 // and confirmed there; «Confirmar todo» takes them all at once.
 const props = defineProps<{ pending: NeonDashboardViewModel['pending'] }>()
-const emit = defineEmits<{ confirmAll: []; navigate: [section: SectionId] }>()
+const emit = defineEmits<{ confirmAll: [] }>()
+// The card and its «Por confirmar» panel are siblings: the panel's dialogs stay
+// out of the card's region while closed. The attrs (the grid's `h-full`) go to
+// the card.
+defineOptions({ inheritAttrs: false })
 
 const recurringStore = useRecurringStore()
 const { openPendingEdit } = useEntrySheet()
@@ -54,8 +57,9 @@ function confirm(id: string, event: MouseEvent): void {
   }, CONFIRM_HOLD)
 }
 
-// How many rows the box shows: when it cannot show them all, the link to the
-// full list appears (the card does not scroll).
+// How many rows the box shows: when it cannot show them all, the button to
+// open the full list in the «Por confirmar» side panel appears (the card does
+// not scroll).
 const fitted = ref(Infinity)
 const moreLabel = computed(
   () =>
@@ -64,6 +68,8 @@ const moreLabel = computed(
       ? `Ver los ${props.pending.count} pendientes`
       : null),
 )
+const panelOpen = ref(false)
+const moreButton = useTemplateRef<HTMLButtonElement>('moreButton')
 
 const TONE_TEXT = { gain: 'text-gain', loss: 'text-loss', neutral: 'text-text' } as const
 const linkButton =
@@ -71,7 +77,12 @@ const linkButton =
 </script>
 
 <template>
-  <NeonCard title="Por confirmar" title-id="dashboard-pending-title" data-dashboard-pending>
+  <NeonCard
+    v-bind="$attrs"
+    title="Por confirmar"
+    title-id="dashboard-pending-title"
+    data-dashboard-pending
+  >
     <template #badge>
       <span
         v-if="pending.count"
@@ -166,13 +177,16 @@ const linkButton =
         </li>
       </TransitionGroup>
     </NeonFitList>
-    <a
+    <button
       v-if="moreLabel"
-      :href="getPathFromSection('transactions')"
+      ref="moreButton"
+      type="button"
       class="text-text outline-accent inline-flex min-h-11 items-center self-start text-sm font-extrabold underline underline-offset-4 focus-visible:outline-2"
-      @click.prevent="emit('navigate', 'transactions')"
+      aria-haspopup="dialog"
+      @click="panelOpen = true"
     >
       {{ moreLabel }}
-    </a>
+    </button>
   </NeonCard>
+  <NeonPendingPanel v-model:open="panelOpen" :return-focus="moreButton" />
 </template>
