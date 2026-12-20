@@ -20,14 +20,7 @@ import {
   toUnitPriceDecimal,
 } from '../../lib/money'
 import type { RemoteOperation } from '../../lib/bitvavo-types'
-import {
-  investmentTradeDetails,
-  marketInstruments,
-  movementLinks,
-  syncCommands,
-  transactions,
-  userInstruments,
-} from '../schema'
+import { investmentTradeDetails, movementLinks, transactions } from '../schema'
 import {
   type Db,
   RejectedCommandError,
