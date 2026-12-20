@@ -6,16 +6,20 @@
  * import do, through this module.
  */
 
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull, lte, or, sql } from 'drizzle-orm'
 import { lift } from '../database'
 import {
+  integrationAuditEvents,
   integrationConnections,
+  integrationPreviews,
   marketInstruments,
   movementLinks,
   providerOperations,
   transactions,
 } from '../schema'
 import type {
+  IntegrationPreview,
+  IntegrationSyncCounts,
   IntegrationSyncStatus,
   MovementLinkRole,
   ProviderOperationCompatibility,
@@ -28,6 +32,7 @@ import {
   assertOwnedReferences,
   clientIdentity,
   nowIso,
+  runInTransaction,
   versionGuard,
 } from './shared'
 
@@ -38,6 +43,8 @@ export type IntegrationConnectionRow = Omit<
 >
 export type ProviderOperationRow = typeof providerOperations.$inferSelect
 export type MovementLinkRow = typeof movementLinks.$inferSelect
+export type IntegrationPreviewRow = typeof integrationPreviews.$inferSelect
+export type IntegrationAuditRow = typeof integrationAuditEvents.$inferSelect
 
 function toConnectionRow(row: IntegrationConnectionTableRow): IntegrationConnectionRow {
   const { lockToken: _lockToken, lockUntil: _lockUntil, ...rest } = row
@@ -52,6 +59,7 @@ export interface CreateIntegrationConnectionInput {
   id?: string
   provider: string
   accountId?: string | null
+  settings?: Record<string, unknown> | null
   cursor?: string | null
   lastAttemptAt?: string | null
   lastAttemptStatus?: IntegrationSyncStatus | null
@@ -63,6 +71,7 @@ export interface CreateIntegrationConnectionInput {
 
 export interface UpdateIntegrationConnectionInput {
   accountId?: string | null
+  settings?: Record<string, unknown> | null
   cursor?: string | null
   lastAttemptAt?: string | null
   lastAttemptStatus?: IntegrationSyncStatus | null
@@ -114,6 +123,7 @@ async function createConnectionSql(
       userId,
       provider: input.provider,
       accountId: input.accountId ?? null,
+      settings: input.settings ?? null,
       cursor: input.cursor ?? null,
       lastAttemptAt: input.lastAttemptAt ?? null,
       lastAttemptStatus: input.lastAttemptStatus ?? null,
@@ -146,6 +156,7 @@ async function updateConnectionSql(
     .update(integrationConnections)
     .set({
       accountId: input.accountId === undefined ? existing.accountId : input.accountId,
+      settings: input.settings === undefined ? existing.settings : input.settings,
       cursor: input.cursor === undefined ? existing.cursor : input.cursor,
       lastAttemptAt:
         input.lastAttemptAt === undefined ? existing.lastAttemptAt : input.lastAttemptAt,
@@ -194,6 +205,268 @@ async function removeConnectionSql(
     )
     .returning({ id: integrationConnections.id })
   return deleted.length > 0
+}
+
+// -- connection lease and range closure --------------------------------------
+
+async function acquireConnectionLeaseSql(
+  db: Db,
+  userId: string,
+  connectionId: string,
+  token: string,
+  now: number,
+  ttlMs: number,
+): Promise<boolean> {
+  const rows = await db
+    .update(integrationConnections)
+    .set({ lockToken: token, lockUntil: now + ttlMs })
+    .where(
+      and(
+        eq(integrationConnections.id, connectionId),
+        eq(integrationConnections.userId, userId),
+        or(isNull(integrationConnections.lockToken), lte(integrationConnections.lockUntil, now)),
+      ),
+    )
+    .returning({ id: integrationConnections.id })
+  return rows.length > 0
+}
+
+async function renewConnectionLeaseSql(
+  db: Db,
+  userId: string,
+  connectionId: string,
+  token: string,
+  now: number,
+  ttlMs: number,
+): Promise<boolean> {
+  const rows = await db
+    .update(integrationConnections)
+    .set({ lockUntil: now + ttlMs })
+    .where(
+      and(
+        eq(integrationConnections.id, connectionId),
+        eq(integrationConnections.userId, userId),
+        eq(integrationConnections.lockToken, token),
+      ),
+    )
+    .returning({ id: integrationConnections.id })
+  return rows.length > 0
+}
+
+async function releaseConnectionLeaseSql(
+  db: Db,
+  userId: string,
+  connectionId: string,
+  token: string,
+): Promise<void> {
+  await db
+    .update(integrationConnections)
+    .set({ lockToken: null, lockUntil: 0 })
+    .where(
+      and(
+        eq(integrationConnections.id, connectionId),
+        eq(integrationConnections.userId, userId),
+        eq(integrationConnections.lockToken, token),
+      ),
+    )
+}
+
+export interface ConnectionRangeCompletion {
+  /** New checkpoint; omitted or null keeps the stored cursor untouched. */
+  nextCursor?: string | null
+  counts: IntegrationSyncCounts
+  status: IntegrationSyncStatus
+  attemptAt: string
+  successAt: string
+  previewId?: string
+}
+
+async function finishConnectionRangeSql(
+  db: Db,
+  userId: string,
+  connectionId: string,
+  token: string,
+  completion: ConnectionRangeCompletion,
+): Promise<IntegrationConnectionRow | undefined> {
+  return runInTransaction(db, async (tx) => {
+    const [updated] = await tx
+      .update(integrationConnections)
+      .set({
+        ...(completion.nextCursor ? { cursor: completion.nextCursor } : {}),
+        lastAttemptAt: completion.attemptAt,
+        lastAttemptStatus: completion.status,
+        lastError: null,
+        lastSuccessAt: completion.successAt,
+        lastCounts: { ...completion.counts },
+        needsAttention: false,
+        updatedAt: completion.attemptAt,
+        version: sql`${integrationConnections.version} + 1`,
+      })
+      .where(
+        and(
+          eq(integrationConnections.id, connectionId),
+          eq(integrationConnections.userId, userId),
+          eq(integrationConnections.lockToken, token),
+        ),
+      )
+      .returning()
+    if (!updated) return undefined
+    if (completion.previewId) {
+      await tx
+        .update(integrationPreviews)
+        .set({
+          status: 'complete',
+          updatedAt: completion.attemptAt,
+          version: sql`${integrationPreviews.version} + 1`,
+        })
+        .where(
+          and(
+            eq(integrationPreviews.id, completion.previewId),
+            eq(integrationPreviews.userId, userId),
+            eq(integrationPreviews.connectionId, connectionId),
+          ),
+        )
+    }
+    return toConnectionRow(updated)
+  })
+}
+
+async function recordConnectionFailureSql(
+  db: Db,
+  userId: string,
+  connectionId: string,
+  failure: { status: 'failed' | 'attention'; error: string; at: string },
+): Promise<void> {
+  await db
+    .update(integrationConnections)
+    .set({
+      lastAttemptAt: failure.at,
+      lastAttemptStatus: failure.status,
+      lastError: failure.error,
+      ...(failure.status === 'attention' ? { needsAttention: true } : {}),
+      updatedAt: failure.at,
+      version: sql`${integrationConnections.version} + 1`,
+    })
+    .where(
+      and(eq(integrationConnections.id, connectionId), eq(integrationConnections.userId, userId)),
+    )
+}
+
+// -- integration_previews -----------------------------------------------------
+
+export interface CreateIntegrationPreviewInput {
+  id?: string
+  connectionId: string
+  provider: string
+  connectionVersion: number
+  from: number
+  to: number
+  preview: IntegrationPreview
+}
+
+async function createPreviewSql(
+  db: Db,
+  userId: string,
+  input: CreateIntegrationPreviewInput,
+): Promise<IntegrationPreviewRow> {
+  const now = nowIso()
+  const [row] = await db
+    .insert(integrationPreviews)
+    .values({
+      ...clientIdentity(input.id),
+      userId,
+      connectionId: input.connectionId,
+      provider: input.provider,
+      status: 'pending',
+      connectionVersion: input.connectionVersion,
+      rangeFrom: input.from,
+      rangeTo: input.to,
+      preview: input.preview,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .returning()
+  return row
+}
+
+async function getPreviewSql(
+  db: Db,
+  userId: string,
+  id: string,
+): Promise<IntegrationPreviewRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(integrationPreviews)
+    .where(and(eq(integrationPreviews.userId, userId), eq(integrationPreviews.id, id)))
+  return row
+}
+
+async function reservePreviewSql(
+  db: Db,
+  userId: string,
+  id: string,
+  resolutions: string,
+): Promise<IntegrationPreviewRow | undefined> {
+  const [row] = await db
+    .update(integrationPreviews)
+    .set({
+      status: 'processing',
+      resolutions,
+      updatedAt: nowIso(),
+      version: sql`${integrationPreviews.version} + 1`,
+    })
+    .where(and(eq(integrationPreviews.userId, userId), eq(integrationPreviews.id, id)))
+    .returning()
+  return row
+}
+
+// -- integration_audit_events ------------------------------------------------
+
+export type IntegrationAuditAction = 'configure' | 'credential_read' | 'sync' | 'disconnect'
+export type IntegrationAuditOutcome = 'success' | 'warning' | 'failed' | 'attention'
+export type IntegrationAuditDetail = Record<string, string | number | boolean>
+
+export interface RecordIntegrationAuditInput {
+  provider: string
+  action: IntegrationAuditAction
+  outcome: IntegrationAuditOutcome
+  detail?: IntegrationAuditDetail
+}
+
+async function recordIntegrationAuditSql(
+  db: Db,
+  userId: string,
+  input: RecordIntegrationAuditInput,
+): Promise<void> {
+  await db.insert(integrationAuditEvents).values({
+    id: crypto.randomUUID(),
+    userId,
+    provider: input.provider,
+    action: input.action,
+    outcome: input.outcome,
+    detail: input.detail ?? {},
+    createdAt: Date.now(),
+  })
+}
+
+async function listIntegrationAuditSql(
+  db: Db,
+  userId: string,
+  provider?: string,
+): Promise<IntegrationAuditRow[]> {
+  const rows = await db
+    .select()
+    .from(integrationAuditEvents)
+    .where(
+      provider
+        ? and(
+            eq(integrationAuditEvents.userId, userId),
+            eq(integrationAuditEvents.provider, provider),
+          )
+        : eq(integrationAuditEvents.userId, userId),
+    )
+    .orderBy(integrationAuditEvents.createdAt)
+  return rows
 }
 
 // -- provider_operations ------------------------------------------------------
@@ -246,6 +519,36 @@ function normalizeDecimal(
   }
 }
 
+function normalizedOperationFields(input: {
+  executedAt?: string | null
+  timeZone?: string | null
+  side?: ProviderOperationSide | null
+  instrumentId?: string | null
+  symbol?: string | null
+  quantity?: string | number | null
+  unitPrice?: string | number | null
+  fee?: string | number | null
+  amount?: string | number | null
+  currency?: string | null
+  compatibility?: ProviderOperationCompatibility
+  compatibilityReason?: string | null
+}) {
+  return {
+    executedAt: input.executedAt ?? null,
+    timeZone: input.timeZone ?? null,
+    side: input.side ?? null,
+    instrumentId: input.instrumentId ?? null,
+    symbol: input.symbol ?? null,
+    quantity: normalizeDecimal(input.quantity, 'exact'),
+    unitPrice: normalizeDecimal(input.unitPrice, 'unitPrice'),
+    fee: normalizeDecimal(input.fee, 'exact'),
+    amount: normalizeDecimal(input.amount, 'exact'),
+    currency: input.currency ?? null,
+    compatibility: input.compatibility ?? 'compatible',
+    compatibilityReason: input.compatibilityReason ?? null,
+  }
+}
+
 async function assertInstrumentExists(db: Db, instrumentId: string | null): Promise<void> {
   if (!instrumentId) return
   const [instrument] = await db
@@ -279,6 +582,19 @@ async function listProviderOperationsByUserSql(
   userId: string,
 ): Promise<ProviderOperationRow[]> {
   return db.select().from(providerOperations).where(eq(providerOperations.userId, userId))
+}
+
+async function listProviderOperationsByConnectionSql(
+  db: Db,
+  userId: string,
+  connectionId: string,
+): Promise<ProviderOperationRow[]> {
+  return db
+    .select()
+    .from(providerOperations)
+    .where(
+      and(eq(providerOperations.userId, userId), eq(providerOperations.connectionId, connectionId)),
+    )
 }
 
 async function getProviderOperationSql(
@@ -426,6 +742,65 @@ async function removeProviderOperationSql(
     )
     .returning({ id: providerOperations.id })
   return deleted.length > 0
+}
+
+export type ProviderOperationOutcome = 'created' | 'updated' | 'unchanged'
+
+export interface UpsertProviderOperationResult {
+  operation: ProviderOperationRow
+  outcome: ProviderOperationOutcome
+}
+
+const PROVIDER_OPERATION_FIELDS = [
+  'executedAt',
+  'timeZone',
+  'side',
+  'instrumentId',
+  'symbol',
+  'quantity',
+  'unitPrice',
+  'fee',
+  'amount',
+  'currency',
+  'compatibility',
+  'compatibilityReason',
+] as const
+
+/**
+ * Idempotent ingestion by `(connection_id, external_id)`: creates the record,
+ * updates it when the provider corrected any canonical field, or leaves it
+ * untouched. The whole read-write is one transaction.
+ */
+async function upsertProviderOperationSql(
+  db: Db,
+  userId: string,
+  input: CreateProviderOperationInput,
+): Promise<UpsertProviderOperationResult> {
+  return runInTransaction(db, async (tx) => {
+    const existing = await findProviderOperationByExternalIdSql(
+      tx,
+      userId,
+      input.connectionId,
+      input.externalId,
+    )
+    if (!existing) {
+      const operation = await createProviderOperationSql(tx, userId, input)
+      return { operation, outcome: 'created' }
+    }
+    if (existing.provider !== input.provider) {
+      throw new RejectedCommandError('El proveedor del registro no coincide con la conexión.')
+    }
+    const next = normalizedOperationFields(input)
+    const unchanged = PROVIDER_OPERATION_FIELDS.every(
+      (field) => (existing[field] ?? null) === (next[field] ?? null),
+    )
+    if (unchanged) return { operation: existing, outcome: 'unchanged' }
+    const operation = await updateProviderOperationSql(tx, userId, existing.id, next)
+    if (!operation) {
+      throw new RejectedCommandError('El registro externo ya no está disponible.')
+    }
+    return { operation, outcome: 'updated' }
+  })
 }
 
 // -- movement_links -----------------------------------------------------------
@@ -604,12 +979,24 @@ export const getConnection = lift(getConnectionSql)
 export const createConnection = lift(createConnectionSql)
 export const updateConnection = lift(updateConnectionSql)
 export const removeConnection = lift(removeConnectionSql)
+export const acquireConnectionLease = lift(acquireConnectionLeaseSql)
+export const renewConnectionLease = lift(renewConnectionLeaseSql)
+export const releaseConnectionLease = lift(releaseConnectionLeaseSql)
+export const finishConnectionRange = lift(finishConnectionRangeSql)
+export const recordConnectionFailure = lift(recordConnectionFailureSql)
+export const createPreview = lift(createPreviewSql)
+export const getPreview = lift(getPreviewSql)
+export const reservePreview = lift(reservePreviewSql)
+export const recordIntegrationAudit = lift(recordIntegrationAuditSql)
+export const listIntegrationAudit = lift(listIntegrationAuditSql)
 export const listProviderOperationsByUser = lift(listProviderOperationsByUserSql)
+export const listProviderOperationsByConnection = lift(listProviderOperationsByConnectionSql)
 export const getProviderOperation = lift(getProviderOperationSql)
 export const findProviderOperationByExternalId = lift(findProviderOperationByExternalIdSql)
 export const createProviderOperation = lift(createProviderOperationSql)
 export const updateProviderOperation = lift(updateProviderOperationSql)
 export const removeProviderOperation = lift(removeProviderOperationSql)
+export const upsertProviderOperation = lift(upsertProviderOperationSql)
 export const listMovementLinksByUser = lift(listMovementLinksByUserSql)
 export const getMovementLink = lift(getMovementLinkSql)
 export const getMovementLinkByTransactionId = lift(getMovementLinkByTransactionIdSql)

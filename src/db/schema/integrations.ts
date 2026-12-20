@@ -12,6 +12,7 @@ import { accounts, categories } from './accounts'
 import { marketInstruments } from './market'
 import { transactions } from './transactions'
 import type {
+  IntegrationPreview,
   IntegrationSyncStatus,
   MovementLinkRole,
   ProviderOperationCompatibility,
@@ -128,6 +129,8 @@ export const integrationConnections = sqliteTable(
       .references(() => users.id),
     provider: text('provider').notNull(),
     accountId: text('account_id').references(() => accounts.id),
+    /** Opaque provider settings already parsed by its adapter; never credentials. */
+    settings: text('settings', { mode: 'json' }).$type<Record<string, unknown>>(),
     cursor: text('cursor'),
     lockToken: text('lock_token'),
     lockUntil: integer('lock_until').notNull().default(0),
@@ -149,6 +152,65 @@ export const integrationConnections = sqliteTable(
       sql`${table.lastAttemptStatus} is null or ${table.lastAttemptStatus} in ('success', 'warning', 'failed', 'attention')`,
     ),
   ],
+)
+
+/**
+ * Saved preview of an integration (#660): identity, connection version,
+ * range, snapshot and the canonical resolutions persisted on first confirm.
+ * Server-owned state; deleting the connection cascades its previews.
+ */
+export const integrationPreviews = sqliteTable(
+  'integration_previews',
+  {
+    id: idColumn(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    connectionId: text('connection_id')
+      .notNull()
+      .references(() => integrationConnections.id, { onDelete: 'cascade' }),
+    provider: text('provider').notNull(),
+    status: text('status')
+      .notNull()
+      .default('pending')
+      .$type<'pending' | 'processing' | 'complete'>(),
+    connectionVersion: integer('connection_version').notNull(),
+    rangeFrom: integer('range_from').notNull(),
+    rangeTo: integer('range_to').notNull(),
+    preview: text('preview', { mode: 'json' }).notNull().$type<IntegrationPreview>(),
+    resolutions: text('resolutions'),
+    createdAt: createdAtColumn(),
+    updatedAt: updatedAtColumn(),
+    version: versionColumn(),
+  },
+  (table) => [
+    index('integration_previews_user_id_idx').on(table.userId),
+    index('integration_previews_connection_id_idx').on(table.connectionId),
+    check(
+      'integration_previews_status_check',
+      sql`${table.status} in ('pending', 'processing', 'complete')`,
+    ),
+  ],
+)
+
+/**
+ * Audit trail of integration actions: provider, action, outcome and sanitized
+ * counters/messages. It never stores secrets or remote payloads.
+ */
+export const integrationAuditEvents = sqliteTable(
+  'integration_audit_events',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    provider: text('provider').notNull(),
+    action: text('action').notNull(),
+    outcome: text('outcome').notNull(),
+    detail: text('detail', { mode: 'json' }).$type<Record<string, string | number | boolean>>(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [index('integration_audit_events_user_idx').on(table.userId, table.createdAt)],
 )
 
 /**
