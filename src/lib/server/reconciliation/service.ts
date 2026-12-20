@@ -1359,10 +1359,7 @@ function reconcileInTransaction(
     }
 
     const explicit = decision.kind !== 'automatic'
-    if (
-      (!explicit && (evaluation.kind === 'incompatible' || resolution.incompatibleReason)) ||
-      (explicit && (evaluation.kind === 'incompatible' || resolution.incompatibleReason))
-    ) {
+    if (evaluation.kind === 'incompatible' || resolution.incompatibleReason) {
       const reason = resolution.incompatibleReason ?? evaluation.reason ?? 'Operación incompatible.'
       const operation = yield* persistOperation(scope, existingOperation, {
         fields: resolution.fields,

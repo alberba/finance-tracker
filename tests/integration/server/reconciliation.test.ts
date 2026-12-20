@@ -786,6 +786,42 @@ describe('reconciliation service (#662)', () => {
     expect(await scenario.links()).toEqual([])
   })
 
+  it('rolls back the whole batch on a write failure and completes idempotently on retry', async () => {
+    const scenario = await setup()
+    const rule = await scenario.createRule()
+    const occurrence = await scenario.createOccurrence(rule.id)
+    testDb.sqlite.exec(
+      "CREATE TRIGGER fail_reconciliation_link BEFORE INSERT ON movement_links BEGIN SELECT RAISE(ABORT, 'simulated reconciliation failure'); END",
+    )
+
+    await expect(scenario.reconcile()).rejects.toThrow(/movement_links/)
+    expect(await scenario.operations()).toEqual([])
+    expect(await scenario.movements()).toEqual([])
+    expect(await scenario.links()).toEqual([])
+    expect(await scenario.changes()).toEqual([])
+    expect(await scenario.occurrences()).toEqual([
+      expect.objectContaining({
+        id: occurrence.id,
+        status: 'pending',
+        transactionId: null,
+        version: 1,
+      }),
+    ])
+
+    testDb.sqlite.exec('DROP TRIGGER fail_reconciliation_link')
+    const recovered = await scenario.reconcile()
+    expect(recovered.outcome).toBe('created')
+    expect(await scenario.operations()).toHaveLength(1)
+    expect(await scenario.movements()).toHaveLength(1)
+    expect(await scenario.links()).toHaveLength(1)
+    expect(await scenario.changes()).toHaveLength(4)
+    expect((await scenario.occurrences())[0]).toMatchObject({
+      status: 'confirmed',
+      transactionId: recovered.movement?.id,
+      version: 2,
+    })
+  })
+
   it('converges when the same external record is reconciled concurrently', async () => {
     const scenario = await setup()
     const rule = await scenario.createRule()
