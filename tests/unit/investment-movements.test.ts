@@ -50,4 +50,29 @@ describe('investment-movements helpers', () => {
     expect(normalizeInvestmentSide('sell')).toBe('sell')
     expect(normalizeInvestmentSide('otra-cosa')).toBe('buy')
   })
+
+  it('conserva un precio unitario de 0,00001234 y calcula el importe en céntimos', () => {
+    const computed = computeInvestmentMovement({
+      side: 'buy',
+      symbol: 'SHIB',
+      units: 2_000_000,
+      unitPrice: 0.00001234,
+      fee: 0,
+    })
+
+    expect(computed.normalizedUnitPrice).toBe(0.00001234)
+    expect(computed.signedAmount).toBe(24.68)
+  })
+
+  it('conserva hasta doce decimales en el precio unitario', () => {
+    expect(
+      computeInvestmentMovement({
+        side: 'buy',
+        symbol: 'SHIB',
+        units: 1,
+        unitPrice: 123.456789012345,
+        fee: 0,
+      }).normalizedUnitPrice,
+    ).toBe(123.456789012345)
+  })
 })

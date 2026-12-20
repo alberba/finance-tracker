@@ -21,6 +21,11 @@
  * `round8` (crypto-unit rounding in `src/lib/number.ts`)
  * is a distinct, float-based display concern and is intentionally NOT
  * unified with this integer-minimal-unit layer.
+ *
+ * Unit prices are not money amounts: they keep sub-cent precision and are
+ * stored as normalized decimal TEXT (never `REAL` or a scaled integer), with
+ * up to 12 fractional digits. `toUnitPriceDecimal` / `fromUnitPriceDecimal`
+ * are that boundary and `roundUnitPrice` normalizes a domain number to it.
  */
 
 import Decimal from 'decimal.js'
@@ -79,4 +84,37 @@ export function toMinorUnits(amount: number | string, currency: string): number 
 export function fromMinorUnits(minor: number, currency: string): number {
   const exponent = minorUnitExponent(currency)
   return new Decimal(minor).dividedBy(new Decimal(10).pow(exponent)).toNumber()
+}
+
+/** Fractional digits kept for a unit price in storage and calculations. */
+export const UNIT_PRICE_DECIMALS = 12
+
+const UnitPriceDecimal = Decimal.clone({ precision: 100 })
+
+function normalizeUnitPriceDecimal(value: number | string): Decimal {
+  const decimal = new UnitPriceDecimal(value)
+  if (!decimal.isFinite()) {
+    throw new RangeError(`Precio unitario no finito: ${String(value)}`)
+  }
+  return decimal.toDecimalPlaces(UNIT_PRICE_DECIMALS, Decimal.ROUND_HALF_UP)
+}
+
+/**
+ * A unit price as the normalized decimal TEXT stored in SQLite/D1: plain
+ * decimal notation, trailing zeros trimmed and at most 12 fractional digits
+ * (`0.00001234`). Never exponent notation or a scaled integer.
+ */
+export function toUnitPriceDecimal(value: number | string): string {
+  const normalized = normalizeUnitPriceDecimal(value)
+  return normalized.isZero() ? '0' : normalized.toFixed()
+}
+
+/** Parses a stored decimal unit price (or decimal string) as a domain number. */
+export function fromUnitPriceDecimal(value: string | number): number {
+  return new UnitPriceDecimal(value).toNumber()
+}
+
+/** Rounds a unit price to the 12 decimals the app keeps, as the domain number. */
+export function roundUnitPrice(value: number | string): number {
+  return fromUnitPriceDecimal(toUnitPriceDecimal(value))
 }

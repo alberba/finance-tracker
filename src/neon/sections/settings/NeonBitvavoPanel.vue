@@ -5,9 +5,9 @@ import { useBitvavoImport } from '../../../composables/useBitvavoImport'
 import {
   formatDecimal,
   formatMoney,
-  formatQuotePrice,
   formatShortDate,
   formatTime,
+  formatUnitPrice,
 } from '../../../lib/format'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonConfirmDialog from '../../ui/NeonConfirmDialog.vue'
@@ -250,7 +250,7 @@ const LABEL = 'text-muted grid min-w-0 gap-1.5 text-meta font-bold'
           <dd class="font-display text-end">{{ formatDecimal(operation.quantity) }}</dd>
           <dt>Precio unitario</dt>
           <dd class="font-display text-end">
-            {{ formatQuotePrice(Number(operation.unitPrice), 'EUR') }}
+            {{ formatUnitPrice(operation.unitPrice, 'EUR') }}
           </dd>
           <dt>Comisión</dt>
           <dd class="font-display text-end">{{ formatMoney(operation.fee) }}</dd>

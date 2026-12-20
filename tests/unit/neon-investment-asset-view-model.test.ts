@@ -236,6 +236,21 @@ describe('assetDetail', () => {
     expect(result).toMatchObject({ tone: 'loss' })
     expect(result?.note).toMatch(/^−30,5\s%$/)
   })
+
+  it('muestra el precio medio y el precio por título con sus decimales, sin redondearlos a céntimos', () => {
+    const state = portfolio({
+      transactions: [operation('t1', 'Fondos', '2026-01-10', 'buy', 10, 0.00001234)],
+    })
+    const detail = detailOf('fondos', state)
+
+    expect(detail?.positions[0].averagePrice).toBe('0,00001234\u00a0€')
+    expect(detail?.facts.map((fact) => [fact.label, fact.value])).toContainEqual([
+      'Precio medio de compra',
+      '0,00001234\u00a0€',
+    ])
+    expect(detail?.position.rows[0].value).toBe('0,00001234\u00a0€')
+    expect(detail?.years[0].rows[0].detail).toBe('10 × 0,00001234\u00a0€')
+  })
 })
 
 describe('assetDetail · evolución de la cuenta', () => {
