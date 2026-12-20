@@ -19,8 +19,8 @@ import * as marketRepository from '../../db/repositories/market'
 import type { MarketInstrumentRow, UserInstrumentRow } from '../../db/repositories/market'
 import * as syncRepository from '../../db/repositories/sync'
 import { readPrivateDataset, type PrivateDataset } from './private-read'
-import { SYNC_ENTITY_TYPES } from './sync/command-schemas'
-import { SYNC_ENTITY_REGISTRY } from './sync/entity-registry'
+import { READ_ONLY_ENTITY_TYPES, SYNC_ENTITY_TYPES } from './sync/command-schemas'
+import { READ_ONLY_ENTITY_REGISTRY, SYNC_ENTITY_REGISTRY } from './sync/entity-registry'
 
 /** The wire payload: every private collection plus the bootstrap-only metadata. */
 export type BootstrapPayload = PrivateDataset & {
@@ -54,13 +54,18 @@ export function buildBootstrapPayload(
 
     // The entity collections travel under their registry names; `settings`,
     // `twrLiquidityAccounts` and `stockeventsCashMappings` are not sync
-    // entities and ride along as bootstrap extras.
-    const entityCollections = Object.fromEntries(
-      SYNC_ENTITY_TYPES.map((entityType) => {
+    // entities and ride along as bootstrap extras. Server-owned integration
+    // collections are read-only and travel the same way (#659).
+    const entityCollections = Object.fromEntries([
+      ...SYNC_ENTITY_TYPES.map((entityType) => {
         const collection = SYNC_ENTITY_REGISTRY[entityType].collection
         return [collection, (privateData as unknown as Record<string, unknown>)[collection]]
       }),
-    )
+      ...READ_ONLY_ENTITY_TYPES.map((entityType) => {
+        const collection = READ_ONLY_ENTITY_REGISTRY[entityType].collection
+        return [collection, (privateData as unknown as Record<string, unknown>)[collection]]
+      }),
+    ])
 
     return {
       year: year ?? null,

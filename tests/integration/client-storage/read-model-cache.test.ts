@@ -95,4 +95,71 @@ describe('caché con forma guardada (#620)', () => {
     expect(await listAll(storage)).toHaveLength(1)
     storage.close()
   })
+
+  it('guarda y recarga las colecciones de solo lectura de integraciones (#659)', async () => {
+    const payload = {
+      ...emptyReadModel(),
+      revision: 3,
+      integrationConnections: [
+        {
+          id: 'connection-1',
+          provider: 'broker-x',
+          accountId: null,
+          cursor: 'cursor-1',
+          lastAttemptAt: null,
+          lastAttemptStatus: null,
+          lastError: null,
+          lastSuccessAt: null,
+          lastCounts: null,
+          needsAttention: false,
+          version: 1,
+        },
+      ],
+      providerOperations: [
+        {
+          id: 'operation-1',
+          connectionId: 'connection-1',
+          provider: 'broker-x',
+          externalId: 'ext-1',
+          executedAt: '2026-06-14T09:30:00.000Z',
+          timeZone: 'Europe/Madrid',
+          side: 'buy',
+          instrumentId: null,
+          symbol: 'ABC',
+          quantity: '2.5',
+          unitPrice: '12.34',
+          fee: '0.5',
+          amount: '31.35',
+          currency: 'EUR',
+          compatibility: 'compatible',
+          compatibilityReason: null,
+          version: 1,
+        },
+      ],
+      movementLinks: [
+        {
+          id: 'link-1',
+          provider: 'broker-x',
+          connectionId: 'connection-1',
+          providerOperationId: 'operation-1',
+          transactionId: 'tx-1',
+          role: 'origin',
+          reason: null,
+          confidence: null,
+          linkedAt: '2026-06-14T10:00:00.000Z',
+          version: 1,
+        },
+      ],
+    }
+    const model = parseSyncBootstrap(payload) as SyncBootstrap
+    const storage = await seedCache(model)
+
+    const loaded = await loadCachedReadModel(storage)
+
+    expect(loaded?.integrationConnections).toEqual(model.integrationConnections)
+    expect(loaded?.providerOperations).toEqual(model.providerOperations)
+    expect(loaded?.movementLinks).toEqual(model.movementLinks)
+    expect(await getAllEntities(storage, 'providerOperation')).toHaveLength(1)
+    storage.close()
+  })
 })

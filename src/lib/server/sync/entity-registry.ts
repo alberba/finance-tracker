@@ -45,13 +45,17 @@ import * as marketRepository from '../../../db/repositories/market'
 import * as wealthRepository from '../../../db/repositories/wealth'
 import * as stockeventsSymbolMappingsRepository from '../../../db/repositories/stockevents-symbol-mappings'
 import * as stockeventsCashMappingsRepository from '../../../db/repositories/stockevents-cash-mappings'
+import * as integrationsRepository from '../../../db/repositories/integrations'
 import {
   accounts,
   budgetEntries,
   categories,
   contributions,
   goals,
+  integrationConnections,
+  movementLinks,
   pendingMovements,
+  providerOperations,
   recurringRules,
   stockeventsCashSyncEntries,
   stockeventsSymbolMappings,
@@ -60,7 +64,18 @@ import {
   userInstruments,
   wealthSnapshots,
 } from '../../../db/schema'
-import type { EntityCreatePayload, EntityUpdatePayload, SyncEntityType } from './command-schemas'
+import type {
+  EntityCreatePayload,
+  EntityUpdatePayload,
+  ReadOnlyEntityType,
+  SyncEntityType,
+} from './command-schemas'
+import type {
+  IntegrationSyncStatus,
+  MovementLinkRole,
+  ProviderOperationCompatibility,
+  ProviderOperationSide,
+} from '../../integration-types'
 import { nestOperation, type FlatOperation } from '../../operation'
 import { asMonth } from '../../month'
 import { monthFromISO } from '../../../scripts/utils'
@@ -84,6 +99,11 @@ import type {
 } from '../../../db/repositories/wealth'
 import type { CreateStockeventsSymbolMappingInput } from '../../../db/repositories/stockevents-symbol-mappings'
 import type { UpsertCashSyncEntryInput } from '../../../db/repositories/stockevents-cash-mappings'
+import type {
+  CreateIntegrationConnectionInput,
+  CreateMovementLinkInput,
+  CreateProviderOperationInput,
+} from '../../../db/repositories/integrations'
 import {
   asRows,
   decodeBackupOperation,
@@ -2124,4 +2144,195 @@ export function removeEntity(
   expectedVersion: number,
 ): RowEffect<boolean> {
   return entryFor(entityType).repository.remove(userId, entityId, expectedVersion)
+}
+
+// -- read-only server-owned entities (#659) -----------------------------------
+
+const INTEGRATION_SYNC_STATUS_LIST: readonly string[] = [
+  'success',
+  'warning',
+  'failed',
+  'attention',
+]
+const PROVIDER_COMPATIBILITY_LIST: readonly string[] = [
+  'compatible',
+  'incompatible',
+  'pending_review',
+]
+const MOVEMENT_LINK_ROLE_LIST: readonly string[] = ['origin', 'mirror']
+
+function optionalSyncStatus(value: unknown): IntegrationSyncStatus | null {
+  return typeof value === 'string' && INTEGRATION_SYNC_STATUS_LIST.includes(value)
+    ? (value as IntegrationSyncStatus)
+    : null
+}
+
+function optionalCompatibility(value: unknown): ProviderOperationCompatibility | null {
+  return typeof value === 'string' && PROVIDER_COMPATIBILITY_LIST.includes(value)
+    ? (value as ProviderOperationCompatibility)
+    : null
+}
+
+function optionalRole(value: unknown): MovementLinkRole | null {
+  return typeof value === 'string' && MOVEMENT_LINK_ROLE_LIST.includes(value)
+    ? (value as MovementLinkRole)
+    : null
+}
+
+function optionalSide(value: unknown): ProviderOperationSide | null {
+  return value === 'buy' || value === 'sell' ? value : null
+}
+
+function optionalDecimal(value: unknown): string | null {
+  if (typeof value === 'string') return value
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
+  return null
+}
+
+function optionalCounts(value: unknown): Record<string, number> | null {
+  if (!isObject(value)) return null
+  const entries = Object.entries(value).flatMap(([key, count]) =>
+    typeof count === 'number' && Number.isFinite(count) ? [[key, count] as const] : [],
+  )
+  return entries.length ? Object.fromEntries(entries) : null
+}
+
+export interface ReadOnlyEntityEntryBase {
+  collection: string
+  table: SQLiteTable
+  repository: {
+    get(userId: string, entityId: string): RowEffect<VersionedEntityRow | undefined>
+    list(userId: string): RowEffect<readonly unknown[]>
+  }
+  projectExportRow?(row: Record<string, unknown>): Record<string, unknown>
+  backup: {
+    decode(row: BackupRow, refs: BackupRefs): RowEffect<unknown>
+    restore(userId: string, input: never, refs: BackupRefs): RowEffect<{ id: string }>
+  }
+}
+
+interface ReadOnlyEntityEntry<Backup> extends Omit<ReadOnlyEntityEntryBase, 'backup'> {
+  backup: {
+    decode(row: BackupRow, refs: BackupRefs): RowEffect<Backup | null>
+    restore(userId: string, input: Backup, refs: BackupRefs): RowEffect<{ id: string }>
+  }
+}
+
+export const READ_ONLY_ENTITY_REGISTRY: {
+  [T in ReadOnlyEntityType]: ReadOnlyEntityEntryBase
+} = {
+  integrationConnection: {
+    collection: 'integrationConnections',
+    table: integrationConnections,
+    repository: {
+      get: (userId, id) => Effect.map(integrationsRepository.getConnection(userId, id), asMaybeRow),
+      list: (userId) => integrationsRepository.listConnectionsByUser(userId),
+    },
+    backup: {
+      decode: (row, refs) =>
+        Effect.sync(() => {
+          const accountId = refs.optionalId('account', row.accountId)
+          if (accountId === undefined) return null
+          return {
+            id: undefined,
+            provider: stringOr(row.provider, ''),
+            accountId,
+            cursor: optionalString(row.cursor),
+            lastAttemptAt: optionalString(row.lastAttemptAt),
+            lastAttemptStatus: optionalSyncStatus(row.lastAttemptStatus),
+            lastError: optionalString(row.lastError),
+            lastSuccessAt: optionalString(row.lastSuccessAt),
+            lastCounts: optionalCounts(row.lastCounts),
+            needsAttention: isFlagSet(row.needsAttention),
+          }
+        }),
+      restore: (userId, input) => integrationsRepository.createConnection(userId, input as never),
+    },
+  } satisfies ReadOnlyEntityEntry<CreateIntegrationConnectionInput>,
+  providerOperation: {
+    collection: 'providerOperations',
+    table: providerOperations,
+    repository: {
+      get: (userId, id) =>
+        Effect.map(integrationsRepository.getProviderOperation(userId, id), asMaybeRow),
+      list: (userId) => integrationsRepository.listProviderOperationsByUser(userId),
+    },
+    backup: {
+      decode: (row, refs) =>
+        Effect.sync(() => {
+          const connectionId = refs.id('integrationConnection', row.connectionId)
+          if (!connectionId) return null
+          let instrumentId: string | null = null
+          if (typeof row.instrumentId === 'string' && row.instrumentId) {
+            instrumentId = refs.instruments.get(row.instrumentId) ?? null
+            if (!instrumentId && !optionalString(row.symbol)) return null
+          }
+          const compatibility =
+            row.compatibility === undefined
+              ? 'compatible'
+              : optionalCompatibility(row.compatibility)
+          if (!compatibility) return null
+          return {
+            id: undefined,
+            connectionId,
+            provider: stringOr(row.provider, ''),
+            externalId: stringOr(row.externalId, ''),
+            executedAt: optionalString(row.executedAt),
+            timeZone: optionalString(row.timeZone),
+            side: optionalSide(row.side),
+            instrumentId,
+            symbol: optionalString(row.symbol),
+            quantity: optionalDecimal(row.quantity),
+            unitPrice: optionalDecimal(row.unitPrice),
+            fee: optionalDecimal(row.fee),
+            amount: optionalDecimal(row.amount),
+            currency: optionalString(row.currency),
+            compatibility,
+            compatibilityReason: optionalString(row.compatibilityReason),
+          }
+        }),
+      restore: (userId, input) =>
+        integrationsRepository.createProviderOperation(userId, input as never),
+    },
+  } satisfies ReadOnlyEntityEntry<CreateProviderOperationInput>,
+  movementLink: {
+    collection: 'movementLinks',
+    table: movementLinks,
+    repository: {
+      get: (userId, id) =>
+        Effect.map(integrationsRepository.getMovementLink(userId, id), asMaybeRow),
+      list: (userId) => integrationsRepository.listMovementLinksByUser(userId),
+    },
+    backup: {
+      decode: (row, refs) =>
+        Effect.sync(() => {
+          const connectionId = refs.id('integrationConnection', row.connectionId)
+          const providerOperationId = refs.id('providerOperation', row.providerOperationId)
+          const transactionId = refs.id('transaction', row.transactionId)
+          if (!connectionId || !providerOperationId || !transactionId) return null
+          const role = row.role === undefined ? 'origin' : optionalRole(row.role)
+          if (!role) return null
+          return {
+            id: undefined,
+            provider: stringOr(row.provider, ''),
+            connectionId,
+            providerOperationId,
+            transactionId,
+            role,
+            reason: optionalString(row.reason),
+            confidence: optionalString(row.confidence),
+            linkedAt: stringOr(row.linkedAt, ''),
+          }
+        }),
+      restore: (userId, input) => integrationsRepository.createMovementLink(userId, input as never),
+    },
+  } satisfies ReadOnlyEntityEntry<CreateMovementLinkInput>,
+} satisfies Record<ReadOnlyEntityType, ReadOnlyEntityEntryBase>
+
+export function loadReadOnlyEntity(
+  userId: string,
+  entityType: ReadOnlyEntityType,
+  entityId: string,
+): RowEffect<VersionedEntityRow | undefined> {
+  return READ_ONLY_ENTITY_REGISTRY[entityType].repository.get(userId, entityId)
 }

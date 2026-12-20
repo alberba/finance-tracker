@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { SYNC_ENTITY_REGISTRY } from '../../src/lib/server/sync/entity-registry'
+import {
+  READ_ONLY_ENTITY_REGISTRY,
+  SYNC_ENTITY_REGISTRY,
+} from '../../src/lib/server/sync/entity-registry'
 import { emptyReadModel, parseSyncBootstrap } from '../../src/lib/client/sync-read-model'
-import { SYNC_ENTITY_TYPES } from '../../src/lib/server/sync/command-schemas'
+import {
+  READ_ONLY_ENTITY_TYPES,
+  SYNC_ENTITY_TYPES,
+  syncBatchSchema,
+} from '../../src/lib/server/sync/command-schemas'
 import { getTableConfig } from 'drizzle-orm/sqlite-core'
 
 /** The collection and table each entity owns, as migrations and the bootstrap declare them. */
@@ -24,6 +31,21 @@ const EXPECTED = {
   stockeventsCashEntry: {
     collection: 'stockeventsCashSyncEntries',
     table: 'stockevents_cash_sync_entries',
+  },
+} as const
+
+const EXPECTED_READ_ONLY = {
+  integrationConnection: {
+    collection: 'integrationConnections',
+    table: 'integration_connections',
+  },
+  providerOperation: {
+    collection: 'providerOperations',
+    table: 'provider_operations',
+  },
+  movementLink: {
+    collection: 'movementLinks',
+    table: 'movement_links',
   },
 } as const
 
@@ -61,6 +83,60 @@ describe('el registro por entidad ata colección, tabla y repositorio a cada Syn
       expect(() => parseSyncBootstrap(broken), collection).toThrow(
         'El bootstrap recibido no es válido.',
       )
+    }
+  })
+})
+
+describe('el registro de entidades de solo lectura de integraciones (#659)', () => {
+  it('cubre exactamente READ_ONLY_ENTITY_TYPES y no se mezcla con los comandos', () => {
+    expect(Object.keys(READ_ONLY_ENTITY_REGISTRY).sort()).toEqual(
+      [...READ_ONLY_ENTITY_TYPES].sort(),
+    )
+    for (const entityType of READ_ONLY_ENTITY_TYPES) {
+      expect(SYNC_ENTITY_TYPES as readonly string[]).not.toContain(entityType)
+    }
+  })
+
+  it('declara la colección y la tabla de cada entidad de solo lectura', () => {
+    for (const entityType of READ_ONLY_ENTITY_TYPES) {
+      const entry = READ_ONLY_ENTITY_REGISTRY[entityType]
+      expect(entry.collection, entityType).toBe(EXPECTED_READ_ONLY[entityType].collection)
+      expect(getTableConfig(entry.table).name, entityType).toBe(
+        EXPECTED_READ_ONLY[entityType].table,
+      )
+    }
+  })
+
+  it('expone solo lectura y descodificación de copia, sin alta/edición/borrado de comando', () => {
+    for (const entityType of READ_ONLY_ENTITY_TYPES) {
+      const entry = READ_ONLY_ENTITY_REGISTRY[entityType]
+      expect(Object.keys(entry.repository).sort(), entityType).toEqual(['get', 'list'])
+      expect(typeof entry.backup.decode, `${entityType}.backup.decode`).toBe('function')
+      expect(typeof entry.backup.restore, `${entityType}.backup.restore`).toBe('function')
+    }
+  })
+
+  it('el bootstrap vacío y los cambios rechazan escribir entidades de solo lectura por comando', () => {
+    const model = emptyReadModel()
+    for (const entityType of READ_ONLY_ENTITY_TYPES) {
+      const collection = READ_ONLY_ENTITY_REGISTRY[entityType].collection
+      expect(model[collection as keyof typeof model], collection).toEqual([])
+      const broken = { ...model, [collection]: undefined }
+      expect(() => parseSyncBootstrap(broken), collection).toThrow(
+        'El bootstrap recibido no es válido.',
+      )
+      expect(
+        syncBatchSchema.safeParse({
+          commands: [
+            {
+              commandId: `forbidden-${entityType}`,
+              action: 'create',
+              entityType,
+              data: {},
+            },
+          ],
+        }).success,
+      ).toBe(false)
     }
   })
 })

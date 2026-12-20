@@ -24,6 +24,9 @@ const EMPTY_BOOTSTRAP = {
   wealthSnapshots: [],
   stockeventsSymbolMappings: [],
   stockeventsCashSyncEntries: [],
+  integrationConnections: [],
+  providerOperations: [],
+  movementLinks: [],
 }
 
 type SyncHandler = (commands: Array<{ commandId: string }>) => Response

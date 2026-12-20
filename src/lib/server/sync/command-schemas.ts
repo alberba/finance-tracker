@@ -40,6 +40,11 @@ import { investmentGroupingSchema } from '../../investment-grouping'
 
 import { validator, type Validator } from '../../schema'
 import { TRANSACTION_TYPES } from '../../../scripts/types'
+import {
+  INTEGRATION_SYNC_STATUSES,
+  MOVEMENT_LINK_ROLES,
+  PROVIDER_OPERATION_COMPATIBILITIES,
+} from '../../integration-types'
 
 const nullableString = Schema.NullOr(Schema.String)
 const nonEmpty = Schema.String.check(Schema.isMinLength(1))
@@ -133,6 +138,37 @@ export const SYNC_COLLECTIONS = {
 } as const satisfies Record<SyncEntityType, string>
 
 export type SyncCollectionName = (typeof SYNC_COLLECTIONS)[keyof typeof SYNC_COLLECTIONS]
+
+/**
+ * Server-owned integration entities exposed read-only through bootstrap,
+ * changes, export/import and wipe (#659). They have no client command: the
+ * command schemas above only accept `SYNC_ENTITY_TYPES`.
+ */
+export const READ_ONLY_ENTITY_TYPES = [
+  'integrationConnection',
+  'providerOperation',
+  'movementLink',
+] as const
+
+export type ReadOnlyEntityType = (typeof READ_ONLY_ENTITY_TYPES)[number]
+
+export const READ_ONLY_COLLECTIONS = {
+  integrationConnection: 'integrationConnections',
+  providerOperation: 'providerOperations',
+  movementLink: 'movementLinks',
+} as const satisfies Record<ReadOnlyEntityType, string>
+
+/** Every read-model entity: client commands plus server-owned read-only rows. */
+export const READ_MODEL_ENTITY_TYPES = [...SYNC_ENTITY_TYPES, ...READ_ONLY_ENTITY_TYPES] as const
+
+export type ReadModelEntityType = (typeof READ_MODEL_ENTITY_TYPES)[number]
+
+export const READ_MODEL_COLLECTIONS = {
+  ...SYNC_COLLECTIONS,
+  ...READ_ONLY_COLLECTIONS,
+} as const satisfies Record<ReadModelEntityType, string>
+
+export type ReadModelCollectionName = (typeof READ_MODEL_COLLECTIONS)[ReadModelEntityType]
 
 const entityTypeSchema = Schema.Literals(SYNC_ENTITY_TYPES)
 
@@ -1279,6 +1315,219 @@ export const entityDecodedValidators: { [T in SyncEntityType]: Validator<Decoded
       validator(schema, { onExcessProperty: 'ignore' }),
     ]),
   ) as { [T in SyncEntityType]: Validator<DecodedSyncEntity<T>> }
+
+/**
+ * Read-only integration rows (#659): the row and decoded shapes coincide
+ * (repository camelCase, booleans already normalized); decimals are canonical
+ * normalized strings, never numbers, so exact values survive every layer.
+ */
+const integrationSyncStatus = Schema.Literals(INTEGRATION_SYNC_STATUSES)
+const providerOperationCompatibility = Schema.Literals(PROVIDER_OPERATION_COMPATIBILITIES)
+const movementLinkRole = Schema.Literals(MOVEMENT_LINK_ROLES)
+const providerOperationSide = Schema.Literals(['buy', 'sell'])
+const canonicalDecimal = Schema.String.check(
+  Schema.isPattern(/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/),
+  Schema.isMaxLength(80),
+)
+const lastCounts = Schema.NullOr(Schema.Record(Schema.String, Schema.Number))
+
+const integrationConnectionRow = Schema.Struct({
+  id: nonEmpty,
+  provider: nonEmpty,
+  accountId: Schema.optional(nullableString),
+  cursor: Schema.optional(nullableString),
+  lastAttemptAt: Schema.optional(nullableString),
+  lastAttemptStatus: Schema.optional(Schema.NullOr(integrationSyncStatus)),
+  lastError: Schema.optional(nullableString),
+  lastSuccessAt: Schema.optional(nullableString),
+  lastCounts: Schema.optional(lastCounts),
+  needsAttention: Schema.optional(flagValue),
+  version: optionalVersion,
+  createdAt: Schema.optional(Schema.String),
+  updatedAt: Schema.optional(Schema.String),
+})
+const integrationConnectionDecoded = Schema.Struct({
+  id: nonEmpty,
+  provider: nonEmpty,
+  accountId: Schema.NullOr(Schema.String),
+  cursor: Schema.NullOr(Schema.String),
+  lastAttemptAt: Schema.NullOr(Schema.String),
+  lastAttemptStatus: Schema.NullOr(integrationSyncStatus),
+  lastError: Schema.NullOr(Schema.String),
+  lastSuccessAt: Schema.NullOr(Schema.String),
+  lastCounts,
+  needsAttention: Schema.Boolean,
+  version: optionalVersion,
+  createdAt: Schema.optional(Schema.String),
+  updatedAt: Schema.optional(Schema.String),
+})
+const integrationConnectionRowCodec = rowCodec(
+  integrationConnectionRow,
+  integrationConnectionDecoded,
+  (row) => ({
+    id: row.id,
+    provider: row.provider,
+    accountId: row.accountId ?? null,
+    cursor: row.cursor ?? null,
+    lastAttemptAt: row.lastAttemptAt ?? null,
+    lastAttemptStatus: row.lastAttemptStatus ?? null,
+    lastError: row.lastError ?? null,
+    lastSuccessAt: row.lastSuccessAt ?? null,
+    lastCounts: row.lastCounts ?? null,
+    needsAttention: flagToBool(row.needsAttention),
+    ...(row.version !== undefined ? { version: row.version } : {}),
+    ...(row.createdAt !== undefined ? { createdAt: row.createdAt } : {}),
+    ...(row.updatedAt !== undefined ? { updatedAt: row.updatedAt } : {}),
+  }),
+)
+
+const providerOperationRow = Schema.Struct({
+  id: nonEmpty,
+  connectionId: nonEmpty,
+  provider: nonEmpty,
+  externalId: nonEmpty,
+  executedAt: Schema.optional(nullableString),
+  timeZone: Schema.optional(nullableString),
+  side: Schema.optional(Schema.NullOr(providerOperationSide)),
+  instrumentId: Schema.optional(nullableString),
+  symbol: Schema.optional(nullableString),
+  quantity: Schema.optional(Schema.NullOr(canonicalDecimal)),
+  unitPrice: Schema.optional(Schema.NullOr(canonicalDecimal)),
+  fee: Schema.optional(Schema.NullOr(canonicalDecimal)),
+  amount: Schema.optional(Schema.NullOr(canonicalDecimal)),
+  currency: Schema.optional(nullableString),
+  compatibility: Schema.optional(providerOperationCompatibility),
+  compatibilityReason: Schema.optional(nullableString),
+  version: optionalVersion,
+  createdAt: Schema.optional(Schema.String),
+  updatedAt: Schema.optional(Schema.String),
+})
+const providerOperationDecoded = Schema.Struct({
+  id: nonEmpty,
+  connectionId: nonEmpty,
+  provider: nonEmpty,
+  externalId: nonEmpty,
+  executedAt: Schema.NullOr(Schema.String),
+  timeZone: Schema.NullOr(Schema.String),
+  side: Schema.NullOr(providerOperationSide),
+  instrumentId: Schema.NullOr(Schema.String),
+  symbol: Schema.NullOr(Schema.String),
+  quantity: Schema.NullOr(canonicalDecimal),
+  unitPrice: Schema.NullOr(canonicalDecimal),
+  fee: Schema.NullOr(canonicalDecimal),
+  amount: Schema.NullOr(canonicalDecimal),
+  currency: Schema.NullOr(Schema.String),
+  compatibility: providerOperationCompatibility,
+  compatibilityReason: Schema.NullOr(Schema.String),
+  version: optionalVersion,
+  createdAt: Schema.optional(Schema.String),
+  updatedAt: Schema.optional(Schema.String),
+})
+const providerOperationRowCodec = rowCodec(
+  providerOperationRow,
+  providerOperationDecoded,
+  (row) => ({
+    id: row.id,
+    connectionId: row.connectionId,
+    provider: row.provider,
+    externalId: row.externalId,
+    executedAt: row.executedAt ?? null,
+    timeZone: row.timeZone ?? null,
+    side: row.side ?? null,
+    instrumentId: row.instrumentId ?? null,
+    symbol: row.symbol ?? null,
+    quantity: row.quantity ?? null,
+    unitPrice: row.unitPrice ?? null,
+    fee: row.fee ?? null,
+    amount: row.amount ?? null,
+    currency: row.currency ?? null,
+    compatibility: row.compatibility ?? 'compatible',
+    compatibilityReason: row.compatibilityReason ?? null,
+    ...(row.version !== undefined ? { version: row.version } : {}),
+    ...(row.createdAt !== undefined ? { createdAt: row.createdAt } : {}),
+    ...(row.updatedAt !== undefined ? { updatedAt: row.updatedAt } : {}),
+  }),
+)
+
+const movementLinkRow = Schema.Struct({
+  id: nonEmpty,
+  provider: nonEmpty,
+  connectionId: nonEmpty,
+  providerOperationId: nonEmpty,
+  transactionId: nonEmpty,
+  role: Schema.optional(movementLinkRole),
+  reason: Schema.optional(nullableString),
+  confidence: Schema.optional(nullableString),
+  linkedAt: nonEmpty,
+  version: optionalVersion,
+  createdAt: Schema.optional(Schema.String),
+  updatedAt: Schema.optional(Schema.String),
+})
+const movementLinkDecoded = Schema.Struct({
+  id: nonEmpty,
+  provider: nonEmpty,
+  connectionId: nonEmpty,
+  providerOperationId: nonEmpty,
+  transactionId: nonEmpty,
+  role: movementLinkRole,
+  reason: Schema.NullOr(Schema.String),
+  confidence: Schema.NullOr(Schema.String),
+  linkedAt: nonEmpty,
+  version: optionalVersion,
+  createdAt: Schema.optional(Schema.String),
+  updatedAt: Schema.optional(Schema.String),
+})
+const movementLinkRowCodec = rowCodec(movementLinkRow, movementLinkDecoded, (row) => ({
+  id: row.id,
+  provider: row.provider,
+  connectionId: row.connectionId,
+  providerOperationId: row.providerOperationId,
+  transactionId: row.transactionId,
+  role: row.role ?? 'origin',
+  reason: row.reason ?? null,
+  confidence: row.confidence ?? null,
+  linkedAt: row.linkedAt,
+  ...(row.version !== undefined ? { version: row.version } : {}),
+  ...(row.createdAt !== undefined ? { createdAt: row.createdAt } : {}),
+  ...(row.updatedAt !== undefined ? { updatedAt: row.updatedAt } : {}),
+}))
+
+const readOnlyRowCodecs = {
+  integrationConnection: integrationConnectionRowCodec,
+  providerOperation: providerOperationRowCodec,
+  movementLink: movementLinkRowCodec,
+} satisfies Record<ReadOnlyEntityType, Schema.Top>
+
+const readOnlyDecodedTargets = {
+  integrationConnection: integrationConnectionDecoded,
+  providerOperation: providerOperationDecoded,
+  movementLink: movementLinkDecoded,
+} satisfies Record<ReadOnlyEntityType, Schema.Top>
+
+export type DecodedReadOnlyEntity<T extends ReadOnlyEntityType> = Schema.Schema.Type<
+  (typeof readOnlyDecodedTargets)[T]
+>
+export type DecodedIntegrationConnection = DecodedReadOnlyEntity<'integrationConnection'>
+export type DecodedProviderOperation = DecodedReadOnlyEntity<'providerOperation'>
+export type DecodedMovementLink = DecodedReadOnlyEntity<'movementLink'>
+
+export const readOnlyEntityRowValidators: {
+  [T in ReadOnlyEntityType]: Validator<DecodedReadOnlyEntity<T>>
+} = Object.fromEntries(
+  Object.entries(readOnlyRowCodecs).map(([entityType, schema]) => [
+    entityType,
+    validator(schema, { onExcessProperty: 'ignore' }),
+  ]),
+) as { [T in ReadOnlyEntityType]: Validator<DecodedReadOnlyEntity<T>> }
+
+export const readOnlyEntityDecodedValidators: {
+  [T in ReadOnlyEntityType]: Validator<DecodedReadOnlyEntity<T>>
+} = Object.fromEntries(
+  Object.entries(readOnlyDecodedTargets).map(([entityType, schema]) => [
+    entityType,
+    validator(schema, { onExcessProperty: 'ignore' }),
+  ]),
+) as { [T in ReadOnlyEntityType]: Validator<DecodedReadOnlyEntity<T>> }
 
 /**
  * The `user_settings` singleton, decoded like an entity (#620): flag columns

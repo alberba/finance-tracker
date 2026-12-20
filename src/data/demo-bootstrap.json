@@ -4867,5 +4867,8 @@
   "twrLiquidityAccounts": [],
   "stockeventsSymbolMappings": [],
   "stockeventsCashMappings": [],
-  "stockeventsCashSyncEntries": []
+  "stockeventsCashSyncEntries": [],
+  "integrationConnections": [],
+  "providerOperations": [],
+  "movementLinks": []
 }

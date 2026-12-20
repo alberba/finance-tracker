@@ -62,7 +62,7 @@ export async function openStorage(userId: string): Promise<TestStorage> {
 
 export const getAllEntities = <T extends cache.CachedEntity = cache.CachedEntity>(
   storage: ClientStorageHandles,
-  entityType: cache.SyncEntityType,
+  entityType: cache.ReadModelEntityType,
 ) => runWithStorage(storage, cache.getAllEntities<T>(entityType))
 
 export const getEntity = (
