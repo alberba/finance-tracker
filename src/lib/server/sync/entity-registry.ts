@@ -208,6 +208,12 @@ interface EntityEntryBase {
   }
   /** Dependent rows whose changes are recorded when this entity is removed. */
   removalChanges?(userId: string, entityId: string): RowEffect<readonly RemovalChange[]>
+  /**
+   * The canonical row a create collides with by a natural key before the
+   * write (#657): a duplicate create resolves to it as a noop instead of
+   * inserting, emitting a second change or hitting the unique index.
+   */
+  findCreateDuplicate?(userId: string, data: unknown): RowEffect<VersionedEntityRow | undefined>
   /** Attaches nested relations (trade detail, balances, allocations) to listed rows, batched. */
   attach?(userId: string, rows: readonly unknown[]): RowEffect<readonly unknown[]>
   /** Whether a listed row belongs to a bootstrap year; absent means always included. */
@@ -246,6 +252,7 @@ interface EntityEntry<
     remove(userId: string, entityId: string, expectedVersion: number): RowEffect<boolean>
   }
   removalChanges?: EntityEntryBase['removalChanges']
+  findCreateDuplicate?: EntityEntryBase['findCreateDuplicate']
   attach?: EntityEntryBase['attach']
   yearFilter?: EntityEntryBase['yearFilter']
   projectExportRow?: EntityEntryBase['projectExportRow']
@@ -1184,6 +1191,25 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         ),
       remove: (userId, id, expectedVersion) =>
         pendingMovementsRepository.remove(userId, id, expectedVersion),
+    },
+    // #656/#657: the natural key (rule, due date) identifies the occurrence;
+    // a duplicate create with another id resolves to the canonical row.
+    findCreateDuplicate: (userId, data) => {
+      const candidate = data as { recurringRuleId?: unknown; dueDate?: unknown }
+      if (typeof candidate.recurringRuleId !== 'string' || !candidate.recurringRuleId) {
+        return Effect.succeed(undefined)
+      }
+      if (typeof candidate.dueDate !== 'string' || !candidate.dueDate) {
+        return Effect.succeed(undefined)
+      }
+      return Effect.map(
+        pendingMovementsRepository.findByNaturalKey(
+          userId,
+          candidate.recurringRuleId,
+          candidate.dueDate,
+        ),
+        asMaybeRow,
+      )
     },
     backup: {
       decode: (row, refs) =>
@@ -2175,6 +2201,17 @@ export function removalChangesFor(
 ): RowEffect<readonly RemovalChange[]> {
   const entry = entryFor(entityType)
   return entry.removalChanges ? entry.removalChanges(userId, entityId) : Effect.succeed([])
+}
+
+export function findCreateDuplicate(
+  userId: string,
+  entityType: SyncEntityType,
+  data: unknown,
+): RowEffect<VersionedEntityRow | undefined> {
+  const entry = entryFor(entityType)
+  return entry.findCreateDuplicate
+    ? entry.findCreateDuplicate(userId, data)
+    : Effect.succeed(undefined)
 }
 
 export function createEntity(

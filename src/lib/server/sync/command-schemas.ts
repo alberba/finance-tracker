@@ -90,6 +90,17 @@ const instrumentCatalogFields = {
 export type CommandStatus =
   'applied' | 'conflict' | 'not_found' | 'noop' | 'rejected' | 'in_progress'
 
+/**
+ * Canonical occurrence/Movement resolution carried by command outcomes
+ * (#657): a duplicate occurrence create, an idempotent confirmation or a
+ * blocked relink returns the ids the server actually holds so the client can
+ * adopt them (#658). `transactionId` is `null` while the occurrence is open.
+ */
+export interface CommandResolution {
+  occurrenceId: string
+  transactionId: string | null
+}
+
 /** Statuses after which `applySyncBatch` stops: later commands must wait (FIFO). */
 export function haltsBatch(status: CommandStatus): boolean {
   return status === 'conflict' || status === 'in_progress'
