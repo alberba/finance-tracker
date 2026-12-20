@@ -291,7 +291,6 @@ function search(): void {
           :pending="viewModel.pending"
           class="h-full"
           @confirm-all="store.confirmAllPending"
-          @navigate="store.navigate"
         />
         <DashboardCategoriesCard
           v-else-if="item.id === 'categories'"

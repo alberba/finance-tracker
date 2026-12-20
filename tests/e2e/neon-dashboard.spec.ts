@@ -113,6 +113,58 @@ test('confirma un pendiente uno a uno y luego todos a la vez', async ({ page, tr
   expect(state.transactions.filter((tx) => created.has(tx.id))).toHaveLength(3)
 })
 
+test('«Ver los N pendientes» abre el panel con todos sin salir del Dashboard', async ({
+  page,
+  tracker,
+}) => {
+  await editScenarioState(page, (state) => {
+    const ruleId = 'e2e-many-pending-rule'
+    const accountId = state.accounts[0].id
+    const categoryId = state.categories.find((category) => category.kind === 'expense')!.id
+    state.recurringRules.push({
+      id: ruleId,
+      type: 'expense',
+      accountId,
+      categoryId,
+      description: 'Pendientes E2E',
+      amount: 10,
+      frequency: 'monthly',
+      interval: 1,
+      startDate: '2026-07-01',
+      endDate: null,
+      active: true,
+      lastExecutionDate: null,
+      nextOccurrenceDate: '2026-07-01',
+    })
+    for (let day = 1; day <= 13; day++) {
+      const occurrenceDate = `2026-07-${String(day).padStart(2, '0')}`
+      state.pendingMovements.push({
+        id: `e2e-many-pending-${day}`,
+        occurrenceKey: `${ruleId}:${occurrenceDate}`,
+        ruleId,
+        occurrenceDate,
+        type: 'expense',
+        accountId,
+        categoryId,
+        description: `Pendiente ${day}`,
+        amount: 10 + day,
+        status: 'pending',
+        createdAt: '2026-07-01T00:00:00.000Z',
+        updatedAt: '2026-07-01T00:00:00.000Z',
+        transactionId: null,
+      })
+    }
+  })
+
+  const pending = card(page, 'Por confirmar')
+  await pending.getByText('Ver los 13 pendientes', { exact: true }).click()
+
+  await expect(page.getByRole('dialog', { name: 'Por confirmar' })).toBeVisible()
+  await expect(tracker.pendingItems).toHaveCount(13)
+  await expect(page.getByRole('dialog', { name: 'Por confirmar' })).toContainText('Pendiente 13')
+  await expect(page).toHaveURL(/\/$/)
+})
+
 test('busca un movimiento desde la cabecera y llega a Movimientos con la búsqueda aplicada', async ({
   page,
   tracker,
