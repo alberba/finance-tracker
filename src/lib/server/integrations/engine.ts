@@ -9,7 +9,7 @@
  */
 
 import { Effect } from 'effect'
-import { Database, DatabaseError } from '../../../db/database'
+import { Database, DatabaseError, transaction } from '../../../db/database'
 import * as accounts from '../../../db/repositories/accounts'
 import * as credentials from '../../../db/repositories/integration-credentials'
 import * as repository from '../../../db/repositories/integrations'
@@ -496,53 +496,57 @@ export function configureIntegration(
       }
     }
 
-    let previousSettings: unknown = null
     let resetCursor = false
     if (existing?.settings != null) {
-      previousSettings = yield* adapter.parseSettings(existing.settings)
+      const previousSettings = yield* adapter.parseSettings(existing.settings)
       resetCursor = Boolean(adapter.shouldResetCursor?.(previousSettings, settings))
     }
 
-    let saved: IntegrationConnectionRow
-    if (existing) {
-      const updated = yield* repository.updateConnection(userId, existing.id, {
-        accountId: input.accountId,
-        settings: settingsRecord,
-        ...(resetCursor ? { cursor: null } : {}),
-        ...(input.credentialSecret !== undefined ? { needsAttention: false } : {}),
-      })
-      if (!updated) {
-        return yield* Effect.fail(
-          new IntegrationStateError({ message: 'La conexión ya no está disponible.' }),
-        )
-      }
-      saved = updated
-    } else {
-      saved = yield* repository.createConnection(userId, {
-        provider: input.provider,
-        accountId: input.accountId,
-        settings: settingsRecord,
-      })
-    }
+    return yield* transaction(
+      Effect.gen(function* () {
+        let saved: IntegrationConnectionRow
+        if (existing) {
+          const updated = yield* repository.updateConnection(userId, existing.id, {
+            accountId: input.accountId,
+            settings: settingsRecord,
+            ...(resetCursor ? { cursor: null } : {}),
+            ...(input.credentialSecret !== undefined ? { needsAttention: false } : {}),
+          })
+          if (!updated) {
+            return yield* Effect.fail(
+              new IntegrationStateError({ message: 'La conexión ya no está disponible.' }),
+            )
+          }
+          saved = updated
+        } else {
+          saved = yield* repository.createConnection(userId, {
+            provider: input.provider,
+            accountId: input.accountId,
+            settings: settingsRecord,
+          })
+        }
 
-    if (input.credentialSecret !== undefined) {
-      yield* credentials.upsert(userId, input.provider, input.credentialSecret, env)
-    }
+        if (input.credentialSecret !== undefined) {
+          yield* credentials.upsert(userId, input.provider, input.credentialSecret, env)
+        }
 
-    yield* publishConnection(userId, saved, !existing)
-    yield* repository.recordIntegrationAudit(userId, {
-      provider: input.provider,
-      action: 'configure',
-      outcome: 'success',
-      detail: {
-        credentialReplaced: input.credentialSecret !== undefined,
-        settingsChanged: Boolean(
-          existing && JSON.stringify(existing.settings ?? null) !== JSON.stringify(settingsRecord),
-        ),
-        cursorReset: resetCursor,
-      },
-    })
-    return saved
+        yield* publishConnection(userId, saved, !existing)
+        yield* repository.recordIntegrationAudit(userId, {
+          provider: input.provider,
+          action: 'configure',
+          outcome: 'success',
+          detail: {
+            credentialReplaced: input.credentialSecret !== undefined,
+            settingsChanged: Boolean(
+              existing &&
+              JSON.stringify(existing.settings ?? null) !== JSON.stringify(settingsRecord),
+            ),
+            cursorReset: resetCursor,
+          },
+        })
+        return saved
+      }),
+    )
   })
 }
 
