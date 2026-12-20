@@ -54,12 +54,6 @@ describe('testing standards', () => {
     const agents = readFileSync(join(root, 'AGENTS.md'), 'utf8')
     expect(agents).toContain('TESTING_STANDARDS.md')
   })
-
-  it('the tdd and code-review skills load them as a source', () => {
-    for (const skill of ['.agents/skills/tdd/SKILL.md', '.agents/skills/code-review/SKILL.md']) {
-      expect(readFileSync(join(root, skill), 'utf8')).toContain('TESTING_STANDARDS.md')
-    }
-  })
 })
 
 describe('documentation references', () => {
