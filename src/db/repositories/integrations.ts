@@ -300,7 +300,6 @@ async function finishConnectionRangeSql(
         lastCounts: { ...completion.counts },
         needsAttention: false,
         updatedAt: completion.attemptAt,
-        version: sql`${integrationConnections.version} + 1`,
       })
       .where(
         and(
@@ -345,7 +344,6 @@ async function recordConnectionFailureSql(
       lastError: failure.error,
       ...(failure.status === 'attention' ? { needsAttention: true } : {}),
       updatedAt: failure.at,
-      version: sql`${integrationConnections.version} + 1`,
     })
     .where(
       and(eq(integrationConnections.id, connectionId), eq(integrationConnections.userId, userId)),
