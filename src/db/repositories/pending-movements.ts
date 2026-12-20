@@ -3,7 +3,12 @@
 import { and, eq } from 'drizzle-orm'
 import { lift } from '../database'
 import { carriesDestination, isTrade, isTransfer } from '../../domain/transactions/movement-types'
-import { fromMinorUnits, toMinorUnits } from '../../lib/money'
+import {
+  fromMinorUnits,
+  fromUnitPriceDecimal,
+  toMinorUnits,
+  toUnitPriceDecimal,
+} from '../../lib/money'
 import { pendingMovements } from '../schema'
 import {
   type Db,
@@ -18,7 +23,7 @@ import {
 
 export type PendingMovementRow = Omit<
   typeof pendingMovements.$inferSelect,
-  'amountMinor' | 'unitPriceMinor' | 'feeMinor' | 'units'
+  'amountMinor' | 'unitPrice' | 'feeMinor' | 'units'
 > & {
   amount: number
   /** Operation fields — present only on an investment occurrence. */
@@ -71,12 +76,12 @@ export interface UpdatePendingMovementInput {
 }
 
 function toRow(row: typeof pendingMovements.$inferSelect): PendingMovementRow {
-  const { amountMinor, unitPriceMinor, feeMinor, units, ...rest } = row
+  const { amountMinor, unitPrice, feeMinor, units, ...rest } = row
   return {
     ...rest,
     amount: fromMinorUnits(amountMinor, row.currency),
     units: units === null ? null : Number(units),
-    unitPrice: unitPriceMinor === null ? null : fromMinorUnits(unitPriceMinor, row.currency),
+    unitPrice: unitPrice === null ? null : fromUnitPriceDecimal(unitPrice),
     fee: feeMinor === null ? null : fromMinorUnits(feeMinor, row.currency),
   }
 }
@@ -102,10 +107,10 @@ function templateValues(
     symbol: input.symbol ?? null,
     side: input.side ?? null,
     units: input.units === null || input.units === undefined ? null : String(input.units),
-    unitPriceMinor:
+    unitPrice:
       input.unitPrice === null || input.unitPrice === undefined
         ? null
-        : toMinorUnits(input.unitPrice, currency),
+        : toUnitPriceDecimal(input.unitPrice),
     feeMinor:
       input.fee === null || input.fee === undefined ? null : toMinorUnits(input.fee, currency),
     time: input.time ?? null,

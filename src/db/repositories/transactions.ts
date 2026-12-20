@@ -2,16 +2,23 @@
  * Transactions + investment-trade-detail extension repository.
  *
  * The column translation lives only here (#623): `investmentTradeDetails.quantity`
- * is a decimal string (see `src/db/schema/transactions.ts`) and surfaces as
- * the number `units`; `priceMinor`/`feeMinor` go through the money boundary
- * like every other amount column and surface as `unitPrice`/`fee`. Above
- * this repository the operation only ever speaks `units`/`unitPrice`.
+ * and `unitPrice` are normalized decimal strings (see
+ * `src/db/schema/transactions.ts`) and surface as the numbers
+ * `units`/`unitPrice` through `src/lib/money.ts` (unit price keeps up to 12
+ * decimals, #505); `feeMinor` goes through the money minor-unit boundary and
+ * surfaces as `fee`. Above this repository the operation only ever speaks
+ * `units`/`unitPrice`.
  */
 
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { lift } from '../database'
 import { carriesDestination, isTrade, isTransfer } from '../../domain/transactions/movement-types'
-import { fromMinorUnits, toMinorUnits } from '../../lib/money'
+import {
+  fromMinorUnits,
+  fromUnitPriceDecimal,
+  toMinorUnits,
+  toUnitPriceDecimal,
+} from '../../lib/money'
 import type { RemoteOperation } from '../../lib/bitvavo-types'
 import {
   investmentTradeDetails,
@@ -37,7 +44,7 @@ export type TransactionRow = Omit<typeof transactions.$inferSelect, 'amountMinor
 }
 export type InvestmentTradeDetailRow = Omit<
   typeof investmentTradeDetails.$inferSelect,
-  'quantity' | 'priceMinor' | 'feeMinor'
+  'quantity' | 'unitPrice' | 'feeMinor'
 > & {
   units: number
   unitPrice: number
@@ -329,11 +336,11 @@ export interface CreateInvestmentTradeDetailInput {
 function toInvestmentTradeDetailRow(
   row: typeof investmentTradeDetails.$inferSelect,
 ): InvestmentTradeDetailRow {
-  const { quantity, priceMinor, feeMinor, ...rest } = row
+  const { quantity, unitPrice, feeMinor, ...rest } = row
   return {
     ...rest,
     units: Number(quantity),
-    unitPrice: fromMinorUnits(priceMinor, row.currency),
+    unitPrice: fromUnitPriceDecimal(unitPrice),
     fee: fromMinorUnits(feeMinor, row.currency),
   }
 }
@@ -405,7 +412,7 @@ async function createTradeDetailSql(
       instrumentId: input.instrumentId,
       side: input.side,
       quantity: String(input.units),
-      priceMinor: toMinorUnits(input.unitPrice, input.currency),
+      unitPrice: toUnitPriceDecimal(input.unitPrice),
       feeMinor: toMinorUnits(input.fee, input.currency),
       currency: input.currency,
       createdAt: now,
@@ -514,7 +521,7 @@ async function writeOperation(
     instrumentId,
     side: operation.side,
     quantity: String(operation.units),
-    priceMinor: toMinorUnits(operation.unitPrice, currency),
+    unitPrice: toUnitPriceDecimal(operation.unitPrice),
     feeMinor: toMinorUnits(operation.fee, currency),
     currency,
     updatedAt: nowIso(),

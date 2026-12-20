@@ -9,7 +9,7 @@
  * movement's own fields. Nobody else builds either shape by hand: the
  * movement command builder nests, the row decoding flattens, the JSON
  * backup export nests, the demo bootstrap and the Bitvavo sync payloads
- * nest. The DB columns (`quantity` text, `price_minor`) never appear here:
+ * nest. The DB columns (`quantity` text, `unit_price`) never appear here:
  * translating them is the transactions repository's own job, below this
  * module.
  *

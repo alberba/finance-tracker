@@ -128,6 +128,56 @@ describe('incremental sync', () => {
     expect(await movements(user.id)).toHaveLength(3)
   })
 
+  it('imports and corrects a sub-cent unit price with its full decimal precision', async () => {
+    const { user, account } = await createUser()
+    const shib = {
+      transactionId: 'example-shib',
+      executedAt: '2020-01-02T00:00:00.000Z',
+      type: 'buy',
+      priceCurrency: 'EUR',
+      priceAmount: '0.00001234',
+      sentCurrency: 'EUR',
+      sentAmount: '24.68',
+      receivedCurrency: 'SHIB',
+      receivedAmount: '2000000',
+      feesCurrency: 'EUR',
+      feesAmount: '0',
+    }
+    remote = [shib]
+    await configure(user.id, account.id)
+    const preview = await run(previewBitvavo(user.id, env))
+    await run(confirmBitvavo(user.id, preview.id, []))
+
+    expect((await movements(user.id))[0].tradeDetail).toMatchObject({
+      units: 2_000_000,
+      unitPrice: 0.00001234,
+    })
+    expect(
+      testDb.sqlite
+        .prepare('SELECT unit_price FROM investment_trade_details')
+        .all(),
+    ).toEqual([{ unit_price: '0.00001234' }])
+
+    remote = [
+      {
+        ...shib,
+        priceAmount: '0.00009876',
+        sentAmount: '197.52',
+      },
+    ]
+    const result = await run(syncBitvavo(user.id, env))
+    expect(result.counts).toMatchObject({ updated: 1, unchanged: 0 })
+    expect((await movements(user.id))[0]).toMatchObject({
+      tradeDetail: { unitPrice: 0.00009876 },
+      remoteOperation: { unitPrice: '0.00009876' },
+    })
+    expect(
+      testDb.sqlite
+        .prepare('SELECT unit_price FROM investment_trade_details')
+        .all(),
+    ).toEqual([{ unit_price: '0.00009876' }])
+  })
+
   it('applies a remote correction and keeps declaration and the instrument link', async () => {
     const { user } = await importedUser()
     // La importación ya creó el catálogo BTC|cripto (#622): se reutiliza.

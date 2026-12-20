@@ -43,9 +43,9 @@ export const subscriptions = sqliteTable(
  * calendar: what movement to create (type, amount, category, description,
  * account and, when it is an investment, the operation) and when.
  *
- * The operation columns mirror `investment_trade_details`: `units` is TEXT
- * so a fractional share survives verbatim, price and fee are INTEGER minor
- * units.
+ * The operation columns mirror `investment_trade_details`: `units` and
+ * `unit_price` are TEXT decimal so fractional shares and sub-cent prices
+ * survive verbatim; fee is INTEGER minor units.
  */
 export const recurringRules = sqliteTable(
   "recurring_rules",
@@ -70,7 +70,7 @@ export const recurringRules = sqliteTable(
     symbol: text("symbol"),
     side: text("side"),
     units: text("units"),
-    unitPriceMinor: integer("unit_price_minor"),
+    unitPrice: text("unit_price"),
     feeMinor: integer("fee_minor"),
     time: text("time"),
     status: text("status").notNull().default("active"),
@@ -118,7 +118,7 @@ export const pendingMovements = sqliteTable(
     symbol: text("symbol"),
     side: text("side"),
     units: text("units"),
-    unitPriceMinor: integer("unit_price_minor"),
+    unitPrice: text("unit_price"),
     feeMinor: integer("fee_minor"),
     time: text("time"),
     transactionId: text("transaction_id"),

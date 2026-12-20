@@ -116,6 +116,53 @@ describe('transactions repository', () => {
       )
     })
 
+    it('stores and round-trips a sub-cent unit price exactly on create and edit', async () => {
+      const { db } = testDb
+      const user = await seedUser(db)
+      const { origin, destination, instrumentId } = await seedInstrument(db, user.id)
+
+      const movement = await runWithDb(
+        db,
+        transactionsRepo.create(user.id, {
+          accountId: origin.id,
+          destinationAccountId: destination.id,
+          type: 'investment',
+          date: '2026-09-12',
+          amount: 24.68,
+          currency: 'EUR',
+          operation: { instrumentId, side: 'buy', units: 2_000_000, unitPrice: 0.00001234, fee: 0.5 },
+        }),
+      )
+      const stored = await runWithDb(
+        db,
+        transactionsRepo.getTradeDetailByTransaction(user.id, movement.id),
+      )
+      expect(stored?.unitPrice).toBe(0.00001234)
+      expect(stored?.fee).toBe(0.5)
+      expect(
+        testDb.sqlite
+          .prepare('SELECT unit_price, fee_minor FROM investment_trade_details WHERE transaction_id = ?')
+          .get(movement.id),
+      ).toEqual({ unit_price: '0.00001234', fee_minor: 50 })
+
+      await runWithDb(
+        db,
+        transactionsRepo.update(user.id, movement.id, {
+          operation: { instrumentId, side: 'buy', units: 1, unitPrice: 0.000012345678, fee: 0.5 },
+        }),
+      )
+      const edited = await runWithDb(
+        db,
+        transactionsRepo.getTradeDetailByTransaction(user.id, movement.id),
+      )
+      expect(edited?.unitPrice).toBe(0.000012345678)
+      expect(
+        testDb.sqlite
+          .prepare('SELECT unit_price FROM investment_trade_details WHERE transaction_id = ?')
+          .get(movement.id),
+      ).toEqual({ unit_price: '0.000012345678' })
+    })
+
     it('writes the operation that travels with the movement, and replaces it on an edit', async () => {
       const { db } = testDb
       const user = await seedUser(db)

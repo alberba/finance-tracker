@@ -178,7 +178,7 @@ describe('schema integrity contract', () => {
     testDb.sqlite
       .prepare(
         `INSERT INTO investment_trade_details
-          (id, user_id, transaction_id, instrument_id, side, quantity, price_minor,
+          (id, user_id, transaction_id, instrument_id, side, quantity, unit_price,
            fee_minor, currency, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
@@ -189,7 +189,7 @@ describe('schema integrity contract', () => {
         'instrument-cascade',
         'buy',
         '1',
-        1000,
+        '10',
         0,
         'EUR',
         NOW,

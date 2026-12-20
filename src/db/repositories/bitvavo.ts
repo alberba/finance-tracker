@@ -17,6 +17,7 @@ import { nowIso, type Db, RejectedCommandError, assertOwnedReferences } from './
 import * as transactionRepository from './transactions'
 import * as market from './market'
 import { lift, runWithDb } from '../database'
+import { toUnitPriceDecimal } from '../../lib/money'
 import type {
   BitvavoPreview,
   BitvavoSyncCounts,
@@ -428,7 +429,7 @@ function tradeDetailValues(
     instrumentId,
     side: operation.side,
     quantity: operation.quantity,
-    priceMinor: new Decimal(operation.unitPrice).times(100).toDecimalPlaces(0).toNumber(),
+    unitPrice: toUnitPriceDecimal(operation.unitPrice),
     feeMinor: new Decimal(operation.fee).times(100).toDecimalPlaces(0).toNumber(),
     currency: 'EUR',
     createdAt,
