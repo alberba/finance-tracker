@@ -226,7 +226,7 @@ export const useRecurringStore = defineStore('recurring', () => {
     }
   }
 
-  /** The server cascades a removed rule's pendings; the module owns that order. */
+  /** The server removes a deleted rule's open unfulfilled occurrences; the module owns that order. */
   async function removeRule(id: string): Promise<void> {
     const rule = rules.value.find((item) => item.id === id)
     if (!rule) return

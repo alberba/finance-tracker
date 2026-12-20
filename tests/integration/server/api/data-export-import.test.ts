@@ -38,6 +38,9 @@ function comparable(exported: Row): Row {
   for (const key of ['accounts', 'categories', 'recurringRules']) {
     for (const row of exported[key] as Row[]) names.set(String(row.id), String(row.name))
   }
+  for (const row of (exported.transactions as Row[] | undefined) ?? []) {
+    names.set(String(row.id), `${String(row.date)}:${String(row.type)}:${String(row.amount)}`)
+  }
   const strip = (value: unknown): unknown => {
     if (Array.isArray(value)) {
       return value.map(strip).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
@@ -47,8 +50,13 @@ function comparable(exported: Row): Row {
     for (const [key, field] of Object.entries(value as Row)) {
       if (VOLATILE_KEYS.has(key) || key === 'snapshotId' || key === 'contributionId') continue
       out[key] =
-        ['accountId', 'destinationAccountId', 'categoryId', 'recurringRuleId'].includes(key) &&
-        typeof field === 'string'
+        [
+          'accountId',
+          'destinationAccountId',
+          'categoryId',
+          'recurringRuleId',
+          'transactionId',
+        ].includes(key) && typeof field === 'string'
           ? `→${names.get(field) ?? '?'}`
           : strip(field)
     }
@@ -109,7 +117,7 @@ async function seedFullDataset(db: TestDatabase['db'], userId: string): Promise<
       instrumentId: instrument.id,
     }),
   )
-  await runWithDb(
+  const investmentMovement = await runWithDb(
     db,
     transactionsRepository.create(userId, {
       accountId: account.id,
@@ -203,7 +211,7 @@ async function seedFullDataset(db: TestDatabase['db'], userId: string): Promise<
       unitPrice: 100,
       fee: 1,
       time: '10:00',
-      transactionId: 'tx-1',
+      transactionId: investmentMovement.id,
       status: 'confirmed',
     }),
   )
@@ -709,6 +717,107 @@ describe('GET /api/data/export + POST /api/data/import', () => {
       await exportGET({ locals: { principal: targetPrincipal } } as never)
     ).json()
     expect(comparable(restored)).toEqual(comparable(exported))
+  })
+
+  it('remaps the occurrence↔movement link and preserves fulfilled history past rule deletion on import (#656)', async () => {
+    const account = await runWithDb(
+      testDb.db,
+      accountsRepository.create(principal.userId, {
+        name: 'Corriente',
+        kind: 'cash',
+        currency: 'EUR',
+        openingBalance: 1000,
+      }),
+    )
+    const category = await runWithDb(
+      testDb.db,
+      accountsRepository.createCategory(principal.userId, { name: 'Vivienda', kind: 'expense' }),
+    )
+    const rule = await runWithDb(
+      testDb.db,
+      recurringRulesRepository.create(principal.userId, {
+        name: 'Alquiler',
+        type: 'expense',
+        accountId: account.id,
+        categoryId: category.id,
+        amount: 900,
+        currency: 'EUR',
+        frequency: 'monthly',
+        startDate: '2026-01-01',
+        nextRunDate: '2026-04-01',
+      }),
+    )
+    const movement = await runWithDb(
+      testDb.db,
+      transactionsRepository.create(principal.userId, {
+        accountId: account.id,
+        categoryId: category.id,
+        type: 'expense',
+        date: '2026-04-01',
+        amount: -900,
+        currency: 'EUR',
+        description: 'Alquiler',
+      }),
+    )
+    const occurrence = await runWithDb(
+      testDb.db,
+      pendingMovementsRepository.create(principal.userId, {
+        id: 'history-occurrence',
+        recurringRuleId: rule.id,
+        accountId: account.id,
+        categoryId: category.id,
+        amount: 900,
+        currency: 'EUR',
+        dueDate: '2026-04-01',
+        type: 'expense',
+        description: 'Alquiler',
+        transactionId: movement.id,
+        status: 'confirmed',
+      }),
+    )
+    // Borrar la regla conserva la ocurrencia cumplida con su instantánea.
+    await runWithDb(testDb.db, recurringRulesRepository.remove(principal.userId, rule.id))
+
+    const { GET: exportGET } = await import('../../../../src/pages/api/data/export')
+    const exported = await (await exportGET({ locals: { principal } } as never)).json()
+    expect(exported.pendingMovements).toMatchObject([
+      {
+        id: 'history-occurrence',
+        recurringRuleId: null,
+        transactionId: movement.id,
+        status: 'confirmed',
+        ruleSnapshot: occurrence.ruleSnapshot,
+      },
+    ])
+
+    const target = await seedUser(testDb.db, 'occ-remap-target@example.com')
+    const targetPrincipal: AuthPrincipal = { ...principal, userId: target.id, email: target.email }
+    const { POST: importPOST } = await import('../../../../src/pages/api/data/import')
+    const url = new URL('https://example.test/api/data/import?mode=replace')
+    const response = await importPOST({
+      request: postJson(url.href, exported),
+      locals: { principal: targetPrincipal },
+      url,
+    } as never)
+    expect(response.status).toBe(200)
+    expect((await response.json()).skipped).toEqual({})
+
+    const restored = await (
+      await exportGET({ locals: { principal: targetPrincipal } } as never)
+    ).json()
+    expect(restored.transactions).toHaveLength(1)
+    expect(restored.pendingMovements).toHaveLength(1)
+    const restoredMovement = restored.transactions[0] as Row
+    const restoredOccurrence = restored.pendingMovements[0] as Row
+    expect(restoredMovement.id).not.toBe(movement.id)
+    expect(restoredOccurrence).toMatchObject({
+      recurringRuleId: null,
+      transactionId: restoredMovement.id,
+      status: 'confirmed',
+      ruleSnapshot: occurrence.ruleSnapshot,
+      description: 'Alquiler',
+      amount: 900,
+    })
   })
 
   it('imports old template backups with symbol by unique catalog match and skips ambiguous ones (#654)', async () => {

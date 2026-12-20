@@ -172,6 +172,14 @@ type WealthSnapshotBackupInput = CreateWealthSnapshotInput & {
   balances: AllFields<Omit<CreateSnapshotBalanceInput, 'snapshotId'>>[]
 }
 
+/** Additional sync change emitted when a removal touches dependent rows (#656). */
+export interface RemovalChange {
+  entityType: SyncEntityType
+  entityId: string
+  changeType: 'update' | 'remove'
+  payload?: unknown
+}
+
 interface EntityEntryBase {
   collection: string
   table: SQLiteTable
@@ -198,6 +206,8 @@ interface EntityEntryBase {
     ): RowEffect<VersionedEntityRow | undefined>
     remove(userId: string, entityId: string, expectedVersion: number): RowEffect<boolean>
   }
+  /** Dependent rows whose changes are recorded when this entity is removed. */
+  removalChanges?(userId: string, entityId: string): RowEffect<readonly RemovalChange[]>
   /** Attaches nested relations (trade detail, balances, allocations) to listed rows, batched. */
   attach?(userId: string, rows: readonly unknown[]): RowEffect<readonly unknown[]>
   /** Whether a listed row belongs to a bootstrap year; absent means always included. */
@@ -235,6 +245,7 @@ interface EntityEntry<
     ): RowEffect<VersionedEntityRow | undefined>
     remove(userId: string, entityId: string, expectedVersion: number): RowEffect<boolean>
   }
+  removalChanges?: EntityEntryBase['removalChanges']
   attach?: EntityEntryBase['attach']
   yearFilter?: EntityEntryBase['yearFilter']
   projectExportRow?: EntityEntryBase['projectExportRow']
@@ -948,6 +959,22 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       remove: (userId, id, expectedVersion) =>
         recurringRulesRepository.remove(userId, id, expectedVersion),
     },
+    // Deleting a rule deletes its open unfulfilled occurrences and keeps the
+    // fulfilled ones as history with their rule reference cleared (#656).
+    removalChanges: (userId, ruleId) =>
+      Effect.gen(function* () {
+        const occurrences = yield* pendingMovementsRepository.listByRule(userId, ruleId)
+        return occurrences.map((occurrence): RemovalChange =>
+          occurrence.status === 'confirmed'
+            ? {
+                entityType: 'pendingMovement',
+                entityId: occurrence.id,
+                changeType: 'update',
+                payload: { ...occurrence, recurringRuleId: null },
+              }
+            : { entityType: 'pendingMovement', entityId: occurrence.id, changeType: 'remove' },
+        )
+      }),
     backup: {
       decode: (row, refs) =>
         Effect.gen(function* () {
@@ -1012,6 +1039,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       fee: 'feeMinor',
       time: 'time',
       transactionId: 'transactionId',
+      ruleSnapshot: 'ruleSnapshot',
       status: 'status',
     },
     example: {
@@ -1034,6 +1062,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         fee: 0.25,
         time: '11:00',
         transactionId: null,
+        ruleSnapshot: '{"id":"contract-seed-rule","name":"Regla semilla"}',
         status: 'pending',
       },
       bootstrap: {
@@ -1055,6 +1084,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         fee: 0.25,
         time: '11:00',
         transactionId: null,
+        ruleSnapshot: '{"id":"contract-seed-rule","name":"Regla semilla"}',
         status: 'pending',
       },
       state: {
@@ -1077,6 +1107,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         time: '11:00',
         status: 'pending',
         transactionId: null,
+        ruleSnapshot: '{"id":"contract-seed-rule","name":"Regla semilla"}',
       },
       update: {
         command: {
@@ -1157,20 +1188,32 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
     backup: {
       decode: (row, refs) =>
         Effect.gen(function* () {
-          const recurringRuleId = refs.id('recurringRule', row.recurringRuleId)
           const accountId = refs.optionalId('account', row.accountId)
           const categoryId = refs.optionalId('category', row.categoryId)
           const destinationAccountId = refs.optionalId('account', row.destinationAccountId)
-          if (!recurringRuleId || accountId === undefined || categoryId === undefined) return null
+          if (accountId === undefined || categoryId === undefined) return null
           if (destinationAccountId === undefined) return null
           const dueDate = stringOr(row.dueDate, '')
           const accountingMonth = asMonth(row.accountingMonth)
           const type = optionalString(row.type)
           const instrumentId = isTrade(type) ? yield* decodeBackupInstrumentId(row, refs) : null
           if (isTrade(type) && !instrumentId) return null
+          const status = typeof row.status === 'string' ? row.status : undefined
+          const hasRuleRef =
+            typeof row.recurringRuleId === 'string' && row.recurringRuleId.length > 0
+          const mappedRuleId = hasRuleRef ? refs.id('recurringRule', row.recurringRuleId) : null
+          // Unfulfilled occurrences need their rule; a fulfilled occurrence
+          // keeps its history even if the rule was already deleted (#656).
+          if (!mappedRuleId && status !== 'confirmed') return null
+          const rawTransactionId = optionalString(row.transactionId)
+          // The imported movement gets a new id; remap the occurrence link to
+          // it (#656). A dangling reference is cleared instead of persisted.
+          const transactionId = rawTransactionId
+            ? (refs.id('transaction', rawTransactionId) ?? null)
+            : null
           return {
             id: undefined,
-            recurringRuleId,
+            recurringRuleId: mappedRuleId ?? null,
             accountId,
             destinationAccountId,
             categoryId,
@@ -1187,10 +1230,9 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
             unitPrice: optionalNumber(row.unitPrice),
             fee: optionalNumber(row.fee),
             time: optionalString(row.time),
-            // The client's own movement id, kept as is: the import never
-            // re-creates a movement under it, so there is nothing to remap.
-            transactionId: optionalString(row.transactionId),
-            status: typeof row.status === 'string' ? row.status : undefined,
+            transactionId,
+            ruleSnapshot: optionalString(row.ruleSnapshot),
+            status,
           }
         }),
       restore: (userId, input) => pendingMovementsRepository.create(userId, input),
@@ -2124,6 +2166,15 @@ export function loadEntity(
   entityId: string,
 ): RowEffect<VersionedEntityRow | undefined> {
   return entryFor(entityType).repository.get(userId, entityId)
+}
+
+export function removalChangesFor(
+  userId: string,
+  entityType: SyncEntityType,
+  entityId: string,
+): RowEffect<readonly RemovalChange[]> {
+  const entry = entryFor(entityType)
+  return entry.removalChanges ? entry.removalChanges(userId, entityId) : Effect.succeed([])
 }
 
 export function createEntity(

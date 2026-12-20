@@ -430,7 +430,11 @@ describe('projectSyncState', () => {
     b.pendingMovements = [pending]
 
     expect(projectSyncState(b).transactions[0].provenance).toBeUndefined()
+    expect(projectSyncState(b).transactions[0].occurrenceId).toBeUndefined()
     b.pendingMovements = [{ ...pending, status: 'confirmed' as const }]
-    expect(projectSyncState(b).transactions[0].provenance).toEqual({ recurring: true })
+    const state = projectSyncState(b)
+    expect(state.transactions[0].provenance).toEqual({ recurring: true })
+    // El Movimiento conoce su ocurrencia (#656).
+    expect(state.transactions[0].occurrenceId).toBe('pending-1')
   })
 })

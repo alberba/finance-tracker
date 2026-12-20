@@ -1471,12 +1471,12 @@ export const useSyncStore = defineStore('sync', () => {
           // than silently dropped.
           //
           // A pending movement's rule can be removed elsewhere (another tab or
-          // device): the server cascades its pendings, so the queued update has
-          // nothing left to address. Treat that specific `not_found` as a
-          // settled dependency instead of a user-facing error (#493): an intent
-          // still records its failure so its status surface explains the
-          // partial result, but the global toast is not shown for a change the
-          // user cannot act on.
+          // device): the server deletes its open unfulfilled occurrences (#656),
+          // so the queued update has nothing left to address. Treat that
+          // specific `not_found` as a settled dependency instead of a
+          // user-facing error (#493): an intent still records its failure so
+          // its status surface explains the partial result, but the global
+          // toast is not shown for a change the user cannot act on.
           const removedDependency =
             result.status === 'not_found' &&
             'entityType' in entry.command &&

@@ -80,6 +80,13 @@ function seedOldShape(db: Database.Database) {
     )
   }
 
+  insert(
+    `INSERT INTO transactions
+       (id, user_id, account_id, type, date, amount_minor, currency, created_at, updated_at, version)
+     VALUES ('tx-1', 'owner', 'cash', 'expense', '2026-02-01', -1000, 'EUR', ?, ?, 1)`,
+    NOW,
+    NOW,
+  )
   const rule = (
     id: string,
     name: string,

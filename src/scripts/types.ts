@@ -162,6 +162,8 @@ export type Transaction = Writable<
   subscriptionChargeDate?: string
   /** Generic provenance (provider link and/or confirmed recurring occurrence), derived by the projection (#659). */
   provenance?: MovementProvenance
+  /** The fulfilment occurrence linked to this movement, derived by the projection (#656). */
+  occurrenceId?: string
 }
 
 /**

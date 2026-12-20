@@ -334,6 +334,23 @@ describe('POST /api/state/reset', () => {
         instrumentId: instrument.id,
       }),
     )
+    // Una ocurrencia cumplida (historial) también se borra en un wipe/reset.
+    await runWithDb(
+      testDb.db,
+      pendingMovementsRepository.create(principal.userId, {
+        id: 'fulfilled-to-wipe',
+        recurringRuleId: rule.id,
+        accountId: account.id,
+        destinationAccountId: destination.id,
+        amount: 200,
+        currency: 'EUR',
+        dueDate: '2026-09-01',
+        type: 'investment',
+        instrumentId: instrument.id,
+        transactionId: investmentTx.id,
+        status: 'confirmed',
+      }),
+    )
 
     // A part of a wealth snapshot: its per-account balance.
     const snapshot = await runWithDb(

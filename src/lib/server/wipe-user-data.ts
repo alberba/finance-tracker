@@ -36,7 +36,6 @@ export function wipeUserData(userId: string): Effect.Effect<void, DatabaseError,
       stockeventsSymbolMappings,
       stockeventsCashMappings,
       stockeventsCashSyncEntries,
-      pendingMovements,
       recurringRules,
       subscriptions,
       budgetEntries,
@@ -56,7 +55,6 @@ export function wipeUserData(userId: string): Effect.Effect<void, DatabaseError,
         stockeventsSymbolMappingsRepository.listByUser(userId),
         stockeventsCashMappingsRepository.listMappingsByUser(userId),
         stockeventsCashMappingsRepository.listSyncEntriesByUser(userId),
-        pendingMovementsRepository.listByUser(userId),
         recurringRulesRepository.listByUser(userId),
         subscriptionsRepository.listByUser(userId),
         budgetEntriesRepository.listByUser(userId),
@@ -101,9 +99,8 @@ export function wipeUserData(userId: string): Effect.Effect<void, DatabaseError,
     for (const entry of stockeventsCashSyncEntries) {
       yield* stockeventsCashMappingsRepository.removeSyncEntry(userId, entry.id)
     }
-    for (const pendingMovement of pendingMovements) {
-      yield* pendingMovementsRepository.remove(userId, pendingMovement.id)
-    }
+    // Wipe removes every occurrence, fulfilled history included (#656).
+    yield* pendingMovementsRepository.purgeByUser(userId)
     for (const rule of recurringRules) {
       yield* recurringRulesRepository.remove(userId, rule.id)
     }

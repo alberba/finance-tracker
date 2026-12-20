@@ -296,6 +296,7 @@ const entityCreateFields = {
     description: optionalText,
     ...operationFields,
     transactionId: optionalText,
+    ruleSnapshot: optionalText,
     status: Schema.optional(Schema.String),
   },
   budgetEntry: {
@@ -858,7 +859,8 @@ const recurringRuleRowCodec = rowCodec(
 
 const pendingMovementRow = Schema.Struct({
   id: nonEmpty,
-  recurringRuleId: nonEmpty,
+  // #656: nullable when a fulfilled occurrence survives its deleted rule.
+  recurringRuleId: Schema.optional(nullableString),
   accountId: Schema.optional(nullableString),
   destinationAccountId: Schema.optional(nullableString),
   categoryId: Schema.optional(nullableString),
@@ -870,6 +872,7 @@ const pendingMovementRow = Schema.Struct({
   description: Schema.optional(nullableString),
   ...operationRowFields,
   transactionId: Schema.optional(nullableString),
+  ruleSnapshot: Schema.optional(nullableString),
   status: Schema.optional(Schema.String),
   createdAt: Schema.optional(nullableString),
   updatedAt: Schema.optional(nullableString),
@@ -892,33 +895,51 @@ const pendingMovementDecoded = Schema.Struct({
   createdAt: Schema.String,
   updatedAt: Schema.String,
   transactionId: Schema.NullOr(Schema.String),
+  /** Snapshot of the rule that created the occurrence (#656); optional for unacknowledged creates. */
+  ruleSnapshot: Schema.optional(Schema.String),
   version: optionalVersion,
 })
+function ruleIdFromSnapshot(snapshot: string | null | undefined): string | null {
+  if (!snapshot) return null
+  try {
+    const parsed = JSON.parse(snapshot) as { id?: unknown }
+    return typeof parsed?.id === 'string' && parsed.id ? parsed.id : null
+  } catch {
+    return null
+  }
+}
 const pendingMovementRowCodec = rowCodec(
   pendingMovementRow,
   pendingMovementDecoded,
-  (row) => ({
-    id: row.id,
-    occurrenceKey: `${row.recurringRuleId}:${row.dueDate}`,
-    ruleId: row.recurringRuleId,
-    occurrenceDate: row.dueDate,
-    accountingMonth: row.accountingMonth ?? null,
-    type: row.type ?? 'expense',
-    accountId: row.accountId ?? '',
-    destinationAccountId: cleanId(row.destinationAccountId),
-    categoryId: cleanId(row.categoryId),
-    description: row.description ?? '',
-    amount: row.amount,
-    ...decodeOperationFields(row),
-    status: row.status ?? 'pending',
-    createdAt: row.createdAt ?? '',
-    updatedAt: row.updatedAt ?? '',
-    transactionId: row.transactionId ?? null,
-    ...(row.version !== undefined ? { version: row.version } : {}),
-  }),
+  (row) => {
+    const ruleSnapshot = row.ruleSnapshot ?? null
+    // A fulfilled occurrence keeps its history after its rule is deleted: its
+    // rule id is read from the snapshot when the FK was set to NULL.
+    const ruleId = row.recurringRuleId ?? ruleIdFromSnapshot(ruleSnapshot) ?? ''
+    return {
+      id: row.id,
+      occurrenceKey: ruleId ? `${ruleId}:${row.dueDate}` : `${row.id}:${row.dueDate}`,
+      ruleId,
+      occurrenceDate: row.dueDate,
+      accountingMonth: row.accountingMonth ?? null,
+      type: row.type ?? 'expense',
+      accountId: row.accountId ?? '',
+      destinationAccountId: cleanId(row.destinationAccountId),
+      categoryId: cleanId(row.categoryId),
+      description: row.description ?? '',
+      amount: row.amount,
+      ...decodeOperationFields(row),
+      status: row.status ?? 'pending',
+      createdAt: row.createdAt ?? '',
+      updatedAt: row.updatedAt ?? '',
+      transactionId: row.transactionId ?? null,
+      ...(ruleSnapshot !== null ? { ruleSnapshot } : {}),
+      ...(row.version !== undefined ? { version: row.version } : {}),
+    }
+  },
   (decoded) => ({
     id: decoded.id,
-    recurringRuleId: decoded.ruleId,
+    recurringRuleId: decoded.ruleId || null,
     accountId: decoded.accountId,
     destinationAccountId: decoded.destinationAccountId,
     categoryId: decoded.categoryId,
@@ -929,6 +950,7 @@ const pendingMovementRowCodec = rowCodec(
     description: decoded.description,
     ...encodeOperationFields(decoded),
     transactionId: decoded.transactionId,
+    ...(decoded.ruleSnapshot !== undefined ? { ruleSnapshot: decoded.ruleSnapshot } : {}),
     status: decoded.status,
     createdAt: decoded.createdAt,
     updatedAt: decoded.updatedAt,
