@@ -16,6 +16,7 @@ import {
   categories,
   contributionAllocations,
   goals,
+  integrationConnections,
   pendingMovements,
   recurringRules,
   snapshotBalances,
@@ -192,6 +193,7 @@ async function removeSql(
       { table: contributionAllocations, column: contributionAllocations.accountId },
       { table: snapshotBalances, column: snapshotBalances.accountId },
       { table: bitvavoConnections, column: bitvavoConnections.accountId },
+      { table: integrationConnections, column: integrationConnections.accountId },
     ],
     id,
   )
