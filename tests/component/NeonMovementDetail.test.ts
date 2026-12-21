@@ -322,3 +322,77 @@ describe('NeonMovementDetail: procedencia y edición local (#664)', () => {
     })
   })
 })
+
+describe('NeonMovementDetail: edición de una operación de inversión (#684)', () => {
+  const buy: Transaction = {
+    id: 'tx-btc',
+    date: '2026-03-12',
+    month: 3,
+    type: 'investment',
+    accountId: 'corriente',
+    destinationAccountId: 'crypto',
+    categoryId: 'Cripto',
+    description: 'Compra 0.001 BTC',
+    amount: 50,
+    movementCurrency: 'EUR',
+    side: 'buy',
+    units: 0.001,
+    unitPrice: 50000,
+    fee: 0,
+    symbol: 'BTC',
+    instrumentId: 'inst-btc',
+    declared: false,
+  }
+
+  it('recalcula el importe y actualiza la operación al guardar', async () => {
+    const store = useFinancialStateStore()
+    store.commitState((draft) => {
+      draft.accounts = [
+        ...draft.accounts,
+        { id: 'crypto', kind: 'investment', name: 'Crypto', openingBalance: 0 },
+      ]
+      draft.categories = [
+        ...draft.categories,
+        { id: 'Cripto', kind: 'investment', name: 'Cripto', sortOrder: 0 },
+      ]
+      draft.transactions = [{ ...buy }]
+    })
+    const movement = store.transactions[0]
+    const wrapper = mount(NeonMovementDetail, {
+      attachTo: document.body,
+      global: { plugins: [pinia] },
+      props: {
+        open: true,
+        movement,
+        detail: movementDetail(movement, store.transactions, {
+          currency: 'EUR',
+          categories: store.state.categories,
+          accountName: () => 'Corriente',
+          plannedFor: () => 0,
+        }),
+      },
+    })
+    wrappers.push(wrapper)
+
+    const edit = wrapper.findAll('button').find((button) => button.text() === 'Editar')
+    if (!edit) throw new Error('Falta el botón Editar')
+    await edit.trigger('click')
+    await wrapper.get('input[name="units"]').setValue('0,002')
+    await wrapper.get('input[name="unitPrice"]').setValue('60000')
+    await wrapper.get('input[name="fee"]').setValue('2')
+    const sell = wrapper.findAll('button').find((button) => button.text() === 'Venta')
+    if (!sell) throw new Error('Falta el selector de operación')
+    await sell.trigger('click')
+    await wrapper.get('form').trigger('submit')
+
+    expect(store.transactions[0]).toMatchObject({
+      id: 'tx-btc',
+      side: 'sell',
+      units: 0.002,
+      unitPrice: 60000,
+      fee: 2,
+      amount: -118,
+      description: 'Venta 0.002 BTC',
+    })
+  })
+})

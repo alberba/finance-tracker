@@ -315,4 +315,52 @@ test.describe('Inversión', () => {
     await expect(tracker.investmentSection.getByRole('heading', { level: 1 })).toHaveText('VWCE')
     await expect(tracker.instrumentTotal).toContainText('1.950,00')
   })
+
+  test('edita una compra y elimina varias compras desde los movimientos de una cuenta', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.openInvestment()
+    await tracker.investmentSection.getByRole('button', { name: 'Ver Crypto' }).click()
+
+    const row = tracker.investmentMovement('16 mar')
+    await row.click()
+    const panel = page.getByRole('dialog', { name: 'Compra cripto' })
+    await expect(panel).toBeVisible()
+    await panel.getByRole('button', { name: 'Editar' }).click()
+    await panel.getByLabel('Títulos').fill('0,002')
+    await panel.getByLabel('Precio').fill('60000')
+    await panel.getByLabel('Comisión').fill('2')
+    await expect(panel.locator('[data-investment-edit-total]')).toContainText('122,00')
+    const saved = expectSyncCommand(
+      page,
+      (command) => command.action === 'update' && command.entityType === 'transaction',
+    )
+    await panel.getByRole('button', { name: 'Guardar' }).click()
+    await saved
+    await expect(row).toContainText('0,002 × 60.000,00 €')
+    await expect(row).toContainText('122,00 €')
+    await panel.getByRole('button', { name: 'Cerrar' }).click()
+    await expect(panel).toBeHidden()
+    await tracker.reload()
+    await expect(tracker.investmentMovement('16 mar')).toContainText('0,002 × 60.000,00 €')
+    await expect(tracker.investmentMovement('16 mar')).toContainText('122,00 €')
+
+    await tracker.investmentSection.getByRole('button', { name: /^Seleccionar .*16 mar/ }).click()
+    const bar = tracker.investmentSection.getByRole('region', {
+      name: 'Acciones sobre la selección',
+    })
+    await bar.getByRole('button', { name: 'Seleccionar todo' }).click()
+    await expect(bar).toContainText('2 seleccionados')
+    await bar.getByRole('button', { name: 'Eliminar', exact: true }).click()
+    const confirm = bar.getByRole('alertdialog', { name: /¿Eliminar 2 movimientos\?/ })
+    const removed = expectSyncCommand(
+      page,
+      (command) => command.action === 'remove' && command.entityType === 'transaction',
+      2,
+    )
+    await confirm.getByRole('button', { name: 'Eliminar 2 movimientos' }).click()
+    await removed
+    await expect(tracker.investmentSection.locator('[data-asset-movement]')).toHaveCount(0)
+  })
 })

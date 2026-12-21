@@ -1,14 +1,141 @@
 <script setup lang="ts">
-import { OPERATION_ICONS } from './asset-icons'
-import type { AssetYear } from './movements'
+import { computed, ref, shallowRef, watch } from 'vue'
 
-// The operations of an asset by year, newest first: each year with what was
-// bought and sold in it, and a row per movement. The day leads (in a run of
-// monthly buys it is what tells one row from the next); then the operation and its units at their price, the fee only
-// when one was charged, and the total. Wide, a row is one line; narrow (the
-// mobile movements screen), the operation goes under the day and the fee under
-// the total.
-defineProps<{ years: readonly AssetYear[] }>()
+import { accountNameOf } from '../../../lib/accounts'
+import type { Transaction } from '../../../scripts/types'
+import { useFinancialStateStore } from '../../../stores/financial-state'
+import { useMovementsStore } from '../../../stores/movements'
+import NeonUndoToast from '../../ui/NeonUndoToast.vue'
+import NeonMovementDetail from '../transactions/NeonMovementDetail.vue'
+import { movementDetail } from '../transactions/registry-view-model'
+import { OPERATION_ICONS } from './asset-icons'
+import NeonInvestmentMovementsBar from './NeonInvestmentMovementsBar.vue'
+import type { AssetMovementRow, AssetYear } from './movements'
+
+// The operations of an asset or an instrument by year, newest first: each
+// year with what was bought and sold in it, and a row per movement. The day
+// leads (in a run of monthly buys it is what tells one row from the next);
+// then the operation and its units at their price, the fee only when one was
+// charged, and the total. Wide, a row is one line; narrow (the mobile
+// movements screen), the operation goes under the day and the fee under the
+// total. A row opens the movement's detail to edit or delete it; pressing its
+// icon selects it for a bulk delete (#684).
+const props = defineProps<{ years: readonly AssetYear[] }>()
+
+const financialStateStore = useFinancialStateStore()
+const movementsStore = useMovementsStore()
+
+function rowLabel(row: AssetMovementRow): string {
+  return [row.operation, row.detail, row.day, row.total].filter(Boolean).join(', ')
+}
+
+// --- Detail, edit and delete of one movement --------------------------------
+
+const detailMovement = shallowRef<Transaction | null>(null)
+const detailOpen = ref(false)
+const openId = computed(() => (detailOpen.value ? (detailMovement.value?.id ?? null) : null))
+const detail = computed(() => {
+  const movement = detailMovement.value
+  if (!movement) return null
+  return movementDetail(movement, financialStateStore.transactions, {
+    currency: financialStateStore.currency || 'EUR',
+    categories: financialStateStore.state.categories,
+    accountName: (id) =>
+      accountNameOf(financialStateStore.accounts, id) || movementsStore.getAccountName(id),
+    plannedFor: () => 0,
+  })
+})
+
+function openDetail(id: string): void {
+  const movement = financialStateStore.transactions.find((tx) => tx.id === id)
+  if (!movement) return
+  detailMovement.value = { ...movement }
+  detailOpen.value = true
+}
+
+const undoOpen = ref(false)
+const undoMessage = ref('')
+let deleted: Transaction | null = null
+
+function remove(movement: Transaction): void {
+  if (!movementsStore.deleteTransaction(movement.id, { notify: false })) return
+  detailOpen.value = false
+  deleted = { ...movement }
+  undoMessage.value = `Movimiento eliminado: ${movement.description || 'Movimiento'}`
+  undoOpen.value = true
+}
+
+function undo(): void {
+  if (!deleted) return
+  movementsStore.restoreTransaction(deleted)
+  deleted = null
+}
+
+watch(undoOpen, (value) => {
+  if (!value) deleted = null
+})
+
+// --- Selection and bulk delete ---------------------------------------------
+
+const selectedIds = ref<string[]>([])
+const selecting = computed(() => selectedIds.value.length > 0)
+const allIds = computed(() => props.years.flatMap((year) => year.rows.map((row) => row.id)))
+const allShownSelected = computed(
+  () => allIds.value.length > 0 && allIds.value.every((id) => selectedIds.value.includes(id)),
+)
+const selectedTransactions = computed(() => {
+  const ids = new Set(selectedIds.value)
+  return financialStateStore.transactions.filter((tx) => ids.has(tx.id))
+})
+
+function isSelected(id: string): boolean {
+  return selectedIds.value.includes(id)
+}
+
+function toggle(id: string): void {
+  selectedIds.value = isSelected(id)
+    ? selectedIds.value.filter((item) => item !== id)
+    : [...selectedIds.value, id]
+}
+
+function selectRow(id: string): void {
+  detailOpen.value = false
+  selectedIds.value = [id]
+}
+
+function stopSelecting(): void {
+  selectedIds.value = []
+}
+
+function selectAllShown(): void {
+  selectedIds.value = [...allIds.value]
+}
+
+function press(id: string): void {
+  if (selecting.value) toggle(id)
+  else openDetail(id)
+}
+
+function removeSelected(): void {
+  movementsStore.deleteTransactions(selectedIds.value)
+  selectedIds.value = selectedIds.value.filter((id) =>
+    financialStateStore.transactions.some((tx) => tx.id === id),
+  )
+}
+
+// After an edit the panel shows the saved data; a deleted row leaves the
+// selection with it.
+watch(
+  () => financialStateStore.transactions,
+  (transactions) => {
+    const current = detailMovement.value
+    if (current && detailOpen.value) {
+      const saved = transactions.find((tx) => tx.id === current.id)
+      if (saved) detailMovement.value = { ...saved }
+    }
+    selectedIds.value = selectedIds.value.filter((id) => transactions.some((tx) => tx.id === id))
+  },
+)
 </script>
 
 <template>
@@ -24,58 +151,134 @@ defineProps<{ years: readonly AssetYear[] }>()
         </span>
       </div>
       <ul class="m-0 list-none p-0">
-        <li
-          v-for="row in year.rows"
-          :key="row.id"
-          class="border-line grid min-h-14 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3.5 gap-y-0.5 border-bs py-2.5 [grid-template-areas:'i_d_t'_'i_m_f'] @xl/moves:grid-cols-[auto_4.5rem_minmax(0,1fr)_auto_auto] @xl/moves:gap-x-5 @xl/moves:[grid-template-areas:'i_d_m_f_t']"
-          :data-asset-movement="row.id"
-        >
-          <span
-            class="bg-panel2 grid size-8 place-items-center rounded-full [grid-area:i]"
-            :class="row.side === 'sell' ? 'text-soft' : 'text-text'"
-            aria-hidden="true"
+        <li v-for="row in year.rows" :key="row.id" class="relative">
+          <button
+            type="button"
+            class="border-line text-text outline-accent grid min-h-14 w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3.5 gap-y-0.5 border-bs py-2.5 text-start [grid-template-areas:'i_d_t'_'i_m_f'] focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[background-color,box-shadow] motion-safe:duration-200 motion-safe:ease-out @xl/moves:grid-cols-[auto_4.5rem_minmax(0,1fr)_auto_auto] @xl/moves:gap-x-5 @xl/moves:[grid-template-areas:'i_d_m_f_t']"
+            :class="
+              openId === row.id || isSelected(row.id)
+                ? 'bg-panel2 shadow-[inset_3px_0_0_var(--color-accent)]'
+                : 'hover:bg-panel2/60'
+            "
+            :role="selecting ? 'checkbox' : undefined"
+            :aria-checked="selecting ? isSelected(row.id) : undefined"
+            :aria-haspopup="selecting ? undefined : 'dialog'"
+            :aria-label="selecting ? rowLabel(row) : undefined"
+            :data-asset-movement="row.id"
+            @click="press(row.id)"
           >
-            <svg
-              class="size-[18px]"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path :d="OPERATION_ICONS[row.side ?? 'other']" />
-            </svg>
-          </span>
-          <span class="text-row font-bold tabular-nums [grid-area:d]">
-            {{ row.day }}
-          </span>
-          <span class="text-meta text-muted min-w-0 truncate font-bold tabular-nums [grid-area:m]">
-            <span :class="row.side === 'sell' ? 'text-soft font-extrabold' : undefined">
-              {{ row.operation }}
-            </span>
-            <template v-if="row.detail"> · {{ row.detail }}</template>
             <span
-              v-for="badge in row.provenance"
-              :key="badge"
-              class="bg-panel2 text-soft rounded-pill ms-1.5 inline-flex items-center px-1.5 py-px text-[11px] font-extrabold"
-              data-investment-provenance
-              >{{ badge }}</span
+              class="grid size-8 place-items-center rounded-full [grid-area:i]"
+              :class="
+                selecting
+                  ? isSelected(row.id)
+                    ? 'bg-accent text-on-accent'
+                    : 'bg-panel2 text-soft'
+                  : row.side === 'sell'
+                    ? 'bg-panel2 text-soft'
+                    : 'bg-panel2 text-text'
+              "
+              aria-hidden="true"
             >
-          </span>
-          <span
-            v-if="row.feeCharged"
-            class="text-muted text-meta text-end font-bold whitespace-nowrap tabular-nums [grid-area:f]"
+              <svg
+                v-if="!selecting"
+                class="size-[18px]"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path :d="OPERATION_ICONS[row.side ?? 'other']" />
+              </svg>
+              <svg
+                v-else-if="isSelected(row.id)"
+                class="size-[18px]"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M5 12.5l4.5 4.5L19 7.5" />
+              </svg>
+              <span v-else class="border-ctrl-line size-4 rounded-full border-2"></span>
+            </span>
+            <span class="text-row font-bold tabular-nums [grid-area:d]">
+              {{ row.day }}
+            </span>
+            <span
+              class="text-meta text-muted min-w-0 truncate font-bold tabular-nums [grid-area:m]"
+            >
+              <span :class="row.side === 'sell' ? 'text-soft font-extrabold' : undefined">
+                {{ row.operation }}
+              </span>
+              <template v-if="row.detail"> · {{ row.detail }}</template>
+              <span
+                v-for="badge in row.provenance"
+                :key="badge"
+                class="bg-panel2 text-soft rounded-pill ms-1.5 inline-flex items-center px-1.5 py-px text-[11px] font-extrabold"
+                data-investment-provenance
+                >{{ badge }}</span
+              >
+            </span>
+            <span
+              v-if="row.feeCharged"
+              class="text-muted text-meta text-end font-bold whitespace-nowrap tabular-nums [grid-area:f]"
+            >
+              {{ row.fee }}
+            </span>
+            <span
+              class="font-display text-figure-row text-end font-semibold whitespace-nowrap tabular-nums [grid-area:t]"
+            >
+              {{ row.total }}
+            </span>
+          </button>
+          <button
+            v-if="!selecting"
+            type="button"
+            class="group/pick outline-accent absolute -inset-s-1.5 inset-bs-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.94]"
+            :aria-label="`Seleccionar ${rowLabel(row)}`"
+            data-asset-pick
+            @click="selectRow(row.id)"
           >
-            {{ row.fee }}
-          </span>
-          <span
-            class="font-display text-figure-row text-end font-semibold whitespace-nowrap tabular-nums [grid-area:t]"
-          >
-            {{ row.total }}
-          </span>
+            <span
+              class="bg-panel border-ctrl-line text-soft grid size-8 place-items-center rounded-full border-2 opacity-0 group-focus-visible/pick:opacity-100 motion-safe:transition-opacity motion-safe:duration-140 pointer-fine:group-hover/pick:opacity-100"
+              aria-hidden="true"
+            >
+              <svg
+                class="size-[18px]"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M5 12.5l4.5 4.5L19 7.5" />
+              </svg>
+            </span>
+          </button>
         </li>
       </ul>
     </div>
+    <NeonInvestmentMovementsBar
+      v-if="selecting"
+      class="mbs-4"
+      :selected="selectedTransactions"
+      :all-shown-selected="allShownSelected"
+      @select-all="selectAllShown"
+      @delete="removeSelected"
+      @done="stopSelecting"
+    />
+    <NeonMovementDetail
+      v-model:open="detailOpen"
+      :movement="detailMovement"
+      :detail="detail"
+      @delete="remove"
+    />
+    <NeonUndoToast v-model:open="undoOpen" :message="undoMessage" @undo="undo" />
   </div>
 </template>
