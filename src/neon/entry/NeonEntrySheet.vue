@@ -19,6 +19,8 @@ import NeonEntryInvestment from './NeonEntryInvestment.vue'
 import NeonEntryInvestmentSetup from './NeonEntryInvestmentSetup.vue'
 import NeonEntryPicker from './NeonEntryPicker.vue'
 import NeonChoiceMenu from '../ui/NeonChoiceMenu.vue'
+import { createBackdropDismiss } from '../ui/dialog-backdrop'
+import { FLICK_WINDOW_MS, releaseVelocity, shouldCloseSheet, TAP_SLOP } from '../ui/sheet-drag'
 
 // New movements open as a modal on the desktop and fill the screen on a phone.
 // Pending movements keep their review sheet, including the investment operation
@@ -27,14 +29,13 @@ import NeonChoiceMenu from '../ui/NeonChoiceMenu.vue'
 // presentation only (dialog lifecycle, morph/drag, figure measuring, key
 // plumbing) and wires the DOM-bound inputs through its hooks.
 const EXIT_MS = 200
-const DRAG_CLOSE_RATIO = 0.3
-const DRAG_CLOSE_VELOCITY = 0.11
 
 const { open, pending, investmentPreset, closeEntrySheet, takeReturnFocus } = useEntrySheet()
 const { formatMoney } = useMoneyFormatter()
 const uiStore = useUiStore()
 
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
+const backdrop = createBackdropDismiss(() => dialog.value, closeEntrySheet)
 const scrollArea = useTemplateRef<HTMLElement>('scrollArea')
 const grip = useTemplateRef<HTMLElement>('grip')
 const amountInput = useTemplateRef<HTMLInputElement>('amountInput')
@@ -478,24 +479,14 @@ function onCancel(event: Event): void {
   closeEntrySheet()
 }
 
-function onScrimClick(event: MouseEvent): void {
-  const element = dialog.value
-  if (!element || event.target !== element) return
-  const bounds = element.getBoundingClientRect()
-  if (
-    event.clientX < bounds.left ||
-    event.clientX > bounds.right ||
-    event.clientY < bounds.top ||
-    event.clientY > bounds.bottom
-  )
-    closeEntrySheet()
-}
-
 // --- Drag to close (bottom sheet only) -----------------------------------
 
-let dragStart: { y: number; time: number } | null = null
-let lastMove: { y: number; time: number } | null = null
-let velocity = 0
+const DRAG_IGNORE = 'button, a, input, select, textarea, summary, label, [role="button"]'
+let dragStart: { y: number; at: number; pointerId: number } | null = null
+let lastMove: { y: number; at: number } | null = null
+let previousMove: { y: number; at: number } | null = null
+let dragPointer: number | null = null
+let dragging = false
 
 function setOffset(offset: number, animated: boolean): void {
   const element = dialog.value
@@ -505,42 +496,71 @@ function setOffset(offset: number, animated: boolean): void {
 }
 
 function resetDrag(): void {
-  dragStart = null
-  lastMove = null
+  dragStart = lastMove = previousMove = null
+  dragPointer = null
+  dragging = false
+  dialog.value?.style.removeProperty('--entry-drag-from')
   setOffset(0, false)
 }
 
 function onDragStart(event: PointerEvent): void {
   // The grip only takes layout in the bottom sheet: in the side panel there
   // is nothing to drag.
-  if (!grip.value || grip.value.offsetParent === null) return
-  if ((event.target as HTMLElement).closest('button')) return
-  dragStart = { y: event.clientY, time: event.timeStamp }
-  lastMove = dragStart
-  velocity = 0
+  if (!grip.value || grip.value.offsetParent === null || dragStart) return
+  if (event.isPrimary === false || event.button > 0) return
+  if ((event.target as Element).closest(DRAG_IGNORE)) return
+  dragStart = { y: event.clientY, at: event.timeStamp, pointerId: event.pointerId }
+  lastMove = previousMove = { y: event.clientY, at: event.timeStamp }
+  dragPointer = event.pointerId
+  dragging = false
   ;(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId)
 }
 
 function onDragMove(event: PointerEvent): void {
-  if (!dragStart || !lastMove) return
+  if (!dragStart || !lastMove || event.pointerId !== dragPointer) return
   const delta = event.clientY - dragStart.y
-  const elapsed = event.timeStamp - lastMove.time
-  if (elapsed > 0) velocity = (event.clientY - lastMove.y) / elapsed
-  lastMove = { y: event.clientY, time: event.timeStamp }
+  if (!dragging) {
+    if (Math.abs(delta) <= TAP_SLOP) return
+    dragging = true
+  }
+  previousMove = lastMove
+  lastMove = { y: event.clientY, at: event.timeStamp }
   // Upwards it yields less and less (square root).
   setOffset(delta >= 0 ? delta : -Math.sqrt(-delta) * 2, false)
 }
 
 function onDragEnd(event: PointerEvent): void {
-  if (!dragStart) return
+  if (!dragStart || !previousMove || !lastMove) return
+  if (event.pointerId !== dragPointer) return
+  const element = dialog.value
+  if (!element) {
+    dragStart = lastMove = previousMove = null
+    dragPointer = null
+    dragging = false
+    return
+  }
+  const wasDragging = dragging
   const delta = event.clientY - dragStart.y
-  const height = dialog.value?.offsetHeight ?? 0
-  dragStart = null
-  lastMove = null
-  if (delta > height * DRAG_CLOSE_RATIO || velocity > DRAG_CLOSE_VELOCITY) {
+  const height = element.offsetHeight
+  // A finger that stopped before lifting is not a flick, and a cancelled
+  // gesture never closes the sheet.
+  const fresh = event.timeStamp - lastMove.at <= FLICK_WINDOW_MS
+  const velocity = fresh ? releaseVelocity(previousMove, lastMove) : 0
+  const close =
+    wasDragging &&
+    event.type !== 'pointercancel' &&
+    shouldCloseSheet(Math.max(delta, 0), height, velocity)
+  dragStart = lastMove = previousMove = null
+  dragPointer = null
+  dragging = false
+  if (close) {
+    element.style.setProperty('--entry-drag-from', `${Math.max(delta, 0)}px`)
     closeEntrySheet()
-  } else {
+  } else if (wasDragging) {
     setOffset(0, true)
+  } else {
+    element.style.removeProperty('--entry-drag-from')
+    setOffset(0, false)
   }
 }
 
@@ -562,7 +582,9 @@ const labelClass = ENTRY_LABEL_CLASS
     "
     aria-labelledby="neon-entry-title"
     @cancel="onCancel"
-    @click="onScrimClick"
+    @pointerdown="backdrop.pointerdown"
+    @pointercancel="backdrop.pointercancel"
+    @click="backdrop.click"
     @keydown="onPadKey"
   >
     <div class="flex min-h-0 min-w-0 flex-1 flex-col" :class="full && 'mx-auto w-full max-w-140'">
@@ -1309,9 +1331,13 @@ const labelClass = ENTRY_LABEL_CLASS
 }
 
 @keyframes neon-entry-out {
+  from {
+    opacity: 1;
+    transform: translateY(var(--entry-drag-from, 0px));
+  }
   to {
     opacity: 0;
-    transform: translateY(48px);
+    transform: translateY(calc(var(--entry-drag-from, 0px) + 48px));
   }
 }
 </style>

@@ -1,8 +1,8 @@
 /**
  * Drag-to-close rules of the bottom sheets (DESIGN.md, «Hoja»): the sheet
- * follows the finger; upwards it yields less and less (square root); on
- * release it closes past 30 % of its height or with a flick faster than
- * 0,11 px/ms, and otherwise goes back.
+ * follows the finger past the tap slop; upwards it yields less and less
+ * (square root); on release it closes past 30 % of its height or with a flick
+ * faster than 0,11 px/ms, and otherwise goes back.
  */
 
 /** Share of the sheet's height that, once dragged, closes it. */
@@ -13,6 +13,9 @@ export const CLOSE_VELOCITY = 0.11
 
 /** A flick counts only if the last movement was this recent (ms) when the finger lifted. */
 export const FLICK_WINDOW_MS = 100
+
+/** Travel (px) up to which a press on the grip is a tap, not a drag. */
+export const TAP_SLOP = 8
 
 /** Upward drag resistance: the offset grows with the square root of the pull. */
 const UPWARD_RESISTANCE = 4
@@ -26,7 +29,8 @@ export function dragOffset(delta: number): number {
 }
 
 export function shouldCloseSheet(offset: number, height: number, velocity: number): boolean {
-  if (offset <= 0) return false
+  // A tap or a short tremor on the grip is not a drag, however fast it was.
+  if (offset <= TAP_SLOP) return false
   return offset > height * CLOSE_FRACTION || velocity > CLOSE_VELOCITY
 }
 
@@ -40,9 +44,6 @@ export function releaseVelocity(previous: Sample, last: Sample): number {
   const elapsed = last.at - previous.at
   return elapsed > 0 ? (last.y - previous.y) / elapsed : 0
 }
-
-/** Travel (px) up to which a press on the grip is a tap, not a drag. */
-export const TAP_SLOP = 8
 
 /** Travel (px) that moves a list sheet between its two heights. */
 export const SNAP_DISTANCE = 48

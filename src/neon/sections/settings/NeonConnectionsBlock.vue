@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, shallowRef, watch, type Component } from 'vue'
+import { computed, defineAsyncComponent, nextTick, shallowRef, type Component } from 'vue'
 
 import { PROVIDERS } from '../../providers'
 import NeonSettingsBlock from './NeonSettingsBlock.vue'
@@ -9,6 +9,8 @@ import NeonSettingsBlock from './NeonSettingsBlock.vue'
 // name; adding one is adding its registry entry.
 const activeId = shallowRef<string | null>(null)
 const launcher = shallowRef<HTMLElement | null>(null)
+// The panel stays mounted while its exit animation runs; `closed` unmounts it.
+const panelOpen = shallowRef(false)
 
 const panelComponents = Object.fromEntries(
   PROVIDERS.map((entry) => [entry.info.id, defineAsyncComponent(entry.loadPanel)]),
@@ -17,12 +19,6 @@ const panelComponents = Object.fromEntries(
 const activePanel = computed(() =>
   activeId.value ? (panelComponents[activeId.value] ?? null) : null,
 )
-const panelOpen = computed({
-  get: () => activeId.value !== null,
-  set: (open: boolean) => {
-    if (!open) activeId.value = null
-  },
-})
 
 function launch(event: MouseEvent, id: string): void {
   // WebKit does not focus a button on a pointer click, and the panel hands the
@@ -30,15 +26,16 @@ function launch(event: MouseEvent, id: string): void {
   launcher.value = event.currentTarget as HTMLButtonElement
   launcher.value.focus()
   activeId.value = id
+  panelOpen.value = true
 }
 
-// The panel is mounted on demand, so it is gone before it could give the
-// focus back: the launcher gets it from here.
-watch(activeId, async (id) => {
-  if (id) return
-  await nextTick()
-  launcher.value?.focus()
-})
+function onClosed(): void {
+  activeId.value = null
+  panelOpen.value = false
+  // The panel is mounted on demand: if it never handed the focus back (it was
+  // unmounted or failed to load), the launcher gets it from here.
+  void nextTick(() => launcher.value?.focus())
+}
 </script>
 
 <template>
@@ -85,6 +82,7 @@ watch(activeId, async (id) => {
       v-if="activePanel"
       :key="activeId ?? undefined"
       v-model:open="panelOpen"
+      @closed="onClosed"
     />
   </NeonSettingsBlock>
 </template>

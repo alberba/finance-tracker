@@ -1,6 +1,7 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 
 import { PROVIDERS } from '../../src/neon/providers'
 import NeonConnectionsBlock from '../../src/neon/sections/settings/NeonConnectionsBlock.vue'
@@ -31,5 +32,28 @@ describe('Conexiones renderizadas desde el registro de proveedores (#664)', () =
       expect(button.text()).toContain(entry.info.action)
       expect(button.attributes('aria-label')).toBe(entry.info.name)
     }
+  })
+
+  it('mantiene el panel montado hasta que termina su salida y devuelve el foco', async () => {
+    const wrapper = mount(NeonConnectionsBlock, {
+      attachTo: document.body,
+      global: { plugins: [createPinia()] },
+    })
+    mounted.push(wrapper)
+    const launcher = wrapper.get('[data-provider-open="stockevents"]')
+    ;(launcher.element as HTMLElement).focus()
+    await launcher.trigger('click')
+    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.find('dialog').exists()).toBe(true))
+    expect(wrapper.find('dialog').element).toHaveProperty('open', true)
+
+    await wrapper.get('dialog button[aria-label="Cerrar"]').trigger('click')
+    await nextTick()
+    // The panel slides out before it unmounts.
+    expect(wrapper.find('dialog').exists()).toBe(true)
+
+    await vi.waitFor(() => expect(wrapper.find('dialog').exists()).toBe(false))
+    await nextTick()
+    expect(document.activeElement).toBe(launcher.element)
   })
 })

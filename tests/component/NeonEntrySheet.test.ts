@@ -135,6 +135,32 @@ describe('NeonEntrySheet', () => {
     expect(destination?.options.map((option) => option.value)).toEqual(['hucha'])
   })
 
+  it('solo se cierra al pulsar el velo si la pulsación empieza y termina fuera', async () => {
+    const wrapper = await openSheet()
+    const dialog = wrapper.get('dialog').element as HTMLDialogElement
+    dialog.getBoundingClientRect = () =>
+      ({ left: 100, right: 500, top: 100, bottom: 300, width: 400, height: 200 }) as DOMRect
+    const point = (type: string, clientX: number, clientY: number) => {
+      const event = new Event(type, { bubbles: true, cancelable: true })
+      Object.defineProperties(event, {
+        clientX: { value: clientX },
+        clientY: { value: clientY },
+        button: { value: 0 },
+        pointerId: { value: 1 },
+      })
+      return event
+    }
+
+    wrapper.get('form').element.dispatchEvent(point('pointerdown', 200, 150))
+    dialog.dispatchEvent(point('click', 600, 10))
+    await nextTick()
+    expect(useEntrySheet().open.value).toBe(true)
+
+    dialog.dispatchEvent(point('pointerdown', 600, 10))
+    dialog.dispatchEvent(point('click', 600, 10))
+    expect(useEntrySheet().open.value).toBe(false)
+  })
+
   it('saves nothing on close and reopens empty', async () => {
     const wrapper = await openSheet()
     await wrapper.get('[data-entry-type="income"]').trigger('click')

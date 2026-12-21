@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { nextTick, onMounted, useTemplateRef, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 
+import { createBackdropDismiss } from './dialog-backdrop'
 import {
   dragOffset,
   FLICK_WINDOW_MS,
   FRAME_QUERY,
   releaseVelocity,
   shouldCloseSheet,
+  TAP_SLOP,
 } from './sheet-drag'
 
 // Detail panel (DESIGN.md, Panel de detalle): the detail or
@@ -46,7 +48,23 @@ const EASE_DRAWER = 'cubic-bezier(0.32, 0.72, 0, 1)'
 
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 const scrollArea = useTemplateRef<HTMLElement>('scrollArea')
+const backdrop = createBackdropDismiss(
+  () => dialog.value,
+  () => (open.value = false),
+)
 let opener: HTMLElement | null = null
+let animations: Animation[] = []
+let syncRun = 0
+let dragging = false
+let dragOffsetPx = 0
+
+function track(animation: Animation): Animation {
+  // Cancelling an animation rejects its `finished` promise; settle it here so
+  // an interrupted panel never leaves an unhandled rejection behind.
+  void animation.finished.catch(() => undefined)
+  animations.push(animation)
+  return animation
+}
 
 function isSheetLayout(): boolean {
   return !window.matchMedia?.(FRAME_QUERY).matches
@@ -62,21 +80,35 @@ function animateContentIn(element: HTMLDialogElement): void {
   const blocks = element.querySelectorAll<HTMLElement>(
     '[data-sheet-handle], [data-detail-body] > *, [data-detail-footer]',
   )
-  blocks.forEach((block, index) =>
-    block.animate(
-      { opacity: [0, 1], transform: ['translateX(16px)', 'none'] },
-      {
-        duration: CONTENT_MS,
-        delay: CONTENT_DELAY_MS + Math.min(index, CONTENT_STEPS) * CONTENT_STEP_MS,
-        easing: EASE_OUT,
-        fill: 'backwards',
-      },
-    ),
-  )
+  blocks.forEach((block, index) => {
+    track(
+      block.animate(
+        { opacity: [0, 1], transform: ['translateX(16px)', 'none'] },
+        {
+          duration: CONTENT_MS,
+          delay: CONTENT_DELAY_MS + Math.min(index, CONTENT_STEPS) * CONTENT_STEP_MS,
+          easing: EASE_OUT,
+          fill: 'backwards',
+        },
+      ),
+    )
+  })
+}
+
+function stopAnimations(): void {
+  const running = animations
+  animations = []
+  running.forEach((animation) => {
+    try {
+      animation.cancel()
+    } catch {
+      // A finished or already cancelled animation is not an error.
+    }
+  })
 }
 
 /** Slides the panel (and its scrim) out through where it came in, then resolves. */
-async function animateOut(element: HTMLDialogElement): Promise<void> {
+async function animateOut(element: HTMLDialogElement, fromPx: number): Promise<void> {
   if (typeof element.animate !== 'function' || prefersReducedMotion()) return
   const options = { duration: EXIT_MS, easing: EASE_OUT }
   const keyframes = { opacity: [1, 0] }
@@ -84,15 +116,23 @@ async function animateOut(element: HTMLDialogElement): Promise<void> {
     if (!isSheetLayout()) {
       // The side panel goes back out through its edge, whole and a bit faster.
       const panel = { duration: PANEL_EXIT_MS, easing: PANEL_EXIT_EASE }
-      element.animate(keyframes, { ...panel, pseudoElement: '::backdrop' })
-      await element.animate({ transform: ['none', 'translateX(100%)'] }, panel).finished
+      track(element.animate(keyframes, { ...panel, pseudoElement: '::backdrop' }))
+      const exit = track(element.animate({ transform: ['none', 'translateX(100%)'] }, panel))
+      await exit.finished
       return
     }
-    element.animate(keyframes, { ...options, pseudoElement: '::backdrop' })
-    // From where a drag left it (inline transform), or from its place.
-    const from = element.style.transform || 'translateY(0)'
-    await element.animate({ transform: [from, 'translateY(48px)'], opacity: [1, 0] }, options)
-      .finished
+    track(element.animate(keyframes, { ...options, pseudoElement: '::backdrop' }))
+    // A dragged sheet keeps going down from where the finger left it.
+    const exit = track(
+      element.animate(
+        {
+          transform: [`translateY(${fromPx}px)`, `translateY(${fromPx + 48}px)`],
+          opacity: [1, 0],
+        },
+        options,
+      ),
+    )
+    await exit.finished
   } catch {
     // An interrupted animation (the panel opened again) is not an error.
   }
@@ -101,19 +141,27 @@ async function animateOut(element: HTMLDialogElement): Promise<void> {
 async function sync(shouldOpen: boolean): Promise<void> {
   const element = dialog.value
   if (!element) return
-  if (shouldOpen && !element.open) {
-    opener =
-      props.returnFocus ??
-      (document.activeElement instanceof HTMLElement ? document.activeElement : null)
+  const run = ++syncRun
+  stopAnimations()
+  element.style.transition = ''
+  if (shouldOpen) {
+    if (!element.open) {
+      opener =
+        props.returnFocus ??
+        (document.activeElement instanceof HTMLElement ? document.activeElement : null)
+      element.showModal?.()
+    }
     element.style.transform = ''
-    element.showModal?.()
+    dragOffsetPx = 0
     if (scrollArea.value) scrollArea.value.scrollTop = 0
     animateContentIn(element)
-  } else if (!shouldOpen && element.open) {
-    await animateOut(element)
-    if (open.value) return
+  } else if (element.open) {
+    await animateOut(element, dragOffsetPx)
+    if (run !== syncRun || open.value) return
+    animations = []
     element.close()
     element.style.transform = ''
+    dragOffsetPx = 0
     opener?.focus()
     opener = null
     emit('closed')
@@ -122,6 +170,10 @@ async function sync(shouldOpen: boolean): Promise<void> {
 
 watch(open, (value) => void nextTick(() => sync(value)))
 onMounted(() => void sync(open.value))
+onBeforeUnmount(() => {
+  syncRun++
+  stopAnimations()
+})
 
 function onCancel(event: Event): void {
   // Escape: the model drives the close so the state and the dialog stay in step.
@@ -129,49 +181,72 @@ function onCancel(event: Event): void {
   open.value = false
 }
 
-function onScrimClick(event: MouseEvent): void {
-  if (event.target === dialog.value) open.value = false
-}
-
 // Dragging the grip and the header, as a bottom sheet only.
-let dragStart: { y: number; at: number } | null = null
+const DRAG_IGNORE = 'button, a, input, select, textarea, summary, label, [role="button"]'
+let dragStart: { y: number; at: number; pointerId: number } | null = null
 let lastSample: { y: number; at: number } | null = null
 let previousSample: { y: number; at: number } | null = null
 
 function onDragStart(event: PointerEvent): void {
-  if (!isSheetLayout() || (event.target as Element).closest('button')) return
-  dragStart = { y: event.clientY, at: event.timeStamp }
-  previousSample = lastSample = dragStart
+  if (!isSheetLayout() || dragStart) return
+  if (event.isPrimary === false || event.button > 0) return
+  if ((event.target as Element).closest(DRAG_IGNORE)) return
+  dragStart = { y: event.clientY, at: event.timeStamp, pointerId: event.pointerId }
+  previousSample = lastSample = { y: event.clientY, at: event.timeStamp }
+  dragging = false
+  dragOffsetPx = 0
   if (dialog.value) dialog.value.style.transition = 'none'
   ;(event.currentTarget as Element).setPointerCapture?.(event.pointerId)
 }
 
 function onDragMove(event: PointerEvent): void {
-  if (!dragStart || !dialog.value) return
+  if (!dragStart || !dialog.value || event.pointerId !== dragStart.pointerId) return
+  const delta = event.clientY - dragStart.y
+  // A tap or a short tremor does not move the sheet.
+  if (!dragging) {
+    if (Math.abs(delta) <= TAP_SLOP) return
+    dragging = true
+  }
   previousSample = lastSample
   lastSample = { y: event.clientY, at: event.timeStamp }
-  dialog.value.style.transform = `translateY(${dragOffset(event.clientY - dragStart.y)}px)`
+  dragOffsetPx = dragOffset(delta)
+  dialog.value.style.transform = `translateY(${dragOffsetPx}px)`
 }
 
 function onDragEnd(event: PointerEvent): void {
   const element = dialog.value
   if (!dragStart || !element || !previousSample || !lastSample) return
+  if (event.pointerId !== dragStart.pointerId) return
+  const wasDragging = dragging
+  if (!open.value) {
+    dragStart = lastSample = previousSample = null
+    dragging = false
+    return
+  }
   const offset = Math.max(dragOffset(event.clientY - dragStart.y), 0)
   // A finger that stopped before lifting is not a flick: only the last, fresh
   // segment counts. A cancelled gesture (the system took it) never closes.
   const fresh = event.timeStamp - lastSample.at <= FLICK_WINDOW_MS
   const velocity = fresh ? releaseVelocity(previousSample, lastSample) : 0
   const close =
+    wasDragging &&
     event.type !== 'pointercancel' &&
     shouldCloseSheet(offset, element.getBoundingClientRect().height, velocity)
   dragStart = lastSample = previousSample = null
+  dragging = false
   if (close) {
     element.style.transition = ''
     open.value = false
     return
   }
-  element.style.transition = `transform ${RETURN_MS}ms ${EASE_DRAWER}`
-  element.style.transform = ''
+  dragOffsetPx = 0
+  if (wasDragging) {
+    element.style.transition = `transform ${RETURN_MS}ms ${EASE_DRAWER}`
+    element.style.transform = ''
+  } else {
+    element.style.transition = ''
+    element.style.transform = ''
+  }
 }
 </script>
 
@@ -181,7 +256,9 @@ function onDragEnd(event: PointerEvent): void {
     class="bg-panel text-text rounded-t-sheet shadow-sheet frame:m-0 frame:ms-auto frame:h-(--ui-dvh) frame:max-h-(--ui-dvh) frame:w-[min(460px,100%)] frame:max-w-none frame:rounded-none frame:border-s frame:border-line frame:shadow-float motion-safe:max-frame:open:animate-sheet-in motion-safe:frame:open:animate-side-in motion-safe:backdrop:animate-fade-in mx-auto mbs-auto mbe-0 max-h-[88%] w-full max-w-140 overflow-hidden p-0 backdrop:bg-[oklch(0%_none_none/0.55)] open:flex open:flex-col"
     :aria-label="title"
     @cancel="onCancel"
-    @click="onScrimClick"
+    @pointerdown="backdrop.pointerdown"
+    @pointercancel="backdrop.pointercancel"
+    @click="backdrop.click"
   >
     <div class="frame:h-full flex max-h-[inherit] min-h-0 flex-col">
       <div
