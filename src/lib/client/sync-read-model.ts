@@ -496,7 +496,22 @@ export function applyPendingCommands(
       // A create whose row already arrived from the server is not re-added:
       // the server's version is the better one.
       if (!id || !rows.some((row) => row.id === id)) {
-        rows.push(overlayEntity(command.entityType, { id }, data) as (typeof rows)[number])
+        const overlaid = overlayEntity(command.entityType, { id }, data)
+        // A duplicate occurrence create (#658): the server already holds the
+        // canonical occurrence for the same rule+dueDate, so the optimistic
+        // ghost must not overlay a second row over it.
+        const optimisticKey =
+          command.entityType === 'pendingMovement'
+            ? (overlaid as { occurrenceKey?: unknown }).occurrenceKey
+            : undefined
+        const hasCanonicalOccurrence =
+          typeof optimisticKey === 'string' &&
+          rows.some(
+            (row) => (row as { occurrenceKey?: unknown }).occurrenceKey === optimisticKey,
+          )
+        if (!hasCanonicalOccurrence) {
+          rows.push(overlaid as (typeof rows)[number])
+        }
       }
     } else if (command.action === 'update') {
       const index = rows.findIndex((row) => row.id === String(command.entityId))
