@@ -41,7 +41,13 @@ const actionSchema = z.discriminatedUnion('action', [
       action: z.literal('confirm'),
       previewId: z.string(),
       resolutions: z.array(
-        z.object({ externalId: z.string(), transactionId: z.string().nullable() }).strict(),
+        z
+          .object({
+            externalId: z.string(),
+            transactionId: z.string().nullable().optional(),
+            occurrenceId: z.string().nullable().optional(),
+          })
+          .strict(),
       ),
     })
     .strict(),

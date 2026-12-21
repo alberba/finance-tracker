@@ -27,6 +27,28 @@ import { recordSyncChange } from '../sync/record-change'
 import { domainRuleOf } from './rule-template'
 
 export { resolveOccurrence } from './resolve-occurrence'
+/**
+ * Materializes every due occurrence of the user's active rules up to
+ * `throughDate` (today by default) using #656's idempotent server service.
+ * Reconciliation preview, confirmation and incremental sync call this before
+ * matching so a provider operation can fulfil an occurrence the client has
+ * not materialized yet. Rules whose calendar is already ahead are a no-op.
+ */
+export function materializeDueOccurrences(
+  userId: string,
+  throughDate: string = todayISO(),
+): Effect.Effect<MaterializeOccurrencesResult[], DatabaseError | RejectedCommandError, Database> {
+  return Effect.gen(function* () {
+    const rules = yield* recurringRulesRepository.listByUser(userId)
+    const results: MaterializeOccurrencesResult[] = []
+    for (const rule of rules) {
+      if (rule.status !== 'active') continue
+      const result = yield* materializeOccurrencesForRule(userId, rule.id, throughDate)
+      if (result) results.push(result)
+    }
+    return results
+  })
+}
 
 export interface MaterializedOccurrence {
   occurrence: PendingMovementRow

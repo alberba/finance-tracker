@@ -929,11 +929,7 @@ function applyOccurrenceLink(
         operation: financials.operation,
       },
     })
-    if (
-      resolved.status !== 'applied' ||
-      !resolved.transaction ||
-      !resolved.occurrence
-    ) {
+    if (resolved.status !== 'applied' || !resolved.transaction || !resolved.occurrence) {
       return yield* Effect.fail(
         new RejectedCommandError(resolved.message ?? 'No se pudo cumplir la ocurrencia.'),
       )
@@ -1596,6 +1592,30 @@ export function proposeProviderOperation(
       }
     }
     if (evaluation.kind === 'link_occurrence' && evaluation.proposal) {
+      const conflict = occurrenceLinkConflictReason(
+        {
+          userId,
+          input,
+          connection,
+          context,
+          policy,
+          fields: resolution.fields,
+          readOnlyChanges: [],
+          currentOperationId: existingOperation?.id,
+        },
+        evaluation.proposal.occurrenceId,
+        existingOperation?.id,
+      )
+      if (conflict) {
+        return {
+          outcome: 'proposal',
+          policyVersion: policy.version,
+          proposals: evaluation.proposals,
+          reason: conflict,
+          operation: existingOperation,
+          suggestion: 'review',
+        }
+      }
       return {
         outcome: 'proposal',
         policyVersion: policy.version,
@@ -1603,6 +1623,16 @@ export function proposeProviderOperation(
         reason: null,
         operation: existingOperation,
         suggestion: 'link_occurrence',
+      }
+    }
+    if (!resolveDestinationAccount(context, connection, resolution.fields.instrumentId)) {
+      return {
+        outcome: 'proposal',
+        policyVersion: policy.version,
+        proposals: [],
+        reason: 'No hay una cuenta de inversión disponible para registrar la operación.',
+        operation: existingOperation,
+        suggestion: 'incompatible',
       }
     }
     return {
@@ -1615,4 +1645,3 @@ export function proposeProviderOperation(
     }
   })
 }
-

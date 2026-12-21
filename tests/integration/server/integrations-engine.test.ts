@@ -5,6 +5,7 @@ import * as users from '../../../src/db/repositories/users'
 import * as accounts from '../../../src/db/repositories/accounts'
 import * as transactions from '../../../src/db/repositories/transactions'
 import * as integrations from '../../../src/db/repositories/integrations'
+import * as market from '../../../src/db/repositories/market'
 import * as credentials from '../../../src/db/repositories/integration-credentials'
 import { runWithDb } from '../../../src/db/database'
 import { runServer } from '../../../src/lib/server/runtime'
@@ -160,7 +161,31 @@ async function seed(email = 'owner@example.com') {
   const account = await db(
     accounts.create(user.id, { name: 'Cuenta', kind: 'cash', currency: 'EUR', openingBalance: 0 }),
   )
-  return { user, account }
+  const investment = await db(
+    accounts.create(user.id, {
+      name: 'Inversión',
+      kind: 'investment',
+      currency: 'EUR',
+      openingBalance: 0,
+    }),
+  )
+  const instrument = await db(
+    market.createInstrument({
+      symbol: 'ABC',
+      market: 'XETRA',
+      type: 'etf',
+      currency: 'EUR',
+    }),
+  )
+  await db(
+    market.createInstrument({
+      symbol: 'XYZ',
+      market: 'XETRA',
+      type: 'etf',
+      currency: 'EUR',
+    }),
+  )
+  return { user, account, investment, instrument }
 }
 
 const secret = JSON.stringify({ token: 'secret-token' })
@@ -197,7 +222,7 @@ function incompatible(externalId: string, executedAt: string | null): Normalized
 }
 
 async function configured() {
-  const { user, account } = await seed()
+  const { user, account, investment, instrument } = await seed()
   const connection = await run(
     configureIntegration(
       user.id,
@@ -210,15 +235,15 @@ async function configured() {
       env,
     ),
   )
-  return { user, account, connection }
+  return { user, account, investment, instrument, connection }
 }
 
 async function importedInitial(records: NormalizedExternalRecord[]) {
-  const { user, account, connection } = await configured()
+  const { user, account, investment, instrument, connection } = await configured()
   fakeState.records = records
   const preview = await run(previewIntegration(user.id, connection.id, env))
   await run(confirmIntegrationPreview(user.id, preview.id, []))
-  return { user, account, connection }
+  return { user, account, investment, instrument, connection }
 }
 
 const movementsCount = (userId: string) => db(transactions.listByUser(userId))
@@ -306,29 +331,32 @@ describe('motor genérico de integraciones (#660)', () => {
   })
 
   it('persiste la vista previa con identidad y resoluciones, y reintenta sin duplicar', async () => {
-    const { user, account, connection } = await configured()
+    const { user, account, investment, instrument, connection } = await configured()
     const manual = await db(
       transactions.create(user.id, {
         accountId: account.id,
-        type: 'expense',
+        destinationAccountId: investment.id,
+        type: 'investment',
         date: '2024-01-02',
-        amount: -20.5,
+        time: '11:00:00',
+        description: 'Manual',
+        amount: 20.5,
         currency: 'EUR',
         declared: true,
+        operation: {
+          instrumentId: instrument.id,
+          side: 'buy',
+          units: 2,
+          unitPrice: 10,
+          fee: 0.5,
+        },
       }),
     )
     fakeState.records = [
       compatible('ext-1', '2024-01-02T10:00:00.000Z'),
       compatible('ext-2', '2024-01-03T10:00:00.000Z'),
     ]
-    const preview = await run(
-      previewIntegration(user.id, connection.id, env, {
-        candidatesFor: () =>
-          Effect.succeed({
-            'ext-1': [{ id: manual.id, description: 'Manual', date: manual.date }],
-          }),
-      }),
-    )
+    const preview = await run(previewIntegration(user.id, connection.id, env))
     expect(preview).toMatchObject({
       connectionId: connection.id,
       connectionVersion: connection.version,
@@ -342,7 +370,8 @@ describe('motor genérico de integraciones (#660)', () => {
       compatibility: 'compatible',
       amount: '20.5',
       alreadyImported: false,
-      candidates: [{ id: manual.id }],
+      suggestion: 'review',
+      candidates: [{ id: manual.id, kind: 'manualMovement' }],
     })
     expect(preview.operations[1]).toMatchObject({ externalId: 'ext-2', candidates: [] })
 
@@ -397,7 +426,7 @@ describe('motor genérico de integraciones (#660)', () => {
     expect(
       await db(integrations.listProviderOperationsByConnection(user.id, connection.id)),
     ).toHaveLength(2)
-    expect(await db(integrations.listMovementLinksByUser(user.id))).toHaveLength(1)
+    expect(await db(integrations.listMovementLinksByUser(user.id))).toHaveLength(2)
     expect(await db(integrations.getPreview(user.id, preview.id))).toMatchObject({
       status: 'complete',
     })
@@ -410,7 +439,7 @@ describe('motor genérico de integraciones (#660)', () => {
     expect(
       await db(integrations.listProviderOperationsByConnection(user.id, connection.id)),
     ).toHaveLength(2)
-    expect(await db(integrations.listMovementLinksByUser(user.id))).toHaveLength(1)
+    expect(await db(integrations.listMovementLinksByUser(user.id))).toHaveLength(2)
 
     const audit = await db(integrations.listIntegrationAudit(user.id, PROVIDER))
     expect(audit.map((event) => `${event.action}:${event.outcome}`)).toEqual(
@@ -553,7 +582,7 @@ describe('motor genérico de integraciones (#660)', () => {
     expect(fakeState.fetchInputs.at(-1)?.from).toBeLessThanOrEqual(Date.parse(t2) - 1000)
     expect(retried).toEqual({
       status: 'success',
-      counts: { created: 0, updated: 1, unchanged: 0, skipped: 0 },
+      counts: { created: 1, updated: 0, unchanged: 0, skipped: 0 },
     })
     expect(
       await db(integrations.listProviderOperationsByConnection(user.id, connection.id)),
@@ -629,7 +658,7 @@ describe('motor genérico de integraciones (#660)', () => {
     expect(await db(credentials.getByProvider(user.id, PROVIDER, env))).toBeUndefined()
     expect(
       await db(integrations.listProviderOperationsByConnection(user.id, connection.id)),
-    ).toEqual([])
+    ).toHaveLength(1)
     expect((await movementsCount(user.id)).map((row) => row.id)).toContain(localMovement.id)
     const events = await db(integrations.listIntegrationAudit(user.id, PROVIDER))
     expect(events.at(-1)).toMatchObject({ action: 'disconnect', outcome: 'success' })
