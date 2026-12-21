@@ -24,7 +24,7 @@
     "preview": "astro preview",
     "check": "bun run check:astro && bun run check:vue",
     "check:astro": "astro check --tsconfig tsconfig.astro.json",
-    "check:vue": "vue-tsc --noEmit --incremental --tsBuildInfoFile .scratch/cache/vue-tsc.tsbuildinfo",
+    "check:vue": "astro sync && vue-tsc --noEmit --incremental --tsBuildInfoFile .scratch/cache/vue-tsc.tsbuildinfo",
     "lint": "node scripts/lint.mjs",
     "gate": "node scripts/gate.mjs",
     "lint:fix": "eslint . --fix",

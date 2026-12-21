@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { chromium } from '@playwright/test'
@@ -21,10 +22,14 @@ const USAGE = `Uso: bun run shot <ruta…> [opciones]
   bun run shot /inversion --empty --click "Nueva operación|Apuntar"
 
   --click <nombre>   pulsa un botón, enlace o pestaña antes de capturar; se repite para
-                     encadenar pasos. «a|b»: el que esté a la vista (el nombre cambia en móvil)
+                     encadenar pasos. «a|b»: el que esté a la vista (el nombre cambia en móvil);
+                     admite el contador del nombre accesible («Conexiones 2»)
+  --step <acción>    repetible y en orden: click:<nombre>, drag:x1,y1>x2,y2 o wait:<ms>
+  --video <archivo>  graba un .webm de la interacción (exige una ruta y un --width)
   --empty            usuario nuevo sin cuentas ni movimientos, sin puesta en marcha ni visita
 
   --width <n,n>      anchos (por defecto 1512,390; < 600 se trata como móvil)
+  --height <n>       alto de la ventana (por defecto 945 escritorio, 844 móvil)
   --theme <nombre>   oscuro-suave | oscuro-fuerte | claro-hueso | claro-melocoton
   --account <correo> entra con la contraseña de .data/dev-account-password (dev:account)
   --full             página completa en vez de la ventana
@@ -57,6 +62,47 @@ export function shotName(route, width, { theme, click = [], empty } = {}) {
       .replace(/^_+|_+$/g, '')
   const parts = [slug(route) || 'inicio', ...click.map((name) => slug(name.split('|')[0]))]
   return `${[...parts, ...(empty ? ['vacio'] : []), width, ...(theme ? [theme] : [])].join('-')}.png`
+}
+
+/** Accessible name pattern: exact or with the count/badge a control adds («Conexiones 2»). */
+export function clickNamePattern(name) {
+  const escaped = name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`^${escaped}(?:\\s+\\d+)?$`)
+}
+
+/** Parses `x1,y1>x2,y2` into two viewport points. */
+export function parseDrag(value) {
+  const match = /^(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)>(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)$/.exec(
+    value.trim(),
+  )
+  if (!match) throw new Error(`--step drag inválido: "${value}". Usa drag:x1,y1>x2,y2.`)
+  const [x1, y1, x2, y2] = match.slice(1).map(Number)
+  return { from: { x: x1, y: y1 }, to: { x: x2, y: y2 } }
+}
+
+/** Parses one `--step`: click:<name>, drag:x1,y1>x2,y2 or wait:<ms>. */
+export function parseStep(value) {
+  const colon = value.indexOf(':')
+  if (colon < 0) {
+    throw new Error(
+      `--step desconocido: "${value}". Usa click:<nombre>, drag:x1,y1>x2,y2 o wait:<ms>.`,
+    )
+  }
+  const kind = value.slice(0, colon).trim()
+  const body = value.slice(colon + 1)
+  if (kind === 'click') {
+    if (!body.trim()) throw new Error('--step click necesita un nombre: click:<nombre>.')
+    return { kind: 'click', name: body }
+  }
+  if (kind === 'drag') return { kind: 'drag', ...parseDrag(body) }
+  if (kind === 'wait') {
+    const ms = Number(body)
+    if (!Number.isFinite(ms) || ms < 0) throw new Error(`--step wait inválido: "${value}".`)
+    return { kind: 'wait', ms }
+  }
+  throw new Error(
+    `--step desconocido: "${value}". Usa click:<nombre>, drag:x1,y1>x2,y2 o wait:<ms>.`,
+  )
 }
 
 /** This worktree's server, and how to stop it when it was started here: idle, it holds 850 MB. */
@@ -127,26 +173,8 @@ async function enterEmpty(context, base) {
   })
 }
 
-/** Clicks the visible control of that name (`a|b`: either), and lets what it opens settle. */
-async function clickByName(page, names) {
-  // An open dialog covers the page: only what is inside can be pressed.
-  const dialog = page.locator('dialog[open]').last()
-  const root = (await dialog.count()) ? dialog : page
-  const controls = names
-    .split('|')
-    .flatMap((name) =>
-      ['button', 'link', 'tab', 'radio', 'menuitemradio'].map((role) =>
-        root.getByRole(role, { name: name.trim(), exact: true }),
-      ),
-    )
-    .reduce((all, one) => all.or(one))
-  await controls
-    .filter({ visible: true })
-    .first()
-    .click({ timeout: 10_000 })
-    .catch((error) => {
-      throw new Error(`--click "${names}": no se pudo pulsar.\n${error.message}`)
-    })
+/** Waits for the network and finite animations to settle. */
+async function settle(page) {
   await page.waitForLoadState('networkidle').catch(() => {})
   // Finite animations only: an endless one never finishes.
   await page.evaluate(() =>
@@ -159,6 +187,43 @@ async function clickByName(page, names) {
   )
 }
 
+/** Clicks the visible control of that name (`a|b`: either), and lets what it opens settle. */
+async function clickByName(page, names) {
+  // An open dialog covers the page: only what is inside can be pressed.
+  const dialog = page.locator('dialog[open]').last()
+  const root = (await dialog.count()) ? dialog : page
+  const controls = names
+    .split('|')
+    .flatMap((name) =>
+      ['button', 'link', 'tab', 'radio', 'menuitemradio'].map((role) =>
+        root.getByRole(role, { name: clickNamePattern(name) }),
+      ),
+    )
+    .reduce((all, one) => all.or(one))
+  await controls
+    .filter({ visible: true })
+    .first()
+    .click({ timeout: 10_000 })
+    .catch((error) => {
+      throw new Error(`--click "${names}": no se pudo pulsar.\n${error.message}`)
+    })
+  await settle(page)
+}
+
+async function dragBy(page, { from, to }) {
+  await page.mouse.move(from.x, from.y, { steps: 8 })
+  await page.mouse.down()
+  await page.mouse.move(to.x, to.y, { steps: 18 })
+  await page.mouse.up()
+  await settle(page)
+}
+
+async function runStep(page, step) {
+  if (step.kind === 'click') await clickByName(page, step.name)
+  else if (step.kind === 'drag') await dragBy(page, step)
+  else await page.waitForTimeout(step.ms)
+}
+
 async function run(argv) {
   const { values, positionals } = parseArgs({
     args: argv,
@@ -168,10 +233,13 @@ async function run(argv) {
       theme: { type: 'string' },
       account: { type: 'string' },
       click: { type: 'string', multiple: true, default: [] },
+      step: { type: 'string', multiple: true, default: [] },
+      video: { type: 'string' },
       empty: { type: 'boolean', default: false },
       full: { type: 'boolean', default: false },
       out: { type: 'string', default: '.scratch/shots' },
       base: { type: 'string' },
+      height: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
   })
@@ -182,36 +250,70 @@ async function run(argv) {
   const widths = values.width.split(',').map(Number)
   if (widths.some((width) => !Number.isInteger(width) || width < 200))
     throw new Error(`Anchos no válidos: ${values.width}.`)
+  const height = values.height === undefined ? null : Number(values.height)
+  if (height !== null && (!Number.isInteger(height) || height < 200))
+    throw new Error(`Alto no válido: ${values.height}.`)
+  const steps = [
+    ...values.click.map((name) => ({ kind: 'click', name })),
+    ...values.step.map(parseStep),
+  ]
+  const targetVideo = values.video ? resolve(values.video) : null
+  if (targetVideo && (positionals.length !== 1 || widths.length !== 1)) {
+    throw new Error('--video graba una ruta y un ancho: pasa una sola ruta y --width <n>.')
+  }
 
   const out = resolve(values.out)
-  mkdirSync(out, { recursive: true })
+  if (!targetVideo) mkdirSync(out, { recursive: true })
+  const videoDir = targetVideo ? mkdtempSync(resolve(tmpdir(), 'finance-shot-')) : null
   const server = values.base ? { url: values.base, stop: () => {} } : await ensureServer()
   const base = server.url
   const browser = await chromium.launch().catch((error) => {
+    if (videoDir) rmSync(videoDir, { recursive: true, force: true })
     server.stop()
     throw error
   })
   try {
     for (const width of widths) {
       const mobile = width < 600
+      const viewportHeight = height ?? (mobile ? 844 : 945)
       const context = await browser.newContext({
-        viewport: { width, height: mobile ? 844 : 945 },
+        viewport: { width, height: viewportHeight },
         deviceScaleFactor: mobile ? 2 : 1,
         isMobile: mobile,
         hasTouch: mobile,
         // Sin la entrada escalonada: la captura sale con los bloques ya en su sitio.
-        reducedMotion: 'reduce',
+        reducedMotion: targetVideo ? 'no-preference' : 'reduce',
         // Oscuro suave es el tema por defecto (DESIGN.md); --theme elige otro.
         colorScheme: 'dark',
+        ...(videoDir
+          ? { recordVideo: { dir: videoDir, size: { width, height: viewportHeight } } }
+          : {}),
       })
       await context.addInitScript((theme) => {
         localStorage.setItem('finance-tour-desktop-seen', '1')
         localStorage.setItem('finance-tour-mobile-seen', '1')
         if (theme) localStorage.setItem('neon-theme', theme)
       }, values.theme ?? null)
+      if (targetVideo) {
+        // The pointer, visible in evidence videos.
+        await context.addInitScript(() => {
+          const mount = () => {
+            const dot = document.createElement('div')
+            dot.style.cssText =
+              'position:fixed;left:0;top:0;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:9999px;border:2px solid white;background:oklch(0.65 0.2 250 / .9);box-shadow:0 2px 10px rgb(0 0 0 / .5);pointer-events:none;z-index:2147483647;transition:transform 80ms linear'
+            document.addEventListener('mousemove', (event) => {
+              dot.style.transform = `translate(${event.clientX}px, ${event.clientY}px)`
+            })
+            document.body.append(dot)
+          }
+          if (document.body) mount()
+          else document.addEventListener('DOMContentLoaded', mount)
+        })
+      }
       if (values.account) await signIn(context, base, values.account)
       if (values.empty) await enterEmpty(context, base)
       const page = await context.newPage()
+      const video = targetVideo ? page.video() : null
       const errors = []
       page.on('pageerror', (error) => errors.push(error.message))
       page.on('console', (message) => {
@@ -222,16 +324,33 @@ async function run(argv) {
         await page.locator('html[data-finance-ready="true"]').waitFor({ timeout: 30_000 })
         await page.waitForLoadState('networkidle').catch(() => {})
         await page.evaluate(() => document.fonts.ready)
-        for (const names of values.click) await clickByName(page, names)
-        const path = resolve(out, shotName(route, width, values))
-        await page.screenshot({ path, fullPage: values.full })
-        console.log(path)
+        const pause = (ms) => (targetVideo ? page.waitForTimeout(ms) : Promise.resolve())
+        await pause(600)
+        for (const step of steps) {
+          await pause(250)
+          await runStep(page, step)
+          await pause(350)
+        }
+        if (targetVideo) {
+          await pause(900)
+          await context.close()
+          if (!video) throw new Error('No se pudo grabar el vídeo.')
+          const recorded = await video.path()
+          mkdirSync(dirname(targetVideo), { recursive: true })
+          copyFileSync(recorded, targetVideo)
+          console.log(targetVideo)
+        } else {
+          const path = resolve(out, shotName(route, width, values))
+          await page.screenshot({ path, fullPage: values.full })
+          console.log(path)
+        }
       }
       if (errors.length) console.log(`Errores de consola a ${width}px:\n  ${errors.join('\n  ')}`)
-      await context.close()
+      if (!targetVideo) await context.close()
     }
   } finally {
     await browser.close()
+    if (videoDir) rmSync(videoDir, { recursive: true, force: true })
     server.stop()
   }
 }

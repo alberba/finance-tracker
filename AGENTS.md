@@ -25,7 +25,9 @@
   the SessionStart hook prints it). Never start dev in the main checkout from a worktree session.
 - See a UI change: `bun run shot <ruta…>` (1512 and 390 px, demo data, `--account` or `--empty` for a
   user with no data, dark theme, no entry animation; starts, and stops, this worktree's server if needed) writes
-  PNGs to `.scratch/shots/`. For a sheet or dialog, open it with `--click "<button name>"`.
+  PNGs to `.scratch/shots/`. For a sheet or dialog, open it with `--click "<button name>"` or
+  repeatable `--step` (`click:<nombre>`, `drag:x1,y1>x2,y2`, `wait:<ms>`); for interaction evidence
+  record `--video captures/x.webm` (recipe in [dev-local](docs/operations/dev-local.md#evidencia-visual-antes-y-despues)).
   Don't write ad-hoc Playwright scripts for screenshots.
 - Browser preview tools (T3 `preview_*`, Claude Browser): run `bun run dev:status` first, because a
   server from an earlier turn is gone (`ERR_CONNECTION_REFUSED`, 6 times). Open your own tab: an
@@ -41,6 +43,8 @@
 - Tests (Vitest, Vue, Astro or Playwright): before writing, modifying or deleting one, read
   [TESTING_STANDARDS.md](TESTING_STANDARDS.md). It is authoritative for test rules; the narrative
   doc is `docs/playwright.md`.
+- Functional UI changes (behavior, not only styles): add or update the E2E case in `tests/e2e`
+  before finishing; see [CONTRIBUTING](CONTRIBUTING.md#pull-requests).
 - Setup, branches, commits and PRs: read [CONTRIBUTING.md](CONTRIBUTING.md).
 - Adding or changing E2E cases, running E2E, CI or browser failures: read
   [playwright](docs/playwright.md).
