@@ -37,6 +37,8 @@ export interface IntegrationConnection {
   id: string
   provider: string
   accountId: string | null
+  /** Provider-defined connection settings, already parsed by its adapter. */
+  settings?: Record<string, unknown> | null
   /** Opaque provider cursor/checkpoint; only advances when a range is closed. */
   cursor: string | null
   lastAttemptAt: string | null
@@ -88,6 +90,56 @@ export interface MovementLink {
   version?: number
   createdAt?: string
   updatedAt?: string
+}
+
+export interface IntegrationSyncCounts {
+  created: number
+  updated: number
+  unchanged: number
+  skipped: number
+}
+
+export interface IntegrationPreviewCandidate {
+  id: string
+  description: string
+  date: string
+}
+
+/** One normalized external record shown by a preview before it is ingested. */
+export interface IntegrationPreviewOperation {
+  externalId: string
+  executedAt: string | null
+  timeZone: string | null
+  side: ProviderOperationSide | null
+  instrumentId: string | null
+  symbol: string | null
+  quantity: string | null
+  unitPrice: string | null
+  fee: string | null
+  amount: string | null
+  currency: string | null
+  compatibility: ProviderOperationCompatibility
+  compatibilityReason: string | null
+  candidates: IntegrationPreviewCandidate[]
+  alreadyImported: boolean
+}
+
+/** A saved preview with its own identity and connection version. */
+export interface IntegrationPreview {
+  id: string
+  connectionId: string
+  connectionVersion: number
+  provider: string
+  accountId: string | null
+  from: number
+  to: number
+  operations: IntegrationPreviewOperation[]
+}
+
+/** Explicit duplicate resolution sent when confirming a preview. */
+export interface IntegrationDuplicateResolution {
+  externalId: string
+  transactionId: string | null
 }
 
 /**

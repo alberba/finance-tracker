@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, primaryKey, index } from 'drizzle-orm/sqlite-core'
+import { sqliteTable, text, integer, primaryKey } from 'drizzle-orm/sqlite-core'
 import { users } from './users'
 import { accounts } from './accounts'
 import type { BitvavoPreview, BitvavoSyncCounts, BitvavoSyncStatus } from '../../lib/bitvavo-types'
@@ -46,20 +46,4 @@ export const bitvavoSkipped = sqliteTable(
     reason: text('reason').notNull(),
   },
   (table) => [primaryKey({ columns: [table.userId, table.externalId] })],
-)
-/** Who did what with an integration, without secrets or remote payloads. */
-export const integrationAuditEvents = sqliteTable(
-  'integration_audit_events',
-  {
-    id: text('id').primaryKey(),
-    userId: text('user_id')
-      .notNull()
-      .references(() => users.id),
-    provider: text('provider').notNull(),
-    action: text('action').notNull(),
-    outcome: text('outcome').notNull(),
-    detail: text('detail', { mode: 'json' }).$type<Record<string, string | number | boolean>>(),
-    createdAt: integer('created_at').notNull(),
-  },
-  (table) => [index('integration_audit_events_user_idx').on(table.userId, table.createdAt)],
 )

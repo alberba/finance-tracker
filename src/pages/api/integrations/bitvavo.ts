@@ -25,6 +25,17 @@ import {
 import type { BitvavoConnectionState } from '../../../lib/bitvavo-types'
 import { runServer } from '../../../lib/server/runtime'
 import { DataEncryptionError } from '../../../lib/server/crypto/data-encryption'
+import {
+  IntegrationCredentialError,
+  IntegrationInputError,
+  IntegrationLeaseError,
+  IntegrationProviderError,
+  IntegrationProviderNotFoundError,
+  IntegrationRateLimitError,
+  IntegrationRetryableError,
+  IntegrationStateError,
+  IntegrationValidationError,
+} from '../../../lib/server/integrations/errors'
 
 const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('preview') }).strict(),
@@ -64,14 +75,29 @@ async function handle(
     } catch (error) {
       if (error instanceof z.ZodError || error instanceof SyntaxError)
         return jsonResponse({ error: 'Configuración o solicitud inválida.' }, 400)
-      if (error instanceof RejectedCommandError || error instanceof NonEuroOperation)
+      if (
+        error instanceof RejectedCommandError ||
+        error instanceof NonEuroOperation ||
+        error instanceof IntegrationValidationError ||
+        error instanceof IntegrationStateError ||
+        error instanceof IntegrationLeaseError ||
+        error instanceof IntegrationInputError ||
+        error instanceof IntegrationProviderNotFoundError
+      )
         return jsonResponse({ error: error.message }, 409)
-      if (error instanceof InvalidCredential) return jsonResponse({ error: error.message }, 422)
-      if (error instanceof RateLimit) return jsonResponse({ error: error.message }, 429)
+      if (error instanceof InvalidCredential || error instanceof IntegrationCredentialError)
+        return jsonResponse({ error: error.message }, 422)
+      if (error instanceof RateLimit || error instanceof IntegrationRateLimitError)
+        return jsonResponse({ error: error.message }, 429)
       // Our own sanitized messages: the provider body never reaches the client.
       if (error instanceof DataEncryptionError)
         return jsonResponse({ error: `Cifrado de credenciales: ${error.message}` }, 503)
-      if (error instanceof ProviderError || error instanceof ImportError)
+      if (
+        error instanceof ProviderError ||
+        error instanceof IntegrationProviderError ||
+        error instanceof IntegrationRetryableError ||
+        error instanceof ImportError
+      )
         return jsonResponse({ error: error.message }, 502)
       throw error
     }

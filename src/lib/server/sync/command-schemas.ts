@@ -1356,10 +1356,12 @@ const canonicalDecimal = Schema.String.check(
 )
 const lastCounts = Schema.NullOr(Schema.Record(Schema.String, Schema.Number))
 
+const integrationSettings = Schema.Record(Schema.String, Schema.Unknown)
 const integrationConnectionRow = Schema.Struct({
   id: nonEmpty,
   provider: nonEmpty,
   accountId: Schema.optional(nullableString),
+  settings: Schema.optional(Schema.NullOr(integrationSettings)),
   cursor: Schema.optional(nullableString),
   lastAttemptAt: Schema.optional(nullableString),
   lastAttemptStatus: Schema.optional(Schema.NullOr(integrationSyncStatus)),
@@ -1375,6 +1377,7 @@ const integrationConnectionDecoded = Schema.Struct({
   id: nonEmpty,
   provider: nonEmpty,
   accountId: Schema.NullOr(Schema.String),
+  settings: Schema.optional(Schema.NullOr(integrationSettings)),
   cursor: Schema.NullOr(Schema.String),
   lastAttemptAt: Schema.NullOr(Schema.String),
   lastAttemptStatus: Schema.NullOr(integrationSyncStatus),
@@ -1393,6 +1396,7 @@ const integrationConnectionRowCodec = rowCodec(
     id: row.id,
     provider: row.provider,
     accountId: row.accountId ?? null,
+    settings: row.settings ?? null,
     cursor: row.cursor ?? null,
     lastAttemptAt: row.lastAttemptAt ?? null,
     lastAttemptStatus: row.lastAttemptStatus ?? null,

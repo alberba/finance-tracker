@@ -252,6 +252,78 @@ export function remove(
   })
 }
 
+/** Creates or replaces the single credential a user stores for a provider. */
+export function upsert(
+  userId: string,
+  provider: string,
+  secret: string,
+  env: DataEncryptionEnv,
+): Effect.Effect<IntegrationCredentialRow, DatabaseError | DataEncryptionError, Database> {
+  return Effect.gen(function* () {
+    const existing = yield* query((db) =>
+      db
+        .select()
+        .from(integrationCredentials)
+        .where(
+          and(
+            eq(integrationCredentials.userId, userId),
+            eq(integrationCredentials.provider, provider),
+          ),
+        ),
+    )
+    const encrypted = yield* encryptValue(env, secret)
+    const now = nowIso()
+    const row = existing[0]
+    const rows = row
+      ? yield* query((db) =>
+          db
+            .update(integrationCredentials)
+            .set({
+              ciphertext: encrypted.ciphertext,
+              keyVersion: encrypted.keyVersion,
+              updatedAt: now,
+              version: row.version + 1,
+            })
+            .where(
+              and(eq(integrationCredentials.id, row.id), eq(integrationCredentials.userId, userId)),
+            )
+            .returning(),
+        )
+      : yield* query((db) =>
+          db
+            .insert(integrationCredentials)
+            .values({
+              userId,
+              provider,
+              ciphertext: encrypted.ciphertext,
+              keyVersion: encrypted.keyVersion,
+              createdAt: now,
+              updatedAt: now,
+            })
+            .returning(),
+        )
+    return yield* toPublicRow(env, rows[0])
+  })
+}
+
+/** Removes the stored credential of a provider without decrypting it. */
+export function removeByProvider(
+  userId: string,
+  provider: string,
+): Effect.Effect<boolean, DatabaseError, Database> {
+  return query((db) =>
+    db
+      .delete(integrationCredentials)
+      .where(
+        and(
+          eq(integrationCredentials.userId, userId),
+          eq(integrationCredentials.provider, provider),
+        ),
+      )
+      .returning({ id: integrationCredentials.id }),
+  ).pipe(Effect.map((rows) => rows.length > 0))
+}
+
 export function bulkInsert(
   userId: string,
   inputs: CreateIntegrationCredentialInput[],

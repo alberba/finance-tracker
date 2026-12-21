@@ -2295,6 +2295,10 @@ export const READ_ONLY_ENTITY_REGISTRY: {
             id: undefined,
             provider: stringOr(row.provider, ''),
             accountId,
+            settings:
+              row.settings && typeof row.settings === 'object' && !Array.isArray(row.settings)
+                ? (row.settings as Record<string, unknown>)
+                : null,
             cursor: optionalString(row.cursor),
             lastAttemptAt: optionalString(row.lastAttemptAt),
             lastAttemptStatus: optionalSyncStatus(row.lastAttemptStatus),

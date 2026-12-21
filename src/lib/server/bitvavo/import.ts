@@ -1,5 +1,4 @@
 import { Data, Effect } from 'effect'
-import { z } from 'zod'
 import Decimal from 'decimal.js'
 import { RejectedCommandError } from '../../../db/repositories/shared'
 import { isTrade } from '../../../domain/transactions/movement-types'
@@ -17,48 +16,81 @@ import type {
   BitvavoSyncCounts,
   BitvavoSyncStatus,
   DuplicateResolution,
+  RemoteOperation,
+  SkippedOperation,
 } from '../../bitvavo-types'
+import type { ProviderRangeResult } from '../integrations/contract'
+import { IntegrationCredentialError, type IntegrationError } from '../integrations/errors'
+import { localDateTime, type BitvavoCredentials } from './client'
 import {
-  InvalidCredential,
-  fetchBitvavoHistory,
-  localDateTime,
-  type BitvavoCredentials,
-  type ClientError,
-} from './client'
+  BITVAVO_OVERLAP_MS,
+  bitvavoAdapter,
+  connectionSchema,
+  type BitvavoConnectionInput,
+  type BitvavoSettings,
+} from './adapter'
+
+export { connectionSchema }
 
 /** Each sync re-reads this much before the cursor to catch remote corrections. */
-export const SYNC_OVERLAP_MS = 7 * 86_400_000
+export const SYNC_OVERLAP_MS = BITVAVO_OVERLAP_MS
 
-const credentialSchema = z
-  .object({
-    apiKey: z.string().trim().min(1).max(512),
-    apiSecret: z.string().trim().min(1).max(512),
-  })
-  .strict()
-
-/** Credentials are optional once connected: omitting both keeps the stored key. */
-export const connectionSchema = z
-  .object({
-    apiKey: z.string().trim().min(1).max(512).optional(),
-    apiSecret: z.string().trim().min(1).max(512).optional(),
-    accountId: z.string().min(1),
-    startDate: z.iso.date(),
-    timeZone: z.string().refine((zone) => {
-      try {
-        new Intl.DateTimeFormat('en', { timeZone: zone })
-        return true
-      } catch {
-        return false
-      }
-    }),
-  })
-  .strict()
-type ConnectionInput = z.infer<typeof connectionSchema>
+type ConnectionInput = BitvavoConnectionInput
 
 export class ImportError extends Data.TaggedError('ImportError')<{ message: string }> {}
 
 type ImportFailure =
-  DatabaseError | DataEncryptionError | RejectedCommandError | ClientError | ImportError
+  DatabaseError | DataEncryptionError | RejectedCommandError | IntegrationError | ImportError
+
+function toHistory(result: ProviderRangeResult): {
+  operations: RemoteOperation[]
+  incompatible: SkippedOperation[]
+} {
+  const operations: RemoteOperation[] = []
+  const incompatible: SkippedOperation[] = []
+  for (const record of result.records) {
+    if (record.compatibility !== 'compatible') {
+      incompatible.push({
+        externalId: record.externalId,
+        executedAt: record.executedAt,
+        reason: record.compatibilityReason,
+      })
+      continue
+    }
+    const instant = Date.parse(record.executedAt)
+    operations.push({
+      provider: 'bitvavo',
+      externalId: record.externalId,
+      executedAt: record.executedAt,
+      timeZone: record.timeZone,
+      ...localDateTime(instant, record.timeZone),
+      side: record.side,
+      symbol: record.symbol,
+      quantity: record.quantity,
+      unitPrice: record.unitPrice,
+      fee: record.fee,
+      cashAmount: record.amount,
+      currency: 'EUR',
+    })
+  }
+  return { operations, incompatible }
+}
+
+function fetchRange(
+  credentials: BitvavoCredentials,
+  settings: BitvavoSettings,
+  range: { from: number; to: number },
+) {
+  return bitvavoAdapter
+    .fetchRange({
+      credentials,
+      settings,
+      from: range.from,
+      to: range.to,
+      cursor: null,
+    })
+    .pipe(Effect.map(toHistory))
+}
 
 const PREVIEW_RETRY =
   'No se pudo completar la importación. Puedes reintentar la misma vista previa.'
@@ -72,27 +104,20 @@ function resumable<A>(
   return effect.pipe(Effect.mapError(() => new ImportError({ message })))
 }
 
-/** First day requested from Bitvavo: UTC midnight minus a day covers every zone. */
-function rangeStart(startDate: string): number {
-  return Math.max(0, Date.parse(`${startDate}T00:00:00Z`) - 86_400_000)
-}
-
 /** Decrypts the stored key and leaves an audit entry of the read. */
 function readCredential(userId: string, env: DataEncryptionEnv) {
   return Effect.gen(function* () {
     const credential = yield* credentials.getByProvider(userId, 'bitvavo', env)
     if (!credential) return yield* Effect.fail(new RejectedCommandError('Conecta Bitvavo primero.'))
     yield* repository.recordAudit(userId, 'credential_read', 'success')
-    return yield* Effect.sync((): BitvavoCredentials =>
-      credentialSchema.parse(JSON.parse(credential.secret)),
-    )
+    return yield* bitvavoAdapter.parseCredentials(credential.secret)
   })
 }
 
 /** The message stored and shown for a failed attempt; never a provider body. */
 function describeFailure(error: unknown): { status: 'failed' | 'attention'; error: string } {
   if (error instanceof DatabaseError) error = error.cause
-  if (error instanceof InvalidCredential)
+  if (error instanceof IntegrationCredentialError)
     return {
       status: 'attention',
       error: 'Bitvavo ha rechazado la clave. Reemplázala por una clave de solo lectura.',
@@ -100,7 +125,15 @@ function describeFailure(error: unknown): { status: 'failed' | 'attention'; erro
   if (
     error instanceof Error &&
     '_tag' in error &&
-    ['RateLimit', 'ProviderError', 'ImportError', 'NonEuroOperation'].includes(String(error._tag))
+    [
+      'IntegrationRateLimitError',
+      'IntegrationProviderError',
+      'IntegrationInputError',
+      'IntegrationValidationError',
+      'IntegrationRetryableError',
+      'IntegrationStateError',
+      'ImportError',
+    ].includes(String(error._tag))
   )
     return { status: 'failed', error: error.message }
   if (error instanceof RejectedCommandError) return { status: 'failed', error: error.message }
@@ -178,17 +211,26 @@ export function configureBitvavo(
     let envelope = null
     if (secret) {
       // Validate the key using the same read-only endpoint before persisting it.
-      yield* fetchBitvavoHistory(secret, {
-        from: Date.now() - 86400000,
-        to: Date.now(),
-        timeZone: config.timeZone,
-      }).pipe(
-        Effect.tapError(() =>
-          repository
-            .recordAudit(userId, 'configure', 'failed', { credentialReplaced: true })
-            .pipe(Effect.ignore),
-        ),
-      )
+      yield* bitvavoAdapter
+        .validateCredentials({
+          credentials: secret,
+          settings: { startDate: config.startDate, timeZone: config.timeZone },
+          account: {
+            id: account.id,
+            name: account.name,
+            kind: account.kind,
+            currency: account.currency,
+            isArchived: account.isArchived,
+          },
+          now: Date.now(),
+        })
+        .pipe(
+          Effect.tapError(() =>
+            repository
+              .recordAudit(userId, 'configure', 'failed', { credentialReplaced: true })
+              .pipe(Effect.ignore),
+          ),
+        )
       envelope = yield* encryptValue(env, JSON.stringify(secret))
     }
     const settings = {
@@ -224,17 +266,19 @@ export function previewBitvavo(
     if (!config) return yield* Effect.fail(new RejectedCommandError('Conecta Bitvavo primero.'))
     const secret = yield* readCredential(userId, env)
     // Start at UTC midnight and filter by the configured local date to include all zones.
-    const from = rangeStart(config.startDate)
+    const from = bitvavoAdapter.initialFrom(
+      { startDate: config.startDate, timeZone: config.timeZone },
+      Date.now(),
+    )
     const to = Date.now()
-    const history = yield* fetchBitvavoHistory(secret, {
-      from,
-      to,
-      timeZone: config.timeZone,
-      startDate: config.startDate,
-    }).pipe(
+    const history = yield* fetchRange(
+      secret,
+      { startDate: config.startDate, timeZone: config.timeZone },
+      { from, to },
+    ).pipe(
       // A revoked key asks for attention here too, not only during a sync.
       Effect.tapError((error) =>
-        error instanceof InvalidCredential ? recordFailure(userId, error) : Effect.void,
+        error instanceof IntegrationCredentialError ? recordFailure(userId, error) : Effect.void,
       ),
     )
     const movements = yield* transactions.listByUser(userId)
@@ -447,7 +491,8 @@ export function syncBitvavo(
     yield* repository.acquire(userId, token)
     return yield* Effect.gen(function* () {
       const secret = yield* readCredential(userId, env)
-      const start = rangeStart(connection.startDate)
+      const settings = { startDate: connection.startDate, timeZone: connection.timeZone }
+      const start = bitvavoAdapter.initialFrom(settings, Date.now())
       let from =
         connection.cursor == null ? start : Math.max(start, connection.cursor - SYNC_OVERLAP_MS)
       if (options.retrySkipped) {
@@ -457,12 +502,7 @@ export function syncBitvavo(
         if (instants.length) from = Math.max(start, Math.min(from, Math.min(...instants) - 1000))
       }
       const to = Date.now()
-      const history = yield* fetchBitvavoHistory(secret, {
-        from,
-        to,
-        timeZone: connection.timeZone,
-        startDate: connection.startDate,
-      })
+      const history = yield* fetchRange(secret, settings, { from, to })
       const operations = history.operations.filter((op) => op.date >= connection.startDate)
       const counts: BitvavoSyncCounts = {
         created: 0,
