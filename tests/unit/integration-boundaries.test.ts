@@ -91,3 +91,48 @@ describe('frontera de Bitvavo tras migrar al modelo genérico (#661)', () => {
     expect(offenders).toEqual([])
   })
 })
+
+/**
+ * #665: the fake adapter lives only under tests/fixtures and is registered
+ * explicitly from tests. Outside Bitvavo's adapter/facade, its dedicated
+ * panel/import UI (still present until #664) and its contract tests, no
+ * domain, reconciliation, common engine, store or generic UI module may name
+ * Bitvavo or import the fake fixture.
+ */
+const BITVAVO_OWNED_MODULES = [
+  'src/lib/server/bitvavo/',
+  'src/lib/client/bitvavo-api.ts',
+  'src/composables/useBitvavoImport.ts',
+  'src/pages/api/integrations/bitvavo.ts',
+  'src/neon/sections/settings/NeonBitvavoPanel.vue',
+  'src/neon/sections/settings/bitvavo-status.ts',
+  'src/neon/sections/settings/NeonConnectionsBlock.vue',
+  'src/neon/sections/data/NeonDataBitvavo.vue',
+  'src/neon/sections/data/NeonDataImportFlow.vue',
+  'src/neon/sections/data/NeonDataTransfer.vue',
+  'src/neon/sections/data/view-model.ts',
+  'src/neon/onboarding/steps/SetupInvestment.vue',
+  'src/config/provider-account-rules.ts',
+]
+
+describe('frontera de proveedor adicional (#665)', () => {
+  it('solo los módulos Bitvavo permitidos contienen el literal o imports del proveedor', () => {
+    const owned = (file: string) =>
+      BITVAVO_OWNED_MODULES.some((entry) =>
+        entry.endsWith('/') ? file.startsWith(entry) : file === entry,
+      )
+    const offenders = sourceFiles(['.ts', '.vue', '.astro'])
+      .map((file) => relative(ROOT, file))
+      .filter((file) => !owned(file) && /bitvavo/i.test(readFileSync(join(ROOT, file), 'utf8')))
+    expect(offenders).toEqual([])
+  })
+
+  it('el adaptador falso y la suite de contrato no aparecen en producción', () => {
+    const forbidden =
+      /fake-broker|fake-minimal|fake-provider-adapter|FAKE_PROVIDER_|tests\/fixtures|describeProviderAdapterContract/i
+    const offenders = sourceFiles(['.ts', '.vue', '.astro'])
+      .filter((file) => forbidden.test(readFileSync(file, 'utf8')))
+      .map((file) => relative(ROOT, file))
+    expect(offenders).toEqual([])
+  })
+})
