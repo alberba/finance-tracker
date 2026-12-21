@@ -31,8 +31,13 @@ export class BitvavoPage {
     await expect(this.panel.getByRole('button', { name: 'Preparar vista previa' })).toBeVisible()
   }
   async preview() {
+    await this.previewFor(1, 1)
+  }
+  async previewFor(buys: number, sells: number) {
     await this.panel.getByRole('button', { name: 'Preparar vista previa' }).click()
-    await expect(this.panel.getByRole('heading', { name: '1 compras · 1 ventas' })).toBeVisible()
+    await expect(
+      this.panel.getByRole('heading', { name: `${buys} compras · ${sells} ventas` }),
+    ).toBeVisible()
   }
   async confirm() {
     await this.panel.getByRole('button', { name: 'Confirmar importación completa' }).click()
