@@ -118,3 +118,24 @@ export function fromUnitPriceDecimal(value: string | number): number {
 export function roundUnitPrice(value: number | string): number {
   return fromUnitPriceDecimal(toUnitPriceDecimal(value))
 }
+
+const CanonicalDecimal = Decimal.clone({ precision: 100 })
+
+/**
+ * Normalizes an exact decimal value as the canonical TEXT stored for provider
+ * records: plain decimal notation (no exponent), trailing zeros trimmed and
+ * zero always `'0'`. Preserves the digits given instead of rounding to a
+ * fixed scale, unlike unit prices which keep at most 12 decimals (#505).
+ */
+export function toCanonicalDecimal(value: number | string): string {
+  const decimal = new CanonicalDecimal(value)
+  if (!decimal.isFinite()) {
+    throw new RangeError(`Decimal no finito: ${String(value)}`)
+  }
+  return decimal.isZero() ? '0' : decimal.toFixed()
+}
+
+/** Whether a string is already a canonical decimal as {@link toCanonicalDecimal} writes it. */
+export function isCanonicalDecimal(value: string): boolean {
+  return value !== '-0' && /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value)
+}

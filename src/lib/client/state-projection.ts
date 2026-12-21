@@ -17,13 +17,16 @@ import { DEFAULT_INVESTMENT_GROUPING } from '../investment-grouping'
 import { asMonth, type Month } from '../month'
 import {
   type DecodedCatalogInstrument,
+  type DecodedReadOnlyEntity,
   type DecodedSettings,
   type DecodedSubscription,
   type DecodedSyncEntity,
   type DecodedTwrLiquidityAccount,
+  type ReadOnlyEntityType,
   type SyncEntityType,
 } from '../server/sync/command-schemas'
 import type { DecodedCashMappingRow } from './sync-read-model'
+import type { MovementProvenance } from '../integration-types'
 import { isValidISODate, monthFromISO, todayISO } from '../../scripts/utils'
 
 /**
@@ -38,7 +41,13 @@ type SyncEntityCollections = {
   ]: DecodedSyncEntity<E>[]
 }
 
-export interface SyncBootstrap extends SyncEntityCollections {
+type ReadOnlyEntityCollections = {
+  [
+    E in ReadOnlyEntityType as (typeof import('../server/sync/command-schemas').READ_ONLY_COLLECTIONS)[E]
+  ]: DecodedReadOnlyEntity<E>[]
+}
+
+export interface SyncBootstrap extends SyncEntityCollections, ReadOnlyEntityCollections {
   revision: number
   settings: DecodedSettings | null
   instruments?: DecodedCatalogInstrument[]
@@ -67,6 +76,45 @@ function subscriptionStartDate(subscription: DecodedSubscription): string {
 
   const createdDate = (subscription.createdAt ?? '').slice(0, 10)
   return isValidISODate(createdDate) ? createdDate : ''
+}
+
+/** Projects the link/operation of a movement into generic provider provenance (#659). */
+function projectMovementProvenance(
+  link:
+    | {
+        provider: string
+        connectionId: string
+        providerOperationId: string
+        role: 'origin' | 'mirror'
+        reason: string | null
+        confidence: string | null
+        linkedAt: string
+      }
+    | undefined,
+  operation: { externalId: string; compatibility: string } | undefined,
+  recurring: boolean,
+): MovementProvenance | undefined {
+  if (!link && !recurring) {
+    return undefined
+  }
+  return {
+    ...(link
+      ? {
+          provider: link.provider,
+          connectionId: link.connectionId,
+          providerOperationId: link.providerOperationId,
+          ...(operation ? { externalId: operation.externalId } : {}),
+          role: link.role,
+          reason: link.reason,
+          confidence: link.confidence,
+          linkedAt: link.linkedAt,
+          ...(operation
+            ? { compatibility: operation.compatibility as MovementProvenance['compatibility'] }
+            : {}),
+        }
+      : {}),
+    recurring,
+  }
 }
 
 /** Projects the decoded read model into the UI's `State` (#620: field shapes already decoded on entry). */
@@ -141,6 +189,22 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
   // The catalog by its own id (#622): an operation's `instrumentId` is
   // always this id, in the command, the row, the export and the State.
   const catalogById = new Map((bootstrap.instruments || []).map((item) => [item.id, item] as const))
+  // Generic provenance (#659): server-owned links/operations arrive read-only
+  // in the bootstrap/read model; a movement shows its provider and whether a
+  // confirmed recurring occurrence points at it, with no provider type here.
+  const linkByTransactionId = new Map(
+    bootstrap.movementLinks.map((link) => [link.transactionId, link] as const),
+  )
+  const operationById = new Map(
+    bootstrap.providerOperations.map((operation) => [operation.id, operation] as const),
+  )
+  const recurringTransactionIds = new Set(
+    bootstrap.pendingMovements
+      .filter(
+        (pending) => pending.status === 'confirmed' && typeof pending.transactionId === 'string',
+      )
+      .map((pending) => pending.transactionId as string),
+  )
   projected.transactions = bootstrap.transactions.map((transaction) => {
     // The decoded row already carries the flattened operation (#623); the
     // only operation reading left here is the derived symbol.
@@ -151,6 +215,10 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       ? bootstrap.userInstruments.find((row) => row.instrumentId === transaction.instrumentId)
       : undefined
     const derivedSymbol = instrument?.symbol ?? pendingLink?.symbol ?? transaction.symbol
+    const link = linkByTransactionId.get(transaction.id)
+    const linkedOperation = link ? operationById.get(link.providerOperationId) : undefined
+    const recurring = recurringTransactionIds.has(transaction.id)
+    const provenance = projectMovementProvenance(link, linkedOperation, recurring)
     return {
       // Movements keep the server's own id (#611): the local id the client
       // minted at creation already is that primary key (ADR 0001).
@@ -169,6 +237,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       declared: transaction.declared ?? false,
       movementCurrency: transaction.currency || projected.currency,
       ...(transaction.remoteOperation ? { remoteOperation: transaction.remoteOperation } : {}),
+      ...(provenance ? { provenance } : {}),
       ...(transaction.side
         ? {
             side: transaction.side,

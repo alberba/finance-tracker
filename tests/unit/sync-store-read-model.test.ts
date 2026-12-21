@@ -24,6 +24,9 @@ const EMPTY = {
   wealthSnapshots: [],
   stockeventsSymbolMappings: [],
   stockeventsCashSyncEntries: [],
+  integrationConnections: [],
+  providerOperations: [],
+  movementLinks: [],
 }
 const REMOTE_ACCOUNT = {
   id: 'remote-account',

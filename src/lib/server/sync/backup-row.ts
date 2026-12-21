@@ -15,7 +15,7 @@ import type { MovementOperationInput } from '../../../db/repositories/transactio
 import { inferInstrumentType, marketKeyFor } from '../../../domain/investment/symbol-matching'
 import { isInvestmentSide, type InstrumentType } from '../../../scripts/types'
 import { nestOperation } from '../../operation'
-import type { SyncEntityType } from './command-schemas'
+import type { ReadModelEntityType } from './command-schemas'
 
 export type BackupRow = Record<string, unknown>
 
@@ -33,9 +33,9 @@ export type AllFields<T> = { [K in keyof Required<T>]: T[K] }
  */
 export interface BackupRefs {
   /** The new id of a required reference; `undefined` when absent or not imported. */
-  id(entityType: SyncEntityType, oldId: unknown): string | undefined
+  id(entityType: ReadModelEntityType, oldId: unknown): string | undefined
   /** A nullable reference: `null` when the row carries none, `undefined` when it names a row that did not import. */
-  optionalId(entityType: SyncEntityType, oldId: unknown): string | null | undefined
+  optionalId(entityType: ReadModelEntityType, oldId: unknown): string | null | undefined
   /** Exported catalog id → catalog id in this deployment (#622), filled from the backup's `instruments`. */
   instruments: Map<string, string>
   /** Counts a nested child (an allocation, a balance) under its own key. */

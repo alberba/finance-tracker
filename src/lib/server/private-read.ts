@@ -56,8 +56,17 @@ import type { SubscriptionRow } from '../../db/repositories/subscriptions'
 import type { InvestmentTradeDetailRow, TransactionRow } from '../../db/repositories/transactions'
 import type { UserSettingsRow } from '../../db/repositories/user-settings'
 import type { SnapshotBalanceRow, WealthSnapshotRow } from '../../db/repositories/wealth'
-import { SYNC_ENTITY_TYPES } from './sync/command-schemas'
-import { SYNC_ENTITY_REGISTRY } from './sync/entity-registry'
+import type {
+  IntegrationConnectionRow,
+  MovementLinkRow,
+  ProviderOperationRow,
+} from '../../db/repositories/integrations'
+import {
+  READ_ONLY_ENTITY_TYPES,
+  SYNC_ENTITY_TYPES,
+  type ReadOnlyEntityType,
+} from './sync/command-schemas'
+import { READ_ONLY_ENTITY_REGISTRY, SYNC_ENTITY_REGISTRY } from './sync/entity-registry'
 
 /**
  * Every private collection, with its nested relation already attached in the
@@ -81,6 +90,10 @@ export interface PrivateDataset {
   stockeventsSymbolMappings: StockeventsSymbolMappingRow[]
   stockeventsCashMappings: StockeventsCashMappingRow[]
   stockeventsCashSyncEntries: StockeventsCashSyncEntryRow[]
+  /** Server-owned read-only provenance collections (#659): always full. */
+  integrationConnections: IntegrationConnectionRow[]
+  providerOperations: ProviderOperationRow[]
+  movementLinks: MovementLinkRow[]
 }
 
 export function readPrivateDataset(
@@ -90,38 +103,54 @@ export function readPrivateDataset(
   return Effect.gen(function* () {
     const year = options.year
 
-    const [settings, twrLiquidityAccounts, stockeventsCashMappings, entityCollections] =
-      yield* Effect.all(
-        [
-          userSettingsRepository.get(userId),
-          accountsRepository.listTwrLiquidityAccountsByUser(userId),
-          stockeventsCashMappingsRepository.listMappingsByUser(userId),
-          Effect.all(
-            SYNC_ENTITY_TYPES.map((entityType) =>
-              Effect.gen(function* () {
-                const entry = SYNC_ENTITY_REGISTRY[entityType]
-                const listed = yield* entry.repository.list(userId)
-                const rows =
-                  year === undefined || !entry.yearFilter
-                    ? listed
-                    : listed.filter((row) =>
-                        entry.yearFilter!(row as { date?: unknown; year?: unknown }, year),
-                      )
-                const attached = entry.attach ? yield* entry.attach(userId, rows) : rows
-                return [entry.collection, attached] as const
-              }),
-            ),
-            { concurrency: 'unbounded' },
+    const [
+      settings,
+      twrLiquidityAccounts,
+      stockeventsCashMappings,
+      entityCollections,
+      readOnlyCollections,
+    ] = yield* Effect.all(
+      [
+        userSettingsRepository.get(userId),
+        accountsRepository.listTwrLiquidityAccountsByUser(userId),
+        stockeventsCashMappingsRepository.listMappingsByUser(userId),
+        Effect.all(
+          SYNC_ENTITY_TYPES.map((entityType) =>
+            Effect.gen(function* () {
+              const entry = SYNC_ENTITY_REGISTRY[entityType]
+              const listed = yield* entry.repository.list(userId)
+              const rows =
+                year === undefined || !entry.yearFilter
+                  ? listed
+                  : listed.filter((row) =>
+                      entry.yearFilter!(row as { date?: unknown; year?: unknown }, year),
+                    )
+              const attached = entry.attach ? yield* entry.attach(userId, rows) : rows
+              return [entry.collection, attached] as const
+            }),
           ),
-        ] as const,
-        { concurrency: 'unbounded' },
-      )
+          { concurrency: 'unbounded' },
+        ),
+        Effect.all(
+          READ_ONLY_ENTITY_TYPES.map((entityType: ReadOnlyEntityType) =>
+            Effect.gen(function* () {
+              const entry = READ_ONLY_ENTITY_REGISTRY[entityType]
+              const rows = yield* entry.repository.list(userId)
+              return [entry.collection, rows] as const
+            }),
+          ),
+          { concurrency: 'unbounded' },
+        ),
+      ] as const,
+      { concurrency: 'unbounded' },
+    )
 
     return {
       settings: settings ?? null,
       twrLiquidityAccounts,
       stockeventsCashMappings,
       ...Object.fromEntries(entityCollections),
+      ...Object.fromEntries(readOnlyCollections),
     } as unknown as PrivateDataset
   })
 }

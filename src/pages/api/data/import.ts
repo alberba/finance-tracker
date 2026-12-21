@@ -47,8 +47,16 @@ import { DATA_EXPORT_FORMAT } from '../../../lib/data-export-format'
 import { wipeUserData } from '../../../lib/server/wipe-user-data'
 import { marketKeyFor } from '../../../domain/investment/symbol-matching'
 import { isInvestmentSide } from '../../../scripts/types'
-import { SYNC_ENTITY_TYPES, type SyncEntityType } from '../../../lib/server/sync/command-schemas'
-import { SYNC_ENTITY_REGISTRY } from '../../../lib/server/sync/entity-registry'
+import {
+  READ_MODEL_ENTITY_TYPES,
+  READ_ONLY_ENTITY_TYPES,
+  SYNC_ENTITY_TYPES,
+  type ReadModelEntityType,
+} from '../../../lib/server/sync/command-schemas'
+import {
+  READ_ONLY_ENTITY_REGISTRY,
+  SYNC_ENTITY_REGISTRY,
+} from '../../../lib/server/sync/entity-registry'
 import {
   asRows,
   instrumentTypeOf,
@@ -145,10 +153,10 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
         await runServer(tx, wipeUserData(userId))
       }
       // Old id in the backup → new id, per entity.
-      const idMaps = new Map<SyncEntityType, Map<string, string>>(
-        SYNC_ENTITY_TYPES.map((entityType) => [entityType, new Map<string, string>()]),
+      const idMaps = new Map<ReadModelEntityType, Map<string, string>>(
+        READ_MODEL_ENTITY_TYPES.map((entityType) => [entityType, new Map<string, string>()]),
       )
-      const newId = (entityType: SyncEntityType, oldId: unknown) =>
+      const newId = (entityType: ReadModelEntityType, oldId: unknown) =>
         typeof oldId === 'string' ? idMaps.get(entityType)?.get(oldId) : undefined
       const refs: BackupRefs = {
         id: newId,
@@ -183,6 +191,22 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
       // decodes and restores its own rows; the import records the new ids.
       for (const entityType of SYNC_ENTITY_TYPES) {
         const { collection, backup } = SYNC_ENTITY_REGISTRY[entityType]
+        for (const row of asRows(body[collection])) {
+          const input = await runServer(tx, backup.decode(row, refs))
+          if (!input) {
+            bump(skipped, collection)
+            continue
+          }
+          const created = await runServer(tx, backup.restore(userId, input as never, refs))
+          if (typeof row.id === 'string') idMaps.get(entityType)?.set(row.id, created.id)
+          bump(imported, collection)
+        }
+      }
+
+      // Read-only integration collections after their dependencies (#659):
+      // connections → provider operations → movement links.
+      for (const entityType of READ_ONLY_ENTITY_TYPES) {
+        const { collection, backup } = READ_ONLY_ENTITY_REGISTRY[entityType]
         for (const row of asRows(body[collection])) {
           const input = await runServer(tx, backup.decode(row, refs))
           if (!input) {

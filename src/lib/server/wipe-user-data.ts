@@ -24,6 +24,7 @@ import * as marketRepository from '../../db/repositories/market'
 import * as stockeventsSymbolMappingsRepository from '../../db/repositories/stockevents-symbol-mappings'
 import * as stockeventsCashMappingsRepository from '../../db/repositories/stockevents-cash-mappings'
 import * as userSettingsRepository from '../../db/repositories/user-settings'
+import * as integrationsRepository from '../../db/repositories/integrations'
 import type { Database, DatabaseError } from '../../db/database'
 
 export function wipeUserData(userId: string): Effect.Effect<void, DatabaseError, Database> {
@@ -41,6 +42,9 @@ export function wipeUserData(userId: string): Effect.Effect<void, DatabaseError,
       budgetEntries,
       goals,
       transactions,
+      movementLinks,
+      providerOperations,
+      integrationConnections,
       twrLiquidityAccounts,
       categories,
       accounts,
@@ -58,6 +62,9 @@ export function wipeUserData(userId: string): Effect.Effect<void, DatabaseError,
         budgetEntriesRepository.listByUser(userId),
         goalsRepository.listByUser(userId),
         transactionsRepository.listByUser(userId),
+        integrationsRepository.listMovementLinksByUser(userId),
+        integrationsRepository.listProviderOperationsByUser(userId),
+        integrationsRepository.listConnectionsByUser(userId),
         accountsRepository.listTwrLiquidityAccountsByUser(userId),
         accountsRepository.listCategoriesByUser(userId),
         accountsRepository.listByUser(userId),
@@ -108,6 +115,17 @@ export function wipeUserData(userId: string): Effect.Effect<void, DatabaseError,
     }
     for (const goal of goals) {
       yield* goalsRepository.remove(userId, goal.id)
+    }
+    // Read-only integration provenance (#659): links first, then records and
+    // connections, so deleting the accounts/movements below never trips a FK.
+    for (const link of movementLinks) {
+      yield* integrationsRepository.removeMovementLink(userId, link.id)
+    }
+    for (const operation of providerOperations) {
+      yield* integrationsRepository.removeProviderOperation(userId, operation.id)
+    }
+    for (const connection of integrationConnections) {
+      yield* integrationsRepository.removeConnection(userId, connection.id)
     }
     for (const transaction of transactions) {
       yield* transactionsRepository.remove(userId, transaction.id)

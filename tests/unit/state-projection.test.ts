@@ -49,6 +49,9 @@ function bootstrap(): SyncBootstrap {
     userInstruments: [],
     stockeventsSymbolMappings: [],
     stockeventsCashSyncEntries: [],
+    integrationConnections: [],
+    providerOperations: [],
+    movementLinks: [],
   }
 }
 
@@ -348,5 +351,85 @@ describe('projectSyncState', () => {
     )
     expect(state.quotes['local-catalog']).toBeUndefined()
     expect(state.transactions[0].instrumentId).toBe('catalog-1')
+  })
+
+  it('projects generic provider provenance from the movement link (#659)', () => {
+    const b = bootstrap()
+    b.providerOperations = [
+      {
+        id: 'operation-1',
+        connectionId: 'connection-1',
+        provider: 'broker-x',
+        externalId: 'ext-1',
+        executedAt: '2026-01-10T09:00:00.000Z',
+        timeZone: 'Europe/Madrid',
+        side: 'buy',
+        instrumentId: null,
+        symbol: 'ABC',
+        quantity: '2.5',
+        unitPrice: '12.34',
+        fee: '0.5',
+        amount: '31.35',
+        currency: 'EUR',
+        compatibility: 'compatible',
+        compatibilityReason: null,
+        version: 1,
+      },
+    ]
+    b.movementLinks = [
+      {
+        id: 'link-1',
+        provider: 'broker-x',
+        connectionId: 'connection-1',
+        providerOperationId: 'operation-1',
+        transactionId: 'server-transaction',
+        role: 'origin',
+        reason: 'Enlace automático',
+        confidence: 'high',
+        linkedAt: '2026-01-10T10:00:00.000Z',
+        version: 1,
+      },
+    ]
+
+    const state = projectSyncState(b)
+
+    expect(state.transactions[0].provenance).toEqual({
+      provider: 'broker-x',
+      connectionId: 'connection-1',
+      providerOperationId: 'operation-1',
+      externalId: 'ext-1',
+      role: 'origin',
+      reason: 'Enlace automático',
+      confidence: 'high',
+      linkedAt: '2026-01-10T10:00:00.000Z',
+      compatibility: 'compatible',
+      recurring: false,
+    })
+  })
+
+  it('marks recurring provenance from a confirmed occurrence even without a provider link (#659)', () => {
+    const b = bootstrap()
+    const pending = {
+      id: 'pending-1',
+      occurrenceKey: 'rule-1:2026-01-10',
+      ruleId: 'rule-1',
+      occurrenceDate: '2026-01-10',
+      accountingMonth: null,
+      accountId: 'server-account',
+      destinationAccountId: null,
+      categoryId: null,
+      type: 'expense' as const,
+      description: '',
+      transactionId: 'server-transaction',
+      createdAt: '',
+      updatedAt: '',
+      amount: 100,
+      status: 'pending' as const,
+    }
+    b.pendingMovements = [pending]
+
+    expect(projectSyncState(b).transactions[0].provenance).toBeUndefined()
+    b.pendingMovements = [{ ...pending, status: 'confirmed' as const }]
+    expect(projectSyncState(b).transactions[0].provenance).toEqual({ recurring: true })
   })
 })

@@ -123,6 +123,9 @@ describe('schema integrity contract', () => {
       ['stockevents_symbol_mappings', ['user_id', 'stockevents_symbol']],
       ['user_instruments', ['user_id', 'instrument_id']],
       ['market_instruments', ['normalized_symbol', 'market']],
+      ['provider_operations', ['connection_id', 'external_id']],
+      ['movement_links', ['transaction_id']],
+      ['movement_links', ['provider_operation_id']],
     ]
 
     for (const [table, columns] of expectedUniqueKeys) {

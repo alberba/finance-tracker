@@ -1,4 +1,5 @@
 import type { DashboardLayoutPreference } from '../lib/dashboard-layout'
+import type { MovementProvenance } from '../lib/integration-types'
 import type { InvestmentGrouping } from '../lib/investment-grouping'
 import type { Month } from '../lib/month'
 import type {
@@ -160,6 +161,8 @@ export type Transaction = Writable<
   /** Client-side linkage to the subscription that generated this movement; never stored. */
   subscriptionId?: string
   subscriptionChargeDate?: string
+  /** Generic provenance (provider link and/or confirmed recurring occurrence), derived by the projection (#659). */
+  provenance?: MovementProvenance
 }
 
 /**

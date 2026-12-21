@@ -23,6 +23,7 @@ import type { RemoteOperation } from '../../lib/bitvavo-types'
 import {
   investmentTradeDetails,
   marketInstruments,
+  movementLinks,
   syncCommands,
   transactions,
   userInstruments,
@@ -173,6 +174,16 @@ async function createSql(
   return toTransactionRow(row)
 }
 
+/** Whether the movement is linked to a server-owned external record (#659). */
+async function hasMovementLinkSql(db: Db, userId: string, transactionId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: movementLinks.id })
+    .from(movementLinks)
+    .where(and(eq(movementLinks.userId, userId), eq(movementLinks.transactionId, transactionId)))
+    .limit(1)
+  return Boolean(row)
+}
+
 async function updateSql(
   db: Db,
   userId: string,
@@ -184,10 +195,15 @@ async function updateSql(
   if (!existing) {
     return undefined
   }
-  if (existing.remoteOperation) {
+  const linked = await hasMovementLinkSql(db, userId, id)
+  if (existing.remoteOperation || linked) {
     const allowed = new Set(['declared', 'description', 'categoryId'])
     if (Object.keys(input).some((key) => !allowed.has(key))) {
-      throw new RejectedCommandError('Bitvavo gobierna los campos financieros de este movimiento.')
+      throw new RejectedCommandError(
+        existing.remoteOperation
+          ? 'Bitvavo gobierna los campos financieros de este movimiento.'
+          : 'El proveedor gobierna los campos financieros de este movimiento.',
+      )
     }
   }
   await assertOwnedReferences(db, userId, {
@@ -272,6 +288,8 @@ async function removeSql(
   }
   if (existing.remoteOperation)
     throw new RejectedCommandError('No se puede borrar un movimiento de Bitvavo.')
+  if (await hasMovementLinkSql(db, userId, id))
+    throw new RejectedCommandError('No se puede borrar un movimiento con vínculo externo.')
   // The FK has no ON DELETE CASCADE and SQLite enforces it.
   await db
     .delete(investmentTradeDetails)

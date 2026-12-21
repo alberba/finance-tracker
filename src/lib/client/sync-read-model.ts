@@ -24,18 +24,24 @@ import { Schema } from 'effect'
 
 import { validator } from '../schema'
 import {
+  READ_MODEL_COLLECTIONS,
+  READ_MODEL_ENTITY_TYPES,
+  READ_ONLY_COLLECTIONS as REGISTRY_READ_ONLY_COLLECTIONS,
   SYNC_COLLECTIONS as REGISTRY_COLLECTIONS,
   SYNC_ENTITY_TYPES,
   catalogInstrumentDecodedValidator,
   catalogInstrumentRowValidator,
   entityDecodedValidators,
   entityRowValidators,
+  readOnlyEntityDecodedValidators,
+  readOnlyEntityRowValidators,
   settingsDecodedValidator,
   settingsRowValidator,
   transactionOperationSchema,
   type DecodedCatalogInstrument,
   type DecodedSettings,
-  type DecodedSyncEntity,
+  type ReadModelEntityType,
+  type ReadOnlyEntityType,
   type SyncCommandInput,
   type SyncEntityType,
 } from '../server/sync/command-schemas'
@@ -48,6 +54,8 @@ export const SYNC_COLLECTIONS = REGISTRY_COLLECTIONS satisfies Record<
   SyncEntityType,
   keyof SyncBootstrap
 >
+export { READ_MODEL_COLLECTIONS }
+export const READ_ONLY_COLLECTIONS = REGISTRY_READ_ONLY_COLLECTIONS
 
 /**
  * Where each entity lands in the projected `State` (#626 review): derived
@@ -73,12 +81,13 @@ export const STATE_COLLECTIONS: Record<SyncEntityType, (state: State) => unknown
 
 /**
  * Version of the decoded read-model shape the cache stores (#620; bumped by
- * #623 when the decoded movement flattened its operation, and by the #626
- * review when the catalog instrument decoded `assetClass` to `type`). A
- * cache written by another shape version is discarded whole (bootstrap and
+ * #623 when the decoded movement flattened its operation, by the #626 review
+ * when the catalog instrument decoded `assetClass` to `type`, and by #659
+ * when the read-only integration collections joined the bootstrap). A cache
+ * written by another shape version is discarded whole (bootstrap and
  * per-entity stores, never the outbox) and the next sync is a full one.
  */
-export const READ_MODEL_SHAPE_VERSION = 3
+export const READ_MODEL_SHAPE_VERSION = 4
 
 export interface RemoteChange {
   revision?: number
@@ -123,7 +132,7 @@ const bootstrapShape = validator(
     revision: nonNegativeInt,
     settings: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
     ...Object.fromEntries(
-      Object.values(SYNC_COLLECTIONS).map((collection) => [
+      Object.values(READ_MODEL_COLLECTIONS).map((collection) => [
         collection,
         Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
       ]),
@@ -139,15 +148,29 @@ const bootstrapShape = validator(
   { onExcessProperty: 'ignore' },
 )
 
-function decodeRows<T extends SyncEntityType>(
-  entityType: T,
+function validatorFor(
+  entityType: ReadModelEntityType,
+  fromCache: boolean,
+): { safeParse(input: unknown): { success: true; data: unknown } | { success: false } } {
+  if ((SYNC_ENTITY_TYPES as readonly string[]).includes(entityType)) {
+    const type = entityType as SyncEntityType
+    return (fromCache ? entityDecodedValidators[type] : entityRowValidators[type]) as never
+  }
+  const type = entityType as ReadOnlyEntityType
+  return (
+    fromCache ? readOnlyEntityDecodedValidators[type] : readOnlyEntityRowValidators[type]
+  ) as never
+}
+
+function decodeRows(
+  entityType: ReadModelEntityType,
   rows: unknown[],
-  validators: typeof entityRowValidators | typeof entityDecodedValidators,
-): DecodedSyncEntity<T>[] {
+  fromCache: boolean,
+): unknown[] {
   return rows.map((row) => {
-    const parsed = validators[entityType].safeParse(row)
+    const parsed = validatorFor(entityType, fromCache).safeParse(row)
     if (!parsed.success) throw new Error('invalid row')
-    return parsed.data as DecodedSyncEntity<T>
+    return parsed.data
   })
 }
 
@@ -186,10 +209,9 @@ function parseModel(input: unknown, fromCache: boolean): SyncBootstrap {
       settings = parsedSettings.data
     }
     const collections = Object.fromEntries(
-      SYNC_ENTITY_TYPES.map((entityType) => {
-        const collection = SYNC_COLLECTIONS[entityType]
-        const validators = fromCache ? entityDecodedValidators : entityRowValidators
-        return [collection, decodeRows(entityType, wire[collection] as unknown[], validators)]
+      READ_MODEL_ENTITY_TYPES.map((entityType) => {
+        const collection = READ_MODEL_COLLECTIONS[entityType]
+        return [collection, decodeRows(entityType, wire[collection] as unknown[], fromCache)]
       }),
     )
     const model = {
@@ -256,20 +278,19 @@ function parseJsonPayload(payload: string | null, invalidMessage: string): unkno
   }
 }
 
-function parseEntityPayload<T extends SyncEntityType>(
-  change: RemoteChange,
-  entityType: T,
-): DecodedSyncEntity<T> {
+function parseEntityPayload(change: RemoteChange, entityType: ReadModelEntityType): unknown {
   const parsed = parseJsonPayload(change.payload, 'Entidad remota inválida.')
-  const decoded = entityRowValidators[entityType].safeParse(parsed)
+  const decoded = validatorFor(entityType, false).safeParse(parsed)
   if (!decoded.success) throw new Error('Entidad remota inválida.')
-  if (decoded.data.id !== change.entityId) throw new Error('Entidad remota inválida.')
+  if ((decoded.data as { id: string }).id !== change.entityId) {
+    throw new Error('Entidad remota inválida.')
+  }
   return decoded.data
 }
 
 export function emptyReadModel(): SyncBootstrap {
   const collections = Object.fromEntries(
-    Object.values(SYNC_COLLECTIONS).map((collection) => [collection, []]),
+    Object.values(READ_MODEL_COLLECTIONS).map((collection) => [collection, []]),
   )
   return { revision: 0, settings: null, ...collections } as SyncBootstrap
 }
@@ -303,17 +324,18 @@ export function applyRemoteChanges(
       }
       continue
     }
-    if (!(change.entityType in SYNC_COLLECTIONS)) {
+    if (!(change.entityType in READ_MODEL_COLLECTIONS)) {
       throw new Error('El cambio remoto requiere volver a cargar los datos.')
     }
-    const entityType = change.entityType as SyncEntityType
-    const key = SYNC_COLLECTIONS[entityType]
-    const rows = ((next[key] ?? []) as DecodedSyncEntity<SyncEntityType>[]).slice()
+    const entityType = change.entityType as ReadModelEntityType
+    const key = READ_MODEL_COLLECTIONS[entityType]
+    type ModelRow = { id: string; version?: number }
+    const rows = ((next[key] ?? []) as ModelRow[]).slice()
     const index = rows.findIndex((row) => row.id === change.entityId)
     if (change.changeType === 'remove') {
       if (index >= 0) rows.splice(index, 1)
     } else {
-      const row = parseEntityPayload(change, entityType) as DecodedSyncEntity<SyncEntityType>
+      const row = parseEntityPayload(change, entityType) as ModelRow
       if (index < 0) rows.push(row)
       else if ((row.version ?? 0) >= (rows[index].version ?? 0)) {
         // A same-version redelivery may be partial (an older producer that
@@ -323,7 +345,7 @@ export function applyRemoteChanges(
         rows[index] = (row.version ?? 0) === (previous.version ?? 0) ? { ...previous, ...row } : row
       }
     }
-    next = { ...next, [key]: rows }
+    next = { ...next, [key]: rows } as SyncBootstrap
   }
   return { ...next, revision }
 }
