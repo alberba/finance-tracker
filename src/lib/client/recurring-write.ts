@@ -65,6 +65,7 @@ import {
 import { buildMovementData, movementFingerprint } from './movement-commands'
 import { movementPublicationWriterId } from './movement-publication'
 import type { OutboxCommandInput } from './outbox'
+import type { CommandResolution } from '../server/sync/command-schemas'
 import {
   RECONCILING_MESSAGE,
   awaitInstrumentTracking,
@@ -93,6 +94,8 @@ interface PendingConfirmationRequest {
    * pending update will base on, whenever the resume publishes it.
    */
   pendingVersion?: number
+  /** The occurrence date before any edit, for resolving the canonical natural key. */
+  originalOccurrenceDate?: string
 }
 
 type PendingConfirmationFailureReason =
@@ -113,6 +116,10 @@ export interface PendingConfirmationStatus {
   waitingFor: IntentWaitReason | null
   failure: string | null
   discarded: boolean
+  /** The canonical server link was adopted instead of a local minted Movement. */
+  adopted: boolean
+  /** A discreet notice surfaced when local edits met a canonical resolution. */
+  notice: string | null
 }
 
 interface PendingConfirmationDiscard {
@@ -133,6 +140,25 @@ const INTENT_PREFIX = 'pendingConfirmation:'
  */
 const pendingConfirmationIntentId = (pendingId: string): string => `${INTENT_PREFIX}${pendingId}`
 
+/**
+ * Finds the reservation for an occurrence id. A canonical occurrence id may
+ * differ from the local id the reservation was born with (#658): the payload
+ * and fixed targets were remapped, while the intent's durable key stays its
+ * acceptance identity.
+ */
+function findPendingConfirmationView(
+  views: readonly DurableIntentView[],
+  pendingId: string,
+): DurableIntentView | undefined {
+  const direct = views.find((view) => view.intent.id === pendingConfirmationIntentId(pendingId))
+  if (direct) return direct
+  return views.find(
+    (view) =>
+      view.intent.kind === PENDING_CONFIRMATION_KIND &&
+      (view.intent.targetIds.includes(pendingId) || view.intent.payload.pendingId === pendingId),
+  )
+}
+
 export const PARTIAL_CONFIRMATION_MESSAGE =
   'El movimiento se guardó, pero el pendiente no se pudo enlazar. Reintenta para completarlo sin duplicar el movimiento.'
 
@@ -145,6 +171,11 @@ interface StoredDecision {
   pendingCreatedAt: string
   pendingUpdatedAt: string
   pendingVersion?: number
+  originalOccurrenceDate: string
+  adopted: boolean
+  adoptedEditPending: boolean
+  adoptedEditApplied: boolean
+  resolutionNotice: string | null
 }
 
 // -- public interface ---------------------------------------------------------
@@ -244,12 +275,24 @@ export function confirmPendingMovement(
       if (!retriedDecision) return { accepted: false, reason: 'storage' }
       const projected = yield* projectStoredDecision(intentId, retriedDecision)
       if (!projected.accepted) return projected
+      if (projected.canonical) {
+        const adopted = yield* adoptPendingConfirmation(
+          intentId,
+          retriedDecision,
+          projected.canonical,
+        )
+        return { accepted: true, transactionId: adopted.transactionId }
+      }
       yield* publishPendingConfirmation(intentId)
       return { accepted: true, transactionId: retriedDecision.transaction.id }
     }
 
     const projected = yield* projectStoredDecision(intentId, stored)
     if (!projected.accepted) return projected
+    if (projected.canonical) {
+      const adopted = yield* adoptPendingConfirmation(intentId, stored, projected.canonical)
+      return { accepted: true, transactionId: adopted.transactionId }
+    }
     if (isUnresolvedIntent(accepted.intent)) yield* publishPendingConfirmation(intentId)
     return { accepted: true, transactionId: stored.transaction.id }
   })
@@ -259,12 +302,17 @@ export function confirmPendingMovement(
  * Re-projects every accepted confirmation and publishes whatever step the
  * queue does not own yet. Called at startup, on reconnection and after a
  * catalog/config confirmation; it never decides the financial values again.
+ * Before publishing it adopts any server-confirmed occurrence link (#658), so
+ * an offline confirmation replaced by a canonical Movement never creates a
+ * ghost one. `publish: false` keeps the startup projection offline-safe while
+ * the full bootstrap/pull runs first.
  */
-export function resumePendingConfirmations(): Effect.Effect<
+export function resumePendingConfirmations(options: { publish?: boolean } = {}): Effect.Effect<
   void,
   IntentionError,
   ClientRuntimeServices
 > {
+  const publish = options.publish !== false
   return Effect.gen(function* () {
     if (isReadOnlyDemoActive()) return
     const syncStore = useSyncStore()
@@ -273,13 +321,22 @@ export function resumePendingConfirmations(): Effect.Effect<
     for (const view of views) {
       if (view.intent.kind !== PENDING_CONFIRMATION_KIND) continue
       if (view.intent.ownerUserId !== syncStore.userId) continue
-      if (!isUnresolvedIntent(view.intent)) continue
       const decision = decodeDecision(view.intent.payload)
       if (!decision) {
+        if (!isUnresolvedIntent(view.intent)) continue
         // An unreadable stored request can never rebuild its commands: fail
         // it visibly instead of skipping it on every resume forever (the
         // same policy rule writes already apply to their payloads).
         yield* syncStore.failIntentEffect(view.intent.id, 'No se pudo leer el cambio guardado.')
+        continue
+      }
+      // A resolved canonical link with permitted local edits still pending
+      // (its canonical rows arrive with the pull) publishes the corrective
+      // commands before the reservation can be forgotten.
+      if (!isUnresolvedIntent(view.intent)) {
+        if (view.intent.state === 'confirmed' && decision.adoptedEditPending && publish) {
+          yield* applyAdoptedLocalEdit(view.intent.id, decision)
+        }
         continue
       }
       // A definitive failure or a discard waits for the user's explicit retry.
@@ -292,9 +349,14 @@ export function resumePendingConfirmations(): Effect.Effect<
         if (stepOf(view, MOVEMENT_STEP)?.state === 'confirmed') reconcileConfirmedLink(decision)
         continue
       }
+      if (yield* adoptIfServerConfirmed(view.intent.id, decision)) continue
       const projected = yield* projectStoredDecision(view.intent.id, decision)
       if (!projected.accepted) continue
-      yield* publishPendingConfirmation(view.intent.id)
+      if (projected.canonical) {
+        yield* adoptPendingConfirmation(view.intent.id, decision, projected.canonical)
+        continue
+      }
+      if (publish) yield* publishPendingConfirmation(view.intent.id)
     }
     yield* pruneSettledConfirmations()
   })
@@ -304,7 +366,8 @@ export function resumePendingConfirmations(): Effect.Effect<
  * Forgets confirmations whose pending is already confirmed and linked in the
  * read model. Keeping them would only grow the queue database: the pending is
  * closed, so it can no longer enable a second movement. Unresolved, discarded
- * and partial reservations are kept on purpose.
+ * and partial reservations are kept on purpose; an adopted edit waiting for
+ * its canonical rows keeps the reservation until it publishes.
  */
 function pruneSettledConfirmations(): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
@@ -316,6 +379,7 @@ function pruneSettledConfirmations(): Effect.Effect<void, IntentionError, Client
       if (view.intent.state !== 'confirmed') continue
       const decision = decodeDecision(view.intent.payload)
       if (!decision) continue
+      if (decision.adoptedEditPending) continue
       const pending = financialStore.state.pendingMovements.find(
         (item) => item.id === decision.pendingId,
       )
@@ -337,9 +401,9 @@ export function retryPendingConfirmation(
     if (isReadOnlyDemoActive()) return { accepted: false, reason: 'not-found' }
     const syncStore = useSyncStore()
     if (!syncStore.userId) return { accepted: false, reason: 'not-found' }
-    const intentId = pendingConfirmationIntentId(pendingId)
-    const view = (yield* syncStore.listIntentsEffect()).find((item) => item.intent.id === intentId)
+    const view = findPendingConfirmationView(yield* syncStore.listIntentsEffect(), pendingId)
     if (!view) return { accepted: false, reason: 'not-found' }
+    const resolvedIntentId = view.intent.id
     const decision = decodeDecision(view.intent.payload)
     if (!decision) return { accepted: false, reason: 'storage' }
     if (view.intent.discardRequested) {
@@ -349,12 +413,20 @@ export function retryPendingConfirmation(
         message: RECONCILING_MESSAGE,
       }
     }
-    const retried = yield* syncStore.retryIntentEffect(intentId)
+    const retried = yield* syncStore.retryIntentEffect(resolvedIntentId)
     if (!retried)
       return { accepted: false, reason: 'storage', message: syncStore.lastError ?? undefined }
-    const projected = yield* projectStoredDecision(intentId, decision)
+    const projected = yield* projectStoredDecision(resolvedIntentId, decision)
     if (!projected.accepted) return projected
-    yield* publishPendingConfirmation(intentId)
+    if (projected.canonical) {
+      const adopted = yield* adoptPendingConfirmation(
+        resolvedIntentId,
+        decision,
+        projected.canonical,
+      )
+      return { accepted: true, transactionId: adopted.transactionId }
+    }
+    yield* publishPendingConfirmation(resolvedIntentId)
     return { accepted: true, transactionId: decision.transaction.id }
   })
 }
@@ -372,9 +444,9 @@ export function discardPendingConfirmation(
     if (isReadOnlyDemoActive()) return { discarded: true, keptMovement: false }
     const syncStore = useSyncStore()
     if (!syncStore.userId) return { discarded: true, keptMovement: false }
-    const intentId = pendingConfirmationIntentId(pendingId)
-    const view = (yield* syncStore.listIntentsEffect()).find((item) => item.intent.id === intentId)
+    const view = findPendingConfirmationView(yield* syncStore.listIntentsEffect(), pendingId)
     if (!view) return { discarded: true, keptMovement: false }
+    const intentId = view.intent.id
     const decision = decodeDecision(view.intent.payload)
     const result = yield* syncStore.discardIntentEffect(intentId)
     if (!result) {
@@ -413,15 +485,14 @@ export function pendingConfirmationStatus(
     if (isReadOnlyDemoActive()) return null
     const syncStore = useSyncStore()
     if (!syncStore.userId) return null
-    const intentId = pendingConfirmationIntentId(pendingId)
-    const view = (yield* syncStore.listIntentsEffect()).find((item) => item.intent.id === intentId)
+    const view = findPendingConfirmationView(yield* syncStore.listIntentsEffect(), pendingId)
     if (!view) return null
     const decision = decodeDecision(view.intent.payload)
     if (!decision) return null
     const movement = stepOf(view, MOVEMENT_STEP)
     const pending = stepOf(view, PENDING_STEP)
     return {
-      pendingId,
+      pendingId: decision.pendingId,
       transactionId: decision.transaction.id,
       state: view.intent.state,
       movementQueued: movement?.state === 'queued' || movement?.state === 'sending',
@@ -430,6 +501,8 @@ export function pendingConfirmationStatus(
       waitingFor: view.intent.waitingFor,
       failure: view.intent.failure,
       discarded: view.intent.state === 'discarded',
+      adopted: decision.adopted,
+      notice: decision.resolutionNotice,
     }
   })
 }
@@ -459,8 +532,22 @@ function buildAcceptanceMovementCommand(
 // -- projection ---------------------------------------------------------------
 
 type ProjectionOutcome =
-  | { accepted: true }
+  | { accepted: true; canonical?: CommandResolution }
   | { accepted: false; reason: PendingConfirmationFailureReason; message?: string }
+
+function findDraftPending<T extends { id: string; ruleId: string; occurrenceDate: string }>(
+  pendingMovements: T[],
+  decision: Pick<StoredDecision, 'pendingId' | 'ruleId' | 'originalOccurrenceDate' | 'resolved'>,
+): T | undefined {
+  const direct = pendingMovements.find((item) => item.id === decision.pendingId)
+  if (direct) return direct
+  const dates = new Set(
+    [decision.originalOccurrenceDate, decision.resolved.occurrenceDate].filter(Boolean),
+  )
+  return pendingMovements.find(
+    (item) => item.ruleId === decision.ruleId && dates.has(item.occurrenceDate),
+  )
+}
 
 function projectDecision(decision: PendingConfirmationRequest): void {
   const financialStore = useFinancialStateStore()
@@ -468,7 +555,10 @@ function projectDecision(decision: PendingConfirmationRequest): void {
     if (!draft.transactions.some((item) => item.id === decision.transaction.id)) {
       draft.transactions.push({ ...transactionWithSymbol(decision.transaction) })
     }
-    const current = draft.pendingMovements.find((item) => item.id === decision.pendingId)
+    const current = findDraftPending(draft.pendingMovements, {
+      ...decision,
+      originalOccurrenceDate: decision.originalOccurrenceDate ?? decision.resolved.occurrenceDate,
+    })
     if (!current || current.status !== 'pending') return
     current.status = 'confirmed'
     current.transactionId = decision.transaction.id
@@ -485,18 +575,21 @@ function projectStoredDecision(
     const financialStore = useFinancialStateStore()
     const projected: {
       failure: { reason: PendingConfirmationFailureReason; message: string } | null
-    } = { failure: null }
+      canonical: CommandResolution | null
+    } = { failure: null, canonical: null }
     financialStore.commitState((draft) => {
-      const current = draft.pendingMovements.find((item) => item.id === decision.pendingId)
+      const current = findDraftPending(draft.pendingMovements, decision)
       if (!current) {
         projected.failure = { reason: 'not-found', message: 'El pendiente ya no está disponible.' }
         return
       }
       if (current.status === 'confirmed') {
         if (current.transactionId && current.transactionId !== decision.transaction.id) {
-          projected.failure = {
-            reason: 'conflict',
-            message: 'Este pendiente ya se confirmó con otro movimiento.',
+          // The server-confirmed canonical link is adopted instead of treating
+          // an externally fulfilled occurrence as a hard conflict (#658).
+          projected.canonical = {
+            occurrenceId: current.id,
+            transactionId: current.transactionId,
           }
           return
         }
@@ -523,6 +616,7 @@ function projectStoredDecision(
       yield* useSyncStore().failIntentEffect(intentId, projected.failure.message)
       return { accepted: false, ...projected.failure }
     }
+    if (projected.canonical) return { accepted: true, canonical: projected.canonical }
     return { accepted: true }
   })
 }
@@ -552,7 +646,7 @@ function reconcileConfirmedLink(decision: StoredDecision): void {
     if (!draft.transactions.some((item) => item.id === decision.transaction.id)) {
       draft.transactions.push({ ...transactionWithSymbol(decision.transaction) })
     }
-    const current = draft.pendingMovements.find((item) => item.id === decision.pendingId)
+    const current = findDraftPending(draft.pendingMovements, decision)
     if (!current) return
     current.status = 'confirmed'
     current.transactionId = decision.transaction.id
@@ -562,12 +656,349 @@ function reconcileConfirmedLink(decision: StoredDecision): void {
 function revertProjection(decision: StoredDecision): void {
   useFinancialStateStore().commitState((draft) => {
     draft.transactions = draft.transactions.filter((item) => item.id !== decision.transaction.id)
-    const current = draft.pendingMovements.find((item) => item.id === decision.pendingId)
+    const current = findDraftPending(draft.pendingMovements, decision)
     if (!current) return
     if (current.status === 'confirmed' && current.transactionId === decision.transaction.id) {
       current.status = 'pending'
       current.transactionId = null
     }
+  })
+}
+
+// -- canonical resolution adoption (#658) -------------------------------------
+
+interface AdoptedLocalEditPlan {
+  commands: OutboxCommandInput[]
+  notice: string | null
+}
+
+function resolvedOperation(resolved: ResolvedPendingEdit) {
+  if (!isTrade(resolved.type)) return null
+  return {
+    instrumentId: resolved.instrumentId ?? '',
+    side: resolved.side ?? 'buy',
+    units: resolved.units ?? 0,
+    unitPrice: resolved.unitPrice ?? 0,
+    fee: resolved.fee ?? 0,
+  }
+}
+
+/**
+ * Builds the corrective commands that preserve the local edits the server
+ * allows on a canonical Movement/occurrence (#658). Provider-linked Movements
+ * keep their financial values (description/category/declared are the allowed
+ * local fields the repository accepts); a manual canonical Movement accepts
+ * the whole resolved edit. Returns `null` when the canonical rows have not
+ * reached the read model yet, so the reservation waits for the next resume.
+ */
+function buildAdoptedLocalEditPlan(
+  canonicalOccurrenceId: string,
+  canonicalTransactionId: string,
+  decision: StoredDecision,
+): Effect.Effect<AdoptedLocalEditPlan | null, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const syncStore = useSyncStore()
+    const transaction = yield* syncStore.serverTransactionEffect(canonicalTransactionId)
+    if (!transaction) return null
+    const occurrence = yield* syncStore.serverPendingMovementEffect(
+      canonicalOccurrenceId,
+      decision.ruleId,
+      [decision.originalOccurrenceDate, decision.resolved.occurrenceDate],
+    )
+    if (!occurrence || occurrence.id !== canonicalOccurrenceId) return null
+    const resolved = decision.resolved
+    const localDeclared = decision.transaction.declared === true
+    const localDestination = carriesDestination(resolved.type)
+      ? (resolved.destinationAccountId ?? null)
+      : null
+    const localTime = resolved.time ?? null
+    const localAccountingMonth = resolved.accountingMonth ?? null
+    const operation = resolvedOperation(resolved)
+    const currentOperation =
+      transaction.instrumentId || transaction.side
+        ? {
+            instrumentId: transaction.instrumentId ?? '',
+            side: transaction.side ?? 'buy',
+            units: transaction.units ?? 0,
+            unitPrice: transaction.unitPrice ?? 0,
+            fee: transaction.fee ?? 0,
+          }
+        : null
+    const sameOperation =
+      operation === null
+        ? currentOperation === null
+        : currentOperation !== null &&
+          operation.instrumentId === currentOperation.instrumentId &&
+          operation.side === currentOperation.side &&
+          operation.units === currentOperation.units &&
+          operation.unitPrice === currentOperation.unitPrice &&
+          operation.fee === currentOperation.fee
+
+    const transactionPatch: Record<string, unknown> = {}
+    const occurrencePatch: Record<string, unknown> = {}
+    let excludedDifference = false
+    if (transaction.providerGoverned) {
+      if ((transaction.description ?? '') !== resolved.description) {
+        transactionPatch.description = resolved.description
+      }
+      if ((transaction.categoryId ?? null) !== resolved.categoryId) {
+        transactionPatch.categoryId = resolved.categoryId
+      }
+      if (transaction.declared !== localDeclared) transactionPatch.declared = localDeclared
+      excludedDifference =
+        transaction.type !== resolved.type ||
+        transaction.date !== resolved.occurrenceDate ||
+        transaction.accountId !== resolved.accountId ||
+        (transaction.destinationAccountId ?? null) !== localDestination ||
+        transaction.amount !== resolved.signedAmount ||
+        (transaction.time ?? null) !== localTime ||
+        (transaction.accountingMonth ?? null) !== localAccountingMonth ||
+        !sameOperation
+      if ((occurrence.description ?? '') !== resolved.description) {
+        occurrencePatch.description = resolved.description
+      }
+      if ((occurrence.categoryId ?? null) !== resolved.categoryId) {
+        occurrencePatch.categoryId = resolved.categoryId
+      }
+    } else {
+      if (transaction.accountId !== resolved.accountId) {
+        transactionPatch.accountId = resolved.accountId
+      }
+      if ((transaction.destinationAccountId ?? null) !== localDestination) {
+        transactionPatch.destinationAccountId = localDestination
+      }
+      if ((transaction.categoryId ?? null) !== resolved.categoryId) {
+        transactionPatch.categoryId = resolved.categoryId
+      }
+      if (transaction.type !== resolved.type) transactionPatch.type = resolved.type
+      if (transaction.date !== resolved.occurrenceDate) {
+        transactionPatch.date = resolved.occurrenceDate
+      }
+      if ((transaction.description ?? '') !== resolved.description) {
+        transactionPatch.description = resolved.description
+      }
+      if (transaction.amount !== resolved.signedAmount) {
+        transactionPatch.amount = resolved.signedAmount
+      }
+      if ((transaction.time ?? null) !== localTime) transactionPatch.time = localTime
+      if (transaction.declared !== localDeclared) transactionPatch.declared = localDeclared
+      if ((transaction.accountingMonth ?? null) !== localAccountingMonth) {
+        transactionPatch.accountingMonth = localAccountingMonth
+      }
+      if (!sameOperation) transactionPatch.operation = operation
+      if (occurrence.accountId !== resolved.accountId) {
+        occurrencePatch.accountId = resolved.accountId
+      }
+      if ((occurrence.destinationAccountId ?? null) !== localDestination) {
+        occurrencePatch.destinationAccountId = localDestination
+      }
+      if ((occurrence.categoryId ?? null) !== resolved.categoryId) {
+        occurrencePatch.categoryId = resolved.categoryId
+      }
+      if (occurrence.type !== resolved.type) occurrencePatch.type = resolved.type
+      if (occurrence.occurrenceDate !== resolved.occurrenceDate) {
+        occurrencePatch.dueDate = resolved.occurrenceDate
+      }
+      if ((occurrence.description ?? '') !== resolved.description) {
+        occurrencePatch.description = resolved.description
+      }
+      if (occurrence.amount !== resolved.amount) occurrencePatch.amount = resolved.amount
+      if ((occurrence.accountingMonth ?? null) !== localAccountingMonth) {
+        occurrencePatch.accountingMonth = localAccountingMonth
+      }
+      if ((occurrence.time ?? null) !== localTime) occurrencePatch.time = localTime
+      if (operation) {
+        if (occurrence.instrumentId !== operation.instrumentId) {
+          occurrencePatch.instrumentId = operation.instrumentId
+        }
+        if (occurrence.side !== operation.side) occurrencePatch.side = operation.side
+        if (occurrence.units !== operation.units) occurrencePatch.units = operation.units
+        if (occurrence.unitPrice !== operation.unitPrice) {
+          occurrencePatch.unitPrice = operation.unitPrice
+        }
+        if (occurrence.fee !== operation.fee) occurrencePatch.fee = operation.fee
+      } else if (
+        occurrence.instrumentId !== undefined ||
+        occurrence.side !== undefined ||
+        occurrence.units !== undefined ||
+        occurrence.unitPrice !== undefined ||
+        occurrence.fee !== undefined
+      ) {
+        occurrencePatch.instrumentId = null
+        occurrencePatch.side = null
+        occurrencePatch.units = null
+        occurrencePatch.unitPrice = null
+        occurrencePatch.fee = null
+      }
+    }
+
+    const commands: OutboxCommandInput[] = []
+    if (Object.keys(transactionPatch).length > 0) {
+      commands.push({
+        action: 'update',
+        entityType: 'transaction',
+        entityId: canonicalTransactionId,
+        baseVersion: transaction.version ?? 1,
+        patch: transactionPatch,
+      } as OutboxCommandInput)
+    }
+    if (Object.keys(occurrencePatch).length > 0) {
+      commands.push({
+        action: 'update',
+        entityType: 'pendingMovement',
+        entityId: canonicalOccurrenceId,
+        baseVersion: occurrence.version ?? 1,
+        patch: occurrencePatch,
+      } as OutboxCommandInput)
+    }
+    let notice: string | null = null
+    if (commands.length > 0 || excludedDifference) {
+      notice = transaction.providerGoverned
+        ? excludedDifference
+          ? 'El pendiente ya se había confirmado con otro movimiento. Se conservaron tus cambios locales permitidos; los valores del proveedor prevalecen.'
+          : 'El pendiente ya se había confirmado con otro movimiento. Se conservaron tus cambios locales permitidos.'
+        : 'El pendiente ya se había confirmado con otro movimiento. Se conservaron tus cambios locales.'
+    }
+    return { commands, notice }
+  })
+}
+
+function adoptIfServerConfirmed(
+  intentId: string,
+  decision: StoredDecision,
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const syncStore = useSyncStore()
+    const confirmed = yield* syncStore.serverPendingMovementEffect(
+      decision.pendingId,
+      decision.ruleId,
+      [decision.originalOccurrenceDate, decision.resolved.occurrenceDate],
+    )
+    if (!confirmed || confirmed.status !== 'confirmed' || !confirmed.transactionId) return false
+    yield* adoptPendingConfirmation(intentId, decision, {
+      occurrenceId: confirmed.id,
+      transactionId: confirmed.transactionId,
+    })
+    return true
+  })
+}
+
+/**
+ * Adopts a server-confirmed canonical occurrence/Movement for one durable
+ * confirmation (#658). The reservation payload and its queued references move
+ * to the canonical ids, a landed optimistic Movement is retired, obsolete
+ * steps stop retrying, and exactly-once corrective commands preserve the
+ * permitted local edits.
+ */
+function adoptPendingConfirmation(
+  intentId: string,
+  decision: StoredDecision,
+  resolution: CommandResolution,
+): Effect.Effect<{ transactionId: string; occurrenceId: string }, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const syncStore = useSyncStore()
+    const canonicalOccurrence = resolution.occurrenceId
+    const canonicalTransaction = resolution.transactionId
+    if (!canonicalTransaction) {
+      const occurrenceChanged = canonicalOccurrence !== decision.pendingId
+      yield* syncStore.adoptIntentResolutionEffect({
+        intentId,
+        resolution,
+        previous: { occurrenceId: decision.pendingId, transactionId: decision.transaction.id },
+        ...(occurrenceChanged ? { payload: { pendingId: canonicalOccurrence } } : {}),
+      })
+      if (occurrenceChanged) {
+        yield* syncStore.dropServerEntityEffect('pendingMovement', decision.pendingId)
+        yield* syncStore.renderReadModelEffect()
+      }
+      return { transactionId: decision.transaction.id, occurrenceId: canonicalOccurrence }
+    }
+
+    const txChanged = canonicalTransaction !== decision.transaction.id
+    const occurrenceChanged = canonicalOccurrence !== decision.pendingId
+    const payloadPatch: IntentPayload = {}
+    if (occurrenceChanged) payloadPatch.pendingId = canonicalOccurrence
+    if (txChanged) {
+      payloadPatch.transactionId = canonicalTransaction
+      payloadPatch.adopted = true
+    }
+    const oldTransaction = txChanged
+      ? yield* syncStore.serverTransactionEffect(decision.transaction.id)
+      : null
+    const retireTransaction = oldTransaction
+      ? { id: decision.transaction.id, baseVersion: oldTransaction.version ?? 1 }
+      : null
+    const preserveEdit = txChanged && decision.edited
+    let commands: OutboxCommandInput[] = []
+    let notice: string | null = null
+    let editPublished = false
+    if (preserveEdit) {
+      const plan = yield* buildAdoptedLocalEditPlan(
+        canonicalOccurrence,
+        canonicalTransaction,
+        decision,
+      )
+      if (plan) {
+        commands = plan.commands
+        notice = plan.notice
+        editPublished = true
+        payloadPatch.adoptedEditPending = false
+        payloadPatch.adoptedEditApplied = true
+        if (notice) payloadPatch.resolutionNotice = notice
+      } else {
+        payloadPatch.adoptedEditPending = true
+      }
+    }
+    yield* syncStore.adoptIntentResolutionEffect({
+      intentId,
+      resolution,
+      previous: { occurrenceId: decision.pendingId, transactionId: decision.transaction.id },
+      payload: payloadPatch,
+      complete: true,
+      ...(retireTransaction ? { retireTransaction } : {}),
+      ...(editPublished ? { commands, expectedAdoptedEditPending: commands.length > 0 } : {}),
+    })
+    if (txChanged) {
+      yield* syncStore.dropServerEntityEffect('transaction', decision.transaction.id)
+    }
+    if (occurrenceChanged) {
+      yield* syncStore.dropServerEntityEffect('pendingMovement', decision.pendingId)
+    }
+    yield* syncStore.renderReadModelEffect()
+    if (notice && decision.resolutionNotice !== notice) syncStore.notify(notice)
+    return { transactionId: canonicalTransaction, occurrenceId: canonicalOccurrence }
+  })
+}
+
+/** Publishes the preserved local edit once the canonical rows are available. */
+function applyAdoptedLocalEdit(
+  intentId: string,
+  decision: StoredDecision,
+): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const syncStore = useSyncStore()
+    const plan = yield* buildAdoptedLocalEditPlan(
+      decision.pendingId,
+      decision.transaction.id,
+      decision,
+    )
+    if (!plan) return
+    const payloadPatch: IntentPayload = {
+      adoptedEditPending: false,
+      adoptedEditApplied: true,
+    }
+    if (plan.notice) payloadPatch.resolutionNotice = plan.notice
+    yield* syncStore.adoptIntentResolutionEffect({
+      intentId,
+      resolution: { occurrenceId: decision.pendingId, transactionId: decision.transaction.id },
+      payload: payloadPatch,
+      complete: true,
+      ...(plan.commands.length > 0
+        ? { commands: plan.commands, expectedAdoptedEditPending: true }
+        : {}),
+    })
+    yield* syncStore.renderReadModelEffect()
+    if (plan.notice && decision.resolutionNotice !== plan.notice) syncStore.notify(plan.notice)
   })
 }
 
@@ -589,6 +1020,10 @@ function publishPendingConfirmation(
       yield* syncStore.failIntentEffect(intentId, 'No se pudo leer el cambio guardado.')
       return
     }
+    // Server-confirmed state wins over publishing a stale local identity:
+    // reconnect/resume adopts it before any movement or pending update leaves
+    // the queue (#658).
+    if (yield* adoptIfServerConfirmed(intentId, decision)) return
     const movement = stepOf(view, MOVEMENT_STEP)
     const pending = stepOf(view, PENDING_STEP)
     if (!movement || !pending) return
@@ -730,6 +1165,7 @@ function encodeDecision(request: PendingConfirmationRequest): IntentPayload {
     movementCreatedAt: transaction.createdAt ?? new Date().toISOString(),
     pendingCreatedAt: request.pendingCreatedAt,
     pendingUpdatedAt: request.pendingUpdatedAt,
+    originalOccurrenceDate: request.originalOccurrenceDate ?? resolved.occurrenceDate,
     ...(request.pendingVersion !== undefined ? { pendingVersion: request.pendingVersion } : {}),
   }
 }
@@ -816,6 +1252,8 @@ function decodeDecision(payload: IntentPayload): StoredDecision | null {
     createdAt: movementCreatedAt,
   }
   const pendingVersion = payloadNumber(payload, 'pendingVersion')
+  const originalOccurrenceDate = payloadText(payload, 'originalOccurrenceDate') ?? occurrenceDate
+  const resolutionNotice = payloadText(payload, 'resolutionNotice')
   return {
     pendingId,
     ruleId,
@@ -825,6 +1263,11 @@ function decodeDecision(payload: IntentPayload): StoredDecision | null {
     pendingCreatedAt,
     pendingUpdatedAt,
     ...(pendingVersion !== null ? { pendingVersion } : {}),
+    originalOccurrenceDate,
+    adopted: payload.adopted === true,
+    adoptedEditPending: payload.adoptedEditPending === true,
+    adoptedEditApplied: payload.adoptedEditApplied === true,
+    resolutionNotice,
   }
 }
 

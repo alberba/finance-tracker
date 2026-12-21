@@ -286,6 +286,7 @@ export const useRecurringStore = defineStore('recurring', () => {
         pendingCreatedAt: pending.createdAt,
         pendingUpdatedAt: now,
         pendingVersion: pending.version,
+        originalOccurrenceDate: pending.occurrenceDate,
       }),
       { accepted: false, reason: 'storage' },
     )

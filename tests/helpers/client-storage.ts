@@ -198,6 +198,11 @@ export const commitDurableIntentCommands = (
   ...args: Parameters<typeof durableIntents.commitIntentCommands>
 ) => runWithStorage(storage, durableIntents.commitIntentCommands(...args))
 
+export const adoptDurableIntentResolution = (
+  storage: ClientStorageHandles,
+  ...args: Parameters<typeof durableIntents.adoptIntentResolution>
+) => runWithStorage(storage, durableIntents.adoptIntentResolution(...args))
+
 export const completeDurableIntentStep = (
   storage: ClientStorageHandles,
   ...args: Parameters<typeof durableIntents.completeIntentStep>

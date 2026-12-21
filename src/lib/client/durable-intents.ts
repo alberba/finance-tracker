@@ -43,6 +43,7 @@ import {
   type OutboxPublication,
 } from './outbox'
 import type { MovementPublicationRecord } from './movement-publication'
+import type { CommandResolution } from '../server/sync/command-schemas'
 import { ClientStorage, storageError, type ClientStorageError } from './storage'
 
 /** A value that survives IndexedDB's structured clone unchanged. */
@@ -162,12 +163,66 @@ export interface IntentCommandOutcome {
   entry: OutboxEntry
   status: IntentOutcomeStatus
   message?: string
+  /**
+   * Explicit canonical occurrence/Movement ids returned by the server (#658).
+   * When present, the outcome adopts them in the same transaction that retires
+   * the command: intent payload/targets, dependent queued references and a
+   * replaced optimistic Movement all converge to the canonical ids.
+   */
+  resolution?: CommandResolution
+}
+
+/** A plain (non-intent) command outcome that carried a canonical resolution. */
+export interface PlainCommandResolution {
+  entry: OutboxEntry
+  resolution: CommandResolution
+}
+
+/** A client-minted Movement replaced by a canonical server resolution. */
+export interface RetireTransactionInput {
+  id: string
+  /** Version to remove on the server when the optimistic row already landed. */
+  baseVersion: number
 }
 
 export interface CommitIntentCommandsInput {
   /** Seqs of commands that do not belong to an intent. */
   plainSeqs?: readonly number[]
   outcomes: readonly IntentCommandOutcome[]
+  /** Canonical resolutions of commands without an intent (#658). */
+  plainResolutions?: readonly PlainCommandResolution[]
+  /** Ghost Movements whose server rows must be removed (#658). */
+  retireTransactions?: readonly RetireTransactionInput[]
+}
+
+export interface AdoptIntentResolutionInput {
+  intentId: string
+  resolution: CommandResolution
+  /** Identities the intent was addressing before the canonical resolution. */
+  previous?: {
+    occurrenceId?: string | null
+    transactionId?: string | null
+  }
+  /** Payload fields the owning module settles (canonical ids, adoption flags). */
+  payload?: IntentPayload
+  /** The server proved the intent's objective is fulfilled: settle every step. */
+  complete?: boolean
+  /** Remove a replaced optimistic Movement that already reached the server. */
+  retireTransaction?: RetireTransactionInput | null
+  /**
+   * Commands built from the canonical rows (e.g. preserving permitted local
+   * edits). They publish atomically only when the current payload flag
+   * `adoptedEditPending` equals `expectedAdoptedEditPending`, so two tabs or a
+   * reload cannot duplicate them.
+   */
+  commands?: readonly OutboxCommandInput[]
+  expectedAdoptedEditPending?: boolean
+}
+
+export interface AdoptIntentResolutionResult {
+  view: DurableIntentView | null
+  /** commandIds of the corrective commands published by this call. */
+  published: string[]
 }
 
 export interface CommitIntentCommandsResult {
@@ -782,7 +837,10 @@ export const commitIntentCommands = (
   input: CommitIntentCommandsInput,
 ): Effect.Effect<CommitIntentCommandsResult, ClientStorageError, ClientStorage> =>
   withQueueDb('No se pudo confirmar la vinculación.', async (db) => {
-    const tx = db.transaction([COMMANDS_STORE, INTENTS_STORE, INTENT_PROGRESS_STORE], 'readwrite')
+    const tx = db.transaction(
+      [COMMANDS_STORE, INTENTS_STORE, INTENT_PROGRESS_STORE, MOVEMENT_PUBLICATIONS_STORE],
+      'readwrite',
+    )
     const done = txDone(tx)
     done.catch(() => undefined)
     try {
@@ -795,6 +853,627 @@ export const commitIntentCommands = (
     }
   })
 
+/**
+ * Adopts an explicit canonical occurrence/Movement resolution for one durable
+ * intent (#658) in a single IndexedDB transaction:
+ *
+ * - updates the intent payload/targets and, when the server proved the
+ *   objective fulfilled, settles its steps and retires its stale commands;
+ * - remaps or removes queued commands that still address the old occurrence
+ *   or Movement ids;
+ * - retires the replaced optimistic Movement publication and queues its
+ *   server removal when it already landed;
+ * - optionally publishes corrective commands (permitted local edits) exactly
+ *   once, guarded by the `adoptedEditPending` payload flag.
+ */
+export const adoptIntentResolution = (
+  input: AdoptIntentResolutionInput,
+): Effect.Effect<AdoptIntentResolutionResult, ClientStorageError, ClientStorage> =>
+  withQueueDb('No se pudo adoptar la resolución del servidor.', async (db) => {
+    const tx = db.transaction(
+      [COMMANDS_STORE, INTENTS_STORE, INTENT_PROGRESS_STORE, MOVEMENT_PUBLICATIONS_STORE],
+      'readwrite',
+    )
+    const done = txDone(tx)
+    done.catch(() => undefined)
+    try {
+      const result = await writeAdoption(tx, input)
+      await done
+      return result
+    } catch (error) {
+      abortQuietly(tx)
+      throw error
+    }
+  })
+
+type OutboxCommand = OutboxEntry['command']
+
+interface ResolutionAliases {
+  occurrences: Map<string, string>
+  transactions: Map<string, string>
+}
+
+interface ResolutionRecord {
+  command: OutboxCommand
+  resolution: CommandResolution
+  intentId?: string | null
+}
+
+interface ResolutionBatchResult {
+  affectedIntents: Set<string>
+}
+
+function commandOccurrenceId(command: OutboxCommand): string | null {
+  if (!('entityType' in command) || command.entityType !== 'pendingMovement') return null
+  if (command.action === 'create') {
+    const id = (command.data as { id?: unknown }).id
+    return typeof id === 'string' && id ? id : null
+  }
+  if (command.action === 'update' || command.action === 'remove') {
+    return command.entityId || null
+  }
+  return null
+}
+
+function commandTransactionId(command: OutboxCommand): string | null {
+  if (!('entityType' in command)) return null
+  if (command.entityType === 'transaction') {
+    if (command.action === 'create') {
+      const id = (command.data as { id?: unknown }).id
+      return typeof id === 'string' && id ? id : null
+    }
+    if (command.action === 'update' || command.action === 'remove') return command.entityId || null
+    return null
+  }
+  if (command.entityType === 'pendingMovement') {
+    if (command.action === 'create') {
+      const id = (command.data as { transactionId?: unknown }).transactionId
+      return typeof id === 'string' && id ? id : null
+    }
+    if (command.action === 'update') {
+      const id = (command.patch as { transactionId?: unknown }).transactionId
+      return typeof id === 'string' && id ? id : null
+    }
+  }
+  return null
+}
+
+function remapPendingPayload(
+  payload: IntentPayload,
+  aliases: ResolutionAliases,
+): {
+  payload: IntentPayload
+  pendingId: string | null
+  transactionId: string | null
+  changed: boolean
+} {
+  let next = payload
+  let changed = false
+  const pendingId = typeof payload.pendingId === 'string' && payload.pendingId ? payload.pendingId : null
+  const mappedPendingId = pendingId ? (aliases.occurrences.get(pendingId) ?? pendingId) : null
+  if (pendingId && mappedPendingId && mappedPendingId !== pendingId) {
+    next = { ...next, pendingId: mappedPendingId }
+    changed = true
+  }
+  const transactionId =
+    typeof payload.transactionId === 'string' && payload.transactionId ? payload.transactionId : null
+  const mappedTransactionId = transactionId
+    ? (aliases.transactions.get(transactionId) ?? transactionId)
+    : null
+  if (transactionId && mappedTransactionId && mappedTransactionId !== transactionId) {
+    next = { ...next, transactionId: mappedTransactionId }
+    changed = true
+    if (next.edited === true && next.adoptedEditApplied !== true) {
+      next = { ...next, adopted: true, adoptedEditPending: true }
+    }
+  }
+  return { payload: next, pendingId: mappedPendingId, transactionId: mappedTransactionId, changed }
+}
+
+/** Deletes/rewrites queued commands that address replaced ids, all in `tx`. */
+async function applyQueueAliases(
+  tx: IDBTransaction,
+  aliases: ResolutionAliases,
+  retireMap: ReadonlyMap<string, RetireTransactionInput>,
+  completeIntentIds: ReadonlySet<string>,
+  now: string,
+): Promise<Set<string>> {
+  const commandStore = tx.objectStore(COMMANDS_STORE)
+  const progressStore = tx.objectStore(INTENT_PROGRESS_STORE)
+  const settledIntents = new Set<string>()
+  const entries = (await requestToPromise(
+    commandStore.getAll() as IDBRequest<OutboxEntry[]>,
+  )) as OutboxEntry[]
+  const confirmOwnedStep = async (entry: OutboxEntry): Promise<void> => {
+    if (!entry.intent) return
+    const progress = (await requestToPromise(
+      progressStore.get(intentProgressId(entry.intent.intentId, entry.intent.step)) as IDBRequest<
+        IntentProgressRecord | undefined
+      >,
+    )) as IntentProgressRecord | undefined
+    if (!progress || TERMINAL_STEP_STATES.has(progress.state)) return
+    progressStore.put({
+      ...progress,
+      state: 'confirmed',
+      seq: null,
+      claimedBy: null,
+      claimedAt: null,
+      lastError: null,
+      updatedAt: now,
+    } satisfies IntentProgressRecord)
+    settledIntents.add(entry.intent.intentId)
+  }
+  for (const entry of entries) {
+    if (entry.intent && completeIntentIds.has(entry.intent.intentId)) {
+      commandStore.delete(entry.seq)
+      continue
+    }
+    const command = entry.command
+    if (!('entityType' in command)) continue
+    if (command.entityType === 'pendingMovement') {
+      if (command.action === 'create') {
+        const data = command.data as Record<string, unknown>
+        const oldId = typeof data.id === 'string' ? data.id : ''
+        if (oldId && aliases.occurrences.has(oldId)) {
+          // A ghost occurrence create: the server already holds the canonical
+          // one for this natural key.
+          commandStore.delete(entry.seq)
+          await confirmOwnedStep(entry)
+          continue
+        }
+        const transactionId = data.transactionId
+        if (typeof transactionId === 'string' && aliases.transactions.has(transactionId)) {
+          commandStore.put({
+            ...entry,
+            command: {
+              ...command,
+              data: {
+                ...data,
+                transactionId: aliases.transactions.get(transactionId),
+              },
+            },
+          } satisfies OutboxEntry)
+        }
+      } else if (command.action === 'update') {
+        let changed = false
+        let entityId = command.entityId
+        if (aliases.occurrences.has(entityId)) {
+          entityId = aliases.occurrences.get(entityId)!
+          changed = true
+        }
+        const patch = command.patch as Record<string, unknown>
+        let nextPatch = patch
+        const transactionId = patch.transactionId
+        if (typeof transactionId === 'string' && aliases.transactions.has(transactionId)) {
+          nextPatch = { ...patch, transactionId: aliases.transactions.get(transactionId) }
+          changed = true
+        }
+        if (changed) {
+          commandStore.put({
+            ...entry,
+            command: { ...command, entityId, patch: nextPatch },
+          } satisfies OutboxEntry)
+        }
+      } else if (command.action === 'remove') {
+        if (aliases.occurrences.has(command.entityId)) {
+          commandStore.put({
+            ...entry,
+            command: { ...command, entityId: aliases.occurrences.get(command.entityId)! },
+          } satisfies OutboxEntry)
+        }
+      }
+      continue
+    }
+    if (command.entityType === 'transaction') {
+      if (command.action === 'create') {
+        const data = command.data as Record<string, unknown>
+        const oldId = typeof data.id === 'string' ? data.id : ''
+        if (oldId && aliases.transactions.has(oldId)) {
+          // An unsent optimistic Movement replaced by the canonical one.
+          commandStore.delete(entry.seq)
+          await confirmOwnedStep(entry)
+        }
+      } else if (command.action === 'update') {
+        if (aliases.transactions.has(command.entityId)) {
+          commandStore.put({
+            ...entry,
+            command: { ...command, entityId: aliases.transactions.get(command.entityId)! },
+          } satisfies OutboxEntry)
+        }
+      } else if (command.action === 'remove') {
+        if (aliases.transactions.has(command.entityId)) {
+          commandStore.delete(entry.seq)
+        }
+      }
+    }
+  }
+  // The replaced Movement may already exist server-side (it was acknowledged
+  // before the canonical conflict surfaced): remove it with its real version.
+  if (retireMap.size > 0) {
+    const remaining = (await requestToPromise(
+      commandStore.getAll() as IDBRequest<OutboxEntry[]>,
+    )) as OutboxEntry[]
+    for (const retire of retireMap.values()) {
+      const alreadyQueued = remaining.some(
+        (entry) =>
+          entry.command.action === 'remove' &&
+          'entityType' in entry.command &&
+          entry.command.entityType === 'transaction' &&
+          entry.command.entityId === retire.id,
+      )
+      if (alreadyQueued) continue
+      const parsed = parseOutboxCommand({
+        action: 'remove',
+        entityType: 'transaction',
+        entityId: retire.id,
+        baseVersion: retire.baseVersion,
+      })
+      await requestToPromise(
+        commandStore.add({
+          command: parsed,
+          enqueuedAt: now,
+          attempts: 0,
+        } satisfies Omit<OutboxEntry, 'seq'>) as IDBRequest<number>,
+      )
+    }
+  }
+  return settledIntents
+}
+
+/** Deletes the commands an intent owns and settles all of its steps. */
+async function settleIntentSteps(
+  tx: IDBTransaction,
+  intentId: string,
+  now: string,
+): Promise<void> {
+  const commandStore = tx.objectStore(COMMANDS_STORE)
+  const progressStore = tx.objectStore(INTENT_PROGRESS_STORE)
+  const entries = (await requestToPromise(
+    commandStore.getAll() as IDBRequest<OutboxEntry[]>,
+  )) as OutboxEntry[]
+  for (const entry of entries) {
+    if (entry.intent?.intentId === intentId) commandStore.delete(entry.seq)
+  }
+  const steps = await readIntentSteps(progressStore, intentId)
+  for (const step of steps) {
+    if (step.state === 'confirmed') continue
+    progressStore.put({
+      ...step,
+      state: 'confirmed',
+      seq: null,
+      claimedBy: null,
+      claimedAt: null,
+      lastError: null,
+      updatedAt: now,
+    } satisfies IntentProgressRecord)
+  }
+}
+
+/**
+ * Applies canonical resolutions to the queue and durable intents (#658):
+ * obsolete references are remapped or dropped atomically, matching
+ * pending-confirmation intents adopt the canonical occurrence and Movement,
+ * and their stale steps retire instead of retrying the old link.
+ */
+async function applyResolutionBatch(
+  tx: IDBTransaction,
+  records: readonly ResolutionRecord[],
+  retireTransactions: readonly RetireTransactionInput[],
+): Promise<ResolutionBatchResult> {
+  const intentsStore = tx.objectStore(INTENTS_STORE)
+  const progressStore = tx.objectStore(INTENT_PROGRESS_STORE)
+  const publications = tx.objectStore(MOVEMENT_PUBLICATIONS_STORE)
+  const now = new Date().toISOString()
+  const aliases: ResolutionAliases = { occurrences: new Map(), transactions: new Map() }
+  for (const record of records) {
+    const oldOccurrence = commandOccurrenceId(record.command)
+    if (
+      oldOccurrence &&
+      record.resolution.occurrenceId &&
+      oldOccurrence !== record.resolution.occurrenceId
+    ) {
+      aliases.occurrences.set(oldOccurrence, record.resolution.occurrenceId)
+    }
+    const oldTransaction = commandTransactionId(record.command)
+    if (
+      oldTransaction &&
+      record.resolution.transactionId &&
+      oldTransaction !== record.resolution.transactionId
+    ) {
+      aliases.transactions.set(oldTransaction, record.resolution.transactionId)
+    }
+  }
+  const intents = (await requestToPromise(
+    intentsStore.getAll() as IDBRequest<DurableIntentRecord[]>,
+  )) as DurableIntentRecord[]
+  const completions = new Map<string, CommandResolution>()
+  for (const intent of intents) {
+    if (intent.kind !== 'pendingConfirmation') continue
+    const payload = intent.payload
+    const rawPending =
+      typeof payload.pendingId === 'string' && payload.pendingId ? payload.pendingId : null
+    const effectivePending = rawPending
+      ? (aliases.occurrences.get(rawPending) ?? rawPending)
+      : null
+    for (const record of records) {
+      if (
+        !record.resolution.transactionId ||
+        !('entityType' in record.command) ||
+        record.command.entityType !== 'pendingMovement'
+      ) {
+        continue
+      }
+      const matchesOccurrence =
+        (effectivePending !== null && record.resolution.occurrenceId === effectivePending) ||
+        rawPending === record.resolution.occurrenceId
+      if (!matchesOccurrence && record.intentId !== intent.id) continue
+      completions.set(intent.id, record.resolution)
+      const rawTransaction =
+        typeof payload.transactionId === 'string' && payload.transactionId
+          ? payload.transactionId
+          : null
+      if (rawTransaction && rawTransaction !== record.resolution.transactionId) {
+        aliases.transactions.set(rawTransaction, record.resolution.transactionId)
+      }
+    }
+  }
+  const retireMap = new Map(retireTransactions.map((retire) => [retire.id, retire] as const))
+  const settledIntents = await applyQueueAliases(
+    tx,
+    aliases,
+    retireMap,
+    new Set(completions.keys()),
+    now,
+  )
+  for (const oldTransactionId of aliases.transactions.keys()) {
+    const record = (await requestToPromise(
+      publications.get(oldTransactionId) as IDBRequest<MovementPublicationRecord | undefined>,
+    )) as MovementPublicationRecord | undefined
+    if (record && record.status !== 'deleted') {
+      publications.put({
+        ...record,
+        status: 'deleted',
+        instrumentId: null,
+        unlinked: record.instrumentId !== null || record.unlinked,
+        fingerprint: '',
+        updatedAt: now,
+      } satisfies MovementPublicationRecord)
+    }
+  }
+  const affected = new Set<string>()
+  for (const intent of intents) {
+    if (intent.kind !== 'pendingConfirmation') continue
+    const mapped = remapPendingPayload(intent.payload, aliases)
+    let payload = mapped.payload
+    let changed = mapped.changed
+    const targetIds = intent.targetIds.map((id) => aliases.occurrences.get(id) ?? id)
+    if (targetIds.some((id, index) => id !== intent.targetIds[index])) changed = true
+    const completion = completions.get(intent.id)
+    if (completion) {
+      if (payload.pendingId !== completion.occurrenceId) {
+        payload = { ...payload, pendingId: completion.occurrenceId }
+        changed = true
+      }
+      if (completion.transactionId && payload.transactionId !== completion.transactionId) {
+        if (payload.edited === true && payload.adoptedEditApplied !== true) {
+          payload = { ...payload, adoptedEditPending: true }
+        }
+        payload = { ...payload, transactionId: completion.transactionId, adopted: true }
+        changed = true
+      }
+    }
+    if (completion) {
+      await settleIntentSteps(tx, intent.id, now)
+      const steps = await readIntentSteps(progressStore, intent.id)
+      intentsStore.put(
+        refreshed({ ...intent, payload, targetIds, failure: null, waitingFor: null }, steps),
+      )
+      affected.add(intent.id)
+    } else if (changed) {
+      intentsStore.put({ ...intent, payload, targetIds })
+      affected.add(intent.id)
+    }
+  }
+  for (const settledId of settledIntents) {
+    const intent = (await requestToPromise(
+      intentsStore.get(settledId) as IDBRequest<DurableIntentRecord | undefined>,
+    )) as DurableIntentRecord | undefined
+    if (!intent) continue
+    const steps = await readIntentSteps(progressStore, settledId)
+    intentsStore.put(refreshed(intent, steps))
+    affected.add(settledId)
+  }
+  return { affectedIntents: affected }
+}
+
+async function writeAdoption(
+  tx: IDBTransaction,
+  input: AdoptIntentResolutionInput,
+): Promise<AdoptIntentResolutionResult> {
+  const intentsStore = tx.objectStore(INTENTS_STORE)
+  const progressStore = tx.objectStore(INTENT_PROGRESS_STORE)
+  const commandStore = tx.objectStore(COMMANDS_STORE)
+  const publications = tx.objectStore(MOVEMENT_PUBLICATIONS_STORE)
+  const now = new Date().toISOString()
+  const existingIntent = (await requestToPromise(
+    intentsStore.get(input.intentId) as IDBRequest<DurableIntentRecord | undefined>,
+  )) as DurableIntentRecord | undefined
+  if (!existingIntent) return { view: null, published: [] }
+
+  const aliases: ResolutionAliases = { occurrences: new Map(), transactions: new Map() }
+  const previousOccurrence =
+    input.previous?.occurrenceId ??
+    (typeof existingIntent.payload.pendingId === 'string' && existingIntent.payload.pendingId
+      ? existingIntent.payload.pendingId
+      : null)
+  const previousTransaction =
+    input.previous?.transactionId ??
+    (typeof existingIntent.payload.transactionId === 'string' &&
+    existingIntent.payload.transactionId
+      ? existingIntent.payload.transactionId
+      : null)
+  if (
+    previousOccurrence &&
+    input.resolution.occurrenceId &&
+    previousOccurrence !== input.resolution.occurrenceId
+  ) {
+    aliases.occurrences.set(previousOccurrence, input.resolution.occurrenceId)
+  }
+  if (
+    previousTransaction &&
+    input.resolution.transactionId &&
+    previousTransaction !== input.resolution.transactionId
+  ) {
+    aliases.transactions.set(previousTransaction, input.resolution.transactionId)
+  }
+
+  const intents = (await requestToPromise(
+    intentsStore.getAll() as IDBRequest<DurableIntentRecord[]>,
+  )) as DurableIntentRecord[]
+  const completions = new Map<string, CommandResolution>()
+  for (const candidate of intents) {
+    if (candidate.kind !== 'pendingConfirmation') continue
+    const payload = candidate.payload
+    const rawPending =
+      typeof payload.pendingId === 'string' && payload.pendingId ? payload.pendingId : null
+    const effectivePending = rawPending
+      ? (aliases.occurrences.get(rawPending) ?? rawPending)
+      : null
+    const matchesResolvedOccurrence =
+      input.resolution.transactionId !== null &&
+      effectivePending !== null &&
+      effectivePending === input.resolution.occurrenceId
+    if (candidate.id === input.intentId || matchesResolvedOccurrence) {
+      if (candidate.id === input.intentId && input.complete) {
+        completions.set(candidate.id, input.resolution)
+      } else if (matchesResolvedOccurrence && input.resolution.transactionId) {
+        completions.set(candidate.id, input.resolution)
+      }
+      if (input.resolution.transactionId) {
+        const rawTransaction =
+          typeof payload.transactionId === 'string' && payload.transactionId
+            ? payload.transactionId
+            : null
+        if (rawTransaction && rawTransaction !== input.resolution.transactionId) {
+          aliases.transactions.set(rawTransaction, input.resolution.transactionId)
+        }
+      }
+    }
+  }
+  if (input.complete) completions.set(input.intentId, input.resolution)
+  const retireMap = new Map<string, RetireTransactionInput>()
+  if (input.retireTransaction) {
+    retireMap.set(input.retireTransaction.id, input.retireTransaction)
+  }
+  const settledIntents = await applyQueueAliases(
+    tx,
+    aliases,
+    retireMap,
+    new Set(completions.keys()),
+    now,
+  )
+  for (const oldTransactionId of aliases.transactions.keys()) {
+    const record = (await requestToPromise(
+      publications.get(oldTransactionId) as IDBRequest<MovementPublicationRecord | undefined>,
+    )) as MovementPublicationRecord | undefined
+    if (record && record.status !== 'deleted') {
+      publications.put({
+        ...record,
+        status: 'deleted',
+        instrumentId: null,
+        unlinked: record.instrumentId !== null || record.unlinked,
+        fingerprint: '',
+        updatedAt: now,
+      } satisfies MovementPublicationRecord)
+    }
+  }
+  for (const candidate of intents) {
+    if (candidate.kind !== 'pendingConfirmation') continue
+    const mapped = remapPendingPayload(candidate.payload, aliases)
+    let payload = mapped.payload
+    let changed = mapped.changed
+    const targetIds = candidate.targetIds.map((id) => aliases.occurrences.get(id) ?? id)
+    if (targetIds.some((id, index) => id !== candidate.targetIds[index])) changed = true
+    const completion = completions.get(candidate.id)
+    if (completion) {
+      if (payload.pendingId !== completion.occurrenceId) {
+        payload = { ...payload, pendingId: completion.occurrenceId }
+        changed = true
+      }
+      if (completion.transactionId && payload.transactionId !== completion.transactionId) {
+        if (payload.edited === true && payload.adoptedEditApplied !== true) {
+          payload = { ...payload, adoptedEditPending: true }
+        }
+        payload = { ...payload, transactionId: completion.transactionId, adopted: true }
+        changed = true
+      }
+    }
+    if (completion) {
+      await settleIntentSteps(tx, candidate.id, now)
+      const steps = await readIntentSteps(progressStore, candidate.id)
+      intentsStore.put(
+        refreshed({ ...candidate, payload, targetIds, failure: null, waitingFor: null }, steps),
+      )
+    } else if (changed) {
+      intentsStore.put({ ...candidate, payload, targetIds })
+    }
+  }
+  for (const settledId of settledIntents) {
+    if (completions.has(settledId)) continue
+    const intent = (await requestToPromise(
+      intentsStore.get(settledId) as IDBRequest<DurableIntentRecord | undefined>,
+    )) as DurableIntentRecord | undefined
+    if (!intent) continue
+    const steps = await readIntentSteps(progressStore, settledId)
+    intentsStore.put(refreshed(intent, steps))
+  }
+
+  let current = (await requestToPromise(
+    intentsStore.get(input.intentId) as IDBRequest<DurableIntentRecord | undefined>,
+  )) as DurableIntentRecord | undefined
+  if (!current) return { view: null, published: [] }
+  const published: string[] = []
+  let payloadOverride: IntentPayload | undefined = input.payload
+  if (input.commands && input.commands.length > 0) {
+    const flagMatches =
+      input.expectedAdoptedEditPending === undefined ||
+      current.payload.adoptedEditPending === input.expectedAdoptedEditPending
+    if (flagMatches) {
+      for (const commandInput of input.commands) {
+        const command = parseOutboxCommand(commandInput)
+        await requestToPromise(
+          commandStore.add({
+            command,
+            enqueuedAt: now,
+            attempts: 0,
+          } satisfies Omit<OutboxEntry, 'seq'>) as IDBRequest<number>,
+        )
+        published.push(command.commandId)
+      }
+      if (current.payload.adoptedEditPending === true) {
+        payloadOverride = { ...(payloadOverride ?? {}), adoptedEditPending: false }
+      }
+    }
+  }
+  if (payloadOverride) {
+    current = { ...current, payload: { ...current.payload, ...payloadOverride } }
+  }
+  if (input.complete) {
+    current = { ...current, failure: null, waitingFor: null }
+  }
+  const steps = await readIntentSteps(progressStore, current.id)
+  const next = refreshed(current, steps)
+  intentsStore.put(input.complete ? { ...next, failure: null } : next)
+  const storedIntent = (await requestToPromise(
+    intentsStore.get(input.intentId) as IDBRequest<DurableIntentRecord | undefined>,
+  )) as DurableIntentRecord | undefined
+  const storedSteps = await readIntentSteps(progressStore, input.intentId)
+  return {
+    view: storedIntent ? { intent: storedIntent, steps: storedSteps } : null,
+    published,
+  }
+}
+
 async function writeCommit(
   tx: IDBTransaction,
   input: CommitIntentCommandsInput,
@@ -805,11 +1484,26 @@ async function writeCommit(
   const now = new Date().toISOString()
   const recover = new Set<string>()
   const affected = new Map<string, DurableIntentRecord>()
+  const resolutionRecords: ResolutionRecord[] = []
 
   for (const seq of input.plainSeqs ?? []) commandStore.delete(seq)
+  for (const plain of input.plainResolutions ?? []) {
+    resolutionRecords.push({
+      command: plain.entry.command,
+      resolution: plain.resolution,
+      intentId: null,
+    })
+  }
 
   for (const outcome of input.outcomes) {
     const { entry } = outcome
+    if (outcome.resolution && outcome.status !== 'uncertain') {
+      resolutionRecords.push({
+        command: entry.command,
+        resolution: outcome.resolution,
+        intentId: entry.intent?.intentId ?? null,
+      })
+    }
     const ref = entry.intent
     if (!ref) {
       commandStore.delete(entry.seq)
@@ -884,7 +1578,18 @@ async function writeCommit(
     }
   }
 
-  for (const [intentId, intent] of affected) {
+  const resolutionResult = await applyResolutionBatch(
+    tx,
+    resolutionRecords,
+    input.retireTransactions ?? [],
+  )
+
+  const intentIds = new Set<string>([...affected.keys(), ...resolutionResult.affectedIntents])
+  for (const intentId of intentIds) {
+    const intent = (await requestToPromise(
+      intentsStore.get(intentId) as IDBRequest<DurableIntentRecord | undefined>,
+    )) as DurableIntentRecord | undefined
+    if (!intent) continue
     let steps = await readIntentSteps(progressStore, intentId)
     let next = intent
     if (intent.discardRequested) {

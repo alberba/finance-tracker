@@ -3,10 +3,13 @@ import { getActivePinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import * as accounts from '../../../../src/db/repositories/accounts'
+import * as integrations from '../../../../src/db/repositories/integrations'
 import * as pendingRepository from '../../../../src/db/repositories/pending-movements'
 import * as rules from '../../../../src/db/repositories/recurring-rules'
+import * as transactionsRepository from '../../../../src/db/repositories/transactions'
 import * as market from '../../../../src/db/repositories/market'
 import { runWithDb } from '../../../../src/db/database'
+import { resolveOccurrence } from '../../../../src/lib/server/recurring/resolve-occurrence'
 import { createTestPinia } from '../../../helpers/pinia'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useRecurringStore } from '../../../../src/stores/recurring'
@@ -518,6 +521,150 @@ describe('confirmación recurrente durable (#492)', () => {
       transactionId: first.transactionId,
     })
   })
+  it('confirma offline después de que otro dispositivo resolviera la ocurrencia y converge al vínculo canónico', async () => {
+    trip.setOffline(true)
+    // The server already linked the occurrence from another device while this
+    // client still shows it open in its offline projection.
+    const categoryId = useFinancialStateStore().state.categories.find(
+      (category) => category.name === 'Vivienda',
+    )!.id
+    await trip.asOtherDevice([
+      {
+        commandId: 'other-device-create-movement',
+        action: 'create',
+        entityType: 'transaction',
+        data: {
+          id: 'other-device-tx',
+          accountId: seeded.accountId,
+          categoryId,
+          type: 'expense',
+          date: '2026-02-01',
+          description: 'Alquiler otro dispositivo',
+          amount: -900,
+          currency: 'EUR',
+        },
+      },
+      {
+        commandId: 'other-device-confirm-occurrence',
+        action: 'update',
+        entityType: 'pendingMovement',
+        entityId: seeded.pendingId,
+        baseVersion: 1,
+        patch: { status: 'confirmed', transactionId: 'other-device-tx' },
+      },
+    ])
+
+    const outcome = await confirmFirstPending({
+      amount: 925,
+      description: 'Alquiler local',
+    })
+    expect(outcome.accepted).toBe(true)
+    if (!outcome.accepted) throw new Error('No se aceptó')
+    expect(outcome.transactionId).not.toBe('other-device-tx')
+
+    trip.setOffline(false)
+    const synced = await trip.reload()
+    expect(synced.transactions).toHaveLength(1)
+    expect(synced.transactions[0]).toMatchObject({
+      id: 'other-device-tx',
+      amount: 925,
+      description: 'Alquiler local',
+    })
+    expect(synced.pendingMovements).toHaveLength(1)
+    expect(synced.pendingMovements[0]).toMatchObject({
+      id: seeded.pendingId,
+      status: 'confirmed',
+      transactionId: 'other-device-tx',
+      amount: 925,
+      description: 'Alquiler local',
+    })
+    expect(await trip.pending()).toHaveLength(0)
+    expect(
+      await runWithDb(trip.testDb.db, transactionsRepository.listByUser(trip.userId)),
+    ).toMatchObject([{ id: 'other-device-tx' }])
+  })
+
+  it('adopta el id canónico del resultado, retira el movimiento fantasma y no duplica tras respuesta perdida', async () => {
+    trip.setOffline(true)
+    const confirmed = await confirmFirstPending({ amount: 925, description: 'Alquiler local' })
+    expect(confirmed.accepted).toBe(true)
+    if (!confirmed.accepted) throw new Error('No se aceptó')
+
+    // Hold the pending update once the optimistic Movement was acknowledged,
+    // then resolve the occurrence from another device before applying it.
+    const held = trip.holdSync((commands) =>
+      (commands as Array<{ entityType?: string }>).some(
+        (command) => command.entityType === 'pendingMovement',
+      ),
+    )
+    trip.setOffline(false)
+    void trip.syncStore.syncNow()
+    await held.entered
+
+    const categoryId = useFinancialStateStore().state.categories.find(
+      (category) => category.name === 'Vivienda',
+    )!.id
+    await trip.asOtherDevice([
+      {
+        commandId: 'other-device-create-movement',
+        action: 'create',
+        entityType: 'transaction',
+        data: {
+          id: 'other-device-tx',
+          accountId: seeded.accountId,
+          categoryId,
+          type: 'expense',
+          date: '2026-02-01',
+          description: 'Alquiler otro dispositivo',
+          amount: -900,
+          currency: 'EUR',
+        },
+      },
+      {
+        commandId: 'other-device-confirm-occurrence',
+        action: 'update',
+        entityType: 'pendingMovement',
+        entityId: seeded.pendingId,
+        baseVersion: 1,
+        patch: { status: 'confirmed', transactionId: 'other-device-tx' },
+      },
+    ])
+
+    // The response carrying the canonical resolution is lost; the same
+    // commandId retries and the client still adopts the canonical link.
+    trip.loseNextResponse()
+    held.release()
+    const synced = await trip.reload()
+    expect(synced.transactions).toHaveLength(1)
+    expect(synced.transactions[0]).toMatchObject({
+      id: 'other-device-tx',
+      amount: 925,
+      description: 'Alquiler local',
+    })
+    expect(synced.pendingMovements).toHaveLength(1)
+    expect(synced.pendingMovements[0]).toMatchObject({
+      id: seeded.pendingId,
+      status: 'confirmed',
+      transactionId: 'other-device-tx',
+      amount: 925,
+      description: 'Alquiler local',
+    })
+    expect(await trip.pending()).toHaveLength(0)
+    expect(
+      (await runWithDb(trip.testDb.db, transactionsRepository.listByUser(trip.userId))).map(
+        (row) => row.id,
+      ),
+    ).toEqual(['other-device-tx'])
+    // The stale pending update never remains queued with the replaced id.
+    expect(await trip.pending()).toHaveLength(0)
+    await vi.waitFor(
+      async () => {
+        const views = await trip.intents()
+        expect(views.filter((view) => view.intent.state !== 'confirmed')).toEqual([])
+      },
+      { timeout: 5000, interval: 20 },
+    )
+  })
 })
 
 describe('confirmación recurrente durable con ahorro e inversión (#492)', () => {
@@ -602,5 +749,338 @@ describe('confirmación recurrente durable con ahorro e inversión (#492)', () =
       time: '10:30',
       amount: 10010,
     })
+  })
+})
+
+describe('adopción de una resolución canónica del proveedor (#658)', () => {
+  it('adopta el enlace canónico antes de publicar y conserva la edición local permitida', async () => {
+    const ids = {
+      cashId: '',
+      brokerId: '',
+      localCategoryId: '',
+      instrumentId: '',
+      operationId: 'provider-op-adopt',
+      providerTxId: '',
+    }
+    trip = await startRoundTrip(async (db, userId) => {
+      const cash = await runWithDb(
+        db,
+        accounts.create(userId, {
+          id: 'adopt-cash',
+          name: 'Cuenta',
+          kind: 'cash',
+          currency: 'EUR',
+          openingBalance: 1000,
+        }),
+      )
+      const broker = await runWithDb(
+        db,
+        accounts.create(userId, {
+          id: 'adopt-broker',
+          name: 'Broker',
+          kind: 'investment',
+          currency: 'EUR',
+          openingBalance: 0,
+        }),
+      )
+      const category = await runWithDb(
+        db,
+        accounts.createCategory(userId, { name: 'Cripto', kind: 'investment' }),
+      )
+      const localCategory = await runWithDb(
+        db,
+        accounts.createCategory(userId, { name: 'Inversión local', kind: 'investment' }),
+      )
+      const instrument = await runWithDb(
+        db,
+        market.createInstrument({
+          symbol: 'BTC',
+          market: 'cripto',
+          type: 'crypto',
+          currency: 'EUR',
+        }),
+      )
+      await runWithDb(db, market.createUserInstrument(userId, { instrumentId: instrument.id }))
+      const rule = await runWithDb(
+        db,
+        rules.create(userId, {
+          id: 'adopt-rule',
+          name: 'Compra recurrente',
+          type: 'investment',
+          accountId: cash.id,
+          destinationAccountId: broker.id,
+          categoryId: category.id,
+          amount: 201,
+          currency: 'EUR',
+          frequency: 'monthly',
+          startDate: '2026-01-01',
+          lastExecutionDate: '2026-01-01',
+          nextRunDate: '2026-02-01',
+          instrumentId: instrument.id,
+          side: 'buy',
+          units: 2,
+          unitPrice: 100,
+          fee: 1,
+          time: '09:00',
+        }),
+      )
+      const connection = await runWithDb(
+        db,
+        integrations.createConnection(userId, {
+          provider: 'broker-x',
+          accountId: cash.id,
+          cursor: 'cursor-1',
+        }),
+      )
+      await runWithDb(
+        db,
+        integrations.createProviderOperation(userId, {
+          id: ids.operationId,
+          connectionId: connection.id,
+          provider: connection.provider,
+          externalId: 'ext-buy-adopt',
+          executedAt: '2026-02-01T09:30:00.000Z',
+          timeZone: 'Europe/Madrid',
+          side: 'buy',
+          instrumentId: instrument.id,
+          symbol: 'BTC',
+          quantity: '2',
+          unitPrice: '100',
+          fee: '1',
+          amount: '201',
+          currency: 'EUR',
+          compatibility: 'compatible',
+        }),
+      )
+      await runWithDb(
+        db,
+        pendingRepository.create(userId, {
+          id: 'adopt-occ',
+          recurringRuleId: rule.id,
+          accountId: cash.id,
+          destinationAccountId: broker.id,
+          categoryId: category.id,
+          amount: 201,
+          currency: 'EUR',
+          dueDate: '2026-02-01',
+          type: 'investment',
+          description: 'Compra recurrente',
+          instrumentId: instrument.id,
+          side: 'buy',
+          units: 2,
+          unitPrice: 100,
+          fee: 1,
+          time: '09:00',
+          status: 'pending',
+        }),
+      )
+      ids.cashId = cash.id
+      ids.brokerId = broker.id
+      ids.localCategoryId = localCategory.id
+      ids.instrumentId = instrument.id
+    })
+    await trip.reload()
+
+    trip.setOffline(true)
+    const outcome = await useRecurringStore().confirmPending('adopt-occ', {
+      description: 'Compra ajustada',
+      categoryId: ids.localCategoryId,
+      units: 3,
+      unitPrice: 100,
+      fee: 1,
+    })
+    expect(outcome.accepted).toBe(true)
+    if (!outcome.accepted) throw new Error('No se aceptó')
+    const localTxId = outcome.transactionId
+    expect(await trip.pending()).toHaveLength(1)
+
+    const resolved = await runWithDb(
+      trip.testDb.db,
+      resolveOccurrence(trip.userId, {
+        occurrenceId: 'adopt-occ',
+        externalRecord: {
+          providerOperationId: ids.operationId,
+          role: 'origin',
+          reason: 'Coincidencia única',
+          confidence: 'high',
+          linkedAt: '2026-02-01T12:00:00.000Z',
+        },
+      }),
+    )
+    expect(resolved.status).toBe('applied')
+    ids.providerTxId = resolved.transactionId!
+    expect(ids.providerTxId).not.toBe(localTxId)
+
+    trip.setOffline(false)
+    const synced = await trip.reload()
+    expect(synced.transactions).toHaveLength(1)
+    expect(synced.transactions[0]).toMatchObject({
+      id: ids.providerTxId,
+      type: 'investment',
+      amount: 201,
+      units: 2,
+      unitPrice: 100,
+      fee: 1,
+      description: 'Compra ajustada',
+      categoryId: ids.localCategoryId,
+    })
+    expect(synced.pendingMovements).toHaveLength(1)
+    expect(synced.pendingMovements[0]).toMatchObject({
+      id: 'adopt-occ',
+      status: 'confirmed',
+      transactionId: ids.providerTxId,
+      description: 'Compra ajustada',
+      categoryId: ids.localCategoryId,
+      amount: 201,
+    })
+    expect(await trip.pending()).toHaveLength(0)
+    expect(
+      (await runWithDb(trip.testDb.db, transactionsRepository.listByUser(trip.userId))).map(
+        (row) => row.id,
+      ),
+    ).toEqual([ids.providerTxId])
+    expect(
+      trip
+        .commandBatches()
+        .flat()
+        .some(
+          (command) =>
+            (command as { action?: string; entityType?: string; data?: { id?: string } })
+              .entityType === 'transaction' &&
+            (command as { action?: string }).action === 'create' &&
+            (command as { data?: { id?: string } }).data?.id === localTxId,
+        ),
+    ).toBe(false)
+    await vi.waitFor(
+      async () => {
+        const views = await trip.intents()
+        expect(views.filter((view) => view.intent.state !== 'confirmed')).toEqual([])
+      },
+      { timeout: 5000, interval: 20 },
+    )
+  })
+})
+
+describe('adopción del id canónico de una ocurrencia materializada por el servidor (#658)', () => {
+  afterEach(() => {
+    delete (window as Window & { __FINANCE_TODAY__?: string }).__FINANCE_TODAY__
+  })
+
+  it('converge la reserva y la cola al id canónico y retira la ocurrencia fantasma', async () => {
+    let accountId = ''
+    let categoryId = ''
+    trip = await startRoundTrip(async (db, userId) => {
+      const account = await runWithDb(
+        db,
+        accounts.create(userId, {
+          id: 'alias-cash',
+          name: 'Cuenta',
+          kind: 'cash',
+          currency: 'EUR',
+          openingBalance: 1000,
+        }),
+      )
+      const category = await runWithDb(
+        db,
+        accounts.createCategory(userId, { id: 'alias-cat', name: 'Vivienda', kind: 'expense' }),
+      )
+      await runWithDb(
+        db,
+        rules.create(userId, {
+          id: 'alias-rule',
+          name: 'Alquiler',
+          type: 'expense',
+          accountId: account.id,
+          categoryId: category.id,
+          amount: 900,
+          currency: 'EUR',
+          frequency: 'monthly',
+          startDate: '2026-01-01',
+          lastExecutionDate: '2026-01-01',
+          nextRunDate: '2026-02-01',
+        }),
+      )
+      accountId = account.id
+      categoryId = category.id
+    })
+    await trip.reload()
+    trip.setOffline(true)
+    ;(window as Window & { __FINANCE_TODAY__?: string }).__FINANCE_TODAY__ = '2026-02-15'
+    expect(await useRecurringStore().refreshPending()).toBe(1)
+    const localPending = useRecurringStore().openPendingMovements[0]
+    expect(localPending).toMatchObject({ occurrenceDate: '2026-02-01' })
+
+    const outcome = await useRecurringStore().confirmPending(localPending.id, {
+      amount: 925,
+      description: 'Alquiler local',
+    })
+    expect(outcome.accepted).toBe(true)
+    if (!outcome.accepted) throw new Error('No se aceptó')
+    const localTxId = outcome.transactionId
+
+    const resolved = await runWithDb(
+      trip.testDb.db,
+      resolveOccurrence(trip.userId, {
+        recurringRuleId: 'alias-rule',
+        dueDate: '2026-02-01',
+        transaction: {
+          id: 'remote-canonical-tx',
+          accountId,
+          categoryId,
+          type: 'expense',
+          date: '2026-02-01',
+          description: 'Alquiler remoto',
+          amount: -900,
+          currency: 'EUR',
+        },
+      }),
+    )
+    expect(resolved.status).toBe('applied')
+    expect(resolved.occurrenceId).toBeDefined()
+    expect(resolved.occurrenceId).not.toBe(localPending.id)
+
+    trip.setOffline(false)
+    const synced = await trip.reload()
+    expect(synced.transactions).toHaveLength(1)
+    expect(synced.transactions[0]).toMatchObject({
+      id: 'remote-canonical-tx',
+      amount: 925,
+      description: 'Alquiler local',
+    })
+    expect(synced.pendingMovements).toHaveLength(1)
+    expect(synced.pendingMovements[0]).toMatchObject({
+      id: resolved.occurrenceId,
+      status: 'confirmed',
+      transactionId: 'remote-canonical-tx',
+      amount: 925,
+      description: 'Alquiler local',
+    })
+    expect(await trip.pending()).toHaveLength(0)
+    expect(
+      await runWithDb(trip.testDb.db, pendingRepository.listByUser(trip.userId)),
+    ).toHaveLength(1)
+    const creates = trip
+      .commandBatches()
+      .flat()
+      .filter(
+        (command) =>
+          (command as { action?: string }).action === 'create' &&
+          ((command as { entityType?: string }).entityType === 'transaction' ||
+            (command as { entityType?: string }).entityType === 'pendingMovement'),
+      )
+    expect(
+      creates.some(
+        (command) =>
+          (command as { data?: { id?: string } }).data?.id === localTxId ||
+          (command as { data?: { id?: string } }).data?.id === localPending.id,
+      ),
+    ).toBe(false)
+    await vi.waitFor(
+      async () => {
+        const views = await trip.intents()
+        expect(views.filter((view) => view.intent.state !== 'confirmed')).toEqual([])
+      },
+      { timeout: 5000, interval: 20 },
+    )
   })
 })

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   acceptDurableIntent,
   acknowledge,
+  adoptDurableIntentResolution,
   count,
   claimDurableIntentCommands,
   commitDurableIntentCommands,
@@ -460,6 +461,143 @@ describe('intenciones durables de la cola local (#490)', () => {
       { step: 'movement-2', command: updateCommand('movement-2') },
     ])
     expect(await countDurableWork(db)).toBe(2)
+  })
+
+  it('adopta una resolución canónica y reasigna los comandos dependientes sin duplicar la edición (#658)', async () => {
+    const accepted = await acceptDurableIntent(db, {
+      kind: 'pendingConfirmation',
+      ownerUserId: USER_ID,
+      targetIds: ['local-occ'],
+      steps: ['movement', 'pending'],
+      payload: {
+        pendingId: 'local-occ',
+        transactionId: 'local-tx',
+        edited: true,
+      },
+    })
+    await publishDurableIntentCommands(db, accepted.intent.id, [
+      { step: 'movement', command: updateCommand('local-tx') },
+    ])
+    // A dependent edit addressing the old occurrence/Movement and a ghost
+    // occurrence create queued behind the reservation.
+    await enqueue(db, {
+      action: 'update',
+      entityType: 'pendingMovement',
+      entityId: 'local-occ',
+      baseVersion: 1,
+      patch: { transactionId: 'local-tx', description: 'Edición local' },
+    })
+    await enqueue(db, {
+      action: 'update',
+      entityType: 'transaction',
+      entityId: 'local-tx',
+      baseVersion: 1,
+      patch: { description: 'Edición local' },
+    })
+
+    const resolution = {
+      occurrenceId: 'canonical-occ',
+      transactionId: 'canonical-tx',
+    }
+    const adopted = await adoptDurableIntentResolution(db, {
+      intentId: accepted.intent.id,
+      resolution,
+      previous: { occurrenceId: 'local-occ', transactionId: 'local-tx' },
+      complete: true,
+      retireTransaction: { id: 'local-tx', baseVersion: 1 },
+    })
+    expect(adopted.view?.intent.state).toBe('confirmed')
+    expect(adopted.view?.intent.payload).toMatchObject({
+      pendingId: 'canonical-occ',
+      transactionId: 'canonical-tx',
+      adopted: true,
+      adoptedEditPending: true,
+    })
+    expect(adopted.view?.intent.targetIds).toEqual(['canonical-occ'])
+    expect(adopted.view?.steps.every((step) => step.state === 'confirmed')).toBe(true)
+
+    const queued = await listAll(db)
+    const pendingUpdate = queued.find(
+      (entry) =>
+        entry.command.action === 'update' && entry.command.entityType === 'pendingMovement',
+    )
+    expect(pendingUpdate?.command).toMatchObject({
+      action: 'update',
+      entityType: 'pendingMovement',
+      entityId: 'canonical-occ',
+      patch: { transactionId: 'canonical-tx', description: 'Edición local' },
+    })
+    const transactionUpdate = queued.find(
+      (entry) =>
+        entry.command.action === 'update' && entry.command.entityType === 'transaction',
+    )
+    expect(transactionUpdate?.command).toMatchObject({
+      action: 'update',
+      entityType: 'transaction',
+      entityId: 'canonical-tx',
+    })
+    // The only command still naming the replaced Movement is its own removal.
+    const oldIdReferences = queued.filter(
+      (entry) =>
+        entry.command.action !== 'remove' &&
+        JSON.stringify(entry.command).includes('local-'),
+    )
+    expect(oldIdReferences).toEqual([])
+    const removal = queued.find(
+      (entry) =>
+        entry.command.action === 'remove' &&
+        entry.command.entityType === 'transaction' &&
+        entry.command.entityId === 'local-tx',
+    )
+    expect(removal?.command).toMatchObject({ baseVersion: 1 })
+
+    // The corrective command publishes exactly once even if two calls race:
+    // the second sees the cleared flag and does not enqueue a duplicate.
+    const corrective = {
+      action: 'update' as const,
+      entityType: 'transaction' as const,
+      entityId: 'canonical-tx',
+      baseVersion: 2,
+      patch: { description: 'Edición local' },
+    }
+    const otherTab = await openStorage(USER_ID)
+    try {
+      const [first, second] = await Promise.all([
+        adoptDurableIntentResolution(db, {
+          intentId: accepted.intent.id,
+          resolution,
+          complete: true,
+          commands: [corrective],
+          expectedAdoptedEditPending: true,
+          payload: { adoptedEditPending: false, adoptedEditApplied: true },
+        }),
+        adoptDurableIntentResolution(otherTab, {
+          intentId: accepted.intent.id,
+          resolution,
+          complete: true,
+          commands: [corrective],
+          expectedAdoptedEditPending: true,
+          payload: { adoptedEditPending: false, adoptedEditApplied: true },
+        }),
+      ])
+      expect(first.published.length + second.published.length).toBe(1)
+    } finally {
+      otherTab.close()
+    }
+    const correctiveEntries = (await listAll(db)).filter(
+      (entry) =>
+        entry.command.action === 'update' &&
+        entry.command.entityType === 'transaction' &&
+        entry.command.entityId === 'canonical-tx' &&
+        'patch' in entry.command &&
+        (entry.command.patch as { description?: string }).description === 'Edición local',
+    )
+    expect(correctiveEntries).toHaveLength(2) // the remapped edit + the corrective one
+    const [view] = await listDurableIntents(db)
+    expect(view.intent.payload).toMatchObject({
+      adoptedEditPending: false,
+      adoptedEditApplied: true,
+    })
   })
 })
 

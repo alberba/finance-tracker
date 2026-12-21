@@ -22,6 +22,7 @@ import {
 import {
   acceptDurableIntent as acceptDurableIntentPrimitive,
   acceptOrReadDurableIntent,
+  adoptIntentResolution as adoptIntentResolutionPrimitive,
   cancelIntentStep as cancelIntentStepPrimitive,
   claimIntentCommands,
   commitIntentCommands,
@@ -29,6 +30,8 @@ import {
   countDurableWork,
   deleteDurableIntent,
   discardDurableIntent,
+  type AdoptIntentResolutionInput,
+  type AdoptIntentResolutionResult,
   type DiscardIntentResult,
   failDurableIntent as failDurableIntentPrimitive,
   isUnresolvedIntent,
@@ -43,7 +46,9 @@ import {
   type IntentCommandInput,
   type IntentCommandOutcome,
   type IntentWaitReason,
+  type PlainCommandResolution,
   type PublishIntentCommandsResult,
+  type RetireTransactionInput,
 } from '../lib/client/durable-intents'
 import {
   movementPublicationWriterId,
@@ -92,6 +97,8 @@ import { useFinancialStateStore } from './financial-state'
 import {
   type CommandResolution,
   type CommandStatus,
+  type DecodedPendingMovement,
+  type DecodedTransaction,
   type SyncEntityType,
 } from '../lib/server/sync/command-schemas'
 
@@ -130,6 +137,72 @@ interface SyncCommandResult {
   occurrenceId?: string
   transactionId?: string
   resolution?: CommandResolution
+}
+
+/** A decoded Movement row plus whether its provider owns its financial fields. */
+export type ServerTransactionRow = DecodedTransaction & { providerGoverned: boolean }
+
+/** Explicit canonical ids returned by one command outcome (#658). */
+function resultResolution(result: SyncCommandResult): CommandResolution | undefined {
+  if (result.resolution) return result.resolution
+  if (typeof result.occurrenceId === 'string' && result.occurrenceId) {
+    return {
+      occurrenceId: result.occurrenceId,
+      transactionId: result.transactionId ?? null,
+    }
+  }
+  return undefined
+}
+
+/**
+ * The resolution a command outcome can adopt: only explicit canonical fields
+ * of a pending occurrence command, and never a derived id. A fulfilled
+ * occurrence outcome is a handled success even when the HTTP status is a
+ * version conflict with both canonical ids present.
+ */
+function adoptableResolution(
+  command: OutboxEntry['command'],
+  result: SyncCommandResult,
+): CommandResolution | undefined {
+  if (!('entityType' in command) || command.entityType !== 'pendingMovement') return undefined
+  const resolution = resultResolution(result)
+  if (!resolution) return undefined
+  if (result.status === 'applied' || result.status === 'noop') return resolution
+  if (result.status === 'conflict' && resolution.transactionId) return resolution
+  return undefined
+}
+
+function commandOldOccurrenceId(command: OutboxEntry['command']): string | null {
+  if (!('entityType' in command) || command.entityType !== 'pendingMovement') return null
+  if (command.action === 'create') {
+    const id = (command.data as { id?: unknown }).id
+    return typeof id === 'string' && id ? id : null
+  }
+  if (command.action === 'update' || command.action === 'remove') return command.entityId || null
+  return null
+}
+
+function commandOldTransactionId(command: OutboxEntry['command']): string | null {
+  if (!('entityType' in command)) return null
+  if (command.entityType === 'transaction') {
+    if (command.action === 'create') {
+      const id = (command.data as { id?: unknown }).id
+      return typeof id === 'string' && id ? id : null
+    }
+    if (command.action === 'update' || command.action === 'remove') return command.entityId || null
+    return null
+  }
+  if (command.entityType === 'pendingMovement') {
+    if (command.action === 'create') {
+      const id = (command.data as { transactionId?: unknown }).transactionId
+      return typeof id === 'string' && id ? id : null
+    }
+    if (command.action === 'update') {
+      const id = (command.patch as { transactionId?: unknown }).transactionId
+      return typeof id === 'string' && id ? id : null
+    }
+  }
+  return null
 }
 
 /** A sync step that could not name a storage or transport error of its own. */
@@ -332,12 +405,86 @@ export const useSyncStore = defineStore('sync', () => {
   }
 
   /**
+   * The server-confirmed occurrence for a pending confirmation (#658): by its
+   * own id or, when the local occurrence never reached the server, by the
+   * canonical natural key `(ruleId, dueDate)`. Returns the server's row with
+   * its canonical ids; it never derives an id.
+   */
+  function serverPendingMovementEffect(
+    pendingId: string,
+    ruleId: string,
+    dueDates: readonly string[],
+  ): SyncEffect<DecodedPendingMovement | null> {
+    return Effect.sync(() => {
+      const rows = readModel?.pendingMovements ?? []
+      const direct = rows.find((row) => row.id === pendingId)
+      if (direct) return direct
+      const dates = new Set(dueDates.filter(Boolean))
+      return rows.find((row) => row.ruleId === ruleId && dates.has(row.occurrenceDate)) ?? null
+    })
+  }
+
+  /** A decoded Movement row from the read model and its provider provenance. */
+  function serverTransactionEffect(id: string): SyncEffect<ServerTransactionRow | null> {
+    return Effect.sync(() => {
+      const row = readModel?.transactions.find((item) => item.id === id)
+      if (!row) return null
+      const linked = (readModel?.movementLinks ?? []).some((link) => link.transactionId === id)
+      return { ...row, providerGoverned: Boolean(row.remoteOperation) || linked }
+    })
+  }
+
+  /**
+   * Drops a ghost row replaced by a canonical resolution from the read model
+   * and cache before re-rendering (#658). The server row, when it existed, is
+   * removed by the transaction remove command queued with the resolution.
+   */
+  function dropServerEntityEffect(
+    entityType: 'transaction' | 'pendingMovement',
+    id: string,
+  ): SyncEffect<void, ClientStorageError> {
+    return Effect.gen(function* () {
+      if (!readModel) return
+      const rows = entityType === 'transaction' ? readModel.transactions : readModel.pendingMovements
+      if (!rows.some((row) => row.id === id)) return
+      const next = applyRemoteChanges(
+        readModel,
+        [{ entityType, entityId: id, changeType: 'remove', payload: null }],
+        readModel.revision,
+      )
+      readModel = yield* saveReadModel(next)
+      yield* renderReadModel()
+    })
+  }
+
+  /** Re-renders the State from the current read model and outbox overlay. */
+  function renderReadModelEffect(): SyncEffect<void, ClientStorageError> {
+    return renderReadModel()
+  }
+
+  function adoptIntentResolutionEffect(
+    input: AdoptIntentResolutionInput,
+  ): SyncEffect<AdoptIntentResolutionResult, ClientStorageError> {
+    return Effect.gen(function* () {
+      if (isReadOnlyDemoActive() || !isReady()) return { view: null, published: [] }
+      const result = yield* adoptIntentResolutionPrimitive(input)
+      yield* refreshIntentState().pipe(Effect.orElseSucceed(() => undefined))
+      return result
+    })
+  }
+
+  /** A discreet notice for an adopted resolution; not an error banner. */
+  function notify(message: string): void {
+    showToast(message)
+  }
+
+  /**
    * Publishes the pending commands of unresolved intents. The link module owns
    * the rules; the store only provides the edge and the lifecycle hook. A
    * failure here never breaks the sync cycle: the intent stays durable and the
    * next startup/reconnection retries it.
    */
-  function resumeIntents(): SyncEffect<void> {
+  function resumeIntents(options: { publishPendingConfirmations?: boolean } = {}): SyncEffect<void> {
     return Effect.gen(function* () {
       if (!isReady() || isReadOnlyDemoActive()) return
       const [
@@ -352,7 +499,9 @@ export const useSyncStore = defineStore('sync', () => {
         ]),
       )
       yield* resumeInstrumentLinks()
-      yield* resumePendingConfirmations()
+      yield* resumePendingConfirmations({
+        publish: options.publishPendingConfirmations !== false,
+      })
       yield* resumeRecurringRuleWrites()
     }).pipe(
       Effect.catchCause((cause): Effect.Effect<void> =>
@@ -584,8 +733,10 @@ export const useSyncStore = defineStore('sync', () => {
       await run(renderReadModel())
       await run(refreshIntentState().pipe(Effect.orElseSucceed(() => undefined)))
       // Startup resumes durable work even offline: publishing its commands is
-      // local, and a reconnection flush will send them.
-      await run(resumeIntents())
+      // local, and a reconnection flush will send them. Pending confirmations
+      // only project here; the full sync below (bootstrap/pull) adopts any
+      // server-confirmed resolution before publishing their movement (#658).
+      await run(resumeIntents({ publishPendingConfirmations: false }))
       installConnectionWatcher()
       await syncNow({ full: true })
       initialized = true
@@ -1345,6 +1496,10 @@ export const useSyncStore = defineStore('sync', () => {
       const plainAcked: number[] = []
       /** Per-step outcomes committed atomically with the intent progress. */
       const intentOutcomes: IntentCommandOutcome[] = []
+      /** Canonical resolutions returned for commands without an intent (#658). */
+      const plainResolutions: PlainCommandResolution[] = []
+      /** Optimistic Movements replaced by a canonical server resolution (#658). */
+      const retireTransactions: RetireTransactionInput[] = []
       // ADR 0003: a same-user conflict is never worth a modal — it is
       // reapplied over the server's current version and the queue keeps
       // moving, instead of parking the command and freezing everything
@@ -1384,12 +1539,20 @@ export const useSyncStore = defineStore('sync', () => {
           resendAfterBackoff = true
           break
         }
-        if (result.status === 'applied' || result.status === 'noop') {
+        const resolution = adoptableResolution(entry.command, result)
+        const resolvedConflict =
+          result.status === 'conflict' && resolution !== undefined && resolution.transactionId
+        if (result.status === 'applied' || result.status === 'noop' || resolvedConflict) {
           const command = entry.command
           if (result.status === 'applied') {
             confirmed.push(confirmedChange(command, result.entity))
             if ('entityType' in command && command.entityType === 'userInstrument')
               configurationConfirmed = true
+          } else if (result.entity !== undefined) {
+            // A noop with an explicit canonical entity (duplicate occurrence,
+            // already fulfilled externally) still converges the read model and
+            // cache to that row (#658).
+            confirmed.push(confirmedChange(command, result.entity))
           }
           if (result.entity !== undefined) {
             if (command.action === 'settingsUpdate') {
@@ -1412,10 +1575,53 @@ export const useSyncStore = defineStore('sync', () => {
             // dependent link resolves its catalog reference (#491).
             readModelStale = true
           }
+          if (resolution) {
+            // A canonical occurrence/Movement replaces the optimistic ids:
+            // hide any landed ghost Movement locally and queue its removal
+            // (durable-intents does the atomic remap of the queue).
+            const oldOccurrence = commandOldOccurrenceId(command)
+            if (
+              oldOccurrence &&
+              oldOccurrence !== resolution.occurrenceId &&
+              readModel?.pendingMovements.some((row) => row.id === oldOccurrence)
+            ) {
+              confirmed.push({
+                entityType: 'pendingMovement',
+                entityId: oldOccurrence,
+                changeType: 'remove',
+                payload: null,
+              })
+            }
+            const oldTransaction = commandOldTransactionId(command)
+            if (
+              oldTransaction &&
+              resolution.transactionId &&
+              oldTransaction !== resolution.transactionId
+            ) {
+              const ghost = readModel?.transactions.find((row) => row.id === oldTransaction)
+              if (ghost) {
+                retireTransactions.push({
+                  id: oldTransaction,
+                  baseVersion: ghost.version ?? 1,
+                })
+                confirmed.push({
+                  entityType: 'transaction',
+                  entityId: oldTransaction,
+                  changeType: 'remove',
+                  payload: null,
+                })
+              }
+            }
+          }
           if (entry.intent) {
-            intentOutcomes.push({ entry, status: 'confirmed' })
+            intentOutcomes.push({
+              entry,
+              status: 'confirmed',
+              ...(resolution ? { resolution } : {}),
+            })
           } else {
             plainAcked.push(entry.seq)
+            if (resolution) plainResolutions.push({ entry, resolution })
           }
         } else if (result.status === 'conflict') {
           const command = entry.command
@@ -1531,7 +1737,13 @@ export const useSyncStore = defineStore('sync', () => {
           if (result.status === 'confirmed') result.status = 'uncertain'
         }
       }
-      yield* commitIntentCommands({ plainSeqs: plainAcked, outcomes: intentOutcomes })
+      yield* commitIntentCommands({
+        plainSeqs: plainAcked,
+        outcomes: intentOutcomes,
+        ...(plainResolutions.length > 0 ? { plainResolutions } : {}),
+        ...(retireTransactions.length > 0 ? { retireTransactions } : {}),
+      })
+      if (readModel) yield* renderReadModel()
       yield* refreshIntentState().pipe(Effect.orElseSucceed(() => undefined))
       // The cursor deliberately does NOT move here (audit §5.3). `body.revision`
       // is the user's *global* revision after this batch, which includes changes
@@ -1958,6 +2170,12 @@ export const useSyncStore = defineStore('sync', () => {
     sentCreateIdEffect,
     mergeIntoPendingCreateEffect,
     cancelPendingCreateEffect,
+    serverPendingMovementEffect,
+    serverTransactionEffect,
+    dropServerEntityEffect,
+    renderReadModelEffect,
+    adoptIntentResolutionEffect,
+    notify,
   }
 })
 
