@@ -34,6 +34,7 @@
 import type { APIRoute } from 'astro'
 import { getDb } from '../../../db/client'
 import * as accountsRepository from '../../../db/repositories/accounts'
+import { recordSyncChange } from '../../../lib/server/sync/record-change'
 import { parseDashboardLayout } from '../../../lib/dashboard-layout'
 import { parseInvestmentGrouping } from '../../../lib/investment-grouping'
 import { runServer } from '../../../lib/server/runtime'
@@ -41,7 +42,6 @@ import * as marketRepository from '../../../db/repositories/market'
 import * as stockeventsCashMappingsRepository from '../../../db/repositories/stockevents-cash-mappings'
 import * as userSettingsRepository from '../../../db/repositories/user-settings'
 import { jsonResponse, requirePrincipal, withApiErrorHandling } from '../../../lib/server/api-auth'
-import * as syncRepository from '../../../db/repositories/sync'
 import { runInTransaction } from '../../../db/repositories/shared'
 import { DATA_EXPORT_FORMAT } from '../../../lib/data-export-format'
 import { wipeUserData } from '../../../lib/server/wipe-user-data'
@@ -263,15 +263,12 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
         await runServer(tx, userSettingsRepository.create(userId, onboarding))
       }
 
-      const { revision } = await runServer(tx, syncRepository.bumpRevision(userId))
       await runServer(
         tx,
-        syncRepository.createChange(userId, {
-          revision,
+        recordSyncChange(userId, {
           entityType: 'reset',
           entityId: userId,
           changeType: 'update',
-          payload: null,
         }),
       )
 

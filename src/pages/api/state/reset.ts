@@ -11,7 +11,7 @@ import type { APIRoute } from 'astro'
 import { getDb } from '../../../db/client'
 import * as accountsRepository from '../../../db/repositories/accounts'
 import * as userSettingsRepository from '../../../db/repositories/user-settings'
-import * as syncRepository from '../../../db/repositories/sync'
+import { recordSyncChange } from '../../../lib/server/sync/record-change'
 import { jsonResponse, requirePrincipal, withApiErrorHandling } from '../../../lib/server/api-auth'
 import { runInTransaction } from '../../../db/repositories/shared'
 import { wipeUserData } from '../../../lib/server/wipe-user-data'
@@ -47,15 +47,12 @@ export const POST: APIRoute = async ({ locals }) =>
         tx,
         accountsRepository.bulkInsertCategories(userId, DEFAULT_CATEGORIES),
       )
-      const { revision } = await runServer(tx, syncRepository.bumpRevision(userId))
       await runServer(
         tx,
-        syncRepository.createChange(userId, {
-          revision,
+        recordSyncChange(userId, {
           entityType: 'reset',
           entityId: userId,
           changeType: 'update',
-          payload: null,
         }),
       )
       return { settings, categories }
