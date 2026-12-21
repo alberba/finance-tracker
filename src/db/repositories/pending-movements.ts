@@ -394,6 +394,20 @@ async function updateSql(
     return undefined
   }
   if (input.status !== undefined) assertStatus(input.status)
+  // #657: a fulfilled occurrence is a historical link to its Movement. A
+  // generic update cannot point it at another Movement or reopen it — not
+  // even after ADR 0003 rebases a stale version over the current one.
+  if (existing.status === 'confirmed') {
+    const nextStatus = input.status ?? existing.status
+    const nextTransactionId =
+      input.transactionId === undefined ? existing.transactionId : input.transactionId
+    if (nextStatus !== 'confirmed') {
+      throw new RejectedCommandError('Una ocurrencia cumplida no puede volver a otro estado.')
+    }
+    if (nextTransactionId !== existing.transactionId) {
+      throw new RejectedCommandError('Una ocurrencia cumplida no puede cambiar de movimiento.')
+    }
+  }
   await assertOwnedReferences(db, userId, {
     accountId: input.accountId,
     categoryId: input.categoryId,

@@ -18,18 +18,15 @@ import type {
 } from '../../../db/repositories/pending-movements'
 import * as recurringRulesRepository from '../../../db/repositories/recurring-rules'
 import type { RecurringRuleRow } from '../../../db/repositories/recurring-rules'
-import { carriesDestination } from '../../../domain/transactions/movement-types'
 import { advanceRecurringRule, occurrenceTemplateFromRule } from '../../../domain/recurring/pending'
 import { todayISO } from '../../../domain/recurring/occurrences'
-import type {
-  InvestmentSide,
-  RecurringFrequency,
-  RecurringRule,
-  TransactionType,
-} from '../../../scripts/types'
+import type { RecurringRule } from '../../../scripts/types'
 import { isValidISODate } from '../../../scripts/utils'
 import { RejectedCommandError } from '../../../db/repositories/shared'
 import { recordSyncChange } from '../sync/record-change'
+import { domainRuleOf } from './rule-template'
+
+export { resolveOccurrence } from './resolve-occurrence'
 
 export interface MaterializedOccurrence {
   occurrence: PendingMovementRow
@@ -42,35 +39,6 @@ export interface MaterializeOccurrencesResult {
   occurrences: PendingMovementRow[]
   /** Only the occurrences this call inserted. */
   created: PendingMovementRow[]
-}
-
-/** Maps a stored rule row to the shared domain calendar/template shape. */
-function domainRuleOf(row: RecurringRuleRow): RecurringRule {
-  return {
-    id: row.id,
-    type: row.type as TransactionType,
-    accountId: row.accountId ?? '',
-    ...(carriesDestination(row.type as TransactionType) && row.destinationAccountId
-      ? { destinationAccountId: row.destinationAccountId }
-      : {}),
-    categoryId: row.categoryId,
-    description: row.name,
-    amount: row.amount,
-    ...(row.instrumentId ? { instrumentId: row.instrumentId } : {}),
-    ...(row.side ? { side: row.side as InvestmentSide } : {}),
-    ...(row.units !== null ? { units: row.units } : {}),
-    ...(row.unitPrice !== null ? { unitPrice: row.unitPrice } : {}),
-    ...(row.fee !== null ? { fee: row.fee } : {}),
-    ...(row.time ? { time: row.time } : {}),
-    frequency: row.frequency as RecurringFrequency,
-    interval: row.interval,
-    startDate: row.startDate ?? '',
-    endDate: row.endDate,
-    active: row.status === 'active',
-    lastExecutionDate: row.lastExecutionDate,
-    nextOccurrenceDate: row.nextRunDate,
-    ...(row.version !== undefined ? { version: row.version } : {}),
-  }
 }
 
 function occurrenceInputFromRule(

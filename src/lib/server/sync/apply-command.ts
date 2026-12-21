@@ -36,12 +36,14 @@ import {
   entityUpdateSchemas,
   haltsBatch,
   settingsFlagToStored,
+  type CommandResolution,
   type CommandStatus,
   type SyncCommandInput,
   type SyncEntityType,
 } from './command-schemas'
 import {
   createEntity,
+  findCreateDuplicate,
   loadEntity,
   removeEntity,
   removalChangesFor,
@@ -49,6 +51,11 @@ import {
   type VersionedEntityRow,
 } from './entity-registry'
 import { recordSyncChange } from './record-change'
+import {
+  resolveOccurrenceWithinTransaction,
+  type ResolveOccurrenceResult,
+} from '../recurring/resolve-occurrence'
+import type { UpdatePendingMovementInput } from '../../../db/repositories/pending-movements'
 
 const PROCESSING_LEASE_MS = 30_000
 
@@ -62,6 +69,74 @@ export interface CommandOutcome {
   revision?: number
   currentVersion?: number
   message?: string
+  /** Canonical occurrence id when the command resolved one (#657). */
+  occurrenceId?: string
+  /** Canonical Movement id when the occurrence is fulfilled (#657). */
+  transactionId?: string
+  /** Stable resolution/alias result the client can adopt (#657/#658). */
+  resolution?: CommandResolution
+}
+
+type MutationOutcome = Omit<CommandOutcome, 'commandId' | 'replayed'>
+
+function occurrenceResolutionOf(row: VersionedRow): CommandResolution {
+  return {
+    occurrenceId: row.id,
+    transactionId:
+      typeof row.transactionId === 'string' && row.transactionId ? row.transactionId : null,
+  }
+}
+
+function occurrenceOutcomeFields(
+  row: VersionedRow,
+): Pick<CommandOutcome, 'occurrenceId' | 'transactionId' | 'resolution'> {
+  const resolution = occurrenceResolutionOf(row)
+  return {
+    occurrenceId: resolution.occurrenceId,
+    ...(resolution.transactionId ? { transactionId: resolution.transactionId } : {}),
+    resolution,
+  }
+}
+
+function duplicateCreateOutcome(entityType: SyncEntityType, row: VersionedRow): MutationOutcome {
+  return {
+    status: 'noop',
+    entityType,
+    entityId: row.id,
+    entity: row,
+    ...(entityType === 'pendingMovement' ? occurrenceOutcomeFields(row) : {}),
+  }
+}
+
+function resolverOutcome(result: ResolveOccurrenceResult): MutationOutcome {
+  if (result.status === 'not_found') {
+    return {
+      status: 'not_found',
+      entityType: 'pendingMovement',
+      ...(result.occurrenceId ? { entityId: result.occurrenceId } : {}),
+      message: result.message ?? 'Entidad no encontrada.',
+    }
+  }
+  const occurrence = result.occurrence
+  const transactionId = result.transactionId ?? occurrence?.transactionId ?? null
+  const canonicalOccurrenceId = occurrence?.id ?? result.occurrenceId
+  const resolution: CommandResolution | undefined = canonicalOccurrenceId
+    ? { occurrenceId: canonicalOccurrenceId, transactionId }
+    : undefined
+  const base: MutationOutcome = {
+    status: result.status === 'applied' ? 'applied' : 'noop',
+    entityType: 'pendingMovement',
+    ...(canonicalOccurrenceId ? { entityId: canonicalOccurrenceId } : {}),
+    ...(occurrence ? { entity: occurrence } : {}),
+    ...(canonicalOccurrenceId ? { occurrenceId: canonicalOccurrenceId } : {}),
+    ...(transactionId ? { transactionId } : {}),
+    ...(resolution ? { resolution } : {}),
+    ...(result.status === 'applied' && result.revision !== undefined
+      ? { revision: result.revision }
+      : {}),
+    ...(result.message ? { message: result.message } : {}),
+  }
+  return base
 }
 
 type VersionedRow = VersionedEntityRow
@@ -223,14 +298,46 @@ function performMutation(
           command.entityType,
           (parsed as { id?: unknown }).id,
         )
-        if (existing)
-          return {
-            status: 'noop',
-            entityType: command.entityType,
-            entityId: existing.id,
-            entity: existing,
+        if (existing) return duplicateCreateOutcome(command.entityType, existing)
+        // Natural-key collision (#657): a pending occurrence already exists for
+        // the same rule and due date under another id. Return the canonical
+        // row as a noop instead of inserting, emitting a second change or
+        // surfacing a unique-constraint 500.
+        const duplicate = yield* findCreateDuplicate(userId, command.entityType, parsed)
+        if (duplicate) return duplicateCreateOutcome(command.entityType, duplicate)
+        const createdExit = yield* Effect.exit(createEntity(userId, command.entityType, parsed))
+        if (Exit.isFailure(createdExit)) {
+          const failure = Cause.squash(createdExit.cause)
+          if (!(failure instanceof DatabaseError) || !isUniqueConstraintError(failure.cause)) {
+            return yield* Effect.failCause(createdExit.cause)
           }
-        const row = yield* createEntity(userId, command.entityType, parsed)
+          // A concurrent writer won the unique race: resolve its canonical
+          // row (by client id first, then by natural key) as a noop.
+          const [byId, byNaturalKey] = yield* Effect.all(
+            [
+              findByClientId(userId, command.entityType, (parsed as { id?: unknown }).id),
+              findCreateDuplicate(userId, command.entityType, parsed),
+            ] as const,
+            { concurrency: 'unbounded' },
+          )
+          const canonical = byId ?? byNaturalKey
+          if (canonical) return duplicateCreateOutcome(command.entityType, canonical)
+          return {
+            status: 'rejected',
+            entityType: command.entityType,
+            message: 'Ya existe una entidad con esos datos.',
+          }
+        }
+        const row = createdExit.value
+        const requestedId = (parsed as { id?: unknown }).id
+        if (
+          command.entityType === 'pendingMovement' &&
+          typeof requestedId === 'string' &&
+          requestedId &&
+          row.id !== requestedId
+        ) {
+          return duplicateCreateOutcome(command.entityType, row)
+        }
         const revision = yield* recordSyncChange(userId, {
           entityType: command.entityType,
           entityId: row.id,
@@ -244,6 +351,7 @@ function performMutation(
           entityId: row.id,
           entity: row,
           revision,
+          ...(command.entityType === 'pendingMovement' ? occurrenceOutcomeFields(row) : {}),
         }
       }
 
@@ -257,6 +365,31 @@ function performMutation(
             message: 'Entidad no encontrada.',
           }
         }
+        const schema = entityUpdateSchemas[command.entityType]
+        // #657: a fulfilled occurrence cannot change its Movement or reopen
+        // through a generic update — not even through an ADR 0003 rebase.
+        // The guard runs before the version check so a stale relink gets the
+        // stable canonical outcome instead of a conflict that would be retried.
+        if (command.entityType === 'pendingMovement' && existing.status === 'confirmed') {
+          const validation = schema.safeParse(command.patch)
+          if (!validation.success) return rejectInvalidPayload(command.entityType, validation)
+          const patch = validation.data as Record<string, unknown>
+          const changesLink =
+            'transactionId' in patch && patch.transactionId !== existing.transactionId
+          const changesStatus = 'status' in patch && patch.status !== 'confirmed'
+          if (changesLink || changesStatus) {
+            return {
+              status: 'noop',
+              entityType: 'pendingMovement',
+              entityId: existing.id,
+              entity: existing,
+              ...occurrenceOutcomeFields(existing),
+              message: changesStatus
+                ? 'Una ocurrencia cumplida no puede volver a otro estado.'
+                : 'Una ocurrencia ya está cumplida con otro movimiento.',
+            }
+          }
+        }
         if (existing.version !== command.baseVersion) {
           if (includesPatch(existing, command.patch)) {
             return {
@@ -264,6 +397,9 @@ function performMutation(
               entityType: command.entityType,
               entityId: existing.id,
               entity: existing,
+              ...(command.entityType === 'pendingMovement'
+                ? occurrenceOutcomeFields(existing)
+                : {}),
             }
           }
           return {
@@ -272,12 +408,27 @@ function performMutation(
             entityId: command.entityId,
             currentVersion: existing.version,
             message: 'La versión base no coincide con la versión actual del servidor.',
+            ...(command.entityType === 'pendingMovement' ? occurrenceOutcomeFields(existing) : {}),
           }
         }
-        const schema = entityUpdateSchemas[command.entityType]
         const validation = schema.safeParse(command.patch)
         if (!validation.success) return rejectInvalidPayload(command.entityType, validation)
         const parsed = validation.data
+        if (
+          command.entityType === 'pendingMovement' &&
+          typeof parsed.transactionId === 'string' &&
+          parsed.transactionId
+        ) {
+          // #657: confirming through the command path goes through the same
+          // idempotent resolution service the provider path uses.
+          const result = yield* resolveOccurrenceWithinTransaction(userId, {
+            occurrenceId: existing.id,
+            transactionId: parsed.transactionId,
+            occurrencePatch: parsed as UpdatePendingMovementInput,
+            expectedOccurrenceVersion: existing.version,
+          })
+          return resolverOutcome(result)
+        }
         const row = yield* updateEntity(
           userId,
           command.entityType,
@@ -294,6 +445,9 @@ function performMutation(
                 entityId: command.entityId,
                 currentVersion: current.version,
                 message: 'La entidad cambió mientras se aplicaba el comando.',
+                ...(command.entityType === 'pendingMovement'
+                  ? occurrenceOutcomeFields(current)
+                  : {}),
               }
             : {
                 status: 'not_found',
@@ -315,6 +469,7 @@ function performMutation(
           entityId: command.entityId,
           entity: row,
           revision,
+          ...(command.entityType === 'pendingMovement' ? occurrenceOutcomeFields(row) : {}),
         }
       }
 

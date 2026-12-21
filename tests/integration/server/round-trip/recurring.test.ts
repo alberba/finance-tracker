@@ -224,4 +224,102 @@ describe('round trip: recurring rules and pending movements', () => {
     const reloaded = await trip.reload()
     expect(reloaded.pendingMovements[0].accountingMonth).toBeUndefined()
   })
+
+  it('reconoce como noop un create duplicado de una ocurrencia ya cumplida con sus ids canónicos (#657)', async () => {
+    trip = await startRoundTrip(async (db, userId) => {
+      const accounts = await import('../../../../src/db/repositories/accounts')
+      const rules = await import('../../../../src/db/repositories/recurring-rules')
+      const pending = await import('../../../../src/db/repositories/pending-movements')
+      const transactions = await import('../../../../src/db/repositories/transactions')
+      const account = await runWithDb(
+        db,
+        accounts.create(userId, {
+          id: 'dup-cash',
+          name: 'Cuenta',
+          kind: 'cash',
+          currency: 'EUR',
+          openingBalance: 0,
+        }),
+      )
+      const category = await runWithDb(
+        db,
+        accounts.createCategory(userId, { id: 'dup-cat', name: 'Vivienda', kind: 'expense' }),
+      )
+      const rule = await runWithDb(
+        db,
+        rules.create(userId, {
+          id: 'dup-rule',
+          name: 'Alquiler',
+          type: 'expense',
+          accountId: account.id,
+          categoryId: category.id,
+          amount: 900,
+          currency: 'EUR',
+          frequency: 'monthly',
+          startDate: '2026-09-01',
+          lastExecutionDate: '2026-09-01',
+          nextRunDate: '2026-10-01',
+        }),
+      )
+      const movement = await runWithDb(
+        db,
+        transactions.create(userId, {
+          id: 'dup-transaction',
+          accountId: account.id,
+          categoryId: category.id,
+          type: 'expense',
+          date: '2026-10-01',
+          description: 'Alquiler',
+          amount: -900,
+          currency: 'EUR',
+        }),
+      )
+      await runWithDb(
+        db,
+        pending.create(userId, {
+          id: 'canonical-occurrence',
+          recurringRuleId: rule.id,
+          accountId: account.id,
+          categoryId: category.id,
+          amount: 900,
+          currency: 'EUR',
+          dueDate: '2026-10-01',
+          type: 'expense',
+          description: 'Alquiler',
+          transactionId: movement.id,
+          status: 'confirmed',
+        }),
+      )
+    })
+    await trip.reload()
+    const syncStore = trip.syncStore
+    const rule = useRecurringStore().rules[0]
+    const account = useFinancialStateStore().state.accounts[0]
+    const category = useFinancialStateStore().state.categories[0]
+    await syncStore.enqueueCommand({
+      action: 'create',
+      entityType: 'pendingMovement',
+      data: {
+        id: 'local-duplicate',
+        recurringRuleId: rule.id,
+        accountId: account.id,
+        categoryId: category.id,
+        amount: 900,
+        currency: 'EUR',
+        dueDate: '2026-10-01',
+        type: 'expense',
+        description: 'Alquiler',
+        status: 'pending',
+      },
+    })
+    const reloaded = await trip.reload()
+    expect(syncStore.lastError).toBeNull()
+    expect(await trip.pending()).toEqual([])
+    expect(reloaded.pendingMovements).toHaveLength(1)
+    expect(reloaded.pendingMovements[0]).toMatchObject({
+      id: 'canonical-occurrence',
+      status: 'confirmed',
+      transactionId: 'dup-transaction',
+    })
+  })
 })

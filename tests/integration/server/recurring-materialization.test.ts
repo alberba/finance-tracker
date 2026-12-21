@@ -198,8 +198,10 @@ describe('materialización de ocurrencias en servidor (#656)', () => {
       entityId: 'device-a-occurrence',
     })
     expect(deviceB.results[0]).toMatchObject({
-      status: 'applied',
+      status: 'noop',
       entityId: 'device-a-occurrence',
+      occurrenceId: 'device-a-occurrence',
+      resolution: { occurrenceId: 'device-a-occurrence', transactionId: null },
     })
     expect(await runWithDb(db, pendingMovementsRepo.listByUser(user.id))).toHaveLength(1)
     expect(

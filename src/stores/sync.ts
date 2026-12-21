@@ -89,7 +89,11 @@ import { projectSyncState, type SyncBootstrap } from '../lib/client/state-projec
 import { wipeAllClientData } from '../lib/client/wipe'
 import { quoteSourceKey } from '../domain/investment/symbol-matching'
 import { useFinancialStateStore } from './financial-state'
-import { type CommandStatus, type SyncEntityType } from '../lib/server/sync/command-schemas'
+import {
+  type CommandResolution,
+  type CommandStatus,
+  type SyncEntityType,
+} from '../lib/server/sync/command-schemas'
 
 export type ConnectionState = 'online' | 'offline'
 export type SyncStatus = 'idle' | 'syncing' | 'error'
@@ -116,9 +120,16 @@ export type SyncStatus = 'idle' | 'syncing' | 'error'
 interface SyncCommandResult {
   commandId: string
   status: CommandStatus
+  entityType?: string
+  entityId?: string
   entity?: unknown
+  revision?: number
   currentVersion?: number
   message?: string
+  /** Canonical occurrence/Movement ids when the server resolved one (#657/#658). */
+  occurrenceId?: string
+  transactionId?: string
+  resolution?: CommandResolution
 }
 
 /** A sync step that could not name a storage or transport error of its own. */
