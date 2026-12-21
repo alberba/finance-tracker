@@ -10,6 +10,7 @@ import { parseDecimal } from '../../../lib/number'
 import { categoriesOfKind, categoryNameOf } from '../../../lib/categories'
 import { accountsOfKind } from '../../../lib/accounts'
 import { rulesThatGeneratePendings } from '../../../lib/recurring'
+import { PROVIDERS } from '../../providers'
 import type {
   Account,
   Category,
@@ -405,7 +406,7 @@ export function partCounts(
     recurrentes: rulesThatGeneratePendings(state.recurringRules).length,
     preferencias: null,
     seguridad: null,
-    conexiones: 2,
+    conexiones: PROVIDERS.length,
   }
 }
 

@@ -24,9 +24,8 @@ function movement(overrides: Partial<Transaction> = {}): Transaction {
     categoryId: 'Cripto',
     description: 'Compra',
     amount: 100,
-    // A provider-governed movement publishes only its declaration and
-    // description, so the test stays on the link decision instead of
-    // reference resolution.
+    // A provider-governed movement publishes only its local metadata, so the
+    // test stays on the link decision instead of reference resolution.
     provenance: { provider: 'broker-x', externalId: 'ext-1', recurring: false },
     ...overrides,
   }

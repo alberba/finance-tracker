@@ -141,8 +141,17 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
         aria-label="Procedencia"
         data-movement-provenance
       >
+        <button
+          v-if="provenance.recurring && provenance.ruleId"
+          type="button"
+          class="bg-panel2 text-soft outline-accent rounded-pill text-meta relative inline-flex min-h-7 items-center px-2.5 font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:after:absolute pointer-coarse:after:-inset-2 pointer-coarse:after:content-['']"
+          data-provenance-badge="recurring"
+          @click="historyOpen = true"
+        >
+          Recurrente
+        </button>
         <span
-          v-if="provenance.recurring"
+          v-else-if="provenance.recurring"
           class="bg-panel2 text-soft rounded-pill text-meta inline-flex min-h-7 items-center px-2.5 font-extrabold"
           data-provenance-badge="recurring"
           >Recurrente</span

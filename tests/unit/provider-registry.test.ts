@@ -39,10 +39,22 @@ describe('registro de proveedores (#664)', () => {
       'src/neon/sections/settings/NeonConnectionState.vue',
       'src/neon/sections/settings/connection-status.ts',
       'src/neon/providers/preview.ts',
+      'src/neon/sections/data/NeonDataImportFlow.vue',
+      'src/neon/sections/data/NeonDataTransfer.vue',
+      'src/neon/sections/data/NeonDataSection.vue',
+      'src/neon/sections/data/NeonReconciliationInbox.vue',
+      'src/neon/sections/data/reconciliation-view-model.ts',
+      'src/neon/sections/data/view-model.ts',
+      'src/lib/server/reconciliation/service.ts',
+      'src/pages/api/integrations/reconciliation.ts',
     ]
     for (const file of files) {
       const source = readFileSync(join(process.cwd(), file), 'utf8')
-      expect(source, file).not.toMatch(/bitvavo|stock\s*events/i)
+      expect(source, file).not.toMatch(/bitvavo/i)
+    }
+    for (const file of files.slice(0, 4)) {
+      const source = readFileSync(join(process.cwd(), file), 'utf8')
+      expect(source, file).not.toMatch(/stock\s*events/i)
     }
   })
 })

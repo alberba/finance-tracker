@@ -68,12 +68,16 @@ function ruleNameFor(
 function operationDateLabel(operation: ProviderOperation): string {
   if (!operation.executedAt) return 'Fecha desconocida'
   if (!operation.timeZone) return formatShortDate(operation.executedAt.slice(0, 10))
-  const time = formatTime(operation.executedAt, operation.timeZone)
-  // The local execution date is derived from the instant and its zone.
-  const date = new Intl.DateTimeFormat('sv-SE', { timeZone: operation.timeZone }).format(
-    Date.parse(operation.executedAt),
-  )
-  return `${formatShortDate(date)}, ${time}`
+  try {
+    const time = formatTime(operation.executedAt, operation.timeZone)
+    // The local execution date is derived from the instant and its zone.
+    const date = new Intl.DateTimeFormat('sv-SE', { timeZone: operation.timeZone }).format(
+      Date.parse(operation.executedAt),
+    )
+    return `${formatShortDate(date)}, ${time}`
+  } catch {
+    return formatShortDate(operation.executedAt.slice(0, 10))
+  }
 }
 
 function operationFields(

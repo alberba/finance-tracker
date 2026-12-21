@@ -320,8 +320,28 @@ export const useMovementsStore = defineStore('movements', () => {
     if (!existing) return false
     if (isProviderGoverned(existing)) {
       // Provider-governed financial fields stay under the provider's control;
-      // local metadata (description, category, declared, accounting month)
-      // remains editable and is published as a narrow update (#664).
+      // an edit that tries to change them is rejected whole, while local
+      // metadata (description, category, declared, accounting month) remains
+      // editable and is published as a narrow update (#664).
+      const requestedDate = fields.date.trim()
+      const requestedAccount = fields.accountId.trim()
+      const requestedType = fields.type.trim()
+      const requestedDestination = fields.destinationAccountId?.trim() ?? ''
+      const destinationChanged =
+        fields.destinationAccountId !== undefined &&
+        requestedDestination !== (existing.destinationAccountId ?? '')
+      const requestedAmount = Math.abs(round2(parseFloatSafe(fields.amount, 0)))
+      const currentAmount = Math.abs(round2(Number(existing.amount) || 0))
+      const governedChanged =
+        requestedDate !== existing.date ||
+        requestedAccount !== existing.accountId ||
+        requestedType !== existing.type ||
+        destinationChanged ||
+        requestedAmount !== currentAmount
+      if (governedChanged) {
+        showToast('El proveedor gobierna los campos financieros de este movimiento.')
+        return false
+      }
       const description = fields.description.trim()
       const categoryId = fields.categoryId?.trim() || null
       const month = fields.month ?? existing.month

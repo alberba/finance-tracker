@@ -15,6 +15,7 @@ import {
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonConfirmDialog from '../../ui/NeonConfirmDialog.vue'
 import NeonConnectionState from './NeonConnectionState.vue'
+import { connectionStatus } from './connection-status'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
 
 // Bitvavo: connects the account with a read-only key, prepares a preview of
@@ -44,6 +45,9 @@ const {
 } = useBitvavoImport()
 
 const imported = computed(() => Boolean(connection.value?.imported))
+const connectedLabel = computed(() =>
+  connection.value ? connectionStatus(connection.value).label : '',
+)
 const confirmingDisconnect = shallowRef(false)
 
 const compatibleOperations = computed(
@@ -155,9 +159,17 @@ const LABEL = 'text-muted grid min-w-0 gap-1.5 text-meta font-bold'
       @sync="synchronize"
       @retry-skipped="retrySkipped"
     />
+    <p
+      v-else-if="connection"
+      class="text-meta font-extrabold text-muted"
+      data-connection-state-label
+      data-bitvavo-status
+    >
+      {{ connectedLabel }}
+    </p>
 
     <NeonButton
-      v-else-if="configured"
+      v-if="configured && !imported"
       class="justify-self-start"
       :disabled="busy"
       @click="generatePreview"

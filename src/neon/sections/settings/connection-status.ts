@@ -18,7 +18,7 @@ export function connectionStatus(connection: IntegrationConnectionState): {
       // The rejected key was replaced; the next sync confirms the new one.
       return { label: 'Clave reemplazada', alert: false }
     default:
-      return { label: 'Sin sincronizar', alert: false }
+      return { label: connection.imported ? 'Sin sincronizar' : 'Conectada', alert: false }
   }
 }
 

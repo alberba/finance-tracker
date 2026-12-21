@@ -147,6 +147,31 @@ test.describe('Configuración', () => {
     await expect(rule).toContainText('Pausada')
   })
 
+  test('muestra las conexiones desde el registro de proveedores y abre sus paneles', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.openSettings()
+    const index = section(page).getByRole('navigation', { name: 'Índice de configuración' })
+    await index.getByRole('link', { name: 'Conexiones' }).click()
+    const cards = section(page).locator('[data-provider-card]')
+    await expect(cards).toHaveCount(2)
+    await expect(section(page).locator('[data-provider-card="stockevents"]')).toContainText(
+      'Stock Events',
+    )
+    await expect(section(page).locator('[data-provider-card="bitvavo"]')).toContainText('Bitvavo')
+    await section(page).getByRole('button', { name: 'Stock Events', exact: true }).click()
+    const stockEvents = page.getByRole('dialog', { name: 'Stock Events' })
+    await expect(stockEvents).toBeVisible()
+    await stockEvents.getByRole('button', { name: 'Cerrar', exact: true }).click()
+    await expect(stockEvents).toBeHidden()
+    await section(page).getByRole('button', { name: 'Bitvavo', exact: true }).click()
+    const bitvavo = page.getByRole('dialog', { name: 'Bitvavo', exact: true })
+    await expect(bitvavo).toBeVisible()
+    await bitvavo.getByRole('button', { name: 'Cerrar', exact: true }).last().click()
+    await expect(bitvavo).toBeHidden()
+  })
+
   test('cierra sesión desde el bloque de cuenta y llega al login', async ({ page, tracker }) => {
     await tracker.openSettings()
     await tracker.waitForSync()
