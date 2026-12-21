@@ -200,11 +200,22 @@ const CHIP_TONE: Record<string, string> = {
                 <span class="truncate text-[16px] font-bold" data-tx-description>
                   {{ row.description }}
                 </span>
-                <span class="text-muted truncate text-[13px]">
-                  {{ row.meta }}
-                  <template v-if="row.provider">
-                    · {{ row.provider.charAt(0).toUpperCase() + row.provider.slice(1) }}
-                  </template>
+                <span
+                  class="text-muted flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px]"
+                >
+                  <span class="truncate">{{ row.meta }}</span>
+                  <span
+                    v-if="row.recurring"
+                    class="bg-panel2 text-soft rounded-pill inline-flex items-center px-1.5 py-px text-[11px] font-extrabold"
+                    data-tx-provenance="recurring"
+                    >Recurrente</span
+                  >
+                  <span
+                    v-if="row.providerName"
+                    class="bg-panel2 text-soft rounded-pill inline-flex items-center px-1.5 py-px text-[11px] font-extrabold"
+                    data-tx-provenance="provider"
+                    >{{ row.providerName }}</span
+                  >
                 </span>
               </span>
               <span class="neon-ledger-category text-soft truncate text-[15px]">{{

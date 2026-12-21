@@ -8,8 +8,10 @@ import * as syncRepository from '../../../src/db/repositories/sync'
 import * as transactionsRepository from '../../../src/db/repositories/transactions'
 import { runWithDb } from '../../../src/db/database'
 import {
+  listPendingReconciliationReviews,
   proposeProviderOperation,
   reconcileProviderOperation,
+  resolveReconciliationReview,
   type ReconcileOptions,
   type ReconcileProviderOperationInput,
 } from '../../../src/lib/server/reconciliation/service'
@@ -126,6 +128,11 @@ describe('reconciliation service (#662)', () => {
     const occurrences = () => runWithDb(db, pendingMovementsRepository.listByUser(user.id))
     const operations = () =>
       runWithDb(db, integrationsRepository.listProviderOperationsByUser(user.id))
+    const reviews = () => runWithDb(db, listPendingReconciliationReviews(user.id))
+    const resolveReview = (
+      operationId: string,
+      decision: Parameters<typeof resolveReconciliationReview>[2],
+    ) => runWithDb(db, resolveReconciliationReview(user.id, operationId, decision))
     const links = () => runWithDb(db, integrationsRepository.listMovementLinksByUser(user.id))
     const changes = () => runWithDb(db, syncRepository.listChangesSince(user.id, 0))
     return {
@@ -143,6 +150,8 @@ describe('reconciliation service (#662)', () => {
       details,
       occurrences,
       operations,
+      reviews,
+      resolveReview,
       links,
       changes,
     }
@@ -820,6 +829,114 @@ describe('reconciliation service (#662)', () => {
       transactionId: recovered.movement?.id,
       version: 2,
     })
+  })
+
+  it('lists a pending review with its recurring occurrence candidates and resolves one into a single Movement', async () => {
+    const scenario = await setup()
+    const firstRule = await scenario.createRule({ name: 'Compra A' })
+    const secondRule = await scenario.createRule({ name: 'Compra B' })
+    const firstOccurrence = await scenario.createOccurrence(firstRule.id)
+    const secondOccurrence = await scenario.createOccurrence(secondRule.id)
+    const review = await scenario.reconcile()
+    expect(review.outcome).toBe('review')
+    expect(review.operation).toMatchObject({ compatibility: 'pending_review' })
+
+    let reviews = await scenario.reviews()
+    expect(reviews).toHaveLength(1)
+    expect(reviews[0]).toMatchObject({
+      operation: { id: review.operation?.id, provider: PROVIDER, compatibility: 'pending_review' },
+      reason: 'Coincide con varios candidatos.',
+    })
+    expect(
+      reviews[0].proposals
+        .filter((proposal) => proposal.kind === 'recurringOccurrence')
+        .map((proposal) => proposal.id)
+        .sort(),
+    ).toEqual([firstOccurrence.id, secondOccurrence.id].sort())
+    expect(await scenario.movements()).toEqual([])
+
+    const resolved = await scenario.resolveReview(review.operation!.id, {
+      kind: 'linkOccurrence',
+      occurrenceId: firstOccurrence.id,
+    })
+    expect(resolved.outcome).toBe('created')
+    expect(resolved.operation).toMatchObject({ compatibility: 'compatible', version: 2 })
+    expect(resolved.link).toMatchObject({
+      transactionId: resolved.movement?.id,
+      reason: 'Ocurrencia recurrente (resolución explícita)',
+    })
+    expect(resolved.occurrence).toMatchObject({
+      id: firstOccurrence.id,
+      status: 'confirmed',
+      transactionId: resolved.movement?.id,
+    })
+    expect(await scenario.movements()).toHaveLength(1)
+    expect(await scenario.links()).toHaveLength(1)
+    expect(
+      (await scenario.occurrences()).find((item) => item.id === secondOccurrence.id),
+    ).toMatchObject({
+      status: 'pending',
+      transactionId: null,
+    })
+    expect((await scenario.operations())[0].compatibility).toBe('compatible')
+
+    reviews = await scenario.reviews()
+    expect(reviews).toEqual([])
+
+    const repeated = await scenario.resolveReview(review.operation!.id, {
+      kind: 'linkOccurrence',
+      occurrenceId: firstOccurrence.id,
+    })
+    expect(repeated.outcome).toBe('linked')
+    expect(await scenario.movements()).toHaveLength(1)
+    expect(await scenario.links()).toHaveLength(1)
+  })
+
+  it('links a manual Movement candidate from the review inbox without creating another Movement', async () => {
+    const scenario = await setup()
+    const manual = await runWithDb(
+      testDb.db,
+      transactionsRepository.create(scenario.user.id, {
+        accountId: scenario.investment.id,
+        categoryId: scenario.category.id,
+        destinationAccountId: scenario.investment.id,
+        type: 'investment',
+        date: '2026-03-12',
+        description: 'Compra manual',
+        amount: 101,
+        currency: 'EUR',
+        declared: true,
+        operation: {
+          instrumentId: scenario.instrument.id,
+          side: 'buy',
+          units: 2,
+          unitPrice: 50,
+          fee: 1,
+        },
+      }),
+    )
+    const review = await scenario.reconcile()
+    expect(review.outcome).toBe('review')
+    const reviews = await scenario.reviews()
+    expect(reviews).toHaveLength(1)
+    expect(reviews[0].proposals).toMatchObject([
+      { kind: 'manualMovement', transactionId: manual.id, amount: 101, currency: 'EUR' },
+    ])
+
+    const resolved = await scenario.resolveReview(review.operation!.id, {
+      kind: 'linkMovement',
+      transactionId: manual.id,
+    })
+    expect(resolved.outcome).toBe('linked')
+    expect(resolved.link?.transactionId).toBe(manual.id)
+    expect(resolved.movement).toMatchObject({
+      id: manual.id,
+      description: 'Compra manual',
+      declared: true,
+    })
+    expect(await scenario.movements()).toHaveLength(1)
+    expect(await scenario.links()).toHaveLength(1)
+    expect(await scenario.reviews()).toEqual([])
   })
 
   it('converges when the same external record is reconciled concurrently', async () => {

@@ -1,0 +1,167 @@
+import {
+  formatDecimal,
+  formatMoney,
+  formatShortDate,
+  formatTime,
+  formatUnitPrice,
+} from '../../../lib/format'
+import type {
+  ReconciliationReview,
+  ReconciliationReviewDecision,
+  ProviderOperation,
+} from '../../../lib/integration-types'
+import type { ReconciliationProposal } from '../../../domain/reconciliation/types'
+import type { State } from '../../../scripts/types'
+import { providerDisplayName } from '../../providers'
+
+// Presentation of the reconciliation inbox (#664): each pending external
+// record with its operation facts and its candidate occurrences/movements.
+// Pure; the store and the component only paint these values.
+
+export interface ReconciliationCandidateView {
+  id: string
+  kind: 'recurringOccurrence' | 'manualMovement'
+  title: string
+  detail: string
+  actionLabel: string
+  decision: ReconciliationReviewDecision
+}
+
+export interface ReconciliationFieldView {
+  label: string
+  value: string
+}
+
+export interface ReconciliationReviewView {
+  id: string
+  providerId: string
+  providerName: string
+  title: string
+  dateLabel: string
+  reason: string
+  fields: ReconciliationFieldView[]
+  candidates: ReconciliationCandidateView[]
+  createDecision: ReconciliationReviewDecision
+}
+
+function ruleNameFor(
+  proposal: Extract<ReconciliationProposal, { kind: 'recurringOccurrence' }>,
+  state: Pick<State, 'recurringRules' | 'pendingMovements'>,
+): string {
+  const rule = proposal.ruleId
+    ? state.recurringRules.find((item) => item.id === proposal.ruleId)
+    : undefined
+  if (rule?.description) return rule.description
+  const occurrence = state.pendingMovements.find((item) => item.id === proposal.occurrenceId)
+  if (occurrence?.ruleSnapshot) {
+    try {
+      const parsed = JSON.parse(occurrence.ruleSnapshot) as { name?: unknown; id?: unknown }
+      if (typeof parsed.name === 'string' && parsed.name.trim()) return parsed.name.trim()
+      if (typeof parsed.id === 'string' && parsed.id) return parsed.id
+    } catch {
+      // Fall through to the generic label.
+    }
+  }
+  return proposal.description?.trim() || 'Regla recurrente'
+}
+
+function operationDateLabel(operation: ProviderOperation): string {
+  if (!operation.executedAt) return 'Fecha desconocida'
+  if (!operation.timeZone) return formatShortDate(operation.executedAt.slice(0, 10))
+  const time = formatTime(operation.executedAt, operation.timeZone)
+  // The local execution date is derived from the instant and its zone.
+  const date = new Intl.DateTimeFormat('sv-SE', { timeZone: operation.timeZone }).format(
+    Date.parse(operation.executedAt),
+  )
+  return `${formatShortDate(date)}, ${time}`
+}
+
+function operationFields(
+  operation: ProviderOperation,
+  state: Pick<State, 'instruments' | 'currency'>,
+): ReconciliationFieldView[] {
+  const currency = operation.currency || state.currency || 'EUR'
+  const instrument = operation.instrumentId
+    ? state.instruments.find((item) => item.id === operation.instrumentId)
+    : undefined
+  const symbol = operation.symbol || instrument?.symbol || '—'
+  const fields: ReconciliationFieldView[] = [
+    { label: 'Operación', value: symbol },
+    {
+      label: 'Lado',
+      value: operation.side === 'buy' ? 'Compra' : operation.side === 'sell' ? 'Venta' : '—',
+    },
+  ]
+  if (operation.quantity != null) {
+    fields.push({ label: 'Cantidad', value: formatDecimal(operation.quantity) })
+  }
+  if (operation.unitPrice != null) {
+    fields.push({ label: 'Precio unitario', value: formatUnitPrice(operation.unitPrice, currency) })
+  }
+  if (operation.fee != null) {
+    fields.push({ label: 'Comisión', value: formatMoney(operation.fee, currency) })
+  }
+  if (operation.amount != null) {
+    fields.push({ label: 'Importe', value: formatMoney(operation.amount, currency) })
+  }
+  if (operation.externalId) fields.push({ label: 'Identificador', value: operation.externalId })
+  return fields
+}
+
+function candidateView(
+  proposal: ReconciliationProposal,
+  operation: ProviderOperation,
+  state: Pick<State, 'instruments' | 'currency' | 'recurringRules' | 'pendingMovements'>,
+): ReconciliationCandidateView {
+  const currency = operation.currency || state.currency || 'EUR'
+  if (proposal.kind === 'recurringOccurrence') {
+    const ruleName = ruleNameFor(proposal, state)
+    const planned = formatMoney(proposal.plannedAmount, currency)
+    const date = formatShortDate(proposal.dueDate)
+    return {
+      id: proposal.occurrenceId,
+      kind: 'recurringOccurrence',
+      title: `Ocurrencia recurrente · ${ruleName}`,
+      detail: `${proposal.description?.trim() || ruleName} · vence ${date} · planificado ${planned}`,
+      actionLabel: `Vincular a la ocurrencia de ${ruleName} del ${date}`,
+      decision: { kind: 'linkOccurrence', occurrenceId: proposal.occurrenceId },
+    }
+  }
+  const description = proposal.description?.trim() || 'Movimiento manual'
+  const date = formatShortDate(proposal.date)
+  return {
+    id: proposal.transactionId,
+    kind: 'manualMovement',
+    title: `Movimiento manual · ${description}`,
+    detail: `${date} · ${formatMoney(proposal.amount, proposal.currency || currency)}`,
+    actionLabel: `Vincular al movimiento ${description} del ${date}`,
+    decision: { kind: 'linkMovement', transactionId: proposal.transactionId },
+  }
+}
+
+/** Pending reviews as the inbox lists them, newest operation first. */
+export function reconciliationReviewViews(
+  reviews: readonly ReconciliationReview[],
+  state: Pick<State, 'instruments' | 'currency' | 'recurringRules' | 'pendingMovements'>,
+): ReconciliationReviewView[] {
+  return reviews.map((review) => {
+    const operation = review.operation
+    const instrument = operation.instrumentId
+      ? state.instruments.find((item) => item.id === operation.instrumentId)
+      : undefined
+    const symbol = operation.symbol || instrument?.symbol || 'Operación'
+    const side =
+      operation.side === 'buy' ? 'Compra' : operation.side === 'sell' ? 'Venta' : 'Operación'
+    return {
+      id: operation.id,
+      providerId: operation.provider,
+      providerName: providerDisplayName(operation.provider),
+      title: `${side} ${symbol}`,
+      dateLabel: operationDateLabel(operation),
+      reason: review.reason ?? 'Operación pendiente de revisión.',
+      fields: operationFields(operation, state),
+      candidates: review.proposals.map((proposal) => candidateView(proposal, operation, state)),
+      createDecision: { kind: 'create' },
+    }
+  })
+}

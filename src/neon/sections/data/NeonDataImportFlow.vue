@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, defineAsyncComponent, type Component } from 'vue'
 
+import { DATA_IMPORT_PROVIDERS } from '../../providers'
 import NeonButton from '../../ui/NeonButton.vue'
-import NeonDataBitvavo from './NeonDataBitvavo.vue'
 import {
   importStepLabel,
   type ImportOrigin,
@@ -13,12 +13,12 @@ import {
 // The import flow that opens inside «Entrada y salida» (artboard «Datos ·
 // 2560 px»): first where the data comes from, then a review before anything
 // is replaced or added, then the result. A JSON copy replaces everything, so
-// it waits for the queue to be empty; Bitvavo only adds what is new.
+// it waits for the queue to be empty; registry providers only add what is new.
 const props = defineProps<{
   step: ImportStep
   origin: ImportOrigin | null
-  /** Bitvavo needs the account's server, which the demo does not have. */
-  bitvavo: boolean
+  /** The account's server provider imports need the server; the demo does not have it. */
+  serverImport: boolean
   fileName: string | null
   /** Changes still waiting to be sent: a restore would drop them. */
   blocked: boolean
@@ -36,7 +36,7 @@ defineEmits<{
   confirmJson: []
   sync: []
   reset: []
-  bitvavoDone: [counts: { imported: number; duplicates: number }]
+  providerDone: [result: { origin: string; imported: number; duplicates: number }]
 }>()
 
 const ORIGINS = [
@@ -46,14 +46,27 @@ const ORIGINS = [
     description: 'Una copia completa. Sustituye todos tus datos actuales.',
     icon: 'M12 20V9M7 13l5-5 5 5M5 4h14',
   },
-  {
-    origin: 'bitvavo' as const,
-    label: 'Bitvavo',
-    description: 'Compras y ventas de tu cuenta, con clave de solo lectura.',
-    icon: 'M3 17l6-6 4 4 8-8M15 7h6v6',
-  },
 ]
-const origins = computed(() => ORIGINS.filter((item) => item.origin !== 'bitvavo' || props.bitvavo))
+const origins = computed(() => [
+  ...ORIGINS,
+  ...(props.serverImport
+    ? DATA_IMPORT_PROVIDERS.map((entry) => ({
+        origin: entry.info.id,
+        label: entry.info.name,
+        description: entry.dataImport.description,
+        icon: entry.dataImport.icon,
+      }))
+    : []),
+])
+const providerComponents = Object.fromEntries(
+  DATA_IMPORT_PROVIDERS.map((entry) => [
+    entry.info.id,
+    defineAsyncComponent(entry.dataImport.load),
+  ]),
+) as Record<string, Component>
+const activeProvider = computed(() =>
+  props.origin && props.origin !== 'json' ? (providerComponents[props.origin] ?? null) : null,
+)
 </script>
 
 <template>
@@ -118,8 +131,8 @@ const origins = computed(() => ORIGINS.filter((item) => item.origin !== 'bitvavo
     <div v-else-if="step === 'review' && origin === 'json'" class="flex flex-col gap-3.5">
       <template v-if="fileName">
         <p class="text-soft text-[15px]">
-          Archivo <span class="text-text font-bold [overflow-wrap:anywhere]">{{ fileName }}</span
-          >. Se sustituirán todos tus datos por los de este archivo. Lo que no esté en la copia se
+          Archivo <span class="text-text font-bold [overflow-wrap:anywhere]">{{ fileName }}</span>.
+          Se sustituirán todos tus datos por los de este archivo. Lo que no esté en la copia se
           perderá.
         </p>
         <div
@@ -164,14 +177,22 @@ const origins = computed(() => ORIGINS.filter((item) => item.origin !== 'bitvavo
       </template>
     </div>
 
-    <NeonDataBitvavo
-      v-else-if="step === 'review' && origin === 'bitvavo'"
-      @done="$emit('bitvavoDone', $event)"
+    <component
+      :is="activeProvider"
+      v-else-if="step === 'review' && activeProvider"
+      :key="origin ?? undefined"
+      @done="
+        $emit('providerDone', {
+          origin: origin ?? '',
+          imported: $event.imported,
+          duplicates: $event.duplicates,
+        })
+      "
     >
       <template #back>
         <NeonButton @click="$emit('back')">Cambiar origen</NeonButton>
       </template>
-    </NeonDataBitvavo>
+    </component>
 
     <div v-else-if="step === 'done' && done" class="flex flex-col items-start gap-3" role="status">
       <p class="text-[18px] font-extrabold" data-import-done>{{ done.title }}</p>

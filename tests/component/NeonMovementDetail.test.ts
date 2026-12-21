@@ -162,3 +162,163 @@ describe('NeonMovementDetail: edición de fecha y mes contable (#573)', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain('fecha válida')
   })
 })
+
+describe('NeonMovementDetail: procedencia y edición local (#664)', () => {
+  const providerMovement: Transaction = {
+    id: 'tx-buy',
+    date: '2026-03-12',
+    month: 3,
+    type: 'investment',
+    accountId: 'corriente',
+    destinationAccountId: 'corriente',
+    categoryId: 'Cripto',
+    description: 'Compra BTC',
+    amount: -101,
+    movementCurrency: 'EUR',
+    side: 'buy',
+    units: 2,
+    unitPrice: 50,
+    fee: 1,
+    symbol: 'BTC',
+    instrumentId: 'inst-btc',
+    declared: false,
+    provenance: {
+      provider: 'bitvavo',
+      externalId: 'ext-1',
+      recurring: true,
+      reason: 'Ocurrencia recurrente',
+      linkedAt: '2026-03-12T10:00:00.000Z',
+    },
+    occurrenceId: 'occ-1',
+  }
+
+  function seedProviderMovement(): Transaction {
+    const store = useFinancialStateStore()
+    store.commitState((draft) => {
+      draft.categories = [
+        ...draft.categories,
+        { id: 'Cripto', kind: 'investment', name: 'Cripto', sortOrder: 0 },
+        { id: 'Otra', kind: 'investment', name: 'Otra', sortOrder: 1 },
+      ]
+      draft.transactions = [{ ...providerMovement }]
+      draft.recurringRules = [
+        {
+          id: 'rule-1',
+          type: 'investment',
+          accountId: 'corriente',
+          destinationAccountId: 'corriente',
+          categoryId: 'Cripto',
+          description: 'Compra BTC recurrente',
+          amount: 100,
+          frequency: 'monthly',
+          interval: 1,
+          startDate: '2026-01-01',
+          endDate: null,
+          active: true,
+          lastExecutionDate: '2026-03-10',
+          nextOccurrenceDate: '2026-04-10',
+          instrumentId: 'inst-btc',
+          side: 'buy',
+          units: 1,
+          unitPrice: 100,
+          fee: 1,
+        },
+      ]
+      draft.pendingMovements = [
+        {
+          id: 'occ-1',
+          occurrenceKey: 'rule-1:2026-03-10',
+          ruleId: 'rule-1',
+          occurrenceDate: '2026-03-10',
+          type: 'investment',
+          accountId: 'corriente',
+          destinationAccountId: 'corriente',
+          categoryId: 'Cripto',
+          description: 'Compra BTC recurrente',
+          amount: 100,
+          instrumentId: 'inst-btc',
+          side: 'buy',
+          units: 1,
+          unitPrice: 100,
+          fee: 1,
+          status: 'confirmed',
+          transactionId: 'tx-buy',
+          createdAt: '2026-03-10T00:00:00.000Z',
+          updatedAt: '2026-03-12T00:00:00.000Z',
+        },
+      ]
+    })
+    return store.transactions[0]
+  }
+
+  function mountRead(movement: Transaction) {
+    const financialStore = useFinancialStateStore()
+    const wrapper = mount(NeonMovementDetail, {
+      attachTo: document.body,
+      global: { plugins: [pinia] },
+      props: {
+        open: true,
+        movement,
+        detail: movementDetail(movement, financialStore.transactions, {
+          currency: 'EUR',
+          categories: financialStore.state.categories,
+          accountName: () => 'Corriente',
+          plannedFor: () => 0,
+        }),
+      },
+    })
+    wrappers.push(wrapper)
+    return wrapper
+  }
+
+  it('shows double provenance, planned vs executed values and the remote operation', () => {
+    const movement = seedProviderMovement()
+    const wrapper = mountRead(movement)
+
+    expect(wrapper.get('[data-provenance-badge="recurring"]').text()).toBe('Recurrente')
+    expect(wrapper.get('[data-provenance-badge="provider"]').text()).toBe('Bitvavo')
+    expect(wrapper.get('[data-occurrence-rule]').text()).toBe('Compra BTC recurrente')
+    expect(wrapper.get('[data-occurrence-status]').text()).toBe('Cumplida')
+    const amountRow = wrapper.get('[data-comparison-row="Importe"]').text()
+    expect(amountRow).toContain('100,00')
+    expect(amountRow).toContain('101,00')
+    const remote = wrapper.get('[data-remote-operation]').text()
+    expect(remote).toContain('Bitvavo')
+    expect(remote).toContain('ext-1')
+    expect(remote).toContain('Compra')
+    expect(remote).toContain('2')
+  })
+
+  it('keeps financial fields locked while description, category, declared and month remain editable', async () => {
+    const movement = seedProviderMovement()
+    const wrapper = mountRead(movement)
+    const edit = wrapper.findAll('button').find((button) => button.text() === 'Editar')
+    expect(edit).toBeDefined()
+    await edit!.trigger('click')
+
+    expect(wrapper.find('input[name="amount"]').exists()).toBe(false)
+    expect(dateInput(wrapper)).toBeUndefined()
+    expect(wrapper.get('[data-movement-locked-fields]').text()).toContain('Bitvavo')
+
+    await wrapper.get('input[name="description"]').setValue('Compra BTC editada')
+    const category = wrapper.findAll('button').find((button) => button.text() === 'Otra')
+    expect(category).toBeDefined()
+    await category!.trigger('click')
+    const declared = wrapper
+      .findAll('button')
+      .find((button) => button.attributes('role') === 'switch')
+    expect(declared).toBeDefined()
+    await declared!.trigger('click')
+    await accountingMonthSelect(wrapper)?.setValue('9')
+    await wrapper.get('form').trigger('submit')
+
+    expect(useFinancialStateStore().transactions[0]).toMatchObject({
+      description: 'Compra BTC editada',
+      categoryId: 'Otra',
+      declared: true,
+      month: 9,
+      amount: -101,
+      date: '2026-03-12',
+    })
+  })
+})

@@ -354,6 +354,14 @@ describe('contrato de adaptador de proveedor (#660)', () => {
       accountId: 'a',
       ...bitvavoSettings,
     })
+    expect(adapter.presentation).toMatchObject({ name: 'Bitvavo', initials: 'BV' })
+    expect(bitvavoAdapter.presentation?.name).toBe('Bitvavo')
+    expect(adapter.capabilities).toEqual({
+      overlapMs: 7 * 86_400_000,
+      compatibility: 'per-record',
+      resolvesInstrument: true,
+      resolvesMappings: false,
+    })
   })
 
   it('resuelve un instrumento existente del usuario por símbolo cripto', async () => {

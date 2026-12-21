@@ -7,19 +7,25 @@ import {
 import { signedAmount, type MonthGroup } from '../../../domain/transactions/registry'
 import {
   formatDayMonth,
+  formatDecimal,
   formatLongDate,
   formatMoney,
   formatMonthName,
   formatMonthYear,
   formatPercent,
+  formatShortDate,
   formatSignedMoney,
+  formatUnitPrice,
 } from '../../../lib/format'
+import { providerDisplayName } from '../../providers'
 import { ALL_MONTHS, type Month } from '../../../lib/month'
 import { parseDecimal, round2 } from '../../../lib/number'
 import { categoryNameOf as resolveCategoryName } from '../../../lib/categories'
 import {
   TRANSACTION_TYPES,
   type Category,
+  type PendingMovement,
+  type RecurringRule,
   type Transaction,
   type TransactionType,
 } from '../../../scripts/types'
@@ -192,10 +198,14 @@ export interface LedgerRowView {
   tone: AmountTone
   /** Accessible name of the row's button: what, when and how much. */
   label: string
-  /** Provider-governed movement via its provenance link: read only here. */
+  /** Provider-governed movement via its provenance link. */
   remote: boolean
   /** Provider id from the movement's link, for its generic provenance badge. */
   provider: string | null
+  /** Visible provider name resolved from the provider registry. */
+  providerName: string | null
+  /** Confirmed recurring occurrence linked to this movement. */
+  recurring: boolean
 }
 
 export interface LedgerDayView {
@@ -243,6 +253,8 @@ export function ledgerRow(tx: Transaction, context: LedgerContext): LedgerRowVie
     label: `${description}, ${dayLabel(tx.date, context.today).toLowerCase()}, ${amount}`,
     remote: Boolean(tx.provenance?.provider),
     provider: tx.provenance?.provider ?? null,
+    providerName: tx.provenance?.provider ? providerDisplayName(tx.provenance.provider) : null,
+    recurring: Boolean(tx.provenance?.recurring),
   }
 }
 
@@ -484,6 +496,149 @@ export function movementDetail(
     sameTitle: `Más de ${description}`,
     same,
   }
+}
+
+export interface ProvenanceComparisonRow {
+  label: string
+  planned: string
+  executed: string
+}
+
+export interface MovementProvenanceView {
+  providerId: string | null
+  providerName: string | null
+  recurring: boolean
+  occurrenceId: string | null
+  ruleId: string | null
+  ruleName: string | null
+  occurrenceDate: string | null
+  occurrenceStatus: string | null
+  comparison: ProvenanceComparisonRow[]
+  remote: {
+    externalId: string | null
+    side: string | null
+    units: string
+    unitPrice: string
+    fee: string
+    total: string
+    reason: string | null
+    linkedAt: string | null
+  } | null
+}
+
+export interface ProvenanceContext {
+  currency: string
+  occurrences: readonly PendingMovement[]
+  rules: readonly RecurringRule[]
+}
+
+const OCCURRENCE_STATUS_LABEL: Record<string, string> = {
+  pending: 'Pendiente',
+  confirmed: 'Cumplida',
+  skipped: 'Omitida',
+  cancelled: 'Cancelada',
+}
+
+function ruleSnapshotOf(occurrence: PendingMovement | null): { id?: string; name?: string } | null {
+  if (!occurrence?.ruleSnapshot) return null
+  try {
+    const parsed = JSON.parse(occurrence.ruleSnapshot) as { id?: unknown; name?: unknown }
+    return {
+      ...(typeof parsed.id === 'string' ? { id: parsed.id } : {}),
+      ...(typeof parsed.name === 'string' ? { name: parsed.name } : {}),
+    }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Generic provenance of one movement (#664): provider name from the registry,
+ * linked recurring occurrence and rule, planned vs executed values and the
+ * remote operation. Pure; the detail composes it without provider branches.
+ */
+export function movementProvenanceView(
+  tx: Transaction,
+  context: ProvenanceContext,
+): MovementProvenanceView | null {
+  const provenance = tx.provenance
+  if (!provenance?.provider && !provenance?.recurring) return null
+  const occurrence =
+    context.occurrences.find((item) =>
+      tx.occurrenceId ? item.id === tx.occurrenceId : item.transactionId === tx.id,
+    ) ??
+    context.occurrences.find((item) => item.transactionId === tx.id) ??
+    null
+  const snapshot = ruleSnapshotOf(occurrence)
+  const ruleId = occurrence?.ruleId || snapshot?.id || null
+  const rule = ruleId ? context.rules.find((item) => item.id === ruleId) : undefined
+  const ruleName = rule?.description || snapshot?.name || (occurrence ? 'Regla recurrente' : null)
+  const providerId = provenance.provider ?? null
+  const providerName = providerId ? providerDisplayName(providerId) : null
+  const currency = tx.movementCurrency || context.currency || 'EUR'
+  const executedTotal = formatMoney(Math.abs(Number(tx.amount) || 0), currency)
+  const comparison: ProvenanceComparisonRow[] = []
+  if (occurrence) {
+    comparison.push({
+      label: 'Fecha',
+      planned: formatLongDate(occurrence.occurrenceDate),
+      executed: formatLongDate(tx.date),
+    })
+    comparison.push({
+      label: 'Importe',
+      planned: formatMoney(occurrence.amount, currency),
+      executed: executedTotal,
+    })
+    if (tx.side) {
+      comparison.push({
+        label: 'Títulos',
+        planned: occurrence.units != null ? formatDecimal(occurrence.units) : '—',
+        executed: tx.units != null ? formatDecimal(tx.units) : '—',
+      })
+      comparison.push({
+        label: 'Precio',
+        planned:
+          occurrence.unitPrice != null ? formatUnitPrice(occurrence.unitPrice, currency) : '—',
+        executed: tx.unitPrice != null ? formatUnitPrice(tx.unitPrice, currency) : '—',
+      })
+      comparison.push({
+        label: 'Comisión',
+        planned: occurrence.fee != null ? formatMoney(occurrence.fee, currency) : '—',
+        executed: tx.fee != null ? formatMoney(tx.fee, currency) : '—',
+      })
+    }
+  }
+  const remote = provenance.provider
+    ? {
+        externalId: provenance.externalId ?? null,
+        side: tx.side === 'sell' ? 'Venta' : tx.side === 'buy' ? 'Compra' : null,
+        units: tx.units != null ? formatDecimal(tx.units) : '—',
+        unitPrice: tx.unitPrice != null ? formatUnitPrice(tx.unitPrice, currency) : '—',
+        fee: tx.fee != null ? formatMoney(tx.fee, currency) : '—',
+        total: executedTotal,
+        reason: provenance.reason ?? null,
+        linkedAt: provenance.linkedAt ?? null,
+      }
+    : null
+  return {
+    providerId,
+    providerName,
+    recurring: Boolean(provenance.recurring),
+    occurrenceId: occurrence?.id ?? tx.occurrenceId ?? null,
+    ruleId,
+    ruleName,
+    occurrenceDate: occurrence?.occurrenceDate ?? null,
+    occurrenceStatus: occurrence
+      ? (OCCURRENCE_STATUS_LABEL[occurrence.status] ?? occurrence.status)
+      : null,
+    comparison,
+    remote,
+  }
+}
+
+/** «5 oct» for an occurrence row, or the long date in its detail. */
+export function occurrenceDateLabel(date: string): string {
+  return formatShortDate(date)
 }
 
 // --- The phone's month line ---------------------------------------------------

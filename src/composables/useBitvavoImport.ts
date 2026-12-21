@@ -8,6 +8,7 @@ import type {
 } from '../lib/integration-types'
 import { runClientHttp } from '../lib/client/runtime'
 import { requestBitvavo } from '../lib/client/bitvavo-api'
+import { useReconciliationStore } from '../stores/reconciliation'
 import { useSyncStore } from '../stores/sync'
 
 export function useBitvavoImport() {
@@ -168,6 +169,9 @@ export function useBitvavoImport() {
       } finally {
         await sync.refreshFromServer().catch(() => undefined)
         await refresh().catch(() => undefined)
+        await useReconciliationStore()
+          .load()
+          .catch(() => undefined)
       }
     })
     observeReportOutcome('data', error.value ? 'import-failed' : 'import-complete')

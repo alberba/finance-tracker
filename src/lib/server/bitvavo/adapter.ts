@@ -26,6 +26,7 @@ import {
   type IntegrationAdapterError,
 } from '../integrations/errors'
 import { registerProviderAdapter } from '../integrations/registry'
+import { BITVAVO_PROVIDER_PRESENTATION } from '../../bitvavo/provider'
 import {
   fetchBitvavoHistory,
   InvalidCredential,
@@ -130,6 +131,7 @@ function adaptHistory(history: BitvavoHistory): readonly NormalizedExternalRecor
 
 export const bitvavoAdapter: ProviderAdapter<BitvavoCredentials, BitvavoSettings> = {
   id: 'bitvavo',
+  presentation: BITVAVO_PROVIDER_PRESENTATION,
   capabilities: {
     overlapMs: BITVAVO_OVERLAP_MS,
     compatibility: 'per-record',

@@ -2,15 +2,16 @@
 import { computed, onMounted } from 'vue'
 
 import { useBitvavoImport } from '../../../composables/useBitvavoImport'
+import { automaticPreviewProposals, previewCandidateText } from '../../providers/preview'
 import type { IntegrationPreviewOperation } from '../../../lib/integration-types'
 import { dateInZone, formatLongDate, formatShortDate } from '../../../lib/format'
 import { getPathFromSection } from '../../../scripts/app/dashboard-section-routing'
 import NeonButton from '../../ui/NeonButton.vue'
 import {
-  bitvavoConfirmLabel,
-  bitvavoDetail,
-  bitvavoHeadline,
-  bitvavoSummary,
+  integrationConfirmLabel,
+  integrationPreviewDetail,
+  integrationPreviewHeadline,
+  integrationPreviewSummary,
   needsResolution,
 } from './view-model'
 
@@ -35,8 +36,9 @@ const {
 
 onMounted(() => void load())
 
-const summary = computed(() => (preview.value ? bitvavoSummary(preview.value) : null))
+const summary = computed(() => (preview.value ? integrationPreviewSummary(preview.value) : null))
 const toResolve = computed(() => preview.value?.operations.filter(needsResolution) ?? [])
+const automatic = computed(() => (preview.value ? automaticPreviewProposals(preview.value) : []))
 const since = computed(() =>
   form.startDate ? `desde el ${formatLongDate(form.startDate)} · ${form.timeZone}` : form.timeZone,
 )
@@ -95,14 +97,29 @@ async function importAll(): Promise<void> {
 
       <template v-else>
         <p class="text-[18px] leading-[1.35] font-bold" data-bitvavo-headline>
-          <template v-for="(part, index) in bitvavoHeadline(summary)" :key="index">
+          <template v-for="(part, index) in integrationPreviewHeadline(summary)" :key="index">
             <span v-if="part.figure" class="font-display font-bold">{{ part.text }}</span>
             <template v-else>{{ part.text }}</template>
           </template>
         </p>
-        <p class="text-soft text-[15px]">{{ bitvavoDetail(summary) }}</p>
+        <p class="text-soft text-[15px]">{{ integrationPreviewDetail(summary) }}</p>
 
-        <ul v-if="toResolve.length" class="grid gap-2.5">
+        <ul
+          v-if="automatic.length"
+          class="grid list-none gap-1.5"
+          aria-label="Propuestas automáticas"
+          data-preview-auto-proposals
+        >
+          <li
+            v-for="item in automatic"
+            :key="item.externalId"
+            class="text-soft text-note border-line border-t pbs-1.5"
+          >
+            {{ item.symbol ? `${item.symbol} · ` : '' }}{{ item.text }}
+          </li>
+        </ul>
+
+        <ul v-if="toResolve.length" class="grid gap-2.5" data-preview-review-ops>
           <li v-for="operation in toResolve" :key="operation.externalId">
             <label class="grid gap-1.5">
               <span class="text-muted text-meta font-bold">
@@ -119,7 +136,7 @@ async function importAll(): Promise<void> {
                   :key="candidate.id"
                   :value="candidate.id"
                 >
-                  Vincular: {{ candidate.description }} ({{ formatShortDate(candidate.date) }})
+                  {{ previewCandidateText(candidate, operation.currency ?? 'EUR') }}
                 </option>
               </select>
             </label>
@@ -134,7 +151,7 @@ async function importAll(): Promise<void> {
             :aria-busy="busy"
             @click="importAll"
           >
-            {{ bitvavoConfirmLabel(summary) }}
+            {{ integrationConfirmLabel(summary) }}
           </NeonButton>
         </div>
       </template>

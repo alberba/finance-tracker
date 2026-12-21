@@ -117,8 +117,17 @@ export interface ResolveInput<Settings> {
   accountId: string | null
 }
 
+/** Visible provider identity the registry/UI reads without provider branches. */
+export interface ProviderPresentation {
+  name: string
+  initials: string
+  description: string
+  action: string
+}
+
 export interface ProviderAdapter<Credentials = unknown, Settings = unknown> {
   readonly id: string
+  readonly presentation?: ProviderPresentation
   readonly capabilities: ProviderAdapterCapabilities
   /** Parses and validates provider-defined connection settings. */
   parseSettings(input: unknown): Effect.Effect<Settings, IntegrationInputError>
@@ -166,6 +175,7 @@ export function eraseProviderAdapter<Credentials, Settings>(
 ): AnyProviderAdapter {
   return {
     id: adapter.id,
+    ...(adapter.presentation ? { presentation: adapter.presentation } : {}),
     capabilities: adapter.capabilities,
     parseSettings: (input) => adapter.parseSettings(input),
     parseCredentials: (secret) => adapter.parseCredentials(secret),

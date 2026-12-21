@@ -122,6 +122,12 @@ export interface IntegrationPreviewCandidate {
   date: string
   /** Explicit candidates only: a manual Movement or a recurring occurrence (#663). */
   kind?: 'manualMovement' | 'recurringOccurrence'
+  /** Planned amount of a recurring occurrence or amount of a manual Movement. */
+  amount?: number | null
+  /** Rule of a recurring occurrence candidate, when known. */
+  ruleId?: string | null
+  /** Currency of the candidate amount. */
+  currency?: string | null
 }
 
 /** One normalized external record shown by a preview before it is ingested. */
@@ -172,6 +178,28 @@ export interface IntegrationDuplicateResolution {
   externalId: string
   transactionId?: string | null
   occurrenceId?: string | null
+}
+
+/** One external record waiting for an explicit reconciliation decision (#664). */
+export interface ReconciliationReview {
+  operation: ProviderOperation
+  reason: string | null
+  proposals: ReconciliationProposal[]
+}
+
+/** Explicit resolution of an external record in review (#664). */
+export type ReconciliationReviewDecision =
+  | { kind: 'create' }
+  | { kind: 'linkOccurrence'; occurrenceId: string }
+  | { kind: 'linkMovement'; transactionId: string }
+
+/** Outcome of resolving one record from the review inbox (#664). */
+export interface ReconciliationResolutionResult {
+  outcome: 'linked' | 'created' | 'review' | 'incompatible'
+  operationId: string
+  transactionId: string | null
+  occurrenceId: string | null
+  reason: string | null
 }
 
 /**

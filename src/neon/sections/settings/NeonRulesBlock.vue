@@ -1,16 +1,20 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import { useAccountRequirement } from '../../../composables/useAccountRequirement'
+import { useMovementDetailRequest } from '../../../composables/useMovementDetailRequest'
+import { useSectionNavigation } from '../../../composables/useSectionNavigation'
+import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useRecurringStore } from '../../../stores/recurring'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonSwitch from '../../ui/NeonSwitch.vue'
 import { ruleDeletion, type PendingDeletion } from './deletion'
 import NeonRuleFormPanel from './NeonRuleFormPanel.vue'
+import NeonRuleHistoryPanel from './NeonRuleHistoryPanel.vue'
 import NeonSettingsBlock from './NeonSettingsBlock.vue'
 import NeonSettingsField from './NeonSettingsField.vue'
 import { DATA_ROW, HEAD_ROW, PLAIN_ROW, TABLE_SCROLL, TOTAL_FIGURE } from './table-styles'
-import type { RuleRow, RulesTable } from './view-model'
+import { investmentRulesTable, type RuleRow, type RulesTable } from './view-model'
 
 // Recurrentes: the income, expense and saving rules that keep generating
 // pending movements. They are paused or resumed in place; a new one is made in
@@ -19,8 +23,30 @@ defineProps<{ table: RulesTable }>()
 const emit = defineEmits<{ ask: [deletion: PendingDeletion] }>()
 
 const recurringStore = useRecurringStore()
+const financialStateStore = useFinancialStateStore()
 const { needsAccount } = useAccountRequirement()
-const COLUMNS = 'grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_150px_170px_150px_112px]'
+const { request: requestMovementDetail } = useMovementDetailRequest()
+const { navigateTo } = useSectionNavigation()
+const COLUMNS = 'grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_150px_170px_150px_210px]'
+const investmentRules = computed(() =>
+  investmentRulesTable(
+    recurringStore.rules,
+    financialStateStore.state.accounts,
+    financialStateStore.state.categories,
+  ),
+)
+const historyRuleId = ref<string | null>(null)
+const historyOpen = ref(false)
+
+function openHistory(id: string): void {
+  historyRuleId.value = id
+  historyOpen.value = true
+}
+
+function openMovement(transactionId: string): void {
+  requestMovementDetail(transactionId)
+  navigateTo('transactions')
+}
 
 function askDelete(row: RuleRow): void {
   emit(
@@ -90,7 +116,14 @@ function startNew(): void {
               {{ row.active ? 'Activa' : 'Pausada' }}
             </span>
           </span>
-          <span role="cell" class="flex justify-end">
+          <span role="cell" class="flex items-center justify-end gap-1">
+            <NeonButton
+              :aria-label="`Historial de la regla ${row.name}`"
+              :data-rule-history="row.id"
+              @click="openHistory(row.id)"
+            >
+              Historial
+            </NeonButton>
             <NeonButton
               danger
               :aria-label="`Eliminar la regla ${row.name}`"
@@ -135,10 +168,50 @@ function startNew(): void {
         </div>
       </div>
     </div>
+    <section
+      v-if="investmentRules.length"
+      class="grid gap-2"
+      aria-labelledby="cfg-investment-rules"
+    >
+      <h3 id="cfg-investment-rules" class="text-[16px] font-extrabold">Compras recurrentes</h3>
+      <p class="text-muted text-note">
+        Compras de inversión recurrentes ya existentes. Su historial muestra cada ocurrencia y el
+        Movimiento vinculado.
+      </p>
+      <ul class="grid list-none gap-1">
+        <li
+          v-for="rule in investmentRules"
+          :key="rule.id"
+          class="border-line flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t py-2.5"
+          :data-settings-investment-rule="rule.id"
+        >
+          <span class="grid min-w-0 flex-1 basis-[220px]">
+            <span class="text-[15px] font-bold">{{ rule.name }}</span>
+            <span class="text-muted text-meta">{{ rule.detail }} · {{ rule.frequency }}</span>
+          </span>
+          <span class="text-soft text-meta">{{
+            rule.active ? `Próxima: ${rule.next}` : rule.next
+          }}</span>
+          <span class="font-display text-[15px] font-semibold tabular-nums">{{ rule.amount }}</span>
+          <NeonButton
+            :aria-label="`Historial de la regla ${rule.name}`"
+            :data-rule-history="rule.id"
+            @click="openHistory(rule.id)"
+          >
+            Historial
+          </NeonButton>
+        </li>
+      </ul>
+    </section>
     <NeonRuleFormPanel
       v-model:open="panelOpen"
       :description="description"
       @created="description = ''"
+    />
+    <NeonRuleHistoryPanel
+      v-model:open="historyOpen"
+      :rule-id="historyRuleId"
+      @open-movement="openMovement"
     />
   </NeonSettingsBlock>
 </template>

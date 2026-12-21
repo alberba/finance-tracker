@@ -7,11 +7,13 @@ import {
   openingBalanceText,
   assetMeta,
   assetsTable,
+  investmentRulesTable,
   mobileIndex,
   parseAmount,
   parseCurrency,
   parseYear,
   partCounts,
+  ruleHistoryView,
   rulesTable,
 } from '../../src/neon/sections/settings/view-model'
 import type { RecurringRule } from '../../src/scripts/types'
@@ -304,5 +306,111 @@ describe('filas móviles', () => {
       'VWCE · Revisar 2 movimientos',
     )
     expect(assetMeta({ ...row, symbol: '', provider: '' })).toBe('Sin cotización')
+  })
+})
+
+describe('historial de ocurrencias (#664)', () => {
+  const accounts = [
+    { id: 'nomina', kind: 'cash' as const, name: 'Cuenta nómina', openingBalance: 0 },
+    { id: 'inv', kind: 'investment' as const, name: 'Inversión', openingBalance: 0 },
+  ]
+  const categories = [
+    { id: 'Ocio', kind: 'expense' as const, name: 'Ocio', sortOrder: 0 },
+    { id: 'Cripto', kind: 'investment' as const, name: 'Cripto', sortOrder: 0 },
+  ]
+
+  it('muestra la ocurrencia cumplida como cumplida y enlazada, con su movimiento y la próxima fecha', () => {
+    const history = ruleHistoryView(
+      rule({
+        id: 'r1',
+        description: 'Compra BTC',
+        type: 'investment',
+        amount: 100,
+        categoryId: 'Cripto',
+        nextOccurrenceDate: '2026-04-10',
+      }),
+      [
+        {
+          id: 'occ-1',
+          occurrenceKey: 'r1:2026-03-10',
+          ruleId: 'r1',
+          occurrenceDate: '2026-03-10',
+          type: 'investment',
+          accountId: 'nomina',
+          categoryId: 'Cripto',
+          description: 'Compra BTC',
+          amount: 100,
+          status: 'confirmed',
+          transactionId: 'tx-1',
+          createdAt: '',
+          updatedAt: '',
+        },
+      ],
+      [
+        {
+          id: 'tx-1',
+          date: '2026-03-12',
+          month: 3,
+          type: 'investment',
+          accountId: 'nomina',
+          categoryId: 'Cripto',
+          description: 'Compra BTC ejecutada',
+          amount: -101,
+        },
+      ],
+      accounts,
+      categories,
+    )
+    expect(history.nextLabel).toContain('10 abr')
+    expect(history.occurrences).toHaveLength(1)
+    expect(history.occurrences[0]).toMatchObject({
+      status: 'confirmed',
+      statusLabel: 'Cumplida y enlazada',
+      fulfilled: true,
+      linked: true,
+      transactionId: 'tx-1',
+    })
+    expect(history.occurrences[0].movementLabel).toContain('Compra BTC ejecutada')
+  })
+
+  it('an occurrence with no linked movement is not presented as pending', () => {
+    const history = ruleHistoryView(
+      rule({ id: 'r1', description: 'Luz' }),
+      [
+        {
+          id: 'occ-2',
+          occurrenceKey: 'r1:2026-03-10',
+          ruleId: 'r1',
+          occurrenceDate: '2026-03-10',
+          type: 'expense',
+          accountId: 'nomina',
+          categoryId: 'Ocio',
+          description: 'Luz',
+          amount: 40,
+          status: 'skipped',
+          transactionId: null,
+          createdAt: '',
+          updatedAt: '',
+        },
+      ],
+      [],
+      accounts,
+      categories,
+    )
+    expect(history.occurrences[0]).toMatchObject({ statusLabel: 'Omitida', fulfilled: false })
+    expect(history.occurrences[0].statusLabel).not.toBe('Pendiente')
+  })
+
+  it('lists existing investment rules without adding a creation note', () => {
+    const rows = investmentRulesTable(
+      [
+        rule({ id: 'r1', description: 'Compra BTC', type: 'investment', amount: 50 }),
+        rule({ id: 'r2', description: 'Alquiler' }),
+      ],
+      accounts,
+      categories,
+    )
+    expect(rows.map((row) => row.id)).toEqual(['r1'])
+    expect(rows[0]).toMatchObject({ name: 'Compra BTC', next: '10 oct 2026' })
   })
 })
