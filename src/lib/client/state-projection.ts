@@ -198,13 +198,12 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
   const operationById = new Map(
     bootstrap.providerOperations.map((operation) => [operation.id, operation] as const),
   )
-  const recurringTransactionIds = new Set(
-    bootstrap.pendingMovements
-      .filter(
-        (pending) => pending.status === 'confirmed' && typeof pending.transactionId === 'string',
-      )
-      .map((pending) => pending.transactionId as string),
-  )
+  const occurrenceByTransactionId = new Map<string, string>()
+  for (const pending of bootstrap.pendingMovements) {
+    if (pending.status === 'confirmed' && typeof pending.transactionId === 'string') {
+      occurrenceByTransactionId.set(pending.transactionId, pending.id)
+    }
+  }
   projected.transactions = bootstrap.transactions.map((transaction) => {
     // The decoded row already carries the flattened operation (#623); the
     // only operation reading left here is the derived symbol.
@@ -217,7 +216,8 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
     const derivedSymbol = instrument?.symbol ?? pendingLink?.symbol ?? transaction.symbol
     const link = linkByTransactionId.get(transaction.id)
     const linkedOperation = link ? operationById.get(link.providerOperationId) : undefined
-    const recurring = recurringTransactionIds.has(transaction.id)
+    const occurrenceId = occurrenceByTransactionId.get(transaction.id)
+    const recurring = occurrenceId !== undefined
     const provenance = projectMovementProvenance(link, linkedOperation, recurring)
     return {
       // Movements keep the server's own id (#611): the local id the client
@@ -237,6 +237,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       declared: transaction.declared ?? false,
       movementCurrency: transaction.currency || projected.currency,
       ...(transaction.remoteOperation ? { remoteOperation: transaction.remoteOperation } : {}),
+      ...(occurrenceId ? { occurrenceId } : {}),
       ...(provenance ? { provenance } : {}),
       ...(transaction.side
         ? {

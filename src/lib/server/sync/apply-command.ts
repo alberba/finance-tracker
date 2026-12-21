@@ -44,6 +44,7 @@ import {
   createEntity,
   loadEntity,
   removeEntity,
+  removalChangesFor,
   updateEntity,
   type VersionedEntityRow,
 } from './entity-registry'
@@ -336,6 +337,11 @@ function performMutation(
             message: 'La versión base no coincide con la versión actual del servidor.',
           }
         }
+        const relatedChanges = yield* removalChangesFor(
+          userId,
+          command.entityType,
+          command.entityId,
+        )
         const removed = yield* removeEntity(
           userId,
           command.entityType,
@@ -358,6 +364,15 @@ function performMutation(
                 entityId: command.entityId,
                 message: 'Entidad no encontrada.',
               }
+        }
+        for (const related of relatedChanges) {
+          yield* recordSyncChange(userId, {
+            entityType: related.entityType,
+            entityId: related.entityId,
+            changeType: related.changeType,
+            payload: related.changeType === 'remove' ? null : related.payload,
+            audit: true,
+          })
         }
         const revision = yield* recordSyncChange(userId, {
           entityType: command.entityType,

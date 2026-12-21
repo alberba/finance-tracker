@@ -1,6 +1,6 @@
 /** `recurring_rules` repository. */
 
-import { and, eq } from 'drizzle-orm'
+import { and, eq, ne } from 'drizzle-orm'
 import { lift } from '../database'
 import { carriesDestination, isTrade, isTransfer } from '../../domain/transactions/movement-types'
 import {
@@ -304,12 +304,25 @@ async function removeSql(
   if (!existing) {
     return false
   }
-  // A pending movement is a generated occurrence of its rule (`recurring_rule_id`
-  // is NOT NULL, no ON DELETE CASCADE, and SQLite enforces it), so it goes
-  // with the rule instead of blocking its removal (audit §2.6 pattern).
+  if (
+    existing.version !== undefined &&
+    expectedVersion !== undefined &&
+    existing.version !== expectedVersion
+  ) {
+    return false
+  }
+  // #656: only still-open unfulfilled occurrences disappear with the rule.
+  // Fulfilled occurrences keep their history: `recurring_rule_id` becomes NULL
+  // through the FK's ON DELETE SET NULL and their template/rule snapshot stays.
   await db
     .delete(pendingMovements)
-    .where(and(eq(pendingMovements.recurringRuleId, id), eq(pendingMovements.userId, userId)))
+    .where(
+      and(
+        eq(pendingMovements.recurringRuleId, id),
+        eq(pendingMovements.userId, userId),
+        ne(pendingMovements.status, 'confirmed'),
+      ),
+    )
   const deleted = await db
     .delete(recurringRules)
     .where(

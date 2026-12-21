@@ -47,6 +47,69 @@ function insertSnapshot(sqlite: Sqlite, values: { id: string; userId: string }):
     .run(values.id, values.userId, '2026-03-31', 2026, 3, NOW, NOW, 1)
 }
 
+function insertRule(sqlite: Sqlite, values: { id: string; userId: string; accountId: string }) {
+  sqlite
+    .prepare(
+      `INSERT INTO recurring_rules
+        (id, user_id, name, type, account_id, category_id, amount_minor,
+         currency, frequency, next_run_date, status, created_at, updated_at, version)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      values.id,
+      values.userId,
+      'Regla',
+      'expense',
+      values.accountId,
+      null,
+      1000,
+      'EUR',
+      'monthly',
+      '2026-04-01',
+      'active',
+      NOW,
+      NOW,
+      1,
+    )
+}
+
+function insertPending(
+  sqlite: Sqlite,
+  values: {
+    id: string
+    userId: string
+    accountId: string
+    ruleId: string
+    dueDate?: string
+    status?: string
+    transactionId?: string | null
+  },
+) {
+  sqlite
+    .prepare(
+      `INSERT INTO pending_movements
+        (id, user_id, recurring_rule_id, account_id, category_id,
+         amount_minor, currency, due_date, status, created_at, updated_at, version,
+         transaction_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      values.id,
+      values.userId,
+      values.ruleId,
+      values.accountId,
+      null,
+      1000,
+      'EUR',
+      values.dueDate ?? '2026-04-01',
+      values.status ?? 'pending',
+      NOW,
+      NOW,
+      1,
+      values.transactionId ?? null,
+    )
+}
+
 function insertTransaction(
   sqlite: Sqlite,
   values: { id: string; userId: string; accountId: string; categoryId?: string },
@@ -126,6 +189,8 @@ describe('schema integrity contract', () => {
       ['provider_operations', ['connection_id', 'external_id']],
       ['movement_links', ['transaction_id']],
       ['movement_links', ['provider_operation_id']],
+      ['pending_movements', ['user_id', 'recurring_rule_id', 'due_date']],
+      ['pending_movements', ['transaction_id']],
     ]
 
     for (const [table, columns] of expectedUniqueKeys) {
@@ -272,62 +337,105 @@ describe('schema integrity contract', () => {
     ).toEqual({ count: 0 })
   })
 
-  it('cascades pending movements when their recurring rule is deleted', async () => {
+  it('rejects two occurrences for the same rule and due date, and two occurrences linked to one movement', async () => {
     const user = await seedUser(testDb.db)
     const account = await seedAccount(testDb.db, user.id)
+    insertRule(testDb.sqlite, { id: 'rule-natural', userId: user.id, accountId: account.id })
+    insertPending(testDb.sqlite, {
+      id: 'pending-natural-one',
+      userId: user.id,
+      accountId: account.id,
+      ruleId: 'rule-natural',
+    })
+
+    expect(() =>
+      insertPending(testDb.sqlite, {
+        id: 'pending-natural-two',
+        userId: user.id,
+        accountId: account.id,
+        ruleId: 'rule-natural',
+      }),
+    ).toThrow(/unique/i)
+
+    insertRule(testDb.sqlite, { id: 'rule-other', userId: user.id, accountId: account.id })
+    insertTransaction(testDb.sqlite, {
+      id: 'transaction-occurrence',
+      userId: user.id,
+      accountId: account.id,
+    })
     testDb.sqlite
-      .prepare(
-        `INSERT INTO recurring_rules
-          (id, user_id, name, type, account_id, category_id, amount_minor,
-           currency, frequency, next_run_date, status, created_at, updated_at, version)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        'rule-cascade',
-        user.id,
-        'Regla',
-        'expense',
-        account.id,
-        null,
-        1000,
-        'EUR',
-        'monthly',
-        '2026-04-01',
-        'active',
-        NOW,
-        NOW,
-        1,
-      )
-    testDb.sqlite
-      .prepare(
-        `INSERT INTO pending_movements
-          (id, user_id, recurring_rule_id, account_id, category_id,
-           amount_minor, currency, due_date, status, created_at, updated_at, version)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        'pending-cascade',
-        user.id,
-        'rule-cascade',
-        account.id,
-        null,
-        1000,
-        'EUR',
-        '2026-04-01',
-        'pending',
-        NOW,
-        NOW,
-        1,
-      )
+      .prepare('UPDATE pending_movements SET status = ?, transaction_id = ? WHERE id = ?')
+      .run('confirmed', 'transaction-occurrence', 'pending-natural-one')
+    expect(() =>
+      insertPending(testDb.sqlite, {
+        id: 'pending-linked-twice',
+        userId: user.id,
+        accountId: account.id,
+        ruleId: 'rule-other',
+        dueDate: '2026-05-01',
+        status: 'confirmed',
+        transactionId: 'transaction-occurrence',
+      }),
+    ).toThrow(/unique/i)
+  })
+
+  it('rejects an occurrence linked to a missing movement and clears the link when the movement is deleted (#656)', async () => {
+    const user = await seedUser(testDb.db)
+    const account = await seedAccount(testDb.db, user.id)
+    insertRule(testDb.sqlite, { id: 'rule-link', userId: user.id, accountId: account.id })
+    expect(() =>
+      insertPending(testDb.sqlite, {
+        id: 'pending-dangling',
+        userId: user.id,
+        accountId: account.id,
+        ruleId: 'rule-link',
+        status: 'confirmed',
+        transactionId: 'missing-transaction',
+      }),
+    ).toThrow(/foreign key/i)
+
+    insertTransaction(testDb.sqlite, {
+      id: 'transaction-link',
+      userId: user.id,
+      accountId: account.id,
+    })
+    insertPending(testDb.sqlite, {
+      id: 'pending-linked',
+      userId: user.id,
+      accountId: account.id,
+      ruleId: 'rule-link',
+      status: 'confirmed',
+      transactionId: 'transaction-link',
+    })
+    expect(() =>
+      testDb.sqlite.prepare('DELETE FROM transactions WHERE id = ?').run('transaction-link'),
+    ).not.toThrow()
+    expect(
+      testDb.sqlite
+        .prepare('SELECT transaction_id FROM pending_movements WHERE id = ?')
+        .get('pending-linked'),
+    ).toEqual({ transaction_id: null })
+  })
+
+  it('does not cascade-delete occurrences when their recurring rule is deleted; preserves the row (#656)', async () => {
+    const user = await seedUser(testDb.db)
+    const account = await seedAccount(testDb.db, user.id)
+    insertRule(testDb.sqlite, { id: 'rule-cascade', userId: user.id, accountId: account.id })
+    insertPending(testDb.sqlite, {
+      id: 'pending-cascade',
+      userId: user.id,
+      accountId: account.id,
+      ruleId: 'rule-cascade',
+    })
 
     expect(() =>
       testDb.sqlite.prepare('DELETE FROM recurring_rules WHERE id = ?').run('rule-cascade'),
     ).not.toThrow()
     expect(
       testDb.sqlite
-        .prepare('SELECT COUNT(*) AS count FROM pending_movements WHERE recurring_rule_id = ?')
-        .get('rule-cascade'),
-    ).toEqual({ count: 0 })
+        .prepare('SELECT recurring_rule_id FROM pending_movements WHERE id = ?')
+        .get('pending-cascade'),
+    ).toEqual({ recurring_rule_id: null })
   })
 
   it('does not cascade-delete independent category references', async () => {

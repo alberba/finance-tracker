@@ -130,6 +130,80 @@ describe('round trip: recurring rules and pending movements', () => {
     expect(confirmed.transactions[0]).toMatchObject({ date: '2026-02-01', month: 3 })
   })
 
+  it('dos dispositivos crean la misma ocurrencia y convergen en la canónica sin duplicar (#656)', async () => {
+    Object.assign(window, { __FINANCE_TODAY__: '2026-10-01' })
+    trip = await startRoundTrip(async (db, userId) => {
+      const accounts = await import('../../../../src/db/repositories/accounts')
+      const rules = await import('../../../../src/db/repositories/recurring-rules')
+      const account = await runWithDb(
+        db,
+        accounts.create(userId, {
+          name: 'Cuenta',
+          kind: 'cash',
+          currency: 'EUR',
+          openingBalance: 0,
+        }),
+      )
+      const category = await runWithDb(
+        db,
+        accounts.createCategory(userId, { name: 'Vivienda', kind: 'expense' }),
+      )
+      await runWithDb(
+        db,
+        rules.create(userId, {
+          name: 'Alquiler',
+          type: 'expense',
+          accountId: account.id,
+          categoryId: category.id,
+          amount: 900,
+          currency: 'EUR',
+          frequency: 'monthly',
+          startDate: '2026-09-01',
+          lastExecutionDate: '2026-09-01',
+          nextRunDate: '2026-10-01',
+        }),
+      )
+    })
+    await trip.reload()
+    const rule = useRecurringStore().rules[0]
+    // Otro dispositivo crea la ocurrencia de octubre y llega al servidor
+    // antes de que este cliente abra la app / refresque el calendario.
+    await trip.asOtherDevice([
+      {
+        commandId: 'other-device-october-occurrence',
+        action: 'create',
+        entityType: 'pendingMovement',
+        data: {
+          id: 'other-device-pending',
+          recurringRuleId: rule.id,
+          accountId: rule.accountId,
+          categoryId: rule.categoryId,
+          amount: rule.amount,
+          currency: 'EUR',
+          dueDate: '2026-10-01',
+          type: 'expense',
+          description: rule.description,
+          status: 'pending',
+        },
+      },
+    ])
+
+    expect(await useRecurringStore().refreshPending()).toBe(1)
+    const pendingRepo = await import('../../../../src/db/repositories/pending-movements')
+    expect(await runWithDb(trip.testDb.db, pendingRepo.listByUser(trip.userId))).toHaveLength(1)
+
+    const synced = await trip.reload()
+    expect(synced.pendingMovements).toHaveLength(1)
+    expect(synced.pendingMovements[0]).toMatchObject({
+      id: 'other-device-pending',
+      ruleId: rule.id,
+      occurrenceDate: '2026-10-01',
+      status: 'pending',
+    })
+    expect(await trip.pending()).toEqual([])
+    expect(await runWithDb(trip.testDb.db, pendingRepo.listByUser(trip.userId))).toHaveLength(1)
+  })
+
   it('un mes contable igual al de la fecha no vuelve como campo distinto (#573)', async () => {
     trip = await startRoundTrip(async (db, userId) => {
       await seedRentPending(db, userId, 'cash-rent')

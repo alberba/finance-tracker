@@ -10,12 +10,13 @@
  * colliding. References between rows (`accountId`, `categoryId`,
  * `recurringRuleId`…) are remapped from the backup's old ids to the new ones
  * as each collection is inserted, in registry order — which is also a valid
- * dependency order. Two identities are kept: a pending movement's
- * `transactionId` (the client's movement id, never re-created here) and the
- * shared instrument catalog, found or created by (symbol, market) honouring
- * the exported id (#622). A row whose referenced parent was not in the
+ * dependency order. The shared instrument catalog is found or created by
+ * (symbol, market) honouring the exported id (#622), and an occurrence's
+ * `transactionId` is remapped to the imported movement (#656) instead of
+ * keeping a dangling link. A row whose referenced parent was not in the
  * backup (or itself failed to import) is skipped and reported under
- * `skipped`, rather than failing the whole import.
+ * `skipped`, rather than failing the whole import; a fulfilled occurrence
+ * survives even when its rule was already deleted (#656).
  *
  * How each collection's row is decoded lives in its registry entry
  * (`backup` in `entity-registry.ts`, #630), typed against the repository's

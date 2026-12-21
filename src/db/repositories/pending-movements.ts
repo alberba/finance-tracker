@@ -1,6 +1,6 @@
-/** `pending_movements` repository — generated, not-yet-confirmed recurring occurrences. */
+/** `pending_movements` repository — recurring occurrences with identity and history (#656). */
 
-import { and, eq } from 'drizzle-orm'
+import { and, eq, ne } from 'drizzle-orm'
 import { lift } from '../database'
 import { carriesDestination, isTrade, isTransfer } from '../../domain/transactions/movement-types'
 import {
@@ -9,7 +9,7 @@ import {
   toMinorUnits,
   toUnitPriceDecimal,
 } from '../../lib/money'
-import { pendingMovements } from '../schema'
+import { pendingMovements, recurringRules, transactions } from '../schema'
 import {
   type Db,
   RejectedCommandError,
@@ -36,7 +36,12 @@ export type PendingMovementRow = Omit<
 export interface CreatePendingMovementInput {
   /** Identity minted by the client (ADR 0001); optional for server-side writes. */
   id?: string
-  recurringRuleId: string
+  /**
+   * The rule that generated the occurrence. Nullable only for a fulfilled
+   * occurrence preserved after its rule was deleted (history/import); client
+   * creates always carry one.
+   */
+  recurringRuleId: string | null
   accountId?: string | null
   destinationAccountId?: string | null
   categoryId?: string | null
@@ -53,6 +58,8 @@ export interface CreatePendingMovementInput {
   fee?: number | null
   time?: string | null
   transactionId?: string | null
+  /** Snapshot of the rule at creation (JSON); derived from the rule when absent. */
+  ruleSnapshot?: string | null
   status?: string
 }
 
@@ -73,7 +80,22 @@ export interface UpdatePendingMovementInput {
   fee?: number | null
   time?: string | null
   transactionId?: string | null
+  ruleSnapshot?: string | null
   status?: string
+}
+
+export interface EnsurePendingMovementResult {
+  occurrence: PendingMovementRow
+  /** `false` when the natural key already existed (canonical row returned). */
+  created: boolean
+}
+
+const PENDING_MOVEMENT_STATUSES = ['pending', 'confirmed', 'skipped', 'cancelled'] as const
+
+function assertStatus(status: string): void {
+  if (!(PENDING_MOVEMENT_STATUSES as readonly string[]).includes(status)) {
+    throw new RejectedCommandError('Estado de ocurrencia no válido.')
+  }
 }
 
 function toRow(row: typeof pendingMovements.$inferSelect): PendingMovementRow {
@@ -87,7 +109,34 @@ function toRow(row: typeof pendingMovements.$inferSelect): PendingMovementRow {
   }
 }
 
-/** The movement-template columns beyond amount/date, in write shape. */
+/** Serializes the rule as an opaque historical snapshot for its occurrences. */
+function ruleSnapshotOf(rule: typeof recurringRules.$inferSelect): string {
+  return JSON.stringify({
+    id: rule.id,
+    name: rule.name,
+    type: rule.type,
+    accountId: rule.accountId,
+    destinationAccountId: rule.destinationAccountId,
+    categoryId: rule.categoryId,
+    amountMinor: rule.amountMinor,
+    currency: rule.currency,
+    frequency: rule.frequency,
+    interval: rule.interval,
+    startDate: rule.startDate,
+    endDate: rule.endDate,
+    lastExecutionDate: rule.lastExecutionDate,
+    nextRunDate: rule.nextRunDate,
+    instrumentId: rule.instrumentId,
+    side: rule.side,
+    units: rule.units,
+    unitPrice: rule.unitPrice,
+    feeMinor: rule.feeMinor,
+    time: rule.time,
+    status: rule.status,
+  })
+}
+
+/** The occurrence template columns beyond amount/date, in write shape. */
 function templateValues(
   input: {
     type?: string | null
@@ -135,16 +184,92 @@ async function getSql(db: Db, userId: string, id: string): Promise<PendingMoveme
   return row ? toRow(row) : undefined
 }
 
-async function createSql(
+/** The canonical occurrence of a rule and due date, if it exists. */
+async function findByNaturalKeySql(
+  db: Db,
+  userId: string,
+  recurringRuleId: string,
+  dueDate: string,
+): Promise<PendingMovementRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(pendingMovements)
+    .where(
+      and(
+        eq(pendingMovements.userId, userId),
+        eq(pendingMovements.recurringRuleId, recurringRuleId),
+        eq(pendingMovements.dueDate, dueDate),
+      ),
+    )
+    .limit(1)
+  return row ? toRow(row) : undefined
+}
+
+/**
+ * Confirms the transaction link is valid before writing:
+ * - the movement exists and belongs to the same user (no dangling links), and
+ * - no other occurrence already points at it (at most one occurrence per
+ *   movement; the UNIQUE index backs this up).
+ */
+async function assertTransactionLinkAvailable(
+  db: Db,
+  userId: string,
+  transactionId: string | null | undefined,
+  excludeOccurrenceId?: string,
+): Promise<void> {
+  if (!transactionId) return
+  const [transaction] = await db
+    .select({ id: transactions.id })
+    .from(transactions)
+    .where(and(eq(transactions.id, transactionId), eq(transactions.userId, userId)))
+    .limit(1)
+  if (!transaction) {
+    throw new RejectedCommandError('El movimiento indicado no existe o no pertenece al usuario.')
+  }
+  const conditions = [
+    eq(pendingMovements.userId, userId),
+    eq(pendingMovements.transactionId, transactionId),
+  ]
+  if (excludeOccurrenceId) conditions.push(ne(pendingMovements.id, excludeOccurrenceId))
+  const [linked] = await db
+    .select({ id: pendingMovements.id })
+    .from(pendingMovements)
+    .where(and(...conditions))
+    .limit(1)
+  if (linked) {
+    throw new RejectedCommandError('El movimiento ya está vinculado a otra ocurrencia.')
+  }
+}
+
+async function prepareTemplateSql(
   db: Db,
   userId: string,
   input: CreatePendingMovementInput,
-): Promise<PendingMovementRow> {
+): Promise<{
+  destinationAccountId: string | null
+  instrumentId: string | null
+  ruleSnapshot: string | null
+}> {
   await assertOwnedReferences(db, userId, {
     accountId: input.accountId,
     categoryId: input.categoryId,
-    recurringRuleId: input.recurringRuleId,
   })
+  let ruleSnapshot: string | null = null
+  if (input.recurringRuleId) {
+    const [rule] = await db
+      .select()
+      .from(recurringRules)
+      .where(and(eq(recurringRules.id, input.recurringRuleId), eq(recurringRules.userId, userId)))
+      .limit(1)
+    if (!rule) {
+      throw new RejectedCommandError(
+        'La regla recurrente indicada no existe o no pertenece al usuario.',
+      )
+    }
+    ruleSnapshot = ruleSnapshotOf(rule)
+  } else if ((input.status ?? 'pending') !== 'confirmed') {
+    throw new RejectedCommandError('La ocurrencia necesita su regla recurrente.')
+  }
   const destinationAccountId = carriesDestination(input.type)
     ? (input.destinationAccountId ?? null)
     : null
@@ -164,8 +289,40 @@ async function createSql(
     }
     instrumentId = await assertInstrumentTracked(db, userId, input.instrumentId)
   }
+  return {
+    destinationAccountId,
+    instrumentId,
+    ruleSnapshot: input.ruleSnapshot ?? ruleSnapshot,
+  }
+}
+
+async function ensureSql(
+  db: Db,
+  userId: string,
+  input: CreatePendingMovementInput,
+): Promise<EnsurePendingMovementResult> {
+  const status = input.status ?? 'pending'
+  assertStatus(status)
+  if (input.recurringRuleId) {
+    const existing = await findByNaturalKeySql(db, userId, input.recurringRuleId, input.dueDate)
+    if (existing) {
+      return { occurrence: existing, created: false }
+    }
+  }
+  if (input.id) {
+    const existingById = await getSql(db, userId, input.id)
+    if (existingById) {
+      return { occurrence: existingById, created: false }
+    }
+  }
+  const { destinationAccountId, instrumentId, ruleSnapshot } = await prepareTemplateSql(
+    db,
+    userId,
+    input,
+  )
+  await assertTransactionLinkAvailable(db, userId, input.transactionId)
   const now = nowIso()
-  const [row] = await db
+  const inserted = await db
     .insert(pendingMovements)
     .values({
       ...clientIdentity(input.id),
@@ -179,12 +336,50 @@ async function createSql(
       dueDate: input.dueDate,
       accountingMonth: input.accountingMonth ?? null,
       ...templateValues({ ...input, instrumentId }, input.currency),
-      status: input.status ?? 'pending',
+      ruleSnapshot,
+      status,
       createdAt: now,
       updatedAt: now,
     })
+    .onConflictDoNothing()
     .returning()
-  return toRow(row)
+  if (inserted[0]) {
+    return { occurrence: toRow(inserted[0]), created: true }
+  }
+  // A concurrent writer won a UNIQUE race. Resolve the canonical row instead
+  // of failing the command or inserting a duplicate.
+  if (input.recurringRuleId) {
+    const existing = await findByNaturalKeySql(db, userId, input.recurringRuleId, input.dueDate)
+    if (existing) return { occurrence: existing, created: false }
+  }
+  if (input.id) {
+    const existingById = await getSql(db, userId, input.id)
+    if (existingById) return { occurrence: existingById, created: false }
+  }
+  if (input.transactionId) {
+    const [linked] = await db
+      .select()
+      .from(pendingMovements)
+      .where(
+        and(
+          eq(pendingMovements.userId, userId),
+          eq(pendingMovements.transactionId, input.transactionId),
+        ),
+      )
+      .limit(1)
+    if (linked) {
+      throw new RejectedCommandError('El movimiento ya está vinculado a otra ocurrencia.')
+    }
+  }
+  throw new RejectedCommandError('No se pudo crear la ocurrencia.')
+}
+
+async function createSql(
+  db: Db,
+  userId: string,
+  input: CreatePendingMovementInput,
+): Promise<PendingMovementRow> {
+  return (await ensureSql(db, userId, input)).occurrence
 }
 
 async function updateSql(
@@ -198,6 +393,7 @@ async function updateSql(
   if (!existing) {
     return undefined
   }
+  if (input.status !== undefined) assertStatus(input.status)
   await assertOwnedReferences(db, userId, {
     accountId: input.accountId,
     categoryId: input.categoryId,
@@ -206,6 +402,13 @@ async function updateSql(
   const nextAmount = input.amount ?? existing.amount
   const nextType = input.type === undefined ? existing.type : input.type
   const nextAccountId = input.accountId === undefined ? existing.accountId : input.accountId
+  const nextDueDate = input.dueDate ?? existing.dueDate
+  if (nextDueDate !== existing.dueDate && existing.recurringRuleId) {
+    const collision = await findByNaturalKeySql(db, userId, existing.recurringRuleId, nextDueDate)
+    if (collision && collision.id !== id) {
+      throw new RejectedCommandError('Ya existe una ocurrencia para esa regla y fecha.')
+    }
+  }
   const nextDestination = !carriesDestination(nextType)
     ? null
     : input.destinationAccountId === undefined
@@ -240,6 +443,9 @@ async function updateSql(
     }
     nextInstrumentId = await assertInstrumentTracked(db, userId, targetInstrumentId)
   }
+  if (input.transactionId !== undefined) {
+    await assertTransactionLinkAvailable(db, userId, input.transactionId, id)
+  }
   const [row] = await db
     .update(pendingMovements)
     .set({
@@ -248,7 +454,7 @@ async function updateSql(
       categoryId: input.categoryId === undefined ? existing.categoryId : input.categoryId,
       amountMinor: toMinorUnits(nextAmount, nextCurrency),
       currency: nextCurrency,
-      dueDate: input.dueDate ?? existing.dueDate,
+      dueDate: nextDueDate,
       accountingMonth:
         input.accountingMonth === undefined ? existing.accountingMonth : input.accountingMonth,
       ...templateValues(
@@ -266,6 +472,7 @@ async function updateSql(
         },
         nextCurrency,
       ),
+      ruleSnapshot: input.ruleSnapshot === undefined ? existing.ruleSnapshot : input.ruleSnapshot,
       status: input.status ?? existing.status,
       updatedAt: nowIso(),
       version: existing.version + 1,
@@ -291,6 +498,9 @@ async function removeSql(
   if (!existing) {
     return false
   }
+  if (existing.status === 'confirmed') {
+    throw new RejectedCommandError('Una ocurrencia cumplida no se puede borrar.')
+  }
   const deleted = await db
     .delete(pendingMovements)
     .where(
@@ -302,6 +512,11 @@ async function removeSql(
     )
     .returning({ id: pendingMovements.id })
   return deleted.length > 0
+}
+
+/** Internal wipe/reset path: removes every occurrence, fulfilled history included. */
+async function purgeByUserSql(db: Db, userId: string): Promise<void> {
+  await db.delete(pendingMovements).where(eq(pendingMovements.userId, userId))
 }
 
 async function bulkInsertSql(
@@ -327,6 +542,7 @@ async function bulkInsertSql(
         dueDate: input.dueDate,
         accountingMonth: input.accountingMonth ?? null,
         ...templateValues(input, input.currency),
+        ruleSnapshot: input.ruleSnapshot ?? null,
         status: input.status ?? 'pending',
         createdAt: now,
         updatedAt: now,
@@ -336,9 +552,30 @@ async function bulkInsertSql(
   return rows.map(toRow)
 }
 
+async function listByRuleSql(
+  db: Db,
+  userId: string,
+  recurringRuleId: string,
+): Promise<PendingMovementRow[]> {
+  const rows = await db
+    .select()
+    .from(pendingMovements)
+    .where(
+      and(
+        eq(pendingMovements.userId, userId),
+        eq(pendingMovements.recurringRuleId, recurringRuleId),
+      ),
+    )
+  return rows.map(toRow)
+}
+
 export const listByUser = lift(listByUserSql)
+export const listByRule = lift(listByRuleSql)
 export const get = lift(getSql)
+export const findByNaturalKey = lift(findByNaturalKeySql)
 export const create = lift(createSql)
+export const ensure = lift(ensureSql)
 export const update = lift(updateSql)
 export const remove = lift(removeSql)
+export const purgeByUser = lift(purgeByUserSql)
 export const bulkInsert = lift(bulkInsertSql)

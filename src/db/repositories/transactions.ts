@@ -10,7 +10,7 @@
  * `units`/`unitPrice`.
  */
 
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import { lift } from '../database'
 import { carriesDestination, isTrade, isTransfer } from '../../domain/transactions/movement-types'
 import {
@@ -20,7 +20,12 @@ import {
   toUnitPriceDecimal,
 } from '../../lib/money'
 import type { RemoteOperation } from '../../lib/bitvavo-types'
-import { investmentTradeDetails, movementLinks, transactions } from '../schema'
+import {
+  investmentTradeDetails,
+  movementLinks,
+  pendingMovements,
+  transactions,
+} from '../schema'
 import {
   type Db,
   RejectedCommandError,
@@ -284,6 +289,19 @@ async function removeSql(
     throw new RejectedCommandError('No se puede borrar un movimiento de Bitvavo.')
   if (await hasMovementLinkSql(db, userId, id))
     throw new RejectedCommandError('No se puede borrar un movimiento con vínculo externo.')
+  // #656: the occurrence linked to a deleted movement must not keep a dangling
+  // `transaction_id`. Fulfilled occurrences with a living rule reopen so they
+  // can be confirmed again; historical ones whose rule is gone are cancelled.
+  const now = nowIso()
+  await db
+    .update(pendingMovements)
+    .set({
+      transactionId: null,
+      status: sql`case when ${pendingMovements.recurringRuleId} is null then 'cancelled' else 'pending' end`,
+      updatedAt: now,
+      version: sql`${pendingMovements.version} + 1`,
+    })
+    .where(and(eq(pendingMovements.userId, userId), eq(pendingMovements.transactionId, id)))
   // The FK has no ON DELETE CASCADE and SQLite enforces it.
   await db
     .delete(investmentTradeDetails)

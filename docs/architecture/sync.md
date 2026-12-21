@@ -45,6 +45,12 @@ operación aplanada con `instrumentId` (nunca un `symbol` suelto) y, en una inve
 destino obligatoria; al confirmar se construye el movimiento con el mismo instrumento y cuenta.
 El catálogo es la única identidad: la migración `0004` resuelve los símbolos antiguos por
 coincidencia única y deja los ambiguos con `instrument_id` NULL para reparación, sin inventarlos.
+Cada ocurrencia (`pending_movements`) es una entidad con id propio y clave natural única
+`(user_id, recurring_rule_id, due_date)` en base de datos; las cumplidas guardan una instantánea
+de su regla y plantilla, sobreviven a editar o borrar la regla y un Movimiento tiene como máximo
+una ocurrencia (`transaction_id` único con FK) (#656). El calendario puro de
+`src/domain/recurring/` también se materializa en el servidor
+(`src/lib/server/recurring/occurrences.ts`) de forma idempotente y publicando los cambios de sync.
 
 **Un objetivo de patrimonio sin fila no existe.** El catálogo de slots (títulos, orden y grupo)
 vive en `SLOTS` (`src/domain/goals/view-model.ts`); un slot sin fila del servidor se lee como no

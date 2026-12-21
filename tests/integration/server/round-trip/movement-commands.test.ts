@@ -400,6 +400,11 @@ describe('round trip: shared movement commands (#263)', () => {
           startDate: '2026-09-12',
           nextRunDate: '2026-10-12',
           instrumentId,
+          side: 'buy',
+          units: 10,
+          unitPrice: 120.5,
+          fee: 1.2,
+          time: '10:30',
         },
       },
       {

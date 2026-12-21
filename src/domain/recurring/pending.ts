@@ -24,6 +24,99 @@ export interface PendingGenerationResult {
   createdCount: number
 }
 
+export interface RecurringRuleTemplate extends Pick<
+  RecurringRule,
+  | 'id'
+  | 'type'
+  | 'accountId'
+  | 'destinationAccountId'
+  | 'categoryId'
+  | 'description'
+  | 'amount'
+  | 'instrumentId'
+  | 'side'
+  | 'units'
+  | 'unitPrice'
+  | 'fee'
+  | 'time'
+> {
+  /** Server rule rows carry their currency; client State rules inherit it from settings. */
+  currency?: string
+}
+
+/**
+ * The shared movement-template fields an occurrence of `rule` carries for a
+ * due date (#656). Server materialization and the client calendar generator
+ * both build occurrences from this one projection of the rule; only identity
+ * and timestamps differ between the two writers.
+ */
+export function occurrenceTemplateFromRule(
+  rule: RecurringRuleTemplate,
+  occurrenceDate: string,
+): {
+  recurringRuleId: string
+  dueDate: string
+  type: TransactionType
+  accountId: string
+  destinationAccountId?: string
+  categoryId: string | null
+  description: string
+  amount: number
+  currency?: string
+  instrumentId?: string
+  side?: InvestmentSide
+  units?: number
+  unitPrice?: number
+  fee?: number
+  time?: string
+} {
+  return {
+    recurringRuleId: rule.id,
+    dueDate: occurrenceDate,
+    type: rule.type,
+    accountId: rule.accountId,
+    ...(rule.destinationAccountId ? { destinationAccountId: rule.destinationAccountId } : {}),
+    categoryId: rule.categoryId,
+    description: rule.description,
+    amount: rule.amount,
+    ...(rule.currency ? { currency: rule.currency } : {}),
+    ...(rule.instrumentId ? { instrumentId: rule.instrumentId } : {}),
+    ...(rule.side ? { side: rule.side } : {}),
+    ...(rule.units !== undefined ? { units: rule.units } : {}),
+    ...(rule.unitPrice !== undefined ? { unitPrice: rule.unitPrice } : {}),
+    ...(rule.fee !== undefined ? { fee: rule.fee } : {}),
+    ...(rule.time ? { time: rule.time } : {}),
+  }
+}
+
+/**
+ * Advances a rule's calendar to `today` for its due occurrences. Shared by
+ * the client generator and the server materialization path so both compute
+ * the same `lastExecutionDate` / `nextOccurrenceDate`.
+ */
+export function advanceRecurringRule(
+  rule: RecurringRule,
+  today: string,
+): { dueOccurrences: string[]; recurringRule: RecurringRule } {
+  const dueOccurrences = getDueOccurrences(rule, today)
+  const latestDue = dueOccurrences[dueOccurrences.length - 1]
+  const lastExecutionDate = latestDue || rule.lastExecutionDate
+  const nextDate = rule.active
+    ? latestDue
+      ? nextOccurrenceDate(rule, latestDue)
+      : getNextRuleDate(rule, today)
+    : rule.nextOccurrenceDate
+
+  return {
+    dueOccurrences,
+    recurringRule: {
+      ...rule,
+      lastExecutionDate,
+      nextOccurrenceDate: rule.endDate && nextDate && nextDate > rule.endDate ? null : nextDate,
+    },
+  }
+}
+
 export function generatePendingMovements(
   state: Pick<State, 'recurringRules' | 'pendingMovements'>,
   today = todayISO(),
@@ -33,7 +126,7 @@ export function generatePendingMovements(
   let createdCount = 0
 
   const recurringRules = state.recurringRules.map((rule) => {
-    const dueOccurrences = getDueOccurrences(rule, today)
+    const { dueOccurrences, recurringRule } = advanceRecurringRule(rule, today)
     dueOccurrences.forEach((occurrenceDate) => {
       const occurrenceKey = buildOccurrenceKey(rule.id, occurrenceDate)
       if (existingKeys.has(occurrenceKey)) return
@@ -42,20 +135,7 @@ export function generatePendingMovements(
       existingKeys.add(occurrenceKey)
       createdCount += 1
     })
-
-    const latestDue = dueOccurrences[dueOccurrences.length - 1]
-    const lastExecutionDate = latestDue || rule.lastExecutionDate
-    const nextDate = rule.active
-      ? latestDue
-        ? nextOccurrenceDate(rule, latestDue)
-        : getNextRuleDate(rule, today)
-      : rule.nextOccurrenceDate
-
-    return {
-      ...rule,
-      lastExecutionDate,
-      nextOccurrenceDate: rule.endDate && nextDate && nextDate > rule.endDate ? null : nextDate,
-    }
+    return recurringRule
   })
 
   return { pendingMovements, recurringRules, createdCount }
@@ -68,23 +148,26 @@ function createPendingMovement(
   today: string,
 ): PendingMovement {
   const timestamp = `${today}T00:00:00.000Z`
+  const template = occurrenceTemplateFromRule(rule, occurrenceDate)
   return {
     id: uid('pending'),
     occurrenceKey,
-    ruleId: rule.id,
-    occurrenceDate,
-    type: rule.type,
-    accountId: rule.accountId,
-    ...(rule.destinationAccountId ? { destinationAccountId: rule.destinationAccountId } : {}),
-    categoryId: rule.categoryId,
-    description: rule.description,
-    amount: rule.amount,
-    ...(rule.instrumentId ? { instrumentId: rule.instrumentId } : {}),
-    ...(rule.side ? { side: rule.side } : {}),
-    ...(rule.units !== undefined ? { units: rule.units } : {}),
-    ...(rule.unitPrice !== undefined ? { unitPrice: rule.unitPrice } : {}),
-    ...(rule.fee !== undefined ? { fee: rule.fee } : {}),
-    ...(rule.time ? { time: rule.time } : {}),
+    ruleId: template.recurringRuleId,
+    occurrenceDate: template.dueDate,
+    type: template.type,
+    accountId: template.accountId,
+    ...(template.destinationAccountId
+      ? { destinationAccountId: template.destinationAccountId }
+      : {}),
+    categoryId: template.categoryId,
+    description: template.description,
+    amount: template.amount,
+    ...(template.instrumentId ? { instrumentId: template.instrumentId } : {}),
+    ...(template.side ? { side: template.side } : {}),
+    ...(template.units !== undefined ? { units: template.units } : {}),
+    ...(template.unitPrice !== undefined ? { unitPrice: template.unitPrice } : {}),
+    ...(template.fee !== undefined ? { fee: template.fee } : {}),
+    ...(template.time ? { time: template.time } : {}),
     status: 'pending',
     createdAt: timestamp,
     updatedAt: timestamp,

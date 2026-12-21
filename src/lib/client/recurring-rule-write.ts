@@ -19,8 +19,9 @@
  * - Every pending command is durable in the outbox before the calendar step is
  *   published. A restart between phases resumes the stored intent, so the
  *   generator never has to guess whether an occurrence was already saved.
- * - Deleting a rule only publishes the rule `remove`: the server cascades its
- *   pendings, so queueing pending updates behind it would only produce
+ * - Deleting a rule only publishes the rule `remove`: the server deletes the
+ *   rule's open unfulfilled occurrences and keeps the fulfilled ones as
+ *   history (#656), so queueing pending updates behind it would only produce
  *   `not_found` noise. Unresolved intents of the same rule are discarded first
  *   so no queued command can resurrect it.
  *
@@ -221,7 +222,8 @@ export function saveRecurringRule(
 }
 
 /**
- * Deletes a rule. The server cascades its pendings, so no pending update is
+ * Deletes a rule. The server removes its open unfulfilled occurrences and
+ * keeps fulfilled occurrences as history (#656), so no pending update is
  * enqueued: only the rule `remove` is written, after discarding every
  * unresolved intent of the same rule so nothing can recreate it.
  */
@@ -1077,11 +1079,10 @@ function applyRemoval(
   ruleId: string,
 ): void {
   draft.recurringRules = draft.recurringRules.filter((rule) => rule.id !== ruleId)
-  const now = new Date().toISOString()
-  draft.pendingMovements = draft.pendingMovements.map((pending) =>
-    pending.ruleId === ruleId && pending.status === 'pending'
-      ? { ...pending, status: 'cancelled', updatedAt: now }
-      : pending,
+  // #656: fulfilled occurrences are history and survive the rule; only the
+  // still-open/unfulfilled occurrences disappear with it.
+  draft.pendingMovements = draft.pendingMovements.filter(
+    (pending) => pending.ruleId !== ruleId || pending.status === 'confirmed',
   )
 }
 

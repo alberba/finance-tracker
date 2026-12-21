@@ -102,6 +102,46 @@ describe('decoding de filas del servidor (#620)', () => {
     ).toThrow('El bootstrap recibido no es válido.')
   })
 
+  it('decodifica una ocurrencia histórica sin regla usando su instantánea (#656)', () => {
+    const parsed = parseSyncBootstrap({
+      ...emptyReadModel(),
+      revision: 3,
+      pendingMovements: [
+        {
+          id: 'occ-history',
+          recurringRuleId: null,
+          accountId: 'account-1',
+          destinationAccountId: null,
+          categoryId: null,
+          amount: 100,
+          currency: 'EUR',
+          dueDate: '2026-01-10',
+          accountingMonth: null,
+          type: 'expense',
+          description: 'Alquiler histórico',
+          transactionId: 'tx-1',
+          status: 'confirmed',
+          ruleSnapshot: JSON.stringify({ id: 'deleted-rule', name: 'Alquiler' }),
+          createdAt: '2026-01-10T00:00:00.000Z',
+          updatedAt: '2026-01-10T00:00:00.000Z',
+          version: 1,
+        },
+      ],
+    })
+
+    expect(parsed.pendingMovements[0]).toEqual(
+      expect.objectContaining({
+        id: 'occ-history',
+        ruleId: 'deleted-rule',
+        occurrenceKey: 'deleted-rule:2026-01-10',
+        occurrenceDate: '2026-01-10',
+        status: 'confirmed',
+        transactionId: 'tx-1',
+        ruleSnapshot: JSON.stringify({ id: 'deleted-rule', name: 'Alquiler' }),
+      }),
+    )
+  })
+
   it('rechaza un bootstrap de red con un campo del tipo equivocado en vez de proyectarlo como 0', () => {
     expect(() =>
       parseSyncBootstrap(bootstrapWith([{ ...ACCOUNT_ROW, openingBalance: '250' }])),
