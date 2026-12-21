@@ -70,13 +70,15 @@ watch(
   open,
   (value) => {
     if (value) void load()
-    else {
-      form.apiKey = ''
-      form.apiSecret = ''
-    }
   },
   { immediate: true },
 )
+
+// Clear the secrets once the exit animation has finished, not while it slides.
+function onClosed(): void {
+  form.apiKey = ''
+  form.apiSecret = ''
+}
 
 const FIELD =
   'border-ctrl-line bg-panel text-text rounded-field outline-accent box-border min-h-[46px] w-full min-w-0 border px-3.5 text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
@@ -84,7 +86,12 @@ const LABEL = 'text-muted grid min-w-0 gap-1.5 text-meta font-bold'
 </script>
 
 <template>
-  <NeonDetailPanel v-model:open="open" title="Bitvavo" kicker="Conexión · Historial de cuenta">
+  <NeonDetailPanel
+    v-model:open="open"
+    title="Bitvavo"
+    kicker="Conexión · Historial de cuenta"
+    @closed="onClosed"
+  >
     <p class="text-muted text-note">
       Cuenta normal de Bitvavo. Crea una clave con exclusivamente permiso de lectura, sin
       negociación ni retiradas.
@@ -161,7 +168,7 @@ const LABEL = 'text-muted grid min-w-0 gap-1.5 text-meta font-bold'
     />
     <p
       v-else-if="connection"
-      class="text-meta font-extrabold text-muted"
+      class="text-meta text-muted font-extrabold"
       data-connection-state-label
       data-bitvavo-status
     >

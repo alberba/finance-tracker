@@ -33,19 +33,38 @@ function mountPanel(open = false) {
   return { wrapper, dialog, opener }
 }
 
-/** A sheet 400px tall: happy-dom has no layout, so the height the drag reads is stubbed. */
+/** A sheet 400px tall at the left of the viewport: happy-dom has no layout. */
 function stubHeight(dialog: HTMLDialogElement, height = 400) {
-  dialog.getBoundingClientRect = () => ({ height, width: 360 }) as DOMRect
+  dialog.getBoundingClientRect = () =>
+    ({
+      left: 0,
+      right: 360,
+      top: 0,
+      bottom: height,
+      height,
+      width: 360,
+    }) as DOMRect
 }
 
-function pointer(type: string, clientY: number, timeStamp: number): Event {
+function pointer(
+  type: string,
+  clientY: number,
+  timeStamp: number,
+  { pointerId = 1, clientX = 0, button = 0 } = {},
+): Event {
   const event = new Event(type, { bubbles: true, cancelable: true })
   Object.defineProperties(event, {
+    clientX: { value: clientX },
     clientY: { value: clientY },
-    pointerId: { value: 1 },
+    button: { value: button },
+    pointerId: { value: pointerId },
     timeStamp: { value: timeStamp },
   })
   return event
+}
+
+function point(type: string, clientX: number, clientY: number): Event {
+  return pointer(type, clientY, 0, { clientX })
 }
 
 async function drag(handle: Element, moves: Array<{ y: number; at: number }>): Promise<void> {
@@ -125,12 +144,40 @@ describe('NeonDetailPanel', () => {
   it('pide cerrarse al pulsar el velo y no al pulsar el contenido', async () => {
     const { wrapper, dialog } = mountPanel(true)
     await nextTick()
+    stubHeight(dialog)
 
     await wrapper.get('p').trigger('click')
     expect(wrapper.emitted('update:open')).toBeUndefined()
 
-    dialog.dispatchEvent(new Event('click', { bubbles: true }))
+    dialog.dispatchEvent(point('pointerdown', 500, 10))
+    dialog.dispatchEvent(point('click', 500, 10))
     expect(wrapper.emitted('update:open')).toEqual([[false]])
+  })
+
+  it('no se cierra si la pulsación empieza dentro y termina en el velo', async () => {
+    // Selecting text or dragging a control out of the panel: the browser
+    // dispatches the click on the dialog, the common ancestor.
+    const { wrapper, dialog } = mountPanel(true)
+    await nextTick()
+    stubHeight(dialog)
+
+    wrapper.get('p').element.dispatchEvent(point('pointerdown', 100, 100))
+    dialog.dispatchEvent(point('click', 500, 10))
+    await nextTick()
+
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+  })
+
+  it('no se cierra si la pulsación empieza en el velo y termina dentro', async () => {
+    const { wrapper, dialog } = mountPanel(true)
+    await nextTick()
+    stubHeight(dialog)
+
+    dialog.dispatchEvent(point('pointerdown', 500, 10))
+    dialog.dispatchEvent(point('click', 100, 100))
+    await nextTick()
+
+    expect(wrapper.emitted('update:open')).toBeUndefined()
   })
 
   it('devuelve el foco al elemento que lo abrió al cerrarse', async () => {
@@ -147,6 +194,24 @@ describe('NeonDetailPanel', () => {
     await vi.waitFor(() => expect(dialog.open).toBe(false))
 
     expect(document.activeElement).toBe(opener)
+  })
+
+  it('reabrir mientras se está cerrando cancela la salida y no la deja a medias', async () => {
+    stubFrame(false)
+    const { wrapper, dialog } = mountPanel(true)
+    await nextTick()
+
+    await wrapper.setProps({ open: false } as Record<string, unknown>)
+    await nextTick()
+    expect(dialog.open).toBe(true)
+    expect(dialog.getAnimations().length).toBeGreaterThan(0)
+
+    await wrapper.setProps({ open: true } as Record<string, unknown>)
+    await nextTick()
+    await nextTick()
+
+    expect(dialog.open).toBe(true)
+    expect(dialog.getAnimations()).toHaveLength(0)
   })
 
   describe('arrastrar la hoja (móvil)', () => {
@@ -185,6 +250,21 @@ describe('NeonDetailPanel', () => {
 
       expect(wrapper.emitted('update:open')).toBeUndefined()
       expect(dialog.open).toBe(true)
+    })
+
+    it('un temblor corto al pulsar la cabecera no la mueve ni la cierra', async () => {
+      const { wrapper, dialog } = mountPanel(true)
+      await nextTick()
+      stubHeight(dialog)
+      const handle = wrapper.get('[data-sheet-handle]').element
+
+      handle.dispatchEvent(pointer('pointerdown', 100, 0))
+      handle.dispatchEvent(pointer('pointermove', 104, 20))
+      handle.dispatchEvent(pointer('pointerup', 105, 30))
+      await nextTick()
+
+      expect(wrapper.emitted('update:open')).toBeUndefined()
+      expect(dialog.style.transform).toBe('')
     })
 
     it('un dedo que se paró antes de levantarse no es un tirón', async () => {

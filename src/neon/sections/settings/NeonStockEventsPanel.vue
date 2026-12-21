@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue'
+import { computed, shallowRef } from 'vue'
 
 import { useStockEventsStore } from '../../../stores/stockevents'
 import NeonButton from '../../ui/NeonButton.vue'
@@ -40,16 +40,22 @@ async function saveApiKey(): Promise<void> {
   if (store.credentialConfigured) await store.loadWatchlists()
 }
 
-watch(open, (value) => {
-  if (!value) apiKey.value = ''
-})
+// Clear the key once the exit animation has finished, not while it slides.
+function onClosed(): void {
+  apiKey.value = ''
+}
 
 const FIELD =
   'border-ctrl-line bg-panel text-text rounded-field outline-accent box-border min-h-[46px] w-full min-w-0 border px-3.5 font-mono text-[16px] focus-visible:outline-2 focus-visible:outline-offset-2'
 </script>
 
 <template>
-  <NeonDetailPanel v-model:open="open" title="Stock Events" kicker="Conexión · Sincronización">
+  <NeonDetailPanel
+    v-model:open="open"
+    title="Stock Events"
+    kicker="Conexión · Sincronización"
+    @closed="onClosed"
+  >
     <p class="text-muted text-note">
       Envía los movimientos de inversión nuevos a tu cartera de Stock Events.
     </p>

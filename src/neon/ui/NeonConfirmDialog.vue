@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onMounted, useId, useTemplateRef, watch } from 'vue'
 
+import { createBackdropDismiss } from './dialog-backdrop'
 import NeonButton from './NeonButton.vue'
 
 // Confirmation of a destructive action: a small modal
@@ -17,6 +18,10 @@ const emit = defineEmits<{ confirm: [] }>()
 
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 const titleId = useId()
+const backdrop = createBackdropDismiss(
+  () => dialog.value,
+  () => (open.value = false),
+)
 let opener: HTMLElement | null = null
 
 function sync(shouldOpen: boolean): void {
@@ -40,10 +45,6 @@ function onCancel(event: Event): void {
   open.value = false
 }
 
-function onScrimClick(event: MouseEvent): void {
-  if (event.target === dialog.value) open.value = false
-}
-
 function confirm(): void {
   open.value = false
   emit('confirm')
@@ -57,7 +58,9 @@ function confirm(): void {
     class="bg-panel text-text border-line rounded-popover shadow-float m-auto w-[min(420px,calc(100vw-32px))] border p-5 backdrop:bg-[oklch(0%_none_none/0.55)]"
     :aria-labelledby="titleId"
     @cancel="onCancel"
-    @click="onScrimClick"
+    @pointerdown="backdrop.pointerdown"
+    @pointercancel="backdrop.pointercancel"
+    @click="backdrop.click"
   >
     <div class="grid gap-3">
       <h2 :id="titleId" class="text-block-title font-extrabold">{{ title }}</h2>
