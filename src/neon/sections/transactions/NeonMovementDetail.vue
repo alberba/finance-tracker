@@ -2,11 +2,14 @@
 import { computed, reactive, ref, useTemplateRef, watch } from 'vue'
 
 import type { Month } from '../../../lib/month'
-import { formatLongDate, formatStamp } from '../../../lib/format'
+import { formatLongDate, formatMoney, formatStamp } from '../../../lib/format'
 import { formatDecimalInput, parseDecimal } from '../../../lib/number'
+import { toUnitPriceDecimal } from '../../../lib/money'
 import { categoryNameOf } from '../../../lib/categories'
+import { isTrade } from '../../../domain/transactions/movement-types'
 import { isProviderGoverned } from '../../../domain/transactions/provenance'
-import type { Transaction } from '../../../scripts/types'
+import { computeInvestmentMovement } from '../../../scripts/investment-movements'
+import type { InvestmentSide, Transaction } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMovementsStore } from '../../../stores/movements'
 import { MONTH_OPTIONS, nextAccountingMonth } from '../../entry/entry-types'
@@ -44,8 +47,21 @@ const form = reactive({
   date: '',
   month: 1 as Month,
   declared: false,
+  accountId: '',
+  destinationAccountId: '',
+  time: '',
+  side: 'buy' as InvestmentSide,
+  units: '',
+  unitPrice: '',
+  fee: '',
 })
 const datePicker = useTemplateRef<InstanceType<typeof NeonEntryDatePicker>>('datePicker')
+
+const SIDES: ReadonlyArray<{ value: InvestmentSide; label: string }> = [
+  { value: 'buy', label: 'Compra' },
+  { value: 'sell', label: 'Venta' },
+  { value: 'opening', label: 'Apertura' },
+]
 
 const TONE: Record<AmountTone, string> = {
   gain: 'text-gain',
@@ -54,6 +70,46 @@ const TONE: Record<AmountTone, string> = {
 }
 
 const locked = computed(() => isProviderGoverned(props.movement))
+const isTradeMovement = computed(() => isTrade(props.movement?.type))
+const brokerAccounts = computed(() => {
+  const accounts = financialStateStore.cashAccounts
+  const currentId = props.movement?.accountId
+  const current = currentId
+    ? financialStateStore.accounts.find((account) => account.id === currentId)
+    : undefined
+  return current && !accounts.some((account) => account.id === current.id)
+    ? [...accounts, current]
+    : accounts
+})
+const investmentAccounts = computed(() => {
+  const accounts = financialStateStore.activeInvestmentAccounts
+  const currentId = props.movement?.destinationAccountId
+  const current = currentId
+    ? financialStateStore.investmentAccounts.find((account) => account.id === currentId)
+    : undefined
+  return current && !accounts.some((account) => account.id === current.id)
+    ? [...accounts, current]
+    : accounts
+})
+const operationTotal = computed(() => {
+  const movement = props.movement
+  if (!movement) return 0
+  const computed = computeInvestmentMovement({
+    side: form.side,
+    symbol: movement.symbol ?? '',
+    units: parseDecimal(form.units) || 0,
+    unitPrice: parseDecimal(form.unitPrice) || 0,
+    fee: parseDecimal(form.fee) || 0,
+  })
+  return Math.abs(computed.signedAmount)
+})
+const operationTotalLabel = computed(() =>
+  form.side === 'sell'
+    ? 'Total de la venta'
+    : form.side === 'opening'
+      ? 'Apertura (sin importe)'
+      : 'Total de la compra',
+)
 const provenance = computed(() =>
   props.movement
     ? movementProvenanceView(props.movement, {
@@ -85,6 +141,10 @@ watch([open, () => props.movement?.id], () => {
   editing.value = false
 })
 
+function decimalField(value: number | undefined): string {
+  return toUnitPriceDecimal(Number(value) || 0).replace('.', ',')
+}
+
 function startEdit(): void {
   const movement = props.movement
   if (!movement) return
@@ -94,6 +154,13 @@ function startEdit(): void {
   form.date = movement.date
   form.month = movement.month
   form.declared = Boolean(movement.declared)
+  form.accountId = movement.accountId
+  form.destinationAccountId = movement.destinationAccountId ?? ''
+  form.time = movement.time ?? ''
+  form.side = movement.side ?? 'buy'
+  form.units = decimalField(movement.units)
+  form.unitPrice = decimalField(movement.unitPrice)
+  form.fee = formatDecimalInput(Number(movement.fee) || 0)
   editing.value = true
 }
 
@@ -108,16 +175,38 @@ function save(): void {
   if (!movement) return
   if (!locked.value && !datePicker.value?.validate()) return
   const amount = parseDecimal(form.amount)
+  const trade = isTradeMovement.value
   const saved = movementsStore.saveEdit(movement.id, {
     date: locked.value ? movement.date : form.date,
     month: form.month,
-    accountId: movement.accountId,
-    destinationAccountId: movement.destinationAccountId,
+    accountId: locked.value ? movement.accountId : trade ? form.accountId : movement.accountId,
+    destinationAccountId: locked.value
+      ? movement.destinationAccountId
+      : trade
+        ? form.destinationAccountId
+        : movement.destinationAccountId,
     type: movement.type,
     categoryId: form.categoryId || null,
     description: form.description,
-    amount: locked.value ? String(movement.amount) : Number.isFinite(amount) ? String(amount) : '',
+    amount: locked.value
+      ? String(movement.amount)
+      : trade
+        ? String(movement.amount)
+        : Number.isFinite(amount)
+          ? String(amount)
+          : '',
     declared: form.declared,
+    ...(trade && !locked.value
+      ? {
+          time: form.time,
+          operation: {
+            side: form.side,
+            units: form.units,
+            unitPrice: form.unitPrice,
+            fee: form.fee,
+          },
+        }
+      : {}),
   })
   if (saved) editing.value = false
 }
@@ -184,6 +273,108 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
             <dd class="font-bold">{{ formatLongDate(movement.date) }}</dd>
           </dl>
         </template>
+        <template v-else-if="isTradeMovement">
+          <div class="grid gap-2">
+            <span id="neon-movement-side" class="text-muted text-[13px] font-bold">Operación</span>
+            <div
+              class="bg-bg rounded-field flex gap-1 p-1"
+              role="radiogroup"
+              aria-labelledby="neon-movement-side"
+            >
+              <button
+                v-for="option in SIDES"
+                :key="option.value"
+                type="button"
+                role="radio"
+                :aria-checked="form.side === option.value"
+                class="outline-accent min-h-11 flex-1 rounded-lg px-2 text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-colors motion-safe:duration-160"
+                :class="form.side === option.value ? 'bg-accent/12 text-text' : 'text-soft'"
+                @click="form.side = option.value"
+              >
+                {{ option.label }}
+              </button>
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <label :class="labelClass">
+              Títulos
+              <input
+                v-model="form.units"
+                name="units"
+                inputmode="decimal"
+                :class="[fieldClass, 'font-display text-end tabular-nums']"
+              />
+            </label>
+            <label :class="labelClass">
+              Precio
+              <input
+                v-model="form.unitPrice"
+                name="unitPrice"
+                inputmode="decimal"
+                :class="[fieldClass, 'font-display text-end tabular-nums']"
+              />
+            </label>
+            <label :class="labelClass">
+              Comisión
+              <input
+                v-model="form.fee"
+                name="fee"
+                inputmode="decimal"
+                :class="[fieldClass, 'font-display text-end tabular-nums']"
+              />
+            </label>
+          </div>
+          <div class="bg-bg rounded-field flex items-center justify-between gap-3 px-3 py-2.5">
+            <span class="text-muted min-w-0 text-[13px] font-bold">
+              {{ operationTotalLabel }}
+            </span>
+            <output
+              class="font-display shrink-0 text-[24px] leading-tight font-bold tracking-tight tabular-nums"
+              aria-live="polite"
+              data-investment-edit-total
+            >
+              {{ formatMoney(operationTotal, financialStateStore.currency || 'EUR') }}
+            </output>
+          </div>
+          <div class="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3">
+            <label :class="labelClass">
+              Cuenta
+              <select v-model="form.accountId" name="accountId" :class="fieldClass">
+                <option v-for="account in brokerAccounts" :key="account.id" :value="account.id">
+                  {{ account.name }}
+                </option>
+              </select>
+            </label>
+            <label :class="labelClass">
+              Cuenta de inversión
+              <select
+                v-model="form.destinationAccountId"
+                name="destinationAccountId"
+                :class="fieldClass"
+              >
+                <option v-for="account in investmentAccounts" :key="account.id" :value="account.id">
+                  {{ account.name }}
+                </option>
+              </select>
+            </label>
+          </div>
+          <NeonEntryDatePicker
+            ref="datePicker"
+            v-model:accounting-month="form.month"
+            :months="MONTH_OPTIONS"
+            :model-value="form.date"
+            @update:model-value="pickDate"
+          />
+          <label :class="labelClass">
+            Hora
+            <input
+              v-model="form.time"
+              name="time"
+              type="time"
+              :class="[fieldClass, 'tabular-nums']"
+            />
+          </label>
+        </template>
         <label v-else :class="labelClass">
           Importe
           <input
@@ -229,14 +420,14 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
           <NeonSwitch v-model="form.declared" label="Declarado" />
         </div>
         <NeonEntryDatePicker
-          v-if="!locked"
+          v-if="!locked && !isTradeMovement"
           ref="datePicker"
           v-model:accounting-month="form.month"
           :months="MONTH_OPTIONS"
           :model-value="form.date"
           @update:model-value="pickDate"
         />
-        <label v-else :class="labelClass">
+        <label v-else-if="locked" :class="labelClass">
           Cuenta en el mes
           <select v-model="form.month" name="month" :class="fieldClass">
             <option v-for="option in MONTH_OPTIONS" :key="option.value" :value="option.value">

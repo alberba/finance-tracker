@@ -1,6 +1,7 @@
 import {
   carriesDestination,
   isSpending,
+  isTrade,
   isTransfer,
   movementTypeOptions,
 } from '../../../domain/transactions/movement-types'
@@ -445,6 +446,30 @@ export function movementDetail(
     { label: 'Categoría', value: categoryName(tx, context.categories) },
     { label: 'Tipo', value: TYPE_LABEL[tx.type] },
   )
+  if (isTrade(tx.type)) {
+    if (tx.destinationAccountId) {
+      fields.push({
+        label: 'Cuenta de inversión',
+        value: context.accountName(tx.destinationAccountId),
+      })
+    }
+    const side =
+      tx.side === 'sell' ? 'Venta' : tx.side === 'opening' ? 'Apertura' : tx.side ? 'Compra' : ''
+    if (side) fields.push({ label: 'Operación', value: `${side} ${tx.symbol ?? ''}`.trim() })
+    if (Number(tx.units) > 0) {
+      fields.push({ label: 'Títulos', value: formatDecimal(Number(tx.units) || 0) })
+      fields.push({
+        label: 'Precio',
+        value: formatUnitPrice(Number(tx.unitPrice) || 0),
+      })
+    }
+    if (Number(tx.fee) > 0) {
+      fields.push({
+        label: 'Comisión',
+        value: formatMoney(Number(tx.fee) || 0, context.currency),
+      })
+    }
+  }
   const dateMonth = Number(tx.date.slice(5, 7))
   if (dateMonth && dateMonth !== Number(tx.month)) {
     fields.push({ label: 'Cuenta en el mes', value: formatMonthName(tx.month) })

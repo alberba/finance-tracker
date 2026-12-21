@@ -85,6 +85,11 @@ export class FinanceTrackerPage {
     return this.investmentSection.locator('[data-instrument-total]')
   }
 
+  /** A row of an account's or instrument's movements list, by its visible text (day or operation). */
+  investmentMovement(text: string | RegExp): Locator {
+    return this.investmentSection.locator('[data-asset-movement]').filter({ hasText: text })
+  }
+
   /** The row that closes an account's positions with the movements that have no instrument. */
   get uninstrumentedPosition(): Locator {
     return this.investmentSection.locator('[data-asset-uninstrumented]')

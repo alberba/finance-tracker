@@ -36,6 +36,11 @@ import {
 } from '../scripts/types'
 import { getFirstUpcomingChargeDate, materializeDueSubscriptions } from '../scripts/subscriptions'
 import {
+  buildInvestmentDescription,
+  computeInvestmentMovement,
+  normalizeInvestmentSide,
+} from '../scripts/investment-movements'
+import {
   isValidISODate,
   monthFromISO,
   parseFloatSafe,
@@ -43,6 +48,7 @@ import {
   todayISO,
   uid,
 } from '../scripts/utils'
+import { parseDecimal } from '../lib/number'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
 import { useUiStore } from './ui'
@@ -86,6 +92,13 @@ export interface NewTransactionInput {
   amount: number
 }
 
+export interface EditedInvestmentOperation {
+  side: string
+  units: string
+  unitPrice: string
+  fee: string
+}
+
 export interface EditedTransactionInput {
   date: string
   /** The month it counts in; defaults to the month of the date. */
@@ -97,6 +110,9 @@ export interface EditedTransactionInput {
   description: string
   amount: string
   declared?: boolean
+  time?: string
+  /** The operation of a trade, when the edit changes its financial fields (#684). */
+  operation?: EditedInvestmentOperation
 }
 
 export interface BulkTransactionChanges {
@@ -364,10 +380,49 @@ export const useMovementsStore = defineStore('movements', () => {
     const type = fields.type.trim()
     const categoryId = fields.categoryId?.trim() || null
     const description = fields.description.trim()
-    const amount = parseFloatSafe(fields.amount, 0)
+    const trade = isTrade(type)
+    const symbol =
+      existing.symbol ??
+      financialStateStore.state.instruments.find((item) => item.id === existing.instrumentId)
+        ?.symbol ??
+      ''
+    const operation =
+      trade && fields.operation
+        ? (() => {
+            const side = normalizeInvestmentSide(fields.operation.side)
+            const computed = computeInvestmentMovement({
+              side,
+              symbol,
+              units: parseDecimal(fields.operation.units),
+              unitPrice: parseDecimal(fields.operation.unitPrice),
+              fee: parseDecimal(fields.operation.fee),
+            })
+            const invalidOperation =
+              computed.normalizedUnits <= 0 ||
+              (side === 'opening'
+                ? computed.normalizedUnitPrice < 0
+                : computed.normalizedUnitPrice <= 0 || computed.signedAmount === 0)
+            return invalidOperation
+              ? null
+              : {
+                  side,
+                  units: computed.normalizedUnits,
+                  unitPrice: computed.normalizedUnitPrice,
+                  fee: side === 'opening' ? 0 : computed.normalizedFee,
+                  amount: computed.signedAmount,
+                  description: computed.description,
+                }
+          })()
+        : null
+    if (trade && fields.operation && !operation) {
+      showToast('Precio, títulos y gasto deben ser válidos.')
+      return false
+    }
+    const amount = operation ? operation.amount : parseFloatSafe(fields.amount, 0)
 
-    const requiresPositiveAmount = !isTrade(type)
-    const invalidAmount = requiresPositiveAmount ? amount <= 0 : amount === 0
+    const requiresPositiveAmount = !trade
+    const opening = operation ? operation.side === 'opening' : existing.side === 'opening'
+    const invalidAmount = requiresPositiveAmount ? amount <= 0 : !opening && amount === 0
 
     if (!date || !accountId || !type || invalidAmount || !isTransactionType(type)) {
       showToast('Completa fecha, cuenta, tipo e importe válido.')
@@ -378,6 +433,10 @@ export const useMovementsStore = defineStore('movements', () => {
       showToast(SAVING_ACCOUNTS_MESSAGE)
       return false
     }
+    if (operation && !destinationAccountId) {
+      showToast('Selecciona una cuenta de inversión.')
+      return false
+    }
 
     const known = financialStateStore.transactions.find((item) => item.id === id)
     financialStateStore.commitState((draft) => {
@@ -385,6 +444,9 @@ export const useMovementsStore = defineStore('movements', () => {
       if (!tx) {
         return
       }
+      const previousDescription = tx.description
+      const previousSide = tx.side
+      const previousUnits = Number(tx.units) || 0
       tx.date = date
       tx.month = fields.month ?? monthFromISO(date) ?? tx.month
       tx.accountId = accountId
@@ -396,9 +458,25 @@ export const useMovementsStore = defineStore('movements', () => {
       else if (isTrade(type) && destinationAccountId) tx.destinationAccountId = destinationAccountId
       else if (!(isTrade(type) && wasInvestment)) delete tx.destinationAccountId
       tx.categoryId = categoryId
-      tx.description = description
       if (fields.declared !== undefined) tx.declared = fields.declared
-      tx.amount = round2(amount)
+      if (operation) {
+        const autoDescription =
+          previousDescription ===
+          buildInvestmentDescription(previousSide ?? 'buy', previousUnits, symbol)
+        tx.side = operation.side
+        tx.units = operation.units
+        tx.unitPrice = operation.unitPrice
+        tx.fee = operation.fee
+        tx.amount = operation.amount
+        if (fields.time !== undefined) tx.time = fields.time.trim() || undefined
+        tx.description =
+          autoDescription && description === previousDescription
+            ? operation.description
+            : description
+      } else {
+        tx.description = description
+        tx.amount = round2(amount)
+      }
     })
     warnIfMovementNotSaved(useSyncStore().runIntention(publishMovementUpdate(id, known), false))
     showToast('Movimiento actualizado.')
@@ -494,25 +572,40 @@ export const useMovementsStore = defineStore('movements', () => {
     showToast(`Actualizadas ${updated} filas.`)
   }
 
-  function deleteSelected(): void {
-    const selectedIds = new Set(ui.txSelectedIds)
+  /**
+   * Deletes several movements by id (a bulk delete). Provider-governed
+   * movements are left alone. Returns how many were removed.
+   */
+  function deleteTransactions(
+    ids: readonly string[],
+    { notify = true }: { notify?: boolean } = {},
+  ): number {
+    const selectedIds = new Set(ids)
     if (selectedIds.size === 0) {
-      showToast('Selecciona al menos una fila.')
-      return
+      if (notify) showToast('Selecciona al menos una fila.')
+      return 0
     }
 
     const removals: MovementRemoval[] = financialStateStore.transactions
       .filter((item) => !isProviderGoverned(item) && selectedIds.has(item.id))
       .map((item) => ({ id: item.id, lastKnown: item }))
-    const removed = selectedIds.size
+    if (removals.length === 0) {
+      if (notify) showToast('Los movimientos del proveedor no se pueden eliminar.')
+      return 0
+    }
     financialStateStore.commitState((draft) => {
       draft.transactions = draft.transactions.filter(
         (item) => isProviderGoverned(item) || !selectedIds.has(item.id),
       )
     })
     warnIfMovementNotSaved(useSyncStore().runIntention(publishMovementsRemove(removals), false))
-    ui.txSelectedIds = []
-    showToast(`Eliminadas ${removed} filas.`)
+    ui.txSelectedIds = ui.txSelectedIds.filter((id) => !selectedIds.has(id))
+    if (notify) showToast(`Eliminadas ${removals.length} filas.`)
+    return removals.length
+  }
+
+  function deleteSelected(): void {
+    deleteTransactions(ui.txSelectedIds)
   }
 
   async function refreshSubscriptions(recoveredIds: readonly string[] = []): Promise<void> {
@@ -660,6 +753,7 @@ export const useMovementsStore = defineStore('movements', () => {
     deleteTransaction,
     restoreTransaction,
     applyBulkChanges,
+    deleteTransactions,
     deleteSelected,
     refreshSubscriptions,
     addSubscription,

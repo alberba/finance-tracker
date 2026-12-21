@@ -1,0 +1,119 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+
+import type { Transaction } from '../../../scripts/types'
+import { useFinancialStateStore } from '../../../stores/financial-state'
+import NeonButton from '../../ui/NeonButton.vue'
+import { selectionSummary } from '../transactions/registry-view-model'
+
+// The selection bar of an asset's or instrument's movements list: how many
+// movements are picked and what they add up to, select every row shown, or
+// delete the selection after confirming. Only delete applies to investment
+// operations: changing one movement's account or type needs its operation.
+const props = defineProps<{
+  selected: readonly Transaction[]
+  allShownSelected: boolean
+}>()
+const emit = defineEmits<{ selectAll: []; delete: []; done: [] }>()
+
+const financialStateStore = useFinancialStateStore()
+const summary = computed(() =>
+  selectionSummary(props.selected, financialStateStore.currency || 'EUR'),
+)
+const confirming = ref<{ count: string; sum: string; total: number } | null>(null)
+const deleteLabel = computed(() => {
+  const total = confirming.value?.total ?? 0
+  return `${total} ${total === 1 ? 'movimiento' : 'movimientos'}`
+})
+
+function askDelete(): void {
+  confirming.value = { ...summary.value, total: props.selected.length }
+}
+
+function confirmDelete(): void {
+  confirming.value = null
+  emit('delete')
+}
+
+watch(
+  () => props.selected.length,
+  () => {
+    confirming.value = null
+  },
+)
+</script>
+
+<template>
+  <div
+    class="neon-investment-bulk motion-safe:animate-sheet-in bg-panel border-line rounded-card frame:inset-be-4 sticky inset-be-[118px] z-10 grid gap-3 border px-5 py-3.5"
+    role="region"
+    aria-label="Acciones sobre la selección"
+    data-investment-bulk-bar
+  >
+    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <p class="flex items-baseline gap-3" aria-live="polite">
+        <span
+          :key="summary.count"
+          class="motion-safe:animate-swap inline-block text-[15px] font-extrabold"
+          data-bulk-count
+          >{{ summary.count }}</span
+        >
+        <span class="font-display text-soft text-[15px] font-semibold tabular-nums">
+          {{ summary.sum }}
+        </span>
+      </p>
+      <div class="flex flex-wrap items-center gap-1">
+        <NeonButton :disabled="props.allShownSelected" @click="emit('selectAll')">
+          Seleccionar todo
+        </NeonButton>
+        <button
+          type="button"
+          class="border-ctrl-line text-soft outline-accent grid size-11 shrink-0 place-items-center rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.97]"
+          aria-label="Terminar la selección"
+          @click="emit('done')"
+        >
+          <svg
+            class="size-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M6 6l12 12M18 6 6 18" />
+          </svg>
+        </button>
+      </div>
+    </div>
+    <div
+      v-if="confirming"
+      class="flex flex-wrap items-center gap-x-4 gap-y-2"
+      role="alertdialog"
+      aria-labelledby="neon-investment-bulk-confirm"
+      data-bulk-confirm
+    >
+      <p id="neon-investment-bulk-confirm" class="text-[15px]">
+        <strong class="font-extrabold">¿Eliminar {{ deleteLabel }}?</strong>{{ ' ' }}
+        <span class="text-soft">
+          {{ confirming.total === 1 ? 'Suma' : 'Suman' }} {{ confirming.sum }}. No se puede
+          deshacer.
+        </span>
+      </p>
+      <div class="ms-auto flex items-center gap-1">
+        <NeonButton @click="confirming = null">Cancelar</NeonButton>
+        <NeonButton danger @click="confirmDelete">Eliminar {{ deleteLabel }}</NeonButton>
+      </div>
+    </div>
+    <div v-else class="flex items-center justify-end gap-1">
+      <NeonButton danger :disabled="!props.selected.length" @click="askDelete">Eliminar</NeonButton>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.neon-investment-bulk {
+  box-shadow: 0 16px 34px -14px oklch(0% 0 none / 0.55);
+}
+</style>
