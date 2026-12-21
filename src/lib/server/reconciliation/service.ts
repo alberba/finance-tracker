@@ -18,10 +18,11 @@
  * Movement fields and preserve local metadata; an incompatible correction
  * moves to review without breaking the link.
  *
- * No adapter, UI or preview wiring lives here: preview and sync (later
- * children) call this same module, and occurrence fulfilment goes through the
- * seam in `occurrence-resolution.ts` so #657's canonical resolver can replace
- * it without touching this service.
+ * Preview, confirmation and incremental sync call this same module. Occurs
+ * materialization is the caller's boundary (#656 server service); occurrence
+ * fulfilment inside this service goes through #657's canonical resolver so
+ * command, confirm and provider paths leave the same occurrence+Movement rows
+ * and changes.
  */
 
 import Decimal from 'decimal.js'
@@ -65,12 +66,7 @@ import { flattenOperation, nestOperation, tradeDetailOf } from '../../operation'
 import { toCanonicalDecimal, toMinorUnits, toUnitPriceDecimal } from '../../money'
 import { recordReadOnlyChanges, type ReadOnlyChangeInput } from '../sync/read-only-changes'
 import { recordSyncChange } from '../sync/record-change'
-import {
-  fulfillOccurrence,
-  type FulfilledOccurrence,
-  type FulfillOccurrence,
-  type FulfillOccurrenceInput,
-} from './occurrence-resolution'
+import { resolveOccurrenceWithinTransaction } from '../recurring/resolve-occurrence'
 
 export interface ReconcileProviderOperationInput {
   connectionId: string
@@ -101,8 +97,6 @@ export interface ReconcileOptions {
   policy?: ReconciliationPolicy
   /** Explicit resolution for preview/review flows; omitted means automatic policy. */
   decision?: ReconciliationDecision
-  /** Seam for #657's canonical occurrence resolution; defaults to the local repository seam. */
-  fulfillOccurrence?: FulfillOccurrence
 }
 
 export type ReconciledMovement = TransactionRow & {
@@ -182,7 +176,6 @@ interface ReconcileScope {
   connection: IntegrationConnectionRow
   context: ReconciliationContext
   policy: ReconciliationPolicy
-  fulfill: FulfillOccurrence
   fields: OperationFields
   readOnlyChanges: ReadOnlyChangeInput[]
   revision?: number
@@ -852,7 +845,21 @@ function applyOccurrenceLink(
     const reason = explicit ? LINK_REASON.explicitOccurrence : LINK_REASON.recurringOccurrence
     const confidence = explicit ? 'explicit' : 'high'
     if (occurrence.transactionId) {
-      const movementView = yield* loadMovementView(scope.userId, occurrence.transactionId)
+      // #657: the canonical resolver validates the current link and returns the
+      // same row it leaves for a command-path confirmation.
+      const canonical = yield* resolveOccurrenceWithinTransaction(scope.userId, {
+        occurrenceId: occurrence.id,
+        transactionId: occurrence.transactionId,
+      })
+      if (canonical.status === 'conflict' || canonical.status === 'not_found') {
+        return yield* Effect.fail(
+          new RejectedCommandError(
+            canonical.message ?? 'No se pudo cumplir la ocurrencia con el movimiento actual.',
+          ),
+        )
+      }
+      const transactionId = canonical.transactionId ?? occurrence.transactionId
+      const movementView = yield* loadMovementView(scope.userId, transactionId)
       if (!movementView) {
         return yield* Effect.fail(
           new RejectedCommandError('El movimiento de la ocurrencia ya no existe.'),
@@ -876,17 +883,13 @@ function applyOccurrenceLink(
         movementView.tradeDetail,
         financials,
       )
-      const fulfilled = yield* scope.fulfill(scope.userId, {
-        occurrenceId: occurrence.id,
-        transactionId: movementView.id,
-      })
-      if (fulfilled.revision !== undefined) scope.revision = fulfilled.revision
+      if (canonical.revision !== undefined) scope.revision = canonical.revision
       const link = yield* createLink(scope, operation, movementView.id, reason, confidence)
       return {
         outcome: 'linked',
         link,
         movement: updated.movement,
-        occurrence: fulfilled.occurrence,
+        occurrence: canonical.occurrence ?? occurrence,
         movementUpdated: updated.updated,
       }
     }
@@ -907,36 +910,43 @@ function applyOccurrenceLink(
       scope.fields.symbol ??
       scope.context.instrumentsById.get(occurrence.instrumentId)?.symbol ??
       null
-    const movement = yield* transactionsRepository.create(scope.userId, {
-      accountId: occurrence.accountId,
-      categoryId: occurrence.categoryId,
-      destinationAccountId: occurrence.destinationAccountId,
-      type: 'investment',
-      date: financials.date,
-      time: financials.time,
-      description: occurrence.description?.trim() || defaultDescription(scope.fields, symbol),
-      amount: financials.amount,
-      currency: financials.currency,
-      declared: false,
-      accountingMonth: occurrence.accountingMonth ?? null,
-      operation: financials.operation,
-    })
-    const detail = yield* transactionsRepository.getTradeDetailByTransaction(
-      scope.userId,
-      movement.id,
-    )
-    yield* recordMovementChange(scope, 'create', movement, detail ?? null)
-    const fulfilled = yield* scope.fulfill(scope.userId, {
+    // #657: creating the Movement and fulfilling the occurrence is the same
+    // canonical resolution the command path uses, so rows and changes match.
+    const resolved = yield* resolveOccurrenceWithinTransaction(scope.userId, {
       occurrenceId: occurrence.id,
-      transactionId: movement.id,
+      transaction: {
+        accountId: occurrence.accountId,
+        categoryId: occurrence.categoryId,
+        destinationAccountId: occurrence.destinationAccountId,
+        type: 'investment',
+        date: financials.date,
+        time: financials.time,
+        description: occurrence.description?.trim() || defaultDescription(scope.fields, symbol),
+        amount: financials.amount,
+        currency: financials.currency,
+        declared: false,
+        accountingMonth: occurrence.accountingMonth ?? null,
+        operation: financials.operation,
+      },
     })
-    if (fulfilled.revision !== undefined) scope.revision = fulfilled.revision
+    if (resolved.status !== 'applied' || !resolved.transaction || !resolved.occurrence) {
+      return yield* Effect.fail(
+        new RejectedCommandError(resolved.message ?? 'No se pudo cumplir la ocurrencia.'),
+      )
+    }
+    if (resolved.revision !== undefined) scope.revision = resolved.revision
+    const movement = yield* loadMovementView(scope.userId, resolved.transaction.id)
+    if (!movement) {
+      return yield* Effect.fail(
+        new RejectedCommandError('El movimiento de la ocurrencia ya no existe.'),
+      )
+    }
     const link = yield* createLink(scope, operation, movement.id, reason, confidence)
     return {
       outcome: 'created',
       link,
-      movement: { ...movement, tradeDetail: detail ?? null },
-      occurrence: fulfilled.occurrence,
+      movement,
+      occurrence: resolved.occurrence,
       movementUpdated: false,
     }
   })
@@ -1190,7 +1200,6 @@ function reconcileInTransaction(
   return Effect.gen(function* () {
     const policy = options.policy ?? DEFAULT_RECONCILIATION_POLICY
     const decision = options.decision ?? { kind: 'automatic' }
-    const fulfill = options.fulfillOccurrence ?? fulfillOccurrence
     const connection = yield* integrationsRepository.getConnection(userId, input.connectionId)
     if (!connection) {
       return yield* Effect.fail(
@@ -1223,7 +1232,6 @@ function reconcileInTransaction(
       connection,
       context,
       policy,
-      fulfill,
       fields: resolution.fields,
       readOnlyChanges: [],
       currentOperationId: existingOperation?.id,
@@ -1489,7 +1497,7 @@ export function reconcileProviderOperation(
 export function proposeProviderOperation(
   userId: string,
   input: ReconcileProviderOperationInput,
-  options: Omit<ReconcileOptions, 'decision' | 'fulfillOccurrence'> = {},
+  options: Omit<ReconcileOptions, 'decision'> = {},
 ): Effect.Effect<ReconciliationResult, DatabaseError | RejectedCommandError, Database> {
   return Effect.gen(function* () {
     const policy = options.policy ?? DEFAULT_RECONCILIATION_POLICY
@@ -1533,6 +1541,36 @@ export function proposeProviderOperation(
     }
     const resolution = resolveFields(normalized, connection, context)
     const evaluation = evaluateOperation(resolution, connection, context, policy)
+    const unchanged = existingOperation
+      ? !isCorrection(existingOperation, normalized, resolution.fields)
+      : false
+    if (existingOperation && unchanged && existingOperation.compatibility === 'incompatible') {
+      return {
+        outcome: 'proposal',
+        policyVersion: policy.version,
+        proposals: [],
+        reason:
+          existingOperation.compatibilityReason ??
+          resolution.incompatibleReason ??
+          evaluation.reason ??
+          'Operación incompatible.',
+        operation: existingOperation,
+        suggestion: 'incompatible',
+      }
+    }
+    if (existingOperation && unchanged && existingOperation.compatibility === 'pending_review') {
+      return {
+        outcome: 'proposal',
+        policyVersion: policy.version,
+        proposals: evaluation.proposals,
+        reason:
+          existingOperation.compatibilityReason ??
+          evaluation.reason ??
+          'Operación pendiente de revisión.',
+        operation: existingOperation,
+        suggestion: 'review',
+      }
+    }
     if (resolution.incompatibleReason || evaluation.kind === 'incompatible') {
       return {
         outcome: 'proposal',
@@ -1554,6 +1592,30 @@ export function proposeProviderOperation(
       }
     }
     if (evaluation.kind === 'link_occurrence' && evaluation.proposal) {
+      const conflict = occurrenceLinkConflictReason(
+        {
+          userId,
+          input,
+          connection,
+          context,
+          policy,
+          fields: resolution.fields,
+          readOnlyChanges: [],
+          currentOperationId: existingOperation?.id,
+        },
+        evaluation.proposal.occurrenceId,
+        existingOperation?.id,
+      )
+      if (conflict) {
+        return {
+          outcome: 'proposal',
+          policyVersion: policy.version,
+          proposals: evaluation.proposals,
+          reason: conflict,
+          operation: existingOperation,
+          suggestion: 'review',
+        }
+      }
       return {
         outcome: 'proposal',
         policyVersion: policy.version,
@@ -1561,6 +1623,16 @@ export function proposeProviderOperation(
         reason: null,
         operation: existingOperation,
         suggestion: 'link_occurrence',
+      }
+    }
+    if (!resolveDestinationAccount(context, connection, resolution.fields.instrumentId)) {
+      return {
+        outcome: 'proposal',
+        policyVersion: policy.version,
+        proposals: [],
+        reason: 'No hay una cuenta de inversión disponible para registrar la operación.',
+        operation: existingOperation,
+        suggestion: 'incompatible',
       }
     }
     return {
@@ -1573,5 +1645,3 @@ export function proposeProviderOperation(
     }
   })
 }
-
-export type { FulfilledOccurrence, FulfillOccurrenceInput }

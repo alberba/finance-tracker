@@ -13,6 +13,7 @@ import fixture from '../../unit/fixtures/bitvavo-real-sanitized.json'
 import * as integrations from '../../../src/db/repositories/integrations'
 import * as sync from '../../../src/db/repositories/sync'
 import * as market from '../../../src/db/repositories/market'
+import * as recurringRules from '../../../src/db/repositories/recurring-rules'
 import { applySyncBatch } from '../../../src/lib/server/sync/apply-command'
 import { parseSyncBootstrap } from '../../../src/lib/client/sync-read-model'
 import { projectSyncState } from '../../../src/lib/client/state-projection'
@@ -113,6 +114,15 @@ async function configuredUser() {
       openingBalance: 0,
     }),
   )
+  const destination = await runWithDb(
+    testDb.db,
+    accounts.create(user.id, {
+      name: 'Crypto',
+      kind: 'investment',
+      currency: 'EUR',
+      openingBalance: 0,
+    }),
+  )
   await runServer(
     testDb.db,
     configureBitvavo(user.id, env, {
@@ -124,30 +134,21 @@ async function configuredUser() {
     }),
     http,
   )
-  return { user, account }
+  return { user, account, destination }
 }
 
 /** A BTC instrument and the investment account a manual purchase lands in (#622). */
-async function seedBtc(userId: string) {
-  const destination = await runWithDb(
-    testDb.db,
-    accounts.create(userId, {
-      name: 'Crypto',
-      kind: 'investment',
-      currency: 'EUR',
-      openingBalance: 0,
-    }),
-  )
+async function seedBtc(userId: string, destinationId: string) {
   const instrument = await runWithDb(
     testDb.db,
     market.createInstrument({ symbol: 'BTC', market: 'cripto', type: 'crypto', currency: 'EUR' }),
   )
-  return { destinationId: destination.id, instrumentId: instrument.id }
+  return { destinationId, instrumentId: instrument.id }
 }
 
 it('requires explicit duplicate resolution and links the chosen manual movement', async () => {
-  const { user, account } = await configuredUser()
-  const btc = await seedBtc(user.id)
+  const { user, account, destination } = await configuredUser()
+  const btc = await seedBtc(user.id, destination.id)
   const manual = await runWithDb(
     testDb.db,
     transactions.create(user.id, {
@@ -286,8 +287,8 @@ it('rejects synchronized changes to remote financial fields', async () => {
 })
 
 it('offers historical sales calculated with gross plus fee as explicit duplicate candidates', async () => {
-  const { user, account } = await configuredUser()
-  const btc = await seedBtc(user.id)
+  const { user, account, destination } = await configuredUser()
+  const btc = await seedBtc(user.id, destination.id)
   const manual = await runWithDb(
     testDb.db,
     transactions.create(user.id, {
@@ -313,8 +314,8 @@ it('offers historical sales calculated with gross plus fee as explicit duplicate
 })
 
 it('preserves a local description when linking an explicit manual duplicate', async () => {
-  const { user, account } = await configuredUser()
-  const btc = await seedBtc(user.id)
+  const { user, account, destination } = await configuredUser()
+  const btc = await seedBtc(user.id, destination.id)
   const manual = await runWithDb(
     testDb.db,
     transactions.create(user.id, {
@@ -342,4 +343,82 @@ it('preserves a local description when linking an explicit manual duplicate', as
   expect((await runWithDb(testDb.db, transactions.get(user.id, manual.id)))?.description).toBe(
     'My purchase notes',
   )
+})
+
+it('offers a unique recurring occurrence as an automatic preview proposal and fulfils it on confirm', async () => {
+  const { user, account, destination } = await configuredUser()
+  const instrument = await runWithDb(
+    testDb.db,
+    market.createInstrument({ symbol: 'BTC', market: 'cripto', type: 'crypto', currency: 'EUR' }),
+  )
+  const category = await runWithDb(
+    testDb.db,
+    accounts.createCategory(user.id, { name: 'Cripto', kind: 'investment' }),
+  )
+  await runWithDb(
+    testDb.db,
+    recurringRules.create(user.id, {
+      name: 'Compra BTC recurrente',
+      type: 'investment',
+      accountId: account.id,
+      destinationAccountId: destination.id,
+      categoryId: category.id,
+      amount: 6.85,
+      currency: 'EUR',
+      frequency: 'yearly',
+      startDate: '2020-01-01',
+      endDate: '2020-01-01',
+      nextRunDate: '2020-01-01',
+      instrumentId: instrument.id,
+      side: 'buy',
+      units: 0.00008878285,
+      unitPrice: 76953,
+      fee: 0.01789334395,
+      time: '01:00',
+    }),
+  )
+  const onePurchase: typeof fetch = async () =>
+    Response.json({ items: [fixture.transactions[0]], currentPage: 1, totalPages: 1 })
+  const preview = await runServer(testDb.db, previewBitvavo(user.id, env), onePurchase)
+  const operation = preview.operations[0]
+  expect(operation).toMatchObject({
+    externalId: 'example-1',
+    compatibility: 'compatible',
+    alreadyImported: false,
+    suggestion: 'link_occurrence',
+    requiresResolution: false,
+    candidates: [],
+  })
+  expect(operation.proposals).toEqual([
+    expect.objectContaining({
+      kind: 'recurringOccurrence',
+      dueDate: '2020-01-01',
+      side: 'buy',
+      instrumentId: instrument.id,
+    }),
+  ])
+
+  await runServer(testDb.db, confirmBitvavo(user.id, preview.id, []))
+  const bootstrap = await runWithDb(testDb.db, buildBootstrapPayload(user.id))
+  expect(bootstrap.transactions).toHaveLength(1)
+  expect(bootstrap.pendingMovements).toMatchObject([
+    {
+      status: 'confirmed',
+      transactionId: bootstrap.transactions[0].id,
+      amount: 6.85,
+    },
+  ])
+  expect(bootstrap.transactions[0]).toMatchObject({
+    amount: 6.85,
+    date: '2020-01-01',
+    destinationAccountId: destination.id,
+    tradeDetail: { instrumentId: instrument.id, side: 'buy', units: 0.00008878285 },
+  })
+  expect(bootstrap.movementLinks).toMatchObject([
+    {
+      transactionId: bootstrap.transactions[0].id,
+      reason: 'Ocurrencia recurrente',
+      confidence: 'high',
+    },
+  ])
 })

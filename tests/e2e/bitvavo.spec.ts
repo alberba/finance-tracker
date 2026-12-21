@@ -1,6 +1,7 @@
 import { test, expect, type APIRequestContext } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import fixture from '../unit/fixtures/bitvavo-real-sanitized.json' with { type: 'json' }
+import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { BitvavoPage } from './pages/BitvavoPage'
 import { syncTestHeaders } from './seed-sync'
 
@@ -29,6 +30,18 @@ test('imports a closed preview, retains exact data after reload and synchronizes
               id: accountId,
               name: 'Bitvavo EUR',
               kind: 'cash',
+              currency: 'EUR',
+              openingBalance: 0,
+            },
+          },
+          {
+            commandId: randomUUID(),
+            action: 'create',
+            entityType: 'account',
+            data: {
+              id: randomUUID(),
+              name: 'Crypto',
+              kind: 'investment',
               currency: 'EUR',
               openingBalance: 0,
             },
@@ -122,6 +135,18 @@ test('keeps synchronizing after the first import and recovers from a revoked key
               openingBalance: 0,
             },
           },
+          {
+            commandId: randomUUID(),
+            action: 'create',
+            entityType: 'account',
+            data: {
+              id: randomUUID(),
+              name: 'Crypto',
+              kind: 'investment',
+              currency: 'EUR',
+              openingBalance: 0,
+            },
+          },
         ],
       },
     })
@@ -179,6 +204,313 @@ test('keeps synchronizing after the first import and recovers from a revoked key
     await bitvavo.confirm()
     await expect(bitvavo.notice).toContainText('0 movimientos importados')
     expect(await imported()).toBe(2)
+  } finally {
+    await context.close()
+  }
+})
+
+const [purchase, sale] = fixture.transactions
+
+async function seedBitvavoScenario(request: APIRequestContext, headers: Record<string, string>) {
+  const cashId = randomUUID()
+  const investmentId = randomUUID()
+  const categoryId = randomUUID()
+  const instrumentId = randomUUID()
+  const ruleId = randomUUID()
+  const seed = await request.post('/api/sync', {
+    headers,
+    data: {
+      commands: [
+        {
+          commandId: randomUUID(),
+          action: 'create',
+          entityType: 'account',
+          data: {
+            id: cashId,
+            name: 'Bitvavo EUR',
+            kind: 'cash',
+            currency: 'EUR',
+            openingBalance: 0,
+          },
+        },
+        {
+          commandId: randomUUID(),
+          action: 'create',
+          entityType: 'account',
+          data: {
+            id: investmentId,
+            name: 'Crypto',
+            kind: 'investment',
+            currency: 'EUR',
+            openingBalance: 0,
+          },
+        },
+        {
+          commandId: randomUUID(),
+          action: 'create',
+          entityType: 'category',
+          data: { id: categoryId, name: 'Cripto', kind: 'investment' },
+        },
+        {
+          commandId: randomUUID(),
+          action: 'create',
+          entityType: 'userInstrument',
+          data: {
+            id: randomUUID(),
+            instrumentId,
+            symbol: 'BTC',
+            market: 'cripto',
+            type: 'crypto',
+            currency: 'EUR',
+          },
+        },
+      ],
+    },
+  })
+  expect(seed.ok(), await seed.text()).toBe(true)
+  expect(
+    ((await seed.json()) as { results: Array<{ status: string }> }).results.map(
+      (result) => result.status,
+    ),
+  ).toEqual(['applied', 'applied', 'applied', 'applied'])
+  return { cashId, investmentId, categoryId, instrumentId, ruleId }
+}
+
+async function createRecurringRule(
+  request: APIRequestContext,
+  headers: Record<string, string>,
+  ids: {
+    cashId: string
+    investmentId: string
+    categoryId: string
+    instrumentId: string
+  },
+  ruleId: string,
+  name: string,
+) {
+  const created = await request.post('/api/sync', {
+    headers,
+    data: {
+      commands: [
+        {
+          commandId: randomUUID(),
+          action: 'create',
+          entityType: 'recurringRule',
+          data: {
+            id: ruleId,
+            name,
+            type: 'investment',
+            accountId: ids.cashId,
+            destinationAccountId: ids.investmentId,
+            categoryId: ids.categoryId,
+            amount: 6.85,
+            currency: 'EUR',
+            frequency: 'yearly',
+            interval: 1,
+            startDate: '2020-01-01',
+            endDate: '2020-01-01',
+            nextRunDate: '2020-01-01',
+            instrumentId: ids.instrumentId,
+            side: 'buy',
+            units: 0.00008878285,
+            unitPrice: 76953,
+            fee: 0.01789334395,
+            time: '01:00',
+            status: 'active',
+          },
+        },
+      ],
+    },
+  })
+  expect(created.ok(), await created.text()).toBe(true)
+  expect(((await created.json()) as { results: Array<{ status: string }> }).results[0].status).toBe(
+    'applied',
+  )
+}
+
+test('auto-links a recurring occurrence on incremental sync without duplicating the Movement', async ({
+  browser,
+}) => {
+  const email = `bitvavo-recurring-${randomUUID()}@e2e.test`
+  const baseHeaders = { 'X-Test-User-Email': email }
+  const context = await browser.newContext({
+    extraHTTPHeaders: { ...baseHeaders, 'X-Test-Bitvavo-History': JSON.stringify([sale]) },
+  })
+  try {
+    const syncHeaders = await syncTestHeaders(context.request, email)
+    const ids = await seedBitvavoScenario(context.request, syncHeaders)
+    const page = await context.newPage()
+    const bitvavo = new BitvavoPage(page)
+    await bitvavo.tracker.goto()
+    await bitvavo.open()
+    await bitvavo.connect(ids.cashId)
+    await bitvavo.previewFor(0, 1)
+    await bitvavo.confirm()
+
+    await createRecurringRule(
+      context.request,
+      syncHeaders,
+      ids,
+      ids.ruleId,
+      'Compra BTC recurrente',
+    )
+    await context.setExtraHTTPHeaders({
+      ...baseHeaders,
+      'X-Test-Bitvavo-History': JSON.stringify([purchase, sale]),
+    })
+    await bitvavo.syncNow()
+    await expect(bitvavo.notice).toContainText(
+      '1 creadas, 0 actualizadas, 1 sin cambios y 0 omitidas',
+    )
+
+    const bootstrap = async () =>
+      (await (await context.request.get('/api/bootstrap')).json()) as {
+        transactions: Array<{
+          id: string
+          amount: number
+          tradeDetail?: { units: number; fee: number }
+        }>
+        providerOperations: Array<{
+          id: string
+          externalId: string
+          compatibility: string
+        }>
+        movementLinks: Array<{
+          providerOperationId: string
+          transactionId: string
+          reason: string | null
+          confidence: string | null
+        }>
+        pendingMovements: Array<{
+          id: string
+          dueDate: string
+          status: string
+          transactionId: string | null
+        }>
+      }
+    let state = await bootstrap()
+    expect(state.transactions).toHaveLength(2)
+    expect(state.pendingMovements).toHaveLength(1)
+    const occurrence = state.pendingMovements[0]
+    expect(occurrence).toMatchObject({
+      dueDate: '2020-01-01',
+      status: 'confirmed',
+    })
+    const movement = state.transactions.find((row) => row.id === occurrence.transactionId)!
+    expect(movement).toMatchObject({ amount: 6.85 })
+    expect(movement.tradeDetail).toMatchObject({ units: 0.00008878285, fee: 0.02 })
+    const operation = state.providerOperations.find(
+      (row) => row.externalId === purchase.transactionId,
+    )!
+    expect(operation.compatibility).toBe('compatible')
+    expect(
+      state.movementLinks.find((link) => link.providerOperationId === operation.id),
+    ).toMatchObject({
+      transactionId: movement.id,
+      reason: 'Ocurrencia recurrente',
+      confidence: 'high',
+    })
+
+    await bitvavo.syncNow()
+    await expect(bitvavo.notice).toContainText(
+      '0 creadas, 0 actualizadas, 2 sin cambios y 0 omitidas',
+    )
+    state = await bootstrap()
+    expect(state.transactions).toHaveLength(2)
+    expect(state.pendingMovements).toHaveLength(1)
+  } finally {
+    await context.close()
+  }
+})
+
+test('leaves ambiguous recurring occurrences in review and resolves one from the data preview', async ({
+  browser,
+}) => {
+  const email = `bitvavo-review-${randomUUID()}@e2e.test`
+  const baseHeaders = { 'X-Test-User-Email': email }
+  const context = await browser.newContext({
+    extraHTTPHeaders: { ...baseHeaders, 'X-Test-Bitvavo-History': JSON.stringify([sale]) },
+  })
+  try {
+    const syncHeaders = await syncTestHeaders(context.request, email)
+    const ids = await seedBitvavoScenario(context.request, syncHeaders)
+    const page = await context.newPage()
+    const bitvavo = new BitvavoPage(page)
+    await bitvavo.tracker.goto()
+    await bitvavo.open()
+    await bitvavo.connect(ids.cashId)
+    await bitvavo.previewFor(0, 1)
+    await bitvavo.confirm()
+
+    await createRecurringRule(context.request, syncHeaders, ids, randomUUID(), 'Compra BTC A')
+    await createRecurringRule(context.request, syncHeaders, ids, randomUUID(), 'Compra BTC B')
+    await context.setExtraHTTPHeaders({
+      ...baseHeaders,
+      'X-Test-Bitvavo-History': JSON.stringify([purchase, sale]),
+    })
+    await bitvavo.syncNow()
+    await expect(bitvavo.notice).toContainText(
+      '1 creadas, 0 actualizadas, 1 sin cambios y 0 omitidas',
+    )
+    const bootstrap = async () =>
+      (await (await context.request.get('/api/bootstrap')).json()) as {
+        transactions: Array<{ id: string }>
+        providerOperations: Array<{
+          id: string
+          externalId: string
+          compatibility: string
+          compatibilityReason: string | null
+        }>
+        movementLinks: Array<{ transactionId: string; reason: string | null }>
+        pendingMovements: Array<{
+          id: string
+          status: string
+          transactionId: string | null
+        }>
+      }
+    let state = await bootstrap()
+    expect(state.transactions).toHaveLength(1)
+    expect(state.pendingMovements).toHaveLength(2)
+    expect(state.pendingMovements.every((item) => item.status === 'pending')).toBe(true)
+    expect(
+      state.providerOperations.find((row) => row.externalId === purchase.transactionId),
+    ).toMatchObject({
+      compatibility: 'pending_review',
+      compatibilityReason: 'Coincide con varios candidatos.',
+    })
+
+    await bitvavo.close()
+    const tracker = new FinanceTrackerPage(page)
+    await tracker.openData()
+    await page
+      .locator('#data')
+      .getByRole('button', { name: /Importar/ })
+      .click()
+    await page.locator('#data [data-origin="bitvavo"]').click()
+    await page
+      .locator('[data-data-bitvavo]')
+      .getByRole('button', { name: 'Preparar vista previa' })
+      .click()
+    const select = page.locator('[data-data-bitvavo] select')
+    await expect(select.locator('option')).toHaveCount(4)
+    const chosen = state.pendingMovements[0].id
+    await select.selectOption(chosen)
+    await page.locator('[data-data-bitvavo]').getByRole('button', { name: 'Importar 1' }).click()
+    await expect(page.locator('[data-import-flow]')).toContainText('Importados 1 movimientos')
+
+    state = await bootstrap()
+    expect(state.transactions).toHaveLength(2)
+    const resolved = state.pendingMovements.find((item) => item.id === chosen)!
+    const untouched = state.pendingMovements.find((item) => item.id !== chosen)!
+    expect(resolved).toMatchObject({ status: 'confirmed' })
+    expect(untouched).toMatchObject({ status: 'pending', transactionId: null })
+    expect(state.transactions.some((row) => row.id === resolved.transactionId)).toBe(true)
+    expect(
+      state.providerOperations.find((row) => row.externalId === purchase.transactionId),
+    ).toMatchObject({ compatibility: 'compatible' })
+    expect(
+      state.movementLinks.find((link) => link.transactionId === resolved.transactionId),
+    ).toMatchObject({ reason: 'Ocurrencia recurrente (resolución explícita)' })
   } finally {
     await context.close()
   }

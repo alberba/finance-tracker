@@ -6,13 +6,12 @@
  * `provider_operations`, provenance in `movement_links`, credentials in
  * `integration_credentials` and previews in `integration_previews`. This
  * module only keeps Bitvavo's contract-specific behaviour: credential/pair
- * validation, first-import account rules, timezone rematerialization, the
- * preview duplicate-candidate query and the temporary movement materializer
- * hook until the common reconciliation service (#662/#663) arrives.
+ * validation, first-import account rules and timezone rematerialization.
+ * Preview, confirmation and incremental sync all delegate matching and
+ * movement/occurrence reconciliation to the common service (#662/#663).
  */
 
 import { Data, Effect } from 'effect'
-import Decimal from 'decimal.js'
 
 import { DatabaseError, transaction, type Database } from '../../../db/database'
 import * as credentials from '../../../db/repositories/integration-credentials'
@@ -21,14 +20,10 @@ import type {
   IntegrationConnectionRow,
   ProviderOperationRow,
 } from '../../../db/repositories/integrations'
-import * as market from '../../../db/repositories/market'
 import { RejectedCommandError } from '../../../db/repositories/shared'
-import * as transactions from '../../../db/repositories/transactions'
-import { isTrade } from '../../../domain/transactions/movement-types'
 import type {
   IntegrationDuplicateResolution,
   IntegrationPreview,
-  IntegrationPreviewCandidate,
   IntegrationSyncCounts,
   IntegrationSyncStatus,
 } from '../../integration-types'
@@ -39,10 +34,10 @@ import {
   disconnectIntegration,
   previewIntegration,
   syncIntegration,
-  type PreviewCandidateResolver,
   type SyncIntegrationResult,
 } from '../integrations/engine'
 import type { IntegrationError } from '../integrations/errors'
+import { reconcileProviderOperation } from '../reconciliation/service'
 import { recordReadOnlyChange } from '../sync/read-only-changes'
 import { Http } from '../http'
 import {
@@ -51,8 +46,6 @@ import {
   type BitvavoConnectionInput,
   type BitvavoSettings,
 } from './adapter'
-import { localDateTime } from './client'
-import { bitvavoOperationApplied, materializeBitvavoMovement } from './materialize'
 
 export { connectionSchema }
 
@@ -108,64 +101,12 @@ function existingConnection(
   )
 }
 
-function activePreviewCandidates(): PreviewCandidateResolver {
-  return ({ userId, connection, records }) =>
-    Effect.gen(function* () {
-      const movements = yield* transactions.listByUser(userId)
-      const details = yield* transactions.listTradeDetailsByTransactions(
-        userId,
-        movements.map((movement) => movement.id),
-      )
-      const instruments = yield* market.listInstrumentsByIds([
-        ...new Set([...details.values()].map((detail) => detail.instrumentId)),
-      ])
-      const symbolByInstrument = new Map(
-        instruments.map((instrument) => [instrument.id, instrument.symbol.toUpperCase()]),
-      )
-      const links = yield* integrations.listMovementLinksByUser(userId)
-      const linkedTransactionIds = new Set(links.map((link) => link.transactionId))
-      const candidates: Record<string, IntegrationPreviewCandidate[]> = {}
-      for (const record of records) {
-        if (record.compatibility === 'incompatible') continue
-        const instant = Date.parse(record.executedAt)
-        if (!Number.isFinite(instant)) continue
-        const date = localDateTime(instant, record.timeZone).date
-        const amounts = [
-          Number(record.amount),
-          ...(record.side === 'sell'
-            ? [
-                // Historical manual sales used gross + fee instead of gross - fee.
-                new Decimal(record.amount).plus(new Decimal(record.fee).times(2)).toNumber(),
-              ]
-            : []),
-        ]
-        candidates[record.externalId] = movements
-          .filter((movement) => {
-            if (linkedTransactionIds.has(movement.id)) return false
-            if (!isTrade(movement.type)) return false
-            if (movement.accountId !== connection.accountId) return false
-            if (movement.date !== date) return false
-            const detail = details.get(movement.id)
-            return (
-              detail?.side === record.side &&
-              symbolByInstrument.get(detail.instrumentId) === record.symbol.toUpperCase() &&
-              amounts.some((amount) => Math.abs(Math.abs(movement.amount) - amount) <= 0.02)
-            )
-          })
-          .map((movement) => ({
-            id: movement.id,
-            description: movement.description || '',
-            date: movement.date,
-          }))
-      }
-      return candidates
-    })
-}
-
 /**
  * Rewrites the local date/time of every linked movement in a connection from
- * its UTC instant when the configured timezone changes (idempotent: each
- * provider operation + movement + change is one transaction).
+ * its UTC instant when the configured timezone changes. Each correction goes
+ * through the common reconciliation service (operation + movement + sync
+ * changes in one transaction, idempotent). Operations without a link only
+ * update their stored timezone.
  */
 function rematerialize(
   userId: string,
@@ -181,6 +122,28 @@ function rematerialize(
         !operation.executedAt ||
         operation.timeZone === timeZone
       ) {
+        continue
+      }
+      const link = yield* integrations.getMovementLinkByProviderOperationId(userId, operation.id)
+      if (link) {
+        const result = yield* reconcileProviderOperation(userId, {
+          connectionId: connection.id,
+          provider: connection.provider,
+          externalId: operation.externalId,
+          executedAt: operation.executedAt,
+          timeZone,
+          side: operation.side,
+          instrumentId: operation.instrumentId,
+          symbol: operation.symbol,
+          quantity: operation.quantity,
+          unitPrice: operation.unitPrice,
+          fee: operation.fee,
+          amount: operation.amount,
+          currency: operation.currency,
+          compatibility: operation.compatibility,
+          compatibilityReason: operation.compatibilityReason,
+        })
+        if (result.movementUpdated || result.revision !== undefined) changed++
         continue
       }
       const updated = yield* transaction(
@@ -199,26 +162,8 @@ function rematerialize(
             changeType: 'update',
             payload: next,
           })
-          const link = yield* integrations.getMovementLinkByProviderOperationId(userId, next.id)
-          if (!link) return false
-          const outcome = yield* materializeBitvavoMovement({
-            userId,
-            connection,
-            operation: next,
-            chosenTransactionId: null,
-            link,
-            linkCreated: false,
-          })
-          return outcome === 'updated' || outcome === 'created'
+          return true
         }),
-      ).pipe(
-        Effect.mapError((error) =>
-          error instanceof DatabaseError ||
-          error instanceof DataEncryptionError ||
-          error instanceof RejectedCommandError
-            ? error
-            : new ImportError({ message: 'No se pudo rematerializar Bitvavo.' }),
-        ),
       )
       if (updated) changed++
     }
@@ -291,9 +236,7 @@ export function previewBitvavo(
 ): Effect.Effect<IntegrationPreview, FacadeFailure, Database | Http> {
   return Effect.gen(function* () {
     const connection = yield* activeConnection(userId)
-    return yield* previewIntegration(userId, connection.id, env, {
-      candidatesFor: activePreviewCandidates(),
-    })
+    return yield* previewIntegration(userId, connection.id, env)
   })
 }
 
@@ -307,9 +250,7 @@ export function confirmBitvavo(
   Database | Http
 > {
   return Effect.gen(function* () {
-    const result = yield* confirmIntegrationPreview(userId, previewId, resolutions, {
-      operationApplied: bitvavoOperationApplied,
-    })
+    const result = yield* confirmIntegrationPreview(userId, previewId, resolutions)
     return { imported: result.counts.created, counts: result.counts }
   })
 }
@@ -339,7 +280,6 @@ export function syncBitvavo(
     }
     return yield* syncIntegration(userId, connection.id, env, {
       retryIncompatible: Boolean(options.retrySkipped),
-      operationApplied: bitvavoOperationApplied,
     }).pipe(
       Effect.map((result: SyncIntegrationResult): SyncResult => ({
         status: result.status,

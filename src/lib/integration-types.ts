@@ -7,6 +7,8 @@
  * (plain notation, no exponent), matching the #505 storage strategy.
  */
 
+import type { ReconciliationProposal } from '../domain/reconciliation/types'
+
 /** Outcome of the last connection attempt; adapters map their errors to these. */
 export const INTEGRATION_SYNC_STATUSES = ['success', 'warning', 'failed', 'attention'] as const
 export type IntegrationSyncStatus = (typeof INTEGRATION_SYNC_STATUSES)[number]
@@ -109,10 +111,17 @@ export interface IntegrationSyncCounts {
   skipped: number
 }
 
+export type IntegrationPreviewSuggestion =
+  'linked' | 'link_occurrence' | 'create' | 'review' | 'incompatible'
+
+export type IntegrationPreviewProposal = ReconciliationProposal
+
 export interface IntegrationPreviewCandidate {
   id: string
   description: string
   date: string
+  /** Explicit candidates only: a manual Movement or a recurring occurrence (#663). */
+  kind?: 'manualMovement' | 'recurringOccurrence'
 }
 
 /** One normalized external record shown by a preview before it is ingested. */
@@ -132,6 +141,14 @@ export interface IntegrationPreviewOperation {
   compatibilityReason: string | null
   candidates: IntegrationPreviewCandidate[]
   alreadyImported: boolean
+  /** Common reconciliation policy suggestion for this record (#663). */
+  suggestion?: IntegrationPreviewSuggestion
+  /** Every common matcher proposal, including automatic occurrences (#663). */
+  proposals?: IntegrationPreviewProposal[]
+  /** Why the common policy leaves the operation in review (#663). */
+  reviewReason?: string | null
+  /** True when the common policy requires an explicit resolution (#663). */
+  requiresResolution?: boolean
 }
 
 /** A saved preview with its own identity and connection version. */
@@ -146,10 +163,15 @@ export interface IntegrationPreview {
   operations: IntegrationPreviewOperation[]
 }
 
-/** Explicit duplicate resolution sent when confirming a preview. */
+/**
+ * Explicit resolution sent when confirming a preview. `transactionId: null`
+ * creates a new Movement; a transaction id links a manual Movement; an
+ * occurrence id links (and fulfils) a recurring occurrence candidate (#663).
+ */
 export interface IntegrationDuplicateResolution {
   externalId: string
-  transactionId: string | null
+  transactionId?: string | null
+  occurrenceId?: string | null
 }
 
 /**

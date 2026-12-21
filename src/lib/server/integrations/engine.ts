@@ -13,15 +13,19 @@ import { Database, DatabaseError, transaction } from '../../../db/database'
 import * as accounts from '../../../db/repositories/accounts'
 import * as credentials from '../../../db/repositories/integration-credentials'
 import * as repository from '../../../db/repositories/integrations'
-import type {
-  IntegrationConnectionRow,
-  MovementLinkRow,
-  ProviderOperationOutcome,
-  ProviderOperationRow,
-} from '../../../db/repositories/integrations'
+import type { IntegrationConnectionRow } from '../../../db/repositories/integrations'
 import { RejectedCommandError } from '../../../db/repositories/shared'
+import type { ReconciliationPolicy } from '../../../domain/reconciliation'
 import { recordReadOnlyChange } from '../sync/read-only-changes'
 import { DataEncryptionError, type DataEncryptionEnv } from '../crypto/data-encryption'
+import { materializeDueOccurrences } from '../recurring/occurrences'
+import {
+  proposeProviderOperation,
+  reconcileProviderOperation,
+  type ReconcileProviderOperationInput,
+  type ReconciliationDecision,
+  type ReconciliationResult,
+} from '../reconciliation/service'
 import type {
   IntegrationDuplicateResolution,
   IntegrationPreview,
@@ -56,25 +60,11 @@ const PREVIEW_RETRY =
   'No se pudo completar la importación. Puedes reintentar la misma vista previa.'
 const SYNC_RETRY = 'La sincronización se interrumpió. Reintenta: no se duplicará nada.'
 
-type EngineFailure = IntegrationError | DatabaseError | DataEncryptionError
-
-interface PreviewCandidateContext {
-  userId: string
-  connection: IntegrationConnectionRow
-  records: readonly NormalizedExternalRecord[]
-}
-
-export type PreviewCandidateResolver = (
-  context: PreviewCandidateContext,
-) => Effect.Effect<
-  Readonly<Record<string, readonly IntegrationPreviewCandidate[]>>,
-  IntegrationError | DatabaseError,
-  IntegrationServices
->
+type EngineFailure = IntegrationError | RejectedCommandError | DatabaseError | DataEncryptionError
 
 export interface PreviewIntegrationOptions {
-  /** Optional duplicate-candidate hook supplied by the reconciliation layer. */
-  candidatesFor?: PreviewCandidateResolver
+  /** Policy shared with sync and confirmation; defaults to the domain policy. */
+  policy?: ReconciliationPolicy
 }
 
 export interface ConfigureIntegrationInput {
@@ -86,39 +76,14 @@ export interface ConfigureIntegrationInput {
   credentialSecret?: string
 }
 
-export interface ProviderOperationAppliedContext {
-  userId: string
-  connection: IntegrationConnectionRow
-  operation: ProviderOperationRow
-  outcome: ProviderOperationOutcome
-  chosenTransactionId: string | null
-  link: MovementLinkRow | undefined
-  linkCreated: boolean
-  record: NormalizedExternalRecord
-}
-
-/**
- * Optional per-operation hook supplied by the caller while the generic
- * reconciliation service is not in place (#661 preserves the provider's
- * movement materialization). Returning an outcome overrides the counter for
- * that operation; omitted keeps the external record's outcome.
- */
-export type ProviderOperationAppliedHook = (
-  context: ProviderOperationAppliedContext,
-) => Effect.Effect<
-  ProviderOperationOutcome | void,
-  IntegrationError | RejectedCommandError | DatabaseError,
-  Database
->
-
 export interface ConfirmIntegrationOptions {
-  operationApplied?: ProviderOperationAppliedHook
+  policy?: ReconciliationPolicy
 }
 
 export interface SyncIntegrationOptions {
   /** Re-query from the earliest incompatible record of this connection. */
   retryIncompatible?: boolean
-  operationApplied?: ProviderOperationAppliedHook
+  policy?: ReconciliationPolicy
 }
 
 export interface SyncIntegrationResult {
@@ -355,27 +320,57 @@ function resolveRecord(
   return adapter.resolve({ record, settings, userId, accountId })
 }
 
-function normalizedOperationFields(record: NormalizedExternalRecord) {
+function candidateOf(
+  proposal: ReconciliationResult['proposals'][number],
+): IntegrationPreviewCandidate {
+  if (proposal.kind === 'recurringOccurrence') {
+    return {
+      id: proposal.occurrenceId,
+      description: proposal.description?.trim() || 'Ocurrencia recurrente',
+      date: proposal.dueDate,
+      kind: 'recurringOccurrence',
+    }
+  }
+  return {
+    id: proposal.transactionId,
+    description: proposal.description?.trim() || 'Movimiento manual',
+    date: proposal.date,
+    kind: 'manualMovement',
+  }
+}
+
+function publishConnection(userId: string, connection: IntegrationConnectionRow, created: boolean) {
+  return recordReadOnlyChange(userId, {
+    entityType: 'integrationConnection',
+    entityId: connection.id,
+    changeType: created ? 'create' : 'update',
+    payload: connection,
+  }).pipe(Effect.asVoid)
+}
+
+function operationInputFromRecord(
+  connection: IntegrationConnectionRow,
+  record: NormalizedExternalRecord,
+  instrumentId: string | null,
+): ReconcileProviderOperationInput {
   if (record.compatibility === 'incompatible') {
     return {
+      connectionId: connection.id,
+      provider: connection.provider,
+      externalId: record.externalId,
       executedAt: record.executedAt,
-      timeZone: null,
-      side: null,
-      instrumentId: null,
-      symbol: null,
-      quantity: null,
-      unitPrice: null,
-      fee: null,
-      amount: null,
-      currency: null,
-      compatibility: record.compatibility,
+      compatibility: 'incompatible',
       compatibilityReason: record.compatibilityReason,
     }
   }
   return {
+    connectionId: connection.id,
+    provider: connection.provider,
+    externalId: record.externalId,
     executedAt: record.executedAt,
     timeZone: record.timeZone,
     side: record.side,
+    instrumentId: instrumentId ?? record.instrumentId ?? null,
     symbol: record.symbol,
     quantity: record.quantity,
     unitPrice: record.unitPrice,
@@ -387,27 +382,28 @@ function normalizedOperationFields(record: NormalizedExternalRecord) {
   }
 }
 
-function publishProviderOperation(
-  userId: string,
-  outcome: repository.ProviderOperationOutcome,
-  operation: ProviderOperationRow,
-) {
-  if (outcome === 'unchanged') return Effect.void
-  return recordReadOnlyChange(userId, {
-    entityType: 'providerOperation',
-    entityId: operation.id,
-    changeType: outcome === 'created' ? 'create' : 'update',
-    payload: operation,
-  }).pipe(Effect.asVoid)
-}
-
-function publishConnection(userId: string, connection: IntegrationConnectionRow, created: boolean) {
-  return recordReadOnlyChange(userId, {
-    entityType: 'integrationConnection',
-    entityId: connection.id,
-    changeType: created ? 'create' : 'update',
-    payload: connection,
-  }).pipe(Effect.asVoid)
+function operationInputFromPreview(
+  connection: IntegrationConnectionRow,
+  operation: IntegrationPreviewOperation,
+  resolvedInstrumentId: string | null,
+): ReconcileProviderOperationInput {
+  return {
+    connectionId: connection.id,
+    provider: connection.provider,
+    externalId: operation.externalId,
+    executedAt: operation.executedAt,
+    timeZone: operation.timeZone,
+    side: operation.side,
+    instrumentId: operation.instrumentId ?? resolvedInstrumentId,
+    symbol: operation.symbol,
+    quantity: operation.quantity,
+    unitPrice: operation.unitPrice,
+    fee: operation.fee,
+    amount: operation.amount,
+    currency: operation.currency,
+    compatibility: operation.compatibility,
+    compatibilityReason: operation.compatibilityReason,
+  }
 }
 
 function normalizedFromPreviewOperation(
@@ -441,15 +437,13 @@ function normalizedFromPreviewOperation(
     executedAt: operation.executedAt,
     timeZone: operation.timeZone,
     side: operation.side,
-    instrumentId: operation.instrumentId,
     symbol: operation.symbol,
+    ...(operation.instrumentId != null ? { instrumentId: operation.instrumentId } : {}),
     quantity: operation.quantity,
     unitPrice: operation.unitPrice,
     fee: operation.fee,
     amount: operation.amount,
     currency: operation.currency,
-    compatibility: operation.compatibility,
-    compatibilityReason: operation.compatibilityReason ?? undefined,
   }
   return Effect.succeed(
     operation.compatibility === 'pending_review'
@@ -460,6 +454,86 @@ function normalizedFromPreviewOperation(
         }
       : { ...fields, compatibility: 'compatible', compatibilityReason: null },
   )
+}
+
+function previewOperationOf(
+  record: NormalizedExternalRecord,
+  proposal: ReconciliationResult,
+  resolvedInstrumentId: string | null,
+): IntegrationPreviewOperation {
+  const incomingIncompatible = record.compatibility === 'incompatible'
+  const serviceIncompatible = proposal.suggestion === 'incompatible'
+  const compatibility: IntegrationPreviewOperation['compatibility'] =
+    incomingIncompatible || serviceIncompatible ? 'incompatible' : record.compatibility
+  const compatibilityReason =
+    compatibility === 'incompatible'
+      ? (proposal.reason ?? record.compatibilityReason ?? 'Operación incompatible.')
+      : (record.compatibilityReason ?? null)
+  const hideFields = incomingIncompatible
+  const proposals = proposal.proposals
+  const suggestion =
+    proposal.suggestion ??
+    (compatibility === 'incompatible'
+      ? 'incompatible'
+      : compatibility === 'pending_review'
+        ? 'review'
+        : 'create')
+  const candidates = suggestion === 'review' ? proposals.map(candidateOf) : []
+  const alreadyImported =
+    suggestion === 'linked' || (compatibility === 'incompatible' && Boolean(proposal.operation))
+  return {
+    externalId: record.externalId,
+    executedAt: record.executedAt,
+    timeZone: hideFields ? null : record.timeZone,
+    side: hideFields ? null : record.side,
+    instrumentId: hideFields ? null : (resolvedInstrumentId ?? record.instrumentId ?? null),
+    symbol: hideFields ? null : record.symbol,
+    quantity: hideFields ? null : record.quantity,
+    unitPrice: hideFields ? null : record.unitPrice,
+    fee: hideFields ? null : record.fee,
+    amount: hideFields ? null : record.amount,
+    currency: hideFields ? null : record.currency,
+    compatibility,
+    compatibilityReason,
+    candidates,
+    alreadyImported,
+    suggestion,
+    proposals,
+    reviewReason: suggestion === 'review' ? (proposal.reason ?? null) : null,
+    requiresResolution: candidates.length > 0,
+  }
+}
+
+/** Maps one reconciliation outcome to the connection's four public counters. */
+function countReconciliationResult(
+  counts: IntegrationSyncCounts,
+  result: ReconciliationResult,
+): void {
+  switch (result.outcome) {
+    case 'created':
+      counts.created++
+      return
+    case 'linked':
+      if (result.movementUpdated) {
+        counts.updated++
+      } else if (result.revision !== undefined) {
+        if (result.operation?.version === 1) counts.created++
+        else counts.updated++
+      } else {
+        counts.unchanged++
+      }
+      return
+    case 'review':
+      if (result.revision === undefined) counts.unchanged++
+      else if (result.operation?.version === 1) counts.created++
+      else counts.updated++
+      return
+    case 'incompatible':
+      counts.skipped++
+      return
+    case 'proposal':
+      return
+  }
 }
 
 export function configureIntegration(
@@ -617,32 +691,25 @@ export function previewIntegration(
             : Effect.void,
         ),
       )
-    const existing = yield* repository.listProviderOperationsByConnection(userId, connection.id)
-    const importedIds = new Set(existing.map((operation) => operation.externalId))
-    const candidates = options.candidatesFor
-      ? yield* options.candidatesFor({ userId, connection, records: result.records })
-      : {}
+    yield* materializeDueOccurrences(userId)
     const id = crypto.randomUUID()
-    const operations: IntegrationPreviewOperation[] = result.records.map((record) => ({
-      externalId: record.externalId,
-      executedAt: record.executedAt,
-      timeZone: record.compatibility === 'incompatible' ? null : record.timeZone,
-      side: record.compatibility === 'incompatible' ? null : record.side,
-      instrumentId: record.compatibility === 'incompatible' ? null : (record.instrumentId ?? null),
-      symbol: record.compatibility === 'incompatible' ? null : record.symbol,
-      quantity: record.compatibility === 'incompatible' ? null : record.quantity,
-      unitPrice: record.compatibility === 'incompatible' ? null : record.unitPrice,
-      fee: record.compatibility === 'incompatible' ? null : record.fee,
-      amount: record.compatibility === 'incompatible' ? null : record.amount,
-      currency: record.compatibility === 'incompatible' ? null : record.currency,
-      compatibility: record.compatibility,
-      compatibilityReason:
-        record.compatibility === 'incompatible'
-          ? record.compatibilityReason
-          : (record.compatibilityReason ?? null),
-      candidates: [...(candidates[record.externalId] ?? [])],
-      alreadyImported: importedIds.has(record.externalId),
-    }))
+    const operations: IntegrationPreviewOperation[] = []
+    for (const record of result.records) {
+      const resolution: ProviderResolution | null = yield* resolveRecord(
+        adapter,
+        record,
+        settings,
+        userId,
+        connection.accountId,
+      )
+      const resolvedInstrumentId = resolution?.instrumentId ?? null
+      const proposal = yield* proposeProviderOperation(
+        userId,
+        operationInputFromRecord(connection, record, resolvedInstrumentId),
+        { policy: options.policy },
+      )
+      operations.push(previewOperationOf(record, proposal, resolvedInstrumentId))
+    }
     const preview: IntegrationPreview = {
       id,
       connectionId: connection.id,
@@ -666,16 +733,31 @@ export function previewIntegration(
   })
 }
 
+interface ResolutionChoice {
+  transactionId: string | null
+  occurrenceId: string | null
+}
+
 function validateResolutions(
   preview: IntegrationPreview,
   resolutions: readonly IntegrationDuplicateResolution[],
 ): Effect.Effect<
-  { choices: Map<string, string | null>; serialized: string },
+  { choices: Map<string, ResolutionChoice>; serialized: string },
   IntegrationValidationError
 > {
-  const choices = new Map(resolutions.map((choice) => [choice.externalId, choice.transactionId]))
-  if (choices.size !== resolutions.length) {
-    return Effect.fail(new IntegrationValidationError({ message: 'Resoluciones repetidas.' }))
+  const choices = new Map<string, ResolutionChoice>()
+  for (const resolution of resolutions) {
+    if (choices.has(resolution.externalId)) {
+      return Effect.fail(new IntegrationValidationError({ message: 'Resoluciones repetidas.' }))
+    }
+    const transactionId = resolution.transactionId ?? null
+    const occurrenceId = resolution.occurrenceId ?? null
+    if (transactionId !== null && occurrenceId !== null) {
+      return Effect.fail(
+        new IntegrationValidationError({ message: 'Vinculación manual inválida o repetida.' }),
+      )
+    }
+    choices.set(resolution.externalId, { transactionId, occurrenceId })
   }
   const selected = new Set<string>()
   for (const operation of preview.operations) {
@@ -686,25 +768,38 @@ function validateResolutions(
         new IntegrationValidationError({ message: 'Resuelve todos los posibles duplicados.' }),
       )
     }
-    if (choice != null) {
-      if (
-        !operation.candidates.some((candidate) => candidate.id === choice) ||
-        selected.has(choice)
-      ) {
+    if (!choice) continue
+    if (choice.transactionId === null && choice.occurrenceId === null) continue
+    if (choice.occurrenceId !== null) {
+      const candidate = operation.candidates.find(
+        (item) => item.id === choice.occurrenceId && item.kind === 'recurringOccurrence',
+      )
+      const key = `occurrence:${choice.occurrenceId}`
+      if (!candidate || selected.has(key)) {
         return Effect.fail(
           new IntegrationValidationError({ message: 'Vinculación manual inválida o repetida.' }),
         )
       }
-      selected.add(choice)
+      selected.add(key)
+      continue
     }
+    const transactionId = choice.transactionId
+    const candidate = operation.candidates.find(
+      (item) => item.id === transactionId && item.kind !== 'recurringOccurrence',
+    )
+    const key = `transaction:${transactionId}`
+    if (!candidate || selected.has(key)) {
+      return Effect.fail(
+        new IntegrationValidationError({ message: 'Vinculación manual inválida o repetida.' }),
+      )
+    }
+    selected.add(key)
   }
   if (
-    resolutions.some(
-      (choice) =>
-        !preview.operations.some(
-          (operation) => operation.externalId === choice.externalId && operation.candidates.length,
-        ),
-    )
+    resolutions.some((choice) => {
+      const operation = preview.operations.find((item) => item.externalId === choice.externalId)
+      return !operation || operation.candidates.length === 0
+    })
   ) {
     return Effect.fail(
       new IntegrationValidationError({ message: 'Resolución fuera de la vista previa.' }),
@@ -718,7 +813,8 @@ function canonicalResolutions(resolutions: readonly IntegrationDuplicateResoluti
     resolutions
       .map((choice) => ({
         externalId: choice.externalId,
-        transactionId: choice.transactionId,
+        transactionId: choice.transactionId ?? null,
+        occurrenceId: choice.occurrenceId ?? null,
       }))
       .toSorted((a, b) => a.externalId.localeCompare(b.externalId)),
   )
@@ -735,10 +831,24 @@ function storedResolutionsMatch(stored: string | null, canonical: string): boole
       if (!item || typeof item !== 'object') return false
       const row = item as Record<string, unknown>
       if (typeof row.externalId !== 'string') return false
-      if (row.transactionId !== null && typeof row.transactionId !== 'string') return false
+      if (
+        row.transactionId !== undefined &&
+        row.transactionId !== null &&
+        typeof row.transactionId !== 'string'
+      ) {
+        return false
+      }
+      if (
+        row.occurrenceId !== undefined &&
+        row.occurrenceId !== null &&
+        typeof row.occurrenceId !== 'string'
+      ) {
+        return false
+      }
       normalized.push({
         externalId: row.externalId,
-        transactionId: row.transactionId as string | null,
+        transactionId: (row.transactionId as string | null | undefined) ?? null,
+        occurrenceId: (row.occurrenceId as string | null | undefined) ?? null,
       })
     }
     return canonicalResolutions(normalized) === canonical
@@ -747,108 +857,15 @@ function storedResolutionsMatch(stored: string | null, canonical: string): boole
   }
 }
 
-type ApplyRecordFailure = IntegrationError | RejectedCommandError | DatabaseError
-
-function applyPreviewRecord(input: {
-  userId: string
-  connection: IntegrationConnectionRow
-  record: NormalizedExternalRecord
-  resolution: ProviderResolution | null
-  chosenTransactionId: string | null
-  operationApplied?: ProviderOperationAppliedHook
-}): Effect.Effect<ProviderOperationOutcome, ApplyRecordFailure, Database> {
-  return Effect.gen(function* () {
-    const { userId, connection, record, resolution, chosenTransactionId, operationApplied } = input
-    const outcome = yield* repository.upsertProviderOperationInTransaction(userId, {
-      connectionId: connection.id,
-      provider: connection.provider,
-      externalId: record.externalId,
-      ...normalizedOperationFields(record),
-      instrumentId:
-        record.compatibility === 'incompatible'
-          ? null
-          : (record.instrumentId ?? resolution?.instrumentId ?? null),
-    })
-    yield* publishProviderOperation(userId, outcome.outcome, outcome.operation)
-    let link = yield* repository.getMovementLinkByProviderOperationId(userId, outcome.operation.id)
-    let linkCreated = false
-    if (chosenTransactionId) {
-      if (link && link.transactionId !== chosenTransactionId) {
-        return yield* Effect.fail(
-          new IntegrationValidationError({
-            message: 'El movimiento ya tiene un registro externo vinculado.',
-          }),
-        )
-      }
-      if (!link) {
-        link = yield* repository.createMovementLink(userId, {
-          provider: connection.provider,
-          connectionId: connection.id,
-          providerOperationId: outcome.operation.id,
-          transactionId: chosenTransactionId,
-          role: 'origin',
-          reason: 'Resolución en vista previa',
-        })
-        yield* recordReadOnlyChange(userId, {
-          entityType: 'movementLink',
-          entityId: link.id,
-          changeType: 'create',
-          payload: link,
-        })
-        linkCreated = true
-      }
-    }
-    if (record.compatibility !== 'incompatible' && operationApplied) {
-      const override = yield* operationApplied({
-        userId,
-        connection,
-        operation: outcome.operation,
-        outcome: outcome.outcome,
-        chosenTransactionId,
-        link,
-        linkCreated,
-        record,
-      })
-      return override === undefined ? outcome.outcome : override
-    }
-    return outcome.outcome
-  })
-}
-
-function applySyncRecord(input: {
-  userId: string
-  connection: IntegrationConnectionRow
-  record: NormalizedExternalRecord
-  instrumentId: string | null
-  operationApplied?: ProviderOperationAppliedHook
-}): Effect.Effect<ProviderOperationOutcome, ApplyRecordFailure, Database> {
-  return Effect.gen(function* () {
-    const { userId, connection, record, instrumentId, operationApplied } = input
-    const outcome = yield* repository.upsertProviderOperationInTransaction(userId, {
-      connectionId: connection.id,
-      provider: connection.provider,
-      externalId: record.externalId,
-      ...normalizedOperationFields(record),
-      instrumentId,
-    })
-    yield* publishProviderOperation(userId, outcome.outcome, outcome.operation)
-    if (!operationApplied) return outcome.outcome
-    const link = yield* repository.getMovementLinkByProviderOperationId(
-      userId,
-      outcome.operation.id,
-    )
-    const override = yield* operationApplied({
-      userId,
-      connection,
-      operation: outcome.operation,
-      outcome: outcome.outcome,
-      chosenTransactionId: null,
-      link,
-      linkCreated: false,
-      record,
-    })
-    return override === undefined ? outcome.outcome : override
-  })
+function decisionForChoice(choice: ResolutionChoice | undefined): ReconciliationDecision {
+  if (!choice) return { kind: 'automatic' }
+  if (choice.occurrenceId !== null) {
+    return { kind: 'linkOccurrence', occurrenceId: choice.occurrenceId }
+  }
+  if (choice.transactionId !== null) {
+    return { kind: 'linkMovement', transactionId: choice.transactionId }
+  }
+  return { kind: 'create' }
 }
 
 export function confirmIntegrationPreview(
@@ -932,31 +949,30 @@ export function confirmIntegrationPreview(
         )
       }
       const counts = emptyCounts()
-      counts.skipped = preview.operations.filter(
-        (operation) => operation.compatibility === 'incompatible',
-      ).length
+      yield* resumable(materializeDueOccurrences(userId), PREVIEW_RETRY)
       for (const operation of preview.operations) {
         yield* resumable(renewLease(userId, active.id, token), PREVIEW_RETRY)
-        const record = yield* resumable(normalizedFromPreviewOperation(operation), PREVIEW_RETRY)
-        const resolution: ProviderResolution | null = yield* resumable(
-          resolveRecord(adapter, record, settings, userId, active.accountId),
-          PREVIEW_RETRY,
-        )
-        const chosenTransaction = choices.get(operation.externalId) ?? null
-        const appliedOutcome: ProviderOperationOutcome = yield* resumable(
-          transaction(
-            applyPreviewRecord({
-              userId,
-              connection: active,
-              record,
-              resolution,
-              chosenTransactionId: chosenTransaction,
-              operationApplied: options.operationApplied,
-            }),
+        let resolvedInstrumentId: string | null = null
+        if (operation.compatibility !== 'incompatible' && operation.instrumentId == null) {
+          const record = yield* resumable(normalizedFromPreviewOperation(operation), PREVIEW_RETRY)
+          const resolution: ProviderResolution | null = yield* resumable(
+            resolveRecord(adapter, record, settings, userId, active.accountId),
+            PREVIEW_RETRY,
+          )
+          resolvedInstrumentId = resolution?.instrumentId ?? null
+        }
+        const applied = yield* resumable(
+          reconcileProviderOperation(
+            userId,
+            operationInputFromPreview(active, operation, resolvedInstrumentId),
+            {
+              policy: options.policy,
+              decision: decisionForChoice(choices.get(operation.externalId)),
+            },
           ),
           PREVIEW_RETRY,
         )
-        if (record.compatibility !== 'incompatible') counts[appliedOutcome]++
+        countReconciliationResult(counts, applied)
       }
       const remaining = yield* resumable(
         repository.listProviderOperationsByConnection(userId, active.id),
@@ -1052,47 +1068,23 @@ export function syncIntegration(
         to,
         cursor: connection.cursor,
       })
+      yield* resumable(materializeDueOccurrences(userId), SYNC_RETRY)
       const counts = emptyCounts()
-      counts.skipped = result.records.filter(
-        (record) => record.compatibility === 'incompatible',
-      ).length
       for (const record of result.records) {
         yield* resumable(renewLease(userId, connection.id, token), SYNC_RETRY)
-        if (record.compatibility === 'incompatible') {
-          yield* resumable(
-            transaction(
-              Effect.gen(function* () {
-                const outcome = yield* repository.upsertProviderOperationInTransaction(userId, {
-                  connectionId: connection.id,
-                  provider: connection.provider,
-                  externalId: record.externalId,
-                  ...normalizedOperationFields(record),
-                })
-                yield* publishProviderOperation(userId, outcome.outcome, outcome.operation)
-                return outcome.outcome
-              }),
-            ),
-            SYNC_RETRY,
-          )
-          continue
-        }
         const resolution: ProviderResolution | null = yield* resumable(
           resolveRecord(adapter, record, settings, userId, connection.accountId),
           SYNC_RETRY,
         )
-        const appliedOutcome: ProviderOperationOutcome = yield* resumable(
-          transaction(
-            applySyncRecord({
-              userId,
-              connection,
-              record,
-              instrumentId: record.instrumentId ?? resolution?.instrumentId ?? null,
-              operationApplied: options.operationApplied,
-            }),
+        const applied = yield* resumable(
+          reconcileProviderOperation(
+            userId,
+            operationInputFromRecord(connection, record, resolution?.instrumentId ?? null),
+            { policy: options.policy },
           ),
           SYNC_RETRY,
         )
-        counts[appliedOutcome]++
+        countReconciliationResult(counts, applied)
       }
       const remaining = yield* resumable(
         repository.listProviderOperationsByConnection(userId, connection.id),

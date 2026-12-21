@@ -2,6 +2,7 @@ import { observeReportOutcome } from '../lib/client/report-observations'
 import { computed, reactive, shallowRef } from 'vue'
 import type {
   IntegrationConnectionState,
+  IntegrationDuplicateResolution,
   IntegrationPreview,
   IntegrationSyncCounts,
 } from '../lib/integration-types'
@@ -136,22 +137,38 @@ export function useBitvavoImport() {
       preview.value = result
     })
   }
+  function resolutionPayload(): IntegrationDuplicateResolution[] {
+    const current = preview.value
+    if (!current) return []
+    return Object.entries(resolutions).map(([externalId, choice]) => {
+      if (!choice) return { externalId, transactionId: null }
+      const candidate = current.operations
+        .find((operation) => operation.externalId === externalId)
+        ?.candidates.find((item) => item.id === choice)
+      return candidate?.kind === 'recurringOccurrence'
+        ? { externalId, occurrenceId: choice }
+        : { externalId, transactionId: choice }
+    })
+  }
   async function confirm() {
     if (!preview.value || !canConfirm.value || busy.value) return
     observeReportOutcome('data', 'import-running')
     await perform(async () => {
-      const result = await request<{ imported: number; counts: IntegrationSyncCounts }>({
-        action: 'confirm',
-        previewId: preview.value!.id,
-        resolutions: Object.entries(resolutions).map(([externalId, choice]) => ({
-          externalId,
-          transactionId: choice || null,
-        })),
-      })
-      await sync.refreshFromServer()
-      notice.value = `${result.imported} movimientos importados. Los campos financieros están gobernados por Bitvavo.`
-      preview.value = null
-      await refresh()
+      try {
+        // The local queue can still hold a just-created movement the preview
+        // must see; flush it before confirming so no duplicate is imported.
+        await sync.flush()
+        const result = await request<{ imported: number; counts: IntegrationSyncCounts }>({
+          action: 'confirm',
+          previewId: preview.value!.id,
+          resolutions: resolutionPayload(),
+        })
+        notice.value = `${result.imported} movimientos importados. Los campos financieros están gobernados por Bitvavo.`
+        preview.value = null
+      } finally {
+        await sync.refreshFromServer().catch(() => undefined)
+        await refresh().catch(() => undefined)
+      }
     })
     observeReportOutcome('data', error.value ? 'import-failed' : 'import-complete')
   }

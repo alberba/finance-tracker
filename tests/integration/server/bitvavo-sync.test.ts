@@ -6,6 +6,7 @@ import * as transactions from '../../../src/db/repositories/transactions'
 import * as market from '../../../src/db/repositories/market'
 import * as credentials from '../../../src/db/repositories/integration-credentials'
 import * as integrations from '../../../src/db/repositories/integrations'
+import * as recurringRules from '../../../src/db/repositories/recurring-rules'
 import * as syncRepository from '../../../src/db/repositories/sync'
 import { linkProviderMovementInstrument } from '../../../src/lib/server/integrations/movement-link'
 import {
@@ -55,7 +56,15 @@ async function createUser(email = 'owner@example.com') {
   const account = await db(
     accounts.create(user.id, { name: 'Bitvavo', kind: 'cash', currency: 'EUR', openingBalance: 0 }),
   )
-  return { user, account }
+  const investment = await db(
+    accounts.create(user.id, {
+      name: 'Crypto',
+      kind: 'investment',
+      currency: 'EUR',
+      openingBalance: 0,
+    }),
+  )
+  return { user, account, investment }
 }
 
 async function configure(
@@ -77,11 +86,11 @@ async function configure(
 
 /** A user whose first import already completed. */
 async function importedUser(email?: string) {
-  const { user, account } = await createUser(email)
+  const { user, account, investment } = await createUser(email)
   await configure(user.id, account.id)
   const preview = await run(previewBitvavo(user.id, env))
   await run(confirmBitvavo(user.id, preview.id, []))
-  return { user, account }
+  return { user, account, investment }
 }
 
 const movements = async (userId: string) => (await db(buildBootstrapPayload(userId))).transactions
@@ -247,7 +256,7 @@ describe('incremental sync', () => {
     expect(latest).toMatchObject({
       entityType: 'transaction',
       entityId: movement.id,
-      changeType: 'upsert',
+      changeType: 'update',
     })
     const after = await db(buildBootstrapPayload(user.id))
     const row = after.transactions.find((item) => item.id === movement.id)!
@@ -567,5 +576,225 @@ describe('audit', () => {
     const serialized = JSON.stringify(events)
     for (const secret of ['secret', 'key"', 'priceAmount', 'example-1', '76953'])
       expect(serialized).not.toContain(secret)
+  })
+})
+
+describe('conciliación común en sync y vista previa (#663)', () => {
+  async function seedBtcRule(
+    userId: string,
+    accountId: string,
+    investmentId: string,
+    overrides: Partial<Parameters<typeof recurringRules.create>[1]> = {},
+  ) {
+    const instrument =
+      (await db(market.getInstrumentByIdentity('BTC', 'cripto'))) ??
+      (await db(
+        market.createInstrument({
+          symbol: 'BTC',
+          market: 'cripto',
+          type: 'crypto',
+          currency: 'EUR',
+        }),
+      ))
+    await db(market.createUserInstrument(userId, { instrumentId: instrument.id }))
+    const category = await db(
+      accounts.createCategory(userId, { name: 'Cripto', kind: 'investment' }),
+    )
+    const rule = await db(
+      recurringRules.create(userId, {
+        name: 'Compra BTC recurrente',
+        type: 'investment',
+        accountId,
+        destinationAccountId: investmentId,
+        categoryId: category.id,
+        amount: 6.85,
+        currency: 'EUR',
+        frequency: 'yearly',
+        startDate: '2020-01-01',
+        endDate: '2020-01-01',
+        nextRunDate: '2020-01-01',
+        instrumentId: instrument.id,
+        side: 'buy',
+        units: 0.00008878285,
+        unitPrice: 76953,
+        fee: 0.01789334395,
+        time: '01:00',
+        ...overrides,
+      }),
+    )
+    return { instrument, category, rule }
+  }
+
+  it('auto-links a unique high-confidence recurring occurrence on sync and resumes without duplicating', async () => {
+    const { user, account, investment } = await createUser()
+    await configure(user.id, account.id)
+    remote = [sale]
+    const initial = await run(previewBitvavo(user.id, env))
+    await run(confirmBitvavo(user.id, initial.id, []))
+    expect(await movements(user.id)).toHaveLength(1)
+
+    const { rule } = await seedBtcRule(user.id, account.id, investment.id)
+    remote = [purchase, sale]
+    testDb.sqlite.exec(
+      "CREATE TRIGGER fail_recurring_link BEFORE INSERT ON movement_links WHEN NEW.reason = 'Ocurrencia recurrente' BEGIN SELECT RAISE(ABORT, 'simulated link failure'); END",
+    )
+    await expect(run(syncBitvavo(user.id, env))).rejects.toThrow('Reintenta')
+    expect((await connection(user.id))?.cursor).toBe(sale.executedAt)
+    expect(await movements(user.id)).toHaveLength(1)
+    let state = await db(buildBootstrapPayload(user.id))
+    expect(state.pendingMovements).toMatchObject([
+      { recurringRuleId: rule.id, dueDate: '2020-01-01', status: 'pending', transactionId: null },
+    ])
+    expect(state.providerOperations.some((op) => op.externalId === purchase.transactionId)).toBe(
+      false,
+    )
+
+    testDb.sqlite.exec('DROP TRIGGER fail_recurring_link')
+    const synced = await run(syncBitvavo(user.id, env))
+    expect(synced).toEqual({
+      status: 'success',
+      counts: { created: 1, updated: 0, unchanged: 1, skipped: 0 },
+    })
+    state = await db(buildBootstrapPayload(user.id))
+    expect(state.transactions).toHaveLength(2)
+    const occurrence = state.pendingMovements[0]
+    expect(occurrence).toMatchObject({
+      status: 'confirmed',
+      version: 2,
+      // The occurrence keeps its planned template; the Movement carries the real provider values.
+      amount: 6.85,
+      dueDate: '2020-01-01',
+    })
+    const movement = state.transactions.find((row) => row.id === occurrence.transactionId)!
+    expect(movement).toMatchObject({
+      type: 'investment',
+      accountId: account.id,
+      destinationAccountId: investment.id,
+      amount: 6.85,
+      date: '2020-01-01',
+      time: '01:00:00',
+    })
+    expect(movement.tradeDetail).toMatchObject({
+      instrumentId: (await db(market.getInstrumentByIdentity('BTC', 'cripto')))!.id,
+      side: 'buy',
+      units: 0.00008878285,
+      unitPrice: 76953,
+      fee: 0.02,
+    })
+    const operation = state.providerOperations.find(
+      (op) => op.externalId === purchase.transactionId,
+    )!
+    expect(operation).toMatchObject({ compatibility: 'compatible' })
+    const link = state.movementLinks.find((item) => item.providerOperationId === operation.id)!
+    expect(link).toMatchObject({
+      transactionId: movement.id,
+      reason: 'Ocurrencia recurrente',
+      confidence: 'high',
+      role: 'origin',
+    })
+
+    const again = await run(syncBitvavo(user.id, env))
+    expect(again.counts).toEqual({ created: 0, updated: 0, unchanged: 2, skipped: 0 })
+    state = await db(buildBootstrapPayload(user.id))
+    expect(state.transactions).toHaveLength(2)
+    expect(state.pendingMovements).toHaveLength(1)
+    expect(
+      state.movementLinks.filter((item) => item.providerOperationId === operation.id),
+    ).toHaveLength(1)
+  })
+
+  it('leaves ambiguous occurrence candidates in review on sync and resolves one explicitly from a preview', async () => {
+    const { user, account, investment } = await createUser()
+    await configure(user.id, account.id)
+    remote = [sale]
+    const initial = await run(previewBitvavo(user.id, env))
+    await run(confirmBitvavo(user.id, initial.id, []))
+    const { rule: firstRule } = await seedBtcRule(user.id, account.id, investment.id, {
+      name: 'Compra BTC A',
+    })
+    const { rule: secondRule } = await seedBtcRule(user.id, account.id, investment.id, {
+      name: 'Compra BTC B',
+    })
+
+    remote = [purchase, sale]
+    const synced = await run(syncBitvavo(user.id, env))
+    expect(synced).toEqual({
+      status: 'success',
+      counts: { created: 1, updated: 0, unchanged: 1, skipped: 0 },
+    })
+    let state = await db(buildBootstrapPayload(user.id))
+    expect(state.transactions).toHaveLength(1)
+    expect(state.pendingMovements).toHaveLength(2)
+    expect(state.pendingMovements.every((item) => item.status === 'pending')).toBe(true)
+    const reviewed = state.providerOperations.find(
+      (op) => op.externalId === purchase.transactionId,
+    )!
+    expect(reviewed).toMatchObject({
+      compatibility: 'pending_review',
+      compatibilityReason: 'Coincide con varios candidatos.',
+      version: 1,
+    })
+    expect(state.movementLinks.some((link) => link.providerOperationId === reviewed.id)).toBe(false)
+
+    const preview = await run(previewBitvavo(user.id, env))
+    const operation = preview.operations.find((op) => op.externalId === purchase.transactionId)!
+    expect(operation).toMatchObject({
+      compatibility: 'compatible',
+      alreadyImported: false,
+      suggestion: 'review',
+      requiresResolution: true,
+      reviewReason: 'Coincide con varios candidatos.',
+    })
+    const occIds = state.pendingMovements.map((item) => item.id).sort()
+    expect(operation.proposals?.map((proposal) => proposal.id).sort()).toEqual(occIds)
+    expect(
+      operation.candidates
+        .map((candidate) => ({ id: candidate.id, kind: candidate.kind }))
+        .sort((left, right) => left.id.localeCompare(right.id)),
+    ).toEqual(occIds.map((id) => ({ id, kind: 'recurringOccurrence' as const })))
+
+    await expect(run(confirmBitvavo(user.id, preview.id, []))).rejects.toThrow('duplicados')
+    const chosen = operation.candidates[0].id
+    const confirmed = await run(
+      confirmBitvavo(user.id, preview.id, [
+        { externalId: purchase.transactionId, occurrenceId: chosen },
+      ]),
+    )
+    expect(confirmed.counts).toEqual({ created: 1, updated: 0, unchanged: 1, skipped: 0 })
+    state = await db(buildBootstrapPayload(user.id))
+    expect(state.transactions).toHaveLength(2)
+    const resolved = state.pendingMovements.find((item) => item.id === chosen)!
+    const untouched = state.pendingMovements.find((item) => item.id !== chosen)!
+    expect(resolved).toMatchObject({ status: 'confirmed', version: 2 })
+    expect(untouched).toMatchObject({ status: 'pending', transactionId: null })
+    const movement = state.transactions.find((row) => row.id === resolved.transactionId)!
+    expect(movement).toMatchObject({
+      amount: 6.85,
+      date: '2020-01-01',
+      destinationAccountId: investment.id,
+    })
+    const operationAfter = state.providerOperations.find(
+      (op) => op.externalId === purchase.transactionId,
+    )!
+    expect(operationAfter).toMatchObject({ compatibility: 'compatible', version: 2 })
+    expect(
+      state.movementLinks.find((link) => link.providerOperationId === operationAfter.id),
+    ).toMatchObject({
+      transactionId: movement.id,
+      reason: 'Ocurrencia recurrente (resolución explícita)',
+      confidence: 'explicit',
+    })
+    expect(state.movementLinks).toHaveLength(2)
+    expect(state.pendingMovements.find((item) => item.id === untouched.id)?.status).toBe('pending')
+
+    const repeated = await run(
+      confirmBitvavo(user.id, preview.id, [
+        { externalId: purchase.transactionId, occurrenceId: chosen },
+      ]),
+    )
+    expect(repeated.counts).toEqual({ created: 0, updated: 0, unchanged: 0, skipped: 0 })
+    const finalState = await db(buildBootstrapPayload(user.id))
+    expect(finalState.transactions).toHaveLength(2)
+    expect(firstRule.id).not.toBe(secondRule.id)
   })
 })
