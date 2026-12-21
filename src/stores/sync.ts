@@ -430,7 +430,7 @@ export const useSyncStore = defineStore('sync', () => {
       const row = readModel?.transactions.find((item) => item.id === id)
       if (!row) return null
       const linked = (readModel?.movementLinks ?? []).some((link) => link.transactionId === id)
-      return { ...row, providerGoverned: Boolean(row.remoteOperation) || linked }
+      return { ...row, providerGoverned: linked }
     })
   }
 
@@ -2115,7 +2115,7 @@ export const useSyncStore = defineStore('sync', () => {
     syncNow,
     /** The commands still waiting to be sent, oldest first (the Datos queue). */
     listPending,
-    /** Reloads the whole read model after a server-side write (Bitvavo import and link). */
+    /** Reloads the whole read model after a server-side write (integration import and link). */
     refreshFromServer: () => syncNow({ full: true }),
     detach,
     dispose,

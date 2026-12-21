@@ -1,6 +1,6 @@
 import type { DataSummaryViewModel } from '../../../domain/data/view-model'
 import { formatMoney, formatNumber } from '../../../lib/format'
-import type { BitvavoPreview } from '../../../lib/bitvavo-types'
+import type { IntegrationPreview } from '../../../lib/integration-types'
 import type { OutboxEntry } from '../../../lib/client/outbox'
 import type { SyncEntityType } from '../../../lib/server/sync/command-schemas'
 import type { SyncStatus } from '../../../stores/sync'
@@ -229,22 +229,29 @@ export interface BitvavoSummary {
   incompatible: number
 }
 
-type PreviewOperation = BitvavoPreview['operations'][number]
+type PreviewOperation = IntegrationPreview['operations'][number]
 
 /** New to the app but alike a movement of yours: the person chooses create or link. */
 export function needsResolution(operation: PreviewOperation): boolean {
-  return !operation.alreadyImported && operation.candidates.length > 0
+  return (
+    operation.compatibility !== 'incompatible' &&
+    !operation.alreadyImported &&
+    operation.candidates.length > 0
+  )
 }
 
-export function bitvavoSummary(preview: BitvavoPreview): BitvavoSummary {
-  const duplicates = preview.operations.filter((operation) => operation.alreadyImported).length
-  const toResolve = preview.operations.filter(needsResolution).length
+export function bitvavoSummary(preview: IntegrationPreview): BitvavoSummary {
+  const compatible = preview.operations.filter(
+    (operation) => operation.compatibility !== 'incompatible',
+  )
+  const duplicates = compatible.filter((operation) => operation.alreadyImported).length
+  const toResolve = compatible.filter(needsResolution).length
   return {
-    found: preview.operations.length,
+    found: compatible.length,
     duplicates,
-    fresh: preview.operations.length - duplicates,
+    fresh: compatible.length - duplicates,
     toResolve,
-    incompatible: preview.incompatible.length,
+    incompatible: preview.operations.length - compatible.length,
   }
 }
 

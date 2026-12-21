@@ -24,6 +24,7 @@ import {
 } from '../lib/client/movement-commands'
 import { accountingYear, buildMonthGroups, registryYears } from '../domain/transactions/registry'
 import { carriesDestination, isTrade, isTransfer } from '../domain/transactions/movement-types'
+import { isProviderGoverned } from '../domain/transactions/provenance'
 import {
   isTransactionType,
   type BudgetType,
@@ -314,7 +315,8 @@ export const useMovementsStore = defineStore('movements', () => {
   }
 
   function saveEdit(id: string, fields: EditedTransactionInput): boolean {
-    if (financialStateStore.transactions.find((tx) => tx.id === id)?.remoteOperation) return false
+    if (isProviderGoverned(financialStateStore.transactions.find((tx) => tx.id === id)))
+      return false
     const date = fields.date.trim()
     const accountId = fields.accountId.trim()
     const type = fields.type.trim()
@@ -366,7 +368,7 @@ export const useMovementsStore = defineStore('movements', () => {
    */
   function deleteTransaction(id: string, { notify = true }: { notify?: boolean } = {}): boolean {
     const target = financialStateStore.transactions.find((tx) => tx.id === id)
-    if (!target || target.remoteOperation) return false
+    if (!target || isProviderGoverned(target)) return false
     financialStateStore.commitState((draft) => {
       draft.transactions = draft.transactions.filter((item) => item.id !== id)
     })
@@ -421,7 +423,7 @@ export const useMovementsStore = defineStore('movements', () => {
     const knownById = new Map<string, Transaction>()
     financialStateStore.commitState((draft) => {
       draft.transactions.forEach((item) => {
-        if (item.remoteOperation || !selectedIds.has(item.id)) {
+        if (isProviderGoverned(item) || !selectedIds.has(item.id)) {
           return
         }
         // A saving cannot leave from its own destination.
@@ -457,12 +459,12 @@ export const useMovementsStore = defineStore('movements', () => {
     }
 
     const removals: MovementRemoval[] = financialStateStore.transactions
-      .filter((item) => !item.remoteOperation && selectedIds.has(item.id))
+      .filter((item) => !isProviderGoverned(item) && selectedIds.has(item.id))
       .map((item) => ({ id: item.id, lastKnown: item }))
     const removed = selectedIds.size
     financialStateStore.commitState((draft) => {
       draft.transactions = draft.transactions.filter(
-        (item) => item.remoteOperation || !selectedIds.has(item.id),
+        (item) => isProviderGoverned(item) || !selectedIds.has(item.id),
       )
     })
     warnIfMovementNotSaved(useSyncStore().runIntention(publishMovementsRemove(removals), false))
@@ -478,9 +480,7 @@ export const useMovementsStore = defineStore('movements', () => {
       generatedIds = materialized.generatedIds
       advancedIds = materialized.advancedIds
     })
-    if (
-      !(await useSyncStore().runIntention(publishMovementsCreate(generatedIds), false))
-    ) {
+    if (!(await useSyncStore().runIntention(publishMovementsCreate(generatedIds), false))) {
       showToast('No se pudo guardar el movimiento.')
     }
     // Recovered dates must be saved even when their first charge is still in
@@ -532,9 +532,7 @@ export const useMovementsStore = defineStore('movements', () => {
     )
     // `materializeDueSubscriptions` may also push already-due charges as
     // ordinary transactions in the same commit — publish those creates too.
-    warnIfMovementNotSaved(
-      useSyncStore().runIntention(publishMovementsCreate(generatedIds), false),
-    )
+    warnIfMovementNotSaved(useSyncStore().runIntention(publishMovementsCreate(generatedIds), false))
     showToast(
       generatedCount > 0
         ? `Suscripción guardada y ${generatedCount} gasto generado.`

@@ -1,10 +1,10 @@
 import { observeReportOutcome } from '../lib/client/report-observations'
 import { computed, reactive, shallowRef } from 'vue'
 import type {
-  BitvavoConnectionState,
-  BitvavoPreview,
-  BitvavoSyncCounts,
-} from '../lib/bitvavo-types'
+  IntegrationConnectionState,
+  IntegrationPreview,
+  IntegrationSyncCounts,
+} from '../lib/integration-types'
 import { runClientHttp } from '../lib/client/runtime'
 import { requestBitvavo } from '../lib/client/bitvavo-api'
 import { useSyncStore } from '../stores/sync'
@@ -20,18 +20,21 @@ export function useBitvavoImport() {
   })
   const destinations = shallowRef<Array<{ id: string; name: string }>>([])
   const configured = shallowRef(false)
-  const connection = shallowRef<BitvavoConnectionState | null>(null)
+  const connection = shallowRef<IntegrationConnectionState | null>(null)
   const busy = shallowRef(false)
   const error = shallowRef('')
   const notice = shallowRef('')
-  const preview = shallowRef<BitvavoPreview | null>(null)
+  const preview = shallowRef<IntegrationPreview | null>(null)
   const resolutions = reactive<Record<string, string>>({})
   const canConfirm = computed(
     () =>
       Boolean(preview.value) &&
       preview.value!.operations.every(
         (op) =>
-          op.alreadyImported || !op.candidates.length || resolutions[op.externalId] !== undefined,
+          op.compatibility === 'incompatible' ||
+          op.alreadyImported ||
+          !op.candidates.length ||
+          resolutions[op.externalId] !== undefined,
       ),
   )
 
@@ -59,17 +62,19 @@ export function useBitvavoImport() {
     const result = await request<{
       configured: boolean
       destinations?: Array<{ id: string; name: string }>
-      connection?: BitvavoConnectionState | null
+      connection?: IntegrationConnectionState | null
     }>(undefined, 'GET')
     configured.value = result.configured
     destinations.value = result.destinations || []
     connection.value = result.connection ?? null
-    if (result.connection)
+    if (result.connection) {
+      const settings = result.connection.settings ?? {}
       Object.assign(form, {
-        accountId: result.connection.accountId,
-        startDate: result.connection.startDate,
-        timeZone: result.connection.timeZone,
+        accountId: result.connection.accountId ?? '',
+        startDate: typeof settings.startDate === 'string' ? settings.startDate : form.startDate,
+        timeZone: typeof settings.timeZone === 'string' ? settings.timeZone : form.timeZone,
       })
+    }
   }
   async function load() {
     await perform(refresh)
@@ -99,7 +104,7 @@ export function useBitvavoImport() {
     await perform(async () => {
       try {
         await sync.flush()
-        const result = await request<{ counts: BitvavoSyncCounts }>({ action })
+        const result = await request<{ counts: IntegrationSyncCounts }>({ action })
         await sync.refreshFromServer()
         const { created, updated, unchanged, skipped } = result.counts
         observeReportOutcome('data', skipped > 0 ? 'import-skipped' : 'import-complete')
@@ -126,7 +131,7 @@ export function useBitvavoImport() {
   async function generatePreview() {
     await perform(async () => {
       await sync.flush()
-      const result = await request<BitvavoPreview>({ action: 'preview' })
+      const result = await request<IntegrationPreview>({ action: 'preview' })
       for (const key of Object.keys(resolutions)) delete resolutions[key]
       preview.value = result
     })
@@ -135,7 +140,7 @@ export function useBitvavoImport() {
     if (!preview.value || !canConfirm.value || busy.value) return
     observeReportOutcome('data', 'import-running')
     await perform(async () => {
-      const result = await request<{ imported: number }>({
+      const result = await request<{ imported: number; counts: IntegrationSyncCounts }>({
         action: 'confirm',
         previewId: preview.value!.id,
         resolutions: Object.entries(resolutions).map(([externalId, choice]) => ({

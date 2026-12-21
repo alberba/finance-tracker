@@ -133,12 +133,10 @@ export type Transaction = Writable<
     | 'destinationAccountId'
     | 'description'
     | 'declared'
-    | 'remoteOperation'
     | 'time'
     | 'symbol'
   >
 > & {
-  remoteOperation?: import('../lib/bitvavo-types').RemoteOperation
   /** 1-12, like everywhere else (ADR 0008): the persisted accounting month, else the date's. */
   month: Month
   /**

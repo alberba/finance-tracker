@@ -11,7 +11,6 @@ import { Effect } from 'effect'
 import { z } from 'zod'
 import type { DatabaseError } from '../../../db/database'
 import * as market from '../../../db/repositories/market'
-import type { RemoteOperation, SkippedOperation } from '../../bitvavo-types'
 import type {
   IntegrationServices,
   NormalizedExternalRecord,
@@ -34,6 +33,7 @@ import {
   ProviderError,
   RateLimit,
   type BitvavoCredentials,
+  type BitvavoHistory,
   type ClientError,
 } from './client'
 
@@ -103,13 +103,8 @@ function rangeStart(startDate: string): number {
   return Math.max(0, Date.parse(`${startDate}T00:00:00Z`) - 86_400_000)
 }
 
-interface HistoryResult {
-  operations: RemoteOperation[]
-  incompatible: SkippedOperation[]
-}
-
 /** Converts the client's history result into normalized external records. */
-function adaptHistory(history: HistoryResult): readonly NormalizedExternalRecord[] {
+function adaptHistory(history: BitvavoHistory): readonly NormalizedExternalRecord[] {
   return [
     ...history.operations.map((operation) => ({
       externalId: operation.externalId,
@@ -193,7 +188,6 @@ export const bitvavoAdapter: ProviderAdapter<BitvavoCredentials, BitvavoSettings
       if (record.compatibility === 'incompatible') return null
       if (!record.symbol) return null
       const links = yield* market.listUserInstrumentsByUser(userId)
-      if (!links.length) return null
       const instruments = yield* market.listInstrumentsByIds(links.map((link) => link.instrumentId))
       const symbol = record.symbol.toUpperCase()
       const matches = instruments.filter(

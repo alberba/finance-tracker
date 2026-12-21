@@ -1,166 +1,226 @@
+/**
+ * Bitvavo integration facade (#661) over the common provider engine (#660).
+ *
+ * Every read and write goes through the generic model: connection settings
+ * and state in `integration_connections`, canonical records in
+ * `provider_operations`, provenance in `movement_links`, credentials in
+ * `integration_credentials` and previews in `integration_previews`. This
+ * module only keeps Bitvavo's contract-specific behaviour: credential/pair
+ * validation, first-import account rules, timezone rematerialization, the
+ * preview duplicate-candidate query and the temporary movement materializer
+ * hook until the common reconciliation service (#662/#663) arrives.
+ */
+
 import { Data, Effect } from 'effect'
 import Decimal from 'decimal.js'
-import { RejectedCommandError } from '../../../db/repositories/shared'
-import { isTrade } from '../../../domain/transactions/movement-types'
-import { DatabaseError, type Database as DatabaseService } from '../../../db/database'
-import { DataEncryptionError } from '../crypto/data-encryption'
-import { Http } from '../http'
-import * as repository from '../../../db/repositories/bitvavo'
+
+import { DatabaseError, transaction, type Database } from '../../../db/database'
 import * as credentials from '../../../db/repositories/integration-credentials'
-import * as accounts from '../../../db/repositories/accounts'
-import * as transactions from '../../../db/repositories/transactions'
-import * as market from '../../../db/repositories/market'
-import { encryptValue, type DataEncryptionEnv } from '../crypto/data-encryption'
+import * as integrations from '../../../db/repositories/integrations'
 import type {
-  BitvavoPreview,
-  BitvavoSyncCounts,
-  BitvavoSyncStatus,
-  DuplicateResolution,
-  RemoteOperation,
-  SkippedOperation,
-} from '../../bitvavo-types'
-import type { ProviderRangeResult } from '../integrations/contract'
-import { IntegrationCredentialError, type IntegrationError } from '../integrations/errors'
-import { localDateTime, type BitvavoCredentials } from './client'
+  IntegrationConnectionRow,
+  ProviderOperationRow,
+} from '../../../db/repositories/integrations'
+import * as market from '../../../db/repositories/market'
+import { RejectedCommandError } from '../../../db/repositories/shared'
+import * as transactions from '../../../db/repositories/transactions'
+import { isTrade } from '../../../domain/transactions/movement-types'
+import type {
+  IntegrationDuplicateResolution,
+  IntegrationPreview,
+  IntegrationPreviewCandidate,
+  IntegrationSyncCounts,
+  IntegrationSyncStatus,
+} from '../../integration-types'
+import { DataEncryptionError, type DataEncryptionEnv } from '../crypto/data-encryption'
+import {
+  confirmIntegrationPreview,
+  configureIntegration,
+  disconnectIntegration,
+  previewIntegration,
+  syncIntegration,
+  type PreviewCandidateResolver,
+  type SyncIntegrationResult,
+} from '../integrations/engine'
+import type { IntegrationError } from '../integrations/errors'
+import { recordReadOnlyChange } from '../sync/read-only-changes'
+import { Http } from '../http'
 import {
   BITVAVO_OVERLAP_MS,
-  bitvavoAdapter,
   connectionSchema,
   type BitvavoConnectionInput,
   type BitvavoSettings,
 } from './adapter'
+import { localDateTime } from './client'
+import { bitvavoOperationApplied, materializeBitvavoMovement } from './materialize'
 
 export { connectionSchema }
 
 /** Each sync re-reads this much before the cursor to catch remote corrections. */
 export const SYNC_OVERLAP_MS = BITVAVO_OVERLAP_MS
 
-type ConnectionInput = BitvavoConnectionInput
-
 export class ImportError extends Data.TaggedError('ImportError')<{ message: string }> {}
 
-type ImportFailure =
-  DatabaseError | DataEncryptionError | RejectedCommandError | IntegrationError | ImportError
+type FacadeFailure =
+  DatabaseError | DataEncryptionError | IntegrationError | RejectedCommandError | ImportError
 
-function toHistory(result: ProviderRangeResult): {
-  operations: RemoteOperation[]
-  incompatible: SkippedOperation[]
-} {
-  const operations: RemoteOperation[] = []
-  const incompatible: SkippedOperation[] = []
-  for (const record of result.records) {
-    if (record.compatibility !== 'compatible') {
-      incompatible.push({
-        externalId: record.externalId,
-        executedAt: record.executedAt,
-        reason: record.compatibilityReason,
-      })
-      continue
-    }
-    const instant = Date.parse(record.executedAt)
-    operations.push({
-      provider: 'bitvavo',
-      externalId: record.externalId,
-      executedAt: record.executedAt,
-      timeZone: record.timeZone,
-      ...localDateTime(instant, record.timeZone),
-      side: record.side,
-      symbol: record.symbol,
-      quantity: record.quantity,
-      unitPrice: record.unitPrice,
-      fee: record.fee,
-      cashAmount: record.amount,
-      currency: 'EUR',
-    })
-  }
-  return { operations, incompatible }
+type ConnectionInput = BitvavoConnectionInput
+
+function listBitvavoConnections(userId: string) {
+  return integrations
+    .listConnectionsByUser(userId)
+    .pipe(Effect.map((rows) => rows.filter((row) => row.provider === 'bitvavo')))
 }
 
-function fetchRange(
-  credentials: BitvavoCredentials,
-  settings: BitvavoSettings,
-  range: { from: number; to: number },
-) {
-  return bitvavoAdapter
-    .fetchRange({
-      credentials,
-      settings,
-      from: range.from,
-      to: range.to,
-      cursor: null,
-    })
-    .pipe(Effect.map(toHistory))
-}
-
-const PREVIEW_RETRY =
-  'No se pudo completar la importación. Puedes reintentar la misma vista previa.'
-const SYNC_RETRY = 'La sincronización se interrumpió. Reintenta: no se duplicará nada.'
-
-/** A failure that leaves the range resumable: the same call can be retried. */
-function resumable<A>(
-  effect: Effect.Effect<A, unknown, DatabaseService>,
-  message = PREVIEW_RETRY,
-): Effect.Effect<A, ImportError, DatabaseService> {
-  return effect.pipe(Effect.mapError(() => new ImportError({ message })))
-}
-
-/** Decrypts the stored key and leaves an audit entry of the read. */
-function readCredential(userId: string, env: DataEncryptionEnv) {
+function activeConnection(
+  userId: string,
+): Effect.Effect<IntegrationConnectionRow, RejectedCommandError | DatabaseError, Database> {
   return Effect.gen(function* () {
-    const credential = yield* credentials.getByProvider(userId, 'bitvavo', env)
-    if (!credential) return yield* Effect.fail(new RejectedCommandError('Conecta Bitvavo primero.'))
-    yield* repository.recordAudit(userId, 'credential_read', 'success')
-    return yield* bitvavoAdapter.parseCredentials(credential.secret)
+    const rows = yield* listBitvavoConnections(userId)
+    const active = rows.find((row) => row.settings != null)
+    if (!active) {
+      return yield* Effect.fail(new RejectedCommandError('Conecta Bitvavo primero.'))
+    }
+    return active
   })
 }
 
-/** The message stored and shown for a failed attempt; never a provider body. */
-function describeFailure(error: unknown): { status: 'failed' | 'attention'; error: string } {
-  if (error instanceof DatabaseError) error = error.cause
-  if (error instanceof IntegrationCredentialError)
-    return {
-      status: 'attention',
-      error: 'Bitvavo ha rechazado la clave. Reemplázala por una clave de solo lectura.',
-    }
-  if (
-    error instanceof Error &&
-    '_tag' in error &&
-    [
-      'IntegrationRateLimitError',
-      'IntegrationProviderError',
-      'IntegrationInputError',
-      'IntegrationValidationError',
-      'IntegrationRetryableError',
-      'IntegrationStateError',
-      'ImportError',
-    ].includes(String(error._tag))
+function settingsOf(connection: { settings?: Record<string, unknown> | null }): {
+  startDate: string | null
+  timeZone: string | null
+} {
+  const settings = connection.settings ?? {}
+  return {
+    startDate: typeof settings.startDate === 'string' ? settings.startDate : null,
+    timeZone: typeof settings.timeZone === 'string' ? settings.timeZone : null,
+  }
+}
+
+/**
+ * Existing connection for a user (active or the disconnected shell left by
+ * `disconnectBitvavo`), so a reconnect reuses its identity and records.
+ */
+function existingConnection(
+  userId: string,
+): Effect.Effect<IntegrationConnectionRow | undefined, DatabaseError, Database> {
+  return listBitvavoConnections(userId).pipe(
+    Effect.map((rows) => rows.find((row) => row.settings != null) ?? rows[0]),
   )
-    return { status: 'failed', error: error.message }
-  if (error instanceof RejectedCommandError) return { status: 'failed', error: error.message }
-  return { status: 'failed', error: 'No se pudo completar la sincronización.' }
 }
 
-function recordFailure(userId: string, error: unknown) {
-  const failure = describeFailure(error)
-  return Effect.all([
-    repository.recordFailure(userId, { ...failure, at: Date.now() }),
-    repository.recordAudit(userId, 'sync', failure.status, { error: failure.error }),
-  ]).pipe(Effect.ignore)
-}
-
-/** Rewrites local date and time of every imported movement from its UTC instant. */
-function rematerialize(userId: string, accountId: string, timeZone: string, token: string) {
-  return Effect.gen(function* () {
-    let changed = 0
-    for (const movement of yield* repository.listRemoteMovements(userId)) {
-      const operation = movement.remoteOperation
-      const next = {
-        ...operation,
-        timeZone,
-        ...localDateTime(Date.parse(operation.executedAt), timeZone),
+function activePreviewCandidates(): PreviewCandidateResolver {
+  return ({ userId, connection, records }) =>
+    Effect.gen(function* () {
+      const movements = yield* transactions.listByUser(userId)
+      const details = yield* transactions.listTradeDetailsByTransactions(
+        userId,
+        movements.map((movement) => movement.id),
+      )
+      const instruments = yield* market.listInstrumentsByIds([
+        ...new Set([...details.values()].map((detail) => detail.instrumentId)),
+      ])
+      const symbolByInstrument = new Map(
+        instruments.map((instrument) => [instrument.id, instrument.symbol.toUpperCase()]),
+      )
+      const links = yield* integrations.listMovementLinksByUser(userId)
+      const linkedTransactionIds = new Set(links.map((link) => link.transactionId))
+      const candidates: Record<string, IntegrationPreviewCandidate[]> = {}
+      for (const record of records) {
+        if (record.compatibility === 'incompatible') continue
+        const instant = Date.parse(record.executedAt)
+        if (!Number.isFinite(instant)) continue
+        const date = localDateTime(instant, record.timeZone).date
+        const amounts = [
+          Number(record.amount),
+          ...(record.side === 'sell'
+            ? [
+                // Historical manual sales used gross + fee instead of gross - fee.
+                new Decimal(record.amount).plus(new Decimal(record.fee).times(2)).toNumber(),
+              ]
+            : []),
+        ]
+        candidates[record.externalId] = movements
+          .filter((movement) => {
+            if (linkedTransactionIds.has(movement.id)) return false
+            if (!isTrade(movement.type)) return false
+            if (movement.accountId !== connection.accountId) return false
+            if (movement.date !== date) return false
+            const detail = details.get(movement.id)
+            return (
+              detail?.side === record.side &&
+              symbolByInstrument.get(detail.instrumentId) === record.symbol.toUpperCase() &&
+              amounts.some((amount) => Math.abs(Math.abs(movement.amount) - amount) <= 0.02)
+            )
+          })
+          .map((movement) => ({
+            id: movement.id,
+            description: movement.description || '',
+            date: movement.date,
+          }))
       }
-      yield* resumable(repository.renew(userId, token), SYNC_RETRY)
-      if ((yield* repository.applyOperation(userId, accountId, next, null)) === 'updated') changed++
+      return candidates
+    })
+}
+
+/**
+ * Rewrites the local date/time of every linked movement in a connection from
+ * its UTC instant when the configured timezone changes (idempotent: each
+ * provider operation + movement + change is one transaction).
+ */
+function rematerialize(
+  userId: string,
+  connection: IntegrationConnectionRow,
+  timeZone: string,
+): Effect.Effect<number, FacadeFailure, Database> {
+  return Effect.gen(function* () {
+    const operations = yield* integrations.listProviderOperationsByConnection(userId, connection.id)
+    let changed = 0
+    for (const operation of operations) {
+      if (
+        operation.compatibility !== 'compatible' ||
+        !operation.executedAt ||
+        operation.timeZone === timeZone
+      ) {
+        continue
+      }
+      const updated = yield* transaction(
+        Effect.gen(function* () {
+          const next = yield* integrations.updateProviderOperation(userId, operation.id, {
+            timeZone,
+          })
+          if (!next) {
+            return yield* Effect.fail(
+              new RejectedCommandError('El registro externo ya no está disponible.'),
+            )
+          }
+          yield* recordReadOnlyChange(userId, {
+            entityType: 'providerOperation',
+            entityId: next.id,
+            changeType: 'update',
+            payload: next,
+          })
+          const link = yield* integrations.getMovementLinkByProviderOperationId(userId, next.id)
+          if (!link) return false
+          const outcome = yield* materializeBitvavoMovement({
+            userId,
+            connection,
+            operation: next,
+            chosenTransactionId: null,
+            link,
+            linkCreated: false,
+          })
+          return outcome === 'updated' || outcome === 'created'
+        }),
+      ).pipe(
+        Effect.mapError((error) =>
+          error instanceof DatabaseError ||
+          error instanceof DataEncryptionError ||
+          error instanceof RejectedCommandError
+            ? error
+            : new ImportError({ message: 'No se pudo rematerializar Bitvavo.' }),
+        ),
+      )
+      if (updated) changed++
     }
     return changed
   })
@@ -170,10 +230,13 @@ export function configureBitvavo(
   userId: string,
   env: DataEncryptionEnv,
   input: ConnectionInput,
-): Effect.Effect<void, ImportFailure, DatabaseService | Http> {
+): Effect.Effect<void, FacadeFailure, Database | Http> {
   return Effect.gen(function* () {
-    const config = yield* Effect.sync(() => connectionSchema.parse(input))
-    const existing = yield* repository.getConnection(userId)
+    const config = yield* Effect.try({
+      try: () => connectionSchema.parse(input),
+      catch: () => new RejectedCommandError('Configuración de Bitvavo inválida.'),
+    })
+    const existing = yield* existingConnection(userId)
     if (Boolean(config.apiKey) !== Boolean(config.apiSecret)) {
       return yield* Effect.fail(new RejectedCommandError('Indica la API key y el secreto juntos.'))
     }
@@ -181,24 +244,12 @@ export function configureBitvavo(
       config.apiKey && config.apiSecret
         ? { apiKey: config.apiKey, apiSecret: config.apiSecret }
         : null
+    const hasCredential = yield* credentials.hasProvider(userId, 'bitvavo')
     if (!existing && !secret) {
       return yield* Effect.fail(new RejectedCommandError('Indica la API key y el secreto.'))
     }
-    const account = yield* accounts.get(userId, config.accountId)
-    if (
-      !account ||
-      account.currency !== 'EUR' ||
-      account.kind === 'liability' ||
-      account.isArchived
-    ) {
-      return yield* Effect.fail(new RejectedCommandError('Selecciona una cuenta EUR propia.'))
-    }
-    if (existing?.lastSuccessAt != null && existing.accountId !== config.accountId) {
-      return yield* Effect.fail(
-        new RejectedCommandError(
-          'La cuenta vinculada no puede cambiar después de la primera importación.',
-        ),
-      )
+    if (!secret && !hasCredential) {
+      return yield* Effect.fail(new RejectedCommandError('Indica la API key y el secreto.'))
     }
     if (
       config.startDate >
@@ -208,263 +259,64 @@ export function configureBitvavo(
         new RejectedCommandError('La fecha inicial no puede estar en el futuro.'),
       )
     }
-    let envelope = null
-    if (secret) {
-      // Validate the key using the same read-only endpoint before persisting it.
-      yield* bitvavoAdapter
-        .validateCredentials({
-          credentials: secret,
-          settings: { startDate: config.startDate, timeZone: config.timeZone },
-          account: {
-            id: account.id,
-            name: account.name,
-            kind: account.kind,
-            currency: account.currency,
-            isArchived: account.isArchived,
-          },
-          now: Date.now(),
-        })
-        .pipe(
-          Effect.tapError(() =>
-            repository
-              .recordAudit(userId, 'configure', 'failed', { credentialReplaced: true })
-              .pipe(Effect.ignore),
-          ),
-        )
-      envelope = yield* encryptValue(env, JSON.stringify(secret))
-    }
-    const settings = {
-      accountId: config.accountId,
+    const settings: BitvavoSettings = {
       startDate: config.startDate,
       timeZone: config.timeZone,
     }
-    yield* repository.ensureConnection(userId, settings)
-    const token = crypto.randomUUID()
-    yield* repository.acquire(userId, token)
-    const rematerialized = yield* Effect.gen(function* () {
-      // An earlier start date brings more history; a later one deletes nothing.
-      const resetCursor = !existing || config.startDate < existing.startDate
-      yield* repository.saveConnection(userId, settings, envelope, token, resetCursor)
-      // Idempotent: a retry after a partial failure finishes the remaining movements.
-      return yield* rematerialize(userId, config.accountId, config.timeZone, token)
-    }).pipe(Effect.ensuring(repository.release(userId, token).pipe(Effect.ignore)))
-    yield* repository.recordAudit(userId, 'configure', 'success', {
-      credentialReplaced: Boolean(envelope),
-      startDateChanged: Boolean(existing && existing.startDate !== config.startDate),
-      timeZoneChanged: Boolean(existing && existing.timeZone !== config.timeZone),
-      rematerialized,
-    })
+    const previousTimeZone = existing ? settingsOf(existing).timeZone : null
+    const saved = yield* configureIntegration(
+      userId,
+      {
+        provider: 'bitvavo',
+        ...(existing ? { connectionId: existing.id } : {}),
+        accountId: config.accountId,
+        settings,
+        ...(secret ? { credentialSecret: JSON.stringify(secret) } : {}),
+      },
+      env,
+    )
+    const currentTimeZone = settingsOf(saved).timeZone ?? config.timeZone
+    if (previousTimeZone != null && previousTimeZone !== currentTimeZone) {
+      yield* rematerialize(userId, saved, currentTimeZone)
+    } else if (previousTimeZone == null) {
+      // A reconnected shell may still own operations from another zone.
+      yield* rematerialize(userId, saved, currentTimeZone)
+    }
   })
 }
 
 export function previewBitvavo(
   userId: string,
   env: DataEncryptionEnv,
-): Effect.Effect<BitvavoPreview, ImportFailure, DatabaseService | Http> {
+): Effect.Effect<IntegrationPreview, FacadeFailure, Database | Http> {
   return Effect.gen(function* () {
-    const config = yield* repository.getConnection(userId)
-    if (!config) return yield* Effect.fail(new RejectedCommandError('Conecta Bitvavo primero.'))
-    const secret = yield* readCredential(userId, env)
-    // Start at UTC midnight and filter by the configured local date to include all zones.
-    const from = bitvavoAdapter.initialFrom(
-      { startDate: config.startDate, timeZone: config.timeZone },
-      Date.now(),
-    )
-    const to = Date.now()
-    const history = yield* fetchRange(
-      secret,
-      { startDate: config.startDate, timeZone: config.timeZone },
-      { from, to },
-    ).pipe(
-      // A revoked key asks for attention here too, not only during a sync.
-      Effect.tapError((error) =>
-        error instanceof IntegrationCredentialError ? recordFailure(userId, error) : Effect.void,
-      ),
-    )
-    const movements = yield* transactions.listByUser(userId)
-    const details = yield* transactions.listTradeDetailsByTransactions(
-      userId,
-      movements.map((m) => m.id),
-    )
-    // #622: the symbol lives on the instrument, not on the movement.
-    const instruments = yield* market.listInstrumentsByIds([
-      ...new Set([...details.values()].map((detail) => detail.instrumentId)),
-    ])
-    const symbolByInstrument = new Map(
-      instruments.map((instrument) => [instrument.id, instrument.symbol.toUpperCase()]),
-    )
-    const preview: BitvavoPreview = {
-      connectionVersion: config.version,
-      id: crypto.randomUUID(),
-      accountId: config.accountId,
-      from,
-      to,
-      timeZone: config.timeZone,
-      incompatible: history.incompatible,
-      operations: history.operations
-        .filter((op) => op.date >= config.startDate)
-        .map((op) => ({
-          ...op,
-          alreadyImported: movements.some((m) => m.externalId === op.externalId),
-          candidates: movements
-            .filter((m) => {
-              const detail = details.get(m.id)
-              return (
-                !m.remoteOperation &&
-                isTrade(m.type) &&
-                m.accountId === config.accountId &&
-                m.date === op.date &&
-                detail?.side === op.side &&
-                symbolByInstrument.get(detail.instrumentId) === op.symbol &&
-                [
-                  Number(op.cashAmount),
-                  ...(op.side === 'sell'
-                    ? // Historical manual sales used gross + fee instead of gross - fee.
-                      [new Decimal(op.cashAmount).plus(new Decimal(op.fee).times(2)).toNumber()]
-                    : []),
-                ].some((amount) => Math.abs(Math.abs(m.amount) - amount) <= 0.02)
-              )
-            })
-            .map((m) => ({ id: m.id, description: m.description || '', date: m.date })),
-        })),
-    }
-    yield* repository.savePreview(userId, preview)
-    return preview
+    const connection = yield* activeConnection(userId)
+    return yield* previewIntegration(userId, connection.id, env, {
+      candidatesFor: activePreviewCandidates(),
+    })
   })
 }
 
 export function confirmBitvavo(
   userId: string,
   previewId: string,
-  resolutions: DuplicateResolution[],
+  resolutions: IntegrationDuplicateResolution[],
 ): Effect.Effect<
-  { imported: number; counts?: BitvavoSyncCounts },
-  ImportFailure,
-  DatabaseService | Http
+  { imported: number; counts: IntegrationSyncCounts },
+  FacadeFailure,
+  Database | Http
 > {
   return Effect.gen(function* () {
-    const stored = yield* repository.getPreview(userId, previewId)
-    const connection = yield* repository.getConnection(userId)
-    if (!stored || !connection) {
-      return yield* Effect.fail(new RejectedCommandError('Vista previa no encontrada.'))
-    }
-    if (stored.status === 'complete') return { imported: 0 }
-    const preview = stored.preview
-    if (
-      preview.connectionVersion !== connection.version ||
-      preview.accountId !== connection.accountId ||
-      preview.timeZone !== connection.timeZone
-    ) {
-      return yield* Effect.fail(
-        new RejectedCommandError('La configuración cambió: genera otra vista previa.'),
-      )
-    }
-    const choices = new Map(resolutions.map((choice) => [choice.externalId, choice.transactionId]))
-    if (choices.size !== resolutions.length) {
-      return yield* Effect.fail(new RejectedCommandError('Resoluciones repetidas.'))
-    }
-    const selected = new Set<string>()
-    for (const operation of preview.operations) {
-      if (operation.alreadyImported) continue
-      const choice = choices.get(operation.externalId)
-      if (operation.candidates.length && choice === undefined) {
-        return yield* Effect.fail(
-          new RejectedCommandError('Resuelve todos los posibles duplicados.'),
-        )
-      }
-      if (choice != null) {
-        if (
-          !operation.candidates.some((candidate) => candidate.id === choice) ||
-          selected.has(choice)
-        ) {
-          return yield* Effect.fail(
-            new RejectedCommandError('Vinculación manual inválida o repetida.'),
-          )
-        }
-        selected.add(choice)
-      }
-    }
-    if (
-      resolutions.some(
-        (choice) =>
-          !preview.operations.some(
-            (op) => op.externalId === choice.externalId && op.candidates.length,
-          ),
-      )
-    ) {
-      return yield* Effect.fail(new RejectedCommandError('Resolución fuera de la vista previa.'))
-    }
-    const serialized = JSON.stringify(
-      resolutions.toSorted((a, b) => a.externalId.localeCompare(b.externalId)),
-    )
-    if (stored.resolutions && stored.resolutions !== serialized) {
-      return yield* Effect.fail(new RejectedCommandError('Reanuda con las mismas resoluciones.'))
-    }
-    const token = crypto.randomUUID()
-    yield* repository.acquire(userId, token)
-    return yield* Effect.gen(function* () {
-      const current = yield* repository.getPreview(userId, previewId)
-      if (current?.status === 'complete') return { imported: 0 }
-      const active = yield* repository.getConnection(userId)
-      if (active?.version !== preview.connectionVersion) {
-        return yield* Effect.fail(
-          new RejectedCommandError('La configuración cambió: genera otra vista previa.'),
-        )
-      }
-      if (current?.resolutions && current.resolutions !== serialized) {
-        return yield* Effect.fail(new RejectedCommandError('Reanuda con las mismas resoluciones.'))
-      }
-      const account = yield* accounts.get(userId, preview.accountId)
-      if (!account || account.currency !== 'EUR' || account.isArchived) {
-        return yield* Effect.fail(
-          new RejectedCommandError('La cuenta de destino ya no está disponible en EUR.'),
-        )
-      }
-      yield* resumable(repository.reservePreview(userId, previewId, serialized))
-      const counts: BitvavoSyncCounts = {
-        created: 0,
-        updated: 0,
-        unchanged: 0,
-        skipped: preview.incompatible.length,
-      }
-      for (const operation of preview.operations) {
-        yield* resumable(repository.renew(userId, token))
-        const outcome = yield* resumable(
-          repository.applyOperation(
-            userId,
-            preview.accountId,
-            operation,
-            choices.get(operation.externalId) ?? null,
-          ),
-        )
-        counts[outcome]++
-      }
-      const status = yield* resumable(
-        repository.finishRange(userId, token, {
-          from: preview.from,
-          to: preview.to,
-          maxInstant: maxInstant(preview.operations),
-          applied: preview.operations.map((op) => op.externalId),
-          skipped: preview.incompatible.map((op) => ({ ...op, executedAt: op.executedAt ?? null })),
-          counts,
-          at: Date.now(),
-          previewId,
-        }),
-      )
-      yield* repository.recordAudit(userId, 'sync', status, { ...counts, initial: true })
-      return { imported: counts.created, counts }
-    }).pipe(Effect.ensuring(repository.release(userId, token).pipe(Effect.ignore)))
+    const result = yield* confirmIntegrationPreview(userId, previewId, resolutions, {
+      operationApplied: bitvavoOperationApplied,
+    })
+    return { imported: result.counts.created, counts: result.counts }
   })
 }
 
-function maxInstant(operations: ReadonlyArray<{ executedAt: string }>): number | null {
-  const instants = operations.map((op) => Date.parse(op.executedAt)).filter(Number.isFinite)
-  return instants.length ? Math.max(...instants) : null
-}
-
 export interface SyncResult {
-  status: BitvavoSyncStatus
-  counts: BitvavoSyncCounts
+  status: IntegrationSyncStatus
+  counts: IntegrationSyncCounts
 }
 
 /**
@@ -477,80 +329,66 @@ export function syncBitvavo(
   userId: string,
   env: DataEncryptionEnv,
   options: { retrySkipped?: boolean } = {},
-): Effect.Effect<SyncResult, ImportFailure, DatabaseService | Http> {
+): Effect.Effect<SyncResult, FacadeFailure, Database | Http> {
   return Effect.gen(function* () {
-    const connection = yield* repository.getConnection(userId)
-    if (!connection) return yield* Effect.fail(new RejectedCommandError('Conecta Bitvavo primero.'))
+    const connection = yield* activeConnection(userId)
     if (connection.lastSuccessAt == null) {
       return yield* Effect.fail(
         new RejectedCommandError('Completa primero la importación inicial.'),
       )
     }
-    const token = crypto.randomUUID()
-    // One run per connection: the lease lives in the database, so it also holds across workers.
-    yield* repository.acquire(userId, token)
-    return yield* Effect.gen(function* () {
-      const secret = yield* readCredential(userId, env)
-      const settings = { startDate: connection.startDate, timeZone: connection.timeZone }
-      const start = bitvavoAdapter.initialFrom(settings, Date.now())
-      let from =
-        connection.cursor == null ? start : Math.max(start, connection.cursor - SYNC_OVERLAP_MS)
-      if (options.retrySkipped) {
-        const instants = (yield* repository.listSkipped(userId))
-          .map((op) => (op.executedAt ? Date.parse(op.executedAt) : NaN))
-          .filter(Number.isFinite)
-        if (instants.length) from = Math.max(start, Math.min(from, Math.min(...instants) - 1000))
-      }
-      const to = Date.now()
-      const history = yield* fetchRange(secret, settings, { from, to })
-      const operations = history.operations.filter((op) => op.date >= connection.startDate)
-      const counts: BitvavoSyncCounts = {
-        created: 0,
-        updated: 0,
-        unchanged: 0,
-        skipped: history.incompatible.length,
-      }
-      for (const operation of operations) {
-        yield* resumable(repository.renew(userId, token), SYNC_RETRY)
-        const outcome = yield* resumable(
-          repository.applyOperation(userId, connection.accountId, operation, null),
-          SYNC_RETRY,
-        )
-        counts[outcome]++
-      }
-      const status = yield* resumable(
-        repository.finishRange(userId, token, {
-          from,
-          to,
-          maxInstant: maxInstant(operations),
-          applied: operations.map((op) => op.externalId),
-          skipped: history.incompatible,
-          counts,
-          at: Date.now(),
-        }),
-        SYNC_RETRY,
-      )
-      yield* repository.recordAudit(userId, 'sync', status, {
-        ...counts,
-        retrySkipped: Boolean(options.retrySkipped),
-      })
-      return { status, counts }
+    return yield* syncIntegration(userId, connection.id, env, {
+      retryIncompatible: Boolean(options.retrySkipped),
+      operationApplied: bitvavoOperationApplied,
     }).pipe(
-      Effect.tapError((error) => recordFailure(userId, error)),
-      Effect.ensuring(repository.release(userId, token).pipe(Effect.ignore)),
+      Effect.map((result: SyncIntegrationResult): SyncResult => ({
+        status: result.status,
+        counts: result.counts,
+      })),
     )
   })
 }
 
-/** Removes configuration and credential; the imported movements stay and keep their identity. */
+/** Removes configuration and credential; imported movements stay and keep their identity. */
 export function disconnectBitvavo(
   userId: string,
-): Effect.Effect<void, DatabaseError | RejectedCommandError, DatabaseService> {
+): Effect.Effect<void, DatabaseError | RejectedCommandError, Database> {
   return Effect.gen(function* () {
-    const connection = yield* repository.getConnection(userId)
-    const token = crypto.randomUUID()
-    if (connection) yield* repository.acquire(userId, token)
-    yield* repository.disconnect(userId, token)
-    yield* repository.recordAudit(userId, 'disconnect', 'success')
+    const existing = yield* existingConnection(userId)
+    if (!existing) {
+      yield* integrations
+        .recordIntegrationAudit(userId, {
+          provider: 'bitvavo',
+          action: 'disconnect',
+          outcome: 'success',
+        })
+        .pipe(Effect.ignore)
+      return
+    }
+    yield* disconnectIntegration(userId, existing.id)
+  })
+}
+
+/**
+ * Generic state for the Bitvavo panel: the active generic connection (if any)
+ * and its incompatible provider operations as skipped records. Never reads
+ * credentials or exposes lock columns.
+ */
+export function getBitvavoConnectionState(
+  userId: string,
+): Effect.Effect<
+  { connection: IntegrationConnectionRow | null; skipped: ProviderOperationRow[] },
+  DatabaseError,
+  Database
+> {
+  return Effect.gen(function* () {
+    const rows = yield* listBitvavoConnections(userId)
+    const connection = rows.find((row) => row.settings != null) ?? null
+    if (!connection) return { connection: null, skipped: [] }
+    const operations = yield* integrations.listProviderOperationsByConnection(userId, connection.id)
+    const skipped = operations
+      .filter((operation) => operation.compatibility === 'incompatible')
+      .toSorted((left, right) => (right.executedAt ?? '').localeCompare(left.executedAt ?? ''))
+    return { connection, skipped }
   })
 }

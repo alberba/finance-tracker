@@ -8,7 +8,7 @@ import NeonDataSyncLine from './NeonDataSyncLine.vue'
 import NeonDataTransfer from './NeonDataTransfer.vue'
 
 // Datos (artboard «Datos · 2560 px», #446): the page title,
-// then «Entrada y salida» (import, Bitvavo and export), «Sincronización» (the
+// then «Entrada y salida» (import and export), «Sincronización» (the
 // state of the queue) and, when the space can be wiped, «Zona peligrosa».
 // The data, the files and the sync are the stores' (`useDataStore`,
 // `useSyncStore`); this section only paints them. The mobile frame (artboard

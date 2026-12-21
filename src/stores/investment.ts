@@ -4,10 +4,7 @@ import { defineStore } from 'pinia'
 import { computed } from 'vue'
 
 import { useToast } from '../composables/useToast'
-import {
-  isBitvavoBrokerAccount as isBitvavoBroker,
-  resolveInvestmentCategory as resolveCategory,
-} from '../domain/investment/calculations'
+import { resolveInvestmentCategory as resolveCategory } from '../domain/investment/calculations'
 import { buildInvestmentDashboardViewModel, type ReturnMode } from '../domain/investment/view-model'
 import {
   computeInvestmentMovement,
@@ -90,16 +87,12 @@ export const useInvestmentStore = defineStore('investment', () => {
     return latest?.destinationAccountId
   }
 
-  function isBitvavoBrokerAccount(accountId: string): boolean {
-    return isBitvavoBroker(financialStateStore.state, accountId)
-  }
-
   function resolveInvestmentCategory(
-    accountId: string,
+    _accountId: string,
     categoryId: string | null,
     fallback: string,
   ): string | null {
-    return resolveCategory(financialStateStore.state, accountId, categoryId, fallback)
+    return resolveCategory(financialStateStore.state, categoryId, fallback)
   }
 
   const dashboardViewModel = computed(() =>
@@ -248,7 +241,6 @@ export const useInvestmentStore = defineStore('investment', () => {
   return {
     investmentCategories,
     dashboardViewModel,
-    isBitvavoBrokerAccount,
     resolveInvestmentCategory,
     defaultInvestmentAccountId,
     setReturnMode,

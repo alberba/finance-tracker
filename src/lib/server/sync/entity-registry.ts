@@ -80,7 +80,6 @@ import { nestOperation, type FlatOperation } from '../../operation'
 import { asMonth } from '../../month'
 import { monthFromISO } from '../../../scripts/utils'
 import { isTrade } from '../../../domain/transactions/movement-types'
-import type { RemoteOperation } from '../../bitvavo-types'
 import type { CreateAccountInput, CreateCategoryInput } from '../../../db/repositories/accounts'
 import type { CreateTransactionInput } from '../../../db/repositories/transactions'
 import type { CreateSubscriptionInput } from '../../../db/repositories/subscriptions'
@@ -652,10 +651,6 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
             declared: Boolean(row.declared),
             accountingMonth: asMonth(row.accountingMonth),
             operation,
-            externalId: optionalString(row.externalId),
-            remoteOperation: isObject(row.remoteOperation)
-              ? (row.remoteOperation as unknown as RemoteOperation)
-              : null,
           }
         }),
       restore: (userId, input) => transactionsRepository.create(userId, input),

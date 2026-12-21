@@ -2,25 +2,27 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { BitvavoConnectionState } from '../../src/lib/bitvavo-types'
+import type { IntegrationConnectionState } from '../../src/lib/integration-types'
 import NeonBitvavoPanel from '../../src/neon/sections/settings/NeonBitvavoPanel.vue'
 
-const base: BitvavoConnectionState = {
+const base: IntegrationConnectionState = {
+  id: 'connection-1',
+  provider: 'bitvavo',
   accountId: 'account',
-  startDate: '2019-01-01',
-  timeZone: 'Europe/Madrid',
-  cursor: Date.parse('2020-01-01T00:01:00Z'),
+  settings: { startDate: '2019-01-01', timeZone: 'Europe/Madrid' },
+  cursor: '2020-01-01T00:01:00.000Z',
   imported: true,
   needsAttention: false,
-  lastAttemptAt: Date.parse('2026-09-26T08:42:00Z'),
+  lastAttemptAt: '2026-09-26T08:42:00.000Z',
   lastAttemptStatus: 'success',
   lastError: null,
-  lastSuccessAt: Date.parse('2026-09-26T08:42:00Z'),
+  lastSuccessAt: '2026-09-26T08:42:00.000Z',
   lastCounts: { created: 3, updated: 1, unchanged: 7, skipped: 0 },
   skipped: [],
+  version: 2,
 }
 
-let state: BitvavoConnectionState
+let state: IntegrationConnectionState
 let fetchMock: ReturnType<typeof vi.fn>
 const mounted: Array<{ unmount(): void }> = []
 
@@ -83,9 +85,23 @@ describe('Bitvavo panel after the first import', () => {
       lastCounts: { created: 0, updated: 0, unchanged: 2, skipped: 1 },
       skipped: [
         {
+          id: 'operation-usd',
+          connectionId: 'connection-1',
+          provider: 'bitvavo',
           externalId: 'tx-usd',
           executedAt: '2020-01-02T10:00:00.000Z',
-          reason: 'Precio y comisión deben estar en EUR.',
+          timeZone: null,
+          side: null,
+          instrumentId: null,
+          symbol: null,
+          quantity: null,
+          unitPrice: null,
+          fee: null,
+          amount: null,
+          currency: null,
+          compatibility: 'incompatible',
+          compatibilityReason: 'Precio y comisión deben estar en EUR.',
+          version: 1,
         },
       ],
     }

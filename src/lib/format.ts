@@ -69,7 +69,7 @@ const DECIMAL_STRING = /^-?\d+(?:\.(\d+))?$/
 
 /**
  * A quantity without trailing zeros: "0,00012345", "1.250". A number keeps up to eight
- * decimals; a decimal string (as Bitvavo sends them) keeps every digit it carries, so crypto
+ * decimals; a decimal string (as some providers send them) keeps every digit it carries, so crypto
  * quantities lose no precision. `minDigits` pads prices and fees to cents ("0,10").
  */
 export function formatDecimal(
@@ -124,7 +124,11 @@ export function formatQuotePrice(value: number, currency: string): string {
 export function formatUnitPrice(value: unknown, currency = 'EUR'): string {
   const code = currency.toUpperCase()
   const numeric = toNumber(value)
-  const formatter = cachedFormatter({ style: 'currency', currency: code, maximumFractionDigits: 12 })
+  const formatter = cachedFormatter({
+    style: 'currency',
+    currency: code,
+    maximumFractionDigits: 12,
+  })
   return formatter ? withMinus(formatter.format(numeric)) : `${formatNumber(numeric, 2)} ${code}`
 }
 
@@ -259,6 +263,22 @@ export function formatStamp(instant: string, timeZone?: string): string {
 export function formatTime(instant: string, timeZone?: string): string {
   const parts = stampParts(instant, timeZone)
   return parts ? `${parts.hour}:${parts.minute}` : MISSING
+}
+
+/** ISO calendar date ("2026-09-26") of an instant in an IANA zone. */
+export function dateInZone(instant: string, timeZone: string): string {
+  const parsed = Date.parse(instant)
+  if (!Number.isFinite(parsed)) return ''
+  try {
+    return new Intl.DateTimeFormat('sv-SE', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(parsed)
+  } catch {
+    return ''
+  }
 }
 
 /** "Julio" from a month (1-12); empty when there is no such month. */

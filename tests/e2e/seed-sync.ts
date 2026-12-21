@@ -145,7 +145,6 @@ function buildSeedExport(seed: State) {
         time: transaction.time,
         accountingMonth:
           monthFromISO(transaction.date) === transaction.month ? null : transaction.month,
-        remoteOperation: transaction.remoteOperation,
         destinationAccountId:
           transaction.destinationAccountId && accountIds.has(transaction.destinationAccountId)
             ? transaction.destinationAccountId

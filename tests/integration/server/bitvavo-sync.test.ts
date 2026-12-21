@@ -5,8 +5,9 @@ import * as accounts from '../../../src/db/repositories/accounts'
 import * as transactions from '../../../src/db/repositories/transactions'
 import * as market from '../../../src/db/repositories/market'
 import * as credentials from '../../../src/db/repositories/integration-credentials'
+import * as integrations from '../../../src/db/repositories/integrations'
 import * as syncRepository from '../../../src/db/repositories/sync'
-import * as bitvavo from '../../../src/db/repositories/bitvavo'
+import { linkProviderMovementInstrument } from '../../../src/lib/server/integrations/movement-link'
 import {
   configureBitvavo,
   confirmBitvavo,
@@ -84,7 +85,23 @@ async function importedUser(email?: string) {
 }
 
 const movements = async (userId: string) => (await db(buildBootstrapPayload(userId))).transactions
-const connection = (userId: string) => db(bitvavo.getConnection(userId))
+const providerOperations = async (userId: string) =>
+  (await db(buildBootstrapPayload(userId))).providerOperations
+const movementByExternal = async (userId: string, externalId: string) => {
+  const payload = await db(buildBootstrapPayload(userId))
+  const link = payload.movementLinks.find(
+    (candidate) =>
+      payload.providerOperations.find((op) => op.id === candidate.providerOperationId)
+        ?.externalId === externalId,
+  )
+  return payload.transactions.find((row) => row.id === link?.transactionId)
+}
+const connections = async (userId: string) =>
+  (await db(integrations.listConnectionsByUser(userId))).filter((row) => row.provider === 'bitvavo')
+const connection = async (userId: string) => {
+  const rows = await connections(userId)
+  return rows.find((row) => row.settings != null) ?? rows[0]
+}
 const nonEuro = {
   ...purchase,
   transactionId: 'example-usd',
@@ -104,9 +121,9 @@ describe('incremental sync', () => {
     expect(await connection(user.id)).toMatchObject({
       lastAttemptStatus: 'success',
       lastCounts: { created: 2, updated: 0, unchanged: 0, skipped: 0 },
-      cursor: Date.parse(sale.executedAt),
+      cursor: sale.executedAt,
     })
-    expect((await connection(user.id))?.lastSuccessAt).toEqual(expect.any(Number))
+    expect((await connection(user.id))?.lastSuccessAt).toEqual(expect.any(String))
   })
 
   it('re-reads an overlap before the cursor and classifies by external identity', async () => {
@@ -126,7 +143,7 @@ describe('incremental sync', () => {
       Date.parse(sale.executedAt) - SYNC_OVERLAP_MS,
     )
     expect(await movements(user.id)).toHaveLength(3)
-    expect((await connection(user.id))?.cursor).toBe(Date.parse(later.executedAt))
+    expect((await connection(user.id))?.cursor).toBe(later.executedAt)
 
     const again = await run(syncBitvavo(user.id, env))
     expect(again.counts).toEqual({ created: 0, updated: 0, unchanged: 3, skipped: 0 })
@@ -157,11 +174,9 @@ describe('incremental sync', () => {
       units: 2_000_000,
       unitPrice: 0.00001234,
     })
-    expect(
-      testDb.sqlite
-        .prepare('SELECT unit_price FROM investment_trade_details')
-        .all(),
-    ).toEqual([{ unit_price: '0.00001234' }])
+    expect(testDb.sqlite.prepare('SELECT unit_price FROM investment_trade_details').all()).toEqual([
+      { unit_price: '0.00001234' },
+    ])
 
     remote = [
       {
@@ -174,19 +189,19 @@ describe('incremental sync', () => {
     expect(result.counts).toMatchObject({ updated: 1, unchanged: 0 })
     expect((await movements(user.id))[0]).toMatchObject({
       tradeDetail: { unitPrice: 0.00009876 },
-      remoteOperation: { unitPrice: '0.00009876' },
     })
-    expect(
-      testDb.sqlite
-        .prepare('SELECT unit_price FROM investment_trade_details')
-        .all(),
-    ).toEqual([{ unit_price: '0.00009876' }])
+    expect(await providerOperations(user.id)).toMatchObject([
+      { externalId: 'example-shib', unitPrice: '0.00009876' },
+    ])
+    expect(testDb.sqlite.prepare('SELECT unit_price FROM investment_trade_details').all()).toEqual([
+      { unit_price: '0.00009876' },
+    ])
   })
 
   it('publishes the final row version when a local edit races a Bitvavo correction', async () => {
     const { user } = await importedUser()
     const before = await db(buildBootstrapPayload(user.id))
-    const movement = before.transactions.find((row) => row.externalId === purchase.transactionId)!
+    const movement = (await movementByExternal(user.id, purchase.transactionId))!
     expect(before.transactions).toHaveLength(2)
     remote = [{ ...purchase, feesAmount: '0.02789334395' }, sale]
 
@@ -228,7 +243,7 @@ describe('incremental sync', () => {
     await localEdit
 
     const changes = await db(syncRepository.listChangesSince(user.id, before.revision))
-    const latest = changes.at(-1)!
+    const latest = changes.filter((change) => change.entityType === 'transaction').at(-1)!
     expect(latest).toMatchObject({
       entityType: 'transaction',
       entityId: movement.id,
@@ -236,9 +251,11 @@ describe('incremental sync', () => {
     })
     const after = await db(buildBootstrapPayload(user.id))
     const row = after.transactions.find((item) => item.id === movement.id)!
-    expect(row.remoteOperation).toMatchObject({
+    expect(
+      after.providerOperations.find((op) => op.externalId === purchase.transactionId),
+    ).toMatchObject({
       fee: '0.02789334395',
-      cashAmount: '6.86',
+      amount: '6.86',
     })
     expect(JSON.parse(latest.payload!)).toMatchObject({ version: row.version })
 
@@ -255,7 +272,7 @@ describe('incremental sync', () => {
       declared: serverRow!.declared,
       description: serverRow!.description,
       amount: serverRow!.amount,
-      remoteOperation: serverRow!.remoteOperation,
+      provenance: serverRow!.provenance,
     })
   })
 
@@ -265,7 +282,7 @@ describe('incremental sync', () => {
     const instrument = (await db(market.getInstrumentByIdentity('BTC', 'cripto')))!
     await db(market.createUserInstrument(user.id, { instrumentId: instrument.id }))
     const [bought] = await movements(user.id)
-    await db(bitvavo.linkInstrument(user.id, bought.id, instrument.id))
+    await db(linkProviderMovementInstrument(user.id, bought.id, instrument.id))
     const linked = (await movements(user.id))[0]
     await db(
       applySyncBatch(user.id, [
@@ -286,9 +303,11 @@ describe('incremental sync', () => {
       declared: true,
       description: 'Mis notas',
       amount: 6.86,
-      remoteOperation: { fee: '0.02789334395', cashAmount: '6.86' },
       tradeDetail: { instrumentId: instrument.id },
     })
+    expect(
+      (await providerOperations(user.id)).find((op) => op.externalId === purchase.transactionId),
+    ).toMatchObject({ fee: '0.02789334395', amount: '6.86' })
   })
 
   it('does not advance the cursor when a sync fails between operations and resumes idempotently', async () => {
@@ -304,23 +323,31 @@ describe('incremental sync', () => {
       "CREATE TRIGGER fail_sale BEFORE INSERT ON investment_trade_details WHEN NEW.side = 'sell' BEGIN SELECT RAISE(ABORT, 'simulated failure'); END",
     )
     await expect(run(syncBitvavo(user.id, env))).rejects.toThrow('Reintenta')
-    expect(await connection(user.id)).toMatchObject({
+    const failed = await connection(user.id)
+    expect(failed).toMatchObject({
       cursor,
       lastAttemptStatus: 'failed',
       lastError: 'La sincronización se interrumpió. Reintenta: no se duplicará nada.',
-      lockToken: null,
     })
+    expect(
+      testDb.sqlite
+        .prepare('SELECT lock_token FROM integration_connections WHERE id = ?')
+        .get(failed!.id),
+    ).toEqual({ lock_token: null })
     expect(await movements(user.id)).toHaveLength(3)
     testDb.sqlite.exec('DROP TRIGGER fail_sale')
     const result = await run(syncBitvavo(user.id, env))
     expect(result.counts).toEqual({ created: 1, updated: 0, unchanged: 3, skipped: 0 })
     expect(await movements(user.id)).toHaveLength(4)
-    expect((await connection(user.id))?.cursor).toBe(Date.parse('2020-01-04T09:00:00.000Z'))
+    expect((await connection(user.id))?.cursor).toBe('2020-01-04T09:00:00.000Z')
   })
 
   it('rejects a concurrent sync of the same connection', async () => {
     const { user } = await importedUser()
-    await db(bitvavo.acquire(user.id, 'another-run'))
+    const active = (await connection(user.id))!
+    await db(
+      integrations.acquireConnectionLease(user.id, active.id, 'another-run', Date.now(), 60_000),
+    )
     await expect(run(syncBitvavo(user.id, env))).rejects.toThrow('en curso')
     expect((await connection(user.id))?.lastAttemptStatus).toBe('success')
   })
@@ -332,9 +359,9 @@ describe('incremental sync', () => {
     await expect(run(disconnectBitvavo(stranger.user.id))).resolves.toBeUndefined()
     expect(await connection(owner.user.id)).toBeDefined()
     expect(await movements(stranger.user.id)).toEqual([])
-    expect(await db(bitvavo.listAudit(stranger.user.id))).not.toContainEqual(
-      expect.objectContaining({ action: 'sync' }),
-    )
+    expect(
+      await db(integrations.listIntegrationAudit(stranger.user.id, 'bitvavo')),
+    ).not.toContainEqual(expect.objectContaining({ action: 'sync' }))
   })
 })
 
@@ -346,16 +373,23 @@ describe('skipped operations', () => {
     const preview = await run(previewBitvavo(user.id, env))
     await run(confirmBitvavo(user.id, preview.id, []))
     expect(await movements(user.id)).toHaveLength(2)
-    expect(await db(bitvavo.listSkipped(user.id))).toEqual([
+    expect(
+      (await providerOperations(user.id)).filter((op) => op.compatibility === 'incompatible'),
+    ).toMatchObject([
       {
         externalId: 'example-usd',
         executedAt: nonEuro.executedAt,
-        reason: 'Precio y comisión deben estar en EUR.',
+        compatibility: 'incompatible',
+        compatibilityReason: 'Precio y comisión deben estar en EUR.',
+        side: null,
+        symbol: null,
       },
     ])
     expect((await connection(user.id))?.lastAttemptStatus).toBe('warning')
-    // Only the minimum is stored: no remote payload.
-    const stored = testDb.sqlite.prepare('SELECT * FROM bitvavo_skipped').all()
+    // Only the canonical minimum is stored: no remote payload.
+    const stored = testDb.sqlite
+      .prepare("SELECT * FROM provider_operations WHERE compatibility = 'incompatible'")
+      .all()
     expect(JSON.stringify(stored)).not.toContain('priceAmount')
   })
 
@@ -377,7 +411,9 @@ describe('skipped operations', () => {
       status: 'success',
       counts: { created: 1, updated: 0, unchanged: 2, skipped: 0 },
     })
-    expect(await db(bitvavo.listSkipped(user.id))).toEqual([])
+    expect(
+      (await providerOperations(user.id)).filter((op) => op.compatibility === 'incompatible'),
+    ).toEqual([])
     expect(await movements(user.id)).toHaveLength(3)
   })
 })
@@ -469,15 +505,18 @@ describe('settings after the first import', () => {
     expect(bought).toMatchObject({
       date: '2019-12-31',
       time: '19:00:00',
-      remoteOperation: {
-        executedAt: purchase.executedAt,
-        timeZone: 'America/New_York',
-        date: '2019-12-31',
-        time: '19:00:00',
-      },
+    })
+    expect(
+      (await providerOperations(user.id)).find((op) => op.externalId === purchase.transactionId),
+    ).toMatchObject({
+      executedAt: purchase.executedAt,
+      timeZone: 'America/New_York',
     })
     await configure(user.id, account.id, { timeZone: 'Europe/Madrid' })
     expect((await movements(user.id))[0]).toMatchObject({ date: '2020-01-01', time: '01:00:00' })
+    expect(
+      (await providerOperations(user.id)).find((op) => op.externalId === purchase.transactionId),
+    ).toMatchObject({ timeZone: 'Europe/Madrid' })
     // A sync afterwards finds nothing to correct.
     expect((await run(syncBitvavo(user.id, env))).counts).toMatchObject({ updated: 0 })
   })
@@ -487,12 +526,17 @@ describe('disconnect', () => {
   it('removes configuration and credential, keeps movements and recognizes them on reconnect', async () => {
     const { user, account } = await importedUser()
     await run(disconnectBitvavo(user.id))
-    expect(await connection(user.id)).toBeUndefined()
+    expect(await connection(user.id)).toMatchObject({
+      settings: null,
+      accountId: null,
+      cursor: null,
+      lastSuccessAt: null,
+    })
     expect(await db(credentials.getByProvider(user.id, 'bitvavo', env))).toBeUndefined()
     expect(await movements(user.id)).toHaveLength(2)
     await expect(
       db(transactions.remove(user.id, (await movements(user.id))[0].id)),
-    ).rejects.toThrow('Bitvavo')
+    ).rejects.toThrow('vínculo externo')
 
     await configure(user.id, account.id)
     const preview = await run(previewBitvavo(user.id, env))
@@ -510,7 +554,7 @@ describe('audit', () => {
     status = 401
     await expect(run(syncBitvavo(user.id, env))).rejects.toThrow()
     await run(disconnectBitvavo(user.id))
-    const events = await db(bitvavo.listAudit(user.id))
+    const events = await db(integrations.listIntegrationAudit(user.id, 'bitvavo'))
     expect(events.map((event) => `${event.action}:${event.outcome}`)).toEqual(
       expect.arrayContaining([
         'configure:success',

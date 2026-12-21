@@ -15,6 +15,8 @@ import * as credentials from '../../../db/repositories/integration-credentials'
 import * as repository from '../../../db/repositories/integrations'
 import type {
   IntegrationConnectionRow,
+  MovementLinkRow,
+  ProviderOperationOutcome,
   ProviderOperationRow,
 } from '../../../db/repositories/integrations'
 import { RejectedCommandError } from '../../../db/repositories/shared'
@@ -84,9 +86,39 @@ export interface ConfigureIntegrationInput {
   credentialSecret?: string
 }
 
+export interface ProviderOperationAppliedContext {
+  userId: string
+  connection: IntegrationConnectionRow
+  operation: ProviderOperationRow
+  outcome: ProviderOperationOutcome
+  chosenTransactionId: string | null
+  link: MovementLinkRow | undefined
+  linkCreated: boolean
+  record: NormalizedExternalRecord
+}
+
+/**
+ * Optional per-operation hook supplied by the caller while the generic
+ * reconciliation service is not in place (#661 preserves the provider's
+ * movement materialization). Returning an outcome overrides the counter for
+ * that operation; omitted keeps the external record's outcome.
+ */
+export type ProviderOperationAppliedHook = (
+  context: ProviderOperationAppliedContext,
+) => Effect.Effect<
+  ProviderOperationOutcome | void,
+  IntegrationError | RejectedCommandError | DatabaseError,
+  Database
+>
+
+export interface ConfirmIntegrationOptions {
+  operationApplied?: ProviderOperationAppliedHook
+}
+
 export interface SyncIntegrationOptions {
   /** Re-query from the earliest incompatible record of this connection. */
   retryIncompatible?: boolean
+  operationApplied?: ProviderOperationAppliedHook
 }
 
 export interface SyncIntegrationResult {
@@ -678,7 +710,11 @@ function validateResolutions(
       new IntegrationValidationError({ message: 'Resolución fuera de la vista previa.' }),
     )
   }
-  const serialized = JSON.stringify(
+  return Effect.succeed({ choices, serialized: canonicalResolutions(resolutions) })
+}
+
+function canonicalResolutions(resolutions: readonly IntegrationDuplicateResolution[]): string {
+  return JSON.stringify(
     resolutions
       .map((choice) => ({
         externalId: choice.externalId,
@@ -686,13 +722,140 @@ function validateResolutions(
       }))
       .toSorted((a, b) => a.externalId.localeCompare(b.externalId)),
   )
-  return Effect.succeed({ choices, serialized })
+}
+
+/** Normalizes a stored resolutions snapshot so migrated previews compare by meaning, not key order. */
+function storedResolutionsMatch(stored: string | null, canonical: string): boolean {
+  if (stored === null) return true
+  try {
+    const parsed = JSON.parse(stored) as unknown
+    if (!Array.isArray(parsed)) return false
+    const normalized: IntegrationDuplicateResolution[] = []
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object') return false
+      const row = item as Record<string, unknown>
+      if (typeof row.externalId !== 'string') return false
+      if (row.transactionId !== null && typeof row.transactionId !== 'string') return false
+      normalized.push({
+        externalId: row.externalId,
+        transactionId: row.transactionId as string | null,
+      })
+    }
+    return canonicalResolutions(normalized) === canonical
+  } catch {
+    return false
+  }
+}
+
+type ApplyRecordFailure = IntegrationError | RejectedCommandError | DatabaseError
+
+function applyPreviewRecord(input: {
+  userId: string
+  connection: IntegrationConnectionRow
+  record: NormalizedExternalRecord
+  resolution: ProviderResolution | null
+  chosenTransactionId: string | null
+  operationApplied?: ProviderOperationAppliedHook
+}): Effect.Effect<ProviderOperationOutcome, ApplyRecordFailure, Database> {
+  return Effect.gen(function* () {
+    const { userId, connection, record, resolution, chosenTransactionId, operationApplied } = input
+    const outcome = yield* repository.upsertProviderOperationInTransaction(userId, {
+      connectionId: connection.id,
+      provider: connection.provider,
+      externalId: record.externalId,
+      ...normalizedOperationFields(record),
+      instrumentId:
+        record.compatibility === 'incompatible'
+          ? null
+          : (record.instrumentId ?? resolution?.instrumentId ?? null),
+    })
+    yield* publishProviderOperation(userId, outcome.outcome, outcome.operation)
+    let link = yield* repository.getMovementLinkByProviderOperationId(userId, outcome.operation.id)
+    let linkCreated = false
+    if (chosenTransactionId) {
+      if (link && link.transactionId !== chosenTransactionId) {
+        return yield* Effect.fail(
+          new IntegrationValidationError({
+            message: 'El movimiento ya tiene un registro externo vinculado.',
+          }),
+        )
+      }
+      if (!link) {
+        link = yield* repository.createMovementLink(userId, {
+          provider: connection.provider,
+          connectionId: connection.id,
+          providerOperationId: outcome.operation.id,
+          transactionId: chosenTransactionId,
+          role: 'origin',
+          reason: 'Resolución en vista previa',
+        })
+        yield* recordReadOnlyChange(userId, {
+          entityType: 'movementLink',
+          entityId: link.id,
+          changeType: 'create',
+          payload: link,
+        })
+        linkCreated = true
+      }
+    }
+    if (record.compatibility !== 'incompatible' && operationApplied) {
+      const override = yield* operationApplied({
+        userId,
+        connection,
+        operation: outcome.operation,
+        outcome: outcome.outcome,
+        chosenTransactionId,
+        link,
+        linkCreated,
+        record,
+      })
+      return override === undefined ? outcome.outcome : override
+    }
+    return outcome.outcome
+  })
+}
+
+function applySyncRecord(input: {
+  userId: string
+  connection: IntegrationConnectionRow
+  record: NormalizedExternalRecord
+  instrumentId: string | null
+  operationApplied?: ProviderOperationAppliedHook
+}): Effect.Effect<ProviderOperationOutcome, ApplyRecordFailure, Database> {
+  return Effect.gen(function* () {
+    const { userId, connection, record, instrumentId, operationApplied } = input
+    const outcome = yield* repository.upsertProviderOperationInTransaction(userId, {
+      connectionId: connection.id,
+      provider: connection.provider,
+      externalId: record.externalId,
+      ...normalizedOperationFields(record),
+      instrumentId,
+    })
+    yield* publishProviderOperation(userId, outcome.outcome, outcome.operation)
+    if (!operationApplied) return outcome.outcome
+    const link = yield* repository.getMovementLinkByProviderOperationId(
+      userId,
+      outcome.operation.id,
+    )
+    const override = yield* operationApplied({
+      userId,
+      connection,
+      operation: outcome.operation,
+      outcome: outcome.outcome,
+      chosenTransactionId: null,
+      link,
+      linkCreated: false,
+      record,
+    })
+    return override === undefined ? outcome.outcome : override
+  })
 }
 
 export function confirmIntegrationPreview(
   userId: string,
   previewId: string,
   resolutions: readonly IntegrationDuplicateResolution[],
+  options: ConfirmIntegrationOptions = {},
 ): Effect.Effect<ConfirmIntegrationResult, EngineFailure, IntegrationServices> {
   return Effect.gen(function* () {
     const stored = yield* repository.getPreview(userId, previewId)
@@ -718,7 +881,7 @@ export function confirmIntegrationPreview(
     }
     const adapter = yield* resolveProviderAdapter(connection.provider)
     const { choices, serialized } = yield* validateResolutions(preview, resolutions)
-    if (stored.resolutions && stored.resolutions !== serialized) {
+    if (!storedResolutionsMatch(stored.resolutions, serialized)) {
       return yield* Effect.fail(
         new IntegrationValidationError({ message: 'Reanuda con las mismas resoluciones.' }),
       )
@@ -735,7 +898,7 @@ export function confirmIntegrationPreview(
           }),
         )
       }
-      if (current?.resolutions && current.resolutions !== serialized) {
+      if (current && !storedResolutionsMatch(current.resolutions, serialized)) {
         return yield* Effect.fail(
           new IntegrationValidationError({ message: 'Reanuda con las mismas resoluciones.' }),
         )
@@ -775,64 +938,25 @@ export function confirmIntegrationPreview(
       for (const operation of preview.operations) {
         yield* resumable(renewLease(userId, active.id, token), PREVIEW_RETRY)
         const record = yield* resumable(normalizedFromPreviewOperation(operation), PREVIEW_RETRY)
-        const resolution = yield* resumable(
+        const resolution: ProviderResolution | null = yield* resumable(
           resolveRecord(adapter, record, settings, userId, active.accountId),
           PREVIEW_RETRY,
         )
-        const outcome = yield* resumable(
-          repository.upsertProviderOperation(userId, {
-            connectionId: active.id,
-            provider: active.provider,
-            externalId: record.externalId,
-            ...normalizedOperationFields(record),
-            instrumentId:
-              record.compatibility === 'incompatible'
-                ? null
-                : (record.instrumentId ?? resolution?.instrumentId ?? null),
-          }),
-          PREVIEW_RETRY,
-        )
-        if (record.compatibility !== 'incompatible') counts[outcome.outcome]++
-        yield* resumable(
-          publishProviderOperation(userId, outcome.outcome, outcome.operation),
-          PREVIEW_RETRY,
-        )
         const chosenTransaction = choices.get(operation.externalId) ?? null
-        if (chosenTransaction) {
-          const existingLink = yield* resumable(
-            repository.getMovementLinkByProviderOperationId(userId, outcome.operation.id),
-            PREVIEW_RETRY,
-          )
-          if (existingLink && existingLink.transactionId !== chosenTransaction) {
-            return yield* Effect.fail(
-              new IntegrationValidationError({
-                message: 'El movimiento ya tiene un registro externo vinculado.',
-              }),
-            )
-          }
-          if (!existingLink) {
-            const link = yield* resumable(
-              repository.createMovementLink(userId, {
-                provider: active.provider,
-                connectionId: active.id,
-                providerOperationId: outcome.operation.id,
-                transactionId: chosenTransaction,
-                role: 'origin',
-                reason: 'Resolución en vista previa',
-              }),
-              PREVIEW_RETRY,
-            )
-            yield* resumable(
-              recordReadOnlyChange(userId, {
-                entityType: 'movementLink',
-                entityId: link.id,
-                changeType: 'create',
-                payload: link,
-              }),
-              PREVIEW_RETRY,
-            )
-          }
-        }
+        const appliedOutcome: ProviderOperationOutcome = yield* resumable(
+          transaction(
+            applyPreviewRecord({
+              userId,
+              connection: active,
+              record,
+              resolution,
+              chosenTransactionId: chosenTransaction,
+              operationApplied: options.operationApplied,
+            }),
+          ),
+          PREVIEW_RETRY,
+        )
+        if (record.compatibility !== 'incompatible') counts[appliedOutcome]++
       }
       const remaining = yield* resumable(
         repository.listProviderOperationsByConnection(userId, active.id),
@@ -935,40 +1059,40 @@ export function syncIntegration(
       for (const record of result.records) {
         yield* resumable(renewLease(userId, connection.id, token), SYNC_RETRY)
         if (record.compatibility === 'incompatible') {
-          const outcome = yield* resumable(
-            repository.upsertProviderOperation(userId, {
-              connectionId: connection.id,
-              provider: connection.provider,
-              externalId: record.externalId,
-              ...normalizedOperationFields(record),
-            }),
-            SYNC_RETRY,
-          )
           yield* resumable(
-            publishProviderOperation(userId, outcome.outcome, outcome.operation),
+            transaction(
+              Effect.gen(function* () {
+                const outcome = yield* repository.upsertProviderOperationInTransaction(userId, {
+                  connectionId: connection.id,
+                  provider: connection.provider,
+                  externalId: record.externalId,
+                  ...normalizedOperationFields(record),
+                })
+                yield* publishProviderOperation(userId, outcome.outcome, outcome.operation)
+                return outcome.outcome
+              }),
+            ),
             SYNC_RETRY,
           )
           continue
         }
-        const resolution = yield* resumable(
+        const resolution: ProviderResolution | null = yield* resumable(
           resolveRecord(adapter, record, settings, userId, connection.accountId),
           SYNC_RETRY,
         )
-        const outcome = yield* resumable(
-          repository.upsertProviderOperation(userId, {
-            connectionId: connection.id,
-            provider: connection.provider,
-            externalId: record.externalId,
-            ...normalizedOperationFields(record),
-            instrumentId: record.instrumentId ?? resolution?.instrumentId ?? null,
-          }),
+        const appliedOutcome: ProviderOperationOutcome = yield* resumable(
+          transaction(
+            applySyncRecord({
+              userId,
+              connection,
+              record,
+              instrumentId: record.instrumentId ?? resolution?.instrumentId ?? null,
+              operationApplied: options.operationApplied,
+            }),
+          ),
           SYNC_RETRY,
         )
-        counts[outcome.outcome]++
-        yield* resumable(
-          publishProviderOperation(userId, outcome.outcome, outcome.operation),
-          SYNC_RETRY,
-        )
+        counts[appliedOutcome]++
       }
       const remaining = yield* resumable(
         repository.listProviderOperationsByConnection(userId, connection.id),
@@ -1026,9 +1150,39 @@ export function disconnectIntegration(
       const links = (yield* repository.listMovementLinksByUser(userId)).filter(
         (link) => link.connectionId === connection.id,
       )
-      yield* repository.removeConnection(userId, connection.id)
+      const linkedOperationIds = new Set(links.map((link) => link.providerOperationId))
+      // Disconnect removes configuration, credential, previews and skipped
+      // records, but keeps the connection shell and the linked compatible
+      // records so a reconnect recognizes existing movements by
+      // (connection, externalId) instead of duplicating them.
+      const removable = operations.filter(
+        (operation) =>
+          operation.compatibility !== 'compatible' || !linkedOperationIds.has(operation.id),
+      )
+      const removableIds = new Set(removable.map((operation) => operation.id))
+      const removedLinks = links.filter((link) => removableIds.has(link.providerOperationId))
+      yield* repository.removePreviewsByConnection(userId, connection.id)
+      for (const operation of removable) {
+        yield* repository.removeProviderOperation(userId, operation.id)
+      }
+      const updated = yield* repository.updateConnection(userId, connection.id, {
+        accountId: null,
+        settings: null,
+        cursor: null,
+        lastAttemptAt: null,
+        lastAttemptStatus: null,
+        lastError: null,
+        lastSuccessAt: null,
+        lastCounts: null,
+        needsAttention: false,
+      })
+      if (!updated) {
+        return yield* Effect.fail(
+          new IntegrationStateError({ message: 'La conexión ya no está disponible.' }),
+        )
+      }
       const remaining = (yield* repository.listConnectionsByUser(userId)).filter(
-        (item) => item.provider === connection.provider,
+        (item) => item.id !== connection.id && item.provider === connection.provider,
       )
       if (!remaining.length) {
         yield* credentials.removeByProvider(userId, connection.provider)
@@ -1041,16 +1195,17 @@ export function disconnectIntegration(
       yield* recordReadOnlyChange(userId, {
         entityType: 'integrationConnection',
         entityId: connection.id,
-        changeType: 'remove',
+        changeType: 'update',
+        payload: updated,
       })
-      for (const operation of operations) {
+      for (const operation of removable) {
         yield* recordReadOnlyChange(userId, {
           entityType: 'providerOperation',
           entityId: operation.id,
           changeType: 'remove',
         })
       }
-      for (const link of links) {
+      for (const link of removedLinks) {
         yield* recordReadOnlyChange(userId, {
           entityType: 'movementLink',
           entityId: link.id,

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AuthPrincipal } from '../../../../src/lib/server/auth/principal'
 import * as accountsRepository from '../../../../src/db/repositories/accounts'
 import * as userSettingsRepository from '../../../../src/db/repositories/user-settings'
-import * as bitvavoRepository from '../../../../src/db/repositories/bitvavo'
+import * as integrationsRepository from '../../../../src/db/repositories/integrations'
 import { createTestDb, type TestDatabase } from '../setup'
 import { seedUser } from '../repositories/fixtures'
 import { runWithDb } from '../../../../src/db/database'
@@ -193,10 +193,10 @@ describe('POST /api/state/reset', () => {
     )
     await runWithDb(
       testDb.db,
-      bitvavoRepository.ensureConnection(principal.userId, {
+      integrationsRepository.createConnection(principal.userId, {
+        provider: 'bitvavo',
         accountId: account.id,
-        startDate: '2025-01-01',
-        timeZone: 'Europe/Madrid',
+        settings: { startDate: '2025-01-01', timeZone: 'Europe/Madrid' },
       }),
     )
     await runWithDb(
@@ -228,8 +228,8 @@ describe('POST /api/state/reset', () => {
     const accounts = await runWithDb(testDb.db, accountsRepository.listByUser(principal.userId))
     expect(accounts).toEqual([])
     expect(
-      await runWithDb(testDb.db, bitvavoRepository.getConnection(principal.userId)),
-    ).toBeUndefined()
+      await runWithDb(testDb.db, integrationsRepository.listConnectionsByUser(principal.userId)),
+    ).toEqual([])
   })
 
   it('rejects deleting an account still used by a Bitvavo connection', async () => {
@@ -244,10 +244,10 @@ describe('POST /api/state/reset', () => {
     )
     await runWithDb(
       testDb.db,
-      bitvavoRepository.ensureConnection(principal.userId, {
+      integrationsRepository.createConnection(principal.userId, {
+        provider: 'bitvavo',
         accountId: account.id,
-        startDate: '2025-01-01',
-        timeZone: 'Europe/Madrid',
+        settings: { startDate: '2025-01-01', timeZone: 'Europe/Madrid' },
       }),
     )
 

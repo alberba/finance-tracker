@@ -24,23 +24,10 @@ function movement(overrides: Partial<Transaction> = {}): Transaction {
     categoryId: 'Cripto',
     description: 'Compra',
     amount: 100,
-    // An imported operation publishes only its declaration and description,
-    // so the test stays on the link decision instead of reference resolution.
-    remoteOperation: {
-      provider: 'bitvavo',
-      externalId: 'ext-1',
-      executedAt: '2026-01-10T09:30:00.000Z',
-      timeZone: 'Europe/Madrid',
-      date: '2026-01-10',
-      time: '09:30',
-      side: 'buy',
-      symbol: 'BTC-EUR',
-      quantity: '0.001',
-      unitPrice: '100',
-      fee: '0',
-      cashAmount: '0.1',
-      currency: 'EUR',
-    },
+    // A provider-governed movement publishes only its declaration and
+    // description, so the test stays on the link decision instead of
+    // reference resolution.
+    provenance: { provider: 'broker-x', externalId: 'ext-1', recurring: false },
     ...overrides,
   }
 }

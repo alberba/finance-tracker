@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as accounts from '../../../../src/db/repositories/accounts'
-import { applyOperation } from '../../../../src/db/repositories/bitvavo'
+import * as integrationsRepository from '../../../../src/db/repositories/integrations'
 import * as market from '../../../../src/db/repositories/market'
+import * as transactionsRepository from '../../../../src/db/repositories/transactions'
 import { listChangesSince } from '../../../../src/db/repositories/sync'
 import type { Db } from '../../../../src/db/client'
-import type { RemoteOperation } from '../../../../src/lib/bitvavo-types'
 import { transactions } from '../../../../src/db/schema'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useInvestmentStore } from '../../../../src/stores/investment'
@@ -620,21 +620,6 @@ describe('round trip: shared movement commands (#263)', () => {
 
 describe('round trip: imported movement protections (#263)', () => {
   let trip: RoundTrip
-  const remoteOperation: RemoteOperation = {
-    provider: 'bitvavo',
-    externalId: 'remote-purchase',
-    executedAt: '2026-09-12T08:30:15Z',
-    timeZone: 'Europe/Madrid',
-    date: '2026-09-12',
-    time: '10:30:15',
-    side: 'buy',
-    symbol: 'BTC',
-    quantity: '0.00008878285',
-    unitPrice: '76953',
-    fee: '0.01789334395',
-    cashAmount: '6.85',
-    currency: 'EUR',
-  }
 
   beforeEach(async () => {
     trip = await startRoundTrip(async (db, userId) => {
@@ -648,7 +633,82 @@ describe('round trip: imported movement protections (#263)', () => {
           openingBalance: 0,
         }),
       )
-      await runWithDb(db, applyOperation(userId, accountId, remoteOperation, null))
+      await runWithDb(
+        db,
+        accounts.create(userId, {
+          id: investmentAccountId,
+          name: 'Crypto',
+          kind: 'investment',
+          currency: 'EUR',
+          openingBalance: 0,
+        }),
+      )
+      const instrument = await runWithDb(
+        db,
+        market.createInstrument({
+          symbol: 'BTC',
+          market: 'cripto',
+          type: 'crypto',
+          currency: 'EUR',
+        }),
+      )
+      const movement = await runWithDb(
+        db,
+        transactionsRepository.create(userId, {
+          accountId,
+          destinationAccountId: investmentAccountId,
+          type: 'investment',
+          date: '2026-09-12',
+          description: 'Compra 0.00008878285 BTC',
+          amount: 6.85,
+          currency: 'EUR',
+          time: '10:30:15',
+          operation: {
+            instrumentId: instrument.id,
+            side: 'buy',
+            units: 0.00008878285,
+            unitPrice: 76953,
+            fee: 0.02,
+          },
+        }),
+      )
+      const connection = await runWithDb(
+        db,
+        integrationsRepository.createConnection(userId, {
+          provider: 'broker-x',
+          accountId,
+          settings: { startDate: '2019-01-01', timeZone: 'Europe/Madrid' },
+        }),
+      )
+      const operation = await runWithDb(
+        db,
+        integrationsRepository.createProviderOperation(userId, {
+          connectionId: connection.id,
+          provider: connection.provider,
+          externalId: 'remote-purchase',
+          executedAt: '2026-09-12T08:30:15.000Z',
+          timeZone: 'Europe/Madrid',
+          side: 'buy',
+          instrumentId: instrument.id,
+          symbol: 'BTC',
+          quantity: '0.00008878285',
+          unitPrice: '76953',
+          fee: '0.01789334395',
+          amount: '6.85',
+          currency: 'EUR',
+        }),
+      )
+      await runWithDb(
+        db,
+        integrationsRepository.createMovementLink(userId, {
+          provider: connection.provider,
+          connectionId: connection.id,
+          providerOperationId: operation.id,
+          transactionId: movement.id,
+          role: 'origin',
+          reason: 'Importación automática',
+        }),
+      )
     })
   })
   afterEach(() => trip.cleanup())

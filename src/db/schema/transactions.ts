@@ -1,6 +1,6 @@
 /** Transactions and their optional investment-trade extension. */
 
-import { check, sqliteTable, text, integer, index, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { check, sqliteTable, text, integer, index } from 'drizzle-orm/sqlite-core'
 import { sql } from 'drizzle-orm'
 import {
   idColumn,
@@ -13,7 +13,6 @@ import {
 import { users } from './users'
 import { accounts, categories } from './accounts'
 import { marketInstruments } from './market'
-import type { RemoteOperation } from '../../lib/bitvavo-types'
 
 /**
  * A single ledger movement (income/expense/investment/transfer). Query
@@ -46,8 +45,6 @@ export const transactions = sqliteTable(
     // 1-12. The month the movement counts in when the user chose one other than
     // its date's; `null` derives it from `date`.
     accountingMonth: integer('accounting_month'),
-    externalId: text('external_id'),
-    remoteOperation: text('remote_operation', { mode: 'json' }).$type<RemoteOperation>(),
     createdAt: createdAtColumn(),
     updatedAt: updatedAtColumn(),
     version: versionColumn(),
@@ -58,7 +55,6 @@ export const transactions = sqliteTable(
     index('transactions_user_id_date_idx').on(table.userId, table.date),
     // Per-account statement view.
     index('transactions_user_id_account_id_date_idx').on(table.userId, table.accountId, table.date),
-    uniqueIndex('transactions_user_external_idx').on(table.userId, table.externalId),
     // #622: an investment operation always carries its account (the destination).
     check(
       'transactions_investment_destination_check',

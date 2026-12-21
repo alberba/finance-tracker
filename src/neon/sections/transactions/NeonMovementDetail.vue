@@ -4,6 +4,7 @@ import { computed, reactive, ref, useTemplateRef, watch } from 'vue'
 import type { Month } from '../../../lib/month'
 import { formatDecimalInput, parseDecimal } from '../../../lib/number'
 import { categoryNameOf } from '../../../lib/categories'
+import { isProviderGoverned } from '../../../domain/transactions/provenance'
 import type { Transaction } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMovementsStore } from '../../../stores/movements'
@@ -18,7 +19,7 @@ import type { AmountTone, MovementDetail } from './registry-view-model'
 // description (artboard «Movimientos», open row). «Editar» turns it into the
 // form of the artboard (amount, description, category, date and the month it
 // counts in) and «Guardar» saves through the movements store, with its
-// validations. A Bitvavo operation is read only. «Eliminar» is left to the
+// validations. A provider-governed movement is read only. «Eliminar» is left to the
 // registry, which offers to undo it.
 const props = defineProps<{
   movement: Transaction | null
@@ -40,7 +41,7 @@ const TONE: Record<AmountTone, string> = {
   text: 'text-text',
 }
 
-const locked = computed(() => Boolean(props.movement?.remoteOperation))
+const locked = computed(() => isProviderGoverned(props.movement))
 const categories = computed(() => {
   const movement = props.movement
   if (!movement) return []
@@ -59,12 +60,9 @@ const categories = computed(() => {
 })
 
 // Every opening starts in reading mode.
-watch(
-  [open, () => props.movement?.id],
-  () => {
-    editing.value = false
-  },
-)
+watch([open, () => props.movement?.id], () => {
+  editing.value = false
+})
 
 function startEdit(): void {
   const movement = props.movement
@@ -219,7 +217,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
           </div>
         </div>
         <p v-if="locked" class="text-muted text-[14px]">
-          Viene de Bitvavo: se cambia desde Inversión.
+          Viene de una integración externa: los campos financieros se cambian desde Inversión.
         </p>
       </template>
     </template>

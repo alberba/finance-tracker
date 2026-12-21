@@ -12,6 +12,7 @@ import * as goalsRepository from '../../../../src/db/repositories/goals'
 import * as wealthRepository from '../../../../src/db/repositories/wealth'
 import * as contributionsRepository from '../../../../src/db/repositories/contributions'
 import * as marketRepository from '../../../../src/db/repositories/market'
+import * as integrationsRepository from '../../../../src/db/repositories/integrations'
 import * as stockeventsSymbolMappingsRepository from '../../../../src/db/repositories/stockevents-symbol-mappings'
 import * as stockeventsCashMappingsRepository from '../../../../src/db/repositories/stockevents-cash-mappings'
 import * as syncRepository from '../../../../src/db/repositories/sync'
@@ -41,6 +42,9 @@ function comparable(exported: Row): Row {
   for (const row of (exported.transactions as Row[] | undefined) ?? []) {
     names.set(String(row.id), `${String(row.date)}:${String(row.type)}:${String(row.amount)}`)
   }
+  for (const row of (exported.integrationConnections as Row[] | undefined) ?? []) {
+    names.set(String(row.id), `conexión:${String(row.provider)}`)
+  }
   const strip = (value: unknown): unknown => {
     if (Array.isArray(value)) {
       return value.map(strip).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
@@ -56,6 +60,8 @@ function comparable(exported: Row): Row {
           'categoryId',
           'recurringRuleId',
           'transactionId',
+          'connectionId',
+          'providerOperationId',
         ].includes(key) && typeof field === 'string'
           ? `→${names.get(field) ?? '?'}`
           : strip(field)
@@ -138,19 +144,49 @@ async function seedFullDataset(db: TestDatabase['db'], userId: string): Promise<
         unitPrice: 100,
         fee: 0.5,
       },
-      externalId: 'bitvavo-1',
-      remoteOperation: {
-        provider: 'bitvavo',
-        externalId: 'bitvavo-1',
-        executedAt: '2026-03-02T08:30:00Z',
-        timeZone: 'Europe/Madrid',
-        date: '2026-03-02',
-        time: '09:30',
-        side: 'buy',
-        symbol: 'VWCE',
-        quantity: '2.5',
-        unitPrice: '100',
-      } as never,
+    }),
+  )
+  const connection = await runWithDb(
+    db,
+    integrationsRepository.createConnection(userId, {
+      provider: 'broker-x',
+      accountId: account.id,
+      settings: { startDate: '2026-01-01', timeZone: 'Europe/Madrid' },
+      cursor: '2026-03-02T08:30:00.000Z',
+      lastAttemptAt: '2026-03-02T08:30:00.000Z',
+      lastAttemptStatus: 'success',
+      lastSuccessAt: '2026-03-02T08:30:00.000Z',
+      lastCounts: { created: 1, updated: 0, unchanged: 0, skipped: 0 },
+    }),
+  )
+  const providerOperation = await runWithDb(
+    db,
+    integrationsRepository.createProviderOperation(userId, {
+      connectionId: connection.id,
+      provider: connection.provider,
+      externalId: 'ext-1',
+      executedAt: '2026-03-02T08:30:00.000Z',
+      timeZone: 'Europe/Madrid',
+      side: 'buy',
+      instrumentId: instrument.id,
+      symbol: 'VWCE',
+      quantity: '2.5',
+      unitPrice: '100',
+      fee: '0.5',
+      amount: '250.5',
+      currency: 'EUR',
+    }),
+  )
+  await runWithDb(
+    db,
+    integrationsRepository.createMovementLink(userId, {
+      provider: connection.provider,
+      connectionId: connection.id,
+      providerOperationId: providerOperation.id,
+      transactionId: investmentMovement.id,
+      role: 'origin',
+      reason: 'Enlace de prueba',
+      linkedAt: '2026-03-02T09:00:00.000Z',
     }),
   )
   await runWithDb(

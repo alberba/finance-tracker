@@ -2,7 +2,8 @@
 import { computed, onMounted } from 'vue'
 
 import { useBitvavoImport } from '../../../composables/useBitvavoImport'
-import { formatLongDate, formatShortDate } from '../../../lib/format'
+import type { IntegrationPreviewOperation } from '../../../lib/integration-types'
+import { dateInZone, formatLongDate, formatShortDate } from '../../../lib/format'
 import { getPathFromSection } from '../../../scripts/app/dashboard-section-routing'
 import NeonButton from '../../ui/NeonButton.vue'
 import {
@@ -39,6 +40,12 @@ const toResolve = computed(() => preview.value?.operations.filter(needsResolutio
 const since = computed(() =>
   form.startDate ? `desde el ${formatLongDate(form.startDate)} · ${form.timeZone}` : form.timeZone,
 )
+
+function operationDate(operation: IntegrationPreviewOperation): string {
+  return operation.executedAt && operation.timeZone
+    ? dateInZone(operation.executedAt, operation.timeZone)
+    : ''
+}
 
 async function importAll(): Promise<void> {
   const current = summary.value
@@ -99,7 +106,7 @@ async function importAll(): Promise<void> {
           <li v-for="operation in toResolve" :key="operation.externalId">
             <label class="grid gap-1.5">
               <span class="text-muted text-meta font-bold">
-                Resolver {{ operation.symbol }} del {{ formatShortDate(operation.date) }}
+                Resolver {{ operation.symbol }} del {{ formatShortDate(operationDate(operation)) }}
               </span>
               <select
                 v-model="resolutions[operation.externalId]"

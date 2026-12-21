@@ -85,12 +85,13 @@ export const STATE_COLLECTIONS: Record<SyncEntityType, (state: State) => unknown
  * when the catalog instrument decoded `assetClass` to `type`, by #659 when
  * the read-only integration collections joined the bootstrap, by #654 when
  * recurring templates replaced their loose `symbol` with the catalog
- * `instrumentId`, and by #656 when occurrences gained nullable historical rule
- * ids and their rule snapshot). A cache written by another shape version is discarded
- * whole (bootstrap and
+ * `instrumentId`, by #656 when occurrences gained nullable historical rule
+ * ids and their rule snapshot, and by #661 when the transaction's provider
+ * fields were removed in favour of generic provenance links). A cache written
+ * by another shape version is discarded whole (bootstrap and
  * per-entity stores, never the outbox) and the next sync is a full one.
  */
-export const READ_MODEL_SHAPE_VERSION = 5
+export const READ_MODEL_SHAPE_VERSION = 6
 
 export interface RemoteChange {
   revision?: number

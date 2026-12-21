@@ -8,7 +8,7 @@
  * the flat shape is what the read model and the `State` hold as the
  * movement's own fields. Nobody else builds either shape by hand: the
  * movement command builder nests, the row decoding flattens, the JSON
- * backup export nests, the demo bootstrap and the Bitvavo sync payloads
+ * backup export nests, the demo bootstrap and the provider sync payloads
  * nest. The DB columns (`quantity` text, `unit_price`) never appear here:
  * translating them is the transactions repository's own job, below this
  * module.

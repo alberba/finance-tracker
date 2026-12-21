@@ -19,8 +19,13 @@ import {
   toMinorUnits,
   toUnitPriceDecimal,
 } from '../../lib/money'
-import type { RemoteOperation } from '../../lib/bitvavo-types'
-import { investmentTradeDetails, movementLinks, pendingMovements, transactions } from '../schema'
+import {
+  investmentTradeDetails,
+  movementLinks,
+  pendingMovements,
+  transactions,
+  userInstruments,
+} from '../schema'
 import {
   type Db,
   RejectedCommandError,
@@ -77,9 +82,6 @@ export interface CreateTransactionInput {
   declared?: boolean
   accountingMonth?: number | null
   operation?: MovementOperationInput | null
-  /** Provider identity of an imported movement (Bitvavo); only a backup restore sets it here. */
-  externalId?: string | null
-  remoteOperation?: RemoteOperation | null
 }
 
 export interface UpdateTransactionInput {
@@ -172,8 +174,6 @@ async function createSql(
       time: input.time ?? null,
       declared: input.declared ?? false,
       accountingMonth: input.accountingMonth ?? null,
-      externalId: input.externalId ?? null,
-      remoteOperation: input.remoteOperation ?? null,
       createdAt: now,
       updatedAt: now,
     })
@@ -204,14 +204,33 @@ async function updateSql(
     return undefined
   }
   const linked = await hasMovementLinkSql(db, userId, id)
-  if (existing.remoteOperation || linked) {
-    const allowed = new Set(['declared', 'description', 'categoryId'])
-    if (Object.keys(input).some((key) => !allowed.has(key))) {
+  if (linked) {
+    // Provider-governed movement: financial fields come from its external
+    // record; local fields (description, category, declared, accounting
+    // month, account and instrument) remain editable.
+    const governed = ['type', 'date', 'amount', 'currency', 'time', 'destinationAccountId']
+    if (Object.keys(input).some((key) => governed.includes(key))) {
       throw new RejectedCommandError(
-        existing.remoteOperation
-          ? 'Bitvavo gobierna los campos financieros de este movimiento.'
-          : 'El proveedor gobierna los campos financieros de este movimiento.',
+        'El proveedor gobierna los campos financieros de este movimiento.',
       )
+    }
+    if (input.operation !== undefined) {
+      const current = await getTradeDetailByTransactionSql(db, userId, id)
+      if (!current || !input.operation) {
+        throw new RejectedCommandError(
+          'El proveedor gobierna los campos financieros de este movimiento.',
+        )
+      }
+      const unchangedFinancials =
+        input.operation.side === current.side &&
+        input.operation.units === current.units &&
+        input.operation.unitPrice === current.unitPrice &&
+        input.operation.fee === current.fee
+      if (!unchangedFinancials) {
+        throw new RejectedCommandError(
+          'El proveedor gobierna los campos financieros de este movimiento.',
+        )
+      }
     }
   }
   await assertOwnedReferences(db, userId, {
@@ -339,8 +358,6 @@ async function removeSql(
   if (!existing) {
     return false
   }
-  if (existing.remoteOperation)
-    throw new RejectedCommandError('No se puede borrar un movimiento de Bitvavo.')
   if (await hasMovementLinkSql(db, userId, id))
     throw new RejectedCommandError('No se puede borrar un movimiento con vínculo externo.')
   // #656: the occurrence linked to a deleted movement must not keep a dangling
@@ -587,6 +604,263 @@ async function removeTradeDetailSql(db: Db, userId: string, id: string): Promise
   return true
 }
 
+export interface ProviderMovementDetailInput {
+  instrumentId: string
+  side: string
+  quantity: string
+  unitPrice: string
+  fee: string
+  currency: string
+}
+
+export interface WriteProviderMovementInput {
+  id: string
+  accountId: string
+  destinationAccountId: string | null
+  date: string
+  time?: string | null
+  amountMinor: number
+  currency: string
+  defaultDescription: string
+  type?: string
+  /** Bump and publish even when every stored value already matches (a new link). */
+  forceUpdate?: boolean
+  detail: ProviderMovementDetailInput
+}
+
+export interface ProviderMovementWriteResult {
+  row: TransactionRow
+  detail: InvestmentTradeDetailRow
+  outcome: 'created' | 'updated' | 'unchanged'
+}
+
+/**
+ * Server-owned write of a movement governed by a provider link: creates the
+ * movement (or updates its financial fields and operation) while preserving
+ * local metadata (description, category, declared, accounting month, account,
+ * destination and instrument) on corrections and explicit links.
+ */
+async function writeProviderMovementSql(
+  db: Db,
+  userId: string,
+  input: WriteProviderMovementInput,
+): Promise<ProviderMovementWriteResult> {
+  const [existing] = await db
+    .select()
+    .from(transactions)
+    .where(and(eq(transactions.id, input.id), eq(transactions.userId, userId)))
+  const [existingDetail] = existing
+    ? await db
+        .select()
+        .from(investmentTradeDetails)
+        .where(
+          and(
+            eq(investmentTradeDetails.transactionId, input.id),
+            eq(investmentTradeDetails.userId, userId),
+          ),
+        )
+    : []
+  const now = nowIso()
+  const amountMinor = input.amountMinor
+  const unitPrice = toUnitPriceDecimal(input.detail.unitPrice)
+  const feeMinor = toMinorUnits(input.detail.fee, input.detail.currency)
+
+  if (!existing) {
+    const [stored] = await db
+      .insert(transactions)
+      .values({
+        id: input.id,
+        userId,
+        accountId: input.accountId,
+        categoryId: null,
+        destinationAccountId: input.destinationAccountId,
+        type: input.type ?? 'investment',
+        date: input.date,
+        description: input.defaultDescription,
+        amountMinor,
+        currency: input.currency,
+        time: input.time ?? null,
+        declared: false,
+        accountingMonth: null,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning()
+    const [detailRow] = await db
+      .insert(investmentTradeDetails)
+      .values({
+        userId,
+        transactionId: stored.id,
+        instrumentId: input.detail.instrumentId,
+        side: input.detail.side,
+        quantity: input.detail.quantity,
+        unitPrice,
+        feeMinor,
+        currency: input.detail.currency,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning()
+    return {
+      row: toTransactionRow(stored),
+      detail: toInvestmentTradeDetailRow(detailRow),
+      outcome: 'created',
+    }
+  }
+
+  const desired = {
+    accountId: existing.accountId,
+    destinationAccountId: existing.destinationAccountId ?? input.destinationAccountId,
+    type: input.type ?? 'investment',
+    date: input.date,
+    description: existing.description ?? input.defaultDescription,
+    amountMinor,
+    currency: input.currency,
+    time: input.time ?? null,
+    instrumentId: existingDetail?.instrumentId ?? input.detail.instrumentId,
+    side: input.detail.side,
+    quantity: input.detail.quantity,
+    unitPrice,
+    feeMinor,
+    detailCurrency: input.detail.currency,
+  }
+  const rowUnchanged =
+    existing.accountId === desired.accountId &&
+    existing.destinationAccountId === desired.destinationAccountId &&
+    existing.type === desired.type &&
+    existing.date === desired.date &&
+    existing.description === desired.description &&
+    existing.amountMinor === desired.amountMinor &&
+    existing.currency === desired.currency &&
+    existing.time === desired.time
+  const detailUnchanged =
+    existingDetail !== undefined &&
+    existingDetail.instrumentId === desired.instrumentId &&
+    existingDetail.side === desired.side &&
+    existingDetail.quantity === desired.quantity &&
+    existingDetail.unitPrice === desired.unitPrice &&
+    existingDetail.feeMinor === desired.feeMinor &&
+    existingDetail.currency === desired.detailCurrency
+  if (rowUnchanged && detailUnchanged && existingDetail && !input.forceUpdate) {
+    return {
+      row: toTransactionRow(existing),
+      detail: toInvestmentTradeDetailRow(existingDetail),
+      outcome: 'unchanged',
+    }
+  }
+
+  const [stored] = await db
+    .update(transactions)
+    .set({
+      accountId: desired.accountId,
+      destinationAccountId: desired.destinationAccountId,
+      type: desired.type,
+      date: desired.date,
+      description: desired.description,
+      amountMinor: desired.amountMinor,
+      currency: desired.currency,
+      time: desired.time,
+      updatedAt: now,
+      version: existing.version + 1,
+    })
+    .where(and(eq(transactions.id, input.id), eq(transactions.userId, userId)))
+    .returning()
+  let detailRow: typeof investmentTradeDetails.$inferSelect
+  if (existingDetail) {
+    const [updatedDetail] = await db
+      .update(investmentTradeDetails)
+      .set({
+        instrumentId: desired.instrumentId,
+        side: desired.side,
+        quantity: desired.quantity,
+        unitPrice: desired.unitPrice,
+        feeMinor: desired.feeMinor,
+        currency: desired.detailCurrency,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(investmentTradeDetails.id, existingDetail.id),
+          eq(investmentTradeDetails.userId, userId),
+        ),
+      )
+      .returning()
+    detailRow = updatedDetail
+  } else {
+    const [insertedDetail] = await db
+      .insert(investmentTradeDetails)
+      .values({
+        userId,
+        transactionId: input.id,
+        instrumentId: desired.instrumentId,
+        side: desired.side,
+        quantity: desired.quantity,
+        unitPrice: desired.unitPrice,
+        feeMinor: desired.feeMinor,
+        currency: desired.detailCurrency,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning()
+    detailRow = insertedDetail
+  }
+  return {
+    row: toTransactionRow(stored),
+    detail: toInvestmentTradeDetailRow(detailRow),
+    outcome: 'updated',
+  }
+}
+
+async function linkMovementInstrumentSql(
+  db: Db,
+  userId: string,
+  transactionId: string,
+  instrumentId: string,
+): Promise<{ row: TransactionRow; detail: InvestmentTradeDetailRow }> {
+  const existing = await getSql(db, userId, transactionId)
+  if (!existing) {
+    throw new RejectedCommandError('Movimiento no encontrado.')
+  }
+  if (!(await hasMovementLinkSql(db, userId, transactionId))) {
+    throw new RejectedCommandError('El movimiento no tiene un vínculo con un proveedor externo.')
+  }
+  const [link] = await db
+    .select({ id: userInstruments.id })
+    .from(userInstruments)
+    .where(and(eq(userInstruments.userId, userId), eq(userInstruments.instrumentId, instrumentId)))
+    .limit(1)
+  if (!link) {
+    throw new RejectedCommandError('Instrumento no disponible para este usuario.')
+  }
+  const detail = await getTradeDetailByTransactionSql(db, userId, transactionId)
+  if (!detail) {
+    throw new RejectedCommandError('Operación ausente.')
+  }
+  const now = nowIso()
+  const [stored] = await db
+    .update(transactions)
+    .set({ version: sql`${transactions.version} + 1`, updatedAt: now })
+    .where(and(eq(transactions.id, transactionId), eq(transactions.userId, userId)))
+    .returning()
+  if (!stored) {
+    throw new RejectedCommandError('Movimiento no encontrado.')
+  }
+  const [rawDetail] = await db
+    .update(investmentTradeDetails)
+    .set({ instrumentId, updatedAt: now })
+    .where(
+      and(
+        eq(investmentTradeDetails.transactionId, transactionId),
+        eq(investmentTradeDetails.userId, userId),
+      ),
+    )
+    .returning()
+  return {
+    row: toTransactionRow(stored),
+    detail: rawDetail ? toInvestmentTradeDetailRow(rawDetail) : detail,
+  }
+}
+
 export const listByUser = lift(listByUserSql)
 export const get = lift(getSql)
 export const create = lift(createSql)
@@ -598,3 +872,5 @@ export const getTradeDetailByTransaction = lift(getTradeDetailByTransactionSql)
 export const listTradeDetailsByTransactions = lift(listTradeDetailsByTransactionsSql)
 export const createTradeDetail = lift(createTradeDetailSql)
 export const removeTradeDetail = lift(removeTradeDetailSql)
+export const writeProviderMovement = lift(writeProviderMovementSql)
+export const linkMovementInstrument = lift(linkMovementInstrumentSql)

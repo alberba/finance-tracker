@@ -192,8 +192,10 @@ export interface LedgerRowView {
   tone: AmountTone
   /** Accessible name of the row's button: what, when and how much. */
   label: string
-  /** A Bitvavo operation: read only here. */
+  /** Provider-governed movement via its provenance link: read only here. */
   remote: boolean
+  /** Provider id from the movement's link, for its generic provenance badge. */
+  provider: string | null
 }
 
 export interface LedgerDayView {
@@ -239,7 +241,8 @@ export function ledgerRow(tx: Transaction, context: LedgerContext): LedgerRowVie
     amount,
     tone: amountTone(tx.type),
     label: `${description}, ${dayLabel(tx.date, context.today).toLowerCase()}, ${amount}`,
-    remote: Boolean(tx.remoteOperation),
+    remote: Boolean(tx.provenance?.provider),
+    provider: tx.provenance?.provider ?? null,
   }
 }
 
