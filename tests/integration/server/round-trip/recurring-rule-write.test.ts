@@ -3,6 +3,7 @@ import { getActivePinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import * as accounts from '../../../../src/db/repositories/accounts'
+import * as market from '../../../../src/db/repositories/market'
 import { runWithDb } from '../../../../src/db/database'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useRecurringStore } from '../../../../src/stores/recurring'
@@ -19,6 +20,7 @@ interface Seeded {
   viviendaId: string
   criptoId: string
   fondoId: string
+  instrumentId: string
 }
 
 let trip: RoundTrip
@@ -75,6 +77,16 @@ async function seedRows(
     db,
     accounts.createCategory(userId, { name: 'Fondo de emergencia', kind: 'saving' }),
   )
+  const btc = await runWithDb(
+    db,
+    market.createInstrument({
+      symbol: 'BTC',
+      market: 'cripto',
+      type: 'crypto',
+      currency: 'EUR',
+    }),
+  )
+  await runWithDb(db, market.createUserInstrument(userId, { instrumentId: btc.id }))
   return {
     accountId: account.id,
     savingsId: savings.id,
@@ -82,6 +94,7 @@ async function seedRows(
     viviendaId: vivienda.id,
     criptoId: cripto.id,
     fondoId: fondo.id,
+    instrumentId: btc.id,
   }
 }
 
@@ -117,6 +130,7 @@ describe('regla recurrente durable (#493)', () => {
       viviendaId: financial.state.categories.find((c) => c.name === 'Vivienda')!.id,
       criptoId: financial.state.categories.find((c) => c.name === 'Cripto')!.id,
       fondoId: financial.state.categories.find((c) => c.name === 'Fondo de emergencia')!.id,
+      instrumentId: financial.state.instruments.find((item) => item.symbol === 'BTC')!.id,
     }
   })
 
@@ -287,7 +301,7 @@ describe('regla recurrente durable (#493)', () => {
         categoryId: seeded.criptoId,
         description: 'Compra BTC',
         amount: 10010,
-        symbol: 'btc',
+        instrumentId: ids.instrumentId,
         side: 'buy' as const,
         units: 0.5,
         unitPrice: 20000,
@@ -297,6 +311,7 @@ describe('regla recurrente durable (#493)', () => {
       transaction: (ids: Seeded) => ({
         type: 'investment',
         destinationAccountId: ids.brokerId,
+        instrumentId: ids.instrumentId,
         symbol: 'BTC',
         side: 'buy',
         units: 0.5,

@@ -14,6 +14,7 @@ import {
   type Db,
   RejectedCommandError,
   assertOwnedReferences,
+  assertInstrumentTracked,
   assertInvestmentDestination,
   assertSavingAccounts,
   clientIdentity,
@@ -48,7 +49,7 @@ export interface CreateRecurringRuleInput {
   endDate?: string | null
   lastExecutionDate?: string | null
   nextRunDate?: string | null
-  symbol?: string | null
+  instrumentId?: string | null
   side?: string | null
   units?: number | null
   unitPrice?: number | null
@@ -71,7 +72,7 @@ export interface UpdateRecurringRuleInput {
   endDate?: string | null
   lastExecutionDate?: string | null
   nextRunDate?: string | null
-  symbol?: string | null
+  instrumentId?: string | null
   side?: string | null
   units?: number | null
   unitPrice?: number | null
@@ -94,17 +95,28 @@ function toRow(row: typeof recurringRules.$inferSelect): RecurringRuleRow {
 /** The operation columns, in write shape — `null` on a non-investment rule. */
 function operationValues(
   input: {
-    symbol?: string | null
+    instrumentId?: string | null
     side?: string | null
     units?: number | null
     unitPrice?: number | null
     fee?: number | null
     time?: string | null
   },
+  type: string,
   currency: string,
 ) {
+  if (!isTrade(type)) {
+    return {
+      instrumentId: null,
+      side: null,
+      units: null,
+      unitPrice: null,
+      feeMinor: null,
+      time: input.time ?? null,
+    }
+  }
   return {
-    symbol: input.symbol ?? null,
+    instrumentId: input.instrumentId ?? null,
     side: input.side ?? null,
     units: input.units === null || input.units === undefined ? null : String(input.units),
     unitPrice:
@@ -142,13 +154,21 @@ async function createSql(
   const destinationAccountId = carriesDestination(input.type)
     ? (input.destinationAccountId ?? null)
     : null
+  let instrumentId: string | null = null
   if (isTransfer(input.type)) {
     if (!destinationAccountId) {
       throw new RejectedCommandError('El ahorro necesita una cuenta destino.')
     }
     await assertSavingAccounts(db, userId, { accountId: input.accountId, destinationAccountId })
-  } else if (isTrade(input.type) && destinationAccountId) {
+  } else if (isTrade(input.type)) {
+    if (!destinationAccountId) {
+      throw new RejectedCommandError('La inversión necesita una cuenta destino.')
+    }
     await assertInvestmentDestination(db, userId, destinationAccountId)
+    if (!input.instrumentId) {
+      throw new RejectedCommandError('La inversión necesita su operación e instrumento.')
+    }
+    instrumentId = await assertInstrumentTracked(db, userId, input.instrumentId)
   }
   const now = nowIso()
   const [row] = await db
@@ -169,7 +189,7 @@ async function createSql(
       endDate: input.endDate ?? null,
       lastExecutionDate: input.lastExecutionDate ?? null,
       nextRunDate: input.nextRunDate ?? null,
-      ...operationValues(input, input.currency),
+      ...operationValues({ ...input, instrumentId }, input.type, input.currency),
       status: input.status ?? 'active',
       createdAt: now,
       updatedAt: now,
@@ -200,8 +220,12 @@ async function updateSql(
   const nextDestination = !carriesDestination(nextType)
     ? null
     : input.destinationAccountId === undefined
-      ? existing.destinationAccountId
+      ? nextType === existing.type
+        ? existing.destinationAccountId
+        : null
       : input.destinationAccountId
+  let nextInstrumentId =
+    !isTrade(nextType) || input.instrumentId === undefined ? null : input.instrumentId
   if (isTransfer(nextType)) {
     if (!nextDestination) {
       throw new RejectedCommandError('El ahorro necesita una cuenta destino.')
@@ -210,12 +234,19 @@ async function updateSql(
       accountId: nextAccountId,
       destinationAccountId: nextDestination,
     })
-  } else if (
-    isTrade(nextType) &&
-    nextDestination &&
-    nextDestination !== existing.destinationAccountId
-  ) {
-    await assertInvestmentDestination(db, userId, nextDestination)
+  } else if (isTrade(nextType)) {
+    if (!nextDestination) {
+      throw new RejectedCommandError('La inversión necesita una cuenta destino.')
+    }
+    if (nextDestination !== existing.destinationAccountId) {
+      await assertInvestmentDestination(db, userId, nextDestination)
+    }
+    const targetInstrumentId =
+      nextInstrumentId ?? (existing.type === nextType ? existing.instrumentId : null)
+    if (!targetInstrumentId) {
+      throw new RejectedCommandError('La inversión necesita su operación e instrumento.')
+    }
+    nextInstrumentId = await assertInstrumentTracked(db, userId, targetInstrumentId)
   }
   const [row] = await db
     .update(recurringRules)
@@ -238,13 +269,14 @@ async function updateSql(
       nextRunDate: input.nextRunDate === undefined ? existing.nextRunDate : input.nextRunDate,
       ...operationValues(
         {
-          symbol: input.symbol === undefined ? existing.symbol : input.symbol,
+          instrumentId: nextInstrumentId,
           side: input.side === undefined ? existing.side : input.side,
           units: input.units === undefined ? existing.units : input.units,
           unitPrice: input.unitPrice === undefined ? existing.unitPrice : input.unitPrice,
           fee: input.fee === undefined ? existing.fee : input.fee,
           time: input.time === undefined ? existing.time : input.time,
         },
+        nextType,
         nextCurrency,
       ),
       status: input.status ?? existing.status,
@@ -318,7 +350,7 @@ async function bulkInsertSql(
         endDate: input.endDate ?? null,
         lastExecutionDate: input.lastExecutionDate ?? null,
         nextRunDate: input.nextRunDate ?? null,
-        ...operationValues(input, input.currency),
+        ...operationValues(input, input.type, input.currency),
         status: input.status ?? 'active',
         createdAt: now,
         updatedAt: now,

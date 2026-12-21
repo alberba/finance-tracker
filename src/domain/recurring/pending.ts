@@ -79,7 +79,7 @@ function createPendingMovement(
     categoryId: rule.categoryId,
     description: rule.description,
     amount: rule.amount,
-    ...(rule.symbol ? { symbol: rule.symbol } : {}),
+    ...(rule.instrumentId ? { instrumentId: rule.instrumentId } : {}),
     ...(rule.side ? { side: rule.side } : {}),
     ...(rule.units !== undefined ? { units: rule.units } : {}),
     ...(rule.unitPrice !== undefined ? { unitPrice: rule.unitPrice } : {}),
@@ -103,7 +103,7 @@ export interface PendingMovementEdit {
   description: string
   amount: number
   type?: TransactionType
-  symbol?: string
+  instrumentId?: string
   side?: InvestmentSide
   units?: number
   unitPrice?: number
@@ -127,7 +127,7 @@ export interface ResolvedPendingEdit {
   description: string
   amount: number
   signedAmount: number
-  symbol?: string
+  instrumentId?: string
   side?: InvestmentSide
   units?: number
   unitPrice?: number
@@ -144,7 +144,7 @@ export function resolvePendingEdit(
   const investment = isTrade(type)
     ? computeInvestmentMovement({
         side: edit.side ?? pending.side ?? 'buy',
-        symbol: edit.symbol ?? pending.symbol ?? '',
+        symbol: '',
         units: edit.units ?? pending.units ?? 0,
         unitPrice: edit.unitPrice ?? pending.unitPrice ?? 0,
         fee: edit.fee ?? pending.fee ?? 0,
@@ -181,7 +181,7 @@ export function resolvePendingEdit(
     signedAmount: investment ? investment.signedAmount : amount,
     ...(investment
       ? {
-          symbol: investment.normalizedSymbol,
+          instrumentId: edit.instrumentId ?? pending.instrumentId,
           side: edit.side ?? pending.side ?? 'buy',
           units: investment.normalizedUnits,
           unitPrice: investment.normalizedUnitPrice,
@@ -203,7 +203,10 @@ export function isValidPendingEdit(fields: ResolvedPendingEdit): boolean {
     fields.description &&
     fields.amount > 0 &&
     (!isTrade(fields.type) ||
-      (fields.symbol && (fields.units ?? 0) > 0 && (fields.unitPrice ?? 0) > 0)),
+      (fields.instrumentId &&
+        fields.destinationAccountId &&
+        (fields.units ?? 0) > 0 &&
+        (fields.unitPrice ?? 0) > 0)),
   )
 }
 
@@ -240,7 +243,7 @@ export function confirmFieldsFromPending(pending: PendingMovement): ResolvedPend
     description: pending.description.trim(),
     amount: pending.amount,
     signedAmount: isTrade(pending.type) && pending.side === 'sell' ? -amount : amount,
-    symbol: pending.symbol,
+    instrumentId: pending.instrumentId,
     side: pending.side,
     units: pending.units,
     unitPrice: pending.unitPrice,
@@ -269,7 +272,7 @@ export function applyPendingEdit(
   current.description = fields.description
   current.amount = fields.amount
   if (isTrade(fields.type)) {
-    if (fields.symbol) current.symbol = fields.symbol
+    if (fields.instrumentId) current.instrumentId = fields.instrumentId
     if (fields.side) current.side = fields.side
     if (fields.units !== undefined) current.units = fields.units
     if (fields.unitPrice !== undefined) current.unitPrice = fields.unitPrice
@@ -283,14 +286,14 @@ export function applyPendingEdit(
 }
 
 function clearInvestmentFields(target: {
-  symbol?: string
+  instrumentId?: string
   side?: InvestmentSide
   units?: number
   unitPrice?: number
   fee?: number
   time?: string
 }): void {
-  delete target.symbol
+  delete target.instrumentId
   delete target.side
   delete target.units
   delete target.unitPrice
@@ -314,7 +317,7 @@ export function buildPendingTransaction(
     categoryId: fields.categoryId,
     description: fields.description,
     amount: fields.signedAmount,
-    ...(fields.symbol ? { symbol: fields.symbol } : {}),
+    ...(fields.instrumentId ? { instrumentId: fields.instrumentId } : {}),
     ...(fields.side ? { side: fields.side } : {}),
     ...(fields.units !== undefined ? { units: fields.units } : {}),
     ...(fields.unitPrice !== undefined ? { unitPrice: fields.unitPrice } : {}),

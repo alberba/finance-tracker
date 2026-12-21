@@ -38,7 +38,7 @@ function investmentPending(overrides: Partial<PendingMovement> = {}): PendingMov
     categoryId: 'Cripto',
     description: 'Aportación BTC',
     amount: 100,
-    symbol: 'BTC',
+    instrumentId: 'i-btc',
     side: 'buy',
     units: 1,
     unitPrice: 100,
@@ -75,7 +75,26 @@ function setupState(pendingMovements: PendingMovement[]) {
       contributions: [],
       recurringRules: [],
       pendingMovements,
-      instruments: [],
+      instruments: [
+        {
+          id: 'i-btc',
+          type: 'crypto',
+          symbol: 'BTC',
+          market: 'cripto',
+          currency: 'EUR',
+          provider: 'coingecko',
+          active: true,
+        },
+        {
+          id: 'i-eth',
+          type: 'crypto',
+          symbol: 'ETH',
+          market: 'cripto',
+          currency: 'EUR',
+          provider: 'coingecko',
+          active: true,
+        },
+      ],
       quotes: {},
     }),
   )
@@ -135,7 +154,7 @@ describe('confirmPending — editing and confirming in one step (issue #408)', (
           categoryId: 'Cripto',
           description: 'Compra BTC',
           amount: 999,
-          symbol: 'btc',
+          instrumentId: 'i-btc',
           side: 'buy',
           units: 0.5,
           unitPrice: 20000,
@@ -147,6 +166,7 @@ describe('confirmPending — editing and confirming in one step (issue #408)', (
 
     expect(financialStore.transactions[0]).toMatchObject({
       type: 'investment',
+      instrumentId: 'i-btc',
       symbol: 'BTC',
       side: 'buy',
       units: 0.5,
@@ -170,7 +190,7 @@ describe('confirmPending — editing and confirming in one step (issue #408)', (
           categoryId: 'Cripto',
           description: 'Venta BTC',
           amount: 1,
-          symbol: 'BTC',
+          instrumentId: 'i-btc',
           side: 'sell',
           units: 2,
           unitPrice: 100,
@@ -200,7 +220,7 @@ describe('confirmPending — editing and confirming in one step (issue #408)', (
           amount: 50,
           type: 'investment',
           destinationAccountId: 'broker',
-          symbol: 'eth',
+          instrumentId: 'i-eth',
           side: 'buy',
           units: 2,
           unitPrice: 90,
@@ -211,6 +231,7 @@ describe('confirmPending — editing and confirming in one step (issue #408)', (
 
     expect(financialStore.transactions[0]).toMatchObject({
       type: 'investment',
+      instrumentId: 'i-eth',
       symbol: 'ETH',
       units: 2,
       unitPrice: 90,
@@ -301,6 +322,24 @@ describe('confirmPending — editing and confirming in one step (issue #408)', (
     expect((await recurringStore.confirmPending('pm-exp')).accepted).toBe(true)
 
     expect(financialStore.transactions[0]).toMatchObject({ date: '2024-02-01', month: 3 })
+  })
+
+  it('rejects an investment confirmation without a catalog instrument or destination (#654)', async () => {
+    const withoutInstrument = setupState([
+      investmentPending({ instrumentId: undefined, id: 'pm-no-inst' }),
+    ])
+    expect((await withoutInstrument.recurringStore.confirmPending('pm-no-inst')).accepted).toBe(
+      false,
+    )
+    expect(withoutInstrument.financialStore.transactions).toHaveLength(0)
+
+    const withoutDestination = setupState([
+      investmentPending({ destinationAccountId: undefined, id: 'pm-no-dest' }),
+    ])
+    expect((await withoutDestination.recurringStore.confirmPending('pm-no-dest')).accepted).toBe(
+      false,
+    )
+    expect(withoutDestination.financialStore.transactions).toHaveLength(0)
   })
 
   it('confirms without editing exactly as before', async () => {

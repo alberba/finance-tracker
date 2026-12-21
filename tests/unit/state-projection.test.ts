@@ -247,6 +247,7 @@ describe('projectSyncState', () => {
       active: true,
       lastExecutionDate: null,
       nextOccurrenceDate: null,
+      instrumentId: 'catalog-aapl',
     })
     b.pendingMovements = [
       {
@@ -264,7 +265,7 @@ describe('projectSyncState', () => {
         createdAt: '',
         updatedAt: '',
         amount: 500,
-        symbol: 'AAPL',
+        instrumentId: 'catalog-aapl',
         side: 'buy',
         units: 3,
         unitPrice: 166.66,
@@ -287,7 +288,7 @@ describe('projectSyncState', () => {
         type: 'investment',
         accountId: 'server-asset',
         categoryId: 'server-inv-cat',
-        symbol: 'AAPL',
+        instrumentId: 'catalog-aapl',
         side: 'buy',
         units: 3,
         unitPrice: 166.66,

@@ -192,7 +192,10 @@ const contributionAllocation = Schema.Struct({
  * investments.
  */
 const operationFields = {
-  symbol: optionalText,
+  // Catalog instrument id (#654): the template's operation references an
+  // instrument, never a loose symbol. Required on investment templates by the
+  // repository, absent on the rest.
+  instrumentId: optionalText,
   side: optionalText,
   units: Schema.optional(nullableFinite),
   unitPrice: Schema.optional(nullableFinite),
@@ -728,7 +731,7 @@ const subscriptionRowCodec = rowCodec(
 
 /** Operation columns a rule/pending carries flat; `null` on the row means absent in the State. */
 const operationRowFields = {
-  symbol: Schema.optional(nullableString),
+  instrumentId: Schema.optional(nullableString),
   side: Schema.optional(Schema.NullOr(investmentSide)),
   units: Schema.optional(nullableFinite),
   unitPrice: Schema.optional(nullableFinite),
@@ -736,7 +739,7 @@ const operationRowFields = {
   time: Schema.optional(nullableString),
 }
 const operationDecodedFields = {
-  symbol: Schema.optional(Schema.String),
+  instrumentId: Schema.optional(Schema.String),
   side: Schema.optional(investmentSide),
   units: Schema.optional(finite),
   unitPrice: Schema.optional(finite),
@@ -745,14 +748,14 @@ const operationDecodedFields = {
 }
 type InvestmentSideValue = Schema.Schema.Type<typeof investmentSide>
 const decodeOperationFields = (row: {
-  symbol?: string | null
+  instrumentId?: string | null
   side?: InvestmentSideValue | null
   units?: number | null
   unitPrice?: number | null
   fee?: number | null
   time?: string | null
 }) => ({
-  ...(row.symbol != null ? { symbol: row.symbol } : {}),
+  ...(row.instrumentId != null ? { instrumentId: row.instrumentId } : {}),
   ...(row.side != null ? { side: row.side } : {}),
   ...(row.units != null ? { units: row.units } : {}),
   ...(row.unitPrice != null ? { unitPrice: row.unitPrice } : {}),
@@ -760,14 +763,14 @@ const decodeOperationFields = (row: {
   ...(row.time != null ? { time: row.time } : {}),
 })
 const encodeOperationFields = (decoded: {
-  symbol?: string
+  instrumentId?: string
   side?: InvestmentSideValue
   units?: number
   unitPrice?: number
   fee?: number
   time?: string
 }) => ({
-  symbol: decoded.symbol ?? null,
+  instrumentId: decoded.instrumentId ?? null,
   side: decoded.side ?? null,
   units: decoded.units ?? null,
   unitPrice: decoded.unitPrice ?? null,

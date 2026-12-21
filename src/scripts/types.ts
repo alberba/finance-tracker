@@ -154,8 +154,7 @@ export type Transaction = Writable<
   /**
    * The visible symbol of its instrument (ADR 0012): a derived reading for
    * display, projected from the instrument — never stored or synced on the
-   * movement. (Templates — rules/pendings — do carry their typed symbol:
-   * they are templates, resolved to an instrument when confirmed.)
+   * movement or on a template. Templates carry the instrument's catalog id.
    */
   symbol?: string
   /** Client-side linkage to the subscription that generated this movement; never stored. */
@@ -227,7 +226,8 @@ export interface Quote {
  * State keeps one collection of these; its pendings hang off the rule by
  * this id, never by a local correlation id. Derived from the rule schema
  * (#620): decoded `status` is `active`, `name` is `description`, and the
- * destination only travels on the types that carry one.
+ * destination only travels on the types that carry one. An investment rule
+ * carries its catalog `instrumentId` (#654).
  */
 export type RecurringRule = Writable<
   Omit<DecodedRecurringRule, 'destinationAccountId' | 'frequency'>
@@ -242,7 +242,8 @@ export type RecurringRule = Writable<
  * confirmed. «The open pendings» are a derived reading of this one
  * collection (`src/lib/recurring.ts`), never a parallel list. Derived from
  * the pending schema (#620): `occurrenceKey` is built by the schema from
- * `ruleId` and `occurrenceDate`.
+ * `ruleId` and `occurrenceDate`. An investment occurrence carries its
+ * catalog `instrumentId` (#654).
  */
 export type PendingMovement = Writable<
   Omit<DecodedPendingMovement, 'destinationAccountId' | 'accountingMonth' | 'status'>

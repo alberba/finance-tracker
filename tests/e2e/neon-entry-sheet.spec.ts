@@ -296,6 +296,15 @@ test.describe('Editar y confirmar un pendiente', () => {
       ;(window as Window & { __FINANCE_TODAY__?: string }).__FINANCE_TODAY__ = '2026-07-10'
     })
     await editScenarioState(page, (state) => {
+      state.instruments.push({
+        id: 'e2e-rule-vwce',
+        type: 'etf',
+        symbol: 'VWCE',
+        market: 'XETRA',
+        currency: 'EUR',
+        provider: 'yahoo',
+        active: true,
+      })
       state.recurringRules.push({
         id: 'rent-rule',
         type: 'expense',
@@ -329,7 +338,7 @@ test.describe('Editar y confirmar un pendiente', () => {
         active: true,
         lastExecutionDate: null,
         nextOccurrenceDate: '2026-07-01',
-        symbol: 'VWCE',
+        instrumentId: 'e2e-rule-vwce',
         side: 'buy',
         units: 1,
         unitPrice: 100,
@@ -367,7 +376,7 @@ test.describe('Editar y confirmar un pendiente', () => {
 
     // An investment shows its operation instead of the amount; the total follows it.
     await openPendingEdit(page, 'Compra VWCE')
-    await expect(editSheet(page).getByLabel('Símbolo')).toHaveValue('VWCE')
+    await expect(editSheet(page).getByLabel('Instrumento')).toHaveValue('e2e-rule-vwce')
     await editSheet(page).getByLabel('Títulos').fill('2')
     await editSheet(page).getByLabel('Precio por título').fill('105')
     await editSheet(page).getByLabel('Comisiones').fill('1')
@@ -391,6 +400,7 @@ test.describe('Editar y confirmar un pendiente', () => {
       expect.objectContaining({
         amount: 211,
         type: 'investment',
+        instrumentId: 'e2e-rule-vwce',
         symbol: 'VWCE',
         side: 'buy',
         units: 2,

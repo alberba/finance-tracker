@@ -38,7 +38,7 @@
 import { Effect } from 'effect'
 
 import type { PendingMovement, RecurringRule, TransactionType } from '../../scripts/types'
-import { carriesDestination, hasCashDestination } from '../../domain/transactions/movement-types'
+import { carriesDestination, isTrade } from '../../domain/transactions/movement-types'
 import { distinctAccountingMonth } from '../../domain/recurring/pending'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
@@ -56,6 +56,7 @@ import {
 import type { OutboxCommandInput } from './outbox'
 import {
   RECONCILING_MESSAGE,
+  awaitInstrumentTracking,
   isDurableStep,
   mintNonce,
   operationData,
@@ -927,6 +928,7 @@ function buildRuleData(
     const categoryId = rule.categoryId
     if (!categoryId) return null
     yield* awaitQueuedCreate('category', categoryId)
+    if (isTrade(rule.type)) yield* awaitInstrumentTracking(rule.instrumentId)
     return {
       name: rule.description,
       type: rule.type,
@@ -961,6 +963,7 @@ function buildPendingData(
     const categoryId = pending.categoryId
     if (!categoryId) return null
     yield* awaitQueuedCreate('category', categoryId)
+    if (isTrade(pending.type)) yield* awaitInstrumentTracking(pending.instrumentId)
     // The linked transaction travels by its own id (#624).
     const transactionId = pending.transactionId ?? null
     return {
@@ -986,12 +989,10 @@ function buildPendingData(
 
 /**
  * The server id of the template's destination (ADR-0012): a saving's cash
- * account or an investment's investment account. `null` when the template
- * carries none — for a saving the caller then skips the command (`undefined`
- * below), because a saving without a destination is meaningless; for an
- * investment a missing destination simply sends `null`. `undefined` when
- * a destination is present but cannot be resolved yet, so the caller skips
- * the command and waits.
+ * account or an investment's investment account. `null` when the type
+ * carries no destination; `undefined` when the required destination is
+ * missing or cannot be resolved yet, so the caller skips the command and
+ * waits instead of publishing a template the server would reject.
  */
 function resolveDestination(template: {
   type: TransactionType
@@ -999,7 +1000,7 @@ function resolveDestination(template: {
 }): Effect.Effect<string | null | undefined, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     if (!carriesDestination(template.type)) return null
-    if (!template.destinationAccountId) return hasCashDestination(template.type) ? undefined : null
+    if (!template.destinationAccountId) return undefined
     yield* awaitQueuedCreate('account', template.destinationAccountId)
     return template.destinationAccountId
   })

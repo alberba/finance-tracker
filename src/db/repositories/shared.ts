@@ -9,7 +9,7 @@
  * the schema already enforces it via FK.
  */
 
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import * as schema from '../schema'
 
 import type { Db } from '../sqlite'
@@ -173,6 +173,65 @@ export async function assertInvestmentDestination(
       'La cuenta destino de una inversión debe ser una cuenta de inversión.',
     )
   }
+}
+
+/**
+ * The operation's instrument must exist in the catalog, and the user tracks
+ * it: a ficha is created when missing, so a movement, rule or pending never
+ * points at an instrument the person does not have (#622, #654). Returns the
+ * catalog id to store: a client-minted provisional id resolves through the
+ * applied tracking-link create that carried it (its identity may have matched
+ * an existing catalog row created elsewhere).
+ */
+export async function assertInstrumentTracked(
+  db: Db,
+  userId: string,
+  instrumentId: string,
+): Promise<string> {
+  const [catalog] = await db
+    .select({ id: schema.marketInstruments.id })
+    .from(schema.marketInstruments)
+    .where(eq(schema.marketInstruments.id, instrumentId))
+  let resolvedId = instrumentId
+  if (!catalog) {
+    const mapped = await db
+      .select({
+        instrumentId: sql<string>`json_extract(${schema.syncCommands.result}, '$.entity.instrumentId')`,
+      })
+      .from(schema.syncCommands)
+      .where(
+        and(
+          eq(schema.syncCommands.userId, userId),
+          eq(schema.syncCommands.status, 'applied'),
+          sql`json_extract(${schema.syncCommands.payload}, '$.data.instrumentId') = ${instrumentId}`,
+        ),
+      )
+      .limit(1)
+    const mappedId = mapped[0]?.instrumentId
+    if (!mappedId) throw new RejectedCommandError('Instrumento no encontrado.')
+    const [existing] = await db
+      .select({ id: schema.marketInstruments.id })
+      .from(schema.marketInstruments)
+      .where(eq(schema.marketInstruments.id, mappedId))
+    if (!existing) throw new RejectedCommandError('Instrumento no encontrado.')
+    resolvedId = mappedId
+  }
+  const [link] = await db
+    .select({ id: schema.userInstruments.id })
+    .from(schema.userInstruments)
+    .where(
+      and(
+        eq(schema.userInstruments.userId, userId),
+        eq(schema.userInstruments.instrumentId, resolvedId),
+      ),
+    )
+  if (!link) {
+    const now = nowIso()
+    await db
+      .insert(schema.userInstruments)
+      .values({ userId, instrumentId: resolvedId, createdAt: now, updatedAt: now })
+  }
+  return resolvedId
 }
 
 /**

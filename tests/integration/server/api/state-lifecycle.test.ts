@@ -314,9 +314,11 @@ describe('POST /api/state/reset', () => {
         name: 'Aportación',
         type: 'investment',
         accountId: account.id,
+        destinationAccountId: destination.id,
         amount: 200,
         currency: 'EUR',
         frequency: 'monthly',
+        instrumentId: instrument.id,
       }),
     )
     await runWithDb(
@@ -324,9 +326,12 @@ describe('POST /api/state/reset', () => {
       pendingMovementsRepository.create(principal.userId, {
         recurringRuleId: rule.id,
         accountId: account.id,
+        destinationAccountId: destination.id,
         amount: 200,
         currency: 'EUR',
         dueDate: '2026-10-01',
+        type: 'investment',
+        instrumentId: instrument.id,
       }),
     )
 

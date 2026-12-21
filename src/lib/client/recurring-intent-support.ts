@@ -13,8 +13,13 @@
  * `outbox`); the stores run them at their edge.
  */
 
+import { Effect } from 'effect'
+
 import type { InvestmentSide } from '../../scripts/types'
+import { useFinancialStateStore } from '../../stores/financial-state'
+import type { IntentionError } from './command-mapping'
 import type { DurableIntentView, IntentPayload, IntentProgressRecord } from './durable-intents'
+import type { ClientRuntimeServices } from './runtime'
 
 /** Message persisted when a discard finds an in-flight request to reconcile. */
 export const RECONCILING_MESSAGE =
@@ -41,7 +46,7 @@ export function payloadNumber(payload: IntentPayload, key: string): number | nul
 
 /** The operation of an investment template, flattened as the commands expect. */
 export function operationData(template: {
-  symbol?: string
+  instrumentId?: string
   side?: InvestmentSide
   units?: number
   unitPrice?: number
@@ -49,13 +54,35 @@ export function operationData(template: {
   time?: string
 }) {
   return {
-    symbol: template.symbol ?? null,
+    instrumentId: template.instrumentId ?? null,
     side: template.side ?? null,
     units: template.units ?? null,
     unitPrice: template.unitPrice ?? null,
     fee: template.fee ?? null,
     time: template.time ?? null,
   }
+}
+
+/**
+ * Makes sure a locally-created instrument's tracking link is queued ahead of
+ * a template command that references it (#654), like movement writes do.
+ * An instrument already known to the server or missing from this State is
+ * left to the server's own validation.
+ */
+export function awaitInstrumentTracking(
+  instrumentId: string | null | undefined,
+): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    if (!instrumentId) return
+    const instrument = useFinancialStateStore().state.instruments.find(
+      (item) => item.id === instrumentId,
+    )
+    if (!instrument) return
+    yield* Effect.promise(async () => {
+      const { useMarketStore } = await import('../../stores/market')
+      await useMarketStore().persistInstrumentIfNeeded(instrument)
+    })
+  })
 }
 
 /** A unique suffix for one accepted write; a reload never mints the same one. */

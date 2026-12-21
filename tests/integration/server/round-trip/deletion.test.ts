@@ -166,15 +166,36 @@ describe('round trip: borrar avisa en vez de fallar', () => {
           id: 'revolut',
         }),
       )
+      const destination = await runWithDb(
+        db,
+        accountsRepository.create(userId, {
+          name: 'Fondos',
+          kind: 'investment',
+          currency: 'EUR',
+          openingBalance: 0,
+        }),
+      )
+      const marketRepository = await import('../../../../src/db/repositories/market')
+      const instrument = await runWithDb(
+        db,
+        marketRepository.createInstrument({
+          symbol: 'VWCE',
+          market: 'XETRA',
+          type: 'etf',
+          currency: 'EUR',
+        }),
+      )
       const rule = await runWithDb(
         db,
         recurringRulesRepository.create(userId, {
           name: 'Aportación mensual VWCE',
           type: 'investment',
           accountId: account.id,
+          destinationAccountId: destination.id,
           amount: 200,
           currency: 'EUR',
           frequency: 'monthly',
+          instrumentId: instrument.id,
         }),
       )
       await runWithDb(
@@ -182,9 +203,12 @@ describe('round trip: borrar avisa en vez de fallar', () => {
         pendingMovementsRepository.create(userId, {
           recurringRuleId: rule.id,
           accountId: account.id,
+          destinationAccountId: destination.id,
           amount: 200,
           currency: 'EUR',
           dueDate: '2026-10-01',
+          type: 'investment',
+          instrumentId: instrument.id,
         }),
       )
     })
