@@ -3,11 +3,11 @@
 Las reglas de test y E2E están en [TESTING_STANDARDS.md](../TESTING_STANDARDS.md);
 este documento es el runbook de la suite de navegador. Si hay contradicción, manda el estándar.
 
-La suite de navegador se divide en recorridos funcionales, smoke y escenarios especializados
-de sync. Todo cliente autenticado usa sync. Las tres ejecutan el build Node + SQLite de
-producción sobre una base temporal; autenticación añade proveedores simulados.
-`playwright.shared.ts` configura funcional y sync. Las tres conservan usuarios aislados y las APIs
-reales de inicialización/importación.
+La suite de navegador se divide en recorridos funcionales, smoke, escenarios especializados
+de sync y la suite aislada de Bitvavo. Todo cliente autenticado usa sync. Todas ejecutan el build
+Node + SQLite de producción sobre una base temporal; autenticación añade proveedores simulados.
+`playwright.shared.ts` configura funcional, sync y Bitvavo. Todas conservan usuarios aislados y
+las APIs reales de inicialización/importación.
 
 ## Comandos
 
@@ -22,6 +22,7 @@ bun run test:e2e:cross-browser # smoke opcional en Firefox y WebKit
 bun run test:e2e:webmcp       # herramientas de la app, en Chromium experimental
 bun run test:e2e:shard 1/4    # shard funcional equilibrado por tiempos históricos
 bun run test:e2e:sync       # offline, multiusuario y comandos de sync
+bun run test:e2e:bitvavo    # Bitvavo aislado: primera importación, sync y conciliación
 bun run test:e2e:headed        # navegador visible sobre el build Node
 bun run test:e2e:ui            # interfaz interactiva de Playwright
 ```

@@ -4,8 +4,10 @@ El camino de un campo se lee en el código: la entrada de cada entidad en
 `src/lib/server/sync/entity-registry.ts` (con su mitad compartida en `command-schemas.ts`) ata
 Comando, tabla, repositorio, colección, decodificador de la copia JSON y ejemplo de contrato, y
 `tests/integration/server/round-trip/entity-contract.test.ts` comprueba cada campo, también al
-exportar → importar → exportar. Aquí queda solo lo que el código no cuenta: el patrón, dos
-decisiones y la concurrencia entre pestañas.
+exportar → importar → exportar. Las conexiones, los Registros externos y los Vínculos de
+procedencia de integraciones no tienen comando: viven en el registro de solo lectura del mismo
+módulo y los escribe solo el servidor (ver [más abajo](#integraciones-externas)). Aquí queda solo
+lo que el código no cuenta: el patrón, dos decisiones y la concurrencia entre pestañas.
 
 ## Patrón por entidad
 
@@ -55,6 +57,30 @@ una ocurrencia (`transaction_id` único con FK) (#656). El calendario puro de
 **Un objetivo de patrimonio sin fila no existe.** El catálogo de slots (títulos, orden y grupo)
 vive en `SLOTS` (`src/domain/goals/view-model.ts`); un slot sin fila del servidor se lee como no
 definido y no cuenta en los ritmos ni en el Dashboard. No se inventan importes.
+
+## Integraciones externas
+
+El flujo completo —adaptador de proveedor, Registro externo, conciliación, vínculo de procedencia
+y ocurrencias recurrentes— está en [integraciones](integrations.md); lo específico de Bitvavo, en
+[bitvavo](bitvavo.md). Lo que toca a este documento:
+
+- `integrationConnection`, `providerOperation` y `movementLink` son colecciones de **solo lectura**
+  (`READ_ONLY_ENTITY_REGISTRY`, `READ_ONLY_COLLECTIONS`): viajan por bootstrap, `/api/changes`,
+  exportación e importación, y no tienen comandos de cliente. El motor de integraciones y la
+  conciliación publican la fila final con `recordReadOnlyChange(s)`
+  (`src/lib/server/sync/read-only-changes.ts`), que sube una revisión y escribe todos los cambios
+  juntos; el cliente los aplica con los validadores de `command-schemas.ts`.
+- Las escrituras de una importación o corrección publican el Movimiento con `recordSyncChange` y el
+  alta de la ocurrencia y el vínculo en la misma transacción de base de datos. Nunca se calcula una
+  versión antes de escribir: viaja la versión real de la fila final, porque `/api/changes` descarta
+  una versión antigua.
+- `src/lib/client/state-projection.ts` deriva `Transaction.provenance` del vínculo, su Registro
+  externo y la ocurrencia confirmada. El cliente no guarda columnas de proveedor en el Movimiento:
+  la procedencia es solo esa lectura genérica.
+- La resolución de ocurrencias (`src/lib/server/recurring/resolve-occurrence.ts`) es la misma para
+  la confirmación por comando y para la conciliación. Una colisión de clave natural devuelve la
+  ocurrencia canónica; el cliente adopta los ids devueltos por el servidor en la cola durable,
+  retira el Movimiento optimista sustituido y conserva la edición local permitida (#657, #658).
 
 ## Concurrencia entre pestañas
 

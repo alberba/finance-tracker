@@ -38,10 +38,10 @@ _Avoid_: mes del informe, cierre (es un punto de valoración de la cartera)
 
 **Operación**:
 La compra, venta o apertura que da contenido a un movimiento de inversión: instrumento,
-títulos, precio unitario y comisión. Apunta siempre a un instrumento y lleva obligatoriamente
-la cuenta de inversión destino. Viaja siempre dentro del comando del movimiento, nunca por
-separado.
-_Avoid_: trade suelto, detalle
+títulos, precio unitario y comisión. Apunta siempre a un instrumento y toda Operación pertenece a
+un Movimiento con su cuenta de inversión destino obligatoria. Forma parte del Movimiento, nunca es
+una entidad aparte.
+_Avoid_: trade suelto, detalle, operación externa
 
 **Movimiento de apertura**:
 El movimiento de inversión que recoge los títulos que ya se tenían al empezar a apuntarlos:
@@ -107,10 +107,41 @@ Una regla recurrente cuya plantilla lleva una operación de compra. Es el nombre
 Inversión, no una entidad aparte.
 _Avoid_: DCA, plan automático
 
+**Ocurrencia recurrente**:
+Una fecha concreta ya materializada de una regla recurrente: la plantilla del movimiento que toca
+crear, su fecha de vencimiento y un estado —pendiente, cumplida, omitida o cancelada—. Tiene
+identidad propia y una regla no puede tener dos ocurrencias en la misma fecha. Al cumplirse queda
+ligada a un único Movimiento y conserva una instantánea de la regla y la plantilla aunque la regla
+se edite o se borre. Es lo que la interfaz llama movimiento pendiente mientras sigue abierta.
+_Avoid_: vencimiento, instancia de regla, movimiento recurrente
+
 **Suscripción**:
 Un gasto periódico que se registra para analizar el gasto fijo. No genera movimientos por sí
 misma.
 _Avoid_: regla recurrente, cargo fijo
+
+**Registro externo**:
+Un hecho financiero que entrega un proveedor externo, traducido al vocabulario común de la app:
+identidad estable en su proveedor, instante, lado, símbolo, títulos, precio, comisión, importe,
+divisa y las cifras exactas recibidas. Declara si es compatible, si queda pendiente de revisión o
+si es incompatible, con el motivo; puede existir sin Movimiento y es la procedencia de un
+Movimiento o de una ocurrencia recurrente. No es un Movimiento ni una Operación.
+_Avoid_: transacción externa, trade importado, payload
+
+**Vínculo de procedencia**:
+La relación uno a uno entre un Registro externo y el Movimiento que lo originó: como mucho un
+Movimiento tiene un registro externo y cada registro externo un Movimiento. Guarda el motivo y la
+confianza del enlace. De él salen la procedencia visible del Movimiento y qué campos financieros
+gobierna el proveedor frente a los que la persona edita en local.
+_Avoid_: mapeo, enlace de sincronización
+
+**Adaptador de proveedor**:
+La pieza que traduce un proveedor concreto al lenguaje común de las integraciones: entiende sus
+credenciales, ajustes, peticiones, errores, paginación y contrato contable, y entrega Registros
+externos ya normalizados, además de resolver sus símbolos a Instrumentos del catálogo. No decide
+conexiones, cursores, vistas previas, conciliación, Movimientos ni ocurrencias: eso es común a
+todas las integraciones.
+_Avoid_: driver, conector, integración (para la pieza)
 
 **Instrumento**:
 Lo que se compra y se vende: BTC, ETH, XDWH… Su identidad es el símbolo visible más el mercado
