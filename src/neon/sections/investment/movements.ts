@@ -1,5 +1,6 @@
 import { formatDayMonth, formatDecimal, formatMoney, formatUnitPrice } from '../../../lib/format'
 import { round2 } from '../../../lib/number'
+import { providerDisplayName } from '../../providers'
 import type { Transaction } from '../../../scripts/types'
 
 // The movements of an asset or an instrument as the detail lists them: by year,
@@ -18,6 +19,8 @@ export interface AssetMovementRow {
   /** «10 × 120,00 €». */
   detail: string
   total: string
+  /** Generic provenance badges: «Recurrente» and/or the provider registry name. */
+  provenance?: string[]
 }
 
 export interface AssetYear {
@@ -45,6 +48,10 @@ function movementRow(tx: Transaction): AssetMovementRow {
   const title = operation ? (sell ? 'Venta' : 'Compra') : tx.description || 'Movimiento'
   const total = sell ? `+${formatMoney(amount)}` : formatMoney(amount)
   const day = formatDayMonth(tx.date)
+  const provenance = [
+    ...(tx.provenance?.recurring ? ['Recurrente'] : []),
+    ...(tx.provenance?.provider ? [providerDisplayName(tx.provenance.provider)] : []),
+  ]
   return {
     id: tx.id,
     day,
@@ -56,6 +63,7 @@ function movementRow(tx: Transaction): AssetMovementRow {
       ? `${formatDecimal(units)} × ${formatUnitPrice(Number(tx.unitPrice) || 0)}`
       : '',
     total,
+    ...(provenance.length ? { provenance } : {}),
   }
 }
 
