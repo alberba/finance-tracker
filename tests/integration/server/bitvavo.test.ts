@@ -10,7 +10,7 @@ import {
 } from '../../../src/lib/server/bitvavo/import'
 import { buildBootstrapPayload } from '../../../src/lib/server/bootstrap-payload'
 import fixture from '../../unit/fixtures/bitvavo-real-sanitized.json'
-import * as bitvavo from '../../../src/db/repositories/bitvavo'
+import * as integrations from '../../../src/db/repositories/integrations'
 import * as sync from '../../../src/db/repositories/sync'
 import * as market from '../../../src/db/repositories/market'
 import { applySyncBatch } from '../../../src/lib/server/sync/apply-command'
@@ -46,16 +46,41 @@ it('imports a closed preview idempotently', async () => {
   expect((await runWithDb(testDb.db, buildBootstrapPayload(user.id))).transactions).toHaveLength(2)
 })
 
-it('retains exact remote operations through bootstrap and projection', async () => {
+it('retains exact external records and generic provenance through bootstrap and projection', async () => {
   const { bootstrap } = await importedUser()
-  expect(bootstrap.transactions[0]).toMatchObject({
-    declared: false,
-    remoteOperation: { provider: 'bitvavo', unitPrice: '76953', fee: '0.01789334395' },
-  })
+  expect(bootstrap.providerOperations).toMatchObject([
+    {
+      provider: 'bitvavo',
+      externalId: 'example-1',
+      side: 'buy',
+      quantity: '0.00008878285',
+      unitPrice: '76953',
+      fee: '0.01789334395',
+      amount: '6.85',
+      compatibility: 'compatible',
+    },
+    {
+      provider: 'bitvavo',
+      externalId: 'example-2',
+      side: 'sell',
+      fee: '0.14748650471',
+      amount: '58.33186',
+    },
+  ])
+  expect(bootstrap.movementLinks).toMatchObject([
+    { provider: 'bitvavo', role: 'origin', transactionId: bootstrap.transactions[0].id },
+    { provider: 'bitvavo', role: 'origin', transactionId: bootstrap.transactions[1].id },
+  ])
+  expect(bootstrap.transactions[0]).toMatchObject({ declared: false })
   expect(bootstrap.transactions[1].amount).toBe(-58.33)
-  expect(projectSyncState(parseSyncBootstrap(bootstrap)).transactions[0].remoteOperation?.fee).toBe(
-    '0.01789334395',
-  )
+  const state = projectSyncState(parseSyncBootstrap(bootstrap))
+  expect(state.transactions[0].provenance).toMatchObject({
+    provider: 'bitvavo',
+    externalId: 'example-1',
+    compatibility: 'compatible',
+    role: 'origin',
+  })
+  expect(state.transactions[0].provenance).not.toHaveProperty('remoteOperation')
 })
 
 it('does not expose credentials in the synchronized bootstrap', async () => {
@@ -70,11 +95,11 @@ it('isolates an import preview from another user', async () => {
   expect((await runWithDb(testDb.db, buildBootstrapPayload(stranger.id))).transactions).toEqual([])
 })
 
-it('rejects deletion of a remote financial operation', async () => {
+it('rejects deletion of a provider-governed movement through its link', async () => {
   const { user, bootstrap } = await importedUser()
   await expect(
     runWithDb(testDb.db, transactions.remove(user.id, bootstrap.transactions[0].id)),
-  ).rejects.toThrow('Bitvavo')
+  ).rejects.toThrow('vínculo externo')
 })
 
 async function configuredUser() {
@@ -156,7 +181,16 @@ it('requires explicit duplicate resolution and links the chosen manual movement'
   expect(bootstrap.transactions).toHaveLength(2)
   expect(bootstrap.transactions.find((row) => row.id === manual.id)).toMatchObject({
     declared: true,
-    remoteOperation: { externalId: 'example-1' },
+  })
+  const state = projectSyncState(parseSyncBootstrap(bootstrap))
+  expect(state.transactions.find((row) => row.id === manual.id)?.provenance).toMatchObject({
+    provider: 'bitvavo',
+    externalId: 'example-1',
+    role: 'origin',
+  })
+  expect(bootstrap.providerOperations.find((op) => op.externalId === 'example-1')).toMatchObject({
+    compatibility: 'compatible',
+    fee: '0.01789334395',
   })
 })
 
@@ -169,17 +203,24 @@ it('resumes a partial failure without advancing the cursor or duplicating comple
   await expect(runServer(testDb.db, confirmBitvavo(user.id, preview.id, []))).rejects.toThrow(
     'reintentar',
   )
-  expect((await runWithDb(testDb.db, bitvavo.getConnection(user.id)))?.cursor).toBeNull()
+  const connection = async () =>
+    (await runWithDb(testDb.db, integrations.listConnectionsByUser(user.id))).find(
+      (row) => row.provider === 'bitvavo',
+    )
+  expect((await connection())?.cursor).toBeNull()
   expect((await runWithDb(testDb.db, buildBootstrapPayload(user.id))).transactions).toHaveLength(1)
   testDb.sqlite.exec('DROP TRIGGER fail_sale')
   await runServer(testDb.db, confirmBitvavo(user.id, preview.id, []))
   expect((await runWithDb(testDb.db, buildBootstrapPayload(user.id))).transactions).toHaveLength(2)
-  expect((await runWithDb(testDb.db, bitvavo.getConnection(user.id)))?.cursor).toBe(
-    Date.parse('2020-01-01T00:01:00.000Z'),
-  )
+  expect((await connection())?.cursor).toBe('2020-01-01T00:01:00.000Z')
   const changes = await runWithDb(testDb.db, sync.listChangesSince(user.id, 0))
-  expect(changes).toHaveLength(2)
-  expect(JSON.parse(changes[1].payload!).remoteOperation.fee).toBe('0.14748650471')
+  const transactionChanges = changes.filter((change) => change.entityType === 'transaction')
+  expect(transactionChanges).toHaveLength(2)
+  const after = await runWithDb(testDb.db, buildBootstrapPayload(user.id))
+  expect(after.providerOperations.find((op) => op.externalId === 'example-2')?.fee).toBe(
+    '0.14748650471',
+  )
+  expect(JSON.parse(transactionChanges[1].payload!).tradeDetail.fee).toBe(0.15)
 })
 
 it('automatically links a unique symbol belonging to the user', async () => {

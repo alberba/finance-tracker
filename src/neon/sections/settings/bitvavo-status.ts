@@ -1,8 +1,8 @@
-import type { BitvavoConnectionState, SkippedOperation } from '../../../lib/bitvavo-types'
+import type { IntegrationConnectionState, ProviderOperation } from '../../../lib/integration-types'
 import { formatShortDate, formatStamp, formatTime } from '../../../lib/format'
 
 /** The state of a connection that already imported, in one short phrase. */
-export function bitvavoStatus(connection: BitvavoConnectionState): {
+export function bitvavoStatus(connection: IntegrationConnectionState): {
   label: string
   alert: boolean
 } {
@@ -23,25 +23,25 @@ export function bitvavoStatus(connection: BitvavoConnectionState): {
 }
 
 /** «26/09, 10:42», or a dash when it never happened. */
-export function bitvavoStamp(instant: number | null): string {
-  return instant == null ? '—' : formatStamp(new Date(instant).toISOString())
+export function bitvavoStamp(instant: string | null): string {
+  return instant == null ? '—' : formatStamp(instant)
 }
 
 /** The four counters of the last correct sync, in a fixed order. */
 export function bitvavoCounters(
-  connection: BitvavoConnectionState,
+  connection: IntegrationConnectionState,
 ): Array<{ label: string; value: number }> {
-  const counts = connection.lastCounts ?? { created: 0, updated: 0, unchanged: 0, skipped: 0 }
+  const counts = connection.lastCounts ?? {}
   return [
-    { label: 'Creadas', value: counts.created },
-    { label: 'Actualizadas', value: counts.updated },
-    { label: 'Sin cambios', value: counts.unchanged },
-    { label: 'Omitidas', value: counts.skipped },
+    { label: 'Creadas', value: Number(counts.created ?? 0) },
+    { label: 'Actualizadas', value: Number(counts.updated ?? 0) },
+    { label: 'Sin cambios', value: Number(counts.unchanged ?? 0) },
+    { label: 'Omitidas', value: Number(counts.skipped ?? 0) },
   ]
 }
 
 /** «1 ene 2020, 11:00» in the connection's zone, or «Fecha desconocida». */
-export function skippedWhen(operation: SkippedOperation, timeZone: string): string {
+export function skippedWhen(operation: ProviderOperation, timeZone: string): string {
   if (!operation.executedAt) return 'Fecha desconocida'
   const date = new Intl.DateTimeFormat('sv-SE', { timeZone }).format(
     Date.parse(operation.executedAt),

@@ -1,10 +1,10 @@
 import { bitvavoHttpForRequest } from '../../../lib/server/bitvavo/test-http'
 import * as accounts from '../../../db/repositories/accounts'
+import * as market from '../../../db/repositories/market'
 import type { APIRoute } from 'astro'
 import { z } from 'zod'
 import { getDb } from '../../../db/client'
 import { RejectedCommandError } from '../../../db/repositories/shared'
-import * as repository from '../../../db/repositories/bitvavo'
 import { getRuntimeEnv } from '../../../lib/server/runtime-env'
 import { jsonResponse, requirePrincipal, withApiErrorHandling } from '../../../lib/server/api-auth'
 import {
@@ -14,15 +14,10 @@ import {
   syncBitvavo,
   disconnectBitvavo,
   connectionSchema,
+  getBitvavoConnectionState,
   ImportError,
 } from '../../../lib/server/bitvavo/import'
-import {
-  InvalidCredential,
-  RateLimit,
-  NonEuroOperation,
-  ProviderError,
-} from '../../../lib/server/bitvavo/client'
-import type { BitvavoConnectionState } from '../../../lib/bitvavo-types'
+import { linkProviderMovementInstrument } from '../../../lib/server/integrations/movement-link'
 import { runServer } from '../../../lib/server/runtime'
 import { DataEncryptionError } from '../../../lib/server/crypto/data-encryption'
 import {
@@ -77,7 +72,6 @@ async function handle(
         return jsonResponse({ error: 'Configuración o solicitud inválida.' }, 400)
       if (
         error instanceof RejectedCommandError ||
-        error instanceof NonEuroOperation ||
         error instanceof IntegrationValidationError ||
         error instanceof IntegrationStateError ||
         error instanceof IntegrationLeaseError ||
@@ -85,15 +79,14 @@ async function handle(
         error instanceof IntegrationProviderNotFoundError
       )
         return jsonResponse({ error: error.message }, 409)
-      if (error instanceof InvalidCredential || error instanceof IntegrationCredentialError)
+      if (error instanceof IntegrationCredentialError)
         return jsonResponse({ error: error.message }, 422)
-      if (error instanceof RateLimit || error instanceof IntegrationRateLimitError)
+      if (error instanceof IntegrationRateLimitError)
         return jsonResponse({ error: error.message }, 429)
       // Our own sanitized messages: the provider body never reaches the client.
       if (error instanceof DataEncryptionError)
         return jsonResponse({ error: `Cifrado de credenciales: ${error.message}` }, 503)
       if (
-        error instanceof ProviderError ||
         error instanceof IntegrationProviderError ||
         error instanceof IntegrationRetryableError ||
         error instanceof ImportError
@@ -105,34 +98,30 @@ async function handle(
 }
 export const GET: APIRoute = async ({ locals }) =>
   handle(locals, async ({ db, userId }) => {
-    const connection = await runServer(db, repository.getConnection(userId))
-    const instruments = (await runServer(db, repository.listInstruments(userId))).map(
-      (instrument) => ({ id: instrument.id, symbol: instrument.symbol, name: instrument.name }),
-    )
+    const { connection, skipped } = await runServer(db, getBitvavoConnectionState(userId))
+    const links = await runServer(db, market.listUserInstrumentsByUser(userId))
+    const instruments = (
+      await runServer(db, market.listInstrumentsByIds(links.map((link) => link.instrumentId)))
+    ).map((instrument) => ({
+      id: instrument.id,
+      symbol: instrument.symbol,
+      name: instrument.name,
+    }))
     const destinations = (await runServer(db, accounts.listByUser(userId)))
       .filter(
         (account) =>
           account.currency === 'EUR' && account.kind !== 'liability' && !account.isArchived,
       )
       .map((account) => ({ id: account.id, name: account.name }))
-    const state: BitvavoConnectionState | null = connection
+    const state = connection
       ? {
-          accountId: connection.accountId,
-          startDate: connection.startDate,
-          timeZone: connection.timeZone,
-          cursor: connection.cursor,
+          ...connection,
           imported: connection.lastSuccessAt != null,
-          needsAttention: connection.needsAttention,
-          lastAttemptAt: connection.lastAttemptAt,
-          lastAttemptStatus: connection.lastAttemptStatus,
-          lastError: connection.lastError,
-          lastSuccessAt: connection.lastSuccessAt,
-          lastCounts: connection.lastCounts,
-          skipped: await runServer(db, repository.listSkipped(userId)),
+          skipped,
         }
       : null
     return jsonResponse(
-      { configured: Boolean(connection), destinations, instruments, connection: state },
+      { configured: Boolean(state), destinations, instruments, connection: state },
       200,
     )
   })
@@ -176,7 +165,7 @@ export const POST: APIRoute = async ({ locals, request }) =>
       case 'linkInstrument':
         await runServer(
           db,
-          repository.linkInstrument(userId, action.transactionId, action.instrumentId),
+          linkProviderMovementInstrument(userId, action.transactionId, action.instrumentId),
         )
         return jsonResponse({ linked: true }, 200)
     }

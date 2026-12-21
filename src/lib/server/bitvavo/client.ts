@@ -1,7 +1,34 @@
 import Decimal from 'decimal.js'
 import { Data, Duration, Effect, Schedule, Schema } from 'effect'
-import type { RemoteOperation, SkippedOperation } from '../../bitvavo-types'
 import { Http } from '../http'
+
+/** One normalized Bitvavo trade from its account history endpoint (adapter-internal). */
+export interface BitvavoHistoryOperation {
+  externalId: string
+  executedAt: string
+  timeZone: string
+  date: string
+  time: string
+  side: 'buy' | 'sell'
+  symbol: string
+  quantity: string
+  unitPrice: string
+  fee: string
+  cashAmount: string
+  currency: 'EUR'
+}
+
+/** Minimal identity, instant and reason of an operation Bitvavo cannot import. */
+export interface BitvavoIncompatibleOperation {
+  externalId: string
+  executedAt: string | null
+  reason: string
+}
+
+export interface BitvavoHistory {
+  operations: BitvavoHistoryOperation[]
+  incompatible: BitvavoIncompatibleOperation[]
+}
 
 export class InvalidCredential extends Data.TaggedError('InvalidCredential')<{ message: string }> {}
 export class RateLimit extends Data.TaggedError('RateLimit')<{
@@ -181,7 +208,7 @@ function matchesGross(gross: Decimal, expected: Decimal): boolean {
   return gross.minus(expected).abs().lte(expected.abs().times(FLOAT_NOISE))
 }
 
-function readOperation(input: unknown, range: HistoryRange): RemoteOperation {
+function readOperation(input: unknown, range: HistoryRange): BitvavoHistoryOperation {
   const row = Schema.decodeUnknownSync(transaction)(input)
   if (row.priceCurrency !== 'EUR' || row.feesCurrency !== 'EUR')
     throw new NonEuroOperation({ message: 'Precio y comisión deben estar en EUR.' })
@@ -210,7 +237,6 @@ function readOperation(input: unknown, range: HistoryRange): RemoteOperation {
       retryable: false,
     })
   return {
-    provider: 'bitvavo',
     externalId: row.transactionId,
     executedAt: row.executedAt,
     timeZone: range.timeZone,
@@ -245,14 +271,10 @@ function unsupportedType(item: unknown): string | undefined {
 export function fetchBitvavoHistory(
   credentials: BitvavoCredentials,
   range: HistoryRange,
-): Effect.Effect<
-  { operations: RemoteOperation[]; incompatible: SkippedOperation[] },
-  ClientError,
-  Http
-> {
+): Effect.Effect<BitvavoHistory, ClientError, Http> {
   return Effect.gen(function* () {
-    const operations: RemoteOperation[] = []
-    const incompatible: SkippedOperation[] = []
+    const operations: BitvavoHistoryOperation[] = []
+    const incompatible: BitvavoIncompatibleOperation[] = []
     const seen = new Set<string>()
     let totalPages: number | undefined
     for (let page = 1; page <= 1000; page++) {

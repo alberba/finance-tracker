@@ -619,7 +619,13 @@ describe('motor genérico de integraciones (#660)', () => {
       }),
     )
     await run(disconnectIntegration(user.id, connection.id))
-    expect(await db(integrations.getConnection(user.id, connection.id))).toBeUndefined()
+    expect(await db(integrations.getConnection(user.id, connection.id))).toMatchObject({
+      accountId: null,
+      settings: null,
+      cursor: null,
+      lastSuccessAt: null,
+      needsAttention: false,
+    })
     expect(await db(credentials.getByProvider(user.id, PROVIDER, env))).toBeUndefined()
     expect(
       await db(integrations.listProviderOperationsByConnection(user.id, connection.id)),

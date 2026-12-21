@@ -202,7 +202,9 @@ const CHIP_TONE: Record<string, string> = {
                 </span>
                 <span class="text-muted truncate text-[13px]">
                   {{ row.meta }}
-                  <template v-if="row.remote"> · Bitvavo</template>
+                  <template v-if="row.provider">
+                    · {{ row.provider.charAt(0).toUpperCase() + row.provider.slice(1) }}
+                  </template>
                 </span>
               </span>
               <span class="neon-ledger-category text-soft truncate text-[15px]">{{

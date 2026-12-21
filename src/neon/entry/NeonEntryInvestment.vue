@@ -10,6 +10,7 @@ import { parseDecimal } from '../../lib/number'
 import { computeInvestmentMovement } from '../../scripts/investment-movements'
 import type { InvestmentSide } from '../../scripts/types'
 import { monthFromISO, todayISO } from '../../scripts/utils'
+import { providerAccountRuleFor } from '../../config/provider-account-rules'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useInvestmentStore } from '../../stores/investment'
 import { useStockEventsStore } from '../../stores/stockevents'
@@ -98,7 +99,11 @@ function pickInvestmentAccount(accountId: string): void {
   form.investmentAccountId = accountId
 }
 
-const isBitvavo = computed(() => investmentStore.isBitvavoBrokerAccount(form.accountId))
+const brokerCategoryName = computed(
+  () =>
+    providerAccountRuleFor(financialStateStore.state.accounts, form.accountId)?.categoryName ??
+    null,
+)
 const canSync = computed(() => stockEventsStore.canSyncSymbol(form.symbol))
 
 const brokerOptions = computed(() =>
@@ -110,23 +115,22 @@ const investmentAccountOptions = computed(() =>
     label: asset.name,
   })),
 )
-const cryptoCategoryId = computed(
-  () =>
-    investmentStore.investmentCategories.find((category) => category.name === 'Crypto')?.id ?? '',
-)
-// Bitvavo only holds crypto: with a «Crypto» category it takes no other.
-const categoryOptions = computed(() =>
-  (isBitvavo.value && cryptoCategoryId.value
-    ? investmentStore.investmentCategories.filter(
-        (category) => category.id === cryptoCategoryId.value,
+const categoryOptions = computed(() => {
+  const brokerCategory = brokerCategoryName.value
+    ? investmentStore.investmentCategories.find(
+        (category) => category.name === brokerCategoryName.value,
       )
-    : investmentStore.investmentCategories
+    : undefined
+  return (
+    brokerCategory
+      ? investmentStore.investmentCategories.filter((category) => category.id === brokerCategory.id)
+      : investmentStore.investmentCategories
   ).map((category) => ({
     value: category.id,
     label: category.name,
     icon: categoryIcon('investment', category.name),
-  })),
-)
+  }))
+})
 const selectedCategoryLabel = computed(
   () =>
     investmentStore.investmentCategories.find((category) => category.id === form.categoryId)

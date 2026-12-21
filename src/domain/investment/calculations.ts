@@ -53,28 +53,14 @@ export function wealthByMonth(state: State, month: MonthOrStart): WealthTotals {
   return coreWealthByMonth(month, accounts(state), transactions(state), snapshots(state))
 }
 
-export function isBitvavoBrokerAccount(state: State, accountId: string): boolean {
-  const account = state.accounts.find((item) => item.id === accountId)
-  return (
-    String(account?.name || '')
-      .trim()
-      .toLowerCase() === 'bitvavo'
-  )
-}
-
 export function resolveInvestmentCategory(
   state: State,
-  accountId: string,
   categoryId: string | null | undefined,
   fallbackCategory: string,
 ): string | null {
   const investmentCategory = (name: string) =>
     state.categories.find((category) => isTrade(category.kind) && category.name === name)?.id ??
     null
-  if (isBitvavoBrokerAccount(state, accountId)) {
-    const crypto = investmentCategory('Crypto')
-    if (crypto) return crypto
-  }
   const normalized = String(categoryId || '').trim()
   if (normalized) {
     return normalized

@@ -2,6 +2,7 @@ import { Effect } from 'effect'
 
 import type { Transaction } from '../../scripts/types'
 import { carriesDestination, isTrade } from '../../domain/transactions/movement-types'
+import { isProviderGoverned } from '../../domain/transactions/provenance'
 import { monthFromISO } from '../../scripts/utils'
 import {
   findInstrumentByIdentity,
@@ -246,7 +247,7 @@ export function buildMovementData(
   currency: string,
 ): MovementEffect<Record<string, unknown> | null> {
   return Effect.gen(function* () {
-    if (movement.remoteOperation) {
+    if (isProviderGoverned(movement)) {
       return { declared: Boolean(movement.declared), description: movement.description }
     }
     // References are ids (#624): the movement carries its account's, category's

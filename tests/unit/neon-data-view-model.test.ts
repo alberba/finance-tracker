@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import type { BitvavoPreview } from '../../src/lib/bitvavo-types'
+import type { IntegrationPreview } from '../../src/lib/integration-types'
 import type { OutboxEntry } from '../../src/lib/client/outbox'
 import {
   bitvavoConfirmLabel,
@@ -191,41 +191,60 @@ describe('queueToggleLabel', () => {
 
 function operation(
   externalId: string,
-  extra: Partial<BitvavoPreview['operations'][number]> = {},
-): BitvavoPreview['operations'][number] {
+  extra: Partial<IntegrationPreview['operations'][number]> = {},
+): IntegrationPreview['operations'][number] {
   return {
-    provider: 'bitvavo',
     externalId,
     executedAt: '2026-03-01T10:00:00Z',
     timeZone: 'Europe/Madrid',
-    date: '2026-03-01',
-    time: '11:00:00',
     side: 'buy',
+    instrumentId: null,
     symbol: 'BTC',
     quantity: '0.1',
     unitPrice: '50000',
     fee: '0',
-    cashAmount: '5000',
+    amount: '5000',
     currency: 'EUR',
+    compatibility: 'compatible',
+    compatibilityReason: null,
     candidates: [],
     alreadyImported: false,
     ...extra,
   }
 }
 
+function incompatibleOperation(
+  externalId: string,
+  reason: string,
+): IntegrationPreview['operations'][number] {
+  return operation(externalId, {
+    executedAt: null,
+    timeZone: null,
+    side: null,
+    symbol: null,
+    quantity: null,
+    unitPrice: null,
+    fee: null,
+    amount: null,
+    currency: null,
+    compatibility: 'incompatible',
+    compatibilityReason: reason,
+  })
+}
+
 function preview(
-  operations: BitvavoPreview['operations'],
-  incompatible: BitvavoPreview['incompatible'] = [],
-): BitvavoPreview {
+  operations: IntegrationPreview['operations'],
+  incompatible: IntegrationPreview['operations'] = [],
+): IntegrationPreview {
   return {
     connectionVersion: 1,
     id: 'p1',
+    connectionId: 'connection-1',
+    provider: 'broker-x',
     accountId: 'a1',
     from: 0,
     to: 1,
-    timeZone: 'Europe/Madrid',
-    operations,
-    incompatible,
+    operations: [...operations, ...incompatible],
   }
 }
 
@@ -237,7 +256,7 @@ describe('Bitvavo preview', () => {
       operation('c', { alreadyImported: true }),
       operation('d', { candidates: [{ id: 't', description: 'Compra BTC', date: '2026-03-01' }] }),
     ],
-    [{ externalId: 'x', executedAt: null, reason: 'Divisa no compatible' }],
+    [incompatibleOperation('x', 'Divisa no compatible')],
   )
 
   it('splits what is found into new, duplicate and to resolve', () => {

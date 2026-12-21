@@ -2,7 +2,9 @@
 import { computed, shallowRef, watch } from 'vue'
 
 import { useBitvavoImport } from '../../../composables/useBitvavoImport'
+import type { IntegrationPreviewOperation } from '../../../lib/integration-types'
 import {
+  dateInZone,
   formatDecimal,
   formatMoney,
   formatShortDate,
@@ -45,12 +47,26 @@ const status = computed(() => (connection.value ? bitvavoStatus(connection.value
 const counters = computed(() => (connection.value ? bitvavoCounters(connection.value) : []))
 const confirmingDisconnect = shallowRef(false)
 
+const compatibleOperations = computed(
+  () => preview.value?.operations.filter((op) => op.compatibility !== 'incompatible') ?? [],
+)
+const incompatibleOperations = computed(
+  () => preview.value?.operations.filter((op) => op.compatibility === 'incompatible') ?? [],
+)
 const purchases = computed(
-  () => preview.value?.operations.filter((op) => op.side === 'buy').length ?? 0,
+  () => compatibleOperations.value.filter((op) => op.side === 'buy').length,
 )
-const sales = computed(
-  () => preview.value?.operations.filter((op) => op.side === 'sell').length ?? 0,
-)
+const sales = computed(() => compatibleOperations.value.filter((op) => op.side === 'sell').length)
+const connectionTimeZone = computed(() => {
+  const zone = connection.value?.settings?.timeZone
+  return typeof zone === 'string' ? zone : 'UTC'
+})
+
+function operationDate(operation: IntegrationPreviewOperation): string {
+  return operation.executedAt && operation.timeZone
+    ? dateInZone(operation.executedAt, operation.timeZone)
+    : ''
+}
 
 watch(
   open,
@@ -199,12 +215,12 @@ const LABEL = 'text-muted grid min-w-0 gap-1.5 text-meta font-bold'
         <ul class="grid gap-2">
           <li
             v-for="operation in connection.skipped"
-            :key="operation.externalId"
+            :key="operation.id"
             class="border-line text-note grid gap-0.5 border-t pbs-2"
           >
-            <span class="font-bold">{{ skippedWhen(operation, connection.timeZone) }}</span>
+            <span class="font-bold">{{ skippedWhen(operation, connectionTimeZone) }}</span>
             <span class="text-muted font-mono break-all">{{ operation.externalId }}</span>
-            <span>{{ operation.reason }}</span>
+            <span>{{ operation.compatibilityReason }}</span>
           </li>
         </ul>
       </section>
@@ -227,11 +243,11 @@ const LABEL = 'text-muted grid min-w-0 gap-1.5 text-meta font-bold'
         {{ purchases }} compras · {{ sales }} ventas
       </h3>
       <p class="text-muted text-note">
-        {{ preview.incompatible.length }} incompatibles. Se importarán todas las operaciones
+        {{ incompatibleOperations.length }} incompatibles. Se importarán todas las operaciones
         compatibles. Resuelve cada posible duplicado antes de confirmar.
       </p>
       <article
-        v-for="operation in preview.operations"
+        v-for="operation in compatibleOperations"
         :key="operation.externalId"
         class="border-line grid gap-2.5 border-t pbs-4"
       >
@@ -242,24 +258,29 @@ const LABEL = 'text-muted grid min-w-0 gap-1.5 text-meta font-bold'
           }}</span>
         </div>
         <p class="text-muted text-note">
-          {{ formatShortDate(operation.date) }},
-          {{ formatTime(operation.executedAt, operation.timeZone) }} · {{ operation.timeZone }}
+          {{ formatShortDate(operationDate(operation)) }},
+          {{ formatTime(operation.executedAt ?? '', operation.timeZone ?? '') }} ·
+          {{ operation.timeZone }}
         </p>
         <dl class="text-note grid grid-cols-2 gap-2">
           <dt>Cantidad</dt>
           <dd class="font-display text-end">{{ formatDecimal(operation.quantity) }}</dd>
           <dt>Precio unitario</dt>
           <dd class="font-display text-end">
-            {{ formatUnitPrice(operation.unitPrice, 'EUR') }}
+            {{ formatUnitPrice(operation.unitPrice, operation.currency ?? 'EUR') }}
           </dd>
           <dt>Comisión</dt>
-          <dd class="font-display text-end">{{ formatMoney(operation.fee) }}</dd>
+          <dd class="font-display text-end">
+            {{ formatMoney(operation.fee, operation.currency ?? 'EUR') }}
+          </dd>
           <dt>Total</dt>
-          <dd class="font-display text-end">{{ formatMoney(operation.cashAmount) }}</dd>
+          <dd class="font-display text-end">
+            {{ formatMoney(operation.amount, operation.currency ?? 'EUR') }}
+          </dd>
         </dl>
         <p v-if="operation.alreadyImported" class="text-muted text-note">Ya importado</p>
         <label v-else-if="operation.candidates.length" :class="LABEL">
-          {{ `Resolver ${operation.symbol} del ${formatShortDate(operation.date)}` }}
+          {{ `Resolver ${operation.symbol} del ${formatShortDate(operationDate(operation))}` }}
           <select v-model="resolutions[operation.externalId]" required :class="FIELD">
             <option :value="undefined" disabled>Elige una resolución</option>
             <option value="">Crear un movimiento nuevo</option>
@@ -274,9 +295,9 @@ const LABEL = 'text-muted grid min-w-0 gap-1.5 text-meta font-bold'
         </label>
         <p v-else class="text-muted text-note">Nuevo movimiento</p>
       </article>
-      <ul v-if="preview.incompatible.length" class="text-muted text-note">
-        <li v-for="operation in preview.incompatible" :key="operation.externalId">
-          {{ operation.externalId }}: {{ operation.reason }}
+      <ul v-if="incompatibleOperations.length" class="text-muted text-note">
+        <li v-for="operation in incompatibleOperations" :key="operation.externalId">
+          {{ operation.externalId }}: {{ operation.compatibilityReason }}
         </li>
       </ul>
     </section>

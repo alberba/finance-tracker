@@ -34,7 +34,6 @@
 
 import { Schema, SchemaGetter } from 'effect'
 import { flattenOperation } from '../../operation'
-import { remoteOperationSchema } from '../../bitvavo-types'
 import { dashboardLayoutSchema } from '../../dashboard-layout'
 import { investmentGroupingSchema } from '../../investment-grouping'
 
@@ -626,7 +625,6 @@ const transactionRow = Schema.Struct({
   time: Schema.optional(nullableString),
   declared: optionalFlag,
   accountingMonth: Schema.optional(Schema.NullOr(monthInRange)),
-  remoteOperation: Schema.optional(Schema.NullOr(remoteOperationSchema.schema)),
   tradeDetail: Schema.optional(Schema.NullOr(tradeDetailRow)),
   createdAt: Schema.optional(Schema.String),
   version: optionalVersion,
@@ -644,7 +642,6 @@ const transactionDecoded = Schema.Struct({
   currency: Schema.String,
   time: Schema.NullOr(Schema.String),
   declared: Schema.Boolean,
-  remoteOperation: Schema.optional(remoteOperationSchema.schema),
   // The operation flattened (#623): the decoded movement carries the same
   // fields the `State` holds, so no downstream reader special-cases it.
   instrumentId: Schema.optional(Schema.String),
@@ -672,7 +669,6 @@ const transactionRowCodec = rowCodec(
     currency: row.currency ?? '',
     time: row.time ?? null,
     declared: flagToBool(row.declared),
-    ...(row.remoteOperation != null ? { remoteOperation: row.remoteOperation } : {}),
     ...(row.tradeDetail ? flattenOperation(row.tradeDetail) : {}),
     ...(row.createdAt !== undefined ? { createdAt: row.createdAt } : {}),
     ...(row.version !== undefined ? { version: row.version } : {}),

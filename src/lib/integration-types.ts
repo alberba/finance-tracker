@@ -76,6 +76,16 @@ export interface ProviderOperation {
   updatedAt?: string
 }
 
+/**
+ * Resolved state of an active connection as the connections UI consumes it:
+ * the generic connection row plus its incompatible records as skipped entries.
+ */
+export interface IntegrationConnectionState extends IntegrationConnection {
+  /** The first import completed: later runs synchronize incrementally. */
+  imported: boolean
+  skipped: ProviderOperation[]
+}
+
 export interface MovementLink {
   id: string
   provider: string

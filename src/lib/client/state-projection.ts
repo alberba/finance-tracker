@@ -236,7 +236,6 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
       ...(transaction.time ? { time: transaction.time } : {}),
       declared: transaction.declared ?? false,
       movementCurrency: transaction.currency || projected.currency,
-      ...(transaction.remoteOperation ? { remoteOperation: transaction.remoteOperation } : {}),
       ...(occurrenceId ? { occurrenceId } : {}),
       ...(provenance ? { provenance } : {}),
       ...(transaction.side

@@ -70,6 +70,15 @@ test('imports a closed preview, retains exact data after reload and synchronizes
       const exportedText = await exported.text()
       expect(exportedText).not.toContain('test-secret')
       expect(exportedText).toContain('0.01789334395')
+      expect(exportedText).not.toContain('remoteOperation')
+      const backup = JSON.parse(exportedText) as {
+        integrationConnections: unknown[]
+        providerOperations: unknown[]
+        movementLinks: unknown[]
+      }
+      expect(backup.integrationConnections).toHaveLength(1)
+      expect(backup.providerOperations).toHaveLength(2)
+      expect(backup.movementLinks).toHaveLength(2)
     } finally {
       await other.close()
     }
@@ -162,6 +171,13 @@ test('keeps synchronizing after the first import and recovers from a revoked key
     await expect(
       bitvavo.panel.getByRole('button', { name: 'Validar y guardar conexión' }),
     ).toBeAttached()
+    expect(await imported()).toBe(2)
+
+    // Reconnecting the same account recognizes the two existing records by identity.
+    await bitvavo.connect(accountId)
+    await bitvavo.preview()
+    await bitvavo.confirm()
+    await expect(bitvavo.notice).toContainText('0 movimientos importados')
     expect(await imported()).toBe(2)
   } finally {
     await context.close()

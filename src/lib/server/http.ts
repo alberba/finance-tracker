@@ -1,7 +1,7 @@
 /**
  * Outbound HTTP as a service (ADR-0006).
  *
- * Every server provider (Bitvavo, Stock Events, market data, GitHub issues)
+ * Every server provider (integration, market data, GitHub issues)
  * receives the request function through this service instead of importing
  * `fetch` or taking a `fetchImpl` parameter, so tests inject a fake layer and
  * the endpoint runtime owns the real one.

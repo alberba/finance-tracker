@@ -418,9 +418,29 @@ async function reservePreviewSql(
   return row
 }
 
+async function removePreviewsByConnectionSql(
+  db: Db,
+  userId: string,
+  connectionId: string,
+): Promise<void> {
+  await db
+    .delete(integrationPreviews)
+    .where(
+      and(
+        eq(integrationPreviews.userId, userId),
+        eq(integrationPreviews.connectionId, connectionId),
+      ),
+    )
+}
+
 // -- integration_audit_events ------------------------------------------------
 
-export type IntegrationAuditAction = 'configure' | 'credential_read' | 'sync' | 'disconnect'
+export type IntegrationAuditAction =
+  | 'configure'
+  | 'credential_read'
+  | 'sync'
+  | 'disconnect'
+  | 'migrate'
 export type IntegrationAuditOutcome = 'success' | 'warning' | 'failed' | 'attention'
 export type IntegrationAuditDetail = Record<string, string | number | boolean>
 
@@ -764,6 +784,37 @@ const PROVIDER_OPERATION_FIELDS = [
   'compatibilityReason',
 ] as const
 
+/** Core ingestion by `(connection_id, external_id)` for callers already inside a transaction. */
+async function upsertProviderOperationCoreSql(
+  db: Db,
+  userId: string,
+  input: CreateProviderOperationInput,
+): Promise<UpsertProviderOperationResult> {
+  const existing = await findProviderOperationByExternalIdSql(
+    db,
+    userId,
+    input.connectionId,
+    input.externalId,
+  )
+  if (!existing) {
+    const operation = await createProviderOperationSql(db, userId, input)
+    return { operation, outcome: 'created' }
+  }
+  if (existing.provider !== input.provider) {
+    throw new RejectedCommandError('El proveedor del registro no coincide con la conexión.')
+  }
+  const next = normalizedOperationFields(input)
+  const unchanged = PROVIDER_OPERATION_FIELDS.every(
+    (field) => (existing[field] ?? null) === (next[field] ?? null),
+  )
+  if (unchanged) return { operation: existing, outcome: 'unchanged' }
+  const operation = await updateProviderOperationSql(db, userId, existing.id, next)
+  if (!operation) {
+    throw new RejectedCommandError('El registro externo ya no está disponible.')
+  }
+  return { operation, outcome: 'updated' }
+}
+
 /**
  * Idempotent ingestion by `(connection_id, external_id)`: creates the record,
  * updates it when the provider corrected any canonical field, or leaves it
@@ -774,31 +825,7 @@ async function upsertProviderOperationSql(
   userId: string,
   input: CreateProviderOperationInput,
 ): Promise<UpsertProviderOperationResult> {
-  return runInTransaction(db, async (tx) => {
-    const existing = await findProviderOperationByExternalIdSql(
-      tx,
-      userId,
-      input.connectionId,
-      input.externalId,
-    )
-    if (!existing) {
-      const operation = await createProviderOperationSql(tx, userId, input)
-      return { operation, outcome: 'created' }
-    }
-    if (existing.provider !== input.provider) {
-      throw new RejectedCommandError('El proveedor del registro no coincide con la conexión.')
-    }
-    const next = normalizedOperationFields(input)
-    const unchanged = PROVIDER_OPERATION_FIELDS.every(
-      (field) => (existing[field] ?? null) === (next[field] ?? null),
-    )
-    if (unchanged) return { operation: existing, outcome: 'unchanged' }
-    const operation = await updateProviderOperationSql(tx, userId, existing.id, next)
-    if (!operation) {
-      throw new RejectedCommandError('El registro externo ya no está disponible.')
-    }
-    return { operation, outcome: 'updated' }
-  })
+  return runInTransaction(db, (tx) => upsertProviderOperationCoreSql(tx, userId, input))
 }
 
 // -- movement_links -----------------------------------------------------------
@@ -985,6 +1012,7 @@ export const recordConnectionFailure = lift(recordConnectionFailureSql)
 export const createPreview = lift(createPreviewSql)
 export const getPreview = lift(getPreviewSql)
 export const reservePreview = lift(reservePreviewSql)
+export const removePreviewsByConnection = lift(removePreviewsByConnectionSql)
 export const recordIntegrationAudit = lift(recordIntegrationAuditSql)
 export const listIntegrationAudit = lift(listIntegrationAuditSql)
 export const listProviderOperationsByUser = lift(listProviderOperationsByUserSql)
@@ -995,6 +1023,7 @@ export const createProviderOperation = lift(createProviderOperationSql)
 export const updateProviderOperation = lift(updateProviderOperationSql)
 export const removeProviderOperation = lift(removeProviderOperationSql)
 export const upsertProviderOperation = lift(upsertProviderOperationSql)
+export const upsertProviderOperationInTransaction = lift(upsertProviderOperationCoreSql)
 export const listMovementLinksByUser = lift(listMovementLinksByUserSql)
 export const getMovementLink = lift(getMovementLinkSql)
 export const getMovementLinkByTransactionId = lift(getMovementLinkByTransactionIdSql)

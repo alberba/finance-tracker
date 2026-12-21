@@ -1,7 +1,7 @@
 /**
  * The one server-side emitter of sync revisions and `sync_changes` rows.
  *
- * Both sync commands (`apply-command.ts`) and integration writes (Bitvavo
+ * Both sync commands (`apply-command.ts`) and integration writes (provider
  * import, correction and instrument link) go through `recordSyncChange`. The
  * caller must pass the final entity as stored, including the version returned
  * by the write (or read inside the same transaction), never a version computed
