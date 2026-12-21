@@ -44,12 +44,41 @@ mercado no exista en la SQLite local se omiten. Producción no se toca.
 
 - `bun run shot <ruta…>` captura páginas de este worktree a 1512 y 390 px en `.scratch/shots/`, con
   los datos de la demo o, con `--account <correo>`, con la cuenta de `dev:account`; en tema oscuro y
-  sin la animación de entrada (`--help` para tema, anchos y página completa). `--empty` entra con un
-  usuario nuevo sin datos y `--click "<nombre>"`, repetible, pulsa un control antes de capturar (una
-  hoja, un diálogo). Si no hay servidor lo arranca y lo
-  para al acabar; para varias capturas seguidas, deja uno con `bun run dev:worktree`.
+  sin la animación de entrada (`--help` para tema, anchos, alto y página completa). `--empty` entra con
+  un usuario nuevo sin datos y `--click "<nombre>"`, repetible, pulsa un control antes de capturar (una
+  hoja, un diálogo), también si el nombre accesible lleva un contador («Conexiones 2»). Si no hay
+  servidor lo arranca y lo para al acabar; para varias capturas seguidas, deja uno con
+  `bun run dev:worktree`. Para interacciones, `--step` repetible (`click:<nombre>`,
+  `drag:x1,y1>x2,y2` o `wait:<ms>`) y `--video captures/x.webm` graba un WebM con el puntero visible.
 - `bun run db:query "<sql>"` consulta en solo lectura la SQLite local de este worktree (sin SQL, lista
   las tablas).
+
+## Evidencia visual antes y después
+
+Un cambio de interacción (abrir una hoja, arrastrar, cerrar) se evidencia con un vídeo por estado.
+El después sale de este worktree; `--video` exige una ruta y un `--width`, usa 1440×900 en escritorio
+y 390×844 si cambia la maquetación:
+
+```sh
+bun run shot /configuracion --width 1440 --height 900 \
+  --step "click:Bitvavo" --step "drag:1210,150>260,300" \
+  --video captures/bitvavo-despues.webm
+```
+
+El antes sale de la rama base con los mismos datos, viewport y pasos. Crea un worktree temporal y
+usa `--base` con la URL de su servidor:
+
+```sh
+git worktree add ../finance-antes origin/main
+(cd ../finance-antes && bun run setup:worktree)
+# arranca allí su servidor (bun run dev:worktree) y mira su URL con bun run dev:status
+bun run shot /configuracion --width 1440 --height 900 \
+  --step "click:Bitvavo" --step "drag:1210,150>260,300" \
+  --base http://localhost:<puerto> --video captures/bitvavo-antes.webm
+```
+
+`captures/` está ignorado por git. Las coordenadas de `drag` son píxeles CSS del viewport; el vídeo
+empieza y acaba con una pausa para que se vea el estado de reposo.
 
 ## Probar en un móvil real
 
