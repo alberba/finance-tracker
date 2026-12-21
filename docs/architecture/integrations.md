@@ -1,0 +1,288 @@
+# Integraciones de proveedores y conciliación
+
+Una integración convierte hechos de un sistema externo en Movimientos sin duplicarlos ni mezclar
+su vocabulario con el de la app. Los términos están en [GLOSSARY.md](../../GLOSSARY.md); las
+decisiones, en la épica #653 y sus hijas. Lo específico de Bitvavo vive en
+[bitvavo](bitvavo.md) y la sincronización de entidades, en [sync](sync.md).
+
+## Flujo
+
+```text
+proveedor → Adaptador de proveedor → Registro externo → conciliación → Movimiento u Ocurrencia recurrente
+```
+
+1. El **Adaptador de proveedor** habla con el proveedor, valida sus credenciales y ajustes y
+   traduce sus operaciones a **Registros externos** normalizados con identidad estable.
+2. El motor común guarda el Registro externo, lo clasifica como compatible, pendiente de revisión o
+   incompatible y, en la vista previa o en el sync, consulta la política de conciliación.
+3. La conciliación aplica una decisión en una transacción: crea un Movimiento, cumple o enlaza una
+   **Ocurrencia recurrente**, enlaza un Movimiento manual o deja el registro en revisión o como
+   incompatible. El **Vínculo de procedencia** une como mucho un registro con un Movimiento.
+4. Los cambios del Movimiento y de la ocurrencia se publican en el log de sync; la conexión, el
+   Registro externo y el Vínculo de procedencia se publican como entidades de solo lectura.
+
+El proveedor es dato, nunca una rama del esquema ni del código común. Los módulos comunes no
+contienen nombres ni tipos de proveedores concretos; las pruebas de frontera
+`tests/unit/integration-boundaries.test.ts` y `tests/unit/provider-registry.test.ts` lo vigilan.
+
+## Piezas
+
+- **Contrato del adaptador** (`src/lib/server/integrations/contract.ts`): id, presentación,
+  capacidades, ajustes, credenciales, validación de cuenta y credenciales, rango inicial, lectura
+  de un intervalo, resolución opcional de instrumento o mapeo y reinicio de cursor. Los errores
+  tipados y saneados están en `src/lib/server/integrations/errors.ts`.
+- **Registro** (`src/lib/server/integrations/registry.ts`): registro explícito por id mediante
+  `registerProviderAdapter`. El módulo del adaptador se registra al importarse; el motor solo
+  resuelve ids registrados.
+- **Motor común** (`src/lib/server/integrations/engine.ts`): conexión, credenciales cifradas,
+  reserva por conexión, cursor, vista previa, confirmación, sync incremental y desconexión.
+- **Persistencia** (`src/db/schema/integrations.ts`,
+  `src/db/repositories/integrations.ts`, `src/db/repositories/integration-credentials.ts`):
+  conexiones, vistas previas, registros externos, vínculos de procedencia y auditoría.
+- **Conciliación** (`src/domain/reconciliation/` para el emparejamiento y la política puros;
+  `src/lib/server/reconciliation/service.ts` para la aplicación): no conoce proveedores ni reloj.
+- **Ocurrencias** (`src/lib/server/recurring/occurrences.ts`,
+  `src/lib/server/recurring/resolve-occurrence.ts` y el calendario puro en
+  `src/domain/recurring/`): identidad, materialización y resolución idempotente compartida entre
+  comandos y conciliación.
+- **Sincronización** (`src/lib/server/sync/read-only-changes.ts`,
+  `src/lib/server/sync/command-schemas.ts`, `src/lib/server/sync/entity-registry.ts`): publicación
+  de las entidades de solo lectura y de los cambios de Movimiento y ocurrencia.
+- **Presentación** (`src/neon/providers/`, `src/lib/integration-types.ts`): registro de proveedores
+  de la interfaz, vista previa, estado de conexión, bandeja de conciliación y procedencia genérica.
+
+## Identidad, unicidad y adopción
+
+- Una **conexión** (`integration_connections`) pertenece a una persona y a un proveedor, con su
+  cuenta local, ajustes no secretos, cursor, último intento, último éxito, contadores y aviso de
+  atención. Las columnas de reserva son internas del servidor y no salen en respuestas,
+  bootstrap ni exportación.
+- Las **credenciales** (`integration_credentials`) son una por persona y proveedor y se guardan
+  cifradas con AES-256-GCM y clave versionada (`DATA_ENCRYPTION_KEY`,
+  `DATA_ENCRYPTION_KEY_VERSION`, `DATA_ENCRYPTION_KEY_PREVIOUS`). Nunca viajan en respuestas,
+  bootstrap ni exportación, y los errores no repiten su contenido ni cuerpos del proveedor.
+- Un **Registro externo** (`provider_operations`) tiene identidad única por conexión y
+  `externalId` de su proveedor: `(connection_id, external_id)`. Una corrección actualiza esa misma
+  fila; un reintento no crea otra. Los decimales se guardan como texto decimal canónico
+  (notación plana, sin exponente), con el precio unitario normalizado como en #505. Un registro
+  incompatible conserva solo identidad, instante si se conoce y motivo.
+- Un **Vínculo de procedencia** (`movement_links`) es uno a uno: `transaction_id` y
+  `provider_operation_id` son únicos. Guarda proveedor, conexión, motivo, confianza e instante de
+  enlace. El rol de todos los flujos actuales es `origin`; la base admite `mirror` para el futuro
+  Stock Events, pero no hay todavía flujo que lo use.
+- Una **Ocurrencia recurrente** tiene id propio y clave natural única
+  `(user_id, recurring_rule_id, due_date)`. Crear una ocurrencia ya existente devuelve la canónica
+  sin insertar otra; un Movimiento tiene como máximo una ocurrencia (`transaction_id` único). Una
+  ocurrencia cumplida conserva la instantánea de su regla y plantilla y sobrevive a editar o
+  borrar la regla; al borrar la regla se cancelan o eliminan las abiertas no cumplidas. La
+  resolución idempotente (`resolve-occurrence.ts`) devuelve los ids canónicos también en caso de
+  conflicto, y el cliente adopta esos ids en su cola durable, retira el Movimiento optimista
+  duplicado y conserva las ediciones locales permitidas (#657, #658).
+- Una **vista previa** (`integration_previews`) tiene identidad propia, versión de la conexión,
+  rango, instantánea de operaciones y resoluciones canónicas guardadas. Si dos escrituras chocan
+  con una restricción única, la transacción de conciliación se reintenta una vez y converge a la
+  fila canónica.
+
+## Conexión, reserva, cursor y vista previa
+
+Configurar una conexión valida los ajustes con el adaptador, exige una cuenta local viva y no
+archivada que cumpla la regla del proveedor, valida la credencial contra el proveedor antes de
+guardarla y exige credencial nueva o ya guardada. La cuenta vinculada no puede cambiar después de
+la primera importación completada. Guardar sin clave conserva la credencial; guardar una clave
+nueva limpia el aviso de atención sin tocar cursor ni registros. Los ajustes y la credencial se
+guardan en una transacción, junto con el cambio de la conexión y la auditoría. Si el adaptador
+declara que el cambio de ajustes invalida el historial, el cursor se anula.
+
+La reserva (`lock_token`/`lock_until`) es de base de datos, por conexión, con diez minutos de
+vida y renovación entre operaciones: impide confirmar, sincronizar o desconectar a la vez desde
+otra pestaña o instancia. Configurar no toma la reserva, pero una configuración nueva cambia la
+versión de la conexión y deja inválida cualquier vista previa anterior.
+
+- **Vista previa inicial**: lee del `initialFrom` del adaptador hasta ahora, con cursor nulo;
+  materializa las ocurrencias vencidas antes de emparejar; pide al servicio común una propuesta
+  por registro sin escribir nada; guarda la vista previa. Muestra propuestas automáticas,
+  operaciones que exigen elegir una resolución y las incompatibles con su motivo. No admite
+  seleccionar operaciones sueltas fuera de la vista previa.
+- **Confirmación**: comprueba que la configuración no cambió, valida todas las resoluciones
+  (cada candidato resuelto, sin repeticiones y dentro de la vista previa), reserva la vista previa
+  y aplica cada registro con la conciliación común. Un reintento parcial conserva las mismas
+  resoluciones y reconoce lo ya aplicado por identidad; una vista completa no vuelve a importar.
+  Al cerrar el rango avanza el cursor hasta el mayor instante de la vista previa (nunca hacia
+  atrás), guarda contadores y estado, y deja la conexión lista para sincronizar.
+- **Sync incremental**: requiere la importación inicial completada. Lee desde
+  `max(initialFrom, cursor - solapamientoDelAdaptador)` hasta ahora, donde el solapamiento lo
+  declara cada adaptador. Con `retryIncompatible` («Reintentar omitidas») amplía el inicio hasta
+  el registro incompatible más antiguo (sin pasar del `initialFrom`) y vuelve a consultar al
+  proveedor; nunca reproduce un payload guardado. Clasifica cada registro por
+  `(connection_id, external_id)`; al cerrar el rango avanza el cursor al mayor instante entre el
+  cursor actual, los registros y el `nextCursor` opcional del adaptador. Un fallo registra el
+  intento con un mensaje saneado y no mueve el cursor; el reintento no duplica nada.
+- **Estados y contadores**: `success`, `warning`, `failed` y `attention`; los contadores públicos
+  son creadas, actualizadas, sin cambios y omitidas. El estado es `warning` si a la conexión le
+  queda alguna operación incompatible. Un error de credencial deja `needsAttention` y la interfaz
+  deshabilita «Sincronizar ahora» hasta reemplazar la clave. Los límites de frecuencia, reintentos
+  y tiempos de espera del HTTP son del adaptador; su error tipado se guarda saneado.
+- **Desconexión**: borra configuración, credencial (si no quedan otras conexiones de ese
+  proveedor), vistas previas, registros omitidos o sin vínculo y vínculos asociados; conserva la
+  fila de conexión vacía y los registros compatibles vinculados para que una reconexión reconozca
+  los Movimientos por identidad en lugar de duplicarlos. Los Movimientos se conservan.
+
+La auditoría (`integration_audit_events`) registra configuración, lectura de credencial, sync,
+desconexión y migración con su resultado y, como mucho, contadores, banderas o el mensaje saneado.
+Nunca guarda secretos ni cuerpos del proveedor.
+
+## Conciliación
+
+La compatibilidad la declara el adaptador por registro (`compatible`, `pending_review` o
+`incompatible`, siempre con motivo si no es compatible). El servicio añade incompatibilidad si un
+decimal no es válido, falta la cuenta local de la conexión, falta el Instrumento en el catálogo o
+no hay cuenta de inversión disponible; un símbolo ambiguo o un `pending_review` del adaptador
+queda en revisión.
+
+La resolución del Instrumento ocurre antes del emparejamiento: primero el `resolve` opcional del
+adaptador (puede devolver un Instrumento o mapeos); si no, el servicio busca el símbolo normalizado
+en el catálogo por símbolo visible o ticker de cotización. Un único Instrumento se acepta; varios
+dejan el registro en revisión; si no hay ninguno queda incompatible salvo que el adaptador lo
+haya resuelto o creado. Un Instrumento nuevo se crea en el catálogo sin consultar proveedores
+externos (ADR 0012).
+
+La política versionada (`src/domain/reconciliation/policy.ts`, versión 1) fija la ventana de tres
+días naturales alrededor del vencimiento de una ocurrencia —recortada al punto medio con las
+ocurrencias vecinas de la misma regla para que una fecha no caiga en dos ventanas— y tolera 0.02
+en el importe de un Movimiento manual, además del histórico bruto+comisión de venta. El
+emparejador puro solo considera ocurrencias pendientes o cumplidas y Movimientos manuales de
+inversión sin vínculo externo ni de ocurrencia, con misma cuenta local, lado, Instrumento o
+símbolo normalizado y, en Movimientos manuales, misma fecha y divisa:
+
+- una única ocurrencia candidata de alta confianza y ningún Movimiento manual candidato se
+  **enlaza automáticamente**;
+- una coincidencia con Movimiento manual, con varios candidatos o con duda queda **en revisión**
+  con sus propuestas; nunca se crea otro Movimiento ni se enlaza sola;
+- sin candidatos se **crea** un Movimiento importado;
+- un registro incompatible se guarda como tal, sin Movimiento ni vínculo.
+
+La vista previa, el sync y la bandeja de conciliación usan la misma política y el mismo servicio.
+Las decisiones explícitas son crear, enlazar una ocurrencia o enlazar un Movimiento manual; la
+bandeja `GET/POST /api/integrations/reconciliation` lista los registros en revisión y aplica la
+decisión con el mismo servicio, de forma idempotente.
+
+Al aplicar:
+
+- **Enlazar una ocurrencia**: si sigue pendiente, crea el Movimiento con la plantilla local de la
+  ocurrencia (cuenta, cuenta destino, categoría, descripción y mes elegidos localmente) y los
+  valores financieros del Registro externo; si ya estaba cumplida, reutiliza su Movimiento
+  canónico. En ambos casos cumple la ocurrencia y crea el Vínculo de procedencia con motivo
+  «Ocurrencia recurrente» (automático o resolución explícita). Un conflicto deja intacta la
+  ocurrencia.
+- **Crear un Movimiento importado**: usa la cuenta de la conexión como origen, resuelve la cuenta
+  de inversión destino (la de la conexión si es de inversión, si no la última del mismo
+  Instrumento, la de igual nombre o la única disponible), sin categoría y con descripción
+  derivada. El vínculo nace con motivo «Importación».
+- **Enlazar un Movimiento manual**: actualiza solo los campos financieros del Movimiento y crea el
+  vínculo con motivo de resolución explícita y confianza explícita.
+
+Una corrección posterior del proveedor actualiza el Registro externo y los campos financieros del
+Movimiento vinculado, conserva la Cuenta, la cuenta destino, el Instrumento y los metadatos
+locales, y publica el cambio con la versión final de la fila. Si la corrección deja el registro
+pendiente de revisión o incompatible, el vínculo existente no se pierde: el registro pasa a
+`pending_review` hasta que se resuelva. Un Registro externo sin cambios devuelve el vínculo actual
+sin escribir. Registrar el Movimiento, la ocurrencia, el vínculo y los cambios de sync ocurre en
+una única transacción.
+
+### Campos del proveedor y campos locales
+
+El proveedor gobierna los campos financieros del Movimiento importado: instante (fecha y hora),
+importe, divisa, lado, títulos, precio unitario y comisión. La persona sigue editando en local la
+descripción, la categoría, si está declarado y el mes contable; la Cuenta, la cuenta destino y el
+Instrumento se conservan en las correcciones. Vincular otro Instrumento a un Movimiento ya
+vinculado tiene su propia operación (`src/lib/server/integrations/movement-link.ts`), que no toca
+los campos financieros; el panel actual no ofrece control para ello. Un Movimiento con vínculo
+externo no se borra desde los comandos.
+
+La proyección del cliente deriva `Transaction.provenance` del vínculo, del Registro externo y de
+la ocurrencia confirmada. El detalle del Movimiento muestra la insignia del proveedor, la sección
+genérica «Operación remota» (proveedor, identificador, lado, títulos, precio, comisión, total y
+datos del vínculo), la comparación planificado/ejecutado cuando viene de una ocurrencia y el
+historial de la regla. Ninguna vista genérica conoce un proveedor concreto; el nombre visible sale
+del registro de proveedores de la interfaz (`providerDisplayName`).
+
+## Sincronización y datos
+
+Las conexiones, los Registros externos y los Vínculos de procedencia son entidades de solo lectura
+(`READ_ONLY_ENTITY_REGISTRY` en `src/lib/server/sync/entity-registry.ts`, con sus colecciones en
+`command-schemas.ts`). No tienen comandos de cliente: viajan por bootstrap, `/api/changes`,
+exportación e importación, y el servidor los publica con `recordReadOnlyChange(s)`. La exportación
+incluye las filas de integración sin credenciales y la importación remapea sus referencias. La
+vista previa y la auditoría son estado interno del servidor y no forman parte del respaldo.
+
+El motor y la conciliación escriben las entidades de solo lectura y los cambios de sync de
+Movimiento/ocurrencia con la versión final en la misma transacción. Los clientes aplican los
+cambios de solo lectura con los validadores de `command-schemas.ts` y los conservan en el modelo de
+lectura; el cliente no los edita. Ver [sync](sync.md) para el camino general de una entidad.
+
+## Añadir un proveedor
+
+No hace falta una tabla ni un comando nuevo: las tablas genéricas ya se indexan por el id de
+proveedor y la conciliación es común. Los pasos son:
+
+1. **Implementar el contrato**. Crea el módulo del adaptador junto a su cliente HTTP y su contrato
+   contable, como `src/lib/server/bitvavo/adapter.ts`. Elige un `id` estable, su `presentation`
+   opcional y declara sus
+   `capabilities` (`overlapMs`, `compatibility: 'per-record'`, `resolvesInstrument`,
+   `resolvesMappings`), `parseSettings`, `parseCredentials`, `validateAccount` si aplica,
+   `validateCredentials`, `initialFrom`, `fetchRange`, `resolve` si aplica y `shouldResetCursor` si
+   aplica. Los errores deben ser los tipos de `src/lib/server/integrations/errors.ts`: credencial
+   rechazada, límite de frecuencia con `retryAfterMs`, fallo de proveedor con `retryable`, o
+   entrada inválida; los mensajes no repiten secretos ni cuerpos del proveedor. Devuelve registros
+   normalizados con `externalId` estable, `executedAt` ISO UTC, zona IANA, lado `buy`/`sell`,
+   símbolo, decimales canónicos, divisa y compatibilidad por registro; un incompatible solo lleva
+   identidad, instante si existe y motivo. Registra el adaptador con `registerProviderAdapter`
+   desde su propio módulo y asegúrate de que la ruta o fachada del proveedor lo importa para que
+   esté registrado en el servidor.
+2. **Apoyarse en el motor**. Configura y sincroniza con `configureIntegration`,
+   `previewIntegration`, `confirmIntegrationPreview`, `syncIntegration` y
+   `disconnectIntegration` de `src/lib/server/integrations/engine.ts`. No copies la reserva, el
+   cursor, la vista previa, la auditoría ni la publicación de cambios. Una fachada fina puede
+   traducir ajustes propios (como hace `src/lib/server/bitvavo/import.ts` con la zona horaria) y
+   la ruta `src/pages/api/integrations/bitvavo.ts` es el ejemplo de endpoint.
+3. **Registrar la presentación**. Añade una entrada a `PROVIDERS` en
+   `src/neon/providers/index.ts` con `info` (`id`, `order`, nombre, iniciales, descripción y
+   acción), `loadPanel`, opcionalmente `setupText` y `dataImport` (descripción, icono y componente
+   de importación). La tarjeta de Configuración → Conexiones, los orígenes de importación y el
+   nombre visible de la procedencia salen de ahí; el panel debe reutilizar `NeonConnectionState`,
+   los helpers de `src/neon/providers/preview.ts`, `NeonReconciliationInbox` y la procedencia del
+   detalle en lugar de duplicar estados o nombres.
+4. **Probar el adaptador**. Añade un test que llame a `describeProviderAdapterContract` de
+   `tests/fixtures/provider-adapter-contract.ts` con un sujeto que cubra ajustes y credenciales
+   válidos e inválidos, cuenta, validación aceptada y rechazada, rango inicial, reinicio de cursor,
+   registros normalizados y decimales exactos, compatibilidad declarada, límite de frecuencia,
+   timeout, fallo de proveedor y fugas prohibidas. Usa `tests/fixtures/fake-provider-adapter.ts` y
+   `tests/integration/server/fake-provider-flow.test.ts` como ejemplo de un proveedor inventado que
+   recorre el motor y la conciliación sin red. Añade tests de integración con SQLite real para lo
+   específico del proveedor y, si tiene interfaz propia, su componente/recorrido E2E. Las pruebas
+   de frontera impedirán que su nombre aparezca en módulos comunes.
+5. **No crear un ADR ni un tipo por proveedor**. Si el vocabulario o el contrato común necesitan un
+   cambio, se discute en la épica y se aplica a todos los adaptadores.
+
+## Comandos de referencia
+
+```bash
+# Contrato reutilizable de adaptadores (incluye Bitvavo y el adaptador falso)
+bunx vitest run tests/integration/server/integrations-contract.test.ts
+bunx vitest run tests/integration/server/integrations-engine.test.ts
+bunx vitest run tests/integration/server/fake-provider-flow.test.ts
+
+# Conciliación: dominio puro, servicio y API genérica
+bunx vitest run tests/unit/reconciliation-matcher.test.ts
+bunx vitest run tests/integration/server/reconciliation.test.ts
+bunx vitest run tests/integration/server/api/reconciliation.test.ts
+
+# Bitvavo y sus fronteras
+bunx vitest run tests/integration/server/bitvavo.test.ts tests/integration/server/bitvavo-sync.test.ts tests/integration/server/bitvavo-migration.test.ts
+bunx vitest run tests/unit/bitvavo-contract.test.ts
+bun run test:e2e:bitvavo
+
+# Documentación y cambios
+bun run check:docs
+bunx vitest run tests/unit/docs-links.test.ts tests/unit/documented-paths.test.ts
+```

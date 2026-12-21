@@ -145,6 +145,12 @@ bun run test:e2e:smoke
 
 # Sincronización
 bun run test:e2e:sync
+
+# Bitvavo aislado, con su historial simulado
+bun run test:e2e:bitvavo
+
+# Contrato de adaptadores de proveedor y motor de integración
+bunx vitest run tests/integration/server/integrations-contract.test.ts
 ```
 
 Estructura de tests:
@@ -159,7 +165,10 @@ Estructura de tests:
 
 La estrategia de Vitest y sus comandos están en
 [`TESTING_STANDARDS.md`](TESTING_STANDARDS.md). La configuración y el diagnóstico de los
-flujos de navegador están en [`docs/playwright.md`](docs/playwright.md).
+flujos de navegador están en [`docs/playwright.md`](docs/playwright.md). El flujo de integraciones,
+conciliación y cómo añadir un proveedor están en
+[`docs/architecture/integrations.md`](docs/architecture/integrations.md); lo específico de Bitvavo,
+en [`docs/architecture/bitvavo.md`](docs/architecture/bitvavo.md).
 
 ## Reportes web
 

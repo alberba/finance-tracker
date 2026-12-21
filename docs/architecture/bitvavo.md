@@ -1,69 +1,108 @@
-# Bitvavo: importación inicial y sincronización
+# Bitvavo: adaptador de proveedor
 
-El recorrido vive en Configuración → Conexiones → Bitvavo, con sync activo. Los movimientos
-importados se consultan en Inversión → Movimientos.
+Bitvavo es el primer **Adaptador de proveedor**. El flujo común de conexión, vista previa,
+conciliación, vínculos de procedencia, reservas, cursores, auditoría y publicación en sync está en
+[integraciones](integrations.md); esta página solo describe lo específico de Bitvavo.
 
-La persona selecciona una cuenta EUR propia, fecha inicial y zona IANA, y entrega una clave de
-una cuenta normal con **solo lectura**. Se consulta únicamente `GET /v2/account/history`.
-El servidor valida la clave antes de guardar API key y secreto juntos con AES-256-GCM en
-`integration_credentials`; usa la misma clave de cifrado versionada que Stock Events
-(`DATA_ENCRYPTION_KEY`, obligatoria en el servidor). Ninguna respuesta, bootstrap o exportación
-incluye las credenciales.
+## Recorrido en la interfaz
 
-La vista previa se guarda en `bitvavo_previews` y tiene una identidad propia. Confirmar envía esa
-identidad y las resoluciones de duplicados; no admite una selección libre de operaciones. Toda
-coincidencia aproximada exige elegir expresamente entre crear o vincular. Un movimiento manual
-solo puede vincularse una vez dentro de una vista previa. La vista queda invalidada al cambiar
-la configuración; un reintento parcial conserva las mismas resoluciones.
+- **Configuración → Conexiones → Bitvavo**: se conecta una cuenta normal de Bitvavo con una API
+  key y un secreto de **solo lectura** (sin negociación ni retiradas), una cuenta local propia en
+  euros, la fecha inicial y la zona IANA. La clave se valida contra Bitvavo antes de guardarla.
+  Tras la primera importación la cuenta vinculada no cambia y la clave es opcional al guardar
+  ajustes.
+- **Datos → Entrada y salida → Importar → Bitvavo**: prepara la vista previa de compras y ventas
+  compatibles, muestra las propuestas automáticas de ocurrencias recurrentes, pide una resolución
+  para cada posible duplicado y enumera las incompatibles con su motivo. Confirmar importa las
+  compatibles.
+- El estado de la conexión —último intento, última sincronización correcta, contadores creadas,
+  actualizadas, sin cambios y omitidas—, «Sincronizar ahora», «Reintentar omitidas» y
+  «Desconectar Bitvavo» usan el componente común de conexión. Con una clave rechazada la conexión
+  queda en «Requiere atención»; guardar una clave nueva limpia el aviso sin tocar cursor ni
+  Movimientos.
+- Los Movimientos importados se consultan en Inversión → Movimientos y en Movimientos. Su detalle
+  usa la procedencia genérica: insignia del proveedor, sección «Operación remota» y, si nace de
+  una ocurrencia, comparación planificado/ejecutado e historial de la regla. No hay una vista ni
+  un control propios de Bitvavo para vincular Instrumentos en el detalle.
 
-La lectura contable de cada operación sigue el contrato de `docs/research/bitvavo-contract.md`.
-Otras divisas, tipos y contratos incoherentes aparecen como incompatibles, con el tipo nombrado si
-no es compra o venta (depósito, retirada…). No se infieren precios y se conservan las cifras que
-envía Bitvavo.
+## Credenciales y endpoint
 
-`transactions.remote_operation` conserva identidad, instante, zona, fecha/hora local, lado,
-símbolo, cantidad, precio, comisión e importe exactos. `external_id` es único por usuario. El
-detalle de inversión mantiene los valores numéricos existentes para los cálculos de la app;
-la proyección conserva también los datos remotos exactos, visibles en «Ver operación Bitvavo».
-Los repositorios rechazan el borrado y los cambios financieros de estos movimientos. Declaración,
-descripción y categoría siguen siendo locales. El instrumento se casa por (símbolo, «cripto»)
-entre los de la persona y, si no hay uno, se crea sin consultar ningún proveedor (ADR 0012).
+Solo se consulta `GET /v2/account/history` en `api.bitvavo.com`, firmado con HMAC-SHA256 sobre
+`timestamp + GET + ruta`. La validación de credenciales usa esa misma lectura con un día de
+historial. La API key y el secreto se guardan juntos cifrados con AES-256-GCM en
+`integration_credentials`, con la misma clave versionada que el resto de integraciones
+(`DATA_ENCRYPTION_KEY`, `DATA_ENCRYPTION_KEY_VERSION`, `DATA_ENCRYPTION_KEY_PREVIOUS`); ninguna
+respuesta, bootstrap ni exportación incluye credenciales.
 
-Cada operación se escribe junto a su detalle, revisión y cambio de sync en un lote atómico. Una
-reserva por usuario excluye importaciones y cambios de configuración concurrentes, y se renueva
-entre operaciones. Una caída deja el cursor sin avanzar; los movimientos completados se reconocen
-por identidad externa al reintentar. Las revisiones y el bootstrap permiten que otros clientes
-vean los cambios. La primera importación consulta el rango completo configurado.
+El cliente (`src/lib/server/bitvavo/client.ts`) rechaza redirecciones, respuestas o paginación
+inválidas e identidades repetidas o ausentes, pide páginas de hasta 100 elementos y como máximo
+1000 páginas, pone 15 segundos de límite a cada página y reintenta hasta tres veces los errores
+reintentables o límites de frecuencia de hasta 60 segundos con espera exponencial que respeta
+`Retry-After` y `bitvavo-ratelimit-resetat`. Un 401/403 es credencial rechazada (deja la conexión
+en atención); un 429 es límite de frecuencia; un 5xx o timeout es fallo de proveedor reintentable;
+el resto de respuestas no válidas es fallo no reintentable.
 
-## Sincronización (#191)
+## Contrato contable
 
-Tras la primera importación el panel deja de ofrecer la vista previa y muestra la sincronización:
-estado, último intento, última sincronización correcta y los contadores creadas, actualizadas, sin
-cambios y omitidas (`bitvavo_connections.last_*`). «Sincronizar ahora» vuelve a leer desde el
-cursor menos un solapamiento de 7 días y clasifica cada operación por su `external_id`: nueva,
-corregida o igual. Una corrección reescribe los campos financieros y la proyección local; conserva
-declaración, descripción, categoría, cuenta y vínculo con el instrumento. El cursor es el mayor
-instante remoto del rango y solo avanza en la escritura final, junto con las omitidas y el
-resultado; un fallo entre operaciones registra el intento como fallido y el reintento reconoce lo
-ya aplicado.
+La lectura sigue el contrato de [docs/research/bitvavo-contract.md](../research/bitvavo-contract.md)
+y se aplica en `readOperation` (`src/lib/server/bitvavo/client.ts`):
 
-Las operaciones incompatibles se guardan en `bitvavo_skipped` solo con identidad, instante y
-motivo. «Reintentar omitidas» amplía el rango hasta la más antigua y vuelve a consultar Bitvavo;
-nunca reproduce un payload guardado. Un rango completo sustituye las omitidas que cubre.
+- Solo se importan compras y ventas de cripto en EUR: `priceCurrency` y `feesCurrency` deben ser
+  EUR, la divisa de caja EUR y el símbolo un código alfanumérico que no sea EUR.
+- `priceAmount` es el precio unitario en EUR; el flujo de caja bruto debe coincidir con
+  `cantidad × precio` salvo el ruido de coma flotante de Bitvavo (diferencia relativa ≤ `1e-12`).
+  La comisión es aparte y en una venta no puede superar el bruto. El importe de caja es bruto más
+  comisión en una compra y bruto menos comisión en una venta.
+- No se infieren precios ni se corrigen cifras: se conservan los decimales canónicos que envía
+  Bitvavo. `executedAt` es el instante UTC y la fecha y hora locales se derivan de él con la zona
+  horaria configurada.
+- Un tipo que no es compra o venta (depósito, retirada, staking, reembolso, afiliación u otro), una
+  divisa distinta de EUR o una operación que no cumple el contrato contable quedan como Registros
+  externos **incompatibles** con identidad, instante si se conoce y motivo, sin cortar el resto del
+  historial. Se ven como omitidas en el panel y «Reintentar omitidas» vuelve a consultar a Bitvavo
+  ampliando el rango hasta la más antigua.
 
-La reserva de `bitvavo_connections` impide dos sincronizaciones, importaciones o cambios de
-configuración a la vez; vive en la base de datos porque varias instancias pueden atender al mismo
-usuario. Los límites de frecuencia, `Retry-After`/reset y el backoff siguen en el `Schedule` del
-cliente HTTP. Una clave rechazada (401/403) deja la conexión en «Requiere atención»; guardar una
-clave nueva la limpia sin tocar cursor ni movimientos. Con la conexión hecha, la clave es opcional
-al guardar ajustes.
+## Configuración y resolver del adaptador
 
-Adelantar la fecha inicial anula el cursor para traer el historial anterior; retrasarla no borra
-nada. La cuenta vinculada queda fija tras la primera importación. Cambiar la zona horaria
-rematerializa fecha y hora de cada movimiento importado desde `executedAt` (UTC), de forma
-idempotente si se interrumpe. Desconectar borra configuración, clave, vistas previas y omitidas;
-los movimientos se conservan y una reconexión los reconoce por su identidad.
+El adaptador (`src/lib/server/bitvavo/adapter.ts`) declara `id: 'bitvavo'` y comparte su
+presentación con la entrada de interfaz `src/neon/providers/bitvavo.ts`. Sus ajustes son
+`startDate` (fecha ISO) y `timeZone` (zona IANA válida). `initialFrom` es la medianoche UTC de
+`startDate` menos un día, para cubrir cualquier zona; el solapamiento de cada sync es de siete
+días. Adelantar `startDate` reinicia el cursor mediante `shouldResetCursor`; retrasarla no borra
+nada.
 
-`integration_audit_events` registra configuración, lectura de la clave, sincronización y
-desconexión con su resultado y, como mucho, contadores o el mensaje saneado; nunca secretos ni
-datos remotos.
+La cuenta local debe ser propia, en EUR, no pasivo y no archivada. La fachada
+`src/lib/server/bitvavo/import.ts` mantiene dos comportamientos propios: reutiliza la fila de
+conexión existente (también tras desconectar) para que la reconexión reconozca los Movimientos por
+identidad, y al cambiar la zona horaria rehace la fecha y hora locales de cada registro compatible
+desde `executedAt` UTC a través de la conciliación común, de forma idempotente; los registros sin
+vínculo solo actualizan su zona.
+
+`resolve` resuelve el símbolo de Bitvavo a un Instrumento del catálogo compartido: busca entre los
+Instrumentos que sigue la persona por su símbolo normalizado y mercado `cripto`; si no existe, lo
+crea con símbolo, mercado `cripto`, tipo `crypto` y divisa EUR y lo enlaza a su catálogo personal,
+sin consultar ningún proveedor de cotizaciones (ADR 0012). El adaptador no usa mapeos propios
+(`resolvesMappings: false`).
+
+La ruta `src/pages/api/integrations/bitvavo.ts` expone las acciones de estado, configuración,
+vista previa, confirmación, sync, reintento de omitidas, desconexión y vinculación de Instrumento
+de un Movimiento ya vinculado (`linkInstrument`, apoyada en el módulo común
+`src/lib/server/integrations/movement-link.ts`; el panel actual no la usa).
+
+## Pruebas de referencia
+
+```bash
+# Contrato del adaptador dentro de la suite reutilizable (también cubre el adaptador falso)
+bunx vitest run tests/integration/server/integrations-contract.test.ts
+bunx vitest run tests/unit/bitvavo-contract.test.ts
+
+# Integración con SQLite real: primera importación, sync y migración
+bunx vitest run tests/integration/server/bitvavo.test.ts tests/integration/server/bitvavo-sync.test.ts tests/integration/server/bitvavo-migration.test.ts
+
+# Recorridos de navegador con el historial de Bitvavo simulado
+bun run test:e2e:bitvavo
+```
+
+Los recorridos E2E sustituyen solo el límite HTTP de Bitvavo mediante cabeceras de prueba locales;
+el resto usa SQLite y las rutas reales. Ver [docs/playwright.md](../playwright.md) para los comandos
+de navegador.
