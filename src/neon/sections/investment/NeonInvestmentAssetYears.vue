@@ -151,10 +151,10 @@ watch(
         </span>
       </div>
       <ul class="m-0 list-none p-0">
-        <li v-for="row in year.rows" :key="row.id" class="relative">
+        <li v-for="row in year.rows" :key="row.id" class="border-line relative border-bs">
           <button
             type="button"
-            class="border-line text-text outline-accent grid min-h-14 w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3.5 gap-y-0.5 border-bs py-2.5 text-start [grid-template-areas:'i_d_t'_'i_m_f'] focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[background-color,box-shadow] motion-safe:duration-200 motion-safe:ease-out @xl/moves:grid-cols-[auto_4.5rem_minmax(0,1fr)_auto_auto] @xl/moves:gap-x-5 @xl/moves:[grid-template-areas:'i_d_m_f_t']"
+            class="text-text outline-accent -mx-3 grid min-h-14 w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3.5 gap-y-0.5 px-3 py-2.5 text-start [grid-template-areas:'i_d_t'_'i_m_f'] focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[background-color,box-shadow] motion-safe:duration-200 motion-safe:ease-out @xl/moves:grid-cols-[auto_4.5rem_minmax(0,1fr)_auto_auto] @xl/moves:gap-x-5 @xl/moves:[grid-template-areas:'i_d_m_f_t']"
             :class="
               openId === row.id || isSelected(row.id)
                 ? 'bg-panel2 shadow-[inset_3px_0_0_var(--color-accent)]'
@@ -239,7 +239,7 @@ watch(
           <button
             v-if="!selecting"
             type="button"
-            class="group/pick outline-accent absolute -inset-s-1.5 inset-bs-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.94]"
+            class="group/pick outline-accent absolute inset-s-1.5 inset-bs-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.94]"
             :aria-label="`Seleccionar ${rowLabel(row)}`"
             data-asset-pick
             @click="selectRow(row.id)"
