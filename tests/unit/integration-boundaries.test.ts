@@ -101,17 +101,14 @@ describe('frontera de Bitvavo tras migrar al modelo genérico (#661)', () => {
  */
 const BITVAVO_OWNED_MODULES = [
   'src/lib/server/bitvavo/',
+  'src/lib/bitvavo/provider.ts',
   'src/lib/client/bitvavo-api.ts',
   'src/composables/useBitvavoImport.ts',
   'src/pages/api/integrations/bitvavo.ts',
+  'src/neon/providers/bitvavo.ts',
+  'src/neon/providers/index.ts',
   'src/neon/sections/settings/NeonBitvavoPanel.vue',
-  'src/neon/sections/settings/bitvavo-status.ts',
-  'src/neon/sections/settings/NeonConnectionsBlock.vue',
   'src/neon/sections/data/NeonDataBitvavo.vue',
-  'src/neon/sections/data/NeonDataImportFlow.vue',
-  'src/neon/sections/data/NeonDataTransfer.vue',
-  'src/neon/sections/data/view-model.ts',
-  'src/neon/onboarding/steps/SetupInvestment.vue',
   'src/config/provider-account-rules.ts',
 ]
 
