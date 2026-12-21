@@ -20,12 +20,7 @@ import {
   toUnitPriceDecimal,
 } from '../../lib/money'
 import type { RemoteOperation } from '../../lib/bitvavo-types'
-import {
-  investmentTradeDetails,
-  movementLinks,
-  pendingMovements,
-  transactions,
-} from '../schema'
+import { investmentTradeDetails, movementLinks, pendingMovements, transactions } from '../schema'
 import {
   type Db,
   RejectedCommandError,
@@ -100,6 +95,20 @@ export interface UpdateTransactionInput {
   declared?: boolean
   accountingMonth?: number | null
   operation?: MovementOperationInput | null
+}
+
+/**
+ * Provider-governed financial fields of a movement linked to an external
+ * record (#662). Local metadata (account, destination, category, description,
+ * declared, accounting month and instrument link) is deliberately untouched:
+ * the caller passes the local instrument id to preserve on the operation.
+ */
+export interface UpdateProviderFinancialsInput {
+  date: string
+  time: string | null
+  amount: number
+  currency: string
+  operation: MovementOperationInput
 }
 
 function toTransactionRow(row: typeof transactions.$inferSelect): TransactionRow {
@@ -272,6 +281,51 @@ async function updateSql(
   }
   // Same write as the amount: an edit can never leave the two disagreeing.
   await writeOperation(db, userId, row.id, nextType, nextCurrency, input.operation)
+  return toTransactionRow(row)
+}
+
+/**
+ * Writes only the provider-governed financial values of a movement (#662),
+ * preserving every locally chosen field and its instrument link. Used by the
+ * reconciliation service when linking or correcting an external record; the
+ * version guard and final returned row keep the sync publication honest.
+ */
+async function updateProviderFinancialsSql(
+  db: Db,
+  userId: string,
+  id: string,
+  input: UpdateProviderFinancialsInput,
+  expectedVersion?: number,
+): Promise<TransactionRow | undefined> {
+  const existing = await getSql(db, userId, id)
+  if (!existing) {
+    return undefined
+  }
+  if (!isTrade(existing.type)) {
+    throw new RejectedCommandError('Solo una inversión admite valores financieros de proveedor.')
+  }
+  const [row] = await db
+    .update(transactions)
+    .set({
+      date: input.date,
+      time: input.time,
+      amountMinor: toMinorUnits(input.amount, input.currency),
+      currency: input.currency,
+      updatedAt: nowIso(),
+      version: existing.version + 1,
+    })
+    .where(
+      and(
+        eq(transactions.id, id),
+        eq(transactions.userId, userId),
+        versionGuard(transactions.version, expectedVersion),
+      ),
+    )
+    .returning()
+  if (!row) {
+    return undefined
+  }
+  await writeOperation(db, userId, row.id, existing.type, input.currency, input.operation)
   return toTransactionRow(row)
 }
 
@@ -537,6 +591,7 @@ export const listByUser = lift(listByUserSql)
 export const get = lift(getSql)
 export const create = lift(createSql)
 export const update = lift(updateSql)
+export const updateProviderFinancials = lift(updateProviderFinancialsSql)
 export const remove = lift(removeSql)
 export const bulkInsert = lift(bulkInsertSql)
 export const getTradeDetailByTransaction = lift(getTradeDetailByTransactionSql)
