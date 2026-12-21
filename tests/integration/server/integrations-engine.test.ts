@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { Effect } from 'effect'
 import { createTestDb, type TestDatabase } from './setup'
 import * as users from '../../../src/db/repositories/users'
 import * as accounts from '../../../src/db/repositories/accounts'
@@ -16,140 +15,34 @@ import {
   previewIntegration,
   syncIntegration,
 } from '../../../src/lib/server/integrations/engine'
-import type {
-  NormalizedExternalRecord,
-  ProviderAdapter,
-} from '../../../src/lib/server/integrations/contract'
+import type { NormalizedExternalRecord } from '../../../src/lib/server/integrations/contract'
 import {
   registerProviderAdapter,
   resolveProviderAdapter,
 } from '../../../src/lib/server/integrations/registry'
-import {
-  IntegrationCredentialError,
-  IntegrationInputError,
-  IntegrationProviderError,
-} from '../../../src/lib/server/integrations/errors'
 import { listChangesSince } from '../../../src/db/repositories/sync'
+import {
+  createFakeProviderAdapter,
+  type FakeProviderController,
+} from '../../fixtures/fake-provider-adapter'
 
 const PROVIDER = 'fake-provider'
 const env = { DATA_ENCRYPTION_KEY: btoa('a'.repeat(32)) }
 const START = Date.parse('2024-01-01T00:00:00.000Z')
 
-interface FakeCredentials {
-  token: string
-}
-interface FakeSettings {
-  startAt: number
-  timeZone?: string
-}
-interface FakeState {
-  validateCalls: number
-  fetchInputs: Array<{
-    credentials: FakeCredentials
-    settings: FakeSettings
-    from: number
-    to: number
-    cursor: string | null
-  }>
-  records: NormalizedExternalRecord[]
-  nextCursor?: string | null
-  rejectCredential: boolean
-  fetchError: boolean
-  resolvedInstrumentId: string | null
-}
-
-let fakeState: FakeState = {
-  validateCalls: 0,
-  fetchInputs: [],
-  records: [],
-  rejectCredential: false,
-  fetchError: false,
-  resolvedInstrumentId: null,
-}
-
-const fakeAdapter: ProviderAdapter<FakeCredentials, FakeSettings> = {
-  id: PROVIDER,
-  capabilities: {
-    overlapMs: 1000,
-    compatibility: 'per-record',
-    resolvesInstrument: true,
-    resolvesMappings: false,
-  },
-  parseSettings: (input) =>
-    Effect.try({
-      try: () => {
-        const value = input as Partial<FakeSettings> | null
-        if (!value || typeof value.startAt !== 'number' || !Number.isFinite(value.startAt)) {
-          throw new Error('bad settings')
-        }
-        return { startAt: value.startAt, timeZone: value.timeZone }
-      },
-      catch: () => new IntegrationInputError({ message: 'Ajustes ficticios inválidos.' }),
-    }),
-  parseCredentials: (secret) =>
-    Effect.try({
-      try: () => {
-        const value = JSON.parse(secret) as Partial<FakeCredentials>
-        if (typeof value.token !== 'string' || !value.token) throw new Error('bad secret')
-        return { token: value.token }
-      },
-      catch: () => new IntegrationInputError({ message: 'Credenciales ficticias inválidas.' }),
-    }),
-  validateAccount: ({ account }) =>
-    account.currency === 'EUR'
-      ? Effect.void
-      : Effect.fail(new IntegrationInputError({ message: 'Selecciona una cuenta EUR propia.' })),
-  validateCredentials: (input) =>
-    Effect.sync(() => {
-      fakeState.validateCalls++
-    }).pipe(
-      Effect.flatMap(() =>
-        fakeState.rejectCredential || input.credentials.token !== 'secret-token'
-          ? Effect.fail(new IntegrationCredentialError({ message: 'Credenciales rechazadas.' }))
-          : Effect.void,
-      ),
-    ),
-  initialFrom: (settings) => settings.startAt,
-  fetchRange: (input) =>
-    Effect.suspend(() => {
-      fakeState.fetchInputs.push({
-        credentials: input.credentials,
-        settings: input.settings,
-        from: input.from,
-        to: input.to,
-        cursor: input.cursor,
-      })
-      if (fakeState.fetchError) {
-        return Effect.fail(
-          new IntegrationProviderError({ message: 'Proveedor caído.', retryable: true }),
-        )
-      }
-      return Effect.succeed({
-        records: fakeState.records,
-        ...(fakeState.nextCursor !== undefined ? { nextCursor: fakeState.nextCursor } : {}),
-      })
-    }),
-  resolve: () =>
-    Effect.succeed(
-      fakeState.resolvedInstrumentId ? { instrumentId: fakeState.resolvedInstrumentId } : null,
-    ),
-  shouldResetCursor: (previous, next) => next.startAt < previous.startAt,
-}
-
-registerProviderAdapter(fakeAdapter)
-
+let fake: FakeProviderController
+let fakeState: FakeProviderController['state']
 let testDb: TestDatabase
 
 beforeEach(() => {
   testDb = createTestDb()
-  fakeState = {
-    validateCalls: 0,
-    fetchInputs: [],
-    records: [],
-    rejectCredential: false,
-    fetchError: false,
-    resolvedInstrumentId: null,
-  }
+  fake = createFakeProviderAdapter({
+    id: PROVIDER,
+    acceptedToken: 'secret-token',
+    overlapMs: 1000,
+  })
+  fakeState = fake.state
+  registerProviderAdapter(fake.adapter)
 })
 afterEach(() => testDb.close())
 
@@ -302,7 +195,7 @@ describe('motor genérico de integraciones (#660)', () => {
           env,
         ),
       ),
-    ).rejects.toThrow('Credenciales rechazadas.')
+    ).rejects.toThrow('El proveedor falso rechazó las credenciales.')
     const afterFailure = await db(integrations.getConnection(user.id, connection.id))
     expect(afterFailure?.version).toBe(connection.version)
     const failedAudit = await db(integrations.listIntegrationAudit(user.id, PROVIDER))
@@ -480,7 +373,11 @@ describe('motor genérico de integraciones (#660)', () => {
     )
     await db(integrations.releaseConnectionLease(user.id, connection.id, 'other-run'))
 
-    fakeState.fetchError = true
+    fakeState.fetchFailure = {
+      kind: 'provider',
+      retryable: true,
+      message: 'Proveedor caído.',
+    }
     await expect(run(syncIntegration(user.id, connection.id, env))).rejects.toThrow(
       'Proveedor caído.',
     )
@@ -489,7 +386,7 @@ describe('motor genérico de integraciones (#660)', () => {
       lastAttemptStatus: 'failed',
       lastError: 'Proveedor caído.',
     })
-    fakeState.fetchError = false
+    fakeState.fetchFailure = null
 
     const t3 = '2024-01-04T10:00:00.000Z'
     const t4 = '2024-01-05T10:00:00.000Z'

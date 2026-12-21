@@ -8,25 +8,42 @@ import { runServer } from '../../../src/lib/server/runtime'
 import {
   bitvavoAdapter,
   connectionSchema,
+  type BitvavoCredentials,
   type BitvavoSettings,
 } from '../../../src/lib/server/bitvavo/adapter'
 import type {
+  IntegrationServices,
   NormalizedExternalRecord,
-  ProviderAdapter,
 } from '../../../src/lib/server/integrations/contract'
-import {
-  IntegrationInputError,
-  IntegrationProviderNotFoundError,
-} from '../../../src/lib/server/integrations/errors'
+import { IntegrationInputError } from '../../../src/lib/server/integrations/errors'
 import {
   hasProviderAdapter,
   registerProviderAdapter,
   resolveProviderAdapter,
 } from '../../../src/lib/server/integrations/registry'
 import fixture from '../../unit/fixtures/bitvavo-real-sanitized.json'
+import {
+  createFakeProviderAdapter,
+  FAKE_PROVIDER_ID,
+  FAKE_PROVIDER_OVERLAP_MS,
+  FAKE_PROVIDER_TOKEN,
+  fakeProviderSampleRecords,
+  minimalFakeProviderAdapter,
+  type FakeProviderCredentials,
+  type FakeProviderSettings,
+} from '../../fixtures/fake-provider-adapter'
+import {
+  describeProviderAdapterContract,
+  type ProviderAdapterContractSubject,
+} from '../../fixtures/provider-adapter-contract'
 
-const settings: BitvavoSettings = { startDate: '2020-01-01', timeZone: 'Europe/Madrid' }
-const credentials = { apiKey: 'test-key', apiSecret: 'test-secret' }
+const bitvavoSettings: BitvavoSettings = { startDate: '2020-01-01', timeZone: 'Europe/Madrid' }
+const bitvavoCredentials: BitvavoCredentials = { apiKey: 'test-key', apiSecret: 'test-secret' }
+const fakeSettings: FakeProviderSettings = {
+  startAt: Date.parse('2026-01-01T00:00:00.000Z'),
+  timeZone: 'Europe/Madrid',
+}
+const fakeCredentials: FakeProviderCredentials = { token: FAKE_PROVIDER_TOKEN }
 
 let testDb: TestDatabase
 
@@ -35,190 +52,308 @@ beforeEach(() => {
 })
 afterEach(() => testDb.close())
 
-async function rejectionOf(
-  promise: Promise<unknown>,
-): Promise<{ _tag?: string; message?: string }> {
-  let caught: unknown
-  try {
-    await promise
-  } catch (error) {
-    caught = error
-  }
-  expect(caught, 'la operación debía fallar').toBeDefined()
-  return caught as { _tag?: string; message?: string }
-}
+registerProviderAdapter(minimalFakeProviderAdapter)
 
-function record(externalId: string): NormalizedExternalRecord {
-  return {
-    externalId,
-    executedAt: '2020-01-01T00:00:00.000Z',
-    timeZone: 'Europe/Madrid',
-    side: 'buy',
-    symbol: 'BTC',
-    quantity: '1',
-    unitPrice: '100',
-    fee: '0',
-    amount: '100',
+function bitvavoSubject(): ProviderAdapterContractSubject<BitvavoCredentials, BitvavoSettings> {
+  const now = Date.parse('2020-02-01T00:00:00.000Z')
+  const account = {
+    id: 'account',
+    name: 'Cuenta',
+    kind: 'cash',
     currency: 'EUR',
-    compatibility: 'compatible',
+    isArchived: false,
+  }
+  const nonEuro = {
+    ...fixture.transactions[0],
+    transactionId: 'example-usd',
+    executedAt: '2020-01-02T10:00:00.000Z',
+    priceCurrency: 'USD',
+  }
+  const json =
+    (items: unknown[]): typeof fetch =>
+    async () =>
+      Response.json({ items, currentPage: 1, totalPages: 1 })
+  const status =
+    (code: number, headers?: Record<string, string>): typeof fetch =>
+    async () =>
+      new Response('provider-private-body', { status: code, headers })
+  const fetchRange = () =>
+    bitvavoAdapter.fetchRange({
+      credentials: bitvavoCredentials,
+      settings: bitvavoSettings,
+      from: Date.parse('2019-12-31T00:00:00.000Z'),
+      to: now,
+      cursor: null,
+    })
+  const validate = (credentials = bitvavoCredentials) =>
+    bitvavoAdapter.validateCredentials({
+      credentials,
+      settings: bitvavoSettings,
+      account,
+      now,
+    })
+
+  return {
+    adapter: bitvavoAdapter,
+    valid: {
+      settingsInput: bitvavoSettings,
+      settings: bitvavoSettings,
+      credentialSecret: JSON.stringify(bitvavoCredentials),
+      credentials: bitvavoCredentials,
+      account,
+    },
+    invalid: {
+      settings: [
+        { startDate: 'no', timeZone: 'Europe/Madrid' },
+        { ...bitvavoSettings, leak: 'leak-me' },
+      ],
+      credentialSecrets: [
+        '{"apiKey":"leak-me"',
+        JSON.stringify({ apiKey: 'leak-me', apiSecret: 'leak-me', extra: 'leak-me' }),
+      ],
+      account: { id: 'account', kind: 'liability', currency: 'USD', isArchived: true },
+    },
+    expected: {
+      id: 'bitvavo',
+      capabilities: {
+        overlapMs: 7 * 86_400_000,
+        compatibility: 'per-record',
+        resolvesInstrument: true,
+        resolvesMappings: false,
+      },
+      initialFrom: Date.parse('2019-12-31T00:00:00.000Z'),
+      now,
+      cursorReset: [
+        {
+          previous: bitvavoSettings,
+          next: { ...bitvavoSettings, startDate: '2019-12-01' },
+          expected: true,
+        },
+        {
+          previous: bitvavoSettings,
+          next: { ...bitvavoSettings, startDate: '2020-02-01' },
+          expected: false,
+        },
+      ],
+    },
+    forbiddenLeaks: ['test-secret', 'leak-me', 'provider-private-body'],
+    validateAccepted: () => runServer(testDb.db, validate(), json([])),
+    validateRejected: () =>
+      runServer(testDb.db, validate({ apiKey: 'leak-me', apiSecret: 'leak-me' }), status(401)),
+    fetchNormalized: () =>
+      runServer(testDb.db, fetchRange(), json([...fixture.transactions, nonEuro])),
+    expectedRecords: [
+      {
+        externalId: 'example-1',
+        compatibility: 'compatible',
+        side: 'buy',
+        symbol: 'BTC',
+        currency: 'EUR',
+        decimals: {
+          quantity: '0.00008878285',
+          unitPrice: '76953',
+          fee: '0.01789334395',
+          amount: '6.85',
+        },
+      },
+      {
+        externalId: 'example-2',
+        compatibility: 'compatible',
+        side: 'sell',
+        symbol: 'BTC',
+        currency: 'EUR',
+        decimals: {
+          quantity: '0.00074064803',
+          unitPrice: '78957',
+          fee: '0.14748650471',
+          amount: '58.33186',
+        },
+      },
+      {
+        externalId: 'example-usd',
+        compatibility: 'incompatible',
+        compatibilityReason: 'Precio y comisión deben estar en EUR.',
+      },
+    ],
+    rateLimit: {
+      retryAfterMs: 120_000,
+      run: () => runServer(testDb.db, fetchRange(), status(429, { 'Retry-After': '120' })),
+    },
+    timeout: {
+      run: () =>
+        runServer(testDb.db, fetchRange(), async () => {
+          throw new DOMException('simulated timeout', 'AbortError')
+        }),
+    },
+    providerFailure: {
+      retryable: false,
+      run: () => runServer(testDb.db, fetchRange(), status(400)),
+    },
   }
 }
 
-const minimalAdapter: ProviderAdapter<{ key: string }, { since: number }> = {
-  id: 'fake-minimal',
-  capabilities: {
-    overlapMs: 0,
-    compatibility: 'per-record',
-    resolvesInstrument: false,
-    resolvesMappings: false,
-  },
-  parseSettings: () =>
-    Effect.fail(new IntegrationInputError({ message: 'Ajustes mínimos inválidos.' })),
-  parseCredentials: (secret) =>
-    secret
-      ? Effect.succeed({ key: secret })
-      : Effect.fail(new IntegrationInputError({ message: 'Credenciales mínimas inválidas.' })),
-  validateCredentials: () => Effect.void,
-  initialFrom: (value) => value.since,
-  fetchRange: () => Effect.succeed({ records: [] }),
+function fakeSubject(): ProviderAdapterContractSubject<
+  FakeProviderCredentials,
+  FakeProviderSettings
+> {
+  const controller = createFakeProviderAdapter({
+    initial: { records: fakeProviderSampleRecords() },
+  })
+  const { adapter } = controller
+  const account = {
+    id: 'fake-account',
+    name: 'Cuenta falso',
+    kind: 'cash',
+    currency: 'EUR',
+    isArchived: false,
+  }
+  const now = Date.parse('2026-06-01T00:00:00.000Z')
+  const run = <A, E>(effect: Effect.Effect<A, E, IntegrationServices>) =>
+    runServer(testDb.db, effect)
+  const fetchRange = () =>
+    adapter.fetchRange({
+      credentials: fakeCredentials,
+      settings: fakeSettings,
+      from: 0,
+      to: now,
+      cursor: null,
+    })
+  const validate = (credentials = fakeCredentials) =>
+    adapter.validateCredentials({ credentials, settings: fakeSettings, account, now })
+
+  return {
+    adapter,
+    valid: {
+      settingsInput: fakeSettings,
+      settings: fakeSettings,
+      credentialSecret: JSON.stringify(fakeCredentials),
+      credentials: fakeCredentials,
+      account,
+    },
+    invalid: {
+      settings: [
+        null,
+        { startAt: 'leak-me' },
+        { startAt: 1, timeZone: 'Not/AZone' },
+        { startAt: 1, extra: 'leak-me' },
+      ],
+      credentialSecrets: [
+        '{"token":"leak-me"',
+        JSON.stringify({ token: 'leak-me', extra: 'leak-me' }),
+        '',
+      ],
+      account: { id: 'fake-account', kind: 'liability', currency: 'USD', isArchived: true },
+    },
+    expected: {
+      id: FAKE_PROVIDER_ID,
+      capabilities: {
+        overlapMs: FAKE_PROVIDER_OVERLAP_MS,
+        compatibility: 'per-record',
+        resolvesInstrument: true,
+        resolvesMappings: false,
+      },
+      initialFrom: fakeSettings.startAt,
+      now,
+      cursorReset: [
+        {
+          previous: fakeSettings,
+          next: { ...fakeSettings, startAt: fakeSettings.startAt - 1 },
+          expected: true,
+        },
+        {
+          previous: fakeSettings,
+          next: { ...fakeSettings, startAt: fakeSettings.startAt + 1 },
+          expected: false,
+        },
+      ],
+    },
+    forbiddenLeaks: [FAKE_PROVIDER_TOKEN, 'leak-me', 'provider-private-body'],
+    validateAccepted: () => run(validate()),
+    validateRejected: () => {
+      controller.state.rejectCredential = true
+      return run(validate({ token: 'leak-me' }))
+    },
+    fetchNormalized: () => run(fetchRange()),
+    expectedRecords: [
+      {
+        externalId: 'fake-buy-1',
+        compatibility: 'compatible',
+        side: 'buy',
+        symbol: 'ACME',
+        currency: 'EUR',
+        decimals: {
+          quantity: '0.000000000125',
+          unitPrice: '43210.123456789012',
+          fee: '0.000000000001',
+          amount: '0.005401265432',
+        },
+      },
+      {
+        externalId: 'fake-review-1',
+        compatibility: 'pending_review',
+        compatibilityReason: 'El proveedor falso pide revisión para esta operación.',
+        side: 'sell',
+        symbol: 'ACME',
+        currency: 'EUR',
+        decimals: {
+          quantity: '2.000000000001',
+          unitPrice: '10.123456789012',
+          fee: '0.010000000001',
+          amount: '20.256913578035',
+        },
+      },
+      {
+        externalId: 'fake-unsupported-1',
+        compatibility: 'incompatible',
+        compatibilityReason: 'Operación no soportada por el contrato del proveedor falso.',
+      },
+    ],
+    rateLimit: {
+      retryAfterMs: 120_000,
+      run: () => {
+        controller.state.fetchFailure = {
+          kind: 'rate_limit',
+          retryAfterMs: 120_000,
+          message: 'El proveedor falso ha limitado las consultas.',
+        }
+        return run(fetchRange())
+      },
+    },
+    timeout: {
+      run: () => {
+        controller.state.fetchFailure = {
+          kind: 'timeout',
+          message: 'El proveedor falso agotó el tiempo de respuesta.',
+        }
+        return run(fetchRange())
+      },
+    },
+    providerFailure: {
+      retryable: false,
+      run: () => {
+        controller.state.fetchFailure = {
+          kind: 'provider',
+          retryable: false,
+          message: 'Operación rechazada por el proveedor falso.',
+        }
+        return run(fetchRange())
+      },
+    },
+  }
 }
-registerProviderAdapter(minimalAdapter)
+
+describeProviderAdapterContract('contrato del adaptador Bitvavo real (#660/#665)', bitvavoSubject)
+describeProviderAdapterContract('contrato del adaptador falso reutilizable (#665)', fakeSubject)
 
 describe('contrato de adaptador de proveedor (#660)', () => {
-  it('declara capacidades explícitas y registra Bitvavo de forma explícita', async () => {
+  it('registra Bitvavo de forma explícita y conserva su esquema de conexión', async () => {
     expect(hasProviderAdapter('bitvavo')).toBe(true)
     const adapter = await Effect.runPromise(resolveProviderAdapter('bitvavo'))
     expect(adapter.id).toBe('bitvavo')
-    expect(adapter.capabilities).toEqual({
-      overlapMs: 7 * 86_400_000,
-      compatibility: 'per-record',
-      resolvesInstrument: true,
-      resolvesMappings: false,
-    })
-    expect(connectionSchema.parse({ accountId: 'a', ...settings })).toEqual({
+    expect(connectionSchema.parse({ accountId: 'a', ...bitvavoSettings })).toEqual({
       accountId: 'a',
-      ...settings,
+      ...bitvavoSettings,
     })
-    expect(bitvavoAdapter.initialFrom(settings, Date.now())).toBe(
-      Date.parse('2019-12-31T00:00:00.000Z'),
-    )
-    expect(
-      bitvavoAdapter.shouldResetCursor?.({ ...settings, startDate: '2020-02-01' }, settings),
-    ).toBe(true)
-    expect(
-      bitvavoAdapter.shouldResetCursor?.(settings, { ...settings, startDate: '2020-02-01' }),
-    ).toBe(false)
-  })
-
-  it('sanea los errores de entrada del adaptador sin devolver el secreto', async () => {
-    const badSettings = await Effect.runPromise(
-      Effect.flip(bitvavoAdapter.parseSettings({ startDate: 'no', timeZone: 'Europe/Madrid' })),
-    )
-    expect(badSettings).toMatchObject({ _tag: 'IntegrationInputError' })
-    const badSecret = await Effect.runPromise(
-      Effect.flip(bitvavoAdapter.parseCredentials('{"apiKey":"leak-me"')),
-    )
-    expect(badSecret).toMatchObject({ _tag: 'IntegrationInputError' })
-    expect(JSON.stringify(badSecret)).not.toContain('leak-me')
-
-    const missing = await Effect.runPromise(Effect.flip(resolveProviderAdapter('missing-provider')))
-    expect(missing).toBeInstanceOf(IntegrationProviderNotFoundError)
-    expect(missing.message).not.toContain('missing-provider')
-  })
-
-  it('normaliza el historial de Bitvavo conservando identidades, decimales y compatibilidad', async () => {
-    const nonEuro = {
-      ...fixture.transactions[0],
-      transactionId: 'example-usd',
-      executedAt: '2020-01-02T10:00:00.000Z',
-      priceCurrency: 'USD',
-    }
-    const http: typeof fetch = async () =>
-      Response.json({
-        items: [...fixture.transactions, nonEuro],
-        currentPage: 1,
-        totalPages: 1,
-      })
-    const result = await runServer(
-      testDb.db,
-      bitvavoAdapter.fetchRange({
-        credentials,
-        settings,
-        from: Date.parse('2019-12-31T00:00:00.000Z'),
-        to: Date.parse('2020-02-01T00:00:00.000Z'),
-        cursor: null,
-      }),
-      http,
-    )
-    expect(result.records).toHaveLength(3)
-    expect(result.records[0]).toMatchObject({
-      externalId: 'example-1',
-      executedAt: fixture.transactions[0].executedAt,
-      timeZone: 'Europe/Madrid',
-      side: 'buy',
-      symbol: 'BTC',
-      quantity: '0.00008878285',
-      unitPrice: '76953',
-      fee: '0.01789334395',
-      amount: '6.85',
-      currency: 'EUR',
-      compatibility: 'compatible',
-    })
-    expect(result.records[1]).toMatchObject({
-      externalId: 'example-2',
-      side: 'sell',
-      amount: '58.33186',
-      compatibility: 'compatible',
-    })
-    expect(result.records[2]).toMatchObject({
-      externalId: 'example-usd',
-      executedAt: nonEuro.executedAt,
-      compatibility: 'incompatible',
-      compatibilityReason: 'Precio y comisión deben estar en EUR.',
-    })
-  })
-
-  it('traduce las respuestas del proveedor a errores tipados y saneados', async () => {
-    const http =
-      (status: number, headers?: Record<string, string>): typeof fetch =>
-      async () =>
-        new Response('private-provider-body', { status, headers })
-    const invalid = await rejectionOf(
-      runServer(
-        testDb.db,
-        bitvavoAdapter.validateCredentials({
-          credentials,
-          settings,
-          account: {
-            id: 'account',
-            kind: 'cash',
-            currency: 'EUR',
-            isArchived: false,
-          },
-          now: Date.parse('2020-01-02T00:00:00.000Z'),
-        }),
-        http(401),
-      ),
-    )
-    expect(invalid).toMatchObject({ _tag: 'IntegrationCredentialError' })
-    expect(JSON.stringify(invalid)).not.toContain('private-provider-body')
-    expect(invalid.message).not.toContain('private-provider-body')
-
-    const limited = await rejectionOf(
-      runServer(
-        testDb.db,
-        bitvavoAdapter.fetchRange({
-          credentials,
-          settings,
-          from: 0,
-          to: Date.parse('2020-02-01T00:00:00.000Z'),
-          cursor: null,
-        }),
-        http(429, { 'Retry-After': '120' }),
-      ),
-    )
-    expect(limited).toMatchObject({ _tag: 'IntegrationRateLimitError', retryAfterMs: 120000 })
-    expect(JSON.stringify(limited)).not.toContain('private-provider-body')
   })
 
   it('resuelve un instrumento existente del usuario por símbolo cripto', async () => {
@@ -231,8 +366,20 @@ describe('contrato de adaptador de proveedor (#660)', () => {
     const resolved = await runServer(
       testDb.db,
       bitvavoAdapter.resolve!({
-        record: record('ext-1'),
-        settings,
+        record: {
+          externalId: 'ext-1',
+          executedAt: '2020-01-01T00:00:00.000Z',
+          timeZone: 'Europe/Madrid',
+          side: 'buy',
+          symbol: 'BTC',
+          quantity: '1',
+          unitPrice: '100',
+          fee: '0',
+          amount: '100',
+          currency: 'EUR',
+          compatibility: 'compatible',
+        } satisfies NormalizedExternalRecord,
+        settings: bitvavoSettings,
         userId: user.id,
         accountId: null,
       }),
@@ -241,8 +388,20 @@ describe('contrato de adaptador de proveedor (#660)', () => {
     const unknown = await runServer(
       testDb.db,
       bitvavoAdapter.resolve!({
-        record: { ...record('ext-2'), symbol: 'UNKNOWN' } as NormalizedExternalRecord,
-        settings,
+        record: {
+          externalId: 'ext-2',
+          executedAt: '2020-01-01T00:00:00.000Z',
+          timeZone: 'Europe/Madrid',
+          side: 'buy',
+          symbol: 'UNKNOWN',
+          quantity: '1',
+          unitPrice: '100',
+          fee: '0',
+          amount: '100',
+          currency: 'EUR',
+          compatibility: 'compatible',
+        } satisfies NormalizedExternalRecord,
+        settings: bitvavoSettings,
         userId: user.id,
         accountId: null,
       }),
@@ -253,7 +412,7 @@ describe('contrato de adaptador de proveedor (#660)', () => {
     ).toBe(unknown?.instrumentId)
   })
 
-  it('acepta un adaptador falso mínimo sin ramas del proveedor en el registro', async () => {
+  it('acepta un adaptador falso mínimo sin hooks opcionales en el registro', async () => {
     const adapter = await Effect.runPromise(resolveProviderAdapter('fake-minimal'))
     expect(adapter.capabilities).toEqual({
       overlapMs: 0,
