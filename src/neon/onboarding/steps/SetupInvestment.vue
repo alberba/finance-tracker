@@ -1,18 +1,15 @@
 <script setup lang="ts">
-import { defineAsyncComponent, ref } from 'vue'
+import { computed, defineAsyncComponent, ref, shallowRef, type Component } from 'vue'
 
 import { useFinancialStateStore } from '../../../stores/financial-state'
-import NeonStockEventsPanel from '../../sections/settings/NeonStockEventsPanel.vue'
+import { PROVIDERS } from '../../providers'
 import NeonButton from '../../ui/NeonButton.vue'
 import SetupEntityList from './SetupEntityList.vue'
 
 // «¿Inviertes?»: no; yes, kept by hand (the investments and what they are worth
 // today); or through a service already holding them, whose panel opens over
-// the wizard as it does in Configuración.
-const NeonBitvavoPanel = defineAsyncComponent(
-  () => import('../../sections/settings/NeonBitvavoPanel.vue'),
-)
-
+// the wizard as it does in Configuración. The services and their panels come
+// from the same provider registry as Conexiones.
 type Choice = 'no' | 'manual' | 'service'
 const financial = useFinancialStateStore()
 const choice = ref<Choice | null>(
@@ -22,26 +19,24 @@ const choice = ref<Choice | null>(
       ? 'manual'
       : null,
 )
-const stockEventsOpen = ref(false)
-const bitvavoOpen = ref(false)
+const activeId = shallowRef<string | null>(null)
+const panelComponents = Object.fromEntries(
+  PROVIDERS.map((entry) => [entry.info.id, defineAsyncComponent(entry.loadPanel)]),
+) as Record<string, Component>
+const activePanel = computed(() =>
+  activeId.value ? (panelComponents[activeId.value] ?? null) : null,
+)
+const panelOpen = computed({
+  get: () => activeId.value !== null,
+  set: (open: boolean) => {
+    if (!open) activeId.value = null
+  },
+})
 
 const CHOICES: ReadonlyArray<{ value: Choice; label: string }> = [
   { value: 'no', label: 'No' },
   { value: 'manual', label: 'Sí, lo llevo a mano' },
   { value: 'service', label: 'Sí, con un servicio' },
-]
-
-const SERVICES = [
-  {
-    name: 'Stock Events',
-    text: 'Sincroniza tus movimientos de inversión con tus listas de seguimiento.',
-    open: stockEventsOpen,
-  },
-  {
-    name: 'Bitvavo',
-    text: 'Importa el historial de compras y ventas en euros.',
-    open: bitvavoOpen,
-  },
 ]
 </script>
 
@@ -82,19 +77,25 @@ const SERVICES = [
       aria-label="Servicios"
     >
       <li
-        v-for="service in SERVICES"
-        :key="service.name"
+        v-for="provider in PROVIDERS"
+        :key="provider.info.id"
         class="frame:px-7 flex min-h-[76px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3"
       >
         <div class="grid min-w-0 flex-1 basis-[260px]">
-          <span class="text-[16px] font-bold">{{ service.name }}</span>
-          <span class="text-muted text-meta">{{ service.text }}</span>
+          <span class="text-[16px] font-bold">{{ provider.info.name }}</span>
+          <span class="text-muted text-meta">{{
+            provider.setupText ?? provider.info.description
+          }}</span>
         </div>
-        <NeonButton @click="service.open.value = true">Conectar</NeonButton>
+        <NeonButton @click="activeId = provider.info.id">Conectar</NeonButton>
       </li>
     </ul>
 
-    <NeonStockEventsPanel v-model:open="stockEventsOpen" />
-    <NeonBitvavoPanel v-if="bitvavoOpen" v-model:open="bitvavoOpen" />
+    <component
+      :is="activePanel"
+      v-if="activePanel"
+      :key="activeId ?? undefined"
+      v-model:open="panelOpen"
+    />
   </div>
 </template>

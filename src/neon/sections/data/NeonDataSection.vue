@@ -3,6 +3,7 @@ import { useMediaQuery } from '../../../composables/useMediaQuery'
 import { useDataStore } from '../../../stores/data'
 import { FRAME_QUERY } from '../../ui/sheet-drag'
 import NeonDataDanger from './NeonDataDanger.vue'
+import NeonReconciliationInbox from './NeonReconciliationInbox.vue'
 import NeonDataSync from './NeonDataSync.vue'
 import NeonDataSyncLine from './NeonDataSyncLine.vue'
 import NeonDataTransfer from './NeonDataTransfer.vue'
@@ -54,11 +55,13 @@ const desktopFrame = useMediaQuery(FRAME_QUERY)
     >
       <NeonDataTransfer />
       <NeonDataSync />
+      <NeonReconciliationInbox class="@min-[900px]:col-span-2" />
       <NeonDataDanger v-if="canStartFresh" class="@min-[900px]:col-span-2" />
     </div>
     <div v-else class="flex min-w-0 flex-col gap-4">
       <NeonDataSyncLine />
       <NeonDataTransfer mobile />
+      <NeonReconciliationInbox />
       <NeonDataDanger v-if="canStartFresh" />
     </div>
   </section>

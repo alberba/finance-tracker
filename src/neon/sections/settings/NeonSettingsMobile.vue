@@ -3,11 +3,15 @@ import { storeToRefs } from 'pinia'
 import { computed, nextTick, provide, ref, shallowRef, watch } from 'vue'
 
 import { useAccountRequirement } from '../../../composables/useAccountRequirement'
+import { useMovementDetailRequest } from '../../../composables/useMovementDetailRequest'
+import { useSectionNavigation } from '../../../composables/useSectionNavigation'
 import { formatMoney } from '../../../lib/format'
 import { isDemoMode } from '../../../scripts/demo-mode'
 import type { BudgetType } from '../../../scripts/types'
+import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useRecurringStore } from '../../../stores/recurring'
 import { useSettingsStore } from '../../../stores/settings'
+import NeonButton from '../../ui/NeonButton.vue'
 import NeonSwitch from '../../ui/NeonSwitch.vue'
 import { ruleDeletion, type PendingDeletion } from './deletion'
 import { useEntityActions, type EntityKind } from './entity-actions'
@@ -18,12 +22,14 @@ import NeonEntitySheet from './NeonEntitySheet.vue'
 import NeonMobileRows from './NeonMobileRows.vue'
 import NeonPreferencesBlock from './NeonPreferencesBlock.vue'
 import NeonRuleFormPanel from './NeonRuleFormPanel.vue'
+import NeonRuleHistoryPanel from './NeonRuleHistoryPanel.vue'
 import NeonSecurityBlock from './NeonSecurityBlock.vue'
 import { BARE_BLOCK } from './settings-layout'
 import { MOBILE_CARD, PRESS } from './table-styles'
 import {
   accountMeta,
   assetMeta,
+  investmentRulesTable,
   mobileIndex,
   PART_DESCRIPTIONS,
   ruleMeta,
@@ -56,8 +62,11 @@ const view = defineModel<MobilePartId | null>('view', { required: true })
 provide(BARE_BLOCK, true)
 
 const { viewModel } = storeToRefs(useSettingsStore())
+const financialStateStore = useFinancialStateStore()
 const recurringStore = useRecurringStore()
 const { needsAccount } = useAccountRequirement()
+const { request: requestMovementDetail } = useMovementDetailRequest()
+const { navigateTo } = useSectionNavigation()
 
 const groups = computed(() =>
   mobileIndex({
@@ -167,6 +176,25 @@ const ruleRows = computed(() =>
   })),
 )
 const ruleOpen = ref(false)
+const historyRuleId = ref<string | null>(null)
+const historyOpen = ref(false)
+const investmentRuleRows = computed(() =>
+  investmentRulesTable(
+    recurringStore.rules,
+    financialStateStore.state.accounts,
+    financialStateStore.state.categories,
+  ),
+)
+
+function openHistory(id: string): void {
+  historyRuleId.value = id
+  historyOpen.value = true
+}
+
+function openMovement(transactionId: string): void {
+  requestMovementDetail(transactionId)
+  navigateTo('transactions')
+}
 
 function newRule(): void {
   if (!needsAccount.value) ruleOpen.value = true
@@ -357,6 +385,13 @@ function newRule(): void {
         @add="newRule"
       >
         <template #trailing="{ row }">
+          <NeonButton
+            :aria-label="`Historial de la regla ${row.name}`"
+            :data-rule-history="row.id"
+            @click="openHistory(row.id)"
+          >
+            Historial
+          </NeonButton>
           <NeonSwitch
             :model-value="row.active"
             :label="`Regla ${row.name} activa`"
@@ -364,6 +399,37 @@ function newRule(): void {
           />
         </template>
       </NeonMobileRows>
+      <section v-if="investmentRuleRows.length" class="grid gap-2" aria-label="Compras recurrentes">
+        <h3 class="text-[16px] font-extrabold">Compras recurrentes</h3>
+        <ul class="bg-panel border-line rounded-card grid list-none gap-0 border px-4">
+          <li
+            v-for="rule in investmentRuleRows"
+            :key="rule.id"
+            class="border-line flex min-h-16 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t py-2.5 first:border-t-0"
+            :data-settings-investment-rule="rule.id"
+          >
+            <span class="grid min-w-0 flex-1 basis-[180px]">
+              <span class="text-row truncate font-bold">{{ rule.name }}</span>
+              <span class="text-muted text-meta truncate"
+                >{{ rule.detail }} · {{ rule.frequency }}</span
+              >
+              <span class="text-soft text-meta">{{
+                rule.active ? `Próxima: ${rule.next}` : rule.next
+              }}</span>
+            </span>
+            <span class="font-display text-[15px] font-semibold tabular-nums">{{
+              rule.amount
+            }}</span>
+            <NeonButton
+              :aria-label="`Historial de la regla ${rule.name}`"
+              :data-rule-history="rule.id"
+              @click="openHistory(rule.id)"
+            >
+              Historial
+            </NeonButton>
+          </li>
+        </ul>
+      </section>
       <NeonRuleFormPanel v-model:open="ruleOpen" description="" />
     </template>
 
@@ -377,6 +443,12 @@ function newRule(): void {
     <div v-else-if="current.id === 'cuenta'" :class="MOBILE_CARD">
       <NeonAccountBlock />
     </div>
+
+    <NeonRuleHistoryPanel
+      v-model:open="historyOpen"
+      :rule-id="historyRuleId"
+      @open-movement="openMovement"
+    />
 
     <NeonEntitySheet
       v-if="sheet"

@@ -329,6 +329,8 @@ function candidateOf(
       description: proposal.description?.trim() || 'Ocurrencia recurrente',
       date: proposal.dueDate,
       kind: 'recurringOccurrence',
+      amount: proposal.plannedAmount,
+      ruleId: proposal.ruleId,
     }
   }
   return {
@@ -336,6 +338,8 @@ function candidateOf(
     description: proposal.description?.trim() || 'Movimiento manual',
     date: proposal.date,
     kind: 'manualMovement',
+    amount: proposal.amount,
+    currency: proposal.currency,
   }
 }
 

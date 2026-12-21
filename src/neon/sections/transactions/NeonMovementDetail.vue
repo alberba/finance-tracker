@@ -2,6 +2,7 @@
 import { computed, reactive, ref, useTemplateRef, watch } from 'vue'
 
 import type { Month } from '../../../lib/month'
+import { formatLongDate, formatStamp } from '../../../lib/format'
 import { formatDecimalInput, parseDecimal } from '../../../lib/number'
 import { categoryNameOf } from '../../../lib/categories'
 import { isProviderGoverned } from '../../../domain/transactions/provenance'
@@ -12,15 +13,18 @@ import { MONTH_OPTIONS, nextAccountingMonth } from '../../entry/entry-types'
 import NeonEntryDatePicker from '../../entry/NeonEntryDatePicker.vue'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
+import NeonSwitch from '../../ui/NeonSwitch.vue'
+import NeonRuleHistoryPanel from '../settings/NeonRuleHistoryPanel.vue'
 import type { AmountTone, MovementDetail } from './registry-view-model'
+import { movementProvenanceView } from './registry-view-model'
 
 // The detail of one movement in the shared detail panel: its data, how its
 // category stands against the budget and the latest movements with the same
-// description (artboard «Movimientos», open row). «Editar» turns it into the
-// form of the artboard (amount, description, category, date and the month it
-// counts in) and «Guardar» saves through the movements store, with its
-// validations. A provider-governed movement is read only. «Eliminar» is left to the
-// registry, which offers to undo it.
+// description (artboard «Movimientos», open row). Provider-governed movements
+// keep their financial fields under the provider's control, while local
+// metadata (description, category, declared, accounting month) remains
+// editable (#664). The recurring provenance links to its occurrence and rule
+// and compares planned against executed values.
 const props = defineProps<{
   movement: Transaction | null
   detail: MovementDetail | null
@@ -30,9 +34,17 @@ const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ delete: [movement: Transaction] }>()
 
 const movementsStore = useMovementsStore()
-const editing = ref(false)
-const form = reactive({ amount: '', description: '', categoryId: '', date: '', month: 1 as Month })
 const financialStateStore = useFinancialStateStore()
+const editing = ref(false)
+const historyOpen = ref(false)
+const form = reactive({
+  amount: '',
+  description: '',
+  categoryId: '',
+  date: '',
+  month: 1 as Month,
+  declared: false,
+})
 const datePicker = useTemplateRef<InstanceType<typeof NeonEntryDatePicker>>('datePicker')
 
 const TONE: Record<AmountTone, string> = {
@@ -42,6 +54,15 @@ const TONE: Record<AmountTone, string> = {
 }
 
 const locked = computed(() => isProviderGoverned(props.movement))
+const provenance = computed(() =>
+  props.movement
+    ? movementProvenanceView(props.movement, {
+        currency: financialStateStore.currency || 'EUR',
+        occurrences: financialStateStore.state.pendingMovements,
+        rules: financialStateStore.state.recurringRules,
+      })
+    : null,
+)
 const categories = computed(() => {
   const movement = props.movement
   if (!movement) return []
@@ -72,6 +93,7 @@ function startEdit(): void {
   form.categoryId = movement.categoryId ?? ''
   form.date = movement.date
   form.month = movement.month
+  form.declared = Boolean(movement.declared)
   editing.value = true
 }
 
@@ -84,17 +106,18 @@ function pickDate(date: string): void {
 function save(): void {
   const movement = props.movement
   if (!movement) return
-  if (!datePicker.value?.validate()) return
+  if (!locked.value && !datePicker.value?.validate()) return
   const amount = parseDecimal(form.amount)
   const saved = movementsStore.saveEdit(movement.id, {
-    date: form.date,
+    date: locked.value ? movement.date : form.date,
     month: form.month,
     accountId: movement.accountId,
     destinationAccountId: movement.destinationAccountId,
     type: movement.type,
     categoryId: form.categoryId || null,
     description: form.description,
-    amount: Number.isFinite(amount) ? String(amount) : '',
+    amount: locked.value ? String(movement.amount) : Number.isFinite(amount) ? String(amount) : '',
+    declared: form.declared,
   })
   if (saved) editing.value = false
 }
@@ -112,6 +135,35 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
     data-movement-detail
   >
     <template v-if="detail && movement">
+      <div
+        v-if="provenance"
+        class="flex flex-wrap items-center gap-2"
+        aria-label="Procedencia"
+        data-movement-provenance
+      >
+        <button
+          v-if="provenance.recurring && provenance.ruleId"
+          type="button"
+          class="bg-panel2 text-soft outline-accent rounded-pill text-meta relative inline-flex min-h-7 items-center px-2.5 font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:after:absolute pointer-coarse:after:-inset-2 pointer-coarse:after:content-['']"
+          data-provenance-badge="recurring"
+          @click="historyOpen = true"
+        >
+          Recurrente
+        </button>
+        <span
+          v-else-if="provenance.recurring"
+          class="bg-panel2 text-soft rounded-pill text-meta inline-flex min-h-7 items-center px-2.5 font-extrabold"
+          data-provenance-badge="recurring"
+          >Recurrente</span
+        >
+        <span
+          v-if="provenance.providerName"
+          class="bg-panel2 text-soft rounded-pill text-meta inline-flex min-h-7 items-center px-2.5 font-extrabold"
+          data-provenance-badge="provider"
+          >{{ provenance.providerName }}</span
+        >
+      </div>
+
       <form
         v-if="editing"
         id="neon-movement-edit"
@@ -119,7 +171,20 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
         novalidate
         @submit.prevent="save"
       >
-        <label :class="labelClass">
+        <template v-if="locked">
+          <p class="text-muted text-note" data-movement-locked-fields>
+            Importe, fecha y operación los gobierna
+            {{ provenance?.providerName ?? 'la integración' }}. Puedes editar la descripción, la
+            categoría, si está declarado y el mes contable.
+          </p>
+          <dl class="text-note grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+            <dt class="text-muted">Importe</dt>
+            <dd class="font-display font-semibold tabular-nums">{{ detail.amount }}</dd>
+            <dt class="text-muted">Fecha</dt>
+            <dd class="font-bold">{{ formatLongDate(movement.date) }}</dd>
+          </dl>
+        </template>
+        <label v-else :class="labelClass">
           Importe
           <input
             v-model="form.amount"
@@ -159,13 +224,26 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
             </button>
           </div>
         </div>
+        <div class="flex min-h-11 items-center justify-between gap-3">
+          <span class="text-[15px] font-bold">Declarado</span>
+          <NeonSwitch v-model="form.declared" label="Declarado" />
+        </div>
         <NeonEntryDatePicker
+          v-if="!locked"
           ref="datePicker"
           v-model:accounting-month="form.month"
           :months="MONTH_OPTIONS"
           :model-value="form.date"
           @update:model-value="pickDate"
         />
+        <label v-else :class="labelClass">
+          Cuenta en el mes
+          <select v-model="form.month" name="month" :class="fieldClass">
+            <option v-for="option in MONTH_OPTIONS" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
       </form>
 
       <template v-else>
@@ -186,6 +264,9 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
             <dd class="text-end font-bold">{{ field.value }}</dd>
           </div>
         </dl>
+        <p class="text-muted text-note" data-movement-declared>
+          Declarado: <span class="text-soft font-bold">{{ movement.declared ? 'Sí' : 'No' }}</span>
+        </p>
         <div v-if="detail.budget" class="border-line grid gap-2 border-t pbs-[9px]">
           <div class="flex items-baseline justify-between gap-3 text-[14px]">
             <span class="font-extrabold">{{ detail.budget.title }}</span>
@@ -216,21 +297,132 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
             <span class="font-display font-semibold whitespace-nowrap">{{ item.value }}</span>
           </div>
         </div>
-        <p v-if="locked" class="text-muted text-[14px]">
-          Viene de una integración externa: los campos financieros se cambian desde Inversión.
+
+        <section
+          v-if="provenance?.recurring"
+          class="border-line grid gap-2 border-t pbs-3"
+          aria-label="Recurrente"
+          data-movement-recurring
+        >
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 class="text-[15px] font-extrabold">Recurrente</h3>
+            <span class="text-muted text-note" data-occurrence-rule>{{
+              provenance.ruleName ?? 'Regla recurrente'
+            }}</span>
+          </div>
+          <p v-if="provenance.occurrenceDate" class="text-soft text-note">
+            Ocurrencia del {{ formatLongDate(provenance.occurrenceDate) }} ·
+            <span class="font-bold" data-occurrence-status>{{ provenance.occurrenceStatus }}</span>
+          </p>
+          <NeonButton
+            v-if="provenance.ruleId"
+            class="justify-self-start"
+            data-movement-rule-history
+            @click="historyOpen = true"
+          >
+            Ver ocurrencia y regla
+          </NeonButton>
+        </section>
+
+        <section
+          v-if="provenance?.comparison.length"
+          class="border-line grid gap-2 border-t pbs-3"
+          aria-label="Planificado y ejecutado"
+          data-provenance-comparison
+        >
+          <h3 class="text-[15px] font-extrabold">Planificado y ejecutado</h3>
+          <dl class="grid gap-1 text-[13px]">
+            <div
+              v-for="row in provenance.comparison"
+              :key="row.label"
+              class="grid grid-cols-[minmax(64px,0.8fr)_minmax(0,1fr)_minmax(0,1fr)] items-baseline gap-2"
+              :data-comparison-row="row.label"
+            >
+              <dt class="text-muted font-bold">{{ row.label }}</dt>
+              <dd class="text-soft tabular-nums">{{ row.planned }}</dd>
+              <dd class="text-text text-end font-bold tabular-nums">{{ row.executed }}</dd>
+            </div>
+            <div
+              class="text-muted grid grid-cols-[minmax(64px,0.8fr)_minmax(0,1fr)_minmax(0,1fr)] gap-2 text-[11px] font-extrabold uppercase"
+              aria-hidden="true"
+            >
+              <span />
+              <span>Plan</span>
+              <span class="text-end">Real</span>
+            </div>
+          </dl>
+        </section>
+
+        <section
+          v-if="provenance?.remote"
+          class="border-line grid gap-2 border-t pbs-3"
+          aria-label="Operación remota"
+          data-remote-operation
+        >
+          <h3 class="text-[15px] font-extrabold">Operación remota</h3>
+          <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]">
+            <dt class="text-muted">Proveedor</dt>
+            <dd class="text-end font-bold">{{ provenance.providerName }}</dd>
+            <template v-if="provenance.remote.externalId">
+              <dt class="text-muted">Identificador</dt>
+              <dd class="text-end font-mono break-all">{{ provenance.remote.externalId }}</dd>
+            </template>
+            <template v-if="provenance.remote.side">
+              <dt class="text-muted">Lado</dt>
+              <dd class="text-end font-bold">{{ provenance.remote.side }}</dd>
+            </template>
+            <dt class="text-muted">Títulos</dt>
+            <dd class="font-display text-end font-semibold tabular-nums">
+              {{ provenance.remote.units }}
+            </dd>
+            <dt class="text-muted">Precio unitario</dt>
+            <dd class="font-display text-end font-semibold tabular-nums">
+              {{ provenance.remote.unitPrice }}
+            </dd>
+            <dt class="text-muted">Comisión</dt>
+            <dd class="font-display text-end font-semibold tabular-nums">
+              {{ provenance.remote.fee }}
+            </dd>
+            <dt class="text-muted">Total</dt>
+            <dd class="font-display text-end font-semibold tabular-nums">
+              {{ provenance.remote.total }}
+            </dd>
+            <template v-if="provenance.remote.reason">
+              <dt class="text-muted">Vínculo</dt>
+              <dd class="text-end font-bold">{{ provenance.remote.reason }}</dd>
+            </template>
+            <template v-if="provenance.remote.linkedAt">
+              <dt class="text-muted">Vinculado</dt>
+              <dd class="text-end font-bold">{{ formatStamp(provenance.remote.linkedAt) }}</dd>
+            </template>
+          </dl>
+        </section>
+
+        <p v-if="locked" class="text-muted text-[14px]" data-movement-locked-hint>
+          Los campos financieros los gobierna
+          {{ provenance?.providerName ?? 'la integración' }}; descripción, categoría, declarado y
+          mes siguen editables.
         </p>
       </template>
     </template>
 
-    <template v-if="movement && !locked" #footer>
+    <template v-if="movement" #footer>
       <template v-if="editing">
         <NeonButton @click="editing = false">Descartar</NeonButton>
         <NeonButton variant="primary" type="submit" form="neon-movement-edit">Guardar</NeonButton>
       </template>
       <template v-else>
-        <NeonButton danger class="me-auto" @click="emit('delete', movement)">Eliminar</NeonButton>
+        <NeonButton v-if="!locked" danger class="me-auto" @click="emit('delete', movement)"
+          >Eliminar</NeonButton
+        >
         <NeonButton @click="startEdit">Editar</NeonButton>
       </template>
     </template>
   </NeonDetailPanel>
+
+  <NeonRuleHistoryPanel
+    v-if="provenance?.ruleId"
+    v-model:open="historyOpen"
+    :rule-id="provenance.ruleId"
+  />
 </template>

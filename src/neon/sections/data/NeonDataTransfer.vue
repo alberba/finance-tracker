@@ -9,8 +9,9 @@ import { useSyncStore } from '../../../stores/sync'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDataImportFlow from './NeonDataImportFlow.vue'
 import NeonCard from '../../ui/NeonCard.vue'
+import { DATA_IMPORT_PROVIDERS } from '../../providers'
 import {
-  bitvavoImported,
+  integrationImported,
   canSyncNow,
   exportContents,
   jsonImported,
@@ -46,6 +47,17 @@ const lastImport = ref('')
 const lastExport = ref('')
 
 const step = computed<ImportStep>(() => (done.value ? 'done' : origin.value ? 'review' : 'origin'))
+const providerNames = computed(() => DATA_IMPORT_PROVIDERS.map((entry) => entry.info.name))
+const importSources = computed(() =>
+  backsUpServerData && providerNames.value.length
+    ? ['Archivo JSON', ...providerNames.value]
+    : ['Archivo JSON'],
+)
+const importDescription = computed(() =>
+  backsUpServerData && providerNames.value.length
+    ? `Restaura una copia completa o trae las operaciones de ${providerNames.value.join(' o ')}`
+    : 'Restaura una copia completa',
+)
 useScreenDiagnostic('data', () => ({
   subview: importOpen.value ? 'import' : 'home',
   checks: [lastReportOutcome('data') ?? 'insufficient'],
@@ -105,9 +117,9 @@ async function confirmJson(): Promise<void> {
   }
 }
 
-function onBitvavoDone(counts: { imported: number; duplicates: number }): void {
-  done.value = bitvavoImported(counts.imported, counts.duplicates)
-  lastImport.value = lastImportNote('bitvavo', counts.imported)
+function onProviderDone(counts: { origin: string; imported: number; duplicates: number }): void {
+  done.value = integrationImported(counts.imported, counts.duplicates)
+  lastImport.value = lastImportNote(counts.origin, counts.imported)
 }
 
 async function exportJson(): Promise<void> {
@@ -121,13 +133,13 @@ function exportCsv(): void {
 
 const IMPORT_ICON = 'M12 20V9M7 13l5-5 5 5M5 4h14'
 const EXPORT_ICON = 'M12 4v11M7 11l5 5 5-5M5 20h14'
-const mobileRows = [
+const mobileRows = computed(() => [
   {
     id: 'import-toggle',
     /** Opens the import flow under the rows instead of acting at once. */
     expands: true,
     label: 'Importar',
-    description: backsUpServerData ? 'Archivo JSON o Bitvavo' : 'Archivo JSON',
+    description: importDescription.value,
     icon: IMPORT_ICON,
     action: toggleImport,
   },
@@ -147,7 +159,7 @@ const mobileRows = [
     icon: EXPORT_ICON,
     action: exportCsv,
   },
-]
+])
 
 function syncNow(): void {
   void syncStore.syncNow()
@@ -241,14 +253,10 @@ function syncNow(): void {
           </svg>
         </span>
         <span class="text-block-title font-sans font-extrabold">Importar</span>
-        <span class="text-soft text-[15px]">
-          Restaura una copia completa{{
-            backsUpServerData ? ' o trae las operaciones de Bitvavo' : ''
-          }}.
-        </span>
+        <span class="text-soft text-[15px]"> {{ importDescription }}. </span>
         <span class="flex flex-wrap gap-2">
           <span
-            v-for="chip in backsUpServerData ? ['Archivo JSON', 'Bitvavo'] : ['Archivo JSON']"
+            v-for="chip in importSources"
             :key="chip"
             class="border-ctrl-line text-soft rounded-pill text-meta inline-flex min-h-7 items-center border px-2.5 font-extrabold"
           >
@@ -326,7 +334,7 @@ function syncNow(): void {
       v-if="importOpen"
       :step="step"
       :origin="origin"
-      :bitvavo="backsUpServerData"
+      :server-import="backsUpServerData"
       :file-name="file?.name ?? null"
       :blocked="pendingCount > 0"
       :syncing="syncStatus === 'syncing'"
@@ -340,7 +348,7 @@ function syncNow(): void {
       @confirm-json="confirmJson"
       @sync="syncNow"
       @reset="reset"
-      @bitvavo-done="onBitvavoDone"
+      @provider-done="onProviderDone"
     />
   </NeonCard>
 </template>

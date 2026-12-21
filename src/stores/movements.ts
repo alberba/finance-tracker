@@ -96,6 +96,7 @@ export interface EditedTransactionInput {
   categoryId: string | null
   description: string
   amount: string
+  declared?: boolean
 }
 
 export interface BulkTransactionChanges {
@@ -315,8 +316,49 @@ export const useMovementsStore = defineStore('movements', () => {
   }
 
   function saveEdit(id: string, fields: EditedTransactionInput): boolean {
-    if (isProviderGoverned(financialStateStore.transactions.find((tx) => tx.id === id)))
-      return false
+    const existing = financialStateStore.transactions.find((tx) => tx.id === id)
+    if (!existing) return false
+    if (isProviderGoverned(existing)) {
+      // Provider-governed financial fields stay under the provider's control;
+      // an edit that tries to change them is rejected whole, while local
+      // metadata (description, category, declared, accounting month) remains
+      // editable and is published as a narrow update (#664).
+      const requestedDate = fields.date.trim()
+      const requestedAccount = fields.accountId.trim()
+      const requestedType = fields.type.trim()
+      const requestedDestination = fields.destinationAccountId?.trim() ?? ''
+      const destinationChanged =
+        fields.destinationAccountId !== undefined &&
+        requestedDestination !== (existing.destinationAccountId ?? '')
+      const requestedAmount = Math.abs(round2(parseFloatSafe(fields.amount, 0)))
+      const currentAmount = Math.abs(round2(Number(existing.amount) || 0))
+      const governedChanged =
+        requestedDate !== existing.date ||
+        requestedAccount !== existing.accountId ||
+        requestedType !== existing.type ||
+        destinationChanged ||
+        requestedAmount !== currentAmount
+      if (governedChanged) {
+        showToast('El proveedor gobierna los campos financieros de este movimiento.')
+        return false
+      }
+      const description = fields.description.trim()
+      const categoryId = fields.categoryId?.trim() || null
+      const month = fields.month ?? existing.month
+      financialStateStore.commitState((draft) => {
+        const tx = draft.transactions.find((item) => item.id === id)
+        if (!tx) return
+        tx.description = description
+        tx.categoryId = categoryId
+        if (fields.declared !== undefined) tx.declared = fields.declared
+        tx.month = month
+      })
+      warnIfMovementNotSaved(
+        useSyncStore().runIntention(publishMovementUpdate(id, existing), false),
+      )
+      showToast('Movimiento actualizado.')
+      return true
+    }
     const date = fields.date.trim()
     const accountId = fields.accountId.trim()
     const type = fields.type.trim()
@@ -355,6 +397,7 @@ export const useMovementsStore = defineStore('movements', () => {
       else if (!(isTrade(type) && wasInvestment)) delete tx.destinationAccountId
       tx.categoryId = categoryId
       tx.description = description
+      if (fields.declared !== undefined) tx.declared = fields.declared
       tx.amount = round2(amount)
     })
     warnIfMovementNotSaved(useSyncStore().runIntention(publishMovementUpdate(id, known), false))

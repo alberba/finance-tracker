@@ -1,0 +1,190 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { ReconciliationReview } from '../../src/lib/integration-types'
+import NeonReconciliationInbox from '../../src/neon/sections/data/NeonReconciliationInbox.vue'
+import { useFinancialStateStore } from '../../src/stores/financial-state'
+
+const review: ReconciliationReview = {
+  operation: {
+    id: 'op-review',
+    connectionId: 'connection-1',
+    provider: 'bitvavo',
+    externalId: 'ext-review',
+    executedAt: '2026-03-12T10:00:00.000Z',
+    timeZone: 'Europe/Madrid',
+    side: 'buy',
+    instrumentId: 'inst-btc',
+    symbol: 'BTC',
+    quantity: '2',
+    unitPrice: '50',
+    fee: '1',
+    amount: '101',
+    currency: 'EUR',
+    compatibility: 'pending_review',
+    compatibilityReason: 'Coincide con varios candidatos.',
+  },
+  reason: 'Coincide con varios candidatos.',
+  proposals: [
+    {
+      kind: 'recurringOccurrence',
+      id: 'occ-1',
+      occurrenceId: 'occ-1',
+      ruleId: 'rule-1',
+      dueDate: '2026-03-10',
+      distanceDays: 2,
+      transactionId: null,
+      accountId: 'inv',
+      instrumentId: 'inst-btc',
+      symbol: 'BTC',
+      side: 'buy',
+      plannedAmount: 100,
+      description: 'Compra BTC recurrente',
+    },
+    {
+      kind: 'manualMovement',
+      id: 'tx-manual',
+      transactionId: 'tx-manual',
+      date: '2026-03-12',
+      accountId: 'inv',
+      instrumentId: 'inst-btc',
+      symbol: 'BTC',
+      side: 'buy',
+      amount: 101,
+      currency: 'EUR',
+      description: 'Compra manual',
+    },
+  ],
+}
+
+describe('bandeja de conciliación (#664)', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+  let reviewPending: boolean
+  const mounted: Array<{ unmount(): void }> = []
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    reviewPending = true
+    useFinancialStateStore().commitState((draft) => {
+      draft.instruments = [
+        {
+          id: 'inst-btc',
+          type: 'crypto',
+          symbol: 'BTC',
+          market: 'cripto',
+          currency: 'EUR',
+          active: true,
+        },
+      ]
+      draft.recurringRules = [
+        {
+          id: 'rule-1',
+          type: 'investment',
+          accountId: 'inv',
+          destinationAccountId: 'inv',
+          categoryId: 'cat',
+          description: 'Compra BTC recurrente',
+          amount: 100,
+          frequency: 'monthly',
+          interval: 1,
+          startDate: '2026-01-01',
+          endDate: null,
+          active: true,
+          lastExecutionDate: null,
+          nextOccurrenceDate: '2026-03-10',
+        },
+      ]
+      draft.pendingMovements = [
+        {
+          id: 'occ-1',
+          occurrenceKey: 'rule-1:2026-03-10',
+          ruleId: 'rule-1',
+          occurrenceDate: '2026-03-10',
+          type: 'investment',
+          accountId: 'inv',
+          destinationAccountId: 'inv',
+          categoryId: 'cat',
+          description: 'Compra BTC recurrente',
+          amount: 100,
+          status: 'pending',
+          createdAt: '2026-03-10T00:00:00.000Z',
+          updatedAt: '2026-03-10T00:00:00.000Z',
+          transactionId: null,
+        },
+      ]
+    })
+    fetchMock = vi.fn(async (input: unknown, init?: RequestInit) => {
+      const url = String(input)
+      if (url.includes('/api/integrations/reconciliation')) {
+        if (init?.method === 'POST') {
+          reviewPending = false
+          return Response.json({
+            outcome: 'created',
+            operationId: 'op-review',
+            transactionId: 'tx-new',
+            occurrenceId: 'occ-1',
+            reason: null,
+          })
+        }
+        return Response.json({ reviews: reviewPending ? [review] : [] })
+      }
+      return Response.json({})
+    })
+    vi.stubGlobal('fetch', fetchMock)
+  })
+
+  afterEach(() => {
+    for (const wrapper of mounted.splice(0)) wrapper.unmount()
+    vi.unstubAllGlobals()
+  })
+
+  it('lists provider, operation and candidates and resolves one through the service without leaving the row', async () => {
+    const wrapper = mount(NeonReconciliationInbox, {
+      attachTo: document.body,
+      global: { plugins: [createPinia()] },
+    })
+    mounted.push(wrapper)
+    await flushPromises()
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-reconciliation-item="op-review"]').exists()).toBe(true),
+    )
+
+    const item = wrapper.get('[data-reconciliation-item="op-review"]')
+    expect(item.text()).toContain('Bitvavo')
+    expect(item.text()).toContain('Compra BTC')
+    expect(item.text()).toContain('Coincide con varios candidatos.')
+    expect(item.text()).toContain('Ocurrencia recurrente · Compra BTC recurrente')
+    expect(item.text()).toContain('vence 10 mar')
+    expect(item.text()).toContain('planificado 100,00')
+    expect(item.text()).toContain('Movimiento manual · Compra manual')
+    expect(item.text()).toContain('12 mar')
+    expect(item.text()).toContain('101,00')
+    expect(item.find('[data-reconcile-create="op-review"]').exists()).toBe(true)
+
+    const link = item
+      .findAll('button')
+      .find((button) =>
+        button
+          .attributes('aria-label')
+          ?.startsWith('Vincular a la ocurrencia de Compra BTC recurrente'),
+      )
+    expect(link).toBeDefined()
+    await link!.trigger('click')
+    await flushPromises()
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-reconciliation-item="op-review"]').exists()).toBe(false),
+    )
+
+    const post = fetchMock.mock.calls.find(
+      ([, init]) => (init as RequestInit | undefined)?.method === 'POST',
+    )
+    expect(post).toBeDefined()
+    expect(JSON.parse(String((post![1] as RequestInit).body))).toEqual({
+      action: 'resolve',
+      operationId: 'op-review',
+      decision: { kind: 'linkOccurrence', occurrenceId: 'occ-1' },
+    })
+    expect(wrapper.get('[data-reconciliation-notice]').text()).toBe('Operación conciliada.')
+  })
+})

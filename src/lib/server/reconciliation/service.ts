@@ -1490,6 +1490,111 @@ export function reconcileProviderOperation(
   return run.pipe(Effect.catchIf(isUniqueConflict, () => run))
 }
 
+export interface ReconciliationReview {
+  operation: ProviderOperationRow
+  reason: string | null
+  proposals: ReconciliationProposal[]
+}
+
+function reconcileInputFromOperation(
+  operation: ProviderOperationRow,
+): ReconcileProviderOperationInput {
+  return {
+    connectionId: operation.connectionId,
+    provider: operation.provider,
+    externalId: operation.externalId,
+    executedAt: operation.executedAt,
+    timeZone: operation.timeZone,
+    side: operation.side,
+    instrumentId: operation.instrumentId,
+    symbol: operation.symbol,
+    quantity: operation.quantity,
+    unitPrice: operation.unitPrice,
+    fee: operation.fee,
+    amount: operation.amount,
+    currency: operation.currency,
+    compatibility: operation.compatibility,
+    compatibilityReason: operation.compatibilityReason,
+  }
+}
+
+/**
+ * Lists the external records waiting for an explicit reconciliation decision
+ * (#664), computing their candidates with the same pure matcher the preview
+ * and sync paths use. Read-only and provider-agnostic.
+ */
+export function listPendingReconciliationReviews(
+  userId: string,
+  options: { policy?: ReconciliationPolicy } = {},
+): Effect.Effect<ReconciliationReview[], DatabaseError, Database> {
+  return Effect.gen(function* () {
+    const policy = options.policy ?? DEFAULT_RECONCILIATION_POLICY
+    const [operations, connections, context] = yield* Effect.all(
+      [
+        integrationsRepository.listProviderOperationsByUser(userId),
+        integrationsRepository.listConnectionsByUser(userId),
+        loadContext(userId),
+      ] as const,
+      { concurrency: 'unbounded' },
+    )
+    const connectionById = new Map(connections.map((connection) => [connection.id, connection]))
+    const reviews: ReconciliationReview[] = []
+    for (const operation of operations) {
+      if (operation.compatibility !== 'pending_review') continue
+      const connection = connectionById.get(operation.connectionId)
+      if (!connection) continue
+      const normalized = normalizeInput(reconcileInputFromOperation(operation))
+      const resolution = resolveFields(normalized, connection, context)
+      const evaluation = evaluateOperation(resolution, connection, context, policy)
+      reviews.push({
+        operation,
+        reason:
+          operation.compatibilityReason ??
+          resolution.reviewReason ??
+          evaluation.reason ??
+          'Operación pendiente de revisión.',
+        proposals: evaluation.kind === 'incompatible' ? [] : [...evaluation.proposals],
+      })
+    }
+    return reviews.sort(
+      (left, right) =>
+        (right.operation.executedAt ?? '').localeCompare(left.operation.executedAt ?? '') ||
+        left.operation.id.localeCompare(right.operation.id),
+    )
+  })
+}
+
+export type ExplicitReconciliationDecision = Exclude<ReconciliationDecision, { kind: 'automatic' }>
+
+/**
+ * Resolves one external record in review through the common reconciliation
+ * service (#664): links a recurring occurrence or manual Movement, or creates
+ * a new imported Movement. Repeating the same decision is idempotent and
+ * leaves no duplicate Movement; the operation, link and changes commit in one
+ * transaction.
+ */
+export function resolveReconciliationReview(
+  userId: string,
+  operationId: string,
+  decision: ExplicitReconciliationDecision,
+  options: { policy?: ReconciliationPolicy } = {},
+): Effect.Effect<ReconciliationResult, DatabaseError | RejectedCommandError, Database> {
+  return Effect.gen(function* () {
+    const operation = yield* integrationsRepository.getProviderOperation(userId, operationId)
+    if (!operation) {
+      return yield* Effect.fail(
+        new RejectedCommandError(
+          'El registro externo indicado no existe o no pertenece al usuario.',
+        ),
+      )
+    }
+    return yield* reconcileProviderOperation(userId, reconcileInputFromOperation(operation), {
+      decision,
+      policy: options.policy,
+    })
+  })
+}
+
 /**
  * Read-only preview of the decision the policy would take for a record (#663
  * will use it from the preview surface). Never writes rows or sync changes.

@@ -1,49 +1,41 @@
 <script setup lang="ts">
-import { defineAsyncComponent, nextTick, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, shallowRef, watch, type Component } from 'vue'
 
+import { PROVIDERS } from '../../providers'
 import NeonSettingsBlock from './NeonSettingsBlock.vue'
-import NeonStockEventsPanel from './NeonStockEventsPanel.vue'
 
-// Only needed when the Bitvavo panel opens: keep its adapter out of startup.
-const NeonBitvavoPanel = defineAsyncComponent(() => import('./NeonBitvavoPanel.vue'))
-
-// Conexiones: the services linked to the tracker, each one opening its panel.
-const stockEventsOpen = shallowRef(false)
-const bitvavoOpen = shallowRef(false)
-
-const providers = [
-  {
-    id: 'stockevents',
-    name: 'Stock Events',
-    initials: 'SE',
-    description: 'Sincroniza movimientos de inversión y efectivo con tus listas de seguimiento.',
-    action: 'Ajustes y sincronización',
-    open: stockEventsOpen,
-  },
-  {
-    id: 'bitvavo',
-    name: 'Bitvavo',
-    initials: 'BV',
-    description: 'Conecta tu cuenta, importa y sincroniza sus compras y ventas en euros.',
-    action: 'Ajustes y sincronización',
-    open: bitvavoOpen,
-  },
-]
-
+// Conexiones: the services linked to the tracker, each card and panel coming
+// from the explicit provider registry. This block never knows a provider by
+// name; adding one is adding its registry entry.
+const activeId = shallowRef<string | null>(null)
 const launcher = shallowRef<HTMLElement | null>(null)
 
-function launch(event: MouseEvent, open: { value: boolean }): void {
+const panelComponents = Object.fromEntries(
+  PROVIDERS.map((entry) => [entry.info.id, defineAsyncComponent(entry.loadPanel)]),
+) as Record<string, Component>
+
+const activePanel = computed(() =>
+  activeId.value ? (panelComponents[activeId.value] ?? null) : null,
+)
+const panelOpen = computed({
+  get: () => activeId.value !== null,
+  set: (open: boolean) => {
+    if (!open) activeId.value = null
+  },
+})
+
+function launch(event: MouseEvent, id: string): void {
   // WebKit does not focus a button on a pointer click, and the panel hands the
   // focus back to what had it.
   launcher.value = event.currentTarget as HTMLButtonElement
   launcher.value.focus()
-  open.value = true
+  activeId.value = id
 }
 
-// The Bitvavo panel is mounted on demand, so it is gone before it could give
-// the focus back: the launcher gets it from here.
-watch(bitvavoOpen, async (open) => {
-  if (open) return
+// The panel is mounted on demand, so it is gone before it could give the
+// focus back: the launcher gets it from here.
+watch(activeId, async (id) => {
+  if (id) return
   await nextTick()
   launcher.value?.focus()
 })
@@ -59,34 +51,40 @@ watch(bitvavoOpen, async (open) => {
       class="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-4"
       aria-label="Servicios conectados"
     >
-      <li v-for="provider in providers" :key="provider.id" class="flex">
+      <li v-for="provider in PROVIDERS" :key="provider.info.id" class="flex">
         <article
           class="bg-panel border-line rounded-card flex min-w-0 flex-1 flex-col gap-3 border px-3 py-4 @lg:gap-3.5 @lg:px-6 @lg:py-[22px]"
+          :data-provider-card="provider.info.id"
         >
           <div class="flex items-center gap-3.5">
             <span
               class="bg-panel2 text-accent-text font-display grid size-[46px] shrink-0 place-items-center rounded-full text-[14px] font-bold"
               aria-hidden="true"
             >
-              {{ provider.initials }}
+              {{ provider.info.initials }}
             </span>
-            <h3 class="text-block-title font-sans font-extrabold">{{ provider.name }}</h3>
+            <h3 class="text-block-title font-sans font-extrabold">{{ provider.info.name }}</h3>
           </div>
-          <p class="text-muted text-note">{{ provider.description }}</p>
+          <p class="text-muted text-note">{{ provider.info.description }}</p>
           <button
             type="button"
             class="text-text outline-accent -mx-4 inline-flex min-h-11 items-center gap-2 self-start px-4 text-[15px] font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
-            :aria-label="provider.name"
+            :aria-label="provider.info.name"
             aria-haspopup="dialog"
-            @click="launch($event, provider.open)"
+            :data-provider-open="provider.info.id"
+            @click="launch($event, provider.info.id)"
           >
-            {{ provider.action }}
+            {{ provider.info.action }}
             <span aria-hidden="true">→</span>
           </button>
         </article>
       </li>
     </ul>
-    <NeonStockEventsPanel v-model:open="stockEventsOpen" />
-    <NeonBitvavoPanel v-if="bitvavoOpen" v-model:open="bitvavoOpen" />
+    <component
+      :is="activePanel"
+      v-if="activePanel"
+      :key="activeId ?? undefined"
+      v-model:open="panelOpen"
+    />
   </NeonSettingsBlock>
 </template>

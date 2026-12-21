@@ -248,7 +248,14 @@ export function buildMovementData(
 ): MovementEffect<Record<string, unknown> | null> {
   return Effect.gen(function* () {
     if (isProviderGoverned(movement)) {
-      return { declared: Boolean(movement.declared), description: movement.description }
+      // The provider owns the financial fields; local metadata keeps traveling
+      // as a narrow, server-validated update (#664).
+      return {
+        categoryId: movement.categoryId,
+        description: movement.description,
+        declared: Boolean(movement.declared),
+        accountingMonth: movement.month === monthFromISO(movement.date) ? null : movement.month,
+      }
     }
     // References are ids (#624): the movement carries its account's, category's
     // and destination's own ids. A referenced create still landing in this

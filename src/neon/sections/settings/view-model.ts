@@ -1,7 +1,7 @@
 import { INSTRUMENT_TYPE_LABEL, providerLabel } from '../../../domain/investment/instrument-labels'
 import { ruleMonthlyEquivalent } from '../../../domain/investment/view-model'
 import { frequencyText } from '../../../domain/recurring/occurrences'
-import { isTransfer, netSign } from '../../../domain/transactions/movement-types'
+import { isTrade, isTransfer, netSign } from '../../../domain/transactions/movement-types'
 import type { AssetRowViewModel, StockEventsSyncSummary } from '../../../domain/settings/view-model'
 import type { NeonTheme } from '../../../lib/client/neon-theme'
 import { activeEntities } from '../../../lib/finance-core'
@@ -10,7 +10,15 @@ import { parseDecimal } from '../../../lib/number'
 import { categoriesOfKind, categoryNameOf } from '../../../lib/categories'
 import { accountsOfKind } from '../../../lib/accounts'
 import { rulesThatGeneratePendings } from '../../../lib/recurring'
-import type { Account, Category, RecurringRule, State } from '../../../scripts/types'
+import { PROVIDERS } from '../../providers'
+import type {
+  Account,
+  Category,
+  PendingMovement,
+  RecurringRule,
+  State,
+  Transaction,
+} from '../../../scripts/types'
 
 // Configuración (artboard «Configuración · 2560 px», #443):
 // the figures, states and labels its tables show. The components only paint
@@ -261,6 +269,128 @@ export function rulesTable(
   return { rows, net, netText: `≈ ${formatSignedMoney(net)}` }
 }
 
+export interface InvestmentRuleRow {
+  id: string
+  name: string
+  detail: string
+  frequency: string
+  next: string
+  amount: string
+  active: boolean
+}
+
+/** Existing investment recurring rules: consumed read-only, with history access (#664). */
+export function investmentRulesTable(
+  rules: readonly RecurringRule[],
+  accounts: readonly Account[],
+  categories: readonly Category[] = [],
+): InvestmentRuleRow[] {
+  return rules
+    .filter((rule) => isTrade(rule.type))
+    .map((rule) => ({
+      id: rule.id,
+      name: rule.description,
+      detail: `${categoryNameOf(categories, rule.categoryId)} · ${accounts.find((account) => account.id === rule.accountId)?.name ?? ''}`,
+      frequency: frequencyText(rule),
+      next:
+        rule.active && rule.nextOccurrenceDate
+          ? formatShortDate(rule.nextOccurrenceDate)
+          : rule.active
+            ? 'Sin vencimientos'
+            : 'En pausa',
+      amount: formatMoney(rule.amount),
+      active: rule.active,
+    }))
+}
+
+export interface OccurrenceHistoryRow {
+  id: string
+  date: string
+  dateLabel: string
+  description: string
+  plannedAmount: string
+  status: string
+  statusLabel: string
+  fulfilled: boolean
+  linked: boolean
+  transactionId: string | null
+  movementLabel: string | null
+}
+
+export interface RuleHistoryView {
+  ruleId: string
+  name: string
+  frequency: string
+  detail: string
+  nextLabel: string
+  occurrences: OccurrenceHistoryRow[]
+}
+
+const OCCURRENCE_STATUS: Record<string, string> = {
+  pending: 'Pendiente',
+  confirmed: 'Cumplida',
+  skipped: 'Omitida',
+  cancelled: 'Cancelada',
+}
+
+/** History of one rule: every occurrence with its state and linked Movement (#664). */
+export function ruleHistoryView(
+  rule: RecurringRule,
+  pendingMovements: readonly PendingMovement[],
+  transactions: readonly Transaction[],
+  accounts: readonly Account[] = [],
+  categories: readonly Category[] = [],
+  currency = 'EUR',
+): RuleHistoryView {
+  const transactionsById = new Map(transactions.map((transaction) => [transaction.id, transaction]))
+  const occurrences = pendingMovements
+    .filter((item) => item.ruleId === rule.id)
+    .slice()
+    .sort((left, right) => right.occurrenceDate.localeCompare(left.occurrenceDate))
+    .map((occurrence): OccurrenceHistoryRow => {
+      const movement = occurrence.transactionId
+        ? transactionsById.get(occurrence.transactionId)
+        : undefined
+      const linked = occurrence.status === 'confirmed' && Boolean(occurrence.transactionId)
+      const statusLabel =
+        occurrence.status === 'confirmed'
+          ? linked
+            ? 'Cumplida y enlazada'
+            : 'Cumplida'
+          : (OCCURRENCE_STATUS[occurrence.status] ?? occurrence.status)
+      return {
+        id: occurrence.id,
+        date: occurrence.occurrenceDate,
+        dateLabel: formatShortDate(occurrence.occurrenceDate),
+        description: occurrence.description,
+        plannedAmount: formatMoney(occurrence.amount, currency),
+        status: occurrence.status,
+        statusLabel,
+        fulfilled: occurrence.status === 'confirmed',
+        linked,
+        transactionId: occurrence.transactionId,
+        movementLabel: movement
+          ? `${movement.description || categoryNameOf(categories, movement.categoryId)} · ${formatShortDate(movement.date)} · ${formatMoney(Math.abs(Number(movement.amount) || 0), currency)}`
+          : occurrence.transactionId
+            ? 'Movimiento vinculado'
+            : null,
+      }
+    })
+  return {
+    ruleId: rule.id,
+    name: rule.description,
+    frequency: frequencyText(rule),
+    detail: `${categoryNameOf(categories, rule.categoryId)} · ${accounts.find((account) => account.id === rule.accountId)?.name ?? ''}`,
+    nextLabel:
+      rule.active && rule.nextOccurrenceDate
+        ? `Próxima ocurrencia: ${formatShortDate(rule.nextOccurrenceDate)}`
+        : rule.active
+          ? 'Sin próximas ocurrencias'
+          : 'Regla en pausa',
+    occurrences,
+  }
+}
+
 /** The counter beside each apartado of the index; null where it has none. */
 export function partCounts(
   state: Pick<State, 'accounts' | 'categories' | 'recurringRules'>,
@@ -276,7 +406,7 @@ export function partCounts(
     recurrentes: rulesThatGeneratePendings(state.recurringRules).length,
     preferencias: null,
     seguridad: null,
-    conexiones: 2,
+    conexiones: PROVIDERS.length,
   }
 }
 

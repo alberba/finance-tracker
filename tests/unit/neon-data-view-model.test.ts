@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest'
 import type { IntegrationPreview } from '../../src/lib/integration-types'
 import type { OutboxEntry } from '../../src/lib/client/outbox'
 import {
-  bitvavoConfirmLabel,
-  bitvavoDetail,
-  bitvavoHeadline,
-  bitvavoImported,
-  bitvavoSummary,
+  integrationConfirmLabel,
+  integrationPreviewDetail,
+  integrationPreviewHeadline,
+  integrationImported,
+  integrationPreviewSummary,
   canSyncNow,
   exportContents,
   lastImportNote,
@@ -248,7 +248,7 @@ function preview(
   }
 }
 
-describe('Bitvavo preview', () => {
+describe('provider preview', () => {
   const mixed = preview(
     [
       operation('a'),
@@ -260,7 +260,7 @@ describe('Bitvavo preview', () => {
   )
 
   it('splits what is found into new, duplicate and to resolve', () => {
-    expect(bitvavoSummary(mixed)).toEqual({
+    expect(integrationPreviewSummary(mixed)).toEqual({
       found: 4,
       duplicates: 1,
       fresh: 3,
@@ -270,7 +270,7 @@ describe('Bitvavo preview', () => {
   })
 
   it('does not ask to resolve what is already imported', () => {
-    const summary = bitvavoSummary(
+    const summary = integrationPreviewSummary(
       preview([
         operation('a', {
           alreadyImported: true,
@@ -282,12 +282,14 @@ describe('Bitvavo preview', () => {
   })
 
   it('writes the headline, the detail and the button', () => {
-    const summary = bitvavoSummary(mixed)
-    expect(sentence(bitvavoHeadline(summary))).toBe('Hemos encontrado 4 movimientos, 1 duplicado.')
-    expect(bitvavoDetail(summary)).toBe(
+    const summary = integrationPreviewSummary(mixed)
+    expect(sentence(integrationPreviewHeadline(summary))).toBe(
+      'Hemos encontrado 4 movimientos, 1 duplicado.',
+    )
+    expect(integrationPreviewDetail(summary)).toBe(
       '3 son nuevos. El duplicado ya estaba importado y se omite. 1 es incompatible y no se importa.',
     )
-    expect(bitvavoConfirmLabel(summary)).toBe('Importar 3')
+    expect(integrationConfirmLabel(summary)).toBe('Importar 3')
   })
 
   it('agrees the plural with the artboard sentence', () => {
@@ -298,13 +300,13 @@ describe('Bitvavo preview', () => {
       toResolve: 0,
       incompatible: 0,
     }
-    expect(sentence(bitvavoHeadline(summary))).toBe(
+    expect(sentence(integrationPreviewHeadline(summary))).toBe(
       'Hemos encontrado 148 movimientos, 6 duplicados.',
     )
-    expect(bitvavoDetail(summary)).toBe(
+    expect(integrationPreviewDetail(summary)).toBe(
       '142 son nuevos. Los 6 duplicados ya estaban importados y se omiten.',
     )
-    expect(bitvavoConfirmLabel(summary)).toBe('Importar 142')
+    expect(integrationConfirmLabel(summary)).toBe('Importar 142')
   })
 })
 
@@ -330,11 +332,11 @@ describe('needsResolution', () => {
 
 describe('import results', () => {
   it('says how many Bitvavo movements came in and what was left out', () => {
-    expect(bitvavoImported(142, 6)).toEqual({
+    expect(integrationImported(142, 6)).toEqual({
       title: 'Importados 142 movimientos.',
       text: 'Los 6 duplicados se han omitido.',
     })
-    expect(bitvavoImported(3, 0).text).toBe('Los encontrarás en Movimientos e Inversión.')
+    expect(integrationImported(3, 0).text).toBe('Los encontrarás en Movimientos e Inversión.')
   })
 
   it('notes the last import on the Importar tile', () => {

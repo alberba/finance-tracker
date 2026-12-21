@@ -2,6 +2,7 @@
 import { computed, shallowRef, watch } from 'vue'
 
 import { useBitvavoImport } from '../../../composables/useBitvavoImport'
+import { previewCandidateText, previewSuggestionText } from '../../providers/preview'
 import type { IntegrationPreviewOperation } from '../../../lib/integration-types'
 import {
   dateInZone,
@@ -13,8 +14,9 @@ import {
 } from '../../../lib/format'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonConfirmDialog from '../../ui/NeonConfirmDialog.vue'
+import NeonConnectionState from './NeonConnectionState.vue'
+import { connectionStatus } from './connection-status'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
-import { bitvavoCounters, bitvavoStamp, bitvavoStatus, skippedWhen } from './bitvavo-status'
 
 // Bitvavo: connects the account with a read-only key, prepares a preview of
 // its purchases and sales in euros and imports them once every possible
@@ -43,8 +45,9 @@ const {
 } = useBitvavoImport()
 
 const imported = computed(() => Boolean(connection.value?.imported))
-const status = computed(() => (connection.value ? bitvavoStatus(connection.value) : null))
-const counters = computed(() => (connection.value ? bitvavoCounters(connection.value) : []))
+const connectedLabel = computed(() =>
+  connection.value ? connectionStatus(connection.value).label : '',
+)
 const confirmingDisconnect = shallowRef(false)
 
 const compatibleOperations = computed(
@@ -57,11 +60,6 @@ const purchases = computed(
   () => compatibleOperations.value.filter((op) => op.side === 'buy').length,
 )
 const sales = computed(() => compatibleOperations.value.filter((op) => op.side === 'sell').length)
-const connectionTimeZone = computed(() => {
-  const zone = connection.value?.settings?.timeZone
-  return typeof zone === 'string' ? zone : 'UTC'
-})
-
 function operationDate(operation: IntegrationPreviewOperation): string {
   return operation.executedAt && operation.timeZone
     ? dateInZone(operation.executedAt, operation.timeZone)
@@ -153,81 +151,25 @@ const LABEL = 'text-muted grid min-w-0 gap-1.5 text-meta font-bold'
       </details>
     </form>
 
-    <section
-      v-if="connection && imported && status"
-      class="border-line grid gap-4 border-t pbs-4"
-      aria-labelledby="neon-bitvavo-sync"
+    <NeonConnectionState
+      v-if="connection && imported"
+      :connection="connection"
+      :busy="busy"
+      data-bitvavo-status
+      @sync="synchronize"
+      @retry-skipped="retrySkipped"
+    />
+    <p
+      v-else-if="connection"
+      class="text-meta font-extrabold text-muted"
+      data-connection-state-label
+      data-bitvavo-status
     >
-      <div class="flex flex-wrap items-baseline justify-between gap-3">
-        <h3 id="neon-bitvavo-sync" class="font-display text-[20px] font-semibold">
-          Sincronización
-        </h3>
-        <strong
-          class="text-meta font-extrabold"
-          :class="status.alert ? 'text-loss' : 'text-muted'"
-          data-bitvavo-status
-          >{{ status.label }}</strong
-        >
-      </div>
-      <p v-if="connection.lastError && status.alert" class="text-loss text-note">
-        {{ connection.lastError }}
-      </p>
-      <dl class="text-note grid grid-cols-[1fr_auto] gap-x-4 gap-y-2">
-        <dt class="text-muted">Último intento</dt>
-        <dd class="font-display text-end">{{ bitvavoStamp(connection.lastAttemptAt) }}</dd>
-        <dt class="text-muted">Última sincronización correcta</dt>
-        <dd class="font-display text-end">{{ bitvavoStamp(connection.lastSuccessAt) }}</dd>
-      </dl>
-      <p
-        id="neon-bitvavo-last-run"
-        class="text-muted text-label tracking-label font-extrabold uppercase"
-      >
-        En la última sincronización
-      </p>
-      <dl
-        class="grid grid-cols-[repeat(auto-fit,minmax(110px,1fr))] gap-3"
-        aria-labelledby="neon-bitvavo-last-run"
-      >
-        <div v-for="counter in counters" :key="counter.label" class="grid gap-0.5">
-          <dt class="text-muted text-meta font-bold">{{ counter.label }}</dt>
-          <dd class="font-display text-[22px] font-semibold">{{ counter.value }}</dd>
-        </div>
-      </dl>
-      <div class="flex flex-wrap items-center gap-2.5">
-        <NeonButton
-          variant="primary"
-          :disabled="busy || connection.needsAttention"
-          :aria-busy="busy"
-          @click="synchronize"
-        >
-          Sincronizar ahora
-        </NeonButton>
-        <NeonButton v-if="connection.skipped.length" :disabled="busy" @click="retrySkipped">
-          Reintentar omitidas
-        </NeonButton>
-      </div>
-      <section
-        v-if="connection.skipped.length"
-        class="grid gap-2"
-        aria-label="Operaciones omitidas"
-      >
-        <h4 class="text-[16px] font-bold">Omitidas pendientes ({{ connection.skipped.length }})</h4>
-        <ul class="grid gap-2">
-          <li
-            v-for="operation in connection.skipped"
-            :key="operation.id"
-            class="border-line text-note grid gap-0.5 border-t pbs-2"
-          >
-            <span class="font-bold">{{ skippedWhen(operation, connectionTimeZone) }}</span>
-            <span class="text-muted font-mono break-all">{{ operation.externalId }}</span>
-            <span>{{ operation.compatibilityReason }}</span>
-          </li>
-        </ul>
-      </section>
-    </section>
+      {{ connectedLabel }}
+    </p>
 
     <NeonButton
-      v-else-if="configured"
+      v-if="configured && !imported"
       class="justify-self-start"
       :disabled="busy"
       @click="generatePreview"
@@ -278,22 +220,39 @@ const LABEL = 'text-muted grid min-w-0 gap-1.5 text-meta font-bold'
             {{ formatMoney(operation.amount, operation.currency ?? 'EUR') }}
           </dd>
         </dl>
-        <p v-if="operation.alreadyImported" class="text-muted text-note">Ya importado</p>
-        <label v-else-if="operation.candidates.length" :class="LABEL">
-          {{ `Resolver ${operation.symbol} del ${formatShortDate(operationDate(operation))}` }}
-          <select v-model="resolutions[operation.externalId]" required :class="FIELD">
-            <option :value="undefined" disabled>Elige una resolución</option>
-            <option value="">Crear un movimiento nuevo</option>
-            <option
-              v-for="candidate in operation.candidates"
-              :key="candidate.id"
-              :value="candidate.id"
-            >
-              Vincular: {{ candidate.description }} ({{ formatShortDate(candidate.date) }})
-            </option>
-          </select>
-        </label>
-        <p v-else class="text-muted text-note">Nuevo movimiento</p>
+        <p
+          v-if="operation.alreadyImported"
+          class="text-muted text-note"
+          data-preview-suggestion="linked"
+        >
+          Ya importado
+        </p>
+        <template v-else-if="operation.candidates.length">
+          <p v-if="operation.reviewReason" class="text-muted text-note" data-preview-review-reason>
+            {{ operation.reviewReason }}
+          </p>
+          <label :class="LABEL">
+            {{ `Resolver ${operation.symbol} del ${formatShortDate(operationDate(operation))}` }}
+            <select v-model="resolutions[operation.externalId]" required :class="FIELD">
+              <option :value="undefined" disabled>Elige una resolución</option>
+              <option value="">Crear un movimiento nuevo</option>
+              <option
+                v-for="candidate in operation.candidates"
+                :key="candidate.id"
+                :value="candidate.id"
+              >
+                {{ previewCandidateText(candidate, operation.currency ?? 'EUR') }}
+              </option>
+            </select>
+          </label>
+        </template>
+        <p
+          v-else
+          class="text-muted text-note"
+          :data-preview-suggestion="operation.suggestion ?? 'create'"
+        >
+          {{ previewSuggestionText(operation, operation.currency ?? 'EUR') }}
+        </p>
       </article>
       <ul v-if="incompatibleOperations.length" class="text-muted text-note">
         <li v-for="operation in incompatibleOperations" :key="operation.externalId">

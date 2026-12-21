@@ -55,6 +55,13 @@ defineProps<{ years: readonly AssetYear[] }>()
               {{ row.operation }}
             </span>
             <template v-if="row.detail"> · {{ row.detail }}</template>
+            <span
+              v-for="badge in row.provenance"
+              :key="badge"
+              class="bg-panel2 text-soft rounded-pill ms-1.5 inline-flex items-center px-1.5 py-px text-[11px] font-extrabold"
+              data-investment-provenance
+              >{{ badge }}</span
+            >
           </span>
           <span
             v-if="row.feeCharged"

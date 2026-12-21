@@ -7,7 +7,12 @@
  */
 
 import { Effect } from 'effect'
-import { eraseProviderAdapter, type AnyProviderAdapter, type ProviderAdapter } from './contract'
+import {
+  eraseProviderAdapter,
+  type AnyProviderAdapter,
+  type ProviderAdapter,
+  type ProviderPresentation,
+} from './contract'
 import { IntegrationProviderNotFoundError } from './errors'
 
 const adapters = new Map<string, AnyProviderAdapter>()
@@ -41,4 +46,8 @@ export function hasProviderAdapter(provider: string): boolean {
 
 export function listProviderAdapters(): readonly string[] {
   return [...adapters.keys()]
+}
+
+export function providerPresentationOf(provider: string): ProviderPresentation | null {
+  return adapters.get(provider)?.presentation ?? null
 }

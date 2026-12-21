@@ -287,6 +287,7 @@ async function createRecurringRule(
   },
   ruleId: string,
   name: string,
+  overrides: Record<string, unknown> = {},
 ) {
   const created = await request.post('/api/sync', {
     headers,
@@ -317,6 +318,7 @@ async function createRecurringRule(
             fee: 0.01789334395,
             time: '01:00',
             status: 'active',
+            ...overrides,
           },
         },
       ],
@@ -511,6 +513,236 @@ test('leaves ambiguous recurring occurrences in review and resolves one from the
     expect(
       state.movementLinks.find((link) => link.transactionId === resolved.transactionId),
     ).toMatchObject({ reason: 'Ocurrencia recurrente (resolución explícita)' })
+  } finally {
+    await context.close()
+  }
+})
+
+test('resolves an ambiguous operation from the reconciliation inbox without duplicating the Movement', async ({
+  browser,
+}) => {
+  const email = `bitvavo-inbox-${randomUUID()}@e2e.test`
+  const baseHeaders = { 'X-Test-User-Email': email }
+  const context = await browser.newContext({
+    extraHTTPHeaders: { ...baseHeaders, 'X-Test-Bitvavo-History': JSON.stringify([sale]) },
+  })
+  try {
+    const syncHeaders = await syncTestHeaders(context.request, email)
+    const ids = await seedBitvavoScenario(context.request, syncHeaders)
+    const page = await context.newPage()
+    const bitvavo = new BitvavoPage(page)
+    await bitvavo.tracker.goto()
+    await bitvavo.open()
+    await bitvavo.connect(ids.cashId)
+    await bitvavo.previewFor(0, 1)
+    await bitvavo.confirm()
+
+    await createRecurringRule(context.request, syncHeaders, ids, randomUUID(), 'Compra BTC A')
+    await createRecurringRule(context.request, syncHeaders, ids, randomUUID(), 'Compra BTC B')
+    await context.setExtraHTTPHeaders({
+      ...baseHeaders,
+      'X-Test-Bitvavo-History': JSON.stringify([purchase, sale]),
+    })
+    await bitvavo.syncNow()
+    await expect(bitvavo.notice).toContainText(
+      '1 creadas, 0 actualizadas, 1 sin cambios y 0 omitidas',
+    )
+    await bitvavo.close()
+
+    const bootstrap = async () =>
+      (await (await context.request.get('/api/bootstrap')).json()) as {
+        transactions: Array<{ id: string }>
+        providerOperations: Array<{
+          id: string
+          externalId: string
+          compatibility: string
+        }>
+        movementLinks: Array<{
+          providerOperationId: string
+          transactionId: string
+          reason: string | null
+        }>
+        pendingMovements: Array<{
+          id: string
+          status: string
+          transactionId: string | null
+        }>
+      }
+    const before = await bootstrap()
+    expect(before.transactions).toHaveLength(1)
+    expect(before.pendingMovements.every((item) => item.status === 'pending')).toBe(true)
+    expect(
+      before.providerOperations.find((row) => row.externalId === purchase.transactionId),
+    ).toMatchObject({ compatibility: 'pending_review' })
+
+    await bitvavo.tracker.openData()
+    const inbox = page.locator('[data-reconciliation-item]')
+    await expect(inbox).toHaveCount(1)
+    await expect(inbox).toContainText('Bitvavo')
+    await expect(inbox).toContainText('Coincide con varios candidatos.')
+    await expect(inbox.locator('[data-reconciliation-candidate]')).toHaveCount(2)
+    const chosen = await inbox
+      .locator('[data-reconciliation-candidate]')
+      .first()
+      .getAttribute('data-reconciliation-candidate')
+    expect(chosen).toBeTruthy()
+    await inbox
+      .getByRole('button', { name: /^Vincular a la ocurrencia/ })
+      .first()
+      .click()
+    await expect(page.locator('[data-reconciliation-item]')).toHaveCount(0)
+    await expect(page.locator('[data-reconciliation-notice]')).toContainText('conciliada')
+
+    const after = await bootstrap()
+    expect(after.transactions).toHaveLength(2)
+    expect(after.pendingMovements.find((item) => item.id === chosen)).toMatchObject({
+      status: 'confirmed',
+    })
+    const resolved = after.pendingMovements.find((item) => item.id === chosen)!
+    expect(resolved.transactionId).toBeTruthy()
+    expect(after.transactions.some((row) => row.id === resolved.transactionId)).toBe(true)
+    expect(
+      after.providerOperations.find((row) => row.externalId === purchase.transactionId),
+    ).toMatchObject({ compatibility: 'compatible' })
+    expect(
+      after.movementLinks.find((link) => link.transactionId === resolved.transactionId),
+    ).toMatchObject({ reason: 'Ocurrencia recurrente (resolución explícita)' })
+    expect(after.pendingMovements.filter((item) => item.status === 'pending')).toHaveLength(1)
+
+    await bitvavo.tracker.reload()
+    await bitvavo.tracker.openData()
+    await expect(page.locator('[data-reconciliation-item]')).toHaveCount(0)
+    expect((await bootstrap()).transactions).toHaveLength(2)
+  } finally {
+    await context.close()
+  }
+})
+
+test('shows fulfilled recurring provenance, local editable fields and rule history', async ({
+  browser,
+}) => {
+  const year = new Date().getUTCFullYear()
+  const recurringPurchase = {
+    ...purchase,
+    transactionId: `recurring-${year}-purchase`,
+    executedAt: `${year}-01-01T00:01:00.000Z`,
+  }
+  const email = `bitvavo-provenance-${randomUUID()}@e2e.test`
+  const baseHeaders = { 'X-Test-User-Email': email }
+  const context = await browser.newContext({
+    extraHTTPHeaders: { ...baseHeaders, 'X-Test-Bitvavo-History': JSON.stringify([sale]) },
+  })
+  try {
+    const syncHeaders = await syncTestHeaders(context.request, email)
+    const ids = await seedBitvavoScenario(context.request, syncHeaders)
+    const page = await context.newPage()
+    const bitvavo = new BitvavoPage(page)
+    await bitvavo.tracker.goto()
+    await bitvavo.open()
+    await bitvavo.connect(ids.cashId)
+    await bitvavo.previewFor(0, 1)
+    await bitvavo.confirm()
+
+    await createRecurringRule(
+      context.request,
+      syncHeaders,
+      ids,
+      ids.ruleId,
+      'Compra BTC recurrente',
+      {
+        amount: 7.5,
+        startDate: `${year}-01-01`,
+        endDate: null,
+        nextRunDate: `${year}-01-01`,
+      },
+    )
+    await context.setExtraHTTPHeaders({
+      ...baseHeaders,
+      'X-Test-Bitvavo-History': JSON.stringify([recurringPurchase, sale]),
+    })
+    await bitvavo.syncNow()
+    await expect(bitvavo.notice).toContainText(
+      '1 creadas, 0 actualizadas, 1 sin cambios y 0 omitidas',
+    )
+    await bitvavo.close()
+
+    const bootstrap = async () =>
+      (await (await context.request.get('/api/bootstrap')).json()) as {
+        transactions: Array<{
+          id: string
+          description: string
+          amount: number
+          declared: boolean
+        }>
+        pendingMovements: Array<{
+          id: string
+          status: string
+          transactionId: string | null
+          recurringRuleId: string
+        }>
+      }
+    const state = await bootstrap()
+    expect(state.transactions).toHaveLength(2)
+    const occurrence = state.pendingMovements[0]
+    expect(occurrence).toMatchObject({ status: 'confirmed' })
+    expect(occurrence.transactionId).toBeTruthy()
+
+    await bitvavo.tracker.openTransactions()
+    await bitvavo.tracker.transactionSearch.fill('Compra BTC recurrente')
+    const row = bitvavo.tracker.transactionRow('Compra BTC recurrente')
+    await expect(row).toBeVisible()
+    await row.click()
+    const detail = bitvavo.tracker.transactionDetail('Compra BTC recurrente')
+    await expect(detail).toBeVisible()
+    await expect(detail.locator('[data-provenance-badge="recurring"]')).toHaveText('Recurrente')
+    await expect(detail.locator('[data-provenance-badge="provider"]')).toHaveText('Bitvavo')
+    await expect(detail.locator('[data-occurrence-rule]')).toContainText('Compra BTC recurrente')
+    await expect(detail.locator('[data-occurrence-status]')).toHaveText('Cumplida')
+    const comparison = detail.locator('[data-comparison-row="Importe"]')
+    await expect(comparison).toContainText('7,50')
+    await expect(comparison).toContainText('6,85')
+    await expect(detail.locator('[data-remote-operation]')).toContainText('Bitvavo')
+    await expect(detail.locator('[data-remote-operation]')).toContainText(
+      recurringPurchase.transactionId,
+    )
+    await detail.locator('[data-provenance-badge="recurring"]').click()
+    const historyFromMovement = page.getByRole('dialog', { name: 'Historial de la regla' })
+    await expect(historyFromMovement).toBeVisible()
+    await expect(historyFromMovement).toContainText('Cumplida y enlazada')
+    await historyFromMovement.getByRole('button', { name: 'Cerrar', exact: true }).last().click()
+    await expect(historyFromMovement).toBeHidden()
+
+    await detail.getByRole('button', { name: 'Editar' }).click()
+    await expect(detail.locator('input[name="amount"]')).toHaveCount(0)
+    await expect(detail.locator('[data-movement-locked-fields]')).toContainText('Bitvavo')
+    await detail.locator('input[name="description"]').fill('Compra BTC editada')
+    await detail.getByRole('switch', { name: 'Declarado' }).click()
+    await detail.getByRole('button', { name: 'Guardar' }).click()
+    await expect
+      .poll(async () => {
+        const current = await bootstrap()
+        return current.transactions.find((item) => item.id === occurrence.transactionId)
+      })
+      .toMatchObject({ description: 'Compra BTC editada', declared: true, amount: 6.85 })
+    await page.keyboard.press('Escape')
+
+    await bitvavo.tracker.openSettings()
+    const ruleRow = page.locator(`[data-settings-investment-rule="${ids.ruleId}"]`)
+    await expect(ruleRow).toContainText('Compra BTC recurrente')
+    await ruleRow
+      .getByRole('button', { name: 'Historial de la regla Compra BTC recurrente' })
+      .click()
+    const history = page.getByRole('dialog', { name: 'Historial de la regla' })
+    await expect(history).toBeVisible()
+    await expect(history.locator('[data-rule-history-next]')).toContainText(String(year + 1))
+    const historyOccurrence = history.locator(`[data-occurrence-id="${occurrence.id}"]`)
+    await expect(historyOccurrence).toHaveAttribute('data-occurrence-status', 'confirmed')
+    await expect(historyOccurrence.locator('[data-occurrence-status-label]')).toHaveText(
+      'Cumplida y enlazada',
+    )
+    await expect(historyOccurrence.locator('[data-occurrence-movement]')).toContainText(
+      'Compra BTC editada',
+    )
   } finally {
     await context.close()
   }

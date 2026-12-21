@@ -4,10 +4,11 @@ import type { IntegrationPreview } from '../../../lib/integration-types'
 import type { OutboxEntry } from '../../../lib/client/outbox'
 import type { SyncEntityType } from '../../../lib/server/sync/command-schemas'
 import type { SyncStatus } from '../../../stores/sync'
+import { providerDisplayName } from '../../providers'
 
 // Presentation of Datos (artboard «Datos · 2560 px», #446):
 // what an export contains, the state of the sync with its queue, the steps of
-// the import flow and what a Bitvavo preview will do. Pure: the section reads
+// the import flow and what a provider preview will do. Pure: the section reads
 // the stores and hands the values in.
 
 /** One piece of the sentence under «Exportar»: the figures go in Unbounded. */
@@ -208,7 +209,7 @@ export function queueRows(entries: readonly OutboxEntry[]): QueueRow[] {
   })
 }
 
-export type ImportOrigin = 'json' | 'bitvavo'
+export type ImportOrigin = 'json' | string
 
 export type ImportStep = 'origin' | 'review' | 'done'
 
@@ -217,7 +218,7 @@ export function importStepLabel(step: ImportStep): string {
   return step === 'review' ? 'Paso 2 de 2 · Revisa antes de confirmar' : 'Listo'
 }
 
-export interface BitvavoSummary {
+export interface IntegrationPreviewSummary {
   /** Everything the preview found, new or not. */
   found: number
   /** Already imported: skipped. */
@@ -240,7 +241,7 @@ export function needsResolution(operation: PreviewOperation): boolean {
   )
 }
 
-export function bitvavoSummary(preview: IntegrationPreview): BitvavoSummary {
+export function integrationPreviewSummary(preview: IntegrationPreview): IntegrationPreviewSummary {
   const compatible = preview.operations.filter(
     (operation) => operation.compatibility !== 'incompatible',
   )
@@ -256,7 +257,7 @@ export function bitvavoSummary(preview: IntegrationPreview): BitvavoSummary {
 }
 
 /** «Hemos encontrado 148 movimientos, 6 duplicados.» split in parts like the export one. */
-export function bitvavoHeadline(summary: BitvavoSummary): ContentPart[] {
+export function integrationPreviewHeadline(summary: IntegrationPreviewSummary): ContentPart[] {
   return [
     { text: 'Hemos encontrado ', figure: false },
     { text: formatNumber(summary.found), figure: true },
@@ -267,7 +268,7 @@ export function bitvavoHeadline(summary: BitvavoSummary): ContentPart[] {
 }
 
 /** The line under the headline: what comes in and what is left out. */
-export function bitvavoDetail(summary: BitvavoSummary): string {
+export function integrationPreviewDetail(summary: IntegrationPreviewSummary): string {
   const fresh = `${formatNumber(summary.fresh)} ${count(summary.fresh, 'es nuevo', 'son nuevos')}`
   const skipped =
     summary.duplicates === 0
@@ -283,7 +284,7 @@ export function bitvavoDetail(summary: BitvavoSummary): string {
 }
 
 /** Text of the confirm button: «Importar 142». */
-export function bitvavoConfirmLabel(summary: BitvavoSummary): string {
+export function integrationConfirmLabel(summary: IntegrationPreviewSummary): string {
   return `Importar ${formatNumber(summary.fresh)}`
 }
 
@@ -302,7 +303,7 @@ export function jsonImported(reloads: boolean): ImportResult {
   }
 }
 
-export function bitvavoImported(imported: number, duplicates: number): ImportResult {
+export function integrationImported(imported: number, duplicates: number): ImportResult {
   return {
     title: `Importados ${formatNumber(imported)} movimientos.`,
     text:
@@ -312,9 +313,9 @@ export function bitvavoImported(imported: number, duplicates: number): ImportRes
   }
 }
 
-/** The note on the Importar tile: «Última importación: hoy, 142 movimientos de Bitvavo.» */
-export function lastImportNote(origin: ImportOrigin, imported = 0): string {
+/** The note on the Importar tile: «Última importación: hoy, 142 movimientos de …». */
+export function lastImportNote(origin: ImportOrigin, imported = 0, label?: string): string {
   return origin === 'json'
     ? 'Última importación: hoy, JSON importado correctamente.'
-    : `Última importación: hoy, ${formatNumber(imported)} ${count(imported, 'movimiento', 'movimientos')} de Bitvavo.`
+    : `Última importación: hoy, ${formatNumber(imported)} ${count(imported, 'movimiento', 'movimientos')} de ${label ?? providerDisplayName(origin)}.`
 }

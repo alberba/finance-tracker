@@ -620,9 +620,14 @@ describe('round trip: shared movement commands (#263)', () => {
 
 describe('round trip: imported movement protections (#263)', () => {
   let trip: RoundTrip
+  let providerCategoryId = ''
 
   beforeEach(async () => {
+    providerCategoryId = ''
     trip = await startRoundTrip(async (db, userId) => {
+      providerCategoryId = (
+        await runWithDb(db, accounts.createCategory(userId, { name: 'Ocio', kind: 'expense' }))
+      ).id
       await runWithDb(
         db,
         accounts.create(userId, {
@@ -712,6 +717,57 @@ describe('round trip: imported movement protections (#263)', () => {
     })
   })
   afterEach(() => trip.cleanup())
+
+  it('edits only local metadata of an imported movement and keeps its financial fields', async () => {
+    const original = useFinancialStateStore().transactions[0]
+    const saved = useMovementsStore().saveEdit(original.id, {
+      date: '2026-09-12',
+      month: 11,
+      accountId,
+      destinationAccountId: investmentAccountId,
+      type: 'investment',
+      categoryId: providerCategoryId,
+      description: 'Mis notas locales',
+      amount: '6.85',
+      declared: true,
+    })
+    expect(saved).toBe(true)
+    const reloaded = await trip.reload()
+    expect(reloaded.transactions).toHaveLength(1)
+    expect(reloaded.transactions[0]).toMatchObject({
+      id: original.id,
+      date: '2026-09-12',
+      month: 11,
+      accountId,
+      destinationAccountId: investmentAccountId,
+      type: 'investment',
+      categoryId: providerCategoryId,
+      description: 'Mis notas locales',
+      declared: true,
+      amount: 6.85,
+    })
+    expect(reloaded.transactions[0].side).toBe('buy')
+    expect(reloaded.transactions[0].units).toBeCloseTo(0.00008878285)
+    expect(reloaded.transactions[0].unitPrice).toBe(76953)
+  })
+
+  it('rejects an edit that tries to change provider-governed financial fields', async () => {
+    const original = useFinancialStateStore().transactions[0]
+    expect(
+      useMovementsStore().saveEdit(original.id, {
+        date: '2026-09-13',
+        accountId,
+        destinationAccountId: investmentAccountId,
+        type: 'investment',
+        categoryId: categoryIds.Ocio,
+        description: 'No debería guardarse',
+        amount: '7.00',
+        declared: true,
+      }),
+    ).toBe(false)
+    expect((await trip.reload()).transactions).toEqual([original])
+    expect(await trip.pending()).toEqual([])
+  })
 
   it.each([
     {
