@@ -6,14 +6,14 @@
  * converted independently, since accounts can carry different currencies).
  */
 
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { lift } from '../database'
 import { fromMinorUnits, toMinorUnits } from '../../lib/money'
 import { snapshotBalances, wealthSnapshots } from '../schema'
 import {
   type Db,
   assertOwnedReferences,
-  chunkIds,
+  parentFilter,
   clientIdentity,
   nowIso,
   versionGuard,
@@ -186,18 +186,18 @@ async function listBalancesBySnapshotsSql(
   if (snapshotIds.length === 0) {
     return bySnapshot
   }
-  const rows: (typeof snapshotBalances.$inferSelect)[] = []
-  for (const chunk of chunkIds(snapshotIds)) {
-    rows.push(
-      ...(await db
-        .select()
-        .from(snapshotBalances)
-        .where(
-          and(eq(snapshotBalances.userId, userId), inArray(snapshotBalances.snapshotId, chunk)),
-        )),
+  const wanted = new Set(snapshotIds)
+  const rows = await db
+    .select()
+    .from(snapshotBalances)
+    .where(
+      and(
+        eq(snapshotBalances.userId, userId),
+        parentFilter(snapshotBalances.snapshotId, snapshotIds),
+      ),
     )
-  }
   for (const row of rows) {
+    if (!wanted.has(row.snapshotId)) continue
     const balance = toBalanceRow(row)
     const existing = bySnapshot.get(balance.snapshotId)
     if (existing) {

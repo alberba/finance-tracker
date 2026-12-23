@@ -1529,18 +1529,18 @@ export function listPendingReconciliationReviews(
 ): Effect.Effect<ReconciliationReview[], DatabaseError, Database> {
   return Effect.gen(function* () {
     const policy = options.policy ?? DEFAULT_RECONCILIATION_POLICY
-    const [operations, connections, context] = yield* Effect.all(
-      [
-        integrationsRepository.listProviderOperationsByUser(userId),
-        integrationsRepository.listConnectionsByUser(userId),
-        loadContext(userId),
-      ] as const,
+    const operations = (yield* integrationsRepository.listProviderOperationsByUser(userId)).filter(
+      (operation) => operation.compatibility === 'pending_review',
+    )
+    // The context reads every movement of the user: only worth it with something to review.
+    if (operations.length === 0) return []
+    const [connections, context] = yield* Effect.all(
+      [integrationsRepository.listConnectionsByUser(userId), loadContext(userId)] as const,
       { concurrency: 'unbounded' },
     )
     const connectionById = new Map(connections.map((connection) => [connection.id, connection]))
     const reviews: ReconciliationReview[] = []
     for (const operation of operations) {
-      if (operation.compatibility !== 'pending_review') continue
       const connection = connectionById.get(operation.connectionId)
       if (!connection) continue
       const normalized = normalizeInput(reconcileInputFromOperation(operation))

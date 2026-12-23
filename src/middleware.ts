@@ -44,6 +44,25 @@ function wrongQueueIdentity(request: Request, pathname: string, userId: string):
   return Boolean((queueIdentity || pathname === '/api/sync') && queueIdentity !== userId)
 }
 
+type Authentication = ReturnType<typeof createAuthentication>
+const sessionAuthentication = new WeakMap<
+  ReturnType<typeof getDb>,
+  { env: RuntimeEnv; auth: Authentication }
+>()
+
+/**
+ * One Better Auth instance per connection for the session check: assembling its
+ * plugins and adapter again cost more than reading the session, on every
+ * request (open tabs ask for changes every five seconds).
+ */
+function authenticationFor(db: ReturnType<typeof getDb>, env: RuntimeEnv): Authentication {
+  const known = sessionAuthentication.get(db)
+  if (known?.env === env) return known.auth
+  const auth = createAuthentication(db, env)
+  sessionAuthentication.set(db, { env, auth })
+  return auth
+}
+
 export const onRequest = defineMiddleware(async (context, next) => {
   const env = getRuntimeEnv(context.locals)
   // Idempotente. En Node nadie más inicializa Sentry: sin esto no sale ningún evento.
@@ -97,7 +116,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   try {
     const db = getDb()
-    const auth = createAuthentication(db, env)
+    const auth = authenticationFor(db, env)
     const sessionResponse = await auth.api.getSession({
       headers: context.request.headers,
       query: { disableCookieCache: true },

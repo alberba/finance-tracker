@@ -7,14 +7,14 @@
  * `amountMinor`, just without their own separate currency column.
  */
 
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { lift } from '../database'
 import { fromMinorUnits, toMinorUnits } from '../../lib/money'
 import { contributionAllocations, contributions } from '../schema'
 import {
   type Db,
   assertOwnedReferences,
-  chunkIds,
+  parentFilter,
   clientIdentity,
   nowIso,
   versionGuard,
@@ -245,21 +245,18 @@ async function listAllocationsByContributionsSql(
   if (contributionIds.length === 0) {
     return byContribution
   }
-  const rows: (typeof contributionAllocations.$inferSelect)[] = []
-  for (const chunk of chunkIds(contributionIds)) {
-    rows.push(
-      ...(await db
-        .select()
-        .from(contributionAllocations)
-        .where(
-          and(
-            eq(contributionAllocations.userId, userId),
-            inArray(contributionAllocations.contributionId, chunk),
-          ),
-        )),
+  const wanted = new Set(contributionIds)
+  const rows = await db
+    .select()
+    .from(contributionAllocations)
+    .where(
+      and(
+        eq(contributionAllocations.userId, userId),
+        parentFilter(contributionAllocations.contributionId, contributionIds),
+      ),
     )
-  }
   for (const row of rows) {
+    if (!wanted.has(row.contributionId)) continue
     const allocation = toAllocationRow(row)
     const existing = byContribution.get(allocation.contributionId)
     if (existing) {

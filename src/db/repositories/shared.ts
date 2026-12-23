@@ -9,7 +9,8 @@
  * the schema already enforces it via FK.
  */
 
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, inArray, sql, type SQL } from 'drizzle-orm'
+import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import * as schema from '../schema'
 
 import type { Db } from '../sqlite'
@@ -52,6 +53,16 @@ export function chunkIds(
     chunks.push(ids.slice(start, start + size))
   }
   return chunks
+}
+
+/**
+ * `WHERE` condition that narrows a user's relation rows to these parents, or
+ * `undefined` when there are too many to name in one statement: the caller
+ * then reads every relation row of the user in a single query and keeps the
+ * wanted ones, instead of paying one round of SQL per 50 parents.
+ */
+export function parentFilter(column: SQLiteColumn, ids: readonly string[]): SQL | undefined {
+  return ids.length > MAX_SQL_VARIABLES_PER_STATEMENT ? undefined : inArray(column, [...ids])
 }
 
 /**

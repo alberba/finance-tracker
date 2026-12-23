@@ -10,7 +10,7 @@
  * `units`/`unitPrice`.
  */
 
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { lift } from '../database'
 import { carriesDestination, isTrade, isTransfer } from '../../domain/transactions/movement-types'
 import {
@@ -33,7 +33,7 @@ import {
   assertInstrumentTracked,
   assertInvestmentDestination,
   assertSavingAccounts,
-  chunkIds,
+  parentFilter,
   clientIdentity,
   nowIso,
   versionGuard,
@@ -478,21 +478,18 @@ async function listTradeDetailsByTransactionsSql(
   if (transactionIds.length === 0) {
     return byTransaction
   }
-  const rows: (typeof investmentTradeDetails.$inferSelect)[] = []
-  for (const chunk of chunkIds(transactionIds)) {
-    rows.push(
-      ...(await db
-        .select()
-        .from(investmentTradeDetails)
-        .where(
-          and(
-            eq(investmentTradeDetails.userId, userId),
-            inArray(investmentTradeDetails.transactionId, chunk),
-          ),
-        )),
+  const wanted = new Set(transactionIds)
+  const rows = await db
+    .select()
+    .from(investmentTradeDetails)
+    .where(
+      and(
+        eq(investmentTradeDetails.userId, userId),
+        parentFilter(investmentTradeDetails.transactionId, transactionIds),
+      ),
     )
-  }
   for (const row of rows) {
+    if (!wanted.has(row.transactionId)) continue
     const detail = toInvestmentTradeDetailRow(row)
     byTransaction.set(detail.transactionId, detail)
   }

@@ -83,6 +83,9 @@ export function toMinorUnits(amount: number | string, currency: string): number 
  */
 export function fromMinorUnits(minor: number, currency: string): number {
   const exponent = minorUnitExponent(currency)
+  // Both operands are exact doubles, so the division rounds once, to the same
+  // double as the decimal path. It runs for every amount of every read.
+  if (Number.isSafeInteger(minor)) return minor / 10 ** exponent
   return new Decimal(minor).dividedBy(new Decimal(10).pow(exponent)).toNumber()
 }
 

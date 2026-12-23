@@ -411,6 +411,34 @@ describe('GET /api/bootstrap', () => {
     )
   })
 
+  it('answers 304 only while the data is the one the client holds', async () => {
+    const { GET } = await import('../../../../src/pages/api/bootstrap')
+    const read = (etag?: string | null) =>
+      GET({
+        request: new Request('https://example.test/api/bootstrap', {
+          headers: etag ? { 'If-None-Match': etag } : {},
+        }),
+        locals: { principal },
+      } as never)
+    const etag = (await read()).headers.get('ETag')
+
+    expect((await read(etag)).status).toBe(304)
+
+    // A repository write leaves no trace in `sync_changes`: the ETag must notice it anyway.
+    await runWithDb(
+      testDb.db,
+      accountsRepository.create(principal.userId, {
+        name: 'Nueva',
+        kind: 'cash',
+        currency: 'EUR',
+        openingBalance: 0,
+      }),
+    )
+    const changed = await read(etag)
+    expect(changed.status).toBe(200)
+    expect((await changed.json()).accounts).toHaveLength(1)
+  })
+
   it('never includes integration_credentials', async () => {
     const testEnv = { DATA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64') }
     await runWithDb(
