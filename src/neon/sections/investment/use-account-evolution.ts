@@ -3,9 +3,9 @@ import { computed, shallowRef, watch, type Ref } from 'vue'
 import { baseCurrencyOf } from '../../../domain/investment/exchange-rates'
 import {
   buildPositionEvolution,
-  type InstrumentCloses,
   type PositionEvolution,
 } from '../../../domain/investment/position-evolution'
+import type { InstrumentCloses } from '../../../domain/investment/month-end-prices'
 import { todayAccountsAt, type InvestmentToday } from '../../../domain/investment/investment-today'
 import type { AccountPosition } from '../../../domain/investment/positions'
 import { runClientHttp } from '../../../lib/client/runtime'

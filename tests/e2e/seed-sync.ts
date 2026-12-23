@@ -320,3 +320,87 @@ export async function holdVwceInFondos(page: Page): Promise<void> {
     )
   })
 }
+
+/**
+ * Three investment accounts to close March with, bought in January: «Bróker» holds 10 titles
+ * of a share in euros, «Dólares» 10 of one in dollars and «Plan» a plan with no quote.
+ */
+export async function holdQuotedAndUnquoted(page: Page): Promise<void> {
+  await editScenarioState(page, (state) => {
+    const holdings = [
+      { account: 'Bróker', symbol: 'AAA', currency: 'EUR', provider: 'yahoo' },
+      { account: 'Dólares', symbol: 'BBB', currency: 'USD', provider: 'yahoo' },
+      { account: 'Plan', symbol: 'PLAN', currency: 'EUR', provider: undefined },
+    ]
+    const investment = new Set(
+      state.accounts.filter((account) => account.kind === 'investment').map(({ id }) => id),
+    )
+    state.accounts = state.accounts.filter(({ id }) => !investment.has(id))
+    state.wealthSnapshots = state.wealthSnapshots.map((snapshot) => ({
+      ...snapshot,
+      balances: Object.fromEntries(
+        Object.entries(snapshot.balances).filter(([id]) => !investment.has(id)),
+      ),
+    }))
+    state.transactions = state.transactions.filter(
+      ({ destinationAccountId }) => !investment.has(destinationAccountId ?? ''),
+    )
+    state.instruments = []
+    for (const { account, symbol, currency, provider } of holdings) {
+      const id = `e2e-${symbol.toLowerCase()}`
+      state.accounts.push({
+        kind: 'investment',
+        id: `${id}-account`,
+        name: account,
+        openingBalance: 0,
+      })
+      state.instruments.push({
+        id,
+        type: 'stock',
+        symbol,
+        market: 'E2E',
+        currency,
+        ...(provider ? { provider } : {}),
+        active: true,
+      })
+      state.transactions.push({
+        id: `${id}-buy`,
+        date: '2026-01-12',
+        month: 1,
+        type: 'investment',
+        accountId: state.accounts[0].id,
+        categoryId: null,
+        description: `Compra ${symbol}`,
+        destinationAccountId: `${id}-account`,
+        amount: 1000,
+        side: 'buy',
+        units: 10,
+        unitPrice: 100,
+        symbol,
+        instrumentId: id,
+      })
+    }
+  })
+}
+
+/** Answers the monthly closes of `holdQuotedAndUnquoted`: March at 120 € and at 130 $ × 0,9. */
+export async function serveMarchCloses(page: Page): Promise<string[]> {
+  const asked: string[] = []
+  await page.route('**/api/market/closes?**', async (route) => {
+    const symbol = new URL(route.request().url()).searchParams.get('symbol')!
+    asked.push(symbol)
+    await route.fulfill({
+      json:
+        symbol === 'AAA'
+          ? { closes: [100, 100, 110, 120, 200], currency: 'EUR', splits: [] }
+          : {
+              closes: [100, 100, 110, 130, 200],
+              currency: 'USD',
+              rates: [1, 1, 1, 0.9, 0.5],
+              lateRates: [],
+              splits: [],
+            },
+    })
+  })
+  return asked
+}

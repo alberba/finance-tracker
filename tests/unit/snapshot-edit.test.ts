@@ -145,4 +145,43 @@ describe('useSnapshotEdit', () => {
     await nextTick()
     expect(edit.changes.value).toBe(0)
   })
+
+  describe('with a proposed balance', () => {
+    function withProposal(first?: number) {
+      const map = (value?: number) => new Map(value === undefined ? [] : [['fund', value]])
+      const proposals = ref<ReadonlyMap<string, number>>(map(first))
+      const state = ref(initialState())
+      const edit = useSnapshotEdit({
+        groups: computed(() => buildWealthViewModel(state.value, 2).groups),
+        context: ref('2020:2'),
+        proposals,
+        commit: () => undefined,
+      })
+      const arrive = async (value: number) => {
+        proposals.value = map(value)
+        await nextTick()
+      }
+      const fund = () => edit.field('investment', 'fund')
+      return { edit, arrive, fund }
+    }
+
+    it('shows it in the field as what will be saved, and is no change of the user', async () => {
+      const { edit, arrive, fund } = withProposal()
+      await arrive(2100.5)
+
+      expect(fund()).toMatchObject({ text: '2100,5', effective: 2100.5, edited: false })
+      expect(edit.changes.value).toBe(0)
+    })
+
+    it.each(['2100', ''])(
+      'keeps «%s» as the user left it when another price arrives',
+      async (text) => {
+        const { edit, arrive, fund } = withProposal(2100)
+        edit.set('investment', 'fund', text)
+        await arrive(2300)
+
+        expect(fund()?.text).toBe(text)
+      },
+    )
+  })
 })

@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 
 import type { ExchangeRates } from '../domain/investment/exchange-rates'
-import type { InstrumentCloses } from '../domain/investment/position-evolution'
+import type { InstrumentCloses } from '../domain/investment/month-end-prices'
 import type { PriceHistory, PriceRange } from '../domain/investment/price-history'
 import type { SymbolCandidate } from '../domain/investment/ticker-suggestion'
 import type { Instrument, InstrumentQuoteSource, Quote } from '../scripts/types'
@@ -84,12 +84,16 @@ export const fetchInstrumentCloses = (
   return requestApiJson<Partial<InstrumentCloses>>(`/api/market/closes?${params.toString()}`, {
     fallbackMessage: 'No se pudo cargar el histórico',
   }).pipe(
-    Effect.map(({ closes = [], currency = instrument.currency, rates, lateRates }) => ({
-      closes,
-      currency,
-      rates,
-      lateRates,
-    })),
+    Effect.map(
+      ({ closes = [], currency = instrument.currency, lateCloses, splits, rates, lateRates }) => ({
+        closes,
+        currency,
+        lateCloses,
+        splits,
+        rates,
+        lateRates,
+      }),
+    ),
   )
 }
 

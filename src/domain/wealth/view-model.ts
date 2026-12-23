@@ -78,13 +78,16 @@ export function snapshotKey(kind: AccountKind, id: string): string {
 
 /**
  * A snapshot field as typed: empty means "use the calculated balance" (null),
- * Spanish decimals ("1.234,56") or a plain dot decimal; NaN when it is not a
- * number. Rounded to cents.
+ * Spanish thousands and decimals ("1.234,56", "1.234"), a plain dot decimal
+ * ("12.5", "0.500") or a pasted "8,611.86"; NaN for anything else. Rounded to cents.
  */
 export function parseSnapshotInput(text: string): number | null {
   let clean = String(text).replace(/[\s€]/g, '')
   if (!clean) return null
-  if (clean.includes(',')) clean = clean.replace(/\./g, '').replace(',', '.')
+  if (/^-?[1-9]\d{0,2}(\.\d{3})+(,\d*)?$/.test(clean)) clean = clean.replace(/\./g, '')
+  else if (/^-?[1-9]\d{0,2}(,\d{3})+\.\d+$/.test(clean)) clean = clean.replace(/,/g, '')
+  // Dots and a comma in any other order are no number.
+  if (!clean.includes('.')) clean = clean.replace(',', '.')
   const value = Number(clean)
   return Number.isFinite(value) ? round2(value) : Number.NaN
 }

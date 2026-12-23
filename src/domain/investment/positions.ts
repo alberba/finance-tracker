@@ -15,6 +15,8 @@ import {
   type AccountLedgers,
   type LedgerMove,
 } from './account-ledger'
+import type { UnitPrices } from './month-end-prices'
+import { accountingYear } from '../transactions/registry'
 import { returnPercent } from './return-percent'
 import type { AccountToday, InvestmentToday } from './investment-today'
 import { costOfHeld, sum, unquotedValues, type AccountMove } from './unquoted-value'
@@ -399,35 +401,46 @@ function hasBeenQuoted(state: State, moves: readonly AccountMove[], since: numbe
   )
 }
 
+interface MarketReadingOptions extends Pick<PositionOptions, 'accountId' | 'fxRates' | 'ledgers'> {
+  /**
+   * To close the month: the only prices to use, instead of the quotes; an instrument
+   * left out has none. It starts from the close before it, as if its own were not
+   * saved, and an account that sold all it had is worth nothing, not its result.
+   */
+  closePrices?: UnitPrices
+}
+
 /**
- * What each investment account is worth today (ADR 0013). What has a quote is
- * worth units × price at today's rate; the rest keeps the value `unquotedValues`
- * gives it, whatever the quoted part does. An account where nothing has been
- * quoted is worth its book value.
+ * What each investment account is worth at market at a month end (ADR 0013),
+ * today's quotes by default. What has a price is worth units × price; the rest
+ * keeps the value `unquotedValues` gives it, whatever the quoted part does. An
+ * account where nothing has been quoted is worth its book value.
  */
-function accountsToday(
+function accountsAtMarket(
   state: State,
   month: Month,
-  options: Pick<PositionOptions, 'accountId' | 'fxRates' | 'ledgers'>,
+  options: MarketReadingOptions,
 ): Map<string, AccountToday> {
   const baseCurrency = baseCurrencyOf(state)
   const at = monthEnd(state.year, month)
   const context = { instruments: instrumentsById(state), baseCurrency, fxRates: options.fxRates }
+  const ignoredClose = options.closePrices ? at : undefined
+  const priceOf = ({ instrument, units }: Holding): HoldingPrice =>
+    options.closePrices
+      ? { unit: options.closePrices[instrument.id]?.amount ?? null, conversion: null }
+      : priceInBase(
+          quotePrice(state.quotes[instrument.id], instrument, baseCurrency),
+          units,
+          baseCurrency,
+          options.fxRates,
+        )
   const result = new Map<string, AccountToday>()
 
   for (const [accountId, ledger] of investmentLedgers(options.ledgers ?? accountLedgers(state))) {
     if (options.accountId !== undefined && accountId !== options.accountId) continue
     const { moves, startingCash, holdings } = accountRecords(accountId, ledger, at, context)
-    const own = holdings.map((holding) => ({
-      holding,
-      price: priceInBase(
-        quotePrice(state.quotes[holding.instrument.id], holding.instrument, baseCurrency),
-        holding.units,
-        baseCurrency,
-        options.fxRates,
-      ),
-    }))
-    const close = latestClose(ledger, at)
+    const own = holdings.map((holding) => ({ holding, price: priceOf(holding) }))
+    const close = latestClose(ledger, at, ignoredClose)
     const rest = unquotedValues({
       startingCash,
       close,
@@ -437,7 +450,10 @@ function accountsToday(
         .map(({ holding }) => holding.instrument.id),
     })
     // Where nothing has been quoted the account's value is the known figure and the parts follow it.
-    const book = hasBeenQuoted(state, moves, close.at) ? null : bookValue(ledger, at)
+    const soldOut =
+      options.closePrices && !own.length && moves.some((move) => move.instrumentId !== null)
+    const book =
+      soldOut || hasBeenQuoted(state, moves, close.at) ? null : bookValue(ledger, at, ignoredClose)
     const restTotal = sum(rest.byInstrument.values()) + rest.other
     const scale = book === null ? 1 : restTotal > 0 ? Math.max(0, book) / restTotal : 0
 
@@ -482,7 +498,101 @@ export function buildInvestmentToday(
 ): InvestmentToday {
   const year = Number(date.slice(0, 4))
   const month = asMonth(Number(date.slice(5, 7))) ?? 12
-  return { year, month, accounts: accountsToday({ ...state, year }, month, { fxRates }) }
+  return { year, month, accounts: accountsAtMarket({ ...state, year }, month, { fxRates }) }
+}
+
+/** What closing a month can write down by itself for an investment account. */
+export interface CloseProposal {
+  accountId: string
+  /**
+   * `priced`: everything in it has that day's price. `partial`: something has none, or
+   * one that may not be right, so `value` is an estimate to check. `unpriced`:
+   * nothing to propose. `empty`: it holds nothing, so it is worth 0 even if its
+   * movements add up to the result of what was sold.
+   */
+  status: 'priced' | 'partial' | 'unpriced' | 'empty'
+  /** What to write down; null when nothing it holds has a price. */
+  value: number | null
+  /** The instruments it holds, to know which prices it is waiting for. */
+  instrumentIds: string[]
+}
+
+/**
+ * What each investment account was worth at the end of `month` of the state's
+ * year, with the prices of that day. It starts from the close before that month.
+ */
+export function buildCloseProposals(
+  state: State,
+  month: Month,
+  {
+    unitPrices,
+    splits,
+    fxRates,
+  }: {
+    unitPrices: UnitPrices
+    /** ISO days of each instrument's splits, by id; null when they are not known. */
+    splits?: Readonly<Record<string, readonly string[] | null>>
+    fxRates?: ExchangeRates
+  },
+): CloseProposal[] {
+  const accounts = accountsAtMarket(state, month, { closePrices: unitPrices, fxRates })
+  const at = monthEnd(state.year, month)
+  /**
+   * Prices are in today's units and a split is not a movement: with one after a
+   * purchase of what it holds nobody knows whether its units were put up to date.
+   */
+  const splitSince = ({ accountId, instrumentId }: AccountPosition): boolean => {
+    const days = splits?.[instrumentId]
+    if (days === undefined) return false
+    if (days === null) return true
+    const since = heldSince(
+      state.transactions.filter(
+        (tx) =>
+          tx.instrumentId === instrumentId &&
+          tx.destinationAccountId === accountId &&
+          monthEnd(accountingYear(tx) ?? state.year, tx.month) <= at,
+      ),
+    )
+    return since !== null && days.some((day) => day > since)
+  }
+  return [...accounts].map(([accountId, account]) => {
+    const { positions, quoted } = account
+    const other = listUninstrumented([account]).length > 0
+    const complete =
+      !other &&
+      positions.every(
+        (position) =>
+          position.priced && !unitPrices[position.instrumentId]?.doubtful && !splitSince(position),
+      )
+    const status = quoted
+      ? complete
+        ? 'priced'
+        : 'partial'
+      : positions.length || other
+        ? 'unpriced'
+        : 'empty'
+    return {
+      accountId,
+      status,
+      value: status === 'unpriced' ? null : account.value,
+      instrumentIds: positions.map((position) => position.instrumentId),
+    }
+  })
+}
+
+/** The day of the first purchase since the position was last at zero. */
+function heldSince(trades: readonly Transaction[]): string | null {
+  // A day's sales go first: selling everything and buying again starts another position.
+  const ordered = trades.toSorted(
+    (a, b) => a.date.localeCompare(b.date) || Number(b.side === 'sell') - Number(a.side === 'sell'),
+  )
+  let units = 0
+  let since: string | null = null
+  for (const { side, date, units: traded } of ordered) {
+    units = round8(units + (side === 'sell' ? -1 : 1) * (Number(traded) || 0))
+    since = units > 0 ? (since ?? date) : null
+  }
+  return since
 }
 
 /** What the accounts hold with no instrument, where it is not negligible. */
@@ -514,7 +624,7 @@ export function buildAccountHoldings(
 ): { positions: AccountPosition[]; uninstrumented: UninstrumentedHolding[] } {
   const currentMonth = options.quotes ? asMonth(month) : null
   const breakdowns = currentMonth
-    ? [...accountsToday(state, currentMonth, options).values()]
+    ? [...accountsAtMarket(state, currentMonth, options).values()]
     : breakdownAccounts(state, month, options)
   return {
     positions: breakdowns.flatMap(({ positions }) => positions),

@@ -220,15 +220,18 @@ describe('ledgerGroups', () => {
 })
 
 describe('closeAction', () => {
-  it('closes an open month, with or without edits', () => {
+  it('closes an open month, with or without edits, once its prices have arrived', () => {
     expect(closeAction({ month: 3, closed: false, changes: 0, invalid: false })).toEqual({
       label: 'Cerrar marzo',
-      text: 'Sin editar: se cierra con el saldo calculado',
+      text: 'Se cierra con los saldos que ves',
       locked: false,
     })
     expect(closeAction({ month: 3, closed: false, changes: 2, invalid: false }).text).toBe(
       '2 saldos editados, sin cerrar',
     )
+    expect(
+      closeAction({ month: 3, closed: false, changes: 0, invalid: false, loading: true }).locked,
+    ).toBe(true)
   })
 
   it('saves the edits of a closed month and rests once nothing changed', () => {
@@ -257,6 +260,7 @@ describe('closingEdits', () => {
     parsed,
     invalid: parsed !== null && Number.isNaN(parsed),
     edited: text !== '',
+    typed: text !== '',
     effective,
   })
 

@@ -430,6 +430,8 @@ export const useMarketStore = defineStore('market', () => {
   return {
     instruments,
     quotes,
+    /** The shared clock, moved forward every minute while quotes are live. */
+    now,
     valuation,
     investmentToday,
     fxRates,

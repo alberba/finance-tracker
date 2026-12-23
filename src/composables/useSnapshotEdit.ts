@@ -18,8 +18,10 @@ export interface SnapshotField {
   /** A number, null for "use the calculated balance", NaN when it is not a number. */
   parsed: number | null
   invalid: boolean
-  /** Differs from what the month has stored. */
+  /** Differs from what the month has stored or, before that, from its proposal. */
   edited: boolean
+  /** The user has written in it, even the same amount it had. */
+  typed: boolean
   /**
    * The balance the field stands for: what saving would store, or the
    * calculated one when it is empty. An invalid field keeps the stored balance,
@@ -38,6 +40,8 @@ interface Options {
   groups: Ref<SnapshotGroupViewModel[]>
   /** The year and month being edited; changing it starts a fresh edit. */
   context: Ref<string>
+  /** What an account without a stored balance starts with, by account id. */
+  proposals?: Ref<ReadonlyMap<string, number>>
   commit: (edits: SnapshotCommitEdit[]) => void
 }
 
@@ -47,15 +51,20 @@ interface Options {
  * the band total and the calculator all read from here, so the preview is what
  * saving stores.
  */
-export function useSnapshotEdit({ groups, context, commit }: Options) {
+export function useSnapshotEdit({ groups, context, proposals, commit }: Options) {
   const texts = reactive<Record<string, string>>({})
   const stored = ref<Record<string, string>>({})
+  // What the user wrote stays theirs even while it matches a proposal: the next
+  // price must not move it.
+  const typed = reactive(new Set<string>())
 
   function storedTexts(): Record<string, string> {
     const next: Record<string, string> = {}
     for (const group of groups.value) {
       for (const row of group.rows) {
-        next[snapshotKey(group.kind, row.id)] = formatSnapshotInput(row.snapshot)
+        next[snapshotKey(group.kind, row.id)] = formatSnapshotInput(
+          row.snapshot ?? proposals?.value.get(row.id) ?? null,
+        )
       }
     }
     return next
@@ -64,6 +73,7 @@ export function useSnapshotEdit({ groups, context, commit }: Options) {
   function discard(): void {
     const next = storedTexts()
     stored.value = next
+    typed.clear()
     for (const key of Object.keys(texts)) delete texts[key]
     Object.assign(texts, next)
   }
@@ -77,14 +87,14 @@ export function useSnapshotEdit({ groups, context, commit }: Options) {
       if (!(key in next)) delete texts[key]
     }
     for (const [key, value] of Object.entries(next)) {
-      const edited = key in texts && texts[key] !== previous[key]
+      const edited = typed.has(key) || (key in texts && texts[key] !== previous[key])
       if (!edited) texts[key] = value
     }
     stored.value = next
   }
 
   watch(context, discard)
-  watch(groups, refresh)
+  watch([groups, () => proposals?.value], refresh)
   discard()
 
   function fieldOf(kind: AccountKind, row: SnapshotRowViewModel): SnapshotField {
@@ -94,7 +104,9 @@ export function useSnapshotEdit({ groups, context, commit }: Options) {
     const invalid = parsed !== null && Number.isNaN(parsed)
     let effective = parsed ?? row.calculated
     if (invalid) effective = row.snapshot ?? row.calculated
-    return { text, parsed, invalid, edited: text !== (stored.value[key] ?? ''), effective }
+    // The same amount written another way («1200», «1.200,00») is no change.
+    const edited = invalid || parsed !== parseSnapshotInput(stored.value[key] ?? '')
+    return { text, parsed, invalid, edited, typed: typed.has(key), effective }
   }
 
   const fields = computed(() => {
@@ -125,7 +137,10 @@ export function useSnapshotEdit({ groups, context, commit }: Options) {
   }
 
   function set(kind: AccountKind, id: string, text: string): void {
-    texts[snapshotKey(kind, id)] = text
+    const key = snapshotKey(kind, id)
+    texts[key] = text
+    if (text || stored.value[key]) typed.add(key)
+    else typed.delete(key)
   }
 
   /** Saves the edit; refuses while a field is invalid. */

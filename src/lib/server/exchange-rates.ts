@@ -201,6 +201,7 @@ function closedValues(
       values.set(row.day, { day: row.quotedOn, value: row.eurValue, stale: false })
     }
 
+    const late = new Map<string, EurRate>()
     for (const source of SOURCES) {
       const missing = days.filter((day) => !values.has(day)).toSorted()
       if (!missing.length) return values
@@ -210,6 +211,11 @@ function closedValues(
       for (const day of missing) {
         const found = rateFor(rates, day)
         if (!found) continue
+        if (found.day < lastMarketDay(day)) {
+          // The source still lacks that day's: the next request may have it.
+          if (found.day > (late.get(day)?.day ?? '')) late.set(day, found)
+          continue
+        }
         yield* exchangeRatesRepository.save({
           currency,
           day,
@@ -223,11 +229,24 @@ function closedValues(
 
     for (const day of days.filter((candidate) => !values.has(candidate))) {
       const saved = yield* exchangeRatesRepository.getLatest(currency, day)
-      const found = saved && rateFor([{ day: saved.quotedOn, value: saved.eurValue }], day)
+      const known = [
+        ...(saved ? [{ day: saved.quotedOn, value: saved.eurValue }] : []),
+        ...(late.has(day) ? [late.get(day)!] : []),
+      ].toSorted((a, b) => a.day.localeCompare(b.day))
+      const found = rateFor(known, day)
       if (found) values.set(day, { ...found, stale: true })
     }
     return values
   })
+}
+
+/** The last day up to one with a currency market: not on weekends, Christmas or New Year. */
+function lastMarketDay(day: string): string {
+  let last = day
+  while ([0, 6].includes(new Date(last).getUTCDay()) || /-(12-25|01-01)$/.test(last)) {
+    last = addDays(last, -1)
+  }
+  return last
 }
 
 /** The last rate up to a day, unless it is too old to be that day's. */
