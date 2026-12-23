@@ -95,6 +95,7 @@ const CHIP_TONE: Record<string, string> = {
       :class="flat ? '-mx-4' : 'bg-panel border-line rounded-card overflow-hidden border'"
       :aria-labelledby="`tx-month-${month.key}`"
       data-ledger-month
+      :data-scroll-group="month.title"
     >
       <header
         :class="[month.key === untitledMonth && 'sr-only', flat ? 'px-4' : 'px-3.5']"

@@ -12,8 +12,9 @@ import { ruleDeletion, type PendingDeletion } from './deletion'
 import NeonRuleFormPanel from './NeonRuleFormPanel.vue'
 import NeonRuleHistoryPanel from './NeonRuleHistoryPanel.vue'
 import NeonSettingsBlock from './NeonSettingsBlock.vue'
+import NeonScrollArea from '../../ui/NeonScrollArea.vue'
 import NeonSettingsField from './NeonSettingsField.vue'
-import { DATA_ROW, HEAD_ROW, PLAIN_ROW, TABLE_SCROLL, TOTAL_FIGURE } from './table-styles'
+import { DATA_ROW, HEAD_ROW, PLAIN_ROW, TOTAL_FIGURE } from './table-styles'
 import { investmentRulesTable, type RuleRow, type RulesTable } from './view-model'
 
 // Recurrentes: the income, expense and saving rules that keep generating
@@ -73,7 +74,7 @@ function startNew(): void {
     <p v-if="needsAccount" class="text-muted text-note">
       Crea una cuenta para añadir reglas recurrentes.
     </p>
-    <div :class="TABLE_SCROLL">
+    <NeonScrollArea axis="x">
       <div role="table" aria-label="Reglas recurrentes" class="grid min-w-[1000px]">
         <div role="row" :class="[HEAD_ROW, COLUMNS]">
           <span role="columnheader">Regla</span>
@@ -167,7 +168,7 @@ function startNew(): void {
           </span>
         </div>
       </div>
-    </div>
+    </NeonScrollArea>
     <section
       v-if="investmentRules.length"
       class="grid gap-2"

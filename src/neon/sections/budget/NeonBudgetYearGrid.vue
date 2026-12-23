@@ -17,6 +17,7 @@ import {
   type GridCell,
   type YearView,
 } from './year-view-model'
+import NeonScrollArea from '../../ui/NeonScrollArea.vue'
 
 // The categories × months grid of «El año» (year or quarter): per cell what
 // was recorded and, under it, the plan, which a click turns into a field.
@@ -52,7 +53,7 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
     data-budget-grid
   >
     <p class="text-muted text-[14px]">{{ gridLegend(type, view) }}</p>
-    <div class="overflow-x-auto">
+    <NeonScrollArea axis="x">
       <table
         class="w-full table-fixed border-collapse text-left"
         :class="view === 'year' ? 'min-w-[1180px]' : 'min-w-[720px]'"
@@ -215,6 +216,6 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
           </tr>
         </tfoot>
       </table>
-    </div>
+    </NeonScrollArea>
   </section>
 </template>

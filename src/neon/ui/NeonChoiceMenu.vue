@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="T extends string | number">
 import { nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue'
+import NeonScrollArea from './NeonScrollArea.vue'
 
 // A pill that opens a short list of exclusive options (DESIGN.md, Popover):
 // «Rentabilidad simple», «Periodo · Marzo», «Peso · mayor a menor». Each group
@@ -57,6 +58,7 @@ const open = ref(false)
 const root = useTemplateRef<HTMLElement>('root')
 const trigger = useTemplateRef<HTMLButtonElement>('trigger')
 const menu = useTemplateRef<HTMLElement>('menu')
+const area = useTemplateRef('area')
 const menuId = useId()
 
 function close(returnFocus = false): void {
@@ -80,7 +82,7 @@ function onKeyDown(event: KeyboardEvent): void {
 
 function focusOption(option: HTMLElement): void {
   option.focus({ preventScroll: true })
-  const list = menu.value
+  const list = area.value?.scroller
   if (!list || list.scrollHeight <= list.clientHeight) return
   const item = option.getBoundingClientRect()
   const viewport = list.getBoundingClientRect()
@@ -146,7 +148,7 @@ onBeforeUnmount(stopListening)
       v-if="look === 'link'"
       ref="trigger"
       type="button"
-      class="group outline-accent inline-flex items-center gap-1 rounded-[4px] font-extrabold whitespace-nowrap underline pointer-coarse:min-h-11 decoration-2 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+      class="group outline-accent inline-flex items-center gap-1 rounded-[4px] font-extrabold whitespace-nowrap underline decoration-2 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11"
       :class="
         open ? 'decoration-current' : 'decoration-ctrl-line pointer-fine:hover:decoration-current'
       "
@@ -208,53 +210,55 @@ onBeforeUnmount(stopListening)
       ref="menu"
       role="menu"
       :aria-label="label"
-      class="bg-panel border-line rounded-popover shadow-float text-text motion-safe:animate-pop-in absolute z-40 grid w-max max-w-[min(340px,calc(100vw-24px))] min-w-[190px] border p-1.5"
+      class="bg-panel border-line rounded-popover shadow-float text-text motion-safe:animate-pop-in absolute z-40 flex w-max max-w-[min(340px,calc(100vw-24px))] min-w-[190px] flex-col border p-1.5"
       :class="{
         'inset-s-0 inset-bs-full mbs-2.5 origin-top-left':
           placement === 'start' || placement === 'row-start',
         'inset-e-0 inset-bs-full mbs-2.5 origin-top-right': placement === 'end',
-        'inset-s-1/2 inset-be-full mbe-2.5 max-h-[min(22rem,38dvh)] origin-bottom -translate-x-1/2 overflow-y-auto overscroll-contain':
+        'inset-s-1/2 inset-be-full mbe-2.5 max-h-[min(22rem,38dvh)] origin-bottom -translate-x-1/2':
           placement === 'above-center',
       }"
       @keydown="onMenuKey"
     >
-      <template v-for="(group, index) in groups" :key="group.key">
-        <span v-if="index > 0" class="bg-line mx-2 my-1.5 block h-px" aria-hidden="true"></span>
-        <button
-          v-for="option in group.options"
-          :key="String(option.value)"
-          type="button"
-          role="menuitemradio"
-          tabindex="-1"
-          :aria-checked="option.value === group.value"
-          class="outline-accent text-note flex min-h-11 w-full items-start gap-2.5 rounded-[10px] px-3 py-2.5 text-start font-bold focus-visible:outline-2 focus-visible:-outline-offset-2"
-          :class="
-            option.value === group.value ? 'bg-panel2 text-text' : 'text-soft hover:bg-panel2'
-          "
-          @click="pick(group.key, option.value)"
-        >
-          <span
-            class="mbs-1.5 size-2 flex-none rounded-full"
-            :class="option.value === group.value ? 'bg-accent' : 'bg-transparent'"
-            aria-hidden="true"
-          ></span>
-          <span class="grid min-w-0 flex-1 gap-0.5">
-            <span class="flex items-baseline justify-between gap-4">
-              {{ option.label }}
-              <span
-                v-if="option.figure"
-                class="font-display text-[15px] font-semibold whitespace-nowrap tabular-nums"
-                :class="option.figureClass"
-              >
-                {{ option.figure }}
+      <NeonScrollArea ref="area" axis="y" lane role="none" scroller-class="grid overscroll-contain">
+        <template v-for="(group, index) in groups" :key="group.key">
+          <span v-if="index > 0" class="bg-line mx-2 my-1.5 block h-px" aria-hidden="true"></span>
+          <button
+            v-for="option in group.options"
+            :key="String(option.value)"
+            type="button"
+            role="menuitemradio"
+            tabindex="-1"
+            :aria-checked="option.value === group.value"
+            class="outline-accent text-note flex min-h-11 w-full items-start gap-2.5 rounded-[10px] px-3 py-2.5 text-start font-bold focus-visible:outline-2 focus-visible:-outline-offset-2"
+            :class="
+              option.value === group.value ? 'bg-panel2 text-text' : 'text-soft hover:bg-panel2'
+            "
+            @click="pick(group.key, option.value)"
+          >
+            <span
+              class="mbs-1.5 size-2 flex-none rounded-full"
+              :class="option.value === group.value ? 'bg-accent' : 'bg-transparent'"
+              aria-hidden="true"
+            ></span>
+            <span class="grid min-w-0 flex-1 gap-0.5">
+              <span class="flex items-baseline justify-between gap-4">
+                {{ option.label }}
+                <span
+                  v-if="option.figure"
+                  class="font-display text-[15px] font-semibold whitespace-nowrap tabular-nums"
+                  :class="option.figureClass"
+                >
+                  {{ option.figure }}
+                </span>
+              </span>
+              <span v-if="option.hint" class="text-muted text-meta font-semibold">
+                {{ option.hint }}
               </span>
             </span>
-            <span v-if="option.hint" class="text-muted text-meta font-semibold">
-              {{ option.hint }}
-            </span>
-          </span>
-        </button>
-      </template>
+          </button>
+        </template>
+      </NeonScrollArea>
     </div>
   </div>
 </template>

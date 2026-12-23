@@ -6,6 +6,7 @@ import NeonEntrySheet from '../entry/NeonEntrySheet.vue'
 import NeonEntryShortcut from '../entry/NeonEntryShortcut.vue'
 import NeonFab from './NeonFab.vue'
 import NeonMoreSheet from './NeonMoreSheet.astro'
+import NeonScrollBar from '../ui/NeonScrollBar.vue'
 import NeonSidebar from './NeonSidebar.astro'
 import NeonTopBar from './NeonTopBar.astro'
 import type { Props as NeonTopBarProps } from './NeonTopBar.astro'
@@ -39,6 +40,7 @@ const { activeSection, detail } = Astro.props
     <NeonBottomBar activeSection={activeSection} />
     <NeonMoreSheet activeSection={activeSection} />
   </div>
+  <NeonScrollBar axis="y" page client:only="vue" />
   <NeonFab client:only="vue" />
   <NeonEntrySheet client:only="vue" />
   <NeonEntryShortcut client:only="vue" />

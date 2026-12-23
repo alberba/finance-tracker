@@ -53,6 +53,22 @@ async function addMovements(
 }
 
 test.describe('Movimientos', () => {
+  test('dice el mes que queda a la altura de la barra al arrastrarla', async ({
+    page,
+    tracker,
+  }) => {
+    await addMovements(page, tracker, [
+      { id: 'e2e-barra-marzo', type: 'expense', amount: 10, date: '2026-03-10' },
+      { id: 'e2e-barra-enero', type: 'expense', amount: 10, date: '2026-01-10' },
+    ])
+    await tracker.revealOlderTransactions()
+
+    await tracker.dragPageBarToEnd()
+    await expect(tracker.scrollBubble).toHaveText('Enero 2026')
+    await expect(month(page, 'Enero 2026')).toBeInViewport()
+    await page.mouse.up()
+  })
+
   test('busca un movimiento por texto y filtra por tipo', async ({ page, tracker }) => {
     await addMovements(page, tracker, [
       { id: 'e2e-filtro-ingreso', type: 'income', amount: 120, date: '2026-03-10' },

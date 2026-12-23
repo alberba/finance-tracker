@@ -498,6 +498,21 @@ export class FinanceTrackerPage {
     }
   }
 
+  /** The name the page's scroll bar shows beside its thumb while it is dragged. */
+  get scrollBubble() {
+    return this.page.locator('[data-scroll-bar="page"] [data-scroll-bubble]')
+  }
+
+  /** Drags the page's scroll bar to its end and keeps the button down. */
+  async dragPageBarToEnd() {
+    const thumb = this.page.locator('[data-scroll-bar="page"] [data-scroll-thumb]')
+    const box = (await thumb.boundingBox())!
+    const height = this.page.viewportSize()!.height
+    await this.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await this.page.mouse.down()
+    await this.page.mouse.move(box.x + box.width / 2, height - 2, { steps: 5 })
+  }
+
   async expectTransactionDescriptionVisible(description: string) {
     await this.openTransactions()
     await this.revealOlderTransactions()

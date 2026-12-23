@@ -507,7 +507,15 @@ Escritorio (desde 981px, `--breakpoint-frame`): fila con la barra lateral fija d
 
 **Móvil nativo.** Curvas `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)` y `--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)`. Pulsar: `scale(0.97)` en 160ms con `--ease-out`. Entrada de bloques: 420ms con 50ms de escalonado, solo la primera vez que se abre la pantalla. Hoja de alta: crece desde su botón en 380ms y vuelve en 260ms (ver **Hoja / panel de alta**); el resto de hojas entran con `anim-sheet` y salen en 200ms. Velo: 240ms al entrar, 200ms al salir. FAB: `clip-path` y `transform` en 260ms. Aviso: `opacity` 180ms y `transform` 260ms. Las salidas son más rápidas que las entradas.
 
-Todo dentro de `@media (prefers-reduced-motion: no-preference)`. Foco: `outline: 2px solid var(--color-accent)` en `:focus-visible`; los campos de texto (`input`, `select`, `textarea`) no llevan anillo: su borde pasa a `--color-text` (regla global en `neon.css`). Barras de desplazamiento: finas, sin carril, el pulgar en `--color-ctrl-line` y en `--color-muted` con el puntero sobre la caja que desplaza (regla global en `neon.css`; ocultarlas con `[scrollbar-width:none]` en tiras horizontales). Hover solo en `@media (hover: hover) and (pointer: fine)`.
+Todo dentro de `@media (prefers-reduced-motion: no-preference)`. Foco: `outline: 2px solid var(--color-accent)` en `:focus-visible`; los campos de texto (`input`, `select`, `textarea`) no llevan anillo: su borde pasa a `--color-text` (regla global en `neon.css`). Hover solo en `@media (hover: hover) and (pointer: fine)`.
+
+**Barras de desplazamiento.** El navegador desplaza y su barra se oculta; encima se dibuja una propia que no ocupa sitio (`NeonScrollArea`, y `NeonScrollBar` para la página y el menú lateral). Sus medidas son píxeles reales: deshace el zoom de escritorio. Zona sensible de 16px en el borde; pulgar de 4px a 3px del borde, `--color-text` al 40%; con el puntero, 8px al 50% sobre un carril al 6%; al arrastrar, 60%. Largo entre 32px y el 40% del carril. Pulsar el carril avanza un 90% de la vista en 260ms.
+
+- **Ajuste del sistema:** si el sistema muestra siempre las barras, el pulgar se queda; si no, aparece al desplazar o con el puntero en la zona, al 30%, y se va a los 800ms en 200ms.
+- **Contenido ancho:** la barra horizontal se queda a 2px del final de la ventana mientras el final de la tabla no se ve, con el pulgar opaco en `--color-ctrl-line` y un anillo de 2px `--color-panel`.
+- **Filas hasta el borde (menús, selectores):** `lane` les deja un hueco de 10px cuando desbordan.
+- **Movimientos:** al arrastrar la barra de la página, una pastilla `--color-text` con texto `--color-bg` de 15px dice el mes que queda a su altura (`data-scroll-group`); se va en 140ms.
+- **Barra nativa:** en táctil y en alto contraste. Los `select`, los `textarea` y las cajas pequeñas llevan la nativa fina de `neon.css`; las tiras horizontales la ocultan con `[scrollbar-width:none]`.
 
 ## Quick Start
 

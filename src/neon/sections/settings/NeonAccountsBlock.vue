@@ -5,8 +5,9 @@ import { formatMoney } from '../../../lib/format'
 import { useSettingsStore } from '../../../stores/settings'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonSettingsBlock from './NeonSettingsBlock.vue'
+import NeonScrollArea from '../../ui/NeonScrollArea.vue'
 import NeonSettingsField from './NeonSettingsField.vue'
-import { DATA_ROW, HEAD_ROW, PLAIN_ROW, TABLE_SCROLL, TOTAL_FIGURE } from './table-styles'
+import { DATA_ROW, HEAD_ROW, PLAIN_ROW, TOTAL_FIGURE } from './table-styles'
 import { parseAmount, type AccountRow, type AccountsTable } from './view-model'
 import type { PendingDeletion } from './deletion'
 import { useEntityActions } from './entity-actions'
@@ -50,7 +51,7 @@ function add(): void {
     title="Cuentas"
     description="Saldo de partida de cada cuenta y si cuenta como liquidez de la cartera."
   >
-    <div :class="TABLE_SCROLL">
+    <NeonScrollArea axis="x">
       <div role="table" aria-label="Cuentas de liquidez" class="grid min-w-[760px]">
         <div role="row" :class="[HEAD_ROW, COLUMNS]">
           <span role="columnheader">Nombre</span>
@@ -131,6 +132,6 @@ function add(): void {
           </span>
         </div>
       </div>
-    </div>
+    </NeonScrollArea>
   </NeonSettingsBlock>
 </template>
