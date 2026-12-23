@@ -353,11 +353,11 @@ export function closeNote(
   { status, loading }: { status: CloseProposal['status']; loading: boolean },
   field: SnapshotField | undefined,
 ): CloseNote {
-  if (field?.edited && field.parsed !== null && !field.invalid) {
+  if (field?.typed && field.parsed !== null && !field.invalid) {
     return { text: 'Escrito a mano', pending: false, filled: false }
   }
   if (loading) return { text: 'Buscando precio…', pending: false, filled: false }
-  const cleared = field?.edited ?? false
+  const cleared = field?.typed ?? false
   if (!cleared && status === 'priced') {
     return { text: 'A precio de mercado', pending: false, filled: true }
   }
@@ -401,7 +401,7 @@ export function closeAction({
       : 'Cerrado con los saldos guardados'
     : changes
       ? `${edited}, sin cerrar`
-      : 'Sin editar: se cierra con el saldo calculado'
+      : 'Se cierra con los saldos que ves'
   if (!closed && (loading || pending)) {
     const left = loading
       ? 'buscando precios…'
@@ -409,7 +409,7 @@ export function closeAction({
     text = changes ? `${edited}, ${left}` : left.charAt(0).toUpperCase() + left.slice(1)
   }
   if (invalid) text = `Corrige los saldos no válidos para ${closed ? 'guardar' : 'cerrar el mes'}.`
-  return { label, text, locked: closed && changes === 0 }
+  return { label, text, locked: closed ? changes === 0 : loading }
 }
 
 /**

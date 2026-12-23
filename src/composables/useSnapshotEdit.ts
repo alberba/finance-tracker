@@ -20,6 +20,8 @@ export interface SnapshotField {
   invalid: boolean
   /** Differs from what the month has stored or, before that, from its proposal. */
   edited: boolean
+  /** The user has written in it, even the same amount it had. */
+  typed: boolean
   /**
    * The balance the field stands for: what saving would store, or the
    * calculated one when it is empty. An invalid field keeps the stored balance,
@@ -54,7 +56,7 @@ export function useSnapshotEdit({ groups, context, proposals, commit }: Options)
   const stored = ref<Record<string, string>>({})
   // What the user wrote stays theirs even while it matches a proposal: the next
   // price must not move it.
-  const typed = new Set<string>()
+  const typed = reactive(new Set<string>())
 
   function storedTexts(): Record<string, string> {
     const next: Record<string, string> = {}
@@ -102,7 +104,9 @@ export function useSnapshotEdit({ groups, context, proposals, commit }: Options)
     const invalid = parsed !== null && Number.isNaN(parsed)
     let effective = parsed ?? row.calculated
     if (invalid) effective = row.snapshot ?? row.calculated
-    return { text, parsed, invalid, edited: text !== (stored.value[key] ?? ''), effective }
+    // The same amount written another way («1200», «1.200,00») is no change.
+    const edited = invalid || parsed !== parseSnapshotInput(stored.value[key] ?? '')
+    return { text, parsed, invalid, edited, typed: typed.has(key), effective }
   }
 
   const fields = computed(() => {

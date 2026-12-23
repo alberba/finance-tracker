@@ -43,14 +43,14 @@ test.describe('con inversiones que cotizan', () => {
 
     const field = (name: string) =>
       section(page).getByRole('textbox', { name: `Saldo de ${name} en marzo` })
-    await expect(field('Bróker')).toHaveValue('1200')
-    await expect(field('Dólares')).toHaveValue('1170')
+    await expect(field('Bróker')).toHaveValue('1.200,00')
+    await expect(field('Dólares')).toHaveValue('1.170,00')
     await expect(field('Plan')).toHaveAccessibleDescription('Pendiente')
     await field('Plan').fill('1050')
     await section(page).getByRole('button', { name: 'Cerrar marzo' }).click()
 
     await expect(section(page).locator('[data-wealth-status]')).toHaveText('Marzo cerrado')
-    await expect(field('Bróker')).toHaveValue('1200')
-    await expect(field('Plan')).toHaveValue('1050')
+    await expect(field('Bróker')).toHaveValue('1.200,00')
+    await expect(field('Plan')).toHaveValue('1.050,00')
   })
 })

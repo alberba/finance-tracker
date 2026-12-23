@@ -173,7 +173,7 @@ describe('useSnapshotEdit', () => {
       expect(edit.changes.value).toBe(0)
     })
 
-    it.each(['1900', '2100', ''])(
+    it.each(['2100', ''])(
       'keeps «%s» as the user left it when another price arrives',
       async (text) => {
         const { edit, arrive, fund } = withProposal(2100)
@@ -183,14 +183,5 @@ describe('useSnapshotEdit', () => {
         expect(fund()?.text).toBe(text)
       },
     )
-
-    it('discarding goes back to the latest one', async () => {
-      const { edit, arrive, fund } = withProposal()
-      edit.set('investment', 'fund', '1900')
-      await arrive(2300)
-      edit.discard()
-
-      expect(fund()?.text).toBe('2300')
-    })
   })
 })

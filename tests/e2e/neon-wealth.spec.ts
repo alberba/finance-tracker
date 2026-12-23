@@ -211,8 +211,8 @@ test.describe('Cerrar un mes con inversiones que cotizan', () => {
     const field = (name: string) =>
       section(page).getByRole('textbox', { name: `Saldo de ${name} en marzo` })
     const footer = section(page).locator('[data-close-status]')
-    await expect(field('Bróker')).toHaveValue('1200')
-    await expect(field('Dólares')).toHaveValue('1170')
+    await expect(field('Bróker')).toHaveValue('1.200,00')
+    await expect(field('Dólares')).toHaveValue('1.170,00')
     await expect(field('Plan')).toHaveValue('')
     await expect(field('Plan')).toHaveAccessibleDescription('Pendiente')
     await expect(footer).toHaveText('1 inversión pendiente')

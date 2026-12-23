@@ -7,6 +7,7 @@ import type { Month } from '../../../lib/month'
 import type { AccountKind } from '../../../scripts/types'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonMonthStepper from '../../ui/NeonMonthStepper.vue'
+import NeonWealthCloseField from './NeonWealthCloseField.vue'
 import NeonWealthCloseNote from './NeonWealthCloseNote.vue'
 import { monthHistory } from './mobile-view-model'
 import { useMonthClose } from './month-close'
@@ -221,26 +222,14 @@ function open(month: Month): void {
               />
             </span>
             <span class="flex flex-none items-baseline gap-1.5">
-              <input
-                type="text"
-                inputmode="decimal"
-                autocomplete="off"
-                :aria-label="row.aria"
+              <NeonWealthCloseField
+                :field="edit.field(row.kind, row.id)"
+                :label="row.aria"
                 :placeholder="row.placeholder"
-                :value="edit.field(row.kind, row.id)?.text ?? ''"
-                :aria-describedby="noteOf(row.kind, row.id) ? `close-note-${row.id}` : undefined"
-                :aria-invalid="edit.field(row.kind, row.id)?.invalid ?? false"
-                class="rounded-field font-display placeholder:text-muted outline-accent min-h-[46px] w-[clamp(112px,38cqi,150px)] border px-3.5 text-end text-[16px] font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-[border-color] motion-safe:duration-160"
-                :class="[
-                  noteOf(row.kind, row.id)?.filled ? 'bg-panel2' : 'bg-panel',
-                  edit.field(row.kind, row.id)?.edited
-                    ? 'border-accent'
-                    : noteOf(row.kind, row.id)?.filled
-                      ? 'border-transparent'
-                      : 'border-ctrl-line',
-                  edit.field(row.kind, row.id)?.invalid ? 'text-loss' : 'text-text',
-                ]"
-                @input="edit.set(row.kind, row.id, ($event.target as HTMLInputElement).value)"
+                :filled="noteOf(row.kind, row.id)?.filled ?? false"
+                :described-by="noteOf(row.kind, row.id) ? `close-note-${row.id}` : undefined"
+                class="w-[clamp(112px,38cqi,150px)]"
+                @input="(text) => edit.set(row.kind, row.id, text)"
               />
               <span class="font-display text-muted text-[16px]" aria-hidden="true">€</span>
             </span>

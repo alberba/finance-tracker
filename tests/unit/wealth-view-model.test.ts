@@ -28,6 +28,7 @@ describe('parseSnapshotInput', () => {
   it('reads Spanish decimals, with or without thousands dots', () => {
     expect(parseSnapshotInput('999,99')).toBe(999.99)
     expect(parseSnapshotInput('1.234,5')).toBe(1234.5)
+    expect(parseSnapshotInput('8.611')).toBe(8611)
     expect(parseSnapshotInput('1300 €')).toBe(1300)
   })
 
