@@ -71,8 +71,8 @@ export function loadBenchmarkCloses(
 
 /**
  * What one unit of an instrument was worth on each month end, from its daily
- * prices. Yahoo first; a fund it does not know, or whose months it leaves out,
- * takes its net asset values from Morningstar.
+ * prices. Yahoo first; a fund takes from Morningstar the months Yahoo does not
+ * know for sure, or all of them.
  */
 export function loadInstrumentCloses(
   instrument: InstrumentQuoteSource,
@@ -97,10 +97,13 @@ export function loadInstrumentCloses(
             const elapsed = Math.min(13, monthIndex(isoDay(now), year))
             if (yahoo && knownMonths(yahoo) >= elapsed) return Effect.succeed(yahoo)
             return morningstarSeries(fund, year, now).pipe(
-              Effect.map((other) =>
-                yahoo && knownMonths(yahoo) >= knownMonths(other) ? yahoo : other,
+              Effect.map((other) => (yahoo ? mergeFund(yahoo, other) : other)),
+              // Morningstar may answer next time.
+              Effect.catch((error) =>
+                yahoo
+                  ? Effect.succeed<CloseSeries>({ ...yahoo, unsettled: true })
+                  : Effect.fail(error),
               ),
-              Effect.catch((error) => (yahoo ? Effect.succeed(yahoo) : Effect.fail(error))),
             )
           }),
         )
@@ -116,6 +119,32 @@ export function loadInstrumentCloses(
 /** Months with a price that is surely their last. */
 const knownMonths = ({ closes, lateCloses = [] }: CloseSeries) =>
   closes.filter((close, index) => close !== null && !lateCloses.includes(index)).length
+
+/** A fund's two series: month by month, Morningstar's price where only it is sure. */
+function mergeFund(yahoo: CloseSeries, other: CloseSeries): CloseSeries {
+  if (yahoo.currency !== other.currency) {
+    return knownMonths(yahoo) >= knownMonths(other) ? yahoo : other
+  }
+  const isSure = ({ closes, lateCloses = [] }: CloseSeries, index: number) =>
+    (closes[index] ?? null) !== null && !lateCloses.includes(index)
+  const length = Math.max(yahoo.closes.length, other.closes.length)
+  const months = Array.from({ length }, (_, index) => index)
+  const lateCloses = months.filter((index) => !isSure(yahoo, index) && !isSure(other, index))
+  const closes = months.map((index) => {
+    const [first, second] =
+      !isSure(yahoo, index) && isSure(other, index) ? [other, yahoo] : [yahoo, other]
+    return first.closes[index] ?? second.closes[index] ?? null
+  })
+  const late = lateCloses.filter((index) => closes[index] !== null)
+  return {
+    closes,
+    currency: yahoo.currency,
+    splits: yahoo.splits,
+    ...(late.length ? { lateCloses: late } : {}),
+    // Morningstar's months are the ones that decide whether something is still to come.
+    ...(yahoo.splits === null || other.unsettled ? { unsettled: true as const } : {}),
+  }
+}
 
 function yahooSeries(
   instrument: InstrumentQuoteSource,
@@ -156,6 +185,8 @@ function yahooSeries(
         currency,
         scale,
         everyDay: instrument.type === 'crypto',
+        // It lists funds on a German exchange, closed on days the fund does have a price.
+        ownCalendar: instrument.type !== 'fund',
         splits: splits && [...new Set([...splits, ...ownSplits])].toSorted(),
       })
     }),
@@ -199,6 +230,7 @@ function morningstarSeries(
           currency: 'EUR',
           scale: 1,
           everyDay: false,
+          ownCalendar: true,
           splits: [],
         },
       ),
@@ -227,6 +259,7 @@ function toSeries(
     currency,
     scale,
     everyDay,
+    ownCalendar,
     splits,
   }: {
     year: number
@@ -236,6 +269,8 @@ function toSeries(
     scale: number
     /** It trades on weekends too. */
     everyDay: boolean
+    /** The days without a session are its own holidays, not those of another market. */
+    ownCalendar: boolean
     splits: string[] | null
   },
 ): CloseSeries {
@@ -254,7 +289,7 @@ function toSeries(
     const lastPossible = lastTradingDay(year, index, everyDay)
     if (day >= lastPossible) return true
     // It closed on the last days of the month; much longer without a price is a halt.
-    return newest > index && Date.parse(lastPossible) - Date.parse(day) <= 7 * DAY_MS
+    return ownCalendar && newest > index && Date.parse(lastPossible) - Date.parse(day) <= 7 * DAY_MS
   }
 
   const count = Math.max(-1, ...[...lastPrice.keys()].filter((index) => index <= 12)) + 1
@@ -269,13 +304,21 @@ function toSeries(
   const current = monthIndex(today, year)
   const turning =
     current <= 12 && Date.parse(monthEndDay(year, current)) - Date.parse(today) <= 3 * DAY_MS
-  const recent = lateCloses.some((index) => index === current - 1)
+  const recent = lateCloses.includes(current - 1)
+  // A month already over with no price, once it had begun to have them.
+  const first = Math.max(
+    0,
+    closes.findIndex((close) => close !== null),
+  )
+  const missing = Array.from({ length: Math.min(13, current) }, (_, index) => index).some(
+    (index) => index >= first && (closes[index] ?? null) === null,
+  )
   return {
     closes,
     currency,
     splits,
     ...(lateCloses.length ? { lateCloses } : {}),
-    ...(splits === null || recent || (turning && lateCloses.includes(current))
+    ...(splits === null || recent || missing || (turning && lateCloses.includes(current))
       ? { unsettled: true as const }
       : {}),
   }

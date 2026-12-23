@@ -310,23 +310,63 @@ describe('loadInstrumentCloses', () => {
     expect(later.lateCloses).toBeUndefined()
   })
 
-  it('el precio visto durante la última sesión del mes no se reutiliza cuando ya ha cerrado', async () => {
-    const lastTrade = (time: string, price: number) => ({
-      meta: {
-        exchangeTimezoneName: 'America/New_York',
-        regularMarketTime: new Date(time),
-        regularMarketPrice: price,
-      },
-      quotes: [bar('2026-11-30T14:30:00Z', price)],
-    })
-    vi.setSystemTime(new Date('2026-11-30T18:00:00Z'))
-    chartMock.mockResolvedValue(lastTrade('2026-11-30T17:59:00Z', 50))
-    expect((await load(share)).lateCloses).toEqual([11])
+  it.each([
+    ['festivo: vale la sesión anterior', share, '2025-12-30', 100, undefined],
+    ['más de siete días sin cotizar', share, '2025-12-23', 100, [0]],
+    ['fondo: vale el valor de Morningstar', fund, '2025-12-30', 99, undefined],
+  ])(
+    'un mes que acaba antes de su último día laborable: %s',
+    async (_, instrument, lastDay, december, lateCloses) => {
+      chartMock.mockResolvedValue({
+        quotes: [bar(`${lastDay}T08:00:00Z`, 100), bar('2026-01-30T08:00:00Z', 110)],
+      })
 
+      const series = await load(
+        instrument,
+        2026,
+        navs({ '2025-12-30': 100, '2025-12-31': 99, '2026-01-30': 110 }),
+      )
+      expect(series.closes).toEqual([december, 110])
+      expect(series.lateCloses).toEqual(lateCloses)
+    },
+  )
+
+  it('sin Morningstar, un fondo al que Yahoo no da el último día laborable queda en duda', async () => {
+    chartMock.mockResolvedValue({
+      quotes: [bar('2025-12-30T08:00:00Z', 100), bar('2026-01-30T08:00:00Z', 110)],
+    })
+
+    expect(await load(fund)).toMatchObject({ closes: [100, 110], lateCloses: [0] })
+  })
+
+  it('el precio de la última sesión del mes es el cierre media hora después de acabar', async () => {
+    const answerAt = async (now: string, lastTradeAt: string, price: number) => {
+      vi.setSystemTime(new Date(now))
+      chartMock.mockResolvedValue({
+        meta: {
+          exchangeTimezoneName: 'America/New_York',
+          regularMarketTime: new Date(lastTradeAt),
+          regularMarketPrice: price,
+          currentTradingPeriod: {
+            regular: {
+              start: new Date('2026-11-30T14:30:00Z'),
+              end: new Date('2026-11-30T21:00:00Z'),
+            },
+          },
+        },
+        quotes: [bar('2026-11-30T14:30:00Z', price)],
+      })
+      const { closes, lateCloses } = await load(share)
+      return [closes.at(-1), lateCloses]
+    }
+
+    expect(await answerAt('2026-11-30T18:00:00Z', '2026-11-30T17:59:00Z', 50)).toEqual([50, [11]])
+    expect(await answerAt('2026-11-30T21:15:00Z', '2026-11-30T20:55:00Z', 51)).toEqual([51, [11]])
     // Still 30 November in UTC, already December for a user in Madrid.
-    vi.setSystemTime(new Date('2026-11-30T23:30:00Z'))
-    chartMock.mockResolvedValue(lastTrade('2026-11-30T21:00:00Z', 52))
-    expect((await load(share)).closes.at(-1)).toBe(52)
+    expect(await answerAt('2026-11-30T23:30:00Z', '2026-11-30T21:00:00Z', 52)).toEqual([
+      52,
+      undefined,
+    ])
   })
 
   it('falla con MarketQuoteError si Yahoo no responde', async () => {

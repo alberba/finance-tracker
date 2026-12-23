@@ -258,6 +258,20 @@ describe('GET /api/market/closes de un valor en otra divisa', () => {
     expect((await closes('CCC')).rates).toEqual([0.8, 0.9, 0.8])
   })
 
+  it('un mes al que le falta el tipo de su último día sale atrasado y se vuelve a pedir', async () => {
+    at('2026-03-10T10:00:00Z')
+    const rates = [
+      bar('2025-12-31T00:00:00Z', 0.8),
+      bar('2026-01-30T00:00:00Z', 0.9),
+      bar('2026-02-26T00:00:00Z', 0.94),
+    ]
+    serveYahoo('EEE', rates)
+    expect(await closes('EEE')).toMatchObject({ rates: [0.8, 0.9, 0.94], lateRates: [2] })
+
+    serveYahoo('EEE', [...rates, bar('2026-02-27T00:00:00Z', 0.95)])
+    expect(await closes('EEE')).toMatchObject({ rates: [0.8, 0.9, 0.95], lateRates: [] })
+  })
+
   it('señala el mes convertido con un tipo atrasado', async () => {
     at('2026-02-27T10:00:00Z')
     yahoo.quote.mockResolvedValue(yahooQuote(0.95, '2026-02-27T09:59:00Z'))
