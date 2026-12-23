@@ -569,8 +569,8 @@
   }
 }
 
-/* Scrollbars in the palette (DESIGN.md, Barras de desplazamiento): thin, no
-   track, a thumb in the control line that darkens while the pointer is over
+/* The browser's own bars, where the thin one (`NeonScrollArea`) is not drawn:
+   touch, small boxes, selects and text areas. In the palette, thin, no track, a thumb in the control line that darkens while the pointer is over
    the box it scrolls. `scrollbar-color` inherits; the width does not, so it goes
    on every box. Safari reads the -webkit- pseudo-elements instead. */
 @layer base {

@@ -8,8 +8,9 @@ import NeonButton from '../../ui/NeonButton.vue'
 import type { PendingDeletion } from './deletion'
 import { useEntityActions } from './entity-actions'
 import NeonSettingsBlock from './NeonSettingsBlock.vue'
+import NeonScrollArea from '../../ui/NeonScrollArea.vue'
 import NeonSettingsField from './NeonSettingsField.vue'
-import { DATA_ROW, HEAD_ROW, PLAIN_ROW, TABLE_SCROLL, TOTAL_FIGURE } from './table-styles'
+import { DATA_ROW, HEAD_ROW, PLAIN_ROW, TOTAL_FIGURE } from './table-styles'
 import { parseAmount, type LiabilitiesTable } from './view-model'
 
 // Pasivos: loans and debts with the amount they start from, edited in place.
@@ -50,7 +51,7 @@ function add(): void {
     title="Pasivos"
     description="Préstamos y deudas con el importe del que parten."
   >
-    <div :class="TABLE_SCROLL">
+    <NeonScrollArea axis="x">
       <div role="table" aria-label="Pasivos y deudas" class="grid min-w-[560px]">
         <div role="row" :class="[HEAD_ROW, COLUMNS]">
           <span role="columnheader">Pasivo</span>
@@ -115,6 +116,6 @@ function add(): void {
           </span>
         </div>
       </div>
-    </div>
+    </NeonScrollArea>
   </NeonSettingsBlock>
 </template>

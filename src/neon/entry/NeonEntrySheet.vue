@@ -22,6 +22,7 @@ import NeonEntryPicker from './NeonEntryPicker.vue'
 import NeonChoiceMenu from '../ui/NeonChoiceMenu.vue'
 import { createBackdropDismiss } from '../ui/dialog-backdrop'
 import { FLICK_WINDOW_MS, releaseVelocity, shouldCloseSheet, TAP_SLOP } from '../ui/sheet-drag'
+import NeonScrollArea from '../ui/NeonScrollArea.vue'
 
 // New movements open as a modal on the desktop and fill the screen on a phone.
 // Pending movements keep their review sheet, including the investment operation
@@ -38,7 +39,8 @@ const uiStore = useUiStore()
 
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 const backdrop = createBackdropDismiss(() => dialog.value, closeEntrySheet)
-const scrollArea = useTemplateRef<HTMLElement>('scrollArea')
+const scrollBox = useTemplateRef('scrollBox')
+const scrollArea = computed(() => scrollBox.value?.scroller)
 const grip = useTemplateRef<HTMLElement>('grip')
 const amountInput = useTemplateRef<HTMLInputElement>('amountInput')
 const datePicker = useTemplateRef<InstanceType<typeof NeonEntryDatePicker>>('datePicker')
@@ -712,11 +714,14 @@ const labelClass = ENTRY_LABEL_CLASS
         </header>
       </div>
 
-      <form
+      <NeonScrollArea
         id="neon-entry-form"
-        ref="scrollArea"
-        class="@container min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"
-        :class="
+        ref="scrollBox"
+        as="form"
+        axis="y"
+        class="flex-1"
+        :scroller-class="[
+          '@container overscroll-contain',
           editing
             ? 'frame:px-6 grid grid-cols-[minmax(0,1fr)] content-start gap-4 px-4 pbe-[calc(22px+env(safe-area-inset-bottom,0px))]'
             : [
@@ -726,8 +731,8 @@ const labelClass = ENTRY_LABEL_CLASS
                   : full
                     ? 'pbs-2 [--entry-gutter:1.25rem]'
                     : 'pbs-2 [--entry-gutter:1.5rem]',
-              ]
-        "
+              ],
+        ]"
         autocomplete="off"
         novalidate
         @submit.prevent="save()"
@@ -1227,7 +1232,7 @@ const labelClass = ENTRY_LABEL_CLASS
             Guardar y añadir otro
           </button>
         </div>
-      </form>
+      </NeonScrollArea>
     </div>
   </dialog>
 </template>

@@ -1,4 +1,6 @@
 ---
+import NeonScrollBar from '../ui/NeonScrollBar.vue'
+import { HIDE_NATIVE_BAR } from '../ui/scroll-bar'
 import { APP_SECTIONS } from '../../config/app-sections'
 import type { SectionId } from '../../scripts/types'
 import NeonNavItem from './NeonNavItem.astro'
@@ -28,19 +30,28 @@ const bottom = BOTTOM.map((id) => APP_SECTIONS.find((section) => section.id === 
     </span>
   </p>
 
-  <nav
-    class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain [scrollbar-width:none]"
-    aria-label="Secciones del tracker"
-  >
-    {top.map((section) => (
-      <NeonNavItem section={section} activeSection={activeSection} />
-    ))}
-    <div class="mbs-auto flex flex-col gap-1">
-      {bottom.map((section) => (
+  <div class="relative flex min-h-0 flex-1 flex-col">
+    <nav
+      id="sidebar-nav"
+      class={`flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain *:shrink-0 ${HIDE_NATIVE_BAR}`}
+      aria-label="Secciones del tracker"
+    >
+      {top.map((section) => (
         <NeonNavItem section={section} activeSection={activeSection} />
       ))}
-    </div>
-  </nav>
+      <div class="mbs-auto flex flex-col gap-1">
+        {bottom.map((section) => (
+          <NeonNavItem section={section} activeSection={activeSection} />
+        ))}
+      </div>
+    </nav>
+    <NeonScrollBar
+      axis="y"
+      scrollerId="sidebar-nav"
+      class="[--bar-offset:-10px]"
+      client:only="vue"
+    />
+  </div>
 
   <NeonUserMenu />
 </aside>
