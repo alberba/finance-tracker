@@ -232,7 +232,7 @@ Alto de 64px, `padding: 0 8px 0 20px`, fondo `--color-bg`. Marca `finanzas.` a l
 
 Una sección puede poner su título en el sitio de la marca (Patrimonio: «Patrimonio» en Unbounded 700, 30px, `tracking -0.03em`, en su portada): la marca se oculta mientras esté y el contenido no lo repite, aunque conserva el encabezado para lectores de pantalla y foco.
 
-La barra de estado, la de gestos y el marco del dispositivo que dibujan los artboards son del lienzo, no del producto: no se construyen. El color de la barra de estado del teléfono (`theme-color`) es el `--color-bg` del tema aplicado, no el del sistema.
+La barra de estado, la de gestos y el marco del dispositivo que dibujan los artboards son del lienzo, no del producto: no se construyen. El color de la barra de estado del teléfono (`theme-color`) es el `--color-bg` del tema aplicado, no el del sistema. Al abrir la app instalada, Android muestra el icono sobre el `background_color` del manifest, que es el fondo del propio icono (`#1B1A18`) para que no se vea el recuadro; es uno solo para los cuatro temas.
 
 ### Aviso con deshacer
 
