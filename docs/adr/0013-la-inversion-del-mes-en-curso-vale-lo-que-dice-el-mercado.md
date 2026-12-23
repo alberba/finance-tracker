@@ -55,9 +55,15 @@ Un mes sin cerrar propone el valor de cada cuenta de inversión con la misma sum
   cotiza parte del cierre anterior a ese mes.
 - Si todo lo que tiene la cuenta cotiza, el valor propuesto es el definitivo. Si solo cotiza una parte, es
   una estimación por revisar. Si nada cotiza, no se propone nada.
-- Un precio o un tipo de cambio que no es de ese día no cuenta: esa parte pasa a no cotizar.
-- El precio es el que tuvo el título, sin descontar dividendos ni splits posteriores, porque se multiplica
-  por los títulos de entonces. Los índices de referencia sí descuentan los dividendos: miden rentabilidad.
+- Un precio o un tipo de cambio que puede no ser el de ese día (el proveedor aún no ha dado la última
+  sesión, o ha fallado y solo queda el último precio conocido) deja la cuenta por revisar. Sin ninguno, esa
+  parte pasa a no cotizar.
+- El precio de un mes es el de su última sesión, en el calendario de la bolsa. No descuenta los dividendos;
+  los índices de referencia sí, porque miden rentabilidad.
+- El precio está en títulos de hoy, con todos los splits aplicados. Un split no es un movimiento, así que no
+  se sabe si la persona ha puesto al día sus títulos: si hubo uno después de una compra, la cuenta queda por
+  revisar.
+- Una cuenta que lo ha vendido todo se cierra a 0, tenga o no fuente de precio.
 - Un mes cerrado no propone nada.
 
 ## Consecuencias

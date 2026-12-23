@@ -392,12 +392,13 @@ export async function serveMarchCloses(page: Page): Promise<string[]> {
     await route.fulfill({
       json:
         symbol === 'AAA'
-          ? { closes: [100, 100, 110, 120, 200], currency: 'EUR' }
+          ? { closes: [100, 100, 110, 120, 200], currency: 'EUR', splits: [] }
           : {
               closes: [100, 100, 110, 130, 200],
               currency: 'USD',
               rates: [1, 1, 1, 0.9, 0.5],
               lateRates: [],
+              splits: [],
             },
     })
   })

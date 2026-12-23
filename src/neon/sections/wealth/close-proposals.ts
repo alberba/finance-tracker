@@ -1,4 +1,5 @@
 import { storeToRefs } from 'pinia'
+import { Effect } from 'effect'
 import { computed, onMounted, reactive, ref, watch, type Ref } from 'vue'
 
 import { useLiveQuotes } from '../../../composables/useLiveQuotes'
@@ -17,6 +18,9 @@ import { fetchInstrumentCloses } from '../../../services/market-api'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMarketStore } from '../../../stores/market'
 
+/** The longest the close waits for a price: after it, the account is left to be checked. */
+const MAX_WAIT_MS = 15_000
+
 export interface CloseEntry extends CloseProposal {
   /** A price of something it holds has not answered yet. */
   loading: boolean
@@ -24,9 +28,10 @@ export interface CloseEntry extends CloseProposal {
 
 /**
  * What each investment account of an open month can be closed with (#697): the
- * month in progress with today's quotes, a past one with that month's closes,
- * asked once per instrument and year while the screen is open. Nothing for a
- * closed month, nor for one still to come.
+ * month in progress with today's quotes, a past one with that month's closes. The
+ * closes, which also tell the instrument's splits, are asked once per instrument
+ * and year while the screen is open. Nothing for a closed month, nor for one
+ * still to come.
  */
 export function useCloseProposals({ month, closed }: { month: Ref<Month>; closed: Ref<boolean> }): {
   entries: Ref<CloseEntry[]>
@@ -36,14 +41,15 @@ export function useCloseProposals({ month, closed }: { month: Ref<Month>; closed
 } {
   const { state } = storeToRefs(useFinancialStateStore())
   const marketStore = useMarketStore()
-  const { investmentToday, fxRates } = storeToRefs(marketStore)
+  const { investmentToday, fxRates, now } = storeToRefs(marketStore)
   /** By `closesKey`; null while it is on its way, no closes when it failed. */
   const loaded = reactive(new Map<string, InstrumentCloses | null>())
   const quotesAnswered = ref(false)
 
   useLiveQuotes()
   onMounted(async () => {
-    await marketStore.refreshQuotes()
+    const timeout = new Promise((resolve) => setTimeout(resolve, MAX_WAIT_MS))
+    await Promise.race([marketStore.refreshQuotes(), timeout])
     quotesAnswered.value = true
   })
 
@@ -66,24 +72,31 @@ export function useCloseProposals({ month, closed }: { month: Ref<Month>; closed
       investmentToday.value.month,
     ].join(':')
 
-  const unitPrices = computed(() => {
-    if (monthsAgo.value === 0) {
-      return todaysPrices(state.value, { now: new Date(), fxRates: fxRates.value })
-    }
-    const closes = Object.fromEntries(
+  const closes = computed<Record<string, InstrumentCloses>>(() =>
+    Object.fromEntries(
       state.value.instruments.flatMap((instrument) => {
         const series = loaded.get(closesKey(instrument))
         return series ? [[instrument.id, series]] : []
       }),
-    )
-    return monthEndPrices(closes, month.value, baseCurrencyOf(state.value))
-  })
+    ),
+  )
+  const unitPrices = computed(() =>
+    monthsAgo.value === 0
+      ? todaysPrices(state.value, { now: now.value, fxRates: fxRates.value })
+      : monthEndPrices(closes.value, month.value, baseCurrencyOf(state.value)),
+  )
+  const splits = computed(() =>
+    Object.fromEntries(
+      Object.entries(closes.value).map(([id, series]) => [id, series.splits ?? null]),
+    ),
+  )
 
   const accounts = computed(() =>
     closed.value || monthsAgo.value < 0
       ? []
       : buildCloseProposals(state.value, month.value, {
           unitPrices: unitPrices.value,
+          splits: splits.value,
           fxRates: fxRates.value,
         }),
   )
@@ -98,11 +111,14 @@ export function useCloseProposals({ month, closed }: { month: Ref<Month>; closed
     )
   })
 
+  // Today's quote is enough for a crypto: it never splits.
+  const needsCloses = (instrument: Instrument) =>
+    monthsAgo.value > 0 || instrument.type !== 'crypto'
+  const toLoad = computed(() => [...sourced.value.values()].filter(needsCloses))
   watch(
-    () => (monthsAgo.value > 0 ? [...sourced.value.values()].map(closesKey).join('|') : ''),
+    () => toLoad.value.map(closesKey).join('|'),
     () => {
-      if (monthsAgo.value <= 0) return
-      for (const instrument of sourced.value.values()) void load(instrument)
+      for (const instrument of toLoad.value) void load(instrument)
     },
     { immediate: true },
   )
@@ -113,17 +129,19 @@ export function useCloseProposals({ month, closed }: { month: Ref<Month>; closed
     loaded.set(key, null)
     const { year } = state.value
     const base = baseCurrencyOf(state.value)
-    // Without its closes the account is left to be written down.
-    const series = await runClientHttp(fetchInstrumentCloses(instrument, year, base)).catch(
-      (): InstrumentCloses => ({ closes: [], currency: base }),
-    )
+    // Without an answer the account is left to be checked or written down.
+    const series = await runClientHttp(
+      fetchInstrumentCloses(instrument, year, base).pipe(Effect.timeout(MAX_WAIT_MS)),
+    ).catch((): InstrumentCloses => ({ closes: [], currency: base, splits: null }))
     loaded.set(key, series)
   }
 
   function isWaiting(instrumentId: string): boolean {
     const instrument = sourced.value.get(instrumentId)
-    if (!instrument || unitPrices.value[instrumentId] !== undefined) return false
-    return monthsAgo.value === 0 ? !quotesAnswered.value : !loaded.get(closesKey(instrument))
+    if (!instrument) return false
+    const quoted = unitPrices.value[instrumentId]?.doubtful === false || quotesAnswered.value
+    if (monthsAgo.value === 0 && !quoted) return true
+    return needsCloses(instrument) && !loaded.get(closesKey(instrument))
   }
 
   const entries = computed<CloseEntry[]>(() =>

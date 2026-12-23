@@ -1,20 +1,36 @@
 import type { Quote, State } from '../../scripts/types'
-import { baseCurrencyOf, findExchangeRate, type ExchangeRates } from './exchange-rates'
+import {
+  baseCurrencyOf,
+  convertAmount,
+  findExchangeRate,
+  type ExchangeRates,
+} from './exchange-rates'
 import { quotePrice } from './valuation'
 
 // Lo que valía un título a fin de mes, en la divisa base, para proponer el
 // cierre (#697): el cierre del instrumento con el tipo de ese día o, en el mes en
-// curso, la cotización de hoy. Un precio o un tipo atrasado no sale: aquí o se
-// sabe o no se sabe.
+// curso, la cotización de hoy. Un precio o un tipo que puede no ser de ese día
+// sale como dudoso, y la cuenta queda por revisar.
 
-/** What one unit was worth in the base currency, by instrument id. */
-export type UnitPrices = Readonly<Record<string, number>>
+/** What one unit was worth in the base currency. */
+export interface UnitPrice {
+  amount: number
+  /** The price or its rate may not be the ones of that day. */
+  doubtful: boolean
+}
+
+/** By instrument id; one with no price at all is missing. */
+export type UnitPrices = Readonly<Record<string, UnitPrice>>
 
 /** An instrument's monthly closes, in the currency they are quoted in. */
 export interface InstrumentCloses {
   /** The previous December first, then each month of the year; null without a price. */
   closes: ReadonlyArray<number | null>
   currency: string
+  /** Positions in `closes` whose price may not be that month's last. */
+  lateCloses?: readonly number[]
+  /** ISO days of its splits: the closes are in units of after all of them. Null when unknown. */
+  splits?: readonly string[] | null
   /**
    * What one unit of `currency` was worth in the base currency at each close;
    * null where it is not known. Not needed when the closes are in the base one.
@@ -35,7 +51,7 @@ export function closeInBase(
   return close === null || rate === null ? null : close * rate
 }
 
-/** The closes of a past month whose price and rate are that month's. */
+/** The closes of a past month. */
 export function monthEndPrices(
   closes: Readonly<Record<string, InstrumentCloses>>,
   month: number,
@@ -43,26 +59,32 @@ export function monthEndPrices(
 ): UnitPrices {
   return Object.fromEntries(
     Object.entries(closes).flatMap(([instrumentId, series]) => {
-      const price = series.lateRates?.includes(month)
-        ? null
-        : closeInBase(series, month, baseCurrency)
-      return price === null ? [] : [[instrumentId, price]]
+      const amount = closeInBase(series, month, baseCurrency)
+      return amount === null ? [] : [[instrumentId, { amount, doubtful: isLate(series, month) }]]
     }),
   )
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000
+/** The price or the rate of a month may not be that month's. */
+export function isLate(series: InstrumentCloses | undefined, month: number): boolean {
+  return Boolean(series?.lateCloses?.includes(month) || series?.lateRates?.includes(month))
+}
+
+const MINUTE_MS = 60 * 1000
+/** Quotes are asked for every five minutes: past this, the last tries failed. */
+const MAX_CONFIRMATION_AGE_MS = 30 * MINUTE_MS
 /** The longest a market stays closed: an older price is not today's. */
-const MAX_PRICE_AGE_MS = 10 * DAY_MS
+const MAX_PRICE_AGE_MS = 10 * 24 * 60 * MINUTE_MS
 
 /**
- * A quote is today's while its source confirmed it in the last day, however long
- * ago the market closed. Its `status` does not say it: every quote is «stale»
- * minutes after the close.
+ * A quote is today's while its source has just confirmed it, however long ago
+ * the market closed. Its `status` does not say it: every quote is «stale»
+ * minutes after the close, and so is the one served when the source fails.
  */
 function isTodaysQuote(quote: Quote, now: Date): boolean {
   return (
-    now.getTime() - Date.parse(quote.fetchedAt) < DAY_MS &&
+    !quote.isFallback &&
+    now.getTime() - Date.parse(quote.fetchedAt) < MAX_CONFIRMATION_AGE_MS &&
     now.getTime() - Date.parse(quote.timestamp) < MAX_PRICE_AGE_MS
   )
 }
@@ -77,10 +99,11 @@ export function todaysPrices(
     state.instruments.flatMap((instrument) => {
       const quote = state.quotes[instrument.id]
       const price = quotePrice(quote, instrument, baseCurrency)
-      if (!price || !isTodaysQuote(quote, now)) return []
-      if (price.currency === baseCurrency) return [[instrument.id, price.amount]]
+      const amount = price && convertAmount(price.amount, price.currency, baseCurrency, fxRates)
+      if (!price || amount === null) return []
       const rate = findExchangeRate(price.currency, baseCurrency, fxRates)
-      return rate && !rate.stale ? [[instrument.id, price.amount * rate.rate]] : []
+      const doubtful = !isTodaysQuote(quote, now) || Boolean(rate?.stale)
+      return [[instrument.id, { amount, doubtful }]]
     }),
   )
 }

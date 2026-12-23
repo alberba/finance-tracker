@@ -1,7 +1,7 @@
 import type { State } from '../../scripts/types'
 import { accountLedgers } from './account-ledger'
 import { baseCurrencyOf } from './exchange-rates'
-import { closeInBase, type InstrumentCloses } from './month-end-prices'
+import { closeInBase, isLate, type InstrumentCloses } from './month-end-prices'
 import { buildAccountPositions, type AccountPosition } from './positions'
 
 // Evolución de cada posición de una cuenta, mes a mes (#563): los títulos a fin
@@ -62,7 +62,7 @@ export function buildPositionEvolution(
       line.values[month] = position.value
       const late = current
         ? position.conversion?.rate?.stale
-        : closes[position.instrumentId]?.lateRates?.includes(month)
+        : isLate(closes[position.instrumentId], month)
       if (!position.priced || late) line.priced = false
     }
   }

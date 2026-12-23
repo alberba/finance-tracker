@@ -66,8 +66,11 @@ const series = (
   ...extra,
 })
 
-const november = (state: State, closes: Record<string, InstrumentCloses>) =>
-  buildCloseProposals(state, 11, { unitPrices: monthEndPrices(closes, 11, 'EUR') })[0]
+const november = (
+  state: State,
+  closes: Record<string, InstrumentCloses>,
+  splits?: Record<string, string[] | null>,
+) => buildCloseProposals(state, 11, { unitPrices: monthEndPrices(closes, 11, 'EUR'), splits })[0]
 
 describe('proposal for a month already over', () => {
   it('takes the units held and the price at the end of that month, not today’s', () => {
@@ -95,18 +98,35 @@ describe('proposal for a month already over', () => {
   it.each([
     ['price', series(null, 130)],
     ['rate', series(120, 130, { currency: 'USD', rates: [] })],
-    [
-      'rate of that day, only an older one',
-      series(120, 130, {
-        currency: 'USD',
-        rates: Array.from({ length: 13 }, () => 0.9),
-        lateRates: [11],
-      }),
-    ],
   ])('proposes nothing without the %s', (_, closes) => {
     const state = portfolio([buy('t1', '2026-10-05', 'vwce', 10, 100)])
 
     expect(november(state, { vwce: closes })).toMatchObject({ status: 'unpriced', value: null })
+  })
+
+  it.each([
+    ['price', { lateCloses: [11] }],
+    ['rate', { rates: Array.from({ length: 13 }, () => 1), currency: 'USD', lateRates: [11] }],
+  ])('a %s that may not be of that day leaves the account to be checked', (_, late) => {
+    const state = portfolio([buy('t1', '2026-10-05', 'vwce', 10, 100)])
+
+    expect(november(state, { vwce: series(120, 130, late) })).toMatchObject({
+      status: 'partial',
+      value: 1200,
+    })
+  })
+
+  it.each([
+    ['after a purchase of another year', ['2025-06-10'], 'partial'],
+    ['before the first purchase', ['2024-06-10'], 'priced'],
+    ['that could not be read', null, 'partial'],
+  ])('a split %s: %j leaves the account «%s»', (_, days, status) => {
+    const state = portfolio([
+      buy('t1', '2025-03-05', 'vwce', 10, 100),
+      buy('t2', '2026-10-05', 'vwce', 5, 100),
+    ])
+
+    expect(november(state, { vwce: series(120, 130) }, { vwce: days })).toMatchObject({ status })
   })
 
   it('estimates an account quoted in part from the close before that month', () => {
@@ -143,16 +163,19 @@ describe('proposal for a month already over', () => {
     })
   })
 
-  it('an account that sold everything at a gain is worth 0, not minus the gain', () => {
-    const sale = {
-      ...buy('t2', '2026-11-05', 'vwce', 10, 130),
-      side: 'sell' as const,
-      amount: -1300,
-    }
-    const state = portfolio([buy('t1', '2026-10-05', 'vwce', 10, 100), sale])
+  it.each(['vwce', 'plan'])(
+    'an account that sold all its %s at a gain is worth 0, not minus the gain',
+    (id) => {
+      const sale = {
+        ...buy('t2', '2026-11-05', id, 10, 130),
+        side: 'sell' as const,
+        amount: -1300,
+      }
+      const state = portfolio([buy('t1', '2026-10-05', id, 10, 100), sale])
 
-    expect(november(state, {})).toMatchObject({ status: 'empty', value: 0 })
-  })
+      expect(november(state, {})).toMatchObject({ status: 'empty', value: 0 })
+    },
+  )
 })
 
 describe('proposal for the month in progress', () => {
@@ -178,15 +201,16 @@ describe('proposal for the month in progress', () => {
     })
 
   it('uses the last quote on a weekend, at today’s rate', () => {
-    expect(prices({})).toEqual({ vwce: 130 })
-    expect(prices({ currency: 'USD' })).toEqual({ vwce: 117 })
+    expect(prices({})).toEqual({ vwce: { amount: 130, doubtful: false } })
+    expect(prices({ currency: 'USD' })).toEqual({ vwce: { amount: 117, doubtful: false } })
   })
 
   it.each([
-    ['its source has not confirmed today', { fetchedAt: '2026-12-01T10:00:00Z' }, false],
+    ['its source has not confirmed for an hour', { fetchedAt: '2026-12-05T11:00:00Z' }, false],
+    ['is the last one known because its source failed', { isFallback: true as const }, false],
     ['stopped trading weeks ago', { timestamp: '2026-11-10T10:00:00Z' }, false],
     ['needs a rate that is late', { currency: 'USD' }, true],
-  ])('leaves out a quote that %s', (_, patch, stale) => {
-    expect(prices(patch, stale)).toEqual({})
+  ])('a quote that %s is to be checked', (_, patch, stale) => {
+    expect(prices(patch, stale)).toMatchObject({ vwce: { doubtful: true } })
   })
 })
