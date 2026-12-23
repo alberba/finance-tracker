@@ -539,20 +539,21 @@ export function buildCloseProposals(
   const at = monthEnd(state.year, month)
   /**
    * Prices are in today's units and a split is not a movement: with one after a
-   * purchase nobody knows whether its units were put up to date.
+   * purchase of what it holds nobody knows whether its units were put up to date.
    */
   const splitSince = ({ accountId, instrumentId }: AccountPosition): boolean => {
     const days = splits?.[instrumentId]
     if (days === undefined) return false
     if (days === null) return true
-    return state.transactions.some(
-      (tx) =>
-        tx.instrumentId === instrumentId &&
-        tx.destinationAccountId === accountId &&
-        tx.side !== 'sell' &&
-        monthEnd(accountingYear(tx) ?? state.year, tx.month) <= at &&
-        days.some((day) => day > tx.date),
+    const since = heldSince(
+      state.transactions.filter(
+        (tx) =>
+          tx.instrumentId === instrumentId &&
+          tx.destinationAccountId === accountId &&
+          monthEnd(accountingYear(tx) ?? state.year, tx.month) <= at,
+      ),
     )
+    return since !== null && days.some((day) => day > since)
   }
   return [...accounts].map(([accountId, account]) => {
     const { positions, quoted } = account
@@ -577,6 +578,21 @@ export function buildCloseProposals(
       instrumentIds: positions.map((position) => position.instrumentId),
     }
   })
+}
+
+/** The day of the first purchase since the position was last at zero. */
+function heldSince(trades: readonly Transaction[]): string | null {
+  // A day's sales go first: selling everything and buying again starts another position.
+  const ordered = trades.toSorted(
+    (a, b) => a.date.localeCompare(b.date) || Number(b.side === 'sell') - Number(a.side === 'sell'),
+  )
+  let units = 0
+  let since: string | null = null
+  for (const { side, date, units: traded } of ordered) {
+    units = round8(units + (side === 'sell' ? -1 : 1) * (Number(traded) || 0))
+    since = units > 0 ? (since ?? date) : null
+  }
+  return since
 }
 
 /** What the accounts hold with no instrument, where it is not negligible. */

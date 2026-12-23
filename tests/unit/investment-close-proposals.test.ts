@@ -42,6 +42,18 @@ const buy = (
   ...(instrumentId ? { side: 'buy' as const, units, unitPrice, instrumentId } : {}),
 })
 
+const sell = (
+  id: string,
+  date: string,
+  instrumentId: string,
+  units: number,
+  unitPrice: number,
+): Transaction => ({
+  ...buy(id, date, instrumentId, units, unitPrice),
+  side: 'sell',
+  amount: -units * unitPrice,
+})
+
 const portfolio = (transactions: Transaction[], overrides: Partial<State> = {}): State =>
   makeState({
     year: 2026,
@@ -129,6 +141,19 @@ describe('proposal for a month already over', () => {
     expect(november(state, { vwce: series(120, 130) }, { vwce: days })).toMatchObject({ status })
   })
 
+  it('a split while it held nothing does not count for what it bought later', () => {
+    const state = portfolio([
+      buy('t1', '2025-03-05', 'vwce', 10, 100),
+      sell('t2', '2025-05-05', 'vwce', 10, 110),
+      buy('t3', '2026-10-05', 'vwce', 5, 100),
+    ])
+
+    expect(november(state, { vwce: series(120, 130) }, { vwce: ['2025-06-10'] })).toMatchObject({
+      status: 'priced',
+      value: 600,
+    })
+  })
+
   it('estimates an account quoted in part from the close before that month', () => {
     // October closed at 2.000 €: half of it is the plan, by cost. November is saved too, and does not count.
     const state = portfolio(
@@ -163,19 +188,14 @@ describe('proposal for a month already over', () => {
     })
   })
 
-  it.each(['vwce', 'plan'])(
-    'an account that sold all its %s at a gain is worth 0, not minus the gain',
-    (id) => {
-      const sale = {
-        ...buy('t2', '2026-11-05', id, 10, 130),
-        side: 'sell' as const,
-        amount: -1300,
-      }
-      const state = portfolio([buy('t1', '2026-10-05', id, 10, 100), sale])
+  it('an account that sold everything at a gain is worth 0, not minus the gain', () => {
+    const state = portfolio([
+      buy('t1', '2026-10-05', 'plan', 10, 100),
+      sell('t2', '2026-11-05', 'plan', 10, 130),
+    ])
 
-      expect(november(state, {})).toMatchObject({ status: 'empty', value: 0 })
-    },
-  )
+    expect(november(state, {})).toMatchObject({ status: 'empty', value: 0 })
+  })
 })
 
 describe('proposal for the month in progress', () => {

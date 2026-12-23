@@ -58,11 +58,12 @@ Un mes sin cerrar propone el valor de cada cuenta de inversión con la misma sum
 - Un precio o un tipo de cambio que puede no ser el de ese día (el proveedor aún no ha dado la última
   sesión, o ha fallado y solo queda el último precio conocido) deja la cuenta por revisar. Sin ninguno, esa
   parte pasa a no cotizar.
-- El precio de un mes es el de su última sesión, en el calendario de la bolsa. No descuenta los dividendos;
-  los índices de referencia sí, porque miden rentabilidad.
+- El precio de un mes es el de su última sesión, en el calendario de la bolsa o, si es un fondo, en el del
+  propio fondo, que publica valor en días en que la bolsa donde Yahoo lo lista no abre. No descuenta los
+  dividendos; los índices de referencia sí, porque miden rentabilidad.
 - El precio está en títulos de hoy, con todos los splits aplicados. Un split no es un movimiento, así que no
-  se sabe si la persona ha puesto al día sus títulos: si hubo uno después de una compra, la cuenta queda por
-  revisar.
+  se sabe si la persona ha puesto al día sus títulos: si hubo uno después de comprar lo que aún tiene, la
+  cuenta queda por revisar.
 - Una cuenta que lo ha vendido todo se cierra a 0, tenga o no fuente de precio.
 - Un mes cerrado no propone nada.
 
