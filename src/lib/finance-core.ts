@@ -1,6 +1,6 @@
 import { ALL_MONTHS, type Month, type MonthOrStart } from './month'
 import { round2 } from './number'
-import { isTrade, movementType } from '../domain/transactions/movement-types'
+import { movementType } from '../domain/transactions/movement-types'
 
 export { round2 }
 
@@ -98,7 +98,7 @@ export function getSnapshotValue(
   return Number.isFinite(Number(raw)) ? Number(raw) : null
 }
 
-function getLatestSnapshotValue(
+export function getLatestSnapshotValue(
   snapshots: Record<string, Snapshot>,
   itemId: string,
   month: MonthOrStart,
@@ -174,44 +174,6 @@ export function movementBelongsToInvestmentAsset(
   return Boolean(tx.destinationAccountId) && tx.destinationAccountId === asset.id
 }
 
-export function computeInvestmentValue(
-  assetId: string,
-  month: MonthOrStart,
-  assets: Entity[],
-  transactions: Transaction[],
-  snapshots: Record<string, Snapshot>,
-): number {
-  const asset = assets.find((item) => item.id === assetId)
-  if (!asset) {
-    return 0
-  }
-
-  const latestSnapshot = getLatestSnapshotValue(snapshots, assetId, month)
-  let startMonth = 0 // before January: no snapshot yet
-  let value = Number(asset.openingBalance || 0)
-
-  if (latestSnapshot) {
-    startMonth = latestSnapshot.month
-    value = latestSnapshot.value
-  }
-
-  transactions.forEach((item) => {
-    if (!isTrade(item.type)) {
-      return
-    }
-    const txMonth = Number(item.month)
-    if (txMonth <= startMonth || txMonth > month) {
-      return
-    }
-    if (!movementBelongsToInvestmentAsset(item, asset)) {
-      return
-    }
-    value += Number(item.amount || 0)
-  })
-
-  return round2(value)
-}
-
 export function computeLiabilityValue(
   liabilityId: string,
   month: MonthOrStart,
@@ -235,25 +197,26 @@ export function computeLiabilityValue(
  * The wealth of a month over the one account collection (#608): each
  * account contributes by the `kind` it carries, so a kind change moves its
  * balance between the totals without any list to move it between.
+ *
+ * `investmentValue` says what an investment account is worth that month
+ * (`investmentValuesAt`): its line runs across years, unlike the other kinds'.
  */
 export function getWealthByMonth(
   month: MonthOrStart,
   accounts: Entity[],
   transactions: Transaction[],
   snapshots: Record<string, Snapshot>,
+  investmentValue: (accountId: string) => number,
 ): WealthTotals {
-  const investmentAssets = accounts.filter((item) => item.kind === 'investment')
   const liquidity = accounts
     .filter((item) => item.kind === 'cash' || item.kind === undefined)
     .reduce(
       (sum, item) => sum + computeAccountBalance(item.id, month, accounts, transactions, snapshots),
       0,
     )
-  const investment = investmentAssets.reduce(
-    (sum, item) =>
-      sum + computeInvestmentValue(item.id, month, investmentAssets, transactions, snapshots),
-    0,
-  )
+  const investment = accounts
+    .filter((item) => item.kind === 'investment')
+    .reduce((sum, item) => sum + investmentValue(item.id), 0)
   const liabilitiesValue = accounts
     .filter((item) => item.kind === 'liability')
     .reduce((sum, item) => sum + computeLiabilityValue(item.id, month, accounts, snapshots), 0)

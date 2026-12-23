@@ -7,8 +7,6 @@ import {
 import type { InvestmentDashboardViewModel } from '../../../domain/investment/view-model'
 import { formatMoney, formatPercent } from '../../../lib/format'
 import type { InvestmentGrouping } from '../../../lib/investment-grouping'
-import type { Month } from '../../../lib/month'
-import type { State } from '../../../scripts/types'
 import type { ChoiceGroup } from '../../ui/NeonChoiceMenu.vue'
 import {
   accountRows,
@@ -149,7 +147,7 @@ export type CoverList =
 
 export function coverList(
   grouping: InvestmentGrouping,
-  source: { state: State; vm: InvestmentDashboardViewModel; month: Month },
+  source: { vm: InvestmentDashboardViewModel },
   sort: { key: SortKey; direction: SortDirection },
 ): CoverList {
   const key = sortKeyFor(grouping, sort.key)
@@ -158,12 +156,7 @@ export function coverList(
     case 'account':
       return {
         grouping,
-        rows: sortByKey(
-          accountRows(source.state, source.vm, source.month),
-          key,
-          direction,
-          (row) => row,
-        ),
+        rows: sortByKey(accountRows(source.vm), key, direction, (row) => row),
       }
     case 'instrument':
       return {

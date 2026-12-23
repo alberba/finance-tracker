@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   computeAccountBalance,
   computeContributionMetrics,
-  computeInvestmentValue,
   computeLiabilityValue,
   getSnapshotValue,
   getWealthByMonth,
@@ -113,31 +112,7 @@ describe('finance-core helpers', () => {
     expect(revolutMonth1).toBe(1800)
   })
 
-  it('calcula valor de inversión por cuenta destino y snapshot', () => {
-    const fundsMonth0 = computeInvestmentValue(
-      'fondos-indexados',
-      1,
-      investments,
-      transactions,
-      snapshots,
-    )
-    expect(fundsMonth0).toBe(2500)
-
-    const fundsMonth1 = computeInvestmentValue(
-      'fondos-indexados',
-      2,
-      investments,
-      transactions,
-      snapshots,
-    )
-    expect(fundsMonth1).toBe(2800)
-
-    const cryptoMonth1 = computeInvestmentValue('crypto', 2, investments, transactions, snapshots)
-    expect(cryptoMonth1).toBe(380)
-  })
-
-  it('devuelve 0 para activos o pasivos inexistentes', () => {
-    expect(computeInvestmentValue('asset-missing', 1, investments, transactions, snapshots)).toBe(0)
+  it('devuelve 0 para un pasivo inexistente', () => {
     expect(computeLiabilityValue('liability-missing', 1, liabilities, snapshots)).toBe(0)
   })
 
@@ -171,12 +146,15 @@ describe('finance-core helpers', () => {
     expect(origin(withSaving)).toBe(origin(transactions) - 300)
     expect(destination(withSaving)).toBe(destination(transactions) + 300)
 
-    const liquidity = (list: Transaction[]) => getWealthByMonth(1, accounts, list, {}).liquidity
+    const liquidity = (list: Transaction[]) =>
+      getWealthByMonth(1, accounts, list, {}, () => 0).liquidity
     expect(liquidity(withSaving)).toBe(liquidity(transactions))
   })
 
   it('calcula patrimonio neto mensual', () => {
-    const wealthMonth1 = getWealthByMonth(2, accounts, transactions, snapshots)
+    const wealthMonth1 = getWealthByMonth(2, accounts, transactions, snapshots, (id) =>
+      id === 'crypto' ? 380 : 2800,
+    )
 
     expect(wealthMonth1).toEqual({
       liquidity: 2100,

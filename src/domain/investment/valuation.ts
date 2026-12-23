@@ -91,7 +91,8 @@ function lastOperationPrice(
   }
 }
 
-function quotePrice(
+/** What an instrument's quote says one unit is worth; null without a usable one. */
+export function quotePrice(
   quote: Quote | null | undefined,
   instrument: Pick<Instrument, 'currency'>,
   baseCurrency: string,

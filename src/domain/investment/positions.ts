@@ -1,18 +1,30 @@
 import { accountsOfKind } from '../../lib/accounts'
 import { round2, round8 } from '../../lib/number'
 import { movementBelongsToInvestmentAsset, type Entity } from '../../lib/finance-core'
-import type { MonthOrStart } from '../../lib/month'
+import { asMonth, type Month, type MonthOrStart } from '../../lib/month'
 import type { Instrument, InstrumentType, State, Transaction } from '../../scripts/types'
-import { computeInvestmentValue } from './calculations'
-import { isTrade } from '../transactions/movement-types'
+import {
+  ACCOUNT_START,
+  bookValue,
+  investedCapital,
+  investmentLedgers,
+  latestClose,
+  monthEnd,
+  type AccountLedger,
+  type InvestmentLedgers,
+  type LedgerMove,
+} from './account-ledger'
 import { returnPercent } from './return-percent'
+import type { AccountToday, InvestmentToday } from './investment-today'
+import { costOfHeld, sum, unquotedValues, type AccountMove } from './unquoted-value'
 import {
   baseCurrencyOf,
+  convertAmount,
   findExchangeRate,
   type ExchangeRate,
   type ExchangeRates,
 } from './exchange-rates'
-import { currentUnitPrice } from './valuation'
+import { currentUnitPrice, quotePrice, type UnitPrice } from './valuation'
 
 // Posiciones (ADR 0011): lo que se tiene de un instrumento en una cuenta de
 // inversión. Una cuenta no es un activo y no lleva símbolo; sus posiciones sí.
@@ -58,7 +70,10 @@ export interface PositionConversion {
 }
 
 export interface PositionOptions {
-  /** Value positions with the instruments' quotes. Quotes are today's: leave it off for a past month. */
+  /**
+   * Value the accounts as of today, with the instruments' quotes (ADR 0013).
+   * Leave it off for a past month: it keeps its closes.
+   */
   quotes?: boolean
   fxRates?: ExchangeRates
   /**
@@ -69,6 +84,8 @@ export interface PositionOptions {
   unitPrices?: Record<string, number>
   /** Only this account: the others are not computed. */
   accountId?: string
+  /** The state's ledgers, when the caller already has them. */
+  ledgers?: InvestmentLedgers
 }
 
 /** What an account holds with no instrument: capital and the part of its value that goes with it. */
@@ -111,48 +128,103 @@ export function instrumentOfMovement(state: State, tx: Transaction): Instrument 
   return state.instruments.find((item) => item.id === tx.instrumentId) ?? null
 }
 
-interface AccountMovements {
-  holdings: Holding[]
-  /** Opening balance plus every investment movement up to the month, by account. */
-  invested: Map<string, number>
+type InstrumentsById = ReadonlyMap<string, Instrument>
+
+const instrumentsById = (state: State): InstrumentsById =>
+  new Map(state.instruments.map((instrument) => [instrument.id, instrument]))
+
+/** The instrument whose position a movement moves; null when it has no instrument, side or units. */
+function positionInstrument(instruments: InstrumentsById, tx: Transaction): Instrument | null {
+  const units = Number(tx.units)
+  if (!tx.side || !Number.isFinite(units) || units <= 0) return null
+  return (tx.instrumentId && instruments.get(tx.instrumentId)) || null
 }
 
-/** One pass over the movements up to the month: what each account holds and what went into it. */
-function collectMovements(state: State, month: MonthOrStart): AccountMovements {
-  const invested = new Map<string, number>(
-    accountsOfKind(state.accounts, 'investment').map((asset) => [
-      asset.id,
-      Number(asset.openingBalance || 0),
+/** A movement as the cost of what the account holds sees it. */
+function accountMove(
+  instruments: InstrumentsById,
+  baseCurrency: string,
+  { tx, at, amount }: LedgerMove,
+  fxRates: ExchangeRates | undefined,
+): AccountMove {
+  const units = Number(tx.units) || 0
+  // An opening carries no amount: its cost is its price, in its own currency.
+  const openingCost = () => {
+    const cost = units * Number(tx.unitPrice || 0)
+    const currency = String(tx.movementCurrency || baseCurrency).toUpperCase()
+    return convertAmount(cost, currency, baseCurrency, fxRates) ?? cost
+  }
+  return {
+    instrumentId: positionInstrument(instruments, tx)?.id ?? null,
+    at,
+    units: tx.side === 'sell' ? -units : units,
+    cost: tx.side === 'opening' ? openingCost() : tx.side === 'sell' ? 0 : Number(tx.amount) || 0,
+    amount,
+  }
+}
+
+/** What reading any account needs, prepared once for all of them. */
+interface ReadingContext {
+  instruments: InstrumentsById
+  baseCurrency: string
+  fxRates: ExchangeRates | undefined
+}
+
+/** ISO dates sort as text. */
+const byDate = (a: LedgerMove, b: LedgerMove) =>
+  a.tx.date < b.tx.date ? -1 : a.tx.date > b.tx.date ? 1 : 0
+
+interface AccountRecords {
+  /** Its movements, with what the account began with as one move per instrument. */
+  moves: AccountMove[]
+  /** The part of the opening balance no position explains. */
+  startingCash: number
+  holdings: Holding[]
+}
+
+/**
+ * What an account holds at a month end. The opening balance is the value of
+ * the positions the account began with, shared by their cost; it is money
+ * with no instrument only when there was none.
+ */
+function accountRecords(
+  accountId: string,
+  ledger: AccountLedger,
+  at: number,
+  { instruments, baseCurrency, fxRates }: ReadingContext,
+): AccountRecords {
+  const { openingBalance } = ledger
+  const counted = ledger.moves.filter((move) => move.at <= at)
+  const moves = counted.map((move) => accountMove(instruments, baseCurrency, move, fxRates))
+  const atStart = (move: AccountMove) => move.at === ACCOUNT_START && move.instrumentId !== null
+  const startCosts = costOfHeld(moves, ACCOUNT_START)
+  const startCost = sum(startCosts.values())
+  // Of the opening balance; a balance of 0 leaves them with their own cost.
+  const shareOf = (cost: number) =>
+    openingBalance * (startCost > 0 ? cost / startCost : 1 / startCosts.size)
+  const started = new Map(
+    [...startCosts].map(([id, cost]) => [
+      id,
+      { cost: openingBalance === 0 ? cost : shareOf(cost), invested: shareOf(cost) },
     ]),
   )
-  const owned = state.transactions
-    .filter((tx) => isTrade(tx.type) && Number(tx.month) <= month)
-    .map((tx) => ({ tx, accountId: accountOfMovement(state, tx) }))
-  for (const { tx, accountId } of owned) {
-    if (accountId)
-      invested.set(accountId, (invested.get(accountId) ?? 0) + (Number(tx.amount) || 0))
-  }
 
   const holdings = new Map<string, Holding>()
-  const byDate = owned.toSorted((a, b) => String(a.tx.date).localeCompare(String(b.tx.date)))
-  for (const { tx, accountId } of byDate) {
-    const units = Number(tx.units)
-    if (!tx.side || !Number.isFinite(units) || units <= 0) continue
-    if (!accountId) continue
-    const instrument = instrumentOfMovement(state, tx)
+  for (const { tx, amount } of counted.toSorted(byDate)) {
+    const instrument = positionInstrument(instruments, tx)
     if (!instrument) continue
-    const key = `${accountId}\u0000${instrument.id}`
-    const holding = holdings.get(key) ?? {
+    const units = Number(tx.units)
+    const holding = holdings.get(instrument.id) ?? {
       accountId,
       instrument,
       units: 0,
       boughtUnits: 0,
       boughtCost: 0,
-      invested: 0,
+      invested: started.get(instrument.id)?.invested ?? 0,
       lastMovementDate: '',
     }
-    holdings.set(key, holding)
-    holding.invested += Number(tx.amount) || 0
+    holdings.set(instrument.id, holding)
+    holding.invested += amount
     holding.lastMovementDate = tx.date
     if (tx.side === 'sell') {
       holding.units -= units
@@ -163,8 +235,22 @@ function collectMovements(state: State, month: MonthOrStart): AccountMovements {
     }
   }
   return {
+    moves: [
+      ...[...started].map(([instrumentId, { cost }]) => ({
+        instrumentId,
+        at: ACCOUNT_START,
+        units: sum(
+          moves
+            .filter((move) => atStart(move) && move.instrumentId === instrumentId)
+            .map((move) => move.units),
+        ),
+        cost,
+        amount: 0,
+      })),
+      ...moves.filter((move) => !atStart(move)),
+    ],
+    startingCash: started.size ? 0 : openingBalance,
     holdings: [...holdings.values()].filter((holding) => round8(holding.units) > 0),
-    invested,
   }
 }
 
@@ -173,12 +259,67 @@ interface AccountBreakdown {
   other: UninstrumentedHolding
 }
 
+interface HoldingPrice {
+  /** One unit in the base currency; null without a price or without a rate to convert it. */
+  unit: number | null
+  conversion: PositionConversion | null
+}
+
+function priceInBase(
+  price: UnitPrice | null,
+  units: number,
+  baseCurrency: string,
+  fxRates: ExchangeRates | undefined,
+): HoldingPrice {
+  if (!price) return { unit: null, conversion: null }
+  if (price.currency === baseCurrency) return { unit: price.amount, conversion: null }
+  const rate = findExchangeRate(price.currency, baseCurrency, fxRates)
+  return {
+    unit: rate && price.amount * rate.rate,
+    conversion: { currency: price.currency, amount: round2(units * price.amount), rate },
+  }
+}
+
+function toPosition(
+  holding: Holding,
+  { value, priced, conversion }: Pick<AccountPosition, 'value' | 'priced' | 'conversion'>,
+): AccountPosition {
+  const gain = round2(value - holding.invested)
+  return {
+    accountId: holding.accountId,
+    instrumentId: holding.instrument.id,
+    symbol: holding.instrument.symbol,
+    instrumentType: holding.instrument.type,
+    units: round8(holding.units),
+    averagePrice: holding.boughtUnits > 0 ? holding.boughtCost / holding.boughtUnits : null,
+    invested: round2(holding.invested),
+    value: round2(value),
+    priced,
+    conversion,
+    gain,
+    returnPct: returnPercent(gain, holding.invested),
+    weight: 0,
+    lastMovementDate: holding.lastMovementDate,
+  }
+}
+
+/** An account's positions by value, each with its share of them. */
+function weighted(positions: AccountPosition[]): AccountPosition[] {
+  const total = positions.reduce((sum, position) => sum + position.value, 0)
+  return positions
+    .map((position) => ({
+      ...position,
+      weight: total > 0 ? (position.value / total) * 100 : 0,
+    }))
+    .toSorted((a, b) => b.value - a.value)
+}
+
 /**
- * Splits each investment account's value between its positions and what no
- * position explains. A position with a quote is worth units × price; the rest
- * (no quote, or no rate to convert it) share what the quoted ones leave of the
- * account's value in proportion to what they cost, and the capital of
- * movements that are no position keeps its own share.
+ * Splits each investment account's value at the close of a month between its
+ * positions and what no position explains. A position with a price is worth
+ * units × price; the rest share what the priced ones leave of the account's
+ * value in proportion to what they cost, and the capital of movements that are
+ * no position keeps its own share.
  */
 function breakdownAccounts(
   state: State,
@@ -186,27 +327,19 @@ function breakdownAccounts(
   options: PositionOptions,
 ): AccountBreakdown[] {
   const baseCurrency = baseCurrencyOf(state)
-  const { holdings, invested } = collectMovements(state, month)
+  const at = monthEnd(state.year, month)
+  const context = { instruments: instrumentsById(state), baseCurrency, fxRates: options.fxRates }
   const breakdowns: AccountBreakdown[] = []
 
-  for (const account of accountsOfKind(state.accounts, 'investment')) {
-    if (options.accountId !== undefined && account.id !== options.accountId) continue
-    const own = holdings.filter((holding) => holding.accountId === account.id)
+  for (const [accountId, ledger] of options.ledgers ?? investmentLedgers(state)) {
+    if (options.accountId !== undefined && accountId !== options.accountId) continue
+    const { holdings: own } = accountRecords(accountId, ledger, at, context)
 
     const prices = own.map(({ instrument, units }) => {
       const given = options.unitPrices?.[instrument.id]
       if (given !== undefined) return { unit: given, conversion: null }
-      const price = currentUnitPrice(state, instrument, {
-        quotes: options.quotes ?? false,
-        accountId: account.id,
-      })
-      if (!price) return { unit: null, conversion: null }
-      if (price.currency === baseCurrency) return { unit: price.amount, conversion: null }
-      const rate = findExchangeRate(price.currency, baseCurrency, options.fxRates)
-      return {
-        unit: rate && price.amount * rate.rate,
-        conversion: { currency: price.currency, amount: round2(units * price.amount), rate },
-      }
+      const price = currentUnitPrice(state, instrument, { quotes: false, accountId })
+      return priceInBase(price, units, baseCurrency, options.fxRates)
     })
     const unitPrices = prices.map(({ unit }) => unit)
     const quotedValue = own.reduce(
@@ -214,15 +347,14 @@ function breakdownAccounts(
       0,
     )
     const positionalInvested = own.reduce((sum, holding) => sum + holding.invested, 0)
-    // Capital the account carries that no position explains: the opening balance
-    // and the movements without instrument or units.
-    const otherInvested = (invested.get(account.id) ?? 0) - positionalInvested
+    // Capital the account carries that no position held explains.
+    const otherInvested = investedCapital(ledger, at) - positionalInvested
     const unquotedInvested = own.reduce(
       (sum, holding, index) =>
         unitPrices[index] === null ? sum + Math.max(0, holding.invested) : sum,
       0,
     )
-    const accountValue = computeInvestmentValue(state, account.id, month)
+    const accountValue = bookValue(ledger, at)
     const estimate = Math.max(0, accountValue - quotedValue)
     const estimateBase = unquotedInvested + Math.max(0, otherInvested)
     const estimated = (capital: number) =>
@@ -230,38 +362,138 @@ function breakdownAccounts(
 
     const rows = own.map((holding, index) => {
       const price = unitPrices[index]
-      const priced = price !== null
-      const value = priced ? holding.units * price : estimated(holding.invested)
-      const gain = round2(value - holding.invested)
-      return {
-        accountId: account.id,
-        instrumentId: holding.instrument.id,
-        symbol: holding.instrument.symbol,
-        instrumentType: holding.instrument.type,
-        units: round8(holding.units),
-        averagePrice: holding.boughtUnits > 0 ? holding.boughtCost / holding.boughtUnits : null,
-        invested: round2(holding.invested),
-        value: round2(value),
-        priced,
+      return toPosition(holding, {
+        value: price === null ? estimated(holding.invested) : holding.units * price,
+        priced: price !== null,
         conversion: prices[index].conversion,
-        gain,
-        returnPct: returnPercent(gain, holding.invested),
-        weight: 0,
-        lastMovementDate: holding.lastMovementDate,
-      }
+      })
     })
-    const total = rows.reduce((sum, row) => sum + row.value, 0)
-    for (const row of rows) row.weight = total > 0 ? (row.value / total) * 100 : 0
     breakdowns.push({
-      positions: rows.toSorted((a, b) => b.value - a.value),
+      positions: weighted(rows),
       other: {
-        accountId: account.id,
+        accountId,
         invested: round2(otherInvested),
         value: round2(estimated(otherInvested)),
       },
     })
   }
   return breakdowns
+}
+
+/**
+ * Whether anything in the account has been quoted since its latest close:
+ * held then or traded later, even if none of it is left. A source counts too,
+ * so the account does not change rule while its quotes are on their way.
+ */
+function hasBeenQuoted(state: State, moves: readonly AccountMove[], since: number): boolean {
+  const ids = new Set([
+    ...costOfHeld(moves, since).keys(),
+    ...moves.filter((move) => move.at > since).map((move) => move.instrumentId),
+  ])
+  return state.instruments.some(
+    (instrument) =>
+      ids.has(instrument.id) &&
+      (Boolean(instrument.provider) ||
+        quotePrice(state.quotes[instrument.id], instrument, baseCurrencyOf(state)) !== null),
+  )
+}
+
+/**
+ * What each investment account is worth today (ADR 0013). What has a quote is
+ * worth units × price at today's rate; the rest keeps the value `unquotedValues`
+ * gives it, whatever the quoted part does. An account where nothing has been
+ * quoted is worth its book value.
+ */
+function accountsToday(
+  state: State,
+  month: Month,
+  options: Pick<PositionOptions, 'accountId' | 'fxRates' | 'ledgers'>,
+): Map<string, AccountToday> {
+  const baseCurrency = baseCurrencyOf(state)
+  const at = monthEnd(state.year, month)
+  const context = { instruments: instrumentsById(state), baseCurrency, fxRates: options.fxRates }
+  const result = new Map<string, AccountToday>()
+
+  for (const [accountId, ledger] of options.ledgers ?? investmentLedgers(state)) {
+    if (options.accountId !== undefined && accountId !== options.accountId) continue
+    const { moves, startingCash, holdings } = accountRecords(accountId, ledger, at, context)
+    const own = holdings.map((holding) => ({
+      holding,
+      price: priceInBase(
+        quotePrice(state.quotes[holding.instrument.id], holding.instrument, baseCurrency),
+        holding.units,
+        baseCurrency,
+        options.fxRates,
+      ),
+    }))
+    const close = latestClose(ledger, at)
+    const rest = unquotedValues({
+      startingCash,
+      close,
+      moves,
+      unquoted: own
+        .filter(({ price }) => price.unit === null)
+        .map(({ holding }) => holding.instrument.id),
+    })
+    // Where nothing has been quoted the account's value is the known figure and the parts follow it.
+    const book = hasBeenQuoted(state, moves, close.at) ? null : bookValue(ledger, at)
+    const restTotal = sum(rest.byInstrument.values()) + rest.other
+    const scale = book === null ? 1 : restTotal > 0 ? Math.max(0, book) / restTotal : 0
+
+    const values = own.map(({ holding, price }) =>
+      price.unit === null
+        ? (rest.byInstrument.get(holding.instrument.id) ?? 0) * scale
+        : holding.units * price.unit,
+    )
+    const positions = own.map(({ holding, price }, index) =>
+      toPosition(holding, {
+        value: values[index],
+        priced: price.unit !== null,
+        conversion: price.conversion,
+      }),
+    )
+    // The total adds the parts before rounding them: it may be a cent away from what they show.
+    const positionsValue = sum(values)
+    const other = book === null ? rest.other : book - positionsValue
+    // What was sold out left its result in the account's capital, not in money with no instrument.
+    const otherInvested =
+      book === null
+        ? startingCash +
+          sum(moves.filter((move) => move.instrumentId === null).map((move) => move.amount))
+        : investedCapital(ledger, at) - sum(own.map(({ holding }) => holding.invested))
+    result.set(accountId, {
+      value: round2(positionsValue + other),
+      quoted: own.some(({ price }) => price.unit !== null),
+      positions: weighted(positions),
+      other: { accountId, invested: round2(otherInvested), value: round2(other) },
+    })
+  }
+  return result
+}
+
+/**
+ * The investment of the calendar's month at market: the one figure every
+ * section shows for it. `date` is today's ISO day; the active year does not matter.
+ */
+export function buildInvestmentToday(
+  state: State,
+  { date, fxRates }: { date: string; fxRates?: ExchangeRates },
+): InvestmentToday {
+  const year = Number(date.slice(0, 4))
+  const month = asMonth(Number(date.slice(5, 7))) ?? 12
+  return { year, month, accounts: accountsToday({ ...state, year }, month, { fxRates }) }
+}
+
+/** What the accounts hold with no instrument, where it is not negligible. */
+export function listUninstrumented(
+  breakdowns: Iterable<{ other: UninstrumentedHolding }>,
+): UninstrumentedHolding[] {
+  return [...breakdowns]
+    .map(({ other }) => other)
+    .filter(
+      // Negative capital with no value is the gain of what was sold, not a holding.
+      (other) => other.invested >= NEGLIGIBLE_AMOUNT || Math.abs(other.value) >= NEGLIGIBLE_AMOUNT,
+    )
 }
 
 /**
@@ -279,16 +511,13 @@ export function buildAccountHoldings(
   month: MonthOrStart,
   options: PositionOptions = {},
 ): { positions: AccountPosition[]; uninstrumented: UninstrumentedHolding[] } {
-  const breakdowns = breakdownAccounts(state, month, options)
+  const currentMonth = options.quotes ? asMonth(month) : null
+  const breakdowns = currentMonth
+    ? [...accountsToday(state, currentMonth, options).values()]
+    : breakdownAccounts(state, month, options)
   return {
     positions: breakdowns.flatMap(({ positions }) => positions),
-    uninstrumented: breakdowns
-      .map(({ other }) => other)
-      .filter(
-        (other) =>
-          Math.abs(other.invested) >= NEGLIGIBLE_AMOUNT ||
-          Math.abs(other.value) >= NEGLIGIBLE_AMOUNT,
-      ),
+    uninstrumented: listUninstrumented(breakdowns),
   }
 }
 

@@ -1,6 +1,5 @@
 import type { Month } from '../../lib/month'
 import {
-  computeInvestmentValue,
   getWealthByMonth,
   type Entity,
   type Snapshot,
@@ -13,6 +12,9 @@ import { categoryNameOf } from '../../lib/categories'
 import { savingGoals as deriveSavingGoals, wealthGoalOf } from '../../lib/goals'
 import { snapshotsByMonth } from '../../lib/wealth-snapshots'
 import { getInvestmentBuckets } from '../investment/buckets'
+import { investmentLedgers } from '../investment/account-ledger'
+import { investmentValuesAt } from '../investment/calculations'
+import type { InvestmentToday } from '../investment/investment-today'
 import { MOVEMENT_TYPES } from '../transactions/movement-types'
 
 export type GoalGroup = 'net' | 'investment'
@@ -104,30 +106,29 @@ export function goalGroup(key: GoalKey): GoalGroup {
   return SLOTS[key].group
 }
 
-function buildCurrentMap(state: State, month: Month): Record<GoalKey, number> {
+function buildCurrentMap(
+  state: State,
+  month: Month,
+  today: InvestmentToday | undefined,
+): Record<GoalKey, number> {
   const investmentAccounts = accountsOfKind(state.accounts, 'investment') as Entity[]
   // The active year's snapshots by month: a derived reading (#610).
   const monthlySnapshots: Record<string, Snapshot> = snapshotsByMonth(
     state.wealthSnapshots,
     state.year,
   )
+  const valuesAt = investmentValuesAt(investmentLedgers(state), today)
   const wealth = getWealthByMonth(
     month,
     state.accounts as Entity[],
     state.transactions as Transaction[],
     monthlySnapshots,
+    valuesAt(state.year, month),
   )
   const { fundsValue, cryptoValue } = getInvestmentBuckets(
     investmentAccounts,
     month,
-    (assetId, targetMonth) =>
-      computeInvestmentValue(
-        assetId,
-        targetMonth,
-        investmentAccounts,
-        state.transactions as Transaction[],
-        monthlySnapshots,
-      ),
+    (assetId, targetMonth) => valuesAt(state.year, targetMonth)(assetId),
   )
 
   return {
@@ -257,8 +258,14 @@ export function buildSavingGoals(state: State): SavingGoalRowViewModel[] {
   })
 }
 
-export function buildGoalsViewModel(state: State, month: Month, now = new Date()): GoalsViewModel {
-  const currentMap = buildCurrentMap(state, month)
+/** `today` puts the investment of the current month at market (`buildInvestmentToday`). */
+export function buildGoalsViewModel(
+  state: State,
+  month: Month,
+  now = new Date(),
+  today?: InvestmentToday,
+): GoalsViewModel {
+  const currentMap = buildCurrentMap(state, month, today)
   const measured = ORDER.map((key) => ({
     group: SLOTS[key].group,
     row: measure(key, wealthGoalOf(state.goals, key), currentMap[key], now),
@@ -322,9 +329,10 @@ export function previewGoalEdit(
   key: GoalKey,
   draft: GoalDraft,
   now = new Date(),
+  today?: InvestmentToday,
 ): GoalEditPreview {
   const group = goalGroup(key)
-  const before = buildGoalsViewModel(state, month, now)
+  const before = buildGoalsViewModel(state, month, now, today)
   const existing = wealthGoalOf(state.goals, key)
   const applied: Goal = {
     id: existing?.id ?? '',
@@ -337,7 +345,7 @@ export function previewGoalEdit(
   const goals = existing
     ? state.goals.map((goal) => (goal.id === existing.id ? applied : goal))
     : [...state.goals, applied]
-  const after = buildGoalsViewModel({ ...state, goals }, month, now)
+  const after = buildGoalsViewModel({ ...state, goals }, month, now, today)
   const rows = [...after.net.rows, ...after.investment.rows]
   const row = rows.find((item) => item.key === key)!
   const names = Object.fromEntries(rows.map((item) => [item.key, item.name])) as Record<

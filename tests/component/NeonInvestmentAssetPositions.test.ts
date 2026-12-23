@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { ExchangeRates } from '../../src/domain/investment/exchange-rates'
 import { buildPositionEvolution } from '../../src/domain/investment/position-evolution'
+import { buildInvestmentToday } from '../../src/domain/investment/positions'
 import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/view-model'
 import type { Month } from '../../src/lib/month'
 import { assetDetail } from '../../src/neon/sections/investment/asset-view-model'
@@ -79,7 +80,12 @@ function cryptoDetail(
     wealthSnapshots: [{ id: 'snap-2026-03', year: 2026, month: 3, balances: { crypto: 12000 } }],
     contributions: [],
   })
-  const vm = buildInvestmentDashboardViewModel(state, 3, 'simple', { quotes: true, fxRates })
+  const vm = buildInvestmentDashboardViewModel(
+    state,
+    3,
+    'simple',
+    buildInvestmentToday(state, { date: '2026-03-20', fxRates }),
+  )
   // BTC has monthly closes; ETH has none and takes its share of the account.
   const evolution = withEvolution
     ? buildPositionEvolution(state, 'crypto', 3, {
@@ -102,7 +108,8 @@ describe('NeonInvestmentAssetPositions', () => {
     expect(btc).toContain('2.000\u00a0€')
     expect(btc).not.toContain('Sin cotización')
     expect(eth).toContain('Sin cotización')
-    expect(eth).toContain('2.000,00')
+    // A quinta parte de los 12.000 € del cierre, lo que costó de la cuenta: no lo que deja BTC.
+    expect(eth).toContain('2.400,00')
   })
 
   it.each<{ name: string; fxRates: ExchangeRates; value: string; conversion: string }>([

@@ -1,7 +1,3 @@
-import {
-  computeInvestedCapitalByAsset,
-  computeInvestmentValue,
-} from '../../../domain/investment/calculations'
 import { getContributionEntriesFromSnapshots } from '../../../domain/investment/contributions'
 import { isTrade } from '../../../domain/transactions/movement-types'
 import type { AccountPosition } from '../../../domain/investment/positions'
@@ -22,7 +18,7 @@ import {
 } from '../../../lib/format'
 import { computeContributionMetrics, type ContributionEntry } from '../../../lib/finance-core'
 import type { InvestmentGrouping } from '../../../lib/investment-grouping'
-import { ALL_MONTHS, YEAR_START, type Month, type MonthOrStart } from '../../../lib/month'
+import { ALL_MONTHS, type Month } from '../../../lib/month'
 import { toSnapshotDate } from '../../../scripts/contribution-workflow'
 import { niceStep } from '../../ui/line-chart'
 import type { State } from '../../../scripts/types'
@@ -108,6 +104,11 @@ export function signedPct(value: number, digits = 1): string {
   return formatPercent(value, { digits, signed: true })
 }
 
+/** A simple return; «—» when nothing went in, for «0 %» would say it neither won nor lost. */
+function returnText(pct: number, invested: number): string {
+  return invested > 0 ? signedPct(pct) : '—'
+}
+
 export interface PeriodFigure {
   key: 'return' | 'value' | 'invested'
   label: string
@@ -133,7 +134,7 @@ export function periodFigures(
     {
       key: 'return',
       label: isSimple ? 'Rentabilidad' : 'Rentabilidad TWR',
-      value: signedPct(isSimple ? vm.displayReturn : twr),
+      value: isSimple ? returnText(vm.displayReturn, vm.investedCapital) : signedPct(twr),
       sub: isSimple ? formatSignedMoney(vm.gain) : '',
       tone: toneOf(isSimple ? vm.gain : twr),
     },
@@ -516,8 +517,9 @@ export function leadFigure(
   const worth = at === null ? vm.portfolioValue : values[at]
   let gain = vm.gain
   let ret = isSimple ? vm.displayReturn : (twr.at(-1) ?? 0)
+  let invested = vm.investedCapital
   if (at !== null) {
-    const invested = vm.valueSeries[1].values[at]
+    invested = vm.valueSeries[1].values[at]
     gain = worth - invested
     ret = isSimple ? (invested > 0 ? (gain / invested) * 100 : 0) : (twr[at] ?? 0)
   }
@@ -527,7 +529,7 @@ export function leadFigure(
     gain: isSimple
       ? `${gain > 0.005 ? '+' : gain < -0.005 ? MINUS : ''}${wholeMoney(Math.abs(gain))}`
       : '',
-    ret: signedPct(ret),
+    ret: isSimple ? returnText(ret, invested) : signedPct(ret),
     tone: toneOf(shown),
     falling: shown < -0.005,
     when: at === null ? null : at === 0 ? `Inicio de ${year}` : `${MONTH_ABBR[at - 1]} ${year}`,
@@ -654,16 +656,11 @@ export function sparkPath(values: readonly number[]): string {
  * evolution is the period's: from the year's opening value, discounting what
  * went in since, so a purchase doesn't read as a gain.
  */
-export function accountRows(
-  state: State,
-  vm: InvestmentDashboardViewModel,
-  month: Month,
-): AccountRow[] {
-  const points: MonthOrStart[] = [YEAR_START, ...ALL_MONTHS.filter((m) => m <= month)]
+export function accountRows(vm: InvestmentDashboardViewModel): AccountRow[] {
   return vm.accounts.map((account) => {
-    const values = points.map((point) => computeInvestmentValue(state, account.id, point))
-    const invested = points.map((point) => computeInvestedCapitalByAsset(state, account.id, point))
-    const last = points.length - 1
+    const values = account.evolution.map((point) => point.value)
+    const invested = account.evolution.map((point) => point.invested)
+    const last = values.length - 1
     const flows = invested[last] - invested[0]
     const base = values[0] + Math.max(0, flows)
     const changeValue = base > 0 ? ((values[last] - values[0] - flows) / base) * 100 : 0
@@ -676,9 +673,7 @@ export function accountRows(
       weight: formatPercent(account.weight, { digits: 1 }),
       weightPct: account.weight,
       value: formatMoney(account.value),
-      gain: formatSignedMoney(account.gain),
-      ret: signedPct(account.returnPct),
-      tone: toneOf(account.gain),
+      ...resultFigures(account),
       spark: sparkPath(values.map((value, index) => value - invested[index])),
       change,
       changeTone: toneOf(changeValue),

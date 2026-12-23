@@ -1,25 +1,18 @@
-import type { Month, MonthOrStart } from '../../lib/month'
+import type { MonthOrStart } from '../../lib/month'
 import {
   computeAccountBalance as coreAccountBalance,
-  computeInvestmentValue as coreInvestmentValue,
-  getWealthByMonth as coreWealthByMonth,
-  movementBelongsToInvestmentAsset,
   type Entity,
   type Snapshot,
   type Transaction,
-  type WealthTotals,
 } from '../../lib/finance-core'
-import { accountsOfKind } from '../../lib/accounts'
 import { snapshotsByMonth } from '../../lib/wealth-snapshots'
 import { findLiquidityTargets } from '../../scripts/contribution-workflow'
 import type { State } from '../../scripts/types'
 import { isTrade } from '../transactions/movement-types'
 import { round2 } from '../../scripts/utils'
+import { bookValue, monthEnd, type InvestmentLedgers } from './account-ledger'
+import { todayAccountsAt, type InvestmentToday } from './investment-today'
 
-/** The investment accounts of the one collection (#608): a derived reading. */
-function assets(state: State): Entity[] {
-  return accountsOfKind(state.accounts, 'investment') as Entity[]
-}
 function accounts(state: State): Entity[] {
   return state.accounts as Entity[]
 }
@@ -31,8 +24,24 @@ function snapshots(state: State): Record<string, Snapshot> {
   return snapshotsByMonth(state.wealthSnapshots, state.year)
 }
 
-export function computeInvestmentValue(state: State, assetId: string, month: MonthOrStart): number {
-  return coreInvestmentValue(assetId, month, assets(state), transactions(state), snapshots(state))
+/**
+ * What each investment account is worth at any month end: by its closes and
+ * movements, of whatever year, and at market in the month of `today`. The one
+ * reading of it for every section.
+ */
+export function investmentValuesAt(
+  ledgers: InvestmentLedgers,
+  today?: InvestmentToday,
+): (year: number, month: MonthOrStart) => (accountId: string) => number {
+  return (year, month) => {
+    const atMarket = todayAccountsAt(today, year, month)
+    return (accountId) => {
+      const ledger = ledgers.get(accountId)
+      return (
+        atMarket?.get(accountId)?.value ?? (ledger ? bookValue(ledger, monthEnd(year, month)) : 0)
+      )
+    }
+  }
 }
 
 export function computeAccountBalance(
@@ -47,10 +56,6 @@ export function computeAccountBalance(
     transactions(state),
     snapshots(state),
   )
-}
-
-export function wealthByMonth(state: State, month: MonthOrStart): WealthTotals {
-  return coreWealthByMonth(month, accounts(state), transactions(state), snapshots(state))
 }
 
 export function resolveInvestmentCategory(
@@ -68,51 +73,9 @@ export function resolveInvestmentCategory(
   return investmentCategory(String(fallbackCategory || '').trim())
 }
 
-export function computeInvestedCapital(state: State, month: Month): number {
-  const openingCapital = assets(state).reduce(
-    (sum, item) => sum + Number(item.openingBalance || 0),
-    0,
-  )
-  const contributions = state.transactions
-    .filter((item) => isTrade(item.type) && Number(item.month) <= month)
-    .reduce((sum, item) => sum + Number(item.amount || 0), 0)
-  return round2(openingCapital + contributions)
-}
-
-export function computeInvestedCapitalByAsset(
-  state: State,
-  assetId: string,
-  month: MonthOrStart,
-): number {
-  const asset = assets(state).find((item) => item.id === assetId)
-  if (!asset) {
-    return 0
-  }
-  const openingCapital = Number(asset.openingBalance || 0)
-  const contributions = state.transactions.reduce((sum, item) => {
-    if (!isTrade(item.type)) return sum
-    if (Number(item.month) > month) return sum
-    if (!movementBelongsToInvestmentAsset(item, asset as Entity)) return sum
-    return sum + Number(item.amount || 0)
-  }, 0)
-  return round2(openingCapital + contributions)
-}
-
 export function computeTwrLiquidityValue(state: State, month: MonthOrStart): number {
   const matched = findLiquidityTargets(state.accounts, state.twrLiquidityAccountIds).matched
   return round2(
     matched.reduce((sum, account) => sum + computeAccountBalance(state, account.id, month), 0),
   )
-}
-
-export function computeInvestmentPortfolioValueForReturnMode(
-  state: State,
-  month: MonthOrStart,
-  mode: 'simple' | 'twr',
-): number {
-  const wealth = wealthByMonth(state, month)
-  if (mode !== 'twr') {
-    return round2(wealth.investment)
-  }
-  return round2(wealth.investment + computeTwrLiquidityValue(state, month))
 }

@@ -5,6 +5,9 @@ import { asMonth } from '../../lib/month'
 import { round2 } from '../../lib/number'
 import { snapshotsByMonth } from '../../lib/wealth-snapshots'
 import type { State, Transaction, TransactionType } from '../../scripts/types'
+import { investmentLedgers } from '../investment/account-ledger'
+import { investmentValuesAt } from '../investment/calculations'
+import type { InvestmentToday } from '../investment/investment-today'
 import { hasTypeRestriction, registryMatcher, type RegistryFilters } from '../transactions/registry'
 import { MOVEMENT_TYPES, isTransfer, type MovementTypeTraits } from '../transactions/movement-types'
 import type { MonthlyReportPeriod } from './period'
@@ -176,8 +179,10 @@ export function buildMonthlyReportViewModel(input: {
   period: MonthlyReportPeriod
   filters: RegistryFilters
   today: string
+  /** The investment at market, for the position (`buildInvestmentToday`). */
+  investmentToday?: InvestmentToday
 }): MonthlyReportViewModel {
-  const { state, period, filters, today } = input
+  const { state, period, filters, today, investmentToday } = input
   const accountName = (id: string): string =>
     state.accounts.find((account) => account.id === id)?.name ?? id
   const inPeriod = selectReportTransactions({
@@ -212,6 +217,7 @@ export function buildMonthlyReportViewModel(input: {
     state.accounts,
     state.transactions,
     snapshotsByMonth(state.wealthSnapshots, state.year),
+    investmentValuesAt(investmentLedgers(state), investmentToday)(state.year, month),
   )
 
   return {

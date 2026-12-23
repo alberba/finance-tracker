@@ -15,6 +15,7 @@ import type { Category, Goal, GoalKey } from '../scripts/types'
 import { MOVEMENT_TYPES } from '../domain/transactions/movement-types'
 import { round2 } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
+import { useMarketStore } from './market'
 import { useSyncStore } from './sync'
 import { useUiStore } from './ui'
 
@@ -22,15 +23,30 @@ export type SavingGoalInput = Omit<Goal, 'id' | 'key'>
 
 export const useGoalsStore = defineStore('goals', () => {
   const financialStateStore = useFinancialStateStore()
+  const marketStore = useMarketStore()
   const uiStore = useUiStore()
   const { showToast } = useToast()
 
   /** The month the goals are measured at: the one Inversión analyses. */
   const month = computed(() => uiStore.ui.investmentMonth)
-  const viewModel = computed(() => buildGoalsViewModel(financialStateStore.state, month.value))
+  const viewModel = computed(() =>
+    buildGoalsViewModel(
+      financialStateStore.state,
+      month.value,
+      new Date(),
+      marketStore.investmentToday,
+    ),
+  )
 
   function preview(key: GoalKey, draft: GoalDraft) {
-    return previewGoalEdit(financialStateStore.state, month.value, key, draft)
+    return previewGoalEdit(
+      financialStateStore.state,
+      month.value,
+      key,
+      draft,
+      new Date(),
+      marketStore.investmentToday,
+    )
   }
 
   /**
