@@ -1,22 +1,26 @@
 <script setup lang="ts">
-import { onMounted, shallowRef } from 'vue'
+import { computed, onMounted, shallowRef } from 'vue'
 
 import { fetchSession, type ClientSession } from '../../../lib/client/session'
 import { runClientHttp } from '../../../lib/client/runtime'
 import { isDemoMode } from '../../../scripts/demo-mode'
 import { logOut } from '../../../scripts/app/logout'
+import { useSyncStore } from '../../../stores/sync'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonSettingsBlock from './NeonSettingsBlock.vue'
 
 // Cuenta: who is signed in and «Cerrar sesión», so signing out does not depend
 // on the frame having a user menu.
+const syncStore = useSyncStore()
 const session = shallowRef<ClientSession | null>(null)
+const email = computed(() => syncStore.email ?? session.value?.user?.email ?? 'Usuario')
 const busy = shallowRef(false)
 const failed = shallowRef(false)
 const demo = isDemoMode()
 
 onMounted(async () => {
-  if (demo) return
+  // The page already says who it was rendered for; only ask when it does not.
+  if (demo || syncStore.email) return
   session.value = await runClientHttp(fetchSession()).catch(() => null)
 })
 
@@ -47,7 +51,7 @@ async function signOut(): Promise<void> {
     >
       <span class="grid min-w-0">
         <span class="truncate text-[16px] font-bold" data-account-email>
-          {{ session?.user?.email ?? 'Usuario' }}
+          {{ email }}
         </span>
         <span class="text-muted text-meta"
           >Cerrar sesión borra la caché local de este dispositivo</span

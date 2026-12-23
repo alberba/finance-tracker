@@ -27,10 +27,15 @@ export const useReportsStore = defineStore('reports', () => {
   /** Una recarga invalida las páginas que se estaban añadiendo. */
   let generation = 0
 
-  /** Carga la primera página; dos llamadas simultáneas comparten una sola petición. */
+  /**
+   * Carga la primera página; dos llamadas simultáneas comparten una sola petición.
+   * Con una lista ya cargada, la recarga va por detrás sin volver a «cargando».
+   */
   function refresh(options: { force?: boolean } = {}): Promise<void> {
     if (pending) return pending
-    if (reports.value.length === 0 || options.force) status.value = 'loading'
+    if (reports.value.length === 0 || (options.force && status.value !== 'ready')) {
+      status.value = 'loading'
+    }
     error.value = ''
     loadMoreError.value = ''
     generation += 1

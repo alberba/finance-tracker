@@ -103,6 +103,14 @@ comando (mismo `commandId` y contenido) queda para un reenvío idempotente; solo
 nuevo o un reintento explícito tras un rechazo definitivo usan un `commandId` nuevo, conservando
 la identidad de la entidad.
 
+El arranque enseña primero esa caché y habla con el servidor después: la página trae la identidad
+(`src/lib/client/page-identity.ts`), `init` avisa con `onReadable` en cuanto lo local está en el
+`State`, y `startupPending` dice que el servidor aún no ha respondido. Lo que decide con datos que
+otro dispositivo pudo cambiar (abrir el asistente, generar vencimientos) espera a esa respuesta.
+La petición sale ya desde el `<head>` (`src/lib/client/early-bootstrap.ts`), sin esperar al código.
+`/api/bootstrap` contesta `304` si el `ETag` guardado sigue valiendo; ese `ETag` se olvida en cuanto
+se incorpora cualquier cambio a la copia, porque deja de ser la que el servidor describió.
+
 ADR 0003 rebasa contra la versión, no contra una edición posterior. Por eso las escrituras de una
 misma regla recurrente se publican en orden de aceptación y ninguna sale mientras otra anterior
 siga sin resolver. Cada módulo detalla sus garantías en su cabecera: `movement-publication.ts`,

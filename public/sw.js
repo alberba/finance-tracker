@@ -24,11 +24,15 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(keys.filter((key) => key !== CACHE_VERSION).map((key) => caches.delete(key))),
-      ),
+    Promise.all([
+      caches
+        .keys()
+        .then((keys) =>
+          Promise.all(keys.filter((key) => key !== CACHE_VERSION).map((key) => caches.delete(key))),
+        ),
+      // The browser asks for the page while this worker is still starting up.
+      self.registration.navigationPreload?.enable(),
+    ]),
   )
   self.clients.claim()
 })
@@ -37,21 +41,29 @@ self.addEventListener('fetch', (event) => {
   const request = event.request
   const url = new URL(request.url)
 
-  if (
-    request.method !== 'GET' ||
-    url.origin !== self.location.origin ||
-    url.pathname.startsWith('/api/') ||
-    url.pathname === '/login'
-  ) {
+  if (request.mode === 'navigate' && url.pathname === '/login') {
+    // Whoever signs in next must not get, offline, a page rendered for the previous user.
+    event.waitUntil(forgetPages())
+  }
+
+  if (request.method !== 'GET' || url.origin !== self.location.origin) return
+
+  if (url.pathname.startsWith('/api/') || url.pathname === '/login') {
+    // Never cached. A navigation still takes the preloaded answer: left alone, the
+    // browser asks again, and an OAuth callback or a mailed link only works once.
+    if (request.mode === 'navigate') event.respondWith(fromNetwork(event))
     return
   }
 
   if (request.mode === 'navigate') {
-    event.respondWith(networkFirst(request))
+    event.respondWith(networkFirst(event))
     return
   }
 
-  event.respondWith(staleWhileRevalidate(request))
+  // A build file never changes under its name, so its copy needs no second look.
+  event.respondWith(
+    url.pathname.startsWith('/_astro/') ? cacheFirst(event) : staleWhileRevalidate(event),
+  )
 })
 
 self.addEventListener('message', (event) => {
@@ -89,30 +101,61 @@ async function cacheResourceUrls(urls) {
   )
 }
 
-async function networkFirst(request) {
+async function forgetPages() {
+  const cache = await caches.open(CACHE_VERSION)
+  const requests = await cache.keys()
+  await Promise.all(
+    requests.map(async (request) => {
+      const response = await cache.match(request, { ignoreVary: true })
+      if (response?.headers.get('Content-Type')?.includes('text/html')) await cache.delete(request)
+    }),
+  )
+}
+
+/** Stores a copy without holding the response back until it is written. */
+function keepCopy(event, cache, response) {
+  if (response.ok && !response.redirected) {
+    event.waitUntil(cache.put(event.request, response.clone()).catch(() => undefined))
+  }
+}
+
+async function fromNetwork(event) {
+  return (await event.preloadResponse) || fetch(event.request)
+}
+
+async function networkFirst(event) {
+  const { request } = event
   const cache = await caches.open(CACHE_VERSION)
   try {
-    const response = await fetch(request)
-    if (response.ok && !response.redirected) {
-      await cache.put(request, response.clone())
-    }
+    const response = await fromNetwork(event)
+    keepCopy(event, cache, response)
     return response
   } catch {
     return (await cache.match(request)) || (await cache.match('/'))
   }
 }
 
-async function staleWhileRevalidate(request) {
+async function cacheFirst(event) {
+  const cache = await caches.open(CACHE_VERSION)
+  const cached = await cache.match(event.request, { ignoreVary: true })
+  if (cached) return cached
+  const response = await fetch(event.request)
+  keepCopy(event, cache, response)
+  return response
+}
+
+async function staleWhileRevalidate(event) {
+  const { request } = event
   const cache = await caches.open(CACHE_VERSION)
   const cached = await cache.match(request, { ignoreVary: true })
   const network = fetch(request)
-    .then(async (response) => {
-      if (response.ok && !response.redirected) {
-        await cache.put(request, response.clone())
-      }
+    .then((response) => {
+      keepCopy(event, cache, response)
       return response
     })
     .catch(() => null)
+  // The copy may answer first; the refresh still has to finish.
+  event.waitUntil(network)
 
   return cached || (await network) || Response.error()
 }

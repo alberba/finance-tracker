@@ -1,6 +1,6 @@
 // Entrada de cliente que inyecta `@sentry/astro` (`clientInitPath` en
 // `astro.config.ts`). El SDK y `sentry.client.config.js` se cargan cuando la
-// página ya ha cargado y el navegador queda libre (o antes, con el primer fallo
+// página ya se ve y el navegador queda libre (o antes, con el primer fallo
 // de API que reportar: `src/lib/client/sentry-loader.ts`), no en el arranque:
 // así no comparten red ni hilo principal con el primer render.
 //
@@ -8,6 +8,7 @@
 // iniciar el SDK. La traza de carga de página no se pierde: el SDK la abre
 // desde el origen de tiempos de la navegación y lee las métricas web de los
 // observadores con `buffered`.
+import { whenShown } from './src/lib/client/page-shown'
 import { loadSentry } from './src/lib/client/sentry-loader'
 
 const early = []
@@ -30,5 +31,13 @@ function whenIdle() {
   else setTimeout(start, 1000)
 }
 
-if (document.readyState === 'complete') whenIdle()
-else window.addEventListener('load', whenIdle, { once: true })
+// Con la página ya a la vista. Si el arranque no llega a terminar, el SDK carga
+// igualmente: es justo cuando más falta hace.
+let scheduled = false
+function schedule() {
+  if (scheduled) return
+  scheduled = true
+  whenIdle()
+}
+whenShown(schedule)
+setTimeout(schedule, 8000)

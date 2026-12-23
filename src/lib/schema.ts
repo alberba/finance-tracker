@@ -31,34 +31,45 @@ export interface ValidatorOptions {
   readonly onExcessProperty?: 'error' | 'ignore'
 }
 
-export const safeParse = <T>(
+/** Built once per schema: a decoder made again for every row costs as much as the row. */
+const safeParser = <T>(
   schema: Schema.Schema<T>,
-  input: unknown,
-  options: ValidatorOptions = {},
-): SchemaParse<T> => {
+  options: ValidatorOptions,
+): ((input: unknown) => SchemaParse<T>) => {
   const decoder = Schema.decodeUnknownResult(
     schema as unknown as Schema.ConstraintDecoder<unknown, never>,
     { onExcessProperty: options.onExcessProperty ?? 'error' },
   )
-  const result = decoder(input)
-  if (Result.isSuccess(result)) return { success: true, data: result.success as T }
-  return {
-    success: false,
-    // The decoder's message already names the offending path ("at [\"x\"]").
-    issues: [{ path: [], message: result.failure.message }],
+  return (input) => {
+    const result = decoder(input)
+    if (Result.isSuccess(result)) return { success: true, data: result.success as T }
+    return {
+      success: false,
+      // The decoder's message already names the offending path ("at [\"x\"]").
+      issues: [{ path: [], message: result.failure.message }],
+    }
   }
 }
+
+export const safeParse = <T>(
+  schema: Schema.Schema<T>,
+  input: unknown,
+  options: ValidatorOptions = {},
+): SchemaParse<T> => safeParser(schema, options)(input)
 
 export const validator = <S extends Schema.Top>(
   schema: S,
   options: ValidatorOptions = {},
 ): Validator<Schema.Schema.Type<S>> => {
   const typed = schema as unknown as Schema.Schema<Schema.Schema.Type<S>>
+  // On first use: most validators of a page are never asked anything.
+  let parser: ((input: unknown) => SchemaParse<Schema.Schema.Type<S>>) | undefined
+  const parse = (input: unknown) => (parser ??= safeParser(typed, options))(input)
   return {
     schema: typed,
-    safeParse: (input) => safeParse(typed, input, options),
+    safeParse: parse,
     parse: (input) => {
-      const result = safeParse(typed, input, options)
+      const result = parse(input)
       if (result.success) return result.data
       throw new Error(`Valor inválido: ${result.issues.map((issue) => issue.message).join('; ')}`)
     },

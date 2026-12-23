@@ -16,11 +16,7 @@
 
 import { Effect } from 'effect'
 
-import {
-  parseCachedReadModel,
-  READ_MODEL_SHAPE_VERSION,
-  READ_MODEL_COLLECTIONS,
-} from './sync-read-model'
+import { parseCachedReadModel, READ_MODEL_SHAPE_VERSION } from './sync-read-model'
 import type { SyncBootstrap } from './state-projection'
 import { attemptStorage, ClientStorage, type ClientStorageError } from './storage'
 
@@ -292,6 +288,27 @@ export const discardReadModelCache = (): Effect.Effect<void, ClientStorageError,
     await txDone(tx)
   })
 
+/** The cached read model and the bootstrap `ETag` it is a faithful copy of, if any. */
+export interface CachedReadModel {
+  readonly model: SyncBootstrap
+  readonly etag: string | null
+}
+
+interface BootstrapRow {
+  key: string
+  value: unknown
+  etag?: string | null
+  decodedBy?: string
+}
+
+/**
+ * The build that decoded the rows, by this chunk's hashed name (a change in the
+ * decoders renames it too). A model decoded by another build is validated again and
+ * still paints the first screen, but its `ETag` is not offered to the server, so the next full
+ * read decodes everything again with the current code.
+ */
+const DECODER_BUILD = import.meta.url
+
 /**
  * Loads the cached read model through the same per-entity decoders the
  * network enters by (#620). A cache from another shape version, or one
@@ -299,20 +316,38 @@ export const discardReadModelCache = (): Effect.Effect<void, ClientStorageError,
  * and `null` is returned so startup falls through to a full sync.
  */
 export const loadCachedReadModel = (): Effect.Effect<
-  SyncBootstrap | null,
+  CachedReadModel | null,
   ClientStorageError,
   ClientStorage
 > =>
   Effect.gen(function* () {
-    const bootstrap = yield* getCachedBootstrap<unknown>()
-    if (bootstrap === null) return null
-    const shapeVersion = yield* getReadModelShapeVersion()
-    if (shapeVersion !== READ_MODEL_SHAPE_VERSION) {
+    // One transaction: another tab must not swap the model between its rows and its ETag.
+    const cached = yield* withCache('No se pudo leer el bootstrap de la caché.', async (db) => {
+      const meta = db.transaction(META_STORE, 'readonly').objectStore(META_STORE)
+      const [bootstrap, shape] = await Promise.all([
+        requestToPromise(meta.get(BOOTSTRAP_KEY) as IDBRequest<BootstrapRow | undefined>),
+        requestToPromise(meta.get(SHAPE_VERSION_KEY) as IDBRequest<{ value: number } | undefined>),
+      ])
+      return { bootstrap, shapeVersion: shape?.value }
+    })
+    if (!cached.bootstrap?.value) return null
+    if (cached.shapeVersion !== READ_MODEL_SHAPE_VERSION) {
       yield* discardReadModelCache()
       return null
     }
     try {
-      return parseCachedReadModel(bootstrap)
+      const { value, etag, decodedBy } = cached.bootstrap
+      const sameBuild = decodedBy === DECODER_BUILD
+      return {
+        // This very code already validated it before storing it, and doing it again
+        // is the longest task of a returning visit. In development the chunk's name
+        // does not follow its content, so there it proves nothing.
+        model:
+          sameBuild && import.meta.env.PROD
+            ? (value as SyncBootstrap)
+            : parseCachedReadModel(value),
+        etag: sameBuild ? (etag ?? null) : null,
+      }
     } catch {
       yield* discardReadModelCache()
       return null
@@ -333,12 +368,17 @@ export const wipeIdbCache = (userId: string): Effect.Effect<void, ClientStorageE
   })
 
 /**
- * The rows, complete projection and cursor commit together, including after a crash.
+ * The complete projection and its cursor commit together, including after a crash.
  * Another tab may already have stored a newer revision: that one wins and is returned,
  * so a stale tab can never roll the shared cache back.
+ *
+ * `etag` names the server's bootstrap this model is an exact copy of; a model with
+ * anything folded in afterwards is saved without one. The per-entity stores are only
+ * emptied: nothing reads them, and filling them wrote every row a second time.
  */
 export const saveReadModel = (
   model: SyncBootstrap,
+  etag: string | null = null,
 ): Effect.Effect<SyncBootstrap, ClientStorageError, ClientStorage> =>
   withCache('No se pudo guardar el modelo en la caché.', async (db) => {
     const tx = db.transaction([...READ_MODEL_ENTITY_TYPES, META_STORE], 'readwrite')
@@ -355,11 +395,9 @@ export const saveReadModel = (
         return
       }
       for (const type of READ_MODEL_ENTITY_TYPES) {
-        const store = tx.objectStore(type)
-        store.clear()
-        for (const entity of model[READ_MODEL_COLLECTIONS[type]] ?? []) store.put(entity)
+        tx.objectStore(type).clear()
       }
-      meta.put({ key: BOOTSTRAP_KEY, value: model })
+      meta.put({ key: BOOTSTRAP_KEY, value: model, etag, decodedBy: DECODER_BUILD })
       meta.put({ key: SETTINGS_KEY, value: model.settings })
       meta.put({ key: REVISION_KEY, value: model.revision })
       meta.put({ key: SHAPE_VERSION_KEY, value: READ_MODEL_SHAPE_VERSION })

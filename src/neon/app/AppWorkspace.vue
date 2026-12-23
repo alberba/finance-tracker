@@ -5,26 +5,13 @@ import type { Component } from 'vue'
 import { useFinanceReady } from '../../composables/useFinanceReady'
 import { useUserTheme } from '../../composables/useNeonTheme'
 import type { SectionId } from '../../scripts/types'
+import { reportsLoader, sectionLoaders } from './section-loaders'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useStockEventsStore } from '../../stores/stockevents'
 import { useUiStore } from '../../stores/ui'
 import NeonReportLauncher from '../layout/NeonReportLauncher.vue'
 import NeonSetup from '../onboarding/NeonSetup.vue'
 import NeonTour from '../onboarding/NeonTour.vue'
-
-const sectionLoaders = {
-  dashboard: () => import('../dashboard/NeonDashboardSection.vue'),
-  transactions: () => import('../sections/transactions/NeonTransactionsSection.vue'),
-  budget: () => import('../sections/budget/NeonBudgetSection.vue'),
-  wealth: () => import('../sections/wealth/NeonWealthSection.vue'),
-  investment: () => import('../sections/investment/NeonInvestmentSection.vue'),
-  goals: () => import('../sections/goals/NeonGoalsSection.vue'),
-  settings: () => import('../sections/settings/NeonSettingsSection.vue'),
-  data: () => import('../sections/data/NeonDataSection.vue'),
-} satisfies Record<SectionId, () => Promise<unknown>>
-
-/** «Mis reportes» is a page, not a section. */
-const reportsLoader = () => import('../sections/reports/NeonReportsSection.vue')
 
 const ReportsPage = defineAsyncComponent(reportsLoader)
 
@@ -73,9 +60,7 @@ onMounted(() => {
   // there only competes with the reports request. Data Saver users opt out of
   // background downloads entirely.
   if (props.page === 'reports') return
-  const connection = (
-    navigator as Navigator & { connection?: { saveData?: boolean } }
-  ).connection
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
   if (connection?.saveData) return
 
   const prefetchSections = () => {
@@ -111,9 +96,7 @@ onMounted(() => {
       { immediate: true },
     )
   })
-  void Promise.all([pageLoaded, shown, firstPageLoad.catch(() => undefined)]).then(
-    schedulePrefetch,
-  )
+  void Promise.all([pageLoaded, shown, firstPageLoad.catch(() => undefined)]).then(schedulePrefetch)
 })
 
 const uiStore = useUiStore()
@@ -138,8 +121,9 @@ const canShow = computed(() => financeReady.value || financialStateStore.status 
   <div class="contents" data-finance-workspace>
     <NeonSetup />
     <NeonTour />
-    <template v-if="!canShow" />
-    <ReportsPage v-else-if="isReportsPage" />
+    <!-- «Mis reportes» reads nothing of the financial data: it does not wait for it. -->
+    <ReportsPage v-if="isReportsPage" />
+    <template v-else-if="!canShow" />
     <component :is="activeSectionComponent" v-else :key="currentSection" :is-active="true" />
     <NeonReportLauncher />
   </div>

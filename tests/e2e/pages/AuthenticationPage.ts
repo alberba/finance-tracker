@@ -49,6 +49,15 @@ export class AuthenticationPage {
     )
     return (await mail.json()).text.match(/\b\d{6}\b/)[0] as string
   }
+  /** Bytes of the dashboard's code this page took from the network; `null` if it has not asked for it. */
+  async dashboardCodeDownloaded(): Promise<number | null> {
+    return this.page.evaluate(() => {
+      const entry = (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).find(
+        ({ name }) => /\/NeonDashboardSection\.[^/]+\.js$/.test(name),
+      )
+      return entry ? entry.transferSize : null
+    })
+  }
   async openSecurity() {
     await new FinanceTrackerPage(this.page).open('settings')
     // Desktop scrolls to it from the side index; the mobile frame opens it

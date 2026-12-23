@@ -611,11 +611,18 @@ export const useMovementsStore = defineStore('movements', () => {
   async function refreshSubscriptions(recoveredIds: readonly string[] = []): Promise<void> {
     let generatedIds: string[] = []
     let advancedIds: string[] = []
-    financialStateStore.commitState((draft) => {
-      const materialized = materializeDueSubscriptions(draft, todayISO())
-      generatedIds = materialized.generatedIds
-      advancedIds = materialized.advancedIds
-    })
+    const today = todayISO()
+    // Runs on every startup: a commit copies the whole State, so only with something due.
+    const due = financialStateStore.state.subscriptions.some(
+      (subscription) => subscription.active && subscription.nextChargeDate <= today,
+    )
+    if (due) {
+      financialStateStore.commitState((draft) => {
+        const materialized = materializeDueSubscriptions(draft, today)
+        generatedIds = materialized.generatedIds
+        advancedIds = materialized.advancedIds
+      })
+    }
     if (!(await useSyncStore().runIntention(publishMovementsCreate(generatedIds), false))) {
       showToast('No se pudo guardar el movimiento.')
     }

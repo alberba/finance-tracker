@@ -32,6 +32,14 @@ class MemoryCache {
     this.entries.set(request.url, { request, response: response.clone() })
   }
 
+  async keys(): Promise<Request[]> {
+    return [...this.entries.values()].map(({ request }) => request)
+  }
+
+  async delete(request: Request): Promise<boolean> {
+    return this.entries.delete(request.url)
+  }
+
   async addAll(requests: string[]): Promise<void> {
     for (const path of requests) {
       const request = new Request(new URL(path, ORIGIN))
@@ -43,6 +51,7 @@ class MemoryCache {
 type FetchEventLike = {
   request: Request
   respondWith: (response: Promise<Response>) => void
+  waitUntil: (work: Promise<unknown>) => void
 }
 
 function startServiceWorker() {
@@ -80,7 +89,9 @@ describe('service worker font cache', () => {
     // the font in CORS mode with one.
     await cache.put(
       new Request(url),
-      new Response('unbounded-bytes', { headers: { 'Content-Type': 'font/woff2', Vary: 'Origin' } }),
+      new Response('unbounded-bytes', {
+        headers: { 'Content-Type': 'font/woff2', Vary: 'Origin' },
+      }),
     )
     vi.stubGlobal('fetch', async () => {
       throw new TypeError('offline')
@@ -92,9 +103,39 @@ describe('service worker font cache', () => {
       respondWith: (promise: Promise<Response>) => {
         response = promise
       },
+      waitUntil: () => undefined,
     })
 
     expect(response).toBeDefined()
     await expect(response!.then((value) => value.text())).resolves.toBe('unbounded-bytes')
+  })
+})
+
+describe('service worker page cache', () => {
+  it('forgets the rendered pages when the login opens, so the next user never gets them offline', async () => {
+    const listeners = startServiceWorker()
+    vi.stubGlobal('fetch', async () => new Response('login'))
+    const cache = await caches.open('any')
+    const page = new Request(`${ORIGIN}/movimientos`)
+    const script = new Request(`${ORIGIN}/_astro/app.js`)
+    await cache.put(
+      page,
+      new Response('<html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }),
+    )
+    await cache.put(script, new Response('js', { headers: { 'Content-Type': 'text/javascript' } }))
+
+    let work: Promise<unknown> | undefined
+    listeners.get('fetch')?.({
+      // A navigation request cannot be built by hand.
+      request: { url: `${ORIGIN}/login`, method: 'GET', mode: 'navigate' } as Request,
+      respondWith: () => undefined,
+      waitUntil: (promise) => {
+        work = promise
+      },
+    })
+    await work
+
+    expect(await cache.match(page)).toBeUndefined()
+    expect(await cache.match(script)).toBeDefined()
   })
 })

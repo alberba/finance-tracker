@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SETUP_LAST_STEP, useSetup, useSetupAutoOpen } from '../../src/composables/useSetup'
 import { syncSettingsUpdate } from '../../src/lib/client/command-mapping'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
+import { useSyncStore } from '../../src/stores/sync'
 import { useUiStore } from '../../src/stores/ui'
 
 vi.mock('../../src/lib/client/command-mapping', async () => {
@@ -45,6 +46,19 @@ describe('useSetup', () => {
     await vi.waitFor(() => expect(useUiStore().setupOpen).toBe(true))
     expect(useFinancialStateStore().state.onboardingPresented).toBe(true)
     expect(syncSettingsUpdate).toHaveBeenCalledWith({ onboardingPresented: true })
+    wrapper.unmount()
+  })
+
+  it('does not open over an old local copy when another device finished it', async () => {
+    const sync = useSyncStore()
+    sync.startupPending = true
+    const wrapper = mount(Host)
+    await nextTick()
+    // The server answers: the setup was finished elsewhere.
+    settle({ onboardingPresented: true, onboardingCompleted: true })
+    sync.startupPending = false
+    await nextTick()
+    expect(useUiStore().setupOpen).toBe(false)
     wrapper.unmount()
   })
 

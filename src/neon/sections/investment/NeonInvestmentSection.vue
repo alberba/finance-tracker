@@ -14,6 +14,7 @@ import {
   sameMoneyInIndex,
 } from '../../../domain/investment/benchmarks'
 import { formatSignedMoney } from '../../../lib/format'
+import { recallCloses, rememberCloses } from '../../../lib/client/market-memory'
 import { runClientHttp } from '../../../lib/client/runtime'
 import { fetchBenchmarkCloses } from '../../../services/market-api'
 import { useLiveQuotes } from '../../../composables/useLiveQuotes'
@@ -26,6 +27,7 @@ import {
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useInvestmentStore } from '../../../stores/investment'
 import { useMarketStore } from '../../../stores/market'
+import { useSyncStore } from '../../../stores/sync'
 import { useUiStore } from '../../../stores/ui'
 import NeonBarTitle from '../../ui/NeonBarTitle.vue'
 import NeonButton from '../../ui/NeonButton.vue'
@@ -91,6 +93,7 @@ const props = withDefaults(defineProps<{ isActive?: boolean }>(), { isActive: fa
 const financialStateStore = useFinancialStateStore()
 const investmentStore = useInvestmentStore()
 const marketStore = useMarketStore()
+const syncStore = useSyncStore()
 const ui = useUiStore().ui
 const { dashboardViewModel: vm } = storeToRefs(investmentStore)
 const { openEntrySheet, openInvestmentEntry } = useEntrySheet()
@@ -130,26 +133,35 @@ const figures = computed(() => {
 })
 // The index the chart compares the portfolio with, remembered on this device,
 // and its month closes for the year (empty if it fails: the chart then shows
-// the portfolio alone). While another index loads, the chart keeps the one it
-// has, so it changes once instead of losing a line and gaining it back.
+// the portfolio alone). The closes this device last saw draw at once and the
+// provider's replace them if they changed. While another index loads for the
+// first time, the chart keeps the one it has, so it changes once instead of
+// losing a line and gaining it back.
 const benchmarkId = useStoredChoice(
   'neon-investment-benchmark',
   BENCHMARKS.map((benchmark) => benchmark.id),
   DEFAULT_BENCHMARK,
 )
+const sameCloses = (left: number[], right: number[]) =>
+  left.length === right.length && left.every((close, index) => close === right[index])
 const loadedBenchmark = shallowRef<{ id: string; year: number; closes: number[] } | null>(null)
 watch(
   [benchmarkId, () => state.value.year],
   async ([id, year]) => {
-    let closes: number[] = []
+    const { userId } = syncStore
+    const key = `${id}:${year}`
+    const remembered = recallCloses(userId, key)
+    if (remembered) loadedBenchmark.value = { id, year, closes: remembered }
+    let closes = remembered ?? []
     try {
       closes = await runClientHttp(fetchBenchmarkCloses(id, year))
+      rememberCloses(userId, key, closes)
     } catch {
-      // No index: the chart draws the portfolio on its own.
+      // No fresh index: the remembered one stays or, without it, the portfolio on its own.
     }
-    if (id === benchmarkId.value && year === state.value.year) {
-      loadedBenchmark.value = { id, year, closes }
-    }
+    if (id !== benchmarkId.value || year !== state.value.year) return
+    if (remembered && sameCloses(remembered, closes)) return
+    loadedBenchmark.value = { id, year, closes }
   },
   { immediate: true },
 )

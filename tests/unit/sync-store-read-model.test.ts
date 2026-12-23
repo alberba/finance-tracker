@@ -1,10 +1,13 @@
 import 'fake-indexeddb/auto'
 import { setActivePinia } from 'pinia'
+import { memoryStorage } from '../helpers/memory-storage'
 import { createTestPinia } from '../helpers/pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../src/scripts/demo-mode', () => ({ isDemoMode: () => false }))
 
+import { quoteSourceKey } from '../../src/domain/investment/symbol-matching'
+import { rememberQuotes } from '../../src/lib/client/market-memory'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useSyncStore } from '../../src/stores/sync'
 
@@ -169,5 +172,172 @@ describe('review: read model across devices', () => {
       fee: 1.2,
       declared: true,
     })
+  })
+})
+
+describe('una visita de vuelta', () => {
+  const ACCOUNT_CHANGE = {
+    entityType: 'account',
+    entityId: REMOTE_ACCOUNT.id,
+    changeType: 'create',
+    payload: JSON.stringify(REMOTE_ACCOUNT),
+  }
+
+  /** Otra carga de la página: un store nuevo sobre el almacenamiento que dejó el anterior. */
+  async function nextPage(): Promise<ReturnType<typeof useSyncStore>> {
+    await useSyncStore().dispose()
+    setActivePinia(createTestPinia())
+    return useSyncStore()
+  }
+
+  function withEtag(body: unknown, etag: string): Response {
+    const response = json(body)
+    response.headers.set('ETag', etag)
+    return response
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal('navigator', { onLine: true })
+    vi.stubGlobal('window', new EventTarget())
+    vi.stubGlobal('localStorage', memoryStorage())
+    setActivePinia(createTestPinia())
+  })
+  afterEach(async () => {
+    await useSyncStore().dispose()
+    vi.unstubAllGlobals()
+  })
+
+  it('enseña los datos de este dispositivo sin esperar al servidor', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url === '/api/bootstrap'
+          ? withEtag({ ...EMPTY, accounts: [REMOTE_ACCOUNT] }, '"a"')
+          : json({ revision: 0, changes: [] }),
+      ),
+    )
+    await useSyncStore().init('returning-local-first')
+
+    let answer: (response: Response) => void = () => undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))),
+    )
+    const sync = await nextPage()
+    let started: Promise<void> | undefined
+    await new Promise<void>((resolve) => {
+      started = sync.init('returning-local-first', { onReadable: resolve })
+    })
+
+    expect(useFinancialStateStore().accounts.map(({ name }) => name)).toEqual(['Cuenta remota'])
+    expect(sync.startupPending).toBe(true)
+
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
+    answer(new Response(null, { status: 304 }))
+    await started
+    expect(sync.startupPending).toBe(false)
+    expect(sync.syncStatus).toBe('idle')
+    expect(useFinancialStateStore().accounts).toHaveLength(1)
+  })
+
+  it('aprovecha la petición que hizo la página, pero nunca un 304 sobre otra copia', async () => {
+    const asked = vi.fn(async (url: string) =>
+      url === '/api/bootstrap'
+        ? withEtag({ ...EMPTY, accounts: [REMOTE_ACCOUNT] }, '"a"')
+        : json({ revision: 0, changes: [] }),
+    )
+    vi.stubGlobal('fetch', asked)
+    const bootstraps = () => asked.mock.calls.filter(([url]) => url === '/api/bootstrap').length
+    const early = (etag: string | null, response: Response) => {
+      window.__financeBootstrap = {
+        userId: 'returning-early',
+        etag,
+        startedAt: performance.now(),
+        response: Promise.resolve(response),
+      }
+    }
+
+    early(null, withEtag({ ...EMPTY, accounts: [REMOTE_ACCOUNT] }, '"a"'))
+    await useSyncStore().init('returning-early')
+    expect(useFinancialStateStore().accounts).toHaveLength(1)
+    expect(bootstraps()).toBe(0)
+
+    // Otra pestaña cambió la copia después de que esta página preguntara.
+    early('"otra"', new Response(null, { status: 304 }))
+    await (await nextPage()).init('returning-early')
+    expect(bootstraps()).toBe(1)
+  })
+
+  it('no da por buena con un ETag viejo una copia que ya recibió cambios', async () => {
+    let changes: unknown[] = []
+    const sent: Array<string | undefined> = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: { headers?: Record<string, string> }) => {
+        if (url !== '/api/bootstrap') return json({ revision: changes.length, changes })
+        sent.push(new Headers(init?.headers).get('If-None-Match') ?? undefined)
+        return withEtag(EMPTY, '"vacio"')
+      }),
+    )
+    const sync = useSyncStore()
+    await sync.init('returning-folded-change')
+    changes = [ACCOUNT_CHANGE]
+    window.dispatchEvent(new Event('online'))
+    await vi.waitFor(() => expect(sync.revision).toBe(1))
+    await vi.waitFor(() => expect(sync.syncStatus).toBe('idle'))
+
+    await sync.syncNow({ full: true })
+
+    // Con aquel ETag, un 304 confirmaría una copia que ya no es la del servidor.
+    expect(sent).toEqual([undefined, undefined])
+  })
+
+  it('valora con el último precio visto solo mientras la fuente sea la misma', async () => {
+    const instrument = {
+      id: 'instrument-1',
+      type: 'etf',
+      symbol: 'VWCE',
+      market: 'XETRA',
+      currency: 'EUR',
+      provider: 'yahoo',
+      quoteSymbol: 'VWCE.DE',
+    } as const
+    const link = { id: 'link-1', instrumentId: instrument.id, version: 1 }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url === '/api/bootstrap'
+          ? json({
+              ...EMPTY,
+              instruments: [{ ...instrument, assetClass: instrument.type, userInstrument: link }],
+              userInstruments: [link],
+            })
+          : json({ revision: 0, changes: [] }),
+      ),
+    )
+    const quote = {
+      instrumentId: instrument.id,
+      price: 130,
+      currency: 'EUR',
+      timestamp: '2026-05-04T10:00:00.000Z',
+      fetchedAt: '2026-05-04T10:00:00.000Z',
+      dataType: 'delayed',
+      source: 'yahoo',
+      status: 'fresh',
+      isStale: false,
+      previousClose: null,
+      changePercent: null,
+    } as const
+    const remember = (source: string) =>
+      rememberQuotes('returning-quotes', { [instrument.id]: { source, quote } })
+
+    remember(quoteSourceKey({ ...instrument, quoteSymbol: 'OTRO.DE' }))
+    await useSyncStore().init('returning-quotes')
+    expect(useFinancialStateStore().instruments).toHaveLength(1)
+    expect(useFinancialStateStore().quotes).toEqual({})
+
+    remember(quoteSourceKey(instrument))
+    await (await nextPage()).init('returning-quotes')
+    expect(useFinancialStateStore().quotes[instrument.id]?.price).toBe(130)
   })
 })

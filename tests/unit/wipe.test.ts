@@ -1,6 +1,8 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { recallCloses, rememberCloses } from '../../src/lib/client/market-memory'
+import { memoryStorage } from '../helpers/memory-storage'
 import {
   count,
   enqueue,
@@ -15,12 +17,7 @@ const USER_ID = 'user-wipe-test'
 
 describe('wipeAllClientData', () => {
   beforeEach(() => {
-    const values = new Map<string, string>()
-    vi.stubGlobal('localStorage', {
-      getItem: (key: string) => values.get(key) ?? null,
-      setItem: (key: string, value: string) => values.set(key, value),
-      removeItem: (key: string) => values.delete(key),
-    })
+    vi.stubGlobal('localStorage', memoryStorage())
   })
 
   afterEach(() => vi.unstubAllGlobals())
@@ -45,5 +42,14 @@ describe('wipeAllClientData', () => {
     const reopenedOutbox = await openStorage(USER_ID)
     expect(await count(reopenedOutbox)).toBe(0)
     reopenedOutbox.close()
+  })
+  it('forgets the prices of the user who leaves and only theirs', async () => {
+    rememberCloses(USER_ID, 'VWCE:2026', [100, 110])
+    rememberCloses('someone-else', 'VWCE:2026', [100, 110])
+
+    await wipeAllClientData(USER_ID)
+
+    expect(recallCloses(USER_ID, 'VWCE:2026')).toBeNull()
+    expect(recallCloses('someone-else', 'VWCE:2026')).toEqual([100, 110])
   })
 })

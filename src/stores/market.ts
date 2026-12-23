@@ -11,6 +11,7 @@ import {
 } from '../domain/investment/symbol-matching'
 import { fetchMarketQuotes } from '../services/market-api'
 import { runClientHttp } from '../lib/client/runtime'
+import { rememberQuotes } from '../lib/client/market-memory'
 import type { Instrument, InstrumentType } from '../scripts/types'
 import { newId } from '../lib/client/ids'
 import { syncCreate, syncUpdate, syncRemove } from '../lib/client/command-mapping'
@@ -304,6 +305,17 @@ export const useMarketStore = defineStore('market', () => {
         financialStateStore.commitState((draft) => {
           draft.quotes = { ...draft.quotes, ...nextQuotes }
         })
+        if (!isReadOnlyDemoActive()) {
+          rememberQuotes(
+            syncStore.userId,
+            Object.fromEntries(
+              instruments.value.flatMap((instrument) => {
+                const quote = quotes.value[instrument.id]
+                return quote ? [[instrument.id, { source: quoteSourceKey(instrument), quote }]] : []
+              }),
+            ),
+          )
+        }
       }
       lastRefreshAt.value = new Date().toISOString()
       tickClock()

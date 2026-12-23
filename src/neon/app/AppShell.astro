@@ -13,6 +13,9 @@ export interface Props {
 const { page = 'section' } = Astro.props
 const canonicalUrl = new URL('/', Astro.url).toString()
 // «Mis reportes» no es una sección: ninguna entrada del menú queda activa.
+// Who this page was rendered for: the client opens their local data straight
+// away instead of asking `/api/session` first.
+const principal = Astro.locals.principal
 const activeSection = page === 'reports' ? null : getSectionFromPath(Astro.url.pathname)
 ---
 
@@ -22,6 +25,9 @@ const activeSection = page === 'reports' ? null : getSectionFromPath(Astro.url.p
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
+    {principal && (
+      <meta name="finance-user" content={principal.userId} data-email={principal.email} />
+    )}
     <NeonInitialTheme />
     <script is:inline>
       // Modo demo: `?demo=1` activa (persistente), `?demo=0` desactiva. Debe
@@ -63,6 +69,34 @@ const activeSection = page === 'reports' ? null : getSectionFromPath(Astro.url.p
         }
       })()
     </script>
+    <script is:inline>
+      // The data, asked for before the code that reads it has downloaded
+      // (`src/lib/client/early-bootstrap.ts`).
+      ;(function () {
+        const user = document.querySelector('meta[name="finance-user"]')
+        if (!user || window.__FINANCE_NAMESPACE__) return
+        let etag = null
+        try {
+          etag = localStorage.getItem('finance-bootstrap:' + user.content)
+        } catch {
+          /* storage blocked: ask for everything */
+        }
+        const headers = { 'X-Finance-User-Id': user.content }
+        if (etag) headers['If-None-Match'] = etag
+        window.__financeBootstrap = {
+          userId: user.content,
+          etag,
+          startedAt: performance.now(),
+          // Read to the end here: an unread body fills the browser's buffer and the
+          // download stands still until the app is up to take it.
+          response: fetch('/api/bootstrap', { headers })
+            .then(async (response) =>
+              response.ok ? new Response(await response.arrayBuffer(), response) : response,
+            )
+            .catch(() => null),
+        }
+      })()
+    </script>
     <meta name="theme-color" content="#1B1A18" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#F7EBE2" media="(prefers-color-scheme: light)" />
     <title>Finance Tracker 2026</title>
@@ -75,6 +109,9 @@ const activeSection = page === 'reports' ? null : getSectionFromPath(Astro.url.p
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <NeonFontPreloads />
+    <script>
+      import './start-page'
+    </script>
     <script>
       import '../../scripts/app'
       import '../../scripts/shell'

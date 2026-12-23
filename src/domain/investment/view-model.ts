@@ -12,6 +12,7 @@ import {
   type State,
 } from '../../scripts/types'
 import { accountsOfKind } from '../../lib/accounts'
+import { isTrade } from '../transactions/movement-types'
 import { round2 } from '../../scripts/utils'
 import {
   computeInvestedCapital,
@@ -94,9 +95,21 @@ export function buildInvestmentDashboardViewModel(
   returnMode: ReturnMode,
   positionOptions: PositionOptions = {},
 ): InvestmentDashboardViewModel {
-  const investedCapital = computeInvestedCapital(state, month)
+  // Only trades move an investment account. Every figure below reads the
+  // movements once per account and month, so it reads just those; TWR also
+  // counts the liquidity, which any movement changes.
+  const trades: State = {
+    ...state,
+    transactions: state.transactions.filter((tx) => isTrade(tx.type)),
+  }
+  const portfolioState = returnMode === 'twr' ? state : trades
+  const investedCapital = computeInvestedCapital(trades, month)
   const isTWR = returnMode === 'twr'
-  const portfolioValue = computeInvestmentPortfolioValueForReturnMode(state, month, returnMode)
+  const portfolioValue = computeInvestmentPortfolioValueForReturnMode(
+    portfolioState,
+    month,
+    returnMode,
+  )
 
   const twrEntries = isTWR ? getContributionEntriesFromSnapshots(state) : []
   const twrMetrics = isTWR ? computeContributionMetricsCore(twrEntries as ContributionEntry[]) : []
@@ -115,12 +128,12 @@ export function buildInvestmentDashboardViewModel(
 
   const investedCapitalTotal = (targetMonth: MonthOrStart): number =>
     accountsOfKind(state.accounts, 'investment').reduce(
-      (sum, asset) => sum + computeInvestedCapitalByAsset(state, asset.id, targetMonth),
+      (sum, asset) => sum + computeInvestedCapitalByAsset(trades, asset.id, targetMonth),
       0,
     )
 
   const portfolioTotalValues = chartPoints.map((m) =>
-    computeInvestmentPortfolioValueForReturnMode(state, m, returnMode),
+    computeInvestmentPortfolioValueForReturnMode(portfolioState, m, returnMode),
   )
   const portfolioInvestedCapital = chartPoints.map((m) => investedCapitalTotal(m))
   const portfolioPercentages = isTWR
@@ -129,17 +142,17 @@ export function buildInvestmentDashboardViewModel(
       )
     : portfolioTotalValues.map((value, idx) => toGainPercent(value, portfolioInvestedCapital[idx]))
 
-  const valued = accountsOfKind(state.accounts, 'investment')
-    .map((asset) => ({ asset, value: positionValue(state, asset, month) }))
+  const holding = accountsOfKind(state.accounts, 'investment')
+    .map((asset) => ({ asset, value: positionValue(trades, asset, month) }))
     .filter(({ value }) => value > 0)
     .sort((a, b) => b.value - a.value)
-  const positionTotal = valued.reduce((sum, { value }) => sum + value, 0)
+  const positionTotal = holding.reduce((sum, { value }) => sum + value, 0)
 
-  const accounts: InvestmentAccount[] = valued.map(({ asset, value }) => {
-    const invested = computeInvestedCapitalByAsset(state, asset.id, month)
+  const accounts: InvestmentAccount[] = holding.map(({ asset, value }) => {
+    const invested = computeInvestedCapitalByAsset(trades, asset.id, month)
     const evolution = chartPoints.map((m) => ({
-      value: computeInvestmentValue(state, asset.id, m),
-      invested: computeInvestedCapitalByAsset(state, asset.id, m),
+      value: computeInvestmentValue(trades, asset.id, m),
+      invested: computeInvestedCapitalByAsset(trades, asset.id, m),
     }))
     return {
       id: asset.id,
@@ -166,7 +179,7 @@ export function buildInvestmentDashboardViewModel(
     returnIsGood: displayReturn >= 0,
     returnLabel: isTWR ? 'Rentabilidad TWR' : 'Rentabilidad estimada',
     accounts,
-    ...buildAccountHoldings(state, month, positionOptions),
+    ...buildAccountHoldings(trades, month, positionOptions),
     valueSeries: [
       { name: 'Valor de cartera', values: portfolioTotalValues },
       {

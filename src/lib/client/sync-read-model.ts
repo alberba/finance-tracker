@@ -130,7 +130,10 @@ const remoteChangeShape = validator(
   }),
   { onExcessProperty: 'ignore' },
 )
-/** Top-level wire shape only; every row is then decoded by its entity schema. */
+/**
+ * Top-level wire shape only: which collections there are. Every row is then
+ * decoded, and rejected if it is not one, by its entity schema.
+ */
 const bootstrapShape = validator(
   Schema.Struct({
     revision: nonNegativeInt,
@@ -138,16 +141,12 @@ const bootstrapShape = validator(
     ...Object.fromEntries(
       Object.values(READ_MODEL_COLLECTIONS).map((collection) => [
         collection,
-        Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
+        Schema.Array(Schema.Unknown),
       ]),
     ),
-    instruments: Schema.optional(Schema.Array(Schema.Record(Schema.String, Schema.Unknown))),
-    twrLiquidityAccounts: Schema.optional(
-      Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
-    ),
-    stockeventsCashMappings: Schema.optional(
-      Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
-    ),
+    instruments: Schema.optional(Schema.Array(Schema.Unknown)),
+    twrLiquidityAccounts: Schema.optional(Schema.Array(Schema.Unknown)),
+    stockeventsCashMappings: Schema.optional(Schema.Array(Schema.Unknown)),
   }),
   { onExcessProperty: 'ignore' },
 )
@@ -256,16 +255,6 @@ export function parseSyncBootstrap(input: unknown): SyncBootstrap {
  */
 export function parseCachedReadModel(input: unknown): SyncBootstrap {
   return parseModel(input, true)
-}
-
-/** Decodes one confirmed server entity for the per-entity cache stores; `null` when it does not decode. */
-export function decodeConfirmedEntity(
-  entityType: SyncEntityType,
-  input: unknown,
-): { id: string; [key: string]: unknown } | null {
-  const parsed = entityRowValidators[entityType].safeParse(input)
-  if (!parsed.success) return null
-  return parsed.data as { id: string; [key: string]: unknown }
 }
 
 function parseRemoteChange(change: unknown): RemoteChange {
@@ -507,9 +496,7 @@ export function applyPendingCommands(
             : undefined
         const hasCanonicalOccurrence =
           typeof optimisticKey === 'string' &&
-          rows.some(
-            (row) => (row as { occurrenceKey?: unknown }).occurrenceKey === optimisticKey,
-          )
+          rows.some((row) => (row as { occurrenceKey?: unknown }).occurrenceKey === optimisticKey)
         if (!hasCanonicalOccurrence) {
           rows.push(overlaid as (typeof rows)[number])
         }
