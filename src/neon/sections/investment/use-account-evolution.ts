@@ -2,6 +2,7 @@ import { computed, shallowRef, watch, type Ref } from 'vue'
 
 import {
   buildPositionEvolution,
+  type InstrumentCloses,
   type PositionEvolution,
 } from '../../../domain/investment/position-evolution'
 import type { AccountPosition } from '../../../domain/investment/positions'
@@ -26,7 +27,7 @@ export function useAccountEvolution(source: {
   positions: Ref<readonly AccountPosition[]>
 }): Ref<PositionEvolution[]> {
   const { state, month, accountId, positions } = source
-  const loaded = shallowRef<{ key: string; closes: Record<string, number[]> } | null>(null)
+  const loaded = shallowRef<{ key: string; closes: Record<string, InstrumentCloses> } | null>(null)
 
   watch(
     [accountId, () => state.value.year, () => positions.value.length],
@@ -37,14 +38,14 @@ export function useAccountEvolution(source: {
       const held = positions.value.filter((position) => position.accountId === id)
       // A direct link can open the detail before the state is in: wait for the positions.
       if (!held.length) return
-      const found: Record<string, number[]> = {}
+      const found: Record<string, InstrumentCloses> = {}
       await Promise.all(
         held.map(async ({ instrumentId }) => {
           const instrument = state.value.instruments.find((item) => item.id === instrumentId)
           if (!instrument) return
           try {
             const closes = await runClientHttp(fetchInstrumentCloses(instrument, year))
-            if (closes.length) found[instrumentId] = closes
+            if (closes.length) found[instrumentId] = { closes, currency: instrument.currency }
           } catch {
             // No history for this instrument: its line is the account's share.
           }

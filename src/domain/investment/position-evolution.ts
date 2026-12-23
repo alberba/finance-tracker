@@ -1,11 +1,11 @@
 import type { State } from '../../scripts/types'
 import { buildAccountPositions } from './positions'
-import { getExchangeRate } from './valuation'
 
 // Evolución de cada posición de una cuenta, mes a mes (#563): los títulos a fin
 // de mes por el cierre mensual del instrumento. Sin histórico de cotización el
 // valor sale del reparto del cierre de la cuenta según lo invertido, el mismo
-// que usa `buildAccountPositions` para una posición sin precio.
+// que usa `buildAccountPositions` para una posición sin precio; un mes sin tipo
+// de cambio, igual.
 
 export interface PositionEvolution {
   instrumentId: string
@@ -16,25 +16,31 @@ export interface PositionEvolution {
   priced: boolean
 }
 
-export interface EvolutionOptions {
-  fxRates?: Record<string, number>
+/** An instrument's monthly closes, in the currency they are quoted in. */
+export interface InstrumentCloses {
+  /** The previous December first, then each month of the year. */
+  closes: readonly number[]
+  currency: string
+  /**
+   * What one unit of `currency` was worth in the base currency at each close;
+   * null where it is not known. Not needed when the closes are in the base one.
+   */
+  rates?: ReadonlyArray<number | null>
 }
 
 /**
  * The evolution of every position the account has held up to `throughMonth`.
  *
- * `closes` are the instruments' monthly closes by instrument id, in the
- * instrument's currency, in the layout of an index's closes: the previous
- * December first, then each month of the year. A month without a close (or an
- * instrument without history) is valued by the share of the account's value;
- * a month with no units is worth zero.
+ * `closes` are the instruments' monthly closes by instrument id. A month
+ * without a close or without a rate (or an instrument without history) is
+ * valued by the share of the account's value; a month with no units is worth
+ * zero.
  */
 export function buildPositionEvolution(
   state: State,
   accountId: string,
   throughMonth: number,
-  closes: Record<string, readonly number[]>,
-  options: EvolutionOptions = {},
+  closes: Record<string, InstrumentCloses>,
 ): PositionEvolution[] {
   const baseCurrency = String(state.currency || 'EUR').toUpperCase()
   const evolution = new Map<string, PositionEvolution>()
@@ -42,11 +48,9 @@ export function buildPositionEvolution(
   for (let month = 0; month <= throughMonth; month++) {
     const unitPrices: Record<string, number> = {}
     for (const [instrumentId, series] of Object.entries(closes)) {
-      const close = series[month]
-      if (!Number.isFinite(close)) continue
-      const currency = state.instruments.find((item) => item.id === instrumentId)?.currency
-      unitPrices[instrumentId] =
-        close * getExchangeRate(currency || baseCurrency, baseCurrency, options.fxRates ?? {})
+      const rate = series.currency === baseCurrency ? 1 : series.rates?.[month]
+      const price = series.closes[month] * (rate ?? Number.NaN)
+      if (Number.isFinite(price)) unitPrices[instrumentId] = price
     }
     const positions = buildAccountPositions(state, month as 0, { unitPrices, accountId })
     for (const position of positions) {

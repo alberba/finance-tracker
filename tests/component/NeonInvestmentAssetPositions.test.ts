@@ -76,7 +76,9 @@ function cryptoDetail(withEvolution = false) {
   const vm = buildInvestmentDashboardViewModel(state, 3, 'simple', { quotes: true })
   // BTC has monthly closes; ETH has none and takes its share of the account.
   const evolution = withEvolution
-    ? buildPositionEvolution(state, 'crypto', 3, { 'i-btc': [1800, 1900, 2500, 5000] })
+    ? buildPositionEvolution(state, 'crypto', 3, {
+        'i-btc': { closes: [1800, 1900, 2500, 5000], currency: 'EUR' },
+      })
     : undefined
   return assetDetail(state, vm, 'crypto', { evolution })!
 }

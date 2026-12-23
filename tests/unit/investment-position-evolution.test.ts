@@ -77,6 +77,8 @@ function crypto(overrides: Record<string, unknown> = {}): State {
   })
 }
 
+const eur = (closes: number[]) => ({ closes, currency: 'EUR' })
+
 const valuesOf = (evolution: ReturnType<typeof buildPositionEvolution>, symbol: string) =>
   evolution.find((position) => position.symbol === symbol)?.values
 
@@ -84,8 +86,8 @@ describe('buildPositionEvolution', () => {
   it('con histórico, cada mes vale los títulos a fin de mes por el cierre de ese mes', () => {
     // Cierres: diciembre anterior y de enero a marzo.
     const evolution = buildPositionEvolution(crypto(), 'crypto', 3, {
-      'i-btc': [900, 1100, 2500, 2600],
-      'i-eth': [90, 95, 110, 120],
+      'i-btc': eur([900, 1100, 2500, 2600]),
+      'i-eth': eur([90, 95, 110, 120]),
     })
 
     expect(valuesOf(evolution, 'BTC')).toEqual([0, 1100, 5000, 5200])
@@ -102,7 +104,7 @@ describe('buildPositionEvolution', () => {
 
   it('con histórico solo de una posición, la otra se queda con lo que le deja el cierre de la cuenta', () => {
     const evolution = buildPositionEvolution(crypto(), 'crypto', 3, {
-      'i-btc': [900, 1100, 2500, 2600],
+      'i-btc': eur([900, 1100, 2500, 2600]),
     })
 
     expect(valuesOf(evolution, 'BTC')).toEqual([0, 1100, 5000, 5200])
@@ -118,9 +120,34 @@ describe('buildPositionEvolution', () => {
     })
 
     const evolution = buildPositionEvolution(state, 'crypto', 3, {
-      'i-btc': [900, 1100, 2500, 2600],
+      'i-btc': eur([900, 1100, 2500, 2600]),
     })
 
     expect(valuesOf(evolution, 'BTC')).toEqual([0, 1100, 2500, 0])
+  })
+
+  it('convierte el cierre de cada mes con el tipo de ese mes, no con uno solo', () => {
+    const evolution = buildPositionEvolution(crypto(), 'crypto', 3, {
+      'i-btc': {
+        closes: [1000, 1000, 2000, 2000],
+        currency: 'USD',
+        rates: [0.8, 0.9, 0.95, 0.85],
+      },
+    })
+
+    expect(valuesOf(evolution, 'BTC')).toEqual([0, 900, 3800, 3400])
+  })
+
+  it('un mes sin tipo de cambio se estima con el cierre de la cuenta, no a la par', () => {
+    const state = crypto({
+      transactions: [operation('t1', '2026-01-10', 'buy', 1, 1000, 'i-btc', 'BTC')],
+    })
+    const evolution = buildPositionEvolution(state, 'crypto', 2, {
+      'i-btc': { closes: [1000, 1000, 2000], currency: 'USD', rates: [0.8, 0.9, null] },
+    })
+
+    // Febrero: los 6.200 de la cuenta, no 2.000.
+    expect(valuesOf(evolution, 'BTC')).toEqual([0, 900, 6200])
+    expect(evolution[0].priced).toBe(false)
   })
 })
