@@ -174,6 +174,12 @@ describe('GET /api/market/exchange-rates', () => {
 })
 
 describe('GET /api/market/closes de un valor en otra divisa', () => {
+  /** El último día laborable de un mes o, si no ha llegado, hoy. */
+  const lastSession = (monthsSinceDecember: number) => {
+    const day = new Date(Date.UTC(2025, 12 + monthsSinceDecember, 0, 14))
+    while (day.getUTCDay() % 6 === 0) day.setUTCDate(day.getUTCDate() - 1)
+    return new Date(Math.min(day.getTime(), Date.now()))
+  }
   /** Cierres en dólares desde dic. 2025; el símbolo de cada test evita la caché de cierres. */
   const serveYahoo = (ticker: string, rates: ReturnType<typeof bar>[], months = 3) =>
     yahoo.chart.mockImplementation(async (symbol: string) =>
@@ -181,7 +187,7 @@ describe('GET /api/market/closes de un valor en otra divisa', () => {
         ? {
             meta: { currency: 'USD' },
             quotes: Array.from({ length: months }, (_, i) => ({
-              date: new Date(Date.UTC(2025, 11 + i, 1, 5)),
+              date: lastSession(i),
               close: 100 + 10 * i,
             })),
           }
@@ -216,6 +222,8 @@ describe('GET /api/market/closes de un valor en otra divisa', () => {
     expect(await closes('AAA')).toEqual({
       closes: [100, 110, 120, 130, 140, 150, 160, 170],
       currency: 'USD',
+      lateCloses: [7],
+      splits: [],
       rates: [0.8, 0.9, null, null, null, null, 0.87, 0.95],
       lateRates: [],
     })

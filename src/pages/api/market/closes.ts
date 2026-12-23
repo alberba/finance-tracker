@@ -14,10 +14,11 @@ const json = createJsonResponse('private, max-age=3600')
 const provisional = createJsonResponse('private, max-age=30')
 
 // GET /api/market/closes?symbol=MSFT&type=stock&currency=USD&year=2026&base=EUR
-// → { closes, currency, rates, lateRates }: the instrument's previous December
-// close, then each month close of the year (null without a price for that month end), in
-// `currency`, what one unit of it was worth in `base` at each one (null where it is not known) and which of those are
-// late. No `rates` when both are the same.
+// → { closes, currency, lateCloses, splits, rates, lateRates }: the instrument's previous
+// December close, then each month close of the year (null without a price), in `currency`,
+// which of them may not be that month's last price, and the days it was split. `rates` is what
+// one unit of `currency` was worth in `base` at each close (null where it is not known) and
+// `lateRates` which of those are late. No `rates` when both are the same.
 export const GET: APIRoute = async ({ url, locals }) =>
   withApiErrorHandling('/api/market/closes', async () => {
     requirePrincipal(locals)
@@ -28,16 +29,16 @@ export const GET: APIRoute = async ({ url, locals }) =>
       return json({ error: 'Símbolo, tipo, año o divisa no válido' }, 400)
     }
     try {
-      const { closes, currency, unsettled } = await runHttp(loadInstrumentCloses(instrument, year))
-      if (currency === base) return (unsettled ? provisional : json)({ closes, currency })
+      const { unsettled, ...series } = await runHttp(loadInstrumentCloses(instrument, year))
+      const { closes, currency } = series
+      if (currency === base) return (unsettled ? provisional : json)(series)
       const rates = await runServer(
         getDb(locals),
         loadMonthEndRates(currency, base, year, closes.length),
       )
       const settled = !unsettled && rates.every((rate) => rate && !rate.stale)
       return (settled ? json : provisional)({
-        closes,
-        currency,
+        ...series,
         rates: rates.map((rate) => rate?.rate ?? null),
         lateRates: rates.flatMap((rate, month) => (rate?.stale ? [month] : [])),
       })

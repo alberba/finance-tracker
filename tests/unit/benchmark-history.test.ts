@@ -192,17 +192,17 @@ describe('loadInstrumentCloses', () => {
     vi.useRealTimers()
   })
 
-  it('consulta los cierres mensuales con el ticker de Yahoo del instrumento, no con su símbolo visible', async () => {
+  it('consulta los precios diarios con el ticker de Yahoo del instrumento, no con su símbolo visible', async () => {
     chartMock.mockResolvedValue({
       quotes: [bar('2025-12-01T00:00:00Z', 40_000), bar('2026-01-01T00:00:00Z', 42_000)],
     })
 
     const closes = await load({ symbol: 'BTC', type: 'crypto', currency: 'EUR' })
 
-    expect(closes).toEqual({ closes: [40_000, 42_000], currency: 'EUR' })
+    expect(closes).toMatchObject({ closes: [40_000, 42_000], currency: 'EUR' })
     expect(chartMock).toHaveBeenCalledWith(
       'BTC-EUR',
-      expect.objectContaining({ period1: '2025-12-01', interval: '1mo' }),
+      expect.objectContaining({ period1: '2025-12-01', interval: '1d' }),
     )
   })
 
@@ -212,26 +212,59 @@ describe('loadInstrumentCloses', () => {
       quotes: [bar('2025-12-01T00:00:00Z', 250), bar('2026-01-01T00:00:00Z', 300)],
     })
 
-    await expect(load({ ...share, symbol: 'VOD.L' })).resolves.toEqual({
+    await expect(load({ ...share, symbol: 'VOD.L' })).resolves.toMatchObject({
       closes: [2.5, 3],
       currency: 'GBP',
     })
   })
 
-  it('da el precio al que cotizó: sin descontar dividendos y con los títulos de antes de un split', async () => {
-    chartMock.mockResolvedValue({
+  it('da el precio sin descontar dividendos, en títulos de hoy, y los splits de cualquier año', async () => {
+    chartMock.mockImplementation(async (_: string, { interval }: { interval: string }) => ({
       meta: { currency: 'USD' },
-      events: {
-        splits: [{ date: new Date('2026-02-10T14:30:00Z'), numerator: 10, denominator: 1 }],
-      },
-      quotes: [
-        bar('2025-12-01T00:00:00Z', 10, 9),
-        bar('2026-01-01T00:00:00Z', 11, 10),
-        bar('2026-02-01T00:00:00Z', 12, 11),
-      ],
+      ...(interval === '1d'
+        ? { quotes: [bar('2025-12-31T14:30:00Z', 10, 9), bar('2026-01-30T14:30:00Z', 11, 10)] }
+        : { quotes: [], events: { splits: [{ date: new Date('2024-06-10T13:30:00Z') }] } }),
+    }))
+
+    expect(await load(share)).toMatchObject({ closes: [10, 11], splits: ['2024-06-10'] })
+  })
+
+  // La mañana del 1 de diciembre Yahoo aún no tiene el cierre del 30: deja su barra
+  // vacía y, si lo tiene, lo da aparte como último precio.
+  it.each([
+    ['toma el último precio cuando es el de esa sesión', '2026-11-30T21:00:00Z', 52, undefined],
+    ['avisa cuando solo hay uno anterior', '2026-11-27T18:00:00Z', 49, [11]],
+  ])(
+    'sin el cierre de la última sesión del mes, %s',
+    async (_, regularMarketTime, close, lateCloses) => {
+      vi.setSystemTime(new Date('2026-12-01T09:01:00Z'))
+      chartMock.mockResolvedValue({
+        meta: {
+          currency: 'USD',
+          exchangeTimezoneName: 'America/New_York',
+          regularMarketTime: new Date(regularMarketTime),
+          regularMarketPrice: close,
+        },
+        quotes: [
+          bar('2026-10-30T13:30:00Z', 48),
+          bar('2026-11-27T14:30:00Z', 49),
+          bar('2026-11-30T14:30:00Z', null),
+        ],
+      })
+
+      const series = await load(share)
+      expect(series.closes.slice(10)).toEqual([48, close])
+      expect(series.lateCloses).toEqual(lateCloses)
+    },
+  )
+
+  it('cada sesión cuenta en el día de su bolsa: en Nueva Zelanda el 1 de diciembre abre el 30 en UTC', async () => {
+    chartMock.mockResolvedValue({
+      meta: { currency: 'NZD', exchangeTimezoneName: 'Pacific/Auckland' },
+      quotes: [bar('2026-11-29T21:00:00Z', 0.38), bar('2026-11-30T21:00:00Z', 0.5)],
     })
 
-    expect((await load(share)).closes).toEqual([100, 110, 12])
+    expect((await load(share)).closes.slice(11)).toEqual([0.38, 0.5])
   })
 
   it('un valor que empezó a cotizar a mitad de año tiene los cierres desde entonces', async () => {
@@ -257,26 +290,36 @@ describe('loadInstrumentCloses', () => {
     expect(closes.slice(10)).toEqual([63.65, 63.28, 64])
   })
 
-  it('un fondo que aún no ha publicado el valor de fin de mes no da el anterior como si lo fuera', async () => {
+  it('un fondo que aún no ha publicado el valor de fin de mes avisa de que el que da es anterior', async () => {
     vi.setSystemTime(new Date('2026-12-01T08:00:00Z'))
     chartMock.mockRejectedValue(new Error('Not Found'))
 
     const early = await load(fund, 2026, navs({ '2026-10-30': 63.65, '2026-11-27': 62.57 }))
-    expect(early.closes.slice(10)).toEqual([63.65, null])
+    expect(early).toMatchObject({ lateCloses: [11] })
 
     // It comes out hours later: the first answer is not kept for the whole day.
     vi.setSystemTime(new Date('2026-12-01T18:00:00Z'))
     const later = await load(fund, 2026, navs({ '2026-10-30': 63.65, '2026-11-30': 63.28 }))
     expect(later.closes.slice(10)).toEqual([63.65, 63.28])
+    expect(later.lateCloses).toBeUndefined()
   })
 
-  it('al cambiar de mes no reutiliza el precio a medias del mes que acaba de terminar', async () => {
-    vi.setSystemTime(new Date('2026-11-30T20:00:00Z'))
-    chartMock.mockResolvedValueOnce({ quotes: [bar('2026-11-01T00:00:00Z', 50)] })
-    await load(share)
+  it('el precio visto durante la última sesión del mes no se reutiliza cuando ya ha cerrado', async () => {
+    const lastTrade = (time: string, price: number) => ({
+      meta: {
+        exchangeTimezoneName: 'America/New_York',
+        regularMarketTime: new Date(time),
+        regularMarketPrice: price,
+      },
+      quotes: [bar('2026-11-30T14:30:00Z', price)],
+    })
+    vi.setSystemTime(new Date('2026-11-30T18:00:00Z'))
+    chartMock.mockResolvedValue(lastTrade('2026-11-30T17:59:00Z', 50))
+    expect((await load(share)).lateCloses).toEqual([11])
 
-    vi.setSystemTime(new Date('2026-12-01T00:30:00Z'))
-    chartMock.mockResolvedValueOnce({ quotes: [bar('2026-11-01T00:00:00Z', 52)] })
+    // Still 30 November in UTC, already December for a user in Madrid.
+    vi.setSystemTime(new Date('2026-11-30T23:30:00Z'))
+    chartMock.mockResolvedValue(lastTrade('2026-11-30T21:00:00Z', 52))
     expect((await load(share)).closes.at(-1)).toBe(52)
   })
 

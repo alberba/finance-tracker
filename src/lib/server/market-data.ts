@@ -417,7 +417,13 @@ function resolveCoinGeckoId(instrument: Instrument): string {
 
 function buildFallbackQuote(instrument: Instrument, fallback?: Quote | null): Quote {
   if (fallback) {
-    return { ...fallback, instrumentId: instrument.id, status: 'stale', isStale: true }
+    return {
+      ...fallback,
+      instrumentId: instrument.id,
+      status: 'stale',
+      isStale: true,
+      isFallback: true,
+    }
   }
   const fetchedAt = new Date().toISOString()
   return {
