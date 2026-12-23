@@ -5,7 +5,6 @@ import { emptyReadModel, parseSyncBootstrap } from '../../../src/lib/client/sync
 import type { SyncBootstrap } from '../../../src/lib/client/state-projection'
 import {
   enqueue,
-  getAllEntities,
   listAll,
   loadCachedReadModel,
   openStorage,
@@ -73,7 +72,6 @@ describe('caché con forma guardada (#620)', () => {
     const loaded = await loadCachedReadModel(storage)
 
     expect(loaded).toBeNull()
-    expect(await getAllEntities(storage, 'account')).toEqual([])
     const queued = await listAll(storage)
     expect(queued).toHaveLength(1)
     expect(queued[0].command.commandId).toBe('queued-rename')
@@ -91,7 +89,6 @@ describe('caché con forma guardada (#620)', () => {
     const loaded = await loadCachedReadModel(storage)
 
     expect(loaded).toBeNull()
-    expect(await getAllEntities(storage, 'account')).toEqual([])
     expect(await listAll(storage)).toHaveLength(1)
     storage.close()
   })
@@ -159,7 +156,6 @@ describe('caché con forma guardada (#620)', () => {
     expect(loaded?.integrationConnections).toEqual(model.integrationConnections)
     expect(loaded?.providerOperations).toEqual(model.providerOperations)
     expect(loaded?.movementLinks).toEqual(model.movementLinks)
-    expect(await getAllEntities(storage, 'providerOperation')).toHaveLength(1)
     storage.close()
   })
 })

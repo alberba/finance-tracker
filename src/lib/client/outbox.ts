@@ -451,6 +451,40 @@ export const acknowledge = (
         await txDone(tx)
       })
 
+/**
+ * Readdresses commands that conflicted to the server's current version (ADR
+ * 0003), each in its own place in the queue. Taking one out to append it again
+ * left a gap where nothing held the change (a render showed the old value, and
+ * a closed tab lost it) and put it behind newer changes to the same row, which
+ * it then overwrote. The `commandId` is new: the server settled the old one.
+ */
+export const rebase = (
+  targets: ReadonlyArray<{ seq: number; baseVersion: number | undefined }>,
+): Effect.Effect<void, ClientStorageError, ClientStorage> =>
+  targets.length === 0
+    ? Effect.void
+    : withOutbox('No se pudo reaplicar el cambio pendiente.', async (db) => {
+        const tx = db.transaction(STORE, 'readwrite')
+        const store = tx.objectStore(STORE)
+        for (const { seq, baseVersion } of targets) {
+          const existing = await requestToPromise(
+            store.get(seq) as IDBRequest<OutboxEntry | undefined>,
+          )
+          if (!existing || existing.command.action === 'create') continue
+          store.put({
+            seq,
+            command: {
+              ...existing.command,
+              commandId: generateCommandId(),
+              ...(baseVersion === undefined ? {} : { baseVersion }),
+            } as SyncCommandInput,
+            enqueuedAt: existing.enqueuedAt,
+            attempts: 0,
+          } satisfies OutboxEntry)
+        }
+        await txDone(tx)
+      })
+
 /** Records a failed send attempt (retry/backoff bookkeeping) without dequeuing. */
 export const recordFailure = (
   seq: number,

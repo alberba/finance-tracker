@@ -12,6 +12,7 @@ import { QUOTE_STATUS } from '../../../domain/investment/quote-status'
 import { formatQuotePrice, formatShortDate, formatStamp } from '../../../lib/format'
 import { runClientHttp } from '../../../lib/client/runtime'
 import { fetchPriceHistory } from '../../../services/market-api'
+import { quoteSourceKey } from '../../../domain/investment/symbol-matching'
 import { useMarketStore } from '../../../stores/market'
 import type { Instrument } from '../../../scripts/types'
 import NeonLineChart from '../../ui/NeonLineChart.vue'
@@ -44,6 +45,9 @@ const history = shallowRef<PriceHistory | null>(null)
 const loading = shallowRef(false)
 const failed = shallowRef(false)
 let request = 0
+// The periods already read while the detail is open: going back to one shows it
+// at once and refreshes it behind.
+const read = new Map<string, PriceHistory>()
 
 watch(
   () => [instrument.value, range.value] as const,
@@ -53,11 +57,15 @@ watch(
       return
     }
     const id = ++request
-    loading.value = true
+    const key = `${quoteSourceKey(current)}:${picked}`
+    const known = read.get(key)
+    if (known) history.value = known
+    loading.value = !known
     failed.value = false
     try {
       const loaded = await runClientHttp(fetchPriceHistory(current, picked))
-      if (id === request) history.value = loaded
+      if (loaded) read.set(key, loaded)
+      if (id === request && JSON.stringify(loaded) !== JSON.stringify(known)) history.value = loaded
     } catch {
       if (id === request) failed.value = true
     } finally {

@@ -96,8 +96,9 @@ export const useSettingsStore = defineStore('settings', () => {
    * neon components never execute an Effect.
    */
   function applySettingsPatch(patch: SettingsPatch): Promise<void> {
-    financialStateStore.commitState((draft) => Object.assign(draft, patch))
-    return useSyncStore().runIntention(syncSettingsUpdate(patch), undefined)
+    const shown = patch as Partial<State>
+    financialStateStore.commitState((draft) => Object.assign(draft, shown))
+    return useSyncStore().queueShownSettings(shown, syncSettingsUpdate(patch))
   }
 
   function saveCurrency(currency: string): void {
@@ -108,12 +109,17 @@ export const useSettingsStore = defineStore('settings', () => {
     observeReportOutcome('settings', 'settings-saved', 'preferences')
   }
 
+  /** What the server answered in this page load: neither value changes while it is open. */
+  let security: { ownerId: string | null; available: boolean; admin: boolean } | null = null
+
   /**
    * Whether the deployment uses Better Auth (PIN/passkey security settings
    * available) and whether this user is an admin, for the settings section.
    * The HTTP effect runs here, in a store action, not in the composable.
    */
   async function fetchSecurityAvailability(): Promise<{ available: boolean; admin: boolean }> {
+    const ownerId = useSyncStore().userId
+    if (ownerId && security?.ownerId === ownerId) return security
     try {
       const { authenticationRequest } = await import('../lib/client/authentication-request')
       const session = await runClientHttp(
@@ -122,10 +128,12 @@ export const useSettingsStore = defineStore('settings', () => {
           authentication?: string
         }>('/api/session'),
       )
-      return {
+      security = {
+        ownerId,
         available: session.authentication === 'better-auth',
         admin: session.user.isAdmin === true,
       }
+      return security
     } catch {
       return { available: false, admin: false }
     }
@@ -137,9 +145,10 @@ export const useSettingsStore = defineStore('settings', () => {
       const others = (draft.twrLiquidityAccountIds || []).filter((id) => id !== accountId)
       draft.twrLiquidityAccountIds = liquid ? [...others, accountId] : others
     })
-    void useSyncStore().runIntention(
-      syncTwrLiquidityAccounts(financialStateStore.state.twrLiquidityAccountIds),
-      undefined,
+    const { twrLiquidityAccountIds } = financialStateStore.state
+    void useSyncStore().queueShownSettings(
+      { twrLiquidityAccountIds },
+      syncTwrLiquidityAccounts(twrLiquidityAccountIds),
     )
   }
 

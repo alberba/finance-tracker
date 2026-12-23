@@ -3,6 +3,7 @@ import { computed, watch } from 'vue'
 import { isDemoMode } from '../scripts/demo-mode'
 import { useFinancialStateStore } from '../stores/financial-state'
 import { useSettingsStore, type SettingsPatch } from '../stores/settings'
+import { useSyncStore } from '../stores/sync'
 import { useUiStore } from '../stores/ui'
 import { useFinanceReady } from './useFinanceReady'
 
@@ -72,10 +73,13 @@ export function useSetup() {
 export function useSetupAutoOpen(): void {
   const financial = useFinancialStateStore()
   const uiStore = useUiStore()
+  const syncStore = useSyncStore()
   const { available, completed, step } = useSetup()
   let decided = false
   watch(
-    available,
+    // The page may be showing this device's copy: another device can have
+    // finished the setup since, so the server has the last word on opening it.
+    () => available.value && !syncStore.startupPending,
     (value) => {
       if (!value || decided) return
       decided = true

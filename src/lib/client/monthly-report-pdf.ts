@@ -68,9 +68,33 @@ export async function downloadMonthlyReportPdf(
  * first download also works offline. Failing is harmless: the download will try again.
  */
 export async function preloadMonthlyReportPdf(): Promise<void> {
+  if (await isPreloaded()) return
   try {
     await Promise.all([import('pdfmake/build/pdfmake'), ...fontFiles().map(fetchFont)])
+    localStorage.setItem(PRELOADED_KEY, import.meta.url)
   } catch {
     // Offline or blocked: the real download reports its own error.
+  }
+}
+
+const PRELOADED_KEY = 'finance-report-preloaded'
+
+/**
+ * Whether this build already left everything in the service worker's cache. Importing pdfmake
+ * also evaluates it, a long task that a later visit has no reason to repeat. The fonts tell
+ * whether the browser has emptied the cache since.
+ */
+async function isPreloaded(): Promise<boolean> {
+  try {
+    if (localStorage.getItem(PRELOADED_KEY) !== import.meta.url) return false
+    const fonts = await Promise.all(
+      fontFiles().map(async (file) => {
+        const load = FONT_LOADERS[`../../assets/fonts/report/${file}`]
+        return load ? caches.match(await load()) : undefined
+      }),
+    )
+    return fonts.every(Boolean)
+  } catch {
+    return false
   }
 }

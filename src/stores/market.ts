@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, shallowRef } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 
 import { baseCurrencyOf, ratePair, type ExchangeRates } from '../domain/investment/exchange-rates'
 import type { InvestmentToday } from '../domain/investment/investment-today'
@@ -19,6 +19,7 @@ import {
 import { todayISO } from '../domain/recurring/occurrences'
 import { fetchExchangeRates, fetchMarketQuotes } from '../services/market-api'
 import { runClientHttp } from '../lib/client/runtime'
+import { recallRates, rememberQuotes, rememberRates } from '../lib/client/market-memory'
 import type { Instrument, InstrumentType, State } from '../scripts/types'
 import { newId } from '../lib/client/ids'
 import { syncCreate, syncUpdate, syncRemove } from '../lib/client/command-mapping'
@@ -52,6 +53,14 @@ export const useMarketStore = defineStore('market', () => {
   const now = shallowRef(new Date())
   /** Today's rates to the base currency. A pair with no known rate is missing. */
   const fxRates = shallowRef<ExchangeRates>({})
+  // The start draws the last prices this device saw: one in another currency needs its rate.
+  watch(
+    () => syncStore.userId,
+    (userId) => {
+      fxRates.value = isReadOnlyDemoActive() ? {} : recallRates(userId)
+    },
+    { immediate: true, flush: 'sync' },
+  )
   const valuation = computed<PortfolioValuation>(() =>
     buildPortfolioValuation(financialStateStore.state, {
       now: now.value,
@@ -340,6 +349,17 @@ export const useMarketStore = defineStore('market', () => {
         financialStateStore.commitState((draft) => {
           draft.quotes = { ...draft.quotes, ...nextQuotes }
         })
+        if (!isReadOnlyDemoActive()) {
+          rememberQuotes(
+            syncStore.userId,
+            Object.fromEntries(
+              instruments.value.flatMap((instrument) => {
+                const quote = quotes.value[instrument.id]
+                return quote ? [[instrument.id, { source: quoteSourceKey(instrument), quote }]] : []
+              }),
+            ),
+          )
+        }
       }
       lastRefreshAt.value = new Date().toISOString()
       tickClock()
@@ -392,6 +412,7 @@ export const useMarketStore = defineStore('market', () => {
       else if (next[pair]) next[pair] = { ...next[pair], stale: true }
     }
     fxRates.value = next
+    if (!isReadOnlyDemoActive()) rememberRates(syncStore.userId, next)
   }
 
   /**

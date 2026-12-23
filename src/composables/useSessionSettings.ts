@@ -8,9 +8,11 @@ export function useSessionSettings() {
   const currentId = shallowRef('')
   const { busy, error, run } = useAuthenticationAction()
   async function load() {
-    const current = await authentication.getSession()
+    const [current, result] = await Promise.all([
+      authentication.getSession(),
+      authentication.listSessions(),
+    ])
     currentId.value = current.data?.session.id ?? ''
-    const result = await authentication.listSessions()
     await requireAuthenticationResult(result)
     sessions.value = result.data ?? []
   }

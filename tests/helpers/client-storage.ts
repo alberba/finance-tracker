@@ -118,8 +118,8 @@ export const saveReadModel = (
   ...args: Parameters<typeof cache.saveReadModel>
 ) => runWithStorage(storage, cache.saveReadModel(...args))
 
-export const loadCachedReadModel = (storage: ClientStorageHandles) =>
-  runWithStorage(storage, cache.loadCachedReadModel())
+export const loadCachedReadModel = async (storage: ClientStorageHandles) =>
+  (await runWithStorage(storage, cache.loadCachedReadModel()))?.model ?? null
 
 export const wipeIdbCache = (userId: string) => Effect.runPromise(cache.wipeIdbCache(userId))
 

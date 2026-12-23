@@ -63,6 +63,18 @@ class SqliteConnection {
     return this.access(() => this.execute(sql, params, method))
   }
 
+  /**
+   * Identifies the current content of the database: `total_changes()` moves
+   * with every write of this connection and `data_version` with every commit
+   * of any other. Same token, same data.
+   */
+  contentToken(): Promise<string> {
+    return this.access(() => {
+      const own = this.sqlite.prepare('SELECT total_changes()').pluck().get()
+      return `${own}:${this.sqlite.pragma('data_version', { simple: true })}`
+    })
+  }
+
   /** All statements commit together or none does, also inside a transaction. */
   batch(queries: { sql: string; params: unknown[]; method: Method }[]) {
     return this.access(() =>
@@ -118,6 +130,13 @@ export function createDb(sqlite: Database.Database): Db {
   )
   connectionByDb.set(db, connection)
   return db
+}
+
+/** The token of the database's current content; it changes with any write, whoever makes it. */
+export function contentToken(db: Db): Promise<string> {
+  const connection = connectionByDb.get(db)
+  if (!connection) throw new Error('This client was not opened with createDb.')
+  return connection.contentToken()
 }
 
 /** Runs `fn` as one transaction that owns the connection until it settles. */

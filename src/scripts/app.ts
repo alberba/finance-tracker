@@ -9,6 +9,7 @@ import { useFinancialStateStore } from '../stores/financial-state'
 import { pinia } from '../stores/pinia'
 import { useUiStore } from '../stores/ui'
 import { useRecurringStore } from '../stores/recurring'
+import { readPageIdentity } from '../lib/client/page-identity'
 import { loadSession } from '../lib/client/session'
 import { useSyncStore } from '../stores/sync'
 import { registerFinanceTools, type FinanceModelContext } from '../lib/client/webmcp'
@@ -60,18 +61,29 @@ import { registerFinanceTools, type FinanceModelContext } from '../lib/client/we
     document.documentElement.dataset.financeReady = 'true'
   }
 
-  /** Authenticated sessions and the demo hydrate through the sync store (#606). */
-  async function hydrateState() {
-    if (!isDemoMode()) {
-      const session = await loadSession()
-      if (!session.user?.id) throw new Error('La sesión no contiene una identidad válida.')
-      await useSyncStore(pinia).init(session.user.id, { email: session.user.email ?? null })
-    } else {
-      // El demo es el segundo adapter: bootstrap de ejemplo y cola local del
-      // usuario `demo`, sin servidor (#606).
-      await useSyncStore(pinia).init(DEMO_USER_ID)
-    }
-    await recurringStore.refreshPending()
+  /**
+   * Authenticated sessions and the demo hydrate through the sync store (#606).
+   * Resolves as soon as there is something true to show: this device's copy of
+   * the data or, on its first visit, the server's answer. The rest of the
+   * startup (the server's news, the occurrences due today) goes on behind.
+   */
+  async function hydrateState(): Promise<void> {
+    // El demo es el segundo adapter: bootstrap de ejemplo y cola local del
+    // usuario `demo`, sin servidor (#606).
+    const user = isDemoMode()
+      ? { id: DEMO_USER_ID }
+      : (readPageIdentity() ?? (await loadSession()).user)
+    const id = user?.id
+    if (!id) throw new Error('La sesión no contiene una identidad válida.')
+    const email = user && 'email' in user ? (user.email ?? null) : null
+    return new Promise((resolve, reject) => {
+      useSyncStore(pinia)
+        .init(id, { email, onReadable: resolve })
+        // Occurrences are generated over the server's rows, never over a stale
+        // copy: another device may have already created or confirmed them.
+        .then(() => recurringStore.refreshPending())
+        .then(() => resolve(), reject)
+    })
   }
 
   function bindEvents() {

@@ -13,6 +13,7 @@ import {
   InvalidCommandError,
   listAll as listOutbox,
   peekBatch,
+  rebase as rebaseOutbox,
   recordFailure,
   amendPendingCreate,
   type OutboxCommandInput,
@@ -62,7 +63,6 @@ import {
   getCachedSettings,
   getRevision as getCachedRevision,
   loadCachedReadModel,
-  putEntities,
   saveReadModel,
   setCachedSettings,
 } from '../lib/client/idb-cache'
@@ -84,13 +84,15 @@ import { ClientStorage, type ClientStorageError } from '../lib/client/storage'
 import {
   applyPendingCommands,
   applyRemoteChanges,
-  decodeConfirmedEntity,
   parseSyncBootstrap,
   SYNC_COLLECTIONS,
   type RemoteChange,
 } from '../lib/client/sync-read-model'
 import { watchSyncConnection, withSyncLock } from '../lib/client/sync-connection'
+import type { State } from '../scripts/types'
 import { projectSyncState, type SyncBootstrap } from '../lib/client/state-projection'
+import { noteBootstrapEtag, takeEarlyBootstrap } from '../lib/client/early-bootstrap'
+import { recallQuotes, type RememberedQuote } from '../lib/client/market-memory'
 import { wipeAllClientData } from '../lib/client/wipe'
 import { quoteSourceKey } from '../domain/investment/symbol-matching'
 import { useFinancialStateStore } from './financial-state'
@@ -115,8 +117,7 @@ export type SyncStatus = 'idle' | 'syncing' | 'error'
  * 'noop'` (plus the shared `'conflict'`, which is why conflicts alone
  * worked). Every successful command therefore fell through to the `else`
  * branch below and was recorded as a failure forever: it never got
- * acknowledged out of the outbox, and (worse) `applyResultToCache` never
- * ran, so no entity this device didn't itself just create ever gained a
+ * acknowledged out of the outbox, and (worse) its result was never cached, so no entity this device didn't itself just create ever gained a
  * server id/version in `cacheDb` — silently breaking every downstream
  * per-entity cache lookup for anything but same-command-cycle
  * self-reference. (Since #624 those lookups are gone altogether: intentions
@@ -268,6 +269,15 @@ export const useSyncStore = defineStore('sync', () => {
   let synchronizing: Promise<void> | null = null
   let syncAgainRequested = false
   let readModel: SyncBootstrap | null = null
+  /** The bootstrap `readModel` still copies exactly; `null` once anything was folded into it. */
+  let readModelEtag: string | null = null
+  /** The last prices this device saw, shown until the first quotes of this page arrive. */
+  let rememberedQuotes: Record<string, RememberedQuote> = {}
+  /** Settings on screen whose command is still on its way to the outbox, oldest first. */
+  const unqueuedSettings = new Set<Partial<State>>()
+  let onReadable: (() => void) | null = null
+  /** This page shows the device's copy and has not heard from the server yet. */
+  const startupPending = shallowRef(false)
   /** A fresh client re-reads the full model once; the cache only covers failures. */
   let readModelStale = false
   /** A batch just confirmed a private quote configuration (#491). */
@@ -282,6 +292,17 @@ export const useSyncStore = defineStore('sync', () => {
     retryTimer = null
   }
   onScopeDispose(stop)
+
+  /** Tells the page, once, that the State has something true to show. */
+  function announceReadable(): void {
+    onReadable?.()
+    onReadable = null
+  }
+
+  function setReadModelEtag(etag: string | null): void {
+    readModelEtag = etag
+    noteBootstrapEtag(userId.value, etag)
+  }
 
   function isReady(): boolean {
     return !detached && runtime !== null && userId.value !== null
@@ -348,6 +369,24 @@ export const useSyncStore = defineStore('sync', () => {
     }
   }
 
+  /**
+   * Queues a settings patch the State already shows. Until the command is in
+   * the outbox no render can know about it, and one that lands in between (the
+   * answer to an earlier command) would put the old value back for a moment:
+   * the setup went back a step and lost what was being typed.
+   */
+  async function queueShownSettings(
+    patch: Partial<State>,
+    write: Effect.Effect<void, unknown, ClientRuntimeServices>,
+  ): Promise<void> {
+    unqueuedSettings.add(patch)
+    try {
+      await runIntention(write, undefined)
+    } finally {
+      unqueuedSettings.delete(patch)
+    }
+  }
+
   function identityHeaders(): Record<string, string> {
     return userId.value ? { 'X-Finance-User-Id': userId.value } : {}
   }
@@ -367,6 +406,8 @@ export const useSyncStore = defineStore('sync', () => {
   function renderReadModel(): SyncEffect<void, ClientStorageError> {
     return Effect.gen(function* () {
       if (!readModel || detached) return
+      // Read before the queue: a patch may reach it while it is being listed.
+      const unqueued = [...unqueuedSettings]
       const pending = yield* listOutbox()
       const projected = pending.length
         ? applyPendingCommands(
@@ -379,12 +420,19 @@ export const useSyncStore = defineStore('sync', () => {
       // Live prices are transient; a settings acknowledgement must not erase
       // them. Carry them only while the source still identifies the same quote.
       for (const instrument of nextState.instruments) {
+        if (nextState.quotes[instrument.id]) continue
+        const source = quoteSourceKey(instrument)
         const previous = financialStateStore.instruments.find((row) => row.id === instrument.id)
-        if (previous && quoteSourceKey(previous) === quoteSourceKey(instrument)) {
-          const quote = financialStateStore.quotes[instrument.id]
-          if (quote && !nextState.quotes[instrument.id]) nextState.quotes[instrument.id] = quote
-        }
+        const live =
+          previous && quoteSourceKey(previous) === source
+            ? financialStateStore.quotes[instrument.id]
+            : undefined
+        const remembered = rememberedQuotes[instrument.id]
+        const quote = live ?? (remembered?.source === source ? remembered.quote : undefined)
+        if (quote) nextState.quotes[instrument.id] = quote
       }
+      for (const patch of new Set([...unqueued, ...unqueuedSettings]))
+        Object.assign(nextState, patch)
       // The projection already normalized this state once; installing it
       // must not normalize it again (#605).
       financialStateStore.replaceState(nextState)
@@ -445,7 +493,8 @@ export const useSyncStore = defineStore('sync', () => {
   ): SyncEffect<void, ClientStorageError> {
     return Effect.gen(function* () {
       if (!readModel) return
-      const rows = entityType === 'transaction' ? readModel.transactions : readModel.pendingMovements
+      const rows =
+        entityType === 'transaction' ? readModel.transactions : readModel.pendingMovements
       if (!rows.some((row) => row.id === id)) return
       const next = applyRemoteChanges(
         readModel,
@@ -453,6 +502,7 @@ export const useSyncStore = defineStore('sync', () => {
         readModel.revision,
       )
       readModel = yield* saveReadModel(next)
+      setReadModelEtag(null)
       yield* renderReadModel()
     })
   }
@@ -484,7 +534,9 @@ export const useSyncStore = defineStore('sync', () => {
    * failure here never breaks the sync cycle: the intent stays durable and the
    * next startup/reconnection retries it.
    */
-  function resumeIntents(options: { publishPendingConfirmations?: boolean } = {}): SyncEffect<void> {
+  function resumeIntents(
+    options: { publishPendingConfirmations?: boolean } = {},
+  ): SyncEffect<void> {
     return Effect.gen(function* () {
       if (!isReady() || isReadOnlyDemoActive()) return
       const [
@@ -661,8 +713,17 @@ export const useSyncStore = defineStore('sync', () => {
     })
   }
 
-  /** Shares initialization so the shell cannot race the workspace. */
-  async function init(nextUserId: string, options: { email?: string | null } = {}): Promise<void> {
+  /**
+   * Shares initialization so the shell cannot race the workspace. It settles
+   * once the server has answered (or failed); `onReadable` runs before that,
+   * as soon as there is data in the State: this device's own copy, so the page
+   * never waits for the network to show what it already has, or on a first
+   * visit the server's, before it is stored.
+   */
+  async function init(
+    nextUserId: string,
+    options: { email?: string | null; onReadable?: () => void } = {},
+  ): Promise<void> {
     if (userId.value === nextUserId && initializing) return initializing
     if (initialized && userId.value === nextUserId && !detached) return
     if (initialized && userId.value === nextUserId) {
@@ -684,10 +745,13 @@ export const useSyncStore = defineStore('sync', () => {
     // must never inherit them (#487 review).
     resetLinkTargets()
     readModel = null
+    readModelEtag = null
     initialized = false
     detached = false
     userId.value = nextUserId
     email.value = options.email ?? null
+    rememberedQuotes = isLocalDemo() ? {} : recallQuotes(nextUserId)
+    onReadable = options.onReadable ?? null
     // `initializing` is set before the first await: a second caller (shell and
     // workspace both start it) must wait for this one instead of opening a
     // second runtime whose connections would block the wipe on logout.
@@ -721,17 +785,22 @@ export const useSyncStore = defineStore('sync', () => {
           // A cache from another shape version (or with rows that no longer
           // decode) is discarded inside `loadCachedReadModel` — the outbox
           // queue survives — and the full sync below reloads from the server.
-          const bootstrap = yield* loadCachedReadModel()
+          const stored = yield* loadCachedReadModel()
           const cachedRevision = yield* getCachedRevision()
           const pending = yield* countDurableWork()
-          return { bootstrap, cachedRevision, pending }
+          return { stored, cachedRevision, pending }
         }),
       )
-      readModel = cached.bootstrap
+      readModel = cached.stored?.model ?? null
+      readModelEtag = cached.stored?.etag ?? null
       revision.value = readModel?.revision ?? cached.cachedRevision
       pendingCount.value = cached.pending
       await run(renderReadModel())
       await run(refreshIntentState().pipe(Effect.orElseSucceed(() => undefined)))
+      if (readModel) {
+        startupPending.value = true
+        announceReadable()
+      }
       // Startup resumes durable work even offline: publishing its commands is
       // local, and a reconnection flush will send them. Pending confirmations
       // only project here; the full sync below (bootstrap/pull) adopts any
@@ -745,6 +814,7 @@ export const useSyncStore = defineStore('sync', () => {
       await initializing
     } finally {
       initializing = null
+      startupPending.value = false
     }
   }
 
@@ -752,9 +822,25 @@ export const useSyncStore = defineStore('sync', () => {
     return Effect.gen(function* () {
       const loadingUserId = userId.value
       const loadingRuntime = runtime
-      const response = yield* sendRequest('/api/bootstrap', { headers: identityHeaders() })
+      const knownEtag = readModel ? readModelEtag : null
+      // Nothing sent from here yet: whatever the page asked for early still holds.
+      const early =
+        postedBatches === 0
+          ? yield* Effect.promise(() => takeEarlyBootstrap(loadingUserId, knownEtag))
+          : null
+      const response =
+        early ??
+        (yield* sendRequest('/api/bootstrap', {
+          headers: { ...identityHeaders(), ...(knownEtag ? { 'If-None-Match': knownEtag } : {}) },
+        }))
       if (userId.value !== loadingUserId || runtime !== loadingRuntime) return
       yield* rejectExpiredSession(response)
+      if (response.status === 304 && readModel) {
+        // Exactly what this device already holds and shows: nothing to decode, store or render.
+        readModelStale = false
+        yield* refreshLoadedSubscriptions(readModel)
+        return
+      }
       if (!response.ok) {
         return yield* failSync(
           `No se pudieron cargar tus datos (${response.status}). Reintentando…`,
@@ -768,19 +854,36 @@ export const useSyncStore = defineStore('sync', () => {
             message: error instanceof Error ? error.message : 'El bootstrap recibido no es válido.',
           }),
       })
-      readModel = yield* saveReadModel(bootstrap)
+      const etag = response.headers.get('ETag')
+      const firstVisit = !readModel
+      if (firstVisit) {
+        // Nothing on screen yet: show the data before storing it, which takes longer.
+        readModel = bootstrap
+        revision.value = bootstrap.revision
+        yield* renderReadModel()
+        announceReadable()
+      }
+      const stored = yield* saveReadModel(bootstrap, etag)
+      readModel = stored
+      setReadModelEtag(stored === bootstrap ? etag : null)
       readModelStale = false
       revision.value = readModel.revision
-      yield* renderReadModel()
-      const recoveredSubscriptionIds = bootstrap.subscriptions
+      if (!firstVisit || stored !== bootstrap) yield* renderReadModel()
+      yield* refreshLoadedSubscriptions(bootstrap)
+    })
+  }
+
+  /** Charges what fell due since the last visit, once the server's rows are in. */
+  function refreshLoadedSubscriptions(model: SyncBootstrap): SyncEffect<void> {
+    return Effect.gen(function* () {
+      if (!model.subscriptions.length) return
+      const recoveredSubscriptionIds = model.subscriptions
         .filter((subscription) => !subscription.startDate || !subscription.nextChargeDate)
         .map((subscription) => String(subscription.id))
-      if (bootstrap.subscriptions.length) {
-        const { useMovementsStore } = yield* Effect.promise(() => import('./movements'))
-        yield* Effect.promise(() =>
-          useMovementsStore(ownPinia).refreshSubscriptions(recoveredSubscriptionIds),
-        )
-      }
+      const { useMovementsStore } = yield* Effect.promise(() => import('./movements'))
+      yield* Effect.promise(() =>
+        useMovementsStore(ownPinia).refreshSubscriptions(recoveredSubscriptionIds),
+      )
     })
   }
 
@@ -805,35 +908,10 @@ export const useSyncStore = defineStore('sync', () => {
     showToast(`⚠️ ${message}`)
   }
 
-  /** Appends a command and refreshes the pending counter; never fails the caller. */
-  function appendCommand(command: OutboxCommandInput): SyncEffect<OutboxEntry | null> {
-    return Effect.gen(function* () {
-      const entry = yield* enqueue(command).pipe(
-        Effect.catchTag('InvalidCommandError', (error) =>
-          Effect.sync(() => {
-            surfaceEnqueueError(error)
-            return null
-          }),
-        ),
-        Effect.catchTag('ClientStorageError', (error) =>
-          Effect.sync(() => {
-            surfaceEnqueueError(error)
-            return null
-          }),
-        ),
-      )
-      pendingCount.value = yield* countDurableWork().pipe(
-        Effect.orElseSucceed(() => pendingCount.value),
-      )
-      return entry
-    })
-  }
-
   /**
    * The intention-facing enqueue (#625): validates and appends a command,
-   * refreshes the pending counter and attempts an immediate flush. Unlike
-   * `appendCommand` above (the flush's own retry path, which surfaces and
-   * moves on), this one fails with the typed error — `InvalidCommandError`
+   * refreshes the pending counter and attempts an immediate flush. It fails
+   * with the typed error — `InvalidCommandError`
    * for a payload the shared contract rejects, `ClientStorageError` when
    * the queue cannot be written — and the store action that runs the
    * intention decides how to show it (`runIntention`). Not ready (no
@@ -1359,6 +1437,7 @@ export const useSyncStore = defineStore('sync', () => {
       if (changes.length === 0) return true
       if (!readModel) return true
       readModel = yield* saveReadModel(applyRemoteChanges(readModel, changes, readModel.revision))
+      setReadModelEtag(null)
       return true
     }).pipe(
       Effect.catchTag('ClientStorageError', (error) =>
@@ -1370,17 +1449,6 @@ export const useSyncStore = defineStore('sync', () => {
         }),
       ),
     )
-  }
-
-  function applyResultToCache(
-    entityType: SyncEntityType,
-    entity: unknown,
-  ): SyncEffect<void, ClientStorageError> {
-    if (entity === null || typeof entity !== 'object') return Effect.void
-    // The per-entity stores hold decoded entities like the read model (#620).
-    const decoded = decodeConfirmedEntity(entityType, entity)
-    if (!decoded) return Effect.void
-    return putEntities(entityType, [decoded])
   }
 
   /**
@@ -1504,7 +1572,7 @@ export const useSyncStore = defineStore('sync', () => {
       // reapplied over the server's current version and the queue keeps
       // moving, instead of parking the command and freezing everything
       // behind it (audit §2.4).
-      const retries: OutboxCommandInput[] = []
+      const retries: Array<{ seq: number; baseVersion: number | undefined }> = []
       // Whether a retry deserves the notice: any of them but a settings
       // change that only collided with this device's own.
       let noticed = false
@@ -1554,16 +1622,12 @@ export const useSyncStore = defineStore('sync', () => {
             // cache to that row (#658).
             confirmed.push(confirmedChange(command, result.entity))
           }
-          if (result.entity !== undefined) {
-            if (command.action === 'settingsUpdate') {
-              // Keeps this device's `user_settings.version` current, so the next
-              // settings command sends the right `baseVersion` (audit §6.4).
-              // `pullChanges` deliberately skips `userSettings` (it has no
-              // object store), so nothing else refreshes it.
-              yield* setCachedSettings(result.entity)
-            } else if (command.action === 'create' || command.action === 'update') {
-              yield* applyResultToCache(command.entityType, result.entity)
-            }
+          if (result.entity !== undefined && command.action === 'settingsUpdate') {
+            // Keeps this device's `user_settings.version` current, so the next
+            // settings command sends the right `baseVersion` (audit §6.4).
+            // `pullChanges` deliberately skips `userSettings` (it has no
+            // object store), so nothing else refreshes it.
+            yield* setCachedSettings(result.entity)
           }
           if (
             result.status === 'noop' &&
@@ -1641,30 +1705,15 @@ export const useSyncStore = defineStore('sync', () => {
               generation: entry.publication.generation,
             })
           } else if (command.action === 'update' || command.action === 'remove') {
-            plainAcked.push(entry.seq)
-            const baseVersion = result.currentVersion ?? command.baseVersion
             noticed = true
-            retries.push(
-              command.action === 'update'
-                ? {
-                    action: 'update',
-                    entityType: command.entityType,
-                    entityId: command.entityId,
-                    baseVersion,
-                    patch: command.patch,
-                  }
-                : {
-                    action: 'remove',
-                    entityType: command.entityType,
-                    entityId: command.entityId,
-                    baseVersion,
-                  },
-            )
+            retries.push({
+              seq: entry.seq,
+              baseVersion: result.currentVersion ?? command.baseVersion,
+            })
           } else if (command.action === 'settingsUpdate') {
             // ADR 0003 for the settings singleton: rebase over the server's
             // version instead of leaving the entry queued, where a stale
             // `baseVersion` would conflict forever.
-            plainAcked.push(entry.seq)
             // Two settings changes queued back to back (the setup wizard
             // saves one per step) both read the same cached version, so the
             // later one conflicts with this device's own earlier one. When
@@ -1675,9 +1724,8 @@ export const useSyncStore = defineStore('sync', () => {
               noticed = true
             }
             retries.push({
-              action: 'settingsUpdate',
+              seq: entry.seq,
               baseVersion: result.currentVersion ?? command.baseVersion,
-              patch: command.patch,
             })
           }
         } else {
@@ -1737,6 +1785,7 @@ export const useSyncStore = defineStore('sync', () => {
           if (result.status === 'confirmed') result.status = 'uncertain'
         }
       }
+      yield* rebaseOutbox(retries)
       yield* commitIntentCommands({
         plainSeqs: plainAcked,
         outcomes: intentOutcomes,
@@ -1754,9 +1803,6 @@ export const useSyncStore = defineStore('sync', () => {
       lastError.value = lastDropMessage
       syncStatus.value = lastDropMessage ? 'error' : 'idle'
 
-      for (const retry of retries) {
-        yield* appendCommand(retry)
-      }
       // The discreet conflict notice goes first: if the same batch also had
       // a hard failure, that more actionable message is the one left on
       // screen — `showToast` is a single shared banner (`useToast.ts`), so
@@ -1847,6 +1893,7 @@ export const useSyncStore = defineStore('sync', () => {
         if (body.changes.length || body.revision !== revision.value) {
           const next = applyRemoteChanges(readModel, body.changes, body.revision)
           readModel = yield* saveReadModel(next)
+          setReadModelEtag(null)
           revision.value = readModel.revision
           yield* renderReadModel()
         }
@@ -2073,6 +2120,7 @@ export const useSyncStore = defineStore('sync', () => {
     if (!options.discardPending) await prepareLogout()
     stop()
     readModel = null
+    rememberedQuotes = {}
     const leavingUserId = userId.value
     const leavingRuntime = runtime
     runtime = null
@@ -2102,6 +2150,7 @@ export const useSyncStore = defineStore('sync', () => {
     pendingCount,
     lastError,
     lastCheckedAt,
+    startupPending,
     intents,
     unresolvedIntentCount,
     failedIntentCount,
@@ -2145,6 +2194,7 @@ export const useSyncStore = defineStore('sync', () => {
     // and the only runner those modules' callers use.
     runEffect,
     runIntention,
+    queueShownSettings,
     runInstrumentLinkBackground,
     enqueueCommandEffect,
     publishMovementCommandsEffect,

@@ -86,6 +86,16 @@ test('the login shows the error for wrong credentials and stays on /login @smoke
   expect((await page.request.get('/api/session')).status()).toBe(401)
 })
 
+test('the dashboard opens with the code the login already downloaded', async ({ page }) => {
+  const email = `admin-${crypto.randomUUID()}@example.test`
+  seedAdministrator(email)
+  const access = new AuthenticationPage(page)
+  await access.goto()
+  await expect.poll(() => access.dashboardCodeDownloaded()).toBeGreaterThan(0)
+  await access.signIn(email)
+  expect(await access.dashboardCodeDownloaded()).toBe(0)
+})
+
 async function admittedAdministrator(page: import('@playwright/test').Page) {
   const email = `admin-${crypto.randomUUID()}@example.test`
   seedAdministrator(email)

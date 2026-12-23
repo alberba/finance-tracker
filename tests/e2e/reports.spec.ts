@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures'
+import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { mockReportsApi, reportEntry } from './pages/reports-api'
 
 // PNG real de 1×1 píxel: pasa la comprobación de cabecera del servidor.
@@ -37,12 +38,20 @@ test.describe('Reports E2E', () => {
   })
 
   test('retiene la captura de arranque incompleto aunque el estado cambie antes de enviarla', async ({
-    page,
-    tracker,
+    browser,
+    testUserEmail,
+    tracker: firstDevice,
   }) => {
+    await expect(firstDevice.dashboardSection).toBeVisible()
+    // Otro dispositivo del usuario: sin copia local de los datos, el arranque espera al servidor.
+    const device = await browser.newContext({
+      extraHTTPHeaders: { 'X-Test-User-Email': testUserEmail },
+    })
+    const page = await device.newPage()
+    const tracker = new FinanceTrackerPage(page)
     const started = Promise.withResolvers<void>()
     const release = Promise.withResolvers<void>()
-    await page.route('**/api/session', async (route) => {
+    await page.route('**/api/bootstrap', async (route) => {
       started.resolve()
       await release.promise
       await route.continue()
@@ -82,6 +91,32 @@ test.describe('Reports E2E', () => {
       })
     } finally {
       release.resolve()
+      await device.close()
+    }
+  })
+
+  test('abre Mis reportes sin esperar a los datos financieros', async ({
+    browser,
+    testUserEmail,
+    tracker: firstDevice,
+  }) => {
+    await expect(firstDevice.dashboardSection).toBeVisible()
+    const device = await browser.newContext({
+      extraHTTPHeaders: { 'X-Test-User-Email': testUserEmail },
+    })
+    const page = await device.newPage()
+    const release = Promise.withResolvers<void>()
+    await page.route('**/api/bootstrap', async (route) => {
+      await release.promise
+      await route.continue()
+    })
+    try {
+      await page.goto('/reportes', { waitUntil: 'domcontentloaded' })
+      await expect(page.getByRole('heading', { name: 'Mis reportes', level: 1 })).toBeVisible()
+      await expect(page.locator('html[data-finance-ready="true"]')).not.toBeAttached()
+    } finally {
+      release.resolve()
+      await device.close()
     }
   })
 

@@ -1,11 +1,14 @@
 import 'fake-indexeddb/auto'
 import { setActivePinia } from 'pinia'
+import { watch } from 'vue'
 import { createTestPinia } from '../../helpers/pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../src/scripts/demo-mode', () => ({ isDemoMode: vi.fn(() => false) }))
 
 import { listAll, openStorage } from '../../helpers/client-storage'
+import { useFinancialStateStore } from '../../../src/stores/financial-state'
+import { useSettingsStore } from '../../../src/stores/settings'
 import { useSyncStore } from '../../../src/stores/sync'
 
 const EMPTY_BOOTSTRAP = {
@@ -211,9 +214,7 @@ describe('useSyncStore — queue never stays poisoned (audit §2)', () => {
     })
 
     // No dialog, no manual choice: the retry fires on its own and the
-    // outbox drains without anyone calling a resolution function. Wait for
-    // the retry send itself: the queue is also momentarily empty between
-    // the conflict drop and the retry append.
+    // outbox drains without anyone calling a resolution function.
     await vi.waitFor(async () => {
       expect(await queued()).toHaveLength(0)
       expect(sent.at(-1)?.baseVersion).toBe(7)
@@ -302,6 +303,59 @@ describe('useSyncStore — queue never stays poisoned (audit §2)', () => {
       expect(await queued()).toHaveLength(0)
       expect(sent.at(-1)).toMatchObject({ action: 'settingsUpdate', baseVersion: 4 })
     })
+  })
+
+  it('un conflicto no retira el ajuste mientras se reintenta ni lo pone por delante de uno posterior', async () => {
+    const steps: unknown[] = []
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    let first = true
+    const applied: number[] = []
+    let stop = () => {}
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === '/api/bootstrap') return json(EMPTY_BOOTSTRAP)
+        if (url.startsWith('/api/changes')) return json({ revision: 0, changes: [] })
+        const { commands } = JSON.parse(String(init?.body)) as {
+          commands: Array<{ commandId: string; patch: { onboardingStep: number } }>
+        }
+        if (first) {
+          first = false
+          await held
+          const results = [
+            { commandId: commands[0]!.commandId, status: 'conflict', currentVersion: 4 },
+          ]
+          return json({ results, revision: 0, halted: true }, 409)
+        }
+        stop()
+        applied.push(...commands.map(({ patch }) => patch.onboardingStep))
+        return json({
+          results: commands.map(({ commandId }) => ({ commandId, status: 'noop' })),
+          revision: 0,
+          halted: false,
+        })
+      }),
+    )
+    const store = useSyncStore()
+    await store.init(userId)
+    const financial = useFinancialStateStore()
+    const step = (onboardingStep: number) =>
+      useSettingsStore().applySettingsPatch({ onboardingStep })
+    await step(1)
+    stop = watch(
+      () => financial.state.onboardingStep,
+      (value) => steps.push(value),
+      { flush: 'sync' },
+    )
+    await vi.waitFor(() => expect(first).toBe(false))
+    await step(2)
+    release()
+
+    await vi.waitFor(() => expect(applied).toHaveLength(2))
+    // En pantalla, nunca hacia atrás; en el servidor, en el orden en que se hicieron.
+    expect(steps).toEqual([2])
+    expect(applied).toEqual([1, 2])
   })
 })
 

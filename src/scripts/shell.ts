@@ -9,6 +9,7 @@ import { useSyncStore } from '../stores/sync'
 import { describeCheckAge } from '../lib/client/sync-connection'
 import { isRecurringIntentKind, runRecurringIntentAction } from '../lib/client/recurring-write'
 import { loadSession } from '../lib/client/session'
+import { whenShown } from '../lib/client/page-shown'
 
 /** Starts the theme controller, so a theme with no choice tracks the OS. */
 function initTheme(): void {
@@ -114,8 +115,13 @@ function warmMonthlyReportPdf(): void {
       module.preloadMonthlyReportPdf(),
     )
   }
-  if ('requestIdleCallback' in window) window.requestIdleCallback(warm, { timeout: 10_000 })
-  else setTimeout(warm, 5_000)
+  whenShown(() => {
+    // Well after the page is up: evaluating pdfmake is a long task.
+    setTimeout(() => {
+      if ('requestIdleCallback' in window) window.requestIdleCallback(warm, { timeout: 10_000 })
+      else warm()
+    }, 3_000)
+  })
 }
 
 function setUserMenuOpen(menu: HTMLElement, trigger: HTMLElement, open: boolean): void {
