@@ -12,6 +12,9 @@ const picker = (page: Page) => page.locator('#settings').getByRole('group', { na
 const statusBarColor = (page: Page) => page.locator('meta[name="theme-color"]')
 
 test.describe('Temas', () => {
+  // The service worker would answer from its cache the scripts a test blocks.
+  test.use({ serviceWorkers: 'block' })
+
   test('sin preferencia usa oscuro suave, o claro melocotón si el sistema pide claro', async ({
     page,
     tracker,
