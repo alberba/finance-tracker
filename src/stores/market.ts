@@ -2,6 +2,8 @@ import { defineStore } from 'pinia'
 import { computed, shallowRef } from 'vue'
 
 import { baseCurrencyOf, ratePair, type ExchangeRates } from '../domain/investment/exchange-rates'
+import type { InvestmentToday } from '../domain/investment/investment-today'
+import { buildInvestmentToday } from '../domain/investment/positions'
 import {
   buildPortfolioValuation,
   foreignPriceCurrencies,
@@ -14,6 +16,7 @@ import {
   normalizeSymbol,
   quoteSourceKey,
 } from '../domain/investment/symbol-matching'
+import { todayISO } from '../domain/recurring/occurrences'
 import { fetchExchangeRates, fetchMarketQuotes } from '../services/market-api'
 import { runClientHttp } from '../lib/client/runtime'
 import type { Instrument, InstrumentType, State } from '../scripts/types'
@@ -52,6 +55,15 @@ export const useMarketStore = defineStore('market', () => {
   const valuation = computed<PortfolioValuation>(() =>
     buildPortfolioValuation(financialStateStore.state, {
       now: now.value,
+      fxRates: fxRates.value,
+    }),
+  )
+  // A date, not `now`: the accounts are valued again when the day changes, not every minute.
+  const today = computed(() => todayISO(now.value))
+  /** What every investment account is worth today, the one figure all the sections show. */
+  const investmentToday = computed<InvestmentToday>(() =>
+    buildInvestmentToday(financialStateStore.state, {
+      date: today.value,
       fxRates: fxRates.value,
     }),
   )
@@ -419,6 +431,7 @@ export const useMarketStore = defineStore('market', () => {
     instruments,
     quotes,
     valuation,
+    investmentToday,
     fxRates,
     missingRates,
     errorMessage,

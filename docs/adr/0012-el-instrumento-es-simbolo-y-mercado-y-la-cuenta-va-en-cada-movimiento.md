@@ -13,7 +13,9 @@ Decidimos (#622):
   de la identidad.
 - **Fuente de precio.** Proveedor y ticker se guardan una sola vez, en el catálogo. No hay fuente
   por persona: un ticker mal puesto se corrige en el catálogo para todos. Un Instrumento puede no
-  tener fuente; entonces se valora al precio de su última compra o venta.
+  tener fuente; entonces se valora al precio de su última compra o venta (en el
+  mes en curso, por el cierre de su cuenta:
+  [ADR 0013](0013-la-inversion-del-mes-en-curso-vale-lo-que-dice-el-mercado.md)).
 - **Toda Operación apunta a un Instrumento.** Teclear un símbolo nuevo crea el Instrumento sin
   comprobar nada fuera, así que no hace falta que ningún proveedor lo conozca.
 - **La Cuenta va en cada Operación, obligatoria.** Desaparece la Cuenta fija del Instrumento; un

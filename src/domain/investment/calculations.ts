@@ -15,6 +15,7 @@ import { findLiquidityTargets } from '../../scripts/contribution-workflow'
 import type { State } from '../../scripts/types'
 import { isTrade } from '../transactions/movement-types'
 import { round2 } from '../../scripts/utils'
+import { todayAccountsAt, type InvestmentToday } from './investment-today'
 
 /** The investment accounts of the one collection (#608): a derived reading. */
 function assets(state: State): Entity[] {
@@ -31,7 +32,15 @@ function snapshots(state: State): Record<string, Snapshot> {
   return snapshotsByMonth(state.wealthSnapshots, state.year)
 }
 
-export function computeInvestmentValue(state: State, assetId: string, month: MonthOrStart): number {
+/** What an account is worth by its closes and movements; at market in the month of `today`. */
+export function computeInvestmentValue(
+  state: State,
+  assetId: string,
+  month: MonthOrStart,
+  today?: InvestmentToday,
+): number {
+  const atMarket = todayAccountsAt(today, state.year, month)?.get(assetId)
+  if (atMarket) return atMarket.value
   return coreInvestmentValue(assetId, month, assets(state), transactions(state), snapshots(state))
 }
 
@@ -49,8 +58,18 @@ export function computeAccountBalance(
   )
 }
 
-export function wealthByMonth(state: State, month: MonthOrStart): WealthTotals {
-  return coreWealthByMonth(month, accounts(state), transactions(state), snapshots(state))
+export function wealthByMonth(
+  state: State,
+  month: MonthOrStart,
+  today?: InvestmentToday,
+): WealthTotals {
+  return coreWealthByMonth(
+    month,
+    accounts(state),
+    transactions(state),
+    snapshots(state),
+    todayAccountsAt(today, state.year, month),
+  )
 }
 
 export function resolveInvestmentCategory(
@@ -109,8 +128,9 @@ export function computeInvestmentPortfolioValueForReturnMode(
   state: State,
   month: MonthOrStart,
   mode: 'simple' | 'twr',
+  today?: InvestmentToday,
 ): number {
-  const wealth = wealthByMonth(state, month)
+  const wealth = wealthByMonth(state, month, today)
   if (mode !== 'twr') {
     return round2(wealth.investment)
   }

@@ -106,7 +106,12 @@ const twr = computed(() => twrSeries(state.value, month.value))
 const simpleVm = computed(() =>
   method.value === 'simple'
     ? vm.value
-    : buildInvestmentDashboardViewModel(state.value, month.value, 'simple'),
+    : buildInvestmentDashboardViewModel(
+        state.value,
+        month.value,
+        'simple',
+        marketStore.investmentToday,
+      ),
 )
 const drawdown = computed(() => maxDrawdown(twr.value))
 // Today's return under each method, for the mobile cover's method menu.
@@ -255,7 +260,7 @@ const sortDirection = ref<SortDirection>('desc')
 const list = computed(() =>
   coverList(
     grouping.value,
-    { state: state.value, vm: vm.value, month: month.value },
+    { vm: vm.value },
     { key: sortKey.value, direction: sortDirection.value },
   ),
 )
@@ -286,6 +291,7 @@ const evolution = useAccountEvolution({
   month,
   accountId: route.selected,
   positions: computed(() => vm.value.positions),
+  today: computed(() => marketStore.investmentToday),
 })
 const asset = computed(() =>
   route.selected.value

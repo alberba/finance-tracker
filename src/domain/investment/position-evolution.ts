@@ -1,6 +1,6 @@
 import type { State } from '../../scripts/types'
 import { baseCurrencyOf } from './exchange-rates'
-import { buildAccountPositions } from './positions'
+import { buildAccountPositions, type AccountPosition } from './positions'
 
 // Evolución de cada posición de una cuenta, mes a mes (#563): los títulos a fin
 // de mes por el cierre mensual del instrumento. Sin histórico de cotización el
@@ -40,13 +40,15 @@ export interface InstrumentCloses {
  * `closes` are the instruments' monthly closes by instrument id. A month
  * without a close or without a rate (or an instrument without history) is
  * valued by the share of the account's value; a month with no units is worth
- * zero.
+ * zero. `today` are the account's positions at market when the last month is
+ * the current one: the line ends at the value the position shows.
  */
 export function buildPositionEvolution(
   state: State,
   accountId: string,
   throughMonth: number,
   closes: Record<string, InstrumentCloses>,
+  today?: readonly AccountPosition[],
 ): PositionEvolution[] {
   const baseCurrency = baseCurrencyOf(state)
   const evolution = new Map<string, PositionEvolution>()
@@ -58,7 +60,10 @@ export function buildPositionEvolution(
       const price = series.closes[month] * (rate ?? Number.NaN)
       if (Number.isFinite(price)) unitPrices[instrumentId] = price
     }
-    const positions = buildAccountPositions(state, month as 0, { unitPrices, accountId })
+    const positions =
+      today && month === throughMonth
+        ? today
+        : buildAccountPositions(state, month as 0, { unitPrices, accountId })
     for (const position of positions) {
       const line = evolution.get(position.instrumentId) ?? {
         instrumentId: position.instrumentId,
@@ -68,7 +73,10 @@ export function buildPositionEvolution(
       }
       evolution.set(position.instrumentId, line)
       line.values[month] = position.value
-      const late = closes[position.instrumentId]?.lateRates?.includes(month)
+      const late =
+        positions === today
+          ? position.conversion?.rate?.stale
+          : closes[position.instrumentId]?.lateRates?.includes(month)
       if (!position.priced || late) line.priced = false
     }
   }

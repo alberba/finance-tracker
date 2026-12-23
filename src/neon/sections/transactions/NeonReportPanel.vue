@@ -12,6 +12,7 @@ import { downloadMonthlyReportPdf } from '../../../lib/client/monthly-report-pdf
 import { formatMoney } from '../../../lib/format'
 import { todayISO } from '../../../scripts/utils'
 import { useFinancialStateStore } from '../../../stores/financial-state'
+import { useMarketStore } from '../../../stores/market'
 import { useUiStore } from '../../../stores/ui'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
@@ -23,6 +24,7 @@ import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
 const open = defineModel<boolean>('open', { required: true })
 
 const financialState = useFinancialStateStore()
+const marketStore = useMarketStore()
 const ui = useUiStore().ui
 
 const today = ref(todayISO())
@@ -40,6 +42,8 @@ watch(open, (isOpen) => {
   today.value = todayISO()
   resetPeriod()
   downloadFailed.value = false
+  // The report states today's position, with the investment at market.
+  void marketStore.refreshQuotes()
 })
 
 const error = computed(() => periodError(period, today.value))
@@ -51,6 +55,7 @@ const report = computed(() =>
         period,
         filters: ui.txFilters,
         today: today.value,
+        investmentToday: marketStore.investmentToday,
       }),
 )
 const countLabel = computed(() => {

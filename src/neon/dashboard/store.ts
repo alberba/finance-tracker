@@ -4,6 +4,7 @@ import { computed, shallowRef } from 'vue'
 import { useSectionNavigation } from '../../composables/useSectionNavigation'
 import type { SectionId } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
+import { useMarketStore } from '../../stores/market'
 import { useRecurringStore } from '../../stores/recurring'
 import { useUiStore } from '../../stores/ui'
 import { buildNeonDashboardViewModel, type ChartRange } from './view-model'
@@ -15,6 +16,7 @@ import { buildNeonDashboardViewModel, type ChartRange } from './view-model'
  */
 export const useNeonDashboardStore = defineStore('neon-dashboard', () => {
   const financialStateStore = useFinancialStateStore()
+  const marketStore = useMarketStore()
   const recurringStore = useRecurringStore()
   const uiStore = useUiStore()
   const { navigateTo } = useSectionNavigation()
@@ -26,6 +28,7 @@ export const useNeonDashboardStore = defineStore('neon-dashboard', () => {
       pending: recurringStore.openPendingMovements,
       range: range.value,
       today: recurringStore.resolveToday(),
+      investmentToday: marketStore.investmentToday,
     }),
   )
 

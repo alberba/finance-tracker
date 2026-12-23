@@ -98,7 +98,7 @@ export function getSnapshotValue(
   return Number.isFinite(Number(raw)) ? Number(raw) : null
 }
 
-function getLatestSnapshotValue(
+export function getLatestSnapshotValue(
   snapshots: Record<string, Snapshot>,
   itemId: string,
   month: MonthOrStart,
@@ -235,12 +235,16 @@ export function computeLiabilityValue(
  * The wealth of a month over the one account collection (#608): each
  * account contributes by the `kind` it carries, so a kind change moves its
  * balance between the totals without any list to move it between.
+ *
+ * `investmentToday` is what the investment accounts are worth at market, for
+ * the current month only (`todayAccountsAt`).
  */
 export function getWealthByMonth(
   month: MonthOrStart,
   accounts: Entity[],
   transactions: Transaction[],
   snapshots: Record<string, Snapshot>,
+  investmentToday?: ReadonlyMap<string, { value: number }>,
 ): WealthTotals {
   const investmentAssets = accounts.filter((item) => item.kind === 'investment')
   const liquidity = accounts
@@ -251,7 +255,9 @@ export function getWealthByMonth(
     )
   const investment = investmentAssets.reduce(
     (sum, item) =>
-      sum + computeInvestmentValue(item.id, month, investmentAssets, transactions, snapshots),
+      sum +
+      (investmentToday?.get(item.id)?.value ??
+        computeInvestmentValue(item.id, month, investmentAssets, transactions, snapshots)),
     0,
   )
   const liabilitiesValue = accounts

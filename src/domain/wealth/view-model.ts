@@ -11,6 +11,7 @@ import {
 import { accountsOfKind } from '../../lib/accounts'
 import { formatMonthName } from '../../lib/format'
 import { round2 } from '../../lib/number'
+import { todayAccountsAt, type InvestmentToday } from '../investment/investment-today'
 import { hasSnapshotBalances, snapshotsByMonth, wealthSnapshotOf } from '../../lib/wealth-snapshots'
 import type { AccountKind, State } from '../../scripts/types'
 
@@ -20,6 +21,8 @@ export interface SnapshotRowViewModel {
   opening: number
   calculated: number
   snapshot: number | null
+  /** What it is worth at market this month; null when nothing in it has a quote. */
+  market: number | null
 }
 
 export interface SnapshotGroupViewModel {
@@ -104,11 +107,15 @@ function visibleMonthLimit(year: number): Month {
  * The wealth of one year (`state.year` by default): its snapshots are the
  * derived reading of that year's slice of the one collection (#610), and
  * each balance is read per account — its type comes from the account's kind.
+ *
+ * With `today` the investment of the current month is at market. The month
+ * close leaves it out: what it stores is what its fields show.
  */
 export function buildWealthViewModel(
   state: State,
   month: Month,
   year: number = state.year,
+  today?: InvestmentToday,
 ): WealthViewModel {
   const accounts = accountsOfKind(state.accounts, 'cash') as Entity[]
   const investmentAssets = accountsOfKind(state.accounts, 'investment') as Entity[]
@@ -128,12 +135,22 @@ export function buildWealthViewModel(
     investment: (id, m) => computeInvestmentValue(id, m, investmentAssets, transactions, from),
     liability: (id, m) => computeLiabilityValue(id, m, liabilities, from),
   })
-  const balance = balanceWith(snapshots)
+  const booked = balanceWith(snapshots)
+  const balance: typeof booked = {
+    ...booked,
+    investment: (id, m) =>
+      todayAccountsAt(today, year, m)?.get(id)?.value ?? booked.investment(id, m),
+  }
   // The calculated balance of the month leaves its own snapshot out: it is what
   // the month reads once that snapshot is removed.
   const otherMonths = { ...snapshots }
   delete otherMonths[String(month)]
   const calculated = balanceWith(otherMonths)
+
+  const marketValue = (id: string): number | null => {
+    const account = todayAccountsAt(today, year, month)?.get(id)
+    return account?.quoted ? account.value : null
+  }
 
   const groups: SnapshotGroupViewModel[] = GROUPS.map(({ kind, title, unit }) => ({
     kind,
@@ -145,6 +162,7 @@ export function buildWealthViewModel(
       opening: round2(item.openingBalance || 0),
       calculated: round2(calculated[kind](item.id, month)),
       snapshot: getSnapshotValue(snapshots, month, item.id),
+      market: marketValue(item.id),
     })),
   }))
 

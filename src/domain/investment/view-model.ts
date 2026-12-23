@@ -20,10 +20,11 @@ import {
   computeInvestmentValue,
 } from './calculations'
 import { getContributionEntriesFromSnapshots } from './contributions'
+import { todayAccountsAt, type InvestmentToday } from './investment-today'
 import {
   buildAccountHoldings,
+  listUninstrumented,
   type AccountPosition,
-  type PositionOptions,
   type UninstrumentedHolding,
 } from './positions'
 
@@ -88,15 +89,35 @@ export function positionValue(state: State, asset: Entity, month: Month): number
   return computeInvestmentValue(state, asset.id, month)
 }
 
+/** The holdings of a month: today's at market, any other's by its closes. */
+function holdingsAt(state: State, month: Month, today: InvestmentToday | undefined) {
+  const accounts = todayAccountsAt(today, state.year, month)
+  if (!accounts) return buildAccountHoldings(state, month)
+  const breakdowns = [...accounts.values()]
+  return {
+    positions: breakdowns.flatMap(({ positions }) => positions),
+    uninstrumented: listUninstrumented(breakdowns),
+  }
+}
+
+/**
+ * The portfolio at the close of `month`. With `today` (`buildInvestmentToday`),
+ * the current month is worth what the market says; the others keep their closes.
+ */
 export function buildInvestmentDashboardViewModel(
   state: State,
   month: Month,
   returnMode: ReturnMode,
-  positionOptions: PositionOptions = {},
+  today?: InvestmentToday,
 ): InvestmentDashboardViewModel {
   const investedCapital = computeInvestedCapital(state, month)
   const isTWR = returnMode === 'twr'
-  const portfolioValue = computeInvestmentPortfolioValueForReturnMode(state, month, returnMode)
+  const portfolioValue = computeInvestmentPortfolioValueForReturnMode(
+    state,
+    month,
+    returnMode,
+    today,
+  )
 
   const twrEntries = isTWR ? getContributionEntriesFromSnapshots(state) : []
   const twrMetrics = isTWR ? computeContributionMetricsCore(twrEntries as ContributionEntry[]) : []
@@ -120,7 +141,7 @@ export function buildInvestmentDashboardViewModel(
     )
 
   const portfolioTotalValues = chartPoints.map((m) =>
-    computeInvestmentPortfolioValueForReturnMode(state, m, returnMode),
+    computeInvestmentPortfolioValueForReturnMode(state, m, returnMode, today),
   )
   const portfolioInvestedCapital = chartPoints.map((m) => investedCapitalTotal(m))
   const portfolioPercentages = isTWR
@@ -130,7 +151,7 @@ export function buildInvestmentDashboardViewModel(
     : portfolioTotalValues.map((value, idx) => toGainPercent(value, portfolioInvestedCapital[idx]))
 
   const valued = accountsOfKind(state.accounts, 'investment')
-    .map((asset) => ({ asset, value: positionValue(state, asset, month) }))
+    .map((asset) => ({ asset, value: computeInvestmentValue(state, asset.id, month, today) }))
     .filter(({ value }) => value > 0)
     .sort((a, b) => b.value - a.value)
   const positionTotal = valued.reduce((sum, { value }) => sum + value, 0)
@@ -138,7 +159,7 @@ export function buildInvestmentDashboardViewModel(
   const accounts: InvestmentAccount[] = valued.map(({ asset, value }) => {
     const invested = computeInvestedCapitalByAsset(state, asset.id, month)
     const evolution = chartPoints.map((m) => ({
-      value: computeInvestmentValue(state, asset.id, m),
+      value: computeInvestmentValue(state, asset.id, m, today),
       invested: computeInvestedCapitalByAsset(state, asset.id, m),
     }))
     return {
@@ -166,7 +187,7 @@ export function buildInvestmentDashboardViewModel(
     returnIsGood: displayReturn >= 0,
     returnLabel: isTWR ? 'Rentabilidad TWR' : 'Rentabilidad estimada',
     accounts,
-    ...buildAccountHoldings(state, month, positionOptions),
+    ...holdingsAt(state, month, today),
     valueSeries: [
       { name: 'Valor de cartera', values: portfolioTotalValues },
       {

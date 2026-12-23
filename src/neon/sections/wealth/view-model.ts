@@ -3,6 +3,7 @@ import {
   GROUP_SIGN,
   snapshotKey,
   type SnapshotGroupViewModel,
+  type SnapshotRowViewModel,
   type WealthViewModel,
 } from '../../../domain/wealth/view-model'
 import {
@@ -162,7 +163,7 @@ export interface HoldingRow {
   id: string
   kind: AccountKind
   name: string
-  /** «Apuntado en marzo» or «Calculado con tus movimientos». */
+  /** «Apuntado en marzo», «Calculado con tus movimientos» or, at market, its quotes' note. */
   note: string
   value: string
   /** The figure behind `value`; debt reads negative. */
@@ -182,11 +183,22 @@ export interface HoldingGroup {
   rows: HoldingRow[]
 }
 
-/** «Lo que tienes»: each group with its accounts at the month of `view`. */
-export function holdings(view: WealthViewModel, month: Month): HoldingGroup[] {
+/**
+ * «Lo que tienes»: each group with its accounts at the month of `view`.
+ * `quotesNote` says when the quotes were taken, for the accounts at market.
+ */
+export function holdings(
+  view: WealthViewModel,
+  month: Month,
+  quotesNote = 'con su última cotización',
+): HoldingGroup[] {
   const monthName = formatMonthName(month).toLowerCase()
+  const noteOf = ({ market, snapshot }: SnapshotRowViewModel): string => {
+    if (market !== null) return `${quotesNote.charAt(0).toUpperCase()}${quotesNote.slice(1)}`
+    return snapshot === null ? 'Calculado con tus movimientos' : `Apuntado en ${monthName}`
+  }
   return view.groups.map((group) => {
-    const values = group.rows.map((row) => row.snapshot ?? row.calculated)
+    const values = group.rows.map((row) => row.market ?? row.snapshot ?? row.calculated)
     const total = round2(values.reduce((sum, value) => sum + value, 0))
     const sign = GROUP_SIGN[group.kind]
     return {
@@ -198,7 +210,7 @@ export function holdings(view: WealthViewModel, month: Month): HoldingGroup[] {
         id: row.id,
         kind: group.kind,
         name: row.name,
-        note: row.snapshot === null ? 'Calculado con tus movimientos' : `Apuntado en ${monthName}`,
+        note: noteOf(row),
         value: formatMoney(sign * values[i]),
         amount: sign * values[i],
         share: share(values[i], total),

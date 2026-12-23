@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { buildInvestmentToday } from '../../src/domain/investment/positions'
 import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/view-model'
 import type { Month } from '../../src/lib/month'
 import { instrumentDetail } from '../../src/neon/sections/investment/instrument-view-model'
@@ -99,7 +100,12 @@ function portfolio(overrides: Record<string, unknown> = {}): State {
 }
 
 function detailOf(state: State, id: string) {
-  const vm = buildInvestmentDashboardViewModel(state, 3, 'simple', { quotes: true })
+  const vm = buildInvestmentDashboardViewModel(
+    state,
+    3,
+    'simple',
+    buildInvestmentToday(state, { date: '2026-03-20' }),
+  )
   return instrumentDetail(state, vm, id)
 }
 

@@ -135,7 +135,7 @@ describe('movimiento de apertura (#622)', () => {
     expect(calculateInstrumentUnits(instrument, state.transactions)).toBe(12)
   })
 
-  it('sin fuente de precio, la posición se valora al precio de su última operación', () => {
+  it('sin fuente de precio, la posición vale el precio de su última operación en un mes pasado y su cierre hoy', () => {
     const state = stateWith(
       [
         tx('t-open', '2026-01-05', {
@@ -158,7 +158,9 @@ describe('movimiento de apertura (#622)', () => {
     )
     state.wealthSnapshots = [{ id: 'snap', year: 2026, month: 3, balances: { tr: 9999 } }]
 
-    const [position] = buildAccountPositions(state, 3, { quotes: true })
-    expect(position).toMatchObject({ units: 15, value: 1800, priced: true })
+    const [past] = buildAccountPositions(state, 3)
+    expect(past).toMatchObject({ units: 15, value: 1800, priced: true })
+    const [today] = buildAccountPositions(state, 3, { quotes: true })
+    expect(today).toMatchObject({ units: 15, value: 9999, priced: false })
   })
 })

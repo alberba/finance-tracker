@@ -6,6 +6,7 @@ import {
   type InstrumentCloses,
   type PositionEvolution,
 } from '../../../domain/investment/position-evolution'
+import { todayAccountsAt, type InvestmentToday } from '../../../domain/investment/investment-today'
 import type { AccountPosition } from '../../../domain/investment/positions'
 import { runClientHttp } from '../../../lib/client/runtime'
 import type { Month } from '../../../lib/month'
@@ -29,8 +30,9 @@ export function useAccountEvolution(source: {
   /** The open account, or null on the cover. */
   accountId: Ref<string | null>
   positions: Ref<readonly AccountPosition[]>
+  today: Ref<InvestmentToday>
 }): Ref<PositionEvolution[]> {
-  const { state, month, accountId, positions } = source
+  const { state, month, accountId, positions, today } = source
   const loaded = shallowRef<{ key: string; closes: Record<string, InstrumentCloses> } | null>(null)
 
   watch(
@@ -75,6 +77,12 @@ export function useAccountEvolution(source: {
     const id = accountId.value
     const { year } = state.value
     if (!id || loaded.value?.key !== evolutionKey(id, year, baseCurrencyOf(state.value))) return []
-    return buildPositionEvolution(state.value, id, month.value, loaded.value.closes)
+    return buildPositionEvolution(
+      state.value,
+      id,
+      month.value,
+      loaded.value.closes,
+      todayAccountsAt(today.value, year, month.value)?.get(id)?.positions,
+    )
   })
 }

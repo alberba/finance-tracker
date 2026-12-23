@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { buildInvestmentToday } from '../../src/domain/investment/positions'
 import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/view-model'
 import {
   groupingOptions,
@@ -103,18 +104,24 @@ const model = () => {
   const current = state()
   return {
     current,
-    vm: buildInvestmentDashboardViewModel(current, 3, 'simple', { quotes: true }),
+    vm: buildInvestmentDashboardViewModel(
+      current,
+      3,
+      'simple',
+      buildInvestmentToday(current, { date: '2026-03-20' }),
+    ),
   }
 }
 
 describe('portada agrupada por cuenta', () => {
   it('lista las cuentas con sus posiciones, valor, peso y resultado', () => {
-    const { current, vm } = model()
-    const rows = accountRows(current, vm, 3)
+    const { vm } = model()
+    const rows = accountRows(vm)
 
     expect(rows.map((row) => [row.id, row.holdings, row.value])).toEqual([
-      ['tr', '2 posiciones', `1.300,00${NBSP}€`],
-      ['bitvavo', '2 posiciones', `1.200,00${NBSP}€`],
+      // 1 BTC a 3.000 € y 2 ETH a 200 €; 3 ETH y 10 XDWH a 120 €.
+      ['bitvavo', '2 posiciones', `3.400,00${NBSP}€`],
+      ['tr', '2 posiciones', `1.800,00${NBSP}€`],
     ])
   })
 })

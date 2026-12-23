@@ -22,6 +22,7 @@ import type {
 import { accountingYear, monthTotals, signedAmount } from '../../domain/transactions/registry'
 import { isSpending, isTransfer, netSign } from '../../domain/transactions/movement-types'
 import { buildGoalsViewModel } from '../../domain/goals/view-model'
+import { todayAccountsAt, type InvestmentToday } from '../../domain/investment/investment-today'
 import { buildInvestmentDashboardViewModel } from '../../domain/investment/view-model'
 import { buildLineChart, type LabelledLineChart } from '../ui/line-chart'
 
@@ -273,12 +274,15 @@ export function buildNeonDashboardViewModel({
   pending,
   range,
   today,
+  investmentToday,
 }: {
   state: State
   /** The open pending movements, in the order to show them. */
   pending: readonly PendingMovement[]
   range: ChartRange
   today: string
+  /** The investment at market, for the month in progress (`buildInvestmentToday`). */
+  investmentToday?: InvestmentToday
 }): NeonDashboardViewModel {
   const currency = state.currency || 'EUR'
   const money = (value: number) => formatMoneyIn(value, currency)
@@ -351,11 +355,11 @@ export function buildNeonDashboardViewModel({
       }),
       moreLabel: pendingCount > PENDING_SHOWN ? `Ver los ${pendingCount} pendientes` : null,
     },
-    wealth: wealthBlock(state, period, range, history, money, signed),
-    investments: investmentsBlock(state, period, range, history, money, signed),
+    wealth: wealthBlock(state, period, range, history, money, signed, investmentToday),
+    investments: investmentsBlock(state, period, range, history, money, signed, investmentToday),
     recent: recentBlock(state.transactions, state.categories, period, money, today),
     categories: categoriesBlock(state, period, money),
-    goals: goalsBlock(state, period, money, today),
+    goals: goalsBlock(state, period, money, today, investmentToday),
   }
 }
 
@@ -601,6 +605,7 @@ function wealthBlock(
   history: HistoricalPoint[],
   money: (value: number) => string,
   signed: (value: number) => string,
+  investmentToday: InvestmentToday | undefined,
 ): NeonDashboardViewModel['wealth'] {
   const months = ALL_MONTHS.slice(0, period.month).map((month) => ({ year: period.year, month }))
   const periods = [...history, ...months]
@@ -614,6 +619,7 @@ function wealthBlock(
           state.accounts,
           transactions,
           snapshotsByMonth(state.wealthSnapshots, period.year),
+          todayAccountsAt(investmentToday, period.year, month),
         ).net,
     ),
   ]
@@ -676,12 +682,14 @@ function investmentsBlock(
   history: HistoricalPoint[],
   money: (value: number) => string,
   signed: (value: number) => string,
+  investmentToday: InvestmentToday | undefined,
 ): NeonDashboardViewModel['investments'] {
   const transactions = state.transactions.filter((tx) => accountingYear(tx) === period.year)
   const portfolio = buildInvestmentDashboardViewModel(
     { ...state, transactions },
     period.month,
     'simple',
+    investmentToday,
   )
   const ranked = portfolio.accounts.filter((position) => position.weight > 0)
   const shown = ranked.slice(0, POSITION_LIMIT).map((position) => ({
@@ -833,10 +841,11 @@ function goalsBlock(
   period: Period,
   money: (value: number) => string,
   today: string,
+  investmentToday: InvestmentToday | undefined,
 ): NeonDashboardViewModel['goals'] {
   if (!state.goals?.length) return []
   const now = new Date(`${today}T12:00:00`)
-  return buildGoalsViewModel(state, period.month, now)
+  return buildGoalsViewModel(state, period.month, now, investmentToday)
     .net.rows.filter((row) => row.defined)
     .map((row) => {
       const progress = Math.max(row.progress, 0)
