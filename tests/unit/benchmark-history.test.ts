@@ -229,21 +229,27 @@ describe('loadInstrumentCloses', () => {
     expect(await load(share)).toMatchObject({ closes: [10, 11], splits: ['2024-06-10'] })
   })
 
-  // La mañana del 1 de diciembre Yahoo aún no tiene el cierre del 30: deja su barra
-  // vacía y, si lo tiene, lo da aparte como último precio.
+  // Yahoo tarda en dar el cierre del 30 de noviembre: deja su barra vacía y da aparte
+  // el último precio, que puede ser de esa sesión, de la anterior o ya de diciembre.
   it.each([
-    ['toma el último precio cuando es el de esa sesión', '2026-11-30T21:00:00Z', 52, undefined],
-    ['avisa cuando solo hay uno anterior', '2026-11-27T18:00:00Z', 49, [11]],
+    ['toma el último precio si es suyo', '2026-11-30T21:00:00Z', [48, 52], undefined],
+    ['avisa si el último precio es anterior', '2026-11-27T18:00:00Z', [48, 52], [11]],
+    [
+      'avisa si el último precio ya es de diciembre',
+      '2026-12-01T15:00:00Z',
+      [48, 49, 52],
+      [11, 12],
+    ],
   ])(
     'sin el cierre de la última sesión del mes, %s',
-    async (_, regularMarketTime, close, lateCloses) => {
-      vi.setSystemTime(new Date('2026-12-01T09:01:00Z'))
+    async (_, lastTradeAt, closes, lateCloses) => {
+      vi.setSystemTime(new Date('2026-12-01T15:01:00Z'))
       chartMock.mockResolvedValue({
         meta: {
           currency: 'USD',
           exchangeTimezoneName: 'America/New_York',
-          regularMarketTime: new Date(regularMarketTime),
-          regularMarketPrice: close,
+          regularMarketTime: new Date(lastTradeAt),
+          regularMarketPrice: 52,
         },
         quotes: [
           bar('2026-10-30T13:30:00Z', 48),
@@ -253,7 +259,7 @@ describe('loadInstrumentCloses', () => {
       })
 
       const series = await load(share)
-      expect(series.closes.slice(10)).toEqual([48, close])
+      expect(series.closes.slice(10)).toEqual(closes)
       expect(series.lateCloses).toEqual(lateCloses)
     },
   )
