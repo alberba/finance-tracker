@@ -17,7 +17,14 @@ import {
   type ExchangeRate,
   type ExchangeRates,
 } from '../../domain/investment/exchange-rates'
-import { addDays, ecbRates, isoDay, yahooRates, type EurRate } from './exchange-rate-sources'
+import {
+  addDays,
+  ecbRates,
+  isoDay,
+  yahooRateAt,
+  yahooRates,
+  type EurRate,
+} from './exchange-rate-sources'
 import type { Http } from './http'
 
 const PIVOT = 'EUR'
@@ -25,6 +32,8 @@ const SOURCES = [yahooRates, ecbRates]
 /** The longest a market stays closed: an older rate is not that day's. */
 const MAX_GAP_DAYS = 10
 const TTL_MS = 2 * 60 * 1000
+/** An operation this recent is priced with the live rate. */
+const LIVE_MS = 5 * 60 * 1000
 
 interface EurValue extends EurRate {
   stale: boolean
@@ -108,6 +117,47 @@ export function loadMonthEndRates(
     })
     return loadRatesOn(from, to, days)
   })
+}
+
+/**
+ * The rate to propose for an operation (#694): the nearest to its instant or,
+ * without intraday prices, its day's. Without a known time there is only the
+ * day. Null when it is not known; a late one is not proposed either, because
+ * it would be saved for good as if it were the operation's.
+ */
+export function loadOperationRate(
+  from: string,
+  to: string,
+  { day, instant }: { day: string; instant: number | null },
+): RateEffect<ExchangeRate | null> {
+  return Effect.gen(function* () {
+    const now = Date.now()
+    if (instant !== null && now - instant > LIVE_MS) {
+      const [source, target] = yield* Effect.all(
+        [eurValueAt(from, instant), eurValueAt(to, instant)],
+        { concurrency: 'unbounded' },
+      )
+      if (source && target) {
+        return {
+          rate: source.value / target.value,
+          date: source.day < target.day ? source.day : target.day,
+          stale: false,
+        }
+      }
+    }
+    // The rates go by UTC days: past midnight, whoever asks may already be in the
+    // next one, whose rate comes after the operation.
+    const utcDay = instant === null ? day : isoDay(instant)
+    const known = utcDay < day ? utcDay : day
+    const [rate] = yield* loadRatesOn(from, to, [known])
+    return rate && !rate.stale ? rate : null
+  })
+}
+
+function eurValueAt(currency: string, instant: number): Effect.Effect<EurRate | null> {
+  if (!isCurrencyCode(currency)) return Effect.succeed(null)
+  if (currency === PIVOT) return Effect.succeed({ day: isoDay(instant), value: 1 })
+  return yahooRateAt(currency, instant).pipe(Effect.catch(() => Effect.succeed(null)))
 }
 
 function eurValuesOn(

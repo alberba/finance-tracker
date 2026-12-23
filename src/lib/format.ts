@@ -4,6 +4,7 @@
  * Pure functions: the currency comes in as an argument, never from a store.
  */
 
+import { toUnitPriceDecimal } from './money'
 import { monthIndex, type Month } from './month'
 
 /** Typographic minus sign, used for losses instead of the hyphen. */
@@ -130,6 +131,11 @@ export function formatUnitPrice(value: unknown, currency = 'EUR'): string {
     maximumFractionDigits: 12,
   })
   return formatter ? withMinus(formatter.format(numeric)) : `${formatNumber(numeric, 2)} ${code}`
+}
+
+/** An exchange rate with every decimal it was saved with ("0,9368"): it has to match a statement. */
+export function formatExchangeRate(rate: number): string {
+  return formatDecimal(toUnitPriceDecimal(rate))
 }
 
 /**

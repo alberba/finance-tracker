@@ -566,8 +566,10 @@ describe('reconciliation service (#662)', () => {
           instrumentId: scenario.instrument.id,
           side: 'buy',
           units: 1,
-          unitPrice: 100,
-          fee: 0.99,
+          unitPrice: 125,
+          fee: 1.24,
+          // Noted in dollars: the provider's record, in euros, replaces it whole (#694).
+          exchange: { currency: 'USD', rate: 0.8, shownIn: 'operation' },
         },
       }),
     )
@@ -637,7 +639,9 @@ describe('reconciliation service (#662)', () => {
       units: 2,
       unitPrice: 50,
       fee: 1,
+      currency: 'EUR',
     })
+    expect(linked.movement?.tradeDetail).not.toHaveProperty('exchange')
     expect(linked.operation).toMatchObject({
       id: reviewed.operation?.id,
       compatibility: 'compatible',

@@ -16,6 +16,8 @@ import {
   inferInstrumentType,
   marketKeyFor,
 } from '../domain/investment/symbol-matching'
+import { baseCurrencyOf } from '../domain/investment/exchange-rates'
+import { readExchangeInput, type ExchangeInput } from '../domain/investment/operation-exchange'
 import { useMarketStore } from './market'
 import { categoriesOfKind } from '../lib/categories'
 import { publishMovementCreate } from '../lib/client/movement-commands'
@@ -27,7 +29,7 @@ import { useSyncStore } from './sync'
 import { useStockEventsStore } from './stockevents'
 import { useUiStore } from './ui'
 
-export interface NewInvestmentMovementInput {
+export interface NewInvestmentMovementInput extends ExchangeInput {
   date: string
   /** The month it counts in; defaults to the month of the date (#573). */
   month?: Month
@@ -38,7 +40,6 @@ export interface NewInvestmentMovementInput {
   unitPrice: string
   units: string
   fee: string
-  movementCurrency: string
   accountId: string
   /** The investment account the instrument lands in; defaults to the one of its instrument. */
   destinationAccountId?: string
@@ -130,13 +131,15 @@ export const useInvestmentStore = defineStore('investment', () => {
     const date = input.date.trim() || todayISO()
     const accountId = input.accountId.trim()
     const time = input.time.trim()
-    const movementCurrency = String(input.movementCurrency || financialStateStore.currency || 'EUR')
-      .trim()
-      .toUpperCase()
-      .slice(0, 3)
+    const movementCurrency = baseCurrencyOf(financialStateStore.state)
 
     if (!accountId || !symbol || !time) {
       showToast('Completa broker, hora y símbolo.')
+      return false
+    }
+    const { exchange, error } = readExchangeInput(input, movementCurrency)
+    if (error) {
+      showToast(error)
       return false
     }
 
@@ -146,6 +149,8 @@ export const useInvestmentStore = defineStore('investment', () => {
       units: Number(input.units) || 0,
       unitPrice: Number(input.unitPrice) || 0,
       fee: Number(input.fee) || 0,
+      currency: exchange?.currency ?? movementCurrency,
+      exchangeRate: exchange?.rate,
     })
     // Apertura: títulos y precio de coste; el resto exige precio e importe.
     const invalidOperation =
@@ -185,7 +190,7 @@ export const useInvestmentStore = defineStore('investment', () => {
           type,
           symbol: computed.normalizedSymbol,
           market: marketKeyFor('', type),
-          currency: movementCurrency,
+          currency: exchange?.currency ?? movementCurrency,
         })
     const instrumentId = knownInstrumentId ?? createdInstrument?.id
     if (!instrumentId) {
@@ -211,6 +216,7 @@ export const useInvestmentStore = defineStore('investment', () => {
       units: computed.normalizedUnits,
       fee: side === 'opening' ? 0 : computed.normalizedFee,
       movementCurrency,
+      ...(exchange ? { exchange } : {}),
       declared: input.declared,
       createdAt: new Date().toISOString(),
     }

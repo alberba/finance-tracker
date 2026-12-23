@@ -212,6 +212,35 @@ describe('assetDetail', () => {
     ])
   })
 
+  it.each([
+    ['base', '1.874,54 €'],
+    ['operation', '2.001,00 US$'],
+  ] as const)(
+    'una compra en dólares guardada en «%s» solo cambia el importe principal de su fila (#694)',
+    (shownIn, total) => {
+      const purchase: Transaction = {
+        ...operation('t5', 'Fondos', '2026-03-10', 'buy', 10, 200, { fee: 1 }),
+        amount: 1874.54,
+        movementCurrency: 'EUR',
+        exchange: { currency: 'USD', rate: 0.9368, shownIn },
+      }
+      const detail = detailOf('fondos', portfolio({ transactions: [purchase] }))
+
+      expect(detail?.years[0].rows[0]).toMatchObject({
+        total,
+        detail: '10 × 200,00 US$',
+        fee: 'Comisión 1,00 US$',
+      })
+      expect(detail?.years[0].sum).toBe('Comprado 1.874,54 €')
+      expect(detail?.facts).toContainEqual(
+        expect.objectContaining({ label: 'Comisiones pagadas', value: '0,94 €' }),
+      )
+      expect(detail?.facts).toContainEqual(
+        expect.objectContaining({ label: 'Precio medio de compra', value: '187,36 €' }),
+      )
+    },
+  )
+
   it('cuenta las operaciones', () => {
     expect(detailOf('fondos')?.count).toBe('3 operaciones')
   })

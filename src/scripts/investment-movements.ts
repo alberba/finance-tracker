@@ -1,6 +1,6 @@
 import { parseFloatSafe, round2 } from './utils'
 import { isInvestmentSide, type InvestmentSide } from './types'
-import { roundUnitPrice } from '../lib/money'
+import { minorUnitExponent, roundUnitPrice } from '../lib/money'
 
 export interface InvestmentDraftInput {
   side: InvestmentSide
@@ -8,6 +8,10 @@ export interface InvestmentDraftInput {
   units: number
   unitPrice: number
   fee: number
+  /** The currency of the price and the fee: a fee in yen has no decimals. */
+  currency?: string
+  /** What one unit of the price's currency is worth in the amount's (#694); 1 when it is the same. */
+  exchangeRate?: number
 }
 
 export interface InvestmentComputedFields {
@@ -15,6 +19,7 @@ export interface InvestmentComputedFields {
   normalizedUnits: number
   normalizedUnitPrice: number
   normalizedFee: number
+  /** In the movement's currency; the price and the fee keep their own. */
   signedAmount: number
   description: string
 }
@@ -23,10 +28,14 @@ export function computeInvestmentMovement(input: InvestmentDraftInput): Investme
   const normalizedSymbol = normalizeInvestmentSymbol(input.symbol)
   const normalizedUnits = normalizeNonNegative(input.units, 8)
   const normalizedUnitPrice = normalizeNonNegativeUnitPrice(input.unitPrice)
-  const normalizedFee = normalizeNonNegative(input.fee, 2)
+  const normalizedFee = normalizeNonNegative(
+    input.fee,
+    Math.min(2, minorUnitExponent(input.currency ?? 'EUR')),
+  )
   const grossAmount = round2(
-    normalizedUnits * normalizedUnitPrice +
-      (input.side === 'sell' ? -normalizedFee : normalizedFee),
+    (normalizedUnits * normalizedUnitPrice +
+      (input.side === 'sell' ? -normalizedFee : normalizedFee)) *
+      (input.exchangeRate ?? 1),
   )
   // Apertura (#622): títulos ya tenidos —coste en el precio, ni un euro sale.
   const signedAmount =

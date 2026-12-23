@@ -33,6 +33,7 @@ export interface ExchangeRateSource {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
+const HOUR_MS = 60 * 60 * 1000
 const ECB_TIMEOUT_MS = 5_000
 const ECB_URL = 'https://www.ecb.europa.eu/stats/eurofxref'
 /** Days back the short ECB file surely covers; before them, the full one (some MB). */
@@ -85,6 +86,51 @@ export const yahooRates: ExchangeRateSource = {
         ),
       ),
     ),
+}
+
+/** How far back Yahoo keeps each intraday interval, finest first, with some margin. */
+const INTRADAY = [
+  { interval: '1m', days: 7 },
+  { interval: '5m', days: 58 },
+  { interval: '1h', days: 728 },
+] as const
+/** Without a price for longer than this, the market was closed: the next one comes after reopening. */
+const MAX_INTRADAY_GAP_MS = HOUR_MS
+
+/**
+ * The rate nearest to an instant (#694) or, with the market closed, the last one
+ * before it. Fails without one in the hour before: it had been closed for longer,
+ * or the instant is older than what Yahoo keeps.
+ */
+export function yahooRateAt(
+  currency: string,
+  instant: number,
+): Effect.Effect<EurRate, ExchangeRateError> {
+  return Effect.gen(function* () {
+    const age = Date.now() - instant
+    const source = INTRADAY.find(({ days }) => age < days * DAY_MS)
+    if (!source) return yield* Effect.fail(yahooError(currency)())
+    const { quotes } = yield* Effect.tryPromise({
+      try: () =>
+        yahooFinance.chart(yahooTicker(currency), {
+          period1: new Date(instant - 2 * HOUR_MS),
+          period2: new Date(instant + 2 * HOUR_MS),
+          interval: source.interval,
+        }),
+      catch: yahooError(currency),
+    })
+    // A bar's opening price is the one at its own instant.
+    const prices = quotes
+      .flatMap(({ date, open }) => (isRate(open) ? [{ time: date.getTime(), value: open }] : []))
+      .toSorted((a, b) => a.time - b.time)
+    const previous = prices.findLast(({ time }) => time <= instant)
+    const next = prices.find(({ time }) => time > instant)
+    if (!previous || instant - previous.time > MAX_INTRADAY_GAP_MS) {
+      return yield* Effect.fail(yahooError(currency)())
+    }
+    const nearest = next && next.time - instant < instant - previous.time ? next : previous
+    return { day: isoDay(nearest.time), value: nearest.value }
+  })
 }
 
 export const ecbRates: ExchangeRateSource = {

@@ -169,7 +169,7 @@ describe('vinculación durable y recuperable (#490)', () => {
       unitPrice: '50',
       units: '1',
       fee: '0',
-      movementCurrency: 'EUR',
+      currency: 'EUR',
       accountId: CASH_ID,
       destinationAccountId: useFinancialStateStore().state.accounts.find(
         (a) => a.name === 'Link Asset',

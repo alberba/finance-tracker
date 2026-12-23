@@ -559,6 +559,8 @@ function providerFinancials(
     units,
     unitPrice,
     fee,
+    // The provider's record replaces the whole operation.
+    exchange: null,
   }
   return {
     date: local.date,
@@ -574,7 +576,7 @@ function movementFinancialsMatch(
   detail: InvestmentTradeDetailRow | null,
   next: UpdateProviderFinancialsInput,
 ): boolean {
-  if (!detail) return false
+  if (!detail || detail.exchange) return false
   if (
     movement.date !== next.date ||
     (movement.time ?? null) !== (next.time ?? null) ||

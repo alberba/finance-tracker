@@ -244,6 +244,7 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
             ...(transaction.units !== undefined ? { units: transaction.units } : {}),
             ...(transaction.unitPrice !== undefined ? { unitPrice: transaction.unitPrice } : {}),
             ...(transaction.fee !== undefined ? { fee: transaction.fee } : {}),
+            ...(transaction.exchange ? { exchange: transaction.exchange } : {}),
             // The symbol is a derived reading of the instrument (#622);
             // an old row's typed symbol survives only until it is linked.
             ...(derivedSymbol ? { symbol: derivedSymbol } : {}),

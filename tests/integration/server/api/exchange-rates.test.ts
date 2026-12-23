@@ -12,6 +12,7 @@ import { clearExchangeRateCache, loadCurrentRates } from '../../../../src/lib/se
 import { Http } from '../../../../src/lib/server/http'
 import { GET as getCloses } from '../../../../src/pages/api/market/closes'
 import { GET as getRates } from '../../../../src/pages/api/market/exchange-rates'
+import { GET as getOperationRate } from '../../../../src/pages/api/market/operation-rate'
 import { createTestDb, type TestDatabase } from '../setup'
 
 const PRINCIPAL = { userId: 'u', email: 'u@example.com', provider: 'better-auth', subject: 's' }
@@ -171,6 +172,106 @@ describe('GET /api/market/exchange-rates', () => {
     expect(await sharing).toMatchObject({ 'USD/EUR': { rate: 0.9368 } })
     expect(yahoo.quote).toHaveBeenCalledTimes(1)
   })
+})
+
+describe('GET /api/market/operation-rate (#694)', () => {
+  const intraday = (iso: string, open: number) => ({ date: new Date(iso), open, close: 9 })
+  /** Yahoo con cada serie que tenga; la que falte falla, como una fecha demasiado antigua. */
+  const serve = (series: Record<string, unknown[]>) =>
+    yahoo.chart.mockImplementation(async (_: string, { interval }: { interval: string }) => {
+      if (!series[interval]) throw new Error('sin datos')
+      return { quotes: series[interval] }
+    })
+  const operationRate = async (query: string) =>
+    (
+      (await (await get(getOperationRate, `operation-rate?from=USD&to=EUR&${query}`)).json()) as {
+        rate: unknown
+      }
+    ).rate
+
+  it.each([
+    ['1m', '2026-12-21'],
+    ['5m', '2026-11-13'],
+    ['1h', '2025-02-12'],
+  ])('da el cambio más cercano a la hora, de la serie de %s para el %s', async (interval, day) => {
+    serve({
+      [interval]: [
+        intraday(`${day}T15:00:00Z`, 0.91),
+        intraday(`${day}T15:25:00Z`, 0.9368),
+        intraday(`${day}T16:00:00Z`, 0.95),
+      ],
+    })
+
+    expect(await operationRate(`day=${day}&at=${day}T15:30:00.000Z`)).toEqual({
+      rate: 0.9368,
+      date: day,
+      stale: false,
+    })
+  })
+
+  it.each([
+    [
+      'abierto, el más cercano aunque sea posterior',
+      '2026-12-18',
+      '2026-12-18T21:30:00.000Z',
+      0.95,
+    ],
+    ['cerrado, el último anterior', '2026-12-18', '2026-12-18T22:20:00.000Z', 0.94],
+    // Ya es lunes para quien la apunta desde más al este.
+    ['a punto de abrir, el del viernes', '2026-12-21', '2026-12-20T21:30:00.000Z', 0.93],
+  ])('con el mercado %s', async (_case, day, instant, rate) => {
+    serve({
+      '1m': [
+        intraday('2026-12-18T21:20:00Z', 0.91),
+        intraday('2026-12-18T21:32:00Z', 0.95),
+        intraday('2026-12-18T21:59:00Z', 0.94),
+        intraday('2026-12-20T22:00:00Z', 0.99),
+      ],
+      '1d': [bar('2026-12-18T00:00:00Z', 0.93), bar('2026-12-21T00:00:00Z', 0.98)],
+    })
+
+    expect(await operationRate(`day=${day}&at=${instant}`)).toMatchObject({ rate })
+  })
+
+  it('sin datos de esa hora usa el del día y, en fin de semana, el último anterior', async () => {
+    serve({ '1d': [bar('2026-12-17T00:00:00Z', 0.92), bar('2026-12-18T00:00:00Z', 0.93)] })
+
+    expect(await operationRate('day=2026-12-17&at=2026-12-17T15:30:00.000Z')).toMatchObject({
+      rate: 0.92,
+      date: '2026-12-17',
+    })
+    // Sábado 19.
+    expect(await operationRate('day=2026-12-19&at=2026-12-19T15:30:00.000Z')).toMatchObject({
+      rate: 0.93,
+      date: '2026-12-18',
+    })
+  })
+
+  it('una operación de ahora usa el cambio en vivo, aunque aquí ya sea el día siguiente', async () => {
+    at('2026-12-22T23:30:00Z')
+    yahoo.quote.mockResolvedValue(yahooQuote(0.9368, '2026-12-22T23:29:00Z'))
+
+    expect(await operationRate('day=2026-12-23&at=2026-12-22T23:30:00.000Z')).toMatchObject({
+      rate: 0.9368,
+    })
+  })
+
+  it('no propone el último cambio conocido cuando nadie da el de la operación', async () => {
+    yahoo.quote.mockResolvedValueOnce(yahooQuote(0.9368, '2026-12-23T09:59:00Z'))
+    await currentRates('from=USD&to=EUR')
+    clearExchangeRateCache()
+
+    expect(await operationRate('day=2026-12-23&at=2026-12-23T10:00:00.000Z')).toBeNull()
+  })
+
+  it.each(['from=USD&to=EUR&day=2026-02-31', 'from=USD&to=EUR&day=2026-12-23&at=ayer'])(
+    'rechaza %s con 400 sin preguntar fuera',
+    async (query) => {
+      const response = await get(getOperationRate, `operation-rate?${query}`)
+      expect(response.status).toBe(400)
+      expect(yahoo.chart).not.toHaveBeenCalled()
+    },
+  )
 })
 
 describe('GET /api/market/closes de un valor en otra divisa', () => {

@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
 
 import type { Transaction } from '../../scripts/types'
+import { priceCurrencyOf } from '../../domain/investment/operation-exchange'
 import { carriesDestination, isTrade } from '../../domain/transactions/movement-types'
 import { isProviderGoverned } from '../../domain/transactions/provenance'
 import { monthFromISO } from '../../scripts/utils'
@@ -14,7 +15,12 @@ import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
 import { linkTargetFor } from './link-targets'
 import { awaitQueuedCreate, type IntentionError } from './command-mapping'
-import { isCompleteOperation, nestOperation } from '../operation'
+import {
+  isCompleteOperation,
+  nestOperation,
+  type Operation,
+  type OperationExchange,
+} from '../operation'
 import type { MovementCommandPlan, MovementPublicationInput } from './movement-publication'
 import type { ClientRuntimeServices } from './runtime'
 
@@ -298,25 +304,32 @@ export function buildMovementData(
   })
 }
 
+type MovementOperation = Omit<Operation, 'exchange'> & { exchange: OperationExchange | null }
+
 function buildOperation(
   movement: Transaction,
   currency: string,
-): MovementEffect<ReturnType<typeof nestOperation> | null | undefined> {
+): MovementEffect<MovementOperation | null | undefined> {
   return Effect.gen(function* () {
     if (!isTrade(movement.type)) return null
     // Omission preserves the stored operation. Null is reserved for leaving investment.
     // Completeness is checked before resolving the instrument, so an
     // incomplete operation never creates one (#623, Operation module).
     if (!isCompleteOperation(movement)) return undefined
-    const instrumentId = yield* resolveOperationInstrument(movement, currency)
+    const instrumentId = yield* resolveOperationInstrument(
+      movement,
+      priceCurrencyOf(movement, currency),
+    )
     if (!instrumentId) return undefined
-    return nestOperation({
+    const nested = nestOperation({
       instrumentId,
       side: movement.side,
       units: movement.units,
       unitPrice: movement.unitPrice,
       fee: movement.fee,
     })
+    // Said even when there is none: leaving it out does not remove a stored one.
+    return nested && { ...nested, exchange: movement.exchange ?? null }
   })
 }
 
@@ -392,5 +405,6 @@ export function movementFingerprint(movement: Transaction): string {
     movement.units ?? null,
     movement.unitPrice ?? null,
     movement.fee ?? null,
+    movement.exchange ?? null,
   ])
 }

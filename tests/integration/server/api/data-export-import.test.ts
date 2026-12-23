@@ -478,55 +478,73 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     expect(response.status).toBe(401)
   })
 
-  it('rechaza la copia entera cuando una operación trae un lado desconocido, sin importar nada (#623)', async () => {
-    const { POST } = await import('../../../../src/pages/api/data/import')
-    const url = new URL('https://example.test/api/data/import')
-    const response = await POST({
-      request: postJson(url.href, {
-        accounts: [
-          { id: 'cash-1', name: 'Efectivo', kind: 'cash', currency: 'EUR', openingBalance: 0 },
-          {
-            id: 'inv-1',
-            name: 'Inversión',
-            kind: 'investment',
-            currency: 'EUR',
-            openingBalance: 0,
-          },
-        ],
-        instruments: [
-          { id: 'cat-1', symbol: 'VWCE', market: 'XETRA', type: 'etf', currency: 'EUR' },
-        ],
-        transactions: [
-          {
-            id: 'tx-bad',
-            accountId: 'cash-1',
-            destinationAccountId: 'inv-1',
-            type: 'investment',
-            date: '2026-03-02',
-            amount: -100,
-            currency: 'EUR',
-            operation: {
-              instrumentId: 'cat-1',
-              side: 'hold',
-              units: 1,
-              unitPrice: 100,
-              fee: 0,
+  it.each([
+    ['un lado desconocido (#623)', { side: 'hold' }, 'lado de operación desconocido'],
+    [
+      'un cambio que se queda en cero (#694)',
+      { exchange: { currency: 'USD', rate: 1e-14, shownIn: 'base' } },
+      'cambio de divisa no válido',
+    ],
+    [
+      'un cambio hacia su propia moneda (#694)',
+      { exchange: { currency: 'EUR', rate: 1.1, shownIn: 'base' } },
+      'cambio de divisa no válido',
+    ],
+  ])(
+    'rechaza la copia entera cuando una operación trae %s, sin importar nada',
+    async (_, invalid, reason) => {
+      const { POST } = await import('../../../../src/pages/api/data/import')
+      const url = new URL('https://example.test/api/data/import')
+      const response = await POST({
+        request: postJson(url.href, {
+          accounts: [
+            { id: 'cash-1', name: 'Efectivo', kind: 'cash', currency: 'EUR', openingBalance: 0 },
+            {
+              id: 'inv-1',
+              name: 'Inversión',
+              kind: 'investment',
+              currency: 'EUR',
+              openingBalance: 0,
             },
-          },
-        ],
-      }),
-      locals: { principal },
-      url,
-    } as never)
-    expect(response.status).toBe(400)
-    expect(await response.json()).toMatchObject({
-      error: expect.stringContaining('lado de operación desconocido'),
-    })
-    expect(await runWithDb(testDb.db, accountsRepository.listByUser(principal.userId))).toEqual([])
-    expect(await runWithDb(testDb.db, transactionsRepository.listByUser(principal.userId))).toEqual(
-      [],
-    )
-  })
+          ],
+          instruments: [
+            { id: 'cat-1', symbol: 'VWCE', market: 'XETRA', type: 'etf', currency: 'EUR' },
+          ],
+          transactions: [
+            {
+              id: 'tx-bad',
+              accountId: 'cash-1',
+              destinationAccountId: 'inv-1',
+              type: 'investment',
+              date: '2026-03-02',
+              amount: -100,
+              currency: 'EUR',
+              operation: {
+                instrumentId: 'cat-1',
+                side: 'buy',
+                units: 1,
+                unitPrice: 100,
+                fee: 0,
+                ...invalid,
+              },
+            },
+          ],
+        }),
+        locals: { principal },
+        url,
+      } as never)
+      expect(response.status).toBe(400)
+      expect(await response.json()).toMatchObject({
+        error: expect.stringContaining(reason),
+      })
+      expect(await runWithDb(testDb.db, accountsRepository.listByUser(principal.userId))).toEqual(
+        [],
+      )
+      expect(
+        await runWithDb(testDb.db, transactionsRepository.listByUser(principal.userId)),
+      ).toEqual([])
+    },
+  )
 
   it('never includes integration_credentials, even when the user has one configured', async () => {
     const testEnv = { DATA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64') }

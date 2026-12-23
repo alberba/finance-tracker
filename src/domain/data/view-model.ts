@@ -24,6 +24,8 @@ const CSV_HEADER = [
   'fee',
   'movementCurrency',
   'declared',
+  'priceCurrency',
+  'exchangeRate',
 ] as const
 
 type CsvField = string | number | undefined
@@ -62,6 +64,8 @@ export function transactionsToCsv(
     Number.isFinite(item.fee) ? item.fee : '',
     item.movementCurrency || '',
     item.declared ? 'true' : 'false',
+    item.exchange?.currency ?? (item.side ? item.movementCurrency : ''),
+    item.exchange?.rate ?? '',
   ])
 
   return [CSV_HEADER as readonly CsvField[], ...rows]

@@ -213,6 +213,15 @@ const operationFields = {
   time: optionalText,
 }
 
+/** The exchange of an operation in another currency (#694, `OperationExchange`). */
+const operationExchange = Schema.Struct({
+  currency: Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/)),
+  // Below this, nothing is left of it in the twelve decimals it is stored with.
+  rate: finite.check(Schema.isGreaterThanOrEqualTo(5e-13)),
+  shownIn: Schema.Literals(['base', 'operation']),
+})
+export const operationExchangeSchema = validator(operationExchange)
+
 /**
  * The same operation, as it travels nested inside a movement's command. The
  * movement's own `time` lives beside it on the movement, not in here.
@@ -225,6 +234,9 @@ export const transactionOperationSchema = validator(
     units: finite,
     unitPrice: finite,
     fee: finite,
+    // Null: price and fee are in the movement's own currency. Absent on a movement
+    // that has one, the command comes from a version that does not know it (ADR 0014).
+    exchange: Schema.optional(Schema.NullOr(operationExchange)),
   }),
 )
 
@@ -610,6 +622,7 @@ const tradeDetailRow = Schema.Struct({
   unitPrice: finite,
   fee: finite,
   currency: Schema.optional(nullableString),
+  exchange: Schema.optional(Schema.NullOr(operationExchange)),
 })
 
 const transactionRow = Schema.Struct({
@@ -650,6 +663,7 @@ const transactionDecoded = Schema.Struct({
   units: Schema.optional(finite),
   unitPrice: Schema.optional(finite),
   fee: Schema.optional(finite),
+  exchange: Schema.optional(operationExchange),
   createdAt: Schema.optional(Schema.String),
   version: optionalVersion,
 })

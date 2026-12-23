@@ -1,5 +1,6 @@
 import type { Instrument, Quote, State, Transaction } from '../../scripts/types'
 import { round2, round8 } from '../../lib/number'
+import { priceCurrencyOf } from './operation-exchange'
 import { isTrade } from '../transactions/movement-types'
 import { baseCurrencyOf, convertAmount, isCurrencyCode, type ExchangeRates } from './exchange-rates'
 
@@ -87,7 +88,7 @@ function lastOperationPrice(
   if (!latest) return null
   return {
     amount: Number(latest.unitPrice),
-    currency: String(latest.movementCurrency || baseCurrency).toUpperCase(),
+    currency: priceCurrencyOf(latest, baseCurrency),
   }
 }
 

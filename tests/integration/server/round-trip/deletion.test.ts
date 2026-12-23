@@ -56,7 +56,7 @@ describe('round trip: borrar avisa en vez de fallar', () => {
       unitPrice: '120.50',
       units: '10',
       fee: '1.20',
-      movementCurrency: 'EUR',
+      currency: 'EUR',
       accountId,
       destinationAccountId: investmentAccountId,
       declared: false,

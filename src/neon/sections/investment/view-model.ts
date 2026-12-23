@@ -1,5 +1,6 @@
 import { getContributionEntriesFromSnapshots } from '../../../domain/investment/contributions'
 import { isTrade } from '../../../domain/transactions/movement-types'
+import { convertedFee } from '../../../domain/investment/operation-exchange'
 import type { AccountPosition } from '../../../domain/investment/positions'
 import type { QuoteStatusSummary } from '../../../domain/investment/quote-status'
 import type {
@@ -751,7 +752,7 @@ export function feeRows(state: State, month: Month, investedCapital: number): Ca
   const prefix = `${state.year}-`
   const fees = state.transactions
     .filter((tx) => isTrade(tx.type) && tx.date.startsWith(prefix) && tx.month <= month)
-    .reduce((sum, tx) => sum + (Number(tx.fee) || 0), 0)
+    .reduce((sum, tx) => sum + convertedFee(tx), 0)
   return [
     { label: `Pagadas en ${state.year}`, value: formatMoney(round2(fees)), tone: 'neutral' },
     {

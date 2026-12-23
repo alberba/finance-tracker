@@ -38,7 +38,7 @@ _Avoid_: mes del informe, cierre (es un punto de valoración de la cartera)
 
 **Operación**:
 La compra, venta o apertura que da contenido a un movimiento de inversión: instrumento,
-títulos, precio unitario y comisión. Apunta siempre a un instrumento y toda Operación pertenece a
+títulos, precio unitario y comisión, y el **cambio** si se hizo en otra divisa. Apunta siempre a un instrumento y toda Operación pertenece a
 un Movimiento con su cuenta de inversión destino obligatoria. Forma parte del Movimiento, nunca es
 una entidad aparte.
 _Avoid_: trade suelto, detalle, operación externa

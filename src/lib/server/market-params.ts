@@ -19,6 +19,15 @@ export function parseInstrumentQuery(params: URLSearchParams): InstrumentQuoteSo
   }
 }
 
+/** A calendar day, «2026-12-23», the exchange rates can be asked for. */
+export function isMarketDay(day: string | null): day is string {
+  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !isMarketYear(Number(day.slice(0, 4)))) {
+    return false
+  }
+  const time = Date.parse(day)
+  return Number.isFinite(time) && new Date(time).toISOString().startsWith(day)
+}
+
 /** A year the monthly closes can be asked for. */
 export function isMarketYear(year: number): boolean {
   return Number.isInteger(year) && year >= 1990 && year <= 2100

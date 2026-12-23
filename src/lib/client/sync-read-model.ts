@@ -86,12 +86,13 @@ export const STATE_COLLECTIONS: Record<SyncEntityType, (state: State) => unknown
  * the read-only integration collections joined the bootstrap, by #654 when
  * recurring templates replaced their loose `symbol` with the catalog
  * `instrumentId`, by #656 when occurrences gained nullable historical rule
- * ids and their rule snapshot, and by #661 when the transaction's provider
- * fields were removed in favour of generic provenance links). A cache written
+ * ids and their rule snapshot, by #661 when the transaction's provider
+ * fields were removed in favour of generic provenance links, and by #694 when
+ * an operation gained the exchange its price and fee are read with). A cache written
  * by another shape version is discarded whole (bootstrap and
  * per-entity stores, never the outbox) and the next sync is a full one.
  */
-export const READ_MODEL_SHAPE_VERSION = 6
+export const READ_MODEL_SHAPE_VERSION = 7
 
 export interface RemoteChange {
   revision?: number
@@ -507,9 +508,7 @@ export function applyPendingCommands(
             : undefined
         const hasCanonicalOccurrence =
           typeof optimisticKey === 'string' &&
-          rows.some(
-            (row) => (row as { occurrenceKey?: unknown }).occurrenceKey === optimisticKey,
-          )
+          rows.some((row) => (row as { occurrenceKey?: unknown }).occurrenceKey === optimisticKey)
         if (!hasCanonicalOccurrence) {
           rows.push(overlaid as (typeof rows)[number])
         }

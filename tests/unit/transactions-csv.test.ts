@@ -22,11 +22,29 @@ describe('transactionsToCsv', () => {
     ).split('\n')
 
     expect(header).toBe(
-      '"id","date","month","type","accountId","category","description","amount","time","symbol","side","unitPrice","units","fee","movementCurrency","declared"',
+      '"id","date","month","type","accountId","category","description","amount","time","symbol","side","unitPrice","units","fee","movementCurrency","declared","priceCurrency","exchangeRate"',
     )
     expect(row).toBe(
-      '"cafe","2026-09-03","9","expense","bbva","Bares","Café ""con leche""","1.8","","","","","","","","false"',
+      '"cafe","2026-09-03","9","expense","bbva","Bares","Café ""con leche""","1.8","","","","","","","","false","",""',
     )
+  })
+
+  it('says which currency the price is in and the rate that gave the amount (#694)', () => {
+    const [, row] = transactionsToCsv([
+      {
+        ...movement,
+        type: 'investment',
+        amount: 1873.6,
+        side: 'buy',
+        units: 10,
+        unitPrice: 200,
+        fee: 0,
+        movementCurrency: 'EUR',
+        exchange: { currency: 'USD', rate: 0.9368, shownIn: 'base' },
+      },
+    ]).split('\n')
+
+    expect(row).toMatch(/"1873\.6",.*"EUR","false","USD","0\.9368"$/)
   })
 
   it('is just the header for no movements', () => {

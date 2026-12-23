@@ -473,6 +473,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           units: 10,
           unitPrice: 0.00001234,
           fee: 1.2,
+          exchange: { currency: 'GBP', rate: 1.268412345678, shownIn: 'operation' },
         },
       },
       bootstrap: {
@@ -494,7 +495,8 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           units: 10,
           unitPrice: 0.00001234,
           fee: 1.2,
-          currency: 'USD',
+          exchange: { currency: 'GBP', rate: 1.268412345678, shownIn: 'operation' },
+          currency: 'GBP',
         },
       },
       state: {
@@ -516,6 +518,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         units: 10,
         unitPrice: 0.00001234,
         fee: 1.2,
+        exchange: { currency: 'GBP', rate: 1.268412345678, shownIn: 'operation' },
       },
       update: {
         command: {
@@ -536,6 +539,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
             units: 3,
             unitPrice: 0.00009876,
             fee: 0.5,
+            exchange: { currency: 'CHF', rate: 1.1301, shownIn: 'base' },
           },
         },
         bootstrap: {
@@ -557,7 +561,8 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
             units: 3,
             unitPrice: 0.00009876,
             fee: 0.5,
-            currency: 'USD',
+            exchange: { currency: 'CHF', rate: 1.1301, shownIn: 'base' },
+            currency: 'CHF',
           },
         },
         state: {
@@ -579,6 +584,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           units: 3,
           unitPrice: 0.00009876,
           fee: 0.5,
+          exchange: { currency: 'CHF', rate: 1.1301, shownIn: 'base' },
         },
       },
     },

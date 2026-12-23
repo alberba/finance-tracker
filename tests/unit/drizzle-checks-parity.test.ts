@@ -36,7 +36,7 @@ function checksInBody(body: string): string[] {
 
 /**
  * Every `CHECK (...)` expression of each table in its final shape, after
- * applying every migration in order (rebuilds rename their provisional
+ * applying every migration in order (added columns bring theirs; rebuilds rename their provisional
  * tables into place; drops remove theirs), by table name.
  */
 function migrationChecks(): Map<string, string[]> {
@@ -50,6 +50,7 @@ function migrationChecks(): Map<string, string[]> {
   const dropTable = /DROP TABLE\s+(?:IF EXISTS\s+)?["`]?([a-z_][a-z0-9_]*)["`]?/gi
   const renameTable =
     /ALTER TABLE\s+["`]?([a-z_][a-z0-9_]*)["`]?\s+RENAME TO\s+["`]?([a-z_][a-z0-9_]*)["`]?/gi
+  const addColumn = /ALTER TABLE\s+["`]?([a-z_][a-z0-9_]*)["`]?\s+ADD (?:COLUMN\s+)?([^;]*);/gi
   for (const file of files) {
     const sql = readFileSync(new URL(file, dir), 'utf8')
     const events: Array<{ at: number; run: () => void }> = []
@@ -70,6 +71,17 @@ function migrationChecks(): Map<string, string[]> {
           byTable.delete(from)
           if (checks) byTable.set(to, checks)
         },
+      })
+    }
+    for (const match of sql.matchAll(addColumn)) {
+      const [, table, definition] = match
+      events.push({
+        at: match.index,
+        run: () =>
+          byTable.set(
+            table,
+            [...(byTable.get(table) ?? []), ...checksInBody(definition)].toSorted(),
+          ),
       })
     }
     for (const event of events.toSorted((a, b) => a.at - b.at)) event.run()

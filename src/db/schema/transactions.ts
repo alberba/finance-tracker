@@ -91,12 +91,29 @@ export const investmentTradeDetails = sqliteTable(
     quantity: text('quantity').notNull(),
     unitPrice: text('unit_price').notNull(),
     feeMinor: moneyMinorColumn('fee_minor'),
+    /** The currency of `unitPrice` and `feeMinor`; the movement's own unless `exchangeRate` is set. */
     currency: currencyColumn(),
+    /**
+     * What one unit of `currency` was worth in the movement's currency when it
+     * was traded (#694), as normalized decimal TEXT like `unitPrice`. NULL when
+     * there is nothing to convert, or in a row older than this column.
+     */
+    exchangeRate: text('exchange_rate'),
+    /** `base` or `operation`: the amount shown as the main one. Goes with `exchangeRate`. */
+    shownIn: text('shown_in'),
     createdAt: createdAtColumn(),
     updatedAt: updatedAtColumn(),
   },
   (table) => [
     index('investment_trade_details_user_id_idx').on(table.userId),
     check('investment_trade_details_side_check', sql`${table.side} in ('buy', 'sell', 'opening')`),
+    check(
+      'investment_trade_details_exchange_rate_check',
+      sql`${table.exchangeRate} is null or cast(${table.exchangeRate} as real) > 0`,
+    ),
+    check(
+      'investment_trade_details_shown_in_check',
+      sql`${table.shownIn} in ('base', 'operation')`,
+    ),
   ],
 )

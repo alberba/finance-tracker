@@ -433,3 +433,43 @@ test.describe('Inversión', () => {
     await expect(tracker.investmentSection.locator('[data-asset-movement]')).toHaveCount(0)
   })
 })
+
+test.describe('una compra en dólares (#694)', () => {
+  test('propone el cambio de su hora, enseña lo que cuesta en euros y conserva los dos importes', async ({
+    page,
+    tracker,
+  }) => {
+    await page.route('**/api/market/operation-rate?*', (route) =>
+      route.fulfill({ json: { rate: { rate: 0.9368, date: '2026-03-18', stale: false } } }),
+    )
+    await tracker.fillInvestmentMovement({
+      date: '2026-03-18',
+      time: '15:30',
+      side: 'buy',
+      symbol: 'ACME',
+      unitPrice: 200,
+      units: 10,
+      fee: 0,
+      currency: 'USD',
+    })
+    const sheet = tracker.entrySheet
+    await expect(tracker.exchangeRateField(sheet)).toHaveValue('0,9368')
+    await expect(sheet.getByText('1.873,60')).toBeVisible()
+    await expect(tracker.operationBreakdown(sheet)).toHaveText(
+      /^10 × 200,00\sUS\$ = 2\.000,00\sUS\$$/,
+    )
+    await sheet
+      .getByRole('radiogroup', { name: 'Guardar en' })
+      .getByRole('radio', { name: 'USD' })
+      .click()
+    await tracker.saveInvestmentMovement()
+
+    await tracker.reload()
+    await tracker.openTransactions()
+    await expect(tracker.transactionRow('Compra 10 ACME')).toContainText(/2\.000,00\sUS\$/)
+    await tracker.transactionRow('Compra 10 ACME').click()
+    const detail = tracker.transactionDetail('Compra 10 ACME')
+    await expect(tracker.detailField(detail, 'Cambio')).toContainText('1 USD = 0,9368 EUR')
+    await expect(tracker.detailField(detail, 'Importe en EUR')).toContainText('1.873,60')
+  })
+})

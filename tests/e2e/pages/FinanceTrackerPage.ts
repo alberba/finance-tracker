@@ -40,6 +40,21 @@ function typedDate(isoDate: string): string {
   return `${day}/${month}/${year}`
 }
 
+interface InvestmentMovementParams {
+  date: string
+  time: string
+  side: 'buy' | 'sell'
+  symbol: string
+  category?: string
+  unitPrice: number
+  units: number
+  fee: number
+  currency?: string
+  /** Typed by hand; without it the one proposed stays. */
+  exchangeRate?: string
+  brokerName?: string
+}
+
 export class FinanceTrackerPage {
   constructor(
     private readonly page: Page,
@@ -114,6 +129,21 @@ export class FinanceTrackerPage {
 
   get transactionsEntryButton(): Locator {
     return this.transactionsSection.getByRole('button', { name: 'Nuevo movimiento', exact: true })
+  }
+
+  /** The rate of an operation in another currency, in the entry sheet or in a movement's detail. */
+  exchangeRateField(form: Locator): Locator {
+    return form.getByLabel('Cambio de')
+  }
+
+  /** What an operation in another currency adds up to in its own, under its total. */
+  operationBreakdown(form: Locator): Locator {
+    return form.locator('[data-investment-breakdown]')
+  }
+
+  /** A row of the ledger of a movement's detail, by its name. */
+  detailField(detail: Locator, name: string): Locator {
+    return detail.locator('dl > div').filter({ has: this.page.getByText(name, { exact: true }) })
   }
 
   entryPickerTrigger(label: string): Locator {
@@ -415,18 +445,13 @@ export class FinanceTrackerPage {
   }
 
   /** Records a buy or a sale from «Apuntar» inside Inversión. */
-  async addInvestmentMovement(params: {
-    date: string
-    time: string
-    side: 'buy' | 'sell'
-    symbol: string
-    category?: string
-    unitPrice: number
-    units: number
-    fee: number
-    movementCurrency?: string
-    brokerName?: string
-  }) {
+  async addInvestmentMovement(params: InvestmentMovementParams) {
+    await this.fillInvestmentMovement(params)
+    await this.saveInvestmentMovement()
+  }
+
+  /** Opens «Apuntar» inside Inversión and fills it, without saving. */
+  async fillInvestmentMovement(params: InvestmentMovementParams) {
     await this.openInvestment()
     await this.openEntrySheet()
     const sheet = this.entrySheet
@@ -435,7 +460,6 @@ export class FinanceTrackerPage {
       .getByRole('radio', { name: params.side === 'buy' ? 'Compra' : 'Venta' })
       .click()
     await sheet.getByLabel('Símbolo').fill(params.symbol)
-    if (params.movementCurrency) await sheet.getByLabel('Moneda').fill(params.movementCurrency)
     await sheet.getByLabel('Títulos').fill(String(params.units))
     await sheet.getByLabel('Precio', { exact: true }).fill(String(params.unitPrice))
     await sheet.getByLabel('Comisión').fill(String(params.fee))
@@ -443,8 +467,13 @@ export class FinanceTrackerPage {
     if (params.category) await this.pickEntryOption('Categoría', params.category)
     await this.pickEntryDate(params.date)
     await sheet.getByLabel('Hora').fill(params.time)
-    await sheet.getByRole('button', { name: 'Guardar' }).click()
-    await expect(sheet).toBeHidden()
+    if (params.currency) await sheet.getByLabel('Moneda').selectOption(params.currency)
+    if (params.exchangeRate) await this.exchangeRateField(sheet).fill(params.exchangeRate)
+  }
+
+  async saveInvestmentMovement() {
+    await this.entrySheet.getByRole('button', { name: 'Guardar' }).click()
+    await expect(this.entrySheet).toBeHidden()
   }
 
   /** Adds a cash account from the accounts ledger of Configuración. */

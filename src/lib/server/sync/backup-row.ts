@@ -19,6 +19,7 @@ import {
 } from '../../../domain/investment/symbol-matching'
 import { isInvestmentSide, type InstrumentType } from '../../../scripts/types'
 import { nestOperation } from '../../operation'
+import { operationExchangeSchema } from './command-schemas'
 import type { ReadModelEntityType } from './command-schemas'
 
 export type BackupRow = Record<string, unknown>
@@ -174,6 +175,7 @@ export function decodeBackupOperation(
       if (exportedId) refs.instruments.set(exportedId, instrumentId)
     }
     if (!instrumentId) return null
+    const exchange = operationExchangeSchema.safeParse(value.exchange)
     // The imported operation nests through the Operation module (#623): an
     // unknown side nests to nothing here, but the import route rejects the
     // whole backup for it before writing anything.
@@ -184,6 +186,8 @@ export function decodeBackupOperation(
         units: optionalNumber(value.units) ?? 0,
         unitPrice: optionalNumber(value.unitPrice) ?? 0,
         fee: optionalNumber(value.fee) ?? 0,
+        // The import route has already refused a backup with an invalid one.
+        exchange: exchange.success ? exchange.data : undefined,
       }) ?? null
     )
   })

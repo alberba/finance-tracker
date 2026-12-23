@@ -57,7 +57,7 @@ describe('vinculación que respeta las ediciones posteriores (#489)', () => {
       unitPrice: '50',
       units: '1',
       fee: '0',
-      movementCurrency: 'EUR',
+      currency: 'EUR',
       accountId: CASH_ID,
       destinationAccountId: useFinancialStateStore().state.accounts.find(
         (a) => a.name === 'Link Asset',
@@ -215,7 +215,7 @@ describe('vinculación que respeta las ediciones posteriores (#489)', () => {
       unitPrice: '100',
       units: '1',
       fee: '0',
-      movementCurrency: 'EUR',
+      currency: 'EUR',
       accountId: CASH_ID,
       declared: false,
     })

@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
 
-import type { ExchangeRates } from '../domain/investment/exchange-rates'
+import type { ExchangeRate, ExchangeRates } from '../domain/investment/exchange-rates'
 import type { InstrumentCloses } from '../domain/investment/month-end-prices'
 import type { PriceHistory, PriceRange } from '../domain/investment/price-history'
 import type { SymbolCandidate } from '../domain/investment/ticker-suggestion'
@@ -39,6 +39,26 @@ export const fetchExchangeRates = (
     `/api/market/exchange-rates?${params.toString()}`,
     { fallbackMessage: 'No se pudieron cargar los tipos de cambio' },
   ).pipe(Effect.map((body) => body.rates ?? {}))
+}
+
+/**
+ * What one unit of `from` was worth in `to` when an operation was made, by its
+ * local date and time; null when it is not known. None in demo mode.
+ */
+export const fetchOperationRate = (
+  from: string,
+  to: string,
+  { date, time }: { date: string; time: string },
+): Effect.Effect<ExchangeRate | null, ApiClientError, ClientHttp> => {
+  if (isDemoMode()) return Effect.succeed(null)
+
+  const params = new URLSearchParams({ from, to, day: date })
+  const instant = new Date(`${date}T${time}`)
+  if (time && Number.isFinite(instant.getTime())) params.set('at', instant.toISOString())
+  return requestApiJson<{ rate?: ExchangeRate | null }>(
+    `/api/market/operation-rate?${params.toString()}`,
+    { fallbackMessage: 'No se pudo cargar el tipo de cambio' },
+  ).pipe(Effect.map((body) => body.rate ?? null))
 }
 
 /** The query naming an instrument for a market lookup, plus what the lookup asks for. */

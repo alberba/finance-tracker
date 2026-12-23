@@ -100,11 +100,20 @@ describe('posiciones que cotizan en otra divisa', () => {
     })
   })
 
-  it('un instrumento sin fuente valora su última operación con el tipo de su divisa', () => {
+  it.each([
+    [
+      'guardada con su cambio',
+      {
+        movementCurrency: 'EUR',
+        exchange: { currency: 'GBP', rate: 1.5, shownIn: 'base' as const },
+      },
+    ],
+    ['antigua, sin él', { movementCurrency: 'GBP' }],
+  ])('un instrumento sin fuente valora su última operación, %s, al tipo de hoy', (_, currency) => {
     const state = portfolio({
       instruments: [{ ...instrument, provider: undefined }],
       quotes: {},
-      transactions: [{ ...buy, movementCurrency: 'GBP' }],
+      transactions: [{ ...buy, ...currency }],
     })
     const fxRates = { 'GBP/EUR': { ...usdEur, rate: 1.2 } }
 
@@ -113,6 +122,48 @@ describe('posiciones que cotizan en otra divisa', () => {
     expect(buildAccountHoldings(state, 3).positions[0]).toMatchObject({
       value: 1750,
       priced: false,
+    })
+  })
+})
+
+describe('operaciones guardadas con su cambio (#694)', () => {
+  const inDollars = (rate: number) => ({
+    movementCurrency: 'EUR',
+    exchange: { currency: 'USD', rate, shownIn: 'operation' as const },
+  })
+
+  it('el precio medio y el resultado de una posición comprada en dólares y en euros salen en euros', () => {
+    const state = portfolio({
+      transactions: [
+        { ...buy, unitPrice: 200, amount: 1873.6, ...inDollars(0.9368) },
+        { ...buy, id: 't2', unitPrice: 180, amount: 1800, movementCurrency: 'EUR' },
+      ],
+    })
+
+    const [position] = buildAccountHoldings(state, 3, {
+      quotes: true,
+      fxRates: { 'USD/EUR': { ...usdEur, rate: 0.95 } },
+    }).positions
+    expect(position.averagePrice).toBeCloseTo(183.68, 10)
+    expect(position).toMatchObject({ invested: 3673.6, value: 3800, gain: 126.4 })
+  })
+
+  it('el coste de una apertura usa su cambio, no el de hoy', () => {
+    const opening = { ...buy, side: 'opening' as const, amount: 0, unitPrice: 100 }
+    const state = portfolio({
+      accounts: [{ kind: 'investment', id: 'broker', name: 'Bróker', openingBalance: 3000 }],
+      instruments: [instrument, { ...instrument, id: 'i-vwce', symbol: 'VWCE' }],
+      transactions: [
+        { ...opening, ...inDollars(0.5) },
+        { ...opening, id: 't2', instrumentId: 'i-vwce', movementCurrency: 'EUR' },
+      ],
+    })
+
+    // Costaron 500 € y 1.000 €: el saldo inicial se reparte en esa proporción.
+    const { positions } = buildAccountHoldings(state, 3, { fxRates: { 'USD/EUR': usdEur } })
+    expect(Object.fromEntries(positions.map((item) => [item.symbol, item.invested]))).toEqual({
+      MSFT: 1000,
+      VWCE: 2000,
     })
   })
 })

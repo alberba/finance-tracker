@@ -5,10 +5,16 @@ import {
   isTransfer,
   movementTypeOptions,
 } from '../../../domain/transactions/movement-types'
+import {
+  movementAmounts,
+  priceCurrencyOf,
+  type CurrencyAmount,
+} from '../../../domain/investment/operation-exchange'
 import { signedAmount, type MonthGroup } from '../../../domain/transactions/registry'
 import {
   formatDayMonth,
   formatDecimal,
+  formatExchangeRate,
   formatLongDate,
   formatMoney,
   formatMonthName,
@@ -165,10 +171,17 @@ export function amountTone(type: TransactionType): AmountTone {
   return AMOUNT_TONE[type]
 }
 
-/** A movement's amount as read: signed by its effect, plain for a saving. */
-export function movementAmount(tx: Pick<Transaction, 'type' | 'amount'>, currency = 'EUR'): string {
-  if (isTransfer(tx.type)) return formatMoney(Math.abs(Number(tx.amount) || 0), currency)
-  return formatSignedMoney(signedAmount(tx), currency)
+function amountText(type: TransactionType, { amount, currency }: CurrencyAmount): string {
+  if (isTransfer(type)) return formatMoney(Math.abs(amount), currency)
+  return formatSignedMoney(signedAmount({ type, amount }), currency)
+}
+
+/**
+ * A movement's amount as read: signed by its effect, plain for a saving, and
+ * in the currency its operation was saved to be read in.
+ */
+function movementAmount(tx: Transaction, currency = 'EUR'): string {
+  return amountText(tx.type, movementAmounts(tx, currency).main)
 }
 
 function plural(count: number, one: string, many: string): string {
@@ -460,14 +473,24 @@ export function movementDetail(
       fields.push({ label: 'Títulos', value: formatDecimal(Number(tx.units) || 0) })
       fields.push({
         label: 'Precio',
-        value: formatUnitPrice(Number(tx.unitPrice) || 0),
+        value: formatUnitPrice(Number(tx.unitPrice) || 0, tx.exchange?.currency),
       })
     }
     if (Number(tx.fee) > 0) {
       fields.push({
         label: 'Comisión',
-        value: formatMoney(Number(tx.fee) || 0, context.currency),
+        value: formatMoney(Number(tx.fee) || 0, tx.exchange?.currency ?? context.currency),
       })
+    }
+    const { other } = movementAmounts(tx, context.currency)
+    if (tx.exchange && other) {
+      fields.push(
+        {
+          label: 'Cambio',
+          value: `1 ${tx.exchange.currency} = ${formatExchangeRate(tx.exchange.rate)} ${context.currency}`,
+        },
+        { label: `Importe en ${other.currency}`, value: amountText(tx.type, other) },
+      )
     }
   }
   const dateMonth = Number(tx.date.slice(5, 7))
@@ -601,6 +624,7 @@ export function movementProvenanceView(
   const providerId = provenance.provider ?? null
   const providerName = providerId ? providerDisplayName(providerId) : null
   const currency = tx.movementCurrency || context.currency || 'EUR'
+  const priceCurrency = priceCurrencyOf(tx, currency)
   const executedTotal = formatMoney(Math.abs(Number(tx.amount) || 0), currency)
   const comparison: ProvenanceComparisonRow[] = []
   if (occurrence) {
@@ -624,12 +648,12 @@ export function movementProvenanceView(
         label: 'Precio',
         planned:
           occurrence.unitPrice != null ? formatUnitPrice(occurrence.unitPrice, currency) : '—',
-        executed: tx.unitPrice != null ? formatUnitPrice(tx.unitPrice, currency) : '—',
+        executed: tx.unitPrice != null ? formatUnitPrice(tx.unitPrice, priceCurrency) : '—',
       })
       comparison.push({
         label: 'Comisión',
         planned: occurrence.fee != null ? formatMoney(occurrence.fee, currency) : '—',
-        executed: tx.fee != null ? formatMoney(tx.fee, currency) : '—',
+        executed: tx.fee != null ? formatMoney(tx.fee, priceCurrency) : '—',
       })
     }
   }
