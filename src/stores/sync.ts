@@ -13,6 +13,7 @@ import {
   InvalidCommandError,
   listAll as listOutbox,
   peekBatch,
+  rebase as rebaseOutbox,
   recordFailure,
   amendPendingCreate,
   type OutboxCommandInput,
@@ -88,6 +89,7 @@ import {
   type RemoteChange,
 } from '../lib/client/sync-read-model'
 import { watchSyncConnection, withSyncLock } from '../lib/client/sync-connection'
+import type { State } from '../scripts/types'
 import { projectSyncState, type SyncBootstrap } from '../lib/client/state-projection'
 import { noteBootstrapEtag, takeEarlyBootstrap } from '../lib/client/early-bootstrap'
 import { recallQuotes, type RememberedQuote } from '../lib/client/market-memory'
@@ -271,6 +273,8 @@ export const useSyncStore = defineStore('sync', () => {
   let readModelEtag: string | null = null
   /** The last prices this device saw, shown until the first quotes of this page arrive. */
   let rememberedQuotes: Record<string, RememberedQuote> = {}
+  /** Settings on screen whose command is still on its way to the outbox, oldest first. */
+  const unqueuedSettings = new Set<Partial<State>>()
   let onReadable: (() => void) | null = null
   /** This page shows the device's copy and has not heard from the server yet. */
   const startupPending = shallowRef(false)
@@ -365,6 +369,24 @@ export const useSyncStore = defineStore('sync', () => {
     }
   }
 
+  /**
+   * Queues a settings patch the State already shows. Until the command is in
+   * the outbox no render can know about it, and one that lands in between (the
+   * answer to an earlier command) would put the old value back for a moment:
+   * the setup went back a step and lost what was being typed.
+   */
+  async function queueShownSettings(
+    patch: Partial<State>,
+    write: Effect.Effect<void, unknown, ClientRuntimeServices>,
+  ): Promise<void> {
+    unqueuedSettings.add(patch)
+    try {
+      await runIntention(write, undefined)
+    } finally {
+      unqueuedSettings.delete(patch)
+    }
+  }
+
   function identityHeaders(): Record<string, string> {
     return userId.value ? { 'X-Finance-User-Id': userId.value } : {}
   }
@@ -384,6 +406,8 @@ export const useSyncStore = defineStore('sync', () => {
   function renderReadModel(): SyncEffect<void, ClientStorageError> {
     return Effect.gen(function* () {
       if (!readModel || detached) return
+      // Read before the queue: a patch may reach it while it is being listed.
+      const unqueued = [...unqueuedSettings]
       const pending = yield* listOutbox()
       const projected = pending.length
         ? applyPendingCommands(
@@ -407,6 +431,8 @@ export const useSyncStore = defineStore('sync', () => {
         const quote = live ?? (remembered?.source === source ? remembered.quote : undefined)
         if (quote) nextState.quotes[instrument.id] = quote
       }
+      for (const patch of new Set([...unqueued, ...unqueuedSettings]))
+        Object.assign(nextState, patch)
       // The projection already normalized this state once; installing it
       // must not normalize it again (#605).
       financialStateStore.replaceState(nextState)
@@ -882,35 +908,10 @@ export const useSyncStore = defineStore('sync', () => {
     showToast(`⚠️ ${message}`)
   }
 
-  /** Appends a command and refreshes the pending counter; never fails the caller. */
-  function appendCommand(command: OutboxCommandInput): SyncEffect<OutboxEntry | null> {
-    return Effect.gen(function* () {
-      const entry = yield* enqueue(command).pipe(
-        Effect.catchTag('InvalidCommandError', (error) =>
-          Effect.sync(() => {
-            surfaceEnqueueError(error)
-            return null
-          }),
-        ),
-        Effect.catchTag('ClientStorageError', (error) =>
-          Effect.sync(() => {
-            surfaceEnqueueError(error)
-            return null
-          }),
-        ),
-      )
-      pendingCount.value = yield* countDurableWork().pipe(
-        Effect.orElseSucceed(() => pendingCount.value),
-      )
-      return entry
-    })
-  }
-
   /**
    * The intention-facing enqueue (#625): validates and appends a command,
-   * refreshes the pending counter and attempts an immediate flush. Unlike
-   * `appendCommand` above (the flush's own retry path, which surfaces and
-   * moves on), this one fails with the typed error — `InvalidCommandError`
+   * refreshes the pending counter and attempts an immediate flush. It fails
+   * with the typed error — `InvalidCommandError`
    * for a payload the shared contract rejects, `ClientStorageError` when
    * the queue cannot be written — and the store action that runs the
    * intention decides how to show it (`runIntention`). Not ready (no
@@ -1571,7 +1572,7 @@ export const useSyncStore = defineStore('sync', () => {
       // reapplied over the server's current version and the queue keeps
       // moving, instead of parking the command and freezing everything
       // behind it (audit §2.4).
-      const retries: OutboxCommandInput[] = []
+      const retries: Array<{ seq: number; baseVersion: number | undefined }> = []
       // Whether a retry deserves the notice: any of them but a settings
       // change that only collided with this device's own.
       let noticed = false
@@ -1704,30 +1705,15 @@ export const useSyncStore = defineStore('sync', () => {
               generation: entry.publication.generation,
             })
           } else if (command.action === 'update' || command.action === 'remove') {
-            plainAcked.push(entry.seq)
-            const baseVersion = result.currentVersion ?? command.baseVersion
             noticed = true
-            retries.push(
-              command.action === 'update'
-                ? {
-                    action: 'update',
-                    entityType: command.entityType,
-                    entityId: command.entityId,
-                    baseVersion,
-                    patch: command.patch,
-                  }
-                : {
-                    action: 'remove',
-                    entityType: command.entityType,
-                    entityId: command.entityId,
-                    baseVersion,
-                  },
-            )
+            retries.push({
+              seq: entry.seq,
+              baseVersion: result.currentVersion ?? command.baseVersion,
+            })
           } else if (command.action === 'settingsUpdate') {
             // ADR 0003 for the settings singleton: rebase over the server's
             // version instead of leaving the entry queued, where a stale
             // `baseVersion` would conflict forever.
-            plainAcked.push(entry.seq)
             // Two settings changes queued back to back (the setup wizard
             // saves one per step) both read the same cached version, so the
             // later one conflicts with this device's own earlier one. When
@@ -1738,9 +1724,8 @@ export const useSyncStore = defineStore('sync', () => {
               noticed = true
             }
             retries.push({
-              action: 'settingsUpdate',
+              seq: entry.seq,
               baseVersion: result.currentVersion ?? command.baseVersion,
-              patch: command.patch,
             })
           }
         } else {
@@ -1800,6 +1785,7 @@ export const useSyncStore = defineStore('sync', () => {
           if (result.status === 'confirmed') result.status = 'uncertain'
         }
       }
+      yield* rebaseOutbox(retries)
       yield* commitIntentCommands({
         plainSeqs: plainAcked,
         outcomes: intentOutcomes,
@@ -1817,9 +1803,6 @@ export const useSyncStore = defineStore('sync', () => {
       lastError.value = lastDropMessage
       syncStatus.value = lastDropMessage ? 'error' : 'idle'
 
-      for (const retry of retries) {
-        yield* appendCommand(retry)
-      }
       // The discreet conflict notice goes first: if the same batch also had
       // a hard failure, that more actionable message is the one left on
       // screen — `showToast` is a single shared banner (`useToast.ts`), so
@@ -2211,6 +2194,7 @@ export const useSyncStore = defineStore('sync', () => {
     // and the only runner those modules' callers use.
     runEffect,
     runIntention,
+    queueShownSettings,
     runInstrumentLinkBackground,
     enqueueCommandEffect,
     publishMovementCommandsEffect,

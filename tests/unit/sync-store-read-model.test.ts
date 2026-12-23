@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto'
+import { Effect } from 'effect'
 import { setActivePinia } from 'pinia'
 import { memoryStorage } from '../helpers/memory-storage'
 import { createTestPinia } from '../helpers/pinia'
@@ -266,6 +267,35 @@ describe('una visita de vuelta', () => {
     early('"otra"', new Response(null, { status: 304 }))
     await (await nextPage()).init('returning-early')
     expect(bootstraps()).toBe(1)
+  })
+
+  it('un repintado no deshace un ajuste que aún va camino de la cola', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url === '/api/bootstrap' ? json(EMPTY) : json({ revision: 0, changes: [] }),
+      ),
+    )
+    const sync = useSyncStore()
+    await sync.init('returning-unqueued-setting')
+    const financial = useFinancialStateStore()
+    financial.commitState((draft) => {
+      draft.onboardingStep = 2
+    })
+    let queued!: () => void
+    const saving = sync.queueShownSettings(
+      { onboardingStep: 2 },
+      Effect.promise(() => new Promise<void>((resolve) => (queued = resolve))),
+    )
+
+    await sync.runEffect(sync.renderReadModelEffect())
+    expect(financial.state.onboardingStep).toBe(2)
+
+    // Ya en la cola manda ella: aquí está vacía, así que vuelve el valor del servidor.
+    queued()
+    await saving
+    await sync.runEffect(sync.renderReadModelEffect())
+    expect(financial.state.onboardingStep).toBe(0)
   })
 
   it('no da por buena con un ETag viejo una copia que ya recibió cambios', async () => {

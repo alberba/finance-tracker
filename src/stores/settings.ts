@@ -95,8 +95,9 @@ export const useSettingsStore = defineStore('settings', () => {
    * neon components never execute an Effect.
    */
   function applySettingsPatch(patch: SettingsPatch): Promise<void> {
-    financialStateStore.commitState((draft) => Object.assign(draft, patch))
-    return useSyncStore().runIntention(syncSettingsUpdate(patch), undefined)
+    const shown = patch as Partial<State>
+    financialStateStore.commitState((draft) => Object.assign(draft, shown))
+    return useSyncStore().queueShownSettings(shown, syncSettingsUpdate(patch))
   }
 
   function saveCurrency(currency: string): void {
@@ -143,9 +144,10 @@ export const useSettingsStore = defineStore('settings', () => {
       const others = (draft.twrLiquidityAccountIds || []).filter((id) => id !== accountId)
       draft.twrLiquidityAccountIds = liquid ? [...others, accountId] : others
     })
-    void useSyncStore().runIntention(
-      syncTwrLiquidityAccounts(financialStateStore.state.twrLiquidityAccountIds),
-      undefined,
+    const { twrLiquidityAccountIds } = financialStateStore.state
+    void useSyncStore().queueShownSettings(
+      { twrLiquidityAccountIds },
+      syncTwrLiquidityAccounts(twrLiquidityAccountIds),
     )
   }
 

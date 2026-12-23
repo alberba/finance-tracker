@@ -3,6 +3,7 @@ import { Effect } from 'effect'
 import type { Account } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import {
+  awaitQueuedCreate,
   syncCreate,
   syncRemove,
   syncSettingsUpdate,
@@ -93,11 +94,18 @@ export function publishAccountRemove(
   })
 }
 
-/** Sends the whole TWR liquidity selection, by account id (#624). */
+/**
+ * Sends the whole TWR liquidity selection, by account id (#624), after the
+ * creates of its accounts: the server rejects a selection that names an
+ * account it does not have yet.
+ */
 export function syncTwrLiquidityAccounts(
   accountIds: readonly string[],
 ): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
-  return syncSettingsUpdate({ twrLiquidityAccountIds: [...accountIds] })
+  return Effect.gen(function* () {
+    for (const id of accountIds) yield* awaitQueuedCreate('account', id)
+    yield* syncSettingsUpdate({ twrLiquidityAccountIds: [...accountIds] })
+  })
 }
 
 function liveAccount(id: string): Account | null {

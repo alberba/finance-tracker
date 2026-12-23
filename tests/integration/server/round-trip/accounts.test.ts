@@ -6,7 +6,8 @@
  * reload the same id shows up under its new kind — never under its name.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { Effect } from 'effect'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { startRoundTrip, type RoundTrip } from './harness'
 import { accountsOfKind } from '../../../../src/lib/accounts'
 
@@ -65,6 +66,26 @@ describe('round trip: cuentas por id', () => {
     )
     // The single collection holds the account once, under its new kind.
     expect(reloaded.accounts.filter((item) => item.id === accountId)).toHaveLength(1)
+  })
+
+  it('una cuenta marcada como liquidez al crearla lo sigue siendo tras recargar', async () => {
+    const { useSettingsStore } = await import('../../../../src/stores/settings')
+    const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
+
+    // El alta tarda en llegar a la cola más que la marca: el servidor la rechazaría.
+    const peek = trip.syncStore.peekPendingCreateIdEffect
+    vi.spyOn(trip.syncStore, 'peekPendingCreateIdEffect').mockImplementation((...args) =>
+      Effect.andThen(Effect.sleep('50 millis'), peek(...args)),
+    )
+    const settings = useSettingsStore()
+    settings.addEntity('cash', 'Cuenta nómina', '1500')
+    const accountId = useFinancialStateStore().state.accounts[0]!.id
+    settings.setLiquidity(accountId, true)
+    await vi.waitFor(() => expect(trip.commandBatches().flat().length).toBeGreaterThanOrEqual(2))
+
+    const reloaded = await trip.reload()
+    expect(reloaded.accounts.map(({ id }) => id)).toEqual([accountId])
+    expect(reloaded.twrLiquidityAccountIds).toEqual([accountId])
   })
 
   it('removing an account removes the same id after a reload', async () => {
