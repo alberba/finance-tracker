@@ -13,6 +13,9 @@ const APP_SHELL = [
   '/fonts/manrope-latin-wght.woff2',
 ]
 
+// What the installed app opens: the manifest's `start_url` and its shortcuts.
+const LAUNCH_PAGES = ['/', '/movimientos', '/inversion']
+
 // Cache reads ignore `Vary`: static assets can answer `Vary: Origin`, and the request that filled an entry need not carry
 // the same headers as the CORS font request that reads it. Entries are keyed by
 // URL.
@@ -56,7 +59,10 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (request.mode === 'navigate') {
-    event.respondWith(networkFirst(event))
+    // Android covers the launch with the app's icon until the page paints. A reload
+    // (`no-cache`) asks for what the server has now.
+    const launch = LAUNCH_PAGES.includes(url.pathname) && !url.search && request.cache === 'default'
+    event.respondWith(launch ? launchPage(event) : networkFirst(event))
     return
   }
 
@@ -133,6 +139,32 @@ async function networkFirst(event) {
   } catch {
     return (await cache.match(request)) || (await cache.match('/'))
   }
+}
+
+/** Opens on the stored copy, without waiting for the server, and refreshes it for the next launch. */
+async function launchPage(event) {
+  const cache = await caches.open(CACHE_VERSION)
+  const cached = await cache.match(event.request, { ignoreVary: true })
+  if (!cached) return networkFirst(event)
+  event.waitUntil(refreshLaunchPage(event, cache).catch(() => undefined))
+  return cached
+}
+
+async function refreshLaunchPage(event, cache) {
+  const { request } = event
+  const response = await fromNetwork(event)
+  if (response.type === 'opaqueredirect') {
+    // The session is over: drop the copy and let the open page follow the server to the login.
+    await cache.delete(request, { ignoreVary: true })
+    const client = await self.clients.get(event.resultingClientId)
+    await client?.navigate(request.url)
+    return
+  }
+  if (!response.ok || response.redirected) return
+  // After a deploy the new page names new files: bring them before the page that needs them.
+  const html = await response.clone().text()
+  await cacheResourceUrls(html.match(/\/_astro\/[^"'\s?&)]+\.(?:js|css)/g) ?? [])
+  await cache.put(request, response)
 }
 
 async function cacheFirst(event) {
