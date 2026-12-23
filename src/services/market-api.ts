@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 
 import type { ExchangeRates } from '../domain/investment/exchange-rates'
-import type { InstrumentCloses } from '../domain/investment/position-evolution'
+import type { InstrumentCloses } from '../domain/investment/month-end-prices'
 import type { PriceHistory, PriceRange } from '../domain/investment/price-history'
 import type { SymbolCandidate } from '../domain/investment/ticker-suggestion'
 import type { Instrument, InstrumentQuoteSource, Quote } from '../scripts/types'

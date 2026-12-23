@@ -1,6 +1,7 @@
 import type { State } from '../../scripts/types'
 import { accountLedgers } from './account-ledger'
 import { baseCurrencyOf } from './exchange-rates'
+import { closeInBase, type InstrumentCloses } from './month-end-prices'
 import { buildAccountPositions, type AccountPosition } from './positions'
 
 // Evolución de cada posición de una cuenta, mes a mes (#563): los títulos a fin
@@ -19,20 +20,6 @@ export interface PositionEvolution {
    * otherwise some are a share of the account or use a late rate.
    */
   priced: boolean
-}
-
-/** An instrument's monthly closes, in the currency they are quoted in. */
-export interface InstrumentCloses {
-  /** The previous December first, then each month of the year. */
-  closes: readonly number[]
-  currency: string
-  /**
-   * What one unit of `currency` was worth in the base currency at each close;
-   * null where it is not known. Not needed when the closes are in the base one.
-   */
-  rates?: ReadonlyArray<number | null>
-  /** Positions in `rates` that are the last known rate, not that month's. */
-  lateRates?: readonly number[]
 }
 
 /**
@@ -58,9 +45,8 @@ export function buildPositionEvolution(
   for (let month = 0; month <= throughMonth; month++) {
     const unitPrices: Record<string, number> = {}
     for (const [instrumentId, series] of Object.entries(closes)) {
-      const rate = series.currency === baseCurrency ? 1 : series.rates?.[month]
-      const price = series.closes[month] * (rate ?? Number.NaN)
-      if (Number.isFinite(price)) unitPrices[instrumentId] = price
+      const price = closeInBase(series, month, baseCurrency)
+      if (price !== null) unitPrices[instrumentId] = price
     }
     const current = month === throughMonth ? today : undefined
     const positions =
