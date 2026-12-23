@@ -42,7 +42,7 @@ test.describe('Mobile smoke', () => {
     await expect(tracker.dashboardSection).toBeVisible()
     await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
       'href',
-      '/manifest.webmanifest',
+      /^\/manifest\.webmanifest\?v=\d+$/,
     )
 
     const manifestResponse = await page.request.get('/manifest.webmanifest')
