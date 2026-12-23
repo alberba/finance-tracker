@@ -240,7 +240,7 @@ describe('what keeps an account from closing at market (#703)', () => {
   })
 
   it('an account kept by hand gives no reason and keeps its state and its value', () => {
-    const { reasons: _, ...told } = november(etf([...purchases, later]), closes)
+    const told = november(etf([...purchases, later]), closes)
 
     expect(november(etf([...purchases, later], true), closes)).toEqual({ ...told, reasons: [] })
   })
