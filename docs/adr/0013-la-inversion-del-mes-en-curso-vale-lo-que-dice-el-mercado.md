@@ -27,19 +27,25 @@ para las cuentas donde nada ha cotizado.
 
 ## La línea temporal de una cuenta
 
-El valor contable y el capital invertido de una cuenta de inversión salen de una sola línea que no se
-corta entre años (`src/domain/investment/account-ledger.ts`), para hoy y para los meses pasados:
+El saldo de toda cuenta, sea de efectivo, de inversión o un pasivo, sale de una sola línea que no se
+corta entre años (`src/domain/investment/account-ledger.ts`), para hoy y para los meses pasados. De ella
+salen también el valor contable y el capital invertido de la inversión:
 
 - El saldo inicial es único. Corresponde al comienzo del primer año con un cierre de esa cuenta o, si
   no hay ninguno, del año activo. Los movimientos de años anteriores ya están dentro; los demás suman
   todos. Un saldo inicial de 0 no incluye nada: suman todos.
-- El valor contable parte del último cierre de cualquier año. En enero manda el de diciembre.
+- El valor de un mes parte del último cierre de esa cuenta hasta ese mes, de cualquier año, y suma los
+  movimientos posteriores. En enero manda el de diciembre. Un cierre que no incluye la cuenta no cuenta
+  para ella, y un mes pasado no lee cierres posteriores.
+- En el efectivo suman ingresos, restan gastos y compras de inversión, y un ahorro cuenta en la cuenta de
+  origen y en la de destino. Un pasivo no tiene movimientos: vale su último cierre o su saldo inicial.
 - El capital invertido es el saldo inicial más los movimientos que cuentan.
 - Si la cuenta empezó con posiciones (aperturas o títulos de años anteriores), el saldo inicial es el
   valor de esas posiciones, repartido según su coste, y no hay dinero sin instrumento. Si empezó sin
   ninguna, todo el saldo es dinero sin instrumento.
 
-El efectivo y los pasivos siguen leyendo cada año por separado.
+Al principio solo la inversión era continua y el efectivo y los pasivos leían cada año por separado. El
+1 de enero el banco volvía a su saldo inicial y lo invertido el año anterior se contaba dos veces.
 
 ## Consecuencias
 
@@ -57,6 +63,10 @@ El efectivo y los pasivos siguen leyendo cada año por separado.
 - Guardar el primer cierre de un año anterior adelanta el comienzo de la cuenta: los movimientos de ese
   año, que estaban dentro del saldo inicial, pasan a sumar. Sin ningún cierre, el comienzo avanza con
   cada año nuevo y lo aportado el año anterior pasa a estar dentro del saldo.
+- La regla se aplica cuenta a cuenta. Si el banco tiene saldo inicial y ningún cierre, y la cuenta de
+  inversión empezó en 0, al cambiar de año el banco vuelve a su saldo inicial y la inversión conserva lo
+  comprado: esa compra se cuenta dos veces. Se evita con un cierre que incluya el banco.
+- Los meses anteriores al comienzo de una cuenta enseñan su saldo inicial, sin sus movimientos.
 - El coste de una apertura en otra divisa se convierte con el tipo de hoy, así que lo puesto en esa
   posición varía con el tipo. El total puesto en la cuenta no cambia.
 - Un mes pasado sin cierre usa el valor contable, que puede quedar negativo si en él se vendió todo con
