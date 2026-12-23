@@ -4,6 +4,7 @@ import type { Instrument, Quote, QuoteDataType, QuoteProvider } from '../../scri
 import { yahooQuoteSymbol } from '../../domain/investment/symbol-matching'
 import { Http } from './http'
 import { fetchMorningstarCloses, morningstarId } from './morningstar'
+import { providerCurrency } from './provider-currency'
 import { yahooFinance, YahooFinanceHttpError } from './yahoo-finance'
 
 export interface MarketDataEnv {
@@ -323,9 +324,10 @@ function normalizeYahooQuote(
   const rawPrice = raw.regularMarketPrice
   if (typeof rawPrice !== 'number' || !Number.isFinite(rawPrice) || rawPrice < 0)
     throw new Error('Yahoo Finance no devolvió un precio válido')
-  const currency = String(raw.currency || instrument.currency || 'EUR')
-  const isPence = currency === 'GBp' || currency === 'GBX'
-  const unitScale = isPence ? 0.01 : 1
+  const { code: currency, scale: unitScale } = providerCurrency(
+    raw.currency,
+    instrument.currency || 'EUR',
+  )
   const price = rawPrice * unitScale
   const rawPreviousClose = raw.regularMarketPreviousClose
   const previousClose =
@@ -350,7 +352,7 @@ function normalizeYahooQuote(
   return {
     instrumentId: instrument.id,
     price,
-    currency: isPence ? 'GBP' : currency.toUpperCase().slice(0, 3),
+    currency,
     timestamp,
     fetchedAt,
     dataType,

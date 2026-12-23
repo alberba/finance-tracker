@@ -6,7 +6,13 @@ import type { Instrument, InstrumentType, State, Transaction } from '../../scrip
 import { computeInvestmentValue } from './calculations'
 import { isTrade } from '../transactions/movement-types'
 import { returnPercent } from './return-percent'
-import { lastOperationUnitPrice, quoteUnitPrice } from './valuation'
+import {
+  baseCurrencyOf,
+  findExchangeRate,
+  type ExchangeRate,
+  type ExchangeRates,
+} from './exchange-rates'
+import { currentUnitPrice } from './valuation'
 
 // Posiciones (ADR 0011): lo que se tiene de un instrumento en una cuenta de
 // inversión. Una cuenta no es un activo y no lleva símbolo; sus posiciones sí.
@@ -32,6 +38,8 @@ export interface AccountPosition {
   value: number
   /** The value comes from a quote. Without it the value is an estimate. */
   priced: boolean
+  /** How a price in another currency became `value`; null when it is in the base currency. */
+  conversion: PositionConversion | null
   gain: number
   returnPct: number
   /** Share of the value of the account's positions, 0–100. */
@@ -40,10 +48,19 @@ export interface AccountPosition {
   lastMovementDate: string
 }
 
+/** A position priced in a currency other than the base one. */
+export interface PositionConversion {
+  currency: string
+  /** Units × price, in `currency`. */
+  amount: number
+  /** The rate applied; null when there is none, and then the value is an estimate. */
+  rate: ExchangeRate | null
+}
+
 export interface PositionOptions {
   /** Value positions with the instruments' quotes. Quotes are today's: leave it off for a past month. */
   quotes?: boolean
-  fxRates?: Record<string, number>
+  fxRates?: ExchangeRates
   /**
    * What one unit of an instrument was worth, in the base currency, by
    * instrument id. It takes the place of the quote, for the instruments it names,
@@ -159,16 +176,16 @@ interface AccountBreakdown {
 /**
  * Splits each investment account's value between its positions and what no
  * position explains. A position with a quote is worth units × price; the rest
- * share what the quoted ones leave of the account's value in proportion to what
- * they cost, and the capital of movements that are no position keeps its own
- * share.
+ * (no quote, or no rate to convert it) share what the quoted ones leave of the
+ * account's value in proportion to what they cost, and the capital of
+ * movements that are no position keeps its own share.
  */
 function breakdownAccounts(
   state: State,
   month: MonthOrStart,
   options: PositionOptions,
 ): AccountBreakdown[] {
-  const baseCurrency = String(state.currency || 'EUR').toUpperCase()
+  const baseCurrency = baseCurrencyOf(state)
   const { holdings, invested } = collectMovements(state, month)
   const breakdowns: AccountBreakdown[] = []
 
@@ -176,29 +193,22 @@ function breakdownAccounts(
     if (options.accountId !== undefined && account.id !== options.accountId) continue
     const own = holdings.filter((holding) => holding.accountId === account.id)
 
-    const unitPrices = own.map((holding) => {
-      const given = options.unitPrices?.[holding.instrument.id]
-      if (given !== undefined) return given
-      const quoted = options.quotes
-        ? quoteUnitPrice(
-            state.quotes[holding.instrument.id],
-            holding.instrument,
-            baseCurrency,
-            options.fxRates,
-          )
-        : null
-      if (quoted !== null) return quoted
-      // No price source: valued at the position's last operation (#622).
-      return holding.instrument.provider
-        ? null
-        : lastOperationUnitPrice(
-            state.transactions,
-            holding.instrument.id,
-            baseCurrency,
-            options.fxRates,
-            account.id,
-          )
+    const prices = own.map(({ instrument, units }) => {
+      const given = options.unitPrices?.[instrument.id]
+      if (given !== undefined) return { unit: given, conversion: null }
+      const price = currentUnitPrice(state, instrument, {
+        quotes: options.quotes ?? false,
+        accountId: account.id,
+      })
+      if (!price) return { unit: null, conversion: null }
+      if (price.currency === baseCurrency) return { unit: price.amount, conversion: null }
+      const rate = findExchangeRate(price.currency, baseCurrency, options.fxRates)
+      return {
+        unit: rate && price.amount * rate.rate,
+        conversion: { currency: price.currency, amount: round2(units * price.amount), rate },
+      }
     })
+    const unitPrices = prices.map(({ unit }) => unit)
     const quotedValue = own.reduce(
       (sum, holding, index) => sum + holding.units * (unitPrices[index] ?? 0),
       0,
@@ -233,6 +243,7 @@ function breakdownAccounts(
         invested: round2(holding.invested),
         value: round2(value),
         priced,
+        conversion: prices[index].conversion,
         gain,
         returnPct: returnPercent(gain, holding.invested),
         weight: 0,

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 
 import { instrumentHref } from './asset-route'
 import type { PositionLine, UninstrumentedLine } from './asset-view-model'
+import NeonInvestmentConversion from './NeonInvestmentConversion.vue'
 import NeonInvestmentPositionEvolution from './NeonInvestmentPositionEvolution.vue'
 import { TONE_TEXT } from './view-model'
 
@@ -83,6 +84,7 @@ function onOpen(event: MouseEvent, instrumentId: string): void {
       >
         Sin cotización
       </span>
+      <NeonInvestmentConversion v-if="position.conversion" :conversion="position.conversion" />
       <NeonInvestmentPositionEvolution
         v-if="position.evolution"
         class="col-span-2 h-8 w-full"
@@ -148,5 +150,6 @@ function onOpen(event: MouseEvent, instrumentId: string): void {
         :symbol="position.symbol"
       />
     </span>
+    <NeonInvestmentConversion v-if="position?.conversion" :conversion="position.conversion" />
   </li>
 </template>

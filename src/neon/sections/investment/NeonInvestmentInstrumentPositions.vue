@@ -37,6 +37,7 @@ const COLUMNS =
         :name="line.accountName"
         :figures="line"
         :estimated="line.estimated"
+        :conversion="line.conversion"
         :note="note"
         :data-instrument-position="line.accountId"
       />
@@ -70,6 +71,7 @@ const COLUMNS =
           :name="line.accountName"
           :figures="line"
           :estimated="line.estimated"
+          :conversion="line.conversion"
           :note="note"
           :data-instrument-position="line.accountId"
         />

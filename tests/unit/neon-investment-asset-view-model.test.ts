@@ -122,6 +122,7 @@ describe('assetDetail', () => {
         weight: '100,0\u00a0%',
         weightPct: 100,
         estimated: true,
+        conversion: null,
         evolution: null,
       },
     ])

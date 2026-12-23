@@ -44,4 +44,11 @@ export function useLiveQuotes(): void {
       if (signature && signature !== previousSignature) void marketStore.refreshQuotes(true)
     },
   )
+
+  // A price in a currency not seen until now (a new operation, another base
+  // currency) does not wait for the next round of quotes.
+  watch(
+    () => marketStore.missingRates,
+    () => void marketStore.refreshMissingRates(),
+  )
 }

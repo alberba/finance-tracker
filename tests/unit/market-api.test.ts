@@ -73,10 +73,13 @@ describe('fetchInstrumentCloses', () => {
   it('pide a la API los cierres mensuales del instrumento y el año', async () => {
     const request = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ closes: [1, 2] }))
 
-    await expect(run(fetchInstrumentCloses(eth, 2026), request)).resolves.toEqual([1, 2])
+    await expect(run(fetchInstrumentCloses(eth, 2026, 'EUR'), request)).resolves.toEqual({
+      closes: [1, 2],
+      currency: 'EUR',
+    })
 
     expect(request).toHaveBeenCalledWith(
-      '/api/market/closes?symbol=ETH&type=crypto&currency=EUR&year=2026',
+      '/api/market/closes?symbol=ETH&type=crypto&currency=EUR&year=2026&base=EUR',
       expect.objectContaining({ method: 'GET' }),
     )
   })
@@ -85,7 +88,10 @@ describe('fetchInstrumentCloses', () => {
     demo.isDemoMode.mockReturnValue(true)
     const request = vi.fn<typeof fetch>()
 
-    await expect(run(fetchInstrumentCloses(eth, 2026), request)).resolves.toEqual([])
+    await expect(run(fetchInstrumentCloses(eth, 2026, 'EUR'), request)).resolves.toEqual({
+      closes: [],
+      currency: 'EUR',
+    })
     expect(request).not.toHaveBeenCalled()
   })
 })

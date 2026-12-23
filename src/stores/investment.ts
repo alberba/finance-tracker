@@ -49,6 +49,7 @@ export interface NewInvestmentMovementInput {
 export const useInvestmentStore = defineStore('investment', () => {
   const financialStateStore = useFinancialStateStore()
   const stockEventsStore = useStockEventsStore()
+  const marketStore = useMarketStore()
   const uiStore = useUiStore()
   const { showToast } = useToast()
   const ui = uiStore.ui
@@ -101,7 +102,7 @@ export const useInvestmentStore = defineStore('investment', () => {
       ui.investmentMonth,
       ui.investmentReturnMode as ReturnMode,
       // The cover reads up to today: positions are worth their instruments' quotes.
-      { quotes: true },
+      { quotes: true, fxRates: marketStore.fxRates },
     ),
   )
 
@@ -181,7 +182,7 @@ export const useInvestmentStore = defineStore('investment', () => {
     const knownInstrumentId = findInstrumentId(computed.normalizedSymbol)
     const createdInstrument = knownInstrumentId
       ? null
-      : useMarketStore().addInstrumentLocal({
+      : marketStore.addInstrumentLocal({
           type,
           symbol: computed.normalizedSymbol,
           market: marketKeyFor('', type),
@@ -223,7 +224,7 @@ export const useInvestmentStore = defineStore('investment', () => {
       })
     if (createdInstrument) {
       void (async () => {
-        await useMarketStore().queueInstrumentCreate(createdInstrument)
+        await marketStore.queueInstrumentCreate(createdInstrument)
         warnIfInvestmentNotSaved(
           useSyncStore().runIntention(publishMovementCreate(transaction.id, transaction), false),
         )
