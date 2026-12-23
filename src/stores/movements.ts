@@ -22,6 +22,8 @@ import {
   publishMovementsUpdate,
   type MovementRemoval,
 } from '../lib/client/movement-commands'
+import { baseCurrencyOf } from '../domain/investment/exchange-rates'
+import { readExchangeInput, type ExchangeInput } from '../domain/investment/operation-exchange'
 import { accountingYear, buildMonthGroups, registryYears } from '../domain/transactions/registry'
 import { carriesDestination, isTrade, isTransfer } from '../domain/transactions/movement-types'
 import { isProviderGoverned } from '../domain/transactions/provenance'
@@ -92,7 +94,7 @@ export interface NewTransactionInput {
   amount: number
 }
 
-export interface EditedInvestmentOperation {
+export interface EditedInvestmentOperation extends ExchangeInput {
   side: string
   units: string
   unitPrice: string
@@ -386,6 +388,13 @@ export const useMovementsStore = defineStore('movements', () => {
       financialStateStore.state.instruments.find((item) => item.id === existing.instrumentId)
         ?.symbol ??
       ''
+    const baseCurrency = baseCurrencyOf(financialStateStore.state)
+    const { exchange, error: exchangeError } =
+      trade && fields.operation ? readExchangeInput(fields.operation, baseCurrency) : {}
+    if (exchangeError) {
+      showToast(exchangeError)
+      return false
+    }
     const operation =
       trade && fields.operation
         ? (() => {
@@ -396,6 +405,7 @@ export const useMovementsStore = defineStore('movements', () => {
               units: parseDecimal(fields.operation.units),
               unitPrice: parseDecimal(fields.operation.unitPrice),
               fee: parseDecimal(fields.operation.fee),
+              exchangeRate: exchange?.rate,
             })
             const invalidOperation =
               computed.normalizedUnits <= 0 ||
@@ -468,6 +478,9 @@ export const useMovementsStore = defineStore('movements', () => {
         tx.unitPrice = operation.unitPrice
         tx.fee = operation.fee
         tx.amount = operation.amount
+        tx.movementCurrency = baseCurrency
+        if (exchange) tx.exchange = exchange
+        else delete tx.exchange
         if (fields.time !== undefined) tx.time = fields.time.trim() || undefined
         tx.description =
           autoDescription && description === previousDescription

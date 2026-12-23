@@ -240,10 +240,16 @@ describe('GET /api/market/operation-rate (#694)', () => {
     expect(await operationRate('day=2026-12-23&at=2026-12-23T10:00:00.000Z')).toBeNull()
   })
 
-  it.each(['day=2026-02-31', 'day=2026-12-23&at=ayer', 'day=hoy'])(
+  it.each([
+    'from=USD&to=EUR&day=2026-02-31',
+    'from=USD&to=EUR&day=2026-12-23&at=ayer',
+    'from=USD&to=EUR&day=hoy',
+    'from=US&to=EUR&day=2026-12-23',
+    'from=USD&day=2026-12-23',
+  ])(
     'rechaza %s con 400 sin preguntar fuera',
     async (query) => {
-      const response = await get(getOperationRate, `operation-rate?from=USD&to=EUR&${query}`)
+      const response = await get(getOperationRate, `operation-rate?${query}`)
       expect(response.status).toBe(400)
       expect(yahoo.chart).not.toHaveBeenCalled()
     },

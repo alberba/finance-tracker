@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
 
 import type { Transaction } from '../../scripts/types'
+import { priceCurrencyOf } from '../../domain/investment/operation-exchange'
 import { carriesDestination, isTrade } from '../../domain/transactions/movement-types'
 import { isProviderGoverned } from '../../domain/transactions/provenance'
 import { monthFromISO } from '../../scripts/utils'
@@ -308,7 +309,10 @@ function buildOperation(
     // Completeness is checked before resolving the instrument, so an
     // incomplete operation never creates one (#623, Operation module).
     if (!isCompleteOperation(movement)) return undefined
-    const instrumentId = yield* resolveOperationInstrument(movement, currency)
+    const instrumentId = yield* resolveOperationInstrument(
+      movement,
+      priceCurrencyOf(movement, currency),
+    )
     if (!instrumentId) return undefined
     return nestOperation({
       instrumentId,

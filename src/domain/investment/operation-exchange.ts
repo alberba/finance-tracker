@@ -1,7 +1,10 @@
-import { round2 } from '../../lib/number'
+import { roundUnitPrice } from '../../lib/money'
+import { parseDecimal, round2 } from '../../lib/number'
+import type { OperationExchange } from '../../lib/operation'
 import { computeInvestmentMovement } from '../../scripts/investment-movements'
 import type { Transaction } from '../../scripts/types'
 import { isTrade } from '../transactions/movement-types'
+import { isCurrencyCode } from './exchange-rates'
 
 // Una operación en otra divisa (#694, ADR 0014). El importe del movimiento va
 // siempre en `movementCurrency`; el precio y la comisión, en la moneda de su
@@ -54,4 +57,31 @@ export function movementAmounts(
   return tx.exchange.shownIn === 'operation'
     ? { main: own, other: base }
     : { main: base, other: own }
+}
+
+/** The currency, the rate and the amount to show of an operation, as its form gives them. */
+export interface ExchangeInput {
+  /** The currency the price and the fee are typed in. */
+  currency: string
+  /** What one unit of it is worth in the base currency; not read when it is the base one. */
+  exchangeRate?: string
+  shownIn?: OperationExchange['shownIn']
+}
+
+/**
+ * The exchange an operation is saved with: none in the base currency. Without
+ * a usable rate it cannot be saved, and `error` says what to ask for.
+ */
+export function readExchangeInput(
+  input: ExchangeInput,
+  baseCurrency: string,
+): { exchange?: OperationExchange; error?: string } {
+  const currency = input.currency.trim().toUpperCase()
+  if (currency === baseCurrency) return {}
+  if (!isCurrencyCode(currency)) return { error: 'Elige una moneda válida.' }
+  const rate = roundUnitPrice(parseDecimal(input.exchangeRate ?? '') || 0)
+  if (!Number.isFinite(rate) || rate <= 0) {
+    return { error: `Escribe el cambio de ${currency} a ${baseCurrency}.` }
+  }
+  return { exchange: { currency, rate, shownIn: input.shownIn ?? 'base' } }
 }

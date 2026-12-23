@@ -2,18 +2,20 @@
 import { computed, reactive, ref, useTemplateRef, watch } from 'vue'
 
 import type { Month } from '../../../lib/month'
-import { formatLongDate, formatMoney, formatStamp } from '../../../lib/format'
+import { formatLongDate, formatStamp } from '../../../lib/format'
 import { formatDecimalInput, parseDecimal } from '../../../lib/number'
-import { toUnitPriceDecimal } from '../../../lib/money'
+import { currencyCodes } from '../../../lib/currencies'
 import { categoryNameOf } from '../../../lib/categories'
 import { isTrade } from '../../../domain/transactions/movement-types'
+import { priceCurrencyOf } from '../../../domain/investment/operation-exchange'
 import { isProviderGoverned } from '../../../domain/transactions/provenance'
-import { computeInvestmentMovement } from '../../../scripts/investment-movements'
 import type { InvestmentSide, Transaction } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMovementsStore } from '../../../stores/movements'
 import { MONTH_OPTIONS, nextAccountingMonth } from '../../entry/entry-types'
 import NeonEntryDatePicker from '../../entry/NeonEntryDatePicker.vue'
+import NeonOperationExchange from '../../entry/NeonOperationExchange.vue'
+import { decimalField, useOperationMoney } from '../../entry/use-operation-money'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
 import NeonSwitch from '../../ui/NeonSwitch.vue'
@@ -54,6 +56,7 @@ const form = reactive({
   units: '',
   unitPrice: '',
   fee: '',
+  currency: '',
 })
 const datePicker = useTemplateRef<InstanceType<typeof NeonEntryDatePicker>>('datePicker')
 
@@ -91,18 +94,12 @@ const investmentAccounts = computed(() => {
     ? [...accounts, current]
     : accounts
 })
-const operationTotal = computed(() => {
-  const movement = props.movement
-  if (!movement) return 0
-  const computed = computeInvestmentMovement({
-    side: form.side,
-    symbol: movement.symbol ?? '',
-    units: parseDecimal(form.units) || 0,
-    unitPrice: parseDecimal(form.unitPrice) || 0,
-    fee: parseDecimal(form.fee) || 0,
-  })
-  return Math.abs(computed.signedAmount)
-})
+const money = useOperationMoney(form)
+const { base, foreign, rate, shownIn, status: rateStatus, total, breakdown } = money
+// The saved currency, not the chosen one: a list that reorders loses the browser's selection.
+const currencies = computed(() =>
+  currencyCodes([base.value, props.movement ? priceCurrencyOf(props.movement, base.value) : '']),
+)
 const operationTotalLabel = computed(() =>
   form.side === 'sell'
     ? 'Total de la venta'
@@ -141,10 +138,6 @@ watch([open, () => props.movement?.id], () => {
   editing.value = false
 })
 
-function decimalField(value: number | undefined): string {
-  return toUnitPriceDecimal(Number(value) || 0).replace('.', ',')
-}
-
 function startEdit(): void {
   const movement = props.movement
   if (!movement) return
@@ -161,6 +154,9 @@ function startEdit(): void {
   form.units = decimalField(movement.units)
   form.unitPrice = decimalField(movement.unitPrice)
   form.fee = formatDecimalInput(Number(movement.fee) || 0)
+  form.currency = isTrade(movement.type) ? priceCurrencyOf(movement, base.value) : ''
+  // A rate towards another base currency is no use for this one.
+  money.load(movement.movementCurrency === base.value ? movement.exchange : undefined)
   editing.value = true
 }
 
@@ -204,6 +200,7 @@ function save(): void {
             units: form.units,
             unitPrice: form.unitPrice,
             fee: form.fee,
+            ...money.exchangeInput(),
           },
         }
       : {}),
@@ -295,6 +292,12 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
               </button>
             </div>
           </div>
+          <label :class="labelClass">
+            Moneda
+            <select v-model="form.currency" name="currency" :class="fieldClass">
+              <option v-for="code in currencies" :key="code">{{ code }}</option>
+            </select>
+          </label>
           <div class="grid grid-cols-3 gap-2">
             <label :class="labelClass">
               Títulos
@@ -324,7 +327,19 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
               />
             </label>
           </div>
-          <div class="bg-bg rounded-field flex items-center justify-between gap-3 px-3 py-2.5">
+          <NeonOperationExchange
+            v-if="foreign"
+            v-model:rate="rate"
+            v-model:shown-in="shownIn"
+            :currency="form.currency"
+            :base="base"
+            :status="rateStatus"
+            :field-class="fieldClass"
+            :label-class="labelClass"
+          />
+          <div
+            class="bg-bg rounded-field flex flex-wrap items-center justify-between gap-x-3 px-3 py-2.5"
+          >
             <span class="text-muted min-w-0 text-[13px] font-bold">
               {{ operationTotalLabel }}
             </span>
@@ -333,8 +348,14 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
               aria-live="polite"
               data-investment-edit-total
             >
-              {{ formatMoney(operationTotal, financialStateStore.currency || 'EUR') }}
+              {{ total }}
             </output>
+            <span
+              v-if="breakdown"
+              class="text-soft basis-full text-[13px] font-bold tabular-nums"
+              data-investment-breakdown
+              >{{ breakdown }}</span
+            >
           </div>
           <div class="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3">
             <label :class="labelClass">

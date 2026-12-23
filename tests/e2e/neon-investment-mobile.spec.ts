@@ -105,3 +105,30 @@ test.describe('cómo medir la rentabilidad en una pantalla estrecha', () => {
     await expect(method(tracker, 'por tiempo (TWR)')).toBeFocused()
   })
 })
+
+test('sin cambio para una compra en dólares, lo pide y guarda con el que se escribe (#694)', async ({
+  page,
+  tracker,
+}) => {
+  await tracker.fillInvestmentMovement({
+    date: '2026-03-18',
+    time: '15:30',
+    side: 'buy',
+    symbol: 'ACME',
+    unitPrice: 200,
+    units: 10,
+    fee: 0,
+    currency: 'USD',
+  })
+  const sheet = tracker.entrySheet
+  await expect(sheet.getByText(/^No se ha encontrado el cambio de USD a EUR/)).toBeAttached()
+  await sheet.getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.getByText('Escribe el cambio de USD a EUR.')).toBeVisible()
+  await expect(sheet).toBeVisible()
+
+  await tracker.exchangeRateField(sheet).fill('0,9368')
+  await tracker.saveInvestmentMovement()
+  await tracker.reload()
+  await tracker.openTransactions()
+  await expect(tracker.transactionRow('Compra 10 ACME')).toContainText(/1\.873,60\s€/)
+})

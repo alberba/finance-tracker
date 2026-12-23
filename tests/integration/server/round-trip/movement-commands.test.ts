@@ -14,6 +14,12 @@ import { useSettingsStore } from '../../../../src/stores/settings'
 import { useUiStore } from '../../../../src/stores/ui'
 import { startRoundTrip, type RoundTrip } from './harness'
 import { runWithDb } from '../../../../src/db/database'
+import {
+  accountLedgers,
+  bookValue,
+  investedCapital,
+  monthEnd,
+} from '../../../../src/domain/investment/account-ledger'
 
 const accountId = 'movement-account'
 const investmentAccountId = 'movement-investment'
@@ -27,7 +33,8 @@ let investmentInput = {
   unitPrice: '120.50',
   units: '10',
   fee: '1.20',
-  movementCurrency: 'USD',
+  currency: 'USD',
+  exchangeRate: '0.9368',
   accountId,
   destinationAccountId: investmentAccountId,
   declared: true,
@@ -183,6 +190,7 @@ describe('round trip: shared movement commands (#263)', () => {
         unitPrice: 120.5,
         fee: 1.2,
         currency: 'USD',
+        exchange: { currency: 'USD', rate: 0.9368, shownIn: 'base' },
       },
     })
 
@@ -223,13 +231,89 @@ describe('round trip: shared movement commands (#263)', () => {
       description: 'Compra revisada',
       time: '10:30',
       declared: true,
-      movementCurrency: 'USD',
+      movementCurrency: 'EUR',
       symbol: 'VWCE',
       side: 'buy',
       units: 10,
       unitPrice: 120.5,
       fee: 1.2,
       instrumentId,
+    })
+  })
+
+  describe('una compra en dólares (#694)', () => {
+    const DOLLARS = { ...investmentInput, unitPrice: '200', units: '10', fee: '0' }
+    const input = (changes: Partial<typeof DOLLARS> & { shownIn?: 'base' | 'operation' } = {}) => ({
+      ...DOLLARS,
+      categoryId: categoryIds.Acciones,
+      ...changes,
+    })
+    const moved = () => {
+      const ledgers = accountLedgers(useFinancialStateStore().state)
+      const at = monthEnd(2026, 9)
+      return {
+        cash: bookValue(ledgers.get(accountId)!, at),
+        invested: investedCapital(ledgers.get(investmentAccountId)!, at),
+      }
+    }
+
+    it.each(['base', 'operation'] as const)(
+      'guardada en «%s», resta y suma los mismos euros y conserva sus dólares al recargar',
+      async (shownIn) => {
+        expect(useInvestmentStore().addMovement(input({ shownIn }))).toBe(true)
+        expect(moved()).toEqual({ cash: -1873.6, invested: 1873.6 })
+
+        const reloaded = await trip.reload()
+        expect(reloaded.transactions[0]).toMatchObject({
+          amount: 1873.6,
+          movementCurrency: 'EUR',
+          units: 10,
+          unitPrice: 200,
+          fee: 0,
+          exchange: { currency: 'USD', rate: 0.9368, shownIn },
+        })
+        expect(moved()).toEqual({ cash: -1873.6, invested: 1873.6 })
+      },
+    )
+
+    it.each([
+      ['sin cambio', { exchangeRate: '' }],
+      ['con un cambio de cero', { exchangeRate: '0' }],
+      ['con una moneda que no existe', { currency: 'EU' }],
+    ])('%s no se guarda', (_case, changes) => {
+      expect(useInvestmentStore().addMovement(input(changes))).toBe(false)
+      expect(useFinancialStateStore().transactions).toHaveLength(0)
+    })
+
+    it('al editarla usa el cambio del formulario, y en la moneda base lo quita', async () => {
+      useInvestmentStore().addMovement(input())
+      const { transactions: saved } = await trip.reload()
+      const edit = (operation: { currency: string; exchangeRate: string }) =>
+        useMovementsStore().saveEdit(saved[0].id, {
+          date: saved[0].date,
+          accountId,
+          destinationAccountId: investmentAccountId,
+          type: 'investment',
+          categoryId: categoryIds.Acciones,
+          description: saved[0].description,
+          amount: String(saved[0].amount),
+          operation: { side: 'buy', units: '20', unitPrice: '200', fee: '1', ...operation },
+        })
+
+      expect(edit({ currency: 'USD', exchangeRate: '' })).toBe(false)
+      expect(edit({ currency: 'USD', exchangeRate: '0,94' })).toBe(true)
+      let reloaded = await trip.reload()
+      expect(reloaded.transactions[0]).toMatchObject({
+        amount: 3760.94,
+        movementCurrency: 'EUR',
+        fee: 1,
+        exchange: { currency: 'USD', rate: 0.94, shownIn: 'base' },
+      })
+
+      expect(edit({ currency: 'EUR', exchangeRate: '' })).toBe(true)
+      reloaded = await trip.reload()
+      expect(reloaded.transactions[0]).toMatchObject({ amount: 4001, movementCurrency: 'EUR' })
+      expect(reloaded.transactions[0]).not.toHaveProperty('exchange')
     })
   })
 
@@ -257,7 +341,7 @@ describe('round trip: shared movement commands (#263)', () => {
       type: 'expense',
       time: '10:30',
       declared: true,
-      movementCurrency: 'USD',
+      movementCurrency: 'EUR',
     })
     expect(reloaded.transactions[0]).not.toHaveProperty('units')
     expect(reloaded.transactions[0]).not.toHaveProperty('symbol')
@@ -376,7 +460,7 @@ describe('round trip: shared movement commands (#263)', () => {
         fee: 1.2,
         time: '10:30',
         declared: true,
-        movementCurrency: 'USD',
+        movementCurrency: 'EUR',
       })
     }
   })
@@ -461,7 +545,7 @@ describe('round trip: shared movement commands (#263)', () => {
     const offline = await trip.reloadOffline()
     expect(offline.transactions[0]).toMatchObject({
       description: 'Compra editada sin conexión',
-      movementCurrency: 'USD',
+      movementCurrency: 'EUR',
       time: '10:30',
       declared: true,
       symbol: 'VWCE',
@@ -532,7 +616,7 @@ describe('round trip: shared movement commands (#263)', () => {
       units: 10,
       unitPrice: 120.5,
       fee: 1.2,
-      movementCurrency: 'USD',
+      movementCurrency: 'EUR',
     })
     trip.setOffline(false)
     expect((await trip.reload()).transactions[0]).toMatchObject(offline.transactions[0])

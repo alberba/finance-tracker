@@ -3,11 +3,10 @@ import { computed, reactive, useTemplateRef, watch } from 'vue'
 
 import type { InvestmentEntryPreset } from '../../composables/useEntrySheet'
 
-import { useMoneyFormatter } from '../../composables/useMoneyFormatter'
+import { currencyCodes } from '../../lib/currencies'
 import type { Month } from '../../lib/month'
 import { toUnitPriceDecimal } from '../../lib/money'
 import { parseDecimal } from '../../lib/number'
-import { computeInvestmentMovement } from '../../scripts/investment-movements'
 import type { InvestmentSide } from '../../scripts/types'
 import { monthFromISO, todayISO } from '../../scripts/utils'
 import { providerAccountRuleFor } from '../../config/provider-account-rules'
@@ -25,6 +24,8 @@ import {
 } from './entry-types'
 import NeonEntryDatePicker from './NeonEntryDatePicker.vue'
 import NeonEntryPicker from './NeonEntryPicker.vue'
+import NeonOperationExchange from './NeonOperationExchange.vue'
+import { useOperationMoney } from './use-operation-money'
 
 // A new investment from Inversión: a purchase or a sale of a symbol, with the
 // fields Inversión › Movimientos keeps (broker, category, units, price, fee,
@@ -36,7 +37,6 @@ const props = defineProps<{ preset?: InvestmentEntryPreset | null }>()
 const investmentStore = useInvestmentStore()
 const stockEventsStore = useStockEventsStore()
 const financialStateStore = useFinancialStateStore()
-const { formatMoney } = useMoneyFormatter()
 
 const SIDES: ReadonlyArray<{ value: InvestmentSide; label: string }> = [
   { value: 'buy', label: 'Compra' },
@@ -75,7 +75,7 @@ const form = reactive({
   units: '',
   unitPrice: '',
   fee: '',
-  movementCurrency: (props.preset?.currency || financialStateStore.currency || 'EUR').toUpperCase(),
+  currency: (props.preset?.currency || financialStateStore.currency || 'EUR').toUpperCase(),
   date: todayISO(),
   month: (monthFromISO(todayISO()) ?? 1) as Month,
   time: nowTime(),
@@ -154,15 +154,9 @@ watch(
   { immediate: true },
 )
 
-const movement = computed(() =>
-  computeInvestmentMovement({
-    side: form.side,
-    symbol: form.symbol,
-    units: parseDecimal(form.units) || 0,
-    unitPrice: parseDecimal(form.unitPrice) || 0,
-    fee: parseDecimal(form.fee) || 0,
-  }),
-)
+const money = useOperationMoney(form)
+const { base, foreign, rate, shownIn, status: rateStatus, total, breakdown } = money
+const currencies = currencyCodes([base.value, form.currency])
 const selling = computed(() => form.side === 'sell')
 const cashLabel = computed(() =>
   selling.value ? 'Añadir al efectivo en Stock Events' : 'Descontar del efectivo en Stock Events',
@@ -200,7 +194,7 @@ function save(): boolean {
     unitPrice: asPriceInput(form.unitPrice),
     units: asInput(form.units),
     fee: asInput(form.fee) || '0',
-    movementCurrency: form.movementCurrency,
+    ...money.exchangeInput(),
     accountId: form.accountId,
     destinationAccountId: form.investmentAccountId || undefined,
     declared: form.declared,
@@ -244,14 +238,9 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
     </label>
     <label :class="ENTRY_LABEL_CLASS">
       Moneda
-      <input
-        v-model="form.movementCurrency"
-        name="movementCurrency"
-        maxlength="3"
-        autocapitalize="characters"
-        spellcheck="false"
-        :class="[ENTRY_FIELD_CLASS, 'uppercase']"
-      />
+      <select v-model="form.currency" name="currency" :class="ENTRY_FIELD_CLASS">
+        <option v-for="code in currencies" :key="code">{{ code }}</option>
+      </select>
     </label>
   </div>
 
@@ -288,7 +277,18 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
     </label>
   </div>
 
-  <div class="bg-bg rounded-field flex items-center justify-between gap-3 px-3 py-2.5">
+  <NeonOperationExchange
+    v-if="foreign"
+    v-model:rate="rate"
+    v-model:shown-in="shownIn"
+    :currency="form.currency"
+    :base="base"
+    :status="rateStatus"
+    :field-class="ENTRY_FIELD_CLASS"
+    :label-class="ENTRY_LABEL_CLASS"
+  />
+
+  <div class="bg-bg rounded-field flex flex-wrap items-center justify-between gap-x-3 px-3 py-2.5">
     <span class="text-muted min-w-0 text-[13px] font-bold">
       {{
         selling
@@ -303,8 +303,14 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
       aria-live="polite"
       data-investment-total
     >
-      {{ formatMoney(Math.abs(movement.signedAmount)) }}
+      {{ total }}
     </output>
+    <span
+      v-if="breakdown"
+      class="text-soft basis-full text-[13px] font-bold tabular-nums"
+      data-investment-breakdown
+      >{{ breakdown }}</span
+    >
   </div>
 
   <NeonEntryPicker
