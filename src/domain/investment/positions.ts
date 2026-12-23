@@ -503,6 +503,27 @@ export function buildInvestmentToday(
   return { year, month, accounts: accountsAtMarket({ ...state, year }, month, { fxRates }) }
 }
 
+/**
+ * What keeps an account from closing at market by itself (#703). The view gives each
+ * one its words and its link; they come in the order they have to be solved in.
+ */
+export type CloseReason =
+  /** Money from before its first year that no opening explains. */
+  | {
+      kind: 'missing-opening'
+      /** The titles missing are from before this year. */
+      before: number
+      /** The one instrument the account has traded; null when there are none or several. */
+      instrumentId: string | null
+    }
+  /** Operations saved with an amount and no units, oldest first. */
+  | { kind: 'missing-units'; movementIds: string[]; onlyPurchases: boolean }
+  | { kind: 'no-price-source'; instrumentId: string; symbol: string }
+  /** A split after buying what it holds; `movementIds` are its operations, oldest first. */
+  | { kind: 'split'; instrumentId: string; symbol: string; movementIds: string[] }
+  /** That day's price or rate is missing or may not be right: it is asked for again. */
+  | { kind: 'unconfirmed-price'; instrumentId: string; symbol: string }
+
 /** What closing a month can write down by itself for an investment account. */
 export interface CloseProposal {
   accountId: string
@@ -517,6 +538,8 @@ export interface CloseProposal {
   value: number | null
   /** The instruments it holds, to know which prices it is waiting for. */
   instrumentIds: string[]
+  /** What it lacks, first the one to solve first; none for an account kept by hand. */
+  reasons: CloseReason[]
 }
 
 /**
@@ -537,35 +560,82 @@ export function buildCloseProposals(
     fxRates?: ExchangeRates
   },
 ): CloseProposal[] {
-  const accounts = accountsAtMarket(state, month, { closePrices: unitPrices, fxRates })
+  const ledgers = accountLedgers(state)
+  const accounts = accountsAtMarket(state, month, { closePrices: unitPrices, fxRates, ledgers })
   const at = monthEnd(state.year, month)
-  /**
-   * Prices are in today's units and a split is not a movement: with one after a
-   * purchase of what it holds nobody knows whether its units were put up to date.
-   */
-  const splitSince = ({ accountId, instrumentId }: AccountPosition): boolean => {
-    const days = splits?.[instrumentId]
-    if (days === undefined) return false
-    if (days === null) return true
-    const since = heldSince(
-      state.transactions.filter(
+  const instruments = instrumentsById(state)
+  const context = { instruments, baseCurrency: baseCurrencyOf(state), fxRates }
+  const manual = new Set(state.accounts.filter((item) => item.manualClose).map(({ id }) => id))
+  const tradesOf = ({ accountId, instrumentId }: AccountPosition): Transaction[] =>
+    state.transactions
+      .filter(
         (tx) =>
           tx.instrumentId === instrumentId &&
           tx.destinationAccountId === accountId &&
           monthEnd(accountingYear(tx) ?? state.year, tx.month) <= at,
-      ),
-    )
+      )
+      .toSorted((a, b) => a.date.localeCompare(b.date))
+  /**
+   * Prices are in today's units and a split is not a movement: with one after a
+   * purchase of what it holds nobody knows whether its units were put up to date.
+   */
+  const splitSince = (position: AccountPosition): boolean => {
+    const days = splits?.[position.instrumentId]
+    if (!days) return false
+    const since = heldSince(tradesOf(position))
     return since !== null && days.some((day) => day > since)
+  }
+  /** Its price is not that day's for sure, or nobody knows whether it has split. */
+  const unconfirmed = ({ priced, instrumentId }: AccountPosition): boolean =>
+    !priced || Boolean(unitPrices[instrumentId]?.doubtful) || splits?.[instrumentId] === null
+
+  function reasonsOf(accountId: string, positions: readonly AccountPosition[]): CloseReason[] {
+    const ledger = ledgers.get(accountId)
+    if (!ledger || manual.has(accountId)) return []
+    const { startingCash } = accountRecords(accountId, ledger, at, context)
+    const counted = ledger.moves.filter((move) => move.at <= at).toSorted(byDate)
+    const traded = new Set(counted.flatMap(({ tx }) => tx.instrumentId ?? []))
+    const withoutUnits = counted.filter(({ tx, amount }) => amount !== 0 && !(Number(tx.units) > 0))
+    const sourceless = (position: AccountPosition) =>
+      unconfirmed(position) && !instruments.get(position.instrumentId)?.provider
+    const named = ({ instrumentId, symbol }: AccountPosition) => ({ instrumentId, symbol })
+    return [
+      ...(startingCash >= NEGLIGIBLE_AMOUNT
+        ? [
+            {
+              kind: 'missing-opening' as const,
+              before: ledger.firstYear,
+              instrumentId: traded.size === 1 ? [...traded][0] : null,
+            },
+          ]
+        : []),
+      ...(withoutUnits.length
+        ? [
+            {
+              kind: 'missing-units' as const,
+              movementIds: withoutUnits.map(({ tx }) => tx.id),
+              onlyPurchases: withoutUnits.every(({ amount }) => amount > 0),
+            },
+          ]
+        : []),
+      ...positions
+        .filter(sourceless)
+        .map((position) => ({ kind: 'no-price-source' as const, ...named(position) })),
+      ...positions.filter(splitSince).map((position) => ({
+        kind: 'split' as const,
+        ...named(position),
+        movementIds: tradesOf(position).map(({ id }) => id),
+      })),
+      ...positions
+        .filter((position) => unconfirmed(position) && !sourceless(position))
+        .map((position) => ({ kind: 'unconfirmed-price' as const, ...named(position) })),
+    ]
   }
   return [...accounts].map(([accountId, account]) => {
     const { positions, quoted } = account
     const other = listUninstrumented([account]).length > 0
     const complete =
-      !other &&
-      positions.every(
-        (position) =>
-          position.priced && !unitPrices[position.instrumentId]?.doubtful && !splitSince(position),
-      )
+      !other && positions.every((position) => !unconfirmed(position) && !splitSince(position))
     const status = quoted
       ? complete
         ? 'priced'
@@ -578,6 +648,7 @@ export function buildCloseProposals(
       status,
       value: status === 'unpriced' ? null : account.value,
       instrumentIds: positions.map((position) => position.instrumentId),
+      reasons: status === 'partial' || status === 'unpriced' ? reasonsOf(accountId, positions) : [],
     }
   })
 }

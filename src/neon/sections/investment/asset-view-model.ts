@@ -1,5 +1,6 @@
 import type { InvestmentEntryPreset } from '../../../composables/useEntrySheet'
-import { convertedFee, priceCurrencyOf } from '../../../domain/investment/operation-exchange'
+import { operationDefaults } from '../../../domain/investment/operation-defaults'
+import { convertedFee } from '../../../domain/investment/operation-exchange'
 import { returnPercent } from '../../../domain/investment/return-percent'
 import type { PositionEvolution } from '../../../domain/investment/position-evolution'
 import type { AccountPosition, UninstrumentedHolding } from '../../../domain/investment/positions'
@@ -349,15 +350,7 @@ export function assetDetail(
     count: `${operationCount} ${operationCount === 1 ? 'operación' : 'operaciones'}`,
     entry: {
       symbol: last?.symbol ?? single?.symbol ?? '',
-      categoryId:
-        last?.categoryId ??
-        state.categories.find(
-          (category) => isTrade(category.kind) && category.name === position.name,
-        )?.id ??
-        null,
-      accountId: last?.accountId,
-      destinationAccountId: position.id,
-      currency: last && priceCurrencyOf(last, state.currency),
+      ...operationDefaults(state, position, last),
     },
     years: groupByYear(movements),
   }

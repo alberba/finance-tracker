@@ -198,6 +198,73 @@ describe('proposal for a month already over', () => {
   })
 })
 
+describe('what keeps an account from closing at market (#703)', () => {
+  const unitless = (id: string, date: string): Transaction => ({
+    ...buy(id, date, 'vwce', 0, 0),
+    amount: 100,
+  })
+  const opening: Transaction = {
+    ...buy('o1', '2026-11-20', 'vwce', 4, 100),
+    side: 'opening',
+    amount: 0,
+  }
+  const etf = (transactions: Transaction[], manualClose = false) =>
+    portfolio(transactions, {
+      accounts: [
+        {
+          kind: 'investment',
+          id: 'broker',
+          name: 'ETF mundial',
+          openingBalance: 400,
+          ...(manualClose ? { manualClose } : {}),
+        },
+      ],
+    })
+  const purchases = [unitless('t1', '2026-01-08'), unitless('t2', '2026-02-09')]
+  const later = buy('t3', '2026-03-09', 'vwce', 3, 100)
+  const closes = { vwce: series(120, 130) }
+
+  it('titles from before and purchases without titles are solved each on its own', () => {
+    const units = { kind: 'missing-units', movementIds: ['t1', 't2'], onlyPurchases: true }
+
+    expect(november(etf([...purchases, later]), closes).reasons).toEqual([
+      { kind: 'missing-opening', before: 2026, instrumentId: 'vwce' },
+      units,
+    ])
+    expect(november(etf([...purchases, later, opening]), closes).reasons).toEqual([units])
+    const complete = purchases.map((tx) => ({ ...tx, units: 1, unitPrice: 100 }))
+    expect(november(etf([...complete, later, opening]), closes)).toMatchObject({
+      status: 'priced',
+      reasons: [],
+    })
+  })
+
+  it('an account kept by hand gives no reason and keeps its state and its value', () => {
+    const { reasons: _, ...told } = november(etf([...purchases, later]), closes)
+
+    expect(november(etf([...purchases, later], true), closes)).toEqual({ ...told, reasons: [] })
+  })
+
+  it.each([
+    ['no source', 'plan', {}, undefined, 'no-price-source'],
+    ['a split', 'vwce', closes, ['2026-11-02'], 'split'],
+    ['splits that could not be read', 'vwce', closes, null, 'unconfirmed-price'],
+    [
+      'a late price',
+      'vwce',
+      { vwce: series(120, 130, { lateCloses: [11] }) },
+      [],
+      'unconfirmed-price',
+    ],
+    ['no price', 'vwce', {}, [], 'unconfirmed-price'],
+  ])('%s is told as what it is, not as missing titles', (_, id, prices, splits, kind) => {
+    const state = portfolio([buy('t1', '2026-10-05', id, 10, 100)])
+
+    const { reasons } = november(state, prices, splits === undefined ? undefined : { [id]: splits })
+    expect(reasons.map((reason) => reason.kind)).toEqual([kind])
+  })
+})
+
 describe('proposal for the month in progress', () => {
   const now = new Date('2026-12-05T12:00:00Z')
   const quote = (patch: Partial<Quote> = {}): Quote => ({
