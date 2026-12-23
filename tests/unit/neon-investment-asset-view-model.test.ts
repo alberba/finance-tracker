@@ -282,7 +282,7 @@ describe('assetDetail', () => {
     expect(detail?.years[0].rows[0].detail).toBe('10 × 0,00001234\u00a0€')
   })
 
-  it('el precio medio de compras a cambios distintos se lee en céntimos (#694)', () => {
+  it('el precio medio de compras a cambios distintos se lee con cuatro decimales como mucho (#694)', () => {
     const inDollars = (id: string, units: number, price: number, rate: number): Transaction => ({
       ...operation(id, 'Fondos', '2026-03-10', 'buy', units, price, { fee: 0 }),
       amount: Math.round(units * price * rate * 100) / 100,
@@ -296,9 +296,9 @@ describe('assetDetail', () => {
       }),
     )
 
-    expect(detail?.positions[0].averagePrice).toBe('190,42\u00a0€')
+    expect(detail?.positions[0].averagePrice).toBe('190,4197\u00a0€')
     expect(detail?.facts).toContainEqual(
-      expect.objectContaining({ label: 'Precio medio de compra', value: '190,42\u00a0€' }),
+      expect.objectContaining({ label: 'Precio medio de compra', value: '190,4197\u00a0€' }),
     )
   })
 })

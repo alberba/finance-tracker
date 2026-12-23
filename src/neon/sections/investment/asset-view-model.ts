@@ -225,9 +225,9 @@ function evolutionLine(evolution: PositionEvolution | undefined): PositionEvolut
   }
 }
 
-/** An average has as many decimals as its division gives: only a price below one needs them. */
+/** An average has as many decimals as its division gives: from one up, four are enough. */
 const averagePriceText = (price: number): string =>
-  price >= 1 ? formatMoney(price) : formatUnitPrice(price)
+  formatUnitPrice(price >= 1 ? Math.round(price * 10_000) / 10_000 : price)
 
 function positionLine(position: AccountPosition, evolution: PositionEvolution[]): PositionLine {
   return {
@@ -267,7 +267,7 @@ function assetPosition(position: InvestmentAccount, average: number | null): Ass
   if (average !== null) {
     rows.push({
       label: 'Precio medio',
-      value: formatUnitPrice(average),
+      value: averagePriceText(average),
       note: '',
       tone: 'neutral',
     })
