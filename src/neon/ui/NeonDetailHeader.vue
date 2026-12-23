@@ -27,7 +27,7 @@ function onClick(event: MouseEvent): void {
 </script>
 
 <template>
-  <div class="flex min-w-0 items-center gap-1">
+  <div class="gap-bond flex min-w-0 items-center">
     <a
       :href="backHref"
       class="text-soft outline-accent grid size-12 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"

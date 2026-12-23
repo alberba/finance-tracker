@@ -24,7 +24,7 @@ const linked = computed(() => methods.accounts.value.map((account) => account.pr
 const hasPassword = computed(() => linked.value.includes('credential'))
 
 const ROW =
-  'border-line grid min-h-16 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-t py-2.5 pointer-fine:hover:bg-panel2'
+  'border-line grid min-h-16 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-sibling border-t py-item pointer-fine:hover:bg-panel2'
 const TITLE = 'min-w-0 truncate text-[16px] font-bold'
 const META = 'text-muted min-w-0 truncate text-meta'
 const SUBTITLE = 'text-block-title font-sans font-extrabold'
@@ -45,10 +45,10 @@ const error = computed(() => methods.error.value || sessions.error.value || invi
     description="Cómo entras, en qué dispositivos estás y quién puede registrarse."
   >
     <p v-if="error" role="alert" class="text-loss text-note">{{ error }}</p>
-    <div class="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] items-start gap-x-8 gap-y-6">
+    <div class="gap-card grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] items-start">
       <div class="grid min-w-0 content-start" data-settings-methods>
         <h3 :class="SUBTITLE">Métodos de acceso</h3>
-        <p class="text-muted text-note mbe-1.5">
+        <p class="text-muted text-note mbe-item">
           Entras con un código a tu correo verificado o con cualquiera de estos métodos.
         </p>
         <div :class="ROW">
@@ -58,7 +58,7 @@ const error = computed(() => methods.error.value || sessions.error.value || invi
           </span>
           <a
             href="/login"
-            class="text-text outline-accent inline-flex min-h-11 items-center px-4 text-[14px] font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+            class="text-text outline-accent px-group inline-flex min-h-11 items-center text-[14px] font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
             aria-label="Configurar o recuperar la contraseña"
           >
             {{ hasPassword ? 'Cambiar' : 'Configurar' }}
@@ -94,7 +94,7 @@ const error = computed(() => methods.error.value || sessions.error.value || invi
             Eliminar
           </NeonButton>
         </div>
-        <div class="border-line border-t pbs-2.5">
+        <div class="border-line pbs-sibling border-t">
           <NeonButton :disabled="methods.busy.value" @click="methods.addPasskey">
             Añadir passkey
           </NeonButton>
@@ -103,7 +103,7 @@ const error = computed(() => methods.error.value || sessions.error.value || invi
 
       <div class="grid min-w-0 content-start" data-settings-sessions>
         <h3 :class="SUBTITLE">Dispositivos y sesiones</h3>
-        <p class="text-muted text-note mbe-1.5">
+        <p class="text-muted text-note mbe-item">
           Las sesiones caducan tras 30 días de inactividad y se renuevan mientras usas Finanzas.
         </p>
         <div v-for="session in sessions.sessions.value" :key="session.id" :class="ROW">
@@ -125,7 +125,7 @@ const error = computed(() => methods.error.value || sessions.error.value || invi
             Cerrar
           </NeonButton>
         </div>
-        <div class="border-line border-t pbs-2.5">
+        <div class="border-line pbs-sibling border-t">
           <NeonButton :disabled="sessions.busy.value" @click="sessions.revokeOthers">
             Cerrar las demás sesiones
           </NeonButton>
@@ -135,11 +135,11 @@ const error = computed(() => methods.error.value || sessions.error.value || invi
 
     <div
       v-if="admin && registration"
-      class="border-line grid gap-1 border-t pbs-5"
+      class="border-line gap-bond pbs-card grid border-t"
       data-settings-invitations
     >
       <h3 :class="SUBTITLE">Invitaciones y registro</h3>
-      <div class="flex min-h-16 flex-wrap items-center justify-between gap-3 py-2.5">
+      <div class="gap-sibling py-item flex min-h-16 flex-wrap items-center justify-between">
         <span class="text-[16px]">
           Registro <b>{{ registration.publicRegistration ? 'público' : 'solo por invitación' }}</b>
         </span>
@@ -157,25 +157,25 @@ const error = computed(() => methods.error.value || sessions.error.value || invi
           }}
         </NeonButton>
       </div>
-      <div class="flex flex-wrap items-end gap-3 px-2 pbe-3.5">
-        <label class="text-muted text-meta grid w-[170px] max-w-full gap-1.5 font-bold">
+      <div class="gap-sibling px-item pbe-group flex flex-wrap items-end">
+        <label class="text-muted text-meta gap-item grid w-[170px] max-w-full font-bold">
           Plazas
           <input
             v-model.number="invitations.maxUses.value"
             type="number"
             min="1"
             max="10000"
-            class="border-ctrl-line bg-panel text-text rounded-field outline-accent font-display box-border min-h-[46px] w-full border px-3.5 text-[16px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+            class="border-ctrl-line bg-panel text-text rounded-field outline-accent font-display px-group box-border min-h-[46px] w-full border text-[16px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
           />
         </label>
-        <label class="text-muted text-meta grid w-[210px] max-w-full gap-1.5 font-bold">
+        <label class="text-muted text-meta gap-item grid w-[210px] max-w-full font-bold">
           Duración en días
           <input
             v-model.number="invitations.days.value"
             type="number"
             min="1"
             max="365"
-            class="border-ctrl-line bg-panel text-text rounded-field outline-accent font-display box-border min-h-[46px] w-full border px-3.5 text-[16px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+            class="border-ctrl-line bg-panel text-text rounded-field outline-accent font-display px-group box-border min-h-[46px] w-full border text-[16px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
           />
         </label>
         <NeonButton :disabled="invitations.busy.value" @click="invitations.create">

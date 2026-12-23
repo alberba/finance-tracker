@@ -67,14 +67,14 @@ const FADE = 'motion-safe:transition-opacity motion-safe:duration-160'
     </NeonEmptyState>
     <div v-else class="flex min-h-0 flex-1">
       <div
-        class="flex min-w-0 flex-1 flex-col gap-4 @xl:gap-7"
+        class="gap-group @xl:gap-card flex min-w-0 flex-1 flex-col"
         :class="chartFirst ? '@xl:flex-row-reverse' : '@xl:flex-row'"
       >
         <!-- Flush with the card title on the left, bottom-aligned with the plot (the pb
              is the month row under it). -->
         <div
-          class="flex flex-col gap-4 @xl:w-[clamp(16rem,36cqi,21rem)] @xl:shrink-0 @xl:justify-end @xl:pb-6"
-          :class="chartFirst ? '@xl:items-end @xl:ps-8 @xl:text-right' : '@xl:pe-8'"
+          class="gap-group @xl:pb-card flex flex-col @xl:w-[clamp(16rem,36cqi,21rem)] @xl:shrink-0 @xl:justify-end"
+          :class="chartFirst ? '@xl:ps-region @xl:items-end @xl:text-right' : '@xl:pe-region'"
         >
           <NeonFigure
             :value="figure"
@@ -82,12 +82,12 @@ const FADE = 'motion-safe:transition-opacity motion-safe:duration-160'
           />
           <div
             v-if="investments.gain"
-            class="flex flex-col items-start gap-3"
+            class="gap-sibling flex flex-col items-start"
             :class="[FADE, chartFirst && '@xl:items-end', hovered !== null && 'opacity-40']"
           >
             <span class="text-muted text-note whitespace-nowrap">
               <b
-                class="rounded-pill me-1 px-2 py-0.5 font-extrabold"
+                class="rounded-pill me-bond px-item py-bond font-extrabold"
                 :class="TONE_PILL[investments.gain.tone]"
                 >{{ investments.gain.text }}</b
               >
@@ -103,20 +103,20 @@ const FADE = 'motion-safe:transition-opacity motion-safe:duration-160'
           <ul
             v-if="investments.positions.length"
             aria-label="Reparto de la cartera"
-            class="group/bar motion-safe:animate-wipe flex h-1.5 w-full gap-0.75"
+            class="group/bar motion-safe:animate-wipe gap-bond flex h-1.5 w-full"
             style="animation-delay: 220ms"
           >
             <li
               v-for="(position, index) in investments.positions"
               :key="position.name"
               tabindex="0"
-              class="group outline-accent first:rounded-s-pill last:rounded-e-pill relative h-full cursor-default group-has-[li:focus-visible]/bar:opacity-35 group-has-[li:hover]/bar:opacity-35 before:absolute before:inset-x-0 before:-inset-y-2.5 hover:opacity-100! focus-visible:opacity-100! focus-visible:outline-2 focus-visible:outline-offset-3 motion-safe:transition-opacity motion-safe:duration-160"
+              class="group outline-accent first:rounded-s-pill last:rounded-e-pill before:-inset-y-sibling relative h-full cursor-default group-has-[li:focus-visible]/bar:opacity-35 group-has-[li:hover]/bar:opacity-35 before:absolute before:inset-x-0 hover:opacity-100! focus-visible:opacity-100! focus-visible:outline-2 focus-visible:outline-offset-3 motion-safe:transition-opacity motion-safe:duration-160"
               :class="swatch(position.name, index)"
               :style="{ flex: `${position.weight} 1 0px` }"
             >
               <span class="sr-only">{{ position.name }} {{ position.share }}</span>
               <span
-                class="bg-sel-bg text-sel-text text-meta rounded-pill pointer-events-none absolute bottom-full z-10 mb-2.5 hidden px-2.5 py-1 font-extrabold whitespace-nowrap tabular-nums shadow-(--shadow-float) group-hover:block group-focus-visible:block"
+                class="bg-sel-bg text-sel-text text-meta rounded-pill mb-sibling px-sibling py-bond pointer-events-none absolute bottom-full z-10 hidden font-extrabold whitespace-nowrap tabular-nums shadow-(--shadow-float) group-hover:block group-focus-visible:block"
                 :class="lean(index)"
                 aria-hidden="true"
               >
@@ -133,7 +133,7 @@ const FADE = 'motion-safe:transition-opacity motion-safe:duration-160'
           reframe
           tone="lilac"
           class="@xl:min-w-0 @xl:flex-1"
-          :class="!chartFirst && '@xl:-mt-10'"
+          :class="!chartFirst && '@xl:-mt-page'"
         />
       </div>
     </div>

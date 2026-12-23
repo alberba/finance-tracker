@@ -9,13 +9,14 @@ import NeonButton from '../ui/NeonButton.vue'
 ---
 
 <div id="demo-banner" class="bg-panel border-line border-be" role="status" hidden>
-  <div class="mx-auto flex w-full max-w-(--page-max-width) items-center gap-3 px-[clamp(16px,2.6%,40px)] py-1">
+  <div class="mx-auto flex w-full max-w-(--page-max-width) items-center gap-sibling px-gutter py-bond">
     <p class="text-soft min-w-0 flex-1 text-[14px]">
       <span class="text-muted text-label tracking-label font-extrabold uppercase">Modo demo</span>
       {' · '}datos ficticios
     </p>
     <NeonButton id="demo-banner-exit" class="shrink-0">
-      <span class="frame:hidden">Salir</span><span class="max-frame:hidden">Salir del modo demo</span>
+      <span class="frame:hidden">Salir</span>
+      <span class="max-frame:hidden">Salir del modo demo</span>
     </NeonButton>
   </div>
 </div>

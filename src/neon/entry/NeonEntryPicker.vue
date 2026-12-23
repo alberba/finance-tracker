@@ -113,7 +113,7 @@ function moveOption(event: KeyboardEvent): void {
 </script>
 
 <template>
-  <div class="grid min-w-0 content-start gap-1.5">
+  <div class="gap-item grid min-w-0 content-start">
     <span
       v-if="!inline"
       :id="`${panelId}-label`"
@@ -130,16 +130,16 @@ function moveOption(event: KeyboardEvent): void {
         compact && chip
           ? 'bg-sel-bg text-sel-text rounded-pill size-11 shrink-0 justify-center'
           : tile
-            ? 'bg-panel2 rounded-pill min-h-12 w-full gap-2.5 ps-4 pe-3 text-[14px] leading-tight'
+            ? 'bg-panel2 rounded-pill gap-sibling ps-group pe-sibling min-h-12 w-full text-[14px] leading-tight'
             : compact
               ? 'bg-panel2 text-soft size-12 shrink-0 justify-center rounded-[16px] border border-transparent'
               : chip
-                ? 'bg-panel2 rounded-pill min-h-11 max-w-full gap-2 ps-3.5 pe-3.5 text-[15px]'
+                ? 'bg-panel2 rounded-pill gap-item ps-group pe-group min-h-11 max-w-full text-[15px]'
                 : field
-                  ? 'bg-panel2 focus-visible:border-accent/65 min-h-12 justify-between gap-2 rounded-[16px] border border-transparent ps-4 pe-3.5 text-[16px]'
+                  ? 'bg-panel2 focus-visible:border-accent/65 gap-item ps-group pe-group min-h-12 justify-between rounded-[16px] border border-transparent text-[16px]'
                   : icon
-                    ? 'bg-bg min-h-14 gap-2.5 px-3 py-2'
-                    : 'bg-panel border-ctrl-line min-h-[46px] justify-between gap-1.5 border ps-3 pe-2.5 text-[16px]'
+                    ? 'bg-bg gap-sibling px-sibling py-item min-h-14'
+                    : 'bg-panel border-ctrl-line gap-item ps-sibling pe-sibling min-h-[46px] justify-between border text-[16px]'
       "
       :aria-labelledby="`${panelId}-label`"
       :aria-describedby="`${panelId}-value`"
@@ -172,7 +172,7 @@ function moveOption(event: KeyboardEvent): void {
           <path :d="icon" />
         </svg>
       </span>
-      <span :class="[inline ? 'grid min-w-0 flex-1 gap-0.5' : 'min-w-0', compact && 'sr-only']">
+      <span :class="[inline ? 'gap-bond grid min-w-0 flex-1' : 'min-w-0', compact && 'sr-only']">
         <span
           v-if="inline"
           :id="`${panelId}-label`"
@@ -182,7 +182,7 @@ function moveOption(event: KeyboardEvent): void {
         </span>
         <span
           v-if="tile"
-          class="text-muted mbe-0.5 block text-[11px] leading-none font-bold"
+          class="text-muted mbe-bond block text-[11px] leading-none font-bold"
           aria-hidden="true"
         >
           {{ label }}
@@ -211,7 +211,7 @@ function moveOption(event: KeyboardEvent): void {
       popover="auto"
       role="dialog"
       :aria-labelledby="`${panelId}-label`"
-      class="entry-picker bg-panel text-text border-line rounded-popover shadow-float overscroll-contain border p-2"
+      class="entry-picker bg-panel text-text border-line rounded-popover shadow-float p-item overscroll-contain border"
       :class="searchable && 'entry-picker-searchable'"
       @beforetoggle="onBeforeToggle"
       @toggle="onToggle"
@@ -219,10 +219,10 @@ function moveOption(event: KeyboardEvent): void {
     >
       <NeonScrollArea axis="y" lane>
         <slot :pick="pick">
-          <div :class="searchable && 'category-content flex flex-col gap-1'">
+          <div :class="searchable && 'category-content gap-bond flex flex-col'">
             <div
               v-if="searchable"
-              class="bg-bg rounded-field text-muted focus-within:bg-panel2 m-1 flex min-h-11 shrink-0 items-center gap-2 px-3"
+              class="bg-bg rounded-field text-muted focus-within:bg-panel2 m-bond gap-item px-sibling flex min-h-11 shrink-0 items-center"
             >
               <svg
                 class="size-4 shrink-0"
@@ -268,21 +268,25 @@ function moveOption(event: KeyboardEvent): void {
                 </svg>
               </button>
             </div>
-            <NeonScrollArea axis="y" lane :scroller-class="searchable && 'overscroll-contain p-1'">
+            <NeonScrollArea
+              axis="y"
+              lane
+              :scroller-class="searchable && 'p-bond overscroll-contain'"
+            >
               <section
                 v-if="showRecent"
-                class="border-line mbe-2.5 border-be px-1 pbs-1 pbe-3"
+                class="border-line mbe-sibling px-bond pbs-bond pbe-sibling border-be"
                 aria-label="Usadas recientemente"
               >
-                <p class="text-muted mbe-1.5 text-[12px] font-extrabold">Usadas recientemente</p>
-                <div class="flex flex-wrap gap-1.5">
+                <p class="text-muted mbe-item text-[12px] font-extrabold">Usadas recientemente</p>
+                <div class="gap-item flex flex-wrap">
                   <button
                     v-for="option in recent"
                     :key="option.value"
                     type="button"
                     data-picker-option
                     :aria-pressed="option.value === value"
-                    class="picker-option active:bg-panel2 flex min-h-11 max-w-full items-center gap-1.5 rounded-lg px-2.5 py-2 text-start text-[13px] font-bold underline-offset-4 focus-visible:underline focus-visible:outline-2 focus-visible:outline-transparent"
+                    class="picker-option active:bg-panel2 gap-item px-sibling py-item flex min-h-11 max-w-full items-center rounded-lg text-start text-[13px] font-bold underline-offset-4 focus-visible:underline focus-visible:outline-2 focus-visible:outline-transparent"
                     :class="option.value === value ? 'bg-accent/12' : 'bg-bg'"
                     @click="pick(option.value)"
                   >
@@ -317,7 +321,7 @@ function moveOption(event: KeyboardEvent): void {
                   </button>
                 </div>
               </section>
-              <p v-if="showRecent" class="text-muted px-1 pbe-1 text-[12px] font-extrabold">
+              <p v-if="showRecent" class="text-muted px-bond pbe-bond text-[12px] font-extrabold">
                 Todas las categorías
               </p>
               <button
@@ -327,7 +331,7 @@ function moveOption(event: KeyboardEvent): void {
                 data-picker-option
                 :data-picker-focus="option.value === value ? '' : undefined"
                 :aria-pressed="option.value === value"
-                class="picker-option active:bg-panel2 flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 py-2 text-start text-[14px] font-bold underline-offset-4 focus-visible:underline focus-visible:outline-2 focus-visible:outline-transparent"
+                class="picker-option active:bg-panel2 gap-sibling px-sibling py-item flex min-h-11 w-full items-center rounded-lg text-start text-[14px] font-bold underline-offset-4 focus-visible:underline focus-visible:outline-2 focus-visible:outline-transparent"
                 :class="option.value === value && (searchable ? 'bg-accent/12' : 'bg-panel2')"
                 @click="pick(option.value)"
               >
@@ -370,7 +374,7 @@ function moveOption(event: KeyboardEvent): void {
               </button>
               <p
                 v-if="searchable && !filteredOptions?.length"
-                class="text-muted px-3 py-4 text-[13px] font-bold"
+                class="text-muted px-sibling py-group text-[13px] font-bold"
                 role="status"
               >
                 No hay categorías que coincidan.
@@ -408,7 +412,7 @@ function moveOption(event: KeyboardEvent): void {
   (position-try-fallbacks: flip-inline) {
   .entry-picker {
     margin: 0;
-    margin-block-start: 0.375rem;
+    margin-block-start: var(--spacing-item);
     position-area: block-end span-inline-end;
     position-try-fallbacks:
       flip-block,

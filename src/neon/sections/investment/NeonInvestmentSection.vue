@@ -365,7 +365,7 @@ function sortBy(key: SortKey, direction: SortDirection): void {
   <section
     v-show="isActive"
     id="investment"
-    class="@container grid min-w-0 content-start gap-[26px]"
+    class="gap-card @container grid min-w-0 content-start"
     aria-labelledby="investment-title"
   >
     <NeonBarTitle v-if="isActive && !desktopFrame && !asset && !instrument" title="Inversión" />
@@ -415,9 +415,9 @@ function sortBy(key: SortKey, direction: SortDirection): void {
 
     <template v-else>
       <header
-        class="motion-safe:animate-rise mbe-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3"
+        class="motion-safe:animate-rise mbe-sibling gap-x-card gap-y-sibling flex flex-wrap items-center justify-between"
       >
-        <div class="grid min-w-0 gap-1.5">
+        <div class="gap-item grid min-w-0">
           <h1
             id="investment-title"
             tabindex="-1"
@@ -427,7 +427,7 @@ function sortBy(key: SortKey, direction: SortDirection): void {
           </h1>
           <p
             v-if="notice"
-            class="text-note m-0 inline-flex items-center gap-2 font-bold"
+            class="text-note gap-item m-0 inline-flex items-center font-bold"
             :class="notice.late ? 'text-soft' : 'text-muted'"
             :role="notice.late ? 'status' : undefined"
             :title="notice.title"
@@ -465,7 +465,7 @@ function sortBy(key: SortKey, direction: SortDirection): void {
       </NeonEmptyState>
 
       <template v-else>
-        <div class="grid min-w-0 gap-5">
+        <div class="gap-card grid min-w-0">
           <NeonInvestmentScore
             class="motion-safe:animate-rise motion-safe:[animation-delay:50ms]"
             :result="score"

@@ -9,9 +9,7 @@ defineProps<{ cards: readonly Card[] }>()
 </script>
 
 <template>
-  <div
-    class="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,340px),1fr))] gap-x-14 gap-y-8"
-  >
+  <div class="gap-card grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,340px),1fr))]">
     <NeonCard v-for="card in cards" :key="card.id" :title="card.title" :title-id="card.id">
       <NeonInvestmentCardRows :rows="card.rows" />
     </NeonCard>

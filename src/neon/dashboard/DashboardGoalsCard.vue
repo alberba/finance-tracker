@@ -30,10 +30,10 @@ const emit = defineEmits<{ navigate: [section: SectionId] }>()
       >
         <button
           type="button"
-          class="outline-accent rounded-field hover:bg-panel2 -mx-3 flex min-h-16 w-[calc(100%+1.5rem)] cursor-pointer flex-col gap-1.75 px-3 py-2.5 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[background-color,transform] motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.985]"
+          class="outline-accent rounded-field hover:bg-panel2 -mx-sibling gap-item px-sibling py-item flex min-h-16 w-[calc(100%+2*var(--spacing-sibling))] cursor-pointer flex-col text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[background-color,transform] motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.985]"
           @click="emit('navigate', 'goals')"
         >
-          <div class="flex items-baseline justify-between gap-3">
+          <div class="gap-sibling flex items-baseline justify-between">
             <span class="font-bold">{{ goal.name }}</span>
             <span class="font-display text-figure-row font-semibold tabular-nums">
               {{ goal.progress }}

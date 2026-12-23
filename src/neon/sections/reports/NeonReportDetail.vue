@@ -90,14 +90,14 @@ watch(
 </script>
 
 <template>
-  <div class="flex min-w-0 flex-col gap-5" data-report-detail>
+  <div class="gap-card flex min-w-0 flex-col" data-report-detail>
     <div class="@3xl:hidden">
       <NeonButton data-report-back @click="$emit('back')">← Mis reportes</NeonButton>
     </div>
 
     <NeonReportCard
       v-if="status === 'loading' || status === 'idle'"
-      class="gap-3.5"
+      class="gap-group"
       aria-busy="true"
     >
       <p class="text-muted text-note" role="status">Cargando el reporte…</p>
@@ -106,11 +106,11 @@ watch(
       <span aria-hidden="true" class="bg-panel2 block h-30 rounded-[18px]"></span>
     </NeonReportCard>
 
-    <NeonReportCard v-else-if="status === 'error'" class="items-start gap-3.5" role="alert">
+    <NeonReportCard v-else-if="status === 'error'" class="gap-group items-start" role="alert">
       <p class="text-muted text-label tracking-label font-extrabold uppercase">
         Reporte #{{ issueNumber }}
       </p>
-      <p class="flex items-start gap-2.5 text-[16px] font-bold">
+      <p class="gap-sibling flex items-start text-[16px] font-bold">
         <svg
           class="text-loss mt-px size-5 shrink-0"
           viewBox="0 0 24 24"
@@ -128,7 +128,7 @@ watch(
       <NeonButton variant="primary" @click="$emit('retry')">Reintentar</NeonButton>
     </NeonReportCard>
 
-    <NeonReportCard v-else-if="status === 'notFound'" class="items-start gap-3.5">
+    <NeonReportCard v-else-if="status === 'notFound'" class="gap-group items-start">
       <p class="text-muted text-label tracking-label font-extrabold uppercase">
         Reporte #{{ issueNumber }}
       </p>
@@ -137,7 +137,7 @@ watch(
     </NeonReportCard>
 
     <template v-else-if="shown && view">
-      <header class="flex min-w-0 flex-col gap-1.5">
+      <header class="gap-item flex min-w-0 flex-col">
         <p class="text-muted text-label tracking-label font-extrabold uppercase">
           Reporte #{{ issueNumber }}
         </p>
@@ -152,17 +152,17 @@ watch(
       </header>
 
       <NeonReportCard
-        class="motion-safe:animate-rise gap-3.5 [animation-delay:70ms]"
+        class="motion-safe:animate-rise gap-group [animation-delay:70ms]"
         aria-labelledby="reports-state-title"
       >
-        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <div class="gap-x-group gap-y-bond flex flex-wrap items-center justify-between">
           <h3 id="reports-state-title" class="text-block-title font-extrabold">Estado</h3>
           <a
             v-if="view.link"
             :href="view.link.href"
             target="_blank"
             rel="noopener noreferrer"
-            class="outline-accent text-note -my-2 inline-flex min-h-11 items-center gap-1.5 rounded-full ps-4 font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
+            class="outline-accent text-note -my-item gap-item ps-group inline-flex min-h-11 items-center rounded-full font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
           >
             {{ view.link.label }}
             <svg
@@ -185,16 +185,19 @@ watch(
 
         <p
           v-if="view.dot"
-          class="flex items-center gap-2.5 text-[18px] font-extrabold"
+          class="gap-sibling flex items-center text-[18px] font-extrabold"
           :data-report-status="issueNumber"
         >
           <NeonReportDot :tone="view.dot" size="md" />
           {{ view.headline }}
         </p>
 
-        <div v-if="view.follow" class="bg-panel2 flex flex-col gap-1.5 rounded-[18px] px-4 py-3.5">
+        <div
+          v-if="view.follow"
+          class="bg-panel2 gap-item px-group py-sibling flex flex-col rounded-[18px]"
+        >
           <p
-            class="font-display flex flex-wrap items-center gap-x-3 gap-y-1 text-[20px] font-semibold tracking-[-0.02em]"
+            class="font-display gap-x-sibling gap-y-bond flex flex-wrap items-center text-[20px] font-semibold tracking-[-0.02em]"
           >
             <span class="text-muted line-through decoration-2"
               ><span class="sr-only">Original </span>{{ view.follow.from }}</span
@@ -221,7 +224,7 @@ watch(
 
         <p
           v-if="view.warning"
-          class="bg-panel2 flex items-start gap-2.5 rounded-[18px] px-4 py-3.5 text-[15px] font-bold"
+          class="bg-panel2 gap-sibling px-group py-sibling flex items-start rounded-[18px] text-[15px] font-bold"
           role="note"
         >
           <svg
@@ -256,7 +259,7 @@ watch(
       <template v-if="available || shown.original || shown.attachments?.length">
         <NeonReportCard
           v-if="shown.original || shown.attachments?.length"
-          class="motion-safe:animate-rise gap-3.5 [animation-delay:105ms]"
+          class="motion-safe:animate-rise gap-group [animation-delay:105ms]"
           aria-labelledby="reports-original-title"
         >
           <h3 id="reports-original-title" class="text-block-title font-extrabold">
@@ -279,10 +282,10 @@ watch(
 
         <NeonReportCard
           v-if="shown.issueDescription"
-          class="motion-safe:animate-rise gap-3.5 [animation-delay:105ms]"
+          class="motion-safe:animate-rise gap-group [animation-delay:105ms]"
           aria-labelledby="reports-issue-description-title"
         >
-          <div class="flex flex-col gap-1">
+          <div class="gap-bond flex flex-col">
             <h3 id="reports-issue-description-title" class="text-block-title font-extrabold">
               Descripción en GitHub
             </h3>

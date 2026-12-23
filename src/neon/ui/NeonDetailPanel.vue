@@ -263,7 +263,7 @@ function onDragEnd(event: PointerEvent): void {
   >
     <div class="frame:h-full flex max-h-[inherit] min-h-0 flex-col">
       <div
-        class="frame:cursor-auto frame:px-6 frame:pbs-6 touch-none px-4 pbs-2.5"
+        class="frame:cursor-auto frame:px-card frame:pbs-card px-group pbs-sibling touch-none"
         data-sheet-handle
         @pointerdown="onDragStart"
         @pointermove="onDragMove"
@@ -271,11 +271,11 @@ function onDragEnd(event: PointerEvent): void {
         @pointercancel="onDragEnd"
       >
         <div
-          class="bg-ctrl-line frame:hidden rounded-pill mx-auto mbe-3.5 h-1 w-9"
+          class="bg-ctrl-line frame:hidden rounded-pill mbe-group mx-auto h-1 w-9"
           aria-hidden="true"
         ></div>
-        <header class="flex items-start justify-between gap-4 pbe-3">
-          <div class="grid min-w-0 gap-1.5">
+        <header class="gap-group pbe-sibling flex items-start justify-between">
+          <div class="gap-item grid min-w-0">
             <p v-if="kicker" class="text-muted text-label tracking-label font-extrabold uppercase">
               {{ kicker }}
             </p>
@@ -310,7 +310,7 @@ function onDragEnd(event: PointerEvent): void {
         ref="scrollArea"
         axis="y"
         class="flex-1"
-        scroller-class="frame:px-6 grid content-start gap-5 overscroll-contain px-4 pbe-4"
+        scroller-class="frame:px-card frame:gap-card gap-group px-group pbe-group frame:pbe-card grid content-start overscroll-contain"
         data-detail-body
       >
         <slot />
@@ -318,7 +318,7 @@ function onDragEnd(event: PointerEvent): void {
       <footer
         v-if="$slots.footer"
         data-detail-footer
-        class="border-line frame:px-6 frame:pbe-5 flex flex-wrap justify-end gap-2.5 border-t px-4 pbs-3.5 pbe-[calc(22px+env(safe-area-inset-bottom,0px))]"
+        class="border-line frame:px-card frame:pbe-card gap-sibling px-group pbs-group flex flex-wrap justify-end border-t pbe-[calc(var(--spacing-card)+env(safe-area-inset-bottom,0px))]"
       >
         <slot name="footer" />
       </footer>

@@ -66,15 +66,15 @@ function submit(): void {
 }
 
 const fieldClass =
-  'min-w-0 bg-panel border-ctrl-line text-text outline-accent rounded-field min-h-[46px] w-full border px-3.5 text-row font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
-const labelClass = 'text-muted grid min-w-0 gap-1.5 text-meta font-bold'
+  'min-w-0 bg-panel border-ctrl-line text-text outline-accent rounded-field min-h-[46px] w-full border px-group text-row font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
+const labelClass = 'text-muted grid min-w-0 gap-item text-meta font-bold'
 </script>
 
 <template>
   <NeonDetailPanel v-model:open="open" :title="title">
     <form
       :id="FORM_ID"
-      class="grid grid-cols-[minmax(0,1fr)] gap-[22px]"
+      class="gap-group frame:gap-card grid grid-cols-[minmax(0,1fr)]"
       autocomplete="off"
       @submit.prevent="submit"
     >

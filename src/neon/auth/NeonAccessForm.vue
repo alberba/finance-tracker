@@ -99,8 +99,8 @@ onMounted(markAuthenticationReady)
 </script>
 
 <template>
-  <div :data-access-mode="mode" class="grid w-full min-w-0 gap-6">
-    <header class="grid gap-2">
+  <div :data-access-mode="mode" class="gap-card grid w-full min-w-0">
+    <header class="gap-item grid">
       <h1
         id="access-heading"
         ref="heading"
@@ -114,7 +114,7 @@ onMounted(markAuthenticationReady)
 
     <div
       v-if="signingIn"
-      class="bg-panel2 rounded-pill flex gap-0.75 p-0.75"
+      class="bg-panel2 rounded-pill gap-bond p-bond flex"
       role="group"
       aria-label="Método de acceso"
     >
@@ -122,7 +122,7 @@ onMounted(markAuthenticationReady)
         v-for="method in METHODS"
         :key="method.value"
         type="button"
-        class="rounded-pill text-soft pointer-fine:hover:text-text aria-pressed:bg-sel-bg aria-pressed:text-sel-text outline-accent min-h-9 min-w-0 flex-1 px-2 text-sm font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed motion-safe:transition-[transform,background-color,color] motion-safe:duration-140 motion-safe:ease-out motion-safe:active:scale-[0.96] pointer-coarse:min-h-11"
+        class="rounded-pill text-soft pointer-fine:hover:text-text aria-pressed:bg-sel-bg aria-pressed:text-sel-text outline-accent px-item min-h-9 min-w-0 flex-1 text-sm font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed motion-safe:transition-[transform,background-color,color] motion-safe:duration-140 motion-safe:ease-out motion-safe:active:scale-[0.96] pointer-coarse:min-h-11"
         :aria-pressed="mode === method.value"
         :disabled="busy"
         @click="changeMode(method.value)"
@@ -145,7 +145,7 @@ onMounted(markAuthenticationReady)
     <p v-if="error" class="text-note text-loss font-bold" role="alert">
       {{ accessErrorText(error) }}
     </p>
-    <div v-if="error && reference" class="text-muted text-note grid gap-1">
+    <div v-if="error && reference" class="text-muted text-note gap-bond grid">
       <p>
         Referencia técnica <code class="text-soft break-all">{{ reference }}</code>
       </p>
@@ -160,7 +160,7 @@ onMounted(markAuthenticationReady)
 
     <form
       v-if="mode !== 'verify'"
-      class="grid gap-4"
+      class="gap-group grid"
       :aria-busy="busy"
       aria-label="Acceso a Finanzas"
       @submit.prevent="submit"
@@ -214,16 +214,16 @@ onMounted(markAuthenticationReady)
       <NeonButton
         variant="primary"
         type="submit"
-        class="mbs-1 w-full"
+        class="mbs-bond w-full"
         :disabled="busy || (needsCode && !sent)"
       >
         {{ busy ? 'Un momento…' : copy.submit }}
       </NeonButton>
     </form>
 
-    <div v-if="offersProviders" class="grid justify-items-center gap-3">
+    <div v-if="offersProviders" class="gap-sibling grid justify-items-center">
       <p class="text-label text-muted tracking-label font-extrabold uppercase">O entra con</p>
-      <div class="flex gap-3">
+      <div class="gap-sibling flex">
         <button
           v-for="provider in providers"
           :key="provider.id"
@@ -238,18 +238,16 @@ onMounted(markAuthenticationReady)
       </div>
     </div>
 
-    <div class="border-line flex flex-wrap items-center justify-center gap-x-1 border-bs pbs-4">
+    <div
+      class="border-line gap-x-bond pbs-group flex flex-wrap items-center justify-center border-bs"
+    >
       <template v-if="signingIn">
         <span class="text-note text-muted">¿No tienes cuenta?</span>
-        <NeonButton class="px-2" :disabled="busy" @click="changeMode('register')">
-          Crear cuenta
-        </NeonButton>
+        <NeonButton :disabled="busy" @click="changeMode('register')"> Crear cuenta </NeonButton>
       </template>
       <template v-else-if="mode === 'register'">
         <span class="text-note text-muted">¿Ya tienes cuenta?</span>
-        <NeonButton class="px-2" :disabled="busy" @click="changeMode('password')"
-          >Entrar</NeonButton
-        >
+        <NeonButton :disabled="busy" @click="changeMode('password')">Entrar</NeonButton>
       </template>
       <NeonButton v-if="offersProviders" :disabled="busy" @click="changeMode('recover')">
         Recuperar acceso

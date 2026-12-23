@@ -88,14 +88,14 @@ function cell(item: LayoutItem, index: number) {
 <template>
   <div
     ref="grid"
-    class="relative grid grid-cols-1 gap-5 [--cell:calc((100cqw-5*1.25rem)/6)] @4xl:[grid-auto-rows:var(--cell)] @4xl:grid-cols-6"
+    class="gap-card relative grid grid-cols-1 [--cell:calc((100cqw-5*var(--spacing-card))/6)] @4xl:[grid-auto-rows:var(--cell)] @4xl:grid-cols-6"
     :class="editing && '@4xl:[grid-template-rows:repeat(var(--rows),var(--cell))]'"
     :style="{ '--rows': shownRows }"
     data-dashboard-grid
   >
     <div
       v-if="editing"
-      class="pointer-events-none absolute inset-0 hidden gap-5 @4xl:grid @4xl:[grid-auto-rows:var(--cell)] @4xl:grid-cols-6"
+      class="gap-card pointer-events-none absolute inset-0 hidden @4xl:grid @4xl:[grid-auto-rows:var(--cell)] @4xl:grid-cols-6"
       aria-hidden="true"
     >
       <span
@@ -134,7 +134,7 @@ function cell(item: LayoutItem, index: number) {
       >
         <button
           type="button"
-          class="bg-panel2 text-muted hover:text-text border-line outline-accent absolute inset-e-2 inset-bs-2 grid size-10 cursor-pointer place-items-center rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:active:scale-[0.94] pointer-coarse:size-11"
+          class="bg-panel2 text-muted hover:text-text border-line outline-accent inset-e-item inset-bs-item absolute grid size-10 cursor-pointer place-items-center rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:active:scale-[0.94] pointer-coarse:size-11"
           :aria-label="`Quitar ${WIDGETS[item.id].title} del inicio`"
           @pointerdown.stop
           @click="emit('remove', item.id)"
@@ -154,7 +154,7 @@ function cell(item: LayoutItem, index: number) {
         <button
           v-if="WIDGETS[item.id].chart"
           type="button"
-          class="bg-panel2 text-muted hover:text-text border-line outline-accent absolute inset-e-14 inset-bs-2 grid size-10 cursor-pointer place-items-center rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:active:scale-[0.94] pointer-coarse:inset-e-15 pointer-coarse:size-11"
+          class="bg-panel2 text-muted hover:text-text border-line outline-accent inset-bs-item absolute inset-e-14 grid size-10 cursor-pointer place-items-center rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:active:scale-[0.94] pointer-coarse:inset-e-15 pointer-coarse:size-11"
           :aria-label="`${WIDGETS[item.id].title}: poner la gráfica a la ${item.chart === 'end' ? 'izquierda' : 'derecha'} de las cifras`"
           :title="`Gráfica a la ${item.chart === 'end' ? 'izquierda' : 'derecha'}`"
           data-widget-chart-side
@@ -176,7 +176,7 @@ function cell(item: LayoutItem, index: number) {
           </svg>
         </button>
         <span
-          class="text-muted absolute inset-e-1 inset-be-1 grid size-10 cursor-nwse-resize touch-none place-items-center pointer-coarse:size-11"
+          class="text-muted inset-e-bond inset-be-bond absolute grid size-10 cursor-nwse-resize touch-none place-items-center pointer-coarse:size-11"
           aria-hidden="true"
           data-widget-resize
           @pointerdown.stop="emit('resizeStart', item, $event)"

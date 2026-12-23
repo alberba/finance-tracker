@@ -48,11 +48,11 @@ const FIGURE =
 
 <template>
   <div
-    class="relative z-20 flex flex-wrap items-end justify-between gap-x-8 gap-y-5"
+    class="gap-x-region gap-y-card relative z-20 flex flex-wrap items-end justify-between"
     data-investment-figures
   >
-    <dl class="m-0 flex flex-wrap items-end gap-y-5" aria-live="polite">
-      <div class="grid gap-2.5 pe-[clamp(1.5rem,3cqi,3rem)]" data-investment-figure="return">
+    <dl class="gap-y-card m-0 flex flex-wrap items-end" aria-live="polite">
+      <div class="gap-sibling pe-card @5xl:pe-page grid" data-investment-figure="return">
         <dt class="sr-only">Rentabilidad</dt>
         <dd :key="`${method}-${result.value}`" :class="[FIGURE, TONE_TEXT[result.tone]]">
           {{ result.value }}
@@ -62,7 +62,7 @@ const FIGURE =
         </dd>
       </div>
       <div
-        class="border-line grid gap-2.5 border-s ps-[clamp(1.5rem,3cqi,3rem)]"
+        class="border-line gap-sibling ps-card @5xl:ps-page grid border-s"
         data-investment-benchmark
       >
         <dt class="sr-only">Diferencia con {{ selectedName }}</dt>
@@ -74,7 +74,7 @@ const FIGURE =
           {{ difference.text }}
         </dd>
         <dd
-          class="text-muted m-0 flex flex-wrap items-baseline gap-x-1.5 text-base leading-snug font-semibold"
+          class="text-muted gap-x-item m-0 flex flex-wrap items-baseline text-base leading-snug font-semibold"
         >
           frente al
           <NeonChoiceMenu
@@ -94,7 +94,7 @@ const FIGURE =
     </dl>
 
     <div
-      class="bg-panel2 rounded-pill flex gap-[3px] p-[3px]"
+      class="bg-panel2 rounded-pill gap-bond p-bond flex"
       role="group"
       aria-label="Cómo medir la rentabilidad"
     >
@@ -104,7 +104,7 @@ const FIGURE =
         type="button"
         :aria-pressed="method === option.value"
         :title="option.hint"
-        class="rounded-pill outline-accent min-h-9 px-4 text-sm font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.97] pointer-coarse:min-h-11"
+        class="rounded-pill outline-accent px-group min-h-9 text-sm font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.97] pointer-coarse:min-h-11"
         :class="
           method === option.value
             ? 'bg-sel-bg text-sel-text'

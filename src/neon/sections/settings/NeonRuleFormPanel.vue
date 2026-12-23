@@ -118,20 +118,20 @@ function save(): void {
 }
 
 const fieldClass =
-  'min-w-0 bg-panel border-ctrl-line text-text outline-accent rounded-field min-h-[46px] w-full border px-3.5 text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
-const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
+  'min-w-0 bg-panel border-ctrl-line text-text outline-accent rounded-field min-h-[46px] w-full border px-group text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
+const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
 </script>
 
 <template>
   <NeonDetailPanel v-model:open="open" title="Nueva regla" kicker="Regla recurrente">
     <form
       :id="FORM_ID"
-      class="grid grid-cols-[minmax(0,1fr)] gap-[22px]"
+      class="gap-group frame:gap-card grid grid-cols-[minmax(0,1fr)]"
       autocomplete="off"
       @submit.prevent="save"
     >
       <div
-        class="rounded-pill bg-panel2 flex gap-1 p-[3px]"
+        class="rounded-pill bg-panel2 gap-bond p-bond flex"
         role="group"
         aria-label="Tipo de regla"
       >
@@ -140,7 +140,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
           :key="type.value"
           type="button"
           :aria-pressed="form.type === type.value"
-          class="rounded-pill outline-accent min-h-9 flex-1 px-2 text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2"
+          class="rounded-pill outline-accent px-item min-h-9 flex-1 text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2"
           :class="form.type === type.value ? 'bg-sel-bg text-sel-text' : 'text-soft'"
           @click="form.type = type.value"
         >
@@ -158,15 +158,17 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
         />
       </label>
 
-      <label class="text-muted grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 text-[13px] font-bold">
+      <label
+        class="text-muted gap-item grid min-w-0 grid-cols-[minmax(0,1fr)] text-[13px] font-bold"
+      >
         Importe
-        <span class="border-ctrl-line flex items-baseline gap-2 border-b-2">
+        <span class="border-ctrl-line gap-item flex items-baseline border-b-2">
           <input
             v-model="form.amount"
             name="amount"
             inputmode="decimal"
             placeholder="0,00"
-            class="font-display text-text placeholder:text-faint min-w-0 flex-1 bg-transparent py-0.5 text-[32px] font-bold tracking-[-0.02em] outline-none"
+            class="font-display text-text placeholder:text-faint py-bond min-w-0 flex-1 bg-transparent text-[32px] font-bold tracking-[-0.02em] outline-none"
           />
           <span class="font-display text-muted text-[20px] font-bold" aria-hidden="true">€</span>
         </span>
@@ -199,7 +201,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
         </select>
       </label>
 
-      <div class="grid grid-cols-2 gap-3.5">
+      <div class="gap-group grid grid-cols-2">
         <label :class="labelClass">
           Frecuencia
           <select v-model="form.frequency" name="frequency" :class="fieldClass">

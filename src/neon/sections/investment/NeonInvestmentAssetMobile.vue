@@ -53,7 +53,7 @@ function onBack(event: MouseEvent): void {
 }
 
 // The page's own side padding: the chart and the sheet go over it, edge to edge.
-const BLEED = '-mx-[clamp(16px,2.6vw,40px)]'
+const BLEED = '-mx-gutter'
 const ACTIONS = [
   { side: 'buy', label: 'Comprar' },
   { side: 'sell', label: 'Vender' },
@@ -78,16 +78,16 @@ const PRESS =
        runs down to the bottom bar. -->
   <div
     v-if="!movements"
-    class="-mt-[clamp(18px,2.6vw,36px)] -mb-5 grid min-h-[calc(100dvh-144px-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] min-w-0 content-start gap-[22px] pbs-4 pbe-24"
+    class="-mt-gutter -mb-card gap-card pbs-group grid min-h-[calc(100dvh-144px-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] min-w-0 content-start pbe-24"
     data-investment-asset
     data-asset-summary
   >
     <section
-      class="grid min-w-0 gap-2.5"
+      class="gap-sibling grid min-w-0"
       :aria-label="instrument ? 'Cotización' : 'Evolución de la cuenta'"
     >
       <p
-        class="font-display text-h1-detail tracking-h1 m-0 -mbe-2 leading-[1.15] font-bold"
+        class="font-display text-h1-detail tracking-h1 -mbe-item m-0 leading-[1.15] font-bold"
         data-asset-name
       >
         {{ detail.name }}
@@ -97,10 +97,10 @@ const PRESS =
       <NeonInvestmentAccountChart v-else :chart="detail.chart" touch />
     </section>
 
-    <div class="flex px-2">
+    <div class="px-item flex">
       <button
         type="button"
-        class="bg-accent text-on-accent outline-text font-display rounded-pill text-note flex min-h-11 flex-auto items-center justify-center gap-2.5 px-[22px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
+        class="bg-accent text-on-accent outline-text font-display rounded-pill text-note gap-sibling px-card flex min-h-11 flex-auto items-center justify-center font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
         :class="PRESS"
         :aria-label="`Ver tus movimientos: ${detail.count}`"
         data-asset-open-movements
@@ -131,14 +131,14 @@ const PRESS =
       @open="emit('openInstrument', $event)"
     />
 
-    <section class="grid min-w-0 gap-3" aria-labelledby="asset-position-title">
+    <section class="gap-sibling grid min-w-0" aria-labelledby="asset-position-title">
       <h2 id="asset-position-title" class="text-block-title m-0 font-extrabold">Tu posición</h2>
-      <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4">
+      <div class="gap-x-group grid grid-cols-[minmax(0,1fr)_auto] items-center">
         <ul class="m-0 list-none p-0" data-asset-position>
           <li
             v-for="row in detail.position.rows"
             :key="row.label"
-            class="border-line flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 border-t py-2.5"
+            class="border-line gap-x-item gap-y-bond py-sibling flex flex-wrap items-baseline justify-between border-t"
           >
             <span class="text-note font-bold">{{ row.label }}</span>
             <span
@@ -176,7 +176,7 @@ const PRESS =
               :stroke-dasharray="`${((detail.position.ring.share / 100) * RING).toFixed(1)} ${RING.toFixed(2)}`"
             />
           </svg>
-          <span class="absolute inset-3.5 grid place-content-center gap-0.5 text-center">
+          <span class="inset-group gap-bond absolute grid place-content-center text-center">
             <span
               class="font-display text-meta font-semibold tracking-[-0.03em] whitespace-nowrap tabular-nums"
             >
@@ -191,11 +191,11 @@ const PRESS =
 
   <div
     v-else
-    class="-mt-[clamp(18px,2.6vw,36px)] -mb-5 flex min-h-[calc(100dvh-144px-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] min-w-0 flex-col"
+    class="-mt-gutter -mb-card flex min-h-[calc(100dvh-144px-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] min-w-0 flex-col"
     data-investment-asset
     data-asset-movements-screen
   >
-    <div class="flex flex-col items-center gap-1.5 px-4 pbs-12 pbe-11 text-center">
+    <div class="gap-item px-group flex flex-col items-center py-12 text-center">
       <span
         class="font-display text-[38px] leading-[1.05] font-bold tracking-[-0.035em] tabular-nums"
         data-asset-units
@@ -205,12 +205,12 @@ const PRESS =
       <span class="text-muted text-label tracking-label font-extrabold uppercase">
         {{ detail.units?.word ?? detail.figures[0].label }}
       </span>
-      <div class="mbs-[22px] flex justify-center gap-7">
+      <div class="mbs-card gap-card flex justify-center">
         <button
           v-for="action in ACTIONS"
           :key="action.side"
           type="button"
-          class="group outline-accent rounded-tile grid justify-items-center gap-2 focus-visible:outline-2 focus-visible:outline-offset-4"
+          class="group outline-accent rounded-tile gap-item grid justify-items-center focus-visible:outline-2 focus-visible:outline-offset-4"
           :class="PRESS"
           @click="action.side === 'buy' ? emit('buy', $event) : emit('sell', $event)"
         >
@@ -237,14 +237,14 @@ const PRESS =
     </div>
 
     <section
-      class="bg-panel rounded-t-sheet shadow-sheet grid flex-1 content-start gap-1.5 px-4 pbs-5 pbe-24"
+      class="bg-panel rounded-t-sheet shadow-sheet gap-item px-group pbs-card grid flex-1 content-start pbe-24"
       :class="BLEED"
       aria-labelledby="asset-movements-title"
     >
-      <div class="flex flex-wrap items-center justify-between gap-x-4">
+      <div class="gap-x-group flex flex-wrap items-center justify-between">
         <h2
           id="asset-movements-title"
-          class="text-block-title m-0 flex items-baseline gap-3 font-extrabold"
+          class="text-block-title gap-sibling m-0 flex items-baseline font-extrabold"
         >
           Movimientos
           <span class="text-muted text-note font-bold" data-asset-count>{{ detail.count }}</span>

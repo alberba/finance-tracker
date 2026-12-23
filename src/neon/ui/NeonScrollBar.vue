@@ -109,7 +109,7 @@ defineExpose({ refresh: () => bar?.refresh() })
       page
         ? 'fixed inset-y-0 inset-e-0 z-50 w-4'
         : axis === 'x'
-          ? 'sticky inset-be-0.5 z-20 -mbs-4 h-4'
+          ? '-mbs-group sticky inset-be-0 z-20 h-4'
           : 'absolute inset-y-0 inset-e-(--bar-offset,0px) z-20 w-4',
       !state.overflows && 'invisible',
       state.shown ? 'opacity-100' : 'opacity-0',
@@ -126,7 +126,7 @@ defineExpose({ refresh: () => bar?.refresh() })
       ref="track"
       class="absolute rounded-full motion-safe:transition-colors motion-safe:duration-150"
       :class="[
-        axis === 'x' ? 'inset-x-[3px] inset-be-[3px] h-2' : 'inset-y-[3px] inset-e-[3px] w-2',
+        axis === 'x' ? 'inset-x-bond inset-be-bond h-2' : 'inset-y-bond inset-e-bond w-2',
         (hovered || dragging) && 'bg-text/6',
       ]"
     >
@@ -152,7 +152,7 @@ defineExpose({ refresh: () => bar?.refresh() })
       >
         <span
           v-if="page"
-          class="bg-text text-bg rounded-pill pointer-events-none absolute inset-e-full inset-bs-1/2 me-3 -translate-y-1/2 px-3.5 py-[9px] text-[15px] leading-tight font-semibold whitespace-nowrap motion-safe:transition-opacity motion-safe:duration-140"
+          class="bg-text text-bg rounded-pill me-sibling px-group py-item pointer-events-none absolute inset-e-full inset-bs-1/2 -translate-y-1/2 text-[15px] leading-tight font-semibold whitespace-nowrap motion-safe:transition-opacity motion-safe:duration-140"
           :class="dragging && group ? 'opacity-100' : 'opacity-0'"
           data-scroll-bubble
           >{{ group }}</span

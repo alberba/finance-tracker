@@ -94,10 +94,10 @@ const iconButton =
 </script>
 
 <template>
-  <div class="grid min-w-0 content-start gap-4">
+  <div class="gap-group grid min-w-0 content-start">
     <button
       type="button"
-      class="text-text outline-accent rounded-pill inline-flex min-h-11 items-center gap-1.5 self-start py-0 pr-4 pl-2.5 text-[14px] font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+      class="text-text outline-accent rounded-pill gap-item pr-group pl-sibling inline-flex min-h-11 items-center self-start py-0 text-[14px] font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
       @click="screens.go('month')"
     >
       <svg
@@ -135,8 +135,8 @@ const iconButton =
         Presupuesto de {{ targetName }}
       </h1>
 
-      <section aria-live="polite" class="grid gap-4">
-        <div class="grid gap-0.5">
+      <section aria-live="polite" class="gap-group grid">
+        <div class="gap-bond grid">
           <span class="text-muted text-[14px] font-bold">{{ free.label }}</span>
           <span
             class="font-display text-[38px] leading-[1.05] font-bold tracking-[-0.035em]"
@@ -149,7 +149,7 @@ const iconButton =
         <div
           role="img"
           :aria-label="barLabel(groups, figure)"
-          class="bg-line rounded-pill flex h-1.5 min-w-0 gap-0.5 overflow-clip"
+          class="bg-line rounded-pill gap-bond flex h-1.5 min-w-0 overflow-clip"
         >
           <span
             v-for="segment in segments"
@@ -164,7 +164,7 @@ const iconButton =
       <div class="grid">
         <button
           type="button"
-          class="text-text outline-accent border-line flex min-h-[52px] items-center justify-between gap-3 border-t text-start text-[15px] font-bold focus-visible:outline-2 focus-visible:-outline-offset-2"
+          class="text-text outline-accent border-line gap-sibling flex min-h-[52px] items-center justify-between border-t text-start text-[15px] font-bold focus-visible:outline-2 focus-visible:-outline-offset-2"
           aria-haspopup="dialog"
           @click="startOpen = true"
         >
@@ -187,12 +187,12 @@ const iconButton =
         <button
           v-if="incomeGroup"
           type="button"
-          class="text-text outline-accent border-line flex min-h-[52px] items-center justify-between gap-3 border-y text-start text-[15px] font-bold focus-visible:outline-2 focus-visible:-outline-offset-2"
+          class="text-text outline-accent border-line gap-sibling flex min-h-[52px] items-center justify-between border-y text-start text-[15px] font-bold focus-visible:outline-2 focus-visible:-outline-offset-2"
           aria-haspopup="dialog"
           @click="openGroup(incomeGroup)"
         >
           <span>Entra este mes</span>
-          <span class="flex items-center gap-2.5">
+          <span class="gap-sibling flex items-center">
             <span class="font-display text-[15px] font-semibold">{{
               formatMoney(figure.income)
             }}</span>
@@ -214,17 +214,17 @@ const iconButton =
 
       <NeonBudgetSubscriptionLink :year="view.year" :month="target" />
 
-      <ul class="grid gap-3">
+      <ul class="gap-sibling grid">
         <li v-for="group in spendGroups" :key="group.type" class="grid">
           <button
             type="button"
-            class="bg-panel border-line text-text outline-accent grid min-w-0 gap-3 rounded-[22px] border px-4 pt-4 pb-3.5 text-start focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.99]"
+            class="bg-panel border-line text-text outline-accent gap-sibling px-group pt-group pb-group grid min-w-0 rounded-[22px] border text-start focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.99]"
             aria-haspopup="dialog"
             :data-prepare-group="group.type"
             @click="openGroup(group)"
           >
-            <span class="flex items-center justify-between gap-3">
-              <span class="flex min-w-0 items-center gap-2.5 text-[16px] font-extrabold">
+            <span class="gap-sibling flex items-center justify-between">
+              <span class="gap-sibling flex min-w-0 items-center text-[16px] font-extrabold">
                 <span
                   class="size-2.5 flex-none rounded-[3px]"
                   :class="group.swatch"
@@ -232,7 +232,7 @@ const iconButton =
                 ></span>
                 {{ group.label }}
               </span>
-              <span class="flex flex-none items-center gap-2.5">
+              <span class="gap-sibling flex flex-none items-center">
                 <span class="text-muted text-[13px] font-bold">{{
                   shareText(groupTotal(group.type)?.share ?? null)
                 }}</span>
@@ -273,7 +273,7 @@ const iconButton =
 
       <label
         v-if="repeatText"
-        class="text-soft border-line flex min-h-14 cursor-pointer items-center gap-3 border-t pbs-2 text-[15px] font-bold"
+        class="text-soft border-line gap-sibling pbs-item flex min-h-14 cursor-pointer items-center border-t text-[15px] font-bold"
       >
         <input v-model="repeat" type="checkbox" class="accent-accent m-0 size-5" />
         {{ repeatText }}
@@ -283,7 +283,7 @@ const iconButton =
 
       <div
         data-bottom-dock
-        class="bg-panel border-line shadow-float sticky bottom-[calc(92px+env(safe-area-inset-bottom,0px))] z-20 flex items-center gap-3 rounded-[20px] border py-2.5 ps-[18px] pe-3"
+        class="bg-panel border-line shadow-float gap-sibling py-sibling ps-group pe-sibling sticky bottom-[calc(96px+env(safe-area-inset-bottom,0px))] z-20 flex items-center rounded-[20px] border"
       >
         <div class="grid min-w-0 flex-1">
           <span class="text-muted text-[12px] font-bold">{{ free.label }}</span>
@@ -305,10 +305,10 @@ const iconButton =
       <li
         v-for="row in sheetGroup.rows"
         :key="row.key"
-        class="border-line grid gap-3 border-t py-3.5"
+        class="border-line gap-sibling py-sibling grid border-t"
       >
-        <span class="grid gap-0.5">
-          <span class="flex items-baseline justify-between gap-3">
+        <span class="gap-bond grid">
+          <span class="gap-sibling flex items-baseline justify-between">
             <span class="text-[16px] font-bold">{{ row.label }}</span>
             <button
               v-if="showUseAverage(row, values[row.key] ?? 0)"
@@ -322,7 +322,7 @@ const iconButton =
           </span>
           <span class="text-muted text-[13px]">{{ rowNote(row, currentName) }}</span>
         </span>
-        <span class="flex items-center gap-2.5">
+        <span class="gap-sibling flex items-center">
           <button
             type="button"
             :class="iconButton"
@@ -341,13 +341,13 @@ const iconButton =
               <path d="M5 12h14" />
             </svg>
           </button>
-          <label class="flex min-w-0 flex-1 items-center justify-center gap-1.5">
+          <label class="gap-item flex min-w-0 flex-1 items-center justify-center">
             <span class="sr-only">{{ row.category }} en {{ targetName }}, en euros</span>
             <input
               type="text"
               inputmode="decimal"
               :value="drafts[row.key] ?? formatDecimalInput(values[row.key] ?? 0)"
-              class="bg-panel text-text outline-accent rounded-field font-display min-h-[46px] w-full min-w-0 border px-3.5 text-center text-base font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
+              class="bg-panel text-text outline-accent rounded-field font-display px-group min-h-[46px] w-full min-w-0 border text-center text-base font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
               :class="row.key in drafts ? 'border-accent' : 'border-ctrl-line'"
               @input="onInput(row.key, $event)"
               @blur="onBlur(row.key)"
@@ -376,7 +376,7 @@ const iconButton =
       </li>
     </ul>
     <template #footer>
-      <span class="me-auto grid ps-1">
+      <span class="ps-bond me-auto grid">
         <span class="text-muted text-[12px] font-bold">{{ free.label }}</span>
         <span class="font-display text-[20px] font-semibold" :class="freeTone">{{
           formatMoney(figure.free)
@@ -393,7 +393,7 @@ const iconButton =
         :key="option.mode"
         type="button"
         :aria-pressed="start === option.mode"
-        class="text-text outline-accent border-line flex min-h-16 items-center justify-between gap-3 border-t text-start text-[16px] font-bold focus-visible:outline-2 focus-visible:-outline-offset-2"
+        class="text-text outline-accent border-line gap-sibling flex min-h-16 items-center justify-between border-t text-start text-[16px] font-bold focus-visible:outline-2 focus-visible:-outline-offset-2"
         @click="pickStartAndClose(option.mode)"
       >
         <span>{{ option.label }}</span>

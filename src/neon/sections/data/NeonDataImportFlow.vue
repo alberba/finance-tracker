@@ -73,22 +73,22 @@ const activeProvider = computed(() =>
   <section
     id="data-import-flow"
     aria-labelledby="data-flow-title"
-    class="bg-panel2 motion-safe:animate-sheet-in flex min-w-0 flex-col gap-4 rounded-[18px] p-[18px]"
+    class="bg-panel2 motion-safe:animate-sheet-in gap-group p-group flex min-w-0 flex-col rounded-[18px]"
     data-import-flow
   >
-    <div class="flex items-center justify-between gap-3">
-      <div class="grid min-w-0 gap-0.5">
+    <div class="gap-sibling flex items-center justify-between">
+      <div class="gap-bond grid min-w-0">
         <h3 id="data-flow-title" class="text-block-title font-sans font-extrabold">Importar</h3>
         <p class="text-muted text-meta" data-import-step>{{ importStepLabel(step) }}</p>
       </div>
       <NeonButton @click="$emit('close')">Cerrar</NeonButton>
     </div>
 
-    <ul v-if="step === 'origin'" class="grid list-none gap-2.5">
+    <ul v-if="step === 'origin'" class="gap-sibling grid list-none">
       <li v-for="item in origins" :key="item.origin">
         <button
           type="button"
-          class="bg-panel text-text outline-accent flex min-h-18 w-full items-center gap-3.5 rounded-[18px] px-4 py-3.5 text-start focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
+          class="bg-panel text-text outline-accent gap-group px-group py-sibling flex min-h-18 w-full items-center rounded-[18px] text-start focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
           :data-origin="item.origin"
           @click="$emit('pick', item.origin)"
         >
@@ -108,7 +108,7 @@ const activeProvider = computed(() =>
               <path :d="item.icon" />
             </svg>
           </span>
-          <span class="grid min-w-0 flex-1 gap-0.5">
+          <span class="gap-bond grid min-w-0 flex-1">
             <span class="text-[16px] font-bold">{{ item.label }}</span>
             <span class="text-muted text-meta">{{ item.description }}</span>
           </span>
@@ -128,7 +128,7 @@ const activeProvider = computed(() =>
       </li>
     </ul>
 
-    <div v-else-if="step === 'review' && origin === 'json'" class="flex flex-col gap-3.5">
+    <div v-else-if="step === 'review' && origin === 'json'" class="gap-group flex flex-col">
       <template v-if="fileName">
         <p class="text-soft text-[15px]">
           Archivo <span class="text-text font-bold [overflow-wrap:anywhere]">{{ fileName }}</span>.
@@ -137,7 +137,7 @@ const activeProvider = computed(() =>
         </p>
         <div
           v-if="blocked"
-          class="bg-panel border-ctrl-line flex flex-col items-start gap-2.5 rounded-[18px] border-s-2 px-4 py-3.5"
+          class="bg-panel border-ctrl-line gap-sibling px-group py-sibling flex flex-col items-start rounded-[18px] border-s-2"
           data-import-blocked
         >
           <p class="text-[15px] font-bold">
@@ -152,7 +152,7 @@ const activeProvider = computed(() =>
             {{ syncing ? 'Sincronizando…' : 'Sincronizar ahora' }}
           </NeonButton>
         </div>
-        <div class="flex flex-wrap items-center gap-2.5">
+        <div class="gap-sibling flex flex-wrap items-center">
           <NeonButton @click="$emit('back')">Cambiar origen</NeonButton>
           <NeonButton
             danger
@@ -168,7 +168,7 @@ const activeProvider = computed(() =>
         <p class="text-soft text-[15px]">
           Elige la copia JSON que exportaste. Se sustituirán todos tus datos por los de ese archivo.
         </p>
-        <div class="flex flex-wrap items-center gap-2.5">
+        <div class="gap-sibling flex flex-wrap items-center">
           <NeonButton @click="$emit('back')">Cambiar origen</NeonButton>
           <NeonButton variant="primary" @click="$emit('chooseFile')"
             >Elegir archivo JSON</NeonButton
@@ -194,7 +194,11 @@ const activeProvider = computed(() =>
       </template>
     </component>
 
-    <div v-else-if="step === 'done' && done" class="flex flex-col items-start gap-3" role="status">
+    <div
+      v-else-if="step === 'done' && done"
+      class="gap-sibling flex flex-col items-start"
+      role="status"
+    >
       <p class="text-[18px] font-extrabold" data-import-done>{{ done.title }}</p>
       <p class="text-soft text-[15px]">{{ done.text }}</p>
       <NeonButton @click="$emit('reset')">Hacer otra importación</NeonButton>

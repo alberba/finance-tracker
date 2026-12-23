@@ -9,7 +9,7 @@ defineProps<{ note: CloseNote | undefined }>()
 <template>
   <span
     v-if="note"
-    class="text-meta flex min-w-0 items-center gap-1.5"
+    class="text-meta gap-item flex min-w-0 items-center"
     :class="note.pending ? 'text-text font-extrabold' : 'text-muted'"
     :data-close-pending="note.pending || undefined"
   >

@@ -51,7 +51,7 @@ onBeforeUnmount(() => {
   <!-- The rows' hover highlight sticks out 12px on each side of the text (-mx-3): the
        list gives that room back as padding, so overflow-hidden clips only the rows
        that do not fit and never the rounded corners of the one under the pointer. -->
-  <ul ref="list" class="relative -mx-3 min-h-0 flex-1 overflow-hidden px-3">
+  <ul ref="list" class="-mx-sibling px-sibling relative min-h-0 flex-1 overflow-hidden">
     <slot />
   </ul>
 </template>

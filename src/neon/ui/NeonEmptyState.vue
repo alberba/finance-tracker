@@ -6,7 +6,7 @@
 
 <template>
   <div
-    class="border-line rounded-card grid justify-items-start gap-3 border border-dashed px-6 py-[22px]"
+    class="border-line rounded-card gap-sibling p-card grid justify-items-start border border-dashed"
     data-empty-state
   >
     <p class="text-muted text-sm"><slot /></p>

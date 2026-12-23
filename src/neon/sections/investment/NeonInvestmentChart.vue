@@ -190,7 +190,7 @@ const AFTER_LINE =
       <span
         v-for="end in drawn.ends"
         :key="end.tone"
-        class="pointer-events-none absolute grid -translate-y-1/2 gap-[3px] leading-none whitespace-nowrap"
+        class="gap-bond pointer-events-none absolute grid -translate-y-1/2 leading-none whitespace-nowrap"
         :class="[END_TEXT[end.tone], AFTER_LINE]"
         :style="{ insetInlineStart: `${END_LABEL_LEFT}%`, insetBlockStart: `${end.top}%` }"
         aria-hidden="true"

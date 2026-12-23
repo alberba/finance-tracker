@@ -39,8 +39,8 @@ export const ACCOUNT_ICON =
 
 /** A text field of the entry sheet, and its label: a tonal box that shows its focus in the border. */
 export const ENTRY_FIELD_CLASS =
-  'min-w-0 bg-panel2 border-transparent text-text focus-visible:border-accent/65 rounded-[16px] min-h-12 w-full border px-4 text-[16px] font-bold outline-2 outline-transparent'
-export const ENTRY_LABEL_CLASS = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
+  'min-w-0 bg-panel2 border-transparent text-text focus-visible:border-accent/65 rounded-[16px] min-h-12 w-full border px-group text-[16px] font-bold outline-2 outline-transparent'
+export const ENTRY_LABEL_CLASS = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
 
 /** «2026» or «noviembre de 2026»: what the titles of an opening come before. */
 export function openingBeforeLabel({ year, month }: OpeningBefore): string {

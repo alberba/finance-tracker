@@ -46,10 +46,10 @@ const SWATCH: Record<AccountKind, string> = {
 </script>
 
 <template>
-  <div class="grid min-w-0 gap-6">
+  <div class="gap-card grid min-w-0">
     <button
       type="button"
-      class="text-text rounded-pill outline-accent -ms-2.5 inline-flex min-h-11 items-center gap-1.5 self-start ps-2.5 pe-4 text-sm font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+      class="text-text rounded-pill outline-accent -ms-sibling gap-item ps-sibling pe-group inline-flex min-h-11 items-center self-start text-sm font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
       @click="screens.go('home')"
     >
       <svg
@@ -69,9 +69,9 @@ const SWATCH: Record<AccountKind, string> = {
     </button>
 
     <header
-      class="motion-safe:animate-rise flex flex-wrap items-end justify-between gap-x-6 gap-y-3"
+      class="motion-safe:animate-rise gap-x-card gap-y-sibling flex flex-wrap items-end justify-between"
     >
-      <div class="grid min-w-0 gap-1">
+      <div class="gap-bond grid min-w-0">
         <p class="text-muted text-label tracking-label font-extrabold uppercase">
           Balance patrimonial · {{ year }}
         </p>
@@ -95,13 +95,13 @@ const SWATCH: Record<AccountKind, string> = {
     />
 
     <div
-      class="motion-safe:animate-rise grid min-w-0 grid-cols-1 items-stretch gap-8 motion-safe:[animation-delay:140ms] @min-[1300px]:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]"
+      class="motion-safe:animate-rise gap-card grid min-w-0 grid-cols-1 items-stretch motion-safe:[animation-delay:140ms] @min-[1300px]:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]"
     >
       <section
         aria-labelledby="wealth-close-title"
-        class="bg-panel border-line rounded-card flex min-w-0 flex-col border px-6 py-[22px]"
+        class="bg-panel border-line rounded-card p-card flex min-w-0 flex-col border"
       >
-        <div class="flex items-start justify-between gap-3">
+        <div class="gap-sibling flex items-start justify-between">
           <h2 id="wealth-close-title" class="text-block-title font-extrabold">
             Cerrar {{ monthLower }}
           </h2>
@@ -111,11 +111,11 @@ const SWATCH: Record<AccountKind, string> = {
             @step="stepMonth"
           />
         </div>
-        <p class="text-soft mt-3 text-[16px]">
+        <p class="text-soft mt-sibling text-[16px]">
           Lo que dejes vacío toma el saldo calculado con tus movimientos.
         </p>
         <div
-          class="text-muted text-label tracking-label mt-5 grid grid-cols-[minmax(0,1fr)_120px_160px] items-end gap-4 font-extrabold uppercase"
+          class="text-muted text-label tracking-label mt-card gap-group grid grid-cols-[minmax(0,1fr)_120px_160px] items-end font-extrabold uppercase"
           aria-hidden="true"
         >
           <span>Cuenta o activo</span>
@@ -123,8 +123,10 @@ const SWATCH: Record<AccountKind, string> = {
           <span class="text-end">{{ monthName }}</span>
         </div>
         <div v-for="group in groups" :key="group.kind" :data-ledger-group="group.kind">
-          <div class="border-line flex items-baseline justify-between gap-3 border-t pt-5 pb-2">
-            <span class="flex items-center gap-2.5 text-[18px] font-extrabold">
+          <div
+            class="border-line gap-sibling pt-card pb-item flex items-baseline justify-between border-t"
+          >
+            <span class="gap-item flex items-center text-[18px] font-extrabold">
               <span
                 class="size-2 flex-none rounded-[2px]"
                 :class="SWATCH[group.kind]"
@@ -139,9 +141,9 @@ const SWATCH: Record<AccountKind, string> = {
           <div
             v-for="row in group.rows"
             :key="row.id"
-            class="border-line grid min-h-16 grid-cols-[minmax(0,1fr)_120px_160px] items-center gap-x-4 border-t py-2"
+            class="border-line gap-x-group py-item grid min-h-16 grid-cols-[minmax(0,1fr)_120px_160px] items-center border-t"
           >
-            <span class="flex min-w-0 items-center gap-2.5">
+            <span class="gap-item flex min-w-0 items-center">
               <span
                 class="size-2 flex-none rounded-[2px]"
                 :class="SWATCH[group.kind]"
@@ -160,7 +162,7 @@ const SWATCH: Record<AccountKind, string> = {
             >
               {{ row.prev }}
             </span>
-            <label class="flex min-w-0 items-baseline justify-end gap-1.5">
+            <label class="gap-item flex min-w-0 items-baseline justify-end">
               <NeonWealthCloseField
                 :data-close-field="row.id"
                 :field="edit.field(row.kind, row.id)"
@@ -179,12 +181,12 @@ const SWATCH: Record<AccountKind, string> = {
               :account-id="row.id"
               :name="row.name"
               :reasons="noteOf(row.kind, row.id)?.reasons ?? []"
-              class="col-span-full ps-[18px]"
+              class="ps-group col-span-full"
             />
           </div>
         </div>
         <div
-          class="border-line mt-auto flex flex-wrap items-center justify-between gap-x-[18px] gap-y-3.5 border-t pt-[18px]"
+          class="border-line gap-x-group gap-y-group pt-group mt-auto flex flex-wrap items-center justify-between border-t"
         >
           <span
             class="text-note"
@@ -193,7 +195,7 @@ const SWATCH: Record<AccountKind, string> = {
             data-close-status
             >{{ action.text }}</span
           >
-          <div class="flex items-center gap-2.5">
+          <div class="gap-sibling flex items-center">
             <NeonButton v-if="changes > 0" @click="edit.discard">Descartar</NeonButton>
             <NeonButton variant="primary" :disabled="action.locked" @click="close">
               {{ action.label }}

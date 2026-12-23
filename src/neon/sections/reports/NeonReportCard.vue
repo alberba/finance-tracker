@@ -6,7 +6,7 @@
 
 <template>
   <section
-    class="bg-panel border-line rounded-card flex min-w-0 flex-col border px-6 py-[22px] @max-lg:px-3 @max-lg:py-4"
+    class="bg-panel border-line rounded-card p-card @max-lg:p-group flex min-w-0 flex-col border"
   >
     <slot />
   </section>

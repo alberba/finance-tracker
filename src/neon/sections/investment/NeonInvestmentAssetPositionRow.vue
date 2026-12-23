@@ -47,7 +47,7 @@ function onOpen(event: MouseEvent, instrumentId: string): void {
 <template>
   <li
     v-if="stacked"
-    class="border-line grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-1 border-t py-2.5"
+    class="border-line gap-x-sibling gap-y-bond py-sibling grid grid-cols-[minmax(0,1fr)_auto] items-baseline border-t"
     :class="position && 'relative'"
     v-bind="kind"
   >
@@ -97,11 +97,11 @@ function onOpen(event: MouseEvent, instrumentId: string): void {
 
   <li
     v-else
-    class="border-line items-center border-t py-3.5"
+    class="border-line py-sibling items-center border-t"
     :class="position && 'relative'"
     v-bind="kind"
   >
-    <span v-if="position" class="grid min-w-0 gap-px">
+    <span v-if="position" class="gap-bond grid min-w-0">
       <a
         :href="instrumentHref(position.instrumentId)"
         :class="LINK"
@@ -131,7 +131,7 @@ function onOpen(event: MouseEvent, instrumentId: string): void {
     </span>
     <span class="text-soft text-note text-end font-bold tabular-nums">{{ line.invested }}</span>
     <span
-      class="flex flex-col items-end gap-px text-end tabular-nums"
+      class="gap-bond flex flex-col items-end text-end tabular-nums"
       :class="TONE_TEXT[line.tone]"
     >
       <span class="text-note font-semibold">{{ line.gain }}</span>

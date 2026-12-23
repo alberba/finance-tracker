@@ -86,7 +86,7 @@ const linkButton =
     <template #badge>
       <span
         v-if="pending.count"
-        class="bg-panel2 text-text rounded-pill grid h-5.5 min-w-5.5 place-items-center px-1.75 text-xs font-extrabold"
+        class="bg-panel2 text-text rounded-pill px-item grid h-5.5 min-w-5.5 place-items-center text-xs font-extrabold"
       >
         {{ pending.count }}
       </span>
@@ -95,7 +95,7 @@ const linkButton =
       <button
         v-if="pending.count > 1"
         type="button"
-        class="text-text -me-4 px-4"
+        class="text-text -me-group px-group"
         :class="linkButton"
         @click="emit('confirmAll')"
       >
@@ -103,7 +103,7 @@ const linkButton =
       </button>
     </template>
 
-    <p v-if="pending.count" class="text-muted text-note -mt-1.5 text-pretty">
+    <p v-if="pending.count" class="text-muted text-note -mt-item text-pretty">
       Vencimientos de tus reglas recurrentes. No cuentan en los saldos hasta que los confirmes.
     </p>
     <div v-if="!pending.count" class="grid flex-1">
@@ -119,11 +119,11 @@ const linkButton =
         <li
           v-for="(item, index) in pending.items"
           :key="item.id"
-          class="border-line motion-safe:animate-row flex min-h-16 flex-col gap-0.5 border-t pbs-2.5"
+          class="border-line motion-safe:animate-row gap-bond pbs-sibling flex min-h-16 flex-col border-t"
           :style="{ animationDelay: `${rowDelay(index)}ms` }"
           :data-dashboard-pending-item="item.id"
         >
-          <div class="flex items-baseline justify-between gap-3">
+          <div class="gap-sibling flex items-baseline justify-between">
             <span class="text-row font-bold">{{ item.description }}</span>
             <span
               class="font-display text-figure-row font-semibold whitespace-nowrap tabular-nums"
@@ -132,11 +132,11 @@ const linkButton =
               {{ item.amount }}
             </span>
           </div>
-          <div class="flex items-center justify-between gap-1">
+          <div class="gap-bond flex items-center justify-between">
             <span class="text-muted text-meta min-w-0 flex-1">{{ item.due }}</span>
             <span
               v-if="confirming.has(item.id)"
-              class="text-gain motion-safe:animate-swap inline-flex min-h-11 items-center gap-1.5 text-sm font-extrabold"
+              class="text-gain motion-safe:animate-swap gap-item inline-flex min-h-11 items-center text-sm font-extrabold"
               role="status"
             >
               <svg
@@ -156,7 +156,7 @@ const linkButton =
             <template v-else>
               <button
                 type="button"
-                class="text-soft px-3"
+                class="text-soft px-sibling"
                 :class="linkButton"
                 :aria-label="`Editar ${item.description} antes de confirmar`"
                 @click="edit(item.id, $event)"
@@ -165,7 +165,7 @@ const linkButton =
               </button>
               <button
                 type="button"
-                class="text-text -me-3 px-3"
+                class="text-text -me-sibling px-sibling"
                 :class="linkButton"
                 :aria-label="`Confirmar ${item.description}`"
                 @click="confirm(item.id, $event)"

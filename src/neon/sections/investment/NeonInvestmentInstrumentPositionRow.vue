@@ -27,7 +27,7 @@ withDefaults(
 <template>
   <li
     v-if="stacked"
-    class="border-line grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-1 border-t py-2.5"
+    class="border-line gap-x-sibling gap-y-bond py-sibling grid grid-cols-[minmax(0,1fr)_auto] items-baseline border-t"
   >
     <span class="text-row min-w-0 truncate" :class="total ? 'font-extrabold' : 'font-bold'">
       {{ name }}
@@ -51,8 +51,8 @@ withDefaults(
     </span>
     <NeonInvestmentConversion v-if="conversion" :conversion="conversion" />
   </li>
-  <li v-else class="border-line grid items-center border-t py-3.5">
-    <span class="grid min-w-0 gap-px">
+  <li v-else class="border-line py-sibling grid items-center border-t">
+    <span class="gap-bond grid min-w-0">
       <span class="text-row truncate" :class="total ? 'font-extrabold' : 'font-bold'">
         {{ name }}
       </span>
@@ -68,7 +68,7 @@ withDefaults(
       {{ figures.invested }}
     </span>
     <span
-      class="flex flex-col items-end gap-px text-end tabular-nums"
+      class="gap-bond flex flex-col items-end text-end tabular-nums"
       :class="TONE_TEXT[figures.tone]"
     >
       <span class="text-note font-semibold">{{ figures.gain }}</span>

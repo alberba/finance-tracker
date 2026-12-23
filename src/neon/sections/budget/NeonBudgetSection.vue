@@ -64,7 +64,7 @@ watch(screen, async () => {
   <section
     v-show="isActive"
     id="budget"
-    class="@container grid min-w-0 content-start gap-5"
+    class="gap-card @container grid min-w-0 content-start"
     aria-labelledby="budget-title"
   >
     <template v-if="desktopFrame">

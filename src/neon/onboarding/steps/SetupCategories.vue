@@ -32,8 +32,10 @@ function confirm(): void {
 </script>
 
 <template>
-  <div class="bg-panel border-line rounded-card frame:p-8 border p-4">
-    <div class="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] items-start gap-x-8 gap-y-6">
+  <div class="bg-panel border-line rounded-card frame:p-region p-group border">
+    <div
+      class="gap-group frame:gap-card grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] items-start"
+    >
       <NeonCategoryList
         title="Ingresos"
         noun="de ingresos"

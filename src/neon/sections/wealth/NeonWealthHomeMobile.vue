@@ -50,7 +50,7 @@ const TONE = { gain: 'text-gain', loss: 'text-loss', muted: 'text-muted' } as co
 </script>
 
 <template>
-  <div class="grid min-w-0 gap-5">
+  <div class="gap-card grid min-w-0">
     <h1 id="wealth-title" tabindex="-1" class="sr-only">Patrimonio</h1>
 
     <NeonEmptyState v-if="needsAccount" role="status">
@@ -58,7 +58,7 @@ const TONE = { gain: 'text-gain', loss: 'text-loss', muted: 'text-muted' } as co
     </NeonEmptyState>
 
     <template v-else>
-      <div class="motion-safe:animate-rise flex items-end justify-between gap-3">
+      <div class="motion-safe:animate-rise gap-sibling flex items-end justify-between">
         <p class="grid min-w-0">
           <span class="text-muted text-meta font-bold">Tienes</span>
           <span
@@ -69,7 +69,7 @@ const TONE = { gain: 'text-gain', loss: 'text-loss', muted: 'text-muted' } as co
         </p>
         <button
           type="button"
-          class="bg-accent text-on-accent font-display rounded-pill inline-flex min-h-11 flex-none items-center gap-1.5 px-3.5 text-[12.5px] font-bold"
+          class="bg-accent text-on-accent font-display rounded-pill gap-item px-group inline-flex min-h-11 flex-none items-center text-[12.5px] font-bold"
           :class="PRESS"
           @click="openMonths('close')"
         >
@@ -92,14 +92,14 @@ const TONE = { gain: 'text-gain', loss: 'text-loss', muted: 'text-muted' } as co
       <div
         role="group"
         aria-label="Filtrar cuentas"
-        class="bg-panel2 rounded-pill motion-safe:animate-rise grid grid-flow-col gap-1 p-1 motion-safe:[animation-delay:50ms]"
+        class="bg-panel2 rounded-pill motion-safe:animate-rise gap-bond p-bond grid grid-flow-col motion-safe:[animation-delay:50ms]"
       >
         <button
           v-for="option in ACCOUNT_FILTERS"
           :key="option.value"
           type="button"
           :aria-pressed="filter === option.value"
-          class="rounded-pill min-h-9 min-w-0 px-1.5 text-[13px] font-extrabold pointer-coarse:min-h-11"
+          class="rounded-pill px-item min-h-9 min-w-0 text-[13px] font-extrabold pointer-coarse:min-h-11"
           :class="[PRESS, filter === option.value ? 'bg-panel text-text' : 'text-muted']"
           @click="filter = option.value"
         >
@@ -107,34 +107,34 @@ const TONE = { gain: 'text-gain', loss: 'text-loss', muted: 'text-muted' } as co
         </button>
       </div>
 
-      <p v-if="groups.length === 0" class="text-muted text-meta px-0.5 font-bold" role="status">
+      <p v-if="groups.length === 0" class="text-muted text-meta px-bond font-bold" role="status">
         No tienes cuentas en este grupo.
       </p>
       <section
         v-for="group in groups"
         :key="group.kind"
         :aria-labelledby="`wealth-group-${group.kind}`"
-        class="motion-safe:animate-rise grid min-w-0 gap-2.5 motion-safe:[animation-delay:100ms]"
+        class="motion-safe:animate-rise gap-sibling grid min-w-0 motion-safe:[animation-delay:100ms]"
       >
         <h2
           :id="`wealth-group-${group.kind}`"
-          class="flex items-baseline justify-between gap-3 px-0.5 text-[15px] font-extrabold"
+          class="gap-sibling px-bond flex items-baseline justify-between text-[15px] font-extrabold"
         >
           {{ group.title }}
           <span class="font-display text-[15px] font-semibold tabular-nums">{{ group.total }}</span>
         </h2>
-        <ul class="grid grid-cols-2 gap-1.5">
+        <ul class="gap-item grid grid-cols-2">
           <li v-for="tile in group.tiles" :key="`${tile.kind}-${tile.id}`" class="grid min-w-0">
             <button
               type="button"
-              class="bg-panel text-text grid min-h-[86px] min-w-0 content-start gap-0.5 rounded-[16px] px-3 pbs-3 pbe-2.5 text-start"
+              class="bg-panel text-text gap-bond px-sibling pbs-sibling pbe-sibling grid min-h-[86px] min-w-0 content-start rounded-[16px] text-start"
               :class="PRESS"
               :aria-label="tile.aria"
               @click="showAccount(tile.kind, tile.id)"
             >
               <span class="text-soft truncate text-[13px] font-bold">{{ tile.name }}</span>
               <span
-                class="font-display mbs-1 text-[18px] font-semibold tracking-[-0.02em] whitespace-nowrap tabular-nums"
+                class="font-display mbs-bond text-[18px] font-semibold tracking-[-0.02em] whitespace-nowrap tabular-nums"
                 :class="tile.empty ? 'text-muted' : 'text-text'"
                 >{{ tile.value }}</span
               >
@@ -151,7 +151,7 @@ const TONE = { gain: 'text-gain', loss: 'text-loss', muted: 'text-muted' } as co
 
       <button
         type="button"
-        class="text-soft rounded-pill inline-flex min-h-12 items-center justify-center gap-1 font-extrabold"
+        class="text-soft rounded-pill gap-bond inline-flex min-h-12 items-center justify-center font-extrabold"
         :class="PRESS"
         @click="openMonths('history')"
       >

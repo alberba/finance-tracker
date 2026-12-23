@@ -19,7 +19,7 @@ const disabled = computed(() => needsAccount.value && uiStore.ui.activeSection !
 <template>
   <button
     type="button"
-    class="bg-accent text-on-accent outline-text frame:hidden fixed inset-e-3 inset-be-[calc(16px+env(safe-area-inset-bottom,0px))] z-40 grid size-16 place-items-center rounded-full shadow-[0_10px_24px_oklch(0%_0_none/0.35)] focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 in-[:has([data-bottom-dock])]:hidden motion-safe:transition-transform motion-safe:duration-140 motion-safe:ease-out motion-safe:enabled:active:scale-[0.94]"
+    class="bg-accent text-on-accent outline-text frame:hidden inset-e-sibling fixed inset-be-[calc(var(--spacing-group)+env(safe-area-inset-bottom,0px))] z-40 grid size-16 place-items-center rounded-full shadow-[0_10px_24px_oklch(0%_0_none/0.35)] focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 in-[:has([data-bottom-dock])]:hidden motion-safe:transition-transform motion-safe:duration-140 motion-safe:ease-out motion-safe:enabled:active:scale-[0.94]"
     aria-label="Apuntar"
     :disabled="disabled"
     data-fab-apuntar

@@ -107,7 +107,7 @@ function startNew(): void {
           >
             {{ row.amount }}
           </span>
-          <span role="cell" class="flex items-center gap-2.5">
+          <span role="cell" class="gap-sibling flex items-center">
             <NeonSwitch
               :model-value="row.active"
               :label="`Regla ${row.name} activa`"
@@ -117,7 +117,7 @@ function startNew(): void {
               {{ row.active ? 'Activa' : 'Pausada' }}
             </span>
           </span>
-          <span role="cell" class="flex items-center justify-end gap-1">
+          <span role="cell" class="gap-bond flex items-center justify-end">
             <NeonButton
               :aria-label="`Historial de la regla ${row.name}`"
               :data-rule-history="row.id"
@@ -171,7 +171,7 @@ function startNew(): void {
     </NeonScrollArea>
     <section
       v-if="investmentRules.length"
-      class="grid gap-2"
+      class="gap-item grid"
       aria-labelledby="cfg-investment-rules"
     >
       <h3 id="cfg-investment-rules" class="text-[16px] font-extrabold">Compras recurrentes</h3>
@@ -179,11 +179,11 @@ function startNew(): void {
         Compras de inversión recurrentes ya existentes. Su historial muestra cada ocurrencia y el
         Movimiento vinculado.
       </p>
-      <ul class="grid list-none gap-1">
+      <ul class="gap-bond grid list-none">
         <li
           v-for="rule in investmentRules"
           :key="rule.id"
-          class="border-line flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t py-2.5"
+          class="border-line gap-x-group gap-y-bond py-item flex min-h-14 flex-wrap items-center justify-between border-t"
           :data-settings-investment-rule="rule.id"
         >
           <span class="grid min-w-0 flex-1 basis-[220px]">

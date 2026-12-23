@@ -9,14 +9,14 @@ const value = defineModel<string>({ required: true })
 </script>
 
 <template>
-  <div class="grid gap-1.5">
+  <div class="gap-item grid">
     <label :for="id" class="text-meta text-muted font-bold">{{ label }}</label>
-    <div class="flex items-center gap-2">
+    <div class="gap-item flex items-center">
       <input
         :id="id"
         v-model="value"
         v-bind="$attrs"
-        class="border-ctrl-line bg-panel text-text rounded-field outline-accent placeholder:text-faint disabled:bg-panel2 disabled:text-muted box-border min-h-[46px] w-full min-w-0 flex-1 border px-3.5 font-sans text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed"
+        class="border-ctrl-line bg-panel text-text rounded-field outline-accent placeholder:text-faint disabled:bg-panel2 disabled:text-muted px-group box-border min-h-[46px] w-full min-w-0 flex-1 border font-sans text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed"
       />
       <slot name="action" />
     </div>

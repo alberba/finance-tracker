@@ -38,15 +38,15 @@ function saveOther(): void {
 }
 
 const SEGMENT =
-  'rounded-pill outline-accent inline-flex min-h-10 items-center gap-2 px-4.5 text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 aria-pressed:bg-sel-bg aria-pressed:text-sel-text text-soft'
+  'rounded-pill outline-accent inline-flex min-h-10 items-center gap-item px-group text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 aria-pressed:bg-sel-bg aria-pressed:text-sel-text text-soft'
 </script>
 
 <template>
-  <div class="grid gap-8">
-    <section class="grid gap-3" aria-labelledby="setup-currency">
+  <div class="gap-group grid">
+    <section class="gap-sibling grid" aria-labelledby="setup-currency">
       <h2 id="setup-currency" class="text-block-title font-extrabold">Moneda</h2>
       <div
-        class="bg-panel2 rounded-pill flex flex-wrap gap-[3px] justify-self-start p-[3px]"
+        class="bg-panel2 rounded-pill gap-bond p-bond flex flex-wrap justify-self-start"
         role="group"
         aria-label="Moneda"
       >
@@ -65,14 +65,14 @@ const SEGMENT =
           Otra
         </button>
       </div>
-      <label v-if="otherOpen" class="grid max-w-[220px] gap-1.5">
+      <label v-if="otherOpen" class="gap-item grid max-w-[220px]">
         <span class="text-muted text-[13px] font-bold">Código de tres letras</span>
         <input
           v-model="other"
           maxlength="3"
           autocomplete="off"
           placeholder="SEK"
-          class="border-ctrl-line bg-panel rounded-field min-h-[46px] border px-3.5 text-[16px] font-bold uppercase"
+          class="border-ctrl-line bg-panel rounded-field px-group min-h-[46px] border text-[16px] font-bold uppercase"
           :aria-invalid="otherInvalid"
           @change="saveOther"
           @keydown.enter="saveOther"
@@ -83,23 +83,23 @@ const SEGMENT =
       </label>
     </section>
 
-    <section class="grid gap-3" aria-labelledby="setup-theme">
+    <section class="gap-sibling grid" aria-labelledby="setup-theme">
       <h2 id="setup-theme" class="text-block-title font-extrabold">Tema</h2>
-      <div class="frame:grid-cols-4 grid grid-cols-2 gap-3" role="group" aria-label="Tema">
+      <div class="frame:grid-cols-4 gap-sibling grid grid-cols-2" role="group" aria-label="Tema">
         <button
           v-for="choice in THEME_CHOICES"
           :key="choice.value"
           type="button"
-          class="bg-panel border-line rounded-tile outline-text grid gap-2.5 border p-2.5 text-start focus-visible:outline-2 focus-visible:outline-offset-2 aria-pressed:outline-2 aria-pressed:outline-offset-3 motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.98]"
+          class="bg-panel border-line rounded-tile outline-text gap-sibling p-sibling grid border text-start focus-visible:outline-2 focus-visible:outline-offset-2 aria-pressed:outline-2 aria-pressed:outline-offset-3 motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.98]"
           :aria-pressed="theme === choice.value"
           @click="theme = choice.value"
         >
           <span
             :data-theme="choice.value"
-            class="bg-bg rounded-field grid h-[150px] content-start gap-2.5 p-3.5"
+            class="bg-bg rounded-field gap-sibling p-group grid h-[150px] content-start"
             aria-hidden="true"
           >
-            <span class="bg-panel border-line grid gap-2 rounded-[10px] border p-3">
+            <span class="bg-panel border-line gap-item p-sibling grid rounded-[10px] border">
               <span class="bg-text h-[7px] w-[46%] rounded-full opacity-85" />
               <span class="bg-text h-[5px] w-[70%] rounded-full opacity-35" />
               <svg viewBox="0 0 100 28" class="text-accent h-[34px] w-full" fill="none">
@@ -111,12 +111,12 @@ const SEGMENT =
                 />
               </svg>
             </span>
-            <span class="flex gap-1.5">
+            <span class="gap-item flex">
               <span class="bg-accent h-3.5 w-11 rounded-full" />
               <span class="border-line h-3.5 w-7.5 rounded-full border" />
             </span>
           </span>
-          <span class="flex items-center justify-between px-1 text-[15px] font-bold">
+          <span class="px-bond flex items-center justify-between text-[15px] font-bold">
             {{ choice.label }}
             <span
               v-if="theme === choice.value"

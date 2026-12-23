@@ -209,8 +209,8 @@ function newRule(): void {
 </script>
 
 <template>
-  <div v-if="!current" class="grid min-w-0 gap-5" data-settings-mobile="index">
-    <header class="grid gap-1.5">
+  <div v-if="!current" class="gap-card grid min-w-0" data-settings-mobile="index">
+    <header class="gap-item grid">
       <p class="text-muted text-label tracking-label font-sans font-extrabold uppercase">
         Datos maestros
       </p>
@@ -228,7 +228,7 @@ function newRule(): void {
     <nav aria-label="Ajustes" :class="MOBILE_CARD">
       <template v-for="group in groups" :key="group.title">
         <h2
-          class="text-muted text-label tracking-label px-1 pbs-[18px] pbe-1.5 font-sans font-extrabold uppercase"
+          class="text-muted text-label tracking-label px-bond pbs-group pbe-item font-sans font-extrabold uppercase"
         >
           {{ group.title }}
         </h2>
@@ -236,7 +236,7 @@ function newRule(): void {
           <li v-for="item in group.items" :key="item.id" class="border-line border-t">
             <button
               type="button"
-              class="rounded-field flex min-h-16 w-full min-w-0 items-center gap-3 px-1 py-2 text-start"
+              class="rounded-field gap-sibling px-bond py-item flex min-h-16 w-full min-w-0 items-center text-start"
               :class="PRESS"
               :data-settings-open="item.id"
               @click="view = item.id"
@@ -257,7 +257,7 @@ function newRule(): void {
                   <path :d="item.icon" />
                 </svg>
               </span>
-              <span class="grid min-w-0 flex-1 gap-0.5">
+              <span class="gap-bond grid min-w-0 flex-1">
                 <span class="text-row truncate font-bold">{{ item.label }}</span>
                 <span class="text-muted text-meta truncate" :data-settings-meta="item.id">
                   {{ item.meta }}
@@ -282,11 +282,11 @@ function newRule(): void {
     </nav>
   </div>
 
-  <div v-else class="grid min-w-0 gap-4" :data-settings-mobile="current.id">
+  <div v-else class="gap-group grid min-w-0" :data-settings-mobile="current.id">
     <div>
       <button
         type="button"
-        class="text-accent-text text-row inline-flex min-h-11 items-center gap-0.5 pe-3 font-extrabold"
+        class="text-accent-text text-row gap-bond pe-sibling inline-flex min-h-11 items-center font-extrabold"
         :class="PRESS"
         @click="view = null"
       >
@@ -305,7 +305,7 @@ function newRule(): void {
         Ajustes
       </button>
     </div>
-    <header class="grid min-w-0 gap-1.5">
+    <header class="gap-item grid min-w-0">
       <h1
         id="settings-title"
         tabindex="-1"
@@ -348,13 +348,13 @@ function newRule(): void {
       <div
         role="group"
         aria-label="Tipo de categoría"
-        class="bg-panel2 rounded-pill flex w-fit max-w-full gap-[3px] justify-self-center p-[3px]"
+        class="bg-panel2 rounded-pill gap-bond p-bond flex w-fit max-w-full justify-self-center"
       >
         <button
           v-for="tab in CATEGORY_TABS"
           :key="tab.kind"
           type="button"
-          class="rounded-pill text-note min-h-9 px-3 font-extrabold pointer-coarse:min-h-11"
+          class="rounded-pill text-note px-sibling min-h-9 font-extrabold pointer-coarse:min-h-11"
           :class="[PRESS, tab.kind === categoryTab ? 'bg-sel-bg text-sel-text' : 'text-soft']"
           :aria-pressed="tab.kind === categoryTab"
           @click="categoryTab = tab.kind"
@@ -362,7 +362,7 @@ function newRule(): void {
           {{ tab.label }}
         </button>
       </div>
-      <div :class="[MOBILE_CARD, 'pbs-3']">
+      <div :class="MOBILE_CARD">
         <NeonCategoryList
           :key="category.kind"
           :title="category.label"
@@ -406,13 +406,17 @@ function newRule(): void {
           />
         </template>
       </NeonMobileRows>
-      <section v-if="investmentRuleRows.length" class="grid gap-2" aria-label="Compras recurrentes">
+      <section
+        v-if="investmentRuleRows.length"
+        class="gap-item grid"
+        aria-label="Compras recurrentes"
+      >
         <h3 class="text-[16px] font-extrabold">Compras recurrentes</h3>
-        <ul class="bg-panel border-line rounded-card grid list-none gap-0 border px-4">
+        <ul class="bg-panel border-line rounded-card px-group grid list-none gap-0 border">
           <li
             v-for="rule in investmentRuleRows"
             :key="rule.id"
-            class="border-line flex min-h-16 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t py-2.5 first:border-t-0"
+            class="border-line gap-x-sibling gap-y-bond py-item flex min-h-16 flex-wrap items-center justify-between border-t first:border-t-0"
             :data-settings-investment-rule="rule.id"
           >
             <span class="grid min-w-0 flex-1 basis-[180px]">
@@ -443,7 +447,7 @@ function newRule(): void {
     <div v-else-if="current.id === 'preferencias'" :class="MOBILE_CARD">
       <NeonPreferencesBlock />
     </div>
-    <div v-else-if="current.id === 'seguridad'" :class="[MOBILE_CARD, 'pbs-3']">
+    <div v-else-if="current.id === 'seguridad'" :class="MOBILE_CARD">
       <NeonSecurityBlock />
     </div>
     <NeonConnectionsBlock v-else-if="current.id === 'conexiones'" />

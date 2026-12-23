@@ -28,8 +28,8 @@ async function restore(event: Event): Promise<void> {
 </script>
 
 <template>
-  <div class="grid gap-4">
-    <div class="flex flex-wrap items-center gap-x-2 gap-y-3">
+  <div class="gap-group grid">
+    <div class="gap-x-item gap-y-sibling flex flex-wrap items-center">
       <NeonButton variant="primary" data-setup-start @click="setup.go(1)">
         Empezar de cero
       </NeonButton>

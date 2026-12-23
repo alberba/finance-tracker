@@ -55,17 +55,17 @@ function confirm(): void {
   <dialog
     ref="dialog"
     role="alertdialog"
-    class="bg-panel text-text border-line rounded-popover shadow-float m-auto w-[min(420px,calc(100vw-32px))] border p-5 backdrop:bg-[oklch(0%_none_none/0.55)]"
+    class="bg-panel text-text border-line rounded-popover shadow-float p-card m-auto w-[min(420px,calc(100vw-32px))] border backdrop:bg-[oklch(0%_none_none/0.55)]"
     :aria-labelledby="titleId"
     @cancel="onCancel"
     @pointerdown="backdrop.pointerdown"
     @pointercancel="backdrop.pointercancel"
     @click="backdrop.click"
   >
-    <div class="grid gap-3">
+    <div class="gap-sibling grid">
       <h2 :id="titleId" class="text-block-title font-extrabold">{{ title }}</h2>
       <p class="text-soft text-note"><slot /></p>
-      <div class="flex flex-wrap justify-end gap-2.5 pbs-2">
+      <div class="gap-sibling pbs-item flex flex-wrap justify-end">
         <NeonButton @click="open = false">Cancelar</NeonButton>
         <NeonButton danger @click="confirm">{{ confirmLabel }}</NeonButton>
       </div>

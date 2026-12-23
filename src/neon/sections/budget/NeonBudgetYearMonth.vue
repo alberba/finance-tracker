@@ -33,7 +33,7 @@ function save(categoryId: string, value: number): void {
 
 // Same columns in the header, every row and the total.
 const COLUMNS =
-  'grid grid-cols-[minmax(190px,250px)_150px_minmax(0,1fr)_190px_180px] items-center gap-x-6'
+  'grid grid-cols-[minmax(190px,250px)_150px_minmax(0,1fr)_190px_180px] items-center gap-x-card'
 
 const TONE_TEXT = { gain: 'text-gain', loss: 'text-loss' } as const
 
@@ -45,7 +45,7 @@ function toneClass(tone: 'gain' | 'loss' | null): string {
 <template>
   <section
     :aria-label="monthAria(type, month)"
-    class="bg-panel border-line rounded-card grid min-w-0 gap-4 border px-6 py-[22px]"
+    class="bg-panel border-line rounded-card gap-group p-card grid min-w-0 border"
     data-budget-month
   >
     <p class="text-muted text-[14px]">
@@ -55,7 +55,7 @@ function toneClass(tone: 'gain' | 'loss' | null): string {
       <div class="min-w-[900px]">
         <div
           :class="COLUMNS"
-          class="text-muted text-label tracking-label pbe-4 font-extrabold uppercase"
+          class="text-muted text-label tracking-label pbe-group font-extrabold uppercase"
           aria-hidden="true"
         >
           <span>Categoría</span>

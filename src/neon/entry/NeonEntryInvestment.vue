@@ -248,9 +248,9 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
 </script>
 
 <template>
-  <NeonTonalRadios v-model="form.side" :options="SIDES" class="p-1" aria-label="Operación" />
+  <NeonTonalRadios v-model="form.side" :options="SIDES" class="p-bond" aria-label="Operación" />
 
-  <div class="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-2">
+  <div class="gap-item grid grid-cols-[minmax(0,1fr)_5.5rem]">
     <label :class="ENTRY_LABEL_CLASS">
       Símbolo
       <input
@@ -265,13 +265,13 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
     </label>
     <label :class="ENTRY_LABEL_CLASS">
       Moneda
-      <select v-model="form.currency" name="currency" :class="[ENTRY_FIELD_CLASS, 'px-2.5!']">
+      <select v-model="form.currency" name="currency" :class="[ENTRY_FIELD_CLASS, 'px-sibling!']">
         <option v-for="code in currencies" :key="code">{{ code }}</option>
       </select>
     </label>
   </div>
 
-  <div class="grid grid-cols-3 gap-2">
+  <div class="gap-item grid grid-cols-3">
     <label :class="ENTRY_LABEL_CLASS">
       Títulos
       <input
@@ -320,7 +320,9 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
     :label-class="ENTRY_LABEL_CLASS"
   />
 
-  <div class="bg-bg rounded-field flex flex-wrap items-center justify-between gap-x-3 px-3 py-2.5">
+  <div
+    class="bg-bg rounded-field gap-x-sibling p-sibling flex flex-wrap items-center justify-between"
+  >
     <span class="text-muted min-w-0 text-[13px] font-bold">
       {{
         selling
@@ -365,7 +367,7 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
     :options="categoryOptions"
   />
 
-  <div class="grid grid-cols-2 items-end gap-2">
+  <div class="gap-item grid grid-cols-2 items-end">
     <NeonEntryDatePicker
       ref="datePicker"
       v-model:accounting-month="form.month"
@@ -386,8 +388,8 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
   </div>
 
   <div class="divide-line grid divide-y">
-    <div v-if="movesCash" class="flex min-h-11 items-center justify-between gap-4 py-1.5">
-      <span class="grid gap-0.5 text-[14px] font-bold">
+    <div v-if="movesCash" class="gap-group py-item flex min-h-11 items-center justify-between">
+      <span class="gap-bond grid text-[14px] font-bold">
         {{ cashLabel }}
         <span class="text-muted text-[12px]">Se sincroniza con Stock Events al guardar.</span>
       </span>

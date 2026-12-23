@@ -17,17 +17,17 @@ const emit = defineEmits<{
 
 <template>
   <aside
-    class="bg-panel text-text border-line rounded-card shadow-float fixed inset-e-4 inset-bs-20 inset-be-24 z-40 hidden w-80 flex-col gap-3 overflow-hidden border p-4 @4xl:flex"
+    class="bg-panel text-text border-line rounded-card shadow-float inset-e-group gap-sibling p-group fixed inset-bs-20 inset-be-24 z-40 hidden w-80 flex-col overflow-hidden border @4xl:flex"
     aria-labelledby="dashboard-catalog-title"
     data-dashboard-catalog
   >
-    <div class="flex items-center justify-between gap-2">
+    <div class="gap-item flex items-center justify-between">
       <h2 id="dashboard-catalog-title" class="text-block-title font-sans font-extrabold">
         Widgets
       </h2>
       <button
         type="button"
-        class="text-muted hover:text-text outline-accent -me-2 grid size-10 cursor-pointer place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:size-11"
+        class="text-muted hover:text-text outline-accent -me-item grid size-10 cursor-pointer place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:size-11"
         aria-label="Cerrar el panel de widgets"
         @click="emit('close')"
       >
@@ -50,18 +50,18 @@ const emit = defineEmits<{
       axis="y"
       lane
       class="flex-1"
-      scroller-class="flex flex-col gap-3 *:shrink-0"
+      scroller-class="gap-sibling flex flex-col *:shrink-0"
       aria-label="Widgets que faltan"
     >
       <li
         v-for="id in absent"
         :key="id"
-        class="border-line bg-panel2 rounded-field flex cursor-grab touch-none flex-col gap-2 border p-3 select-none"
+        class="border-line bg-panel2 rounded-field gap-item p-sibling flex cursor-grab touch-none flex-col border select-none"
         :data-catalog-widget="id"
         @pointerdown="emit('dragStart', id, $event)"
       >
         <NeonWidgetThumb :id="id" class="text-muted h-24 w-full" />
-        <div class="flex items-center justify-between gap-2">
+        <div class="gap-item flex items-center justify-between">
           <span class="flex flex-col">
             <span class="text-sm font-extrabold">{{ WIDGETS[id].title }}</span>
             <span class="text-muted text-meta">
@@ -70,7 +70,7 @@ const emit = defineEmits<{
           </span>
           <button
             type="button"
-            class="bg-accent text-on-accent outline-text rounded-pill min-h-9 cursor-pointer px-4 text-sm font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:active:scale-[0.96] pointer-coarse:min-h-11"
+            class="bg-accent text-on-accent outline-text rounded-pill px-group min-h-9 cursor-pointer text-sm font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:active:scale-[0.96] pointer-coarse:min-h-11"
             :aria-label="`Añadir ${WIDGETS[id].title} al inicio`"
             :data-catalog-add="id"
             @pointerdown.stop
@@ -86,7 +86,7 @@ const emit = defineEmits<{
     </NeonScrollArea>
 
     <p
-      class="border-line text-muted rounded-field border border-dashed px-4 py-3 text-center text-sm font-bold"
+      class="border-line text-muted rounded-field px-group py-sibling border border-dashed text-center text-sm font-bold"
       data-catalog-soon
     >
       Próximamente

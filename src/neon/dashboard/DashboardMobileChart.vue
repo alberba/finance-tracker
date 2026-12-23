@@ -133,7 +133,7 @@ function step(event: KeyboardEvent): void {
 </script>
 
 <template>
-  <figure class="m-0 flex w-full flex-col gap-1.5 px-4" :style="{ '--chart-series': color }">
+  <figure class="gap-item px-group m-0 flex w-full flex-col" :style="{ '--chart-series': color }">
     <div
       ref="plot"
       class="outline-accent relative h-40 cursor-crosshair rounded-xs select-none focus-visible:outline-2 focus-visible:outline-offset-4"
@@ -181,7 +181,7 @@ function step(event: KeyboardEvent): void {
         v-show="!reading"
         :key="note.text"
         class="text-muted pointer-events-none absolute -translate-x-full text-xs font-semibold whitespace-nowrap"
-        :class="note.below ? 'translate-y-1.5' : '-translate-y-[calc(100%+6px)]'"
+        :class="note.below ? 'translate-y-1.5' : '-translate-y-[calc(100%+var(--spacing-item))]'"
         :style="{ insetInlineStart: `${note.x}%`, top: `${note.top}%` }"
         aria-hidden="true"
         >{{ note.text }}</span
@@ -206,7 +206,7 @@ function step(event: KeyboardEvent): void {
       <span
         v-for="tick in axis"
         :key="tick.x"
-        class="absolute top-0.5 leading-4 whitespace-nowrap"
+        class="top-bond absolute leading-4 whitespace-nowrap"
         :class="reading && Math.abs(tick.x - reading.x) < 16 && 'opacity-0'"
         :style="{
           insetInlineStart: `${tick.x}%`,
@@ -216,7 +216,7 @@ function step(event: KeyboardEvent): void {
       >
       <span
         v-if="reading"
-        class="text-text bg-panel2 border-line rounded-pill absolute top-0 border px-2.5 leading-[18px] font-extrabold whitespace-nowrap"
+        class="text-text bg-panel2 border-line rounded-pill px-sibling absolute top-0 border leading-[18px] font-extrabold whitespace-nowrap"
         :style="{ insetInlineStart: `${reading.x}%`, translate: `${lean(reading.x)} 0` }"
         data-chart-readout
         >{{ reading.name }}</span

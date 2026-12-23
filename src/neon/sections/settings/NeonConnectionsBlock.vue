@@ -45,15 +45,15 @@ function onClosed(): void {
     description="Gestiona los servicios conectados a tu tracker."
   >
     <ul
-      class="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-4"
+      class="gap-group grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))]"
       aria-label="Servicios conectados"
     >
       <li v-for="provider in PROVIDERS" :key="provider.info.id" class="flex">
         <article
-          class="bg-panel border-line rounded-card flex min-w-0 flex-1 flex-col gap-3 border px-3 py-4 @lg:gap-3.5 @lg:px-6 @lg:py-[22px]"
+          class="bg-panel border-line rounded-card gap-sibling p-group @lg:gap-group @lg:p-card flex min-w-0 flex-1 flex-col border"
           :data-provider-card="provider.info.id"
         >
-          <div class="flex items-center gap-3.5">
+          <div class="gap-group flex items-center">
             <span
               class="bg-panel2 text-accent-text font-display grid size-[46px] shrink-0 place-items-center rounded-full text-[14px] font-bold"
               aria-hidden="true"
@@ -65,7 +65,7 @@ function onClosed(): void {
           <p class="text-muted text-note">{{ provider.info.description }}</p>
           <button
             type="button"
-            class="text-text outline-accent -mx-4 inline-flex min-h-11 items-center gap-2 self-start px-4 text-[15px] font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+            class="text-text outline-accent -mx-group gap-item px-group inline-flex min-h-11 items-center self-start text-[15px] font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
             :aria-label="provider.info.name"
             aria-haspopup="dialog"
             :data-provider-open="provider.info.id"

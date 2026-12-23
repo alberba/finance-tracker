@@ -42,8 +42,8 @@ defineExpose({ scroller })
         HIDE_NATIVE_BAR,
         scrollerClass,
         axis === 'x' ? 'overflow-x-auto' : 'min-h-0 flex-auto overflow-y-auto',
-        overflows && axis === 'x' && 'pointer-fine:pbe-4',
-        overflows && lane && 'pointer-fine:pe-2.5',
+        overflows && axis === 'x' && 'pointer-fine:pbe-group',
+        overflows && lane && 'pointer-fine:pe-sibling',
       ]"
     >
       <slot />
@@ -52,7 +52,7 @@ defineExpose({ scroller })
       ref="bar"
       :axis="axis"
       :scroller="scroller"
-      :class="lane && '[--bar-offset:-5px]'"
+      :class="lane && '[--bar-offset:-6px]'"
       @overflow="overflows = $event"
     />
   </div>

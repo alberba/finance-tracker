@@ -91,17 +91,17 @@ async function downloadPdf(): Promise<void> {
 }
 
 const fieldClass =
-  'bg-panel border-ctrl-line text-text outline-accent rounded-field min-h-[46px] w-full min-w-0 border px-3.5 text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
-const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
+  'bg-panel border-ctrl-line text-text outline-accent rounded-field min-h-[46px] w-full min-w-0 border px-group text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
+const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
 </script>
 
 <template>
   <NeonDetailPanel v-model:open="open" kicker="Exportar" title="Informe mensual">
-    <fieldset class="grid gap-3">
-      <legend class="text-muted text-label tracking-label mbe-3 font-extrabold uppercase">
+    <fieldset class="gap-sibling grid">
+      <legend class="text-muted text-label tracking-label mbe-sibling font-extrabold uppercase">
         Periodo
       </legend>
-      <div class="grid grid-cols-2 gap-3">
+      <div class="gap-sibling grid grid-cols-2">
         <label :class="labelClass">
           Desde
           <input
@@ -133,17 +133,17 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
       </p>
     </fieldset>
 
-    <section v-if="report" class="grid gap-3" aria-label="Qué incluye el informe">
-      <div class="bg-panel2 rounded-card grid gap-2 px-5 py-4" data-report-summary>
+    <section v-if="report" class="gap-sibling grid" aria-label="Qué incluye el informe">
+      <div class="bg-panel2 rounded-card gap-item px-card py-group grid" data-report-summary>
         <p class="text-muted text-[14px] font-bold">{{ report.periodLabel }} · {{ countLabel }}</p>
-        <dl class="grid grid-cols-2 gap-3">
-          <div class="grid gap-0.5">
+        <dl class="gap-sibling grid grid-cols-2">
+          <div class="gap-bond grid">
             <dt class="text-muted text-[13px] font-bold">Ingresos</dt>
             <dd class="font-display text-gain text-[18px] font-semibold tabular-nums">
               {{ formatMoney(report.summary.income, report.currency) }}
             </dd>
           </div>
-          <div class="grid gap-0.5">
+          <div class="gap-bond grid">
             <dt class="text-muted text-[13px] font-bold">Gastos</dt>
             <dd class="font-display text-text text-[18px] font-semibold tabular-nums">
               {{ formatMoney(report.summary.expense, report.currency) }}

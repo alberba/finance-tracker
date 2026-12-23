@@ -10,7 +10,7 @@ defineProps<{ rows: readonly CardRow[] }>()
     <li
       v-for="row in rows"
       :key="row.label"
-      class="border-line flex items-baseline justify-between gap-3 border-t py-2.5"
+      class="border-line gap-sibling py-sibling flex items-baseline justify-between border-t"
     >
       <span class="text-row font-bold">{{ row.label }}</span>
       <span

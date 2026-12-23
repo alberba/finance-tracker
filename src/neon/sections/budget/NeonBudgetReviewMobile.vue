@@ -91,12 +91,12 @@ function accept(category: ReviewCategory): void {
 }
 
 const segment =
-  'rounded-pill outline-accent pointer-coarse:min-h-11 min-h-9 min-w-0 flex-1 px-2 text-sm font-extrabold focus-visible:outline-2 focus-visible:-outline-offset-2'
+  'rounded-pill outline-accent pointer-coarse:min-h-11 min-h-9 min-w-0 flex-1 px-item text-sm font-extrabold focus-visible:outline-2 focus-visible:-outline-offset-2'
 </script>
 
 <template>
-  <div class="grid min-w-0 gap-4">
-    <div class="flex min-w-0 items-center gap-3">
+  <div class="gap-group grid min-w-0">
+    <div class="gap-sibling flex min-w-0 items-center">
       <button
         type="button"
         class="border-ctrl-line text-text outline-accent grid size-11 flex-none place-items-center rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2"
@@ -134,7 +134,7 @@ const segment =
     </NeonEmptyState>
 
     <template v-else>
-      <div class="grid gap-1 ps-0.5">
+      <div class="gap-bond ps-bond grid">
         <span class="text-muted text-label tracking-label font-extrabold uppercase">
           {{ monthName }} cerrado
         </span>
@@ -144,27 +144,27 @@ const segment =
           >{{ verdict.figure }}</span
         >
         <span class="text-muted text-[15px]">{{ verdict.note }}</span>
-        <p v-if="!from" class="text-muted mbs-1 text-[14px]">
+        <p v-if="!from" class="text-muted mbs-bond text-[14px]">
           Es un año ya cerrado: no queda ningún mes al que aplicar cambios.
         </p>
-        <p v-else class="text-muted mbs-1 text-[14px]">
+        <p v-else class="text-muted mbs-bond text-[14px]">
           Los cambios se aplican de {{ applyRangeProse(from) }}.
         </p>
       </div>
 
-      <ul class="grid gap-3">
+      <ul class="gap-sibling grid">
         <li
           v-for="category in exceptions"
           :key="category.categoryId"
-          class="bg-panel border-line grid rounded-[22px] border px-3 py-4"
+          class="bg-panel border-line p-group grid rounded-[22px] border"
         >
           <button
             type="button"
-            class="text-text outline-accent grid min-h-11 gap-1 rounded-2xl text-start focus-visible:outline-2 focus-visible:outline-offset-4"
+            class="text-text outline-accent gap-bond grid min-h-11 rounded-2xl text-start focus-visible:outline-2 focus-visible:outline-offset-4"
             aria-haspopup="dialog"
             @click="openSheet(category)"
           >
-            <span class="flex items-center justify-between gap-2 text-[18px] font-extrabold">
+            <span class="gap-item flex items-center justify-between text-[18px] font-extrabold">
               <span>{{ category.category }}</span>
               <svg
                 class="text-muted size-[18px] flex-none"
@@ -188,9 +188,9 @@ const segment =
             </span>
           </button>
 
-          <div v-if="!decided(category)" class="grid gap-3.5 pbs-3.5">
-            <span role="img" :aria-label="barsLabel(category)" class="grid gap-1.5">
-              <span class="relative flex h-[84px] items-end gap-[3px]" aria-hidden="true">
+          <div v-if="!decided(category)" class="gap-group pbs-group grid">
+            <span role="img" :aria-label="barsLabel(category)" class="gap-item grid">
+              <span class="gap-bond relative flex h-[84px] items-end" aria-hidden="true">
                 <span
                   v-for="bar in category.bars"
                   :key="bar.month"
@@ -215,7 +215,7 @@ const segment =
             <div
               role="group"
               :aria-label="`Qué hacer con el presupuesto de ${category.category}`"
-              class="bg-panel2 rounded-pill flex gap-[3px] p-[3px]"
+              class="bg-panel2 rounded-pill gap-bond p-bond flex"
             >
               <button
                 type="button"
@@ -238,12 +238,12 @@ const segment =
           <div
             v-else
             role="status"
-            class="border-line mbs-3 flex items-center justify-between gap-3 border-t pbs-2"
+            class="border-line mbs-sibling gap-sibling pbs-item flex items-center justify-between border-t"
           >
             <span class="text-accent-text text-[15px] font-extrabold">{{ decided(category) }}</span>
             <button
               type="button"
-              class="text-muted outline-accent min-h-11 flex-none px-1 text-[14px] font-bold underline underline-offset-4 focus-visible:outline-2"
+              class="text-muted outline-accent px-bond min-h-11 flex-none text-[14px] font-bold underline underline-offset-4 focus-visible:outline-2"
               :aria-label="`Cambiar la decisión sobre ${category.category}`"
               @click="review.reopen(category)"
             >
@@ -256,7 +256,7 @@ const segment =
       <section v-if="inOrder.length" class="grid">
         <button
           type="button"
-          class="text-text outline-accent flex min-h-14 items-center justify-between gap-3 text-[16px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2"
+          class="text-text outline-accent gap-sibling flex min-h-14 items-center justify-between text-[16px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2"
           :aria-expanded="showInOrder"
           @click="showInOrder = !showInOrder"
         >
@@ -269,11 +269,11 @@ const segment =
           <li v-for="category in inOrder" :key="category.categoryId" class="border-line border-t">
             <button
               type="button"
-              class="text-text outline-accent grid min-h-15 w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 py-2 text-start focus-visible:outline-2 focus-visible:-outline-offset-2"
+              class="text-text outline-accent gap-sibling py-item grid min-h-15 w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center text-start focus-visible:outline-2 focus-visible:-outline-offset-2"
               aria-haspopup="dialog"
               @click="openSheet(category)"
             >
-              <span class="grid min-w-0 gap-px">
+              <span class="gap-bond grid min-w-0">
                 <span class="text-[15px] font-bold">{{ category.category }}</span>
                 <span
                   class="text-[13px] font-bold"
@@ -303,7 +303,7 @@ const segment =
 
       <div
         data-bottom-dock
-        class="bg-panel border-line shadow-float sticky bottom-[calc(92px+env(safe-area-inset-bottom,0px))] z-20 flex items-center gap-3 rounded-[20px] border py-2.5 ps-[18px] pe-3"
+        class="bg-panel border-line shadow-float gap-sibling py-sibling ps-group pe-sibling sticky bottom-[calc(96px+env(safe-area-inset-bottom,0px))] z-20 flex items-center rounded-[20px] border"
       >
         <div class="grid min-w-0 flex-1">
           <span class="text-muted text-[12px] font-bold">Presupuesto mensual</span>
@@ -324,8 +324,8 @@ const segment =
           shown.deviation
         }}</b>
       </p>
-      <div role="img" :aria-label="barsLabel(shown)" class="grid gap-1.5">
-        <div class="relative flex h-[104px] items-end gap-[3px]" aria-hidden="true">
+      <div role="img" :aria-label="barsLabel(shown)" class="gap-item grid">
+        <div class="gap-bond relative flex h-[104px] items-end" aria-hidden="true">
           <span
             v-for="bar in shown.bars"
             :key="bar.month"
@@ -338,7 +338,7 @@ const segment =
             :style="{ bottom: `${shown.planLine}%` }"
           ></span>
         </div>
-        <div class="text-faint flex gap-[3px] text-[11px] font-bold" aria-hidden="true">
+        <div class="text-faint gap-bond flex text-[11px] font-bold" aria-hidden="true">
           <span v-for="bar in shown.bars" :key="bar.month" class="flex-1 text-center">{{
             MONTH_INITIALS[monthIndex(bar.month)]
           }}</span>
@@ -348,7 +348,7 @@ const segment =
       <div
         role="group"
         :aria-label="`Qué hacer con el presupuesto de ${shown.category}`"
-        class="bg-panel2 rounded-pill flex gap-[3px] p-[3px]"
+        class="bg-panel2 rounded-pill gap-bond p-bond flex"
       >
         <button
           v-for="option in DECISION_OPTIONS"
@@ -364,14 +364,14 @@ const segment =
           {{ option.label }}
         </button>
       </div>
-      <label v-if="review.showAmount(shown)" class="text-muted grid gap-1.5 text-[13px] font-bold">
+      <label v-if="review.showAmount(shown)" class="text-muted gap-item grid text-[13px] font-bold">
         <span>Nuevo presupuesto</span>
-        <span class="flex items-center gap-2">
+        <span class="gap-item flex items-center">
           <input
             type="text"
             inputmode="decimal"
             :value="review.draftOf(shown)"
-            class="border-ctrl-line bg-panel text-text font-display outline-accent min-h-[46px] w-full min-w-0 flex-1 rounded-[14px] border px-3.5 text-end text-base font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
+            class="border-ctrl-line bg-panel text-text font-display outline-accent px-group min-h-[46px] w-full min-w-0 flex-1 rounded-[14px] border text-end text-base font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
             @input="review.setDraft(shown, ($event.target as HTMLInputElement).value)"
           />
           <span aria-hidden="true" class="text-muted text-base">€</span>

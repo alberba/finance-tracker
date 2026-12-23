@@ -41,9 +41,9 @@ const CHOICES: ReadonlyArray<{ value: Choice; label: string }> = [
 </script>
 
 <template>
-  <div class="grid gap-5">
+  <div class="gap-card grid">
     <div
-      class="bg-panel2 rounded-pill flex flex-wrap gap-[3px] justify-self-start p-[3px]"
+      class="bg-panel2 rounded-pill gap-bond p-bond flex flex-wrap justify-self-start"
       role="group"
       aria-label="¿Inviertes?"
     >
@@ -51,7 +51,7 @@ const CHOICES: ReadonlyArray<{ value: Choice; label: string }> = [
         v-for="item in CHOICES"
         :key="item.value"
         type="button"
-        class="rounded-pill outline-accent text-soft aria-pressed:bg-sel-bg aria-pressed:text-sel-text min-h-10 px-4.5 text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2"
+        class="rounded-pill outline-accent text-soft aria-pressed:bg-sel-bg aria-pressed:text-sel-text px-group min-h-10 text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2"
         :aria-pressed="choice === item.value"
         @click="choice = item.value"
       >
@@ -79,7 +79,7 @@ const CHOICES: ReadonlyArray<{ value: Choice; label: string }> = [
       <li
         v-for="provider in PROVIDERS"
         :key="provider.info.id"
-        class="frame:px-7 flex min-h-[76px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3"
+        class="frame:px-card gap-x-group gap-y-item px-group py-sibling flex min-h-[76px] flex-wrap items-center"
       >
         <div class="grid min-w-0 flex-1 basis-[260px]">
           <span class="text-[16px] font-bold">{{ provider.info.name }}</span>

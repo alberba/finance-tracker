@@ -93,8 +93,8 @@ function onKey(event: KeyboardEvent): void {
 </script>
 
 <template>
-  <div class="grid gap-5">
-    <div v-if="row" class="grid gap-1" aria-live="polite" data-detail-month>
+  <div class="gap-group grid">
+    <div v-if="row" class="gap-bond grid" aria-live="polite" data-detail-month>
       <span class="text-muted text-[13px] font-bold">{{ row.name }}</span>
       <span
         :key="row.month"
@@ -116,7 +116,7 @@ function onKey(event: KeyboardEvent): void {
         ref="chartEl"
         role="radiogroup"
         :aria-label="`Gasto mensual de ${detail.category} en ${year}`"
-        class="border-grid relative grid touch-none grid-cols-12 items-end gap-1.5 border-b pe-12"
+        class="border-grid gap-item relative grid touch-none grid-cols-12 items-end border-b pe-12"
         :style="{ blockSize: `${barsHeight}px` }"
         @keydown="onKey"
         @pointerdown="onPointer"
@@ -128,7 +128,7 @@ function onKey(event: KeyboardEvent): void {
           aria-hidden="true"
         >
           <span
-            class="text-muted font-display bg-panel absolute inset-e-0 -translate-y-1/2 ps-1.5 text-[12px] font-semibold"
+            class="text-muted font-display bg-panel ps-item absolute inset-e-0 -translate-y-1/2 text-[12px] font-semibold"
             style="inset-block-start: 0"
           >
             {{ formatMoney(detail.plan) }}
@@ -158,7 +158,7 @@ function onKey(event: KeyboardEvent): void {
           ></span>
         </span>
       </div>
-      <div class="grid grid-cols-12 gap-1.5 pe-12 pt-1.5" aria-hidden="true">
+      <div class="gap-item pt-item grid grid-cols-12 pe-12" aria-hidden="true">
         <span
           v-for="bar in detail.bars"
           :key="bar.month"
@@ -170,8 +170,8 @@ function onKey(event: KeyboardEvent): void {
       </div>
     </div>
 
-    <dl class="border-line m-0 grid grid-cols-2 border-t pt-3">
-      <div class="grid min-w-0 gap-0.5">
+    <dl class="border-line pt-sibling m-0 grid grid-cols-2 border-t">
+      <div class="gap-bond grid min-w-0">
         <dt class="text-muted text-[13px]">Media al mes</dt>
         <dd
           class="font-display m-0 truncate text-[16px] font-semibold"
@@ -182,7 +182,7 @@ function onKey(event: KeyboardEvent): void {
           {{ detail.average === null ? '—' : formatMoney(detail.average) }}
         </dd>
       </div>
-      <div class="border-line grid min-w-0 gap-0.5 border-s ps-3.5">
+      <div class="border-line gap-bond ps-group grid min-w-0 border-s">
         <dt class="text-muted text-[13px]">En {{ year }}</dt>
         <dd class="font-display m-0 truncate text-[16px] font-semibold">
           {{ formatMoney(detail.yearToDate) }}

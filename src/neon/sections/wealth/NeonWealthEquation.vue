@@ -14,7 +14,7 @@ defineProps<{
 <template>
   <section
     aria-label="Ecuación del balance"
-    class="border-line text-muted flex flex-wrap items-baseline gap-x-3 gap-y-2 border-y py-4 text-[16px]"
+    class="border-line text-muted gap-x-sibling gap-y-item py-group flex flex-wrap items-baseline border-y text-[16px]"
     data-wealth-equation
   >
     <span class="whitespace-nowrap">
@@ -24,25 +24,25 @@ defineProps<{
       }}</b>
     </span>
     <span class="whitespace-nowrap">
-      <span class="font-display me-2" aria-hidden="true">+</span>Inversión
+      <span class="font-display me-item" aria-hidden="true">+</span>Inversión
       <b class="font-display text-text text-[16px] font-semibold tabular-nums">{{
         formatMoney(totals.investment)
       }}</b>
     </span>
     <span class="whitespace-nowrap">
-      <span class="font-display me-2" aria-hidden="true">−</span>Pasivos
+      <span class="font-display me-item" aria-hidden="true">−</span>Pasivos
       <b class="font-display text-text text-[16px] font-semibold tabular-nums">{{
         formatMoney(totals.liability)
       }}</b>
     </span>
     <span class="whitespace-nowrap">
-      <span class="font-display me-2" aria-hidden="true">=</span>Patrimonio
+      <span class="font-display me-item" aria-hidden="true">=</span>Patrimonio
       <b class="font-display text-text text-[22px] font-bold tabular-nums" data-wealth-net>{{
         formatMoney(totals.net)
       }}</b>
     </span>
     <span
-      class="text-soft text-note ms-auto flex items-center gap-2 font-bold whitespace-nowrap"
+      class="text-soft text-note gap-item ms-auto flex items-center font-bold whitespace-nowrap"
       data-wealth-status
     >
       <span

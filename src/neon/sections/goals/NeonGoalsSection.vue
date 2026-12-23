@@ -148,10 +148,10 @@ function remove(id: string): void {
   <section
     v-show="isActive"
     id="goals"
-    class="@container mx-auto grid w-full max-w-[1480px] min-w-0 content-start gap-6"
+    class="gap-card @container mx-auto grid w-full max-w-[1480px] min-w-0 content-start"
     aria-labelledby="goals-title"
   >
-    <header class="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+    <header class="gap-x-card gap-y-group flex flex-wrap items-center justify-between">
       <h1
         id="goals-title"
         tabindex="-1"
@@ -159,7 +159,7 @@ function remove(id: string): void {
       >
         Objetivos
       </h1>
-      <div class="flex flex-wrap gap-2.5">
+      <div class="gap-sibling flex flex-wrap">
         <NeonButton v-if="plans.length" @click="splitOpen = true">Repartir el ahorro</NeonButton>
         <NeonButton variant="primary" @click="openForm(null)">
           <svg
@@ -183,7 +183,10 @@ function remove(id: string): void {
     </NeonEmptyState>
 
     <template v-else>
-      <ul class="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-5" aria-label="Objetivos">
+      <ul
+        class="gap-card grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))]"
+        aria-label="Objetivos"
+      >
         <li v-for="column in columns" :key="column.id">
           <NeonGoalColumn
             :column="column"

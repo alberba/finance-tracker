@@ -43,31 +43,31 @@ function openMovement(transactionId: string | null): void {
 <template>
   <NeonDetailPanel v-model:open="open" title="Historial de la regla" kicker="Recurrente">
     <template v-if="history">
-      <div class="grid gap-1" data-rule-history-summary>
+      <div class="gap-bond grid" data-rule-history-summary>
         <h3 class="font-display text-[20px] font-semibold">{{ history.name }}</h3>
         <p class="text-muted text-note">{{ history.detail }} · {{ history.frequency }}</p>
         <p class="text-soft text-note font-bold" data-rule-history-next>{{ history.nextLabel }}</p>
       </div>
-      <section v-if="history.occurrences.length" class="grid gap-2" aria-label="Ocurrencias">
+      <section v-if="history.occurrences.length" class="gap-item grid" aria-label="Ocurrencias">
         <h4 class="text-label tracking-label text-muted font-extrabold uppercase">Ocurrencias</h4>
-        <ul class="grid list-none gap-2.5">
+        <ul class="gap-sibling grid list-none">
           <li
             v-for="occurrence in history.occurrences"
             :key="occurrence.id"
-            class="border-line grid gap-1.5 border-t pbs-3"
+            class="border-line gap-item pbs-sibling grid border-t"
             :data-occurrence-id="occurrence.id"
             :data-occurrence-status="occurrence.status"
           >
-            <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <div class="gap-x-sibling gap-y-bond flex flex-wrap items-baseline justify-between">
               <span class="text-[15px] font-bold">{{ occurrence.description }}</span>
               <span
-                class="rounded-pill text-meta inline-flex px-2 py-0.5 font-extrabold"
+                class="rounded-pill text-meta px-item py-bond inline-flex font-extrabold"
                 :class="occurrence.fulfilled ? 'bg-panel2 text-gain' : 'bg-panel2 text-muted'"
                 data-occurrence-status-label
                 >{{ occurrence.statusLabel }}</span
               >
             </div>
-            <div class="text-muted text-note flex flex-wrap items-baseline gap-x-2">
+            <div class="text-muted text-note gap-x-item flex flex-wrap items-baseline">
               <span>{{ occurrence.dateLabel }}</span>
               <span aria-hidden="true">·</span>
               <span class="font-display text-soft font-semibold tabular-nums">{{
@@ -76,7 +76,7 @@ function openMovement(transactionId: string | null): void {
             </div>
             <div
               v-if="occurrence.linked && occurrence.movementLabel"
-              class="flex flex-wrap items-center justify-between gap-2"
+              class="gap-item flex flex-wrap items-center justify-between"
             >
               <span class="text-soft text-note" data-occurrence-movement>{{
                 occurrence.movementLabel

@@ -135,8 +135,8 @@ function savePlan(plan: number[]): void {
 </script>
 
 <template>
-  <div class="@container grid min-w-0 content-start gap-5">
-    <NeonButton class="justify-self-start ps-2.5" @click="screens.go('month')">
+  <div class="gap-card @container grid min-w-0 content-start">
+    <NeonButton class="-ms-sibling ps-sibling justify-self-start" @click="screens.go('month')">
       <svg
         class="size-[18px]"
         viewBox="0 0 24 24"
@@ -152,7 +152,7 @@ function savePlan(plan: number[]): void {
       Este mes
     </NeonButton>
 
-    <header class="grid min-w-0 gap-1.5">
+    <header class="gap-item grid min-w-0">
       <p class="text-muted text-label tracking-label font-extrabold uppercase">
         Planificación anual · {{ viewModel.year }}
       </p>
@@ -168,11 +168,11 @@ function savePlan(plan: number[]): void {
       </p>
     </header>
 
-    <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
+    <div class="gap-x-group gap-y-sibling flex flex-wrap items-center">
       <div
         role="tablist"
         aria-label="Tipo de presupuesto"
-        class="bg-panel2 rounded-pill inline-flex max-w-full gap-[3px] p-[3px]"
+        class="bg-panel2 rounded-pill gap-bond p-bond inline-flex max-w-full"
         @keydown="onTypeKey"
       >
         <button
@@ -184,7 +184,7 @@ function savePlan(plan: number[]): void {
           :aria-selected="type === tab.id"
           :aria-controls="`budget-panel-${tab.id}`"
           :tabindex="type === tab.id ? 0 : -1"
-          class="outline-accent rounded-pill inline-flex min-h-[38px] items-center gap-2 px-4 text-[14px] font-extrabold whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2"
+          class="outline-accent rounded-pill gap-item px-group inline-flex min-h-[38px] items-center text-[14px] font-extrabold whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2"
           :class="type === tab.id ? 'bg-sel-bg text-sel-text' : 'text-soft'"
           @click="pickType(tab.id)"
         >
@@ -201,14 +201,14 @@ function savePlan(plan: number[]): void {
       <div
         role="group"
         aria-label="Vista"
-        class="bg-panel2 rounded-pill inline-flex gap-[3px] p-[3px]"
+        class="bg-panel2 rounded-pill gap-bond p-bond inline-flex"
       >
         <button
           v-for="id in VIEWS"
           :key="id"
           type="button"
           :aria-pressed="view === id"
-          class="outline-accent rounded-pill min-h-[38px] px-4 text-[14px] font-extrabold focus-visible:outline-2 focus-visible:-outline-offset-2"
+          class="outline-accent rounded-pill px-group min-h-[38px] text-[14px] font-extrabold focus-visible:outline-2 focus-visible:-outline-offset-2"
           :class="view === id ? 'bg-sel-bg text-sel-text' : 'text-soft'"
           @click="view = id"
         >
@@ -216,8 +216,8 @@ function savePlan(plan: number[]): void {
         </button>
       </div>
 
-      <div class="ms-auto flex items-center gap-3">
-        <div v-if="nav.arrows" class="flex items-center gap-2">
+      <div class="gap-sibling ms-auto flex items-center">
+        <div v-if="nav.arrows" class="gap-item flex items-center">
           <button
             type="button"
             class="border-ctrl-line text-text outline-accent grid size-11 place-items-center rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-35"
@@ -271,7 +271,7 @@ function savePlan(plan: number[]): void {
       :id="`budget-panel-${type}`"
       role="tabpanel"
       :aria-labelledby="`budget-tab-${type}-button`"
-      class="grid min-w-0 gap-5"
+      class="gap-card grid min-w-0"
     >
       <NeonEmptyState v-if="needsCategories" role="status">
         Añade categorías de {{ TYPE_LABEL[type].toLowerCase() }} para planificar este presupuesto.
@@ -285,7 +285,7 @@ function savePlan(plan: number[]): void {
           <div
             v-for="(figure, index) in summary"
             :key="figure.label"
-            class="border-line grid min-w-0 gap-1.5 px-6"
+            class="border-line gap-item px-card grid min-w-0"
             :class="index === 0 ? 'ps-0' : 'border-s'"
           >
             <span class="text-muted text-[14px]">{{ figure.label }}</span>

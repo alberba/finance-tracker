@@ -157,19 +157,19 @@ onBeforeUnmount(() => {
 
 <template>
   <section
-    class="bg-panel border-line rounded-card frame:gap-[18px] frame:px-7 frame:pbs-6 frame:pbe-5 @container/evolution grid min-w-0 content-start gap-3 border px-4 py-4"
+    class="bg-panel border-line rounded-card frame:gap-group frame:px-card frame:pbs-card frame:pbe-card gap-sibling p-group @container/evolution grid min-w-0 content-start border"
     aria-labelledby="wealth-evolution-title"
   >
-    <header class="flex items-center justify-between gap-x-4 gap-y-2">
+    <header class="gap-x-group gap-y-item flex items-center justify-between">
       <div ref="root" class="relative min-w-0">
         <div class="text-block-title flex flex-wrap items-center font-extrabold">
           <h2 id="wealth-evolution-title">Evolución del patrimonio</h2>
           <span class="inline-flex items-center whitespace-nowrap">
-            <span class="text-muted mx-1" aria-hidden="true">·</span>
+            <span class="text-muted mx-bond" aria-hidden="true">·</span>
             <button
               ref="trigger"
               type="button"
-              class="text-accent-text outline-accent decoration-ctrl-line inline-flex min-h-11 items-center gap-1 rounded-sm whitespace-nowrap underline decoration-2 underline-offset-[5px] focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-[text-decoration-color] pointer-fine:hover:decoration-current"
+              class="text-accent-text outline-accent decoration-ctrl-line gap-bond inline-flex min-h-11 items-center rounded-sm whitespace-nowrap underline decoration-2 underline-offset-[5px] focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-[text-decoration-color] pointer-fine:hover:decoration-current"
               :class="menuOpen && 'decoration-current'"
               :aria-expanded="menuOpen"
               aria-haspopup="dialog"
@@ -200,9 +200,9 @@ onBeforeUnmount(() => {
           ref="menu"
           role="dialog"
           aria-label="Rango de la gráfica"
-          class="bg-panel border-line rounded-popover shadow-float motion-safe:animate-pop-in absolute inset-s-0 z-30 mbs-1.5 grid w-max max-w-[calc(100cqi-8px)] origin-top-left border p-1.5"
+          class="bg-panel border-line rounded-popover shadow-float motion-safe:animate-pop-in mbs-item p-item absolute inset-s-0 z-30 grid w-max max-w-[calc(100cqi-8px)] origin-top-left border"
         >
-          <div class="grid grid-cols-7 gap-1" role="group" aria-label="Rangos">
+          <div class="gap-bond grid grid-cols-7" role="group" aria-label="Rangos">
             <button
               v-for="item in EVOLUTION_RANGES"
               :key="item.value"
@@ -210,7 +210,7 @@ onBeforeUnmount(() => {
               :aria-pressed="range === item.value"
               :disabled="!available.has(item.value)"
               :aria-label="item.label"
-              class="outline-accent pointer-fine:hover:bg-panel2 grid min-h-11 min-w-11 place-items-center rounded-[10px] px-2 text-[13px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-35 motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.96]"
+              class="outline-accent pointer-fine:hover:bg-panel2 px-item grid min-h-11 min-w-11 place-items-center rounded-[10px] text-[13px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-35 motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.96]"
               :class="
                 range === item.value
                   ? 'bg-sel-bg text-sel-text pointer-fine:hover:bg-sel-bg'
@@ -248,15 +248,15 @@ onBeforeUnmount(() => {
     </header>
 
     <template v-if="reading && chosen">
-      <div class="flex flex-wrap items-end gap-x-7 gap-y-2.5">
+      <div class="gap-x-card gap-y-sibling flex flex-wrap items-end">
         <p
           class="font-display text-[clamp(1.25rem,6cqi,2.75rem)] leading-[1.05] font-semibold tracking-[-0.035em] wrap-anywhere tabular-nums"
           data-wealth-evolution-value
         >
           {{ money(reading.value) }}
         </p>
-        <dl class="flex gap-6 pbe-1">
-          <div class="grid min-w-0 gap-px">
+        <dl class="gap-card pbe-bond flex">
+          <div class="gap-bond grid min-w-0">
             <dt class="text-muted text-meta">En {{ monthName(reading).toLowerCase() }}</dt>
             <dd
               class="font-display text-[15px] font-semibold whitespace-nowrap tabular-nums"
@@ -270,7 +270,7 @@ onBeforeUnmount(() => {
           <div
             v-if="rangeChange !== null"
             :key="range"
-            class="motion-safe:animate-swap grid min-w-0 gap-px"
+            class="motion-safe:animate-swap gap-bond grid min-w-0"
           >
             <dt class="text-muted text-meta">{{ option.since }}</dt>
             <dd

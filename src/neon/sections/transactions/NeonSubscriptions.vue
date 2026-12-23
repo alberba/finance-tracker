@@ -194,16 +194,16 @@ function confirmDelete(): void {
 defineExpose({ openNew })
 
 const fieldClass =
-  'bg-panel border-ctrl-line text-text outline-accent rounded-field min-h-[46px] w-full min-w-0 border px-3.5 text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
-const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
+  'bg-panel border-ctrl-line text-text outline-accent rounded-field min-h-[46px] w-full min-w-0 border px-group text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
+const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
 </script>
 
 <template>
   <div class="subscriptions @container/subscriptions grid min-w-0">
-    <div class="subscriptions-body grid min-w-0 items-start gap-5">
+    <div class="subscriptions-body gap-card grid min-w-0 items-start">
       <div
         v-if="!desktopFrame"
-        class="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3"
+        class="gap-sibling grid grid-cols-[repeat(2,minmax(0,1fr))]"
         aria-label="Lo que comprometen"
         role="group"
       >
@@ -213,7 +213,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
             { label: 'Proyección anual', value: summary.annual },
           ]"
           :key="tile.label"
-          class="bg-panel border-line rounded-card grid min-w-0 gap-1.5 border px-3.5 py-4"
+          class="bg-panel border-line rounded-card gap-item p-group grid min-w-0 border"
         >
           <p class="text-muted text-[13px] font-bold">{{ tile.label }}</p>
           <p
@@ -230,7 +230,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
         data-subscription-list
       >
         <div
-          class="sub-grid text-muted text-label border-line hidden min-h-[46px] items-center border-b px-6 font-extrabold tracking-[0.08em] uppercase @min-[720px]/subscriptions:grid"
+          class="sub-grid text-muted text-label border-line px-card hidden min-h-[46px] items-center border-b font-extrabold tracking-[0.08em] uppercase @min-[720px]/subscriptions:grid"
           aria-hidden="true"
         >
           <span>Suscripción</span>
@@ -242,7 +242,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
         <template v-for="(group, index) in groups" :key="group.key">
           <div
             v-if="group.key === 'paused'"
-            class="border-line flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-3.5 pbs-5 pbe-2 @min-[560px]/subscriptions:px-6"
+            class="border-line gap-x-sibling gap-y-bond px-group pbs-card pbe-item @min-[560px]/subscriptions:px-card flex flex-wrap items-baseline justify-between"
             :class="index > 0 && 'border-t'"
           >
             <h3 class="text-muted text-label font-extrabold tracking-[0.08em] uppercase">
@@ -254,7 +254,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
             v-for="row in group.rows"
             :key="row.id"
             type="button"
-            class="sub-row border-line text-text outline-accent hover:bg-panel2/60 grid min-h-16 w-full min-w-0 items-center gap-x-3 gap-y-0.5 border-t px-3.5 py-2.5 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 @min-[560px]/subscriptions:px-6"
+            class="sub-row border-line text-text outline-accent hover:bg-panel2/60 gap-x-sibling gap-y-bond px-group py-item @min-[560px]/subscriptions:px-card grid min-h-16 w-full min-w-0 items-center border-t text-start focus-visible:outline-2 focus-visible:-outline-offset-2"
             :class="[
               group.key === 'active' && 'first-of-type:border-t-0',
               !row.active && 'text-muted',
@@ -263,7 +263,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
             :data-subscription-id="row.id"
             @click="openDetail(row.id)"
           >
-            <span class="sub-name grid min-w-0 gap-0.5">
+            <span class="sub-name gap-bond grid min-w-0">
               <span class="truncate text-[16px] font-bold" :class="row.active ? '' : 'text-soft'">
                 {{ row.name }}
               </span>
@@ -284,7 +284,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
             >
               {{ row.amount }}
             </span>
-            <span class="sub-monthly grid justify-items-end gap-0.5">
+            <span class="sub-monthly gap-bond grid justify-items-end">
               <span class="font-display text-[16px] font-semibold whitespace-nowrap tabular-nums">
                 {{ row.monthly }}
                 <span
@@ -311,7 +311,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
           </button>
           <div
             v-if="group.key === 'active'"
-            class="sub-total bg-panel2 border-line hidden min-h-12 items-center gap-x-3 border-t px-3.5 text-[15px] font-extrabold @min-[560px]/subscriptions:px-6 @min-[720px]/subscriptions:grid"
+            class="sub-total bg-panel2 border-line gap-x-sibling px-group @min-[560px]/subscriptions:px-card hidden min-h-12 items-center border-t text-[15px] font-extrabold @min-[720px]/subscriptions:grid"
           >
             <span
               >{{ group.rows.length }} {{ group.rows.length === 1 ? 'activa' : 'activas' }}</span
@@ -334,9 +334,9 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
       <aside
         v-if="rows.some((row) => row.active)"
         aria-label="Resumen de suscripciones"
-        class="subscriptions-aside bg-panel border-line rounded-card grid gap-5 self-start border px-3.5 py-4 @min-[560px]/subscriptions:px-6 @min-[560px]/subscriptions:py-[22px]"
+        class="subscriptions-aside bg-panel border-line rounded-card gap-group p-group @min-[560px]/subscriptions:gap-card @min-[560px]/subscriptions:p-card grid self-start border"
       >
-        <div v-if="desktopFrame" class="grid gap-2">
+        <div v-if="desktopFrame" class="gap-item grid">
           <p class="text-muted text-[14px] font-bold">Comprometido al mes</p>
           <p class="text-figure-lg font-semibold" data-subscriptions-monthly>
             <NeonFigure :value="summary.monthly" />
@@ -345,24 +345,24 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
         </div>
         <section
           aria-labelledby="subscriptions-upcoming-title"
-          class="grid gap-1.5"
-          :class="desktopFrame && 'border-line order-last border-t pbs-5'"
+          class="gap-item grid"
+          :class="desktopFrame && 'border-line pbs-card order-last border-t'"
         >
           <h3 id="subscriptions-upcoming-title" class="text-[18px] font-extrabold">
             Próximos cobros
           </h3>
-          <ul v-if="summary.upcoming.length" class="grid gap-1">
+          <ul v-if="summary.upcoming.length" class="gap-bond grid">
             <li
               v-for="charge in summary.upcoming"
               :key="charge.id"
-              class="border-line flex min-w-0 items-center gap-3.5 py-2.5 [&+li]:border-t"
+              class="border-line gap-group py-sibling flex min-w-0 items-center [&+li]:border-t"
             >
               <span
                 class="font-display min-w-16 shrink-0 text-[14px] font-semibold whitespace-nowrap tabular-nums"
               >
                 {{ charge.date }}
               </span>
-              <span class="grid min-w-0 flex-1 gap-0.5">
+              <span class="gap-bond grid min-w-0 flex-1">
                 <span class="truncate text-[15px] font-bold">{{ charge.name }}</span>
                 <span class="text-muted text-[13px]">{{ charge.when }}</span>
               </span>
@@ -378,9 +378,9 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
 
         <section
           aria-labelledby="subscriptions-months-title"
-          class="border-line grid gap-2 border-t pbs-5"
+          class="border-line gap-item pbs-card grid border-t"
         >
-          <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <div class="gap-x-sibling gap-y-bond flex flex-wrap items-baseline justify-between">
             <h3 id="subscriptions-months-title" class="text-[18px] font-extrabold">
               Próximos 12 meses
             </h3>
@@ -392,14 +392,14 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
             </p>
           </div>
           <ol
-            class="grid h-28 grid-cols-[repeat(12,minmax(0,1fr))] items-end gap-1.5"
+            class="gap-item grid h-28 grid-cols-[repeat(12,minmax(0,1fr))] items-end"
             aria-label="Cobros de cada mes"
             data-subscription-months
           >
             <li
               v-for="month in summary.months"
               :key="month.key"
-              class="flex h-full flex-col items-center justify-end gap-1.5"
+              class="gap-item flex h-full flex-col items-center justify-end"
               :aria-label="month.title"
             >
               <span
@@ -429,7 +429,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
       <form
         v-if="mode === 'new' || mode === 'edit'"
         id="neon-subscription-form"
-        class="grid gap-4"
+        class="gap-group grid"
         novalidate
         @submit.prevent="save"
       >
@@ -437,7 +437,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
           Nombre
           <input v-model="form.name" name="name" maxlength="80" :class="fieldClass" />
         </label>
-        <div class="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3">
+        <div class="gap-sibling grid grid-cols-[repeat(2,minmax(0,1fr))]">
           <label :class="labelClass">
             Importe
             <input
@@ -502,7 +502,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
           <div
             v-for="field in fields"
             :key="field.label"
-            class="border-line flex justify-between gap-3 border-t py-[9px]"
+            class="border-line gap-sibling py-item flex justify-between border-t"
           >
             <dt class="text-muted">{{ field.label }}</dt>
             <dd class="text-end font-bold">{{ field.value }}</dd>
@@ -555,12 +555,12 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
   .sub-grid,
   .sub-row {
     grid-template-columns: minmax(0, 1fr) 96px 112px 112px 120px;
-    column-gap: 16px;
+    column-gap: var(--spacing-group);
   }
 
   .sub-total {
     grid-template-columns: minmax(0, 1fr) 112px 120px;
-    column-gap: 16px;
+    column-gap: var(--spacing-group);
   }
 }
 
@@ -571,7 +571,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
 
   .subscriptions-aside {
     position: sticky;
-    inset-block-start: 24px;
+    inset-block-start: var(--spacing-card);
   }
 }
 </style>

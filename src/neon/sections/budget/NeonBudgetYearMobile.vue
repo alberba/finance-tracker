@@ -91,8 +91,8 @@ const circle =
 </script>
 
 <template>
-  <div class="grid min-w-0 content-start gap-4">
-    <NeonButton class="justify-self-start ps-2.5" @click="screens.go('month')">
+  <div class="gap-group grid min-w-0 content-start">
+    <NeonButton class="ps-sibling justify-self-start" @click="screens.go('month')">
       <svg
         class="size-[18px]"
         viewBox="0 0 24 24"
@@ -108,7 +108,7 @@ const circle =
       Este mes
     </NeonButton>
 
-    <header class="grid min-w-0 gap-1.5">
+    <header class="gap-item grid min-w-0">
       <p class="text-muted text-label tracking-label font-extrabold uppercase">
         Planificación anual · {{ viewModel.year }}
       </p>
@@ -127,14 +127,14 @@ const circle =
     <div
       role="group"
       aria-label="Tipo de presupuesto"
-      class="bg-panel2 rounded-pill flex gap-[3px] p-[3px]"
+      class="bg-panel2 rounded-pill gap-bond p-bond flex"
     >
       <button
         v-for="id in BUDGET_TYPES"
         :key="id"
         type="button"
         :aria-pressed="type === id"
-        class="outline-accent rounded-pill min-h-11 min-w-0 flex-1 px-1 text-[13px] font-extrabold focus-visible:outline-2 focus-visible:-outline-offset-2"
+        class="outline-accent rounded-pill px-bond min-h-11 min-w-0 flex-1 text-[13px] font-extrabold focus-visible:outline-2 focus-visible:-outline-offset-2"
         :class="type === id ? 'bg-sel-bg text-sel-text' : 'text-soft'"
         @click="pickType(id)"
       >
@@ -142,7 +142,7 @@ const circle =
       </button>
     </div>
 
-    <div class="flex items-center justify-center gap-3">
+    <div class="gap-sibling flex items-center justify-center">
       <button
         type="button"
         :class="circle"
@@ -192,7 +192,7 @@ const circle =
 
     <div
       :id="`budget-panel-${type}`"
-      class="grid min-w-0 gap-4"
+      class="gap-group grid min-w-0"
       role="region"
       :aria-label="monthAria(type, cursor.month)"
       data-budget-month
@@ -222,21 +222,21 @@ const circle =
           <li
             v-for="line in list.lines"
             :key="line.categoryId"
-            class="border-line grid min-w-0 gap-2.5 border-t py-3.5"
+            class="border-line gap-sibling py-sibling grid min-w-0 border-t"
           >
-            <div class="flex min-w-0 items-center justify-between gap-3">
+            <div class="gap-sibling flex min-w-0 items-center justify-between">
               <span class="min-w-0 truncate text-[16px] font-bold">{{ line.category }}</span>
               <button
                 type="button"
-                class="text-text outline-accent min-h-11 min-w-11 flex-none px-1 text-[14px] font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+                class="text-text outline-accent px-bond min-h-11 min-w-11 flex-none text-[14px] font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
                 :aria-label="`Plan de ${line.category} para el año`"
                 @click="openPlan(line.categoryId)"
               >
                 Plan
               </button>
             </div>
-            <div class="flex min-w-0 items-baseline justify-between gap-3">
-              <span class="flex min-w-0 items-baseline gap-2">
+            <div class="gap-sibling flex min-w-0 items-baseline justify-between">
+              <span class="gap-item flex min-w-0 items-baseline">
                 <span
                   class="font-display text-[16px] font-semibold tabular-nums"
                   :class="

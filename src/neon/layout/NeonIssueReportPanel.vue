@@ -52,8 +52,8 @@ const TYPE_OPTIONS: ReadonlyArray<{ value: ReportType; label: string }> = [
 ]
 const FORM_ID = 'issue-report-form'
 const fieldClass =
-  'min-w-0 bg-panel border-ctrl-line text-text outline-accent rounded-field placeholder:text-faint min-h-[46px] w-full border px-3.5 text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
-const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
+  'min-w-0 bg-panel border-ctrl-line text-text outline-accent rounded-field placeholder:text-faint min-h-[46px] w-full border px-group text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
+const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
 
 const { capture } = useReportDiagnostic()
 const { copyText, copyStatus } = useCopyText()
@@ -246,20 +246,20 @@ async function onSubmit(): Promise<void> {
 
     <form
       :id="FORM_ID"
-      class="grid grid-cols-[minmax(0,1fr)] gap-[22px]"
+      class="gap-group frame:gap-card grid grid-cols-[minmax(0,1fr)]"
       autocomplete="off"
       novalidate
       @submit.prevent="onSubmit"
     >
-      <div class="grid gap-2">
+      <div class="gap-item grid">
         <span id="issue-report-type" class="text-muted text-[13px] font-bold">Tipo</span>
-        <div class="flex flex-wrap gap-2" role="group" aria-labelledby="issue-report-type">
+        <div class="gap-item flex flex-wrap" role="group" aria-labelledby="issue-report-type">
           <button
             v-for="option in TYPE_OPTIONS"
             :key="option.value"
             type="button"
             :aria-pressed="form.type === option.value"
-            class="rounded-pill outline-accent min-h-11 border px-4 text-[13px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2"
+            class="rounded-pill outline-accent px-group min-h-11 border text-[13px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2"
             :class="
               form.type === option.value
                 ? 'bg-sel-bg text-sel-text border-sel-border'
@@ -312,12 +312,12 @@ async function onSubmit(): Promise<void> {
         ></textarea>
       </label>
 
-      <div class="grid gap-2.5">
+      <div class="gap-sibling grid">
         <span class="text-muted text-[13px] font-bold">Capturas (opcional)</span>
         <ul
           v-if="files.length > 0"
           id="issue-report-attachment-list"
-          class="flex flex-wrap gap-2"
+          class="gap-item flex flex-wrap"
           aria-label="Capturas adjuntas"
         >
           <NeonAttachmentChip
@@ -327,7 +327,7 @@ async function onSubmit(): Promise<void> {
             @remove="removeFile(item.id)"
           />
         </ul>
-        <div class="flex flex-wrap items-center gap-x-3.5 gap-y-2">
+        <div class="gap-x-group gap-y-item flex flex-wrap items-center">
           <NeonAttachmentPicker id="issue-report-attachments" @pick="onFilesPicked" />
           <p class="text-muted text-meta min-w-55 flex-1">{{ ATTACHMENT_LIMITS }}</p>
         </div>
@@ -335,9 +335,9 @@ async function onSubmit(): Promise<void> {
 
       <fieldset
         v-if="diagnostic"
-        class="border-line bg-panel2 rounded-field grid min-w-0 gap-2 border p-3"
+        class="border-line bg-panel2 rounded-field gap-item p-sibling grid min-w-0 border"
       >
-        <legend class="text-soft text-note px-1 font-extrabold">Diagnóstico privado</legend>
+        <legend class="text-soft text-note px-bond font-extrabold">Diagnóstico privado</legend>
         <details class="min-w-0">
           <summary
             class="text-accent-text outline-accent text-note flex min-h-11 cursor-pointer items-center font-bold focus-visible:outline-2"
@@ -348,7 +348,7 @@ async function onSubmit(): Promise<void> {
             diagnosticText
           }}</pre>
         </details>
-        <label class="text-soft text-note flex min-h-11 items-center gap-2 font-bold">
+        <label class="text-soft text-note gap-item flex min-h-11 items-center font-bold">
           <input
             v-model="attachDiagnostic"
             type="checkbox"
@@ -358,7 +358,7 @@ async function onSubmit(): Promise<void> {
         </label>
       </fieldset>
 
-      <div v-if="submissionFailed" class="text-muted text-meta grid gap-1.5 leading-relaxed">
+      <div v-if="submissionFailed" class="text-muted text-meta gap-item grid leading-relaxed">
         <NeonButton class="justify-self-start" @click="copyText(reviewedSummary)">
           Copiar resumen técnico
         </NeonButton>
@@ -368,7 +368,7 @@ async function onSubmit(): Promise<void> {
 
     <p
       id="issue-report-status"
-      class="bg-panel2 text-soft rounded-[18px] px-4 py-3.5 text-[15px] font-bold empty:hidden"
+      class="bg-panel2 text-soft px-group py-sibling rounded-[18px] text-[15px] font-bold empty:hidden"
       role="status"
       aria-live="polite"
     >

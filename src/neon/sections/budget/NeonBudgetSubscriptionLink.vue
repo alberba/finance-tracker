@@ -35,15 +35,15 @@ function openSubscriptions(): void {
 <template>
   <button
     type="button"
-    class="bg-panel border-line rounded-card outline-accent pointer-fine:hover:bg-panel2 flex min-h-14 w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 border px-4 py-3 text-start focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.99]"
+    class="bg-panel border-line rounded-card outline-accent pointer-fine:hover:bg-panel2 gap-x-group gap-y-bond px-group py-item flex min-h-14 w-full flex-wrap items-center justify-between border text-start focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.99]"
     @click="openSubscriptions"
   >
-    <span class="grid gap-0.5">
+    <span class="gap-bond grid">
       <span class="text-[15px] font-extrabold">Ver suscripciones</span>
       <span class="text-muted text-[13px] font-bold">Cobros previstos en {{ monthName }}</span>
     </span>
     <span
-      class="font-display inline-flex items-baseline gap-[0.5em] text-[15px] font-semibold tabular-nums"
+      class="font-display gap-item inline-flex items-baseline text-[15px] font-semibold tabular-nums"
     >
       {{ expected }}
       <svg

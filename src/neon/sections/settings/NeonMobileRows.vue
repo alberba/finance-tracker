@@ -28,7 +28,7 @@ defineProps<{
 }>()
 const emit = defineEmits<{ edit: [row: Row]; remove: [row: Row]; add: [] }>()
 
-const ROW = 'border-line flex min-h-16 min-w-0 items-center gap-3 border-t py-2.5'
+const ROW = 'border-line flex min-h-16 min-w-0 items-center gap-sibling border-t py-item'
 </script>
 
 <template>
@@ -39,11 +39,11 @@ const ROW = 'border-line flex min-h-16 min-w-0 items-center gap-3 border-t py-2.
           :is="editLabel ? 'button' : 'span'"
           :type="editLabel ? 'button' : undefined"
           :aria-label="editLabel?.(row)"
-          class="rounded-field flex min-h-11 min-w-0 flex-1 items-center gap-3 text-start"
+          class="rounded-field gap-sibling flex min-h-11 min-w-0 flex-1 items-center text-start"
           :class="editLabel ? PRESS : ''"
           @click="editLabel && emit('edit', row)"
         >
-          <span class="grid min-w-0 flex-1 gap-0.5" :class="row.muted ? 'opacity-60' : ''">
+          <span class="gap-bond grid min-w-0 flex-1" :class="row.muted ? 'opacity-60' : ''">
             <span class="text-row truncate font-bold">{{ row.title }}</span>
             <span class="text-muted text-meta truncate">{{ row.meta }}</span>
           </span>
@@ -87,7 +87,7 @@ const ROW = 'border-line flex min-h-16 min-w-0 items-center gap-3 border-t py-2.
       <li v-if="addLabel" class="border-line border-t">
         <button
           type="button"
-          class="text-accent-text rounded-field text-row flex min-h-16 w-full items-center gap-3 px-0.5 text-start font-extrabold"
+          class="text-accent-text rounded-field text-row gap-sibling px-bond flex min-h-16 w-full items-center text-start font-extrabold"
           :class="PRESS"
           @click="emit('add')"
         >

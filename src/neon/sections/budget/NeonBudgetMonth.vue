@@ -53,8 +53,10 @@ const sortedCategories = computed(() =>
 </script>
 
 <template>
-  <header class="motion-safe:animate-rise flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-    <div class="grid min-w-0 gap-2">
+  <header
+    class="motion-safe:animate-rise gap-x-card gap-y-sibling flex flex-wrap items-end justify-between"
+  >
+    <div class="gap-item grid min-w-0">
       <p class="text-muted text-label tracking-label font-extrabold uppercase">
         {{ monthKicker(position) }}
       </p>
@@ -85,13 +87,13 @@ const sortedCategories = computed(() =>
 
   <div
     ref="cover"
-    class="relative grid min-w-0 items-start gap-5 @min-[1100px]:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]"
+    class="gap-card relative grid min-w-0 items-start @min-[1100px]:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]"
   >
     <section
       aria-labelledby="budget-categories-title"
-      class="bg-panel border-line motion-safe:animate-rise @container grid min-w-0 gap-3.5 rounded-[22px] border px-6 py-[22px] motion-safe:[animation-delay:70ms]"
+      class="bg-panel border-line motion-safe:animate-rise gap-group p-card @container grid min-w-0 rounded-[22px] border motion-safe:[animation-delay:70ms]"
     >
-      <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+      <div class="gap-x-card gap-y-bond flex flex-wrap items-baseline justify-between">
         <h2 id="budget-categories-title" class="text-[18px] font-extrabold">Por categoría</h2>
         <p v-if="categories.length" class="text-muted text-[13px]">
           La raya es hoy, día {{ position.day }}.
@@ -111,7 +113,7 @@ const sortedCategories = computed(() =>
         class="grid min-w-0 grid-cols-[minmax(0,1.1fr)_auto_minmax(0,1fr)_auto] @max-[640px]:grid-cols-[minmax(0,1fr)_auto]"
       >
         <div
-          class="text-muted text-label tracking-label col-span-full grid grid-cols-subgrid px-3 pbe-2.5 font-extrabold uppercase"
+          class="text-muted text-label tracking-label px-sibling pbe-sibling col-span-full grid grid-cols-subgrid font-extrabold uppercase"
           aria-hidden="true"
         >
           <span>Categoría</span>
@@ -127,7 +129,7 @@ const sortedCategories = computed(() =>
           >
             <button
               type="button"
-              class="text-text outline-accent hover:bg-panel2 col-span-full -mx-3 my-px grid min-h-16 grid-cols-subgrid items-center rounded-[14px] px-6 py-2.5 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[scale,background-color] motion-safe:duration-140 motion-safe:active:scale-[0.985]"
+              class="text-text outline-accent hover:bg-panel2 -mx-sibling px-card py-item col-span-full my-px grid min-h-16 grid-cols-subgrid items-center rounded-[14px] text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[scale,background-color] motion-safe:duration-140 motion-safe:active:scale-[0.985]"
               :class="openCategory === category.categoryId && 'bg-panel2'"
               aria-haspopup="dialog"
               :aria-expanded="openCategory === category.categoryId"
@@ -144,7 +146,7 @@ const sortedCategories = computed(() =>
                   >{{ STATUS_LABEL[category.status] }}</span
                 >
               </span>
-              <span class="text-muted pe-7 text-[14px] whitespace-nowrap @max-[640px]:hidden">
+              <span class="text-muted pe-card text-[14px] whitespace-nowrap @max-[640px]:hidden">
                 <b
                   class="font-display text-[15px] font-semibold"
                   :class="category.spent > 0 ? 'text-soft' : 'text-muted'"
@@ -153,7 +155,7 @@ const sortedCategories = computed(() =>
                 de {{ formatMoney(category.plan) }}
               </span>
               <span
-                class="bg-line rounded-pill relative me-7 block h-1.5 @max-[640px]:hidden"
+                class="bg-line rounded-pill me-card relative block h-1.5 @max-[640px]:hidden"
                 aria-hidden="true"
               >
                 <span
@@ -162,7 +164,7 @@ const sortedCategories = computed(() =>
                   :style="{ width: `${category.fill}%` }"
                 ></span>
                 <span
-                  class="bg-text absolute -inset-y-[5px] -ms-px w-0.5 rounded-[1px]"
+                  class="bg-text -inset-y-bond absolute -ms-px w-0.5 rounded-[1px]"
                   :style="{ insetInlineStart: `${category.tick}%` }"
                 ></span>
               </span>
@@ -182,12 +184,12 @@ const sortedCategories = computed(() =>
       </p>
     </section>
 
-    <div class="grid min-w-0 gap-5">
+    <div class="gap-card grid min-w-0">
       <section
         aria-label="Lo que queda este mes"
-        class="bg-panel border-line motion-safe:animate-rise grid min-w-0 gap-4 rounded-[22px] border px-6 py-[22px] motion-safe:[animation-delay:140ms]"
+        class="bg-panel border-line motion-safe:animate-rise gap-group p-card grid min-w-0 rounded-[22px] border motion-safe:[animation-delay:140ms]"
       >
-        <div class="grid min-w-0 gap-1">
+        <div class="gap-bond grid min-w-0">
           <span class="text-muted text-[14px]">Libre para gastar hasta el {{ position.days }}</span>
           <span
             class="font-display text-[56px] leading-[1.05] font-bold tracking-[-0.035em]"
@@ -207,12 +209,12 @@ const sortedCategories = computed(() =>
         v-if="entries.length"
         role="group"
         aria-label="Para hacer este mes"
-        class="bg-panel border-line motion-safe:animate-rise grid min-w-0 gap-0.5 rounded-[22px] border p-1.5 motion-safe:[animation-delay:210ms]"
+        class="bg-panel border-line motion-safe:animate-rise gap-bond p-item grid min-w-0 rounded-[22px] border motion-safe:[animation-delay:210ms]"
       >
-        <div v-for="entry in entries" :key="entry.key" class="flex min-w-0 items-center gap-1">
+        <div v-for="entry in entries" :key="entry.key" class="gap-bond flex min-w-0 items-center">
           <button
             type="button"
-            class="text-text outline-accent hover:bg-panel2 grid min-h-16 min-w-0 flex-auto grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3.5 rounded-2xl px-2.5 py-2 text-start focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.97]"
+            class="text-text outline-accent hover:bg-panel2 gap-group px-sibling py-item grid min-h-16 min-w-0 flex-auto grid-cols-[auto_minmax(0,1fr)_auto] items-center rounded-2xl text-start focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.97]"
             @click="entry.open"
           >
             <span
@@ -232,10 +234,10 @@ const sortedCategories = computed(() =>
                 <path :d="entry.key === 'review' ? ICON_REVIEW : ICON_PREPARE" />
               </svg>
             </span>
-            <span class="grid min-w-0 gap-0.5">
+            <span class="gap-bond grid min-w-0">
               <span
                 v-if="entry.kicker"
-                class="text-label tracking-label flex min-w-0 items-center gap-2 font-extrabold uppercase"
+                class="text-label tracking-label gap-item flex min-w-0 items-center font-extrabold uppercase"
                 :class="entry.done ? 'text-muted' : 'text-accent-text'"
               >
                 <span
@@ -271,7 +273,7 @@ const sortedCategories = computed(() =>
           <button
             v-if="entry.undo"
             type="button"
-            class="text-muted outline-accent min-h-11 flex-none px-2 text-[13px] font-bold underline underline-offset-4 focus-visible:outline-2"
+            class="text-muted outline-accent px-item min-h-11 flex-none text-[13px] font-bold underline underline-offset-4 focus-visible:outline-2"
             :aria-label="entry.undoLabel"
             @click="entry.undo"
           >

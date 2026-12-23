@@ -190,26 +190,9 @@
     --font-weight-bold: 700;
     --font-weight-extrabold: 800;
 
-    /* Spacing */
-    --space-2: 2px;
-    --space-4: 4px;
-    --space-6: 6px;
-    --space-8: 8px;
-    --space-10: 10px;
-    --space-12: 12px;
-    --space-14: 14px;
-    --space-16: 16px;
-    --space-20: 20px;
-    --space-24: 24px;
-    --space-32: 32px;
-    --space-40: 40px;
-
     /* Layout */
     --page-max-width: 1640px;
     --sidebar-width: 236px;
-    --column-gap: 20px;
-    --card-padding: 22px 24px;
-    --card-padding-mobile: 16px 12px;
     --row-height: 64px;
     --control-height: 44px;
     --chip-height: 38px;
@@ -258,6 +241,7 @@
 
   @media (min-width: 61.3125rem) {
     :root {
+      --spacing-gutter: var(--spacing-page);
       --ui-zoom: 0.72;
     }
   }
@@ -334,6 +318,19 @@
    from here up, bars below. */
 @theme {
   --breakpoint-frame: 61.3125rem;
+
+  /* Spacing: one token per relation, not per size (DESIGN.md, Espaciado). The
+     closer the relation, the smaller the step; going into a container the
+     steps only go down, so a gap never exceeds the padding around it. */
+  --spacing-bond: 0.25rem;
+  --spacing-item: 0.5rem;
+  --spacing-sibling: 0.75rem;
+  --spacing-group: 1rem;
+  --spacing-card: 1.5rem;
+  --spacing-region: 2rem;
+  --spacing-page: 2.5rem;
+  /* The page's own edge: `page` from the frame up, set below. */
+  --spacing-gutter: 1rem;
 
   --font-display: 'Unbounded', ui-sans-serif, system-ui, sans-serif;
   --font-sans: 'Manrope', ui-sans-serif, system-ui, sans-serif;

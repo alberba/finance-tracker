@@ -55,18 +55,18 @@ const yearArrow =
 <template>
   <section
     aria-label="Resumen del filtro"
-    class="flex items-center justify-between gap-3"
+    class="gap-sibling flex items-center justify-between"
     data-registry-aside
   >
     <button
       ref="trigger"
       type="button"
-      class="outline-accent -m-1 grid min-h-11 min-w-0 justify-items-start rounded-[14px] p-1 text-start focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
+      class="outline-accent -m-bond p-bond grid min-h-11 min-w-0 justify-items-start rounded-[14px] text-start focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
       aria-haspopup="dialog"
       :aria-expanded="open"
       @click="open = true"
     >
-      <span class="inline-flex items-center gap-1.5 text-[18px] font-extrabold">
+      <span class="gap-item inline-flex items-center text-[18px] font-extrabold">
         <span aria-live="polite" data-registry-month>{{ monthTitle }}</span>
         <svg
           class="text-muted size-4 shrink-0"
@@ -92,8 +92,8 @@ const yearArrow =
   </section>
 
   <NeonDetailPanel v-model:open="open" title="Elegir mes" :return-focus="trigger">
-    <div class="grid gap-3.5">
-      <div class="flex items-center justify-between gap-3">
+    <div class="gap-group grid">
+      <div class="gap-sibling flex items-center justify-between">
         <button
           type="button"
           :class="yearArrow"
@@ -138,11 +138,11 @@ const yearArrow =
           </svg>
         </button>
       </div>
-      <ul class="grid grid-cols-3 gap-1.5" aria-label="Meses">
+      <ul class="gap-item grid grid-cols-3" aria-label="Meses">
         <li v-for="cell in months" :key="cell.month" class="grid">
           <button
             type="button"
-            class="outline-accent grid min-h-16 justify-items-start gap-0.5 rounded-[14px] px-3 py-2.5 text-start focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-default motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:enabled:active:scale-[0.97]"
+            class="outline-accent gap-bond px-sibling py-item grid min-h-16 justify-items-start rounded-[14px] text-start focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-default motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:enabled:active:scale-[0.97]"
             :class="
               cell.future
                 ? 'border-line text-faint border border-dashed'

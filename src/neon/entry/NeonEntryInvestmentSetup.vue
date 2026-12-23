@@ -101,16 +101,16 @@ defineExpose({ create })
 <template>
   <p class="text-soft text-[15px]">Antes de apuntar una inversión necesitas:</p>
   <ul
-    class="border-ctrl-line rounded-card divide-line mbe-5 divide-y border border-dashed px-4.5"
+    class="border-ctrl-line rounded-card divide-line mbe-card px-group divide-y border border-dashed"
     aria-label="Lo que falta para apuntar una inversión"
   >
     <li
       v-for="row in rows"
       :key="row.key"
-      class="flex flex-wrap items-center gap-x-4 gap-y-3 py-3.5"
+      class="gap-x-group gap-y-sibling py-sibling flex flex-wrap items-center"
       :data-investment-requirement="row.key"
     >
-      <div class="grid min-w-0 flex-1 gap-0.5">
+      <div class="gap-bond grid min-w-0 flex-1">
         <span class="text-[16px] font-bold wrap-anywhere">
           {{ (row.done && createdName(row.key)) || row.title }}
         </span>
@@ -129,7 +129,7 @@ defineExpose({ create })
       >
         <path d="m5 12 4 4L19 6" />
       </svg>
-      <div v-else-if="row.key === current" class="flex basis-full flex-wrap items-end gap-2">
+      <div v-else-if="row.key === current" class="gap-item flex basis-full flex-wrap items-end">
         <label :class="[ENTRY_LABEL_CLASS, 'flex-[1_1_9.5rem]']">
           Nombre
           <input

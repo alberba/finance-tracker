@@ -19,4 +19,4 @@ export async function encodeAttachmentFile(file: File): Promise<ReportAttachment
 
 /** Classes of a multi-line field that grows with its text (no observer, no animation). */
 export const TEXTAREA_CLASS =
-  'bg-panel border-ctrl-line text-text outline-accent rounded-field field-sizing-content max-h-[12lh] w-full resize-none border px-3.5 py-3 text-[16px] leading-normal focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60'
+  'bg-panel border-ctrl-line text-text outline-accent rounded-field field-sizing-content max-h-[12lh] w-full resize-none border px-group py-sibling text-[16px] leading-normal focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60'

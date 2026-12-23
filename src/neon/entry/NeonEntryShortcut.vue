@@ -33,16 +33,16 @@ function openFromShortcut(): void {
   <div
     aria-live="polite"
     aria-atomic="true"
-    class="frame:inset-be-20 pointer-events-none fixed inset-e-4 inset-be-[calc(96px+env(safe-area-inset-bottom))] z-40"
+    class="frame:inset-be-20 inset-e-group pointer-events-none fixed inset-be-[calc(96px+env(safe-area-inset-bottom))] z-40"
   >
     <div
       v-if="available && modifier"
       data-entry-shortcut
-      class="bg-panel text-text border-line rounded-field shadow-float flex items-center gap-2 border px-3 py-2 text-sm font-bold"
+      class="bg-panel text-text border-line rounded-field shadow-float gap-item px-sibling py-item flex items-center border text-sm font-bold"
     >
       Nuevo movimiento
       <kbd
-        class="bg-panel2 text-soft rounded-lg px-2 py-1 font-sans text-xs"
+        class="bg-panel2 text-soft px-item py-bond rounded-lg font-sans text-xs"
         :aria-label="modifier === '⌘' ? 'Comando más Intro' : 'Control más Intro'"
       >
         {{ modifier }} + Intro

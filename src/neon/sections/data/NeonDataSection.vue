@@ -26,10 +26,10 @@ const desktopFrame = useMediaQuery(FRAME_QUERY)
   <section
     v-show="isActive"
     id="data"
-    class="@container mx-auto flex w-full max-w-[1640px] min-w-0 flex-col gap-5"
+    class="gap-card @container mx-auto flex w-full max-w-[1640px] min-w-0 flex-col"
     aria-labelledby="data-title"
   >
-    <header class="grid min-w-0 gap-2">
+    <header class="gap-item grid min-w-0">
       <p
         class="text-muted text-label tracking-label motion-safe:animate-rise font-extrabold uppercase"
       >
@@ -51,14 +51,14 @@ const desktopFrame = useMediaQuery(FRAME_QUERY)
 
     <div
       v-if="desktopFrame"
-      class="grid min-w-0 grid-cols-1 items-stretch gap-5 @min-[900px]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]"
+      class="gap-card grid min-w-0 grid-cols-1 items-stretch @min-[900px]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]"
     >
       <NeonDataTransfer />
       <NeonDataSync />
       <NeonReconciliationInbox class="@min-[900px]:col-span-2" />
       <NeonDataDanger v-if="canStartFresh" class="@min-[900px]:col-span-2" />
     </div>
-    <div v-else class="flex min-w-0 flex-col gap-4">
+    <div v-else class="gap-group flex min-w-0 flex-col">
       <NeonDataSyncLine />
       <NeonDataTransfer mobile />
       <NeonReconciliationInbox />

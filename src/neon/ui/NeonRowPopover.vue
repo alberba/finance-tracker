@@ -21,7 +21,7 @@ const props = defineProps<{
 const emit = defineEmits<{ opened: [] }>()
 const open = defineModel<boolean>('open', { required: true })
 
-const GAP = 14
+const GAP = 16
 const LIFT = 20
 
 const root = useTemplateRef<HTMLElement>('root')
@@ -122,7 +122,7 @@ onBeforeUnmount(stop)
     ref="root"
     role="dialog"
     :aria-label="title"
-    class="bg-panel border-line rounded-popover shadow-float motion-safe:animate-pop-side absolute z-40 grid w-[min(400px,calc(100%-24px))] scroll-my-8 gap-4 border px-[22px] pbs-5 pbe-4"
+    class="bg-panel border-line rounded-popover shadow-float motion-safe:animate-pop-side scroll-my-region gap-group px-card pbs-card pbe-group absolute z-40 grid w-[min(404px,calc(100%-24px))] border"
     :class="[
       place.before && 'motion-safe:[--pop-side-x:12px]',
       placed &&
@@ -142,8 +142,8 @@ onBeforeUnmount(stop)
       :style="{ insetBlockStart: `${place.arrow - 6}px` }"
       aria-hidden="true"
     ></span>
-    <div class="flex items-start justify-between gap-4">
-      <div class="grid min-w-0 gap-0.5">
+    <div class="gap-group flex items-start justify-between">
+      <div class="gap-bond grid min-w-0">
         <p v-if="kicker" class="text-muted text-meta">{{ kicker }}</p>
         <h2 class="text-[18px] font-extrabold">{{ title }}</h2>
       </div>

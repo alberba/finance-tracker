@@ -19,7 +19,7 @@ function move(event: KeyboardEvent): void {
 </script>
 
 <template>
-  <div class="bg-bg rounded-field flex gap-1" role="radiogroup" @keydown="move">
+  <div class="bg-bg rounded-field gap-bond flex" role="radiogroup" @keydown="move">
     <button
       v-for="option in options"
       :key="option.value"
@@ -27,7 +27,7 @@ function move(event: KeyboardEvent): void {
       role="radio"
       :aria-checked="value === option.value"
       :tabindex="value === option.value ? 0 : -1"
-      class="min-h-11 flex-1 rounded-lg px-2 text-[14px] font-extrabold underline-offset-4 focus-visible:underline focus-visible:outline-2 focus-visible:outline-transparent active:brightness-90 motion-safe:transition-colors motion-safe:duration-160"
+      class="px-item min-h-11 flex-1 rounded-lg text-[14px] font-extrabold underline-offset-4 focus-visible:underline focus-visible:outline-2 focus-visible:outline-transparent active:brightness-90 motion-safe:transition-colors motion-safe:duration-160"
       :class="value === option.value ? 'bg-accent/12 text-text' : 'text-soft'"
       @click="value = option.value"
     >

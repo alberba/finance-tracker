@@ -53,9 +53,9 @@ const barIn = (index: number) =>
     : undefined
 
 const COLUMNS =
-  'grid-cols-[minmax(0,1.65fr)_minmax(0,0.72fr)_minmax(0,0.85fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)] gap-x-[clamp(0.625rem,1.5cqi,1.75rem)]'
+  'grid-cols-[minmax(0,1.65fr)_minmax(0,0.72fr)_minmax(0,0.85fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)] gap-x-sibling @6xl:gap-x-card'
 const COLUMNS_POSITIONS =
-  'grid-cols-[minmax(0,1.65fr)_minmax(0,0.72fr)_minmax(0,0.85fr)_minmax(0,1fr)_minmax(0,1fr)] gap-x-[clamp(0.625rem,1.5cqi,1.75rem)]'
+  'grid-cols-[minmax(0,1.65fr)_minmax(0,0.72fr)_minmax(0,0.85fr)_minmax(0,1fr)_minmax(0,1fr)] gap-x-sibling @6xl:gap-x-card'
 const SORT_ICON = 'M4 7h16M7 12h10M10 17h4'
 const GROUP_ICON = 'M4 5h7v7H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 14h7v5H4z'
 
@@ -85,12 +85,12 @@ function onSort(_group: string, value: SortKey | SortDirection): void {
     :data-investment-grouping="list.grouping"
   >
     <div
-      class="motion-safe:animate-rise relative z-10 mbe-3 flex flex-wrap items-center justify-between gap-3 motion-safe:[animation-delay:200ms]"
+      class="motion-safe:animate-rise mbe-sibling gap-sibling relative z-10 flex flex-wrap items-center justify-between motion-safe:[animation-delay:200ms]"
     >
       <h2 id="investment-accounts-title" class="font-display text-figure-block font-bold">
         {{ groupingTitle(list.grouping) }}
       </h2>
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="gap-item flex flex-wrap items-center">
         <NeonChoiceMenu
           :text="menu.text"
           label="Agrupar por"
@@ -110,7 +110,7 @@ function onSort(_group: string, value: SortKey | SortDirection): void {
     </div>
     <template v-if="list.grouping === 'account'">
       <div
-        class="text-muted text-label tracking-label motion-safe:animate-rise grid pbe-2.5 font-extrabold uppercase motion-safe:[animation-delay:200ms]"
+        class="text-muted text-label tracking-label motion-safe:animate-rise pbe-sibling grid font-extrabold uppercase motion-safe:[animation-delay:200ms]"
         :class="COLUMNS"
         aria-hidden="true"
       >
@@ -125,7 +125,7 @@ function onSort(_group: string, value: SortKey | SortDirection): void {
         <li
           v-for="(row, index) in list.rows"
           :key="row.id"
-          class="border-line pointer-fine:hover:bg-panel grid cursor-pointer items-center border-t py-4 motion-safe:transition-colors motion-safe:duration-160"
+          class="border-line pointer-fine:hover:bg-panel py-group grid cursor-pointer items-center border-t motion-safe:transition-colors motion-safe:duration-160"
           :class="[COLUMNS, entering && 'motion-safe:animate-row']"
           :style="rowIn(index)"
           :data-investment-account="row.id"
@@ -133,7 +133,7 @@ function onSort(_group: string, value: SortKey | SortDirection): void {
         >
           <button
             type="button"
-            class="text-text outline-accent flex min-w-0 items-center gap-2 text-start focus-visible:outline-2 focus-visible:outline-offset-4"
+            class="text-text outline-accent gap-item flex min-w-0 items-center text-start focus-visible:outline-2 focus-visible:outline-offset-4"
             :aria-label="row.openLabel"
             @click.stop="emit('open', row.id)"
           >
@@ -145,7 +145,7 @@ function onSort(_group: string, value: SortKey | SortDirection): void {
             </span>
             <span v-else class="text-muted">—</span>
           </span>
-          <span class="flex min-w-0 items-center gap-2">
+          <span class="gap-item flex min-w-0 items-center">
             <span
               class="bg-line rounded-pill h-1.5 min-w-0 flex-auto overflow-clip"
               aria-hidden="true"
@@ -165,7 +165,7 @@ function onSort(_group: string, value: SortKey | SortDirection): void {
           >
             {{ row.value }}
           </span>
-          <span class="flex min-w-0 flex-col items-end gap-px text-end wrap-anywhere">
+          <span class="gap-bond flex min-w-0 flex-col items-end text-end wrap-anywhere">
             <span
               class="font-display text-figure-row font-semibold tabular-nums"
               :class="TONE_TEXT[row.tone]"
@@ -176,7 +176,7 @@ function onSort(_group: string, value: SortKey | SortDirection): void {
               {{ row.ret }}
             </span>
           </span>
-          <span class="flex min-w-0 items-center gap-2" role="img" :aria-label="row.sparkLabel">
+          <span class="gap-item flex min-w-0 items-center" role="img" :aria-label="row.sparkLabel">
             <svg
               :viewBox="`0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}`"
               preserveAspectRatio="none"
@@ -206,7 +206,7 @@ function onSort(_group: string, value: SortKey | SortDirection): void {
 
     <template v-else>
       <div
-        class="text-muted text-label tracking-label motion-safe:animate-rise grid pbe-2.5 font-extrabold uppercase motion-safe:[animation-delay:200ms]"
+        class="text-muted text-label tracking-label motion-safe:animate-rise pbe-sibling grid font-extrabold uppercase motion-safe:[animation-delay:200ms]"
         :class="COLUMNS_POSITIONS"
         aria-hidden="true"
       >
@@ -220,7 +220,7 @@ function onSort(_group: string, value: SortKey | SortDirection): void {
         <li
           v-for="(row, index) in list.rows"
           :key="row.id"
-          class="border-line pointer-fine:hover:bg-panel grid cursor-pointer items-center border-t py-4 motion-safe:transition-colors motion-safe:duration-160"
+          class="border-line pointer-fine:hover:bg-panel py-group grid cursor-pointer items-center border-t motion-safe:transition-colors motion-safe:duration-160"
           :class="[COLUMNS_POSITIONS, entering && 'motion-safe:animate-row']"
           :style="rowIn(index)"
           :data-investment-instrument="row.id"
@@ -237,7 +237,7 @@ function onSort(_group: string, value: SortKey | SortDirection): void {
           class="border-line border-t"
         >
           <div
-            class="bg-panel rounded-tile mbs-3 grid items-center px-3 py-2.5"
+            class="bg-panel rounded-tile mbs-sibling p-sibling grid items-center"
             :class="COLUMNS_POSITIONS"
           >
             <h3 class="text-label tracking-label m-0 font-extrabold uppercase">
@@ -252,7 +252,7 @@ function onSort(_group: string, value: SortKey | SortDirection): void {
             <span class="font-display text-figure-row text-end font-semibold tabular-nums">
               {{ section.summary.value }}
             </span>
-            <span class="flex flex-col items-end gap-px text-end">
+            <span class="gap-bond flex flex-col items-end text-end">
               <span
                 class="font-display text-figure-row font-semibold tabular-nums"
                 :class="TONE_TEXT[section.summary.tone]"
@@ -271,7 +271,7 @@ function onSort(_group: string, value: SortKey | SortDirection): void {
             <li
               v-for="row in section.rows"
               :key="row.id"
-              class="border-line pointer-fine:hover:bg-panel grid cursor-pointer items-center border-t py-4 first:border-t-0 motion-safe:transition-colors motion-safe:duration-160"
+              class="border-line pointer-fine:hover:bg-panel py-group grid cursor-pointer items-center border-t first:border-t-0 motion-safe:transition-colors motion-safe:duration-160"
               :class="COLUMNS_POSITIONS"
               :data-investment-instrument="row.id"
               @click="emit('open', row.id)"

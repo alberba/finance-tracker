@@ -172,7 +172,7 @@ function syncNow(): void {
     title-id="data-transfer-title"
     class="motion-safe:animate-rise motion-safe:[animation-delay:70ms]"
   >
-    <p class="text-muted text-note -mt-2">Lo que entra y sale de tu espacio.</p>
+    <p class="text-muted text-note -mt-item">Lo que entra y sale de tu espacio.</p>
 
     <template v-if="mobile">
       <ul class="flex list-none flex-col">
@@ -180,7 +180,7 @@ function syncNow(): void {
           <button
             :id="row.id"
             type="button"
-            class="text-text outline-accent flex min-h-16 w-full items-center gap-3 py-2.5 text-start focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
+            class="text-text outline-accent gap-sibling py-item flex min-h-16 w-full items-center text-start focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
             :aria-expanded="row.expands ? importOpen : undefined"
             :aria-controls="row.expands ? 'data-import-flow' : undefined"
             :data-import-toggle="row.expands ? '' : undefined"
@@ -202,7 +202,7 @@ function syncNow(): void {
                 <path :d="row.icon" />
               </svg>
             </span>
-            <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span class="gap-bond flex min-w-0 flex-1 flex-col">
               <span class="text-[16px] font-bold">{{ row.label }}</span>
               <span class="text-muted text-meta">{{ row.description }}</span>
             </span>
@@ -227,10 +227,10 @@ function syncNow(): void {
       <p v-if="lastExport" class="text-muted text-meta" data-last-export>{{ lastExport }}</p>
     </template>
 
-    <div v-else class="grid grid-cols-1 gap-3.5 @min-[760px]:grid-cols-2">
+    <div v-else class="gap-group grid grid-cols-1 @min-[760px]:grid-cols-2">
       <button
         type="button"
-        class="bg-panel2 text-text outline-accent flex min-w-0 flex-col items-start gap-3 rounded-[18px] p-[22px] text-start focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
+        class="bg-panel2 text-text outline-accent gap-sibling p-card flex min-w-0 flex-col items-start rounded-[18px] text-start focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
         :aria-expanded="importOpen"
         aria-controls="data-import-flow"
         data-import-toggle
@@ -254,11 +254,11 @@ function syncNow(): void {
         </span>
         <span class="text-block-title font-sans font-extrabold">Importar</span>
         <span class="text-soft text-[15px]"> {{ importDescription }}. </span>
-        <span class="flex flex-wrap gap-2">
+        <span class="gap-item flex flex-wrap">
           <span
             v-for="chip in importSources"
             :key="chip"
-            class="border-ctrl-line text-soft rounded-pill text-meta inline-flex min-h-7 items-center border px-2.5 font-extrabold"
+            class="border-ctrl-line text-soft rounded-pill text-meta px-sibling inline-flex min-h-7 items-center border font-extrabold"
           >
             {{ chip }}
           </span>
@@ -271,7 +271,7 @@ function syncNow(): void {
         </span>
       </button>
 
-      <div class="bg-panel2 flex min-w-0 flex-col gap-2.5 rounded-[18px] p-[22px]">
+      <div class="bg-panel2 gap-sibling p-card flex min-w-0 flex-col rounded-[18px]">
         <span
           class="bg-panel text-accent-text rounded-field grid size-11 place-items-center"
           aria-hidden="true"
@@ -300,14 +300,14 @@ function syncNow(): void {
             <template v-else>{{ part.text }}</template>
           </template>
         </p>
-        <div class="border-line mt-auto flex flex-col gap-3 border-t pt-3.5">
-          <div class="flex min-w-0 flex-wrap items-center justify-between gap-3">
+        <div class="border-line gap-sibling pt-group mt-auto flex flex-col border-t">
+          <div class="gap-sibling flex min-w-0 flex-wrap items-center justify-between">
             <p class="min-w-0 text-[16px] font-bold">
               Copia completa <span class="text-muted text-meta font-semibold">JSON</span>
             </p>
             <NeonButton id="export-json" @click="exportJson">Exportar JSON</NeonButton>
           </div>
-          <div class="flex min-w-0 flex-wrap items-center justify-between gap-3">
+          <div class="gap-sibling flex min-w-0 flex-wrap items-center justify-between">
             <p class="min-w-0 text-[16px] font-bold">
               Movimientos <span class="text-muted text-meta font-semibold">CSV</span>
             </p>

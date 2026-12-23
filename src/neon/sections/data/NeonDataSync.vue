@@ -17,7 +17,7 @@ const { demo, view, queue, syncing, syncNow, resetDemo } = useDataSync()
     class="motion-safe:animate-rise motion-safe:[animation-delay:140ms]"
     data-data-sync
   >
-    <div class="flex min-w-0 flex-wrap items-center gap-2.5" role="status" data-sync-state>
+    <div class="gap-sibling flex min-w-0 flex-wrap items-center" role="status" data-sync-state>
       <span
         class="size-2.5 shrink-0 rounded-full"
         :class="SYNC_DOT_CLASS[view.dot]"
@@ -27,7 +27,7 @@ const { demo, view, queue, syncing, syncNow, resetDemo } = useDataSync()
       <span v-if="view.meta" class="text-muted text-meta">{{ view.meta }}</span>
     </div>
 
-    <div class="flex flex-wrap items-baseline gap-x-3.5 gap-y-1.5">
+    <div class="gap-x-group gap-y-item flex flex-wrap items-baseline">
       <span
         class="font-display text-figure-hero leading-[1.05] font-bold tracking-[-0.035em] tabular-nums"
         data-sync-pending
@@ -40,7 +40,7 @@ const { demo, view, queue, syncing, syncNow, resetDemo } = useDataSync()
       <li
         v-for="row in queue"
         :key="row.key"
-        class="border-line flex min-h-16 items-center justify-between gap-3 border-t py-2.5"
+        class="border-line gap-sibling py-item flex min-h-16 items-center justify-between border-t"
       >
         <span class="flex min-w-0 flex-col">
           <span class="text-muted text-meta">{{ row.kind }}</span>

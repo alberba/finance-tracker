@@ -22,7 +22,7 @@ export interface Props {
 
 const { activeSection } = Astro.props
 const REPORT_ROW =
-  'rounded-field outline-accent flex min-h-16 w-full items-center gap-4 px-3 py-1.5 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:ease-out motion-safe:active:scale-[0.97]'
+  'rounded-field outline-accent flex min-h-16 w-full items-center gap-group px-sibling py-item text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:ease-out motion-safe:active:scale-[0.97]'
 const REPORT_ICON = 'size-5.5 shrink-0'
 const sections = APP_SECTIONS.filter((section) => !BAR_SECTION_IDS.includes(section.id))
 ---
@@ -30,11 +30,11 @@ const sections = APP_SECTIONS.filter((section) => !BAR_SECTION_IDS.includes(sect
 <dialog
   id="mobile-more-menu"
   closedby="any"
-  class="bg-panel text-text rounded-t-sheet shadow-sheet mx-auto mbs-auto mbe-0 max-h-[min(82dvh,720px)] w-full max-w-140 overflow-y-auto overscroll-contain px-4 pbs-2.5 pbe-[calc(22px+env(safe-area-inset-bottom,0px))] backdrop:bg-[oklch(0%_none_none/0.55)] motion-safe:open:animate-sheet-in"
+  class="bg-panel text-text rounded-t-sheet shadow-sheet mx-auto mbs-auto mbe-0 max-h-[min(82dvh,720px)] w-full max-w-140 overflow-y-auto overscroll-contain px-group pbs-sibling pbe-[calc(var(--spacing-card)+env(safe-area-inset-bottom,0px))] backdrop:bg-[oklch(0%_none_none/0.55)] motion-safe:open:animate-sheet-in"
   aria-label="Más secciones"
 >
-  <div class="bg-ctrl-line mx-auto mbe-3.5 h-1 w-9 rounded-pill" aria-hidden="true"></div>
-  <header class="mbe-3 flex items-center justify-between gap-3">
+  <div class="bg-ctrl-line mx-auto mbe-group h-1 w-9 rounded-pill" aria-hidden="true"></div>
+  <header class="mbe-sibling flex items-center justify-between gap-sibling">
     <h2 class="font-display text-h1-detail leading-[1.15] font-bold tracking-h1">Más</h2>
     <button
       type="button"
@@ -57,20 +57,20 @@ const sections = APP_SECTIONS.filter((section) => !BAR_SECTION_IDS.includes(sect
     </button>
   </header>
 
-  <nav class="grid grid-cols-2 gap-1" aria-label="Más secciones">
+  <nav class="grid grid-cols-2 gap-bond" aria-label="Más secciones">
     {sections.map((section) => (
       <NeonNavItem section={section} activeSection={activeSection} />
     ))}
   </nav>
 
-  <section class="mbs-4 grid gap-1" aria-labelledby="mobile-reports-title">
+  <section class="mbs-group grid gap-bond" aria-labelledby="mobile-reports-title">
     <h3
       id="mobile-reports-title"
-      class="text-muted text-label px-2 font-extrabold tracking-label uppercase"
+      class="text-muted text-label px-item font-extrabold tracking-label uppercase"
     >
       Reportes
     </h3>
-    <ul class="-mx-1 grid">
+    <ul class="-mx-bond grid">
       <li>
         <button type="button" class={REPORT_ROW} data-report-dialog-open>
           <svg
@@ -85,7 +85,7 @@ const sections = APP_SECTIONS.filter((section) => !BAR_SECTION_IDS.includes(sect
           >
             <path d="M5 5.75A2.75 2.75 0 0 1 7.75 3h8.5A2.75 2.75 0 0 1 19 5.75v7.5A2.75 2.75 0 0 1 16.25 16H11l-4.25 3v-3.14A2.75 2.75 0 0 1 5 13.25zM8.5 8.5h7M8.5 11.5h4" />
           </svg>
-          <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span class="flex min-w-0 flex-1 flex-col gap-bond">
             <span class="text-[16px] font-bold">Crear reporte</span>
             <span class="text-muted text-meta">Enviar una mejora o un error</span>
           </span>
@@ -105,12 +105,12 @@ const sections = APP_SECTIONS.filter((section) => !BAR_SECTION_IDS.includes(sect
           >
             <path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h3" />
           </svg>
-          <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span class="flex min-w-0 flex-1 flex-col gap-bond">
             <span class="text-[16px] font-bold">Mis reportes</span>
             <span class="text-muted text-meta">Estado y aclaraciones de tus reportes</span>
           </span>
           <span
-            class="bg-accent text-on-accent font-display grid h-6 min-w-6 shrink-0 place-items-center rounded-full px-2 text-[12px] font-bold"
+            class="bg-accent text-on-accent font-display grid h-6 min-w-6 shrink-0 place-items-center rounded-full px-item text-[12px] font-bold"
             data-reports-count-badge
             hidden
           >

@@ -81,7 +81,7 @@ function add(): void {
               label="Nombre del activo"
               @commit="rename(row, $event)"
             />
-            <span v-if="row.kind" class="text-muted text-note px-2.5">{{ row.kind }}</span>
+            <span v-if="row.kind" class="text-muted text-note px-sibling">{{ row.kind }}</span>
           </span>
           <span role="cell" class="grid min-w-0">
             <NeonSettingsField
@@ -91,16 +91,16 @@ function add(): void {
               placeholder="Sin símbolo"
               @commit="actions.setTicker(row.instrumentId, $event, row.symbol)"
             />
-            <span v-if="row.quoted !== row.name" class="text-muted text-meta truncate px-2.5">{{
+            <span v-if="row.quoted !== row.name" class="text-muted text-meta px-sibling truncate">{{
               row.quoted
             }}</span>
-            <span v-if="row.provider" class="text-muted text-meta truncate px-2.5">{{
+            <span v-if="row.provider" class="text-muted text-meta px-sibling truncate">{{
               row.provider
             }}</span>
             <button
               v-else-if="suggestions[row.symbol]"
               type="button"
-              class="text-accent-text text-meta outline-accent justify-self-start rounded-xs px-2.5 font-bold underline underline-offset-2 focus-visible:outline-2"
+              class="text-accent-text text-meta outline-accent px-sibling justify-self-start rounded-xs font-bold underline underline-offset-2 focus-visible:outline-2"
               :aria-label="`Usar ${suggestions[row.symbol]} como símbolo de cotización de ${row.quoted}`"
               data-ticker-suggestion
               @click="actions.setTicker(row.instrumentId, suggestions[row.symbol], row.symbol)"
@@ -113,7 +113,7 @@ function add(): void {
           </span>
           <span
             role="cell"
-            class="flex min-w-0 items-center gap-2 text-[15px]"
+            class="gap-item flex min-w-0 items-center text-[15px]"
             :class="row.warn ? 'text-accent-text' : 'text-muted'"
           >
             <span

@@ -65,18 +65,18 @@ function apply(): void {
 }
 
 const selectClass =
-  'bg-panel border-ctrl-line text-text outline-accent rounded-pill min-h-11 min-w-0 border ps-4 pe-8 text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50'
+  'bg-panel border-ctrl-line text-text outline-accent rounded-pill min-h-11 min-w-0 border ps-group pe-region text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50'
 </script>
 
 <template>
   <div
-    class="neon-bulk motion-safe:animate-sheet-in bg-panel border-line rounded-card frame:inset-be-4 sticky inset-be-[118px] z-10 grid gap-3 border px-5 py-3.5"
+    class="neon-bulk motion-safe:animate-sheet-in bg-panel border-line rounded-card frame:inset-be-group gap-sibling px-card py-sibling sticky inset-be-30 z-10 grid border"
     role="region"
     aria-label="Acciones sobre la selección"
     data-bulk-bar
   >
-    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      <p class="flex items-baseline gap-3" aria-live="polite">
+    <div class="gap-x-group gap-y-item flex flex-wrap items-center justify-between">
+      <p class="gap-sibling flex items-baseline" aria-live="polite">
         <span
           :key="summary.count"
           class="motion-safe:animate-swap inline-block text-[15px] font-extrabold"
@@ -87,7 +87,7 @@ const selectClass =
           {{ summary.sum }}
         </span>
       </p>
-      <div class="flex flex-wrap items-center gap-1">
+      <div class="gap-bond flex flex-wrap items-center">
         <NeonButton :disabled="props.allShownSelected" @click="emit('selectAll')">
           Seleccionar todo
         </NeonButton>
@@ -114,7 +114,7 @@ const selectClass =
     </div>
     <div
       v-if="confirming"
-      class="flex flex-wrap items-center gap-x-4 gap-y-2"
+      class="gap-x-group gap-y-item flex flex-wrap items-center"
       role="alertdialog"
       aria-labelledby="neon-bulk-confirm"
       data-bulk-confirm
@@ -126,12 +126,12 @@ const selectClass =
           deshacer.
         </span>
       </p>
-      <div class="ms-auto flex items-center gap-1">
+      <div class="gap-bond ms-auto flex items-center">
         <NeonButton @click="confirming = null">Cancelar</NeonButton>
         <NeonButton danger @click="confirmDelete">Eliminar {{ deleteLabel }}</NeonButton>
       </div>
     </div>
-    <div v-else class="flex flex-wrap items-center gap-2">
+    <div v-else class="gap-item flex flex-wrap items-center">
       <select v-model="bulk.type" aria-label="Cambiar tipo" :class="selectClass">
         <option value="">Tipo</option>
         <option v-for="option in BULK_TYPES" :key="option.value" :value="option.value">
@@ -159,7 +159,7 @@ const selectClass =
           {{ category.name }}
         </option>
       </select>
-      <div class="ms-auto flex items-center gap-1">
+      <div class="gap-bond ms-auto flex items-center">
         <NeonButton danger :disabled="!selected.length" @click="askDelete"> Eliminar </NeonButton>
         <NeonButton variant="primary" :disabled="!selected.length || !hasChange" @click="apply">
           Aplicar
