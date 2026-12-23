@@ -22,6 +22,7 @@ import NeonEntryPicker from './NeonEntryPicker.vue'
 import NeonChoiceMenu from '../ui/NeonChoiceMenu.vue'
 import { createBackdropDismiss } from '../ui/dialog-backdrop'
 import { FLICK_WINDOW_MS, releaseVelocity, shouldCloseSheet, TAP_SLOP } from '../ui/sheet-drag'
+import NeonScrollArea from '../ui/NeonScrollArea.vue'
 
 // New movements open as a modal on the desktop and fill the screen on a phone.
 // Pending movements keep their review sheet, including the investment operation
@@ -38,7 +39,8 @@ const uiStore = useUiStore()
 
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 const backdrop = createBackdropDismiss(() => dialog.value, closeEntrySheet)
-const scrollArea = useTemplateRef<HTMLElement>('scrollArea')
+const scrollBox = useTemplateRef('scrollBox')
+const scrollArea = computed(() => scrollBox.value?.scroller)
 const grip = useTemplateRef<HTMLElement>('grip')
 const amountInput = useTemplateRef<HTMLInputElement>('amountInput')
 const datePicker = useTemplateRef<InstanceType<typeof NeonEntryDatePicker>>('datePicker')
@@ -712,11 +714,14 @@ const labelClass = ENTRY_LABEL_CLASS
         </header>
       </div>
 
-      <form
+      <NeonScrollArea
         id="neon-entry-form"
-        ref="scrollArea"
-        class="@container min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"
-        :class="
+        ref="scrollBox"
+        as="form"
+        axis="y"
+        class="flex-1"
+        :scroller-class="[
+          '@container overscroll-contain',
           editing
             ? 'frame:px-card gap-group px-group grid grid-cols-[minmax(0,1fr)] content-start pbe-[calc(var(--spacing-card)+env(safe-area-inset-bottom,0px))]'
             : [
@@ -726,8 +731,8 @@ const labelClass = ENTRY_LABEL_CLASS
                   : full
                     ? 'pbs-group [--entry-gutter:var(--spacing-group)]'
                     : 'pbs-group [--entry-gutter:var(--spacing-card)]',
-              ]
-        "
+              ],
+        ]"
         autocomplete="off"
         novalidate
         @submit.prevent="save()"
@@ -1227,7 +1232,7 @@ const labelClass = ENTRY_LABEL_CLASS
             Guardar y añadir otro
           </button>
         </div>
-      </form>
+      </NeonScrollArea>
     </div>
   </dialog>
 </template>
@@ -1259,7 +1264,7 @@ const labelClass = ENTRY_LABEL_CLASS
 }
 
 .entry-type-indicator {
-  transform: translateX(calc(var(--entry-type-index) * (100% + var(--spacing-bond))));
+  transform: translateX(calc(var(--entry-type-index) * (100% + 0.125rem)));
   box-shadow:
     inset 0 1px 0 color-mix(in oklch, var(--color-text) 6%, transparent),
     0 2px 8px oklch(0% none none / 0.3);

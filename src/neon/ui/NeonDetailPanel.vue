@@ -10,6 +10,7 @@ import {
   shouldCloseSheet,
   TAP_SLOP,
 } from './sheet-drag'
+import NeonScrollArea from './NeonScrollArea.vue'
 
 // Detail panel (DESIGN.md, Panel de detalle): the detail or
 // edit view of one element of a section. A modal <dialog>: a full-height side
@@ -47,7 +48,7 @@ const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)'
 const EASE_DRAWER = 'cubic-bezier(0.32, 0.72, 0, 1)'
 
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
-const scrollArea = useTemplateRef<HTMLElement>('scrollArea')
+const scrollArea = useTemplateRef('scrollArea')
 const backdrop = createBackdropDismiss(
   () => dialog.value,
   () => (open.value = false),
@@ -153,7 +154,7 @@ async function sync(shouldOpen: boolean): Promise<void> {
     }
     element.style.transform = ''
     dragOffsetPx = 0
-    if (scrollArea.value) scrollArea.value.scrollTop = 0
+    scrollArea.value?.scroller?.scrollTo({ top: 0, behavior: 'instant' })
     animateContentIn(element)
   } else if (element.open) {
     await animateOut(element, dragOffsetPx)
@@ -305,13 +306,15 @@ function onDragEnd(event: PointerEvent): void {
           </button>
         </header>
       </div>
-      <div
+      <NeonScrollArea
         ref="scrollArea"
-        class="frame:px-card frame:gap-card gap-group px-group pbe-group frame:pbe-card grid min-h-0 flex-1 content-start overflow-y-auto overscroll-contain"
+        axis="y"
+        class="flex-1"
+        scroller-class="frame:px-card frame:gap-card gap-group px-group pbe-group frame:pbe-card grid content-start overscroll-contain"
         data-detail-body
       >
         <slot />
-      </div>
+      </NeonScrollArea>
       <footer
         v-if="$slots.footer"
         data-detail-footer

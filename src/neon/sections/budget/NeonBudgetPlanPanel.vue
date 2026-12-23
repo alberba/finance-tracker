@@ -72,13 +72,17 @@ function save(): void {
       >
         <div class="gap-bond pe-item grid min-w-0">
           <dt class="text-muted text-meta">Presupuestado</dt>
-          <dd class="font-display truncate text-[16px] font-semibold tracking-[-0.04em] tabular-nums">
+          <dd
+            class="font-display truncate text-[16px] font-semibold tracking-[-0.04em] tabular-nums"
+          >
             {{ figures.planned }}
           </dd>
         </div>
         <div class="gap-bond px-item grid min-w-0">
           <dt class="text-muted text-meta">Real hasta hoy</dt>
-          <dd class="font-display truncate text-[16px] font-semibold tracking-[-0.04em] tabular-nums">
+          <dd
+            class="font-display truncate text-[16px] font-semibold tracking-[-0.04em] tabular-nums"
+          >
             {{ figures.actual }}
           </dd>
         </div>

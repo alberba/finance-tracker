@@ -18,9 +18,6 @@ export const PLAIN_ROW =
 export const TOTAL_FIGURE =
   'font-display text-end text-[17px] font-semibold tracking-[-0.02em] whitespace-nowrap'
 
-/** The wide tables scroll sideways in a narrow container instead of squeezing. */
-export const TABLE_SCROLL = 'overflow-x-auto [scrollbar-width:thin]'
-
 // The mobile screens of Configuración (#444).
 
 /** A tappable control: focus ring and a small press. */

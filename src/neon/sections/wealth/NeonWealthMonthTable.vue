@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Month } from '../../../lib/month'
 import type { AccountKind } from '../../../scripts/types'
+import NeonScrollArea from '../../ui/NeonScrollArea.vue'
 import type { MonthTableRow, FigureTone } from './view-model'
 
 // «Balance por meses»: every account at the close of each month, in whole
@@ -37,11 +38,13 @@ const TONE_CLASS: Record<FigureTone, string> = {
     <p class="text-soft mt-sibling text-[16px]">
       Saldo de cada cuenta al cierre de cada mes, en euros redondeados. Pulsa un mes para abrirlo.
     </p>
-    <div
+    <NeonScrollArea
+      axis="x"
       role="region"
       aria-label="Tabla de saldos por mes"
       tabindex="0"
-      class="outline-accent mt-card min-w-0 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2"
+      class="mt-card"
+      scroller-class="outline-accent focus-visible:outline-2 focus-visible:outline-offset-2"
     >
       <div
         role="table"
@@ -119,7 +122,7 @@ const TONE_CLASS: Record<FigureTone, string> = {
           >
         </div>
       </div>
-    </div>
+    </NeonScrollArea>
     <p class="text-muted text-meta pt-group mt-auto">
       Verde o rojo: el saldo sube o baja más de un 10 % y más de 300 € frente al mes anterior. En
       gris, los meses que aún no están cerrados.

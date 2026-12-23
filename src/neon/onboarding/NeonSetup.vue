@@ -7,6 +7,7 @@ import { useFinancialStateStore } from '../../stores/financial-state'
 import { useUiStore } from '../../stores/ui'
 import NeonButton from '../ui/NeonButton.vue'
 import { SETUP_STEPS } from './setup-steps'
+import NeonScrollArea from '../ui/NeonScrollArea.vue'
 
 // The setup wizard (#452): a full-screen dialog with one screen per step. On
 // the desktop frame a column lists the steps; below it, a bar on top counts
@@ -20,7 +21,8 @@ const financial = useFinancialStateStore()
 const ready = useFinanceReady()
 
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
-const main = useTemplateRef<HTMLElement>('main')
+const area = useTemplateRef('area')
+const main = computed(() => area.value?.scroller)
 
 const current = computed(() => SETUP_STEPS[setup.step.value]!)
 /** The numbered steps: all but «Cómo empiezas». */
@@ -237,7 +239,7 @@ const progress = (index: number) =>
             </div>
           </header>
 
-          <main ref="main" class="min-h-0 flex-1 overflow-y-auto">
+          <NeonScrollArea ref="area" as="main" axis="y" class="flex-1">
             <div
               :key="setup.step.value"
               class="frame:px-0 frame:pbs-30 motion-safe:animate-rise gap-group px-group pbs-region pbe-page mx-auto grid w-full max-w-[820px] content-start"
@@ -260,7 +262,7 @@ const progress = (index: number) =>
                 <component :is="current.component" />
               </div>
             </div>
-          </main>
+          </NeonScrollArea>
 
           <footer
             v-if="setup.step.value > 0"

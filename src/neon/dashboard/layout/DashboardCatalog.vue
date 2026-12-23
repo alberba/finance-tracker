@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import NeonWidgetThumb from './NeonWidgetThumb.vue'
 import { WIDGETS, type WidgetId } from './widgets'
+import NeonScrollArea from '../../ui/NeonScrollArea.vue'
 
 // The catalog of the home's edit mode (DESIGN.md, «Inicio en escritorio»): a
 // drawer over the page with the widgets that are not on the home. Each one is
@@ -44,8 +45,12 @@ const emit = defineEmits<{
       </button>
     </div>
 
-    <ul
-      class="gap-sibling flex min-h-0 flex-1 flex-col overflow-y-auto"
+    <NeonScrollArea
+      as="ul"
+      axis="y"
+      lane
+      class="flex-1"
+      scroller-class="gap-sibling flex flex-col *:shrink-0"
       aria-label="Widgets que faltan"
     >
       <li
@@ -78,7 +83,7 @@ const emit = defineEmits<{
       <li v-if="!absent.length" class="text-muted text-note text-pretty" data-catalog-empty>
         Todos los widgets están en el inicio.
       </li>
-    </ul>
+    </NeonScrollArea>
 
     <p
       class="border-line text-muted rounded-field px-group py-sibling border border-dashed text-center text-sm font-bold"

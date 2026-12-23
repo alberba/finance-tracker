@@ -7,9 +7,10 @@ import NeonButton from '../../ui/NeonButton.vue'
 import type { PendingDeletion } from './deletion'
 import { useEntityActions } from './entity-actions'
 import NeonSettingsBlock from './NeonSettingsBlock.vue'
+import NeonScrollArea from '../../ui/NeonScrollArea.vue'
 import NeonSettingsField from './NeonSettingsField.vue'
 import { useTickerSuggestions } from './ticker-suggestions'
-import { DATA_ROW, HEAD_ROW, PLAIN_ROW, TABLE_SCROLL, TOTAL_FIGURE } from './table-styles'
+import { DATA_ROW, HEAD_ROW, PLAIN_ROW, TOTAL_FIGURE } from './table-styles'
 import { parseAmount, type AssetRow, type AssetsTable } from './view-model'
 
 // Activos: the starting value of each investment grouping, where its price
@@ -57,7 +58,7 @@ function add(): void {
     title="Activos"
     description="Valor de partida, de dónde sale su cotización y cómo llega a Stock Events."
   >
-    <div :class="TABLE_SCROLL">
+    <NeonScrollArea axis="x">
       <div role="table" aria-label="Activos de inversión" class="grid min-w-[980px]">
         <div role="row" :class="[HEAD_ROW, COLUMNS]">
           <span role="columnheader">Activo</span>
@@ -179,6 +180,6 @@ function add(): void {
           </span>
         </div>
       </div>
-    </div>
+    </NeonScrollArea>
   </NeonSettingsBlock>
 </template>

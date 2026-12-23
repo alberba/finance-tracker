@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="T extends string | number">
 import { nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue'
+import NeonScrollArea from './NeonScrollArea.vue'
 
 // A pill that opens a short list of exclusive options (DESIGN.md, Popover):
 // «Rentabilidad simple», «Periodo · Marzo», «Peso · mayor a menor». Each group
@@ -57,6 +58,7 @@ const open = ref(false)
 const root = useTemplateRef<HTMLElement>('root')
 const trigger = useTemplateRef<HTMLButtonElement>('trigger')
 const menu = useTemplateRef<HTMLElement>('menu')
+const area = useTemplateRef('area')
 const menuId = useId()
 
 function close(returnFocus = false): void {
@@ -80,7 +82,7 @@ function onKeyDown(event: KeyboardEvent): void {
 
 function focusOption(option: HTMLElement): void {
   option.focus({ preventScroll: true })
-  const list = menu.value
+  const list = area.value?.scroller
   if (!list || list.scrollHeight <= list.clientHeight) return
   const item = option.getBoundingClientRect()
   const viewport = list.getBoundingClientRect()
@@ -208,53 +210,59 @@ onBeforeUnmount(stopListening)
       ref="menu"
       role="menu"
       :aria-label="label"
-      class="bg-panel border-line rounded-popover shadow-float text-text motion-safe:animate-pop-in p-item absolute z-40 grid w-max max-w-[min(340px,calc(100vw-24px))] min-w-[190px] border"
+      class="bg-panel border-line rounded-popover shadow-float text-text motion-safe:animate-pop-in p-item absolute z-40 flex w-max max-w-[min(340px,calc(100vw-24px))] min-w-[190px] flex-col border"
       :class="{
         'mbs-sibling inset-s-0 inset-bs-full origin-top-left':
           placement === 'start' || placement === 'row-start',
         'mbs-sibling inset-e-0 inset-bs-full origin-top-right': placement === 'end',
-        'mbe-sibling inset-s-1/2 inset-be-full max-h-[min(22rem,38dvh)] origin-bottom -translate-x-1/2 overflow-y-auto overscroll-contain':
+        'mbe-sibling inset-s-1/2 inset-be-full max-h-[min(22rem,38dvh)] origin-bottom -translate-x-1/2':
           placement === 'above-center',
       }"
       @keydown="onMenuKey"
     >
-      <template v-for="(group, index) in groups" :key="group.key">
-        <span v-if="index > 0" class="bg-line mx-item my-item block h-px" aria-hidden="true"></span>
-        <button
-          v-for="option in group.options"
-          :key="String(option.value)"
-          type="button"
-          role="menuitemradio"
-          tabindex="-1"
-          :aria-checked="option.value === group.value"
-          class="outline-accent text-note gap-sibling p-sibling flex min-h-11 w-full items-start rounded-[10px] text-start font-bold focus-visible:outline-2 focus-visible:-outline-offset-2"
-          :class="
-            option.value === group.value ? 'bg-panel2 text-text' : 'text-soft hover:bg-panel2'
-          "
-          @click="pick(group.key, option.value)"
-        >
+      <NeonScrollArea ref="area" axis="y" lane role="none" scroller-class="grid overscroll-contain">
+        <template v-for="(group, index) in groups" :key="group.key">
           <span
-            class="mbs-item size-2 flex-none rounded-full"
-            :class="option.value === group.value ? 'bg-accent' : 'bg-transparent'"
+            v-if="index > 0"
+            class="bg-line mx-item my-item block h-px"
             aria-hidden="true"
           ></span>
-          <span class="gap-bond grid min-w-0 flex-1">
-            <span class="gap-group flex items-baseline justify-between">
-              {{ option.label }}
-              <span
-                v-if="option.figure"
-                class="font-display text-[15px] font-semibold whitespace-nowrap tabular-nums"
-                :class="option.figureClass"
-              >
-                {{ option.figure }}
+          <button
+            v-for="option in group.options"
+            :key="String(option.value)"
+            type="button"
+            role="menuitemradio"
+            tabindex="-1"
+            :aria-checked="option.value === group.value"
+            class="outline-accent text-note gap-sibling p-sibling flex min-h-11 w-full items-start rounded-[10px] text-start font-bold focus-visible:outline-2 focus-visible:-outline-offset-2"
+            :class="
+              option.value === group.value ? 'bg-panel2 text-text' : 'text-soft hover:bg-panel2'
+            "
+            @click="pick(group.key, option.value)"
+          >
+            <span
+              class="mbs-item size-2 flex-none rounded-full"
+              :class="option.value === group.value ? 'bg-accent' : 'bg-transparent'"
+              aria-hidden="true"
+            ></span>
+            <span class="gap-bond grid min-w-0 flex-1">
+              <span class="gap-group flex items-baseline justify-between">
+                {{ option.label }}
+                <span
+                  v-if="option.figure"
+                  class="font-display text-[15px] font-semibold whitespace-nowrap tabular-nums"
+                  :class="option.figureClass"
+                >
+                  {{ option.figure }}
+                </span>
+              </span>
+              <span v-if="option.hint" class="text-muted text-meta font-semibold">
+                {{ option.hint }}
               </span>
             </span>
-            <span v-if="option.hint" class="text-muted text-meta font-semibold">
-              {{ option.hint }}
-            </span>
-          </span>
-        </button>
-      </template>
+          </button>
+        </template>
+      </NeonScrollArea>
     </div>
   </div>
 </template>
