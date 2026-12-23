@@ -4,7 +4,7 @@ import { instrumentOfMovement, type AccountPosition } from '../../../domain/inve
 import type { InvestmentDashboardViewModel } from '../../../domain/investment/view-model'
 import { isTrade } from '../../../domain/transactions/movement-types'
 import { accountNameOf } from '../../../lib/accounts'
-import { formatDecimal, formatMoney } from '../../../lib/format'
+import { formatHeldUnits, formatMoney } from '../../../lib/format'
 import type { State, Transaction } from '../../../scripts/types'
 import { groupByYear, isOperation, newestFirst, type AssetYear } from './movements'
 import {
@@ -64,7 +64,7 @@ function positionLine(position: AccountPosition, accountName: string): Instrumen
   return {
     accountId: position.accountId,
     accountName,
-    units: formatDecimal(position.units),
+    units: formatHeldUnits(position.units),
     value: formatMoney(position.value),
     invested: formatMoney(position.invested),
     ...resultFigures(position),
@@ -78,7 +78,7 @@ function totalOf(positions: readonly AccountPosition[]): InstrumentTotal | null 
   const [group] = groupByInstrument(positions)
   if (!group) return null
   return {
-    units: formatDecimal(group.units),
+    units: formatHeldUnits(group.units),
     value: formatMoney(group.value),
     invested: formatMoney(group.invested),
     ...resultFigures(group),

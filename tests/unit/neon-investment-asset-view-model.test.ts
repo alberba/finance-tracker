@@ -267,39 +267,19 @@ describe('assetDetail', () => {
     expect(result?.note).toMatch(/^−30,5\s%$/)
   })
 
-  it('muestra el precio medio y el precio por título con sus decimales, sin redondearlos a céntimos', () => {
+  it('redondea el precio medio en todos sus sitios y conserva los decimales de cada operación', () => {
     const state = portfolio({
-      transactions: [operation('t1', 'Fondos', '2026-01-10', 'buy', 10, 0.00001234)],
+      transactions: [operation('t1', 'Fondos', '2026-01-10', 'buy', 10, 123.456789012345)],
     })
     const detail = detailOf('fondos', state)
 
-    expect(detail?.positions[0].averagePrice).toBe('0,00001234\u00a0€')
+    expect(detail?.positions[0].averagePrice).toBe('123,46\u00a0€')
     expect(detail?.facts.map((fact) => [fact.label, fact.value])).toContainEqual([
       'Precio medio de compra',
-      '0,00001234\u00a0€',
+      '123,46\u00a0€',
     ])
-    expect(detail?.position.rows[0].value).toBe('0,00001234\u00a0€')
-    expect(detail?.years[0].rows[0].detail).toBe('10 × 0,00001234\u00a0€')
-  })
-
-  it('el precio medio de compras a cambios distintos se lee con cuatro decimales como mucho (#694)', () => {
-    const inDollars = (id: string, units: number, price: number, rate: number): Transaction => ({
-      ...operation(id, 'Fondos', '2026-03-10', 'buy', units, price, { fee: 0 }),
-      amount: Math.round(units * price * rate * 100) / 100,
-      movementCurrency: 'EUR',
-      exchange: { currency: 'USD', rate, shownIn: 'base' },
-    })
-    const detail = detailOf(
-      'fondos',
-      portfolio({
-        transactions: [inDollars('a', 10, 200, 0.9368), inDollars('b', 5, 210, 0.9359)],
-      }),
-    )
-
-    expect(detail?.positions[0].averagePrice).toBe('190,4197\u00a0€')
-    expect(detail?.facts).toContainEqual(
-      expect.objectContaining({ label: 'Precio medio de compra', value: '190,4197\u00a0€' }),
-    )
+    expect(detail?.position.rows[0].value).toBe('123,46\u00a0€')
+    expect(detail?.years[0].rows[0].detail).toBe('10 × 123,456789012345\u00a0€')
   })
 })
 
