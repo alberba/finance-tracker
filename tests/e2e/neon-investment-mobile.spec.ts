@@ -121,7 +121,7 @@ test('sin cambio para una compra en dólares, lo pide y guarda con el que se esc
     currency: 'USD',
   })
   const sheet = tracker.entrySheet
-  await expect(sheet.getByText(/^No se ha encontrado el cambio de USD a EUR/)).toBeAttached()
+  await expect(sheet.getByText('No se ha encontrado el cambio.')).toBeVisible()
   await sheet.getByRole('button', { name: 'Guardar' }).click()
   await expect(page.getByText('Escribe el cambio de USD a EUR.')).toBeVisible()
   await expect(sheet).toBeVisible()

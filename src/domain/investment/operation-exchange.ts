@@ -51,6 +51,7 @@ export function movementAmounts(
       units: Number(tx.units) || 0,
       unitPrice: Number(tx.unitPrice) || 0,
       fee: Number(tx.fee) || 0,
+      currency: tx.exchange.currency,
     }).signedAmount,
     currency: tx.exchange.currency,
   }

@@ -38,8 +38,10 @@ la fecha o la hora, nunca pisa el que se ha escrito, y sin cambio no se guarda.
 ## Consecuencias
 
 - Las operaciones en divisa anteriores no se convierten: siguen con `movementCurrency` en su divisa y
-  sin cambio. Al editar una, el formulario propone un cambio y guardarla la pasa a este modelo.
-- En un comando que lleva la Operación, la falta de `exchange` significa que no tiene cambio. Una
-  pestaña con una versión anterior de la aplicación que edite una operación en divisa lo borraría.
+  sin cambio. Al editar una, el formulario propone un cambio y guardarla la pasa a este modelo. Si no
+  hay cambio y no se ha tocado la operación, se guarda lo demás y ella queda como estaba.
+- Quitar el cambio exige `exchange: null`. Si un comando trae la Operación sin ese campo y la guardada
+  tiene cambio, viene de una pestaña anterior a esta decisión, que leería 200 US$ como 200 €: el
+  servidor lo rechaza entero y pide recargar. El rechazo es definitivo, así que no se reintenta.
 - Si cambia la moneda base, un cambio guardado hacia la anterior no sirve: al editar se propone otro.
 - Las reglas recurrentes y las importaciones de Bitvavo siguen en la moneda base, sin cambio.

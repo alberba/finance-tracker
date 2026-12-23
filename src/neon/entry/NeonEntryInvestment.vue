@@ -14,6 +14,7 @@ import { useFinancialStateStore } from '../../stores/financial-state'
 import { useInvestmentStore } from '../../stores/investment'
 import { useStockEventsStore } from '../../stores/stockevents'
 import NeonSwitch from '../ui/NeonSwitch.vue'
+import NeonTonalRadios from '../ui/NeonTonalRadios.vue'
 import { categoryIcon } from '../ui/category-icons'
 import {
   ACCOUNT_ICON,
@@ -208,20 +209,7 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
 </script>
 
 <template>
-  <div class="bg-bg rounded-field flex gap-1 p-1" role="radiogroup" aria-label="Operación">
-    <button
-      v-for="option in SIDES"
-      :key="option.value"
-      type="button"
-      role="radio"
-      :aria-checked="form.side === option.value"
-      class="min-h-11 flex-1 rounded-lg px-2 text-[14px] font-extrabold underline-offset-4 focus-visible:underline focus-visible:outline-2 focus-visible:outline-transparent active:brightness-90 motion-safe:transition-colors motion-safe:duration-160"
-      :class="form.side === option.value ? 'bg-accent/12 text-text' : 'text-soft'"
-      @click="form.side = option.value"
-    >
-      {{ option.label }}
-    </button>
-  </div>
+  <NeonTonalRadios v-model="form.side" :options="SIDES" class="p-1" aria-label="Operación" />
 
   <div class="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-2">
     <label :class="ENTRY_LABEL_CLASS">

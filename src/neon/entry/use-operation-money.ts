@@ -101,19 +101,24 @@ export function useOperationMoney(form: OperationMoneyForm) {
 
   const typedRate = computed(() => parseDecimal(rate.value))
   const amounts = computed(() => {
+    const opening = form.side === 'opening'
     const operation = {
       symbol: '',
+      currency: form.currency,
       units: parseDecimal(form.units) || 0,
       unitPrice: parseDecimal(form.unitPrice) || 0,
-      fee: parseDecimal(form.fee) || 0,
+      // An opening pays none: the store does not keep it either.
+      fee: opening ? 0 : parseDecimal(form.fee) || 0,
     }
     const exchangeRate = foreign.value ? typedRate.value : 1
-    const totalOf = (side: InvestmentSide, by: number) =>
-      Math.abs(computeInvestmentMovement({ ...operation, side, exchangeRate: by }).signedAmount)
+    const compute = (side: InvestmentSide, by: number) =>
+      computeInvestmentMovement({ ...operation, side, exchangeRate: by })
+    const totalOf = (side: InvestmentSide, by: number) => Math.abs(compute(side, by).signedAmount)
     return {
       ...operation,
+      fee: compute(form.side, 1).normalizedFee,
       // An opening moves no money: what it cost is only shown.
-      own: totalOf(form.side === 'opening' ? 'buy' : form.side, 1),
+      own: totalOf(opening ? 'buy' : form.side, 1),
       converted: exchangeRate > 0 ? totalOf(form.side, exchangeRate) : null,
       cost: exchangeRate > 0 ? totalOf('buy', exchangeRate) : null,
     }
@@ -131,9 +136,7 @@ export function useOperationMoney(form: OperationMoneyForm) {
     const currency = form.currency
     const opening = form.side === 'opening'
     const feeText =
-      fee > 0 && !opening
-        ? ` ${form.side === 'sell' ? '−' : '+'} ${formatMoney(fee, currency)}`
-        : ''
+      fee > 0 ? ` ${form.side === 'sell' ? '−' : '+'} ${formatMoney(fee, currency)}` : ''
     const costText = opening && cost !== null ? ` · ${formatMoney(cost, base.value)}` : ''
     return `${formatDecimal(units)} × ${formatUnitPrice(unitPrice, currency)}${feeText} = ${formatMoney(own, currency)}${costText}`
   })

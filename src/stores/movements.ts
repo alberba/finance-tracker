@@ -23,7 +23,11 @@ import {
   type MovementRemoval,
 } from '../lib/client/movement-commands'
 import { baseCurrencyOf } from '../domain/investment/exchange-rates'
-import { readExchangeInput, type ExchangeInput } from '../domain/investment/operation-exchange'
+import {
+  priceCurrencyOf,
+  readExchangeInput,
+  type ExchangeInput,
+} from '../domain/investment/operation-exchange'
 import { accountingYear, buildMonthGroups, registryYears } from '../domain/transactions/registry'
 import { carriesDestination, isTrade, isTransfer } from '../domain/transactions/movement-types'
 import { isProviderGoverned } from '../domain/transactions/provenance'
@@ -99,6 +103,30 @@ export interface EditedInvestmentOperation extends ExchangeInput {
   units: string
   unitPrice: string
   fee: string
+}
+
+/**
+ * Whether an edit leaves alone an operation in another currency that has no rate
+ * towards the base one (#694): nothing of it was changed and no rate was typed.
+ */
+function keepsOperation(
+  existing: Transaction,
+  edited: EditedInvestmentOperation,
+  baseCurrency: string,
+): boolean {
+  const currency = priceCurrencyOf(existing, baseCurrency)
+  const hasRate = existing.exchange && existing.movementCurrency === baseCurrency
+  return (
+    isTrade(existing.type) &&
+    currency !== baseCurrency &&
+    !hasRate &&
+    !edited.exchangeRate?.trim() &&
+    edited.currency === currency &&
+    edited.side === existing.side &&
+    parseDecimal(edited.units) === Number(existing.units) &&
+    parseDecimal(edited.unitPrice) === Number(existing.unitPrice) &&
+    parseDecimal(edited.fee) === round2(existing.fee)
+  )
 }
 
 export interface EditedTransactionInput {
@@ -389,42 +417,48 @@ export const useMovementsStore = defineStore('movements', () => {
         ?.symbol ??
       ''
     const baseCurrency = baseCurrencyOf(financialStateStore.state)
-    const { exchange, error: exchangeError } =
-      trade && fields.operation ? readExchangeInput(fields.operation, baseCurrency) : {}
+    // An operation without a usable rate that nobody has touched stays as it is.
+    const editedOperation =
+      trade && fields.operation && !keepsOperation(existing, fields.operation, baseCurrency)
+        ? fields.operation
+        : undefined
+    const { exchange, error: exchangeError } = editedOperation
+      ? readExchangeInput(editedOperation, baseCurrency)
+      : {}
     if (exchangeError) {
       showToast(exchangeError)
       return false
     }
-    const operation =
-      trade && fields.operation
-        ? (() => {
-            const side = normalizeInvestmentSide(fields.operation.side)
-            const computed = computeInvestmentMovement({
-              side,
-              symbol,
-              units: parseDecimal(fields.operation.units),
-              unitPrice: parseDecimal(fields.operation.unitPrice),
-              fee: parseDecimal(fields.operation.fee),
-              exchangeRate: exchange?.rate,
-            })
-            const invalidOperation =
-              computed.normalizedUnits <= 0 ||
-              (side === 'opening'
-                ? computed.normalizedUnitPrice < 0
-                : computed.normalizedUnitPrice <= 0 || computed.signedAmount === 0)
-            return invalidOperation
-              ? null
-              : {
-                  side,
-                  units: computed.normalizedUnits,
-                  unitPrice: computed.normalizedUnitPrice,
-                  fee: side === 'opening' ? 0 : computed.normalizedFee,
-                  amount: computed.signedAmount,
-                  description: computed.description,
-                }
-          })()
-        : null
-    if (trade && fields.operation && !operation) {
+    const operation = editedOperation
+      ? (() => {
+          const side = normalizeInvestmentSide(editedOperation.side)
+          const computed = computeInvestmentMovement({
+            side,
+            symbol,
+            units: parseDecimal(editedOperation.units),
+            unitPrice: parseDecimal(editedOperation.unitPrice),
+            fee: parseDecimal(editedOperation.fee),
+            currency: exchange?.currency ?? baseCurrency,
+            exchangeRate: exchange?.rate,
+          })
+          const invalidOperation =
+            computed.normalizedUnits <= 0 ||
+            (side === 'opening'
+              ? computed.normalizedUnitPrice < 0
+              : computed.normalizedUnitPrice <= 0 || computed.signedAmount === 0)
+          return invalidOperation
+            ? null
+            : {
+                side,
+                units: computed.normalizedUnits,
+                unitPrice: computed.normalizedUnitPrice,
+                fee: side === 'opening' ? 0 : computed.normalizedFee,
+                amount: computed.signedAmount,
+                description: computed.description,
+              }
+        })()
+      : null
+    if (editedOperation && !operation) {
       showToast('Precio, títulos y gasto deben ser válidos.')
       return false
     }
@@ -469,6 +503,7 @@ export const useMovementsStore = defineStore('movements', () => {
       else if (!(isTrade(type) && wasInvestment)) delete tx.destinationAccountId
       tx.categoryId = categoryId
       if (fields.declared !== undefined) tx.declared = fields.declared
+      if (trade && fields.time !== undefined) tx.time = fields.time.trim() || undefined
       if (operation) {
         const autoDescription =
           previousDescription ===
@@ -481,7 +516,6 @@ export const useMovementsStore = defineStore('movements', () => {
         tx.movementCurrency = baseCurrency
         if (exchange) tx.exchange = exchange
         else delete tx.exchange
-        if (fields.time !== undefined) tx.time = fields.time.trim() || undefined
         tx.description =
           autoDescription && description === previousDescription
             ? operation.description

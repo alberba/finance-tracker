@@ -19,6 +19,7 @@ import { decimalField, useOperationMoney } from '../../entry/use-operation-money
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
 import NeonSwitch from '../../ui/NeonSwitch.vue'
+import NeonTonalRadios from '../../ui/NeonTonalRadios.vue'
 import NeonRuleHistoryPanel from '../settings/NeonRuleHistoryPanel.vue'
 import type { AmountTone, MovementDetail } from './registry-view-model'
 import { movementProvenanceView } from './registry-view-model'
@@ -273,24 +274,12 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
         <template v-else-if="isTradeMovement">
           <div class="grid gap-2">
             <span id="neon-movement-side" class="text-muted text-[13px] font-bold">Operación</span>
-            <div
-              class="bg-bg rounded-field flex gap-1 p-1"
-              role="radiogroup"
+            <NeonTonalRadios
+              v-model="form.side"
+              :options="SIDES"
+              class="p-1"
               aria-labelledby="neon-movement-side"
-            >
-              <button
-                v-for="option in SIDES"
-                :key="option.value"
-                type="button"
-                role="radio"
-                :aria-checked="form.side === option.value"
-                class="outline-accent min-h-11 flex-1 rounded-lg px-2 text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-colors motion-safe:duration-160"
-                :class="form.side === option.value ? 'bg-accent/12 text-text' : 'text-soft'"
-                @click="form.side = option.value"
-              >
-                {{ option.label }}
-              </button>
-            </div>
+            />
           </div>
           <label :class="labelClass">
             Moneda

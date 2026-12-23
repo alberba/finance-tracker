@@ -149,6 +149,7 @@ export const useInvestmentStore = defineStore('investment', () => {
       units: Number(input.units) || 0,
       unitPrice: Number(input.unitPrice) || 0,
       fee: Number(input.fee) || 0,
+      currency: exchange?.currency ?? movementCurrency,
       exchangeRate: exchange?.rate,
     })
     // Apertura: títulos y precio de coste; el resto exige precio e importe.

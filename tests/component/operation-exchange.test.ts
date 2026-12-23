@@ -101,15 +101,6 @@ const total = (wrapper: Awaited<ReturnType<typeof openSheet>>) =>
   wrapper.get('[data-investment-total]').text()
 
 describe('apuntar una operación en otra divisa (#694)', () => {
-  it('en la moneda base no pregunta por el cambio', async () => {
-    const wrapper = await openSheet()
-    await settle()
-
-    expect(wrapper.find('[data-operation-exchange]').exists()).toBe(false)
-    expect(wrapper.find('[data-investment-breakdown]').exists()).toBe(false)
-    expect(asked).toEqual([])
-  })
-
   it('propone el cambio de la fecha y la hora, enseña el total convertido y lo guarda', async () => {
     const wrapper = await openSheet()
     await wrapper.get('[name="currency"]').setValue('USD')
@@ -146,6 +137,42 @@ describe('apuntar una operación en otra divisa (#694)', () => {
     ])
   })
 
+  it('una apertura no cuenta la comisión escrita y una comisión en yenes no lleva decimales', async () => {
+    const wrapper = await openSheet()
+    await wrapper.get('[name="currency"]').setValue('JPY')
+    await wrapper.get('[name="fee"]').setValue('100,5')
+    await wrapper.get('[name="exchangeRate"]').setValue('0,006')
+    const breakdown = () =>
+      wrapper.get('[data-investment-breakdown]').text().replaceAll('\u00a0', ' ')
+    expect(breakdown()).toBe('10 × 200 JPY + 101 JPY = 2.101 JPY')
+
+    const opening = wrapper
+      .get('[aria-label="Operación"]')
+      .findAll('button')
+      .find((option) => option.text() === 'Apertura')
+    await opening!.trigger('click')
+    expect(breakdown()).toBe('10 × 200 JPY = 2.000 JPY · 12,00 €')
+  })
+
+  it('«Guardar en» es una sola parada del tabulador y se cambia con las flechas', async () => {
+    const wrapper = await openSheet()
+    await wrapper.get('[name="currency"]').setValue('USD')
+    const options = wrapper.get('[aria-label="Guardar en"]').findAll('button')
+    const state = () =>
+      options.map((option) => [option.attributes('aria-checked'), option.attributes('tabindex')])
+    expect(state()).toEqual([
+      ['true', '0'],
+      ['false', '-1'],
+    ])
+
+    await options[0].trigger('keydown', { key: 'ArrowRight' })
+    expect(state()).toEqual([
+      ['false', '-1'],
+      ['true', '0'],
+    ])
+    expect(document.activeElement).toBe(options[1].element)
+  })
+
   it('un cambio que llega tarde no pisa el que se ha escrito', async () => {
     const wrapper = await openSheet()
     await wrapper.get('[name="currency"]').setValue('USD')
@@ -180,8 +207,8 @@ describe('apuntar una operación en otra divisa (#694)', () => {
     asked[0].answer(null)
     await settle()
 
-    expect(wrapper.get('[data-operation-exchange] [role="status"]').text()).toContain(
-      'Escríbelo a mano',
+    expect(wrapper.get('[data-operation-exchange] [role="status"]').text()).toBe(
+      'No se ha encontrado el cambio.',
     )
     await wrapper.get('form').trigger('submit')
     expect(showToast).toHaveBeenLastCalledWith('Escribe el cambio de USD a EUR.')
@@ -302,5 +329,33 @@ describe('editar una operación en otra divisa (#694)', () => {
       movementCurrency: 'EUR',
       exchange: { currency: 'USD', rate: 0.9368, shownIn: 'base' },
     })
+  })
+
+  it('sin cambio, una operación anterior guarda lo demás y no se toca; al cambiarla, lo pide', async () => {
+    const { wrapper, press } = openEditor({
+      ...purchase,
+      amount: 2000,
+      movementCurrency: 'USD',
+      exchange: undefined,
+    })
+    await press('Editar')
+    await settle()
+    asked[0].answer(null)
+    await settle()
+    await wrapper.get('[name="description"]').setValue('Compra revisada')
+    await wrapper.get('form').trigger('submit')
+    const kept = {
+      description: 'Compra revisada',
+      amount: 2000,
+      movementCurrency: 'USD',
+      units: 10,
+    }
+    expect(useFinancialStateStore().transactions[0]).toMatchObject(kept)
+
+    await press('Editar')
+    await wrapper.get('[name="units"]').setValue('20')
+    await wrapper.get('form').trigger('submit')
+    expect(showToast).toHaveBeenLastCalledWith('Escribe el cambio de USD a EUR.')
+    expect(useFinancialStateStore().transactions[0]).toMatchObject(kept)
   })
 })

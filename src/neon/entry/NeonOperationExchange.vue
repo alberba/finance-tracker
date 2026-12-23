@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 
 import type { OperationExchange } from '../../lib/operation'
+import NeonTonalRadios from '../ui/NeonTonalRadios.vue'
 import type { RateStatus } from './use-operation-money'
 
 // The exchange of an operation made in another currency: its rate, proposed or
@@ -26,39 +27,28 @@ const asking = computed(() => props.status === 'missing' && rate.value.trim() ==
 
 <template>
   <div class="grid grid-cols-2 items-start gap-2" data-operation-exchange>
-    <label :class="labelClass">
-      Cambio de {{ currency }} a {{ base }}
-      <input
-        v-model="rate"
-        name="exchangeRate"
-        inputmode="decimal"
-        autocomplete="off"
-        :placeholder="status === 'loading' ? 'Buscando…' : 'Escríbelo'"
-        :class="[
-          fieldClass,
-          'font-display placeholder:text-faint text-end tabular-nums placeholder:font-sans',
-        ]"
-      />
-    </label>
+    <div>
+      <label :class="labelClass">
+        Cambio de {{ currency }} a {{ base }}
+        <input
+          v-model="rate"
+          name="exchangeRate"
+          inputmode="decimal"
+          autocomplete="off"
+          :placeholder="status === 'loading' ? 'Buscando…' : 'Escríbelo'"
+          :class="[
+            fieldClass,
+            'font-display placeholder:text-faint text-end tabular-nums placeholder:font-sans',
+          ]"
+        />
+      </label>
+      <p class="text-muted text-[12px]" :class="{ 'pbs-1.5': asking }" role="status">
+        {{ asking ? 'No se ha encontrado el cambio.' : '' }}
+      </p>
+    </div>
     <div :class="labelClass">
       <span aria-hidden="true">Guardar en</span>
-      <div class="bg-bg rounded-field flex gap-1 p-0.5" role="radiogroup" aria-label="Guardar en">
-        <button
-          v-for="option in options"
-          :key="option.value"
-          type="button"
-          role="radio"
-          :aria-checked="shownIn === option.value"
-          class="min-h-11 flex-1 rounded-lg px-2 text-[14px] font-extrabold underline-offset-4 focus-visible:underline focus-visible:outline-2 focus-visible:outline-transparent active:brightness-90 motion-safe:transition-colors motion-safe:duration-160"
-          :class="shownIn === option.value ? 'bg-accent/12 text-text' : 'text-soft'"
-          @click="shownIn = option.value"
-        >
-          {{ option.label }}
-        </button>
-      </div>
+      <NeonTonalRadios v-model="shownIn" :options="options" class="p-0.5" aria-label="Guardar en" />
     </div>
-    <span class="sr-only" role="status">{{
-      asking ? `No se ha encontrado el cambio de ${currency} a ${base}. Escríbelo a mano.` : ''
-    }}</span>
   </div>
 </template>
