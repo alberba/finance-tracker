@@ -785,7 +785,9 @@ function buildAdoptedLocalEditPlan(
       if ((transaction.accountingMonth ?? null) !== localAccountingMonth) {
         transactionPatch.accountingMonth = localAccountingMonth
       }
-      if (!sameOperation) transactionPatch.operation = operation
+      if (!sameOperation) {
+        transactionPatch.operation = operation && { ...operation, exchange: null }
+      }
       if (occurrence.accountId !== resolved.accountId) {
         occurrencePatch.accountId = resolved.accountId
       }

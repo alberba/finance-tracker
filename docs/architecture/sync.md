@@ -41,7 +41,8 @@ movimientos. La ADR 0002 manda sobre el comando, no
 sobre la memoria, y los campos opcionales representan una operación incompleta que la escritura
 conserva omitiendo `operation`. Si se hizo en otra divisa lleva `exchange` (moneda, cambio e importe
 que se enseña; [ADR 0014](../adr/0014-el-importe-va-en-la-moneda-base-y-la-operacion-guarda-su-cambio.md)):
-`amount` va siempre en la moneda base, y un comando con `operation` y sin `exchange` lo borra. Su lado puede ser `buy`, `sell` u `opening` (el movimiento de
+`amount` va siempre en la moneda base. Un comando con `operation` lleva siempre `exchange`, con `null`
+si no hay cambio; si falta y el guardado lo tiene, el servidor rechaza el comando. Su lado puede ser `buy`, `sell` u `opening` (el movimiento de
 apertura: títulos ya tenidos, coste en el precio e importe cero).
 
 Las plantillas de movimiento — reglas recurrentes y ocurrencias pendientes — llevan la

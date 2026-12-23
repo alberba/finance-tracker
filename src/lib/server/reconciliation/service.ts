@@ -559,6 +559,8 @@ function providerFinancials(
     units,
     unitPrice,
     fee,
+    // The provider's record replaces the whole operation.
+    exchange: null,
   }
   return {
     date: local.date,

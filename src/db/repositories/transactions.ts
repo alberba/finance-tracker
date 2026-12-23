@@ -68,8 +68,11 @@ export interface MovementOperationInput {
   units: number
   unitPrice: number
   fee: number
-  /** Price and fee are in another currency (#694); absent, in the movement's. */
-  exchange?: OperationExchange
+  /**
+   * Price and fee are in another currency (#694); null, in the movement's. An update that
+   * leaves it out is refused when the stored operation has one.
+   */
+  exchange?: OperationExchange | null
 }
 
 export interface CreateTransactionInput {
@@ -580,6 +583,12 @@ async function writeOperation(
     throw new RejectedCommandError('La operación necesita su instrumento.')
   }
   const { exchange } = operation
+  // Sent by a tab from before #694: the price would be read in the wrong currency.
+  if (exchange === undefined && existing?.exchange) {
+    throw new RejectedCommandError(
+      'Esta operación está en otra divisa y esta versión de la aplicación no la conoce. Recarga la página y repite el cambio.',
+    )
+  }
   if (exchange && exchange.currency === currency) {
     throw new RejectedCommandError('La operación ya está en la moneda del movimiento.')
   }

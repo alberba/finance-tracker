@@ -216,7 +216,8 @@ const operationFields = {
 /** The exchange of an operation in another currency (#694, `OperationExchange`). */
 const operationExchange = Schema.Struct({
   currency: Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/)),
-  rate: finite.check(Schema.isGreaterThan(0)),
+  // Below this, nothing is left of it in the twelve decimals it is stored with.
+  rate: finite.check(Schema.isGreaterThanOrEqualTo(5e-13)),
   shownIn: Schema.Literals(['base', 'operation']),
 })
 export const operationExchangeSchema = validator(operationExchange)
@@ -233,8 +234,9 @@ export const transactionOperationSchema = validator(
     units: finite,
     unitPrice: finite,
     fee: finite,
-    // Absent: price and fee are in the movement's own currency.
-    exchange: Schema.optional(operationExchange),
+    // Null: price and fee are in the movement's own currency. Absent on a movement
+    // that has one, the command comes from a version that does not know it (ADR 0014).
+    exchange: Schema.optional(Schema.NullOr(operationExchange)),
   }),
 )
 

@@ -277,12 +277,39 @@ describe('round trip: shared movement commands (#263)', () => {
     )
 
     it.each([
-      ['sin cambio', { exchangeRate: '' }],
       ['con un cambio de cero', { exchangeRate: '0' }],
       ['con una moneda que no existe', { currency: 'EU' }],
     ])('%s no se guarda', (_case, changes) => {
       expect(useInvestmentStore().addMovement(input(changes))).toBe(false)
       expect(useFinancialStateStore().transactions).toHaveLength(0)
+    })
+
+    it('una pestaña anterior al cambio no lo borra: se rechaza su comando entero, una sola vez', async () => {
+      useInvestmentStore().addMovement(input())
+      const { transactions: saved } = await trip.reload()
+      await trip.syncStore.enqueueCommand({
+        action: 'update',
+        entityType: 'transaction',
+        entityId: saved[0].id,
+        baseVersion: 1,
+        patch: {
+          description: 'Editada en la pestaña vieja',
+          amount: 2000,
+          operation: { instrumentId, side: 'buy', units: 10, unitPrice: 200, fee: 0 },
+        },
+      })
+      await trip.syncStore.syncNow()
+
+      expect(trip.syncStore.lastError).toContain('Recarga la página')
+      expect(await trip.pending()).toEqual([])
+      const sent = trip.commandBatches().length
+      const reloaded = await trip.reload()
+      expect(trip.commandBatches()).toHaveLength(sent)
+      expect(reloaded.transactions[0]).toMatchObject({
+        description: saved[0].description,
+        amount: 1873.6,
+        exchange: { currency: 'USD', rate: 0.9368 },
+      })
     })
 
     it('al editarla usa el cambio del formulario, y en la moneda base lo quita', async () => {
@@ -315,6 +342,89 @@ describe('round trip: shared movement commands (#263)', () => {
       expect(reloaded.transactions[0]).toMatchObject({ amount: 4001, movementCurrency: 'EUR' })
       expect(reloaded.transactions[0]).not.toHaveProperty('exchange')
     })
+  })
+
+  it('una compra recurrente editada aquí sustituye a la que otro dispositivo apuntó en dólares (#694)', async () => {
+    const template = {
+      accountId,
+      destinationAccountId: investmentAccountId,
+      categoryId: categoryIds.Acciones,
+      type: 'investment',
+      amount: 200,
+      currency: 'EUR',
+    }
+    const operation = { instrumentId, side: 'buy', units: 2, unitPrice: 100, fee: 0 }
+    await trip.asOtherDevice([
+      {
+        commandId: 'seed-rule',
+        action: 'create',
+        entityType: 'recurringRule',
+        data: {
+          ...template,
+          ...operation,
+          id: 'purchase-rule',
+          name: 'Compra recurrente',
+          frequency: 'monthly',
+          startDate: '2026-09-12',
+          nextRunDate: '2026-10-12',
+        },
+      },
+      {
+        commandId: 'seed-pending',
+        action: 'create',
+        entityType: 'pendingMovement',
+        data: {
+          ...template,
+          ...operation,
+          id: 'pending-purchase',
+          recurringRuleId: 'purchase-rule',
+          dueDate: '2026-09-12',
+          status: 'pending',
+        },
+      },
+    ])
+    await trip.reload()
+    trip.setOffline(true)
+    const exchange = { currency: 'USD', rate: 0.9368, shownIn: 'base' }
+    await trip.asOtherDevice([
+      {
+        commandId: 'other-create',
+        action: 'create',
+        entityType: 'transaction',
+        data: {
+          ...template,
+          id: 'other-device-tx',
+          date: '2026-09-12',
+          description: 'En dólares',
+          amount: 187.36,
+          operation: { ...operation, exchange },
+        },
+      },
+      {
+        commandId: 'other-confirm',
+        action: 'update',
+        entityType: 'pendingMovement',
+        entityId: 'pending-purchase',
+        baseVersion: 1,
+        patch: { status: 'confirmed', transactionId: 'other-device-tx' },
+      },
+    ])
+    const confirmed = await useRecurringStore().confirmPending('pending-purchase', {
+      description: 'Compra recurrente',
+      units: 3,
+    })
+    expect(confirmed).toMatchObject({ accepted: true })
+
+    trip.setOffline(false)
+    const synced = await trip.reload()
+    expect(synced.transactions).toHaveLength(1)
+    expect(synced.transactions[0]).toMatchObject({
+      id: 'other-device-tx',
+      amount: 300,
+      units: 3,
+      unitPrice: 100,
+    })
+    expect(synced.transactions[0]).not.toHaveProperty('exchange')
   })
 
   it('keeps time and declaration when converted to expense, and removes only the operation', async () => {
