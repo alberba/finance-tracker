@@ -54,6 +54,23 @@ describe('payload de transacción para Stock Events', () => {
     })
   })
 
+  it('una operación en otra divisa se envía con su precio y su comisión originales (#694)', () => {
+    const payload = buildStockEventsTransactionPayload(
+      {
+        ...buyMovement,
+        amount: 941.02,
+        exchange: { currency: 'USD', rate: 0.9368, shownIn: 'base' },
+      },
+      'wl-1',
+    )
+    expect(payload).toMatchObject({
+      price: 100,
+      priceCurrency: 'USD',
+      feesAmount: 4.5,
+      feesCurrency: 'USD',
+    })
+  })
+
   it('usa cambio negativo para ventas y omite comisión a cero', () => {
     const payload = buildStockEventsTransactionPayload(
       { ...buyMovement, side: 'sell', fee: 0, amount: -1000 },

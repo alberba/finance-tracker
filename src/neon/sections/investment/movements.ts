@@ -1,4 +1,5 @@
 import { formatDayMonth, formatDecimal, formatMoney, formatUnitPrice } from '../../../lib/format'
+import { movementAmounts } from '../../../domain/investment/operation-exchange'
 import { round2 } from '../../../lib/number'
 import { providerDisplayName } from '../../providers'
 import type { Transaction } from '../../../scripts/types'
@@ -42,11 +43,14 @@ export function newestFirst(a: Transaction, b: Transaction): number {
 function movementRow(tx: Transaction): AssetMovementRow {
   const operation = isOperation(tx)
   const sell = tx.side === 'sell'
-  const amount = Math.abs(Number(tx.amount) || 0)
+  const { main } = movementAmounts(tx, 'EUR')
+  const amount = Math.abs(main.amount)
+  // An older operation in another currency has no exchange, and reads as it always has.
+  const priceCurrency = tx.exchange?.currency
   const fee = Number(tx.fee) || 0
   const units = Number(tx.units)
   const title = operation ? (sell ? 'Venta' : 'Compra') : tx.description || 'Movimiento'
-  const total = sell ? `+${formatMoney(amount)}` : formatMoney(amount)
+  const total = `${sell ? '+' : ''}${formatMoney(amount, main.currency)}`
   const day = formatDayMonth(tx.date)
   const provenance = [
     ...(tx.provenance?.recurring ? ['Recurrente'] : []),
@@ -57,10 +61,14 @@ function movementRow(tx: Transaction): AssetMovementRow {
     day,
     side: operation ? (sell ? 'sell' : 'buy') : null,
     operation: title,
-    fee: operation ? (fee > 0 ? `Comisión ${formatMoney(fee)}` : 'Sin comisión') : '',
+    fee: operation
+      ? fee > 0
+        ? `Comisión ${formatMoney(fee, priceCurrency)}`
+        : 'Sin comisión'
+      : '',
     feeCharged: operation && fee > 0,
     detail: operation
-      ? `${formatDecimal(units)} × ${formatUnitPrice(Number(tx.unitPrice) || 0)}`
+      ? `${formatDecimal(units)} × ${formatUnitPrice(Number(tx.unitPrice) || 0, priceCurrency)}`
       : '',
     total,
     ...(provenance.length ? { provenance } : {}),

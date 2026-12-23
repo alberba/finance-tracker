@@ -8,6 +8,8 @@ export interface InvestmentDraftInput {
   units: number
   unitPrice: number
   fee: number
+  /** What one unit of the price's currency is worth in the amount's (#694); 1 when it is the same. */
+  exchangeRate?: number
 }
 
 export interface InvestmentComputedFields {
@@ -15,6 +17,7 @@ export interface InvestmentComputedFields {
   normalizedUnits: number
   normalizedUnitPrice: number
   normalizedFee: number
+  /** In the movement's currency; the price and the fee keep their own. */
   signedAmount: number
   description: string
 }
@@ -25,8 +28,9 @@ export function computeInvestmentMovement(input: InvestmentDraftInput): Investme
   const normalizedUnitPrice = normalizeNonNegativeUnitPrice(input.unitPrice)
   const normalizedFee = normalizeNonNegative(input.fee, 2)
   const grossAmount = round2(
-    normalizedUnits * normalizedUnitPrice +
-      (input.side === 'sell' ? -normalizedFee : normalizedFee),
+    (normalizedUnits * normalizedUnitPrice +
+      (input.side === 'sell' ? -normalizedFee : normalizedFee)) *
+      (input.exchangeRate ?? 1),
   )
   // Apertura (#622): títulos ya tenidos —coste en el precio, ni un euro sale.
   const signedAmount =

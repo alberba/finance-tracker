@@ -1,4 +1,5 @@
 import type { InvestmentEntryPreset } from '../../../composables/useEntrySheet'
+import { convertedFee, priceCurrencyOf } from '../../../domain/investment/operation-exchange'
 import { returnPercent } from '../../../domain/investment/return-percent'
 import type { PositionEvolution } from '../../../domain/investment/position-evolution'
 import type { AccountPosition, UninstrumentedHolding } from '../../../domain/investment/positions'
@@ -190,7 +191,7 @@ function accountChart({ name, evolution }: InvestmentAccount, year: number): Acc
 function assetFacts(average: number | null, movements: readonly Transaction[]): AssetFact[] {
   const operations = movements.filter(isOperation)
   const buys = operations.filter((tx) => tx.side !== 'sell')
-  const fees = movements.reduce((sum, tx) => sum + (Number(tx.fee) || 0), 0)
+  const fees = movements.reduce((sum, tx) => sum + convertedFee(tx), 0)
   const facts: AssetFact[] = []
   const fact = (label: string, value: string, note = '', tone: Tone = 'neutral') =>
     facts.push({ label, value, note, tone })
@@ -352,7 +353,7 @@ export function assetDetail(
         null,
       accountId: last?.accountId,
       destinationAccountId: position.id,
-      currency: last?.movementCurrency,
+      currency: last && priceCurrencyOf(last, state.currency),
     },
     years: groupByYear(movements),
   }

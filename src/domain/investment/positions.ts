@@ -27,6 +27,7 @@ import {
   type ExchangeRate,
   type ExchangeRates,
 } from './exchange-rates'
+import { exchangeRateOf, priceCurrencyOf } from './operation-exchange'
 import { currentUnitPrice, quotePrice, type UnitPrice } from './valuation'
 
 // Posiciones (ADR 0011): lo que se tiene de un instrumento en una cuenta de
@@ -45,7 +46,7 @@ export interface AccountPosition {
   instrumentType: InstrumentType
   /** Units held at the end of the month, from buys and sells. Always above zero. */
   units: number
-  /** Average buy price per unit; null when the position has no buys. */
+  /** Average buy price per unit, each buy at its own rate; null when the position has no buys. */
   averagePrice: number | null
   /** What went in net of sales, from the movements that make the position. */
   invested: number
@@ -151,11 +152,12 @@ function accountMove(
   fxRates: ExchangeRates | undefined,
 ): AccountMove {
   const units = Number(tx.units) || 0
-  // An opening carries no amount: its cost is its price, in its own currency.
+  // An opening carries no amount: its cost is its price, at the rate it was
+  // saved with. An older one in another currency has none: at today's.
   const openingCost = () => {
     const cost = units * Number(tx.unitPrice || 0)
-    const currency = String(tx.movementCurrency || baseCurrency).toUpperCase()
-    return convertAmount(cost, currency, baseCurrency, fxRates) ?? cost
+    if (tx.exchange) return cost * tx.exchange.rate
+    return convertAmount(cost, priceCurrencyOf(tx, baseCurrency), baseCurrency, fxRates) ?? cost
   }
   return {
     instrumentId: positionInstrument(instruments, tx)?.id ?? null,
@@ -234,7 +236,7 @@ function accountRecords(
     } else {
       holding.units += units
       holding.boughtUnits += units
-      holding.boughtCost += units * Number(tx.unitPrice || 0)
+      holding.boughtCost += units * Number(tx.unitPrice || 0) * exchangeRateOf(tx)
     }
   }
   return {
