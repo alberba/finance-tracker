@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { computeInvestmentValue } from '../../src/domain/investment/calculations'
+import { investmentLedgers } from '../../src/domain/investment/account-ledger'
+import { investmentValuesAt } from '../../src/domain/investment/calculations'
 import {
   buildAccountPositions,
   buildUninstrumentedHoldings,
@@ -91,6 +92,9 @@ function crypto(overrides: Record<string, unknown> = {}): State {
 
 const inAccount = (positions: ReturnType<typeof buildAccountPositions>, id: string) =>
   positions.filter((position) => position.accountId === id)
+
+const marchValue = (state: State, accountId: string) =>
+  investmentValuesAt(investmentLedgers(state))(2026, 3)(accountId)
 
 describe('buildAccountPositions', () => {
   it('muestra todas las posiciones de una cuenta, cada una con sus títulos, precio medio e invertido', () => {
@@ -281,8 +285,8 @@ describe('cuenta de inversión destino del movimiento', () => {
     expect(positions.map((position) => [position.accountId, position.symbol])).toEqual([
       ['bitvavo', 'ETH'],
     ])
-    expect(computeInvestmentValue(state, 'bitvavo', 3)).toBe(200)
-    expect(computeInvestmentValue(state, 'crypto', 3)).toBe(0)
+    expect(marchValue(state, 'bitvavo')).toBe(200)
+    expect(marchValue(state, 'crypto')).toBe(0)
   })
 
   it('un instrumento comprado en dos cuentas es una posición en cada una', () => {
@@ -317,8 +321,8 @@ describe('cuenta de inversión destino del movimiento', () => {
     ])
 
     expect(buildAccountPositions(state, 3)).toEqual([])
-    expect(computeInvestmentValue(state, 'oro', 3)).toBe(0)
-    expect(computeInvestmentValue(state, 'crypto', 3)).toBe(0)
+    expect(marchValue(state, 'oro')).toBe(0)
+    expect(marchValue(state, 'crypto')).toBe(0)
   })
 
   it('una cuenta destino que ya no existe no atribuye el movimiento a ninguna cuenta', () => {
@@ -330,7 +334,7 @@ describe('cuenta de inversión destino del movimiento', () => {
     ])
 
     expect(buildAccountPositions(state, 3)).toEqual([])
-    expect(computeInvestmentValue(state, 'crypto', 3)).toBe(0)
+    expect(marchValue(state, 'crypto')).toBe(0)
   })
 })
 

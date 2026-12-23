@@ -12,6 +12,7 @@ import { categoryNameOf } from '../../lib/categories'
 import { savingGoals as deriveSavingGoals, wealthGoalOf } from '../../lib/goals'
 import { snapshotsByMonth } from '../../lib/wealth-snapshots'
 import { getInvestmentBuckets } from '../investment/buckets'
+import { investmentLedgers } from '../investment/account-ledger'
 import { investmentValuesAt } from '../investment/calculations'
 import type { InvestmentToday } from '../investment/investment-today'
 import { MOVEMENT_TYPES } from '../transactions/movement-types'
@@ -116,7 +117,7 @@ function buildCurrentMap(
     state.wealthSnapshots,
     state.year,
   )
-  const valuesAt = investmentValuesAt(state, today)
+  const valuesAt = investmentValuesAt(investmentLedgers(state), today)
   const wealth = getWealthByMonth(
     month,
     state.accounts as Entity[],

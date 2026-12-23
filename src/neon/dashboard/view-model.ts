@@ -22,6 +22,7 @@ import type {
 import { accountingYear, monthTotals, signedAmount } from '../../domain/transactions/registry'
 import { isSpending, isTransfer, netSign } from '../../domain/transactions/movement-types'
 import { buildGoalsViewModel } from '../../domain/goals/view-model'
+import { investmentLedgers, type InvestmentLedgers } from '../../domain/investment/account-ledger'
 import { investmentValuesAt } from '../../domain/investment/calculations'
 import type { InvestmentToday } from '../../domain/investment/investment-today'
 import { buildInvestmentDashboardViewModel } from '../../domain/investment/view-model'
@@ -311,7 +312,8 @@ export function buildNeonDashboardViewModel({
   const rangeBounds = { firstYear, endYear: period.year, endMonth: period.month }
   const start = customStart(range)
   if (start && !parseDashboardRange(`${start.month}/${start.year}`, rangeBounds)) range = '1a'
-  const history = historicalChartPoints(state, period, range)
+  const ledgers = investmentLedgers(state)
+  const history = historicalChartPoints(state, period, range, ledgers)
 
   return {
     date: formatWeekdayDate(today),
@@ -356,8 +358,17 @@ export function buildNeonDashboardViewModel({
       }),
       moreLabel: pendingCount > PENDING_SHOWN ? `Ver los ${pendingCount} pendientes` : null,
     },
-    wealth: wealthBlock(state, period, range, history, money, signed, investmentToday),
-    investments: investmentsBlock(state, period, range, history, money, signed, investmentToday),
+    wealth: wealthBlock(state, period, range, history, money, signed, investmentToday, ledgers),
+    investments: investmentsBlock(
+      state,
+      period,
+      range,
+      history,
+      money,
+      signed,
+      investmentToday,
+      ledgers,
+    ),
     recent: recentBlock(state.transactions, state.categories, period, money, today),
     categories: categoriesBlock(state, period, money),
     goals: goalsBlock(state, period, money, today, investmentToday),
@@ -378,7 +389,12 @@ function rangeSpan(period: Period, range: ChartRange): string {
 
 type HistoricalPoint = Period & { net: number; investment: number }
 
-function historicalChartPoints(state: State, period: Period, range: ChartRange): HistoricalPoint[] {
+function historicalChartPoints(
+  state: State,
+  period: Period,
+  range: ChartRange,
+  ledgers: InvestmentLedgers,
+): HistoricalPoint[] {
   const start = customStart(range)
   if (!start || start.year >= period.year) return []
 
@@ -391,7 +407,7 @@ function historicalChartPoints(state: State, period: Period, range: ChartRange):
     else years.set(year, [tx])
   }
 
-  const investmentAt = investmentValuesAt(state)
+  const investmentAt = investmentValuesAt(ledgers)
   const points: HistoricalPoint[] = []
   for (let year = start.year; year < period.year; year++) {
     const transactions = years.get(year) ?? []
@@ -614,11 +630,12 @@ function wealthBlock(
   money: (value: number) => string,
   signed: (value: number) => string,
   investmentToday: InvestmentToday | undefined,
+  ledgers: InvestmentLedgers,
 ): NeonDashboardViewModel['wealth'] {
   const months = ALL_MONTHS.slice(0, period.month).map((month) => ({ year: period.year, month }))
   const periods = [...history, ...months]
   const transactions = state.transactions.filter((tx) => accountingYear(tx) === period.year)
-  const investmentAt = investmentValuesAt(state, investmentToday)
+  const investmentAt = investmentValuesAt(ledgers, investmentToday)
   const nets = [
     ...history.map((point) => point.net),
     ...months.map(
@@ -692,12 +709,14 @@ function investmentsBlock(
   money: (value: number) => string,
   signed: (value: number) => string,
   investmentToday: InvestmentToday | undefined,
+  ledgers: InvestmentLedgers,
 ): NeonDashboardViewModel['investments'] {
   const portfolio = buildInvestmentDashboardViewModel(
     state,
     period.month,
     'simple',
     investmentToday,
+    ledgers,
   )
   const ranked = portfolio.accounts.filter((position) => position.weight > 0)
   const shown = ranked.slice(0, POSITION_LIMIT).map((position) => ({

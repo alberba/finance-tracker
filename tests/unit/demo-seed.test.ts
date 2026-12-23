@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { buildDemoSeed } from '../../src/data/demo-seed'
-import { computeInvestmentPortfolioValueForReturnMode } from '../../src/domain/investment/calculations'
+import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/view-model'
 import { buildAccountPositions } from '../../src/domain/investment/positions'
 import { twrSeries } from '../../src/neon/sections/investment/view-model'
 
@@ -55,8 +55,8 @@ describe('demo seed', () => {
   // same portfolio, or the TWR swings ±70 % every month and the portfolio is
   // worth a different amount under each method.
   it('keeps the TWR on one portfolio: same value under both methods, no monthly swings', () => {
-    expect(computeInvestmentPortfolioValueForReturnMode(seed, 7, 'twr')).toBe(
-      computeInvestmentPortfolioValueForReturnMode(seed, 7, 'simple'),
+    expect(buildInvestmentDashboardViewModel(seed, 7, 'twr').portfolioValue).toBe(
+      buildInvestmentDashboardViewModel(seed, 7, 'simple').portfolioValue,
     )
     const series = twrSeries(seed, 7)
     for (let index = 1; index < series.length; index += 1) {

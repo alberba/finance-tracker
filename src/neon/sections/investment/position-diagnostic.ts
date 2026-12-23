@@ -1,5 +1,5 @@
 import type { DiagnosticCode } from '../../../domain/reports/diagnostic'
-import { positionValue } from '../../../domain/investment/view-model'
+import { positionValues } from '../../../domain/investment/view-model'
 import { isTrade } from '../../../domain/transactions/movement-types'
 import { accountsOfKind } from '../../../lib/accounts'
 import { movementBelongsToInvestmentAsset } from '../../../lib/finance-core'
@@ -39,11 +39,11 @@ export function diagnosePositions(
   }
   checks.push(...attribution)
 
+  const valueOf = positionValues(state)
   if (
     selected.some(
       (asset) =>
-        !visibleIds.includes(asset.id) &&
-        later.some((period) => positionValue(state, asset, period) > 0),
+        !visibleIds.includes(asset.id) && later.some((period) => valueOf(asset, period) > 0),
     )
   )
     checks.push('position-outside-period')

@@ -1,3 +1,4 @@
+import { investmentLedgers } from '../../../domain/investment/account-ledger'
 import { investmentValuesAt } from '../../../domain/investment/calculations'
 import { accountingYear } from '../../../domain/transactions/registry'
 import { getWealthByMonth } from '../../../lib/finance-core'
@@ -71,7 +72,7 @@ export function wealthTimeline(
   ])
   const first = Math.min(year, ...pastYears)
 
-  const investmentAt = investmentValuesAt(state)
+  const investmentAt = investmentValuesAt(investmentLedgers(state))
   const past: TimelinePoint[] = []
   for (let pastYear = first; pastYear < year; pastYear++) {
     const transactions = years.get(pastYear) ?? []

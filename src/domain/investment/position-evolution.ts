@@ -1,4 +1,5 @@
 import type { State } from '../../scripts/types'
+import { investmentLedgers } from './account-ledger'
 import { baseCurrencyOf } from './exchange-rates'
 import { buildAccountPositions, type AccountPosition } from './positions'
 
@@ -51,6 +52,7 @@ export function buildPositionEvolution(
   today?: readonly AccountPosition[],
 ): PositionEvolution[] {
   const baseCurrency = baseCurrencyOf(state)
+  const ledgers = investmentLedgers(state)
   const evolution = new Map<string, PositionEvolution>()
 
   for (let month = 0; month <= throughMonth; month++) {
@@ -61,7 +63,8 @@ export function buildPositionEvolution(
       if (Number.isFinite(price)) unitPrices[instrumentId] = price
     }
     const current = month === throughMonth ? today : undefined
-    const positions = current ?? buildAccountPositions(state, month as 0, { unitPrices, accountId })
+    const positions =
+      current ?? buildAccountPositions(state, month as 0, { unitPrices, accountId, ledgers })
     for (const position of positions) {
       const line = evolution.get(position.instrumentId) ?? {
         instrumentId: position.instrumentId,

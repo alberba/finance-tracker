@@ -5,6 +5,7 @@ import { asMonth } from '../../lib/month'
 import { round2 } from '../../lib/number'
 import { snapshotsByMonth } from '../../lib/wealth-snapshots'
 import type { State, Transaction, TransactionType } from '../../scripts/types'
+import { investmentLedgers } from '../investment/account-ledger'
 import { investmentValuesAt } from '../investment/calculations'
 import type { InvestmentToday } from '../investment/investment-today'
 import { hasTypeRestriction, registryMatcher, type RegistryFilters } from '../transactions/registry'
@@ -216,7 +217,7 @@ export function buildMonthlyReportViewModel(input: {
     state.accounts,
     state.transactions,
     snapshotsByMonth(state.wealthSnapshots, state.year),
-    investmentValuesAt(state, investmentToday)(state.year, month),
+    investmentValuesAt(investmentLedgers(state), investmentToday)(state.year, month),
   )
 
   return {
