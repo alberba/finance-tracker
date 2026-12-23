@@ -52,6 +52,7 @@ import {
   READ_MODEL_ENTITY_TYPES,
   READ_ONLY_ENTITY_TYPES,
   SYNC_ENTITY_TYPES,
+  operationExchangeSchema,
   type ReadModelEntityType,
 } from '../../../lib/server/sync/command-schemas'
 import {
@@ -103,6 +104,22 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
       return jsonResponse(
         {
           error: `La copia contiene ${unknownSides.length} movimiento(s) con un lado de operación desconocido («${unknownSides[0]}»): no se ha importado nada. Exporta de nuevo desde una versión compatible o corrige la copia.`,
+        },
+        400,
+      )
+    }
+
+    // Without its exchange, the price would be read in the wrong currency (#694).
+    const invalidExchanges = asRows(body.transactions).filter(
+      ({ operation }) =>
+        isObject(operation) &&
+        operation.exchange != null &&
+        !operationExchangeSchema.safeParse(operation.exchange).success,
+    )
+    if (invalidExchanges.length > 0) {
+      return jsonResponse(
+        {
+          error: `La copia contiene ${invalidExchanges.length} operación(es) con un cambio de divisa no válido: no se ha importado nada. Corrige la copia y vuelve a importarla.`,
         },
         400,
       )

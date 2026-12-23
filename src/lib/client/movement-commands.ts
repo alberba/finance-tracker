@@ -316,6 +316,7 @@ function buildOperation(
       units: movement.units,
       unitPrice: movement.unitPrice,
       fee: movement.fee,
+      exchange: movement.exchange,
     })
   })
 }
@@ -392,5 +393,6 @@ export function movementFingerprint(movement: Transaction): string {
     movement.units ?? null,
     movement.unitPrice ?? null,
     movement.fee ?? null,
+    movement.exchange ?? null,
   ])
 }

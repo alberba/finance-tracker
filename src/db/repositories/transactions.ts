@@ -6,7 +6,8 @@
  * `src/db/schema/transactions.ts`) and surface as the numbers
  * `units`/`unitPrice` through `src/lib/money.ts` (unit price keeps up to 12
  * decimals, #505); `feeMinor` goes through the money minor-unit boundary and
- * surfaces as `fee`. Above this repository the operation only ever speaks
+ * surfaces as `fee`; `exchangeRate` and `shownIn`, with the detail's currency,
+ * surface as `exchange` (#694). Above this repository the operation only ever speaks
  * `units`/`unitPrice`.
  */
 
@@ -19,6 +20,7 @@ import {
   toMinorUnits,
   toUnitPriceDecimal,
 } from '../../lib/money'
+import type { OperationExchange } from '../../lib/operation'
 import {
   investmentTradeDetails,
   movementLinks,
@@ -44,11 +46,13 @@ export type TransactionRow = Omit<typeof transactions.$inferSelect, 'amountMinor
 }
 export type InvestmentTradeDetailRow = Omit<
   typeof investmentTradeDetails.$inferSelect,
-  'quantity' | 'unitPrice' | 'feeMinor'
+  'quantity' | 'unitPrice' | 'feeMinor' | 'exchangeRate' | 'shownIn'
 > & {
   units: number
   unitPrice: number
   fee: number
+  /** Absent when price and fee are in the movement's own currency. */
+  exchange?: OperationExchange
 }
 
 /**
@@ -64,6 +68,8 @@ export interface MovementOperationInput {
   units: number
   unitPrice: number
   fee: number
+  /** Price and fee are in another currency (#694); absent, in the movement's. */
+  exchange?: OperationExchange
 }
 
 export interface CreateTransactionInput {
@@ -225,7 +231,8 @@ async function updateSql(
         input.operation.side === current.side &&
         input.operation.units === current.units &&
         input.operation.unitPrice === current.unitPrice &&
-        input.operation.fee === current.fee
+        input.operation.fee === current.fee &&
+        !input.operation.exchange
       if (!unchangedFinancials) {
         throw new RejectedCommandError(
           'El proveedor gobierna los campos financieros de este movimiento.',
@@ -437,12 +444,21 @@ export interface CreateInvestmentTradeDetailInput {
 function toInvestmentTradeDetailRow(
   row: typeof investmentTradeDetails.$inferSelect,
 ): InvestmentTradeDetailRow {
-  const { quantity, unitPrice, feeMinor, ...rest } = row
+  const { quantity, unitPrice, feeMinor, exchangeRate, shownIn, ...rest } = row
   return {
     ...rest,
     units: Number(quantity),
     unitPrice: fromUnitPriceDecimal(unitPrice),
     fee: fromMinorUnits(feeMinor, row.currency),
+    ...(exchangeRate === null
+      ? {}
+      : {
+          exchange: {
+            currency: row.currency,
+            rate: fromUnitPriceDecimal(exchangeRate),
+            shownIn: shownIn === 'operation' ? ('operation' as const) : ('base' as const),
+          },
+        }),
   }
 }
 
@@ -563,14 +579,26 @@ async function writeOperation(
   if (!operation.instrumentId) {
     throw new RejectedCommandError('La operación necesita su instrumento.')
   }
+  const { exchange } = operation
+  if (exchange && exchange.currency === currency) {
+    throw new RejectedCommandError('La operación ya está en la moneda del movimiento.')
+  }
+  const exchangeRate = exchange ? toUnitPriceDecimal(exchange.rate) : null
+  // Below the twelve decimals it is stored with there is no rate left.
+  if (exchangeRate === '0') {
+    throw new RejectedCommandError('El cambio de la operación no es válido.')
+  }
+  const operationCurrency = exchange?.currency ?? currency
   const instrumentId = await assertInstrumentTracked(db, userId, operation.instrumentId)
   const values = {
     instrumentId,
     side: operation.side,
     quantity: String(operation.units),
     unitPrice: toUnitPriceDecimal(operation.unitPrice),
-    feeMinor: toMinorUnits(operation.fee, currency),
-    currency,
+    feeMinor: toMinorUnits(operation.fee, operationCurrency),
+    currency: operationCurrency,
+    exchangeRate,
+    shownIn: exchange?.shownIn ?? null,
     updatedAt: nowIso(),
   }
   if (existing) {
@@ -740,7 +768,8 @@ async function writeProviderMovementSql(
     existingDetail.quantity === desired.quantity &&
     existingDetail.unitPrice === desired.unitPrice &&
     existingDetail.feeMinor === desired.feeMinor &&
-    existingDetail.currency === desired.detailCurrency
+    existingDetail.currency === desired.detailCurrency &&
+    existingDetail.exchangeRate === null
   if (rowUnchanged && detailUnchanged && existingDetail && !input.forceUpdate) {
     return {
       row: toTransactionRow(existing),
@@ -776,6 +805,9 @@ async function writeProviderMovementSql(
         unitPrice: desired.unitPrice,
         feeMinor: desired.feeMinor,
         currency: desired.detailCurrency,
+        // A provider's operation is in the movement's own currency.
+        exchangeRate: null,
+        shownIn: null,
         updatedAt: now,
       })
       .where(

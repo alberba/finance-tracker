@@ -574,7 +574,7 @@ function movementFinancialsMatch(
   detail: InvestmentTradeDetailRow | null,
   next: UpdateProviderFinancialsInput,
 ): boolean {
-  if (!detail) return false
+  if (!detail || detail.exchange) return false
   if (
     movement.date !== next.date ||
     (movement.time ?? null) !== (next.time ?? null) ||

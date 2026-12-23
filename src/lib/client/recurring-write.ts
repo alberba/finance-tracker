@@ -307,11 +307,9 @@ export function confirmPendingMovement(
  * ghost one. `publish: false` keeps the startup projection offline-safe while
  * the full bootstrap/pull runs first.
  */
-export function resumePendingConfirmations(options: { publish?: boolean } = {}): Effect.Effect<
-  void,
-  IntentionError,
-  ClientRuntimeServices
-> {
+export function resumePendingConfirmations(
+  options: { publish?: boolean } = {},
+): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
   const publish = options.publish !== false
   return Effect.gen(function* () {
     if (isReadOnlyDemoActive()) return
@@ -732,7 +730,9 @@ function buildAdoptedLocalEditPlan(
           operation.side === currentOperation.side &&
           operation.units === currentOperation.units &&
           operation.unitPrice === currentOperation.unitPrice &&
-          operation.fee === currentOperation.fee
+          operation.fee === currentOperation.fee &&
+          // A template is always in the base currency.
+          !transaction.exchange
 
     const transactionPatch: Record<string, unknown> = {}
     const occurrencePatch: Record<string, unknown> = {}
@@ -894,7 +894,11 @@ function adoptPendingConfirmation(
   intentId: string,
   decision: StoredDecision,
   resolution: CommandResolution,
-): Effect.Effect<{ transactionId: string; occurrenceId: string }, IntentionError, ClientRuntimeServices> {
+): Effect.Effect<
+  { transactionId: string; occurrenceId: string },
+  IntentionError,
+  ClientRuntimeServices
+> {
   return Effect.gen(function* () {
     const syncStore = useSyncStore()
     const canonicalOccurrence = resolution.occurrenceId
