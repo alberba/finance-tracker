@@ -16,6 +16,7 @@ import {
   type LedgerMove,
 } from './account-ledger'
 import type { UnitPrices } from './month-end-prices'
+import { monthAfter, type OpeningBefore } from './opening'
 import { accountingYear } from '../transactions/registry'
 import { returnPercent } from './return-percent'
 import type { AccountToday, InvestmentToday } from './investment-today'
@@ -508,21 +509,24 @@ export function buildInvestmentToday(
  * one its words and its link; they come in the order they have to be solved in.
  */
 export type CloseReason =
-  /** Money from before its first year that no opening explains. */
+  /** Money the account began with, or was closed with before any title, that no opening explains. */
   | {
       kind: 'missing-opening'
-      /** The titles missing are from before this year. */
-      before: number
+      before: OpeningBefore
       /** The one instrument the account has traded; null when there are none or several. */
       instrumentId: string | null
     }
   /** Operations saved with an amount and no units, oldest first. */
   | { kind: 'missing-units'; movementIds: string[]; onlyPurchases: boolean }
+  /** Operations with units that point to no instrument, oldest first. */
+  | { kind: 'missing-instrument'; movementIds: string[] }
   | { kind: 'no-price-source'; instrumentId: string; symbol: string }
   /** A split after buying what it holds; `movementIds` are its operations, oldest first. */
   | { kind: 'split'; instrumentId: string; symbol: string; movementIds: string[] }
   /** That day's price or rate is missing or may not be right: it is asked for again. */
   | { kind: 'unconfirmed-price'; instrumentId: string; symbol: string }
+  /** Part of its balance is in no title, and none of the above says why. */
+  | { kind: 'untitled-balance' }
 
 /** What closing a month can write down by itself for an investment account. */
 export interface CloseProposal {
@@ -538,7 +542,10 @@ export interface CloseProposal {
   value: number | null
   /** The instruments it holds, to know which prices it is waiting for. */
   instrumentIds: string[]
-  /** What it lacks, first the one to solve first; none for an account kept by hand. */
+  /**
+   * What it lacks, first the one to solve first. An account left to do always has one,
+   * unless it is kept by hand.
+   */
   reasons: CloseReason[]
 }
 
@@ -595,16 +602,21 @@ export function buildCloseProposals(
     const { startingCash } = accountRecords(accountId, ledger, at, context)
     const counted = ledger.moves.filter((move) => move.at <= at).toSorted(byDate)
     const traded = new Set(counted.flatMap(({ tx }) => tx.instrumentId ?? []))
-    const withoutUnits = counted.filter(({ tx, amount }) => amount !== 0 && !(Number(tx.units) > 0))
+    const hasUnits = ({ tx }: LedgerMove) => Number(tx.units) > 0
+    const withoutUnits = counted.filter((move) => move.amount !== 0 && !hasUnits(move))
+    const withoutInstrument = counted.filter(
+      (move) => hasUnits(move) && !instruments.has(move.tx.instrumentId ?? ''),
+    )
+    const before = openingBefore(ledger, startingCash, counted)
     const sourceless = (position: AccountPosition) =>
       unconfirmed(position) && !instruments.get(position.instrumentId)?.provider
     const named = ({ instrumentId, symbol }: AccountPosition) => ({ instrumentId, symbol })
-    return [
-      ...(startingCash >= NEGLIGIBLE_AMOUNT
+    const reasons: CloseReason[] = [
+      ...(before
         ? [
             {
               kind: 'missing-opening' as const,
-              before: ledger.firstYear,
+              before,
               instrumentId: traded.size === 1 ? [...traded][0] : null,
             },
           ]
@@ -615,6 +627,14 @@ export function buildCloseProposals(
               kind: 'missing-units' as const,
               movementIds: withoutUnits.map(({ tx }) => tx.id),
               onlyPurchases: withoutUnits.every(({ amount }) => amount > 0),
+            },
+          ]
+        : []),
+      ...(withoutInstrument.length
+        ? [
+            {
+              kind: 'missing-instrument' as const,
+              movementIds: withoutInstrument.map(({ tx }) => tx.id),
             },
           ]
         : []),
@@ -630,6 +650,23 @@ export function buildCloseProposals(
         .filter((position) => unconfirmed(position) && !sourceless(position))
         .map((position) => ({ kind: 'unconfirmed-price' as const, ...named(position) })),
     ]
+    return reasons.length ? reasons : [{ kind: 'untitled-balance' }]
+  }
+
+  /** When the titles an opening has to add were held; null when none is missing. */
+  function openingBefore(
+    ledger: AccountLedger,
+    startingCash: number,
+    counted: readonly LedgerMove[],
+  ): OpeningBefore | null {
+    // One that is there and names no instrument is told as that.
+    if (counted.some(({ tx }) => tx.side === 'opening' && !instruments.has(tx.instrumentId ?? '')))
+      return null
+    if (startingCash >= NEGLIGIBLE_AMOUNT) return { year: ledger.firstYear, month: 1 }
+    // Closed with a balance before anything was written down: it held something already.
+    const close = latestClose(ledger, at, at)
+    const known = close.at === ACCOUNT_START || counted.some((move) => move.at <= close.at)
+    return !known && close.value >= NEGLIGIBLE_AMOUNT ? monthAfter(close.at) : null
   }
   return [...accounts].map(([accountId, account]) => {
     const { positions, quoted } = account

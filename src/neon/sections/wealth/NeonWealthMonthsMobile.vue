@@ -222,6 +222,7 @@ function open(month: Month): void {
               </span>
               <span class="flex flex-none items-baseline gap-1.5">
                 <NeonWealthCloseField
+                  :data-close-field="row.id"
                   :field="edit.field(row.kind, row.id)"
                   :label="row.aria"
                   :placeholder="row.placeholder"

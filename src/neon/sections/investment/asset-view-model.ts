@@ -349,7 +349,9 @@ export function assetDetail(
     position: assetPosition(position, average),
     count: `${operationCount} ${operationCount === 1 ? 'operación' : 'operaciones'}`,
     entry: {
-      symbol: last?.symbol ?? single?.symbol ?? '',
+      ...(last?.symbol
+        ? { symbol: last.symbol, instrumentId: last.instrumentId }
+        : { symbol: single?.symbol ?? '', instrumentId: single?.instrumentId }),
       ...operationDefaults(state, position, last),
     },
     years: groupByYear(movements),

@@ -31,7 +31,8 @@ import { FLICK_WINDOW_MS, releaseVelocity, shouldCloseSheet, TAP_SLOP } from '..
 // plumbing) and wires the DOM-bound inputs through its hooks.
 const EXIT_MS = 200
 
-const { open, pending, investmentPreset, closeEntrySheet, takeReturnFocus } = useEntrySheet()
+const { open, pending, investmentPreset, closeEntrySheet, takeReturnFocus, takeFocusFallback } =
+  useEntrySheet()
 const { formatMoney } = useMoneyFormatter()
 const uiStore = useUiStore()
 
@@ -135,7 +136,11 @@ const {
 })
 
 function decideInvestmentSetup(): void {
-  investmentSetup.value = investmentOnly.value && investmentMissing.value.length > 0
+  // Opened on an account, that one will do even when it is archived.
+  const lacking = investmentMissing.value.filter(
+    (item) => item !== 'investment' || !investmentPreset.value?.destinationAccountId,
+  )
+  investmentSetup.value = investmentOnly.value && lacking.length > 0
 }
 watch(investmentOnly, decideInvestmentSetup, { flush: 'sync' })
 
@@ -458,7 +463,8 @@ function dismiss(): void {
     stopMorph()
     element.close()
     resetDrag()
-    opener?.focus()
+    const fallback = takeFocusFallback()
+    ;(opener?.isConnected ? opener : fallback)?.focus()
     opener = null
   }
   if (reducedMotion()) return finish()

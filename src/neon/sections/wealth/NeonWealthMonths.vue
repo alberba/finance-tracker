@@ -162,6 +162,7 @@ const SWATCH: Record<AccountKind, string> = {
             </span>
             <label class="flex min-w-0 items-baseline justify-end gap-1.5">
               <NeonWealthCloseField
+                :data-close-field="row.id"
                 :field="edit.field(row.kind, row.id)"
                 :label="row.aria"
                 :placeholder="row.placeholder"

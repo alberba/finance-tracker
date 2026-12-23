@@ -16,7 +16,7 @@ import NeonButton from '../../ui/NeonButton.vue'
 const props = defineProps<{
   months: LedgerMonthView[]
   /** The month whose card leaves its title to screen readers (the phone's month line shows it). */
-  untitledMonth?: number
+  untitledMonth?: string
   /** The unfold button's text, or empty when nothing is folded. */
   olderLabel: string
   /** The movement whose detail is open. */
@@ -90,17 +90,17 @@ const CHIP_TONE: Record<string, string> = {
   <div class="grid min-w-0 gap-4" data-tx-ledger>
     <section
       v-for="month in months"
-      :key="month.month"
+      :key="month.key"
       class="min-w-0"
       :class="flat ? '-mx-4' : 'bg-panel border-line rounded-card overflow-hidden border'"
-      :aria-labelledby="`tx-month-${month.month}`"
+      :aria-labelledby="`tx-month-${month.key}`"
       data-ledger-month
     >
       <header
-        :class="[month.month === untitledMonth && 'sr-only', flat ? 'px-4' : 'px-3.5']"
+        :class="[month.key === untitledMonth && 'sr-only', flat ? 'px-4' : 'px-3.5']"
         class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 pbs-[18px] pbe-1.5 @min-[560px]/registry:px-6"
       >
-        <h2 :id="`tx-month-${month.month}`" class="text-[18px] font-extrabold">
+        <h2 :id="`tx-month-${month.key}`" class="text-[18px] font-extrabold">
           {{ month.title }}
         </h2>
         <p class="text-muted text-[14px] font-bold">

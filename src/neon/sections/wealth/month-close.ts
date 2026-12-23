@@ -1,5 +1,5 @@
 import { storeToRefs } from 'pinia'
-import { computed } from 'vue'
+import { computed, nextTick, onMounted } from 'vue'
 
 import { snapshotKey } from '../../../domain/wealth/view-model'
 import { useSnapshotEdit } from '../../../composables/useSnapshotEdit'
@@ -10,6 +10,7 @@ import type { AccountKind } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useWealthStore } from '../../../stores/wealth'
 import { useCloseProposals } from './close-proposals'
+import { closeFieldOf } from './close-reason-links'
 import { useNeonWealthScreens } from './wealth-screens'
 import {
   closeAction,
@@ -29,7 +30,7 @@ export function useMonthClose() {
   const financialStateStore = useFinancialStateStore()
   const wealthStore = useWealthStore()
   const { viewModel, snapshotMonth } = storeToRefs(wealthStore)
-  const { closeDraft } = storeToRefs(useNeonWealthScreens())
+  const { closeDraft, returnTo } = storeToRefs(useNeonWealthScreens())
   const { showToast } = useToast()
 
   const status = computed(() => closeStatus(viewModel.value, snapshotMonth.value))
@@ -45,6 +46,15 @@ export function useMonthClose() {
     commit: () => undefined,
   })
   const { totals, changes, valid } = edit
+
+  // Back from solving a reason in another section: on to that account again.
+  onMounted(async () => {
+    const accountId = returnTo.value
+    returnTo.value = null
+    if (!accountId) return
+    await nextTick()
+    closeFieldOf(accountId)?.focus()
+  })
 
   const monthName = computed(() => formatMonthName(snapshotMonth.value))
   const monthLower = computed(() => monthName.value.toLowerCase())

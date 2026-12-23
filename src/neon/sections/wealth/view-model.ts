@@ -1,5 +1,6 @@
 import type { SnapshotCommitEdit, SnapshotField } from '../../../composables/useSnapshotEdit'
 import type { CloseProposal, CloseReason } from '../../../domain/investment/positions'
+import { openingBeforeLabel } from '../../entry/entry-types'
 import {
   GROUP_SIGN,
   snapshotKey,
@@ -386,24 +387,32 @@ export function closeNote(
 export function closeReasonText(reason: CloseReason): string {
   switch (reason.kind) {
     case 'missing-opening':
-      return `Faltan títulos anteriores a ${reason.before}`
+      return `Faltan títulos anteriores a ${openingBeforeLabel(reason.before)}`
     case 'missing-units':
       return movementsWithoutUnits(reason)
+    case 'missing-instrument':
+      return `${counted(reason.movementIds.length, 'operación', 'operaciones')} sin valor asignado`
     case 'no-price-source':
       return `${reason.symbol} no tiene fuente de precio`
     case 'split':
-      return `Split de ${reason.symbol}: comprueba tus títulos`
+      return `${reason.symbol} tuvo un split: revisa el valor`
     case 'unconfirmed-price':
       return `Precio de ${reason.symbol} sin confirmar`
+    case 'untitled-balance':
+      return 'Parte del saldo no tiene títulos'
   }
 }
 
+function counted(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`
+}
+
 function movementsWithoutUnits({
-  movementIds: { length },
+  movementIds,
   onlyPurchases,
 }: Extract<CloseReason, { kind: 'missing-units' }>): string {
   const [one, many] = onlyPurchases ? ['compra', 'compras'] : ['operación', 'operaciones']
-  return `${length} ${length === 1 ? one : many} sin títulos`
+  return `${counted(movementIds.length, one, many)} sin títulos`
 }
 
 /** The button and the line next to it at the foot of «Cerrar {mes}». */

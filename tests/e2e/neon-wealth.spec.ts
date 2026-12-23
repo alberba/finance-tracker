@@ -285,6 +285,7 @@ test.describe('Cerrar un mes con inversiones que cotizan', () => {
     }
 
     await page.goBack()
+    await expect(field('Bróker')).toBeFocused()
     await expect(field('Plan')).toHaveValue('1.050,00')
     await expect(field('Bróker')).toHaveAccessibleDescription(
       'Por revisar Faltan títulos anteriores a 2026',

@@ -239,6 +239,8 @@ export interface LedgerDayView {
 }
 
 export interface LedgerMonthView {
+  /** «2026-3»: the ledger can hold the same month of two years. */
+  key: string
   month: Month
   title: string
   /** «12 movimientos»; the net goes apart so it can take the figure font. */
@@ -280,6 +282,10 @@ export function ledgerRow(tx: Transaction, context: LedgerContext): LedgerRowVie
   }
 }
 
+export function ledgerMonthKey(year: number, month: Month): string {
+  return `${year}-${month}`
+}
+
 /** Month groups (already sorted) as ledger months, each split by day in their order. */
 export function buildLedgerMonths(groups: MonthGroup[], context: LedgerContext): LedgerMonthView[] {
   return groups.map((group) => {
@@ -298,6 +304,7 @@ export function buildLedgerMonths(groups: MonthGroup[], context: LedgerContext):
       day.net = formatSignedMoney(nets.get(day.date) ?? 0, context.currency)
     })
     return {
+      key: ledgerMonthKey(context.year, group.month),
       month: group.month,
       title: formatMonthYear(group.month, context.year),
       count: plural(group.count, 'movimiento', 'movimientos'),

@@ -36,6 +36,8 @@ export interface NewInvestmentMovementInput extends ExchangeInput {
   time: string
   side: string
   symbol: string
+  /** The instrument the symbol stands for, when it is known: two markets can share it. */
+  instrumentId?: string
   categoryId: string | null
   unitPrice: string
   units: string
@@ -115,14 +117,17 @@ export const useInvestmentStore = defineStore('investment', () => {
   }
 
   /**
-   * The chosen investment account when it exists, otherwise the last one
+   * The chosen investment account when it exists, even an archived one, otherwise the last one
    * used with the symbol's instrument (#622): the account is mandatory, so
    * what remains is for the form to have proposed one.
    */
   function resolveDestination(chosen: string | undefined, symbol: string): string | undefined {
-    const known = (id: string | undefined) =>
-      financialStateStore.activeInvestmentAccounts.some((asset) => asset.id === id) ? id : undefined
-    return known(chosen?.trim()) ?? known(defaultInvestmentAccountId(symbol))
+    const among = (accounts: readonly { id: string }[], id: string | undefined) =>
+      accounts.some((asset) => asset.id === id) ? id : undefined
+    return (
+      among(financialStateStore.investmentAccounts, chosen?.trim()) ??
+      among(financialStateStore.activeInvestmentAccounts, defaultInvestmentAccountId(symbol))
+    )
   }
 
   function addMovement(input: NewInvestmentMovementInput): boolean {
@@ -183,7 +188,9 @@ export const useInvestmentStore = defineStore('investment', () => {
     // Un símbolo nuevo crea su instrumento sin consultar a ningún proveedor
     // (#622); el enlace se encola antes que el movimiento que lo referencia.
     const type = inferInstrumentType(computed.normalizedSymbol)
-    const knownInstrumentId = findInstrumentId(computed.normalizedSymbol)
+    const knownInstrumentId =
+      financialStateStore.instruments.find(({ id }) => id === input.instrumentId)?.id ??
+      findInstrumentId(computed.normalizedSymbol)
     const createdInstrument = knownInstrumentId
       ? null
       : marketStore.addInstrumentLocal({

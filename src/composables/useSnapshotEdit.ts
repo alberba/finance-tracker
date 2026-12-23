@@ -40,8 +40,8 @@ export interface SnapshotCommitEdit {
 export interface SnapshotDraft {
   /** The `context` it was written in. */
   context: string
-  /** By `snapshotKey`. */
-  texts: Readonly<Record<string, string>>
+  /** By `snapshotKey`: the text, and the balance that was saved when it was written. */
+  fields: Readonly<Record<string, { text: string; saved: number | null }>>
 }
 
 interface Options {
@@ -67,6 +67,26 @@ export function useSnapshotEdit({ groups, context, proposals, draft, commit }: O
   // What the user wrote stays theirs even while it matches a proposal: the next
   // price must not move it.
   const typed = reactive(new Set<string>())
+  /** What each typed field had saved when it was written. */
+  const savedWhen = new Map<string, number | null>()
+  /** Typed fields that come from the draft: a balance saved elsewhere since then wins over them. */
+  const restored = new Set<string>()
+
+  function savedBalances(): Map<string, number | null> {
+    return new Map(
+      groups.value.flatMap(({ kind, rows }) =>
+        rows.map((row) => [snapshotKey(kind, row.id), row.snapshot] as const),
+      ),
+    )
+  }
+
+  function keepDraft(): void {
+    if (!draft) return
+    const fields = Object.fromEntries(
+      [...typed].map((key) => [key, { text: texts[key], saved: savedWhen.get(key) ?? null }]),
+    )
+    draft.value = typed.size ? { context: context.value, fields } : null
+  }
 
   function storedTexts(): Record<string, string> {
     const next: Record<string, string> = {}
@@ -84,6 +104,8 @@ export function useSnapshotEdit({ groups, context, proposals, draft, commit }: O
     const next = storedTexts()
     stored.value = next
     typed.clear()
+    savedWhen.clear()
+    restored.clear()
     for (const key of Object.keys(texts)) delete texts[key]
     Object.assign(texts, next)
     if (draft) draft.value = null
@@ -91,12 +113,15 @@ export function useSnapshotEdit({ groups, context, proposals, draft, commit }: O
 
   function restore(kept: SnapshotDraft | null | undefined): void {
     if (!draft || kept?.context !== context.value) return
-    for (const [key, text] of Object.entries(kept.texts)) {
-      if (!(key in texts)) continue
+    const balances = savedBalances()
+    for (const [key, { text, saved }] of Object.entries(kept.fields)) {
+      if (balances.get(key) !== saved) continue
       texts[key] = text
       typed.add(key)
+      savedWhen.set(key, saved)
+      restored.add(key)
     }
-    draft.value = kept
+    keepDraft()
   }
 
   // A refresh of the same month keeps what the user is typing and takes the
@@ -104,14 +129,24 @@ export function useSnapshotEdit({ groups, context, proposals, draft, commit }: O
   function refresh(): void {
     const previous = stored.value
     const next = storedTexts()
+    const balances = savedBalances()
+    for (const key of restored) {
+      if (balances.get(key) === savedWhen.get(key)) continue
+      restored.delete(key)
+      typed.delete(key)
+      texts[key] = previous[key] ?? ''
+    }
     for (const key of Object.keys(texts)) {
-      if (!(key in next)) delete texts[key]
+      if (key in next) continue
+      delete texts[key]
+      typed.delete(key)
     }
     for (const [key, value] of Object.entries(next)) {
       const edited = typed.has(key) || (key in texts && texts[key] !== previous[key])
       if (!edited) texts[key] = value
     }
     stored.value = next
+    keepDraft()
   }
 
   watch(context, discard)
@@ -164,12 +199,9 @@ export function useSnapshotEdit({ groups, context, proposals, draft, commit }: O
     texts[key] = text
     if (text || stored.value[key]) typed.add(key)
     else typed.delete(key)
-    if (draft) {
-      const written = [...typed].map((item) => [item, texts[item]] as const)
-      draft.value = written.length
-        ? { context: context.value, texts: Object.fromEntries(written) }
-        : null
-    }
+    savedWhen.set(key, savedBalances().get(key) ?? null)
+    restored.delete(key)
+    keepDraft()
   }
 
   /** Saves the edit; refuses while a field is invalid. */

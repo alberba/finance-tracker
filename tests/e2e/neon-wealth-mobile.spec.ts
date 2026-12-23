@@ -45,9 +45,6 @@ test.describe('con inversiones que cotizan', () => {
       section(page).getByRole('textbox', { name: `Saldo de ${name} en marzo` })
     await expect(field('Bróker')).toHaveValue('1.200,00')
     await expect(field('Dólares')).toHaveValue('1.170,00')
-    await expect(field('Plan')).toHaveAccessibleDescription(
-      'Pendiente PLAN no tiene fuente de precio',
-    )
     await field('Plan').fill('1050')
     await section(page).getByRole('button', { name: 'Cerrar marzo' }).click()
 
@@ -69,6 +66,10 @@ test.describe('con inversiones que cotizan', () => {
 
     const sheet = page.getByRole('dialog', { name: 'Apertura de AAA' })
     await expect(sheet.getByRole('button', { name: 'Cuenta de inversión' })).toContainText('Bróker')
+    await expect(sheet.getByLabel('Títulos')).toHaveAccessibleDescription(
+      'Los que tenías antes de 2026',
+    )
+    await expect(sheet.getByRole('textbox', { name: 'Fecha' })).toHaveValue('01/01/2026')
     await sheet.getByLabel('Títulos').fill('4')
     await sheet.getByLabel('Precio').fill('100')
     await sheet.getByRole('button', { name: 'Guardar apertura' }).click()

@@ -25,6 +25,8 @@ export const useNeonWealthScreens = defineStore('neon-wealth-screens', () => {
   const tab = ref<WealthTab>('accounts')
   const filter = ref<AccountFilter>('all')
   const monthsView = ref<MonthsView>('close')
+  /** The account whose reason was followed to another section: the focus goes back to it. */
+  const returnTo = ref<string | null>(null)
   const closeDraft = shallowRef<SnapshotDraft | null>(null)
 
   function go(next: WealthScreen, view: MonthsView = 'close'): void {
@@ -32,5 +34,5 @@ export const useNeonWealthScreens = defineStore('neon-wealth-screens', () => {
     if (next === 'months') monthsView.value = view
   }
 
-  return { screen, range, tab, filter, monthsView, closeDraft, go }
+  return { screen, range, tab, filter, monthsView, closeDraft, returnTo, go }
 })
