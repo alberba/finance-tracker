@@ -132,6 +132,31 @@ export function formatUnitPrice(value: unknown, currency = 'EUR'): string {
   return formatter ? withMinus(formatter.format(numeric)) : `${formatNumber(numeric, 2)} ${code}`
 }
 
+/** Fewest and most decimals of an average price: the higher the price, the less they say. */
+function averagePriceDigits(magnitude: number): [min: number, max: number] {
+  if (magnitude >= 1000) return [0, 0]
+  if (magnitude >= 100) return [2, 2]
+  if (magnitude >= 1 || magnitude === 0) return [2, 4]
+  const leadingZeros = -Math.floor(Math.log10(magnitude)) - 1
+  return [2, Math.min(4 + leadingZeros, 100)]
+}
+
+/**
+ * An average buy price in euros: a calculated figure, so it is rounded where `formatUnitPrice` keeps
+ * the recorded one. "56.789 €" from 1.000 €, "123,46 €" from 100 €, "70,784 €" from 1 €; below, as
+ * many decimals as four significant digits need ("0,00001234 €").
+ */
+export function formatAveragePrice(value: number): string {
+  const [minimumFractionDigits, maximumFractionDigits] = averagePriceDigits(Math.abs(value))
+  const formatter = cachedFormatter({
+    style: 'currency',
+    currency: 'EUR',
+    minimumFractionDigits,
+    maximumFractionDigits,
+  })
+  return formatter ? withMinus(formatter.format(value)) : formatMoney(value)
+}
+
 function sign(value: number): string {
   if (value > 0) return '+'
   if (value < 0) return MINUS
