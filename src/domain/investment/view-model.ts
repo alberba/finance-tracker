@@ -134,16 +134,10 @@ export function buildInvestmentDashboardViewModel(
   const chartPoints: MonthOrStart[] = [YEAR_START, ...chartMonths]
   const chartLabels = ['01/01', ...chartMonths.map((m) => atMonth(MONTHS, m))]
 
-  const investedCapitalTotal = (targetMonth: MonthOrStart): number =>
-    accountsOfKind(state.accounts, 'investment').reduce(
-      (sum, asset) => sum + computeInvestedCapitalByAsset(state, asset.id, targetMonth),
-      0,
-    )
-
   const portfolioTotalValues = chartPoints.map((m) =>
     computeInvestmentPortfolioValueForReturnMode(state, m, returnMode, today),
   )
-  const portfolioInvestedCapital = chartPoints.map((m) => investedCapitalTotal(m))
+  const portfolioInvestedCapital = chartPoints.map((m) => computeInvestedCapital(state, m))
   const portfolioPercentages = isTWR
     ? chartPoints.map((m) =>
         m === YEAR_START ? 0 : (twrByDate.get(toSnapshotDate(state.year, m)) ?? 0),

@@ -22,7 +22,8 @@ import type {
 import { accountingYear, monthTotals, signedAmount } from '../../domain/transactions/registry'
 import { isSpending, isTransfer, netSign } from '../../domain/transactions/movement-types'
 import { buildGoalsViewModel } from '../../domain/goals/view-model'
-import { todayAccountsAt, type InvestmentToday } from '../../domain/investment/investment-today'
+import { investmentValuesAt } from '../../domain/investment/calculations'
+import type { InvestmentToday } from '../../domain/investment/investment-today'
 import { buildInvestmentDashboardViewModel } from '../../domain/investment/view-model'
 import { buildLineChart, type LabelledLineChart } from '../ui/line-chart'
 
@@ -390,12 +391,19 @@ function historicalChartPoints(state: State, period: Period, range: ChartRange):
     else years.set(year, [tx])
   }
 
+  const investmentAt = investmentValuesAt(state)
   const points: HistoricalPoint[] = []
   for (let year = start.year; year < period.year; year++) {
     const transactions = years.get(year) ?? []
     const snapshots = snapshotsByMonth(state.wealthSnapshots, year)
     for (const month of ALL_MONTHS.slice(year === start.year ? monthIndex(start.month) : 0)) {
-      const { net, investment } = getWealthByMonth(month, state.accounts, transactions, snapshots)
+      const { net, investment } = getWealthByMonth(
+        month,
+        state.accounts,
+        transactions,
+        snapshots,
+        investmentAt(year, month),
+      )
       points.push({ year, month, net, investment })
     }
   }
@@ -610,6 +618,7 @@ function wealthBlock(
   const months = ALL_MONTHS.slice(0, period.month).map((month) => ({ year: period.year, month }))
   const periods = [...history, ...months]
   const transactions = state.transactions.filter((tx) => accountingYear(tx) === period.year)
+  const investmentAt = investmentValuesAt(state, investmentToday)
   const nets = [
     ...history.map((point) => point.net),
     ...months.map(
@@ -619,7 +628,7 @@ function wealthBlock(
           state.accounts,
           transactions,
           snapshotsByMonth(state.wealthSnapshots, period.year),
-          todayAccountsAt(investmentToday, period.year, month),
+          investmentAt(period.year, month),
         ).net,
     ),
   ]
@@ -684,9 +693,8 @@ function investmentsBlock(
   signed: (value: number) => string,
   investmentToday: InvestmentToday | undefined,
 ): NeonDashboardViewModel['investments'] {
-  const transactions = state.transactions.filter((tx) => accountingYear(tx) === period.year)
   const portfolio = buildInvestmentDashboardViewModel(
-    { ...state, transactions },
+    state,
     period.month,
     'simple',
     investmentToday,

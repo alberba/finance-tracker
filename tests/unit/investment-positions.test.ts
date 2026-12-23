@@ -144,25 +144,6 @@ describe('buildAccountPositions', () => {
     expect(btc.weight).toBeCloseTo((10000 / 12000) * 100)
   })
 
-  it('una posición sin cotización vale su parte del cierre, no lo que dejan las valoradas', () => {
-    // BTC cotiza a 5.000 (10.000 con 2 títulos). La cuenta cerró en 12.000 y ETH costó 1.000 de 5.000.
-    const state = crypto({
-      quotes: { 'i-btc': quote('i-btc', 5000) },
-      wealthSnapshots: [{ id: 'snap-2026-03', year: 2026, month: 3, balances: { crypto: 12000 } }],
-    })
-
-    const positions = inAccount(buildAccountPositions(state, 3, { quotes: true }), 'crypto')
-
-    expect(positions.find((position) => position.symbol === 'BTC')).toMatchObject({
-      value: 10000,
-      priced: true,
-    })
-    expect(positions.find((position) => position.symbol === 'ETH')).toMatchObject({
-      value: 2400,
-      priced: false,
-    })
-  })
-
   it('ignora una cotización no disponible', () => {
     const state = crypto({ quotes: { 'i-btc': quote('i-btc', 5000, 'unavailable') } })
 

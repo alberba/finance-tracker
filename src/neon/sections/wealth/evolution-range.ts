@@ -1,3 +1,4 @@
+import { investmentValuesAt } from '../../../domain/investment/calculations'
 import { accountingYear } from '../../../domain/transactions/registry'
 import { getWealthByMonth } from '../../../lib/finance-core'
 import { ALL_MONTHS, type Month } from '../../../lib/month'
@@ -70,12 +71,19 @@ export function wealthTimeline(
   ])
   const first = Math.min(year, ...pastYears)
 
+  const investmentAt = investmentValuesAt(state)
   const past: TimelinePoint[] = []
   for (let pastYear = first; pastYear < year; pastYear++) {
     const transactions = years.get(pastYear) ?? []
     const snapshots = snapshotsByMonth(state.wealthSnapshots, pastYear)
     for (const month of ALL_MONTHS) {
-      const { net } = getWealthByMonth(month, state.accounts, transactions, snapshots)
+      const { net } = getWealthByMonth(
+        month,
+        state.accounts,
+        transactions,
+        snapshots,
+        investmentAt(pastYear, month),
+      )
       past.push({ year: pastYear, month, value: net, open: false })
     }
   }

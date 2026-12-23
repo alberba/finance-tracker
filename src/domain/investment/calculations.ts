@@ -1,26 +1,20 @@
-import type { Month, MonthOrStart } from '../../lib/month'
+import type { MonthOrStart } from '../../lib/month'
 import {
   computeAccountBalance as coreAccountBalance,
-  computeInvestmentValue as coreInvestmentValue,
   getWealthByMonth as coreWealthByMonth,
-  movementBelongsToInvestmentAsset,
   type Entity,
   type Snapshot,
   type Transaction,
   type WealthTotals,
 } from '../../lib/finance-core'
-import { accountsOfKind } from '../../lib/accounts'
 import { snapshotsByMonth } from '../../lib/wealth-snapshots'
 import { findLiquidityTargets } from '../../scripts/contribution-workflow'
 import type { State } from '../../scripts/types'
 import { isTrade } from '../transactions/movement-types'
 import { round2 } from '../../scripts/utils'
+import { bookValue, investedCapital, investmentLedgers, monthEnd } from './account-ledger'
 import { todayAccountsAt, type InvestmentToday } from './investment-today'
 
-/** The investment accounts of the one collection (#608): a derived reading. */
-function assets(state: State): Entity[] {
-  return accountsOfKind(state.accounts, 'investment') as Entity[]
-}
 function accounts(state: State): Entity[] {
   return state.accounts as Entity[]
 }
@@ -32,16 +26,34 @@ function snapshots(state: State): Record<string, Snapshot> {
   return snapshotsByMonth(state.wealthSnapshots, state.year)
 }
 
-/** What an account is worth by its closes and movements; at market in the month of `today`. */
+/**
+ * What each investment account is worth at any month end: by its closes and
+ * movements, of whatever year, and at market in the month of `today`. The one
+ * reading of it for every section.
+ */
+export function investmentValuesAt(
+  state: Parameters<typeof investmentLedgers>[0],
+  today?: InvestmentToday,
+): (year: number, month: MonthOrStart) => (accountId: string) => number {
+  const ledgers = investmentLedgers(state)
+  return (year, month) => {
+    const atMarket = todayAccountsAt(today, year, month)
+    return (accountId) => {
+      const ledger = ledgers.get(accountId)
+      return (
+        atMarket?.get(accountId)?.value ?? (ledger ? bookValue(ledger, monthEnd(year, month)) : 0)
+      )
+    }
+  }
+}
+
 export function computeInvestmentValue(
   state: State,
   assetId: string,
   month: MonthOrStart,
   today?: InvestmentToday,
 ): number {
-  const atMarket = todayAccountsAt(today, state.year, month)?.get(assetId)
-  if (atMarket) return atMarket.value
-  return coreInvestmentValue(assetId, month, assets(state), transactions(state), snapshots(state))
+  return investmentValuesAt(state, today)(state.year, month)(assetId)
 }
 
 export function computeAccountBalance(
@@ -68,7 +80,7 @@ export function wealthByMonth(
     accounts(state),
     transactions(state),
     snapshots(state),
-    todayAccountsAt(today, state.year, month),
+    investmentValuesAt(state, today)(state.year, month),
   )
 }
 
@@ -87,15 +99,14 @@ export function resolveInvestmentCategory(
   return investmentCategory(String(fallbackCategory || '').trim())
 }
 
-export function computeInvestedCapital(state: State, month: Month): number {
-  const openingCapital = assets(state).reduce(
-    (sum, item) => sum + Number(item.openingBalance || 0),
-    0,
+export function computeInvestedCapital(state: State, month: MonthOrStart): number {
+  const at = monthEnd(state.year, month)
+  return round2(
+    [...investmentLedgers(state).values()].reduce(
+      (sum, ledger) => sum + investedCapital(ledger, at),
+      0,
+    ),
   )
-  const contributions = state.transactions
-    .filter((item) => isTrade(item.type) && Number(item.month) <= month)
-    .reduce((sum, item) => sum + Number(item.amount || 0), 0)
-  return round2(openingCapital + contributions)
 }
 
 export function computeInvestedCapitalByAsset(
@@ -103,18 +114,8 @@ export function computeInvestedCapitalByAsset(
   assetId: string,
   month: MonthOrStart,
 ): number {
-  const asset = assets(state).find((item) => item.id === assetId)
-  if (!asset) {
-    return 0
-  }
-  const openingCapital = Number(asset.openingBalance || 0)
-  const contributions = state.transactions.reduce((sum, item) => {
-    if (!isTrade(item.type)) return sum
-    if (Number(item.month) > month) return sum
-    if (!movementBelongsToInvestmentAsset(item, asset as Entity)) return sum
-    return sum + Number(item.amount || 0)
-  }, 0)
-  return round2(openingCapital + contributions)
+  const ledger = investmentLedgers(state).get(assetId)
+  return ledger ? investedCapital(ledger, monthEnd(state.year, month)) : 0
 }
 
 export function computeTwrLiquidityValue(state: State, month: MonthOrStart): number {

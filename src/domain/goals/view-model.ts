@@ -1,6 +1,5 @@
 import type { Month } from '../../lib/month'
 import {
-  computeInvestmentValue,
   getWealthByMonth,
   type Entity,
   type Snapshot,
@@ -13,7 +12,8 @@ import { categoryNameOf } from '../../lib/categories'
 import { savingGoals as deriveSavingGoals, wealthGoalOf } from '../../lib/goals'
 import { snapshotsByMonth } from '../../lib/wealth-snapshots'
 import { getInvestmentBuckets } from '../investment/buckets'
-import { todayAccountsAt, type InvestmentToday } from '../investment/investment-today'
+import { investmentValuesAt } from '../investment/calculations'
+import type { InvestmentToday } from '../investment/investment-today'
 import { MOVEMENT_TYPES } from '../transactions/movement-types'
 
 export type GoalGroup = 'net' | 'investment'
@@ -116,26 +116,18 @@ function buildCurrentMap(
     state.wealthSnapshots,
     state.year,
   )
-  const atMarket = todayAccountsAt(today, state.year, month)
+  const valuesAt = investmentValuesAt(state, today)
   const wealth = getWealthByMonth(
     month,
     state.accounts as Entity[],
     state.transactions as Transaction[],
     monthlySnapshots,
-    atMarket,
+    valuesAt(state.year, month),
   )
   const { fundsValue, cryptoValue } = getInvestmentBuckets(
     investmentAccounts,
     month,
-    (assetId, targetMonth) =>
-      atMarket?.get(assetId)?.value ??
-      computeInvestmentValue(
-        assetId,
-        targetMonth,
-        investmentAccounts,
-        state.transactions as Transaction[],
-        monthlySnapshots,
-      ),
+    (assetId, targetMonth) => valuesAt(state.year, targetMonth)(assetId),
   )
 
   return {

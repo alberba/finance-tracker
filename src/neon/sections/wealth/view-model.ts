@@ -193,8 +193,8 @@ export function holdings(
   quotesNote = 'con su última cotización',
 ): HoldingGroup[] {
   const monthName = formatMonthName(month).toLowerCase()
-  const noteOf = ({ market, snapshot }: SnapshotRowViewModel): string => {
-    if (market !== null) return `${quotesNote.charAt(0).toUpperCase()}${quotesNote.slice(1)}`
+  const noteOf = ({ quoted, snapshot }: SnapshotRowViewModel): string => {
+    if (quoted) return `${quotesNote.charAt(0).toUpperCase()}${quotesNote.slice(1)}`
     return snapshot === null ? 'Calculado con tus movimientos' : `Apuntado en ${monthName}`
   }
   return view.groups.map((group) => {
