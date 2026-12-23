@@ -290,9 +290,17 @@ describe('cerrar el mes en Patrimonio', () => {
   })
 
   it('guarda el saldo que enseña el campo, no el valor de mercado', () => {
-    useFinancialStateStore().replaceState(portfolio())
+    const state = portfolio()
+    useFinancialStateStore().replaceState(state)
+    const atMarket = buildWealthViewModel(
+      state,
+      3,
+      2026,
+      buildInvestmentToday(state, { date: TODAY }),
+    )
 
-    const edits = closingEdits(useWealthStore().viewModel.groups, () => undefined)
-    expect(edits).toContainEqual({ id: 'broker', value: 1000 })
+    for (const { groups } of [useWealthStore().viewModel, atMarket]) {
+      expect(closingEdits(groups, () => undefined)).toContainEqual({ id: 'broker', value: 1000 })
+    }
   })
 })
