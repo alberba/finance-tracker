@@ -365,7 +365,7 @@ export function closeNote(
     return { text: 'Sin posiciones', pending: false, filled: true }
   }
   return {
-    text: !cleared && status === 'partial' ? 'Pendiente · estimado' : 'Pendiente',
+    text: !cleared && status === 'partial' ? 'Por revisar' : 'Pendiente',
     pending: true,
     filled: false,
   }

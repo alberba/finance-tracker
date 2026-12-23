@@ -7,7 +7,7 @@ aportado, así que la rentabilidad salía 0 % por construcción (#503).
 Decidimos que el mes en curso del año en curso se valora a mercado, y solo ese mes. Los meses
 pasados y los años pasados siguen con sus cierres. Un cierre guardado del mes en curso no se
 reescribe: vuelve a mandar cuando el mes deja de ser el actual. «Balance por meses», donde se cierra
-el mes, no usa el mercado: guarda lo que enseña.
+el mes, guarda lo que enseña: sus campos vienen rellenos con el mercado (ver «El cierre del mes»).
 
 Una cuenta vale hoy la suma de tres partes:
 
@@ -46,6 +46,19 @@ salen también el valor contable y el capital invertido de la inversión:
 
 Al principio solo la inversión era continua y el efectivo y los pasivos leían cada año por separado. El
 1 de enero el banco volvía a su saldo inicial y lo invertido el año anterior se contaba dos veces.
+
+## El cierre del mes
+
+Un mes sin cerrar propone el valor de cada cuenta de inversión con la misma suma de tres partes (#697):
+
+- Los títulos y los precios son los del fin de ese mes; en el mes en curso, la cotización de hoy. Lo que no
+  cotiza parte del cierre anterior a ese mes.
+- Si todo lo que tiene la cuenta cotiza, el valor propuesto es el definitivo. Si solo cotiza una parte, es
+  una estimación por revisar. Si nada cotiza, no se propone nada.
+- Un precio o un tipo de cambio que no es de ese día no cuenta: esa parte pasa a no cotizar.
+- El precio es el que tuvo el título, sin descontar dividendos ni splits posteriores, porque se multiplica
+  por los títulos de entonces. Los índices de referencia sí descuentan los dividendos: miden rentabilidad.
+- Un mes cerrado no propone nada.
 
 ## Consecuencias
 

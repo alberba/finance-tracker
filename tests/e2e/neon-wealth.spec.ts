@@ -105,7 +105,7 @@ test.describe('Patrimonio', () => {
       const expected = before + (5000 - calculated)
       await expect.poll(async () => money(await net(page).innerText())).toBeCloseTo(expected, 2)
       await expect(section(page).locator('[data-close-status]')).toHaveText(
-        '1 saldo editado, sin cerrar',
+        '1 saldo editado, 9 inversiones pendientes',
       )
 
       const saved = expectSyncCommand(
@@ -230,9 +230,17 @@ test.describe('Cerrar un mes con inversiones que cotizan', () => {
     await saved
     await expect(status(page)).toHaveText('Marzo cerrado')
 
-    const { wealthSnapshots } = await readScenarioState(page)
-    expect(
-      wealthSnapshots.find(({ year, month }) => year === 2026 && month === 3)?.balances,
-    ).toMatchObject({ 'e2e-aaa-account': 1200, 'e2e-bbb-account': 1170, 'e2e-plan-account': 1050 })
+    const { accounts, wealthSnapshots } = await readScenarioState(page)
+    const march = wealthSnapshots.find(({ year, month }) => year === 2026 && month === 3)!
+    const stored = (name: string) =>
+      march.balances[accounts.find((account) => account.name === name)!.id]
+    expect(['Bróker', 'Dólares', 'Plan'].map(stored)).toEqual([1200, 1170, 1050])
+
+    // February is closed without these accounts: opening it proposes nothing, nor can it be saved.
+    await section(page).getByRole('button', { name: 'Febrero, cerrado' }).click()
+    const february = section(page).getByRole('textbox', { name: 'Saldo de Bróker en febrero' })
+    await expect(february).toHaveValue('')
+    await expect(february).toHaveAccessibleDescription('')
+    await expect(section(page).getByRole('button', { name: 'Cerrado', exact: true })).toBeDisabled()
   })
 })
