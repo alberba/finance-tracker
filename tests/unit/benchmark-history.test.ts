@@ -9,10 +9,12 @@ vi.mock('../../src/lib/server/yahoo-finance', async (importOriginal) => ({
 
 import type { Benchmark } from '../../src/domain/investment/benchmarks'
 import {
+  clearClosesCache,
   loadBenchmarkCloses,
   loadInstrumentCloses,
   monthlyCloses,
 } from '../../src/lib/server/benchmark-history'
+import { Http } from '../../src/lib/server/http'
 import { MarketQuoteError } from '../../src/lib/server/market-data'
 
 const bar = (iso: string, close: number | null, adjclose?: number | null) => ({
@@ -153,47 +155,136 @@ describe('loadBenchmarkCloses', () => {
 })
 
 describe('loadInstrumentCloses', () => {
+  const load = (
+    instrument: Parameters<typeof loadInstrumentCloses>[0],
+    year = 2026,
+    request: typeof fetch = vi.fn<typeof fetch>().mockRejectedValue(new Error('sin red')),
+  ) =>
+    Effect.runPromise(
+      Effect.provideService(loadInstrumentCloses(instrument, year), Http, { request }),
+    )
+  const share = { symbol: 'AAA', type: 'stock', currency: 'EUR' } as const
+  const fund = { symbol: 'IE00B03HCZ61', type: 'fund', currency: 'EUR' } as const
+  const navs = (days: Record<string, number>) =>
+    vi.fn<typeof fetch>().mockImplementation(async () =>
+      Response.json({
+        TimeSeries: {
+          Security: [
+            {
+              HistoryDetail: Object.entries(days).map(([EndDate, value]) => ({
+                EndDate,
+                Value: String(value),
+              })),
+            },
+          ],
+        },
+      }),
+    )
+
   beforeEach(() => {
     chartMock.mockReset()
+    clearClosesCache()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-23T12:00:00Z'))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('consulta los cierres mensuales con el ticker de Yahoo del instrumento, no con su símbolo visible', async () => {
     chartMock.mockResolvedValue({
-      quotes: [bar('1999-12-01T00:00:00Z', 40_000), bar('2000-01-01T00:00:00Z', 42_000)],
+      quotes: [bar('2025-12-01T00:00:00Z', 40_000), bar('2026-01-01T00:00:00Z', 42_000)],
     })
 
-    const closes = await Effect.runPromise(
-      loadInstrumentCloses({ symbol: 'BTC', type: 'crypto', currency: 'EUR' }, 2000),
-    )
+    const closes = await load({ symbol: 'BTC', type: 'crypto', currency: 'EUR' })
 
     expect(closes).toEqual({ closes: [40_000, 42_000], currency: 'EUR' })
-    expect(chartMock).toHaveBeenCalledWith('BTC-EUR', {
-      period1: '1999-12-01',
-      period2: '2001-01-01',
-      interval: '1mo',
-    })
+    expect(chartMock).toHaveBeenCalledWith(
+      'BTC-EUR',
+      expect.objectContaining({ period1: '2025-12-01', interval: '1mo' }),
+    )
   })
 
   it('pasa a libras los cierres de un valor de Londres que cotiza en peniques', async () => {
     chartMock.mockResolvedValue({
       meta: { currency: 'GBp' },
-      quotes: [bar('2001-12-01T00:00:00Z', 250), bar('2002-01-01T00:00:00Z', 300)],
+      quotes: [bar('2025-12-01T00:00:00Z', 250), bar('2026-01-01T00:00:00Z', 300)],
     })
 
-    await expect(
-      Effect.runPromise(
-        loadInstrumentCloses({ symbol: 'VOD.L', type: 'stock', currency: 'EUR' }, 2002),
-      ),
-    ).resolves.toEqual({ closes: [2.5, 3], currency: 'GBP' })
+    await expect(load({ ...share, symbol: 'VOD.L' })).resolves.toEqual({
+      closes: [2.5, 3],
+      currency: 'GBP',
+    })
+  })
+
+  it('da el precio al que cotizó: sin descontar dividendos y con los títulos de antes de un split', async () => {
+    chartMock.mockResolvedValue({
+      meta: { currency: 'USD' },
+      events: {
+        splits: [{ date: new Date('2026-02-10T14:30:00Z'), numerator: 10, denominator: 1 }],
+      },
+      quotes: [
+        bar('2025-12-01T00:00:00Z', 10, 9),
+        bar('2026-01-01T00:00:00Z', 11, 10),
+        bar('2026-02-01T00:00:00Z', 12, 11),
+      ],
+    })
+
+    expect((await load(share)).closes).toEqual([100, 110, 12])
+  })
+
+  it('un valor que empezó a cotizar a mitad de año tiene los cierres desde entonces', async () => {
+    chartMock.mockResolvedValue({
+      quotes: [bar('2026-02-01T00:00:00Z', 20), bar('2026-03-01T00:00:00Z', 21)],
+    })
+
+    expect((await load(share)).closes).toEqual([null, null, 20, 21])
+  })
+
+  it('un fondo que Yahoo no conoce toma de Morningstar el último valor liquidativo de cada mes', async () => {
+    chartMock.mockRejectedValue(new Error('Not Found'))
+    const request = navs({
+      '2026-10-30': 63.65,
+      '2026-11-27': 62.57,
+      '2026-11-30': 63.28,
+      '2026-12-22': 64,
+    })
+
+    const { closes, currency } = await load(fund, 2026, request)
+
+    expect(currency).toBe('EUR')
+    expect(closes.slice(10)).toEqual([63.65, 63.28, 64])
+  })
+
+  it('un fondo que aún no ha publicado el valor de fin de mes no da el anterior como si lo fuera', async () => {
+    vi.setSystemTime(new Date('2026-12-01T08:00:00Z'))
+    chartMock.mockRejectedValue(new Error('Not Found'))
+
+    const early = await load(fund, 2026, navs({ '2026-10-30': 63.65, '2026-11-27': 62.57 }))
+    expect(early.closes.slice(10)).toEqual([63.65, null])
+
+    // It comes out hours later: the first answer is not kept for the whole day.
+    vi.setSystemTime(new Date('2026-12-01T18:00:00Z'))
+    const later = await load(fund, 2026, navs({ '2026-10-30': 63.65, '2026-11-30': 63.28 }))
+    expect(later.closes.slice(10)).toEqual([63.65, 63.28])
+  })
+
+  it('al cambiar de mes no reutiliza el precio a medias del mes que acaba de terminar', async () => {
+    vi.setSystemTime(new Date('2026-11-30T20:00:00Z'))
+    chartMock.mockResolvedValueOnce({ quotes: [bar('2026-11-01T00:00:00Z', 50)] })
+    await load(share)
+
+    vi.setSystemTime(new Date('2026-12-01T00:30:00Z'))
+    chartMock.mockResolvedValueOnce({ quotes: [bar('2026-11-01T00:00:00Z', 52)] })
+    expect((await load(share)).closes.at(-1)).toBe(52)
   })
 
   it('falla con MarketQuoteError si Yahoo no responde', async () => {
     chartMock.mockRejectedValue(new Error('Yahoo caído'))
 
-    await expect(
-      Effect.runPromise(
-        loadInstrumentCloses({ symbol: 'ETH', type: 'crypto', currency: 'EUR' }, 2001),
-      ),
-    ).rejects.toBeInstanceOf(MarketQuoteError)
+    await expect(load({ symbol: 'ETH', type: 'crypto', currency: 'EUR' })).rejects.toBeInstanceOf(
+      MarketQuoteError,
+    )
   })
 })
