@@ -30,13 +30,15 @@ beforeEach(() => {
 
 describe('GET /api/market/closes', () => {
   it('devuelve los cierres mensuales del instrumento con caché privada de una hora', async () => {
-    history.loadInstrumentCloses.mockReturnValue(Effect.succeed([100, 101.5]))
+    history.loadInstrumentCloses.mockReturnValue(
+      Effect.succeed({ closes: [100, 101.5], currency: 'EUR' }),
+    )
 
     const response = await call('?symbol=ETH&type=crypto&currency=EUR&year=2026')
 
     expect(response.status).toBe(200)
     expect(response.headers.get('Cache-Control')).toBe('private, max-age=3600')
-    await expect(response.json()).resolves.toEqual({ closes: [100, 101.5] })
+    await expect(response.json()).resolves.toEqual({ closes: [100, 101.5], currency: 'EUR' })
     expect(history.loadInstrumentCloses).toHaveBeenCalledWith(
       { symbol: 'ETH', quoteSymbol: undefined, type: 'crypto', currency: 'EUR' },
       2026,
@@ -53,6 +55,7 @@ describe('GET /api/market/closes', () => {
   it.each([
     ['sin símbolo', '?type=crypto&year=2026'],
     ['tipo desconocido', '?symbol=ETH&type=bono&year=2026'],
+    ['divisa base no válida', '?symbol=ETH&type=crypto&year=2026&base=euros'],
     ['año decimal', '?symbol=ETH&type=crypto&year=2026.5'],
   ])('responde 400 con %s', async (_name, query) => {
     const response = await call(query)

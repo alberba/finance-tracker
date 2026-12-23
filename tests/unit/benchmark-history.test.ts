@@ -166,12 +166,25 @@ describe('loadInstrumentCloses', () => {
       loadInstrumentCloses({ symbol: 'BTC', type: 'crypto', currency: 'EUR' }, 2000),
     )
 
-    expect(closes).toEqual([40_000, 42_000])
+    expect(closes).toEqual({ closes: [40_000, 42_000], currency: 'EUR' })
     expect(chartMock).toHaveBeenCalledWith('BTC-EUR', {
       period1: '1999-12-01',
       period2: '2001-01-01',
       interval: '1mo',
     })
+  })
+
+  it('pasa a libras los cierres de un valor de Londres que cotiza en peniques', async () => {
+    chartMock.mockResolvedValue({
+      meta: { currency: 'GBp' },
+      quotes: [bar('2001-12-01T00:00:00Z', 250), bar('2002-01-01T00:00:00Z', 300)],
+    })
+
+    await expect(
+      Effect.runPromise(
+        loadInstrumentCloses({ symbol: 'VOD.L', type: 'stock', currency: 'EUR' }, 2002),
+      ),
+    ).resolves.toEqual({ closes: [2.5, 3], currency: 'GBP' })
   })
 
   it('falla con MarketQuoteError si Yahoo no responde', async () => {

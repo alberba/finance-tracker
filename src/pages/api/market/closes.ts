@@ -1,26 +1,49 @@
 import type { APIRoute } from 'astro'
 import { Effect } from 'effect'
 
+import { getDb } from '../../../db/client'
 import { requirePrincipal, withApiErrorHandling } from '../../../lib/server/api-auth'
 import { loadInstrumentCloses } from '../../../lib/server/benchmark-history'
+import { loadMonthEndRates } from '../../../lib/server/exchange-rates'
 import { createJsonResponse } from '../../../lib/server/json-response'
-import { isMarketYear, parseInstrumentQuery } from '../../../lib/server/market-params'
+import {
+  isCurrencyCode,
+  isMarketYear,
+  parseInstrumentQuery,
+} from '../../../lib/server/market-params'
+import { runServer } from '../../../lib/server/runtime'
 
 const json = createJsonResponse('private, max-age=3600')
+/** A rate is missing or late: the next request may have it. */
+const provisional = createJsonResponse('private, max-age=30')
 
-// GET /api/market/closes?symbol=ETH&type=crypto&currency=EUR&year=2026 → { closes: number[] }:
-// the instrument's previous December close, then each month close of the year.
+// GET /api/market/closes?symbol=MSFT&type=stock&currency=USD&year=2026&base=EUR
+// → { closes, currency, rates }: the instrument's previous December close, then
+// each month close of the year, in `currency`, and what one unit of it was worth
+// in `base` at each one (null where it is not known). No `rates` when both are
+// the same.
 export const GET: APIRoute = async ({ url, locals }) =>
   withApiErrorHandling('/api/market/closes', async () => {
     requirePrincipal(locals)
     const instrument = parseInstrumentQuery(url.searchParams)
     const year = Number(url.searchParams.get('year'))
-    if (!instrument || !isMarketYear(year)) {
-      return json({ error: 'Símbolo, tipo o año no válido' }, 400)
+    const base = url.searchParams.get('base') ?? 'EUR'
+    if (!instrument || !isMarketYear(year) || !isCurrencyCode(base)) {
+      return json({ error: 'Símbolo, tipo, año o divisa no válido' }, 400)
     }
     try {
-      const closes = await Effect.runPromise(loadInstrumentCloses(instrument, year))
-      return json({ closes })
+      const { closes, currency } = await Effect.runPromise(loadInstrumentCloses(instrument, year))
+      if (currency === base) return json({ closes, currency })
+      const rates = await runServer(
+        getDb(locals),
+        loadMonthEndRates(currency, base, year, closes.length),
+      )
+      const settled = rates.every((rate) => rate && !rate.stale)
+      return (settled ? json : provisional)({
+        closes,
+        currency,
+        rates: rates.map((rate) => rate?.rate ?? null),
+      })
     } catch (error) {
       console.error('[market/closes] History lookup failed', error)
       return json({ error: `No se pudo consultar ${instrument.symbol}` }, 502)

@@ -101,9 +101,8 @@ describe('posiciones que cotizan en otra divisa', () => {
   })
 
   it('un instrumento sin fuente valora su última operación con el tipo de su divisa', () => {
-    const { provider: _provider, ...manual } = instrument
     const state = portfolio({
-      instruments: [manual],
+      instruments: [{ ...instrument, provider: undefined }],
       quotes: {},
       transactions: [{ ...buy, movementCurrency: 'GBP' }],
     })

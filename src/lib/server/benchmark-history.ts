@@ -4,6 +4,7 @@ import type { Benchmark } from '../../domain/investment/benchmarks'
 import { yahooQuoteSymbol } from '../../domain/investment/symbol-matching'
 import type { InstrumentQuoteSource } from '../../scripts/types'
 import { MarketQuoteError } from './market-data'
+import { providerCurrency } from './provider-currency'
 import { yahooFinance } from './yahoo-finance'
 
 // Monthly closes of a market index for one year, from Yahoo Finance: the close
@@ -12,31 +13,41 @@ import { yahooFinance } from './yahoo-finance'
 // once a day for past months, so they are kept in memory for a few hours.
 
 const TTL_MS = 6 * 60 * 60 * 1000
-const cache = new Map<string, { at: number; closes: number[] }>()
+const cache = new Map<string, { at: number; series: CloseSeries }>()
+
+/** Monthly closes and the currency they are in, pence already turned into pounds. */
+interface CloseSeries {
+  closes: number[]
+  currency: string
+}
 
 export function loadBenchmarkCloses(
   benchmark: Benchmark,
   year: number,
 ): Effect.Effect<number[], MarketQuoteError> {
-  return loadYahooCloses(benchmark.symbol, benchmark.name, year)
+  return loadYahooCloses(benchmark.symbol, benchmark.name, 'EUR', year).pipe(
+    Effect.map(({ closes }) => closes),
+  )
 }
 
 /** The same closes for an instrument's own quote, for the evolution of its position. */
 export function loadInstrumentCloses(
   instrument: InstrumentQuoteSource,
   year: number,
-): Effect.Effect<number[], MarketQuoteError> {
-  return loadYahooCloses(yahooQuoteSymbol(instrument), instrument.symbol, year)
+): Effect.Effect<CloseSeries, MarketQuoteError> {
+  return loadYahooCloses(yahooQuoteSymbol(instrument), instrument.symbol, instrument.currency, year)
 }
 
 function loadYahooCloses(
   symbol: string,
   name: string,
+  /** The currency of the prices when Yahoo does not say. */
+  fallbackCurrency: string,
   year: number,
-): Effect.Effect<number[], MarketQuoteError> {
+): Effect.Effect<CloseSeries, MarketQuoteError> {
   const key = `${symbol}:${year}`
   const hit = cache.get(key)
-  if (hit && Date.now() - hit.at < TTL_MS) return Effect.succeed(hit.closes)
+  if (hit && Date.now() - hit.at < TTL_MS) return Effect.succeed(hit.series)
 
   return Effect.tryPromise({
     try: () =>
@@ -47,8 +58,14 @@ function loadYahooCloses(
       }),
     catch: () => new MarketQuoteError({ message: `No se pudo consultar ${name}.` }),
   }).pipe(
-    Effect.map((result) => monthlyCloses(result.quotes, year)),
-    Effect.tap((closes) => Effect.sync(() => cache.set(key, { at: Date.now(), closes }))),
+    Effect.map((result) => {
+      const { code: currency, scale } = providerCurrency(result.meta?.currency, fallbackCurrency)
+      return {
+        closes: monthlyCloses(result.quotes, year).map((close) => close * scale),
+        currency,
+      }
+    }),
+    Effect.tap((series) => Effect.sync(() => cache.set(key, { at: Date.now(), series }))),
   )
 }
 

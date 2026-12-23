@@ -5,10 +5,19 @@
  * `quoteSymbol` are only its price source — kept once here, nullable when
  * the instrument has none. `userInstruments` is the per-user tracking link
  * to a catalog row and carries nothing else: no copy of the catalog data,
- * no fixed account, no opening/manual units.
+ * no fixed account, no opening/manual units. `exchangeRates` is shared too:
+ * what each currency is worth in euros, by day (#504).
  */
 
-import { sqliteTable, text, index, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import {
+  sqliteTable,
+  text,
+  index,
+  uniqueIndex,
+  integer,
+  primaryKey,
+  real,
+} from 'drizzle-orm/sqlite-core'
 import {
   idColumn,
   createdAtColumn,
@@ -62,4 +71,23 @@ export const userInstruments = sqliteTable(
     index('user_instruments_user_id_idx').on(table.userId),
     uniqueIndex('user_instruments_user_id_instrument_id_idx').on(table.userId, table.instrumentId),
   ],
+)
+
+/**
+ * What one unit of a currency was worth in euros on a day. The rate between
+ * two other currencies is the cross of two rows, so any base currency works.
+ */
+export const exchangeRates = sqliteTable(
+  'exchange_rates',
+  {
+    currency: currencyColumn(),
+    day: text('day').notNull(),
+    eurValue: real('eur_value').notNull(),
+    /** Day the rate is from: the last one with a market up to `day`. */
+    quotedOn: text('quoted_on').notNull(),
+    /** Read once the day was over: never asked for again. Otherwise, the last one seen that day. */
+    final: integer('final', { mode: 'boolean' }).notNull(),
+    updatedAt: updatedAtColumn(),
+  },
+  (table) => [primaryKey({ columns: [table.currency, table.day] })],
 )
