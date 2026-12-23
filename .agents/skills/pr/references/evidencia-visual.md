@@ -14,13 +14,14 @@ visual», la PR falla mientras su descripción no tenga un adjunto.
   pocos segundos y empieza y acaba con una pausa breve en el estado de reposo.
 - **Antes y después comparables:** antes en un worktree de la rama base,
   después en la rama, con los mismos datos, viewport y pasos. Usa escritorio
-  (1440×900) siempre y añade móvil (390×844) cuando cambie la maquetación.
+  (1920×1080) siempre y añade móvil (390×844) cuando cambie la maquetación.
   Cuando el cambio afecte a una zona, captura esa misma región en los dos
   (`locator.screenshot()`) para que las dos imágenes tengan la misma altura.
 - **Datos de demo:** nombres, precios e importes inventados. Si la base local
   viene de una copia de producción, crea los datos de demo antes de capturar.
-- **Dónde:** en `captures/` en la raíz del repo, ignorado por git, con nombres
-  sin espacios: `captures/escritorio-antes.png`, `captures/tabulador-despues.webm`.
+- **Dónde:** en `captures/` en la raíz del repo, fuera del commit aunque
+  `.gitignore` no la cubra, con nombres sin espacios:
+  `captures/escritorio-antes.png`, `captures/tabulador-despues.webm`.
 
 ## 2. Escribir el bloque
 
