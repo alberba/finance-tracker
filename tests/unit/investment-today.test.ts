@@ -2,6 +2,7 @@ import { setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { buildGoalsViewModel } from '../../src/domain/goals/view-model'
+import { buildPositionEvolution } from '../../src/domain/investment/position-evolution'
 import { buildInvestmentToday } from '../../src/domain/investment/positions'
 import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/view-model'
 import { buildMonthlyReportViewModel } from '../../src/domain/monthly-report/view-model'
@@ -176,6 +177,21 @@ describe('la inversión del mes en curso, a mercado', () => {
     const vm = cover(state, 12, '2026-12-20')
     expect(vm.portfolioValue).toBe(1080)
     expect(vm.positions[0]).toMatchObject({ value: 1080, priced: false })
+  })
+})
+
+describe('evolución de una posición', () => {
+  it('acaba en el valor de hoy que enseña la posición, no en el último cierre mensual', () => {
+    const state = portfolio()
+
+    const [line] = buildPositionEvolution(
+      state,
+      'broker',
+      3,
+      { vwce: { closes: [90, 100, 105, 110], currency: 'EUR' } },
+      brokerToday(state).positions,
+    )
+    expect(line).toMatchObject({ values: [0, 1000, 1050, 1200], priced: true })
   })
 })
 

@@ -40,8 +40,8 @@ export interface InstrumentCloses {
  * `closes` are the instruments' monthly closes by instrument id. A month
  * without a close or without a rate (or an instrument without history) is
  * valued by the share of the account's value; a month with no units is worth
- * zero. `today` are the account's positions at market when the last month is
- * the current one: the line ends at the value the position shows.
+ * zero. `today` are the account's positions today when the last month is the
+ * current one: a quoted one's line ends at the value the position shows.
  */
 export function buildPositionEvolution(
   state: State,
@@ -60,10 +60,14 @@ export function buildPositionEvolution(
       const price = series.closes[month] * (rate ?? Number.NaN)
       if (Number.isFinite(price)) unitPrices[instrumentId] = price
     }
-    const positions =
-      today && month === throughMonth
-        ? today
-        : buildAccountPositions(state, month as 0, { unitPrices, accountId })
+    const atMarket = month === throughMonth ? (today ?? []).filter(({ priced }) => priced) : []
+    const byCloses = buildAccountPositions(state, month as 0, { unitPrices, accountId })
+    const positions = [
+      ...atMarket,
+      ...byCloses.filter(
+        ({ instrumentId }) => !atMarket.some((held) => held.instrumentId === instrumentId),
+      ),
+    ]
     for (const position of positions) {
       const line = evolution.get(position.instrumentId) ?? {
         instrumentId: position.instrumentId,
@@ -73,10 +77,9 @@ export function buildPositionEvolution(
       }
       evolution.set(position.instrumentId, line)
       line.values[month] = position.value
-      const late =
-        positions === today
-          ? position.conversion?.rate?.stale
-          : closes[position.instrumentId]?.lateRates?.includes(month)
+      const late = atMarket.includes(position)
+        ? position.conversion?.rate?.stale
+        : closes[position.instrumentId]?.lateRates?.includes(month)
       if (!position.priced || late) line.priced = false
     }
   }

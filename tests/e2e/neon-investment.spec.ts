@@ -257,6 +257,42 @@ test.describe('Inversión', () => {
     )
   })
 
+  test('la cartera a mercado vale lo mismo en Inversión, Dashboard y Patrimonio, y el cierre de mes no la usa', async ({
+    page,
+    tracker,
+  }) => {
+    await serveLateQuotes(page)
+    await tracker.goto()
+    await holdVwceInFondos(page)
+
+    // Fondos cerró febrero en 5.045,86 €. VWCE (15 títulos) y FNDX (6) cotizan a 130 €; el saldo
+    // inicial conserva su parte del cierre: 5.000 de los 6.950 € que costó lo que había.
+    const fondos = '6.360,12'
+    await tracker.openInvestment()
+    await expect(tracker.investmentAccounts).toContainText(fondos)
+    const chart = tracker.investmentSection.locator('[data-investment-chart]').getByRole('img')
+    const label = await chart.getAttribute('aria-label')
+    const total = /vale ([\d.,]+)/.exec(label ?? '')?.[1].replace(/\.$/, '')
+    expect(total).toBeTruthy()
+
+    await tracker.openDashboard()
+    await expect(
+      tracker.dashboardSection.getByRole('region', { name: 'Inversiones' }),
+    ).toContainText(total!)
+
+    await tracker.openWealth()
+    const group = tracker.wealthSection.locator('[data-wealth-group="investment"]')
+    await expect(group).toContainText(total!)
+    await expect(group).toContainText(fondos)
+    await expect(group).toContainText('Cotizaciones retrasadas')
+
+    // El cierre propone lo contable: 5.045,86 € más los 200 € aportados en marzo.
+    await tracker.wealthSection.getByRole('button', { name: 'Cerrar marzo' }).click()
+    await expect(
+      tracker.wealthSection.getByLabel('Saldo de Fondos Indexados en marzo'),
+    ).toHaveAttribute('placeholder', '5.245,86')
+  })
+
   test('abre un instrumento desde las posiciones de su cuenta, vuelve a la cuenta y sobrevive a la recarga', async ({
     page,
     tracker,
