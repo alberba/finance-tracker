@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { expectSyncCommand } from './pages/sync'
+import { holdQuotedAndUnquoted, readScenarioState, serveMarchCloses } from './seed-sync'
 
 /**
  * Patrimonio (#435), desktop. The clock sits on 20 March 2026: the seed closes January and
@@ -193,5 +194,45 @@ test.describe('Balance por meses en horizontal', () => {
     await expect
       .poll(async () => Math.abs((await rowHeader.boundingBox())!.x - rowBefore))
       .toBeLessThan(1)
+  })
+})
+
+/** On 5 April, March is closed late: its prices are those of 31 March, not today's. */
+test.describe('Cerrar un mes con inversiones que cotizan', () => {
+  test.use({ fixedTime: '2026-04-05T12:00:00Z' })
+
+  test('cierra marzo escribiendo solo la inversión que no cotiza', async ({ page, tracker }) => {
+    const asked = await serveMarchCloses(page)
+    await holdQuotedAndUnquoted(page)
+    await tracker.openWealth()
+    await section(page).getByRole('button', { name: 'Cerrar abril' }).click()
+    await section(page).getByRole('button', { name: 'Mes anterior' }).click()
+
+    const field = (name: string) =>
+      section(page).getByRole('textbox', { name: `Saldo de ${name} en marzo` })
+    const footer = section(page).locator('[data-close-status]')
+    await expect(field('Bróker')).toHaveValue('1200')
+    await expect(field('Dólares')).toHaveValue('1170')
+    await expect(field('Plan')).toHaveValue('')
+    await expect(field('Plan')).toHaveAccessibleDescription('Pendiente')
+    await expect(footer).toHaveText('1 inversión pendiente')
+
+    await field('Plan').fill('1050')
+    await expect(footer).toHaveText('1 saldo editado, sin cerrar')
+    // Typing asks for nothing: one request per instrument and year.
+    expect(asked.toSorted()).toEqual(['AAA', 'BBB'])
+
+    const saved = expectSyncCommand(
+      page,
+      (command) => 'entityType' in command && command.entityType === 'wealthSnapshot',
+    )
+    await section(page).getByRole('button', { name: 'Cerrar marzo' }).click()
+    await saved
+    await expect(status(page)).toHaveText('Marzo cerrado')
+
+    const { wealthSnapshots } = await readScenarioState(page)
+    expect(
+      wealthSnapshots.find(({ year, month }) => year === 2026 && month === 3)?.balances,
+    ).toMatchObject({ 'e2e-aaa-account': 1200, 'e2e-bbb-account': 1170, 'e2e-plan-account': 1050 })
   })
 })

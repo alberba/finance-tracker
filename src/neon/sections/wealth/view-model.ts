@@ -1,4 +1,5 @@
 import type { SnapshotCommitEdit, SnapshotField } from '../../../composables/useSnapshotEdit'
+import type { CloseProposal } from '../../../domain/investment/positions'
 import {
   GROUP_SIGN,
   snapshotKey,
@@ -340,17 +341,53 @@ export function ledgerGroups(
   }))
 }
 
+/** How an investment's field was filled, under its name; `pending` is what is left to do. */
+export interface CloseNote {
+  text: string
+  pending: boolean
+  /** The field shows a price the user has not touched. */
+  filled: boolean
+}
+
+export function closeNote(
+  { status, loading }: { status: CloseProposal['status']; loading: boolean },
+  field: SnapshotField | undefined,
+): CloseNote {
+  if (field?.edited && field.parsed !== null && !field.invalid) {
+    return { text: 'Escrito a mano', pending: false, filled: false }
+  }
+  if (loading) return { text: 'Buscando precio…', pending: false, filled: false }
+  const cleared = field?.edited ?? false
+  if (!cleared && status === 'priced') {
+    return { text: 'A precio de mercado', pending: false, filled: true }
+  }
+  if (!cleared && status === 'empty') {
+    return { text: 'Sin posiciones', pending: false, filled: true }
+  }
+  return {
+    text: !cleared && status === 'partial' ? 'Pendiente · estimado' : 'Pendiente',
+    pending: true,
+    filled: false,
+  }
+}
+
 /** The button and the line next to it at the foot of «Cerrar {mes}». */
 export function closeAction({
   month,
   closed,
   changes,
   invalid,
+  pending = 0,
+  loading = false,
 }: {
   month: Month
   closed: boolean
   changes: number
   invalid: boolean
+  /** Investments still to be written down by hand. */
+  pending?: number
+  /** Prices are on their way. */
+  loading?: boolean
 }): { label: string; text: string; locked: boolean } {
   const edited = `${changes} ${changes === 1 ? 'saldo editado' : 'saldos editados'}`
   const label = closed
@@ -365,6 +402,12 @@ export function closeAction({
     : changes
       ? `${edited}, sin cerrar`
       : 'Sin editar: se cierra con el saldo calculado'
+  if (!closed && (loading || pending)) {
+    const left = loading
+      ? 'buscando precios…'
+      : `${pending} ${pending === 1 ? 'inversión pendiente' : 'inversiones pendientes'}`
+    text = changes ? `${edited}, ${left}` : left.charAt(0).toUpperCase() + left.slice(1)
+  }
   if (invalid) text = `Corrige los saldos no válidos para ${closed ? 'guardar' : 'cerrar el mes'}.`
   return { label, text, locked: closed && changes === 0 }
 }
