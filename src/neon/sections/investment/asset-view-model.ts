@@ -12,7 +12,7 @@ import { movementBelongsToInvestmentAsset } from '../../../lib/finance-core'
 import {
   formatAveragePrice,
   formatCompactMoney,
-  formatDecimal,
+  formatHeldUnits,
   formatMoney,
   formatNumber,
   formatPercent,
@@ -196,7 +196,7 @@ function assetFacts(average: number | null, movements: readonly Transaction[]): 
 /** The units of an account that holds one instrument; with several there is no single count. */
 function unitsHeld(single: AccountPosition | null): AssetDetail['units'] {
   return single
-    ? { count: formatDecimal(single.units), word: single.units === 1 ? 'título' : 'títulos' }
+    ? { count: formatHeldUnits(single.units), word: single.units === 1 ? 'título' : 'títulos' }
     : null
 }
 
@@ -219,7 +219,7 @@ function positionLine(position: AccountPosition, evolution: PositionEvolution[])
   return {
     instrumentId: position.instrumentId,
     symbol: position.symbol,
-    units: formatDecimal(position.units),
+    units: formatHeldUnits(position.units),
     averagePrice: position.averagePrice === null ? '—' : formatAveragePrice(position.averagePrice),
     value: formatMoney(position.value),
     invested: formatMoney(position.invested),

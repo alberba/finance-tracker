@@ -452,6 +452,7 @@ Escritorio (desde 981px, `--breakpoint-frame`): fila con la barra lateral fija d
 
 - Dinero: `−1.234,56 €` (U+2212, punto de miles, coma decimal, espacio y €, dos decimales siempre).
 - Precio medio de compra, la excepción a los dos decimales por ser un cálculo: menos decimales cuanto mayor es. Sin decimales desde 1.000 € (`56.789 €`), 2 desde 100 € (`123,46 €`), entre 2 y 4 sin ceros sobrantes desde 1 € (`70,784 €`) y, por debajo, los que pidan 4 cifras significativas (`0,00001234 €`). El precio de cada operación es el dato registrado y conserva todos sus decimales.
+- Títulos que se tienen de un instrumento: menos decimales cuantos más son, sin ceros sobrantes. Ninguno desde 1.000 (`12.345.678`), hasta 2 desde 100, hasta 4 desde 1 y hasta 8 por debajo (`0,12345678`). Los títulos de cada operación conservan los suyos.
 - Porcentaje: `+18,4 %`, siempre con signo y un decimal.
 - En cifras grandes los céntimos bajan a 0.42em en `--color-muted` (0.4em en la cifra protagonista del móvil, que lleva tracking -0.045em).
 - Columnas de importes alineadas a la derecha con `tabular-nums`.

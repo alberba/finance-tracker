@@ -132,6 +132,19 @@ export function formatUnitPrice(value: unknown, currency = 'EUR'): string {
   return formatter ? withMinus(formatter.format(numeric)) : `${formatNumber(numeric, 2)} ${code}`
 }
 
+/**
+ * The units held of an instrument, without trailing zeros: the more there are, the fewer decimals.
+ * None from 1.000 ("12.345.678"), two from 100, four from 1 and eight below ("0,12345678"). The
+ * units of each operation are the recorded figure and keep theirs (`formatDecimal`).
+ */
+export function formatHeldUnits(units: number): string {
+  const magnitude = Math.abs(units)
+  const maximumFractionDigits =
+    magnitude >= 1000 ? 0 : magnitude >= 100 ? 2 : magnitude >= 1 ? 4 : 8
+  const formatter = cachedFormatter({ minimumFractionDigits: 0, maximumFractionDigits })
+  return formatter ? withMinus(formatter.format(units)) : String(units)
+}
+
 /** Fewest and most decimals of an average price: the higher the price, the less they say. */
 function averagePriceDigits(magnitude: number): [min: number, max: number] {
   if (magnitude >= 1000) return [0, 0]

@@ -6,6 +6,7 @@ import {
   formatDayMonth,
   formatDecimal,
   formatDueLabel,
+  formatHeldUnits,
   formatLongDate,
   formatMoney,
   formatMonthName,
@@ -113,6 +114,17 @@ describe('formatAveragePrice', () => {
     [0.00001234, '0,00001234'],
   ])('redondea %s con menos decimales cuanto mayor es el precio', (value, text) => {
     expect(formatAveragePrice(value)).toBe(`${text}${NBSP}€`)
+  })
+})
+
+describe('formatHeldUnits', () => {
+  it.each([
+    [12345678.12345678, '12.345.678'],
+    [189.786543, '189,79'],
+    [15.123456, '15,1235'],
+    [0.12345678, '0,12345678'],
+  ])('muestra %s títulos con menos decimales cuantos más se tienen', (units, text) => {
+    expect(formatHeldUnits(units)).toBe(text)
   })
 })
 
