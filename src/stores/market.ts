@@ -55,12 +55,11 @@ export const useMarketStore = defineStore('market', () => {
       fxRates: fxRates.value,
     }),
   )
-  /** The pairs the portfolio needs and has no rate for, as one comparable text. */
+  /** The pairs the portfolio needs and has no rate for. */
   const missingRates = computed(() =>
     foreignPriceCurrencies(financialStateStore.state)
       .map((currency) => ratePair(currency, baseCurrencyOf(financialStateStore.state)))
-      .filter((pair) => !fxRates.value[pair])
-      .join(','),
+      .filter((pair) => !fxRates.value[pair]),
   )
   const errorMessage = shallowRef<string | null>(null)
   const lastRefreshAt = shallowRef<string | null>(null)
@@ -283,8 +282,11 @@ export const useMarketStore = defineStore('market', () => {
       if (force) refreshAgainRequested = true
       return refreshPromise
     }
-    if (!force && lastRefreshAt.value && Date.now() - Date.parse(lastRefreshAt.value) < 60_000)
+    if (!force && lastRefreshAt.value && Date.now() - Date.parse(lastRefreshAt.value) < 60_000) {
+      // The quotes are recent, but a price may have come in another currency since.
+      await refreshMissingRates()
       return true
+    }
     refreshPromise = (async () => {
       let result: boolean
       do {
@@ -333,10 +335,14 @@ export const useMarketStore = defineStore('market', () => {
     } catch (error) {
       errorMessage.value =
         error instanceof Error ? error.message : 'No se pudieron cargar las cotizaciones'
+      // The prices already known still need today's rate.
+      await refreshRates()
       return false
     }
   }
 
+  /** Pairs of the last request: one without an answer waits for the next round. */
+  let askedPairs: readonly string[] = []
   let ratesRequest: { key: string; done: Promise<void> } | null = null
 
   /**
@@ -357,12 +363,19 @@ export const useMarketStore = defineStore('market', () => {
     })
   }
 
+  /** Asks for the missing rates, unless they were already asked for in this round. */
+  async function refreshMissingRates(): Promise<void> {
+    if (missingRates.value.some((pair) => !askedPairs.includes(pair))) await refreshRates()
+  }
+
   async function loadRates(currencies: readonly string[], base: string): Promise<void> {
+    const pairs = currencies.map((currency) => ratePair(currency, base))
+    askedPairs = pairs
     const loaded = await runClientHttp(fetchExchangeRates(currencies, base)).catch(
       (): ExchangeRates => ({}),
     )
     const next = { ...fxRates.value }
-    for (const pair of currencies.map((currency) => ratePair(currency, base))) {
+    for (const pair of pairs) {
       if (loaded[pair]) next[pair] = loaded[pair]
       else if (next[pair]) next[pair] = { ...next[pair], stale: true }
     }
@@ -423,7 +436,7 @@ export const useMarketStore = defineStore('market', () => {
     clearQuoteTicker,
     linkExistingMovements,
     refreshQuotes,
-    refreshRates,
+    refreshMissingRates,
     tickClock,
     startClock,
   }

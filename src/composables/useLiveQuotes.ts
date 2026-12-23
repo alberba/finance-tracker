@@ -49,8 +49,6 @@ export function useLiveQuotes(): void {
   // currency) does not wait for the next round of quotes.
   watch(
     () => marketStore.missingRates,
-    (missing) => {
-      if (missing) void marketStore.refreshRates()
-    },
+    () => void marketStore.refreshMissingRates(),
   )
 }

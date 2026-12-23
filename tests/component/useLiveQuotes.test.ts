@@ -177,4 +177,54 @@ describe('actualización automática de cotizaciones', () => {
     expect(fetchExchangeRates).toHaveBeenCalledTimes(1)
     expect(fetchExchangeRates).toHaveBeenCalledWith(['GBP'], 'EUR')
   })
+
+  const offline = () =>
+    Effect.fail(
+      new ApiClientError('offline', { endpoint: '/api/market', fallbackMessage: 'sin red' }),
+    )
+
+  it('si fallan las cotizaciones, pide igualmente el tipo del precio que ya se conoce', async () => {
+    useFinancialStateStore().commitState((draft) => {
+      draft.quotes = { vwce: quoteIn('USD', 100) }
+    })
+    vi.mocked(fetchMarketQuotes).mockReturnValue(offline())
+    views.push(mount(QuoteView, { global: { plugins: [pinia] } }))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetchExchangeRates).toHaveBeenCalledWith(['USD'], 'EUR')
+    expect(useMarketStore().errorMessage).not.toBeNull()
+  })
+
+  it('un par que faltaba antes de montar se pide aunque las cotizaciones sean recientes', async () => {
+    views.push(mount(QuoteView, { global: { plugins: [pinia] } }))
+    await vi.advanceTimersByTimeAsync(0)
+    views.splice(0).forEach((view) => view.unmount())
+    useFinancialStateStore().commitState((draft) => {
+      draft.quotes = { vwce: quoteIn('USD', 100) }
+    })
+
+    views.push(mount(QuoteView, { global: { plugins: [pinia] } }))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetchMarketQuotes).toHaveBeenCalledTimes(1)
+    expect(fetchExchangeRates).toHaveBeenCalledTimes(1)
+  })
+
+  it('una divisa sin tipo no se vuelve a pedir hasta la siguiente ronda, y una mal escrita nunca', async () => {
+    const rates = { 'GBP/EUR': { rate: 1.2, date: '2026-10-18', stale: false } }
+    vi.mocked(fetchExchangeRates).mockReturnValue(Effect.succeed(rates))
+    views.push(mount(QuoteView, { global: { plugins: [pinia] } }))
+    await vi.advanceTimersByTimeAsync(0)
+
+    useFinancialStateStore().commitState((draft) => {
+      const [vwce] = draft.instruments
+      draft.instruments = ['a', 'b', 'c'].map((id) => ({ ...vwce, id, symbol: id }))
+      draft.quotes = { a: quoteIn('GBP', 1), b: quoteIn('XTS', 1), c: quoteIn('€', 1) }
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(vi.mocked(fetchExchangeRates).mock.calls).toEqual([[['GBP', 'XTS'], 'EUR']])
+
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    expect(fetchExchangeRates).toHaveBeenCalledTimes(2)
+  })
 })
