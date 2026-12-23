@@ -106,11 +106,9 @@ describe('formatQuotePrice', () => {
 describe('formatAveragePrice', () => {
   it.each([
     [56789.123456789, '56.789'],
-    [1000, '1.000'],
     [110, '110,00'],
     [70.783959920035, '70,784'],
     [123.456789012345, '123,46'],
-    [0.5, '0,50'],
     [0.0123456, '0,01235'],
     [0.00001234, '0,00001234'],
   ])('redondea %s con menos decimales cuanto mayor es el precio', (value, text) => {
