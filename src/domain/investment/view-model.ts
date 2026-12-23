@@ -13,14 +13,14 @@ import {
 } from '../../scripts/types'
 import { accountsOfKind } from '../../lib/accounts'
 import { round2 } from '../../scripts/utils'
-import { computeTwrLiquidityValue, investmentValuesAt } from './calculations'
+import { accountValuesAt, twrLiquidityAt } from './calculations'
 import { getContributionEntriesFromSnapshots } from './contributions'
 import {
+  accountLedgers,
   investedCapital,
-  investmentLedgers,
   monthEnd,
   totalInvestedCapital,
-  type InvestmentLedgers,
+  type AccountLedgers,
 } from './account-ledger'
 import { todayAccountsAt, type InvestmentToday } from './investment-today'
 import {
@@ -88,7 +88,7 @@ function toGainPercent(value: number, investedCapital: number): number {
 
 /** Value used to decide if the asset has a position row for this month. */
 export function positionValues(state: State): (asset: Entity, month: Month) => number {
-  const valuesAt = investmentValuesAt(investmentLedgers(state))
+  const valuesAt = accountValuesAt(accountLedgers(state))
   return (asset, month) => valuesAt(state.year, month)(asset.id)
 }
 
@@ -97,7 +97,7 @@ function holdingsAt(
   state: State,
   month: Month,
   today: InvestmentToday | undefined,
-  ledgers: InvestmentLedgers,
+  ledgers: AccountLedgers,
 ) {
   const accounts = todayAccountsAt(today, state.year, month)
   if (!accounts) return buildAccountHoldings(state, month, { ledgers })
@@ -117,16 +117,17 @@ export function buildInvestmentDashboardViewModel(
   month: Month,
   returnMode: ReturnMode,
   today?: InvestmentToday,
-  ledgers: InvestmentLedgers = investmentLedgers(state),
+  ledgers: AccountLedgers = accountLedgers(state),
 ): InvestmentDashboardViewModel {
   const isTWR = returnMode === 'twr'
   const assets = accountsOfKind(state.accounts, 'investment')
-  const valuesAt = investmentValuesAt(ledgers, today)
+  const valuesAt = accountValuesAt(ledgers, today)
   const investedAt = (m: MonthOrStart) => totalInvestedCapital(ledgers, monthEnd(state.year, m))
+  const liquidityAt = isTWR ? twrLiquidityAt(state) : null
   const portfolioValueAt = (m: MonthOrStart) => {
     const valueOf = valuesAt(state.year, m)
     const investment = round2(assets.reduce((sum, { id }) => sum + valueOf(id), 0))
-    return isTWR ? round2(investment + computeTwrLiquidityValue(state, m)) : investment
+    return liquidityAt ? round2(investment + liquidityAt(m)) : investment
   }
   const investedTotal = investedAt(month)
   const portfolioValue = portfolioValueAt(month)

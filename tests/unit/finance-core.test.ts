@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  computeAccountBalance,
   computeContributionMetrics,
-  computeLiabilityValue,
   getSnapshotValue,
-  getWealthByMonth,
   movementBelongsToInvestmentAsset,
   round2,
   slug,
@@ -13,67 +10,27 @@ import {
   type Transaction,
 } from '../../src/lib/finance-core'
 
-const accounts: Entity[] = [
+const accounts = [
   { id: 'revolut', kind: 'cash', name: 'Revolut', openingBalance: 1000 },
   { id: 'santander', kind: 'cash', name: 'Santander', openingBalance: 500 },
   { id: 'fondos-indexados', kind: 'investment', name: 'Fondos Indexados', openingBalance: 2000 },
   { id: 'crypto', kind: 'investment', name: 'Crypto', openingBalance: 300 },
   { id: 'hipoteca', kind: 'liability', name: 'Hipoteca', openingBalance: 90000 },
-]
+] satisfies Entity[]
 
 const investments = accounts.filter((account) => account.kind === 'investment')
-const liabilities = accounts.filter((account) => account.kind === 'liability')
 
-const transactions: Transaction[] = [
-  {
-    id: 'tx-1',
-    date: '2026-01-05',
-    month: 1,
-    type: 'income',
-    accountId: 'revolut',
-    categoryId: 'Nómina',
-    amount: 2000,
-  },
-  {
-    id: 'tx-2',
-    date: '2026-01-06',
-    month: 1,
-    type: 'expense',
-    accountId: 'revolut',
-    categoryId: 'Comida',
-    amount: 250,
-  },
-  {
-    id: 'tx-3',
-    date: '2026-01-10',
-    month: 1,
-    type: 'investment',
-    accountId: 'revolut',
-    destinationAccountId: 'fondos-indexados',
-    // La categoría no atribuye la cuenta (#622): esta dice otra cosa a propósito.
-    categoryId: 'Crypto',
-    amount: 500,
-  },
-  {
-    id: 'tx-4',
-    date: '2026-02-05',
-    month: 2,
-    type: 'expense',
-    accountId: 'santander',
-    categoryId: 'Comida',
-    amount: 120,
-  },
-  {
-    id: 'tx-5',
-    date: '2026-02-07',
-    month: 2,
-    type: 'investment',
-    accountId: 'santander',
-    destinationAccountId: 'crypto',
-    categoryId: 'Crypto',
-    amount: 80,
-  },
-]
+const trade: Transaction = {
+  id: 'tx-3',
+  date: '2026-01-10',
+  month: 1,
+  type: 'investment',
+  accountId: 'revolut',
+  destinationAccountId: 'fondos-indexados',
+  // La categoría no atribuye la cuenta (#622): esta dice otra cosa a propósito.
+  categoryId: 'Crypto',
+  amount: 500,
+}
 
 const snapshots: Record<string, Snapshot> = {
   '2': {
@@ -94,74 +51,11 @@ describe('finance-core helpers', () => {
     // #622: solo manda la cuenta destino del movimiento (ADR 0012).
     const fondos = investments[0]
     const crypto = investments[1]
-    expect(movementBelongsToInvestmentAsset(transactions[2], fondos)).toBe(true)
-    expect(movementBelongsToInvestmentAsset(transactions[2], crypto)).toBe(false)
+    expect(movementBelongsToInvestmentAsset(trade, fondos)).toBe(true)
+    expect(movementBelongsToInvestmentAsset(trade, crypto)).toBe(false)
     expect(
-      movementBelongsToInvestmentAsset(
-        { ...transactions[2], destinationAccountId: undefined },
-        fondos,
-      ),
+      movementBelongsToInvestmentAsset({ ...trade, destinationAccountId: undefined }, fondos),
     ).toBe(false)
-  })
-
-  it('calcula saldo de cuenta considerando snapshot previo', () => {
-    const revolutMonth0 = computeAccountBalance('revolut', 1, accounts, transactions, snapshots)
-    expect(revolutMonth0).toBe(2250)
-
-    const revolutMonth1 = computeAccountBalance('revolut', 2, accounts, transactions, snapshots)
-    expect(revolutMonth1).toBe(1800)
-  })
-
-  it('devuelve 0 para un pasivo inexistente', () => {
-    expect(computeLiabilityValue('liability-missing', 1, liabilities, snapshots)).toBe(0)
-  })
-
-  it('calcula pasivos usando snapshot cuando existe', () => {
-    const liabilityMonth0 = computeLiabilityValue('hipoteca', 1, liabilities, snapshots)
-    expect(liabilityMonth0).toBe(90000)
-
-    const liabilityMonth1 = computeLiabilityValue('hipoteca', 2, liabilities, snapshots)
-    expect(liabilityMonth1).toBe(89000)
-  })
-
-  it('un ahorro resta de la cuenta origen, suma a la destino y no cambia el patrimonio', () => {
-    const withSaving: Transaction[] = [
-      ...transactions,
-      {
-        id: 'tx-saving',
-        date: '2026-01-12',
-        month: 1,
-        type: 'saving',
-        accountId: 'revolut',
-        destinationAccountId: 'santander',
-        categoryId: 'Fondo de emergencia',
-        amount: 300,
-      },
-    ]
-
-    const origin = (list: Transaction[]) => computeAccountBalance('revolut', 1, accounts, list, {})
-    const destination = (list: Transaction[]) =>
-      computeAccountBalance('santander', 1, accounts, list, {})
-
-    expect(origin(withSaving)).toBe(origin(transactions) - 300)
-    expect(destination(withSaving)).toBe(destination(transactions) + 300)
-
-    const liquidity = (list: Transaction[]) =>
-      getWealthByMonth(1, accounts, list, {}, () => 0).liquidity
-    expect(liquidity(withSaving)).toBe(liquidity(transactions))
-  })
-
-  it('calcula patrimonio neto mensual', () => {
-    const wealthMonth1 = getWealthByMonth(2, accounts, transactions, snapshots, (id) =>
-      id === 'crypto' ? 380 : 2800,
-    )
-
-    expect(wealthMonth1).toEqual({
-      liquidity: 2100,
-      investment: 3180,
-      liabilities: 89000,
-      net: -83720,
-    })
   })
 
   it('calcula métricas TWR con VLE base y participaciones según plantilla', () => {

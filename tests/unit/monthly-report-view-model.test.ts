@@ -14,7 +14,7 @@ const NO_FILTERS: RegistryFilters = { search: '', types: [], accountIds: [] }
 const TODAY = '2026-10-29'
 
 function entity(id: string, name: string): Entity {
-  return { id, name, openingBalance: 0 } as Entity
+  return { id, kind: 'cash', name, openingBalance: 0 }
 }
 
 function tx(

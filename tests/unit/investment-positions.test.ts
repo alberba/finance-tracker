@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { investmentLedgers } from '../../src/domain/investment/account-ledger'
-import { investmentValuesAt } from '../../src/domain/investment/calculations'
+import { accountLedgers } from '../../src/domain/investment/account-ledger'
+import { accountValuesAt } from '../../src/domain/investment/calculations'
 import {
   buildAccountPositions,
   buildUninstrumentedHoldings,
@@ -94,7 +94,7 @@ const inAccount = (positions: ReturnType<typeof buildAccountPositions>, id: stri
   positions.filter((position) => position.accountId === id)
 
 const marchValue = (state: State, accountId: string) =>
-  investmentValuesAt(investmentLedgers(state))(2026, 3)(accountId)
+  accountValuesAt(accountLedgers(state))(2026, 3)(accountId)
 
 describe('buildAccountPositions', () => {
   it('muestra todas las posiciones de una cuenta, cada una con sus títulos, precio medio e invertido', () => {

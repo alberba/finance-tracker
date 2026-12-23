@@ -1,15 +1,15 @@
-import { investmentLedgers } from '../../../domain/investment/account-ledger'
-import { investmentValuesAt } from '../../../domain/investment/calculations'
+import { accountLedgers } from '../../../domain/investment/account-ledger'
+import { accountValuesAt } from '../../../domain/investment/calculations'
 import { accountingYear } from '../../../domain/transactions/registry'
-import { getWealthByMonth } from '../../../lib/finance-core'
+import { wealthTotals } from '../../../lib/finance-core'
 import { ALL_MONTHS, type Month } from '../../../lib/month'
-import { snapshotsByMonth, wealthSnapshotYears } from '../../../lib/wealth-snapshots'
-import type { State, Transaction } from '../../../scripts/types'
+import { wealthSnapshotYears } from '../../../lib/wealth-snapshots'
+import type { State } from '../../../scripts/types'
 import type { EvolutionPoint } from './view-model'
 
 // The ranges of «Evolución del patrimonio»: the months it draws, which can go
-// back into earlier years (their balances come from their own snapshots and
-// movements, as the Dashboard's chart does), and how each range is named.
+// back into earlier years (every balance runs across them, as in the
+// Dashboard's chart), and how each range is named.
 
 export type EvolutionRange = '3m' | '6m' | 'ytd' | '1y' | '2y' | '3y' | '5y'
 
@@ -58,33 +58,15 @@ export function wealthTimeline(
   current: EvolutionPoint[],
   year: number,
 ): TimelinePoint[] {
-  const years = new Map<number, Transaction[]>()
-  for (const tx of state.transactions) {
-    const txYear = accountingYear(tx)
-    if (txYear === null || txYear >= year) continue
-    const list = years.get(txYear)
-    if (list) list.push(tx)
-    else years.set(txYear, [tx])
-  }
-  const pastYears = new Set([
-    ...years.keys(),
-    ...wealthSnapshotYears(state.wealthSnapshots).filter((past) => past < year),
-  ])
-  const first = Math.min(year, ...pastYears)
+  let first = year
+  for (const tx of state.transactions) first = Math.min(first, accountingYear(tx) ?? first)
+  for (const closed of wealthSnapshotYears(state.wealthSnapshots)) first = Math.min(first, closed)
 
-  const investmentAt = investmentValuesAt(investmentLedgers(state))
+  const valuesAt = accountValuesAt(accountLedgers(state))
   const past: TimelinePoint[] = []
   for (let pastYear = first; pastYear < year; pastYear++) {
-    const transactions = years.get(pastYear) ?? []
-    const snapshots = snapshotsByMonth(state.wealthSnapshots, pastYear)
     for (const month of ALL_MONTHS) {
-      const { net } = getWealthByMonth(
-        month,
-        state.accounts,
-        transactions,
-        snapshots,
-        investmentAt(pastYear, month),
-      )
+      const { net } = wealthTotals(state.accounts, valuesAt(pastYear, month))
       past.push({ year: pastYear, month, value: net, open: false })
     }
   }
