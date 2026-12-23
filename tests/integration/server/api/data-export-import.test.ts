@@ -481,8 +481,13 @@ describe('GET /api/data/export + POST /api/data/import', () => {
   it.each([
     ['un lado desconocido (#623)', { side: 'hold' }, 'lado de operación desconocido'],
     [
-      'un cambio de divisa no válido (#694)',
-      { exchange: { currency: 'USD', rate: 0, shownIn: 'base' } },
+      'un cambio que se queda en cero (#694)',
+      { exchange: { currency: 'USD', rate: 1e-14, shownIn: 'base' } },
+      'cambio de divisa no válido',
+    ],
+    [
+      'un cambio hacia su propia moneda (#694)',
+      { exchange: { currency: 'EUR', rate: 1.1, shownIn: 'base' } },
       'cambio de divisa no válido',
     ],
   ])(

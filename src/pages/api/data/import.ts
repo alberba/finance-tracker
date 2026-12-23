@@ -64,6 +64,7 @@ import {
   instrumentTypeOf,
   isObject,
   optionalString,
+  stringOr,
   type BackupRefs,
   type BackupRow as Row,
 } from '../../../lib/server/sync/backup-row'
@@ -110,12 +111,11 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
     }
 
     // Without its exchange, the price would be read in the wrong currency (#694).
-    const invalidExchanges = asRows(body.transactions).filter(
-      ({ operation }) =>
-        isObject(operation) &&
-        operation.exchange != null &&
-        !operationExchangeSchema.safeParse(operation.exchange).success,
-    )
+    const invalidExchanges = asRows(body.transactions).filter(({ operation, currency }) => {
+      if (!isObject(operation) || operation.exchange == null) return false
+      const exchange = operationExchangeSchema.safeParse(operation.exchange)
+      return !exchange.success || exchange.data.currency === stringOr(currency, 'EUR')
+    })
     if (invalidExchanges.length > 0) {
       return jsonResponse(
         {
