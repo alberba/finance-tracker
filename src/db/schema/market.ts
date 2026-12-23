@@ -9,7 +9,9 @@
  * what each currency is worth in euros, by day (#504).
  */
 
+import { sql } from 'drizzle-orm'
 import {
+  check,
   sqliteTable,
   text,
   index,
@@ -89,5 +91,8 @@ export const exchangeRates = sqliteTable(
     final: integer('final', { mode: 'boolean' }).notNull(),
     updatedAt: updatedAtColumn(),
   },
-  (table) => [primaryKey({ columns: [table.currency, table.day] })],
+  (table) => [
+    primaryKey({ columns: [table.currency, table.day] }),
+    check('exchange_rates_eur_value_check', sql`${table.eurValue} > 0`),
+  ],
 )
