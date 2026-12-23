@@ -196,7 +196,7 @@ function assetFacts(average: number | null, movements: readonly Transaction[]): 
   const fact = (label: string, value: string, note = '', tone: Tone = 'neutral') =>
     facts.push({ label, value, note, tone })
 
-  if (average !== null) fact('Precio medio de compra', formatUnitPrice(average))
+  if (average !== null) fact('Precio medio de compra', averagePriceText(average))
   const firstBuy = buys.at(-1)
   if (firstBuy) fact('Primera compra', formatShortDate(firstBuy.date))
   fact('Comisiones pagadas', formatMoney(round2(fees)))
@@ -225,12 +225,16 @@ function evolutionLine(evolution: PositionEvolution | undefined): PositionEvolut
   }
 }
 
+/** An average has as many decimals as its division gives: only a price below one needs them. */
+const averagePriceText = (price: number): string =>
+  price >= 1 ? formatMoney(price) : formatUnitPrice(price)
+
 function positionLine(position: AccountPosition, evolution: PositionEvolution[]): PositionLine {
   return {
     instrumentId: position.instrumentId,
     symbol: position.symbol,
     units: formatDecimal(position.units),
-    averagePrice: position.averagePrice === null ? '—' : formatUnitPrice(position.averagePrice),
+    averagePrice: position.averagePrice === null ? '—' : averagePriceText(position.averagePrice),
     value: formatMoney(position.value),
     invested: formatMoney(position.invested),
     ...resultFigures(position),

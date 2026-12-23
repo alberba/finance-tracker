@@ -25,7 +25,7 @@ const asking = computed(() => props.status === 'missing' && rate.value.trim() ==
 </script>
 
 <template>
-  <div class="grid grid-cols-2 items-end gap-2" data-operation-exchange>
+  <div class="grid grid-cols-2 items-start gap-2" data-operation-exchange>
     <label :class="labelClass">
       Cambio de {{ currency }} a {{ base }}
       <input
@@ -42,7 +42,7 @@ const asking = computed(() => props.status === 'missing' && rate.value.trim() ==
     </label>
     <div :class="labelClass">
       <span aria-hidden="true">Guardar en</span>
-      <div class="bg-bg rounded-field flex gap-1 p-1" role="radiogroup" aria-label="Guardar en">
+      <div class="bg-bg rounded-field flex gap-1 p-0.5" role="radiogroup" aria-label="Guardar en">
         <button
           v-for="option in options"
           :key="option.value"

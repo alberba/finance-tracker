@@ -238,7 +238,7 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
     </label>
     <label :class="ENTRY_LABEL_CLASS">
       Moneda
-      <select v-model="form.currency" name="currency" :class="ENTRY_FIELD_CLASS">
+      <select v-model="form.currency" name="currency" :class="[ENTRY_FIELD_CLASS, 'px-2.5!']">
         <option v-for="code in currencies" :key="code">{{ code }}</option>
       </select>
     </label>

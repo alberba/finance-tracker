@@ -87,8 +87,9 @@ Un mes sin cerrar propone el valor de cada cuenta de inversión con la misma sum
   inversión empezó en 0, al cambiar de año el banco vuelve a su saldo inicial y la inversión conserva lo
   comprado: esa compra se cuenta dos veces. Se evita con un cierre que incluya el banco.
 - Los meses anteriores al comienzo de una cuenta enseñan su saldo inicial, sin sus movimientos.
-- El coste de una apertura en otra divisa se convierte con el tipo de hoy, así que lo puesto en esa
-  posición varía con el tipo. El total puesto en la cuenta no cambia.
+- El coste de una apertura en otra divisa usa el cambio con el que se apuntó
+  ([ADR 0014](0014-el-importe-va-en-la-moneda-base-y-la-operacion-guarda-su-cambio.md)). Una anterior a
+  guardar el cambio se convierte con el tipo de hoy, así que lo puesto en esa posición varía con él.
 - Un mes pasado sin cierre usa el valor contable, que puede quedar negativo si en él se vendió todo con
   ganancia.
 - Un Instrumento sin fuente de precio cuenta hoy como no cotizado y sale del cierre. El precio de su
