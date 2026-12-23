@@ -70,7 +70,7 @@ function onBack(event: MouseEvent): void {
     />
 
     <div
-      class="grid min-w-0 grid-cols-1 items-start gap-[22px] @4xl:grid-cols-[minmax(0,1.85fr)_minmax(320px,1fr)]"
+      class="grid min-w-0 grid-cols-1 items-start gap-[22px] @7xl:grid-cols-[minmax(0,1.85fr)_minmax(320px,1fr)]"
     >
       <div class="grid min-w-0 gap-[22px]">
         <section
@@ -158,7 +158,7 @@ function onBack(event: MouseEvent): void {
 
       <section
         :class="CARD"
-        class="motion-safe:animate-rise motion-safe:[animation-delay:150ms] @4xl:sticky @4xl:top-6"
+        class="motion-safe:animate-rise motion-safe:[animation-delay:150ms] @7xl:sticky @7xl:top-6"
         aria-labelledby="asset-position-title"
         data-asset-figures
       >
