@@ -57,13 +57,14 @@ type FetchEventLike = {
 function startServiceWorker() {
   const listeners = new Map<string, (event: FetchEventLike) => void>()
   const cache = new MemoryCache()
+  const client = { navigate: vi.fn() }
 
   vi.stubGlobal('self', {
     location: { origin: ORIGIN },
     addEventListener: (type: string, handler: (event: FetchEventLike) => void) =>
       listeners.set(type, handler),
     skipWaiting: () => undefined,
-    clients: { claim: () => undefined },
+    clients: { claim: () => undefined, get: async () => client },
   })
   vi.stubGlobal('caches', {
     open: async () => cache,
@@ -72,7 +73,7 @@ function startServiceWorker() {
   })
 
   new Function(serviceWorkerSource)()
-  return listeners
+  return Object.assign(listeners, { client })
 }
 
 afterEach(() => {
@@ -137,5 +138,49 @@ describe('service worker page cache', () => {
 
     expect(await cache.match(page)).toBeUndefined()
     expect(await cache.match(script)).toBeDefined()
+  })
+})
+
+describe('launch of the installed app', () => {
+  const HTML = { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+
+  async function launch(network: () => Promise<Response>, mode: RequestCache = 'default') {
+    const worker = startServiceWorker()
+    vi.stubGlobal('fetch', network)
+    const cache = await caches.open('any')
+    await cache.put(new Request(`${ORIGIN}/`), new Response('stored', HTML))
+    let response: Promise<Response> | undefined
+    const work: Promise<unknown>[] = []
+    worker.get('fetch')?.({
+      request: { url: `${ORIGIN}/`, method: 'GET', mode: 'navigate', cache: mode } as Request,
+      respondWith: (promise) => {
+        response = promise
+      },
+      waitUntil: (promise) => {
+        work.push(promise)
+      },
+    })
+    return { cache, client: worker.client, page: await (await response!).text(), work }
+  }
+
+  it('opens on the stored page while the server has not answered, so the icon does not stay up', async () => {
+    const { page } = await launch(() => new Promise(() => undefined))
+
+    expect(page).toBe('stored')
+  })
+
+  it('a reload shows what the server has now, not the stored page', async () => {
+    const { page } = await launch(async () => new Response('fresh', HTML), 'no-cache')
+
+    expect(page).toBe('fresh')
+  })
+
+  it('with the session over, forgets the stored page and takes the open one to the server', async () => {
+    const redirect = { type: 'opaqueredirect', ok: false, redirected: false } as Response
+    const { cache, client, work } = await launch(async () => redirect)
+    await Promise.all(work)
+
+    expect(await cache.match(new Request(`${ORIGIN}/`))).toBeUndefined()
+    expect(client.navigate).toHaveBeenCalledWith(`${ORIGIN}/`)
   })
 })

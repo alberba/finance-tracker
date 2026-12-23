@@ -7,6 +7,14 @@
  * stored choice afterwards.
  */
 
+/** `--color-bg` of each theme (neon.css), for the phone's status bar: it is painted before the CSS loads. */
+export const NEON_THEME_BACKGROUNDS: Record<NeonTheme, string> = {
+  'oscuro-suave': '#1b1a18',
+  'oscuro-fuerte': '#121110',
+  'claro-hueso': '#f1eee8',
+  'claro-melocoton': '#f7ebe2',
+}
+
 export const NEON_THEMES = [
   'oscuro-suave',
   'oscuro-fuerte',
@@ -33,6 +41,8 @@ export interface NeonThemeEnvironment {
   root: { dataset: DOMStringMap }
   /** `<meta name="color-scheme">`, so native UI matches the theme before the CSS loads. */
   colorSchemeMeta?: { content: string } | null
+  /** `<meta name="theme-color">`, the color of the phone's status bar. */
+  themeColorMeta?: { content: string } | null
 }
 
 export interface NeonThemeController {
@@ -79,6 +89,7 @@ export function createNeonThemeController(env: NeonThemeEnvironment): NeonThemeC
   const paint = (theme: NeonTheme) => {
     env.root.dataset.theme = theme
     if (env.colorSchemeMeta) env.colorSchemeMeta.content = colorSchemeOf(theme)
+    if (env.themeColorMeta) env.themeColorMeta.content = NEON_THEME_BACKGROUNDS[theme]
   }
 
   const apply = () => {
@@ -123,6 +134,7 @@ export function getNeonThemeController(): NeonThemeController {
     media: window.matchMedia('(prefers-color-scheme: dark)'),
     root: document.documentElement,
     colorSchemeMeta: document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]'),
+    themeColorMeta: document.querySelector<HTMLMetaElement>('meta[name="theme-color"]'),
   })
   return browserController
 }

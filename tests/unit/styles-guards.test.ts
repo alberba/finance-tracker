@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
+import { NEON_THEME_BACKGROUNDS } from '../../src/lib/client/neon-theme'
 import { declaredCustomProperties, parseCss } from '../helpers/css-blocks'
 
 /**
@@ -182,6 +183,15 @@ const NEON_TEXT_PAIRS: Array<{ text: string; surfaces: string[] }> = [
   { text: '--color-nav-active-text', surfaces: ['--color-nav-active-bg'] },
   { text: '--color-sel-text', surfaces: ['--color-sel-bg'] },
 ]
+
+it.each(Object.entries(NEON_THEMES))(
+  'the status bar of %s has the color of its background',
+  (theme, selector) => {
+    expect(NEON_THEME_BACKGROUNDS[theme as keyof typeof NEON_THEMES]).toBe(
+      neonTokens(selector)['--color-bg'],
+    )
+  },
+)
 
 describe('token contrast (WCAG AA, normal text)', () => {
   for (const [theme, selector] of Object.entries(NEON_THEMES)) {

@@ -53,6 +53,8 @@ Prueba concreta de que el cambio funciona, con antes y después.
   ninguna ruta local.
 - **Resto de cambios:** la prueba exacta que falla en la base y pasa en la
   rama, en pseudocódigo, o la salida del comando que lo demuestra.
+- **Tests quitados:** cada uno con el test que lo cubre. En PR encadenadas, ese
+  test ya existe en la misma PR o en una anterior.
 
 ## Riesgos de integración
 
