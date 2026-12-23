@@ -33,6 +33,7 @@ export interface ExchangeRateSource {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
+const HOUR_MS = 60 * 60 * 1000
 const ECB_TIMEOUT_MS = 5_000
 const ECB_URL = 'https://www.ecb.europa.eu/stats/eurofxref'
 /** Days back the short ECB file surely covers; before them, the full one (some MB). */
@@ -85,6 +86,51 @@ export const yahooRates: ExchangeRateSource = {
         ),
       ),
     ),
+}
+
+/** How far back Yahoo keeps each intraday interval, finest first, with some margin. */
+const INTRADAY = [
+  { interval: '1m', days: 7 },
+  { interval: '5m', days: 58 },
+  { interval: '1h', days: 728 },
+] as const
+/** Further than this from the nearest price, the market was closed. */
+const MAX_INTRADAY_GAP_MS = HOUR_MS
+
+/**
+ * The rate nearest to an instant (#694). Fails without one within the hour:
+ * the market was closed, or the instant is older than what Yahoo keeps.
+ */
+export function yahooRateAt(
+  currency: string,
+  instant: number,
+): Effect.Effect<EurRate, ExchangeRateError> {
+  return Effect.gen(function* () {
+    const age = Date.now() - instant
+    const source = INTRADAY.find(({ days }) => age < days * DAY_MS)
+    if (!source) return yield* Effect.fail(yahooError(currency)())
+    const { quotes } = yield* Effect.tryPromise({
+      try: () =>
+        yahooFinance.chart(yahooTicker(currency), {
+          period1: new Date(instant - 2 * HOUR_MS),
+          period2: new Date(instant + 2 * HOUR_MS),
+          interval: source.interval,
+        }),
+      catch: yahooError(currency),
+    })
+    // A bar's opening price is the one at its own instant.
+    const [nearest] = quotes
+      .flatMap(({ date, open }) => {
+        const gap = Math.abs(date.getTime() - instant)
+        return isRate(open) && gap <= MAX_INTRADAY_GAP_MS
+          ? [{ gap, day: isoDay(date), value: open }]
+          : []
+      })
+      .toSorted((a, b) => a.gap - b.gap)
+    return nearest
+      ? { day: nearest.day, value: nearest.value }
+      : yield* Effect.fail(yahooError(currency)())
+  })
 }
 
 export const ecbRates: ExchangeRateSource = {
