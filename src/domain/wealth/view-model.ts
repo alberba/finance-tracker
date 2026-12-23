@@ -1,16 +1,10 @@
 import { ALL_MONTHS, monthFromDate, type Month } from '../../lib/month'
-import {
-  computeAccountBalance,
-  computeLiabilityValue,
-  getSnapshotValue,
-  type Entity,
-  type Snapshot,
-  type Transaction,
-} from '../../lib/finance-core'
+import { getSnapshotValue } from '../../lib/finance-core'
 import { accountsOfKind } from '../../lib/accounts'
 import { formatMonthName } from '../../lib/format'
 import { round2 } from '../../lib/number'
-import { bookValue, investmentLedgers, monthEnd } from '../investment/account-ledger'
+import { accountLedgers, bookValue, monthEnd } from '../investment/account-ledger'
+import { accountValuesAt } from '../investment/calculations'
 import { todayAccountsAt, type InvestmentToday } from '../investment/investment-today'
 import { hasSnapshotBalances, snapshotsByMonth, wealthSnapshotOf } from '../../lib/wealth-snapshots'
 import type { AccountKind, State } from '../../scripts/types'
@@ -119,41 +113,16 @@ export function buildWealthViewModel(
   year: number = state.year,
   today?: InvestmentToday,
 ): WealthViewModel {
-  const accounts = accountsOfKind(state.accounts, 'cash') as Entity[]
-  const investmentAssets = accountsOfKind(state.accounts, 'investment') as Entity[]
-  const liabilities = accountsOfKind(state.accounts, 'liability') as Entity[]
-  const transactions = state.transactions as Transaction[]
-  const snapshots: Record<string, Snapshot> = snapshotsByMonth(state.wealthSnapshots, year)
-
-  const entities: Record<AccountKind, Entity[]> = {
-    cash: accounts,
-    investment: investmentAssets,
-    liability: liabilities,
-  }
-  const ledgers = investmentLedgers(state)
-  const bookOf = (id: string, m: Month, ignoredClose?: number) => {
-    const ledger = ledgers.get(id)
-    return ledger ? bookValue(ledger, monthEnd(year, m), ignoredClose) : 0
-  }
-  const balanceWith = (
-    from: Record<string, Snapshot>,
-    ignoredClose?: number,
-  ): Record<AccountKind, (id: string, month: Month) => number> => ({
-    cash: (id, m) => computeAccountBalance(id, m, accounts, transactions, from),
-    investment: (id, m) => bookOf(id, m, ignoredClose),
-    liability: (id, m) => computeLiabilityValue(id, m, liabilities, from),
-  })
-  const booked = balanceWith(snapshots)
-  const balance: typeof booked = {
-    ...booked,
-    investment: (id, m) =>
-      todayAccountsAt(today, year, m)?.get(id)?.value ?? booked.investment(id, m),
-  }
+  const ledgers = accountLedgers(state)
+  const valuesAt = accountValuesAt(ledgers, today)
   // The calculated balance of the month leaves its own snapshot out: it is what
   // the month reads once that snapshot is removed.
-  const otherMonths = { ...snapshots }
-  delete otherMonths[String(month)]
-  const calculated = balanceWith(otherMonths, monthEnd(year, month))
+  const calculated = (id: string) => {
+    const at = monthEnd(year, month)
+    const ledger = ledgers.get(id)
+    return ledger ? bookValue(ledger, at, at) : 0
+  }
+  const snapshots = snapshotsByMonth(state.wealthSnapshots, year)
 
   const atMarket = todayAccountsAt(today, year, month)
 
@@ -161,11 +130,11 @@ export function buildWealthViewModel(
     kind,
     title,
     unit,
-    rows: entities[kind].map((item) => ({
+    rows: accountsOfKind(state.accounts, kind).map((item) => ({
       id: item.id,
       name: item.name,
       opening: round2(item.openingBalance || 0),
-      calculated: round2(calculated[kind](item.id, month)),
+      calculated: calculated(item.id),
       snapshot: getSnapshotValue(snapshots, month, item.id),
       market: atMarket?.get(item.id)?.value ?? null,
       quoted: atMarket?.get(item.id)?.quoted ?? false,
@@ -189,12 +158,12 @@ export function buildWealthViewModel(
   const total = historyMonths.map(() => 0)
   for (const { kind, title } of GROUPS) {
     const sign = GROUP_SIGN[kind]
-    const items = entities[kind].map((item) => ({
+    const items = accountsOfKind(state.accounts, kind).map((item) => ({
       key: snapshotKey(kind, item.id),
       kind: 'item' as const,
       group: kind,
       label: item.name,
-      values: historyMonths.map((m) => round2(sign * balance[kind](item.id, m))),
+      values: historyMonths.map((m) => round2(sign * valuesAt(year, m)(item.id))),
     }))
     const subtotal = historyMonths.map((_, i) =>
       round2(items.reduce((sum, item) => sum + item.values[i], 0)),

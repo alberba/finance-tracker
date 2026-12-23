@@ -1,12 +1,11 @@
 import { categoryNameOf } from '../../lib/categories'
-import { getWealthByMonth } from '../../lib/finance-core'
+import { wealthTotals } from '../../lib/finance-core'
 import { formatLongDate, formatShortDate } from '../../lib/format'
 import { asMonth } from '../../lib/month'
 import { round2 } from '../../lib/number'
-import { snapshotsByMonth } from '../../lib/wealth-snapshots'
 import type { State, Transaction, TransactionType } from '../../scripts/types'
-import { investmentLedgers } from '../investment/account-ledger'
-import { investmentValuesAt } from '../investment/calculations'
+import { accountLedgers } from '../investment/account-ledger'
+import { accountValuesAt } from '../investment/calculations'
 import type { InvestmentToday } from '../investment/investment-today'
 import { hasTypeRestriction, registryMatcher, type RegistryFilters } from '../transactions/registry'
 import { MOVEMENT_TYPES, isTransfer, type MovementTypeTraits } from '../transactions/movement-types'
@@ -212,12 +211,9 @@ export function buildMonthlyReportViewModel(input: {
   }))
 
   const month = asMonth(Number(today.slice(5, 7))) ?? 12
-  const wealth = getWealthByMonth(
-    month,
+  const wealth = wealthTotals(
     state.accounts,
-    state.transactions,
-    snapshotsByMonth(state.wealthSnapshots, state.year),
-    investmentValuesAt(investmentLedgers(state), investmentToday)(state.year, month),
+    accountValuesAt(accountLedgers(state), investmentToday)(state.year, month),
   )
 
   return {

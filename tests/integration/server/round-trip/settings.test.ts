@@ -71,21 +71,20 @@ describe('round trip: cuentas, activos y pasivos', () => {
     })
     await trip.reload()
     const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
-    const { computeTwrLiquidityValue } =
-      await import('../../../../src/domain/investment/calculations')
+    const { twrLiquidityAt } = await import('../../../../src/domain/investment/calculations')
 
     const revolutId = useFinancialStateStore().state.accounts.find(
       (account) => account.name === 'Revolut',
     )!.id
     setTwrLiquidity(revolutId, true)
-    const before = computeTwrLiquidityValue(useFinancialStateStore().state, 11)
+    const before = twrLiquidityAt(useFinancialStateStore().state)(11)
 
     const reloaded = await trip.reload()
     const again = await trip.reload()
 
     expect(reloaded.twrLiquidityAccountIds).toEqual([revolutId])
     expect(before).toBe(285.67)
-    expect(computeTwrLiquidityValue(reloaded, 11)).toBe(before)
-    expect(computeTwrLiquidityValue(again, 11)).toBe(before)
+    expect(twrLiquidityAt(reloaded)(11)).toBe(before)
+    expect(twrLiquidityAt(again)(11)).toBe(before)
   })
 })

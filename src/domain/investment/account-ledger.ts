@@ -1,13 +1,13 @@
-import { accountsOfKind } from '../../lib/accounts'
 import type { MonthOrStart } from '../../lib/month'
 import { round2 } from '../../lib/number'
-import type { Account, State, Transaction } from '../../scripts/types'
-import { isTrade } from '../transactions/movement-types'
+import type { Account, AccountKind, State, Transaction } from '../../scripts/types'
+import { movementType } from '../transactions/movement-types'
 import { accountingYear } from '../transactions/registry'
 
-// La línea temporal de una cuenta de inversión (ADR 0013), sin cortes entre
-// años: qué movimientos cuentan, qué traía ya el saldo inicial y desde qué
-// cierre se parte. El valor contable y el capital invertido salen de aquí.
+// La línea temporal de una cuenta (ADR 0013), sin cortes entre años: qué
+// movimientos cuentan, qué traía ya el saldo inicial y desde qué cierre se
+// parte. De aquí salen el saldo del efectivo y de los pasivos, y el valor
+// contable y el capital invertido de la inversión.
 
 /**
  * A month end as one number that runs across years, so the start of a year
@@ -34,24 +34,28 @@ export interface LedgerClose {
 }
 
 export interface AccountLedger {
+  kind: AccountKind
   openingBalance: number
   /** Its saved closes, of every year, oldest first. */
   closes: LedgerClose[]
-  /** Its investment movements, in the state's order. */
+  /** What moves its balance, in the state's order; a liability only has its closes. */
   moves: LedgerMove[]
 }
 
-type LedgerState = Pick<State, 'transactions' | 'wealthSnapshots' | 'year'>
+type LedgerState = Pick<State, 'accounts' | 'transactions' | 'wealthSnapshots' | 'year'>
+
+/** A movement and what it adds to the account. */
+type AccountEntry = Pick<LedgerMove, 'tx' | 'amount'>
 
 /**
  * The opening balance is the account's value when its first year begins: the
  * first one with a close of the account or, without closes, the state's. What
- * was traded in earlier years is already in it, unless it is 0.
+ * moved in earlier years is already in it, unless it is 0.
  */
 function accountLedger(
   state: LedgerState,
   account: Account,
-  trades: readonly Transaction[],
+  entries: readonly AccountEntry[],
 ): AccountLedger {
   const openingBalance = Number(account.openingBalance || 0)
   const closes = (state.wealthSnapshots ?? [])
@@ -61,17 +65,25 @@ function accountLedger(
     })
     .toSorted((a, b) => a.at - b.at)
   const firstYear = closes[0]?.year ?? state.year
-  const moves = trades.map((tx) => {
+  const moves = entries.map(({ tx, amount }) => {
     const year = accountingYear(tx) ?? state.year
     const included = openingBalance !== 0 && year < firstYear
     return {
       tx,
       // An opening records units held before the first record, whenever it was written down.
-      at: included || tx.side === 'opening' ? ACCOUNT_START : monthEnd(year, tx.month),
-      amount: included ? 0 : Number(tx.amount) || 0,
+      at:
+        included || (account.kind === 'investment' && tx.side === 'opening')
+          ? ACCOUNT_START
+          : monthEnd(year, tx.month),
+      amount: included ? 0 : amount,
     }
   })
-  return { openingBalance, closes: closes.map(({ at, value }) => ({ at, value })), moves }
+  return {
+    kind: account.kind,
+    openingBalance,
+    closes: closes.map(({ at, value }) => ({ at, value })),
+    moves,
+  }
 }
 
 /** The latest close up to `at`, or the opening balance when there is none. */
@@ -108,33 +120,50 @@ export function investedCapital(ledger: AccountLedger, at: number): number {
   )
 }
 
-/** The ledger of every investment account, by id. */
-export type InvestmentLedgers = ReadonlyMap<string, AccountLedger>
+/** The ledger of every account, by id. */
+export type AccountLedgers = ReadonlyMap<string, AccountLedger>
 
 /**
  * Reads the movements once for all the accounts. It is a reading of the state
  * at this moment: whoever needs it for several months or accounts builds it
  * once and passes it on, and never keeps it for a later state.
  */
-export function investmentLedgers(state: LedgerState & Pick<State, 'accounts'>): InvestmentLedgers {
-  // The account of an operation is its destination (`movementBelongsToInvestmentAsset`).
-  const trades = new Map<string, Transaction[]>(
-    accountsOfKind(state.accounts, 'investment').map((account) => [account.id, []]),
+export function accountLedgers(state: LedgerState): AccountLedgers {
+  const accounts = new Map(
+    state.accounts.map((account) => [account.id, { account, entries: [] as AccountEntry[] }]),
   )
+  const add = (
+    accountId: string | undefined,
+    kind: AccountKind,
+    tx: Transaction,
+    amount: number,
+  ) => {
+    const target = accountId ? accounts.get(accountId) : undefined
+    if (target?.account.kind === kind) target.entries.push({ tx, amount })
+  }
   for (const tx of state.transactions) {
-    if (tx.destinationAccountId && isTrade(tx.type)) trades.get(tx.destinationAccountId)?.push(tx)
+    const traits = movementType(tx.type)
+    if (!traits) continue
+    const amount = Number(tx.amount) || 0
+    add(tx.accountId, 'cash', tx, traits.flow === 'in' ? amount : -amount)
+    // A saving also lands in its destination account (ADR 0007).
+    if (traits.flow === 'transfer') add(tx.destinationAccountId, 'cash', tx, amount)
+    // The account of an operation is its destination (`movementBelongsToInvestmentAsset`).
+    if (traits.trade) add(tx.destinationAccountId, 'investment', tx, amount)
   }
   return new Map(
-    accountsOfKind(state.accounts, 'investment').map((account) => [
-      account.id,
-      accountLedger(state, account, trades.get(account.id) ?? []),
-    ]),
+    [...accounts].map(([id, { account, entries }]) => [id, accountLedger(state, account, entries)]),
   )
 }
 
-/** What has been put into all the accounts together up to `at`. */
-export function totalInvestedCapital(ledgers: InvestmentLedgers, at: number): number {
-  let total = 0
-  for (const ledger of ledgers.values()) total += investedCapital(ledger, at)
-  return round2(total)
+/** The ones of the investment accounts, in the accounts' order. */
+export function investmentLedgers(ledgers: AccountLedgers): Array<[string, AccountLedger]> {
+  return [...ledgers].filter(([, ledger]) => ledger.kind === 'investment')
+}
+
+/** What has been put into all the investment accounts together up to `at`. */
+export function totalInvestedCapital(ledgers: AccountLedgers, at: number): number {
+  return round2(
+    investmentLedgers(ledgers).reduce((sum, [, ledger]) => sum + investedCapital(ledger, at), 0),
+  )
 }

@@ -1,5 +1,5 @@
 import { ALL_MONTHS, asMonth, monthIndex, type Month } from '../../lib/month'
-import { getWealthByMonth } from '../../lib/finance-core'
+import { wealthTotals } from '../../lib/finance-core'
 import {
   formatCompactMoney,
   formatDayMonth,
@@ -11,7 +11,7 @@ import {
 } from '../../lib/format'
 import { plannedAmount } from '../../lib/budget-cells'
 import { categoriesOfKind, categoryNameOf } from '../../lib/categories'
-import { snapshotsByMonth, wealthSnapshotYears } from '../../lib/wealth-snapshots'
+import { wealthSnapshotYears } from '../../lib/wealth-snapshots'
 import type {
   Category,
   PendingMovement,
@@ -22,8 +22,8 @@ import type {
 import { accountingYear, monthTotals, signedAmount } from '../../domain/transactions/registry'
 import { isSpending, isTransfer, netSign } from '../../domain/transactions/movement-types'
 import { buildGoalsViewModel } from '../../domain/goals/view-model'
-import { investmentLedgers, type InvestmentLedgers } from '../../domain/investment/account-ledger'
-import { investmentValuesAt } from '../../domain/investment/calculations'
+import { accountLedgers, type AccountLedgers } from '../../domain/investment/account-ledger'
+import { accountValuesAt } from '../../domain/investment/calculations'
 import type { InvestmentToday } from '../../domain/investment/investment-today'
 import { buildInvestmentDashboardViewModel } from '../../domain/investment/view-model'
 import { buildLineChart, type LabelledLineChart } from '../ui/line-chart'
@@ -312,7 +312,7 @@ export function buildNeonDashboardViewModel({
   const rangeBounds = { firstYear, endYear: period.year, endMonth: period.month }
   const start = customStart(range)
   if (start && !parseDashboardRange(`${start.month}/${start.year}`, rangeBounds)) range = '1a'
-  const ledgers = investmentLedgers(state)
+  const ledgers = accountLedgers(state)
   const history = historicalChartPoints(state, period, range, ledgers)
 
   return {
@@ -371,7 +371,7 @@ export function buildNeonDashboardViewModel({
     ),
     recent: recentBlock(state.transactions, state.categories, period, money, today),
     categories: categoriesBlock(state, period, money),
-    goals: goalsBlock(state, period, money, today, investmentToday),
+    goals: goalsBlock(state, period, money, today, investmentToday, ledgers),
   }
 }
 
@@ -393,33 +393,16 @@ function historicalChartPoints(
   state: State,
   period: Period,
   range: ChartRange,
-  ledgers: InvestmentLedgers,
+  ledgers: AccountLedgers,
 ): HistoricalPoint[] {
   const start = customStart(range)
   if (!start || start.year >= period.year) return []
 
-  const years = new Map<number, Transaction[]>()
-  for (const tx of state.transactions) {
-    const year = accountingYear(tx)
-    if (year === null || year < start.year || year >= period.year) continue
-    const transactions = years.get(year)
-    if (transactions) transactions.push(tx)
-    else years.set(year, [tx])
-  }
-
-  const investmentAt = investmentValuesAt(ledgers)
+  const valuesAt = accountValuesAt(ledgers)
   const points: HistoricalPoint[] = []
   for (let year = start.year; year < period.year; year++) {
-    const transactions = years.get(year) ?? []
-    const snapshots = snapshotsByMonth(state.wealthSnapshots, year)
     for (const month of ALL_MONTHS.slice(year === start.year ? monthIndex(start.month) : 0)) {
-      const { net, investment } = getWealthByMonth(
-        month,
-        state.accounts,
-        transactions,
-        snapshots,
-        investmentAt(year, month),
-      )
+      const { net, investment } = wealthTotals(state.accounts, valuesAt(year, month))
       points.push({ year, month, net, investment })
     }
   }
@@ -630,24 +613,14 @@ function wealthBlock(
   money: (value: number) => string,
   signed: (value: number) => string,
   investmentToday: InvestmentToday | undefined,
-  ledgers: InvestmentLedgers,
+  ledgers: AccountLedgers,
 ): NeonDashboardViewModel['wealth'] {
   const months = ALL_MONTHS.slice(0, period.month).map((month) => ({ year: period.year, month }))
   const periods = [...history, ...months]
-  const transactions = state.transactions.filter((tx) => accountingYear(tx) === period.year)
-  const investmentAt = investmentValuesAt(ledgers, investmentToday)
+  const valuesAt = accountValuesAt(ledgers, investmentToday)
   const nets = [
     ...history.map((point) => point.net),
-    ...months.map(
-      ({ month }) =>
-        getWealthByMonth(
-          month,
-          state.accounts,
-          transactions,
-          snapshotsByMonth(state.wealthSnapshots, period.year),
-          investmentAt(period.year, month),
-        ).net,
-    ),
+    ...months.map(({ month }) => wealthTotals(state.accounts, valuesAt(period.year, month)).net),
   ]
   const current = nets[nets.length - 1] ?? 0
   const start = Math.max(0, nets.length - rangePoints(period, range))
@@ -709,7 +682,7 @@ function investmentsBlock(
   money: (value: number) => string,
   signed: (value: number) => string,
   investmentToday: InvestmentToday | undefined,
-  ledgers: InvestmentLedgers,
+  ledgers: AccountLedgers,
 ): NeonDashboardViewModel['investments'] {
   const portfolio = buildInvestmentDashboardViewModel(
     state,
@@ -869,10 +842,11 @@ function goalsBlock(
   money: (value: number) => string,
   today: string,
   investmentToday: InvestmentToday | undefined,
+  ledgers: AccountLedgers,
 ): NeonDashboardViewModel['goals'] {
   if (!state.goals?.length) return []
   const now = new Date(`${today}T12:00:00`)
-  return buildGoalsViewModel(state, period.month, now, investmentToday)
+  return buildGoalsViewModel(state, period.month, now, investmentToday, ledgers)
     .net.rows.filter((row) => row.defined)
     .map((row) => {
       const progress = Math.max(row.progress, 0)

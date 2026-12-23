@@ -5,13 +5,14 @@ import { asMonth, type Month, type MonthOrStart } from '../../lib/month'
 import type { Instrument, InstrumentType, State, Transaction } from '../../scripts/types'
 import {
   ACCOUNT_START,
+  accountLedgers,
   bookValue,
   investedCapital,
   investmentLedgers,
   latestClose,
   monthEnd,
   type AccountLedger,
-  type InvestmentLedgers,
+  type AccountLedgers,
   type LedgerMove,
 } from './account-ledger'
 import { returnPercent } from './return-percent'
@@ -85,7 +86,7 @@ export interface PositionOptions {
   /** Only this account: the others are not computed. */
   accountId?: string
   /** The state's ledgers, when the caller already has them. */
-  ledgers?: InvestmentLedgers
+  ledgers?: AccountLedgers
 }
 
 /** What an account holds with no instrument: capital and the part of its value that goes with it. */
@@ -331,7 +332,7 @@ function breakdownAccounts(
   const context = { instruments: instrumentsById(state), baseCurrency, fxRates: options.fxRates }
   const breakdowns: AccountBreakdown[] = []
 
-  for (const [accountId, ledger] of options.ledgers ?? investmentLedgers(state)) {
+  for (const [accountId, ledger] of investmentLedgers(options.ledgers ?? accountLedgers(state))) {
     if (options.accountId !== undefined && accountId !== options.accountId) continue
     const { holdings: own } = accountRecords(accountId, ledger, at, context)
 
@@ -414,7 +415,7 @@ function accountsToday(
   const context = { instruments: instrumentsById(state), baseCurrency, fxRates: options.fxRates }
   const result = new Map<string, AccountToday>()
 
-  for (const [accountId, ledger] of options.ledgers ?? investmentLedgers(state)) {
+  for (const [accountId, ledger] of investmentLedgers(options.ledgers ?? accountLedgers(state))) {
     if (options.accountId !== undefined && accountId !== options.accountId) continue
     const { moves, startingCash, holdings } = accountRecords(accountId, ledger, at, context)
     const own = holdings.map((holding) => ({

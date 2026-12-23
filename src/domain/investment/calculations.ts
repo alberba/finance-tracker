@@ -1,36 +1,18 @@
 import type { MonthOrStart } from '../../lib/month'
-import {
-  computeAccountBalance as coreAccountBalance,
-  type Entity,
-  type Snapshot,
-  type Transaction,
-} from '../../lib/finance-core'
-import { snapshotsByMonth } from '../../lib/wealth-snapshots'
 import { findLiquidityTargets } from '../../scripts/contribution-workflow'
 import type { State } from '../../scripts/types'
 import { isTrade } from '../transactions/movement-types'
 import { round2 } from '../../scripts/utils'
-import { bookValue, monthEnd, type InvestmentLedgers } from './account-ledger'
+import { accountLedgers, bookValue, monthEnd, type AccountLedgers } from './account-ledger'
 import { todayAccountsAt, type InvestmentToday } from './investment-today'
 
-function accounts(state: State): Entity[] {
-  return state.accounts as Entity[]
-}
-function transactions(state: State): Transaction[] {
-  return state.transactions as Transaction[]
-}
-/** The active year's snapshots by month: a derived reading of the one collection (#610). */
-function snapshots(state: State): Record<string, Snapshot> {
-  return snapshotsByMonth(state.wealthSnapshots, state.year)
-}
-
 /**
- * What each investment account is worth at any month end: by its closes and
- * movements, of whatever year, and at market in the month of `today`. The one
- * reading of it for every section.
+ * What each account is worth at any month end: by its closes and movements,
+ * of whatever year, and an investment one at market in the month of `today`.
+ * What a liability owes is positive. The one reading of it for every section.
  */
-export function investmentValuesAt(
-  ledgers: InvestmentLedgers,
+export function accountValuesAt(
+  ledgers: AccountLedgers,
   today?: InvestmentToday,
 ): (year: number, month: MonthOrStart) => (accountId: string) => number {
   return (year, month) => {
@@ -42,20 +24,6 @@ export function investmentValuesAt(
       )
     }
   }
-}
-
-export function computeAccountBalance(
-  state: State,
-  accountId: string,
-  month: MonthOrStart,
-): number {
-  return coreAccountBalance(
-    accountId,
-    month,
-    accounts(state),
-    transactions(state),
-    snapshots(state),
-  )
 }
 
 export function resolveInvestmentCategory(
@@ -73,9 +41,19 @@ export function resolveInvestmentCategory(
   return investmentCategory(String(fallbackCategory || '').trim())
 }
 
-export function computeTwrLiquidityValue(state: State, month: MonthOrStart): number {
+/**
+ * The liquidity the TWR portfolio adds to the investment, at any month end.
+ * Every matched account is read as cash, whatever its kind.
+ */
+export function twrLiquidityAt(state: State): (month: MonthOrStart) => number {
   const matched = findLiquidityTargets(state.accounts, state.twrLiquidityAccountIds).matched
-  return round2(
-    matched.reduce((sum, account) => sum + computeAccountBalance(state, account.id, month), 0),
-  )
+  const ledgers = accountLedgers({
+    ...state,
+    accounts: matched.map((account) => ({ ...account, kind: 'cash' })),
+  })
+  const valuesAt = accountValuesAt(ledgers)
+  return (month) => {
+    const valueOf = valuesAt(state.year, month)
+    return round2(matched.reduce((sum, { id }) => sum + valueOf(id), 0))
+  }
 }
