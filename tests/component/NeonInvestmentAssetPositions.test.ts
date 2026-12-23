@@ -105,7 +105,7 @@ describe('NeonInvestmentAssetPositions', () => {
     const btc = wrapper.get('[data-asset-position-line="BTC"]').text()
     const eth = wrapper.get('[data-asset-position-line="ETH"]').text()
     expect(btc).toContain('10.000,00')
-    expect(btc).toContain('2.000,00')
+    expect(btc).toContain('2.000\u00a0€')
     expect(btc).not.toContain('Sin cotización')
     expect(eth).toContain('Sin cotización')
     // A quinta parte de los 12.000 € del cierre, lo que costó de la cuenta: no lo que deja BTC.
@@ -160,7 +160,9 @@ describe('NeonInvestmentAssetPositions', () => {
         .findAll('[data-asset-position-line]')
         .map((row) => row.attributes('data-asset-position-line')),
     ).toEqual(['BTC', 'ETH'])
-    expect(wrapper.get('[data-asset-position-line="BTC"]').text()).toContain('2 · media 2.000,00')
+    expect(wrapper.get('[data-asset-position-line="BTC"]').text()).toContain(
+      '2 · media 2.000\u00a0€',
+    )
   })
 
   it('dibuja la evolución de cada posición y avisa de que la que no tiene histórico es aproximada', () => {

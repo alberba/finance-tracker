@@ -11,14 +11,14 @@ import type {
 import { accountsOfKind } from '../../../lib/accounts'
 import { movementBelongsToInvestmentAsset } from '../../../lib/finance-core'
 import {
+  formatAveragePrice,
   formatCompactMoney,
-  formatDecimal,
+  formatHeldUnits,
   formatMoney,
   formatNumber,
   formatPercent,
   formatShortDate,
   formatSignedMoney,
-  formatUnitPrice,
 } from '../../../lib/format'
 import { round2 } from '../../../lib/number'
 import type { State, Transaction } from '../../../scripts/types'
@@ -196,7 +196,7 @@ function assetFacts(average: number | null, movements: readonly Transaction[]): 
   const fact = (label: string, value: string, note = '', tone: Tone = 'neutral') =>
     facts.push({ label, value, note, tone })
 
-  if (average !== null) fact('Precio medio de compra', averagePriceText(average))
+  if (average !== null) fact('Precio medio de compra', formatAveragePrice(average))
   const firstBuy = buys.at(-1)
   if (firstBuy) fact('Primera compra', formatShortDate(firstBuy.date))
   fact('Comisiones pagadas', formatMoney(round2(fees)))
@@ -206,7 +206,7 @@ function assetFacts(average: number | null, movements: readonly Transaction[]): 
 /** The units of an account that holds one instrument; with several there is no single count. */
 function unitsHeld(single: AccountPosition | null): AssetDetail['units'] {
   return single
-    ? { count: formatDecimal(single.units), word: single.units === 1 ? 'título' : 'títulos' }
+    ? { count: formatHeldUnits(single.units), word: single.units === 1 ? 'título' : 'títulos' }
     : null
 }
 
@@ -225,16 +225,12 @@ function evolutionLine(evolution: PositionEvolution | undefined): PositionEvolut
   }
 }
 
-/** An average has as many decimals as its division gives: from one up, four are enough. */
-const averagePriceText = (price: number): string =>
-  formatUnitPrice(price >= 1 ? Math.round(price * 10_000) / 10_000 : price)
-
 function positionLine(position: AccountPosition, evolution: PositionEvolution[]): PositionLine {
   return {
     instrumentId: position.instrumentId,
     symbol: position.symbol,
-    units: formatDecimal(position.units),
-    averagePrice: position.averagePrice === null ? '—' : averagePriceText(position.averagePrice),
+    units: formatHeldUnits(position.units),
+    averagePrice: position.averagePrice === null ? '—' : formatAveragePrice(position.averagePrice),
     value: formatMoney(position.value),
     invested: formatMoney(position.invested),
     ...resultFigures(position),
@@ -267,7 +263,7 @@ function assetPosition(position: InvestmentAccount, average: number | null): Ass
   if (average !== null) {
     rows.push({
       label: 'Precio medio',
-      value: averagePriceText(average),
+      value: formatAveragePrice(average),
       note: '',
       tone: 'neutral',
     })
