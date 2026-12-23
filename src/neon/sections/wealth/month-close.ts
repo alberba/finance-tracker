@@ -1,29 +1,60 @@
 import { storeToRefs } from 'pinia'
-import { computed } from 'vue'
+import { computed, nextTick, onMounted } from 'vue'
 
+import { snapshotKey } from '../../../domain/wealth/view-model'
 import { useSnapshotEdit } from '../../../composables/useSnapshotEdit'
 import { useToast } from '../../../composables/useToast'
 import { formatMonthName } from '../../../lib/format'
 import type { Month } from '../../../lib/month'
+import type { AccountKind } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useWealthStore } from '../../../stores/wealth'
-import { closeAction, closeStatus, closingEdits, ledgerGroups, monthTable } from './view-model'
+import { useCloseProposals } from './close-proposals'
+import { closeFieldOf } from './close-reason-links'
+import { useNeonWealthScreens } from './wealth-screens'
+import {
+  closeAction,
+  closeNote,
+  closeStatus,
+  closingEdits,
+  ledgerGroups,
+  monthTable,
+  type CloseNote,
+} from './view-model'
 
 // «Balance por meses»: close a month by writing down the real balance of each
-// account (an empty field keeps the calculated one). Shared by the desktop and
+// account (an empty field keeps the calculated one). An investment whose content
+// is quoted starts filled with its value at the month end. Shared by the desktop and
 // the mobile composition, which only differ in how they lay the form out.
 export function useMonthClose() {
   const financialStateStore = useFinancialStateStore()
   const wealthStore = useWealthStore()
   const { viewModel, snapshotMonth } = storeToRefs(wealthStore)
+  const { closeDraft, returnTo } = storeToRefs(useNeonWealthScreens())
   const { showToast } = useToast()
 
+  const status = computed(() => closeStatus(viewModel.value, snapshotMonth.value))
+  const { entries, proposals, loading } = useCloseProposals({
+    month: snapshotMonth,
+    closed: computed(() => status.value.closed),
+  })
   const edit = useSnapshotEdit({
     groups: computed(() => viewModel.value.groups),
     context: computed(() => `${financialStateStore.year}:${snapshotMonth.value}`),
+    proposals,
+    draft: closeDraft,
     commit: () => undefined,
   })
   const { totals, changes, valid } = edit
+
+  // Back from solving a reason in another section: on to that account again.
+  onMounted(async () => {
+    const accountId = returnTo.value
+    returnTo.value = null
+    if (!accountId) return
+    await nextTick()
+    closeFieldOf(accountId)?.focus()
+  })
 
   const monthName = computed(() => formatMonthName(snapshotMonth.value))
   const monthLower = computed(() => monthName.value.toLowerCase())
@@ -44,7 +75,16 @@ export function useMonthClose() {
   const previousName = computed(() =>
     previousMonth.value === null ? '—' : formatMonthName(previousMonth.value),
   )
-  const status = computed(() => closeStatus(viewModel.value, snapshotMonth.value))
+  const notes = computed(
+    () =>
+      new Map<string, CloseNote>(
+        entries.value.map((entry) => [
+          snapshotKey('investment', entry.accountId),
+          closeNote(entry, edit.field('investment', entry.accountId)),
+        ]),
+      ),
+  )
+  const pending = computed(() => [...notes.value.values()].filter((note) => note.pending).length)
   const groups = computed(() => ledgerGroups(viewModel.value, snapshotMonth.value))
   const action = computed(() =>
     closeAction({
@@ -52,6 +92,8 @@ export function useMonthClose() {
       closed: status.value.closed,
       changes: changes.value,
       invalid: !valid.value,
+      pending: pending.value,
+      loading: loading.value,
     }),
   )
   const table = computed(() => monthTable(viewModel.value))
@@ -77,6 +119,17 @@ export function useMonthClose() {
     if (target !== null) pick(target)
   }
 
+  function noteOf(kind: AccountKind, id: string): CloseNote | undefined {
+    return notes.value.get(snapshotKey(kind, id))
+  }
+
+  /** The elements that say how a field was filled and, while it is left to do, what it lacks. */
+  function describedBy(kind: AccountKind, id: string): string | undefined {
+    const note = noteOf(kind, id)
+    if (!note) return undefined
+    return note.pending ? `close-note-${id} close-reason-${id}` : `close-note-${id}`
+  }
+
   return {
     year: computed(() => financialStateStore.year),
     viewModel,
@@ -92,6 +145,8 @@ export function useMonthClose() {
     previousName,
     status,
     groups,
+    noteOf,
+    describedBy,
     action,
     table,
     close,

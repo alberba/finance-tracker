@@ -36,6 +36,7 @@ export function publishAccountCreate(
       currency: useFinancialStateStore().currency,
       openingBalance: account.openingBalance,
       ...(account.archived ? { isArchived: true } : {}),
+      ...(account.manualClose ? { isManualClose: true } : {}),
     })
   })
 }
@@ -78,6 +79,22 @@ export function publishAccountSetArchived(
     const account = liveAccount(id)
     if (!account) return
     yield* syncUpdate('account', id, { isArchived: Boolean(account.archived) }, account.version)
+  })
+}
+
+/** Publishes whether the account with this id is kept by hand (#703). */
+export function publishAccountManualClose(
+  id: string,
+): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    const account = liveAccount(id)
+    if (!account) return
+    yield* syncUpdate(
+      'account',
+      id,
+      { isManualClose: Boolean(account.manualClose) },
+      account.version,
+    )
   })
 }
 

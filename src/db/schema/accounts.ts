@@ -24,6 +24,8 @@ export const accounts = sqliteTable(
     currency: currencyColumn(),
     openingBalanceMinor: moneyMinorColumn("opening_balance_minor"),
     isArchived: integer("is_archived").notNull().default(0),
+    /** Its value is written by hand each month: the close does not say what it lacks (#703). */
+    isManualClose: integer("is_manual_close").notNull().default(0),
     createdAt: createdAtColumn(),
     updatedAt: updatedAtColumn(),
     version: versionColumn(),

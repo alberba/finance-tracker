@@ -4,6 +4,7 @@
  * Pure functions: the currency comes in as an argument, never from a store.
  */
 
+import { toUnitPriceDecimal } from './money'
 import { monthIndex, type Month } from './month'
 
 /** Typographic minus sign, used for losses instead of the hyphen. */
@@ -130,6 +131,49 @@ export function formatUnitPrice(value: unknown, currency = 'EUR'): string {
     maximumFractionDigits: 12,
   })
   return formatter ? withMinus(formatter.format(numeric)) : `${formatNumber(numeric, 2)} ${code}`
+}
+
+/** An exchange rate with every decimal it was saved with ("0,9368"): it has to match a statement. */
+export function formatExchangeRate(rate: number): string {
+  return formatDecimal(toUnitPriceDecimal(rate))
+}
+
+/**
+ * The units held of an instrument, without trailing zeros: the more there are, the fewer decimals.
+ * None from 1.000 ("12.345.678"), two from 100, four from 1 and eight below ("0,12345678"). The
+ * units of each operation are the recorded figure and keep theirs (`formatDecimal`).
+ */
+export function formatHeldUnits(units: number): string {
+  const magnitude = Math.abs(units)
+  const maximumFractionDigits =
+    magnitude >= 1000 ? 0 : magnitude >= 100 ? 2 : magnitude >= 1 ? 4 : 8
+  const formatter = cachedFormatter({ minimumFractionDigits: 0, maximumFractionDigits })
+  return formatter ? withMinus(formatter.format(units)) : String(units)
+}
+
+/** Fewest and most decimals of an average price: the higher the price, the less they say. */
+function averagePriceDigits(magnitude: number): [min: number, max: number] {
+  if (magnitude >= 1000) return [0, 0]
+  if (magnitude >= 100) return [2, 2]
+  if (magnitude >= 1 || magnitude === 0) return [2, 4]
+  const leadingZeros = -Math.floor(Math.log10(magnitude)) - 1
+  return [2, Math.min(4 + leadingZeros, 100)]
+}
+
+/**
+ * An average buy price in euros: a calculated figure, so it is rounded where `formatUnitPrice` keeps
+ * the recorded one. "56.789 €" from 1.000 €, "123,46 €" from 100 €, "70,784 €" from 1 €; below, as
+ * many decimals as four significant digits need ("0,00001234 €").
+ */
+export function formatAveragePrice(value: number): string {
+  const [minimumFractionDigits, maximumFractionDigits] = averagePriceDigits(Math.abs(value))
+  const formatter = cachedFormatter({
+    style: 'currency',
+    currency: 'EUR',
+    minimumFractionDigits,
+    maximumFractionDigits,
+  })
+  return formatter ? withMinus(formatter.format(value)) : formatMoney(value)
 }
 
 function sign(value: number): string {

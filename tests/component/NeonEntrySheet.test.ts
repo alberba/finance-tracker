@@ -6,6 +6,7 @@ import { nextTick } from 'vue'
 import { useEntrySheet } from '../../src/composables/useEntrySheet'
 import NeonEntrySheet from '../../src/neon/entry/NeonEntrySheet.vue'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
+import { useStockEventsStore } from '../../src/stores/stockevents'
 import { useUiStore } from '../../src/stores/ui'
 
 const showToast = vi.hoisted(() => vi.fn())
@@ -60,10 +61,10 @@ afterEach(() => {
   wrappers.splice(0).forEach((wrapper) => wrapper.unmount())
 })
 
-async function openSheet() {
+async function openSheet(open = () => useEntrySheet().openEntrySheet()) {
   const wrapper = mount(NeonEntrySheet, { attachTo: document.body, global: { plugins: [pinia] } })
   wrappers.push(wrapper)
-  useEntrySheet().openEntrySheet()
+  open()
   await nextTick()
   await nextTick()
   return wrapper
@@ -250,6 +251,66 @@ describe('NeonEntrySheet: compra desde Inversión', () => {
       instrumentId: 'i-eth',
       destinationAccountId: 'bitvavo',
     })
+  })
+})
+
+describe('NeonEntrySheet: apertura desde el cierre (#703)', () => {
+  const aaa = (id: string, market: string) => ({
+    id,
+    type: 'stock' as const,
+    symbol: 'AAA',
+    market,
+    currency: 'EUR',
+    active: true,
+  })
+
+  async function openOpening() {
+    useFinancialStateStore().commitState((draft) => {
+      draft.accounts = [
+        ...draft.accounts,
+        { id: 'viva', kind: 'investment', name: 'Viva', openingBalance: 0 },
+        { id: 'vieja', kind: 'investment', name: 'Vieja', openingBalance: 400, archived: true },
+      ]
+      draft.instruments = [aaa('aaa-1', 'XETRA'), aaa('aaa-2', 'NYSE')]
+    })
+    const wrapper = await openSheet(() =>
+      useEntrySheet().openInvestmentEntry({
+        side: 'opening',
+        symbol: 'AAA',
+        instrumentId: 'aaa-2',
+        categoryId: 'Fondos',
+        destinationAccountId: 'vieja',
+        before: { year: 2026, month: 1 },
+      }),
+    )
+    await wrapper.get('[name="units"]').setValue('4')
+    await wrapper.get('[name="unitPrice"]').setValue('100')
+    return wrapper
+  }
+
+  it('va al instrumento y a la cuenta pedidos, y no descuenta efectivo en Stock Events', async () => {
+    const stockEvents = useStockEventsStore()
+    vi.spyOn(stockEvents, 'canSyncSymbol').mockReturnValue(true)
+    stockEvents.settings.tradesToCash = true
+    const sync = vi.spyOn(stockEvents, 'syncMovement').mockResolvedValue('synced')
+    const wrapper = await openOpening()
+    expect(wrapper.text()).not.toContain('efectivo en Stock Events')
+    await wrapper.get('form').trigger('submit')
+
+    expect(useFinancialStateStore().instruments).toHaveLength(2)
+    expect(transactions()).toMatchObject([
+      { side: 'opening', instrumentId: 'aaa-2', destinationAccountId: 'vieja', date: '2026-01-01' },
+    ])
+    expect(sync).toHaveBeenCalledWith(expect.anything(), { toCash: false })
+  })
+
+  it('con otro símbolo escrito ya no es el instrumento pedido', async () => {
+    const wrapper = await openOpening()
+    await wrapper.get('[name="symbol"]').setValue('BBB')
+    await wrapper.get('form').trigger('submit')
+
+    expect(transactions()).toHaveLength(1)
+    expect(transactions()[0].instrumentId).not.toBe('aaa-2')
   })
 })
 

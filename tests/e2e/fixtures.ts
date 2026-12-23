@@ -33,6 +33,14 @@ export const test = base.extend<Fixtures>({
       window.localStorage.setItem('finance-tour-desktop-seen', '1')
       window.localStorage.setItem('finance-tour-mobile-seen', '1')
     })
+    // The server would ask the real providers: a price that arrives halfway changes the
+    // figures of a journey. Without one the portfolio is worth its closes; a spec that
+    // needs a price answers with `page.route`, which goes before this one.
+    await context.route('**/api/market/**', (route) =>
+      new URL(route.request().url()).pathname === '/api/market/quotes'
+        ? route.fulfill({ json: { quotes: {} } })
+        : route.fulfill({ status: 503, json: { error: 'Sin red en E2E' } }),
+    )
     await use(context)
   },
   fixedTime: [undefined, { option: true }],

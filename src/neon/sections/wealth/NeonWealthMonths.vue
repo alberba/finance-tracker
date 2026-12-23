@@ -5,6 +5,9 @@ import NeonButton from '../../ui/NeonButton.vue'
 import NeonMonthStepper from '../../ui/NeonMonthStepper.vue'
 import NeonWealthEquation from './NeonWealthEquation.vue'
 import NeonWealthMonthTable from './NeonWealthMonthTable.vue'
+import NeonWealthCloseField from './NeonWealthCloseField.vue'
+import NeonWealthCloseNote from './NeonWealthCloseNote.vue'
+import NeonWealthCloseReasons from './NeonWealthCloseReasons.vue'
 import { useMonthClose } from './month-close'
 import { useNeonWealthScreens } from './wealth-screens'
 
@@ -26,6 +29,8 @@ const {
   previousName,
   status,
   groups,
+  noteOf,
+  describedBy,
   action,
   table,
   close,
@@ -134,7 +139,7 @@ const SWATCH: Record<AccountKind, string> = {
           <div
             v-for="row in group.rows"
             :key="row.id"
-            class="border-line grid min-h-16 grid-cols-[minmax(0,1fr)_120px_160px] items-center gap-4 border-t"
+            class="border-line grid min-h-16 grid-cols-[minmax(0,1fr)_120px_160px] items-center gap-x-4 border-t py-2"
           >
             <span class="flex min-w-0 items-center gap-2.5">
               <span
@@ -142,7 +147,13 @@ const SWATCH: Record<AccountKind, string> = {
                 :class="SWATCH[group.kind]"
                 aria-hidden="true"
               ></span>
-              <span class="truncate font-bold">{{ row.name }}</span>
+              <span class="grid min-w-0">
+                <span class="truncate font-bold">{{ row.name }}</span>
+                <NeonWealthCloseNote
+                  :id="`close-note-${row.id}`"
+                  :note="noteOf(row.kind, row.id)"
+                />
+              </span>
             </span>
             <span
               class="font-display text-muted text-end text-[16px] font-semibold whitespace-nowrap"
@@ -150,23 +161,26 @@ const SWATCH: Record<AccountKind, string> = {
               {{ row.prev }}
             </span>
             <label class="flex min-w-0 items-baseline justify-end gap-1.5">
-              <input
-                type="text"
-                inputmode="decimal"
-                autocomplete="off"
-                :aria-label="row.aria"
+              <NeonWealthCloseField
+                :data-close-field="row.id"
+                :field="edit.field(row.kind, row.id)"
+                :label="row.aria"
                 :placeholder="row.placeholder"
-                :value="edit.field(row.kind, row.id)?.text ?? ''"
-                :aria-invalid="edit.field(row.kind, row.id)?.invalid ?? false"
-                class="rounded-field bg-panel font-display placeholder:text-muted outline-accent min-h-[46px] w-full min-w-0 border px-3.5 text-end text-[16px] font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-[border-color] motion-safe:duration-160"
-                :class="[
-                  edit.field(row.kind, row.id)?.edited ? 'border-accent' : 'border-ctrl-line',
-                  edit.field(row.kind, row.id)?.invalid ? 'text-loss' : 'text-text',
-                ]"
-                @input="edit.set(row.kind, row.id, ($event.target as HTMLInputElement).value)"
+                :filled="noteOf(row.kind, row.id)?.filled ?? false"
+                :described-by="describedBy(row.kind, row.id)"
+                class="w-full min-w-0"
+                @input="(text) => edit.set(row.kind, row.id, text)"
               />
               <span class="font-display text-muted text-[16px]" aria-hidden="true">€</span>
             </label>
+            <NeonWealthCloseReasons
+              v-if="noteOf(row.kind, row.id)?.pending"
+              :id="`close-reason-${row.id}`"
+              :account-id="row.id"
+              :name="row.name"
+              :reasons="noteOf(row.kind, row.id)?.reasons ?? []"
+              class="col-span-full ps-[18px]"
+            />
           </div>
         </div>
         <div

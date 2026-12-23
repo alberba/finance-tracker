@@ -1,7 +1,6 @@
 import { observeReportOutcome } from '../../../lib/client/report-observations'
 import { useToast } from '../../../composables/useToast'
 import { inferInstrumentType } from '../../../domain/investment/symbol-matching'
-import { isTrade } from '../../../domain/transactions/movement-types'
 import { formatMoney } from '../../../lib/format'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMarketStore } from '../../../stores/market'
@@ -107,25 +106,15 @@ export function useEntityActions(kind: EntityKind) {
   }
 
   /**
-   * The ticker an asset is quoted by (#622): the price source of the first
-   * instrument the asset holds — an empty ticker leaves it with no source
-   * (valued at its last operation) — or of a new instrument when the asset
-   * holds none yet, visible by the symbol its movements carry.
+   * The ticker an asset's instrument is quoted by (#622): an empty one leaves it
+   * with no source (valued at its last operation). An asset that holds none yet
+   * gets a new instrument, visible by the symbol its movements carry.
    */
-  function setTicker(assetId: string, ticker: string, movementSymbol: string): void {
+  function setTicker(instrumentId: string | null, ticker: string, movementSymbol: string): void {
     const quoteSymbol = ticker.trim().toUpperCase()
-    const heldIds = new Set(
-      financialStateStore.state.transactions
-        .filter((tx) => isTrade(tx.type) && tx.destinationAccountId === assetId)
-        .map((tx) => tx.instrumentId)
-        .filter((id): id is string => Boolean(id)),
-    )
-    const instrument = marketStore.instruments
-      .filter((item) => heldIds.has(item.id))
-      .toSorted((a, b) => a.symbol.localeCompare(b.symbol))[0]
-    if (instrument) {
-      if (!quoteSymbol) marketStore.clearQuoteTicker(instrument.id)
-      else marketStore.setQuoteTicker(instrument.id, quoteSymbol)
+    if (instrumentId) {
+      if (!quoteSymbol) marketStore.clearQuoteTicker(instrumentId)
+      else marketStore.setQuoteTicker(instrumentId, quoteSymbol)
       return
     }
     if (!quoteSymbol) return

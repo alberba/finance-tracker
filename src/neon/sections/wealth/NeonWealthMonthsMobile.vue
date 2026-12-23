@@ -7,6 +7,9 @@ import type { Month } from '../../../lib/month'
 import type { AccountKind } from '../../../scripts/types'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonMonthStepper from '../../ui/NeonMonthStepper.vue'
+import NeonWealthCloseField from './NeonWealthCloseField.vue'
+import NeonWealthCloseNote from './NeonWealthCloseNote.vue'
+import NeonWealthCloseReasons from './NeonWealthCloseReasons.vue'
 import { monthHistory } from './mobile-view-model'
 import { useMonthClose } from './month-close'
 import { GROUP_TITLE } from './view-model'
@@ -33,6 +36,8 @@ const {
   previousName,
   status,
   groups,
+  noteOf,
+  describedBy,
   action,
   close,
   pick,
@@ -195,43 +200,49 @@ function open(month: Month): void {
               {{ group.count }} · {{ formatMoney(totals[group.kind]) }}
             </span>
           </div>
-          <label
-            v-for="row in group.rows"
-            :key="row.id"
-            class="border-line flex min-h-16 items-center gap-3 border-t py-2"
-          >
-            <span class="grid min-w-0 flex-1 gap-0.5">
-              <span class="flex min-w-0 items-center gap-2.5">
-                <span
-                  class="size-2 flex-none rounded-[2px]"
-                  :class="SWATCH[group.kind]"
-                  aria-hidden="true"
-                ></span>
-                <span class="truncate text-[16px] font-bold">{{ row.name }}</span>
+          <div v-for="row in group.rows" :key="row.id" class="border-line border-t">
+            <label class="flex min-h-16 items-center gap-3 py-2">
+              <span class="grid min-w-0 flex-1 gap-0.5">
+                <span class="flex min-w-0 items-center gap-2.5">
+                  <span
+                    class="size-2 flex-none rounded-[2px]"
+                    :class="SWATCH[group.kind]"
+                    aria-hidden="true"
+                  ></span>
+                  <span class="truncate text-[16px] font-bold">{{ row.name }}</span>
+                </span>
+                <span class="text-muted text-meta truncate ps-[18px] tabular-nums">
+                  {{ previousName }} {{ row.prev }}
+                </span>
+                <NeonWealthCloseNote
+                  :id="`close-note-${row.id}`"
+                  :note="noteOf(row.kind, row.id)"
+                  class="ps-[18px]"
+                />
               </span>
-              <span class="text-muted text-meta truncate ps-[18px] tabular-nums">
-                {{ previousName }} {{ row.prev }}
+              <span class="flex flex-none items-baseline gap-1.5">
+                <NeonWealthCloseField
+                  :data-close-field="row.id"
+                  :field="edit.field(row.kind, row.id)"
+                  :label="row.aria"
+                  :placeholder="row.placeholder"
+                  :filled="noteOf(row.kind, row.id)?.filled ?? false"
+                  :described-by="describedBy(row.kind, row.id)"
+                  class="w-[clamp(112px,38cqi,150px)]"
+                  @input="(text) => edit.set(row.kind, row.id, text)"
+                />
+                <span class="font-display text-muted text-[16px]" aria-hidden="true">€</span>
               </span>
-            </span>
-            <span class="flex flex-none items-baseline gap-1.5">
-              <input
-                type="text"
-                inputmode="decimal"
-                autocomplete="off"
-                :aria-label="row.aria"
-                :placeholder="row.placeholder"
-                :value="edit.field(row.kind, row.id)?.text ?? ''"
-                :aria-invalid="edit.field(row.kind, row.id)?.invalid ?? false"
-                class="rounded-field bg-panel font-display placeholder:text-muted outline-accent min-h-[46px] w-[clamp(112px,38cqi,150px)] border px-3.5 text-end text-[16px] font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-[border-color] motion-safe:duration-160"
-                :class="[
-                  edit.field(row.kind, row.id)?.edited ? 'border-accent' : 'border-ctrl-line',
-                  edit.field(row.kind, row.id)?.invalid ? 'text-loss' : 'text-text',
-                ]"
-                @input="edit.set(row.kind, row.id, ($event.target as HTMLInputElement).value)"
-              />
-              <span class="font-display text-muted text-[16px]" aria-hidden="true">€</span>
-            </span>
-          </label>
+            </label>
+            <NeonWealthCloseReasons
+              v-if="noteOf(row.kind, row.id)?.pending"
+              :id="`close-reason-${row.id}`"
+              :account-id="row.id"
+              :name="row.name"
+              :reasons="noteOf(row.kind, row.id)?.reasons ?? []"
+              class="-mbs-1.5 ps-[18px] pbe-1.5"
+            />
+          </div>
         </div>
         <div class="border-line mt-3 grid gap-2.5 border-t pt-3.5">
           <div class="flex items-center justify-between gap-3">

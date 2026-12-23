@@ -21,6 +21,19 @@
 
 import { isInvestmentSide, type InvestmentSide } from '../scripts/types'
 
+/**
+ * How an operation in another currency became the movement's amount (#694).
+ * Without it, `unitPrice` and `fee` are in the movement's own currency.
+ */
+export interface OperationExchange {
+  /** The currency `unitPrice` and `fee` are in. */
+  currency: string
+  /** What one unit of it was worth in the movement's currency. Fixed once saved. */
+  rate: number
+  /** The amount shown as the main one: the movement's or the operation's own. */
+  shownIn: 'base' | 'operation'
+}
+
 /** The nested operation: command payload and, with currency, bootstrap `tradeDetail`. */
 export interface Operation {
   /** Catalog instrument id (#622): every operation points at one. */
@@ -29,6 +42,7 @@ export interface Operation {
   units: number
   unitPrice: number
   fee: number
+  exchange?: OperationExchange
 }
 
 /** The bootstrap row's nested operation: the operation plus its currency. */
@@ -43,6 +57,7 @@ export interface FlatOperation {
   units?: number
   unitPrice?: number
   fee?: number
+  exchange?: OperationExchange
   /** Typed symbol of an old row: a display fallback until linked (#622). */
   symbol?: string | null
 }
@@ -54,6 +69,7 @@ export const OPERATION_FLAT_FIELDS = [
   'units',
   'unitPrice',
   'fee',
+  'exchange',
   'symbol',
 ] as const
 
@@ -90,6 +106,7 @@ export function nestOperation(flat: FlatOperation): Operation | undefined {
     units: flat.units,
     unitPrice: flat.unitPrice,
     fee: isFiniteNumber(flat.fee) ? flat.fee : 0,
+    ...(flat.exchange ? { exchange: flat.exchange } : {}),
   }
 }
 
@@ -112,6 +129,7 @@ export function flattenOperation(
         units?: number
         unitPrice?: number
         fee?: number
+        exchange?: OperationExchange | null
         /** Typed symbol of an old row (#622). */
         symbol?: string | null
         currency?: string | null
@@ -130,6 +148,7 @@ export function flattenOperation(
     ...(typeof operation.units === 'number' ? { units: operation.units } : {}),
     ...(typeof operation.unitPrice === 'number' ? { unitPrice: operation.unitPrice } : {}),
     ...(typeof operation.fee === 'number' ? { fee: operation.fee } : {}),
+    ...(operation.exchange ? { exchange: operation.exchange } : {}),
     ...(typeof operation.symbol === 'string' && operation.symbol.length > 0
       ? { symbol: operation.symbol }
       : {}),

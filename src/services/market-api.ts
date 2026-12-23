@@ -1,5 +1,7 @@
 import { Effect } from 'effect'
 
+import type { ExchangeRate, ExchangeRates } from '../domain/investment/exchange-rates'
+import type { InstrumentCloses } from '../domain/investment/month-end-prices'
 import type { PriceHistory, PriceRange } from '../domain/investment/price-history'
 import type { SymbolCandidate } from '../domain/investment/ticker-suggestion'
 import type { Instrument, InstrumentQuoteSource, Quote } from '../scripts/types'
@@ -23,6 +25,40 @@ export const fetchMarketQuotes = (
     body: { instruments: sourced, fallbackQuotes },
     fallbackMessage: 'No se pudieron cargar las cotizaciones',
   }).pipe(Effect.map((body) => body.quotes || {}))
+}
+
+/** Today's rate of each currency in `to`; a pair with no known rate is missing. None in demo mode. */
+export const fetchExchangeRates = (
+  from: readonly string[],
+  to: string,
+): Effect.Effect<ExchangeRates, ApiClientError, ClientHttp> => {
+  if (!from.length || isDemoMode()) return Effect.succeed({})
+
+  const params = new URLSearchParams({ from: from.join(','), to })
+  return requestApiJson<{ rates?: ExchangeRates }>(
+    `/api/market/exchange-rates?${params.toString()}`,
+    { fallbackMessage: 'No se pudieron cargar los tipos de cambio' },
+  ).pipe(Effect.map((body) => body.rates ?? {}))
+}
+
+/**
+ * What one unit of `from` was worth in `to` when an operation was made, by its
+ * local date and time; null when it is not known. None in demo mode.
+ */
+export const fetchOperationRate = (
+  from: string,
+  to: string,
+  { date, time }: { date: string; time: string },
+): Effect.Effect<ExchangeRate | null, ApiClientError, ClientHttp> => {
+  if (isDemoMode()) return Effect.succeed(null)
+
+  const params = new URLSearchParams({ from, to, day: date })
+  const instant = new Date(`${date}T${time}`)
+  if (time && Number.isFinite(instant.getTime())) params.set('at', instant.toISOString())
+  return requestApiJson<{ rate?: ExchangeRate | null }>(
+    `/api/market/operation-rate?${params.toString()}`,
+    { fallbackMessage: 'No se pudo cargar el tipo de cambio' },
+  ).pipe(Effect.map((body) => body.rate ?? null))
 }
 
 /** The query naming an instrument for a market lookup, plus what the lookup asks for. */
@@ -53,17 +89,32 @@ export const fetchBenchmarkCloses = (
   }).pipe(Effect.map((body) => body.closes || []))
 }
 
-/** An instrument's previous December close and then each month close of `year`; none in demo mode. */
+/**
+ * An instrument's previous December close and then each month close of `year`,
+ * with the rate to `base` of each one; no closes in demo mode.
+ */
 export const fetchInstrumentCloses = (
   instrument: InstrumentQuoteSource,
   year: number,
-): Effect.Effect<number[], ApiClientError, ClientHttp> => {
-  if (isDemoMode()) return Effect.succeed([])
+  base: string,
+): Effect.Effect<InstrumentCloses, ApiClientError, ClientHttp> => {
+  if (isDemoMode()) return Effect.succeed({ closes: [], currency: instrument.currency })
 
-  const params = instrumentParams(instrument, { year: String(year) })
-  return requestApiJson<{ closes?: number[] }>(`/api/market/closes?${params.toString()}`, {
+  const params = instrumentParams(instrument, { year: String(year), base })
+  return requestApiJson<Partial<InstrumentCloses>>(`/api/market/closes?${params.toString()}`, {
     fallbackMessage: 'No se pudo cargar el histórico',
-  }).pipe(Effect.map((body) => body.closes || []))
+  }).pipe(
+    Effect.map(
+      ({ closes = [], currency = instrument.currency, lateCloses, splits, rates, lateRates }) => ({
+        closes,
+        currency,
+        lateCloses,
+        splits,
+        rates,
+        lateRates,
+      }),
+    ),
+  )
 }
 
 /** A symbol's closes over `range`, for its quote chart; null in demo mode. */

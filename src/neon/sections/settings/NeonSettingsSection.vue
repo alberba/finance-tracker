@@ -4,6 +4,7 @@ import { useScreenDiagnostic } from '../../reports/use-report-diagnostic'
 import { computed, nextTick, onMounted, ref } from 'vue'
 
 import { useMediaQuery } from '../../../composables/useMediaQuery'
+import { usePriceSourceRequest } from '../../../composables/usePriceSourceRequest'
 import { useSecuritySettings } from '../../../composables/useSecuritySettings'
 import { useSettingsAssets } from '../../../composables/useSettingsAssets'
 import { buildAccountRows } from '../../../domain/settings/view-model'
@@ -49,6 +50,9 @@ withDefaults(defineProps<{ isActive?: boolean }>(), { isActive: false })
 const desktopFrame = useMediaQuery(FRAME_QUERY)
 /** The apartado open on its own mobile screen; null shows the index. */
 const mobileView = ref<MobilePartId | null>(null)
+/** What the month close asked to give a price source to; it opens on Activos. */
+const priceSource = usePriceSourceRequest().take()
+if (priceSource) mobileView.value = 'activos'
 
 const financialStateStore = useFinancialStateStore()
 const recurringStore = useRecurringStore()
@@ -60,8 +64,10 @@ const state = computed(() => financialStateStore.state)
 const accounts = computed(() =>
   accountsTable(buildAccountRows(state.value), (id) => stockEventsStore.watchlistName(id)),
 )
-const assetRows = computed(() => assetsTable(assets.value))
-const liabilities = computed(() => liabilitiesTable(accountsOfKind(state.value.accounts, 'liability')))
+const assetRows = computed(() => assetsTable(assets.value, priceSource))
+const liabilities = computed(() =>
+  liabilitiesTable(accountsOfKind(state.value.accounts, 'liability')),
+)
 const rules = computed(() => rulesTable(recurringStore.rules, state.value.accounts))
 const counts = computed(() => partCounts({ ...state.value, recurringRules: recurringStore.rules }))
 const alerts = computed(() => alertsLabel(assetRows.value.alerts))
@@ -103,9 +109,18 @@ const FROM_TAB: Record<string, SettingsPartId> = {
 }
 
 onMounted(async () => {
+  if (priceSource && desktopFrame.value) {
+    await nextTick()
+    const field = document.querySelector<HTMLElement>(
+      `[data-asset-quote="${CSS.escape(priceSource.accountId)}"]`,
+    )
+    field?.focus({ preventScroll: true })
+    field?.scrollIntoView({ block: 'center' })
+  }
   // The watchlists feed the Stock Events lists the accounts and assets show.
   await stockEventsStore.initializeCredential()
   if (stockEventsStore.credentialConfigured) await stockEventsStore.loadWatchlists()
+  if (priceSource) return
   const target = FROM_TAB[uiStore.settingsTab]
   if (target && !desktopFrame.value) mobileView.value = target
   else if (target) {
@@ -151,6 +166,7 @@ function confirmDeletion(): void {
       :rules="rules"
       :counts="counts"
       :security="securityAvailable"
+      :open-asset-id="priceSource?.accountId"
       @ask="ask"
     />
     <header v-if="desktopFrame" class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3.5">

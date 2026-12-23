@@ -516,7 +516,10 @@ describe('valoración de cartera', () => {
           },
         ],
       },
-      { now: new Date('2024-01-02T00:00:00Z'), fxRates: { 'USD/EUR': 0.9 } },
+      {
+        now: new Date('2024-01-02T00:00:00Z'),
+        fxRates: { 'USD/EUR': { rate: 0.9, date: '2024-01-02', stale: false } },
+      },
     )
     expect(valuation.instruments[0].units).toBe(0.08)
     expect(valuation.totalValue).toBe(3600)

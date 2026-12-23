@@ -14,7 +14,10 @@ const figure = (tracker: FinanceTrackerPage, key: string) =>
   tracker.investmentSection.locator(`[data-investment-figure="${key}"]`)
 
 /** Answers every quote request with a price taken two days ago, flagged as late. */
-async function serveLateQuotes(page: Page): Promise<void> {
+async function serveLateQuotes(
+  page: Page,
+  { price = 130, currency }: { price?: number; currency?: string } = {},
+): Promise<void> {
   await page.route('**/api/market/quotes', async (route) => {
     const body = route.request().postDataJSON() as {
       instruments?: Array<{ id: string; currency: string }>
@@ -24,8 +27,8 @@ async function serveLateQuotes(page: Page): Promise<void> {
         instrument.id,
         {
           instrumentId: instrument.id,
-          price: 130,
-          currency: instrument.currency,
+          price,
+          currency: currency ?? instrument.currency,
           timestamp: '2026-03-18T16:30:00Z',
           fetchedAt: '2026-03-20T12:00:00Z',
           dataType: 'market',
@@ -198,6 +201,8 @@ test.describe('Inversión', () => {
     page,
     tracker,
   }) => {
+    // Without a quote today's point would be an estimate, and the line «aproximada».
+    await serveLateQuotes(page)
     // The month closes arrive late, with the chart already being read.
     let arrive = () => {}
     const arrived = new Promise<void>((resolve) => (arrive = resolve))
@@ -224,6 +229,70 @@ test.describe('Inversión', () => {
     arrive()
     await expect(line).toBeVisible()
     await expect(evolution).toHaveAttribute('aria-valuetext', february)
+  })
+
+  test('una posición que cotiza en dólares vale sus euros al cambio de hoy y enseña el tipo', async ({
+    page,
+    tracker,
+  }) => {
+    await serveLateQuotes(page, { price: 200, currency: 'USD' })
+    await page.route('**/api/market/exchange-rates?*', (route) =>
+      route.fulfill({
+        json: { rates: { 'USD/EUR': { rate: 0.9368, date: '2026-03-20', stale: false } } },
+      }),
+    )
+    await tracker.goto()
+    await holdVwceInFondos(page)
+    await tracker.openInvestment()
+    await tracker.investmentSection.getByRole('button', { name: 'Ver Fondos Indexados' }).click()
+
+    // 15 títulos a 200 USD: 3.000 USD.
+    const conversion = /3\.000,00\sUS\$ · cambio 0,9368 del 20 mar 2026/
+    const position = tracker.investmentSection.locator('[data-asset-position-line="VWCE"]')
+    await expect(position).toContainText('2.810,40')
+    await expect(position).toContainText(conversion)
+
+    await tracker.investmentSection.getByRole('link', { name: 'VWCE' }).click()
+    await expect(tracker.instrumentTotal).toContainText('2.810,40')
+    await expect(tracker.investmentSection.locator('[data-instrument-position]')).toContainText(
+      conversion,
+    )
+  })
+
+  test('la cartera a mercado vale lo mismo en Inversión, Dashboard y Patrimonio, y el cierre de mes no la usa', async ({
+    page,
+    tracker,
+  }) => {
+    await serveLateQuotes(page)
+    await tracker.goto()
+    await holdVwceInFondos(page)
+
+    // Fondos cerró febrero en 5.045,86 €. VWCE (15 títulos) y FNDX (6) cotizan a 130 €; el saldo
+    // inicial conserva su parte del cierre: 5.000 de los 6.950 € que costó lo que había.
+    const fondos = '6.360,12'
+    await tracker.openInvestment()
+    await expect(tracker.investmentAccounts).toContainText(fondos)
+    const chart = tracker.investmentSection.locator('[data-investment-chart]').getByRole('img')
+    const label = await chart.getAttribute('aria-label')
+    const total = /vale ([\d.,]+)/.exec(label ?? '')?.[1].replace(/\.$/, '')
+    expect(total).toBeTruthy()
+
+    await tracker.openDashboard()
+    await expect(
+      tracker.dashboardSection.getByRole('region', { name: 'Inversiones' }),
+    ).toContainText(total!)
+
+    await tracker.openWealth()
+    const group = tracker.wealthSection.locator('[data-wealth-group="investment"]')
+    await expect(group).toContainText(total!)
+    await expect(group).toContainText(fondos)
+    await expect(group).toContainText('Cotizaciones retrasadas')
+
+    // El cierre propone lo contable: 5.045,86 € más los 200 € aportados en marzo.
+    await tracker.wealthSection.getByRole('button', { name: 'Cerrar marzo' }).click()
+    await expect(
+      tracker.wealthSection.getByLabel('Saldo de Fondos Indexados en marzo'),
+    ).toHaveAttribute('placeholder', '5.245,86')
   })
 
   test('abre un instrumento desde las posiciones de su cuenta, vuelve a la cuenta y sobrevive a la recarga', async ({
@@ -362,5 +431,45 @@ test.describe('Inversión', () => {
     await confirm.getByRole('button', { name: 'Eliminar 2 movimientos' }).click()
     await removed
     await expect(tracker.investmentSection.locator('[data-asset-movement]')).toHaveCount(0)
+  })
+})
+
+test.describe('una compra en dólares (#694)', () => {
+  test('propone el cambio de su hora, enseña lo que cuesta en euros y conserva los dos importes', async ({
+    page,
+    tracker,
+  }) => {
+    await page.route('**/api/market/operation-rate?*', (route) =>
+      route.fulfill({ json: { rate: { rate: 0.9368, date: '2026-03-18', stale: false } } }),
+    )
+    await tracker.fillInvestmentMovement({
+      date: '2026-03-18',
+      time: '15:30',
+      side: 'buy',
+      symbol: 'ACME',
+      unitPrice: 200,
+      units: 10,
+      fee: 0,
+      currency: 'USD',
+    })
+    const sheet = tracker.entrySheet
+    await expect(tracker.exchangeRateField(sheet)).toHaveValue('0,9368')
+    await expect(sheet.getByText('1.873,60')).toBeVisible()
+    await expect(tracker.operationBreakdown(sheet)).toHaveText(
+      /^10 × 200,00\sUS\$ = 2\.000,00\sUS\$$/,
+    )
+    await sheet
+      .getByRole('radiogroup', { name: 'Guardar en' })
+      .getByRole('radio', { name: 'USD' })
+      .click()
+    await tracker.saveInvestmentMovement()
+
+    await tracker.reload()
+    await tracker.openTransactions()
+    await expect(tracker.transactionRow('Compra 10 ACME')).toContainText(/2\.000,00\sUS\$/)
+    await tracker.transactionRow('Compra 10 ACME').click()
+    const detail = tracker.transactionDetail('Compra 10 ACME')
+    await expect(tracker.detailField(detail, 'Cambio')).toContainText('1 USD = 0,9368 EUR')
+    await expect(tracker.detailField(detail, 'Importe en EUR')).toContainText('1.873,60')
   })
 })

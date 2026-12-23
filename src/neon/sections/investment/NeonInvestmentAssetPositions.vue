@@ -25,12 +25,20 @@ withDefaults(
 
 const emit = defineEmits<{ open: [instrumentId: string] }>()
 
+// One grid for the header and every row (subgrid): a column is never narrower
+// than its longest figure, so no figure runs over the next. A table too narrow
+// for all of them gives up the evolution line.
 const COLUMNS =
-  'grid-cols-[minmax(0,1.3fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)] gap-x-[clamp(0.625rem,1.5cqi,1.75rem)]'
+  'grid-cols-[minmax(max-content,1.3fr)_minmax(max-content,0.8fr)_minmax(max-content,0.9fr)_repeat(4,minmax(max-content,1fr))] @min-[54rem]/positions:grid-cols-[minmax(max-content,1.3fr)_minmax(max-content,0.8fr)_minmax(max-content,0.9fr)_repeat(4,minmax(max-content,1fr))_minmax(max-content,1.1fr)] gap-x-[clamp(0.5rem,1cqi,1.75rem)]'
+const SUBGRID = 'col-span-full grid grid-cols-subgrid'
 </script>
 
 <template>
-  <section class="grid min-w-0 gap-3" aria-labelledby="asset-positions-title" data-asset-positions>
+  <section
+    class="@container/positions grid min-w-0 gap-3"
+    aria-labelledby="asset-positions-title"
+    data-asset-positions
+  >
     <h2 id="asset-positions-title" class="text-block-title m-0 font-extrabold">Posiciones</h2>
 
     <ul v-if="stacked" class="m-0 list-none p-0">
@@ -45,36 +53,36 @@ const COLUMNS =
       <NeonInvestmentAssetPositionRow v-if="uninstrumented" stacked :line="uninstrumented" />
     </ul>
 
-    <template v-else>
+    <div v-else class="grid" :class="COLUMNS">
       <div
-        class="text-muted text-label tracking-label grid pbe-2.5 font-extrabold uppercase"
-        :class="COLUMNS"
+        class="text-muted text-label tracking-label pbe-2.5 font-extrabold uppercase"
+        :class="SUBGRID"
         aria-hidden="true"
       >
         <span>Instrumento</span>
         <span class="text-end">Títulos</span>
-        <span class="text-end">Precio medio</span>
+        <span class="w-min justify-self-end text-end">Precio medio</span>
         <span class="text-end">Valor</span>
         <span class="text-end">Invertido</span>
         <span class="text-end">Ganancia</span>
         <span class="text-end">Peso</span>
-        <span class="text-end">Evolución</span>
+        <span class="hidden text-end @min-[54rem]/positions:block">Evolución</span>
       </div>
-      <ul class="m-0 list-none p-0">
+      <ul class="m-0 list-none p-0" :class="SUBGRID">
         <NeonInvestmentAssetPositionRow
           v-for="line in positions"
           :key="line.instrumentId"
-          :class="COLUMNS"
+          :class="SUBGRID"
           :line="line"
           :note="note"
           @open="emit('open', $event)"
         />
         <NeonInvestmentAssetPositionRow
           v-if="uninstrumented"
-          :class="COLUMNS"
+          :class="SUBGRID"
           :line="uninstrumented"
         />
       </ul>
-    </template>
+    </div>
   </section>
 </template>

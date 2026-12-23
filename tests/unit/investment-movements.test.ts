@@ -46,6 +46,19 @@ describe('investment-movements helpers', () => {
     expect(computed.signedAmount).toBe(0.82)
   })
 
+  it.each([
+    ['buy', 1874.54],
+    ['sell', -1872.66],
+    ['opening', 0],
+  ] as const)('en otra divisa, el importe (%s) es el total convertido', (side, amount) => {
+    const operation = { side, symbol: 'MSFT', units: 10, unitPrice: 200, fee: 1 }
+    const computed = computeInvestmentMovement({ ...operation, exchangeRate: 0.9368 })
+
+    expect(computed.signedAmount).toBe(amount)
+    // El precio y la comisión siguen en su moneda.
+    expect(computed).toMatchObject({ normalizedUnitPrice: 200, normalizedFee: 1 })
+  })
+
   it('normaliza side', () => {
     expect(normalizeInvestmentSide('sell')).toBe('sell')
     expect(normalizeInvestmentSide('otra-cosa')).toBe('buy')

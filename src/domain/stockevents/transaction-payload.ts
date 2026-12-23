@@ -3,6 +3,7 @@ import type {
   StockEventsSymbolMapping,
   Transaction,
 } from '../../scripts/types'
+import { priceCurrencyOf } from '../investment/operation-exchange'
 import { isTrade } from '../transactions/movement-types'
 
 export interface StockEventsTransactionPayload {
@@ -60,7 +61,7 @@ export function buildStockEventsTransactionPayload(
     return null
   }
   const side: 'buy' | 'sell' = tx.side === 'sell' ? 'sell' : 'buy'
-  const currency = (tx.movementCurrency || 'EUR').toUpperCase().slice(0, 3)
+  const currency = priceCurrencyOf(tx, 'EUR').slice(0, 3)
   const fee = Number(tx.fee)
   return {
     watchlistId,

@@ -1,6 +1,5 @@
-import { ALL_MONTHS, type Month, type MonthOrStart } from './month'
+import type { Month } from './month'
 import { round2 } from './number'
-import { isTrade, movementType } from '../domain/transactions/movement-types'
 
 export { round2 }
 
@@ -33,6 +32,8 @@ export interface Entity {
   kind?: 'cash' | 'investment' | 'liability'
   /** Retired: kept so its history resolves, never offered for new movements. */
   archived?: boolean
+  /** Kept by hand: the month close does not say what it lacks (#703). */
+  manualClose?: boolean
 }
 
 /** The accounts still offered for new movements: the archived ones stay out. */
@@ -98,69 +99,6 @@ export function getSnapshotValue(
   return Number.isFinite(Number(raw)) ? Number(raw) : null
 }
 
-function getLatestSnapshotValue(
-  snapshots: Record<string, Snapshot>,
-  itemId: string,
-  month: MonthOrStart,
-): { month: Month; value: number } | null {
-  for (const m of ALL_MONTHS.filter((candidate) => candidate <= month).reverse()) {
-    const value = getSnapshotValue(snapshots, m, itemId)
-    if (value !== null) {
-      return { month: m, value }
-    }
-  }
-  return null
-}
-
-export function computeAccountBalance(
-  accountId: string,
-  month: MonthOrStart,
-  accounts: Entity[],
-  transactions: Transaction[],
-  snapshots: Record<string, Snapshot>,
-): number {
-  const account = accounts.find((item) => item.id === accountId)
-  if (!account) {
-    return 0
-  }
-
-  const latestSnapshot = getLatestSnapshotValue(snapshots, accountId, month)
-  let startMonth = 0 // before January: no snapshot yet
-  let balance = Number(account.openingBalance || 0)
-
-  if (latestSnapshot) {
-    startMonth = latestSnapshot.month
-    balance = latestSnapshot.value
-  }
-
-  transactions.forEach((item) => {
-    const isOrigin = item.accountId === accountId
-    // A saving also lands in its destination account (ADR 0007).
-    const flow = movementType(item.type)?.flow
-    const isDestination = flow === 'transfer' && item.destinationAccountId === accountId
-    if (!isOrigin && !isDestination) {
-      return
-    }
-    const txMonth = Number(item.month)
-    if (txMonth <= startMonth || txMonth > month) {
-      return
-    }
-
-    const amount = Number(item.amount || 0)
-    if (flow === 'transfer') {
-      // Moves between cash accounts: out of the origin, into the destination, net worth unchanged.
-      if (isOrigin) balance -= amount
-      if (isDestination) balance += amount
-    } else if (flow === 'in') {
-      balance += amount
-    } else if (flow === 'out') {
-      balance -= amount
-    }
-  })
-
-  return round2(balance)
-}
-
 /**
  * Whether an investment movement belongs to an investment account. The
  * account is the movement's own destination (#622, ADR 0012): mandatory on
@@ -174,95 +112,25 @@ export function movementBelongsToInvestmentAsset(
   return Boolean(tx.destinationAccountId) && tx.destinationAccountId === asset.id
 }
 
-export function computeInvestmentValue(
-  assetId: string,
-  month: MonthOrStart,
-  assets: Entity[],
-  transactions: Transaction[],
-  snapshots: Record<string, Snapshot>,
-): number {
-  const asset = assets.find((item) => item.id === assetId)
-  if (!asset) {
-    return 0
-  }
-
-  const latestSnapshot = getLatestSnapshotValue(snapshots, assetId, month)
-  let startMonth = 0 // before January: no snapshot yet
-  let value = Number(asset.openingBalance || 0)
-
-  if (latestSnapshot) {
-    startMonth = latestSnapshot.month
-    value = latestSnapshot.value
-  }
-
-  transactions.forEach((item) => {
-    if (!isTrade(item.type)) {
-      return
-    }
-    const txMonth = Number(item.month)
-    if (txMonth <= startMonth || txMonth > month) {
-      return
-    }
-    if (!movementBelongsToInvestmentAsset(item, asset)) {
-      return
-    }
-    value += Number(item.amount || 0)
-  })
-
-  return round2(value)
-}
-
-export function computeLiabilityValue(
-  liabilityId: string,
-  month: MonthOrStart,
-  liabilities: Entity[],
-  snapshots: Record<string, Snapshot>,
-): number {
-  const liability = liabilities.find((item) => item.id === liabilityId)
-  if (!liability) {
-    return 0
-  }
-
-  const latestSnapshot = getLatestSnapshotValue(snapshots, liabilityId, month)
-  if (latestSnapshot) {
-    return round2(latestSnapshot.value)
-  }
-
-  return round2(Number(liability.openingBalance || 0))
-}
-
 /**
- * The wealth of a month over the one account collection (#608): each
+ * The wealth at one month over the one account collection (#608): each
  * account contributes by the `kind` it carries, so a kind change moves its
  * balance between the totals without any list to move it between.
+ *
+ * `valueOf` says what each account is worth that month (`accountValuesAt`).
  */
-export function getWealthByMonth(
-  month: MonthOrStart,
-  accounts: Entity[],
-  transactions: Transaction[],
-  snapshots: Record<string, Snapshot>,
+export function wealthTotals(
+  accounts: readonly Required<Pick<Entity, 'id' | 'kind'>>[],
+  valueOf: (accountId: string) => number,
 ): WealthTotals {
-  const investmentAssets = accounts.filter((item) => item.kind === 'investment')
-  const liquidity = accounts
-    .filter((item) => item.kind === 'cash' || item.kind === undefined)
-    .reduce(
-      (sum, item) => sum + computeAccountBalance(item.id, month, accounts, transactions, snapshots),
-      0,
-    )
-  const investment = investmentAssets.reduce(
-    (sum, item) =>
-      sum + computeInvestmentValue(item.id, month, investmentAssets, transactions, snapshots),
-    0,
-  )
-  const liabilitiesValue = accounts
-    .filter((item) => item.kind === 'liability')
-    .reduce((sum, item) => sum + computeLiabilityValue(item.id, month, accounts, snapshots), 0)
+  const totals = { cash: 0, investment: 0, liability: 0 }
+  for (const { id, kind } of accounts) totals[kind] += valueOf(id)
 
   return {
-    liquidity: round2(liquidity),
-    investment: round2(investment),
-    liabilities: round2(liabilitiesValue),
-    net: round2(liquidity + investment - liabilitiesValue),
+    liquidity: round2(totals.cash),
+    investment: round2(totals.investment),
+    liabilities: round2(totals.liability),
+    net: round2(totals.cash + totals.investment - totals.liability),
   }
 }
 

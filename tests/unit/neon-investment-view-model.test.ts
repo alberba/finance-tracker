@@ -316,7 +316,7 @@ describe('maxDrawdown y dropRows', () => {
 
 describe('accountRows y sortByKey', () => {
   it('cada cuenta trae cuántas posiciones tiene, peso, valor, resultado y su evolución en el periodo', () => {
-    const [fondos, oro] = accountRows(portfolio(), simple(), 3)
+    const [fondos, oro] = accountRows(simple())
     expect(fondos).toMatchObject({
       id: 'fondos',
       name: 'Fondos',
@@ -343,13 +343,13 @@ describe('accountRows y sortByKey', () => {
       transactions: [buy('t1', 'Fondos', '2026-02-10', 5, 100, 'VWCE')],
       wealthSnapshots: [{ id: 'snap-2026-03', year: 2026, month: 3, balances: { fondos: 1650 } }],
     })
-    const [fondos] = accountRows(state, simple(state), 3)
+    const [fondos] = accountRows(simple(state))
     // 1.000 € at the start plus 500 € put in: 1.500 € that became 1.650 €.
     expect(fondos.change).toBe('+10,0\u00a0%')
   })
 
   it('ordena por peso, ganancia o cambio, en los dos sentidos', () => {
-    const rows = accountRows(portfolio(), simple(), 3)
+    const rows = accountRows(simple())
     expect(sortByKey(rows, 'gain', 'asc', (row) => row).map((row) => row.id)).toEqual([
       'oro',
       'fondos',

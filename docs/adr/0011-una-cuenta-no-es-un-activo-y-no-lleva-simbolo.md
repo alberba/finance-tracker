@@ -16,3 +16,6 @@ El valor de la cuenta, el patrimonio y la rentabilidad no cambian: siguen salien
 mensual más los movimientos posteriores. Las posiciones son un reparto de esa cuenta, no otra
 fuente de valor. Una posición con precio vale títulos × precio; las demás se reparten, en
 proporción a lo invertido, lo que las que tienen precio dejan del valor de la cuenta.
+
+El [ADR 0013](0013-la-inversion-del-mes-en-curso-vale-lo-que-dice-el-mercado.md) cambia esto último para
+el mes en curso, que se valora a mercado.

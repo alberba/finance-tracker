@@ -1,12 +1,17 @@
 import type { Instrument, Quote, State, Transaction } from '../../scripts/types'
 import { round2, round8 } from '../../lib/number'
+import { priceCurrencyOf } from './operation-exchange'
 import { isTrade } from '../transactions/movement-types'
+import { baseCurrencyOf, convertAmount, isCurrencyCode, type ExchangeRates } from './exchange-rates'
 
 export interface InstrumentValuation {
   instrument: Instrument
   quote: Quote | null
   units: number
+  /** In the base currency; 0 when `priced` is false. */
   value: number
+  /** There is a price and, in another currency, a rate to convert it. */
+  priced: boolean
   dailyChangePercent: number | null
   isStale: boolean
   status: 'fresh' | 'stale' | 'unavailable'
@@ -22,7 +27,7 @@ export interface PortfolioValuation {
 export interface ValuationOptions {
   now?: Date
   maxAgeMinutes?: number
-  fxRates?: Record<string, number>
+  fxRates?: ExchangeRates
 }
 
 /**
@@ -47,18 +52,23 @@ function isTransactionForInstrument(transaction: Transaction, instrument: Instru
   return isTrade(transaction.type) && transaction.instrumentId === instrument.id
 }
 
+/** A price in the currency it is given in. */
+export interface UnitPrice {
+  amount: number
+  currency: string
+}
+
 /**
- * What one unit was last traded at, in the base currency: the latest
- * operation's price (an opening's is its cost price). The valuation of an
- * instrument with no price source (#622, ADR 0012).
+ * What one unit was last traded at: the latest operation's price (an
+ * opening's is its cost price). The valuation of an instrument with no price
+ * source (#622, ADR 0012).
  */
-export function lastOperationUnitPrice(
+function lastOperationPrice(
   transactions: readonly Transaction[],
   instrumentId: string,
   baseCurrency: string,
-  fxRates: Record<string, number> = {},
   destinationAccountId?: string,
-): number | null {
+): UnitPrice | null {
   const latest = transactions
     .filter(
       (transaction) =>
@@ -76,15 +86,69 @@ export function lastOperationUnitPrice(
     )
     .at(-1)
   if (!latest) return null
-  const currency = String(latest.movementCurrency || 'EUR').toUpperCase()
-  return Number(latest.unitPrice) * getExchangeRate(currency, baseCurrency, fxRates)
+  return {
+    amount: Number(latest.unitPrice),
+    currency: priceCurrencyOf(latest, baseCurrency),
+  }
+}
+
+/** What an instrument's quote says one unit is worth; null without a usable one. */
+export function quotePrice(
+  quote: Quote | null | undefined,
+  instrument: Pick<Instrument, 'currency'>,
+  baseCurrency: string,
+): UnitPrice | null {
+  if (!quote || quote.status === 'unavailable') return null
+  return {
+    amount: quote.price,
+    currency: String(quote.currency || instrument.currency || baseCurrency).toUpperCase(),
+  }
+}
+
+/**
+ * Today's price of an instrument in its own currency: its quote or, with no
+ * price source, its last operation (only in `accountId` when given). Null
+ * when it has a source but no usable quote.
+ */
+export function currentUnitPrice(
+  state: Pick<State, 'currency' | 'quotes' | 'transactions'>,
+  instrument: Instrument,
+  options: { quotes?: boolean; accountId?: string } = {},
+): UnitPrice | null {
+  const baseCurrency = baseCurrencyOf(state)
+  const quoted =
+    options.quotes === false
+      ? null
+      : quotePrice(state.quotes[instrument.id], instrument, baseCurrency)
+  if (quoted || instrument.provider) return quoted
+  return lastOperationPrice(state.transactions, instrument.id, baseCurrency, options.accountId)
+}
+
+/** The currencies other than the base one that valuing the portfolio needs a rate for, sorted. */
+export function foreignPriceCurrencies(
+  state: Pick<State, 'accounts' | 'currency' | 'instruments' | 'quotes' | 'transactions'>,
+): string[] {
+  const baseCurrency = baseCurrencyOf(state)
+  const accountIds = state.accounts
+    .filter((account) => account.kind === 'investment')
+    .map((account) => account.id)
+  const currencies = new Set(
+    state.instruments.flatMap((instrument) =>
+      // Without a source each account has its own last operation, in its own currency.
+      [undefined, ...(instrument.provider ? [] : accountIds)].flatMap(
+        (accountId) => currentUnitPrice(state, instrument, { accountId })?.currency ?? [],
+      ),
+    ),
+  )
+  currencies.delete(baseCurrency)
+  return [...currencies].filter(isCurrencyCode).toSorted()
 }
 
 export function buildPortfolioValuation(
   state: Pick<State, 'currency' | 'instruments' | 'quotes' | 'transactions'>,
   options: ValuationOptions = {},
 ): PortfolioValuation {
-  const baseCurrency = String(state.currency || 'EUR').toUpperCase()
+  const baseCurrency = baseCurrencyOf(state)
   const now = options.now || new Date()
   const maxAgeMinutes = options.maxAgeMinutes ?? 15
   const valuations = state.instruments
@@ -96,7 +160,7 @@ export function buildPortfolioValuation(
         baseCurrency,
         now,
         maxAgeMinutes,
-        options.fxRates || {},
+        options.fxRates,
       ),
     )
 
@@ -106,21 +170,17 @@ export function buildPortfolioValuation(
 }
 
 function buildInstrumentValuation(
-  state: Pick<State, 'quotes' | 'transactions'>,
+  state: Pick<State, 'currency' | 'quotes' | 'transactions'>,
   instrument: Instrument,
   baseCurrency: string,
   now: Date,
   maxAgeMinutes: number,
-  fxRates: Record<string, number>,
+  fxRates: ExchangeRates | undefined,
 ): InstrumentValuation {
   const quote = state.quotes[instrument.id] || null
   const units = calculateInstrumentUnits(instrument, state.transactions)
-  // No price source: valued at the last operation's price (#622).
-  const unitPrice =
-    quoteUnitPrice(quote, instrument, baseCurrency, fxRates) ??
-    (instrument.provider
-      ? null
-      : lastOperationUnitPrice(state.transactions, instrument.id, baseCurrency, fxRates))
+  const price = currentUnitPrice(state, instrument)
+  const unitPrice = price && convertAmount(price.amount, price.currency, baseCurrency, fxRates)
   const value = unitPrice === null ? 0 : round2(units * unitPrice)
   const staleByAge = quote ? isQuoteStale(quote, now, maxAgeMinutes) : true
   const status =
@@ -135,38 +195,17 @@ function buildInstrumentValuation(
     quote,
     units,
     value,
+    priced: unitPrice !== null,
     dailyChangePercent: quote?.changePercent ?? null,
     isStale: status !== 'fresh',
     status,
   }
 }
 
-/** What one unit of an instrument is worth in the base currency; null without a usable quote. */
-export function quoteUnitPrice(
-  quote: Quote | null | undefined,
-  instrument: Pick<Instrument, 'currency'>,
-  baseCurrency: string,
-  fxRates: Record<string, number> = {},
-): number | null {
-  if (!quote || quote.status === 'unavailable') return null
-  const quoteCurrency = quote.currency || instrument.currency || baseCurrency
-  return quote.price * getExchangeRate(quoteCurrency, baseCurrency, fxRates)
-}
-
 export function isQuoteStale(quote: Quote, now = new Date(), maxAgeMinutes = 15): boolean {
   const timestamp = Date.parse(quote.timestamp)
   if (!Number.isFinite(timestamp)) return true
   return now.getTime() - timestamp > maxAgeMinutes * 60_000
-}
-
-export function getExchangeRate(
-  fromCurrency: string,
-  toCurrency: string,
-  fxRates: Record<string, number>,
-): number {
-  if (fromCurrency === toCurrency) return 1
-  const rate = Number(fxRates[`${fromCurrency}/${toCurrency}`] || fxRates[fromCurrency])
-  return Number.isFinite(rate) && rate > 0 ? rate : 1
 }
 
 function calculateWeightedChange(valuations: InstrumentValuation[]): number | null {

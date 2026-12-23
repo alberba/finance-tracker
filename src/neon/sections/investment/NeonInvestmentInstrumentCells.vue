@@ -39,7 +39,7 @@ const emit = defineEmits<{ open: [] }>()
     <span
       v-if="row.estimated"
       class="text-muted text-note block font-bold"
-      title="Sin cotización: el valor es una estimación"
+      title="Sin cotización o sin tipo de cambio: el valor es una estimación"
     >
       sin precio
     </span>

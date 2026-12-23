@@ -16,6 +16,7 @@ import type { InstrumentQuoteSource } from '../../scripts/types'
 import { Http } from './http'
 import { MarketQuoteError } from './market-data'
 import { fetchMorningstarCloses, morningstarId } from './morningstar'
+import { providerCurrency } from './provider-currency'
 import { yahooFinance } from './yahoo-finance'
 
 interface RangeSpec {
@@ -97,13 +98,12 @@ function loadYahooHistory(
     catch: () => new MarketQuoteError({ message: `No se pudo consultar ${ticker} en Yahoo.` }),
   }).pipe(
     Effect.flatMap((result) => {
-      const currency = String(result.meta.currency || '')
-      const scale = currency === 'GBp' || currency === 'GBX' ? 0.01 : 1
+      const { code: currency, scale } = providerCurrency(result.meta.currency, 'EUR')
       const points = toPoints(result.quotes, scale)
       const history =
         range === '1d'
-          ? lastSession(points, result.meta.gmtoffset ?? 0, normalizeCurrency(currency))
-          : fromCloses(range, normalizeCurrency(currency), points, 'yahoo')
+          ? lastSession(points, result.meta.gmtoffset ?? 0, currency)
+          : fromCloses(range, currency, points, 'yahoo')
       return history.points.length
         ? Effect.succeed(history)
         : Effect.fail(new MarketQuoteError({ message: `Yahoo no tiene histórico de ${ticker}.` }))
@@ -163,11 +163,6 @@ function fromCloses(
     points: [...points],
     source,
   }
-}
-
-function normalizeCurrency(currency: string): string {
-  if (currency === 'GBp' || currency === 'GBX') return 'GBP'
-  return currency.toUpperCase().slice(0, 3) || 'EUR'
 }
 
 function isoDate(date: Date): string {

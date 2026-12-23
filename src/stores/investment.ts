@@ -16,6 +16,8 @@ import {
   inferInstrumentType,
   marketKeyFor,
 } from '../domain/investment/symbol-matching'
+import { baseCurrencyOf } from '../domain/investment/exchange-rates'
+import { readExchangeInput, type ExchangeInput } from '../domain/investment/operation-exchange'
 import { useMarketStore } from './market'
 import { categoriesOfKind } from '../lib/categories'
 import { publishMovementCreate } from '../lib/client/movement-commands'
@@ -27,18 +29,19 @@ import { useSyncStore } from './sync'
 import { useStockEventsStore } from './stockevents'
 import { useUiStore } from './ui'
 
-export interface NewInvestmentMovementInput {
+export interface NewInvestmentMovementInput extends ExchangeInput {
   date: string
   /** The month it counts in; defaults to the month of the date (#573). */
   month?: Month
   time: string
   side: string
   symbol: string
+  /** The instrument the symbol stands for, when it is known: two markets can share it. */
+  instrumentId?: string
   categoryId: string | null
   unitPrice: string
   units: string
   fee: string
-  movementCurrency: string
   accountId: string
   /** The investment account the instrument lands in; defaults to the one of its instrument. */
   destinationAccountId?: string
@@ -49,6 +52,7 @@ export interface NewInvestmentMovementInput {
 export const useInvestmentStore = defineStore('investment', () => {
   const financialStateStore = useFinancialStateStore()
   const stockEventsStore = useStockEventsStore()
+  const marketStore = useMarketStore()
   const uiStore = useUiStore()
   const { showToast } = useToast()
   const ui = uiStore.ui
@@ -100,8 +104,7 @@ export const useInvestmentStore = defineStore('investment', () => {
       financialStateStore.state,
       ui.investmentMonth,
       ui.investmentReturnMode as ReturnMode,
-      // The cover reads up to today: positions are worth their instruments' quotes.
-      { quotes: true },
+      marketStore.investmentToday,
     ),
   )
 
@@ -114,14 +117,17 @@ export const useInvestmentStore = defineStore('investment', () => {
   }
 
   /**
-   * The chosen investment account when it exists, otherwise the last one
+   * The chosen investment account when it exists, even an archived one, otherwise the last one
    * used with the symbol's instrument (#622): the account is mandatory, so
    * what remains is for the form to have proposed one.
    */
   function resolveDestination(chosen: string | undefined, symbol: string): string | undefined {
-    const known = (id: string | undefined) =>
-      financialStateStore.activeInvestmentAccounts.some((asset) => asset.id === id) ? id : undefined
-    return known(chosen?.trim()) ?? known(defaultInvestmentAccountId(symbol))
+    const among = (accounts: readonly { id: string }[], id: string | undefined) =>
+      accounts.some((asset) => asset.id === id) ? id : undefined
+    return (
+      among(financialStateStore.investmentAccounts, chosen?.trim()) ??
+      among(financialStateStore.activeInvestmentAccounts, defaultInvestmentAccountId(symbol))
+    )
   }
 
   function addMovement(input: NewInvestmentMovementInput): boolean {
@@ -130,13 +136,15 @@ export const useInvestmentStore = defineStore('investment', () => {
     const date = input.date.trim() || todayISO()
     const accountId = input.accountId.trim()
     const time = input.time.trim()
-    const movementCurrency = String(input.movementCurrency || financialStateStore.currency || 'EUR')
-      .trim()
-      .toUpperCase()
-      .slice(0, 3)
+    const movementCurrency = baseCurrencyOf(financialStateStore.state)
 
     if (!accountId || !symbol || !time) {
       showToast('Completa broker, hora y símbolo.')
+      return false
+    }
+    const { exchange, error } = readExchangeInput(input, movementCurrency)
+    if (error) {
+      showToast(error)
       return false
     }
 
@@ -146,6 +154,8 @@ export const useInvestmentStore = defineStore('investment', () => {
       units: Number(input.units) || 0,
       unitPrice: Number(input.unitPrice) || 0,
       fee: Number(input.fee) || 0,
+      currency: exchange?.currency ?? movementCurrency,
+      exchangeRate: exchange?.rate,
     })
     // Apertura: títulos y precio de coste; el resto exige precio e importe.
     const invalidOperation =
@@ -178,14 +188,16 @@ export const useInvestmentStore = defineStore('investment', () => {
     // Un símbolo nuevo crea su instrumento sin consultar a ningún proveedor
     // (#622); el enlace se encola antes que el movimiento que lo referencia.
     const type = inferInstrumentType(computed.normalizedSymbol)
-    const knownInstrumentId = findInstrumentId(computed.normalizedSymbol)
+    const knownInstrumentId =
+      financialStateStore.instruments.find(({ id }) => id === input.instrumentId)?.id ??
+      findInstrumentId(computed.normalizedSymbol)
     const createdInstrument = knownInstrumentId
       ? null
-      : useMarketStore().addInstrumentLocal({
+      : marketStore.addInstrumentLocal({
           type,
           symbol: computed.normalizedSymbol,
           market: marketKeyFor('', type),
-          currency: movementCurrency,
+          currency: exchange?.currency ?? movementCurrency,
         })
     const instrumentId = knownInstrumentId ?? createdInstrument?.id
     if (!instrumentId) {
@@ -211,6 +223,7 @@ export const useInvestmentStore = defineStore('investment', () => {
       units: computed.normalizedUnits,
       fee: side === 'opening' ? 0 : computed.normalizedFee,
       movementCurrency,
+      ...(exchange ? { exchange } : {}),
       declared: input.declared,
       createdAt: new Date().toISOString(),
     }
@@ -223,7 +236,7 @@ export const useInvestmentStore = defineStore('investment', () => {
       })
     if (createdInstrument) {
       void (async () => {
-        await useMarketStore().queueInstrumentCreate(createdInstrument)
+        await marketStore.queueInstrumentCreate(createdInstrument)
         warnIfInvestmentNotSaved(
           useSyncStore().runIntention(publishMovementCreate(transaction.id, transaction), false),
         )

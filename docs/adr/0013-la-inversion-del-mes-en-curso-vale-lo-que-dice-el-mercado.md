@@ -1,0 +1,110 @@
+# La inversión del mes en curso vale lo que dice el mercado
+
+El valor de una cuenta de inversión salía de su último cierre más los movimientos posteriores
+([ADR 0011](0011-una-cuenta-no-es-un-activo-y-no-lleva-simbolo.md)). Sin un cierre reciente eso es lo
+aportado, así que la rentabilidad salía 0 % por construcción (#503).
+
+Decidimos que el mes en curso del año en curso se valora a mercado, y solo ese mes. Los meses
+pasados y los años pasados siguen con sus cierres. Un cierre guardado del mes en curso no se
+reescribe: vuelve a mandar cuando el mes deja de ser el actual. «Balance por meses», donde se cierra
+el mes, guarda lo que enseña: sus campos vienen rellenos con el mercado (ver «El cierre del mes»).
+
+Una cuenta vale hoy la suma de tres partes:
+
+1. **Lo que cotiza:** títulos × cotización, al cambio del día.
+2. **Lo que no cotiza**, por instrumento.
+3. **Lo que no tiene instrumento.**
+
+Las dos últimas tienen un valor propio: su parte del último cierre (o del saldo inicial), en
+proporción a lo que costó lo que la cuenta tenía entonces, más sus propios movimientos desde ese
+cierre. La alternativa, el reparto de antes, les daba lo que la cotización de hoy dejaba del valor
+contable: si lo cotizado subía, lo demás bajaba lo mismo y el total no se movía.
+
+Esa regla vale para toda cuenta que tenga o haya tenido algo cotizado desde el último cierre, aunque
+ya no le quede ningún título: vender a precio de hoy no cambia el patrimonio. «Cotizado» incluye un
+instrumento con fuente de precio cuya cotización aún no ha llegado. El valor contable completo queda
+para las cuentas donde nada ha cotizado.
+
+## La línea temporal de una cuenta
+
+El saldo de toda cuenta, sea de efectivo, de inversión o un pasivo, sale de una sola línea que no se
+corta entre años (`src/domain/investment/account-ledger.ts`), para hoy y para los meses pasados. De ella
+salen también el valor contable y el capital invertido de la inversión:
+
+- El saldo inicial es único. Corresponde al comienzo del primer año con un cierre de esa cuenta o, si
+  no hay ninguno, del año activo. Los movimientos de años anteriores ya están dentro; los demás suman
+  todos. Un saldo inicial de 0 no incluye nada: suman todos.
+- El valor de un mes parte del último cierre de esa cuenta hasta ese mes, de cualquier año, y suma los
+  movimientos posteriores. En enero manda el de diciembre. Un cierre que no incluye la cuenta no cuenta
+  para ella, y un mes pasado no lee cierres posteriores.
+- En el efectivo suman ingresos, restan gastos y compras de inversión, y un ahorro cuenta en la cuenta de
+  origen y en la de destino. Un pasivo no tiene movimientos: vale su último cierre o su saldo inicial.
+- El capital invertido es el saldo inicial más los movimientos que cuentan.
+- Si la cuenta empezó con posiciones (aperturas o títulos de años anteriores), el saldo inicial es el
+  valor de esas posiciones, repartido según su coste, y no hay dinero sin instrumento. Si empezó sin
+  ninguna, todo el saldo es dinero sin instrumento.
+
+Al principio solo la inversión era continua y el efectivo y los pasivos leían cada año por separado. El
+1 de enero el banco volvía a su saldo inicial y lo invertido el año anterior se contaba dos veces.
+
+## El cierre del mes
+
+Un mes sin cerrar propone el valor de cada cuenta de inversión con la misma suma de tres partes (#697):
+
+- Los títulos y los precios son los del fin de ese mes; en el mes en curso, la cotización de hoy. Lo que no
+  cotiza parte del cierre anterior a ese mes.
+- Si todo lo que tiene la cuenta cotiza, el valor propuesto es el definitivo. Si solo cotiza una parte, es
+  una estimación por revisar. Si nada cotiza, no se propone nada.
+- Un precio o un tipo de cambio que puede no ser el de ese día (el proveedor aún no ha dado la última
+  sesión, o ha fallado y solo queda el último precio conocido) deja la cuenta por revisar. Sin ninguno, esa
+  parte pasa a no cotizar.
+- El precio de un mes es el de su última sesión, en el calendario de la bolsa o, si es un fondo, en el del
+  propio fondo, que publica valor en días en que la bolsa donde Yahoo lo lista no abre. No descuenta los
+  dividendos; los índices de referencia sí, porque miden rentabilidad.
+- El precio está en títulos de hoy, con todos los splits aplicados. Un split no es un movimiento, así que no
+  se sabe si la persona ha puesto al día sus títulos: si hubo uno después de comprar lo que aún tiene, la
+  cuenta queda por revisar.
+- Una cuenta que lo ha vendido todo se cierra a 0, tenga o no fuente de precio.
+- Un mes cerrado no propone nada.
+
+La cuenta que queda por revisar o pendiente dice por qué (#703). Los motivos salen junto a la propuesta,
+como datos y en el orden en que hay que resolverlos: dinero de antes del comienzo, o un cierre anterior a
+los primeros movimientos, sin una apertura que lo explique; operaciones sin títulos; operaciones sin valor
+asignado; un valor sin fuente de precio; un split, y un precio sin confirmar. Si nada de eso lo explica, dice
+que parte del saldo no tiene títulos: nunca queda sin motivo. No cambian el importe, el estado ni lo que se
+guarda.
+
+Una apertura cuenta desde el comienzo de la cuenta sea cual sea su fecha. Desde el cierre se propone el 1 de
+enero del primer año (o el último día del cierre que la pide) porque un split solo se detecta si es posterior.
+
+Hay cuentas que nunca van a cerrar solas y no les falta nada: su dueño prefiere escribir el saldo. Esas
+llevan una marca propia, «a mano», que calla los motivos y nada más.
+
+## Consecuencias
+
+- Un cierre es un importe por cuenta, sin desglose. Repartirlo por coste supone que todo rindió igual
+  hasta ese día; si lo cotizado había subido más, a lo demás le toca de más.
+- **Límite conocido: operar en el mismo mes del cierre.** Un cierre dice el mes, no el día, así que una
+  compra o una venta de ese mes cuenta como anterior a él. Con marzo ya cerrado, operar después con lo
+  que cotiza altera el reparto y cambia lo que vale lo demás hasta el cierre siguiente. No hay una marca
+  de tiempo fiable para ordenarlos: la del cierre es una para todas las cuentas, cambia al editar
+  cualquiera, no llega al `State`, y al importar una copia todo recibe la hora de la importación. La del
+  movimiento dice cuándo se apuntó, no cuándo ocurrió.
+- Un saldo inicial que mezclaba posiciones y efectivo se trata entero como posiciones: el efectivo deja
+  de contar a mercado. Se evita dejando en el saldo solo el valor de las posiciones y apuntando el
+  efectivo como un movimiento sin instrumento.
+- Guardar el primer cierre de un año anterior adelanta el comienzo de la cuenta: los movimientos de ese
+  año, que estaban dentro del saldo inicial, pasan a sumar. Sin ningún cierre, el comienzo avanza con
+  cada año nuevo y lo aportado el año anterior pasa a estar dentro del saldo.
+- La regla se aplica cuenta a cuenta. Si el banco tiene saldo inicial y ningún cierre, y la cuenta de
+  inversión empezó en 0, al cambiar de año el banco vuelve a su saldo inicial y la inversión conserva lo
+  comprado: esa compra se cuenta dos veces. Se evita con un cierre que incluya el banco.
+- Los meses anteriores al comienzo de una cuenta enseñan su saldo inicial, sin sus movimientos.
+- El coste de una apertura en otra divisa usa el cambio con el que se apuntó
+  ([ADR 0014](0014-el-importe-va-en-la-moneda-base-y-la-operacion-guarda-su-cambio.md)). Una anterior a
+  guardar el cambio se convierte con el tipo de hoy, así que lo puesto en esa posición varía con él.
+- Un mes pasado sin cierre usa el valor contable, que puede quedar negativo si en él se vendió todo con
+  ganancia.
+- Un Instrumento sin fuente de precio cuenta hoy como no cotizado y sale del cierre. El precio de su
+  última operación ([ADR 0012](0012-el-instrumento-es-simbolo-y-mercado-y-la-cuenta-va-en-cada-movimiento.md))
+  queda para las posiciones de un mes pasado: el cierre lo apunta la persona y es más reciente.

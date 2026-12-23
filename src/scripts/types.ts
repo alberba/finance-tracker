@@ -216,6 +216,8 @@ export interface Quote {
   source: string
   status: QuoteStatus
   isStale: boolean
+  /** The source failed: it is the last price it gave, served in its place. */
+  isFallback?: true
   previousClose: number | null
   changePercent: number | null
 }

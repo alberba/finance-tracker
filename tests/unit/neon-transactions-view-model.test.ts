@@ -264,6 +264,36 @@ describe('movement detail', () => {
     ])
   })
 
+  it.each([
+    ['base', '−1.873,60 €', { label: 'Importe en USD', value: '−2.000,00 US$' }],
+    ['operation', '−2.000,00 US$', { label: 'Importe en EUR', value: '−1.873,60 €' }],
+  ] as const)(
+    'a purchase in dollars saved in «%s» leads with one amount and lists the other (#694)',
+    (shownIn, main, other) => {
+      const purchase = tx('usd', '2026-10-09', 'investment', 1873.6, {
+        side: 'buy',
+        units: 10,
+        unitPrice: 200,
+        fee: 0,
+        movementCurrency: 'EUR',
+        exchange: { currency: 'USD', rate: 0.9368, shownIn },
+      })
+
+      const detail = movementDetail(purchase, [purchase], context)
+
+      expect(detail.amount).toBe(main)
+      expect(detail.fields).toEqual(
+        expect.arrayContaining([
+          { label: 'Precio', value: '200,00 US$' },
+          { label: 'Cambio', value: '1 USD = 0,9368 EUR' },
+          other,
+        ]),
+      )
+      const [month] = buildLedgerMonths([group(10, [purchase], -1873.6)], LEDGER)
+      expect(month.days[0]).toMatchObject({ net: '−1.873,60 €', rows: [{ amount: main }] })
+    },
+  )
+
   it('names both accounts of a saving and the month it counts in when it is not its date’s', () => {
     const saving = tx('s', '2026-09-28', 'saving', 100, {
       month: 10,

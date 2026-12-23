@@ -1,10 +1,12 @@
 import { categoryNameOf } from '../../lib/categories'
-import { getWealthByMonth } from '../../lib/finance-core'
+import { wealthTotals } from '../../lib/finance-core'
 import { formatLongDate, formatShortDate } from '../../lib/format'
 import { asMonth } from '../../lib/month'
 import { round2 } from '../../lib/number'
-import { snapshotsByMonth } from '../../lib/wealth-snapshots'
 import type { State, Transaction, TransactionType } from '../../scripts/types'
+import { accountLedgers } from '../investment/account-ledger'
+import { accountValuesAt } from '../investment/calculations'
+import type { InvestmentToday } from '../investment/investment-today'
 import { hasTypeRestriction, registryMatcher, type RegistryFilters } from '../transactions/registry'
 import { MOVEMENT_TYPES, isTransfer, type MovementTypeTraits } from '../transactions/movement-types'
 import type { MonthlyReportPeriod } from './period'
@@ -176,8 +178,10 @@ export function buildMonthlyReportViewModel(input: {
   period: MonthlyReportPeriod
   filters: RegistryFilters
   today: string
+  /** The investment at market, for the position (`buildInvestmentToday`). */
+  investmentToday?: InvestmentToday
 }): MonthlyReportViewModel {
-  const { state, period, filters, today } = input
+  const { state, period, filters, today, investmentToday } = input
   const accountName = (id: string): string =>
     state.accounts.find((account) => account.id === id)?.name ?? id
   const inPeriod = selectReportTransactions({
@@ -207,11 +211,11 @@ export function buildMonthlyReportViewModel(input: {
   }))
 
   const month = asMonth(Number(today.slice(5, 7))) ?? 12
-  const wealth = getWealthByMonth(
-    month,
+  // The position is today's, whatever year the app has open.
+  const year = Number(today.slice(0, 4))
+  const wealth = wealthTotals(
     state.accounts,
-    state.transactions,
-    snapshotsByMonth(state.wealthSnapshots, state.year),
+    accountValuesAt(accountLedgers({ ...state, year }), investmentToday)(year, month),
   )
 
   return {

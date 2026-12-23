@@ -5,7 +5,9 @@ import { buildWealthViewModel } from '../../../domain/wealth/view-model'
 import { formatMonthName } from '../../../lib/format'
 import type { AccountKind } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
+import { useMarketStore } from '../../../stores/market'
 import { useWealthStore } from '../../../stores/wealth'
+import { useQuotesNote } from '../../dashboard/quotes-note'
 import {
   closeCard,
   closeStatus,
@@ -25,16 +27,21 @@ import { useNeonWealthScreens, type MonthsView } from './wealth-screens'
 export function useWealthCover() {
   const financialStateStore = useFinancialStateStore()
   const wealthStore = useWealthStore()
+  const marketStore = useMarketStore()
+  const quotes = useQuotesNote()
   const screens = useNeonWealthScreens()
   const { range } = storeToRefs(screens)
 
   const month = computed(() => coverMonth(wealthStore.viewModel))
-  // The shared view-model reads the rows at the month the snapshot editor is on;
-  // the cover always reads them at its own month.
+  // The shared view-model is the month close's: at the month it is on and without
+  // quotes. The cover reads its own month, with the investment at market.
   const view = computed(() =>
-    wealthStore.snapshotMonth === month.value
-      ? wealthStore.viewModel
-      : buildWealthViewModel(financialStateStore.state, month.value),
+    buildWealthViewModel(
+      financialStateStore.state,
+      month.value,
+      financialStateStore.year,
+      marketStore.investmentToday,
+    ),
   )
 
   const monthLower = computed(() => formatMonthName(month.value).toLowerCase())
@@ -47,7 +54,7 @@ export function useWealthCover() {
     wealthTimeline(financialStateStore.state, evolution(view.value), financialStateStore.year),
   )
   const mix = computed(() => composition(view.value, month.value))
-  const groups = computed(() => holdings(view.value, month.value))
+  const groups = computed(() => holdings(view.value, month.value, quotes.value?.short))
 
   function openMonths(monthsView: MonthsView = 'close'): void {
     wealthStore.setMonth(month.value)

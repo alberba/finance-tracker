@@ -200,6 +200,19 @@ const fieldClass =
           <NeonButton @click="clearExtra(['categoryId'], close)">Quitar categoría</NeonButton>
         </div>
       </NeonFilterChip>
+      <NeonFilterChip
+        v-if="extra.only"
+        v-slot="{ close }"
+        :sheet="props.compact"
+        name="Solo"
+        :value="extra.only.label"
+        active
+        :panel-label="extra.only.label"
+      >
+        <div class="flex justify-end">
+          <NeonButton @click="clearExtra(['only'], close)">Ver todos</NeonButton>
+        </div>
+      </NeonFilterChip>
       <NeonButton v-if="props.compact && anyFilter" @click="emit('clear')">Limpiar</NeonButton>
     </div>
 

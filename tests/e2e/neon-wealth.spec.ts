@@ -1,6 +1,13 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { expectSyncCommand } from './pages/sync'
+import {
+  editScenarioState,
+  holdQuotedAndUnquoted,
+  leaveTitlesOut,
+  readScenarioState,
+  serveMarchCloses,
+} from './seed-sync'
 
 /**
  * Patrimonio (#435), desktop. The clock sits on 20 March 2026: the seed closes January and
@@ -104,7 +111,7 @@ test.describe('Patrimonio', () => {
       const expected = before + (5000 - calculated)
       await expect.poll(async () => money(await net(page).innerText())).toBeCloseTo(expected, 2)
       await expect(section(page).locator('[data-close-status]')).toHaveText(
-        '1 saldo editado, sin cerrar',
+        '1 saldo editado, 9 inversiones pendientes',
       )
 
       const saved = expectSyncCommand(
@@ -193,5 +200,139 @@ test.describe('Balance por meses en horizontal', () => {
     await expect
       .poll(async () => Math.abs((await rowHeader.boundingBox())!.x - rowBefore))
       .toBeLessThan(1)
+  })
+})
+
+/** On 5 April, March is closed late: its prices are those of 31 March, not today's. */
+test.describe('Cerrar un mes con inversiones que cotizan', () => {
+  test.use({ fixedTime: '2026-04-05T12:00:00Z' })
+
+  test('cierra marzo escribiendo solo la inversión que no cotiza', async ({ page, tracker }) => {
+    const asked = await serveMarchCloses(page)
+    await holdQuotedAndUnquoted(page)
+    await tracker.openWealth()
+    await section(page).getByRole('button', { name: 'Cerrar abril' }).click()
+    await section(page).getByRole('button', { name: 'Mes anterior' }).click()
+
+    const field = (name: string) =>
+      section(page).getByRole('textbox', { name: `Saldo de ${name} en marzo` })
+    const footer = section(page).locator('[data-close-status]')
+    await expect(field('Bróker')).toHaveValue('1.200,00')
+    await expect(field('Dólares')).toHaveValue('1.170,00')
+    await expect(field('Plan')).toHaveValue('')
+    await expect(field('Plan')).toHaveAccessibleDescription(
+      'Pendiente PLAN no tiene fuente de precio',
+    )
+    await expect(footer).toHaveText('1 inversión pendiente')
+
+    await field('Plan').fill('1050')
+    await expect(footer).toHaveText('1 saldo editado, sin cerrar')
+    // Typing asks for nothing: one request per instrument and year.
+    expect(asked.toSorted()).toEqual(['AAA', 'BBB'])
+
+    const saved = expectSyncCommand(
+      page,
+      (command) => 'entityType' in command && command.entityType === 'wealthSnapshot',
+    )
+    await section(page).getByRole('button', { name: 'Cerrar marzo' }).click()
+    await saved
+    await expect(status(page)).toHaveText('Marzo cerrado')
+
+    const { accounts, wealthSnapshots } = await readScenarioState(page)
+    const march = wealthSnapshots.find(({ year, month }) => year === 2026 && month === 3)!
+    const stored = (name: string) =>
+      march.balances[accounts.find((account) => account.name === name)!.id]
+    expect(['Bróker', 'Dólares', 'Plan'].map(stored)).toEqual([1200, 1170, 1050])
+
+    // February is closed without these accounts: opening it proposes nothing, nor can it be saved.
+    await section(page).getByRole('button', { name: 'Febrero, cerrado' }).click()
+    const february = section(page).getByRole('textbox', { name: 'Saldo de Bróker en febrero' })
+    await expect(february).toHaveValue('')
+    await expect(february).toHaveAccessibleDescription('')
+    await expect(section(page).getByRole('button', { name: 'Cerrado', exact: true })).toBeDisabled()
+  })
+
+  test('completa las compras sin títulos desde su aviso sin perder lo ya escrito', async ({
+    page,
+    tracker,
+  }) => {
+    await serveMarchCloses(page)
+    await holdQuotedAndUnquoted(page)
+    await leaveTitlesOut(page)
+    await tracker.openWealth()
+    await section(page).getByRole('button', { name: 'Cerrar abril' }).click()
+    await section(page).getByRole('button', { name: 'Mes anterior' }).click()
+    const field = (name: string) =>
+      section(page).getByRole('textbox', { name: `Saldo de ${name} en marzo` })
+    await expect(field('Bróker')).toHaveAccessibleDescription(
+      'Por revisar Faltan títulos anteriores a 2026 y 1 más',
+    )
+    await field('Plan').fill('1050')
+
+    await section(page).getByRole('button', { name: 'Opciones de Bróker' }).press('Enter')
+    await section(page).getByRole('button', { name: '2 compras sin títulos' }).press('Enter')
+
+    const rows = tracker.transactionsSection.locator('[data-tx-id]')
+    await expect(rows).toHaveCount(2)
+    for (const purchase of ['Aportación 1', 'Aportación 2']) {
+      await rows.filter({ hasText: purchase }).click()
+      const detail = page.locator('[data-movement-detail]')
+      await detail.getByRole('button', { name: 'Editar' }).click()
+      await detail.getByLabel('Títulos').fill('1')
+      await detail.getByLabel('Precio').fill('100')
+      await detail.getByRole('button', { name: 'Guardar' }).click()
+      await detail.getByRole('button', { name: 'Cerrar' }).click()
+    }
+
+    await page.goBack()
+    await expect(field('Bróker')).toBeFocused()
+    await expect(field('Plan')).toHaveValue('1.050,00')
+    await expect(field('Bróker')).toHaveAccessibleDescription(
+      'Por revisar Faltan títulos anteriores a 2026',
+    )
+
+    await section(page).getByRole('button', { name: 'Opciones de Bróker' }).click()
+    await section(page).getByRole('switch', { name: 'Llevar Bróker a mano' }).click()
+    await expect(field('Bróker')).toHaveAccessibleDescription('Por revisar La llevas a mano')
+  })
+
+  test('da fuente de precio al valor que no la tiene, aunque la cuenta tenga otros', async ({
+    page,
+    tracker,
+  }) => {
+    // Instruments are shared by every user: giving «PLAN» a source would reach the other tests.
+    const symbol = `P${crypto.randomUUID().slice(0, 6).toUpperCase()}`
+    await serveMarchCloses(page)
+    await holdQuotedAndUnquoted(page)
+    await editScenarioState(page, (state) => {
+      const plan = state.transactions.find(({ description }) => description === 'Compra PLAN')!
+      plan.destinationAccountId = state.accounts.find(({ name }) => name === 'Bróker')!.id
+      plan.symbol = symbol
+      state.instruments.find((instrument) => instrument.symbol === 'PLAN')!.symbol = symbol
+    })
+    await tracker.openWealth()
+    await section(page).getByRole('button', { name: 'Cerrar abril' }).click()
+    await section(page)
+      .getByRole('button', { name: `${symbol} no tiene fuente de precio` })
+      .click()
+
+    const quote = page.getByRole('textbox', {
+      name: `Símbolo de cotización de ${symbol}`,
+      exact: true,
+    })
+    await expect(quote).toBeFocused()
+    await quote.fill(symbol)
+    await quote.press('Enter')
+    await expect
+      .poll(async () =>
+        (await readScenarioState(page)).instruments
+          .map((instrument) => `${instrument.symbol} ${instrument.provider}`)
+          .toSorted(),
+      )
+      .toEqual(['AAA yahoo', 'BBB yahoo', `${symbol} yahoo`])
+    await page.goBack()
+    await expect(
+      section(page).getByRole('textbox', { name: 'Saldo de Bróker en abril' }),
+    ).not.toHaveAccessibleDescription(/no tiene fuente/)
   })
 })

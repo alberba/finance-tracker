@@ -1,8 +1,11 @@
 import type { SnapshotCommitEdit, SnapshotField } from '../../../composables/useSnapshotEdit'
+import type { CloseProposal, CloseReason } from '../../../domain/investment/positions'
+import { openingBeforeLabel } from '../../entry/entry-types'
 import {
   GROUP_SIGN,
   snapshotKey,
   type SnapshotGroupViewModel,
+  type SnapshotRowViewModel,
   type WealthViewModel,
 } from '../../../domain/wealth/view-model'
 import {
@@ -162,7 +165,7 @@ export interface HoldingRow {
   id: string
   kind: AccountKind
   name: string
-  /** «Apuntado en marzo» or «Calculado con tus movimientos». */
+  /** «Apuntado en marzo», «Calculado con tus movimientos» or, at market, its quotes' note. */
   note: string
   value: string
   /** The figure behind `value`; debt reads negative. */
@@ -182,11 +185,22 @@ export interface HoldingGroup {
   rows: HoldingRow[]
 }
 
-/** «Lo que tienes»: each group with its accounts at the month of `view`. */
-export function holdings(view: WealthViewModel, month: Month): HoldingGroup[] {
+/**
+ * «Lo que tienes»: each group with its accounts at the month of `view`.
+ * `quotesNote` says when the quotes were taken, for the accounts at market.
+ */
+export function holdings(
+  view: WealthViewModel,
+  month: Month,
+  quotesNote = 'con su última cotización',
+): HoldingGroup[] {
   const monthName = formatMonthName(month).toLowerCase()
+  const noteOf = ({ quoted, snapshot }: SnapshotRowViewModel): string => {
+    if (quoted) return `${quotesNote.charAt(0).toUpperCase()}${quotesNote.slice(1)}`
+    return snapshot === null ? 'Calculado con tus movimientos' : `Apuntado en ${monthName}`
+  }
   return view.groups.map((group) => {
-    const values = group.rows.map((row) => row.snapshot ?? row.calculated)
+    const values = group.rows.map((row) => row.market ?? row.snapshot ?? row.calculated)
     const total = round2(values.reduce((sum, value) => sum + value, 0))
     const sign = GROUP_SIGN[group.kind]
     return {
@@ -198,7 +212,7 @@ export function holdings(view: WealthViewModel, month: Month): HoldingGroup[] {
         id: row.id,
         kind: group.kind,
         name: row.name,
-        note: row.snapshot === null ? 'Calculado con tus movimientos' : `Apuntado en ${monthName}`,
+        note: noteOf(row),
         value: formatMoney(sign * values[i]),
         amount: sign * values[i],
         share: share(values[i], total),
@@ -328,17 +342,96 @@ export function ledgerGroups(
   }))
 }
 
+/** How an investment's field was filled, under its name; `pending` is what is left to do. */
+export interface CloseNote {
+  text: string
+  pending: boolean
+  /** The field shows a price the user has not touched. */
+  filled: boolean
+  /** What the account lacks while it is left to do, first the one to solve first. */
+  reasons: readonly CloseReason[]
+}
+
+export function closeNote(
+  {
+    status,
+    loading,
+    reasons,
+  }: Pick<CloseProposal, 'status' | 'reasons'> & {
+    loading: boolean
+  },
+  field: SnapshotField | undefined,
+): CloseNote {
+  const settled = (text: string, filled = false): CloseNote => ({
+    text,
+    pending: false,
+    filled,
+    reasons: [],
+  })
+  if (field?.typed && field.parsed !== null && !field.invalid) {
+    return settled('Escrito a mano')
+  }
+  if (loading) return settled('Buscando precio…')
+  const cleared = field?.typed ?? false
+  if (!cleared && status === 'priced') return settled('A precio de mercado', true)
+  if (!cleared && status === 'empty') return settled('Sin posiciones', true)
+  return {
+    text: !cleared && status === 'partial' ? 'Por revisar' : 'Pendiente',
+    pending: true,
+    filled: false,
+    reasons,
+  }
+}
+
+/** What an account lacks to close at market, in a few words. */
+export function closeReasonText(reason: CloseReason): string {
+  switch (reason.kind) {
+    case 'missing-opening':
+      return `Faltan títulos anteriores a ${openingBeforeLabel(reason.before)}`
+    case 'missing-units':
+      return movementsWithoutUnits(reason)
+    case 'missing-instrument':
+      return `${counted(reason.movementIds.length, 'operación', 'operaciones')} sin valor asignado`
+    case 'no-price-source':
+      return `${reason.symbol} no tiene fuente de precio`
+    case 'split':
+      return `${reason.symbol} tuvo un split: revisa el valor`
+    case 'unconfirmed-price':
+      return `Precio de ${reason.symbol} sin confirmar`
+    case 'untitled-balance':
+      return 'Parte del saldo no tiene títulos'
+  }
+}
+
+function counted(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`
+}
+
+function movementsWithoutUnits({
+  movementIds,
+  onlyPurchases,
+}: Extract<CloseReason, { kind: 'missing-units' }>): string {
+  const [one, many] = onlyPurchases ? ['compra', 'compras'] : ['operación', 'operaciones']
+  return `${counted(movementIds.length, one, many)} sin títulos`
+}
+
 /** The button and the line next to it at the foot of «Cerrar {mes}». */
 export function closeAction({
   month,
   closed,
   changes,
   invalid,
+  pending = 0,
+  loading = false,
 }: {
   month: Month
   closed: boolean
   changes: number
   invalid: boolean
+  /** Investments still to be written down by hand. */
+  pending?: number
+  /** Prices are on their way. */
+  loading?: boolean
 }): { label: string; text: string; locked: boolean } {
   const edited = `${changes} ${changes === 1 ? 'saldo editado' : 'saldos editados'}`
   const label = closed
@@ -352,9 +445,15 @@ export function closeAction({
       : 'Cerrado con los saldos guardados'
     : changes
       ? `${edited}, sin cerrar`
-      : 'Sin editar: se cierra con el saldo calculado'
+      : 'Se cierra con los saldos que ves'
+  if (!closed && (loading || pending)) {
+    const left = loading
+      ? 'buscando precios…'
+      : `${pending} ${pending === 1 ? 'inversión pendiente' : 'inversiones pendientes'}`
+    text = changes ? `${edited}, ${left}` : left.charAt(0).toUpperCase() + left.slice(1)
+  }
   if (invalid) text = `Corrige los saldos no válidos para ${closed ? 'guardar' : 'cerrar el mes'}.`
-  return { label, text, locked: closed && changes === 0 }
+  return { label, text, locked: closed ? changes === 0 : loading }
 }
 
 /**

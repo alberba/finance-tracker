@@ -3,6 +3,7 @@ import { computed } from 'vue'
 
 import { instrumentHref } from './asset-route'
 import type { PositionLine, UninstrumentedLine } from './asset-view-model'
+import NeonInvestmentConversion from './NeonInvestmentConversion.vue'
 import NeonInvestmentPositionEvolution from './NeonInvestmentPositionEvolution.vue'
 import { TONE_TEXT } from './view-model'
 
@@ -10,7 +11,8 @@ import { TONE_TEXT } from './view-model'
 // detail, with units, average price, weight and evolution) or, closing the
 // list, «Sin instrumento»: the same figures of what has no instrument, with
 // dashes where a position has units, price, weight and a line, and no link.
-// The grid of the table row comes from the caller.
+// The grid of the table row comes from the caller, whose container also decides
+// whether the evolution column fits.
 const props = withDefaults(
   defineProps<{
     line: PositionLine | UninstrumentedLine
@@ -82,6 +84,7 @@ function onOpen(event: MouseEvent, instrumentId: string): void {
       >
         Sin cotización
       </span>
+      <NeonInvestmentConversion v-if="position.conversion" :conversion="position.conversion" />
       <NeonInvestmentPositionEvolution
         v-if="position.evolution"
         class="col-span-2 h-8 w-full"
@@ -94,7 +97,7 @@ function onOpen(event: MouseEvent, instrumentId: string): void {
 
   <li
     v-else
-    class="border-line grid items-center border-t py-3.5"
+    class="border-line items-center border-t py-3.5"
     :class="position && 'relative'"
     v-bind="kind"
   >
@@ -114,7 +117,7 @@ function onOpen(event: MouseEvent, instrumentId: string): void {
         Sin cotización
       </span>
     </span>
-    <span v-else class="text-soft text-row min-w-0 truncate font-bold">Sin instrumento</span>
+    <span v-else class="text-soft text-row font-bold whitespace-nowrap">Sin instrumento</span>
     <span v-if="position" class="text-soft text-note text-end font-bold tabular-nums">
       {{ position.units }}
     </span>
@@ -138,7 +141,7 @@ function onOpen(event: MouseEvent, instrumentId: string): void {
       {{ position.weight }}
     </span>
     <span v-else class="text-muted text-note text-end font-bold">—</span>
-    <span class="flex justify-end">
+    <span class="hidden justify-end @min-[54rem]/positions:flex">
       <NeonInvestmentPositionEvolution
         v-if="position?.evolution"
         class="h-7 w-full max-w-28"
@@ -147,5 +150,6 @@ function onOpen(event: MouseEvent, instrumentId: string): void {
         :symbol="position.symbol"
       />
     </span>
+    <NeonInvestmentConversion v-if="position?.conversion" :conversion="position.conversion" />
   </li>
 </template>

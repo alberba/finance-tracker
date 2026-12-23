@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { InstrumentTotal } from './instrument-view-model'
-import { TONE_TEXT } from './view-model'
+import NeonInvestmentConversion from './NeonInvestmentConversion.vue'
+import { TONE_TEXT, type ConversionLine } from './view-model'
 
 // One row of what is held of an instrument: an account's position, or the
 // total of all of them (`total`, a heavier name). The figures are the same
@@ -14,11 +15,12 @@ withDefaults(
     /** The value is an estimate: it says so, quietly, with `note` on hover. */
     estimated?: boolean
     note?: string | null
+    conversion?: ConversionLine | null
     /** The mobile frame: a short list instead of a table row. */
     stacked?: boolean
     total?: boolean
   }>(),
-  { estimated: false, note: null, stacked: false, total: false },
+  { estimated: false, note: null, conversion: null, stacked: false, total: false },
 )
 </script>
 
@@ -47,6 +49,7 @@ withDefaults(
     >
       Sin cotización
     </span>
+    <NeonInvestmentConversion v-if="conversion" :conversion="conversion" />
   </li>
   <li v-else class="border-line grid items-center border-t py-3.5">
     <span class="grid min-w-0 gap-px">
@@ -71,5 +74,6 @@ withDefaults(
       <span class="text-note font-semibold">{{ figures.gain }}</span>
       <span v-if="figures.ret" class="text-meta font-extrabold">{{ figures.ret }}</span>
     </span>
+    <NeonInvestmentConversion v-if="conversion" :conversion="conversion" />
   </li>
 </template>

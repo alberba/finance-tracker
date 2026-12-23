@@ -5,6 +5,7 @@ import { computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef } from 
 
 import { useAccountRequirement } from '../../composables/useAccountRequirement'
 import { useEntrySheet } from '../../composables/useEntrySheet'
+import { useLiveQuotes } from '../../composables/useLiveQuotes'
 import { useMediaQuery } from '../../composables/useMediaQuery'
 import NeonEmptyState from '../ui/NeonEmptyState.vue'
 import { FRAME_QUERY } from '../ui/sheet-drag'
@@ -41,6 +42,8 @@ import { useNeonDashboardStore } from './store'
 defineProps<{ isActive?: boolean }>()
 
 const store = useNeonDashboardStore()
+// Net worth and goals are at market too, whether or not Inversiones is on the grid.
+useLiveQuotes()
 useScreenDiagnostic('dashboard', () => {
   const vm = store.viewModel
   const start = /^from-(\d+)-(\d+)$/.exec(vm.selectedRange)

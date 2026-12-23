@@ -1,4 +1,6 @@
 import type { InvestmentEntryPreset } from '../../../composables/useEntrySheet'
+import { operationDefaults } from '../../../domain/investment/operation-defaults'
+import { convertedFee } from '../../../domain/investment/operation-exchange'
 import { returnPercent } from '../../../domain/investment/return-percent'
 import type { PositionEvolution } from '../../../domain/investment/position-evolution'
 import type { AccountPosition, UninstrumentedHolding } from '../../../domain/investment/positions'
@@ -10,20 +12,27 @@ import type {
 import { accountsOfKind } from '../../../lib/accounts'
 import { movementBelongsToInvestmentAsset } from '../../../lib/finance-core'
 import {
+  formatAveragePrice,
   formatCompactMoney,
-  formatDecimal,
+  formatHeldUnits,
   formatMoney,
   formatNumber,
   formatPercent,
   formatShortDate,
   formatSignedMoney,
-  formatUnitPrice,
 } from '../../../lib/format'
 import { round2 } from '../../../lib/number'
 import type { State, Transaction } from '../../../scripts/types'
 import { buildLineChart, type LabelledLineChart } from '../../ui/line-chart'
 import { groupByYear, isOperation, newestFirst, type AssetYear } from './movements'
-import { resultFigures, sparkPath, UNPRICED_NOTE, type Tone } from './view-model'
+import {
+  conversionLine,
+  resultFigures,
+  sparkPath,
+  UNPRICED_NOTE,
+  type ConversionLine,
+  type Tone,
+} from './view-model'
 
 // The detail of an asset in Inversión (artboard «Inversión · detalle de
 // activo (VWCE) · 2560 px», #439): what it is worth and how it did, month by
@@ -85,6 +94,8 @@ export interface PositionLine {
   weightPct: number
   /** The value is an estimate: the instrument has no quote. */
   estimated: boolean
+  /** Its price is in another currency: the original amount and the rate. */
+  conversion: ConversionLine | null
   /** Month by month value of the position; null while it is not known or has no two points. */
   evolution: PositionEvolutionLine | null
 }
@@ -181,12 +192,12 @@ function accountChart({ name, evolution }: InvestmentAccount, year: number): Acc
 function assetFacts(average: number | null, movements: readonly Transaction[]): AssetFact[] {
   const operations = movements.filter(isOperation)
   const buys = operations.filter((tx) => tx.side !== 'sell')
-  const fees = movements.reduce((sum, tx) => sum + (Number(tx.fee) || 0), 0)
+  const fees = movements.reduce((sum, tx) => sum + convertedFee(tx), 0)
   const facts: AssetFact[] = []
   const fact = (label: string, value: string, note = '', tone: Tone = 'neutral') =>
     facts.push({ label, value, note, tone })
 
-  if (average !== null) fact('Precio medio de compra', formatUnitPrice(average))
+  if (average !== null) fact('Precio medio de compra', formatAveragePrice(average))
   const firstBuy = buys.at(-1)
   if (firstBuy) fact('Primera compra', formatShortDate(firstBuy.date))
   fact('Comisiones pagadas', formatMoney(round2(fees)))
@@ -196,7 +207,7 @@ function assetFacts(average: number | null, movements: readonly Transaction[]): 
 /** The units of an account that holds one instrument; with several there is no single count. */
 function unitsHeld(single: AccountPosition | null): AssetDetail['units'] {
   return single
-    ? { count: formatDecimal(single.units), word: single.units === 1 ? 'título' : 'títulos' }
+    ? { count: formatHeldUnits(single.units), word: single.units === 1 ? 'título' : 'títulos' }
     : null
 }
 
@@ -219,14 +230,15 @@ function positionLine(position: AccountPosition, evolution: PositionEvolution[])
   return {
     instrumentId: position.instrumentId,
     symbol: position.symbol,
-    units: formatDecimal(position.units),
-    averagePrice: position.averagePrice === null ? '—' : formatUnitPrice(position.averagePrice),
+    units: formatHeldUnits(position.units),
+    averagePrice: position.averagePrice === null ? '—' : formatAveragePrice(position.averagePrice),
     value: formatMoney(position.value),
     invested: formatMoney(position.invested),
     ...resultFigures(position),
     weight: formatPercent(position.weight, { digits: 1 }),
     weightPct: position.weight,
-    estimated: !position.priced,
+    estimated: !position.priced && !position.conversion,
+    conversion: conversionLine(position),
     evolution: evolutionLine(evolution.find((item) => item.instrumentId === position.instrumentId)),
   }
 }
@@ -252,7 +264,7 @@ function assetPosition(position: InvestmentAccount, average: number | null): Ass
   if (average !== null) {
     rows.push({
       label: 'Precio medio',
-      value: formatUnitPrice(average),
+      value: formatAveragePrice(average),
       note: '',
       tone: 'neutral',
     })
@@ -333,16 +345,10 @@ export function assetDetail(
     position: assetPosition(position, average),
     count: `${operationCount} ${operationCount === 1 ? 'operación' : 'operaciones'}`,
     entry: {
-      symbol: last?.symbol ?? single?.symbol ?? '',
-      categoryId:
-        last?.categoryId ??
-        state.categories.find(
-          (category) => isTrade(category.kind) && category.name === position.name,
-        )?.id ??
-        null,
-      accountId: last?.accountId,
-      destinationAccountId: position.id,
-      currency: last?.movementCurrency,
+      ...(last?.symbol
+        ? { symbol: last.symbol, instrumentId: last.instrumentId }
+        : { symbol: single?.symbol ?? '', instrumentId: single?.instrumentId }),
+      ...operationDefaults(state, position, last),
     },
     years: groupByYear(movements),
   }

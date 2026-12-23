@@ -1,0 +1,528 @@
+import { setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { buildGoalsViewModel } from '../../src/domain/goals/view-model'
+import { buildPositionEvolution } from '../../src/domain/investment/position-evolution'
+import { buildInvestmentToday } from '../../src/domain/investment/positions'
+import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/view-model'
+import { buildMonthlyReportViewModel } from '../../src/domain/monthly-report/view-model'
+import { buildWealthViewModel } from '../../src/domain/wealth/view-model'
+import { formatMoney } from '../../src/lib/format'
+import type { Month } from '../../src/lib/month'
+import { buildNeonDashboardViewModel } from '../../src/neon/dashboard/view-model'
+import { wealthTimeline } from '../../src/neon/sections/wealth/evolution-range'
+import { closingEdits, holdings, monthTotals } from '../../src/neon/sections/wealth/view-model'
+import type { Instrument, Quote, State, Transaction } from '../../src/scripts/types'
+import { useFinancialStateStore } from '../../src/stores/financial-state'
+import { useWealthStore } from '../../src/stores/wealth'
+import { createTestPinia } from '../helpers/pinia'
+import { makeState } from '../helpers/state'
+
+// La inversión del mes en curso a mercado (#503, ADR 0013). Hoy es 20 de marzo de 2026.
+const TODAY = '2026-03-20'
+
+const instrument = (id: string): Instrument => ({
+  id,
+  type: 'etf',
+  symbol: id.toUpperCase(),
+  market: 'XETRA',
+  currency: 'EUR',
+  provider: 'yahoo',
+  active: true,
+})
+
+const quote = (instrumentId: string, price: number, status: Quote['status'] = 'fresh'): Quote => ({
+  instrumentId,
+  price,
+  currency: 'EUR',
+  timestamp: '2026-03-20T10:00:00Z',
+  fetchedAt: '2026-03-20T10:00:00Z',
+  dataType: 'unknown',
+  source: 'yahoo',
+  status,
+  isStale: status !== 'fresh',
+  previousClose: null,
+  changePercent: null,
+})
+
+function trade(
+  id: string,
+  date: string,
+  instrumentId: string,
+  units: number,
+  unitPrice: number,
+  side: 'buy' | 'sell' | 'opening' = 'buy',
+): Transaction {
+  const total = units * unitPrice
+  return {
+    id,
+    date,
+    month: Number(date.slice(5, 7)) as Month,
+    type: 'investment',
+    accountId: 'bank',
+    destinationAccountId: 'broker',
+    categoryId: null,
+    description: id,
+    amount: side === 'opening' ? 0 : side === 'sell' ? -total : total,
+    side,
+    units,
+    unitPrice,
+    instrumentId,
+  }
+}
+
+/** 10 títulos de VWCE comprados a 100 € en enero, que hoy cotizan a 120 €. */
+function portfolio(overrides: Partial<State> = {}, openingBalance = 0): State {
+  return makeState({
+    year: 2026,
+    currency: 'EUR',
+    accounts: [
+      { kind: 'cash', id: 'bank', name: 'Banco', openingBalance: 3000 },
+      { kind: 'investment', id: 'broker', name: 'Fondos', openingBalance },
+      { kind: 'liability', id: 'loan', name: 'Préstamo', openingBalance: 500 },
+    ],
+    categories: [],
+    instruments: [instrument('vwce'), instrument('fund'), instrument('gold')],
+    quotes: { vwce: quote('vwce', 120) },
+    transactions: [trade('t1', '2026-01-10', 'vwce', 10, 100)],
+    ...overrides,
+  })
+}
+
+const close = (month: Month, value: number, year = 2026) => ({
+  id: `close-${year}-${month}`,
+  year,
+  month,
+  balances: { broker: value },
+})
+
+const brokerToday = (state: State, date = TODAY) =>
+  buildInvestmentToday(state, { date }).accounts.get('broker')!
+
+const cover = (state: State, month: Month, date = TODAY) =>
+  buildInvestmentDashboardViewModel(state, month, 'simple', buildInvestmentToday(state, { date }))
+
+describe('la inversión del mes en curso, a mercado', () => {
+  it('10 títulos a 100 € que cotizan a 120 € valen 1.200 € y ganan un 20 % en toda la portada', () => {
+    const vm = cover(portfolio(), 3)
+
+    expect(vm).toMatchObject({ portfolioValue: 1200, investedCapital: 1000, gain: 200 })
+    expect(vm.displayReturn).toBeCloseTo(20)
+    expect(vm.accounts[0]).toMatchObject({ value: 1200, gain: 200, weight: 100 })
+    expect(vm.positions[0]).toMatchObject({ value: 1200, gain: 200, priced: true })
+    // Solo el último punto es de mercado: los meses anteriores siguen con lo aportado.
+    expect(vm.valueSeries[0].values).toEqual([0, 1000, 1000, 1200])
+    expect(vm.accounts[0].evolution.map((point) => point.value)).toEqual([0, 1000, 1000, 1200])
+  })
+
+  it('Inversión, Dashboard, Patrimonio, Objetivos y el informe dan la misma cifra aunque el mes esté cerrado', () => {
+    const state = portfolio({
+      wealthSnapshots: [close(3, 1050)],
+      goals: [
+        {
+          id: 'g',
+          key: 'short',
+          categoryId: null,
+          name: 'Colchón',
+          targetYear: 2026,
+          targetAmount: 9000,
+        },
+      ],
+    })
+    const investmentToday = buildInvestmentToday(state, { date: TODAY })
+    const wealth = buildWealthViewModel(state, 3, 2026, investmentToday)
+    const goals = buildGoalsViewModel(state, 3, new Date(2026, 2, 20), investmentToday)
+    const dashboard = buildNeonDashboardViewModel({
+      state,
+      pending: [],
+      range: '1a',
+      today: TODAY,
+      investmentToday,
+    })
+    const report = buildMonthlyReportViewModel({
+      state,
+      period: { from: '2026-02-01', to: '2026-02-28' },
+      filters: { search: '', types: [], accountIds: [] },
+      today: TODAY,
+      investmentToday,
+    })
+
+    // Neto: 2.000 € que quedan en el banco, 1.200 € de inversión y 500 € de deuda.
+    expect(cover(state, 3).portfolioValue).toBe(1200)
+    expect(monthTotals(wealth, 3)).toMatchObject({ investment: 1200, net: 2700 })
+    expect(holdings(wealth, 3)[1].total).toBe(formatMoney(1200))
+    expect(dashboard.investments.value).toBe(formatMoney(1200))
+    expect(dashboard.wealth.value).toBe(formatMoney(2700))
+    expect(dashboard.goals[0].width).toBeCloseTo((2700 / 9000) * 100, 1)
+    expect(goals.net.current).toBe(2700)
+    expect(goals.investment.rows.map((row) => row.current)).toEqual([1200, 1200, 0])
+    expect(report.position).toMatchObject({ investment: 1200, net: 2700 })
+  })
+
+  it('un cierre guardado manda en su mes cuando deja de ser el mes en curso', () => {
+    const state = portfolio({ wealthSnapshots: [close(3, 1050)] })
+
+    expect(cover(state, 3).portfolioValue).toBe(1200)
+    const april = cover(state, 4, '2026-04-02')
+    expect(april.valueSeries[0].values).toEqual([0, 1000, 1000, 1050, 1200])
+    expect(cover(state, 3, '2026-04-02')).toMatchObject({ portfolioValue: 1050, gain: 50 })
+  })
+
+  it('un año pasado no usa la cotización de hoy', () => {
+    const state = portfolio({
+      year: 2025,
+      transactions: [trade('t1', '2025-01-10', 'vwce', 10, 100)],
+      wealthSnapshots: [close(12, 1080, 2025)],
+    })
+
+    const vm = cover(state, 12, '2026-12-20')
+    expect(vm.portfolioValue).toBe(1080)
+    expect(vm.positions[0]).toMatchObject({ value: 1080, priced: false })
+  })
+})
+
+describe('evolución de una posición', () => {
+  it('acaba en el valor de hoy que enseña la posición, no en el último cierre mensual', () => {
+    const state = portfolio()
+
+    const [line] = buildPositionEvolution(
+      state,
+      'broker',
+      3,
+      { vwce: { closes: [90, 100, 105, 110], currency: 'EUR' } },
+      brokerToday(state).positions,
+    )
+    expect(line).toMatchObject({ values: [0, 1000, 1050, 1200], priced: true })
+  })
+})
+
+describe('evolución de una posición sin cotización', () => {
+  it('también acaba en el valor de hoy', () => {
+    const state = portfolio({
+      transactions: [
+        trade('t1', '2026-01-10', 'vwce', 10, 100),
+        trade('t2', '2026-01-12', 'fund', 6, 100),
+      ],
+    })
+    const lines = buildPositionEvolution(
+      state,
+      'broker',
+      3,
+      { vwce: { closes: [90, 100, 105, 110], currency: 'EUR' } },
+      brokerToday(state).positions,
+    )
+
+    expect(lines.find(({ instrumentId }) => instrumentId === 'fund')?.values.at(-1)).toBe(600)
+  })
+})
+
+describe('sin cotización de hoy', () => {
+  it('una cotización atrasada sigue valorando la cartera', () => {
+    const state = portfolio({ quotes: { vwce: quote('vwce', 120, 'stale') } })
+
+    expect(cover(state, 3).displayReturn).toBeCloseTo(20)
+  })
+
+  it('una cuenta sin ninguna cotización vale su último cierre más lo aportado después', () => {
+    const state = portfolio({
+      quotes: { vwce: quote('vwce', 0, 'unavailable') },
+      wealthSnapshots: [close(2, 1100)],
+      transactions: [
+        trade('t1', '2026-01-10', 'vwce', 10, 100),
+        trade('t2', '2026-03-05', 'fund', 1, 300),
+      ],
+    })
+
+    const account = brokerToday(state)
+    expect(account).toMatchObject({ value: 1400, quoted: false })
+    expect(account.positions.map((position) => position.value)).toEqual([1100, 300])
+  })
+})
+
+describe('cuenta mixta', () => {
+  // VWCE (cotiza) costó 1.000 €, el fondo 600 € y hay 400 € sin instrumento. Cerró febrero en 2.200 €.
+  const mixed = (price: number, extra: Transaction[] = []) =>
+    brokerToday(
+      portfolio(
+        {
+          quotes: { vwce: quote('vwce', price) },
+          transactions: [
+            trade('t1', '2026-01-10', 'vwce', 10, 100),
+            trade('t2', '2026-01-12', 'fund', 6, 100),
+            ...extra,
+          ],
+          wealthSnapshots: [close(2, 2200)],
+        },
+        400,
+      ),
+    )
+  const parts = ({ positions, other }: ReturnType<typeof mixed>) => ({
+    fund: positions.find((position) => position.instrumentId === 'fund')!.value,
+    other: other.value,
+  })
+
+  it('lo que no cotiza conserva su parte del cierre por mucho que suba lo que cotiza', () => {
+    // 2.200 € × 600/2.000 y × 400/2.000.
+    const own = { fund: 660, other: 440 }
+
+    expect(parts(mixed(120))).toEqual(own)
+    expect(mixed(120).value).toBe(2300)
+    expect(parts(mixed(500))).toEqual(own)
+    expect(mixed(500).value).toBe(6100)
+  })
+
+  it('sin movimientos desde el cierre vale justo el cierre, aunque sus partes se redondeen', () => {
+    // Las partes son 1.446,666… y dos de 206,666…: redondeadas suman 1.860,01 €.
+    const state = portfolio(
+      {
+        transactions: [
+          trade('t1', '2026-02-10', 'fund', 1, 100),
+          trade('t2', '2026-02-11', 'gold', 1, 100),
+        ],
+        wealthSnapshots: [close(4, 1860)],
+      },
+      700,
+    )
+
+    expect(brokerToday(state, '2026-05-20').value).toBe(1860)
+  })
+
+  it('operar con lo que cotiza después del cierre no cambia lo demás, y comprar lo demás suma su coste', () => {
+    const traded = mixed(120, [
+      trade('t3', '2026-03-02', 'gold', 1, 1000),
+      trade('t4', '2026-03-09', 'gold', 1, 1800, 'sell'),
+      trade('t5', '2026-03-10', 'vwce', 5, 110),
+      trade('t6', '2026-03-11', 'fund', 1, 100),
+    ])
+
+    expect(parts(traded)).toEqual({ fund: 760, other: 440 })
+    expect(traded.value).toBe(15 * 120 + 760 + 440)
+  })
+})
+
+describe('cerrar el mes en Patrimonio', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-03-20T12:00:00'))
+    setActivePinia(createTestPinia())
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('guarda el saldo que enseña el campo, no el valor de mercado', () => {
+    const state = portfolio()
+    useFinancialStateStore().replaceState(state)
+    const atMarket = buildWealthViewModel(
+      state,
+      3,
+      2026,
+      buildInvestmentToday(state, { date: TODAY }),
+    )
+
+    for (const { groups } of [useWealthStore().viewModel, atMarket]) {
+      expect(closingEdits(groups, () => undefined)).toContainEqual({ id: 'broker', value: 1000 })
+    }
+  })
+})
+
+describe('línea temporal de la cuenta', () => {
+  const nov2025 = trade('t1', '2025-11-10', 'vwce', 10, 100)
+  const opening = trade('t1', '2026-02-10', 'vwce', 10, 50, 'opening')
+
+  it.each([
+    ['títulos de otro año', nov2025, []],
+    ['una apertura', opening, []],
+    ['títulos de otro año y febrero cerrado', nov2025, [close(2, 1180)]],
+  ])('el saldo inicial es el valor de lo que ya se tenía: %s', (_, held, wealthSnapshots) => {
+    const state = portfolio({ transactions: [held], wealthSnapshots }, 1150)
+
+    expect(brokerToday(state)).toMatchObject({
+      value: 1200,
+      positions: [{ value: 1200, invested: 1150, gain: 50 }],
+      other: { value: 0, invested: 0 },
+    })
+    expect(cover(state, 3).uninstrumented).toEqual([])
+  })
+
+  it.each([
+    ['ya incluida en el saldo inicial', '2025-01-10', 1000],
+    ['con saldo inicial 0', '2025-11-10', 0],
+  ])('una compra de otro año %s cuenta una vez en lo puesto', (_, date, openingBalance) => {
+    const state = portfolio({ transactions: [trade('t1', date, 'vwce', 10, 100)] }, openingBalance)
+    const investmentToday = buildInvestmentToday(state, { date: TODAY })
+    const dashboard = buildNeonDashboardViewModel({
+      state,
+      pending: [],
+      range: '1a',
+      today: TODAY,
+      investmentToday,
+    })
+
+    const vm = cover(state, 3)
+    expect(vm).toMatchObject({ portfolioValue: 1200, investedCapital: 1000, gain: 200 })
+    expect(vm.valueSeries.map(({ values }) => values)).toEqual([
+      [1000, 1000, 1000, 1200],
+      [1000, 1000, 1000, 1000],
+    ])
+    expect(dashboard.investments).toMatchObject({
+      value: formatMoney(1200),
+      invested: formatMoney(1000),
+    })
+  })
+
+  it('en enero manda el cierre de diciembre, también para lo que no cotiza', () => {
+    const state = portfolio({
+      transactions: [
+        trade('t1', '2025-03-10', 'vwce', 10, 100),
+        trade('t2', '2025-03-11', 'fund', 6, 100),
+      ],
+      wealthSnapshots: [close(12, 1900, 2025)],
+    })
+    const fund = (date: string) =>
+      brokerToday(state, date).positions.find((position) => position.instrumentId === 'fund')?.value
+
+    expect(fund('2025-12-31')).toBe(712.5)
+    expect(fund('2026-01-01')).toBe(712.5)
+    expect(cover(state, 3).valueSeries[0].values.slice(0, 3)).toEqual([1900, 1900, 1900])
+  })
+
+  it('los gráficos que cruzan años leen la misma línea que Inversión', () => {
+    const state = portfolio({
+      transactions: [
+        trade('t1', '2024-11-10', 'vwce', 10, 100),
+        trade('t2', '2025-06-10', 'fund', 5, 100),
+      ],
+    })
+    const cashless = { ...state, accounts: state.accounts.filter(({ id }) => id === 'broker') }
+
+    const timeline = wealthTimeline(cashless, [], 2026)
+    const in2025 = timeline.filter(({ year }) => year === 2025).map(({ value }) => value)
+    expect(in2025.slice(4, 6)).toEqual([1000, 1500])
+    const dashboard = buildNeonDashboardViewModel({
+      state: cashless,
+      pending: [],
+      range: 'from-2025-5',
+      today: TODAY,
+      investmentToday: buildInvestmentToday(cashless, { date: TODAY }),
+    })
+    expect(dashboard.investments.chart.readings.slice(0, 2).map(({ value }) => value)).toEqual([
+      formatMoney(1000),
+      formatMoney(1500),
+    ])
+  })
+
+  it('el saldo que propone el cierre de un mes no cambia por estar ya cerrado', () => {
+    const state = portfolio(
+      {
+        transactions: [trade('t1', '2026-03-05', 'vwce', 10, 100)],
+        wealthSnapshots: [close(12, 1900, 2025), close(3, 5000)],
+      },
+      1000,
+    )
+
+    const { groups } = buildWealthViewModel(state, 3, 2026)
+    expect(groups[1].rows[0]).toMatchObject({ calculated: 2900, snapshot: 5000 })
+  })
+
+  it('cambiar de año no pierde lo aportado después del saldo inicial', () => {
+    const state = portfolio(
+      {
+        transactions: [trade('t1', '2026-02-10', 'fund', 10, 100)],
+        wealthSnapshots: [close(1, 1000)],
+      },
+      1000,
+    )
+
+    expect(brokerToday(state, '2026-12-31').value).toBe(2000)
+    expect(brokerToday(state, '2027-01-01').value).toBe(2000)
+  })
+})
+
+describe('vender lo que cotiza', () => {
+  const mixed = [
+    trade('t1', '2026-01-10', 'vwce', 10, 100),
+    trade('t2', '2026-01-12', 'fund', 6, 100),
+  ]
+  const sell = (units: number) => trade('sale', '2026-03-19', 'vwce', units, 120, 'sell')
+
+  it('venderlo todo con pérdida deja la cuenta a cero, sin fila «sin instrumento»', () => {
+    const sale = trade('sale', '2026-03-19', 'vwce', 10, 80, 'sell')
+    const state = portfolio({ transactions: [mixed[0], sale] })
+
+    expect(brokerToday(state).value).toBe(0)
+    expect(cover(state, 3).uninstrumented).toEqual([])
+  })
+
+  it('un mes pasado tampoco lista la ganancia de lo vendido como «sin instrumento»', () => {
+    const state = portfolio({ transactions: [...mixed, sell(10)] })
+
+    expect(cover(state, 3, '2026-04-02').uninstrumented).toEqual([])
+  })
+
+  it('sigue a cero mientras llegan las cotizaciones', () => {
+    const state = portfolio({ quotes: {}, transactions: [mixed[0], sell(10)] })
+
+    expect(brokerToday(state).value).toBe(0)
+  })
+
+  it.each([9, 10])('vender %i de 10 títulos no cambia lo que vale el fondo', (units) => {
+    const state = portfolio({
+      transactions: [...mixed, sell(units)],
+      wealthSnapshots: [close(2, 1600)],
+    })
+
+    const { positions, value } = brokerToday(state)
+    expect(positions.find((position) => position.instrumentId === 'fund')?.value).toBe(600)
+    expect(value).toBe(600 + (10 - units) * 120)
+  })
+
+  it.each([
+    ['mixta', mixed, 0, []],
+    ['mixta con cierre', mixed, 0, [close(2, 1600)]],
+    ['de otro año', [trade('t1', '2025-11-10', 'vwce', 10, 100), mixed[1]], 0, []],
+    [
+      'de otro año cerrada en diciembre',
+      [trade('t1', '2025-11-10', 'vwce', 10, 100)],
+      900,
+      [close(12, 1100, 2025)],
+    ],
+    ['con apertura', [trade('t1', '2026-01-10', 'vwce', 10, 50, 'opening'), mixed[1]], 1150, []],
+    ['con saldo inicial', mixed, 400, []],
+  ])(
+    'cuenta %s: vender a precio de hoy no cambia el neto y las secciones coinciden',
+    (_, transactions, openingBalance, wealthSnapshots) => {
+      const read = (sale: Transaction[]) => {
+        const state = portfolio(
+          { transactions: [...transactions, ...sale], wealthSnapshots },
+          openingBalance,
+        )
+        const investmentToday = buildInvestmentToday(state, { date: TODAY })
+        const wealth = buildWealthViewModel(state, 3, 2026, investmentToday)
+        const vm = cover(state, 3)
+        const { investments } = buildNeonDashboardViewModel({
+          state,
+          pending: [],
+          range: '1a',
+          today: TODAY,
+          investmentToday,
+        })
+        const totals = monthTotals(wealth, 3)
+
+        expect(totals.investment).toBe(vm.portfolioValue)
+        expect(investments.value).toBe(formatMoney(vm.portfolioValue))
+        if (vm.investedCapital > 0) {
+          expect(investments.invested).toBe(formatMoney(vm.investedCapital))
+        }
+        expect(holdings(wealth, 3)[1]).toMatchObject({
+          total: formatMoney(totals.investment),
+          rows: [{ value: formatMoney(totals.investment) }],
+        })
+        return totals.net
+      }
+
+      const before = read([])
+      expect([read([sell(4)]), read([sell(10)])]).toEqual([before, before])
+    },
+  )
+})

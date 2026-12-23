@@ -101,7 +101,12 @@ describe('adaptador de mercado server-side', () => {
       {},
       fetchMock,
     )
-    expect(quote).toMatchObject({ price: 120, status: 'stale', isStale: true })
+    expect(quote).toMatchObject({
+      price: 120,
+      status: 'stale',
+      isStale: true,
+      isFallback: true,
+    })
   })
 
   it('usa la autenticación Demo de CoinGecko y resuelve BTC como bitcoin', async () => {

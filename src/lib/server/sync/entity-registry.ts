@@ -282,6 +282,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       currency: 'currency',
       openingBalance: 'openingBalanceMinor',
       isArchived: 'isArchived',
+      isManualClose: 'isManualClose',
     },
     example: {
       command: {
@@ -291,6 +292,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         currency: 'EUR',
         openingBalance: 1234.56,
         isArchived: true,
+        isManualClose: true,
       },
       bootstrap: {
         id: 'contract-account',
@@ -299,6 +301,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         currency: 'EUR',
         openingBalance: 1234.56,
         isArchived: true,
+        isManualClose: true,
       },
       state: {
         id: 'contract-account',
@@ -306,6 +309,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         kind: 'cash',
         openingBalance: 1234.56,
         archived: true,
+        manualClose: true,
       },
       update: {
         command: {
@@ -314,6 +318,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           currency: 'USD',
           openingBalance: 4321.09,
           isArchived: false,
+          isManualClose: false,
         },
         bootstrap: {
           id: 'contract-account',
@@ -322,6 +327,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           currency: 'USD',
           openingBalance: 4321.09,
           isArchived: false,
+          isManualClose: false,
         },
         state: {
           id: 'contract-account',
@@ -349,6 +355,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           currency: stringOr(row.currency, 'EUR'),
           openingBalance: numberOr(row.openingBalance, 0),
           isArchived: Boolean(row.isArchived),
+          isManualClose: Boolean(row.isManualClose),
         })),
       restore: (userId, input) => accountsRepository.create(userId, input),
     },
@@ -473,6 +480,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           units: 10,
           unitPrice: 0.00001234,
           fee: 1.2,
+          exchange: { currency: 'GBP', rate: 1.268412345678, shownIn: 'operation' },
         },
       },
       bootstrap: {
@@ -494,7 +502,8 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           units: 10,
           unitPrice: 0.00001234,
           fee: 1.2,
-          currency: 'USD',
+          exchange: { currency: 'GBP', rate: 1.268412345678, shownIn: 'operation' },
+          currency: 'GBP',
         },
       },
       state: {
@@ -516,6 +525,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         units: 10,
         unitPrice: 0.00001234,
         fee: 1.2,
+        exchange: { currency: 'GBP', rate: 1.268412345678, shownIn: 'operation' },
       },
       update: {
         command: {
@@ -536,6 +546,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
             units: 3,
             unitPrice: 0.00009876,
             fee: 0.5,
+            exchange: { currency: 'CHF', rate: 1.1301, shownIn: 'base' },
           },
         },
         bootstrap: {
@@ -557,7 +568,8 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
             units: 3,
             unitPrice: 0.00009876,
             fee: 0.5,
-            currency: 'USD',
+            exchange: { currency: 'CHF', rate: 1.1301, shownIn: 'base' },
+            currency: 'CHF',
           },
         },
         state: {
@@ -579,6 +591,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           units: 3,
           unitPrice: 0.00009876,
           fee: 0.5,
+          exchange: { currency: 'CHF', rate: 1.1301, shownIn: 'base' },
         },
       },
     },

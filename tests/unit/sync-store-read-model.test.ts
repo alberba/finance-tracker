@@ -8,8 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../../src/scripts/demo-mode', () => ({ isDemoMode: () => false }))
 
 import { quoteSourceKey } from '../../src/domain/investment/symbol-matching'
-import { rememberQuotes } from '../../src/lib/client/market-memory'
+import { rememberQuotes, rememberRates } from '../../src/lib/client/market-memory'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
+import { useMarketStore } from '../../src/stores/market'
 import { useSyncStore } from '../../src/stores/sync'
 
 const EMPTY = {
@@ -267,6 +268,23 @@ describe('una visita de vuelta', () => {
     early('"otra"', new Response(null, { status: 304 }))
     await (await nextPage()).init('returning-early')
     expect(bootstraps()).toBe(1)
+  })
+
+  it('un precio recordado en otra divisa vuelve con su cambio, señalado como atrasado', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url === '/api/bootstrap' ? json(EMPTY) : json({ revision: 0, changes: [] }),
+      ),
+    )
+    rememberRates('returning-rates', {
+      'USD/EUR': { rate: 0.9, date: '2026-05-04', stale: false },
+    })
+    const market = useMarketStore()
+
+    await useSyncStore().init('returning-rates')
+
+    expect(market.fxRates).toEqual({ 'USD/EUR': { rate: 0.9, date: '2026-05-04', stale: true } })
   })
 
   it('un repintado no deshace un ajuste que aún va camino de la cola', async () => {

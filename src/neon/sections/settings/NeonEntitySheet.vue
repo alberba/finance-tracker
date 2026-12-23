@@ -18,6 +18,8 @@ const props = defineProps<{
     openingBalance: number
     /** An asset's quote ticker, and the symbol its movements carry. */
     ticker?: string
+    instrumentId?: string | null
+    quoted?: string
     symbol?: string
   } | null
 }>()
@@ -58,7 +60,7 @@ function submit(): void {
     ? actions.save(props.row, name.value, balance.value)
     : actions.add(name.value, balance.value, symbol.value)
   if (done && props.row && withSymbol.value && symbol.value.trim() !== (props.row.ticker ?? '')) {
-    actions.setTicker(props.row.id, symbol.value, props.row.symbol ?? '')
+    actions.setTicker(props.row.instrumentId ?? null, symbol.value, props.row.symbol ?? '')
   }
   if (done) open.value = false
 }
@@ -91,7 +93,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-meta font-bold'
         />
       </label>
       <label v-if="withSymbol" :class="labelClass">
-        Símbolo de cotización
+        Símbolo de cotización{{ row?.quoted && row.quoted !== row.name ? ` de ${row.quoted}` : '' }}
         <input
           v-model="symbol"
           name="symbol"

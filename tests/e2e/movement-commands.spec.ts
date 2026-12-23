@@ -78,7 +78,8 @@ test('editing an investment from Movimientos preserves its data after sync and r
       unitPrice: 120.5,
       units: 10,
       fee: 1.2,
-      movementCurrency: 'USD',
+      currency: 'USD',
+      exchangeRate: '0,9368',
       brokerName: 'MyInvestor',
     })
     expect((await (await created).json()).results[0].status).toBe('applied')
@@ -109,7 +110,9 @@ test('editing an investment from Movimientos preserves its data after sync and r
       units: 10,
       unitPrice: 120.5,
       fee: 1.2,
-      movementCurrency: 'USD',
+      amount: 1129.97,
+      movementCurrency: 'EUR',
+      exchange: { currency: 'USD', rate: 0.9368, shownIn: 'base' },
     })
   } finally {
     await context.close()

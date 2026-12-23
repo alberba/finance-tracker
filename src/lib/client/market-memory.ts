@@ -1,3 +1,5 @@
+import type { ExchangeRate, ExchangeRates } from '../../domain/investment/exchange-rates'
+import type { InstrumentCloses } from '../../domain/investment/month-end-prices'
 import type { Quote } from '../../scripts/types'
 
 /**
@@ -40,6 +42,40 @@ export function recallCloses(userId: string | null, key: string): number[] | nul
 
 export function rememberCloses(userId: string | null, key: string, closes: number[]): void {
   if (userId && closes.length) write(userId, `closes:${key}`, closes)
+}
+
+/** An instrument's closes with their rates, last seen under `key`; null when there are none. */
+export function recallSeries(userId: string | null, key: string): InstrumentCloses | null {
+  const series = (userId ? read(userId, `series:${key}`) : null) as Partial<InstrumentCloses> | null
+  if (!series || typeof series.currency !== 'string' || !Array.isArray(series.closes)) return null
+  return series.closes.every((close) => close === null || Number.isFinite(close))
+    ? (series as InstrumentCloses)
+    : null
+}
+
+export function rememberSeries(userId: string | null, key: string, series: InstrumentCloses): void {
+  if (userId && series.closes.length) write(userId, `series:${key}`, series)
+}
+
+/**
+ * The last exchange rates, so that a remembered price in another currency has
+ * its conversion. They come back as late: today's are still to be asked for.
+ */
+export function recallRates(userId: string | null): ExchangeRates {
+  const stored = userId ? read(userId, 'rates') : null
+  if (!stored || typeof stored !== 'object') return {}
+  return Object.fromEntries(
+    Object.entries(stored as Record<string, Partial<ExchangeRate> | null>).flatMap(
+      ([pair, value]) =>
+        Number.isFinite(value?.rate) && typeof value?.date === 'string'
+          ? [[pair, { rate: value.rate!, date: value.date, stale: true }]]
+          : [],
+    ),
+  )
+}
+
+export function rememberRates(userId: string | null, rates: ExchangeRates): void {
+  if (userId) write(userId, 'rates', rates)
 }
 
 function isRememberedQuote(value: unknown): value is RememberedQuote {

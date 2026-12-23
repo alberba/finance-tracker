@@ -1,3 +1,4 @@
+import type { MovementSet } from '../../../composables/useMovementSetRequest'
 import {
   carriesDestination,
   isSpending,
@@ -5,10 +6,16 @@ import {
   isTransfer,
   movementTypeOptions,
 } from '../../../domain/transactions/movement-types'
+import {
+  movementAmounts,
+  priceCurrencyOf,
+  type CurrencyAmount,
+} from '../../../domain/investment/operation-exchange'
 import { signedAmount, type MonthGroup } from '../../../domain/transactions/registry'
 import {
   formatDayMonth,
   formatDecimal,
+  formatExchangeRate,
   formatLongDate,
   formatMoney,
   formatMonthName,
@@ -45,6 +52,8 @@ export interface ExtraFilters {
   max: string
   /** One category, picked from the summary's split: an id, `null` for «Sin categoría», absent for none. */
   categoryId?: string | null
+  /** Only these movements, asked for from another section, and what they are. */
+  only?: MovementSet
 }
 
 export const NO_EXTRA_FILTERS: ExtraFilters = { date: '', min: '', max: '' }
@@ -74,6 +83,7 @@ export function extraMatcher(extra: ExtraFilters): (tx: Transaction) => boolean 
     if (min !== null && amount < min) return false
     if (max !== null && amount > max) return false
     if (extra.categoryId !== undefined && tx.categoryId !== extra.categoryId) return false
+    if (extra.only && !extra.only.ids.includes(tx.id)) return false
     return true
   }
 }
@@ -113,7 +123,11 @@ export function amountFilterLabel(extra: ExtraFilters, currency = 'EUR'): string
 
 export function hasExtraFilters(extra: ExtraFilters): boolean {
   return Boolean(
-    extra.date || extra.min.trim() || extra.max.trim() || extra.categoryId !== undefined,
+    extra.date ||
+    extra.min.trim() ||
+    extra.max.trim() ||
+    extra.categoryId !== undefined ||
+    extra.only,
   )
 }
 
@@ -165,10 +179,17 @@ export function amountTone(type: TransactionType): AmountTone {
   return AMOUNT_TONE[type]
 }
 
-/** A movement's amount as read: signed by its effect, plain for a saving. */
-export function movementAmount(tx: Pick<Transaction, 'type' | 'amount'>, currency = 'EUR'): string {
-  if (isTransfer(tx.type)) return formatMoney(Math.abs(Number(tx.amount) || 0), currency)
-  return formatSignedMoney(signedAmount(tx), currency)
+function amountText(type: TransactionType, { amount, currency }: CurrencyAmount): string {
+  if (isTransfer(type)) return formatMoney(Math.abs(amount), currency)
+  return formatSignedMoney(signedAmount({ type, amount }), currency)
+}
+
+/**
+ * A movement's amount as read: signed by its effect, plain for a saving, and
+ * in the currency its operation was saved to be read in.
+ */
+function movementAmount(tx: Transaction, currency = 'EUR'): string {
+  return amountText(tx.type, movementAmounts(tx, currency).main)
 }
 
 function plural(count: number, one: string, many: string): string {
@@ -218,6 +239,8 @@ export interface LedgerDayView {
 }
 
 export interface LedgerMonthView {
+  /** «2026-3»: the ledger can hold the same month of two years. */
+  key: string
   month: Month
   title: string
   /** «12 movimientos»; the net goes apart so it can take the figure font. */
@@ -259,6 +282,10 @@ export function ledgerRow(tx: Transaction, context: LedgerContext): LedgerRowVie
   }
 }
 
+export function ledgerMonthKey(year: number, month: Month): string {
+  return `${year}-${month}`
+}
+
 /** Month groups (already sorted) as ledger months, each split by day in their order. */
 export function buildLedgerMonths(groups: MonthGroup[], context: LedgerContext): LedgerMonthView[] {
   return groups.map((group) => {
@@ -277,6 +304,7 @@ export function buildLedgerMonths(groups: MonthGroup[], context: LedgerContext):
       day.net = formatSignedMoney(nets.get(day.date) ?? 0, context.currency)
     })
     return {
+      key: ledgerMonthKey(context.year, group.month),
       month: group.month,
       title: formatMonthYear(group.month, context.year),
       count: plural(group.count, 'movimiento', 'movimientos'),
@@ -460,14 +488,24 @@ export function movementDetail(
       fields.push({ label: 'Títulos', value: formatDecimal(Number(tx.units) || 0) })
       fields.push({
         label: 'Precio',
-        value: formatUnitPrice(Number(tx.unitPrice) || 0),
+        value: formatUnitPrice(Number(tx.unitPrice) || 0, tx.exchange?.currency),
       })
     }
     if (Number(tx.fee) > 0) {
       fields.push({
         label: 'Comisión',
-        value: formatMoney(Number(tx.fee) || 0, context.currency),
+        value: formatMoney(Number(tx.fee) || 0, tx.exchange?.currency ?? context.currency),
       })
+    }
+    const { other } = movementAmounts(tx, context.currency)
+    if (tx.exchange && other) {
+      fields.push(
+        {
+          label: 'Cambio',
+          value: `1 ${tx.exchange.currency} = ${formatExchangeRate(tx.exchange.rate)} ${context.currency}`,
+        },
+        { label: `Importe en ${other.currency}`, value: amountText(tx.type, other) },
+      )
     }
   }
   const dateMonth = Number(tx.date.slice(5, 7))
@@ -601,6 +639,7 @@ export function movementProvenanceView(
   const providerId = provenance.provider ?? null
   const providerName = providerId ? providerDisplayName(providerId) : null
   const currency = tx.movementCurrency || context.currency || 'EUR'
+  const priceCurrency = priceCurrencyOf(tx, currency)
   const executedTotal = formatMoney(Math.abs(Number(tx.amount) || 0), currency)
   const comparison: ProvenanceComparisonRow[] = []
   if (occurrence) {
@@ -624,12 +663,12 @@ export function movementProvenanceView(
         label: 'Precio',
         planned:
           occurrence.unitPrice != null ? formatUnitPrice(occurrence.unitPrice, currency) : '—',
-        executed: tx.unitPrice != null ? formatUnitPrice(tx.unitPrice, currency) : '—',
+        executed: tx.unitPrice != null ? formatUnitPrice(tx.unitPrice, priceCurrency) : '—',
       })
       comparison.push({
         label: 'Comisión',
         planned: occurrence.fee != null ? formatMoney(occurrence.fee, currency) : '—',
-        executed: tx.fee != null ? formatMoney(tx.fee, currency) : '—',
+        executed: tx.fee != null ? formatMoney(tx.fee, priceCurrency) : '—',
       })
     }
   }

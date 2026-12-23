@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { computeInvestmentValue } from '../../src/domain/investment/calculations'
+import { accountLedgers } from '../../src/domain/investment/account-ledger'
+import { accountValuesAt } from '../../src/domain/investment/calculations'
 import {
   buildAccountPositions,
   buildUninstrumentedHoldings,
@@ -92,6 +93,9 @@ function crypto(overrides: Record<string, unknown> = {}): State {
 const inAccount = (positions: ReturnType<typeof buildAccountPositions>, id: string) =>
   positions.filter((position) => position.accountId === id)
 
+const marchValue = (state: State, accountId: string) =>
+  accountValuesAt(accountLedgers(state))(2026, 3)(accountId)
+
 describe('buildAccountPositions', () => {
   it('muestra todas las posiciones de una cuenta, cada una con sus títulos, precio medio e invertido', () => {
     const positions = inAccount(buildAccountPositions(crypto(), 3), 'crypto')
@@ -142,25 +146,6 @@ describe('buildAccountPositions', () => {
     expect(btc).toMatchObject({ value: 10000, priced: true, gain: 6000 })
     expect(eth).toMatchObject({ value: 2000, priced: true, gain: 1000 })
     expect(btc.weight).toBeCloseTo((10000 / 12000) * 100)
-  })
-
-  it('una posición sin cotización se queda con lo que no cubren las valoradas', () => {
-    // BTC cotiza a 5.000 (10.000 con 2 títulos). La cuenta vale 12.000: ETH recoge los 2.000 restantes.
-    const state = crypto({
-      quotes: { 'i-btc': quote('i-btc', 5000) },
-      wealthSnapshots: [{ id: 'snap-2026-03', year: 2026, month: 3, balances: { crypto: 12000 } }],
-    })
-
-    const positions = inAccount(buildAccountPositions(state, 3, { quotes: true }), 'crypto')
-
-    expect(positions.find((position) => position.symbol === 'BTC')).toMatchObject({
-      value: 10000,
-      priced: true,
-    })
-    expect(positions.find((position) => position.symbol === 'ETH')).toMatchObject({
-      value: 2000,
-      priced: false,
-    })
   })
 
   it('ignora una cotización no disponible', () => {
@@ -300,8 +285,8 @@ describe('cuenta de inversión destino del movimiento', () => {
     expect(positions.map((position) => [position.accountId, position.symbol])).toEqual([
       ['bitvavo', 'ETH'],
     ])
-    expect(computeInvestmentValue(state, 'bitvavo', 3)).toBe(200)
-    expect(computeInvestmentValue(state, 'crypto', 3)).toBe(0)
+    expect(marchValue(state, 'bitvavo')).toBe(200)
+    expect(marchValue(state, 'crypto')).toBe(0)
   })
 
   it('un instrumento comprado en dos cuentas es una posición en cada una', () => {
@@ -336,8 +321,8 @@ describe('cuenta de inversión destino del movimiento', () => {
     ])
 
     expect(buildAccountPositions(state, 3)).toEqual([])
-    expect(computeInvestmentValue(state, 'oro', 3)).toBe(0)
-    expect(computeInvestmentValue(state, 'crypto', 3)).toBe(0)
+    expect(marchValue(state, 'oro')).toBe(0)
+    expect(marchValue(state, 'crypto')).toBe(0)
   })
 
   it('una cuenta destino que ya no existe no atribuye el movimiento a ninguna cuenta', () => {
@@ -349,7 +334,7 @@ describe('cuenta de inversión destino del movimiento', () => {
     ])
 
     expect(buildAccountPositions(state, 3)).toEqual([])
-    expect(computeInvestmentValue(state, 'crypto', 3)).toBe(0)
+    expect(marchValue(state, 'crypto')).toBe(0)
   })
 })
 

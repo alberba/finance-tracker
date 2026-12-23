@@ -1,9 +1,7 @@
-import {
-  computeInvestedCapitalByAsset,
-  computeInvestmentValue,
-} from '../../../domain/investment/calculations'
 import { getContributionEntriesFromSnapshots } from '../../../domain/investment/contributions'
 import { isTrade } from '../../../domain/transactions/movement-types'
+import { convertedFee } from '../../../domain/investment/operation-exchange'
+import type { AccountPosition } from '../../../domain/investment/positions'
 import type { QuoteStatusSummary } from '../../../domain/investment/quote-status'
 import type {
   InvestmentDashboardViewModel,
@@ -21,7 +19,7 @@ import {
 } from '../../../lib/format'
 import { computeContributionMetrics, type ContributionEntry } from '../../../lib/finance-core'
 import type { InvestmentGrouping } from '../../../lib/investment-grouping'
-import { ALL_MONTHS, YEAR_START, type Month, type MonthOrStart } from '../../../lib/month'
+import { ALL_MONTHS, type Month } from '../../../lib/month'
 import { toSnapshotDate } from '../../../scripts/contribution-workflow'
 import { niceStep } from '../../ui/line-chart'
 import type { State } from '../../../scripts/types'
@@ -56,6 +54,45 @@ export function resultFigures(figures: { gain: number; invested: number; returnP
 export const UNPRICED_NOTE =
   'Sin cotización: el valor es la parte que le toca del valor de la cuenta.'
 
+/** How a position in another currency reached its value, written out. */
+export interface ConversionLine {
+  /** «2.000,00 US$», what it is worth in its own currency. */
+  amount: string
+  /** «cambio 0,9368 del 23 dic 2026», or what is wrong with it. */
+  rate: string
+  /** The rate is late or missing. */
+  warning: boolean
+  title?: string
+}
+
+/** Null for a position priced in the base currency. */
+export function conversionLine({
+  conversion,
+}: Pick<AccountPosition, 'conversion'>): ConversionLine | null {
+  if (!conversion) return null
+  const amount = formatMoney(conversion.amount, conversion.currency)
+  const { rate } = conversion
+  if (!rate) {
+    return {
+      amount,
+      rate: 'sin tipo de cambio, valor estimado',
+      warning: true,
+      title: 'Sin tipo de cambio: el valor es la parte que le toca del valor de la cuenta.',
+    }
+  }
+  // Four decimals, or the figures that matter of a small unit (0,005786 for the yen).
+  const figure = formatNumber(rate.rate, rate.rate < 0.1 ? 6 : 4)
+  const date = formatShortDate(rate.date)
+  return rate.stale
+    ? {
+        amount,
+        rate: `cambio atrasado: ${figure} del ${date}`,
+        warning: true,
+        title: 'No se pudo consultar el tipo de hoy: se usa el último conocido.',
+      }
+    : { amount, rate: `cambio ${figure} del ${date}`, warning: false }
+}
+
 /** The text colour of each tone. */
 export const TONE_TEXT: Record<Tone, string> = {
   gain: 'text-gain',
@@ -66,6 +103,11 @@ export const TONE_TEXT: Record<Tone, string> = {
 /** «+17,5 %»: the cover's percentages carry one decimal and always a sign. */
 export function signedPct(value: number, digits = 1): string {
   return formatPercent(value, { digits, signed: true })
+}
+
+/** A simple return; «—» when nothing went in, for «0 %» would say it neither won nor lost. */
+function returnText(pct: number, invested: number): string {
+  return invested > 0 ? signedPct(pct) : '—'
 }
 
 export interface PeriodFigure {
@@ -93,7 +135,7 @@ export function periodFigures(
     {
       key: 'return',
       label: isSimple ? 'Rentabilidad' : 'Rentabilidad TWR',
-      value: signedPct(isSimple ? vm.displayReturn : twr),
+      value: isSimple ? returnText(vm.displayReturn, vm.investedCapital) : signedPct(twr),
       sub: isSimple ? formatSignedMoney(vm.gain) : '',
       tone: toneOf(isSimple ? vm.gain : twr),
     },
@@ -476,8 +518,9 @@ export function leadFigure(
   const worth = at === null ? vm.portfolioValue : values[at]
   let gain = vm.gain
   let ret = isSimple ? vm.displayReturn : (twr.at(-1) ?? 0)
+  let invested = vm.investedCapital
   if (at !== null) {
-    const invested = vm.valueSeries[1].values[at]
+    invested = vm.valueSeries[1].values[at]
     gain = worth - invested
     ret = isSimple ? (invested > 0 ? (gain / invested) * 100 : 0) : (twr[at] ?? 0)
   }
@@ -487,7 +530,7 @@ export function leadFigure(
     gain: isSimple
       ? `${gain > 0.005 ? '+' : gain < -0.005 ? MINUS : ''}${wholeMoney(Math.abs(gain))}`
       : '',
-    ret: signedPct(ret),
+    ret: isSimple ? returnText(ret, invested) : signedPct(ret),
     tone: toneOf(shown),
     falling: shown < -0.005,
     when: at === null ? null : at === 0 ? `Inicio de ${year}` : `${MONTH_ABBR[at - 1]} ${year}`,
@@ -614,16 +657,11 @@ export function sparkPath(values: readonly number[]): string {
  * evolution is the period's: from the year's opening value, discounting what
  * went in since, so a purchase doesn't read as a gain.
  */
-export function accountRows(
-  state: State,
-  vm: InvestmentDashboardViewModel,
-  month: Month,
-): AccountRow[] {
-  const points: MonthOrStart[] = [YEAR_START, ...ALL_MONTHS.filter((m) => m <= month)]
+export function accountRows(vm: InvestmentDashboardViewModel): AccountRow[] {
   return vm.accounts.map((account) => {
-    const values = points.map((point) => computeInvestmentValue(state, account.id, point))
-    const invested = points.map((point) => computeInvestedCapitalByAsset(state, account.id, point))
-    const last = points.length - 1
+    const values = account.evolution.map((point) => point.value)
+    const invested = account.evolution.map((point) => point.invested)
+    const last = values.length - 1
     const flows = invested[last] - invested[0]
     const base = values[0] + Math.max(0, flows)
     const changeValue = base > 0 ? ((values[last] - values[0] - flows) / base) * 100 : 0
@@ -636,9 +674,7 @@ export function accountRows(
       weight: formatPercent(account.weight, { digits: 1 }),
       weightPct: account.weight,
       value: formatMoney(account.value),
-      gain: formatSignedMoney(account.gain),
-      ret: signedPct(account.returnPct),
-      tone: toneOf(account.gain),
+      ...resultFigures(account),
       spark: sparkPath(values.map((value, index) => value - invested[index])),
       change,
       changeTone: toneOf(changeValue),
@@ -716,7 +752,7 @@ export function feeRows(state: State, month: Month, investedCapital: number): Ca
   const prefix = `${state.year}-`
   const fees = state.transactions
     .filter((tx) => isTrade(tx.type) && tx.date.startsWith(prefix) && tx.month <= month)
-    .reduce((sum, tx) => sum + (Number(tx.fee) || 0), 0)
+    .reduce((sum, tx) => sum + convertedFee(tx), 0)
   return [
     { label: `Pagadas en ${state.year}`, value: formatMoney(round2(fees)), tone: 'neutral' },
     {

@@ -1,11 +1,16 @@
 import { ref, shallowRef } from 'vue'
 
+import type { OpeningBefore } from '../domain/investment/opening'
 import type { InvestmentSide, PendingMovement } from '../scripts/types'
 
 /** What an investment opened from an asset starts with: its operation and the asset's last one. */
 export interface InvestmentEntryPreset {
   side: InvestmentSide
   symbol: string
+  /** The instrument `symbol` stands for: two markets can share it. */
+  instrumentId?: string
+  /** An opening whose titles are those held before then: it says so and proposes its date. */
+  before?: OpeningBefore
   categoryId: string | null
   accountId?: string
   /** The investment account the asset is: where the operation lands. */
@@ -24,6 +29,8 @@ const open = ref(false)
 const pending = shallowRef<PendingMovement | null>(null)
 const investmentPreset = shallowRef<InvestmentEntryPreset | null>(null)
 let returnFocusTo: HTMLElement | null = null
+/** Where the focus goes when what opened the sheet is gone by the time it closes. */
+let focusFallback: (() => HTMLElement | null) | null = null
 
 export function useEntrySheet() {
   return {
@@ -35,12 +42,18 @@ export function useEntrySheet() {
     openEntrySheet(source?: MouseEvent | HTMLElement): void {
       pending.value = null
       investmentPreset.value = null
+      focusFallback = null
       const trigger = source instanceof HTMLElement ? source : source?.currentTarget
       returnFocusTo = trigger instanceof HTMLElement ? trigger : null
       open.value = true
     },
-    /** Opens the sheet on a purchase or a sale of one asset, already filled in. */
-    openInvestmentEntry(preset: InvestmentEntryPreset, event?: MouseEvent): void {
+    /** Opens the sheet on an operation of one asset, already filled in. */
+    openInvestmentEntry(
+      preset: InvestmentEntryPreset,
+      event?: MouseEvent,
+      fallback?: () => HTMLElement | null,
+    ): void {
+      focusFallback = fallback ?? null
       pending.value = null
       investmentPreset.value = preset
       returnFocusTo = event?.currentTarget instanceof HTMLElement ? event.currentTarget : null
@@ -53,12 +66,19 @@ export function useEntrySheet() {
      */
     openPendingEdit(item: PendingMovement, returnTo?: HTMLElement | null): void {
       pending.value = { ...item }
+      focusFallback = null
       investmentPreset.value = null
       returnFocusTo = returnTo ?? null
       open.value = true
     },
     closeEntrySheet(): void {
       open.value = false
+    },
+    /** The element that takes the focus when the one that opened the sheet is gone. */
+    takeFocusFallback(): HTMLElement | null {
+      const element = focusFallback?.() ?? null
+      focusFallback = null
+      return element
     },
     /** Hands over, once, the element that should take the focus back on close. */
     takeReturnFocus(): HTMLElement | null {
