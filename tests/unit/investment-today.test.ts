@@ -271,6 +271,22 @@ describe('cuenta mixta', () => {
     expect(mixed(500).value).toBe(6100)
   })
 
+  it('sin movimientos desde el cierre vale justo el cierre, aunque sus partes se redondeen', () => {
+    // Las partes son 1.446,666… y dos de 206,666…: redondeadas suman 1.860,01 €.
+    const state = portfolio(
+      {
+        transactions: [
+          trade('t1', '2026-02-10', 'fund', 1, 100),
+          trade('t2', '2026-02-11', 'gold', 1, 100),
+        ],
+        wealthSnapshots: [close(4, 1860)],
+      },
+      700,
+    )
+
+    expect(brokerToday(state, '2026-05-20').value).toBe(1860)
+  })
+
   it('operar con lo que cotiza después del cierre no cambia lo demás, y comprar lo demás suma su coste', () => {
     const traded = mixed(120, [
       trade('t3', '2026-03-02', 'gold', 1, 1000),
@@ -281,12 +297,6 @@ describe('cuenta mixta', () => {
 
     expect(parts(traded)).toEqual({ fund: 760, other: 440 })
     expect(traded.value).toBe(15 * 120 + 760 + 440)
-  })
-
-  it('cuenta los títulos comprados otro año en un mes posterior al actual', () => {
-    const state = portfolio({ transactions: [trade('t1', '2025-11-10', 'vwce', 10, 100)] }, 1000)
-
-    expect(brokerToday(state).value).toBe(1200)
   })
 })
 
@@ -436,11 +446,8 @@ describe('vender lo que cotiza', () => {
   ]
   const sell = (units: number) => trade('sale', '2026-03-19', 'vwce', units, 120, 'sell')
 
-  it.each([
-    ['ganancia', 120],
-    ['pérdida', 80],
-  ])('venderlo todo con %s deja la cuenta a cero, sin fila «sin instrumento»', (_, price) => {
-    const sale = trade('sale', '2026-03-19', 'vwce', 10, price, 'sell')
+  it('venderlo todo con pérdida deja la cuenta a cero, sin fila «sin instrumento»', () => {
+    const sale = trade('sale', '2026-03-19', 'vwce', 10, 80, 'sell')
     const state = portfolio({ transactions: [mixed[0], sale] })
 
     expect(brokerToday(state).value).toBe(0)

@@ -57,6 +57,8 @@ El efectivo y los pasivos siguen leyendo cada año por separado.
 - Guardar el primer cierre de un año anterior adelanta el comienzo de la cuenta: los movimientos de ese
   año, que estaban dentro del saldo inicial, pasan a sumar. Sin ningún cierre, el comienzo avanza con
   cada año nuevo y lo aportado el año anterior pasa a estar dentro del saldo.
+- El coste de una apertura en otra divisa se convierte con el tipo de hoy, así que lo puesto en esa
+  posición varía con el tipo. El total puesto en la cuenta no cambia.
 - Un mes pasado sin cierre usa el valor contable, que puede quedar negativo si en él se vendió todo con
   ganancia.
 - Un Instrumento sin fuente de precio cuenta hoy como no cotizado y sale del cierre. El precio de su

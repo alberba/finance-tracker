@@ -440,18 +440,21 @@ function accountsToday(
     const restTotal = sum(rest.byInstrument.values()) + rest.other
     const scale = book === null ? 1 : restTotal > 0 ? Math.max(0, book) / restTotal : 0
 
-    const positions = own.map(({ holding, price }) =>
+    const values = own.map(({ holding, price }) =>
+      price.unit === null
+        ? (rest.byInstrument.get(holding.instrument.id) ?? 0) * scale
+        : holding.units * price.unit,
+    )
+    const positions = own.map(({ holding, price }, index) =>
       toPosition(holding, {
-        value:
-          price.unit === null
-            ? (rest.byInstrument.get(holding.instrument.id) ?? 0) * scale
-            : holding.units * price.unit,
+        value: values[index],
         priced: price.unit !== null,
         conversion: price.conversion,
       }),
     )
-    const positionsValue = sum(positions.map((position) => position.value))
-    const other = round2(book === null ? rest.other : book - positionsValue)
+    // The total adds the parts before rounding them: it may be a cent away from what they show.
+    const positionsValue = sum(values)
+    const other = book === null ? rest.other : book - positionsValue
     // What was sold out left its result in the account's capital, not in money with no instrument.
     const otherInvested =
       book === null
@@ -462,7 +465,7 @@ function accountsToday(
       value: round2(positionsValue + other),
       quoted: own.some(({ price }) => price.unit !== null),
       positions: weighted(positions),
-      other: { accountId, invested: round2(otherInvested), value: other },
+      other: { accountId, invested: round2(otherInvested), value: round2(other) },
     })
   }
   return result
