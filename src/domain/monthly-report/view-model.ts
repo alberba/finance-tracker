@@ -211,9 +211,11 @@ export function buildMonthlyReportViewModel(input: {
   }))
 
   const month = asMonth(Number(today.slice(5, 7))) ?? 12
+  // The position is today's, whatever year the app has open.
+  const year = Number(today.slice(0, 4))
   const wealth = wealthTotals(
     state.accounts,
-    accountValuesAt(accountLedgers(state), investmentToday)(state.year, month),
+    accountValuesAt(accountLedgers({ ...state, year }), investmentToday)(year, month),
   )
 
   return {

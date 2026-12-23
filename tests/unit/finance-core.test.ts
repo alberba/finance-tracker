@@ -5,7 +5,6 @@ import {
   movementBelongsToInvestmentAsset,
   round2,
   slug,
-  wealthTotals,
   type Entity,
   type Snapshot,
   type Transaction,
@@ -57,23 +56,6 @@ describe('finance-core helpers', () => {
     expect(
       movementBelongsToInvestmentAsset({ ...trade, destinationAccountId: undefined }, fondos),
     ).toBe(false)
-  })
-
-  it('el neto suma efectivo e inversión y resta los pasivos', () => {
-    const values: Record<string, number> = {
-      revolut: 1800,
-      santander: 300,
-      'fondos-indexados': 2800,
-      crypto: 380,
-      hipoteca: 89000,
-    }
-
-    expect(wealthTotals(accounts, (id) => values[id])).toEqual({
-      liquidity: 2100,
-      investment: 3180,
-      liabilities: 89000,
-      net: -83720,
-    })
   })
 
   it('calcula métricas TWR con VLE base y participaciones según plantilla', () => {

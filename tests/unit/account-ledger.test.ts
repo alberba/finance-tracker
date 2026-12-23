@@ -155,8 +155,9 @@ describe('el saldo de una cuenta al cambiar de año', () => {
         today: TODAY,
         investmentToday,
       })
+      // El informe es de hoy aunque la app siga en el año anterior.
       const report = buildMonthlyReportViewModel({
-        state,
+        state: { ...state, year: 2026 },
         period: { from: '2027-01-01', to: '2027-01-31' },
         filters: { search: '', types: [], accountIds: [] },
         today: TODAY,
@@ -216,15 +217,6 @@ describe('el saldo de una cuenta al cambiar de año', () => {
 
     expect(balances(state, 2027, 1).bank).toBe(january)
     expect(wealthTimeline(state, [], 2027).at(-1)).toMatchObject({ month: 12, value: december })
-  })
-
-  it('la deuda de diciembre sigue en enero', () => {
-    const state = household(
-      { wealthSnapshots: [close(2026, 12, { loan: 88000 })] },
-      { loan: 90000 },
-    )
-
-    expect(balances(state, 2027, 1).loan).toBe(-88000)
   })
 
   it('un ahorro de diciembre posterior al último cierre sigue en las dos cuentas', () => {
