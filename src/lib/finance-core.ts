@@ -32,6 +32,8 @@ export interface Entity {
   kind?: 'cash' | 'investment' | 'liability'
   /** Retired: kept so its history resolves, never offered for new movements. */
   archived?: boolean
+  /** Kept by hand: the month close does not say what it lacks (#703). */
+  manualClose?: boolean
 }
 
 /** The accounts still offered for new movements: the archived ones stay out. */

@@ -63,10 +63,11 @@ async function isReferenced(
 
 export type AccountRow = Omit<
   typeof accounts.$inferSelect,
-  'openingBalanceMinor' | 'isArchived'
+  'openingBalanceMinor' | 'isArchived' | 'isManualClose'
 > & {
   openingBalance: number
   isArchived: boolean
+  isManualClose: boolean
 }
 export type CategoryRow = typeof categories.$inferSelect
 export type TwrLiquidityAccountRow = typeof twrLiquidityAccounts.$inferSelect
@@ -79,6 +80,7 @@ export interface CreateAccountInput {
   currency: string
   openingBalance: number
   isArchived?: boolean
+  isManualClose?: boolean
 }
 
 export interface UpdateAccountInput {
@@ -87,6 +89,7 @@ export interface UpdateAccountInput {
   currency?: string
   openingBalance?: number
   isArchived?: boolean
+  isManualClose?: boolean
 }
 
 function toAccountRow(row: typeof accounts.$inferSelect): AccountRow {
@@ -94,6 +97,7 @@ function toAccountRow(row: typeof accounts.$inferSelect): AccountRow {
     ...row,
     openingBalance: fromMinorUnits(row.openingBalanceMinor, row.currency),
     isArchived: fromFlag(row.isArchived),
+    isManualClose: fromFlag(row.isManualClose),
   }
 }
 
@@ -124,6 +128,7 @@ async function createSql(db: Db, userId: string, input: CreateAccountInput): Pro
       currency: input.currency,
       openingBalanceMinor: toMinorUnits(input.openingBalance, input.currency),
       isArchived: toFlag(input.isArchived),
+      isManualClose: toFlag(input.isManualClose),
       createdAt: now,
       updatedAt: now,
     })
@@ -152,6 +157,7 @@ async function updateSql(
       currency: nextCurrency,
       openingBalanceMinor: toMinorUnits(nextOpeningBalance, nextCurrency),
       isArchived: toFlag(input.isArchived, existing.isArchived ? 1 : 0),
+      isManualClose: toFlag(input.isManualClose, existing.isManualClose ? 1 : 0),
       updatedAt: nowIso(),
       version: existing.version + 1,
     })
@@ -232,6 +238,7 @@ async function bulkInsertSql(
         currency: input.currency,
         openingBalanceMinor: toMinorUnits(input.openingBalance, input.currency),
         isArchived: toFlag(input.isArchived),
+        isManualClose: toFlag(input.isManualClose),
         createdAt: now,
         updatedAt: now,
       })),

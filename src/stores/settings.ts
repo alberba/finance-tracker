@@ -16,6 +16,7 @@ import {
 import {
   publishAccountCreate,
   publishAccountKindChange,
+  publishAccountManualClose,
   publishAccountRemove,
   publishAccountUpdate,
   syncTwrLiquidityAccounts,
@@ -274,6 +275,17 @@ export const useSettingsStore = defineStore('settings', () => {
     return true
   }
 
+  /** Marks an account to be kept by hand, or no longer: the close says nothing of what it lacks (#703). */
+  function setManualClose(id: string, manual: boolean): void {
+    financialStateStore.commitState((draft) => {
+      const item = draft.accounts.find((entry) => entry.id === id)
+      if (!item) return
+      if (manual) item.manualClose = true
+      else delete item.manualClose
+    })
+    void useSyncStore().runIntention(publishAccountManualClose(id), undefined)
+  }
+
   /** What keeps an account as the destination of savings, in words; empty when nothing does. */
   function savingDestinationUse(accountId: string): string {
     const state = financialStateStore.state
@@ -524,6 +536,7 @@ export const useSettingsStore = defineStore('settings', () => {
     saveEntity,
     removeEntity,
     changeEntityKind,
+    setManualClose,
     addCategory,
     renameCategory,
     removeCategory,
