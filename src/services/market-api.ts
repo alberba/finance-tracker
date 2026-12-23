@@ -84,10 +84,11 @@ export const fetchInstrumentCloses = (
   return requestApiJson<Partial<InstrumentCloses>>(`/api/market/closes?${params.toString()}`, {
     fallbackMessage: 'No se pudo cargar el histórico',
   }).pipe(
-    Effect.map(({ closes = [], currency = instrument.currency, rates }) => ({
+    Effect.map(({ closes = [], currency = instrument.currency, rates, lateRates }) => ({
       closes,
       currency,
       rates,
+      lateRates,
     })),
   )
 }

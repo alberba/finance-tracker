@@ -23,8 +23,3 @@ export function parseInstrumentQuery(params: URLSearchParams): InstrumentQuoteSo
 export function isMarketYear(year: number): boolean {
   return Number.isInteger(year) && year >= 1990 && year <= 2100
 }
-
-/** An ISO 4217 code, the only thing about a user that reaches the exchange rate sources. */
-export function isCurrencyCode(value: unknown): value is string {
-  return typeof value === 'string' && /^[A-Z]{3}$/.test(value)
-}

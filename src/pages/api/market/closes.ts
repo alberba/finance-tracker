@@ -2,15 +2,12 @@ import type { APIRoute } from 'astro'
 import { Effect } from 'effect'
 
 import { getDb } from '../../../db/client'
+import { isCurrencyCode } from '../../../domain/investment/exchange-rates'
 import { requirePrincipal, withApiErrorHandling } from '../../../lib/server/api-auth'
 import { loadInstrumentCloses } from '../../../lib/server/benchmark-history'
 import { loadMonthEndRates } from '../../../lib/server/exchange-rates'
 import { createJsonResponse } from '../../../lib/server/json-response'
-import {
-  isCurrencyCode,
-  isMarketYear,
-  parseInstrumentQuery,
-} from '../../../lib/server/market-params'
+import { isMarketYear, parseInstrumentQuery } from '../../../lib/server/market-params'
 import { runServer } from '../../../lib/server/runtime'
 
 const json = createJsonResponse('private, max-age=3600')
@@ -18,10 +15,10 @@ const json = createJsonResponse('private, max-age=3600')
 const provisional = createJsonResponse('private, max-age=30')
 
 // GET /api/market/closes?symbol=MSFT&type=stock&currency=USD&year=2026&base=EUR
-// → { closes, currency, rates }: the instrument's previous December close, then
-// each month close of the year, in `currency`, and what one unit of it was worth
-// in `base` at each one (null where it is not known). No `rates` when both are
-// the same.
+// → { closes, currency, rates, lateRates }: the instrument's previous December
+// close, then each month close of the year, in `currency`, what one unit of it was
+// worth in `base` at each one (null where it is not known) and which of those are
+// late. No `rates` when both are the same.
 export const GET: APIRoute = async ({ url, locals }) =>
   withApiErrorHandling('/api/market/closes', async () => {
     requirePrincipal(locals)
@@ -43,6 +40,7 @@ export const GET: APIRoute = async ({ url, locals }) =>
         closes,
         currency,
         rates: rates.map((rate) => rate?.rate ?? null),
+        lateRates: rates.flatMap((rate, month) => (rate?.stale ? [month] : [])),
       })
     } catch (error) {
       console.error('[market/closes] History lookup failed', error)

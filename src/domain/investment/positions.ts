@@ -176,9 +176,9 @@ interface AccountBreakdown {
 /**
  * Splits each investment account's value between its positions and what no
  * position explains. A position with a quote is worth units × price; the rest
- * (no quote, or no rate to convert it) share what the quoted ones leave of the account's value in proportion to what
- * they cost, and the capital of movements that are no position keeps its own
- * share.
+ * (no quote, or no rate to convert it) share what the quoted ones leave of the
+ * account's value in proportion to what they cost, and the capital of
+ * movements that are no position keeps its own share.
  */
 function breakdownAccounts(
   state: State,

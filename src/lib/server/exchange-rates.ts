@@ -7,11 +7,12 @@
  * last saved rate, marked as stale. Never a made-up one: no rate is null.
  */
 
-import { Effect } from 'effect'
+import { Deferred, Effect } from 'effect'
 
 import * as exchangeRatesRepository from '../../db/repositories/exchange-rates'
 import type { Database, DatabaseError } from '../../db/database'
 import {
+  isCurrencyCode,
   ratePair,
   type ExchangeRate,
   type ExchangeRates,
@@ -32,6 +33,8 @@ interface EurValue extends EurRate {
 type RateEffect<A> = Effect.Effect<A, DatabaseError, Database | Http>
 
 const liveCache = new Map<string, { expiresAt: number; value: EurValue }>()
+
+const inFlight = new Map<string, Deferred.Deferred<EurValue | null, DatabaseError>>()
 
 /** Forgets the live rates (tests). */
 export function clearExchangeRateCache(): void {
@@ -112,6 +115,8 @@ function eurValuesOn(
   days: readonly string[],
 ): RateEffect<ReadonlyMap<string, EurValue>> {
   return Effect.gen(function* () {
+    // The only door to the sources: nothing but a currency code goes through it.
+    if (!isCurrencyCode(currency)) return new Map()
     if (currency === PIVOT) {
       return new Map(days.map((day) => [day, { day, value: 1, stale: false }]))
     }
@@ -127,12 +132,37 @@ function eurValuesOn(
   })
 }
 
-/** Today's value: from memory, from a source or, when none answers, the last saved. */
+/**
+ * Today's value, from memory or loaded once for everyone asking at the same
+ * time. The load runs on its own: whoever started it can be interrupted
+ * without leaving the others waiting.
+ */
 function liveValue(currency: string, today: string): RateEffect<EurValue | null> {
-  return Effect.gen(function* () {
+  return Effect.suspend(() => {
     const cached = liveCache.get(currency)
-    if (cached && cached.expiresAt > Date.now()) return cached.value
+    if (cached && cached.expiresAt > Date.now()) return Effect.succeed(cached.value)
+    const pending = inFlight.get(currency)
+    if (pending) return Deferred.await(pending)
 
+    const shared = Deferred.makeUnsafe<EurValue | null, DatabaseError>()
+    inFlight.set(currency, shared)
+    const load = loadLiveValue(currency, today).pipe(
+      Effect.onExit((exit) =>
+        Effect.sync(() => {
+          inFlight.delete(currency)
+          Deferred.doneUnsafe(shared, exit)
+        }),
+      ),
+    )
+    return Effect.forkDetach(load, { startImmediately: true }).pipe(
+      Effect.andThen(Deferred.await(shared)),
+    )
+  })
+}
+
+/** Today's value from a source or, when none answers, the last saved. */
+function loadLiveValue(currency: string, today: string): RateEffect<EurValue | null> {
+  return Effect.gen(function* () {
     let found: EurRate | null = null
     for (const source of SOURCES) {
       const answer = yield* source.latest(currency).pipe(Effect.catch(() => Effect.succeed(null)))

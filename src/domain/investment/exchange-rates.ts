@@ -17,6 +17,10 @@ export type ExchangeRates = Readonly<Record<string, ExchangeRate>>
 export const baseCurrencyOf = (state: { currency: string }): string =>
   String(state.currency || 'EUR').toUpperCase()
 
+/** Shaped like an ISO 4217 code: «€» or «EU», typed by hand, have no rate to ask for. */
+export const isCurrencyCode = (value: unknown): value is string =>
+  typeof value === 'string' && /^[A-Z]{3}$/.test(value)
+
 export const ratePair = (from: string, to: string): string => `${from}/${to}`
 
 /** The rate of a pair of different currencies; null when it is not known. */

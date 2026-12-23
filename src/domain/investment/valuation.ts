@@ -1,7 +1,7 @@
 import type { Instrument, Quote, State, Transaction } from '../../scripts/types'
 import { round2, round8 } from '../../lib/number'
 import { isTrade } from '../transactions/movement-types'
-import { baseCurrencyOf, convertAmount, type ExchangeRates } from './exchange-rates'
+import { baseCurrencyOf, convertAmount, isCurrencyCode, type ExchangeRates } from './exchange-rates'
 
 export interface InstrumentValuation {
   instrument: Instrument
@@ -139,7 +139,7 @@ export function foreignPriceCurrencies(
     ),
   )
   currencies.delete(baseCurrency)
-  return [...currencies].toSorted()
+  return [...currencies].filter(isCurrencyCode).toSorted()
 }
 
 export function buildPortfolioValuation(

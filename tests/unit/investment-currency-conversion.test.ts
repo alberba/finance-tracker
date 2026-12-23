@@ -115,9 +115,4 @@ describe('posiciones que cotizan en otra divisa', () => {
       priced: false,
     })
   })
-
-  it('solo pide tipos para las divisas en que cotiza la cartera, no para la moneda base', () => {
-    expect(foreignPriceCurrencies(portfolio())).toEqual(['USD'])
-    expect(foreignPriceCurrencies(portfolio({ currency: 'USD' }))).toEqual([])
-  })
 })

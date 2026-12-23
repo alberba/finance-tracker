@@ -13,7 +13,10 @@ export interface PositionEvolution {
   symbol: string
   /** Value in the base currency at each close: index 0 the opening point, index n month n. */
   values: number[]
-  /** Every month is valued with the instrument's closes; otherwise some are a share of the account. */
+  /**
+   * Every month is valued with the instrument's closes and its own rate;
+   * otherwise some are a share of the account or use a late rate.
+   */
   priced: boolean
 }
 
@@ -27,6 +30,8 @@ export interface InstrumentCloses {
    * null where it is not known. Not needed when the closes are in the base one.
    */
   rates?: ReadonlyArray<number | null>
+  /** Positions in `rates` that are the last known rate, not that month's. */
+  lateRates?: readonly number[]
 }
 
 /**
@@ -63,7 +68,8 @@ export function buildPositionEvolution(
       }
       evolution.set(position.instrumentId, line)
       line.values[month] = position.value
-      if (!position.priced) line.priced = false
+      const late = closes[position.instrumentId]?.lateRates?.includes(month)
+      if (!position.priced || late) line.priced = false
     }
   }
   return [...evolution.values()]

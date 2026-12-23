@@ -1,3 +1,4 @@
+import { Effect } from 'effect'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const yahoo = vi.hoisted(() => ({ quote: vi.fn(), chart: vi.fn() }))
@@ -6,7 +7,9 @@ vi.mock('../../../../src/lib/server/yahoo-finance', async (importOriginal) => ({
   yahooFinance: yahoo,
 }))
 
-import { clearExchangeRateCache } from '../../../../src/lib/server/exchange-rates'
+import { Database } from '../../../../src/db/database'
+import { clearExchangeRateCache, loadCurrentRates } from '../../../../src/lib/server/exchange-rates'
+import { Http } from '../../../../src/lib/server/http'
 import { GET as getCloses } from '../../../../src/pages/api/market/closes'
 import { GET as getRates } from '../../../../src/pages/api/market/exchange-rates'
 import { createTestDb, type TestDatabase } from '../setup'
@@ -109,26 +112,78 @@ describe('GET /api/market/exchange-rates', () => {
     expect(await currentRates('from=USD&to=EUR')).toEqual({})
   })
 
-  it.each(['from=USD', 'from=&to=EUR', 'from=dolar&to=EUR'])(
-    'rechaza %s con 400',
+  it('una divisa mal escrita no deja sin tipo a las demás ni llega a Yahoo o al BCE', async () => {
+    yahoo.quote.mockResolvedValue(yahooQuote(0.9368, '2026-12-23T09:59:00Z'))
+
+    expect(await currentRates(`from=${encodeURIComponent('€,EU,USD')}&to=EUR`)).toEqual({
+      'USD/EUR': { rate: 0.9368, date: '2026-12-23', stale: false },
+    })
+    expect(yahoo.quote.mock.calls).toEqual([['USDEUR=X']])
+    expect(ecb).not.toHaveBeenCalled()
+  })
+
+  it('con más de 20 divisas da el tipo de todas', async () => {
+    yahoo.quote.mockResolvedValue(yahooQuote(0.5, '2026-12-23T09:59:00Z'))
+    const currencies = Array.from({ length: 26 }, (_, i) => `X${String.fromCharCode(65 + i)}A`)
+
+    expect(Object.keys((await currentRates(`from=${currencies}&to=EUR`)) as object)).toHaveLength(
+      26,
+    )
+  })
+
+  it.each(['from=USD', 'from=USD&to=dolar'])(
+    'rechaza %s con 400: falta un destino válido',
     async (query) => {
       expect((await get(getRates, `exchange-rates?${query}`)).status).toBe(400)
     },
   )
+
+  it('las consultas simultáneas de una divisa son una sola, y un fallo no la deja bloqueada', async () => {
+    await currentRates('from=EUR,GBP,CHF,JPY&to=USD')
+    const dollarQuotes = () =>
+      yahoo.quote.mock.calls.filter(([ticker]) => ticker === 'USDEUR=X').length
+    expect(dollarQuotes()).toBe(1)
+
+    yahoo.quote.mockResolvedValue(yahooQuote(0.8, '2026-12-23T09:59:00Z'))
+    expect(await currentRates('from=EUR&to=USD')).toMatchObject({ 'EUR/USD': { rate: 1.25 } })
+    expect(dollarQuotes()).toBe(2)
+  })
+
+  it('si se interrumpe quien inició la consulta, quien la comparte recibe el tipo', async () => {
+    let answer!: (quote: unknown) => void
+    yahoo.quote.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const load = (signal?: AbortSignal) =>
+      Effect.runPromise(
+        loadCurrentRates(['USD'], 'EUR').pipe(
+          Effect.provideService(Database, testDb.db),
+          Effect.provideService(Http, { request: ecb }),
+        ),
+        { signal },
+      )
+    const owner = new AbortController()
+    const interrupted = load(owner.signal).catch(() => 'interrumpida')
+    const sharing = load()
+    await vi.waitFor(() => expect(yahoo.quote).toHaveBeenCalled())
+    owner.abort()
+    expect(await interrupted).toBe('interrumpida')
+
+    answer(yahooQuote(0.9368, '2026-12-23T09:59:00Z'))
+    expect(await sharing).toMatchObject({ 'USD/EUR': { rate: 0.9368 } })
+    expect(yahoo.quote).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('GET /api/market/closes de un valor en otra divisa', () => {
-  /** Cierres de dic. 2025 a feb. 2026 en dólares; el año de cada test evita la caché de cierres. */
-  const serveYahoo = (ticker: string, rates: ReturnType<typeof bar>[]) =>
+  /** Cierres en dólares desde dic. 2025; el símbolo de cada test evita la caché de cierres. */
+  const serveYahoo = (ticker: string, rates: ReturnType<typeof bar>[], months = 3) =>
     yahoo.chart.mockImplementation(async (symbol: string) =>
       symbol === ticker
         ? {
             meta: { currency: 'USD' },
-            quotes: [
-              bar('2025-12-01T05:00:00Z', 100),
-              bar('2026-01-01T05:00:00Z', 110),
-              bar('2026-02-01T05:00:00Z', 120),
-            ],
+            quotes: Array.from({ length: months }, (_, i) => ({
+              date: new Date(Date.UTC(2025, 11 + i, 1, 5)),
+              close: 100 + 10 * i,
+            })),
           }
         : { meta: { currency: 'EUR' }, quotes: rates },
     )
@@ -140,20 +195,29 @@ describe('GET /api/market/closes de un valor en otra divisa', () => {
     yahoo.chart.mock.calls.filter(([symbol]) => symbol === 'USDEUR=X').length
 
   it('da a cada mes el tipo de su último día con mercado y al mes en curso el de hoy', async () => {
-    at('2026-02-10T10:00:00Z')
-    yahoo.quote.mockResolvedValue(yahooQuote(0.95, '2026-02-10T09:59:00Z'))
+    at('2026-07-10T10:00:00Z')
+    yahoo.quote.mockResolvedValue(yahooQuote(0.95, '2026-07-10T09:59:00Z'))
     // El 31 de enero de 2026 es sábado: vale el viernes 30.
-    serveYahoo('AAA', [
-      bar('2025-12-30T00:00:00Z', 0.7),
-      bar('2025-12-31T00:00:00Z', 0.8),
-      bar('2026-01-29T00:00:00Z', 0.85),
-      bar('2026-01-30T00:00:00Z', 0.9),
-    ])
+    // En verano la medianoche de Londres son las 23:00 UTC del día anterior: el
+    // 30 de junio vale 0,87 y no el 0,5 del 1 de julio.
+    serveYahoo(
+      'AAA',
+      [
+        bar('2025-12-30T00:00:00Z', 0.7),
+        bar('2025-12-31T00:00:00Z', 0.8),
+        bar('2026-01-29T00:00:00Z', 0.85),
+        bar('2026-01-30T00:00:00Z', 0.9),
+        bar('2026-06-29T23:00:00Z', 0.87),
+        bar('2026-06-30T23:00:00Z', 0.5),
+      ],
+      8,
+    )
 
     expect(await closes('AAA')).toEqual({
-      closes: [100, 110, 120],
+      closes: [100, 110, 120, 130, 140, 150, 160, 170],
       currency: 'USD',
-      rates: [0.8, 0.9, 0.95],
+      rates: [0.8, 0.9, null, null, null, null, 0.87, 0.95],
+      lateRates: [],
     })
   })
 
@@ -174,12 +238,25 @@ describe('GET /api/market/closes de un valor en otra divisa', () => {
     expect(rateRequests()).toBe(1)
   })
 
-  it('un mes sin tipo en ninguna fuente queda en null y no se guarda en caché una hora', async () => {
+  it('un mes sin tipo queda en null y no se guarda en caché una hora; si el BCE lo tiene, se usa el suyo', async () => {
     at('2026-03-10T10:00:00Z')
     serveYahoo('CCC', [bar('2025-12-31T00:00:00Z', 0.8), bar('2026-01-30T00:00:00Z', 0.9)])
 
     const response = await get(getCloses, 'closes?symbol=CCC&type=stock&year=2026&base=EUR')
     expect(response.headers.get('Cache-Control')).toBe('private, max-age=30')
     expect((await response.json()).rates).toEqual([0.8, 0.9, null])
+
+    ecb.mockResolvedValue(ecbXml({ '2026-03-02': { USD: 2 }, '2026-02-27': { USD: 1.25 } }))
+    expect((await closes('CCC')).rates).toEqual([0.8, 0.9, 0.8])
+  })
+
+  it('señala el mes convertido con un tipo atrasado', async () => {
+    at('2026-02-27T10:00:00Z')
+    yahoo.quote.mockResolvedValue(yahooQuote(0.95, '2026-02-27T09:59:00Z'))
+    await currentRates('from=USD&to=EUR')
+
+    at('2026-03-10T10:00:00Z')
+    serveYahoo('DDD', [])
+    expect(await closes('DDD')).toMatchObject({ rates: [null, null, 0.95], lateRates: [2] })
   })
 })
