@@ -5,7 +5,9 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, w
 
 import { useMediaQuery } from '../../../composables/useMediaQuery'
 import { useMovementDetailRequest } from '../../../composables/useMovementDetailRequest'
+import { useMovementSetRequest, type MovementSet } from '../../../composables/useMovementSetRequest'
 import {
+  accountingYear,
   buildMonthGroups,
   foldMonthGroups,
   hasTypeRestriction,
@@ -269,6 +271,29 @@ watch(
   detailRequest.requested,
   (id) => {
     if (id) openDetail(detailRequest.take()!)
+  },
+  { immediate: true },
+)
+
+// A few movements asked for from elsewhere (what an account lacks to close) show
+// alone, from the year of the latest one; the others are in their own year.
+function showOnly(set: MovementSet): void {
+  const latest = financialStateStore.transactions
+    .filter((tx) => set.ids.includes(tx.id))
+    .toSorted((a, b) => a.date.localeCompare(b.date))
+    .at(-1)
+  ui.txTab = 'registry'
+  Object.assign(ui.txFilters, { search: '', types: [], accountIds: [] })
+  extra.value = { ...NO_EXTRA_FILTERS, only: set }
+  if (!latest) return
+  movementsStore.setYear(accountingYear(latest) ?? ui.txYear)
+  movementsStore.setMonth(latest.month)
+}
+const setRequest = useMovementSetRequest()
+watch(
+  setRequest.requested,
+  (set) => {
+    if (set) showOnly(setRequest.take()!)
   },
   { immediate: true },
 )

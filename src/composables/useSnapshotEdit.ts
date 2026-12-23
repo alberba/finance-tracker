@@ -36,12 +36,22 @@ export interface SnapshotCommitEdit {
   value: number | null
 }
 
+/** What has been written in a month and not saved, to pick it up again after leaving the screen. */
+export interface SnapshotDraft {
+  /** The `context` it was written in. */
+  context: string
+  /** By `snapshotKey`. */
+  texts: Readonly<Record<string, string>>
+}
+
 interface Options {
   groups: Ref<SnapshotGroupViewModel[]>
   /** The year and month being edited; changing it starts a fresh edit. */
   context: Ref<string>
   /** What an account without a stored balance starts with, by account id. */
   proposals?: Ref<ReadonlyMap<string, number>>
+  /** Where what is written stays while the edit is not on screen. */
+  draft?: Ref<SnapshotDraft | null>
   commit: (edits: SnapshotCommitEdit[]) => void
 }
 
@@ -51,7 +61,7 @@ interface Options {
  * the band total and the calculator all read from here, so the preview is what
  * saving stores.
  */
-export function useSnapshotEdit({ groups, context, proposals, commit }: Options) {
+export function useSnapshotEdit({ groups, context, proposals, draft, commit }: Options) {
   const texts = reactive<Record<string, string>>({})
   const stored = ref<Record<string, string>>({})
   // What the user wrote stays theirs even while it matches a proposal: the next
@@ -76,6 +86,17 @@ export function useSnapshotEdit({ groups, context, proposals, commit }: Options)
     typed.clear()
     for (const key of Object.keys(texts)) delete texts[key]
     Object.assign(texts, next)
+    if (draft) draft.value = null
+  }
+
+  function restore(kept: SnapshotDraft | null | undefined): void {
+    if (!draft || kept?.context !== context.value) return
+    for (const [key, text] of Object.entries(kept.texts)) {
+      if (!(key in texts)) continue
+      texts[key] = text
+      typed.add(key)
+    }
+    draft.value = kept
   }
 
   // A refresh of the same month keeps what the user is typing and takes the
@@ -95,7 +116,9 @@ export function useSnapshotEdit({ groups, context, proposals, commit }: Options)
 
   watch(context, discard)
   watch([groups, () => proposals?.value], refresh)
+  const kept = draft?.value
   discard()
+  restore(kept)
 
   function fieldOf(kind: AccountKind, row: SnapshotRowViewModel): SnapshotField {
     const key = snapshotKey(kind, row.id)
@@ -141,6 +164,12 @@ export function useSnapshotEdit({ groups, context, proposals, commit }: Options)
     texts[key] = text
     if (text || stored.value[key]) typed.add(key)
     else typed.delete(key)
+    if (draft) {
+      const written = [...typed].map((item) => [item, texts[item]] as const)
+      draft.value = written.length
+        ? { context: context.value, texts: Object.fromEntries(written) }
+        : null
+    }
   }
 
   /** Saves the edit; refuses while a field is invalid. */

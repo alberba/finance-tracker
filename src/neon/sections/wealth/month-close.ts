@@ -10,6 +10,7 @@ import type { AccountKind } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useWealthStore } from '../../../stores/wealth'
 import { useCloseProposals } from './close-proposals'
+import { useNeonWealthScreens } from './wealth-screens'
 import {
   closeAction,
   closeNote,
@@ -28,6 +29,7 @@ export function useMonthClose() {
   const financialStateStore = useFinancialStateStore()
   const wealthStore = useWealthStore()
   const { viewModel, snapshotMonth } = storeToRefs(wealthStore)
+  const { closeDraft } = storeToRefs(useNeonWealthScreens())
   const { showToast } = useToast()
 
   const status = computed(() => closeStatus(viewModel.value, snapshotMonth.value))
@@ -39,6 +41,7 @@ export function useMonthClose() {
     groups: computed(() => viewModel.value.groups),
     context: computed(() => `${financialStateStore.year}:${snapshotMonth.value}`),
     proposals,
+    draft: closeDraft,
     commit: () => undefined,
   })
   const { totals, changes, valid } = edit
@@ -106,6 +109,17 @@ export function useMonthClose() {
     if (target !== null) pick(target)
   }
 
+  function noteOf(kind: AccountKind, id: string): CloseNote | undefined {
+    return notes.value.get(snapshotKey(kind, id))
+  }
+
+  /** The elements that say how a field was filled and, while it is left to do, what it lacks. */
+  function describedBy(kind: AccountKind, id: string): string | undefined {
+    const note = noteOf(kind, id)
+    if (!note) return undefined
+    return note.pending ? `close-note-${id} close-reason-${id}` : `close-note-${id}`
+  }
+
   return {
     year: computed(() => financialStateStore.year),
     viewModel,
@@ -121,7 +135,8 @@ export function useMonthClose() {
     previousName,
     status,
     groups,
-    noteOf: (kind: AccountKind, id: string) => notes.value.get(snapshotKey(kind, id)),
+    noteOf,
+    describedBy,
     action,
     table,
     close,

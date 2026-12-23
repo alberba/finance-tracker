@@ -85,8 +85,8 @@ const form = reactive({
 })
 
 // The investment account follows the instrument of the typed symbol until the
-// user picks one; a symbol with no instrument leaves what was there.
-let investmentAccountPicked = false
+// user picks one, or the sheet opens on one; a symbol with no instrument leaves what was there.
+let investmentAccountPicked = Boolean(activeInvestmentAccountId(props.preset?.destinationAccountId))
 watch(
   () => form.symbol,
   (symbol) => {
@@ -203,7 +203,7 @@ function save(): boolean {
   })
 }
 
-defineExpose({ save, selling })
+defineExpose({ save, side: computed(() => form.side) })
 
 const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
 </script>

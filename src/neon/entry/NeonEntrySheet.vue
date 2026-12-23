@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, wa
 import { useEntrySheet } from '../../composables/useEntrySheet'
 import { useInvestmentRequirement } from '../../composables/useInvestmentRequirement'
 import { useMoneyFormatter } from '../../composables/useMoneyFormatter'
+import type { InvestmentSide } from '../../scripts/types'
 import { useUiStore } from '../../stores/ui'
 import { categoryIcon } from '../ui/category-icons'
 import {
@@ -41,13 +42,24 @@ const grip = useTemplateRef<HTMLElement>('grip')
 const amountInput = useTemplateRef<HTMLInputElement>('amountInput')
 const datePicker = useTemplateRef<InstanceType<typeof NeonEntryDatePicker>>('datePicker')
 
-// A new movement started from Inversión can only be an investment: the sheet
-// opens on it with no type selector. Set each time the sheet opens.
+// A new movement started from Inversión, or on an operation already filled in,
+// can only be an investment: the sheet opens on it with no type selector. Set each time the sheet opens.
 const fromInvestment = ref(false)
 // An investment is always an operation (instrument, titles and price, #622/#654): choosing «Inversión»
 // in a new movement brings its form too, with the type selector still there to change one's mind.
 const investmentOnly = computed(() => fromInvestment.value || (!editing.value && isTradeType.value))
 const investmentForm = useTemplateRef<InstanceType<typeof NeonEntryInvestment>>('investmentForm')
+const operationSide = computed<InvestmentSide>(() => investmentForm.value?.side ?? 'buy')
+const OPERATION_TITLE: Record<InvestmentSide, string> = {
+  buy: 'Comprar',
+  sell: 'Vender',
+  opening: 'Apertura de',
+}
+const OPERATION_SAVE: Record<InvestmentSide, string> = {
+  buy: 'Guardar compra',
+  sell: 'Guardar venta',
+  opening: 'Guardar apertura',
+}
 // While an account or a category is missing, the sheet asks for it instead of
 // showing the operation. Decided on opening or on choosing «Inversión»: once the
 // operation's fields show, nothing that arrives by sync takes them, and what was
@@ -399,7 +411,8 @@ function present(): void {
   resetDrag()
   // Always empty (or the pending movement's data), even when reopened while
   // the exit animation still runs.
-  fromInvestment.value = !pending.value && uiStore.ui.activeSection === 'investment'
+  fromInvestment.value =
+    !pending.value && (investmentPreset.value !== null || uiStore.ui.activeSection === 'investment')
   narrow.value = !window.matchMedia('(width >= 61.3125rem)').matches
   openings.value++
   if (pending.value) fillFromPending(pending.value)
@@ -664,7 +677,7 @@ const labelClass = ENTRY_LABEL_CLASS
                   ? 'Editar y confirmar'
                   : investmentOnly
                     ? investmentPreset?.symbol
-                      ? `${investmentForm?.selling ? 'Vender' : 'Comprar'} ${investmentPreset.symbol}`
+                      ? `${OPERATION_TITLE[operationSide]} ${investmentPreset.symbol}`
                       : 'Nueva inversión'
                     : 'Nuevo movimiento'
               }}
@@ -1197,13 +1210,7 @@ const labelClass = ENTRY_LABEL_CLASS
             type="submit"
             class="bg-accent text-on-accent font-display outline-text rounded-pill min-h-12 px-6 text-[14px] font-bold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 active:brightness-90 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.98] @min-[26rem]:min-h-12"
           >
-            {{
-              !investmentOnly
-                ? 'Guardar movimiento'
-                : investmentForm?.selling
-                  ? 'Guardar venta'
-                  : 'Guardar compra'
-            }}
+            {{ !investmentOnly ? 'Guardar movimiento' : OPERATION_SAVE[operationSide] }}
           </button>
           <button
             v-if="!investmentOnly"

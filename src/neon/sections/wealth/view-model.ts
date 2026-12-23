@@ -1,5 +1,5 @@
 import type { SnapshotCommitEdit, SnapshotField } from '../../../composables/useSnapshotEdit'
-import type { CloseProposal } from '../../../domain/investment/positions'
+import type { CloseProposal, CloseReason } from '../../../domain/investment/positions'
 import {
   GROUP_SIGN,
   snapshotKey,
@@ -347,28 +347,63 @@ export interface CloseNote {
   pending: boolean
   /** The field shows a price the user has not touched. */
   filled: boolean
+  /** What the account lacks while it is left to do, first the one to solve first. */
+  reasons: readonly CloseReason[]
 }
 
 export function closeNote(
-  { status, loading }: { status: CloseProposal['status']; loading: boolean },
+  {
+    status,
+    loading,
+    reasons,
+  }: Pick<CloseProposal, 'status' | 'reasons'> & {
+    loading: boolean
+  },
   field: SnapshotField | undefined,
 ): CloseNote {
+  const settled = (text: string, filled = false): CloseNote => ({
+    text,
+    pending: false,
+    filled,
+    reasons: [],
+  })
   if (field?.typed && field.parsed !== null && !field.invalid) {
-    return { text: 'Escrito a mano', pending: false, filled: false }
+    return settled('Escrito a mano')
   }
-  if (loading) return { text: 'Buscando precio…', pending: false, filled: false }
+  if (loading) return settled('Buscando precio…')
   const cleared = field?.typed ?? false
-  if (!cleared && status === 'priced') {
-    return { text: 'A precio de mercado', pending: false, filled: true }
-  }
-  if (!cleared && status === 'empty') {
-    return { text: 'Sin posiciones', pending: false, filled: true }
-  }
+  if (!cleared && status === 'priced') return settled('A precio de mercado', true)
+  if (!cleared && status === 'empty') return settled('Sin posiciones', true)
   return {
     text: !cleared && status === 'partial' ? 'Por revisar' : 'Pendiente',
     pending: true,
     filled: false,
+    reasons,
   }
+}
+
+/** What an account lacks to close at market, in a few words. */
+export function closeReasonText(reason: CloseReason): string {
+  switch (reason.kind) {
+    case 'missing-opening':
+      return `Faltan títulos anteriores a ${reason.before}`
+    case 'missing-units':
+      return movementsWithoutUnits(reason)
+    case 'no-price-source':
+      return `${reason.symbol} no tiene fuente de precio`
+    case 'split':
+      return `Split de ${reason.symbol}: comprueba tus títulos`
+    case 'unconfirmed-price':
+      return `Precio de ${reason.symbol} sin confirmar`
+  }
+}
+
+function movementsWithoutUnits({
+  movementIds: { length },
+  onlyPurchases,
+}: Extract<CloseReason, { kind: 'missing-units' }>): string {
+  const [one, many] = onlyPurchases ? ['compra', 'compras'] : ['operación', 'operaciones']
+  return `${length} ${length === 1 ? one : many} sin títulos`
 }
 
 /** The button and the line next to it at the foot of «Cerrar {mes}». */

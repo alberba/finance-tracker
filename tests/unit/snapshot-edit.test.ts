@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, shallowRef } from 'vue'
 
-import { useSnapshotEdit, type SnapshotCommitEdit } from '../../src/composables/useSnapshotEdit'
+import {
+  useSnapshotEdit,
+  type SnapshotCommitEdit,
+  type SnapshotDraft,
+} from '../../src/composables/useSnapshotEdit'
 import { buildWealthViewModel } from '../../src/domain/wealth/view-model'
 import type { Month } from '../../src/lib/month'
 import type { State } from '../../src/scripts/types'
@@ -183,5 +187,23 @@ describe('useSnapshotEdit', () => {
         expect(fund()?.text).toBe(text)
       },
     )
+  })
+
+  it('picks up what was written when the screen is left and opened again in the same month (#703)', () => {
+    const state = initialState()
+    const groups = computed(() => buildWealthViewModel(state, 2).groups)
+    const draft = shallowRef<SnapshotDraft | null>(null)
+    const open = (context: string) =>
+      useSnapshotEdit({ groups, context: ref(context), draft, commit: () => undefined })
+
+    open('2020:2').set('investment', 'fund', '2100')
+
+    const again = open('2020:2')
+    expect(again.field('investment', 'fund')).toMatchObject({ text: '2100', typed: true })
+    again.discard()
+    expect(open('2020:2').field('investment', 'fund')).toMatchObject({ text: '', typed: false })
+
+    open('2020:2').set('investment', 'fund', '2100')
+    expect(open('2020:3').field('investment', 'fund')).toMatchObject({ text: '', typed: false })
   })
 })

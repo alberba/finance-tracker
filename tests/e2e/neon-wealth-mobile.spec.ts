@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
-import { holdQuotedAndUnquoted, serveMarchCloses } from './seed-sync'
+import { holdQuotedAndUnquoted, leaveTitlesOut, serveMarchCloses } from './seed-sync'
 
 /**
  * Patrimonio en el marco móvil (#436), en el proyecto móvil.
@@ -45,12 +45,37 @@ test.describe('con inversiones que cotizan', () => {
       section(page).getByRole('textbox', { name: `Saldo de ${name} en marzo` })
     await expect(field('Bróker')).toHaveValue('1.200,00')
     await expect(field('Dólares')).toHaveValue('1.170,00')
-    await expect(field('Plan')).toHaveAccessibleDescription('Pendiente')
+    await expect(field('Plan')).toHaveAccessibleDescription(
+      'Pendiente PLAN no tiene fuente de precio',
+    )
     await field('Plan').fill('1050')
     await section(page).getByRole('button', { name: 'Cerrar marzo' }).click()
 
     await expect(section(page).locator('[data-wealth-status]')).toHaveText('Marzo cerrado')
     await expect(field('Bróker')).toHaveValue('1.200,00')
     await expect(field('Plan')).toHaveValue('1.050,00')
+  })
+
+  test('apunta la apertura que falta desde su aviso', async ({ page, tracker }) => {
+    await serveMarchCloses(page)
+    await holdQuotedAndUnquoted(page)
+    await leaveTitlesOut(page)
+    await tracker.openWealth()
+    await section(page).getByRole('button', { name: 'Por meses' }).click()
+    await section(page)
+      .getByRole('button', { name: /^Marzo, sin cerrar: / })
+      .click()
+    await section(page).getByRole('button', { name: 'Faltan títulos anteriores a 2026' }).click()
+
+    const sheet = page.getByRole('dialog', { name: 'Apertura de AAA' })
+    await expect(sheet.getByRole('button', { name: 'Cuenta de inversión' })).toContainText('Bróker')
+    await sheet.getByLabel('Títulos').fill('4')
+    await sheet.getByLabel('Precio').fill('100')
+    await sheet.getByRole('button', { name: 'Guardar apertura' }).click()
+
+    await expect(sheet).toBeHidden()
+    await expect(
+      section(page).getByRole('textbox', { name: 'Saldo de Bróker en marzo' }),
+    ).toHaveAccessibleDescription('Por revisar 2 compras sin títulos')
   })
 })

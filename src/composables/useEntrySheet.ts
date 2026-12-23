@@ -39,7 +39,7 @@ export function useEntrySheet() {
       returnFocusTo = trigger instanceof HTMLElement ? trigger : null
       open.value = true
     },
-    /** Opens the sheet on a purchase or a sale of one asset, already filled in. */
+    /** Opens the sheet on an operation of one asset, already filled in. */
     openInvestmentEntry(preset: InvestmentEntryPreset, event?: MouseEvent): void {
       pending.value = null
       investmentPreset.value = preset

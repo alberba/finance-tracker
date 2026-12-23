@@ -1,3 +1,4 @@
+import type { MovementSet } from '../../../composables/useMovementSetRequest'
 import {
   carriesDestination,
   isSpending,
@@ -51,6 +52,8 @@ export interface ExtraFilters {
   max: string
   /** One category, picked from the summary's split: an id, `null` for «Sin categoría», absent for none. */
   categoryId?: string | null
+  /** Only these movements, asked for from another section, and what they are. */
+  only?: MovementSet
 }
 
 export const NO_EXTRA_FILTERS: ExtraFilters = { date: '', min: '', max: '' }
@@ -80,6 +83,7 @@ export function extraMatcher(extra: ExtraFilters): (tx: Transaction) => boolean 
     if (min !== null && amount < min) return false
     if (max !== null && amount > max) return false
     if (extra.categoryId !== undefined && tx.categoryId !== extra.categoryId) return false
+    if (extra.only && !extra.only.ids.includes(tx.id)) return false
     return true
   }
 }
@@ -119,7 +123,11 @@ export function amountFilterLabel(extra: ExtraFilters, currency = 'EUR'): string
 
 export function hasExtraFilters(extra: ExtraFilters): boolean {
   return Boolean(
-    extra.date || extra.min.trim() || extra.max.trim() || extra.categoryId !== undefined,
+    extra.date ||
+    extra.min.trim() ||
+    extra.max.trim() ||
+    extra.categoryId !== undefined ||
+    extra.only,
   )
 }
 
