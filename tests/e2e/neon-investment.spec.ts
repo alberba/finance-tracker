@@ -201,6 +201,8 @@ test.describe('Inversión', () => {
     page,
     tracker,
   }) => {
+    // Without a quote today's point would be an estimate, and the line «aproximada».
+    await serveLateQuotes(page)
     // The month closes arrive late, with the chart already being read.
     let arrive = () => {}
     const arrived = new Promise<void>((resolve) => (arrive = resolve))
