@@ -1,7 +1,7 @@
 import type { Instrument, Quote, State, Transaction } from '../../scripts/types'
 import { round2, round8 } from '../../lib/number'
 import { isTrade } from '../transactions/movement-types'
-import { convertAmount, type ExchangeRates } from './exchange-rates'
+import { baseCurrencyOf, convertAmount, type ExchangeRates } from './exchange-rates'
 
 export interface InstrumentValuation {
   instrument: Instrument
@@ -113,7 +113,7 @@ export function currentUnitPrice(
   instrument: Instrument,
   options: { quotes?: boolean; accountId?: string } = {},
 ): UnitPrice | null {
-  const baseCurrency = String(state.currency || 'EUR').toUpperCase()
+  const baseCurrency = baseCurrencyOf(state)
   const quoted =
     options.quotes === false
       ? null
@@ -126,7 +126,7 @@ export function currentUnitPrice(
 export function foreignPriceCurrencies(
   state: Pick<State, 'accounts' | 'currency' | 'instruments' | 'quotes' | 'transactions'>,
 ): string[] {
-  const baseCurrency = String(state.currency || 'EUR').toUpperCase()
+  const baseCurrency = baseCurrencyOf(state)
   const accountIds = state.accounts
     .filter((account) => account.kind === 'investment')
     .map((account) => account.id)
@@ -146,7 +146,7 @@ export function buildPortfolioValuation(
   state: Pick<State, 'currency' | 'instruments' | 'quotes' | 'transactions'>,
   options: ValuationOptions = {},
 ): PortfolioValuation {
-  const baseCurrency = String(state.currency || 'EUR').toUpperCase()
+  const baseCurrency = baseCurrencyOf(state)
   const now = options.now || new Date()
   const maxAgeMinutes = options.maxAgeMinutes ?? 15
   const valuations = state.instruments

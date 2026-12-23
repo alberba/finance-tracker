@@ -1,7 +1,12 @@
 import { defineStore } from 'pinia'
 import { computed, shallowRef } from 'vue'
 
-import { buildPortfolioValuation, type PortfolioValuation } from '../domain/investment/valuation'
+import { baseCurrencyOf, ratePair, type ExchangeRates } from '../domain/investment/exchange-rates'
+import {
+  buildPortfolioValuation,
+  foreignPriceCurrencies,
+  type PortfolioValuation,
+} from '../domain/investment/valuation'
 import {
   findInstrumentByIdentity,
   inferInstrumentType,
@@ -9,9 +14,9 @@ import {
   normalizeSymbol,
   quoteSourceKey,
 } from '../domain/investment/symbol-matching'
-import { fetchMarketQuotes } from '../services/market-api'
+import { fetchExchangeRates, fetchMarketQuotes } from '../services/market-api'
 import { runClientHttp } from '../lib/client/runtime'
-import type { Instrument, InstrumentType } from '../scripts/types'
+import type { Instrument, InstrumentType, State } from '../scripts/types'
 import { newId } from '../lib/client/ids'
 import { syncCreate, syncUpdate, syncRemove } from '../lib/client/command-mapping'
 import { isReadOnlyDemoActive } from '../lib/client/demo-source'
@@ -42,8 +47,20 @@ export const useMarketStore = defineStore('market', () => {
   // Quotes age with time, not only with state changes: `tickClock` moves this
   // forward so a fresh quote turns stale without waiting for a new commit.
   const now = shallowRef(new Date())
+  /** Today's rates to the base currency. A pair with no known rate is missing. */
+  const fxRates = shallowRef<ExchangeRates>({})
   const valuation = computed<PortfolioValuation>(() =>
-    buildPortfolioValuation(financialStateStore.state, { now: now.value }),
+    buildPortfolioValuation(financialStateStore.state, {
+      now: now.value,
+      fxRates: fxRates.value,
+    }),
+  )
+  /** The pairs the portfolio needs and has no rate for, as one comparable text. */
+  const missingRates = computed(() =>
+    foreignPriceCurrencies(financialStateStore.state)
+      .map((currency) => ratePair(currency, baseCurrencyOf(financialStateStore.state)))
+      .filter((pair) => !fxRates.value[pair])
+      .join(','),
   )
   const errorMessage = shallowRef<string | null>(null)
   const lastRefreshAt = shallowRef<string | null>(null)
@@ -292,6 +309,11 @@ export const useMarketStore = defineStore('market', () => {
         requested.map((instrument) => [instrument.id, quoteSourceKey(instrument)]),
       )
       const response = await runClientHttp(fetchMarketQuotes(requested, quotes.value))
+      // The rates come first, so a new quote is never shown without its conversion.
+      await refreshRates({
+        ...financialStateStore.state,
+        quotes: { ...quotes.value, ...response },
+      })
       const current = new Map(
         instruments.value.map((instrument) => [instrument.id, quoteSourceKey(instrument)]),
       )
@@ -313,6 +335,38 @@ export const useMarketStore = defineStore('market', () => {
         error instanceof Error ? error.message : 'No se pudieron cargar las cotizaciones'
       return false
     }
+  }
+
+  let ratesRequest: { key: string; done: Promise<void> } | null = null
+
+  /**
+   * Loads today's rates for a state's prices. One that does not come back
+   * keeps its last value, as late.
+   */
+  function refreshRates(state: State = financialStateStore.state): Promise<void> {
+    const currencies = foreignPriceCurrencies(state)
+    if (!currencies.length) return Promise.resolve()
+    const base = baseCurrencyOf(state)
+    const key = `${currencies.join(',')}/${base}`
+    // Several views keep the quotes live at once: they share the request.
+    if (ratesRequest?.key === key) return ratesRequest.done
+    const request = { key, done: loadRates(currencies, base) }
+    ratesRequest = request
+    return request.done.finally(() => {
+      if (ratesRequest === request) ratesRequest = null
+    })
+  }
+
+  async function loadRates(currencies: readonly string[], base: string): Promise<void> {
+    const loaded = await runClientHttp(fetchExchangeRates(currencies, base)).catch(
+      (): ExchangeRates => ({}),
+    )
+    const next = { ...fxRates.value }
+    for (const pair of currencies.map((currency) => ratePair(currency, base))) {
+      if (loaded[pair]) next[pair] = loaded[pair]
+      else if (next[pair]) next[pair] = { ...next[pair], stale: true }
+    }
+    fxRates.value = next
   }
 
   /**
@@ -352,6 +406,8 @@ export const useMarketStore = defineStore('market', () => {
     instruments,
     quotes,
     valuation,
+    fxRates,
+    missingRates,
     errorMessage,
     lastRefreshAt,
     addInstrument,
@@ -367,6 +423,7 @@ export const useMarketStore = defineStore('market', () => {
     clearQuoteTicker,
     linkExistingMovements,
     refreshQuotes,
+    refreshRates,
     tickClock,
     startClock,
   }

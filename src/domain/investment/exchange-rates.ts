@@ -13,6 +13,10 @@ export interface ExchangeRate {
 /** Rates by pair (`ratePair`): «USD/EUR» is what one dollar is worth in euros. */
 export type ExchangeRates = Readonly<Record<string, ExchangeRate>>
 
+/** The currency every total is in. */
+export const baseCurrencyOf = (state: { currency: string }): string =>
+  String(state.currency || 'EUR').toUpperCase()
+
 export const ratePair = (from: string, to: string): string => `${from}/${to}`
 
 /** The rate of a pair of different currencies; null when it is not known. */

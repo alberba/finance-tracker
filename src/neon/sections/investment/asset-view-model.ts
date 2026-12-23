@@ -23,7 +23,14 @@ import { round2 } from '../../../lib/number'
 import type { State, Transaction } from '../../../scripts/types'
 import { buildLineChart, type LabelledLineChart } from '../../ui/line-chart'
 import { groupByYear, isOperation, newestFirst, type AssetYear } from './movements'
-import { resultFigures, sparkPath, UNPRICED_NOTE, type Tone } from './view-model'
+import {
+  conversionLine,
+  resultFigures,
+  sparkPath,
+  UNPRICED_NOTE,
+  type ConversionLine,
+  type Tone,
+} from './view-model'
 
 // The detail of an asset in Inversión (artboard «Inversión · detalle de
 // activo (VWCE) · 2560 px», #439): what it is worth and how it did, month by
@@ -85,6 +92,8 @@ export interface PositionLine {
   weightPct: number
   /** The value is an estimate: the instrument has no quote. */
   estimated: boolean
+  /** Its price is in another currency: the original amount and the rate. */
+  conversion: ConversionLine | null
   /** Month by month value of the position; null while it is not known or has no two points. */
   evolution: PositionEvolutionLine | null
 }
@@ -226,7 +235,8 @@ function positionLine(position: AccountPosition, evolution: PositionEvolution[])
     ...resultFigures(position),
     weight: formatPercent(position.weight, { digits: 1 }),
     weightPct: position.weight,
-    estimated: !position.priced,
+    estimated: !position.priced && !position.conversion,
+    conversion: conversionLine(position),
     evolution: evolutionLine(evolution.find((item) => item.instrumentId === position.instrumentId)),
   }
 }

@@ -6,7 +6,12 @@ import type { Instrument, InstrumentType, State, Transaction } from '../../scrip
 import { computeInvestmentValue } from './calculations'
 import { isTrade } from '../transactions/movement-types'
 import { returnPercent } from './return-percent'
-import { findExchangeRate, type ExchangeRate, type ExchangeRates } from './exchange-rates'
+import {
+  baseCurrencyOf,
+  findExchangeRate,
+  type ExchangeRate,
+  type ExchangeRates,
+} from './exchange-rates'
 import { currentUnitPrice } from './valuation'
 
 // Posiciones (ADR 0011): lo que se tiene de un instrumento en una cuenta de
@@ -180,7 +185,7 @@ function breakdownAccounts(
   month: MonthOrStart,
   options: PositionOptions,
 ): AccountBreakdown[] {
-  const baseCurrency = String(state.currency || 'EUR').toUpperCase()
+  const baseCurrency = baseCurrencyOf(state)
   const { holdings, invested } = collectMovements(state, month)
   const breakdowns: AccountBreakdown[] = []
 

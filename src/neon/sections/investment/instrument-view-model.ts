@@ -7,7 +7,13 @@ import { accountNameOf } from '../../../lib/accounts'
 import { formatDecimal, formatMoney } from '../../../lib/format'
 import type { State, Transaction } from '../../../scripts/types'
 import { groupByYear, isOperation, newestFirst, type AssetYear } from './movements'
-import { resultFigures, UNPRICED_NOTE, type Tone } from './view-model'
+import {
+  conversionLine,
+  resultFigures,
+  UNPRICED_NOTE,
+  type ConversionLine,
+  type Tone,
+} from './view-model'
 
 // The detail of an instrument in Inversión (#561, ADR 0011): what it is (its
 // symbol and type), what is held of it in each account, and its buys and sells.
@@ -34,6 +40,8 @@ export interface InstrumentPositionLine extends InstrumentTotal {
   accountName: string
   /** The value is an estimate: the instrument has no quote. */
   estimated: boolean
+  /** Its price is in another currency: the original amount and the rate. */
+  conversion: ConversionLine | null
 }
 
 export interface InstrumentDetail {
@@ -60,7 +68,8 @@ function positionLine(position: AccountPosition, accountName: string): Instrumen
     value: formatMoney(position.value),
     invested: formatMoney(position.invested),
     ...resultFigures(position),
-    estimated: !position.priced,
+    estimated: !position.priced && !position.conversion,
+    conversion: conversionLine(position),
   }
 }
 

@@ -1,4 +1,5 @@
 import type { State } from '../../scripts/types'
+import { baseCurrencyOf } from './exchange-rates'
 import { buildAccountPositions } from './positions'
 
 // Evolución de cada posición de una cuenta, mes a mes (#563): los títulos a fin
@@ -42,7 +43,7 @@ export function buildPositionEvolution(
   throughMonth: number,
   closes: Record<string, InstrumentCloses>,
 ): PositionEvolution[] {
-  const baseCurrency = String(state.currency || 'EUR').toUpperCase()
+  const baseCurrency = baseCurrencyOf(state)
   const evolution = new Map<string, PositionEvolution>()
 
   for (let month = 0; month <= throughMonth; month++) {

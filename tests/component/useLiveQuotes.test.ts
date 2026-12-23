@@ -6,14 +6,32 @@ import { defineComponent } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useLiveQuotes } from '../../src/composables/useLiveQuotes'
-import { fetchMarketQuotes } from '../../src/services/market-api'
+import { fetchExchangeRates, fetchMarketQuotes } from '../../src/services/market-api'
+import { ApiClientError } from '../../src/lib/client/api-error'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useMarketStore } from '../../src/stores/market'
 import type { Quote } from '../../src/scripts/types'
 
-vi.mock('../../src/services/market-api', () => ({ fetchMarketQuotes: vi.fn() }))
+vi.mock('../../src/services/market-api', () => ({
+  fetchMarketQuotes: vi.fn(),
+  fetchExchangeRates: vi.fn(),
+}))
 
 let pinia: Pinia
+
+const quoteIn = (currency: string, price: number): Quote => ({
+  instrumentId: 'vwce',
+  price,
+  currency,
+  timestamp: '2026-10-18T12:00:00.000Z',
+  fetchedAt: '2026-10-18T12:00:00.000Z',
+  dataType: 'unknown',
+  source: 'yahoo',
+  status: 'fresh',
+  isStale: false,
+  previousClose: null,
+  changePercent: null,
+})
 
 const QuoteView = defineComponent({
   setup() {
@@ -31,6 +49,7 @@ describe('actualización automática de cotizaciones', () => {
     pinia = createPinia()
     setActivePinia(pinia)
     vi.mocked(fetchMarketQuotes).mockReturnValue(Effect.succeed({}))
+    vi.mocked(fetchExchangeRates).mockReturnValue(Effect.succeed({}))
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true)
     useFinancialStateStore().commitState((state) => {
@@ -102,19 +121,7 @@ describe('actualización automática de cotizaciones', () => {
       )
       .mockReturnValueOnce(
         Effect.succeed({
-          vwce: {
-            instrumentId: 'vwce',
-            price: 125,
-            currency: 'EUR',
-            timestamp: new Date().toISOString(),
-            fetchedAt: new Date().toISOString(),
-            dataType: 'unknown',
-            source: 'yahoo',
-            status: 'fresh',
-            isStale: false,
-            previousClose: null,
-            changePercent: null,
-          },
+          vwce: quoteIn('EUR', 125),
         }),
       )
     views.push(mount(QuoteView, { global: { plugins: [pinia] } }))
@@ -124,23 +131,50 @@ describe('actualización automática de cotizaciones', () => {
     })
     await vi.advanceTimersByTimeAsync(0)
     finishOld({
-      vwce: {
-        instrumentId: 'vwce',
-        price: 99,
-        currency: 'USD',
-        timestamp: new Date().toISOString(),
-        fetchedAt: new Date().toISOString(),
-        dataType: 'unknown',
-        source: 'yahoo',
-        status: 'fresh',
-        isStale: false,
-        previousClose: null,
-        changePercent: null,
-      },
+      vwce: quoteIn('USD', 99),
     })
     await vi.advanceTimersByTimeAsync(0)
     expect(fetchMarketQuotes).toHaveBeenCalledTimes(2)
     expect(state.instruments[0].symbol).toBe('VWCE.DE')
     expect(useMarketStore().quotes.vwce).toMatchObject({ price: 125, currency: 'EUR' })
+  })
+
+  it('pide el tipo de la divisa en que llega la cotización y, si luego falla, conserva el último como atrasado', async () => {
+    vi.mocked(fetchMarketQuotes).mockReturnValue(Effect.succeed({ vwce: quoteIn('USD', 100) }))
+    vi.mocked(fetchExchangeRates).mockReturnValueOnce(
+      Effect.succeed({ 'USD/EUR': { rate: 0.9, date: '2026-10-18', stale: false } }),
+    )
+    views.push(mount(QuoteView, { global: { plugins: [pinia] } }))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetchExchangeRates).toHaveBeenLastCalledWith(['USD'], 'EUR')
+    expect(useMarketStore().fxRates['USD/EUR']).toMatchObject({ rate: 0.9, stale: false })
+
+    vi.mocked(fetchExchangeRates).mockReturnValue(
+      Effect.fail(
+        new ApiClientError('offline', { endpoint: '/api/market', fallbackMessage: 'sin red' }),
+      ),
+    )
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    expect(useMarketStore().fxRates['USD/EUR']).toEqual({
+      rate: 0.9,
+      date: '2026-10-18',
+      stale: true,
+    })
+  })
+
+  it('al aparecer un precio en otra divisa pide su tipo una sola vez, sin esperar a la siguiente ronda', async () => {
+    views.push(
+      mount(QuoteView, { global: { plugins: [pinia] } }),
+      mount(QuoteView, { global: { plugins: [pinia] } }),
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetchExchangeRates).not.toHaveBeenCalled()
+
+    useFinancialStateStore().commitState((draft) => {
+      draft.quotes = { vwce: quoteIn('GBP', 100) }
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetchExchangeRates).toHaveBeenCalledTimes(1)
+    expect(fetchExchangeRates).toHaveBeenCalledWith(['GBP'], 'EUR')
   })
 })

@@ -1,5 +1,6 @@
 import { computed, shallowRef, watch, type Ref } from 'vue'
 
+import { baseCurrencyOf } from '../../../domain/investment/exchange-rates'
 import {
   buildPositionEvolution,
   type InstrumentCloses,
@@ -11,12 +12,15 @@ import type { Month } from '../../../lib/month'
 import type { State } from '../../../scripts/types'
 import { fetchInstrumentCloses } from '../../../services/market-api'
 
+const evolutionKey = (accountId: string, year: number, currency: string): string =>
+  `${accountId}:${year}:${currency}`
+
 /**
  * The evolution of each position of the open account: its units at each month
  * close by the instrument's monthly close of the year. An instrument whose
  * closes fail to load, or that has none, takes a share of the account's value
  * instead (the domain's rule), so the detail draws without them meanwhile.
- * Loads the closes once per account and year, and nothing while no account is
+ * Loads the closes once per account, year and base currency, and nothing while no account is
  * open.
  */
 export function useAccountEvolution(source: {
@@ -30,10 +34,15 @@ export function useAccountEvolution(source: {
   const loaded = shallowRef<{ key: string; closes: Record<string, InstrumentCloses> } | null>(null)
 
   watch(
-    [accountId, () => state.value.year, () => positions.value.length],
-    async ([id, year]) => {
+    [
+      accountId,
+      () => state.value.year,
+      () => baseCurrencyOf(state.value),
+      () => positions.value.length,
+    ],
+    async ([id, year, currency]) => {
       if (!id) return
-      const key = `${id}:${year}`
+      const key = evolutionKey(id, year, currency)
       if (loaded.value?.key === key) return
       const held = positions.value.filter((position) => position.accountId === id)
       // A direct link can open the detail before the state is in: wait for the positions.
@@ -44,14 +53,18 @@ export function useAccountEvolution(source: {
           const instrument = state.value.instruments.find((item) => item.id === instrumentId)
           if (!instrument) return
           try {
-            const closes = await runClientHttp(fetchInstrumentCloses(instrument, year))
-            if (closes.length) found[instrumentId] = { closes, currency: instrument.currency }
+            const series = await runClientHttp(fetchInstrumentCloses(instrument, year, currency))
+            if (series.closes.length) found[instrumentId] = series
           } catch {
             // No history for this instrument: its line is the account's share.
           }
         }),
       )
-      if (accountId.value === id && state.value.year === year) {
+      if (
+        accountId.value === id &&
+        state.value.year === year &&
+        baseCurrencyOf(state.value) === currency
+      ) {
         loaded.value = { key, closes: found }
       }
     },
@@ -60,7 +73,8 @@ export function useAccountEvolution(source: {
 
   return computed(() => {
     const id = accountId.value
-    if (!id || loaded.value?.key !== `${id}:${state.value.year}`) return []
+    const { year } = state.value
+    if (!id || loaded.value?.key !== evolutionKey(id, year, baseCurrencyOf(state.value))) return []
     return buildPositionEvolution(state.value, id, month.value, loaded.value.closes)
   })
 }

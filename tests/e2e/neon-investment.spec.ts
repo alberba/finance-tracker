@@ -14,7 +14,10 @@ const figure = (tracker: FinanceTrackerPage, key: string) =>
   tracker.investmentSection.locator(`[data-investment-figure="${key}"]`)
 
 /** Answers every quote request with a price taken two days ago, flagged as late. */
-async function serveLateQuotes(page: Page): Promise<void> {
+async function serveLateQuotes(
+  page: Page,
+  { price = 130, currency }: { price?: number; currency?: string } = {},
+): Promise<void> {
   await page.route('**/api/market/quotes', async (route) => {
     const body = route.request().postDataJSON() as {
       instruments?: Array<{ id: string; currency: string }>
@@ -24,8 +27,8 @@ async function serveLateQuotes(page: Page): Promise<void> {
         instrument.id,
         {
           instrumentId: instrument.id,
-          price: 130,
-          currency: instrument.currency,
+          price,
+          currency: currency ?? instrument.currency,
           timestamp: '2026-03-18T16:30:00Z',
           fetchedAt: '2026-03-20T12:00:00Z',
           dataType: 'market',
@@ -224,6 +227,34 @@ test.describe('Inversión', () => {
     arrive()
     await expect(line).toBeVisible()
     await expect(evolution).toHaveAttribute('aria-valuetext', february)
+  })
+
+  test('una posición que cotiza en dólares vale sus euros al cambio de hoy y enseña el tipo', async ({
+    page,
+    tracker,
+  }) => {
+    await serveLateQuotes(page, { price: 200, currency: 'USD' })
+    await page.route('**/api/market/exchange-rates?*', (route) =>
+      route.fulfill({
+        json: { rates: { 'USD/EUR': { rate: 0.9368, date: '2026-03-20', stale: false } } },
+      }),
+    )
+    await tracker.goto()
+    await holdVwceInFondos(page)
+    await tracker.openInvestment()
+    await tracker.investmentSection.getByRole('button', { name: 'Ver Fondos Indexados' }).click()
+
+    // 15 títulos a 200 USD: 3.000 USD.
+    const conversion = /3\.000,00\sUS\$ · cambio 0,9368 del 20 mar 2026/
+    const position = tracker.investmentSection.locator('[data-asset-position-line="VWCE"]')
+    await expect(position).toContainText('2.810,40')
+    await expect(position).toContainText(conversion)
+
+    await tracker.investmentSection.getByRole('link', { name: 'VWCE' }).click()
+    await expect(tracker.instrumentTotal).toContainText('2.810,40')
+    await expect(tracker.investmentSection.locator('[data-instrument-position]')).toContainText(
+      conversion,
+    )
   })
 
   test('abre un instrumento desde las posiciones de su cuenta, vuelve a la cuenta y sobrevive a la recarga', async ({

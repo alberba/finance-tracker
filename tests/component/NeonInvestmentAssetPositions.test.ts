@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
+import type { ExchangeRates } from '../../src/domain/investment/exchange-rates'
 import { buildPositionEvolution } from '../../src/domain/investment/position-evolution'
 import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/view-model'
 import type { Month } from '../../src/lib/month'
@@ -35,7 +36,12 @@ function buy(
   }
 }
 
-function cryptoDetail(withEvolution = false) {
+const DATE = '2026-03-10'
+
+function cryptoDetail(
+  withEvolution = false,
+  { quoteCurrency = 'EUR', fxRates = {} }: { quoteCurrency?: string; fxRates?: ExchangeRates } = {},
+) {
   const instrument = (id: string, symbol: string): Instrument => ({
     id,
     type: 'crypto',
@@ -58,7 +64,7 @@ function cryptoDetail(withEvolution = false) {
       'i-btc': {
         instrumentId: 'i-btc',
         price: 5000,
-        currency: 'EUR',
+        currency: quoteCurrency,
         timestamp: '2026-03-10T10:00:00.000Z',
         fetchedAt: '2026-03-10T10:00:00.000Z',
         dataType: 'live',
@@ -73,7 +79,7 @@ function cryptoDetail(withEvolution = false) {
     wealthSnapshots: [{ id: 'snap-2026-03', year: 2026, month: 3, balances: { crypto: 12000 } }],
     contributions: [],
   })
-  const vm = buildInvestmentDashboardViewModel(state, 3, 'simple', { quotes: true })
+  const vm = buildInvestmentDashboardViewModel(state, 3, 'simple', { quotes: true, fxRates })
   // BTC has monthly closes; ETH has none and takes its share of the account.
   const evolution = withEvolution
     ? buildPositionEvolution(state, 'crypto', 3, {
@@ -98,6 +104,43 @@ describe('NeonInvestmentAssetPositions', () => {
     expect(eth).toContain('Sin cotización')
     expect(eth).toContain('2.000,00')
   })
+
+  it.each<{ name: string; fxRates: ExchangeRates; value: string; conversion: string }>([
+    {
+      name: 'el tipo de hoy',
+      fxRates: { 'USD/EUR': { rate: 0.9368, date: DATE, stale: false } },
+      value: '9.368,00',
+      conversion: 'cambio 0,9368 del 10 mar 2026',
+    },
+    {
+      name: 'un tipo atrasado',
+      fxRates: { 'USD/EUR': { rate: 0.9368, date: DATE, stale: true } },
+      value: '9.368,00',
+      conversion: 'cambio atrasado: 0,9368 del 10 mar 2026',
+    },
+    {
+      // Los 12.000 € de la cuenta, a partes de lo invertido: 4.000 de 5.000.
+      name: 'ningún tipo',
+      fxRates: {},
+      value: '9.600,00',
+      conversion: 'sin tipo de cambio, valor estimado',
+    },
+  ])(
+    'con $name, la posición en dólares enseña su valor en euros, el original y el cambio',
+    ({ fxRates, value, conversion }) => {
+      const { positions, unpricedNote } = cryptoDetail(false, { quoteCurrency: 'USD', fxRates })
+      const wrapper = mount(NeonInvestmentAssetPositions, {
+        props: { positions, note: unpricedNote },
+      })
+
+      const btc = wrapper.get('[data-asset-position-line="BTC"]')
+      expect(btc.text()).toContain(value)
+      expect(btc.text()).not.toContain('Sin cotización')
+      expect(btc.get('[data-position-conversion]').text()).toMatch(/^10\.000,00\sUS\$/)
+      expect(btc.get('[data-position-conversion]').text()).toContain(conversion)
+      expect(wrapper.findAll('[data-position-conversion]')).toHaveLength(1)
+    },
+  )
 
   it('en móvil apila cada posición con las mismas cifras', () => {
     const { positions, unpricedNote } = cryptoDetail()

@@ -4,6 +4,7 @@ import {
 } from '../../../domain/investment/calculations'
 import { getContributionEntriesFromSnapshots } from '../../../domain/investment/contributions'
 import { isTrade } from '../../../domain/transactions/movement-types'
+import type { AccountPosition } from '../../../domain/investment/positions'
 import type { QuoteStatusSummary } from '../../../domain/investment/quote-status'
 import type {
   InvestmentDashboardViewModel,
@@ -55,6 +56,45 @@ export function resultFigures(figures: { gain: number; invested: number; returnP
 /** Said under a list of positions when some have no quote. */
 export const UNPRICED_NOTE =
   'Sin cotización: el valor es la parte que le toca del valor de la cuenta.'
+
+/** How a position in another currency reached its value, written out. */
+export interface ConversionLine {
+  /** «2.000,00 US$», what it is worth in its own currency. */
+  amount: string
+  /** «cambio 0,9368 del 23 dic 2026», or what is wrong with it. */
+  rate: string
+  /** The rate is late or missing. */
+  warning: boolean
+  title?: string
+}
+
+/** Null for a position priced in the base currency. */
+export function conversionLine({
+  conversion,
+}: Pick<AccountPosition, 'conversion'>): ConversionLine | null {
+  if (!conversion) return null
+  const amount = formatMoney(conversion.amount, conversion.currency)
+  const { rate } = conversion
+  if (!rate) {
+    return {
+      amount,
+      rate: 'sin tipo de cambio, valor estimado',
+      warning: true,
+      title: 'Sin tipo de cambio: el valor es la parte que le toca del valor de la cuenta.',
+    }
+  }
+  // Four decimals, or the figures that matter of a small unit (0,005786 for the yen).
+  const figure = formatNumber(rate.rate, rate.rate < 0.1 ? 6 : 4)
+  const date = formatShortDate(rate.date)
+  return rate.stale
+    ? {
+        amount,
+        rate: `cambio atrasado: ${figure} del ${date}`,
+        warning: true,
+        title: 'No se pudo consultar el tipo de hoy: se usa el último conocido.',
+      }
+    : { amount, rate: `cambio ${figure} del ${date}`, warning: false }
+}
 
 /** The text colour of each tone. */
 export const TONE_TEXT: Record<Tone, string> = {
