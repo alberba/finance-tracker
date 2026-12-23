@@ -36,6 +36,8 @@ export interface LedgerClose {
 export interface AccountLedger {
   kind: AccountKind
   openingBalance: number
+  /** The year the opening balance is the value at the start of. */
+  firstYear: number
   /** Its saved closes, of every year, oldest first. */
   closes: LedgerClose[]
   /** What moves its balance, in the state's order; a liability only has its closes. */
@@ -81,6 +83,7 @@ function accountLedger(
   return {
     kind: account.kind,
     openingBalance,
+    firstYear,
     closes: closes.map(({ at, value }) => ({ at, value })),
     moves,
   }

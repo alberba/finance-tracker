@@ -67,6 +67,25 @@ describe('round trip: cuentas por id', () => {
     expect(reloaded.accounts.filter((item) => item.id === accountId)).toHaveLength(1)
   })
 
+  it('the mark of an account kept by hand survives a reload and an edit that does not name it (#703)', async () => {
+    const settings = async () =>
+      (await import('../../../../src/stores/settings')).useSettingsStore()
+    const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
+    ;(await settings()).addEntity('investment', 'Fondo', '100')
+    const accountId = useFinancialStateStore().state.accounts[0].id
+    await trip.reload()
+
+    ;(await settings()).setManualClose(accountId, true)
+    expect((await trip.reload()).accounts[0]).toMatchObject({ manualClose: true })
+
+    // The same command as a client that does not know the mark.
+    ;(await settings()).saveEntity(accountId, 'Fondo 2', 200)
+    expect((await trip.reload()).accounts[0]).toMatchObject({ name: 'Fondo 2', manualClose: true })
+
+    ;(await settings()).setManualClose(accountId, false)
+    expect((await trip.reload()).accounts[0].manualClose).toBeUndefined()
+  })
+
   it('removing an account removes the same id after a reload', async () => {
     const { useSettingsStore } = await import('../../../../src/stores/settings')
     const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')

@@ -16,6 +16,7 @@ import {
   type LedgerMove,
 } from './account-ledger'
 import type { UnitPrices } from './month-end-prices'
+import { monthAfter, type OpeningBefore } from './opening'
 import { accountingYear } from '../transactions/registry'
 import { returnPercent } from './return-percent'
 import type { AccountToday, InvestmentToday } from './investment-today'
@@ -503,6 +504,30 @@ export function buildInvestmentToday(
   return { year, month, accounts: accountsAtMarket({ ...state, year }, month, { fxRates }) }
 }
 
+/**
+ * What keeps an account from closing at market by itself (#703). The view gives each
+ * one its words and its link; they come in the order they have to be solved in.
+ */
+export type CloseReason =
+  /** Money the account began with, or was closed with before any title, that no opening explains. */
+  | {
+      kind: 'missing-opening'
+      before: OpeningBefore
+      /** The one instrument the account has traded; null when there are none or several. */
+      instrumentId: string | null
+    }
+  /** Operations saved with an amount and no units, oldest first. */
+  | { kind: 'missing-units'; movementIds: string[]; onlyPurchases: boolean }
+  /** Operations with units that point to no instrument, oldest first. */
+  | { kind: 'missing-instrument'; movementIds: string[] }
+  | { kind: 'no-price-source'; instrumentId: string; symbol: string }
+  /** A split after buying what it holds; `movementIds` are its operations, oldest first. */
+  | { kind: 'split'; instrumentId: string; symbol: string; movementIds: string[] }
+  /** That day's price or rate is missing or may not be right: it is asked for again. */
+  | { kind: 'unconfirmed-price'; instrumentId: string; symbol: string }
+  /** Part of its balance is in no title, and none of the above says why. */
+  | { kind: 'untitled-balance' }
+
 /** What closing a month can write down by itself for an investment account. */
 export interface CloseProposal {
   accountId: string
@@ -517,6 +542,11 @@ export interface CloseProposal {
   value: number | null
   /** The instruments it holds, to know which prices it is waiting for. */
   instrumentIds: string[]
+  /**
+   * What it lacks, first the one to solve first. An account left to do always has one,
+   * unless it is kept by hand.
+   */
+  reasons: CloseReason[]
 }
 
 /**
@@ -537,35 +567,112 @@ export function buildCloseProposals(
     fxRates?: ExchangeRates
   },
 ): CloseProposal[] {
-  const accounts = accountsAtMarket(state, month, { closePrices: unitPrices, fxRates })
+  const ledgers = accountLedgers(state)
+  const accounts = accountsAtMarket(state, month, { closePrices: unitPrices, fxRates, ledgers })
   const at = monthEnd(state.year, month)
-  /**
-   * Prices are in today's units and a split is not a movement: with one after a
-   * purchase of what it holds nobody knows whether its units were put up to date.
-   */
-  const splitSince = ({ accountId, instrumentId }: AccountPosition): boolean => {
-    const days = splits?.[instrumentId]
-    if (days === undefined) return false
-    if (days === null) return true
-    const since = heldSince(
-      state.transactions.filter(
+  const instruments = instrumentsById(state)
+  const context = { instruments, baseCurrency: baseCurrencyOf(state), fxRates }
+  const manual = new Set(state.accounts.filter((item) => item.manualClose).map(({ id }) => id))
+  const tradesOf = ({ accountId, instrumentId }: AccountPosition): Transaction[] =>
+    state.transactions
+      .filter(
         (tx) =>
           tx.instrumentId === instrumentId &&
           tx.destinationAccountId === accountId &&
           monthEnd(accountingYear(tx) ?? state.year, tx.month) <= at,
-      ),
-    )
+      )
+      .toSorted((a, b) => a.date.localeCompare(b.date))
+  /**
+   * Prices are in today's units and a split is not a movement: with one after a
+   * purchase of what it holds nobody knows whether its units were put up to date.
+   */
+  const splitSince = (position: AccountPosition): boolean => {
+    const days = splits?.[position.instrumentId]
+    if (!days) return false
+    const since = heldSince(tradesOf(position))
     return since !== null && days.some((day) => day > since)
+  }
+  /** Its price is not that day's for sure, or nobody knows whether it has split. */
+  const unconfirmed = ({ priced, instrumentId }: AccountPosition): boolean =>
+    !priced || Boolean(unitPrices[instrumentId]?.doubtful) || splits?.[instrumentId] === null
+
+  function reasonsOf(accountId: string, positions: readonly AccountPosition[]): CloseReason[] {
+    const ledger = ledgers.get(accountId)
+    if (!ledger || manual.has(accountId)) return []
+    const { startingCash } = accountRecords(accountId, ledger, at, context)
+    const counted = ledger.moves.filter((move) => move.at <= at).toSorted(byDate)
+    const traded = new Set(counted.flatMap(({ tx }) => tx.instrumentId ?? []))
+    const hasUnits = ({ tx }: LedgerMove) => Number(tx.units) > 0
+    const withoutUnits = counted.filter((move) => move.amount !== 0 && !hasUnits(move))
+    const withoutInstrument = counted.filter(
+      (move) => hasUnits(move) && !instruments.has(move.tx.instrumentId ?? ''),
+    )
+    const before = openingBefore(ledger, startingCash, counted)
+    const sourceless = (position: AccountPosition) =>
+      unconfirmed(position) && !instruments.get(position.instrumentId)?.provider
+    const named = ({ instrumentId, symbol }: AccountPosition) => ({ instrumentId, symbol })
+    const reasons: CloseReason[] = [
+      ...(before
+        ? [
+            {
+              kind: 'missing-opening' as const,
+              before,
+              instrumentId: traded.size === 1 ? [...traded][0] : null,
+            },
+          ]
+        : []),
+      ...(withoutUnits.length
+        ? [
+            {
+              kind: 'missing-units' as const,
+              movementIds: withoutUnits.map(({ tx }) => tx.id),
+              onlyPurchases: withoutUnits.every(({ amount }) => amount > 0),
+            },
+          ]
+        : []),
+      ...(withoutInstrument.length
+        ? [
+            {
+              kind: 'missing-instrument' as const,
+              movementIds: withoutInstrument.map(({ tx }) => tx.id),
+            },
+          ]
+        : []),
+      ...positions
+        .filter(sourceless)
+        .map((position) => ({ kind: 'no-price-source' as const, ...named(position) })),
+      ...positions.filter(splitSince).map((position) => ({
+        kind: 'split' as const,
+        ...named(position),
+        movementIds: tradesOf(position).map(({ id }) => id),
+      })),
+      ...positions
+        .filter((position) => unconfirmed(position) && !sourceless(position))
+        .map((position) => ({ kind: 'unconfirmed-price' as const, ...named(position) })),
+    ]
+    return reasons.length ? reasons : [{ kind: 'untitled-balance' }]
+  }
+
+  /** When the titles an opening has to add were held; null when none is missing. */
+  function openingBefore(
+    ledger: AccountLedger,
+    startingCash: number,
+    counted: readonly LedgerMove[],
+  ): OpeningBefore | null {
+    // One that is there and names no instrument is told as that.
+    if (counted.some(({ tx }) => tx.side === 'opening' && !instruments.has(tx.instrumentId ?? '')))
+      return null
+    if (startingCash >= NEGLIGIBLE_AMOUNT) return { year: ledger.firstYear, month: 1 }
+    // Closed with a balance before anything was written down: it held something already.
+    const close = latestClose(ledger, at, at)
+    const known = close.at === ACCOUNT_START || counted.some((move) => move.at <= close.at)
+    return !known && close.value >= NEGLIGIBLE_AMOUNT ? monthAfter(close.at) : null
   }
   return [...accounts].map(([accountId, account]) => {
     const { positions, quoted } = account
     const other = listUninstrumented([account]).length > 0
     const complete =
-      !other &&
-      positions.every(
-        (position) =>
-          position.priced && !unitPrices[position.instrumentId]?.doubtful && !splitSince(position),
-      )
+      !other && positions.every((position) => !unconfirmed(position) && !splitSince(position))
     const status = quoted
       ? complete
         ? 'priced'
@@ -578,6 +685,7 @@ export function buildCloseProposals(
       status,
       value: status === 'unpriced' ? null : account.value,
       instrumentIds: positions.map((position) => position.instrumentId),
+      reasons: status === 'partial' || status === 'unpriced' ? reasonsOf(accountId, positions) : [],
     }
   })
 }

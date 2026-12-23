@@ -77,10 +77,18 @@ const active = computed<ActiveFilter[]>(() => {
       label: categoryNameOf(financialStateStore.state.categories, extra.value.categoryId),
       clear: () => clearExtra(['categoryId']),
     })
+  if (extra.value.only)
+    list.push({
+      key: 'only',
+      label: extra.value.only.label,
+      clear: () => clearExtra(['only']),
+    })
   return list
 })
-// The search is not set in the sheet, so the button's count leaves it out.
-const sheetCount = computed(() => active.value.filter((item) => item.key !== 'search').length)
+// Neither is set in the sheet, so the button's count leaves them out.
+const sheetCount = computed(
+  () => active.value.filter(({ key }) => key !== 'search' && key !== 'only').length,
+)
 
 const chipClass =
   'border-ctrl-line text-soft outline-accent rounded-pill inline-flex min-h-[38px] items-center gap-1.5 border px-3.5 text-[13px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 aria-pressed:border-sel-border aria-pressed:bg-sel-bg aria-pressed:text-sel-text motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]'

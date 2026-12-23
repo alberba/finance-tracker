@@ -383,6 +383,32 @@ export async function holdQuotedAndUnquoted(page: Page): Promise<void> {
   })
 }
 
+/**
+ * Over `holdQuotedAndUnquoted`, «Bróker» began the year with 400 € and no opening, and has two
+ * purchases saved without titles besides the one with 10.
+ */
+export async function leaveTitlesOut(page: Page): Promise<void> {
+  await editScenarioState(page, (state) => {
+    state.accounts.find(({ name }) => name === 'Bróker')!.openingBalance = 400
+    const bought = state.transactions.find(({ description }) => description === 'Compra AAA')!
+    for (const [month, date] of [
+      [1, '2026-01-20'],
+      [2, '2026-02-20'],
+    ] as const) {
+      state.transactions.push({
+        ...bought,
+        id: `e2e-aaa-unitless-${month}`,
+        date,
+        month,
+        description: `Aportación ${month}`,
+        amount: 100,
+        units: 0,
+        unitPrice: 0,
+      })
+    }
+  })
+}
+
 /** Answers the monthly closes of `holdQuotedAndUnquoted`: March at 120 € and at 130 $ × 0,9. */
 export async function serveMarchCloses(page: Page): Promise<string[]> {
   const asked: string[] = []

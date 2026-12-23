@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, shallowRef } from 'vue'
 
-import { useSnapshotEdit, type SnapshotCommitEdit } from '../../src/composables/useSnapshotEdit'
+import {
+  useSnapshotEdit,
+  type SnapshotCommitEdit,
+  type SnapshotDraft,
+} from '../../src/composables/useSnapshotEdit'
 import { buildWealthViewModel } from '../../src/domain/wealth/view-model'
 import type { Month } from '../../src/lib/month'
 import type { State } from '../../src/scripts/types'
@@ -183,5 +187,49 @@ describe('useSnapshotEdit', () => {
         expect(fund()?.text).toBe(text)
       },
     )
+  })
+
+  it('picks up what was written when the screen is left and opened again in the same month (#703)', () => {
+    const state = initialState()
+    const groups = computed(() => buildWealthViewModel(state, 2).groups)
+    const draft = shallowRef<SnapshotDraft | null>(null)
+    const proposals = ref(new Map([['fund', 2300]]))
+    const open = (context: string) =>
+      useSnapshotEdit({ groups, context: ref(context), proposals, draft, commit: () => undefined })
+
+    open('2020:2').set('investment', 'fund', '2100')
+
+    const again = open('2020:2')
+    expect(again.field('investment', 'fund')).toMatchObject({ text: '2100', typed: true })
+    again.discard()
+    expect(open('2020:2').field('investment', 'fund')).toMatchObject({ text: '2300', typed: false })
+
+    open('2020:2').set('investment', 'fund', '')
+    expect(open('2020:2').field('investment', 'fund')).toMatchObject({ text: '', typed: true })
+    expect(open('2020:3').field('investment', 'fund')).toMatchObject({ text: '2300', typed: false })
+  })
+
+  it('a balance saved elsewhere since it was written wins over what was left unsaved (#703)', async () => {
+    const state = ref(initialState())
+    const groups = computed(() => buildWealthViewModel(state.value, 2).groups)
+    const draft = shallowRef<SnapshotDraft | null>(null)
+    const open = () =>
+      useSnapshotEdit({ groups, context: ref('2020:2'), draft, commit: () => undefined })
+    const saveElsewhere = (balances: Record<string, number>) => {
+      Object.assign(state.value.wealthSnapshots[0].balances, balances)
+    }
+    const first = open()
+    first.set('investment', 'fund', '1111')
+    first.set('cash', 'cash', '60')
+
+    saveElsewhere({ fund: 1300 })
+    const again = open()
+    expect(again.field('investment', 'fund')).toMatchObject({ text: '1300', typed: false })
+    expect(again.field('cash', 'cash')).toMatchObject({ text: '60', typed: true })
+
+    // The same when it arrives with the screen already open again.
+    saveElsewhere({ cash: 75 })
+    await nextTick()
+    expect(again.field('cash', 'cash')).toMatchObject({ text: '75', typed: false })
   })
 })

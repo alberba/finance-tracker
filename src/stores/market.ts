@@ -214,9 +214,9 @@ export const useMarketStore = defineStore('market', () => {
   function setQuoteTicker(id: string, ticker: string): boolean {
     const quoteSymbol = ticker.trim().toUpperCase()
     const current = instruments.value.find((instrument) => instrument.id === id)
-    if (!quoteSymbol || !current || (current.quoteSymbol || current.symbol) === quoteSymbol) {
-      return false
-    }
+    if (!quoteSymbol || !current) return false
+    // Without a source, its own symbol is already a change: it starts to be quoted by it.
+    if (current.provider && (current.quoteSymbol || current.symbol) === quoteSymbol) return false
     financialStateStore.commitState((draft) => {
       const instrument = draft.instruments.find((item) => item.id === id)
       if (!instrument) return

@@ -198,6 +198,142 @@ describe('proposal for a month already over', () => {
   })
 })
 
+describe('what keeps an account from closing at market (#703)', () => {
+  const unitless = (id: string, date: string): Transaction => ({
+    ...buy(id, date, 'vwce', 0, 0),
+    amount: 100,
+  })
+  const opening: Transaction = {
+    ...buy('o1', '2026-11-20', 'vwce', 4, 100),
+    side: 'opening',
+    amount: 0,
+  }
+  const etf = (transactions: Transaction[], manualClose = false) =>
+    portfolio(transactions, {
+      accounts: [
+        {
+          kind: 'investment',
+          id: 'broker',
+          name: 'ETF mundial',
+          openingBalance: 400,
+          ...(manualClose ? { manualClose } : {}),
+        },
+      ],
+    })
+  const purchases = [unitless('t1', '2026-01-08'), unitless('t2', '2026-02-09')]
+  const later = buy('t3', '2026-03-09', 'vwce', 3, 100)
+  const closes = { vwce: series(120, 130) }
+
+  it('titles from before and purchases without titles are solved each on its own', () => {
+    const units = { kind: 'missing-units', movementIds: ['t1', 't2'], onlyPurchases: true }
+
+    expect(november(etf([...purchases, later]), closes).reasons).toEqual([
+      { kind: 'missing-opening', before: { year: 2026, month: 1 }, instrumentId: 'vwce' },
+      units,
+    ])
+    expect(november(etf([...purchases, later, opening]), closes).reasons).toEqual([units])
+    const complete = purchases.map((tx) => ({ ...tx, units: 1, unitPrice: 100 }))
+    expect(november(etf([...complete, later, opening]), closes)).toMatchObject({
+      status: 'priced',
+      reasons: [],
+    })
+  })
+
+  it('an account kept by hand gives no reason and keeps its state and its value', () => {
+    const told = november(etf([...purchases, later]), closes)
+
+    expect(november(etf([...purchases, later], true), closes)).toEqual({ ...told, reasons: [] })
+  })
+
+  it.each([
+    ['no source', 'plan', {}, undefined, 'no-price-source'],
+    ['a split', 'vwce', closes, ['2026-11-02'], 'split'],
+    ['splits that could not be read', 'vwce', closes, null, 'unconfirmed-price'],
+    [
+      'a late price',
+      'vwce',
+      { vwce: series(120, 130, { lateCloses: [11] }) },
+      [],
+      'unconfirmed-price',
+    ],
+  ])('%s is told as what it is, not as missing titles', (_, id, prices, splits, kind) => {
+    const state = portfolio([buy('t1', '2026-10-05', id, 10, 100)])
+
+    const { reasons } = november(state, prices, splits === undefined ? undefined : { [id]: splits })
+    expect(reasons.map((reason) => reason.kind)).toEqual([kind])
+  })
+
+  it('a close from before the first titles asks for an opening, and the opening solves it', () => {
+    const closed = (transactions: Transaction[]) =>
+      portfolio(transactions, {
+        wealthSnapshots: [{ id: 'sep', year: 2026, month: 9, balances: { broker: 1000 } }],
+      })
+    const bought = buy('t1', '2026-10-05', 'vwce', 10, 100)
+
+    expect(november(closed([bought]), closes).reasons).toEqual([
+      { kind: 'missing-opening', before: { year: 2026, month: 10 }, instrumentId: 'vwce' },
+    ])
+    expect(november(closed([bought, opening]), closes)).toMatchObject({
+      status: 'priced',
+      value: 14 * 120,
+      reasons: [],
+    })
+  })
+
+  it('operations with titles and no instrument are told apart', () => {
+    const lost = { ...buy('t1', '2026-10-05', 'vwce', 10, 100), instrumentId: undefined }
+    const known = buy('t2', '2026-10-06', 'vwce', 1, 100)
+
+    expect(november(portfolio([lost, known]), closes).reasons).toEqual([
+      { kind: 'missing-instrument', movementIds: ['t1'] },
+    ])
+  })
+
+  it('no account is left to do without a reason', () => {
+    let seed = 703
+    const random = () => (seed = (seed * 48_271) % 2_147_483_647) / 2_147_483_647
+    const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)]
+    const movement = (index: number): Transaction => {
+      const month = pick(['01', '04', '08', '10', '11'])
+      const units = pick([0, 0, 1, 5, 20])
+      const tx = buy(`t${index}`, `${pick([2025, 2026])}-${month}-10`, 'vwce', units, 100)
+      const side = pick(['buy', 'buy', 'sell', 'opening', undefined] as const)
+      const amount = side === 'opening' ? 0 : (units || 3) * (side === 'sell' ? -130 : 100)
+      return { ...tx, side, amount, instrumentId: pick(['vwce', 'plan', 'gone', undefined]) }
+    }
+    const silent: unknown[] = []
+    let left = 0
+    for (let round = 0; round < 3000; round++) {
+      const state = portfolio(
+        Array.from({ length: Math.floor(random() * 5) }, (_, index) => movement(index)),
+        {
+          accounts: [
+            {
+              kind: 'investment',
+              id: 'broker',
+              name: 'Bróker',
+              openingBalance: pick([0, 0, 400, -50]),
+            },
+          ],
+          wealthSnapshots: [
+            { year: 2025, month: 12 as Month },
+            { year: 2026, month: 9 as Month },
+          ]
+            .filter(() => random() < 0.4)
+            .map((at) => ({ id: `${at.year}`, ...at, balances: { broker: pick([0, 700, 2000]) } })),
+        },
+      )
+      const splits = { vwce: pick([[], ['2026-06-01'], null]) }
+      const { status, reasons } = november(state, pick([closes, {}]), splits)
+      if (status !== 'partial' && status !== 'unpriced') continue
+      left++
+      if (!reasons.length) silent.push(state)
+    }
+    expect(left).toBeGreaterThan(1000)
+    expect(silent).toEqual([])
+  })
+})
+
 describe('proposal for the month in progress', () => {
   const now = new Date('2026-12-05T12:00:00Z')
   const quote = (patch: Partial<Quote> = {}): Quote => ({

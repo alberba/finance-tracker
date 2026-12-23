@@ -3,6 +3,7 @@ import { computed, reactive, useTemplateRef, watch } from 'vue'
 
 import type { InvestmentEntryPreset } from '../../composables/useEntrySheet'
 
+import { openingDate } from '../../domain/investment/opening'
 import { currencyCodes } from '../../lib/currencies'
 import type { Month } from '../../lib/month'
 import { toUnitPriceDecimal } from '../../lib/money'
@@ -22,6 +23,7 @@ import {
   ENTRY_LABEL_CLASS,
   MONTH_OPTIONS,
   nextAccountingMonth,
+  openingBeforeLabel,
 } from './entry-types'
 import NeonEntryDatePicker from './NeonEntryDatePicker.vue'
 import NeonEntryPicker from './NeonEntryPicker.vue'
@@ -55,6 +57,14 @@ function activeInvestmentAccountId(id: string | undefined): string | undefined {
   return financialStateStore.activeInvestmentAccounts.find((asset) => asset.id === id)?.id
 }
 
+// An account the sheet is opened on is respected even when it is archived, and
+// so is no longer offered for the rest.
+const presetAccount = financialStateStore.investmentAccounts.find(
+  (asset) => asset.id === props.preset?.destinationAccountId,
+)
+const presetOpeningDate = props.preset?.before && openingDate(props.preset.before)
+const startDate = (props.preset?.side === 'opening' && presetOpeningDate) || todayISO()
+
 const form = reactive({
   side: (props.preset?.side ?? 'buy') as InvestmentSide,
   symbol: props.preset?.symbol ?? '',
@@ -65,7 +75,7 @@ const form = reactive({
     financialStateStore.cashAccounts[0]?.id ??
     '',
   investmentAccountId:
-    activeInvestmentAccountId(props.preset?.destinationAccountId) ??
+    presetAccount?.id ??
     activeInvestmentAccountId(
       props.preset?.symbol
         ? investmentStore.defaultInvestmentAccountId(props.preset.symbol)
@@ -77,16 +87,16 @@ const form = reactive({
   unitPrice: '',
   fee: '',
   currency: (props.preset?.currency || financialStateStore.currency || 'EUR').toUpperCase(),
-  date: todayISO(),
-  month: (monthFromISO(todayISO()) ?? 1) as Month,
+  date: startDate,
+  month: (monthFromISO(startDate) ?? 1) as Month,
   time: nowTime(),
   declared: false,
   toCash: false,
 })
 
 // The investment account follows the instrument of the typed symbol until the
-// user picks one; a symbol with no instrument leaves what was there.
-let investmentAccountPicked = false
+// user picks one, or the sheet opens on one; a symbol with no instrument leaves what was there.
+let investmentAccountPicked = Boolean(presetAccount)
 watch(
   () => form.symbol,
   (symbol) => {
@@ -105,16 +115,19 @@ const brokerCategoryName = computed(
     providerAccountRuleFor(financialStateStore.state.accounts, form.accountId)?.categoryName ??
     null,
 )
-const canSync = computed(() => stockEventsStore.canSyncSymbol(form.symbol))
+// An opening takes no money out: there is no cash to move in Stock Events.
+const movesCash = computed(
+  () => form.side !== 'opening' && stockEventsStore.canSyncSymbol(form.symbol),
+)
 
 const brokerOptions = computed(() =>
   financialStateStore.cashAccounts.map((account) => ({ value: account.id, label: account.name })),
 )
 const investmentAccountOptions = computed(() =>
-  financialStateStore.activeInvestmentAccounts.map((asset) => ({
-    value: asset.id,
-    label: asset.name,
-  })),
+  [
+    ...financialStateStore.activeInvestmentAccounts,
+    ...(presetAccount?.archived ? [presetAccount] : []),
+  ].map((asset) => ({ value: asset.id, label: asset.name })),
 )
 const categoryOptions = computed(() => {
   const brokerCategory = brokerCategoryName.value
@@ -150,7 +163,7 @@ watch(
 )
 
 watch(
-  () => canSync.value && stockEventsStore.settings.tradesToCash === true,
+  () => movesCash.value && stockEventsStore.settings.tradesToCash === true,
   (toCash) => (form.toCash = toCash),
   { immediate: true },
 )
@@ -182,6 +195,31 @@ function pickDate(date: string): void {
   form.date = date
 }
 
+// The date proposed for an opening is no date for a purchase or a sale.
+watch(
+  () => form.side,
+  (side) => {
+    if (!presetOpeningDate) return
+    if (side === 'opening' && form.date === todayISO()) pickDate(presetOpeningDate)
+    else if (side !== 'opening' && form.date === presetOpeningDate) pickDate(todayISO())
+  },
+)
+
+const openingHint = computed(() => {
+  if (form.side !== 'opening') return null
+  const before = props.preset?.before
+  return before
+    ? `Los que tenías antes de ${openingBeforeLabel(before)}`
+    : 'Los que ya tenías antes de empezar a apuntar'
+})
+
+/** The instrument it was opened on, while its symbol is still the one there. */
+function presetInstrumentId(): string | undefined {
+  const { symbol = '', instrumentId } = props.preset ?? {}
+  const same = form.symbol.trim().toUpperCase() === symbol.trim().toUpperCase()
+  return same ? instrumentId : undefined
+}
+
 /** Saves the operation; the store says what is missing when it cannot. */
 function save(): boolean {
   if (!datePicker.value?.validate()) return false
@@ -191,6 +229,7 @@ function save(): boolean {
     time: form.time,
     side: form.side,
     symbol: form.symbol,
+    instrumentId: presetInstrumentId(),
     categoryId: form.categoryId || null,
     unitPrice: asPriceInput(form.unitPrice),
     units: asInput(form.units),
@@ -199,11 +238,11 @@ function save(): boolean {
     accountId: form.accountId,
     destinationAccountId: form.investmentAccountId || undefined,
     declared: form.declared,
-    toCash: canSync.value && form.toCash,
+    toCash: movesCash.value && form.toCash,
   })
 }
 
-defineExpose({ save, selling })
+defineExpose({ save, side: computed(() => form.side) })
 
 const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
 </script>
@@ -240,6 +279,7 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
         name="units"
         inputmode="decimal"
         placeholder="0"
+        :aria-describedby="openingHint ? 'entry-opening-hint' : undefined"
         :class="[numberClass, 'placeholder:text-faint']"
       />
     </label>
@@ -264,6 +304,10 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
       />
     </label>
   </div>
+
+  <p v-if="openingHint" id="entry-opening-hint" class="text-soft text-[13px] font-bold">
+    {{ openingHint }}
+  </p>
 
   <NeonOperationExchange
     v-if="foreign"
@@ -342,7 +386,7 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
   </div>
 
   <div class="divide-line grid divide-y">
-    <div v-if="canSync" class="flex min-h-11 items-center justify-between gap-4 py-1.5">
+    <div v-if="movesCash" class="flex min-h-11 items-center justify-between gap-4 py-1.5">
       <span class="grid gap-0.5 text-[14px] font-bold">
         {{ cashLabel }}
         <span class="text-muted text-[12px]">Se sincroniza con Stock Events al guardar.</span>

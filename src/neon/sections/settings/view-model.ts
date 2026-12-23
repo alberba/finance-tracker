@@ -3,6 +3,7 @@ import { ruleMonthlyEquivalent } from '../../../domain/investment/view-model'
 import { frequencyText } from '../../../domain/recurring/occurrences'
 import { isTrade, isTransfer, netSign } from '../../../domain/transactions/movement-types'
 import type { AssetRowViewModel, StockEventsSyncSummary } from '../../../domain/settings/view-model'
+import type { PriceSourceTarget } from '../../../composables/usePriceSourceRequest'
 import type { NeonTheme } from '../../../lib/client/neon-theme'
 import { activeEntities } from '../../../lib/finance-core'
 import { formatMoney, formatShortDate, formatSignedMoney } from '../../../lib/format'
@@ -141,8 +142,12 @@ export interface AssetRow {
   openingBalance: number
   /** «ETF», «Cripto»…; empty without a quote instrument. */
   kind: string
+  /** The instrument whose quote the row sets; null when the asset holds none yet. */
+  instrumentId: string | null
   /** The first symbol the asset trades under; empty without one. */
   symbol: string
+  /** What the quote field is named after: the asset, or the instrument asked for among several. */
+  quoted: string
   /** The provider ticker it is quoted by (`XDWH.DE`, an ISIN…); empty without a quote instrument. */
   ticker: string
   /** Where its price comes from; empty without a quote instrument. */
@@ -172,17 +177,25 @@ export function assetsTable(
       sync: StockEventsSyncSummary
     }
   >,
+  /** An instrument to give a price source to: its account's row sets the quote of that one. */
+  target: PriceSourceTarget | null = null,
 ): AssetsTable {
   const rows = assets.map((asset) => {
-    const instrument = asset.instruments[0]
+    const wanted =
+      target?.accountId === asset.id
+        ? asset.instruments.find(({ id }) => id === target.instrumentId)
+        : undefined
+    const instrument = wanted ?? asset.instruments[0]
     const warn = asset.pending > 0 || asset.sync.tone === 'warn'
     return {
       id: asset.id,
       name: asset.name,
       openingBalance: asset.openingBalance,
       kind: instrument ? INSTRUMENT_TYPE_LABEL[instrument.type] : '',
-      symbol: asset.symbols[0] ?? '',
-      ticker: instrument ? instrument.quoteSymbol || instrument.symbol : '',
+      instrumentId: instrument?.id ?? null,
+      symbol: wanted?.symbol ?? asset.symbols[0] ?? '',
+      quoted: wanted?.symbol ?? asset.name,
+      ticker: instrument?.provider ? instrument.quoteSymbol || instrument.symbol : '',
       provider: instrument ? providerLabel(instrument.provider) : '',
       linked: asset.linked,
       pending: asset.pending,

@@ -248,6 +248,7 @@ const entityCreateFields = {
     currency: nonEmpty,
     openingBalance: finite,
     isArchived: optionalBoolean,
+    isManualClose: optionalBoolean,
   },
   category: {
     name: nonEmpty,
@@ -545,6 +546,7 @@ const accountRow = Schema.Struct({
   currency: Schema.optional(Schema.String),
   openingBalance: finite,
   isArchived: optionalFlag,
+  isManualClose: optionalFlag,
   version: optionalVersion,
 })
 const accountDecoded = Schema.Struct({
@@ -553,6 +555,8 @@ const accountDecoded = Schema.Struct({
   name: Schema.String,
   openingBalance: finite,
   archived: Schema.optional(Schema.Boolean),
+  /** Kept by hand: the month close does not say what it lacks (#703). */
+  manualClose: Schema.optional(Schema.Boolean),
   version: optionalVersion,
 })
 const accountRowCodec = rowCodec(
@@ -564,6 +568,7 @@ const accountRowCodec = rowCodec(
     name: row.name,
     openingBalance: row.openingBalance,
     ...(flagToBool(row.isArchived) ? { archived: true as const } : {}),
+    ...(flagToBool(row.isManualClose) ? { manualClose: true as const } : {}),
     ...(row.version !== undefined ? { version: row.version } : {}),
   }),
   (decoded) => ({
@@ -572,6 +577,7 @@ const accountRowCodec = rowCodec(
     kind: decoded.kind,
     openingBalance: decoded.openingBalance,
     isArchived: decoded.archived ?? false,
+    isManualClose: decoded.manualClose ?? false,
     ...(decoded.version !== undefined ? { version: decoded.version } : {}),
   }),
 )

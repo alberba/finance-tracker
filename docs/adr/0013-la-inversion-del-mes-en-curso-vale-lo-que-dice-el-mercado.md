@@ -67,6 +67,19 @@ Un mes sin cerrar propone el valor de cada cuenta de inversión con la misma sum
 - Una cuenta que lo ha vendido todo se cierra a 0, tenga o no fuente de precio.
 - Un mes cerrado no propone nada.
 
+La cuenta que queda por revisar o pendiente dice por qué (#703). Los motivos salen junto a la propuesta,
+como datos y en el orden en que hay que resolverlos: dinero de antes del comienzo, o un cierre anterior a
+los primeros movimientos, sin una apertura que lo explique; operaciones sin títulos; operaciones sin valor
+asignado; un valor sin fuente de precio; un split, y un precio sin confirmar. Si nada de eso lo explica, dice
+que parte del saldo no tiene títulos: nunca queda sin motivo. No cambian el importe, el estado ni lo que se
+guarda.
+
+Una apertura cuenta desde el comienzo de la cuenta sea cual sea su fecha. Desde el cierre se propone el 1 de
+enero del primer año (o el último día del cierre que la pide) porque un split solo se detecta si es posterior.
+
+Hay cuentas que nunca van a cerrar solas y no les falta nada: su dueño prefiere escribir el saldo. Esas
+llevan una marca propia, «a mano», que calla los motivos y nada más.
+
 ## Consecuencias
 
 - Un cierre es un importe por cuenta, sin desglose. Repartirlo por coste supone que todo rindió igual

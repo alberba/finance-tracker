@@ -7,6 +7,7 @@ import NeonWealthEquation from './NeonWealthEquation.vue'
 import NeonWealthMonthTable from './NeonWealthMonthTable.vue'
 import NeonWealthCloseField from './NeonWealthCloseField.vue'
 import NeonWealthCloseNote from './NeonWealthCloseNote.vue'
+import NeonWealthCloseReasons from './NeonWealthCloseReasons.vue'
 import { useMonthClose } from './month-close'
 import { useNeonWealthScreens } from './wealth-screens'
 
@@ -29,6 +30,7 @@ const {
   status,
   groups,
   noteOf,
+  describedBy,
   action,
   table,
   close,
@@ -137,7 +139,7 @@ const SWATCH: Record<AccountKind, string> = {
           <div
             v-for="row in group.rows"
             :key="row.id"
-            class="border-line grid min-h-16 grid-cols-[minmax(0,1fr)_120px_160px] items-center gap-4 border-t"
+            class="border-line grid min-h-16 grid-cols-[minmax(0,1fr)_120px_160px] items-center gap-x-4 border-t py-2"
           >
             <span class="flex min-w-0 items-center gap-2.5">
               <span
@@ -160,16 +162,25 @@ const SWATCH: Record<AccountKind, string> = {
             </span>
             <label class="flex min-w-0 items-baseline justify-end gap-1.5">
               <NeonWealthCloseField
+                :data-close-field="row.id"
                 :field="edit.field(row.kind, row.id)"
                 :label="row.aria"
                 :placeholder="row.placeholder"
                 :filled="noteOf(row.kind, row.id)?.filled ?? false"
-                :described-by="noteOf(row.kind, row.id) ? `close-note-${row.id}` : undefined"
+                :described-by="describedBy(row.kind, row.id)"
                 class="w-full min-w-0"
                 @input="(text) => edit.set(row.kind, row.id, text)"
               />
               <span class="font-display text-muted text-[16px]" aria-hidden="true">€</span>
             </label>
+            <NeonWealthCloseReasons
+              v-if="noteOf(row.kind, row.id)?.pending"
+              :id="`close-reason-${row.id}`"
+              :account-id="row.id"
+              :name="row.name"
+              :reasons="noteOf(row.kind, row.id)?.reasons ?? []"
+              class="col-span-full ps-[18px]"
+            />
           </div>
         </div>
         <div

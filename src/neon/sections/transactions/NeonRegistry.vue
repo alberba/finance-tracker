@@ -5,7 +5,9 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, w
 
 import { useMediaQuery } from '../../../composables/useMediaQuery'
 import { useMovementDetailRequest } from '../../../composables/useMovementDetailRequest'
+import { useMovementSetRequest, type MovementSet } from '../../../composables/useMovementSetRequest'
 import {
+  accountingYear,
   buildMonthGroups,
   foldMonthGroups,
   hasTypeRestriction,
@@ -39,6 +41,7 @@ import {
   emptyLedgerText,
   filterSummary,
   hasExtraFilters,
+  ledgerMonthKey,
   monthCells,
   monthLineCount,
   movementDetail,
@@ -145,14 +148,34 @@ useScreenDiagnostic('transactions', () => {
 })
 
 const today = todayISO()
+// The movements asked for alone show whatever their year; the summary stays in its own.
+const ledgerYears = computed(() => {
+  const { only } = extra.value
+  if (!only) return [{ year: ui.txYear, groups: fold.value.shown }]
+  const asked = financialStateStore.transactions.filter((tx) => only.ids.includes(tx.id))
+  const years = new Set(asked.map((tx) => accountingYear(tx) ?? ui.txYear))
+  return [...years]
+    .toSorted((a, b) => b - a)
+    .map((year) => ({
+      year,
+      groups: narrowMonthGroups(
+        buildMonthGroups(asked, year, ui.txFilters, ui.txSort, (tx) =>
+          categoryNameOf(financialStateStore.state.categories, tx.categoryId),
+        ),
+        extra.value,
+      ),
+    }))
+})
 const months = computed(() =>
-  buildLedgerMonths(fold.value.shown, {
-    year: ui.txYear,
-    today,
-    currency: currency.value,
-    categories: financialStateStore.state.categories,
-    accountName: accountName,
-  }),
+  ledgerYears.value.flatMap(({ year, groups: shownGroups }) =>
+    buildLedgerMonths(shownGroups, {
+      year,
+      today,
+      currency: currency.value,
+      categories: financialStateStore.state.categories,
+      accountName: accountName,
+    }),
+  ),
 )
 const olderLabel = computed(() => olderMonthsLabel(fold.value.hidden))
 
@@ -193,9 +216,10 @@ const monthLine = computed(() => ({
   nextYear: Math.min(...movementsStore.years.filter((year) => year > ui.txYear)),
 }))
 // The month line already names the month the ledger starts with.
-const untitledMonth = computed(() =>
-  months.value[0]?.month === ui.txFilterMonth ? ui.txFilterMonth : undefined,
-)
+const untitledMonth = computed(() => {
+  const key = ledgerMonthKey(ui.txYear, ui.txFilterMonth)
+  return months.value[0]?.key === key ? key : undefined
+})
 
 function stepYear(delta: -1 | 1): void {
   movementsStore.setYear(delta < 0 ? monthLine.value.previousYear : monthLine.value.nextYear)
@@ -206,8 +230,9 @@ function stepYear(delta: -1 | 1): void {
 function pickMonth(month: Month): void {
   movementsStore.setMonth(month)
   void nextTick(() => {
-    if (months.value[0]?.month === month) window.scrollTo({ top: 0 })
-    else document.getElementById(`tx-month-${month}`)?.closest('section')?.scrollIntoView()
+    const key = ledgerMonthKey(ui.txYear, month)
+    if (months.value[0]?.key === key) window.scrollTo({ top: 0 })
+    else document.getElementById(`tx-month-${key}`)?.closest('section')?.scrollIntoView()
   })
 }
 
@@ -269,6 +294,29 @@ watch(
   detailRequest.requested,
   (id) => {
     if (id) openDetail(detailRequest.take()!)
+  },
+  { immediate: true },
+)
+
+// A few movements asked for from elsewhere (what an account lacks to close) show
+// alone, whatever their year; the summary starts at the latest one.
+function showOnly(set: MovementSet): void {
+  const latest = financialStateStore.transactions
+    .filter((tx) => set.ids.includes(tx.id))
+    .toSorted((a, b) => a.date.localeCompare(b.date))
+    .at(-1)
+  ui.txTab = 'registry'
+  Object.assign(ui.txFilters, { search: '', types: [], accountIds: [] })
+  extra.value = { ...NO_EXTRA_FILTERS, only: set }
+  if (!latest) return
+  movementsStore.setYear(accountingYear(latest) ?? ui.txYear)
+  movementsStore.setMonth(latest.month)
+}
+const setRequest = useMovementSetRequest()
+watch(
+  setRequest.requested,
+  (set) => {
+    if (set) showOnly(setRequest.take()!)
   },
   { immediate: true },
 )

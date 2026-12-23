@@ -409,8 +409,9 @@ function translateCommandFields(
       }
       continue
     }
-    if (entityType === 'account' && field === 'isArchived') {
-      translated.archived = value === true ? true : undefined
+    if (entityType === 'account' && (field === 'isArchived' || field === 'isManualClose')) {
+      translated[field === 'isArchived' ? 'archived' : 'manualClose'] =
+        value === true ? true : undefined
       continue
     }
     if (entityType === 'recurringRule' && field === 'status') {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { computed, nextTick, provide, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, provide, ref, shallowRef, watch } from 'vue'
 
 import { useAccountRequirement } from '../../../composables/useAccountRequirement'
 import { useMovementDetailRequest } from '../../../composables/useMovementDetailRequest'
@@ -55,6 +55,8 @@ const props = defineProps<{
   rules: RulesTable
   counts: Record<SettingsPartId, number | null>
   security: boolean
+  /** The asset whose sheet opens on arrival, to give it a price source. */
+  openAssetId?: string
 }>()
 const emit = defineEmits<{ ask: [deletion: PendingDeletion] }>()
 const view = defineModel<MobilePartId | null>('view', { required: true })
@@ -150,6 +152,11 @@ function openSheet(kind: EntityKind, row: EntityRow | null): void {
   sheet.value = { kind, row }
   sheetOpen.value = true
 }
+
+onMounted(() => {
+  const row = assetRows.value.find(({ id }) => id === props.openAssetId)
+  if (row) openSheet('investment', row)
+})
 
 // ---- Categorías ----
 const CATEGORY_TABS = [
