@@ -145,9 +145,10 @@ export function loadOperationRate(
         }
       }
     }
-    // Past midnight, the day of whoever asks may be one ahead of the server's.
-    const today = isoDay(now)
-    const known = instant !== null && instant <= now && day > today ? today : day
+    // The rates go by UTC days: past midnight, whoever asks may already be in the
+    // next one, whose rate comes after the operation.
+    const utcDay = instant === null ? day : isoDay(instant)
+    const known = utcDay < day ? utcDay : day
     const [rate] = yield* loadRatesOn(from, to, [known])
     return rate && !rate.stale ? rate : null
   })

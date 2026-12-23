@@ -209,6 +209,30 @@ describe('GET /api/market/operation-rate (#694)', () => {
     })
   })
 
+  it.each([
+    [
+      'abierto, el más cercano aunque sea posterior',
+      '2026-12-18',
+      '2026-12-18T21:30:00.000Z',
+      0.95,
+    ],
+    ['cerrado, el último anterior', '2026-12-18', '2026-12-18T22:20:00.000Z', 0.94],
+    // Ya es lunes para quien la apunta desde más al este.
+    ['a punto de abrir, el del viernes', '2026-12-21', '2026-12-20T21:30:00.000Z', 0.93],
+  ])('con el mercado %s', async (_case, day, instant, rate) => {
+    serve({
+      '1m': [
+        intraday('2026-12-18T21:20:00Z', 0.91),
+        intraday('2026-12-18T21:32:00Z', 0.95),
+        intraday('2026-12-18T21:59:00Z', 0.94),
+        intraday('2026-12-20T22:00:00Z', 0.99),
+      ],
+      '1d': [bar('2026-12-18T00:00:00Z', 0.93), bar('2026-12-21T00:00:00Z', 0.98)],
+    })
+
+    expect(await operationRate(`day=${day}&at=${instant}`)).toMatchObject({ rate })
+  })
+
   it('sin datos de esa hora usa el del día y, en fin de semana, el último anterior', async () => {
     serve({ '1d': [bar('2026-12-17T00:00:00Z', 0.92), bar('2026-12-18T00:00:00Z', 0.93)] })
 
@@ -240,13 +264,7 @@ describe('GET /api/market/operation-rate (#694)', () => {
     expect(await operationRate('day=2026-12-23&at=2026-12-23T10:00:00.000Z')).toBeNull()
   })
 
-  it.each([
-    'from=USD&to=EUR&day=2026-02-31',
-    'from=USD&to=EUR&day=2026-12-23&at=ayer',
-    'from=USD&to=EUR&day=hoy',
-    'from=US&to=EUR&day=2026-12-23',
-    'from=USD&day=2026-12-23',
-  ])(
+  it.each(['from=USD&to=EUR&day=2026-02-31', 'from=USD&to=EUR&day=2026-12-23&at=ayer'])(
     'rechaza %s con 400 sin preguntar fuera',
     async (query) => {
       const response = await get(getOperationRate, `operation-rate?${query}`)

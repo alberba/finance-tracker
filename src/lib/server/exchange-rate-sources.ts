@@ -94,12 +94,13 @@ const INTRADAY = [
   { interval: '5m', days: 58 },
   { interval: '1h', days: 728 },
 ] as const
-/** Further than this from the nearest price, the market was closed. */
+/** Without a price for longer than this, the market was closed: the next one comes after reopening. */
 const MAX_INTRADAY_GAP_MS = HOUR_MS
 
 /**
- * The rate nearest to an instant (#694). Fails without one within the hour:
- * the market was closed, or the instant is older than what Yahoo keeps.
+ * The rate nearest to an instant (#694) or, with the market closed, the last one
+ * before it. Fails without one in the hour before: it had been closed for longer,
+ * or the instant is older than what Yahoo keeps.
  */
 export function yahooRateAt(
   currency: string,
@@ -119,17 +120,16 @@ export function yahooRateAt(
       catch: yahooError(currency),
     })
     // A bar's opening price is the one at its own instant.
-    const [nearest] = quotes
-      .flatMap(({ date, open }) => {
-        const gap = Math.abs(date.getTime() - instant)
-        return isRate(open) && gap <= MAX_INTRADAY_GAP_MS
-          ? [{ gap, day: isoDay(date), value: open }]
-          : []
-      })
-      .toSorted((a, b) => a.gap - b.gap)
-    return nearest
-      ? { day: nearest.day, value: nearest.value }
-      : yield* Effect.fail(yahooError(currency)())
+    const prices = quotes
+      .flatMap(({ date, open }) => (isRate(open) ? [{ time: date.getTime(), value: open }] : []))
+      .toSorted((a, b) => a.time - b.time)
+    const previous = prices.findLast(({ time }) => time <= instant)
+    const next = prices.find(({ time }) => time > instant)
+    if (!previous || instant - previous.time > MAX_INTRADAY_GAP_MS) {
+      return yield* Effect.fail(yahooError(currency)())
+    }
+    const nearest = next && next.time - instant < instant - previous.time ? next : previous
+    return { day: isoDay(nearest.time), value: nearest.value }
   })
 }
 
