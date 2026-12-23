@@ -1,4 +1,9 @@
-<script is:inline>
+---
+import { NEON_THEME_BACKGROUNDS } from '../../lib/client/neon-theme'
+---
+
+<meta name="theme-color" content={NEON_THEME_BACKGROUNDS['oscuro-suave']} />
+<script is:inline define:vars={{ backgrounds: NEON_THEME_BACKGROUNDS }}>
   // Theme before the first paint, the rule of the shell
   // (src/neon/app/AppShell.astro): a stored theme name wins, otherwise
   // «oscuro suave», or «claro melocotón» if the system asks for light.
@@ -14,12 +19,7 @@
       } catch {
         /* Storage blocked: no stored choice. */
       }
-      root.dataset.theme = [
-        'oscuro-suave',
-        'oscuro-fuerte',
-        'claro-hueso',
-        'claro-melocoton',
-      ].includes(stored)
+      root.dataset.theme = Object.keys(backgrounds).includes(stored)
         ? stored
         : prefersDark
           ? 'oscuro-suave'
@@ -29,5 +29,7 @@
     }
     const meta = document.querySelector('meta[name="color-scheme"]')
     if (meta) meta.content = root.dataset.theme.startsWith('oscuro') ? 'dark' : 'light'
+    // The phone's status bar follows the theme of the app, not the system's.
+    document.querySelector('meta[name="theme-color"]').content = backgrounds[root.dataset.theme]
   })()
 </script>

@@ -1,9 +1,7 @@
-import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 
 import {
   createNeonThemeController,
-  NEON_THEMES,
   type NeonThemeEnvironment,
 } from '../../src/lib/client/neon-theme'
 
@@ -127,16 +125,4 @@ describe('theme controller', () => {
 
     expect(root.dataset.theme).toBe('claro-hueso')
   })
-})
-
-it('the shared pre-paint script accepts every theme supported by the controller', () => {
-  const source = readFileSync(
-    new URL('../../src/neon/layout/NeonInitialTheme.astro', import.meta.url),
-    'utf8',
-  )
-  const inlineList = source.match(/\[\s*((?:'[a-z-]+',?\s*)+)\]\.includes\(stored\)/)?.[1]
-
-  expect([...(inlineList ?? '').matchAll(/'([a-z-]+)'/g)].map(([, name]) => name)).toEqual([
-    ...NEON_THEMES,
-  ])
 })
