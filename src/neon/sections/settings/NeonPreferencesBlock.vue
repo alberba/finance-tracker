@@ -50,9 +50,9 @@ function save(): void {
 }
 
 const INPUT =
-  'border-ctrl-line bg-panel text-text rounded-field outline-accent box-border min-h-[46px] w-full min-w-0 border px-3.5 text-end text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
+  'border-ctrl-line bg-panel text-text rounded-field outline-accent box-border min-h-[46px] w-full min-w-0 border px-group text-end text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
 const ROW =
-  'border-line grid min-h-16 min-w-0 grid-cols-[minmax(0,1fr)_112px] items-center @lg:grid-cols-[minmax(0,1fr)_minmax(0,300px)] gap-x-3 border-t py-2.5'
+  'border-line grid min-h-16 min-w-0 grid-cols-[minmax(0,1fr)_112px] items-center @lg:grid-cols-[minmax(0,1fr)_minmax(0,300px)] gap-x-sibling border-t py-item'
 </script>
 
 <template>
@@ -62,8 +62,8 @@ const ROW =
     description="Tema, año de trabajo y moneda del tracker."
   >
     <div class="grid min-w-0" data-settings-preferences>
-      <div class="border-line grid min-w-0 gap-2.5 border-t py-2.5">
-        <div class="grid gap-0.5">
+      <div class="border-line gap-sibling py-sibling grid min-w-0 border-t">
+        <div class="gap-bond grid">
           <span class="text-[16px] font-bold">Tema</span>
           <span class="text-muted text-meta"
             >Se aplica al momento y se recuerda en todos tus dispositivos</span
@@ -72,7 +72,7 @@ const ROW =
         <NeonThemePicker />
       </div>
       <div :class="ROW">
-        <label for="settings-year" class="grid gap-0.5">
+        <label for="settings-year" class="gap-bond grid">
           <span class="text-[16px] font-bold">Año de trabajo</span>
           <span class="text-muted text-meta">Con el que se calcula todo el tracker</span>
         </label>
@@ -86,7 +86,7 @@ const ROW =
         />
       </div>
       <div :class="ROW">
-        <label for="settings-currency" class="grid gap-0.5">
+        <label for="settings-currency" class="gap-bond grid">
           <span class="text-[16px] font-bold">Moneda</span>
           <span class="text-muted text-meta">Todos los importes se muestran en esta moneda</span>
         </label>
@@ -100,24 +100,24 @@ const ROW =
         />
       </div>
     </div>
-    <div class="grid pbs-1.5 pbe-2 @lg:flex @lg:justify-end @lg:pbe-0">
+    <div class="pbs-item pbe-item grid @lg:flex @lg:justify-end @lg:pbe-0">
       <NeonButton variant="primary" @click="save">Guardar ajustes</NeonButton>
     </div>
     <div
       v-if="setup.available.value"
-      class="border-line mbs-4 flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t py-2.5"
+      class="border-line mbs-group gap-x-sibling gap-y-item py-sibling flex min-w-0 flex-wrap items-center justify-between border-t"
     >
-      <div class="grid gap-0.5">
+      <div class="gap-bond grid">
         <span class="text-[16px] font-bold">Puesta en marcha</span>
         <span class="text-muted text-meta">Moneda, cuentas, fijos e inversiones, paso a paso</span>
       </div>
       <NeonButton @click="setup.reopen">Abrir</NeonButton>
     </div>
     <div
-      class="border-line flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t py-2.5"
-      :class="!setup.available.value && 'mbs-4'"
+      class="border-line gap-x-sibling gap-y-item py-sibling flex min-w-0 flex-wrap items-center justify-between border-t"
+      :class="!setup.available.value && 'mbs-group'"
     >
-      <div class="grid gap-0.5">
+      <div class="gap-bond grid">
         <span class="text-[16px] font-bold">Recorrido guiado</span>
         <span class="text-muted text-meta">
           Dónde está cada cosa

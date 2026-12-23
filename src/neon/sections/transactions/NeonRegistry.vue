@@ -403,7 +403,10 @@ const desktopFrame = useMediaQuery(FRAME_QUERY)
 </script>
 
 <template>
-  <div class="registry @container/registry grid min-w-0" :class="desktopFrame ? 'gap-5' : 'gap-4'">
+  <div
+    class="registry @container/registry grid min-w-0"
+    :class="desktopFrame ? 'gap-card' : 'gap-group'"
+  >
     <template v-if="!desktopFrame">
       <NeonRegistryMonthLine
         :month-title="monthTitle"
@@ -432,8 +435,8 @@ const desktopFrame = useMediaQuery(FRAME_QUERY)
       </template>
     </NeonRegistryFilters>
     <!-- Keep the sticky summary in place when the ledger is short. -->
-    <div class="registry-body grid min-h-(--ui-dvh) min-w-0 content-start items-start gap-5">
-      <div class="grid min-w-0 gap-4">
+    <div class="registry-body gap-card grid min-h-(--ui-dvh) min-w-0 content-start items-start">
+      <div class="gap-group grid min-w-0">
         <div ref="results" class="registry-results min-w-0">
           <NeonLedger
             v-if="months.length"

@@ -36,8 +36,8 @@ const LINK =
 
 <template>
   <div class="text-meta min-w-0" :data-close-reasons="accountId">
-    <div class="flex min-w-0 items-center justify-between gap-2">
-      <p :id="id" class="text-soft flex min-w-0 flex-wrap items-center gap-x-2">
+    <div class="gap-item flex min-w-0 items-center justify-between">
+      <p :id="id" class="text-soft gap-x-item flex min-w-0 flex-wrap items-center">
         <span v-if="manual">La llevas a mano</span>
         <template v-else-if="reasons.length">
           <button
@@ -77,8 +77,8 @@ const LINK =
         </svg>
       </button>
     </div>
-    <div v-if="open" :id="`${id}-more`" class="grid gap-1 pbe-2">
-      <ul v-if="others.length" class="text-soft grid gap-1">
+    <div v-if="open" :id="`${id}-more`" class="gap-bond pbe-item grid">
+      <ul v-if="others.length" class="text-soft gap-bond grid">
         <li v-for="reason in others" :key="closeReasonText(reason)" class="flex items-center">
           <button
             v-if="hasSolution(reason)"
@@ -91,7 +91,7 @@ const LINK =
           <span v-else>{{ closeReasonText(reason) }}</span>
         </li>
       </ul>
-      <div class="flex min-h-11 items-center justify-between gap-3">
+      <div class="gap-sibling flex min-h-11 items-center justify-between">
         <span class="text-soft">Llevar a mano, sin avisos</span>
         <NeonSwitch v-model="manual" :label="`Llevar ${name} a mano`" />
       </div>

@@ -81,7 +81,7 @@ function onKey(event: KeyboardEvent): void {
     </svg>
     <span
       v-if="hot !== null"
-      class="bg-muted pointer-events-none absolute inset-bs-10 inset-be-6.5 w-[1.5px] -translate-x-1/2"
+      class="bg-muted inset-bs-page inset-be-card pointer-events-none absolute w-[1.5px] -translate-x-1/2"
       :style="{ insetInlineStart: `${point.left}%` }"
       aria-hidden="true"
     ></span>
@@ -98,7 +98,7 @@ function onKey(event: KeyboardEvent): void {
     <span
       v-for="month in months"
       :key="month.left"
-      class="text-muted text-label pointer-events-none absolute inset-be-1.5 -translate-x-1/2 leading-none font-bold"
+      class="text-muted text-label inset-be-item pointer-events-none absolute -translate-x-1/2 leading-none font-bold"
       :style="{ insetInlineStart: `clamp(1rem, ${month.left}%, 100% - 1rem)` }"
       aria-hidden="true"
     >
@@ -106,7 +106,7 @@ function onKey(event: KeyboardEvent): void {
     </span>
     <span
       v-if="when"
-      class="bg-text text-bg text-label rounded-pill pointer-events-none absolute inset-be-[3px] -translate-x-1/2 px-2 py-[3px] font-extrabold whitespace-nowrap"
+      class="bg-text text-bg text-label rounded-pill inset-be-bond px-item py-bond pointer-events-none absolute -translate-x-1/2 font-extrabold whitespace-nowrap"
       :style="{ insetInlineStart: `${Math.max(12, Math.min(88, point.left))}%` }"
       aria-hidden="true"
     >

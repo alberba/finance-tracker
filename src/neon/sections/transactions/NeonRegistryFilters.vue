@@ -53,18 +53,18 @@ function clearExtra(keys: Array<keyof ExtraFilters>, close: (returnFocus?: boole
 }
 
 const fieldClass =
-  'bg-panel border-ctrl-line text-text outline-accent rounded-field min-h-[46px] border px-3.5 text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
+  'bg-panel border-ctrl-line text-text outline-accent rounded-field min-h-[46px] border px-group text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
 </script>
 
 <template>
   <section
     aria-label="Buscar y filtrar"
-    class="min-w-0 items-center gap-2.5"
+    class="gap-sibling min-w-0 items-center"
     :class="props.compact ? 'grid grid-cols-[minmax(0,1fr)_auto]' : 'flex flex-wrap'"
     data-registry-filters
   >
     <label
-      class="border-ctrl-line text-muted rounded-pill focus-within:outline-accent flex min-h-[46px] min-w-0 items-center gap-2.5 border px-[18px] focus-within:outline-2 focus-within:outline-offset-2"
+      class="border-ctrl-line text-muted rounded-pill focus-within:outline-accent gap-sibling px-group flex min-h-[46px] min-w-0 items-center border focus-within:outline-2 focus-within:outline-offset-2"
       :class="!props.compact && 'flex-[1_1_100%] @min-[720px]/registry:flex-[0_1_340px]'"
     >
       <svg
@@ -93,10 +93,10 @@ const fieldClass =
     </div>
 
     <div
-      class="min-w-0 gap-2"
+      class="gap-item min-w-0"
       :class="
         props.compact
-          ? 'col-span-full -mx-4 flex [scrollbar-width:none] overflow-x-auto px-4 [&::-webkit-scrollbar]:hidden [&>*]:flex-none'
+          ? '-mx-group px-group col-span-full flex [scrollbar-width:none] overflow-x-auto [&::-webkit-scrollbar]:hidden [&>*]:flex-none'
           : 'grid flex-[1_1_100%] grid-cols-2 @min-[720px]/registry:flex @min-[720px]/registry:flex-none @min-[720px]/registry:flex-wrap'
       "
     >
@@ -129,7 +129,7 @@ const fieldClass =
         :active="Boolean(extra.date)"
         panel-label="Fecha exacta"
       >
-        <label class="text-muted grid gap-1.5 text-[13px] font-bold">
+        <label class="text-muted gap-item grid text-[13px] font-bold">
           Fecha exacta
           <input
             type="date"
@@ -154,8 +154,8 @@ const fieldClass =
         :active="amountActive"
         panel-label="Importe"
       >
-        <div class="flex gap-3">
-          <label class="text-muted grid gap-1.5 text-[13px] font-bold">
+        <div class="gap-sibling flex">
+          <label class="text-muted gap-item grid text-[13px] font-bold">
             Mínimo
             <input
               inputmode="decimal"
@@ -166,7 +166,7 @@ const fieldClass =
               @input="setExtra('min', ($event.target as HTMLInputElement).value)"
             />
           </label>
-          <label class="text-muted grid gap-1.5 text-[13px] font-bold">
+          <label class="text-muted gap-item grid text-[13px] font-bold">
             Máximo
             <input
               inputmode="decimal"
@@ -218,7 +218,10 @@ const fieldClass =
 
     <NeonButton v-if="!props.compact && anyFilter" @click="emit('clear')">Limpiar</NeonButton>
 
-    <div v-if="!props.compact && $slots.actions" class="ms-auto flex shrink-0 items-center gap-1">
+    <div
+      v-if="!props.compact && $slots.actions"
+      class="gap-bond ms-auto flex shrink-0 items-center"
+    >
       <slot name="actions" />
     </div>
   </section>

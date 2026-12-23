@@ -9,7 +9,7 @@ const ARROW =
 </script>
 
 <template>
-  <div role="group" aria-label="Cambiar de mes" class="flex flex-none gap-1.5">
+  <div role="group" aria-label="Cambiar de mes" class="gap-item flex flex-none">
     <button
       type="button"
       :class="ARROW"

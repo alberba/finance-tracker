@@ -114,10 +114,10 @@ const TONE_PILL = {
 </script>
 
 <template>
-  <div class="grid min-w-0 gap-3" data-asset-quote>
-    <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-      <div class="grid min-w-0 gap-1" aria-live="polite">
-        <p class="m-0 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 tabular-nums">
+  <div class="gap-sibling grid min-w-0" data-asset-quote>
+    <div class="gap-x-group gap-y-item flex flex-wrap items-start justify-between">
+      <div class="gap-bond grid min-w-0" aria-live="polite">
+        <p class="gap-x-sibling gap-y-bond m-0 flex flex-wrap items-baseline tabular-nums">
           <span
             class="font-display leading-[1.05] font-semibold"
             :class="
@@ -143,7 +143,7 @@ const TONE_PILL = {
         </p>
       </div>
       <span
-        class="rounded-pill px-2.5 py-0.5 text-[12px] font-extrabold"
+        class="rounded-pill px-sibling py-bond text-[12px] font-extrabold"
         :class="TONE_PILL[status.tone]"
         data-asset-quote-status
       >
@@ -152,7 +152,7 @@ const TONE_PILL = {
     </div>
 
     <div
-      class="bg-panel2 rounded-pill flex gap-[3px] p-[3px]"
+      class="bg-panel2 rounded-pill gap-bond p-bond flex"
       :class="touch ? 'w-full' : 'w-fit'"
       role="group"
       aria-label="Periodo de la gráfica"
@@ -162,7 +162,7 @@ const TONE_PILL = {
         :key="option"
         type="button"
         :aria-pressed="range === option"
-        class="rounded-pill outline-accent min-h-9 flex-1 px-3.5 text-sm font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.97] pointer-coarse:min-h-11"
+        class="rounded-pill outline-accent px-group min-h-9 flex-1 text-sm font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.97] pointer-coarse:min-h-11"
         :class="
           range === option ? 'bg-sel-bg text-sel-text' : 'text-soft pointer-fine:hover:text-text'
         "

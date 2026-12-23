@@ -56,20 +56,20 @@ const lines = computed(() => {
 </script>
 
 <template>
-  <div class="grid gap-4">
+  <div class="gap-group grid">
     <dl
-      class="bg-panel border-line rounded-card frame:px-7 divide-line grid divide-y border px-4 py-1"
+      class="bg-panel border-line rounded-card frame:px-card divide-line px-group py-bond grid divide-y border"
     >
       <div
         v-for="line in lines"
         :key="line.label"
-        class="flex min-h-15 items-center justify-between gap-4"
+        class="gap-group flex min-h-15 items-center justify-between"
       >
         <dt class="text-soft text-[16px] font-bold">{{ line.label }}</dt>
         <dd class="font-display text-[16px] font-semibold tabular-nums">{{ line.value }}</dd>
       </div>
     </dl>
-    <div v-if="financial.accounts.length === 0" class="grid justify-items-start gap-2">
+    <div v-if="financial.accounts.length === 0" class="gap-item grid justify-items-start">
       <p class="text-muted text-note">Para empezar a apuntar hace falta al menos una cuenta.</p>
       <NeonButton @click="setup.go(2)">Crear una cuenta</NeonButton>
     </div>

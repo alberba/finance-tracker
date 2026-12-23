@@ -18,11 +18,11 @@ withDefaults(
 )
 
 const COLUMNS =
-  'grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] gap-x-[clamp(0.625rem,1.5cqi,1.75rem)]'
+  'grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] gap-x-sibling @6xl:gap-x-card'
 </script>
 
 <template>
-  <section class="grid min-w-0 gap-3" aria-labelledby="instrument-positions-title">
+  <section class="gap-sibling grid min-w-0" aria-labelledby="instrument-positions-title">
     <h2 id="instrument-positions-title" class="text-block-title m-0 font-extrabold">Posiciones</h2>
 
     <p v-if="!positions.length" class="text-muted text-note m-0" data-instrument-no-positions>
@@ -53,7 +53,7 @@ const COLUMNS =
 
     <template v-else>
       <div
-        class="text-muted text-label tracking-label grid pbe-2.5 font-extrabold uppercase"
+        class="text-muted text-label tracking-label pbe-sibling grid font-extrabold uppercase"
         :class="COLUMNS"
         aria-hidden="true"
       >

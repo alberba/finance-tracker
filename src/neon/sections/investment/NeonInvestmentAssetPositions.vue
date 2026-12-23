@@ -29,13 +29,13 @@ const emit = defineEmits<{ open: [instrumentId: string] }>()
 // than its longest figure, so no figure runs over the next. A table too narrow
 // for all of them gives up the evolution line.
 const COLUMNS =
-  'grid-cols-[minmax(max-content,1.3fr)_minmax(max-content,0.8fr)_minmax(max-content,0.9fr)_repeat(4,minmax(max-content,1fr))] @min-[54rem]/positions:grid-cols-[minmax(max-content,1.3fr)_minmax(max-content,0.8fr)_minmax(max-content,0.9fr)_repeat(4,minmax(max-content,1fr))_minmax(max-content,1.1fr)] gap-x-[clamp(0.5rem,1cqi,1.75rem)]'
+  'grid-cols-[minmax(max-content,1.3fr)_minmax(max-content,0.8fr)_minmax(max-content,0.9fr)_repeat(4,minmax(max-content,1fr))] @min-[54rem]/positions:grid-cols-[minmax(max-content,1.3fr)_minmax(max-content,0.8fr)_minmax(max-content,0.9fr)_repeat(4,minmax(max-content,1fr))_minmax(max-content,1.1fr)] gap-x-item @min-[72rem]/positions:gap-x-group'
 const SUBGRID = 'col-span-full grid grid-cols-subgrid'
 </script>
 
 <template>
   <section
-    class="@container/positions grid min-w-0 gap-3"
+    class="gap-sibling @container/positions grid min-w-0"
     aria-labelledby="asset-positions-title"
     data-asset-positions
   >
@@ -55,7 +55,7 @@ const SUBGRID = 'col-span-full grid grid-cols-subgrid'
 
     <div v-else class="grid" :class="COLUMNS">
       <div
-        class="text-muted text-label tracking-label pbe-2.5 font-extrabold uppercase"
+        class="text-muted text-label tracking-label pbe-sibling font-extrabold uppercase"
         :class="SUBGRID"
         aria-hidden="true"
       >

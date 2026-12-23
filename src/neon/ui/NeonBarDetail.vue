@@ -22,7 +22,7 @@ const slot = useBarTitleSlot()
 
 <template>
   <Teleport :to="slot ?? 'body'" :disabled="!slot">
-    <div class="-ms-3 min-w-0" data-bar-title data-bar-detail>
+    <div class="-ms-sibling min-w-0" data-bar-title data-bar-detail>
       <NeonDetailHeader
         :label="label"
         :back-href="backHref"

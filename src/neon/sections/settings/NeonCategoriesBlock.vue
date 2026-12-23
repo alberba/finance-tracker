@@ -18,7 +18,7 @@ const { viewModel } = storeToRefs(useSettingsStore())
     title="Categorías"
     description="Con qué se clasifican los movimientos. El orden es el de los desplegables."
   >
-    <div class="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] items-start gap-x-8 gap-y-6">
+    <div class="gap-card grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] items-start">
       <NeonCategoryList
         title="Ingresos"
         noun="de ingresos"

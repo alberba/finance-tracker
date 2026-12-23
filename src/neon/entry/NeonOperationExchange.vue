@@ -26,7 +26,7 @@ const asking = computed(() => props.status === 'missing' && rate.value.trim() ==
 </script>
 
 <template>
-  <div class="grid grid-cols-2 items-start gap-2" data-operation-exchange>
+  <div class="gap-item grid grid-cols-2 items-start" data-operation-exchange>
     <div>
       <label :class="labelClass">
         Cambio de {{ currency }} a {{ base }}
@@ -42,13 +42,18 @@ const asking = computed(() => props.status === 'missing' && rate.value.trim() ==
           ]"
         />
       </label>
-      <p class="text-muted text-[12px]" :class="{ 'pbs-1.5': asking }" role="status">
+      <p class="text-muted text-[12px]" :class="{ 'pbs-item': asking }" role="status">
         {{ asking ? 'No se ha encontrado el cambio.' : '' }}
       </p>
     </div>
     <div :class="labelClass">
       <span aria-hidden="true">Guardar en</span>
-      <NeonTonalRadios v-model="shownIn" :options="options" class="p-0.5" aria-label="Guardar en" />
+      <NeonTonalRadios
+        v-model="shownIn"
+        :options="options"
+        class="p-bond"
+        aria-label="Guardar en"
+      />
     </div>
   </div>
 </template>

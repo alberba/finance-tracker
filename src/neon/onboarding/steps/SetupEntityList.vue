@@ -48,23 +48,23 @@ function submit(): void {
 }
 
 const FIELD =
-  'border-ctrl-line bg-panel text-text rounded-field min-h-[46px] w-full min-w-0 border px-3.5 text-[16px] font-bold placeholder:text-faint placeholder:font-semibold'
+  'border-ctrl-line bg-panel text-text rounded-field min-h-[46px] w-full min-w-0 border px-group text-[16px] font-bold placeholder:text-faint placeholder:font-semibold'
 const LABEL = 'text-muted text-[13px] font-bold'
 </script>
 
 <template>
-  <div class="grid gap-3">
+  <div class="gap-sibling grid">
     <div class="bg-panel border-line rounded-card border">
       <ul
         v-if="rows.length"
-        class="frame:px-7 divide-line grid divide-y px-4 py-1"
+        class="frame:px-card divide-line px-group py-bond grid divide-y"
         :aria-label="isAccounts ? 'Cuentas creadas' : 'Inversiones creadas'"
       >
-        <li v-for="row in rows" :key="row.id" class="flex min-h-[68px] items-center gap-3.5">
+        <li v-for="row in rows" :key="row.id" class="gap-group flex min-h-[68px] items-center">
           <span class="min-w-0 flex-1 truncate text-[16px] font-bold">{{ row.name }}</span>
           <label
             v-if="isAccounts"
-            class="text-soft flex items-center gap-2.5 text-[14px] font-bold"
+            class="text-soft gap-sibling flex items-center text-[14px] font-bold"
           >
             <span class="frame:inline hidden">Liquidez</span>
             <NeonSwitch
@@ -82,12 +82,12 @@ const LABEL = 'text-muted text-[13px] font-bold'
 
       <form
         v-if="showForm"
-        class="frame:grid-cols-[1.4fr_1fr_auto_auto] frame:px-7 grid items-end gap-3.5 px-4 pbs-5 pbe-6"
+        class="frame:grid-cols-[1.4fr_1fr_auto_auto] frame:px-card gap-group px-group pbs-card pbe-card grid items-end"
         :class="{ 'border-line border-t': rows.length }"
         :aria-label="words.fresh"
         @submit.prevent="submit"
       >
-        <label class="grid gap-1.5">
+        <label class="gap-item grid">
           <span :class="LABEL">Nombre</span>
           <input
             v-model="name"
@@ -96,7 +96,7 @@ const LABEL = 'text-muted text-[13px] font-bold'
             :placeholder="isAccounts ? 'Por ejemplo, Cuenta nómina' : 'Por ejemplo, Fondo indexado'"
           />
         </label>
-        <label class="grid gap-1.5">
+        <label class="gap-item grid">
           <span :class="LABEL">{{ isAccounts ? 'Saldo actual' : 'Valor actual' }}</span>
           <input
             v-model="balance"
@@ -109,12 +109,12 @@ const LABEL = 'text-muted text-[13px] font-bold'
         </label>
         <div
           v-if="isAccounts"
-          class="text-soft flex min-h-[46px] items-center gap-2.5 text-[14px] font-bold"
+          class="text-soft gap-sibling flex min-h-[46px] items-center text-[14px] font-bold"
         >
           <NeonSwitch v-model="liquid" label="La nueva cuenta cuenta como liquidez" />
           <span aria-hidden="true">Liquidez</span>
         </div>
-        <label v-else class="grid gap-1.5">
+        <label v-else class="gap-item grid">
           <span :class="LABEL">Símbolo (opcional)</span>
           <input
             v-model="symbol"
@@ -126,7 +126,7 @@ const LABEL = 'text-muted text-[13px] font-bold'
         </label>
         <button
           type="submit"
-          class="border-ctrl-line text-text rounded-pill outline-accent inline-flex min-h-11 items-center justify-center gap-2 border px-4.5 text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.97]"
+          class="border-ctrl-line text-text rounded-pill outline-accent gap-item px-group inline-flex min-h-11 items-center justify-center border text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.97]"
         >
           <svg
             viewBox="0 0 24 24"
@@ -147,7 +147,7 @@ const LABEL = 'text-muted text-[13px] font-bold'
     <button
       v-if="!showForm"
       type="button"
-      class="border-line rounded-card text-text outline-accent flex min-h-15 items-center gap-3 border border-dashed px-4 text-[15px] font-extrabold focus-visible:outline-2"
+      class="border-line rounded-card text-text outline-accent gap-sibling px-group flex min-h-15 items-center border border-dashed text-[15px] font-extrabold focus-visible:outline-2"
       @click="formOpen = true"
     >
       <svg

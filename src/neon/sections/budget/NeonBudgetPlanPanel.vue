@@ -66,26 +66,26 @@ function save(): void {
   >
     <template v-if="row && figures">
       <dl
-        class="border-line divide-line grid grid-cols-3 divide-x border-y py-3"
+        class="border-line divide-line py-sibling grid grid-cols-[repeat(3,auto)] divide-x border-y"
         aria-label="Cifras del plan"
         data-budget-plan-figures
       >
-        <div class="grid min-w-0 gap-0.5 pe-3">
+        <div class="gap-bond pe-item grid min-w-0">
           <dt class="text-muted text-meta">Presupuestado</dt>
-          <dd class="font-display truncate text-[16px] font-semibold tabular-nums">
+          <dd class="font-display truncate text-[16px] font-semibold tracking-[-0.04em] tabular-nums">
             {{ figures.planned }}
           </dd>
         </div>
-        <div class="grid min-w-0 gap-0.5 px-3">
+        <div class="gap-bond px-item grid min-w-0">
           <dt class="text-muted text-meta">Real hasta hoy</dt>
-          <dd class="font-display truncate text-[16px] font-semibold tabular-nums">
+          <dd class="font-display truncate text-[16px] font-semibold tracking-[-0.04em] tabular-nums">
             {{ figures.actual }}
           </dd>
         </div>
-        <div class="grid min-w-0 gap-0.5 ps-3">
+        <div class="gap-bond ps-item grid min-w-0">
           <dt class="text-muted text-meta">{{ figures.deviationLabel }}</dt>
           <dd
-            class="font-display truncate text-[16px] font-semibold tabular-nums"
+            class="font-display truncate text-[16px] font-semibold tracking-[-0.04em] tabular-nums"
             :class="figures.tone ? TONE_TEXT[figures.tone] : 'text-text'"
           >
             {{ figures.deviation }}
@@ -102,7 +102,7 @@ function save(): void {
           <li
             v-for="month in ALL_MONTHS"
             :key="month"
-            class="border-line grid min-h-[58px] grid-cols-[minmax(0,1fr)_132px] items-center gap-3 border-t"
+            class="border-line gap-sibling grid min-h-[58px] grid-cols-[minmax(0,1fr)_132px] items-center border-t"
           >
             <span class="grid min-w-0">
               <span class="text-[16px] font-bold" aria-hidden="true">{{
@@ -112,7 +112,7 @@ function save(): void {
                 planReference(atMonth(row.cells, month))
               }}</span>
             </span>
-            <span class="flex items-center gap-1.5">
+            <span class="gap-item flex items-center">
               <input
                 v-model="drafts[monthIndex(month)]"
                 type="text"
@@ -120,7 +120,7 @@ function save(): void {
                 :aria-label="editLabel(row.category, month)"
                 :aria-describedby="`budget-plan-ref-${month}`"
                 :aria-invalid="atMonth(invalid, month)"
-                class="border-ctrl-line bg-panel text-text font-display rounded-field outline-accent aria-invalid:border-loss min-h-[46px] w-full min-w-0 border px-3.5 text-right text-[15px] font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
+                class="border-ctrl-line bg-panel text-text font-display rounded-field outline-accent aria-invalid:border-loss px-group min-h-[46px] w-full min-w-0 border text-right text-[15px] font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
               />
               <span class="text-muted text-[14px]" aria-hidden="true">€</span>
             </span>

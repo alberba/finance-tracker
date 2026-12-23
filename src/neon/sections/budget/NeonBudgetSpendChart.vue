@@ -26,12 +26,12 @@ const previousTitle = computed(() => {
     aria-labelledby="budget-spent-title"
     :class="
       bare
-        ? 'grid min-w-0 gap-[18px]'
-        : 'bg-panel border-line grid min-w-0 gap-[18px] rounded-[22px] border px-6 py-[22px]'
+        ? 'gap-group grid min-w-0'
+        : 'bg-panel border-line gap-group p-card grid min-w-0 rounded-[22px] border'
     "
   >
-    <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-      <div class="grid min-w-0 gap-1">
+    <div class="gap-x-card gap-y-sibling flex flex-wrap items-end justify-between">
+      <div class="gap-bond grid min-w-0">
         <h2 id="budget-spent-title" class="text-[18px] font-extrabold">
           Gastado en {{ chart.monthName }}
         </h2>
@@ -49,19 +49,19 @@ const previousTitle = computed(() => {
           {{ deltaText(chart.delta, chart.previous.name, day) }}
         </span>
       </div>
-      <ul class="flex flex-wrap gap-x-5 gap-y-1.5" aria-hidden="true">
-        <li class="text-soft inline-flex items-center gap-2 text-[13px] font-bold">
+      <ul class="gap-x-card gap-y-item flex flex-wrap" aria-hidden="true">
+        <li class="text-soft gap-item inline-flex items-center text-[13px] font-bold">
           <span class="bg-accent h-[3px] w-4 rounded-[2px]"></span>{{ monthTitle }}
         </li>
         <li
           v-if="chart.previous"
-          class="text-soft inline-flex items-center gap-2 text-[13px] font-bold"
+          class="text-soft gap-item inline-flex items-center text-[13px] font-bold"
         >
           <span class="bg-neutral-bar h-[3px] w-4 rounded-[2px]"></span>{{ previousTitle }}
         </li>
       </ul>
     </div>
-    <div class="grid gap-2">
+    <div class="gap-item grid">
       <div
         role="img"
         :aria-label="chartLabel(chart, day)"

@@ -41,8 +41,10 @@ function toggleAccount(kind: AccountKind, id: string): void {
 </script>
 
 <template>
-  <header class="motion-safe:animate-rise flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-    <div class="grid min-w-0 gap-1">
+  <header
+    class="motion-safe:animate-rise gap-x-card gap-y-group flex flex-wrap items-end justify-between"
+  >
+    <div class="gap-bond grid min-w-0">
       <h1
         id="wealth-title"
         tabindex="-1"
@@ -51,9 +53,9 @@ function toggleAccount(kind: AccountKind, id: string): void {
         Patrimonio
       </h1>
     </div>
-    <div v-if="!needsAccount" class="flex flex-wrap items-center gap-x-[18px] gap-y-2">
+    <div v-if="!needsAccount" class="gap-x-group gap-y-item flex flex-wrap items-center">
       <span
-        class="text-soft text-note flex items-center gap-2 font-bold whitespace-nowrap"
+        class="text-soft text-note gap-item flex items-center font-bold whitespace-nowrap"
         data-wealth-status
       >
         <span
@@ -78,7 +80,7 @@ function toggleAccount(kind: AccountKind, id: string): void {
     />
 
     <div
-      class="grid min-w-0 items-stretch gap-5 @min-[1100px]:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]"
+      class="gap-card grid min-w-0 items-stretch @min-[1100px]:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]"
     >
       <NeonWealthEvolution
         v-model:range="range"

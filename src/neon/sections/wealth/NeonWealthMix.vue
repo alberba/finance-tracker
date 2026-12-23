@@ -28,14 +28,14 @@ const TONE_CLASS: Record<MixTone, string> = {
       <li
         v-for="segment in segments"
         :key="segment.name"
-        class="border-line grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-2 py-3 not-first:border-t"
+        class="border-line gap-x-item gap-y-item py-sibling grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center not-first:border-t"
       >
         <span
           class="size-2.5 rounded-[3px]"
           :class="TONE_CLASS[segment.tone]"
           aria-hidden="true"
         ></span>
-        <span class="grid min-w-0 gap-0.5">
+        <span class="gap-bond grid min-w-0">
           <span class="truncate text-[16px] font-bold">{{ segment.name }}</span>
           <span class="text-muted text-meta truncate"
             >{{ segment.value }} · {{ segment.note }}</span
@@ -55,7 +55,7 @@ const TONE_CLASS: Record<MixTone, string> = {
       </li>
     </ul>
     <template v-else-if="segments.length">
-      <div role="img" :aria-label="label" class="flex h-1.5 min-w-0 gap-[3px]">
+      <div role="img" :aria-label="label" class="gap-bond flex h-1.5 min-w-0">
         <span
           v-for="segment in segments"
           :key="segment.name"
@@ -64,18 +64,18 @@ const TONE_CLASS: Record<MixTone, string> = {
           :style="{ flex: `${segment.weight} 1 0` }"
         ></span>
       </div>
-      <ul class="grid min-w-0 grid-cols-2 gap-x-5 gap-y-3 @min-[900px]:grid-cols-4">
+      <ul class="gap-x-card gap-y-sibling grid min-w-0 grid-cols-2 @min-[900px]:grid-cols-4">
         <li
           v-for="segment in segments"
           :key="segment.name"
-          class="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2.5"
+          class="gap-x-item grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline"
         >
           <span
             class="size-2.5 rounded-[3px]"
             :class="TONE_CLASS[segment.tone]"
             aria-hidden="true"
           ></span>
-          <span class="grid min-w-0 gap-0.5">
+          <span class="gap-bond grid min-w-0">
             <span class="truncate text-[16px] font-bold">{{ segment.name }}</span>
             <span class="font-display text-[20px] font-semibold tracking-[-0.02em] tabular-nums">{{
               segment.value

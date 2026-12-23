@@ -50,7 +50,7 @@ function type(event: Event): void {
     :value="shown"
     :aria-describedby="describedBy"
     :aria-invalid="field?.invalid ?? false"
-    class="rounded-field font-display placeholder:text-muted outline-accent min-h-[46px] border px-3.5 text-end text-[16px] font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-[border-color] motion-safe:duration-160"
+    class="rounded-field font-display placeholder:text-muted outline-accent px-group min-h-[46px] border text-end text-[16px] font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-[border-color] motion-safe:duration-160"
     :class="[
       filled ? 'bg-panel2' : 'bg-panel',
       field?.edited ? 'border-accent' : filled ? 'border-transparent' : 'border-ctrl-line',

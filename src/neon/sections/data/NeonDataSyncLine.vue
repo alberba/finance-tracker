@@ -13,10 +13,10 @@ const queueOpen = ref(false)
 </script>
 
 <template>
-  <div class="flex min-w-0 flex-col gap-1" data-data-sync>
+  <div class="gap-bond flex min-w-0 flex-col" data-data-sync>
     <section
       aria-labelledby="data-sync-title"
-      class="bg-panel border-line motion-safe:animate-rise rounded-card flex min-h-[62px] min-w-0 items-center gap-3 border py-2 ps-4 pe-2"
+      class="bg-panel border-line motion-safe:animate-rise rounded-card gap-sibling py-item ps-group pe-item flex min-h-[62px] min-w-0 items-center border"
     >
       <h2 id="data-sync-title" class="sr-only">Sincronización</h2>
       <span
@@ -26,7 +26,7 @@ const queueOpen = ref(false)
       ></span>
       <p class="min-w-0 flex-1 truncate text-[16px] font-bold" role="status" data-sync-state>
         <span data-sync-label>{{ view.label }}</span>
-        <span v-if="view.meta" class="text-muted text-meta ms-1.5 font-normal">{{
+        <span v-if="view.meta" class="text-muted text-meta ms-item font-normal">{{
           view.meta
         }}</span>
       </p>
@@ -57,7 +57,7 @@ const queueOpen = ref(false)
     <template v-if="queue.length">
       <button
         type="button"
-        class="text-text outline-accent rounded-pill text-note inline-flex min-h-11 items-center self-start px-4 font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
+        class="text-text outline-accent rounded-pill text-note px-group inline-flex min-h-11 items-center self-start font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
         :aria-expanded="queueOpen"
         aria-controls="data-sync-queue"
         data-sync-queue-toggle
@@ -68,14 +68,14 @@ const queueOpen = ref(false)
       <ul
         v-show="queueOpen"
         id="data-sync-queue"
-        class="bg-panel border-line rounded-card list-none border px-4 py-1"
+        class="bg-panel border-line rounded-card px-group py-bond list-none border"
         aria-label="Cambios pendientes"
         data-sync-queue
       >
         <li
           v-for="row in queue"
           :key="row.key"
-          class="border-line flex min-h-16 items-center justify-between gap-3 border-t py-2.5 first:border-t-0"
+          class="border-line gap-sibling py-item flex min-h-16 items-center justify-between border-t first:border-t-0"
         >
           <span class="flex min-w-0 flex-col">
             <span class="text-muted text-meta">{{ row.kind }}</span>
@@ -89,7 +89,7 @@ const queueOpen = ref(false)
     <button
       v-if="demo"
       type="button"
-      class="text-text outline-accent rounded-pill text-note inline-flex min-h-11 items-center self-start px-4 font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
+      class="text-text outline-accent rounded-pill text-note px-group inline-flex min-h-11 items-center self-start font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
       data-demo-reset
       @click="resetDemo"
     >

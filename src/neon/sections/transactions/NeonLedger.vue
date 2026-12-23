@@ -87,18 +87,18 @@ const CHIP_TONE: Record<string, string> = {
 </script>
 
 <template>
-  <div class="grid min-w-0 gap-4" data-tx-ledger>
+  <div class="gap-group grid min-w-0" data-tx-ledger>
     <section
       v-for="month in months"
       :key="month.key"
       class="min-w-0"
-      :class="flat ? '-mx-4' : 'bg-panel border-line rounded-card overflow-hidden border'"
+      :class="flat ? '-mx-group' : 'bg-panel border-line rounded-card overflow-hidden border'"
       :aria-labelledby="`tx-month-${month.key}`"
       data-ledger-month
     >
       <header
-        :class="[month.key === untitledMonth && 'sr-only', flat ? 'px-4' : 'px-3.5']"
-        class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 pbs-[18px] pbe-1.5 @min-[560px]/registry:px-6"
+        :class="[month.key === untitledMonth && 'sr-only', flat ? 'px-group' : 'px-group']"
+        class="gap-x-sibling gap-y-bond pbs-group pbe-item @min-[560px]/registry:px-card flex flex-wrap items-baseline justify-between"
       >
         <h2 :id="`tx-month-${month.key}`" class="text-[18px] font-extrabold">
           {{ month.title }}
@@ -112,11 +112,11 @@ const CHIP_TONE: Record<string, string> = {
       </header>
       <div v-for="day in month.days" :key="day.date" role="group" :aria-label="day.label">
         <div
-          class="flex items-baseline justify-between gap-3 pbs-3.5 pbe-1.5 @min-[560px]/registry:px-6"
+          class="gap-sibling pbs-group pbe-item @min-[560px]/registry:px-card flex items-baseline justify-between"
           :class="
             flat
-              ? 'bg-bg sticky inset-bs-[calc(64px+env(safe-area-inset-top,0px))] z-10 px-4'
-              : 'px-3.5'
+              ? 'bg-bg px-group sticky inset-bs-[calc(64px+env(safe-area-inset-top,0px))] z-10'
+              : 'px-group'
           "
           aria-hidden="true"
         >
@@ -132,7 +132,7 @@ const CHIP_TONE: Record<string, string> = {
           <div v-for="(row, index) in day.rows" :key="row.id" class="relative">
             <button
               type="button"
-              class="neon-ledger-row border-line text-text outline-accent grid min-h-16 w-full items-center gap-3 py-2.5 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[background-color,box-shadow] motion-safe:duration-200 motion-safe:ease-out @min-[560px]/registry:px-6"
+              class="neon-ledger-row border-line text-text outline-accent gap-sibling py-item @min-[560px]/registry:px-card grid min-h-16 w-full items-center text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[background-color,box-shadow] motion-safe:duration-200 motion-safe:ease-out"
               :style="
                 staggerRows
                   ? { animationDelay: `${rowDelay(rowOrder.get(row.id) ?? 0)}ms` }
@@ -140,7 +140,7 @@ const CHIP_TONE: Record<string, string> = {
               "
               :class="[
                 { 'motion-safe:animate-row': staggerRows },
-                flat ? 'px-4' : 'border-t px-3.5',
+                flat ? 'px-group' : 'px-group border-t',
                 // Edge to edge, the line between rows keeps the 16px margin.
                 flat &&
                   index > 0 &&
@@ -196,23 +196,23 @@ const CHIP_TONE: Record<string, string> = {
                   </svg>
                 </span>
               </span>
-              <span class="grid min-w-0 gap-0.5">
+              <span class="gap-bond grid min-w-0">
                 <span class="truncate text-[16px] font-bold" data-tx-description>
                   {{ row.description }}
                 </span>
                 <span
-                  class="text-muted flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px]"
+                  class="text-muted gap-x-item gap-y-bond flex min-w-0 flex-wrap items-center text-[13px]"
                 >
                   <span class="truncate">{{ row.meta }}</span>
                   <span
                     v-if="row.recurring"
-                    class="bg-panel2 text-soft rounded-pill inline-flex items-center px-1.5 py-px text-[11px] font-extrabold"
+                    class="bg-panel2 text-soft rounded-pill px-item inline-flex items-center py-0 text-[11px] font-extrabold"
                     data-tx-provenance="recurring"
                     >Recurrente</span
                   >
                   <span
                     v-if="row.providerName"
-                    class="bg-panel2 text-soft rounded-pill inline-flex items-center px-1.5 py-px text-[11px] font-extrabold"
+                    class="bg-panel2 text-soft rounded-pill px-item inline-flex items-center py-0 text-[11px] font-extrabold"
                     data-tx-provenance="provider"
                     >{{ row.providerName }}</span
                   >
@@ -235,8 +235,8 @@ const CHIP_TONE: Record<string, string> = {
             <button
               v-if="!selecting"
               type="button"
-              class="group/pick outline-accent absolute inset-bs-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.94] @min-[560px]/registry:inset-s-5.5"
-              :class="flat ? 'inset-s-3.5' : 'inset-s-3'"
+              class="group/pick outline-accent @min-[560px]/registry:inset-s-card absolute inset-bs-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.94]"
+              :class="flat ? 'inset-s-group' : 'inset-s-sibling'"
               :aria-label="`Seleccionar ${row.description}`"
               data-tx-pick
               @click="pickFrom(row.id)"

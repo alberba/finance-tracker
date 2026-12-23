@@ -164,23 +164,23 @@ function confirmDelete(item: ThreadItem): void {
 
 <template>
   <NeonReportCard
-    class="motion-safe:animate-rise gap-2.5 [animation-delay:140ms]"
+    class="motion-safe:animate-rise gap-sibling [animation-delay:140ms]"
     aria-labelledby="reports-thread-title"
   >
-    <div class="flex flex-col gap-1">
+    <div class="gap-bond flex flex-col">
       <h3 id="reports-thread-title" class="text-block-title font-extrabold">Hilo</h3>
       <p class="text-muted text-note">{{ threadNote(report) }}</p>
     </div>
 
     <p
       v-if="error && editingId === null"
-      class="bg-panel2 text-loss text-note rounded-[14px] px-3.5 py-3 font-bold"
+      class="bg-panel2 text-loss text-note px-group py-sibling rounded-[14px] font-bold"
       role="alert"
     >
       {{ error }}
     </p>
 
-    <p v-if="items.length === 0" class="border-line text-muted text-note border-t py-3.5">
+    <p v-if="items.length === 0" class="border-line text-muted text-note py-sibling border-t">
       Todavía no hay respuestas ni aclaraciones en este hilo.
     </p>
 
@@ -188,10 +188,10 @@ function confirmDelete(item: ThreadItem): void {
       <li
         v-for="item in items"
         :key="item.id"
-        class="border-line flex min-w-0 flex-col gap-2 border-t py-4"
+        class="border-line gap-item py-group flex min-w-0 flex-col border-t"
         :data-thread-item="item.id"
       >
-        <div class="flex min-w-0 items-center gap-3">
+        <div class="gap-sibling flex min-w-0 items-center">
           <span
             aria-hidden="true"
             class="text-meta grid size-10 shrink-0 place-items-center rounded-full font-extrabold"
@@ -227,11 +227,14 @@ function confirmDelete(item: ThreadItem): void {
           </div>
         </div>
 
-        <div v-if="editingId !== item.id" class="flex min-w-0 flex-col gap-3 ps-13 @max-lg:ps-0">
+        <div
+          v-if="editingId !== item.id"
+          class="gap-sibling flex min-w-0 flex-col ps-13 @max-lg:ps-0"
+        >
           <NeonReportMarkdown :source="item.text" />
           <ul
             v-if="item.attachments.length > 0"
-            class="flex flex-wrap gap-2.5"
+            class="gap-sibling flex flex-wrap"
             aria-label="Capturas"
           >
             <li v-for="attachment in item.attachments" :key="attachment.url">
@@ -239,7 +242,7 @@ function confirmDelete(item: ThreadItem): void {
                 :href="attachment.url"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="text-muted outline-accent flex w-28 flex-col gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-2"
+                class="text-muted outline-accent gap-item flex w-28 flex-col focus-visible:outline-2 focus-visible:outline-offset-2"
               >
                 <img
                   :src="attachment.url"
@@ -256,7 +259,7 @@ function confirmDelete(item: ThreadItem): void {
 
         <div
           v-if="confirmingId === item.id"
-          class="bg-panel2 ms-13 flex flex-col gap-2.5 rounded-[18px] px-4 py-3.5 @max-lg:ms-0"
+          class="bg-panel2 gap-sibling px-group py-sibling ms-13 flex flex-col rounded-[18px] @max-lg:ms-0"
           role="alertdialog"
           :aria-labelledby="`reports-delete-${item.id}`"
         >
@@ -267,7 +270,7 @@ function confirmDelete(item: ThreadItem): void {
             {{ item.deletable ? 'Se eliminará de GitHub.' : 'Se eliminará de la app.' }} Esta acción
             es definitiva.
           </p>
-          <div class="flex flex-wrap justify-end gap-2">
+          <div class="gap-item flex flex-wrap justify-end">
             <NeonButton ref="cancelDelete" @click="cancelDelete(item)">Cancelar</NeonButton>
             <NeonButton danger :disabled="pending" @click="confirmDelete(item)">{{
               item.deletable ? 'Borrar de GitHub' : 'Borrar aclaración'
@@ -277,11 +280,11 @@ function confirmDelete(item: ThreadItem): void {
 
         <form
           v-if="editingId === item.id"
-          class="flex min-w-0 flex-col gap-3 ps-13 @max-lg:ps-0"
+          class="gap-sibling flex min-w-0 flex-col ps-13 @max-lg:ps-0"
           novalidate
           @submit.prevent="save"
         >
-          <label class="flex flex-col gap-1.5">
+          <label class="gap-item flex flex-col">
             <span class="text-muted text-meta font-bold">Editar aclaración</span>
             <textarea
               v-model="editText"
@@ -293,7 +296,7 @@ function confirmDelete(item: ThreadItem): void {
           </label>
           <ul
             v-if="keptRows.length > 0 || newFiles.length > 0"
-            class="flex flex-wrap gap-2"
+            class="gap-item flex flex-wrap"
             aria-label="Capturas de la aclaración"
           >
             <NeonAttachmentChip
@@ -311,7 +314,7 @@ function confirmDelete(item: ThreadItem): void {
           </ul>
           <p
             v-if="attachmentNotice"
-            class="text-soft text-note flex items-start gap-2 font-bold"
+            class="text-soft text-note gap-item flex items-start font-bold"
             role="status"
           >
             <svg
@@ -332,7 +335,7 @@ function confirmDelete(item: ThreadItem): void {
           <p v-if="localError" class="text-loss text-note font-bold" role="alert">
             {{ localError }}
           </p>
-          <div class="flex flex-wrap justify-end gap-2">
+          <div class="gap-item flex flex-wrap justify-end">
             <NeonButton :disabled="pending" @click="cancelEdit">Cancelar</NeonButton>
             <NeonButton type="submit" variant="primary" :disabled="pending">Guardar</NeonButton>
           </div>
@@ -342,7 +345,7 @@ function confirmDelete(item: ThreadItem): void {
 
     <p
       v-if="readOnly"
-      class="bg-panel2 flex items-start gap-2.5 rounded-[18px] px-4 py-3.5 text-[15px] font-bold"
+      class="bg-panel2 gap-sibling px-group py-sibling flex items-start rounded-[18px] text-[15px] font-bold"
       role="note"
     >
       <svg
@@ -359,7 +362,7 @@ function confirmDelete(item: ThreadItem): void {
       </svg>
       Este reporte está cerrado: el hilo es de solo lectura.
     </p>
-    <p class="text-muted text-meta pt-1.5">
+    <p class="text-muted text-meta pt-item">
       No se muestran los comentarios de la automatización ni las aclaraciones de otras personas.
     </p>
   </NeonReportCard>

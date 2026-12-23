@@ -48,7 +48,7 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
 <template>
   <section
     :aria-label="gridAria(type)"
-    class="bg-panel border-line rounded-card grid min-w-0 gap-4 border px-6 py-[22px]"
+    class="bg-panel border-line rounded-card gap-group p-card grid min-w-0 border"
     data-budget-grid
   >
     <p class="text-muted text-[14px]">{{ gridLegend(type, view) }}</p>
@@ -66,7 +66,7 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
           <tr>
             <th
               scope="col"
-              class="text-soft text-label tracking-label px-2 ps-0 pb-3 text-left font-extrabold uppercase"
+              class="text-soft text-label tracking-label px-item pb-sibling ps-0 text-left font-extrabold uppercase"
             >
               Categoría
             </th>
@@ -74,7 +74,7 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
               v-for="total in grid.monthTotals"
               :key="total.month"
               scope="col"
-              class="text-label tracking-label px-2 pb-3 text-right font-extrabold uppercase"
+              class="text-label tracking-label px-item pb-sibling text-right font-extrabold uppercase"
               :class="total.current ? 'bg-panel2 text-text' : 'text-soft'"
             >
               {{ shortMonth(total.month) }}
@@ -86,7 +86,7 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
             </th>
             <th
               scope="col"
-              class="text-soft text-label tracking-label px-2 pb-3 text-right font-extrabold uppercase"
+              class="text-soft text-label tracking-label px-item pb-sibling text-right font-extrabold uppercase"
             >
               Total
             </th>
@@ -94,10 +94,10 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
         </thead>
         <tbody>
           <tr v-for="row in grid.rows" :key="row.categoryId" class="border-line border-t">
-            <th scope="row" class="py-3.5 ps-0 pe-3 text-left font-bold">
+            <th scope="row" class="py-sibling pe-sibling ps-0 text-left font-bold">
               <button
                 type="button"
-                class="text-text outline-accent flex min-h-10 min-w-0 items-center gap-1.5 text-left text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
+                class="text-text outline-accent gap-item flex min-h-10 min-w-0 items-center text-left text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
                 :aria-label="`Plan de ${row.category} para el año`"
                 @click="emit('plan', row.categoryId)"
               >
@@ -120,11 +120,11 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
               v-for="cell in row.cells"
               :key="cell.month"
               :title="cell.title"
-              class="px-2 py-3 align-top"
+              class="px-item py-sibling align-top"
               :class="cell.current ? 'bg-panel2' : ''"
             >
               <div
-                class="flex min-w-0 flex-wrap gap-x-2.5 gap-y-1"
+                class="gap-x-item gap-y-bond flex min-w-0 flex-wrap"
                 :class="
                   view === 'quarter'
                     ? 'items-baseline justify-between'
@@ -161,8 +161,8 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
                 />
               </div>
             </td>
-            <td class="px-2 py-3 align-top">
-              <div class="flex min-w-0 flex-wrap items-baseline justify-end gap-x-2.5 gap-y-1">
+            <td class="px-item py-sibling align-top">
+              <div class="gap-x-item gap-y-bond flex min-w-0 flex-wrap items-baseline justify-end">
                 <span
                   class="font-display text-[16px] leading-[1.2] font-bold tabular-nums"
                   :class="figureClass(row.total.tone, row.total.actual)"
@@ -182,14 +182,16 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
         </tbody>
         <tfoot>
           <tr class="border-grid bg-panel border-t">
-            <th scope="row" class="py-3.5 ps-0 pe-3 text-left text-[16px] font-extrabold">Total</th>
+            <th scope="row" class="py-sibling pe-sibling ps-0 text-left text-[16px] font-extrabold">
+              Total
+            </th>
             <td
               v-for="total in grid.monthTotals"
               :key="total.month"
-              class="px-2 py-3 align-top"
+              class="px-item py-sibling align-top"
               :class="total.current ? 'bg-panel2' : ''"
             >
-              <div class="flex min-w-0 flex-wrap items-baseline justify-end gap-x-2.5 gap-y-1">
+              <div class="gap-x-item gap-y-bond flex min-w-0 flex-wrap items-baseline justify-end">
                 <span
                   class="font-display text-[16px] leading-[1.2] font-bold tabular-nums"
                   :class="figureClass(total.tone, total.actual)"
@@ -200,8 +202,8 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
                 >
               </div>
             </td>
-            <td class="px-2 py-3 align-top">
-              <div class="flex min-w-0 flex-wrap items-baseline justify-end gap-x-2.5 gap-y-1">
+            <td class="px-item py-sibling align-top">
+              <div class="gap-x-item gap-y-bond flex min-w-0 flex-wrap items-baseline justify-end">
                 <span
                   class="font-display text-[16px] leading-[1.2] font-bold tabular-nums"
                   :class="figureClass(grid.total.tone, grid.total.actual)"

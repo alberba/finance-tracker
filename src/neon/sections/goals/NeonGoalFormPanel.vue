@@ -123,15 +123,15 @@ function save(): void {
 }
 
 const fieldClass =
-  'min-w-0 bg-panel border-ctrl-line text-text outline-accent rounded-field min-h-[46px] w-full border px-3.5 text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
-const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
+  'min-w-0 bg-panel border-ctrl-line text-text outline-accent rounded-field min-h-[46px] w-full border px-group text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
+const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
 </script>
 
 <template>
   <NeonDetailPanel v-model:open="open" :title="goal ? goal.name : 'Nuevo objetivo'">
     <form
       :id="FORM_ID"
-      class="grid grid-cols-[minmax(0,1fr)] gap-[22px]"
+      class="gap-group frame:gap-card grid grid-cols-[minmax(0,1fr)]"
       autocomplete="off"
       @submit.prevent="save"
     >
@@ -146,29 +146,31 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
         />
       </label>
 
-      <label class="text-muted grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 text-[13px] font-bold">
+      <label
+        class="text-muted gap-item grid min-w-0 grid-cols-[minmax(0,1fr)] text-[13px] font-bold"
+      >
         Cuánto necesitas
-        <span class="border-ctrl-line flex items-baseline gap-2 border-b-2">
+        <span class="border-ctrl-line gap-item flex items-baseline border-b-2">
           <input
             v-model="form.amount"
             name="goalAmount"
             inputmode="decimal"
             placeholder="0"
-            class="font-display text-text placeholder:text-faint min-w-0 flex-1 bg-transparent py-0.5 text-[32px] font-bold tracking-[-0.02em] outline-none"
+            class="font-display text-text placeholder:text-faint py-bond min-w-0 flex-1 bg-transparent text-[32px] font-bold tracking-[-0.02em] outline-none"
           />
           <span class="font-display text-muted text-[20px] font-bold" aria-hidden="true">€</span>
         </span>
       </label>
 
-      <div class="grid gap-2">
+      <div class="gap-item grid">
         <span id="neon-goal-when" class="text-muted text-[13px] font-bold">Para cuándo</span>
-        <div class="flex flex-wrap gap-2" role="group" aria-labelledby="neon-goal-when">
+        <div class="gap-item flex flex-wrap" role="group" aria-labelledby="neon-goal-when">
           <button
             v-for="when in whens"
             :key="when.due"
             type="button"
             :aria-pressed="form.due === when.due"
-            class="rounded-pill outline-accent min-h-[38px] border px-3.5 text-[13px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11"
+            class="rounded-pill outline-accent px-group min-h-[38px] border text-[13px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11"
             :class="
               form.due === when.due
                 ? 'bg-sel-bg text-sel-text border-sel-border'
@@ -202,7 +204,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
         </p>
       </div>
 
-      <div class="border-line grid gap-1.5 border-t pbs-[18px]" aria-live="polite">
+      <div class="border-line gap-item pbs-group grid border-t" aria-live="polite">
         <p class="font-display text-[20px] leading-[1.3] font-semibold">
           Apartar
           <span class="font-extrabold whitespace-nowrap">{{ wholeEuros(fit.needed) }}</span>

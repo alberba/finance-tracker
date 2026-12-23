@@ -81,11 +81,11 @@ function dash(fill: number): string {
   <section
     v-if="closing"
     aria-label="Cierre del mes"
-    class="bg-panel border-line grid min-w-0 gap-4 rounded-[22px] border px-3 py-4"
+    class="bg-panel border-line gap-group p-group grid min-w-0 rounded-[22px] border"
   >
-    <div class="grid gap-1.5">
+    <div class="gap-item grid">
       <span
-        class="text-accent-text text-label tracking-label flex items-center gap-2 font-extrabold uppercase"
+        class="text-accent-text text-label tracking-label gap-item flex items-center font-extrabold uppercase"
       >
         <span class="bg-accent size-[7px] rounded-full" aria-hidden="true"></span>
         {{ closing.kicker }}
@@ -95,7 +95,7 @@ function dash(fill: number): string {
       </span>
       <span class="text-soft text-[15px]">{{ closing.line }}</span>
     </div>
-    <div class="flex gap-2.5">
+    <div class="gap-sibling flex">
       <NeonButton class="flex-1" @click="screens.go('review')">Revisar</NeonButton>
       <NeonButton class="flex-1" variant="primary" @click="review.acceptAll">Aceptar</NeonButton>
     </div>
@@ -103,15 +103,15 @@ function dash(fill: number): string {
   <div
     v-else-if="reviewed"
     role="status"
-    class="bg-panel border-line flex items-center justify-between gap-3 rounded-[22px] border px-3 py-4"
+    class="bg-panel border-line gap-sibling p-group flex items-center justify-between rounded-[22px] border"
   >
-    <span class="grid min-w-0 gap-0.5">
+    <span class="gap-bond grid min-w-0">
       <span class="text-[15px] font-extrabold">{{ review.monthName.value }} revisado</span>
       <span class="text-muted text-[13px]">{{ reviewed.summary }}</span>
     </span>
     <button
       type="button"
-      class="text-muted outline-accent min-h-11 flex-none px-2 text-[14px] font-bold underline underline-offset-4 focus-visible:outline-2"
+      class="text-muted outline-accent px-item min-h-11 flex-none text-[14px] font-bold underline underline-offset-4 focus-visible:outline-2"
       :aria-label="`Deshacer la revisión de ${review.monthName.value.toLowerCase()}`"
       @click="review.undo"
     >
@@ -119,12 +119,12 @@ function dash(fill: number): string {
     </button>
   </div>
 
-  <div role="group" aria-label="Para hacer este mes" class="grid grid-cols-3 gap-2">
+  <div role="group" aria-label="Para hacer este mes" class="gap-item grid grid-cols-3">
     <button
       v-for="action in actions"
       :key="action.key"
       type="button"
-      class="text-text outline-accent grid min-h-11 justify-items-center gap-2 rounded-2xl py-1 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.97]"
+      class="text-text outline-accent gap-item py-bond grid min-h-11 justify-items-center rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.97]"
       @click="action.open"
     >
       <span
@@ -145,7 +145,7 @@ function dash(fill: number): string {
         </svg>
         <span
           v-if="action.dot"
-          class="bg-accent ring-bg absolute top-0.5 right-0.5 size-3 rounded-full ring-[3px]"
+          class="bg-accent ring-bg top-bond right-bond absolute size-3 rounded-full ring-[3px]"
           aria-hidden="true"
         ></span>
       </span>
@@ -158,7 +158,7 @@ function dash(fill: number): string {
   </div>
 
   <section aria-label="Lo que queda este mes" class="grid min-w-0 grid-cols-2">
-    <div class="grid min-w-0 gap-1 pe-3">
+    <div class="gap-bond pe-sibling grid min-w-0">
       <span class="text-muted text-[14px]">Libre hasta el {{ position.days }}</span>
       <span
         class="font-display text-[38px] leading-[1.05] font-bold tracking-[-0.035em]"
@@ -167,7 +167,7 @@ function dash(fill: number): string {
         <NeonCents :text="formatMoney(hero.free)" />
       </span>
     </div>
-    <div class="border-line grid min-w-0 content-center gap-1.5 border-s ps-4">
+    <div class="border-line gap-item ps-group grid min-w-0 content-center border-s">
       <span class="text-muted text-[14px]">Gastado este mes</span>
       <span class="font-display text-[22px] font-semibold tracking-[-0.02em]">
         {{ formatMoney(hero.spent) }}
@@ -176,7 +176,7 @@ function dash(fill: number): string {
     </div>
   </section>
 
-  <section aria-labelledby="budget-categories-title" class="grid min-w-0 gap-3.5">
+  <section aria-labelledby="budget-categories-title" class="gap-group grid min-w-0">
     <h2 id="budget-categories-title" class="text-[18px] font-extrabold">Por categoría</h2>
 
     <NeonEmptyState v-if="!categories.length">
@@ -191,7 +191,7 @@ function dash(fill: number): string {
       <li v-for="category in categories" :key="category.categoryId" class="border-line border-t">
         <button
           type="button"
-          class="text-text outline-accent grid min-h-16 w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 py-2.5 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.99]"
+          class="text-text outline-accent gap-sibling py-item grid min-h-16 w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.99]"
           aria-haspopup="dialog"
           :aria-expanded="openCategory === category.categoryId"
           :aria-label="categoryAria(category)"
@@ -221,7 +221,7 @@ function dash(fill: number): string {
               category.category.charAt(0).toUpperCase()
             }}</span>
           </span>
-          <span class="grid min-w-0 gap-0.5">
+          <span class="gap-bond grid min-w-0">
             <span class="truncate text-[16px] font-bold">{{ category.category }}</span>
             <span
               class="text-[13px] font-bold"
@@ -231,7 +231,7 @@ function dash(fill: number): string {
               {{ STATUS_LABEL[category.status] }}
             </span>
           </span>
-          <span class="grid justify-items-end gap-0.5">
+          <span class="gap-bond grid justify-items-end">
             <span
               class="font-display text-[16px] font-semibold"
               :class="category.left < 0 ? 'text-loss' : 'text-text'"

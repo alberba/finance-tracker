@@ -12,13 +12,13 @@ defineEmits<{ sendCode: []; submit: [] }>()
 </script>
 
 <template>
-  <div class="grid gap-4">
+  <div class="gap-group grid">
     <div
-      class="border-line rounded-card grid gap-2 border border-dashed px-6 py-[22px]"
+      class="border-line rounded-card gap-item p-card grid border border-dashed"
       role="note"
       aria-label="Verificación del correo"
     >
-      <div class="grid gap-1" role="status">
+      <div class="gap-bond grid" role="status">
         <p class="text-soft">Verifica tu correo con el enlace de activación enviado a</p>
         <p class="text-row text-text font-bold [overflow-wrap:anywhere]">{{ email }}</p>
       </div>
@@ -29,12 +29,12 @@ defineEmits<{ sendCode: []; submit: [] }>()
     </div>
     <details class="group">
       <summary
-        class="rounded-pill text-text outline-accent flex min-h-11 cursor-pointer list-none items-center justify-center px-4 text-[14px] font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden"
+        class="rounded-pill text-text outline-accent px-group flex min-h-11 cursor-pointer list-none items-center justify-center text-[14px] font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden"
       >
         Prefiero usar un código
       </summary>
       <form
-        class="grid gap-3 pbs-3"
+        class="gap-sibling pbs-sibling grid"
         :aria-busy="busy"
         aria-label="Verificación por código"
         @submit.prevent="$emit('submit')"

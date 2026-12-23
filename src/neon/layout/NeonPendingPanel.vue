@@ -100,12 +100,12 @@ function skip(): void {
       <li
         v-for="item in pending"
         :key="item.id"
-        class="border-line grid min-h-16 grid-cols-[minmax(0,1fr)_auto] items-center border-t py-2.5"
+        class="border-line py-item grid min-h-16 grid-cols-[minmax(0,1fr)_auto] items-center border-t"
         :data-pending-item="item.id"
       >
         <button
           type="button"
-          class="outline-accent rounded-field grid min-h-12 grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-x-3 text-start focus-visible:outline-2 focus-visible:outline-offset-2"
+          class="outline-accent rounded-field gap-x-sibling grid min-h-12 grid-cols-[40px_minmax(0,1fr)_auto] items-center text-start focus-visible:outline-2 focus-visible:outline-offset-2"
           :aria-label="`Revisar ${item.description}, ${formatMovementAmount(item)}, ${dueLabel(item)}`"
           @click="openDetail(item)"
         >
@@ -121,7 +121,7 @@ function skip(): void {
             <span class="text-text text-row truncate font-bold">{{ item.description }}</span>
             <span class="text-muted text-meta truncate">{{ dueLabel(item) }}</span>
           </span>
-          <span class="flex items-center gap-0.5">
+          <span class="gap-bond flex items-center">
             <span
               class="font-display text-figure-row font-semibold whitespace-nowrap tabular-nums"
               :class="AMOUNT_TEXT[item.type]"
@@ -143,7 +143,7 @@ function skip(): void {
           </span>
         </button>
         <NeonButton
-          class="-me-4"
+          class="-me-group"
           :aria-label="`Confirmar ${item.description}`"
           @click="recurringStore.confirmPending(item.id)"
         >
@@ -155,7 +155,7 @@ function skip(): void {
     <template v-if="pending.length" #footer>
       <button
         type="button"
-        class="bg-accent text-on-accent font-display outline-text rounded-pill min-h-14 w-full px-[22px] text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
+        class="bg-accent text-on-accent font-display outline-text rounded-pill px-card min-h-14 w-full text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
         data-pending-confirm-all
         @click="confirmAll"
       >
@@ -170,22 +170,22 @@ function skip(): void {
     :title="detail?.description ?? ''"
     :return-focus="props.returnFocus ?? null"
   >
-    <dl v-if="detail" class="grid gap-4">
-      <div class="grid gap-1">
+    <dl v-if="detail" class="gap-group grid">
+      <div class="gap-bond grid">
         <dt class="text-muted text-label tracking-label font-extrabold uppercase">Importe</dt>
         <dd class="font-display text-2xl font-bold tracking-tight tabular-nums">
           {{ formatMovementAmount(detail) }}
         </dd>
       </div>
-      <div class="grid gap-1">
+      <div class="gap-bond grid">
         <dt class="text-muted text-label tracking-label font-extrabold uppercase">Fecha</dt>
         <dd class="font-bold">{{ dueLabel(detail) }}</dd>
       </div>
-      <div class="grid gap-1">
+      <div class="gap-bond grid">
         <dt class="text-muted text-label tracking-label font-extrabold uppercase">Cuenta</dt>
         <dd class="font-bold">{{ accountName(detail) }}</dd>
       </div>
-      <div v-if="detail.categoryId" class="grid gap-1">
+      <div v-if="detail.categoryId" class="gap-bond grid">
         <dt class="text-muted text-label tracking-label font-extrabold uppercase">Categoría</dt>
         <dd class="font-bold">
           {{ categoryNameOf(financialStateStore.state.categories, detail.categoryId) }}
@@ -195,7 +195,7 @@ function skip(): void {
     <template #footer>
       <button
         type="button"
-        class="text-text outline-accent min-h-11 px-3 text-sm font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+        class="text-text outline-accent px-sibling min-h-11 text-sm font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
         data-pending-skip
         @click="skip"
       >
@@ -203,7 +203,7 @@ function skip(): void {
       </button>
       <button
         type="button"
-        class="text-text outline-accent rounded-pill min-h-11 px-4 text-sm font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
+        class="text-text outline-accent rounded-pill px-group min-h-11 text-sm font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
         data-pending-edit
         @click="edit"
       >
@@ -211,7 +211,7 @@ function skip(): void {
       </button>
       <button
         type="button"
-        class="bg-accent text-on-accent font-display outline-text rounded-pill min-h-11 px-[22px] text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
+        class="bg-accent text-on-accent font-display outline-text rounded-pill px-card min-h-11 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
         data-pending-confirm
         @click="confirm"
       >

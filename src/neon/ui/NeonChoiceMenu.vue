@@ -146,7 +146,7 @@ onBeforeUnmount(stopListening)
       v-if="look === 'link'"
       ref="trigger"
       type="button"
-      class="group outline-accent inline-flex items-center gap-1 rounded-[4px] font-extrabold whitespace-nowrap underline pointer-coarse:min-h-11 decoration-2 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+      class="group outline-accent gap-bond inline-flex items-center rounded-[4px] font-extrabold whitespace-nowrap underline decoration-2 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11"
       :class="
         open ? 'decoration-current' : 'decoration-ctrl-line pointer-fine:hover:decoration-current'
       "
@@ -175,7 +175,7 @@ onBeforeUnmount(stopListening)
       v-else
       ref="trigger"
       type="button"
-      class="rounded-pill outline-accent text-meta inline-flex min-h-[38px] items-center gap-2 border px-3.5 font-extrabold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:ease-out motion-safe:active:scale-[0.97] pointer-coarse:min-h-11"
+      class="rounded-pill outline-accent text-meta gap-item px-group inline-flex min-h-[38px] items-center border font-extrabold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:ease-out motion-safe:active:scale-[0.97] pointer-coarse:min-h-11"
       :class="
         open
           ? 'bg-sel-bg text-sel-text border-sel-border'
@@ -208,18 +208,18 @@ onBeforeUnmount(stopListening)
       ref="menu"
       role="menu"
       :aria-label="label"
-      class="bg-panel border-line rounded-popover shadow-float text-text motion-safe:animate-pop-in absolute z-40 grid w-max max-w-[min(340px,calc(100vw-24px))] min-w-[190px] border p-1.5"
+      class="bg-panel border-line rounded-popover shadow-float text-text motion-safe:animate-pop-in p-item absolute z-40 grid w-max max-w-[min(340px,calc(100vw-24px))] min-w-[190px] border"
       :class="{
-        'inset-s-0 inset-bs-full mbs-2.5 origin-top-left':
+        'mbs-sibling inset-s-0 inset-bs-full origin-top-left':
           placement === 'start' || placement === 'row-start',
-        'inset-e-0 inset-bs-full mbs-2.5 origin-top-right': placement === 'end',
-        'inset-s-1/2 inset-be-full mbe-2.5 max-h-[min(22rem,38dvh)] origin-bottom -translate-x-1/2 overflow-y-auto overscroll-contain':
+        'mbs-sibling inset-e-0 inset-bs-full origin-top-right': placement === 'end',
+        'mbe-sibling inset-s-1/2 inset-be-full max-h-[min(22rem,38dvh)] origin-bottom -translate-x-1/2 overflow-y-auto overscroll-contain':
           placement === 'above-center',
       }"
       @keydown="onMenuKey"
     >
       <template v-for="(group, index) in groups" :key="group.key">
-        <span v-if="index > 0" class="bg-line mx-2 my-1.5 block h-px" aria-hidden="true"></span>
+        <span v-if="index > 0" class="bg-line mx-item my-item block h-px" aria-hidden="true"></span>
         <button
           v-for="option in group.options"
           :key="String(option.value)"
@@ -227,19 +227,19 @@ onBeforeUnmount(stopListening)
           role="menuitemradio"
           tabindex="-1"
           :aria-checked="option.value === group.value"
-          class="outline-accent text-note flex min-h-11 w-full items-start gap-2.5 rounded-[10px] px-3 py-2.5 text-start font-bold focus-visible:outline-2 focus-visible:-outline-offset-2"
+          class="outline-accent text-note gap-sibling p-sibling flex min-h-11 w-full items-start rounded-[10px] text-start font-bold focus-visible:outline-2 focus-visible:-outline-offset-2"
           :class="
             option.value === group.value ? 'bg-panel2 text-text' : 'text-soft hover:bg-panel2'
           "
           @click="pick(group.key, option.value)"
         >
           <span
-            class="mbs-1.5 size-2 flex-none rounded-full"
+            class="mbs-item size-2 flex-none rounded-full"
             :class="option.value === group.value ? 'bg-accent' : 'bg-transparent'"
             aria-hidden="true"
           ></span>
-          <span class="grid min-w-0 flex-1 gap-0.5">
-            <span class="flex items-baseline justify-between gap-4">
+          <span class="gap-bond grid min-w-0 flex-1">
+            <span class="gap-group flex items-baseline justify-between">
               {{ option.label }}
               <span
                 v-if="option.figure"

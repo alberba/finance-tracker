@@ -50,7 +50,7 @@ const triggerButton = useTemplateRef<HTMLButtonElement>('triggerButton')
     </svg>
     <span
       v-if="pending.length"
-      class="bg-accent text-on-accent font-display absolute inset-e-1.25 inset-bs-1.25 grid h-4.5 min-w-4.5 place-items-center rounded-full px-1 text-xs leading-none font-bold"
+      class="bg-accent text-on-accent font-display inset-e-bond inset-bs-bond px-bond absolute grid h-4.5 min-w-4.5 place-items-center rounded-full text-xs leading-none font-bold"
       aria-hidden="true"
     >
       {{ pending.length }}

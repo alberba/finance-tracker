@@ -25,8 +25,7 @@ const instrument = computed(() =>
   marketStore.instruments.find((item) => item.id === props.detail.id),
 )
 
-const CARD =
-  'bg-panel border-line rounded-card grid min-w-0 content-start gap-4 border px-7 pbs-6 pbe-5'
+const CARD = 'bg-panel border-line rounded-card grid min-w-0 content-start gap-group border p-card'
 
 function onBack(event: MouseEvent): void {
   event.preventDefault()
@@ -46,16 +45,16 @@ function onBack(event: MouseEvent): void {
 
   <div
     v-if="touch"
-    class="-mt-[clamp(18px,2.6vw,36px)] grid min-w-0 content-start gap-[22px] pbs-4 pbe-24"
+    class="-mt-gutter gap-card pbs-group grid min-w-0 content-start pbe-24"
     data-investment-instrument
   >
-    <section class="grid min-w-0 gap-2.5" aria-label="Cotización">
+    <section class="gap-sibling grid min-w-0" aria-label="Cotización">
       <p
-        class="font-display text-h1-detail tracking-h1 m-0 -mbe-2 leading-[1.15] font-bold"
+        class="font-display text-h1-detail tracking-h1 -mbe-item m-0 leading-[1.15] font-bold"
         data-instrument-name
       >
         {{ detail.symbol }}
-        <span class="text-muted text-note ms-1.5 font-bold">{{ detail.typeLabel }}</span>
+        <span class="text-muted text-note ms-item font-bold">{{ detail.typeLabel }}</span>
       </p>
       <NeonInvestmentQuote v-if="instrument" :instrument="instrument" touch />
     </section>
@@ -67,10 +66,10 @@ function onBack(event: MouseEvent): void {
       stacked
     />
 
-    <section class="grid min-w-0 gap-3" aria-labelledby="instrument-movements-title">
+    <section class="gap-sibling grid min-w-0" aria-labelledby="instrument-movements-title">
       <h2
         id="instrument-movements-title"
-        class="text-block-title m-0 flex items-baseline gap-3 font-extrabold"
+        class="text-block-title gap-sibling m-0 flex items-baseline font-extrabold"
       >
         Movimientos
         <span class="text-muted text-note font-bold" data-instrument-count>{{ detail.count }}</span>
@@ -79,7 +78,7 @@ function onBack(event: MouseEvent): void {
     </section>
   </div>
 
-  <div v-else class="grid min-w-0 content-start gap-[22px]" data-investment-instrument>
+  <div v-else class="gap-card grid min-w-0 content-start" data-investment-instrument>
     <NeonDetailHeader
       class="motion-safe:animate-rise"
       :label="detail.symbol"
@@ -97,7 +96,7 @@ function onBack(event: MouseEvent): void {
     >
       <h2 id="instrument-quote-title" class="text-block-title m-0 font-extrabold">
         Cotización
-        <span class="text-muted text-note ms-1.5 font-bold" data-instrument-name>
+        <span class="text-muted text-note ms-item font-bold" data-instrument-name>
           {{ instrument.quoteSymbol || instrument.symbol }} · {{ detail.typeLabel }}
         </span>
       </h2>
@@ -119,7 +118,7 @@ function onBack(event: MouseEvent): void {
     >
       <h2
         id="instrument-movements-title"
-        class="text-block-title m-0 flex items-baseline gap-3 font-extrabold"
+        class="text-block-title gap-sibling m-0 flex items-baseline font-extrabold"
       >
         Movimientos
         <span class="text-muted text-note font-bold" data-instrument-count>{{ detail.count }}</span>

@@ -13,7 +13,7 @@ const emit = defineEmits<{ open: [] }>()
 <template>
   <button
     type="button"
-    class="text-text outline-accent flex min-w-0 flex-col items-start gap-px text-start focus-visible:outline-2 focus-visible:outline-offset-4"
+    class="text-text outline-accent gap-bond flex min-w-0 flex-col items-start text-start focus-visible:outline-2 focus-visible:outline-offset-4"
     :aria-label="row.openLabel"
     @click.stop="emit('open')"
   >
@@ -23,7 +23,7 @@ const emit = defineEmits<{ open: [] }>()
   <span class="text-soft text-note min-w-0 text-end font-bold wrap-anywhere tabular-nums">
     {{ row.holdings }}
   </span>
-  <span class="flex min-w-0 items-center gap-2">
+  <span class="gap-item flex min-w-0 items-center">
     <span class="bg-line rounded-pill h-1.5 min-w-0 flex-auto overflow-clip" aria-hidden="true">
       <span
         class="bg-neutral-bar rounded-pill block h-full"
@@ -44,7 +44,7 @@ const emit = defineEmits<{ open: [] }>()
       sin precio
     </span>
   </span>
-  <span class="flex min-w-0 flex-col items-end gap-px text-end wrap-anywhere">
+  <span class="gap-bond flex min-w-0 flex-col items-end text-end wrap-anywhere">
     <span
       class="font-display text-figure-row font-semibold tabular-nums"
       :class="TONE_TEXT[row.tone]"

@@ -64,7 +64,7 @@ onBeforeUnmount(() => {
     <div
       v-if="open"
       :id="panelId"
-      class="bg-panel border-line rounded-popover shadow-float motion-safe:animate-pop-in absolute inset-e-0 inset-bs-full z-40 mbs-2 w-[min(340px,calc(100vw-24px))] origin-top-right border p-4"
+      class="bg-panel border-line rounded-popover shadow-float motion-safe:animate-pop-in mbs-item p-group absolute inset-e-0 inset-bs-full z-40 w-[min(340px,calc(100vw-24px))] origin-top-right border"
       role="dialog"
       :aria-label="label"
     >

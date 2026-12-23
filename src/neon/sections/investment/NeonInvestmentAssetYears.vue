@@ -143,7 +143,7 @@ watch(
     <p v-if="!years.length" class="text-muted text-note m-0">Aún no hay operaciones apuntadas.</p>
     <div v-for="year in years" :key="year.year" class="grid" data-asset-year>
       <div
-        class="flex items-baseline justify-between gap-x-5 gap-y-0.5 pbe-2 [&:not(:first-child)]:mbs-4"
+        class="gap-x-group gap-y-bond pbe-item [&:not(:first-child)]:mbs-group flex items-baseline justify-between"
       >
         <h3 class="text-muted text-meta m-0 flex-none font-extrabold">{{ year.year }}</h3>
         <span class="text-muted text-meta min-w-0 truncate font-bold tabular-nums">
@@ -154,7 +154,7 @@ watch(
         <li v-for="row in year.rows" :key="row.id" class="border-line relative border-bs">
           <button
             type="button"
-            class="text-text outline-accent -mx-3 grid min-h-14 w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3.5 gap-y-0.5 px-3 py-2.5 text-start [grid-template-areas:'i_d_t'_'i_m_f'] focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[background-color,box-shadow] motion-safe:duration-200 motion-safe:ease-out @xl/moves:grid-cols-[auto_4.5rem_minmax(0,1fr)_auto_auto] @xl/moves:gap-x-5 @xl/moves:[grid-template-areas:'i_d_m_f_t']"
+            class="text-text outline-accent -mx-sibling gap-x-sibling gap-y-bond px-sibling py-item grid min-h-14 w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center text-start [grid-template-areas:'i_d_t'_'i_m_f'] focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[background-color,box-shadow] motion-safe:duration-200 motion-safe:ease-out @xl/moves:grid-cols-[auto_4.5rem_minmax(0,1fr)_auto_auto] @xl/moves:[grid-template-areas:'i_d_m_f_t']"
             :class="
               openId === row.id || isSelected(row.id)
                 ? 'bg-panel2 shadow-[inset_3px_0_0_var(--color-accent)]'
@@ -219,7 +219,7 @@ watch(
               <span
                 v-for="badge in row.provenance"
                 :key="badge"
-                class="bg-panel2 text-soft rounded-pill ms-1.5 inline-flex items-center px-1.5 py-px text-[11px] font-extrabold"
+                class="bg-panel2 text-soft rounded-pill ms-item px-item inline-flex items-center py-0 text-[11px] font-extrabold"
                 data-investment-provenance
                 >{{ badge }}</span
               >
@@ -239,7 +239,7 @@ watch(
           <button
             v-if="!selecting"
             type="button"
-            class="group/pick outline-accent absolute inset-s-1.5 inset-bs-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.94]"
+            class="group/pick outline-accent inset-s-item absolute inset-bs-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.94]"
             :aria-label="`Seleccionar ${rowLabel(row)}`"
             data-asset-pick
             @click="selectRow(row.id)"
@@ -266,7 +266,7 @@ watch(
     </div>
     <NeonInvestmentMovementsBar
       v-if="selecting"
-      class="mbs-4"
+      class="mbs-group"
       :selected="selectedTransactions"
       :all-shown-selected="allShownSelected"
       @select-all="selectAllShown"

@@ -17,19 +17,19 @@ function value(event: Event): number {
 
 <template>
   <section
-    class="bg-panel border-line rounded-card grid grid-cols-[minmax(0,1fr)] items-center gap-x-10 gap-y-5 border px-6 py-[22px] @max-lg:px-3 @max-lg:py-4 @2xl:grid-cols-[minmax(200px,1fr)_minmax(0,1.5fr)_auto]"
+    class="bg-panel border-line rounded-card gap-x-page gap-y-card p-card @max-lg:p-group grid grid-cols-[minmax(0,1fr)] items-center border @2xl:grid-cols-[minmax(200px,1fr)_minmax(0,1.5fr)_auto]"
     aria-label="Objetivo seleccionado"
     data-goal-selected
   >
-    <div class="grid min-w-0 gap-0.5">
+    <div class="gap-bond grid min-w-0">
       <p class="text-muted truncate text-[14px] font-bold">{{ name }}</p>
       <p class="font-display text-figure-block font-semibold tabular-nums">{{ goal.arrival }}</p>
       <p class="text-[14px] font-extrabold" :class="goal.late ? 'text-loss' : 'text-muted'">
         {{ goal.verdict }}
       </p>
     </div>
-    <label class="grid gap-1.5">
-      <span class="flex items-baseline justify-between gap-3">
+    <label class="gap-item grid">
+      <span class="gap-sibling flex items-baseline justify-between">
         <span class="text-muted text-[13px] font-bold">Aportas al mes</span>
         <span class="font-display text-[20px] font-semibold tracking-[-0.02em] tabular-nums">
           {{ goal.monthly }}
@@ -47,7 +47,7 @@ function value(event: Event): number {
         @change="emit('save', value($event))"
       />
     </label>
-    <div class="flex flex-wrap gap-1 @2xl:min-w-[150px] @2xl:justify-end">
+    <div class="gap-bond flex flex-wrap @2xl:min-w-[150px] @2xl:justify-end">
       <NeonButton v-if="goal.action" @click="emit('save', goal.action.amount)">
         {{ goal.action.label }}
       </NeonButton>

@@ -210,8 +210,8 @@ function save(): void {
 }
 
 const fieldClass =
-  'bg-panel border-ctrl-line text-text outline-accent rounded-field min-h-[46px] w-full min-w-0 border px-3.5 font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
-const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
+  'bg-panel border-ctrl-line text-text outline-accent rounded-field min-h-[46px] w-full min-w-0 border px-group font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
+const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
 </script>
 
 <template>
@@ -224,14 +224,14 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
     <template v-if="detail && movement">
       <div
         v-if="provenance"
-        class="flex flex-wrap items-center gap-2"
+        class="gap-item flex flex-wrap items-center"
         aria-label="Procedencia"
         data-movement-provenance
       >
         <button
           v-if="provenance.recurring && provenance.ruleId"
           type="button"
-          class="bg-panel2 text-soft outline-accent rounded-pill text-meta relative inline-flex min-h-7 items-center px-2.5 font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:after:absolute pointer-coarse:after:-inset-2 pointer-coarse:after:content-['']"
+          class="bg-panel2 text-soft outline-accent rounded-pill text-meta px-sibling pointer-coarse:after:-inset-item relative inline-flex min-h-7 items-center font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:after:absolute pointer-coarse:after:content-['']"
           data-provenance-badge="recurring"
           @click="historyOpen = true"
         >
@@ -239,13 +239,13 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
         </button>
         <span
           v-else-if="provenance.recurring"
-          class="bg-panel2 text-soft rounded-pill text-meta inline-flex min-h-7 items-center px-2.5 font-extrabold"
+          class="bg-panel2 text-soft rounded-pill text-meta px-sibling inline-flex min-h-7 items-center font-extrabold"
           data-provenance-badge="recurring"
           >Recurrente</span
         >
         <span
           v-if="provenance.providerName"
-          class="bg-panel2 text-soft rounded-pill text-meta inline-flex min-h-7 items-center px-2.5 font-extrabold"
+          class="bg-panel2 text-soft rounded-pill text-meta px-sibling inline-flex min-h-7 items-center font-extrabold"
           data-provenance-badge="provider"
           >{{ provenance.providerName }}</span
         >
@@ -254,7 +254,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
       <form
         v-if="editing"
         id="neon-movement-edit"
-        class="grid gap-[18px]"
+        class="gap-group grid"
         novalidate
         @submit.prevent="save"
       >
@@ -264,7 +264,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
             {{ provenance?.providerName ?? 'la integración' }}. Puedes editar la descripción, la
             categoría, si está declarado y el mes contable.
           </p>
-          <dl class="text-note grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+          <dl class="text-note gap-x-sibling gap-y-bond grid grid-cols-[auto_1fr]">
             <dt class="text-muted">Importe</dt>
             <dd class="font-display font-semibold tabular-nums">{{ detail.amount }}</dd>
             <dt class="text-muted">Fecha</dt>
@@ -272,12 +272,12 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
           </dl>
         </template>
         <template v-else-if="isTradeMovement">
-          <div class="grid gap-2">
+          <div class="gap-item grid">
             <span id="neon-movement-side" class="text-muted text-[13px] font-bold">Operación</span>
             <NeonTonalRadios
               v-model="form.side"
               :options="SIDES"
-              class="p-1"
+              class="p-bond"
               aria-labelledby="neon-movement-side"
             />
           </div>
@@ -287,7 +287,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
               <option v-for="code in currencies" :key="code">{{ code }}</option>
             </select>
           </label>
-          <div class="grid grid-cols-3 gap-2">
+          <div class="gap-item grid grid-cols-3">
             <label :class="labelClass">
               Títulos
               <input
@@ -327,7 +327,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
             :label-class="labelClass"
           />
           <div
-            class="bg-bg rounded-field flex flex-wrap items-center justify-between gap-x-3 px-3 py-2.5"
+            class="bg-bg rounded-field gap-x-sibling p-sibling flex flex-wrap items-center justify-between"
           >
             <span class="text-muted min-w-0 text-[13px] font-bold">
               {{ operationTotalLabel }}
@@ -346,7 +346,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
               >{{ breakdown }}</span
             >
           </div>
-          <div class="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3">
+          <div class="gap-sibling grid grid-cols-[repeat(2,minmax(0,1fr))]">
             <label :class="labelClass">
               Cuenta
               <select v-model="form.accountId" name="accountId" :class="fieldClass">
@@ -403,17 +403,21 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
             :class="[fieldClass, 'text-[16px]']"
           />
         </label>
-        <div class="grid gap-2">
+        <div class="gap-item grid">
           <span id="neon-movement-category" class="text-muted text-[13px] font-bold"
             >Categoría</span
           >
-          <div class="flex flex-wrap gap-2" role="group" aria-labelledby="neon-movement-category">
+          <div
+            class="gap-item flex flex-wrap"
+            role="group"
+            aria-labelledby="neon-movement-category"
+          >
             <button
               v-for="category in categories"
               :key="category.id"
               type="button"
               :aria-pressed="form.categoryId === category.id"
-              class="outline-accent rounded-pill min-h-[38px] border px-3.5 text-[13px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11"
+              class="outline-accent rounded-pill px-group min-h-[38px] border text-[13px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11"
               :class="
                 form.categoryId === category.id
                   ? 'bg-sel-bg border-sel-border text-sel-text'
@@ -425,7 +429,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
             </button>
           </div>
         </div>
-        <div class="flex min-h-11 items-center justify-between gap-3">
+        <div class="gap-sibling flex min-h-11 items-center justify-between">
           <span class="text-[15px] font-bold">Declarado</span>
           <NeonSwitch v-model="form.declared" label="Declarado" />
         </div>
@@ -459,7 +463,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
           <div
             v-for="field in detail.fields"
             :key="field.label"
-            class="border-line flex justify-between gap-3 border-t py-[9px]"
+            class="border-line gap-sibling py-item flex justify-between border-t"
           >
             <dt class="text-muted">{{ field.label }}</dt>
             <dd class="text-end font-bold">{{ field.value }}</dd>
@@ -468,8 +472,8 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
         <p class="text-muted text-note" data-movement-declared>
           Declarado: <span class="text-soft font-bold">{{ movement.declared ? 'Sí' : 'No' }}</span>
         </p>
-        <div v-if="detail.budget" class="border-line grid gap-2 border-t pbs-[9px]">
-          <div class="flex items-baseline justify-between gap-3 text-[14px]">
+        <div v-if="detail.budget" class="border-line gap-item pbs-item grid border-t">
+          <div class="gap-sibling flex items-baseline justify-between text-[14px]">
             <span class="font-extrabold">{{ detail.budget.title }}</span>
             <span class="text-soft whitespace-nowrap">
               <span class="font-display font-semibold tabular-nums">{{ detail.budget.spent }}</span>
@@ -487,12 +491,12 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
             ></span>
           </div>
         </div>
-        <div v-if="detail.same.length" class="border-line grid gap-0.5 border-t pbs-[9px]">
-          <h3 class="mbe-1 text-[14px] font-extrabold">{{ detail.sameTitle }}</h3>
+        <div v-if="detail.same.length" class="border-line gap-bond pbs-item grid border-t">
+          <h3 class="mbe-bond text-[14px] font-extrabold">{{ detail.sameTitle }}</h3>
           <div
             v-for="item in detail.same"
             :key="item.label + item.value"
-            class="text-soft flex justify-between gap-3 py-[3px] text-[14px] tabular-nums"
+            class="text-soft gap-sibling py-bond flex justify-between text-[14px] tabular-nums"
           >
             <span>{{ item.label }}</span>
             <span class="font-display font-semibold whitespace-nowrap">{{ item.value }}</span>
@@ -501,11 +505,11 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
 
         <section
           v-if="provenance?.recurring"
-          class="border-line grid gap-2 border-t pbs-3"
+          class="border-line gap-item pbs-sibling grid border-t"
           aria-label="Recurrente"
           data-movement-recurring
         >
-          <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <div class="gap-item flex flex-wrap items-baseline justify-between">
             <h3 class="text-[15px] font-extrabold">Recurrente</h3>
             <span class="text-muted text-note" data-occurrence-rule>{{
               provenance.ruleName ?? 'Regla recurrente'
@@ -527,16 +531,16 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
 
         <section
           v-if="provenance?.comparison.length"
-          class="border-line grid gap-2 border-t pbs-3"
+          class="border-line gap-item pbs-sibling grid border-t"
           aria-label="Planificado y ejecutado"
           data-provenance-comparison
         >
           <h3 class="text-[15px] font-extrabold">Planificado y ejecutado</h3>
-          <dl class="grid gap-1 text-[13px]">
+          <dl class="gap-bond grid text-[13px]">
             <div
               v-for="row in provenance.comparison"
               :key="row.label"
-              class="grid grid-cols-[minmax(64px,0.8fr)_minmax(0,1fr)_minmax(0,1fr)] items-baseline gap-2"
+              class="gap-item grid grid-cols-[minmax(64px,0.8fr)_minmax(0,1fr)_minmax(0,1fr)] items-baseline"
               :data-comparison-row="row.label"
             >
               <dt class="text-muted font-bold">{{ row.label }}</dt>
@@ -544,7 +548,7 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
               <dd class="text-text text-end font-bold tabular-nums">{{ row.executed }}</dd>
             </div>
             <div
-              class="text-muted grid grid-cols-[minmax(64px,0.8fr)_minmax(0,1fr)_minmax(0,1fr)] gap-2 text-[11px] font-extrabold uppercase"
+              class="text-muted gap-item grid grid-cols-[minmax(64px,0.8fr)_minmax(0,1fr)_minmax(0,1fr)] text-[11px] font-extrabold uppercase"
               aria-hidden="true"
             >
               <span />
@@ -556,12 +560,12 @@ const labelClass = 'text-muted grid min-w-0 gap-1.5 text-[13px] font-bold'
 
         <section
           v-if="provenance?.remote"
-          class="border-line grid gap-2 border-t pbs-3"
+          class="border-line gap-item pbs-sibling grid border-t"
           aria-label="Operación remota"
           data-remote-operation
         >
           <h3 class="text-[15px] font-extrabold">Operación remota</h3>
-          <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]">
+          <dl class="gap-x-sibling gap-y-bond grid grid-cols-[auto_1fr] text-[13px]">
             <dt class="text-muted">Proveedor</dt>
             <dd class="text-end font-bold">{{ provenance.providerName }}</dd>
             <template v-if="provenance.remote.externalId">

@@ -132,26 +132,36 @@ Todo texto de la tabla alcanza 4.5:1 (AA) sobre el lienzo, la barra lateral, el 
 
 ## Tokens — Espaciado y formas
 
-**Base unit:** 2px (los gaps de bloque usan 2, 3, 4, 6, 8, 10, 12, 14, 16, 20, 24; no es una rejilla de 8)
+**Base unit:** 4px. Todo padding, gap, margen y separación es un múltiplo de 4 y sale de un token.
 
 **Density:** comfortable; botones y campos a 44px o más, chips y segmentos compactos a 36–38px
 
 ### Spacing Scale
 
-| Name | Value | Token        |
-| ---- | ----- | ------------ |
-| 2    | 2px   | `--space-2`  |
-| 4    | 4px   | `--space-4`  |
-| 6    | 6px   | `--space-6`  |
-| 8    | 8px   | `--space-8`  |
-| 10   | 10px  | `--space-10` |
-| 12   | 12px  | `--space-12` |
-| 14   | 14px  | `--space-14` |
-| 16   | 16px  | `--space-16` |
-| 20   | 20px  | `--space-20` |
-| 24   | 24px  | `--space-24` |
-| 32   | 32px  | `--space-32` |
-| 40   | 40px  | `--space-40` |
+Un token por **relación**, no por tamaño. Se elige preguntando qué son dos elementos el uno del otro, nunca cuántos píxeles faltan. Utilidades: `gap-bond`, `p-card`, `px-gutter`, `-mx-sibling`…
+
+| Token               | Valor     | Relación (Gestalt)                                                        | Ejemplos                                                                   |
+| ------------------- | --------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `--spacing-bond`    | 4px       | Partes de un mismo dato: se leen como una cosa (proximidad máxima)        | título y subtítulo de fila, cifra y su delta debajo, pista y segmento      |
+| `--spacing-item`    | 8px       | Piezas de un mismo elemento                                               | icono y texto, etiqueta y campo, chips de un filtro, relleno de una fila   |
+| `--spacing-sibling` | 12px      | Iguales en una serie (similitud)                                          | icono circular y texto de fila, columnas de una tabla, botones de un pie   |
+| `--spacing-group`   | 16px      | Grupos distintos dentro de un contenedor; relleno de tarjeta estrecha     | título de tarjeta y contenido, campos de una hoja móvil, relleno de campo  |
+| `--spacing-card`    | 24px      | Tarjetas hermanas, y el relleno que hace de una tarjeta una región común  | hueco de la rejilla, relleno de tarjeta y de panel, cabecera y contenido   |
+| `--spacing-region`  | 32px      | Zonas que no se leen juntas                                               | bloques de la barra lateral, apartados de Configuración, resumen y leyenda |
+| `--spacing-page`    | 40px      | El borde de la página                                                     | pie de la página, columnas de la cabecera de Inversión                     |
+| `--spacing-gutter`  | 16 / 40px | Margen lateral y superior de la página: `group` en móvil, `page` en marco | `main`, la franja de demo, lo que sangra hasta el borde (`-mx-gutter`)     |
+
+**Anidación.** Al entrar en un contenedor los pasos solo bajan o se repiten:
+
+1. El hueco entre los hijos no supera el relleno del contenedor que los encierra (`p-card` admite `gap-card` o menos; una tarjeta estrecha, con `p-group`, baja a `gap-group`).
+2. Un grupo sin caja propia separa sus piezas menos de lo que él se separa de sus vecinos. Si dentro y fuera miden lo mismo, el grupo no se ve.
+3. Una etiqueta queda más cerca de lo que nombra que de lo que tiene encima.
+4. Un margen negativo lleva el mismo token que el relleno que cancela (`-mx-sibling` con `px-sibling`), para que el texto siga la misma línea (continuidad).
+5. La misma relación lleva el mismo token en todas las pantallas (similitud): todas las tarjetas, `p-card`; todas las rejillas de tarjetas, `gap-card`.
+
+**Fuera de la escala.** Los pasos numéricos, desde 40px, reservan el sitio de un control superpuesto (`pe-12` con un icono dentro del campo, `inset-e-24` junto al botón de reportes). `px` solapa un filete. `em` separa cifras según su tipografía. La posición de una flecha o un punto es geometría. Los tamaños (alto de fila, de control, radios) no son espaciado. `tests/unit/styles-guards.test.ts` falla con cualquier otro valor.
+
+Dos clases de la misma propiedad en un elemento no se corrigen entre sí: gana el orden de la hoja, no el de la clase. Un componente base que admite otro espaciado lo recibe como variante.
 
 ### Border Radius
 
@@ -170,11 +180,10 @@ Todo texto de la tabla alcanza 4.5:1 (AA) sobre el lienzo, la barra lateral, el 
 
 - **Page max-width:** 1640px
 - **Desktop zoom:** los tamaños están pensados para el ancho completo (barra lateral y página de 1640px, unos 1920px). Por debajo, el diseño entero se aleja como el zoom del navegador (`zoom: --ui-zoom` en la raíz, ≈ ancho / 1920): 0.72 desde 981px, 0.78 desde 1440px, 0.85 desde 1600px, 0.92 desde 1760px y 1 desde 1920px; el móvil queda a 1. Como el zoom también encoge las unidades de ventana, una caja de alto completo usa `--ui-dvh` en vez de `100dvh`.
-- **Sidebar:** 236px, `padding: 28px 16px`, `gap: 32px`
-- **Main padding:** `clamp(18px, 2.6cqi, 36px) clamp(16px, 2.6cqi, 40px) 40px`
-- **Column gap:** 20px
-- **Card padding:** 32px (tarjeta estrecha 16px 12px)
-- **Element gap:** 12px
+- **Sidebar:** 236px, `padding: --spacing-region --spacing-group`, `gap: --spacing-region`
+- **Main padding:** `--spacing-gutter` arriba y a los lados, `--spacing-page` abajo (en móvil, 104px: la barra flotante y su aire)
+- **Card grid gap:** `--spacing-card`
+- **Card padding:** `--spacing-card` (tarjeta estrecha `--spacing-group`)
 - **Row height:** 64px
 - **Control height:** 44px
 
@@ -184,7 +193,7 @@ Todo texto de la tabla alcanza 4.5:1 (AA) sobre el lienzo, la barra lateral, el 
 
 **Role:** la acción principal de la pantalla
 
-Fondo `--color-accent`, texto `--color-on-accent`, Unbounded 700 a 14px, `border-radius: 999px`, `min-height: 44px`, `padding: 0 22px`, sin borde. Uno por vista; en la hoja de alta ocupa todo el ancho.
+Fondo `--color-accent`, texto `--color-on-accent`, Unbounded 700 a 14px, `border-radius: 999px`, `min-height: 44px`, `padding: 0 24px`, sin borde. Uno por vista; en la hoja de alta ocupa todo el ancho.
 
 ### Botón secundario
 
@@ -216,7 +225,7 @@ Está en todas las secciones. Una pantalla que acopla su propia barra de acción
 
 **Role:** navegación entre secciones en escritorio
 
-`min-height: 46px; padding: 0 14px; gap: 12px; border-radius: 14px`, Manrope 15px, peso 600 en reposo y 700 activo, icono de 20px. Activo: fondo `--color-nav-active-bg`, texto `--color-nav-active-text`, `aria-current="page"`.
+`min-height: 46px; padding: 0 16px; gap: 12px; border-radius: 14px`, Manrope 15px, peso 600 en reposo y 700 activo, icono de 20px. Activo: fondo `--color-nav-active-bg`, texto `--color-nav-active-text`, `aria-current="page"`.
 
 ### Barra inferior móvil
 
@@ -228,7 +237,7 @@ Cápsula flotante de 64px de alto, a 12px de los lados y 16px del borde inferior
 
 **Role:** marca y acciones; cede el sitio a la cifra al desplazar
 
-Alto de 64px, `padding: 0 8px 0 20px`, fondo `--color-bg`. Marca `finanzas.` a la izquierda y, a la derecha, botones circulares de 48px sin fondo: confirmar pendientes (con un contador de 18px en `--color-accent` cuando hay pendientes) y buscar. Pasados 120px de scroll, la barra pasa a `--color-panel`, la marca sube 6px y se desvanece, y en su lugar entra «Te quedan» con la cifra en Unbounded 600; vuelve al subir. Ambos cambios son de `opacity` y `transform` en 200ms con `--ease-out`.
+Alto de 64px, `padding: 0 8px 0 16px` (la marca, en la línea del contenido), fondo `--color-bg`. Marca `finanzas.` a la izquierda y, a la derecha, botones circulares de 48px sin fondo: confirmar pendientes (con un contador de 18px en `--color-accent` cuando hay pendientes) y buscar. Pasados 120px de scroll, la barra pasa a `--color-panel`, la marca sube 6px y se desvanece, y en su lugar entra «Te quedan» con la cifra en Unbounded 600; vuelve al subir. Ambos cambios son de `opacity` y `transform` en 200ms con `--ease-out`.
 
 Una sección puede poner su título en el sitio de la marca (Patrimonio: «Patrimonio» en Unbounded 700, 30px, `tracking -0.03em`, en su portada): la marca se oculta mientras esté y el contenido no lo repite, aunque conserva el encabezado para lectores de pantalla y foco.
 
@@ -244,7 +253,7 @@ Caja de 52px de alto como mínimo, radio 14px, fondo `--color-text` y texto `--c
 
 **Role:** contenedor de cada bloque de contenido
 
-Fondo `--color-panel`, `1px solid --color-line`, `border-radius: 22px`, `padding: 32px` (tarjeta estrecha, por container query, `16px 12px`), `gap: 14px`, sin sombra. Título arriba (`--text-card-title`, 22px, en escritorio; título de bloque de 18px en móvil), contenido debajo.
+Fondo `--color-panel`, `1px solid --color-line`, `border-radius: 22px`, `padding: 24px` (tarjeta estrecha, por container query, `16px`), `gap: 16px`, sin sombra. Título arriba (`--text-card-title`, 22px, en escritorio; título de bloque de 18px en móvil), contenido debajo.
 
 ### Popover
 
@@ -256,7 +265,7 @@ Fondo `--color-panel`, `1px solid --color-line`, `border-radius: 20px`, `padding
 
 **Role:** detalle de una fila de una lista en escritorio: una categoría de «Por categoría» en Presupuesto y una cuenta de «Lo que tienes» en Patrimonio
 
-Mismo fondo, borde, radio y sombra que el **Popover**, `width: min(400px, 100% - 24px)`, `padding: 20px 22px 16px`. Arriba, el nombre (Manrope 800 18px), con su grupo encima en 13px muted si lo tiene, y el botón de cerrar redondo de 36px. Debajo, el mismo contenido que la hoja del móvil. Se coloca pasado el borde final de la tarjeta de la fila, 14px fuera, y 20px por encima de la fila, con una flecha de 12px que apunta al centro de la fila. Si no cabe después, va antes de la tarjeta con la flecha al otro lado. En una página estrecha se queda pegado al borde final, encima de la lista. Nunca se sale de la sección por abajo, y si la fila está cerca del borde de la ventana, la página se desplaza para enseñarlo entero. No lleva velo: la lista sigue a la vista y se puede usar. Otra fila lo lleva hasta ella con un deslizamiento de 200ms, sin volver a entrar. La misma fila, Escape, el botón de cerrar o pulsar fuera lo cierran, y el foco vuelve a la fila. Entra con `anim-pop-side`. Su gráfica no se anima al abrir. En móvil, el mismo detalle va en una hoja inferior (**Panel de detalle**).
+Mismo fondo, borde, radio y sombra que el **Popover**, `width: min(404px, 100% - 24px)`, `padding: 24px 24px 16px`. Arriba, el nombre (Manrope 800 18px), con su grupo encima en 13px muted si lo tiene, y el botón de cerrar redondo de 36px. Debajo, el mismo contenido que la hoja del móvil. Se coloca pasado el borde final de la tarjeta de la fila, 16px fuera, y 20px por encima de la fila, con una flecha de 12px que apunta al centro de la fila. Si no cabe después, va antes de la tarjeta con la flecha al otro lado. En una página estrecha se queda pegado al borde final, encima de la lista. Nunca se sale de la sección por abajo, y si la fila está cerca del borde de la ventana, la página se desplaza para enseñarlo entero. No lleva velo: la lista sigue a la vista y se puede usar. Otra fila lo lleva hasta ella con un deslizamiento de 200ms, sin volver a entrar. La misma fila, Escape, el botón de cerrar o pulsar fuera lo cierran, y el foco vuelve a la fila. Entra con `anim-pop-side`. Su gráfica no se anima al abrir. En móvil, el mismo detalle va en una hoja inferior (**Panel de detalle**).
 
 ### Selector de periodo
 
@@ -308,25 +317,25 @@ Diálogo modal a pantalla completa (`--color-bg`, sin velo), una pantalla por pa
 
 **Role:** enseñar dónde está cada cosa, distinto en escritorio (10 pasos) y en móvil (5)
 
-Burbujas ancladas al control real, sin cambiar de sección: el recorrido empieza en el Dashboard. El resto de la página queda bajo un velo `oklch(0% none none / 0.62)` con el control recortado (6px de holgura, el radio del propio control), sin borde. La burbuja tiene el fondo, el borde, el radio y la sombra del **Popover**, `width: min(360px, 100% - 24px)` y `padding: 20px 22px 16px`. Arriba, «n de N» en etiqueta (Manrope 800 12px, mayúsculas, muted) y, a la derecha, el botón redondo de 36px en `--color-panel2` que salta el recorrido. Debajo, el título (Manrope 800 18px) y una o dos frases en 15px soft. Al pie, «Atrás» como botón secundario a la izquierda y «Siguiente» («Terminar» en el último) como primario. Va 14px fuera del control, con una flecha de 14px hacia su centro: al lado en la barra lateral, debajo en la barra superior y encima en la barra inferior y los botones flotantes; si no cabe, cambia de lado y nunca se sale de la ventana (12px de margen). Entre pasos, el recorte y la burbuja se deslizan en 260ms (`cubic-bezier(0.22, 1, 0.36, 1)`); sin movimiento, saltan. El foco va a cada burbuja y no sale de ella; Escape salta el recorrido y las flechas avanzan y retroceden. Un paso cuyo control no está en pantalla se salta.
+Burbujas ancladas al control real, sin cambiar de sección: el recorrido empieza en el Dashboard. El resto de la página queda bajo un velo `oklch(0% none none / 0.62)` con el control recortado (8px de holgura, el radio del propio control), sin borde. La burbuja tiene el fondo, el borde, el radio y la sombra del **Popover**, `width: min(360px, 100% - 24px)` y `padding: 24px 24px 16px`. Arriba, «n de N» en etiqueta (Manrope 800 12px, mayúsculas, muted) y, a la derecha, el botón redondo de 36px en `--color-panel2` que salta el recorrido. Debajo, el título (Manrope 800 18px) y una o dos frases en 15px soft. Al pie, «Atrás» como botón secundario a la izquierda y «Siguiente» («Terminar» en el último) como primario. Va 16px fuera del control, con una flecha de 14px hacia su centro: al lado en la barra lateral, debajo en la barra superior y encima en la barra inferior y los botones flotantes; si no cabe, cambia de lado y nunca se sale de la ventana (12px de margen). Entre pasos, el recorte y la burbuja se deslizan en 260ms (`cubic-bezier(0.22, 1, 0.36, 1)`); sin movimiento, saltan. El foco va a cada burbuja y no sale de ella; Escape salta el recorrido y las flechas avanzan y retroceden. Un paso cuyo control no está en pantalla se salta.
 
 ### Chip de filtro
 
 **Role:** filtros y opciones excluyentes en fila
 
-`min-height: 38px; padding: 0 14px; border: 1px solid --color-ctrl-line; border-radius: 999px`, Manrope 800 a 13px, texto `--color-soft`. Seleccionado: fondo y borde `--color-sel-bg`, texto `--color-sel-text`.
+`min-height: 38px; padding: 0 16px; border: 1px solid --color-ctrl-line; border-radius: 999px`, Manrope 800 a 13px, texto `--color-soft`. Seleccionado: fondo y borde `--color-sel-bg`, texto `--color-sel-text`.
 
 ### Segmentado
 
 **Role:** 2–4 opciones excluyentes (Gastos / Ingresos / Inversión, 3M / 6M / 1A)
 
-Pista `display: flex; padding: 3px; gap: 3px; background: --color-panel2; border-radius: 999px`. Segmento `min-height: 36px; padding: 0 8px; border-radius: 999px`, Manrope 800 a 14px; activo con fondo `--color-sel-bg` y texto `--color-sel-text`.
+Pista `display: flex; padding: 4px; gap: 4px; background: --color-panel2; border-radius: 999px`. Segmento `min-height: 36px; padding: 0 8px; border-radius: 999px`, Manrope 800 a 14px; activo con fondo `--color-sel-bg` y texto `--color-sel-text`.
 
 ### Delta
 
 **Role:** variación junto a una cifra
 
-Texto sin fondo: Manrope 800 a 14px en `--color-gain` o `--color-loss`, con signo explícito (`+18,4 %`, `−2,1 %`). Va en la misma línea que la cifra, separado 12px. En los widgets del inicio (Patrimonio, Inversiones) el delta va en una pastilla tintada, para que se lea como un estado de un vistazo: radio 999px, `padding: 2px 8px`, texto del color del tono y fondo del mismo color al 12 % (`bg-gain/12`, `bg-loss/12`; el neutro, `--color-text` al 8 %). La única excepción es la cifra protagonista del móvil, centrada en su diapositiva: ahí el delta va debajo, centrado, porque a 52px no caben los dos en una línea.
+Texto sin fondo: Manrope 800 a 14px en `--color-gain` o `--color-loss`, con signo explícito (`+18,4 %`, `−2,1 %`). Va en la misma línea que la cifra, separado 12px. En los widgets del inicio (Patrimonio, Inversiones) el delta va en una pastilla tintada, para que se lea como un estado de un vistazo: radio 999px, `padding: 4px 8px`, texto del color del tono y fondo del mismo color al 12 % (`bg-gain/12`, `bg-loss/12`; el neutro, `--color-text` al 8 %). La única excepción es la cifra protagonista del móvil, centrada en su diapositiva: ahí el delta va debajo, centrado, porque a 52px no caben los dos en una línea.
 
 ### Etiqueta
 
@@ -338,13 +347,13 @@ Manrope 800 a 12px, `text-transform: uppercase; letter-spacing: 0.08em`, `color:
 
 **Role:** símbolo de un activo de inversión
 
-Mono 700 a 13px, `letter-spacing: 0.04em`, `padding: 2px 8px`, `border-radius: 8px`, fondo `--color-panel2`.
+Mono 700 a 13px, `letter-spacing: 0.04em`, `padding: 4px 8px`, `border-radius: 8px`, fondo `--color-panel2`.
 
 ### Fila de libro mayor
 
 **Role:** cada elemento de una lista de datos (movimientos, cuentas, posiciones)
 
-`min-height: 64px; padding: 10px 0; gap: 12px`, `border-top: 1px solid --color-line`. Izquierda: icono de categoría en círculo de 40px, texto de fila (Manrope 700 16px) y meta (13px muted, una línea con elipsis). Derecha: cifra de fila Unbounded 600, alineada a la derecha y `tabular-nums`. Seleccionada: `box-shadow: inset 3px 0 0 --color-accent`. Recién apuntada: `anim-fresh`.
+`min-height: 64px; padding: 8px 0; gap: 12px`, `border-top: 1px solid --color-line`. Izquierda: icono de categoría en círculo de 40px, texto de fila (Manrope 700 16px) y meta (13px muted, una línea con elipsis). Derecha: cifra de fila Unbounded 600, alineada a la derecha y `tabular-nums`. Seleccionada: `box-shadow: inset 3px 0 0 --color-accent`. Recién apuntada: `anim-fresh`.
 
 **Variante de tres líneas** (movimientos de inversión): flecha de compra o venta a la izquierda, grande y centrada en vertical, sustituye al círculo de categoría; en el centro, la operación con la fecha y la comisión debajo, todas pegadas al borde izquierdo; a la derecha, el importe en cifra de fila con «títulos × precio» debajo en 12px muted. Mantiene el `min-height: 64px` y crece con las tres líneas.
 
@@ -352,7 +361,7 @@ Mono 700 a 13px, `letter-spacing: 0.04em`, `padding: 2px 8px`, `border-radius: 8
 
 **Role:** entrada de texto en formularios
 
-Caja `min-height: 46px; padding: 0 14px; border: 1px solid --color-ctrl-line; border-radius: 14px; background: --color-panel`, Manrope 700 a 16px; etiqueta encima en 13px 700 muted, separada 6px. La búsqueda es una pastilla de 46px (`padding: 0 18px; border-radius: 999px`) con icono a la izquierda. En el alta y la edición de «Apuntar» los campos son tonales (fondo `--color-panel2`, radio 16px, 48px de alto, sin borde; ver **Hoja / panel de alta**), y el importe se escribe en un recuadro con fondo carbón. En la revisión de pendientes se distingue con un subrayado.
+Caja `min-height: 46px; padding: 0 16px; border: 1px solid --color-ctrl-line; border-radius: 14px; background: --color-panel`, Manrope 700 a 16px; etiqueta encima en 13px 700 muted, separada 8px. La búsqueda es una pastilla de 46px (`padding: 0 16px; border-radius: 999px`) con icono a la izquierda. En el alta y la edición de «Apuntar» los campos son tonales (fondo `--color-panel2`, radio 16px, 48px de alto, sin borde; ver **Hoja / panel de alta**), y el importe se escribe en un recuadro con fondo carbón. En la revisión de pendientes se distingue con un subrayado.
 
 ### Barra de progreso
 
@@ -378,7 +387,7 @@ Línea `stroke-width: 2; stroke-linecap: round; stroke-linejoin: round` con `vec
 
 **Role:** bloque sin datos
 
-`border: 1px dashed --color-line; border-radius: 22px; padding: 22px 24px`, una nota en 14px muted y, si aplica, un botón secundario.
+`border: 1px dashed --color-line; border-radius: 22px; padding: 24px`, una nota en 14px muted y, si aplica, un botón secundario.
 
 ## Do's and Don'ts
 
@@ -430,17 +439,17 @@ Iconos de línea propios, sin relleno: `viewBox="0 0 24 24"`, `fill="none"`, `st
 
 ## Layout
 
-Escritorio (desde 981px, `--breakpoint-frame`): fila con la barra lateral fija de 236px (marca `finanzas.` con el punto en naranja, secciones arriba, Datos y Configuración abajo; al pie, el menú de usuario) y el área principal fluida con `max-width: 1640px` centrado. Cada sección abre con la etiqueta de fecha, H1 en Unbounded y una línea de lede; debajo, una rejilla de dos columnas (contenido principal y aside de resumen) con `gap: 20px`. La raíz es `container-type: inline-size` y los tamaños fluidos usan `cqi`. El marco (barra lateral o barras superior e inferior) cambia por ancho de ventana con **una sola media query**; el contenido no usa media queries, sino container queries sobre su propio contenedor; y el tamaño táctil de 44px va por `@media (pointer: coarse)` (`pointer-coarse:` en Tailwind), no por ancho. Nada se decide por user-agent ni por detección de dispositivo. Móvil: barra superior, contenido en una columna, barra inferior flotante en cápsula y, a su derecha, el FAB «Apuntar» (ver **Barra inferior móvil** y **FAB**). El alta ocupa toda la pantalla con teclado propio (ver **Alta desde «Apuntar» en móvil**). El detalle y «Por confirmar» usan hojas inferiores.
+Escritorio (desde 981px, `--breakpoint-frame`): fila con la barra lateral fija de 236px (marca `finanzas.` con el punto en naranja, secciones arriba, Datos y Configuración abajo; al pie, el menú de usuario) y el área principal fluida con `max-width: 1640px` centrado. Cada sección abre con la etiqueta de fecha, H1 en Unbounded y una línea de lede; debajo, una rejilla de dos columnas (contenido principal y aside de resumen) con `gap: 24px`. La raíz es `container-type: inline-size` y los tamaños fluidos usan `cqi`. El marco (barra lateral o barras superior e inferior) cambia por ancho de ventana con **una sola media query**; el contenido no usa media queries, sino container queries sobre su propio contenedor; y el tamaño táctil de 44px va por `@media (pointer: coarse)` (`pointer-coarse:` en Tailwind), no por ancho. Nada se decide por user-agent ni por detección de dispositivo. Móvil: barra superior, contenido en una columna, barra inferior flotante en cápsula y, a su derecha, el FAB «Apuntar» (ver **Barra inferior móvil** y **FAB**). El alta ocupa toda la pantalla con teclado propio (ver **Alta desde «Apuntar» en móvil**). El detalle y «Por confirmar» usan hojas inferiores.
 
-**Inicio en escritorio.** Los widgets se colocan en una rejilla de seis columnas de casillas cuadradas (la altura de fila es el ancho de columna: `--cell: calc((100cqw - 5 × 1.25rem) / 6)`, hueco de 1.25rem) y tantas filas como hagan falta. Cada widget ocupa un número entero de casillas (ancho × alto) y tiene un mínimo propio, el que necesita su contenido en el escritorio más estrecho (contenedor de 56rem, casillas de unos 134px). Nunca se solapan ni salen de las seis columnas; lo que queda debajo sube hasta que algo lo frena (sin filas vacías encima de un widget; los huecos a los lados valen). Por defecto, los widgets tienen dos casillas de alto, también al añadirlos desde el catálogo. Arriba van Patrimonio (4 × 2) y «Te quedan» (2 × 2). En medio van Movimientos (2 × 2) e Inversiones (4 × 2); y abajo, «Por confirmar», Gasto por categoría y Objetivos (2 × 2 cada uno). Con menos de 56rem de contenedor no hay casillas: los widgets se apilan de arriba abajo en el orden de lectura de la distribución (por filas, de izquierda a derecha), con la altura de su contenido. Un widget llena su caja: los gráficos se estiran y las listas (Movimientos, Gasto por categoría, Objetivos, Por confirmar) muestran las filas que caben, nunca media fila ni scroll interno; las que no caben salen del orden de lectura y del foco. En una pantalla más ancha las casillas crecen y las listas ganan filas para llenar el hueco, hasta el tope de datos de cada una; en una más estrecha pierden las últimas. Si en «Por confirmar» queda alguna fuera, aparece «Ver los N pendientes», que abre el panel «Por confirmar» con la lista completa. Al confirmar uno, sus botones dan paso a «Confirmado» con una marca en `--color-gain` (`anim-swap`) durante 450ms, y luego la fila se pliega; el foco pasa al título de la tarjeta. Sin movimiento, se confirma y sale en el acto. «Te quedan» enseña siempre sus tres filas (ingresos, gastos e inversión) en una línea; la nota del ritmo de gasto se muestra solo si hay sitio. «Por confirmar» ya no queda a la vista sin desplazar en escritorio: en móvil sigue en la barra superior. Las filas de Movimientos, Gasto por categoría y Objetivos son botones de fila completa: `--color-panel2` al pasar el ratón, radio 14px que sobresale 12px a cada lado, y al pulsar bajan a `scale(0.985)` (160ms ease-out, solo sin `prefers-reduced-motion`). Un movimiento abre Movimientos con su detalle; una categoría lleva a Presupuesto y un objetivo a Objetivos.
+**Inicio en escritorio.** Los widgets se colocan en una rejilla de seis columnas de casillas cuadradas (la altura de fila es el ancho de columna: `--cell: calc((100cqw - 5 × --spacing-card) / 6)`, hueco de `--spacing-card`) y tantas filas como hagan falta. Cada widget ocupa un número entero de casillas (ancho × alto) y tiene un mínimo propio, el que necesita su contenido en el escritorio más estrecho (contenedor de 56rem, casillas de unos 134px). Nunca se solapan ni salen de las seis columnas; lo que queda debajo sube hasta que algo lo frena (sin filas vacías encima de un widget; los huecos a los lados valen). Por defecto, los widgets tienen dos casillas de alto, también al añadirlos desde el catálogo. Arriba van Patrimonio (4 × 2) y «Te quedan» (2 × 2). En medio van Movimientos (2 × 2) e Inversiones (4 × 2); y abajo, «Por confirmar», Gasto por categoría y Objetivos (2 × 2 cada uno). Con menos de 56rem de contenedor no hay casillas: los widgets se apilan de arriba abajo en el orden de lectura de la distribución (por filas, de izquierda a derecha), con la altura de su contenido. Un widget llena su caja: los gráficos se estiran y las listas (Movimientos, Gasto por categoría, Objetivos, Por confirmar) muestran las filas que caben, nunca media fila ni scroll interno; las que no caben salen del orden de lectura y del foco. En una pantalla más ancha las casillas crecen y las listas ganan filas para llenar el hueco, hasta el tope de datos de cada una; en una más estrecha pierden las últimas. Si en «Por confirmar» queda alguna fuera, aparece «Ver los N pendientes», que abre el panel «Por confirmar» con la lista completa. Al confirmar uno, sus botones dan paso a «Confirmado» con una marca en `--color-gain` (`anim-swap`) durante 450ms, y luego la fila se pliega; el foco pasa al título de la tarjeta. Sin movimiento, se confirma y sale en el acto. «Te quedan» enseña siempre sus tres filas (ingresos, gastos e inversión) en una línea; la nota del ritmo de gasto se muestra solo si hay sitio. «Por confirmar» ya no queda a la vista sin desplazar en escritorio: en móvil sigue en la barra superior. Las filas de Movimientos, Gasto por categoría y Objetivos son botones de fila completa: `--color-panel2` al pasar el ratón, radio 14px que sobresale 12px a cada lado, y al pulsar bajan a `scale(0.985)` (160ms ease-out, solo sin `prefers-reduced-motion`). Un movimiento abre Movimientos con su detalle; una categoría lleva a Presupuesto y un objetivo a Objetivos.
 
 **Cabecera del inicio en escritorio.** Una sola línea: a la izquierda, el título con el **Selector de periodo** dentro y el lápiz de edición (el título es «Dashboard», sin mes ni año, en Manrope 800 26px con `tracking-tight`: Unbounded, de letra muy ancha, se lee estirado a ese tamaño); a la derecha, la búsqueda y «Apuntar». Sin etiqueta de fecha ni lede (el móvil los conserva). El periodo manda sobre las gráficas de Patrimonio e Inversiones, que ya no llevan segmentado propio. En Patrimonio, bajo la cifra, van dos pastillas: el cambio del mes en importe y porcentaje («este mes») y el cambio desde el inicio del periodo solo en porcentaje, con su etiqueta («en 3 meses», «en 6 meses», «en lo que va de año», «desde mayo»); con «Último mes» la segunda no aparece, porque repetiría la primera.
 
-**Patrimonio en móvil.** Arriba, «Tienes» y el patrimonio neto (Unbounded 700 a 28px, con los céntimos a la mitad en `--color-muted`), y a su derecha el botón de acento «Cerrar {mes}» («Revisar {mes}» si ya está cerrado). Debajo, un segmentado en `--color-panel2` filtra por grupo (Todo, Efectivo, Inversión, Pasivos). Cada grupo con cuentas lleva su título y su total en una línea, y debajo sus cuentas en una rejilla de dos columnas con huecos de 6px. Cada celda es un botón `--color-panel` de radio 16px y al menos 86px de alto, con el nombre (13px 700 `--color-soft`), la cifra en euros enteros (Unbounded 600 a 18px) y lo que se movió desde el mes anterior; ese cambio solo toma `--color-gain` o `--color-loss` cuando es grande (50 € o más y al menos el 5 % de lo que había) y si no va en `--color-muted`. Al pie, «Balance por meses». La gráfica de evolución y el reparto quedan para el escritorio.
+**Patrimonio en móvil.** Arriba, «Tienes» y el patrimonio neto (Unbounded 700 a 28px, con los céntimos a la mitad en `--color-muted`), y a su derecha el botón de acento «Cerrar {mes}» («Revisar {mes}» si ya está cerrado). Debajo, un segmentado en `--color-panel2` filtra por grupo (Todo, Efectivo, Inversión, Pasivos). Cada grupo con cuentas lleva su título y su total en una línea, y debajo sus cuentas en una rejilla de dos columnas con huecos de 8px. Cada celda es un botón `--color-panel` de radio 16px y al menos 86px de alto, con el nombre (13px 700 `--color-soft`), la cifra en euros enteros (Unbounded 600 a 18px) y lo que se movió desde el mes anterior; ese cambio solo toma `--color-gain` o `--color-loss` cuando es grande (50 € o más y al menos el 5 % de lo que había) y si no va en `--color-muted`. Al pie, «Balance por meses». La gráfica de evolución y el reparto quedan para el escritorio.
 
 **Motivo en el cierre del mes.** La inversión «Por revisar» o «Pendiente» lleva debajo, a todo el ancho de la fila y nunca junto al importe, una línea de `--text-meta` con el primer motivo por resolver («2 compras sin títulos») como enlace subrayado al sitio donde se resuelve, y «y 1 más» en `--color-muted` si hay otros. Un motivo que nadie puede resolver en un sitio concreto (un precio sin confirmar, parte del saldo sin títulos) va sin subrayar. Al final de la línea, un chevron («Opciones de {cuenta}») despliega los demás motivos y el interruptor «Llevar {cuenta} a mano»; con él puesto, la línea dice solo «La llevas a mano». Sin color de alerta. El campo lee el motivo como descripción y recibe el foco al volver de resolverlo. La apertura abierta desde el motivo dice bajo los títulos cuáles pide («Los que tenías antes de 2026»). Con el dedo, el enlace y el chevron miden 44px de alto. Una cuenta a precio de mercado, con el saldo escrito o de un mes cerrado no lleva esta línea.
 
-**Patrimonio en el inicio de escritorio.** La tarjeta se reparte en dos columnas: a la izquierda, la cifra y las dos pastillas; a la derecha, la evolución, que ocupa el resto. La columna de la izquierda va a ras del título de la tarjeta (sin padding izquierdo), se apoya abajo, a la altura del pie del área de trazado (`padding-bottom: 24px`, la fila de meses), y deja 32px a su derecha antes del hueco de 28px hasta el gráfico. La cifra es de `clamp(38px, 3.9cqi, 50px)`, un poco mayor que `--text-figure-lg`; las pastillas van una por línea, a 12px entre sí y a 16px de la cifra. El importe de cada marca de la rejilla va en una columna a la izquierda del gráfico, alineado a la derecha, y el punto de hoy queda en el borde derecho. Con la tarjeta estrecha (contenedor menor de 36rem) el gráfico baja debajo de la cifra y recupera el ancho completo.
+**Patrimonio en el inicio de escritorio.** La tarjeta se reparte en dos columnas: a la izquierda, la cifra y las dos pastillas; a la derecha, la evolución, que ocupa el resto. La columna de la izquierda va a ras del título de la tarjeta (sin padding izquierdo), se apoya abajo, a la altura del pie del área de trazado (`padding-bottom: 24px`, la fila de meses), y deja 32px a su derecha antes del hueco de 24px hasta el gráfico. La cifra es de `clamp(38px, 3.9cqi, 50px)`, un poco mayor que `--text-figure-lg`; las pastillas van una por línea, a 12px entre sí y a 16px de la cifra. El importe de cada marca de la rejilla va en una columna a la izquierda del gráfico, alineado a la derecha, y el punto de hoy queda en el borde derecho. Con la tarjeta estrecha (contenedor menor de 36rem) el gráfico baja debajo de la cifra y recupera el ancho completo.
 
 **Inversiones en el inicio de escritorio.** La misma estructura que Patrimonio: columna izquierda a ras del título y apoyada abajo, con la cifra en el mismo `clamp`, y la evolución (lila) a la derecha con el eje a la izquierda. La tarjeta dice cuánto vale la cartera y, para que la pérdida o la ganancia no choque con una línea que sube con cada aportación, da su base: bajo la cifra, la pastilla de la ganancia con «sobre lo aportado» y, debajo, lo aportado en `--color-soft` peso 800 con «aportados». Las dos son de hoy y bajan a `opacity: 0.4` mientras se recorre el gráfico. Al pie de la columna, el reparto de la cartera en una barra de 6px, sin leyenda: cada tramo es enfocable y, al pasar el ratón o con el foco, nombra su posición y su peso en una píldora sobre la barra, invertida para que se despegue del texto de debajo (`--color-sel-bg` con texto `--color-sel-text`, sombra `--shadow-float`, Manrope 800 13px, el peso al 65 %), inclinada hacia dentro en los extremos; los demás tramos bajan a `opacity: 0.35` (160ms) para que se vea de cuál habla. Los tramos usan tonos que se distinguen de un vistazo (lila, melocotón, violeta oscuro, arena) y «Otros» siempre el gris neutro. La nota de las cotizaciones va junto al título, en 13px, `--color-soft` si van retrasadas. El primer punto del gráfico (el inicio del año) no lleva marca en el eje; al recorrerlo, la píldora dice «Inicio».
 
@@ -477,10 +486,10 @@ Escritorio (desde 981px, `--breakpoint-frame`): fila con la barra lateral fija d
 ### Example Component Prompts
 
 1. **Cabecera de sección**: sobre #1B1A18, etiqueta «JUEVES, 9 DE OCTUBRE» en Manrope 800 12px, mayúsculas, letter-spacing 0.08em, #9B958A; debajo H1 «Movimientos» en Unbounded 700 `clamp(30px, 3.2cqi, 44px)`, line-height 1.1, letter-spacing -0.03em, #E6E1D7; lede «Lo que entra, lo que sale y lo que inviertes, mes a mes.» en Manrope 16px #C4BEB3.
-2. **Tarjeta de bloque**: fondo #232220, borde 1px #33312E, radio 22px, padding 32px, gap 14px. Título «Gasto por categoría» en Manrope 800 22px (18px en móvil). Filas con barra de 6px (pista #33312E, relleno #6F6A62) e importe en Unbounded 600 16px alineado a la derecha.
+2. **Tarjeta de bloque**: fondo #232220, borde 1px #33312E, radio 22px, padding 24px, gap 16px. Título «Gasto por categoría» en Manrope 800 22px (18px en móvil). Filas con barra de 6px (pista #33312E, relleno #6F6A62) e importe en Unbounded 600 16px alineado a la derecha.
 3. **Cifra protagonista**: «148.320» en Unbounded 700 56px, line-height 1.05, letter-spacing -0.035em, #E6E1D7, con «,57 €» a 0.42em en #9B958A; en la misma línea, a 12px, el delta «+18,4 %» en Manrope 800 14px #86CFA5, sin fondo.
-4. **Barra de acciones**: botón primario «Guardar» (fondo #E8703F, texto #1B1A18, Unbounded 700 14px, min-height 44px, padding 0 22px, radio 999px) y a su lado «Cancelar» como texto subrayado (Manrope 800 14px #E6E1D7, underline con offset 4px, sin fondo ni borde, mismo alto).
-5. **Fila de movimiento**: min-height 64px, padding 10px 0, borde superior 1px #33312E; círculo de 40px #2C2B28 con icono de 20px trazo 2; «Mercadona» en Manrope 700 16px y «Súper · hoy» en 13px #9B958A; a la derecha «−64,32 €» en Unbounded 600 16px tabular.
+4. **Barra de acciones**: botón primario «Guardar» (fondo #E8703F, texto #1B1A18, Unbounded 700 14px, min-height 44px, padding 0 24px, radio 999px) y a su lado «Cancelar» como texto subrayado (Manrope 800 14px #E6E1D7, underline con offset 4px, sin fondo ni borde, mismo alto).
+5. **Fila de movimiento**: min-height 64px, padding 8px 0, borde superior 1px #33312E; círculo de 40px #2C2B28 con icono de 20px trazo 2; «Mercadona» en Manrope 700 16px y «Súper · hoy» en 13px #9B958A; a la derecha «−64,32 €» en Unbounded 600 16px tabular.
 
 ## Motion
 
@@ -690,25 +699,18 @@ Todo dentro de `@media (prefers-reduced-motion: no-preference)`. Foco: `outline:
   --font-weight-extrabold: 800;
 
   /* Spacing */
-  --space-2: 2px;
-  --space-4: 4px;
-  --space-6: 6px;
-  --space-8: 8px;
-  --space-10: 10px;
-  --space-12: 12px;
-  --space-14: 14px;
-  --space-16: 16px;
-  --space-20: 20px;
-  --space-24: 24px;
-  --space-32: 32px;
-  --space-40: 40px;
+  --spacing-bond: 0.25rem;
+  --spacing-item: 0.5rem;
+  --spacing-sibling: 0.75rem;
+  --spacing-group: 1rem;
+  --spacing-card: 1.5rem;
+  --spacing-region: 2rem;
+  --spacing-page: 2.5rem;
+  --spacing-gutter: 1rem; /* --spacing-page desde --breakpoint-frame */
 
   /* Layout */
   --page-max-width: 1640px;
   --sidebar-width: 236px;
-  --column-gap: 20px;
-  --card-padding: 32px;
-  --card-padding-mobile: 16px 12px;
   --row-height: 64px;
   --control-height: 44px;
   --chip-height: 38px;
@@ -800,7 +802,14 @@ Los valores de `@theme` son los del tema por defecto. Las utilidades de Tailwind
   --text-figure-hero--letter-spacing: -0.035em;
 
   /* Spacing */
-  --spacing: 2px;
+  --spacing-bond: 0.25rem;
+  --spacing-item: 0.5rem;
+  --spacing-sibling: 0.75rem;
+  --spacing-group: 1rem;
+  --spacing-card: 1.5rem;
+  --spacing-region: 2rem;
+  --spacing-page: 2.5rem;
+  --spacing-gutter: 1rem; /* --spacing-page desde --breakpoint-frame */
 
   /* Border Radius */
   --radius-ticker: 8px;

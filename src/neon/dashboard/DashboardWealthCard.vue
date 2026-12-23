@@ -53,27 +53,27 @@ const exploring = computed(() => hovered.value !== null)
          chart drops below. -->
     <div class="flex min-h-0 flex-1">
       <div
-        class="flex min-w-0 flex-1 flex-col gap-4 @xl:gap-7"
+        class="gap-group @xl:gap-card flex min-w-0 flex-1 flex-col"
         :class="chartFirst ? '@xl:flex-row-reverse' : '@xl:flex-row'"
       >
         <!-- Flush with the card title on the left, bottom-aligned with the plot (the pb
              is the month row under it). -->
         <div
-          class="flex flex-col gap-4 @xl:min-w-[clamp(16rem,36cqi,21rem)] @xl:shrink-0 @xl:justify-end @xl:pb-6"
-          :class="chartFirst ? '@xl:items-end @xl:ps-8 @xl:text-right' : '@xl:pe-8'"
+          class="gap-group @xl:pb-card flex flex-col @xl:min-w-[clamp(16rem,36cqi,21rem)] @xl:shrink-0 @xl:justify-end"
+          :class="chartFirst ? '@xl:ps-region @xl:items-end @xl:text-right' : '@xl:pe-region'"
         >
           <NeonFigure
             :value="figure"
             class="text-text text-[clamp(38px,3.9cqi,50px)] font-semibold"
           />
-          <div class="flex flex-col items-start gap-3" :class="chartFirst && '@xl:items-end'">
+          <div class="gap-sibling flex flex-col items-start" :class="chartFirst && '@xl:items-end'">
             <span
               v-if="monthChange || (exploring && wealth.monthChange)"
               class="text-muted text-note whitespace-nowrap"
               :class="!monthChange && 'invisible'"
             >
               <b
-                class="rounded-pill me-1 px-2 py-0.5 font-extrabold"
+                class="rounded-pill me-bond px-item py-bond font-extrabold"
                 :class="TONE_PILL[monthChange?.tone ?? 'neutral']"
                 >{{ monthChange?.text ?? '—' }}</b
               >
@@ -88,7 +88,7 @@ const exploring = computed(() => hovered.value !== null)
               :class="[!periodChange && 'invisible', !exploring && 'motion-safe:animate-swap']"
             >
               <b
-                class="rounded-pill me-1 px-2 py-0.5 font-extrabold"
+                class="rounded-pill me-bond px-item py-bond font-extrabold"
                 :class="TONE_PILL[periodChange?.tone ?? 'neutral']"
                 >{{ periodChange?.text ?? '—' }}</b
               >
@@ -103,11 +103,11 @@ const exploring = computed(() => hovered.value !== null)
           :axis="chartFirst ? 'end' : 'start'"
           reframe
           class="@xl:min-w-0 @xl:flex-1"
-          :class="!chartFirst && '@xl:-mt-10'"
+          :class="!chartFirst && '@xl:-mt-page'"
         />
         <p
           v-else
-          class="border-line text-muted text-note m-0 flex flex-1 items-center rounded-[22px] border border-dashed px-6 py-5.5"
+          class="border-line text-muted text-note p-card m-0 flex flex-1 items-center rounded-[22px] border border-dashed"
         >
           La evolución aparece cuando haya al menos dos meses con patrimonio.
         </p>

@@ -15,7 +15,7 @@ defineEmits<{ select: [] }>()
     type="button"
     :aria-pressed="selected"
     :data-goal-column="column.name"
-    class="rounded-card outline-accent flex h-full w-full flex-col items-center gap-[22px] border px-6 py-[22px] text-center focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:ease-out motion-safe:active:scale-[0.98] @max-lg:px-3 @max-lg:py-4"
+    class="rounded-card outline-accent gap-card p-card @max-lg:p-group flex h-full w-full flex-col items-center border text-center focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:ease-out motion-safe:active:scale-[0.98]"
     :class="selected ? 'bg-panel2 border-ctrl-line' : 'bg-panel border-line'"
     @click="$emit('select')"
   >
@@ -41,11 +41,11 @@ defineEmits<{ select: [] }>()
       ></span>
       <span
         v-if="column.tube.today !== null"
-        class="border-faint absolute -inset-x-3 -mb-px border-t border-dashed"
+        class="border-faint -inset-x-sibling absolute -mb-px border-t border-dashed"
         :style="{ bottom: `${column.tube.today}%` }"
       ></span>
     </span>
-    <span class="grid justify-items-center gap-1">
+    <span class="gap-bond grid justify-items-center">
       <span class="text-block-title font-extrabold">{{ column.name }}</span>
       <span class="font-display text-figure-block font-semibold tabular-nums">
         {{ column.arrival }}

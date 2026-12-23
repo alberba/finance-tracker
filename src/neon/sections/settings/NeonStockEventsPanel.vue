@@ -46,7 +46,7 @@ function onClosed(): void {
 }
 
 const FIELD =
-  'border-ctrl-line bg-panel text-text rounded-field outline-accent box-border min-h-[46px] w-full min-w-0 border px-3.5 font-mono text-[16px] focus-visible:outline-2 focus-visible:outline-offset-2'
+  'border-ctrl-line bg-panel text-text rounded-field outline-accent box-border min-h-[46px] w-full min-w-0 border px-group font-mono text-[16px] focus-visible:outline-2 focus-visible:outline-offset-2'
 </script>
 
 <template>
@@ -60,8 +60,8 @@ const FIELD =
       Envía los movimientos de inversión nuevos a tu cartera de Stock Events.
     </p>
     <p class="text-[15px] font-bold" data-stockevents-connection>{{ status }}</p>
-    <form class="grid gap-2.5" autocomplete="off" @submit.prevent="saveApiKey">
-      <label class="text-muted text-meta grid gap-1.5 font-bold">
+    <form class="gap-sibling grid" autocomplete="off" @submit.prevent="saveApiKey">
+      <label class="text-muted text-meta gap-item grid font-bold">
         API key
         <input
           v-model="apiKey"
@@ -71,7 +71,7 @@ const FIELD =
           :class="FIELD"
         />
       </label>
-      <div class="flex flex-wrap gap-2.5">
+      <div class="gap-sibling flex flex-wrap">
         <NeonButton variant="primary" type="submit" :disabled="store.isSavingCredential">
           {{ store.isSavingCredential ? 'Guardando…' : 'Guardar API key' }}
         </NeonButton>
@@ -88,14 +88,18 @@ const FIELD =
     </form>
 
     <div class="grid">
-      <div class="border-line flex min-h-16 items-center justify-between gap-4 border-t py-2.5">
+      <div
+        class="border-line gap-group py-item flex min-h-16 items-center justify-between border-t"
+      >
         <span class="grid">
           <span class="text-[16px] font-bold">Sincronizar los movimientos nuevos</span>
           <span class="text-muted text-meta">Cada compra o venta se envía al guardarla.</span>
         </span>
         <NeonSwitch v-model="enabled" label="Sincronizar nuevos movimientos con Stock Events" />
       </div>
-      <div class="border-line flex min-h-16 items-center justify-between gap-4 border-y py-2.5">
+      <div
+        class="border-line gap-group py-item flex min-h-16 items-center justify-between border-y"
+      >
         <span class="grid">
           <span class="text-[16px] font-bold">Las compras y ventas mueven el efectivo</span>
           <span class="text-muted text-meta">
@@ -109,7 +113,7 @@ const FIELD =
       </div>
     </div>
 
-    <div class="flex flex-wrap items-center gap-3">
+    <div class="gap-sibling flex flex-wrap items-center">
       <NeonButton
         :disabled="!hasApiKey || !syncedCount || store.isChecking"
         @click="store.checkSymbols()"

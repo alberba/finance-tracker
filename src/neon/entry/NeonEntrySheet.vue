@@ -611,10 +611,10 @@ const labelClass = ENTRY_LABEL_CLASS
         class="shrink-0"
         :class="
           sheet
-            ? 'frame:px-6 frame:pbs-6 touch-none px-4 pbs-3'
+            ? 'frame:px-card frame:pbs-card px-group pbs-sibling touch-none'
             : full
-              ? 'px-5 pbs-[max(14px,env(safe-area-inset-top,0px))]'
-              : 'px-6 pbs-5'
+              ? 'px-group pbs-[max(var(--spacing-group),env(safe-area-inset-top,0px))]'
+              : 'px-card pbs-card'
         "
         @pointerdown="onDragStart"
         @pointermove="onDragMove"
@@ -624,10 +624,10 @@ const labelClass = ENTRY_LABEL_CLASS
         <div
           v-if="sheet"
           ref="grip"
-          class="bg-ctrl-line frame:hidden rounded-pill mx-auto mbe-3.5 h-1 w-9"
+          class="bg-ctrl-line frame:hidden rounded-pill mbe-group mx-auto h-1 w-9"
           aria-hidden="true"
         ></div>
-        <header v-if="full" class="grid grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-2">
+        <header v-if="full" class="gap-item grid grid-cols-[44px_minmax(0,1fr)_44px] items-center">
           <button
             type="button"
             class="text-soft outline-accent grid size-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:ease-out motion-safe:active:scale-[0.97]"
@@ -663,10 +663,10 @@ const labelClass = ENTRY_LABEL_CLASS
         </header>
         <header
           v-else
-          class="flex items-center justify-between gap-3"
-          :class="sheet ? 'mbe-3' : 'mbe-2'"
+          class="gap-sibling flex items-center justify-between"
+          :class="sheet ? 'mbe-sibling' : 'mbe-item'"
         >
-          <div class="grid min-w-0 gap-1">
+          <div class="gap-bond grid min-w-0">
             <p v-if="editing" class="text-muted text-label tracking-label font-extrabold uppercase">
               Por confirmar
             </p>
@@ -718,14 +718,14 @@ const labelClass = ENTRY_LABEL_CLASS
         class="@container min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"
         :class="
           editing
-            ? 'frame:px-6 grid grid-cols-[minmax(0,1fr)] content-start gap-4 px-4 pbe-[calc(22px+env(safe-area-inset-bottom,0px))]'
+            ? 'frame:px-card gap-group px-group grid grid-cols-[minmax(0,1fr)] content-start pbe-[calc(var(--spacing-card)+env(safe-area-inset-bottom,0px))]'
             : [
-                'flex flex-col gap-3.5 px-(--entry-gutter) *:shrink-0',
+                'gap-group flex flex-col px-(--entry-gutter) *:shrink-0',
                 sheet
-                  ? 'pbe-[calc(16px+env(safe-area-inset-bottom,0px))] [--entry-gutter:1rem]'
+                  ? 'pbe-[calc(var(--spacing-group)+env(safe-area-inset-bottom,0px))] [--entry-gutter:var(--spacing-group)]'
                   : full
-                    ? 'pbs-2 [--entry-gutter:1.25rem]'
-                    : 'pbs-2 [--entry-gutter:1.5rem]',
+                    ? 'pbs-group [--entry-gutter:var(--spacing-group)]'
+                    : 'pbs-group [--entry-gutter:var(--spacing-card)]',
               ]
         "
         autocomplete="off"
@@ -734,7 +734,7 @@ const labelClass = ENTRY_LABEL_CLASS
       >
         <template v-if="full">
           <p
-            class="text-muted mbs-auto -mbe-2 text-center text-[13px] font-bold"
+            class="text-muted -mbe-item mbs-auto text-center text-[13px] font-bold"
             aria-live="polite"
           >
             {{ dateLine }}
@@ -742,7 +742,7 @@ const labelClass = ENTRY_LABEL_CLASS
           <!-- The figure is the screen: centred, and it shrinks as it grows. -->
           <label
             ref="figureLine"
-            class="font-display flex h-[calc(44px*1.1+0.75rem)] w-full [scrollbar-width:none] items-center [justify-content:safe_center] gap-x-[0.1em] overflow-x-auto pbs-3 leading-[1.1] font-semibold tracking-[-0.06em] tabular-nums *:shrink-0"
+            class="font-display pbs-sibling gap-x-bond flex h-[calc(44px*1.1+0.75rem)] w-full [scrollbar-width:none] items-center [justify-content:safe_center] overflow-x-auto leading-[1.1] font-semibold tracking-[-0.06em] tabular-nums *:shrink-0"
             :class="
               figureClipped && '[mask-image:linear-gradient(to_right,transparent,black_3rem)]'
             "
@@ -778,7 +778,7 @@ const labelClass = ENTRY_LABEL_CLASS
             </template>
           </label>
 
-          <div class="-mbe-2 grid grid-cols-2 gap-2">
+          <div class="-mbe-item gap-item grid grid-cols-2">
             <NeonEntryPicker
               v-model="form.accountId"
               tile
@@ -805,9 +805,9 @@ const labelClass = ENTRY_LABEL_CLASS
               :recent="recentCategoryChoices"
             />
             <!-- The note gets the width; the day is only its icon. -->
-            <div class="col-span-full flex items-center gap-2">
+            <div class="gap-item col-span-full flex items-center">
               <label
-                class="bg-panel2 rounded-pill focus-within:outline-accent flex min-h-11 min-w-0 flex-1 items-center gap-2.5 ps-4 pe-4 outline-2 outline-transparent"
+                class="bg-panel2 rounded-pill focus-within:outline-accent gap-sibling ps-group pe-group flex min-h-11 min-w-0 flex-1 items-center outline-2 outline-transparent"
               >
                 <svg
                   class="text-soft size-4.5 shrink-0"
@@ -847,15 +847,15 @@ const labelClass = ENTRY_LABEL_CLASS
 
         <div
           v-if="!fromInvestment && !full"
-          class="relative flex p-1"
-          :class="editing ? 'bg-panel2 rounded-pill gap-[3px]' : 'bg-bg rounded-pill gap-0.5'"
+          class="p-bond relative flex"
+          :class="editing ? 'bg-panel2 rounded-pill gap-bond' : 'bg-bg rounded-pill gap-bond'"
           :style="editing ? undefined : { '--entry-type-index': typeIndex }"
           role="radiogroup"
           aria-label="Tipo de movimiento"
         >
           <span
             v-if="!editing"
-            class="pointer-events-none absolute inset-1 grid grid-cols-4 gap-0.5"
+            class="inset-bond gap-bond pointer-events-none absolute grid grid-cols-4"
             aria-hidden="true"
           >
             <span class="entry-type-indicator bg-panel2 rounded-pill" />
@@ -867,10 +867,10 @@ const labelClass = ENTRY_LABEL_CLASS
             role="radio"
             :aria-checked="form.type === option.value"
             :data-entry-type="option.value"
-            class="relative min-h-11 min-w-0 flex-1 px-1 font-bold active:brightness-90"
+            class="px-bond relative min-h-11 min-w-0 flex-1 font-bold active:brightness-90"
             :class="[
               editing
-                ? 'outline-accent rounded-pill min-h-9 px-2 text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2'
+                ? 'outline-accent rounded-pill px-item min-h-9 text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2'
                 : 'rounded-pill text-[14px] underline-offset-4 focus-visible:underline focus-visible:outline-2 focus-visible:outline-transparent',
               form.type === option.value
                 ? editing
@@ -896,15 +896,15 @@ const labelClass = ENTRY_LABEL_CLASS
 
         <label
           v-if="!showOperation && !investmentOnly && !full"
-          class="grid grid-cols-[minmax(0,1fr)] gap-1"
-          :class="!editing && 'group bg-bg rounded-[20px] px-5 pbs-4 pbe-5'"
+          class="gap-bond grid grid-cols-[minmax(0,1fr)]"
+          :class="!editing && 'group bg-bg px-card pbs-group pbe-card rounded-[20px]'"
         >
           <span :class="[labelClass, !editing && 'group-focus-within:text-accent-text']"
             >Importe</span
           >
           <span
-            class="flex items-baseline gap-2"
-            :class="editing && 'border-ctrl-line border-be-2 pbe-1.5'"
+            class="gap-item flex items-baseline"
+            :class="editing && 'border-ctrl-line pbe-item border-be-2'"
           >
             <input
               ref="amountInput"
@@ -941,7 +941,7 @@ const labelClass = ENTRY_LABEL_CLASS
           />
         </label>
 
-        <div v-if="editing" class="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3">
+        <div v-if="editing" class="gap-sibling grid grid-cols-[repeat(2,minmax(0,1fr))]">
           <label :class="labelClass">
             Categoría
             <select v-model="form.categoryId" name="category" :class="fieldClass">
@@ -1008,7 +1008,7 @@ const labelClass = ENTRY_LABEL_CLASS
         </div>
 
         <template v-else-if="!investmentOnly && !full">
-          <div class="grid grid-cols-1 gap-x-3 gap-y-3.5 @min-[24rem]:grid-cols-2">
+          <div class="gap-x-sibling gap-y-group grid grid-cols-1 @min-[24rem]:grid-cols-2">
             <NeonEntryPicker
               v-model="form.accountId"
               field
@@ -1060,12 +1060,12 @@ const labelClass = ENTRY_LABEL_CLASS
 
         <fieldset
           v-if="showOperation"
-          class="grid min-w-0 grid-cols-[repeat(2,minmax(0,1fr))] gap-3"
+          class="gap-sibling grid min-w-0 grid-cols-[repeat(2,minmax(0,1fr))]"
           data-pending-operation
         >
-          <legend :class="[labelClass, 'mbe-1.5']">Operación</legend>
+          <legend :class="[labelClass, 'mbe-item']">Operación</legend>
           <div
-            class="bg-panel2 rounded-pill col-span-full flex gap-[3px] p-[3px]"
+            class="bg-panel2 rounded-pill gap-bond p-bond col-span-full flex"
             role="radiogroup"
             aria-label="Operación"
           >
@@ -1075,7 +1075,7 @@ const labelClass = ENTRY_LABEL_CLASS
               type="button"
               role="radio"
               :aria-checked="form.side === option.value"
-              class="outline-accent rounded-pill min-h-9 flex-1 px-2 text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2"
+              class="outline-accent rounded-pill px-item min-h-9 flex-1 text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2"
               :class="form.side === option.value ? 'bg-sel-bg text-sel-text' : 'text-soft'"
               @click="form.side = option.value"
             >
@@ -1116,7 +1116,7 @@ const labelClass = ENTRY_LABEL_CLASS
             Comisiones
             <input v-model="form.fee" name="fee" inputmode="decimal" :class="fieldClass" />
           </label>
-          <div class="grid min-w-0 content-end gap-1.5">
+          <div class="gap-item grid min-w-0 content-end">
             <span class="text-muted text-[13px] font-bold">Importe total</span>
             <output
               class="font-display flex min-h-[46px] items-center text-[18px] font-bold tabular-nums"
@@ -1128,10 +1128,10 @@ const labelClass = ENTRY_LABEL_CLASS
           </div>
         </fieldset>
 
-        <div v-if="editing" class="grid gap-2 pbs-2">
+        <div v-if="editing" class="gap-item pbs-item grid">
           <button
             type="submit"
-            class="bg-accent text-on-accent font-display outline-text rounded-pill min-h-11 w-full border-0 px-[22px] text-[14px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
+            class="bg-accent text-on-accent font-display outline-text rounded-pill px-card min-h-11 w-full border-0 text-[14px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
           >
             Guardar y confirmar
           </button>
@@ -1145,9 +1145,9 @@ const labelClass = ENTRY_LABEL_CLASS
         </div>
         <div
           v-else-if="full"
-          class="bg-panel sticky inset-be-0 z-1 mx-[calc(var(--entry-gutter)*-1)] grid gap-0.5 px-3 pbs-1 pbe-[max(12px,env(safe-area-inset-bottom,0px))]"
+          class="bg-panel gap-bond px-sibling pbs-bond sticky inset-be-0 z-1 mx-[calc(var(--entry-gutter)*-1)] grid pbe-[max(var(--spacing-sibling),env(safe-area-inset-bottom,0px))]"
         >
-          <div class="grid grid-cols-5 gap-1.5 pbe-1" role="group" aria-label="Operaciones">
+          <div class="gap-item pbe-bond grid grid-cols-5" role="group" aria-label="Operaciones">
             <button
               v-for="{ op, label } in CALC_OPS"
               :key="op"
@@ -1195,7 +1195,7 @@ const labelClass = ENTRY_LABEL_CLASS
           </div>
           <button
             type="submit"
-            class="bg-accent text-on-accent font-display outline-text rounded-pill mbs-1.5 min-h-13.5 w-full px-6 text-[15px] font-bold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 active:brightness-90 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.98]"
+            class="bg-accent text-on-accent font-display outline-text rounded-pill mbs-item px-card min-h-13.5 w-full text-[15px] font-bold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 active:brightness-90 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.98]"
           >
             {{ SAVE_LABEL[form.type] }}
           </button>
@@ -1209,19 +1209,19 @@ const labelClass = ENTRY_LABEL_CLASS
         </div>
         <div
           v-else-if="!investmentSetup"
-          class="bg-panel border-line sticky inset-be-0 z-1 mx-[calc(var(--entry-gutter)*-1)] mbs-auto flex flex-col gap-1 border-bs px-(--entry-gutter) pbs-4 @min-[26rem]:flex-row-reverse @min-[26rem]:items-center @min-[26rem]:justify-start @min-[26rem]:gap-3"
-          :class="'pbe-6'"
+          class="bg-panel border-line gap-bond pbs-group @min-[26rem]:gap-sibling sticky inset-be-0 z-1 mx-[calc(var(--entry-gutter)*-1)] mbs-auto flex flex-col border-bs px-(--entry-gutter) @min-[26rem]:flex-row-reverse @min-[26rem]:items-center @min-[26rem]:justify-start"
+          :class="'pbe-card'"
         >
           <button
             type="submit"
-            class="bg-accent text-on-accent font-display outline-text rounded-pill min-h-12 px-6 text-[14px] font-bold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 active:brightness-90 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.98] @min-[26rem]:min-h-12"
+            class="bg-accent text-on-accent font-display outline-text rounded-pill px-card min-h-12 text-[14px] font-bold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 active:brightness-90 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.98] @min-[26rem]:min-h-12"
           >
             {{ !investmentOnly ? 'Guardar movimiento' : OPERATION_SAVE[operationSide] }}
           </button>
           <button
             v-if="!investmentOnly"
             type="button"
-            class="text-soft decoration-soft/45 outline-accent hover:text-text rounded-pill min-h-12 px-3.5 text-[14px] font-bold underline underline-offset-[5px] focus-visible:outline-2 focus-visible:outline-offset-2"
+            class="text-soft decoration-soft/45 outline-accent hover:text-text rounded-pill px-group min-h-12 text-[14px] font-bold underline underline-offset-[5px] focus-visible:outline-2 focus-visible:outline-offset-2"
             @click="save(true)"
           >
             Guardar y añadir otro
@@ -1259,7 +1259,7 @@ const labelClass = ENTRY_LABEL_CLASS
 }
 
 .entry-type-indicator {
-  transform: translateX(calc(var(--entry-type-index) * (100% + 0.125rem)));
+  transform: translateX(calc(var(--entry-type-index) * (100% + var(--spacing-bond))));
   box-shadow:
     inset 0 1px 0 color-mix(in oklch, var(--color-text) 6%, transparent),
     0 2px 8px oklch(0% none none / 0.3);

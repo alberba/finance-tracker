@@ -153,7 +153,7 @@ function confirmDeletion(): void {
   <section
     v-show="isActive"
     id="settings"
-    class="@container mx-auto grid w-full max-w-[1640px] min-w-0 content-start gap-7"
+    class="gap-card @container mx-auto grid w-full max-w-[1640px] min-w-0 content-start"
     aria-labelledby="settings-title"
   >
     <NeonSettingsMobile
@@ -169,8 +169,11 @@ function confirmDeletion(): void {
       :open-asset-id="priceSource?.accountId"
       @ask="ask"
     />
-    <header v-if="desktopFrame" class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3.5">
-      <div class="grid min-w-0 gap-1.5">
+    <header
+      v-if="desktopFrame"
+      class="gap-x-card gap-y-group flex flex-wrap items-end justify-between"
+    >
+      <div class="gap-item grid min-w-0">
         <p class="text-muted text-label tracking-label font-sans font-extrabold uppercase">
           Datos maestros
         </p>
@@ -188,7 +191,7 @@ function confirmDeletion(): void {
       <button
         v-if="alerts"
         type="button"
-        class="text-text outline-accent inline-flex min-h-11 items-center gap-2.5 px-4 text-[14px] font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+        class="text-text outline-accent gap-sibling px-group inline-flex min-h-11 items-center text-[14px] font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
         data-settings-alerts
         @click="goTo('activos')"
       >
@@ -197,16 +200,16 @@ function confirmDeletion(): void {
       </button>
     </header>
 
-    <div v-if="desktopFrame" class="grid items-start gap-5 @3xl:grid-cols-[232px_minmax(0,1fr)]">
+    <div v-if="desktopFrame" class="gap-card grid items-start @3xl:grid-cols-[232px_minmax(0,1fr)]">
       <nav
         aria-label="Índice de configuración"
-        class="flex gap-1 overflow-x-auto @3xl:sticky @3xl:top-6 @3xl:flex-col @3xl:overflow-visible"
+        class="gap-bond @3xl:top-card flex overflow-x-auto @3xl:sticky @3xl:flex-col @3xl:overflow-visible"
       >
         <a
           v-for="part in parts"
           :key="part.id"
           :href="`#cfg-${part.id}`"
-          class="outline-accent rounded-field flex min-h-[46px] shrink-0 items-center gap-3 px-3.5 text-[15px] focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:active:scale-[0.97]"
+          class="outline-accent rounded-field gap-sibling px-group flex min-h-[46px] shrink-0 items-center text-[15px] focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:active:scale-[0.97]"
           :class="
             current === `cfg-${part.id}`
               ? 'bg-nav-active-bg text-nav-active-text font-bold'
@@ -239,7 +242,7 @@ function confirmDeletion(): void {
       </nav>
 
       <div
-        class="bg-panel border-line rounded-card motion-safe:animate-rise min-w-0 border px-6 pbs-1 pbe-[22px]"
+        class="bg-panel border-line rounded-card motion-safe:animate-rise px-card pbs-bond pbe-card min-w-0 border"
       >
         <NeonAccountsBlock :table="accounts" @ask="ask" />
         <NeonAssetsBlock :table="assetRows" @ask="ask" />

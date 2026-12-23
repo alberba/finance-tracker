@@ -30,7 +30,10 @@ const groups = computed<ChoiceGroup<string>[]>(() => [
 </script>
 
 <template>
-  <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2" data-investment-benchmark>
+  <div
+    class="gap-x-sibling gap-y-item flex min-w-0 flex-wrap items-center"
+    data-investment-benchmark
+  >
     <NeonChoiceMenu
       :text="`Comparar con ${selectedName ?? 'un índice'}`"
       :short-text="selectedName"
@@ -47,7 +50,7 @@ const groups = computed<ChoiceGroup<string>[]>(() => [
       </template>
       <template v-else-if="difference">
         Diferencia<span class="sr-only"> con {{ selectedName }}</span>
-        <strong class="ms-1 tabular-nums" :class="TONE_TEXT[difference.tone]">
+        <strong class="ms-bond tabular-nums" :class="TONE_TEXT[difference.tone]">
           {{ difference.text }}
         </strong>
       </template>

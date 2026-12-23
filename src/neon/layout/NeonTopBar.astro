@@ -28,7 +28,7 @@ const { detail } = Astro.props
 ---
 
 <header
-  class="group/bar bg-bg has-[[data-bar-figure=shown]]:bg-panel frame:hidden sticky inset-bs-0 z-30 flex motion-safe:transition-colors motion-safe:duration-200 motion-safe:ease-out min-h-[calc(64px+env(safe-area-inset-top,0px))] items-center justify-between gap-2 pe-2 ps-5 pbs-[env(safe-area-inset-top,0px)]"
+  class="group/bar bg-bg has-[[data-bar-figure=shown]]:bg-panel frame:hidden sticky inset-bs-0 z-30 flex motion-safe:transition-colors motion-safe:duration-200 motion-safe:ease-out min-h-[calc(64px+env(safe-area-inset-top,0px))] items-center justify-between gap-item pe-item ps-gutter pbs-[env(safe-area-inset-top,0px)]"
   data-mobile-app-bar
 >
   {detail ? (

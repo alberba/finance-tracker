@@ -270,24 +270,25 @@ const AMOUNT_TEXT = {
   investment: 'text-text',
   saving: 'text-soft',
 } as const
-const ROW = 'border-line flex min-h-16 items-center gap-3 border-t px-1 py-2.5 first:border-t-0'
+const ROW =
+  'border-line flex min-h-16 items-center gap-sibling border-t px-bond py-item first:border-t-0'
 const PRESS =
   'motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]'
 </script>
 
 <template>
-  <div class="grid min-w-0 gap-3.5">
+  <div class="gap-group grid min-w-0">
     <section
-      class="motion-safe:animate-rise -mx-4 flex min-w-0 flex-col"
+      class="motion-safe:animate-rise -mx-group flex min-w-0 flex-col"
       aria-label="Cifras del inicio"
       aria-roledescription="carrusel"
     >
-      <nav class="flex justify-center gap-1" aria-label="Cifras del inicio">
+      <nav class="gap-bond flex justify-center" aria-label="Cifras del inicio">
         <button
           v-for="(item, index) in SLIDES"
           :key="item.key"
           type="button"
-          class="outline-accent min-h-11 rounded-sm px-3 text-sm font-extrabold underline decoration-2 underline-offset-8 focus-visible:outline-2 motion-safe:transition-colors motion-safe:duration-200"
+          class="outline-accent px-sibling min-h-11 rounded-sm text-sm font-extrabold underline decoration-2 underline-offset-8 focus-visible:outline-2 motion-safe:transition-colors motion-safe:duration-200"
           :class="
             slide === index ? 'text-text decoration-current' : 'text-muted decoration-transparent'
           "
@@ -306,7 +307,7 @@ const PRESS =
         <!-- This month -->
         <section
           id="dashboard-slide-month"
-          class="flex min-w-0 snap-center snap-always flex-col items-center gap-1 text-center"
+          class="gap-item flex min-w-0 snap-center snap-always flex-col items-center text-center"
           aria-roledescription="diapositiva"
           aria-labelledby="dashboard-title"
         >
@@ -326,11 +327,11 @@ const PRESS =
               left.rest
             }}</span>
           </p>
-          <ul class="mbs-0.5 flex justify-center" aria-label="Entradas y salidas del mes">
+          <ul class="mbs-bond flex justify-center" aria-label="Entradas y salidas del mes">
             <li
               v-for="row in flows"
               :key="row.kind"
-              class="border-line grid px-2.5 not-first:border-s min-[380px]:px-3.5"
+              class="border-line px-sibling min-[380px]:px-group grid not-first:border-s"
             >
               <span class="text-muted text-xs">{{ row.label }}</span>
               <span
@@ -343,7 +344,7 @@ const PRESS =
           <template v-if="pace">
             <DashboardMobileChart
               v-model:active="paceHot"
-              class="mbs-2"
+              class="mbs-item"
               :lines="pace.lines"
               :labels="pace.labels"
               :names="pace.names"
@@ -353,11 +354,10 @@ const PRESS =
             />
             <p
               v-if="paceHot !== null && paceNow"
-              class="text-muted text-meta px-4"
+              class="text-muted text-meta px-group"
               data-dashboard-pace-reading
             >
-              <b class="text-text font-extrabold">{{ paceNow.when }}</b
-              >:
+              <b class="text-text font-extrabold">{{ paceNow.when }}</b>:
               <b class="font-display text-text font-semibold tabular-nums">{{ paceNow.current }}</b>
               · en {{ pace.chart.previous.name }}
               <span class="font-display tabular-nums">{{ paceNow.previous }}</span>
@@ -365,7 +365,7 @@ const PRESS =
           </template>
           <p
             v-if="month.pace && (paceHot === null || !pace)"
-            class="text-muted text-meta px-4"
+            class="text-muted text-meta px-group"
             data-dashboard-pace
           >
             {{ month.pace.lead
@@ -379,7 +379,7 @@ const PRESS =
         <!-- Net worth -->
         <section
           id="dashboard-slide-wealth"
-          class="flex min-w-0 snap-center snap-always flex-col items-center gap-1 text-center"
+          class="gap-item flex min-w-0 snap-center snap-always flex-col items-center text-center"
           aria-roledescription="diapositiva"
           aria-labelledby="dashboard-wealth-title"
           data-dashboard-wealth
@@ -396,11 +396,11 @@ const PRESS =
             class="text-text leading-[1.05] font-bold tracking-[-0.045em]"
             :class="wealthSize"
           />
-          <p class="flex flex-col items-center gap-1.5">
+          <p class="gap-item flex flex-col items-center">
             <span
               v-for="row in wealthChanges"
               :key="row.key"
-              class="rounded-pill px-2 py-0.5 text-[13px] font-extrabold whitespace-nowrap"
+              class="rounded-pill px-item py-bond text-[13px] font-extrabold whitespace-nowrap"
               :class="row.change ? TONE_PILL[row.change.tone] : 'invisible'"
               >{{ row.change ? `${row.change.text} ${row.change.label}` : '—' }}</span
             >
@@ -408,18 +408,18 @@ const PRESS =
           <DashboardMobileChart
             v-if="wealthChart.lines.length"
             v-model:active="wealthHot"
-            class="mbs-2"
+            class="mbs-item"
             :lines="wealthChart.lines"
             :labels="wealth.chart.labels"
             :names="wealthChart.names"
             :value-texts="wealthChart.valueTexts"
             :label="wealth.chart.label"
           />
-          <p v-else class="text-muted text-note m-0 px-6 py-10">
+          <p v-else class="text-muted text-note px-card py-page m-0">
             La evolución aparece cuando haya al menos dos meses con patrimonio.
           </p>
           <div
-            class="bg-panel2 rounded-pill mbs-2.5 flex w-[min(100%-2rem,19rem)] gap-0.75 p-0.75"
+            class="bg-panel2 rounded-pill mbs-sibling gap-bond p-bond flex w-[min(100%-2rem,19rem)]"
             role="group"
             aria-label="Periodo de Patrimonio e Inversión"
           >
@@ -427,7 +427,7 @@ const PRESS =
               v-for="option in PERIODS"
               :key="option.value"
               type="button"
-              class="rounded-pill outline-accent min-h-9 flex-1 px-2 text-[13px] font-extrabold focus-visible:outline-2"
+              class="rounded-pill outline-accent px-item min-h-9 flex-1 text-[13px] font-extrabold focus-visible:outline-2"
               :class="
                 viewModel.selectedRange === option.value ? 'bg-sel-bg text-sel-text' : 'text-soft'
               "
@@ -442,7 +442,7 @@ const PRESS =
         <!-- The portfolio -->
         <section
           id="dashboard-slide-investments"
-          class="flex min-w-0 snap-center snap-always flex-col items-center gap-1 text-center"
+          class="gap-item flex min-w-0 snap-center snap-always flex-col items-center text-center"
           aria-roledescription="diapositiva"
           aria-labelledby="dashboard-investments-title"
           data-dashboard-investments
@@ -454,7 +454,7 @@ const PRESS =
             {{ investNow.lead }}
           </h2>
           <template v-if="investments.empty">
-            <NeonEmptyState class="mx-4 mbs-3">
+            <NeonEmptyState class="mx-group mbs-sibling">
               Aún no tienes inversiones. Apunta una compra para empezar a seguir tu cartera.
             </NeonEmptyState>
           </template>
@@ -466,7 +466,7 @@ const PRESS =
             />
             <p v-if="investments.gain" class="flex justify-center">
               <span
-                class="rounded-pill px-2 py-0.5 text-[13px] font-extrabold whitespace-nowrap"
+                class="rounded-pill px-item py-bond text-[13px] font-extrabold whitespace-nowrap"
                 :class="investNow.gain ? TONE_PILL[investNow.gain.tone] : 'invisible'"
                 >{{ investNow.gain?.text ?? '—' }} sobre lo aportado</span
               >
@@ -474,7 +474,7 @@ const PRESS =
             <DashboardMobileChart
               v-if="investChart.lines.length"
               v-model:active="investHot"
-              class="mbs-2"
+              class="mbs-item"
               tone="lilac"
               :lines="investChart.lines"
               :base-top="investChart.baseTop"
@@ -489,13 +489,13 @@ const PRESS =
             />
             <p
               v-if="investments.gains && investNow.invested"
-              class="text-muted flex flex-wrap justify-center gap-x-4 gap-y-1 px-4 text-[13px]"
+              class="text-muted gap-x-group gap-y-bond px-group flex flex-wrap justify-center text-[13px]"
             >
-              <span class="inline-flex items-center gap-1.5">
+              <span class="gap-item inline-flex items-center">
                 <i class="border-lilac w-3.5 border-t-2" aria-hidden="true" />
                 ganancia
               </span>
-              <span class="inline-flex items-center gap-1.5">
+              <span class="gap-item inline-flex items-center">
                 <i class="border-faint w-3.5 border-t-2 border-dashed" aria-hidden="true" />
                 lo aportado
                 <b class="font-display text-text font-semibold tabular-nums">{{
@@ -504,7 +504,7 @@ const PRESS =
               </span>
             </p>
             <div
-              class="bg-panel2 rounded-pill mbs-2.5 flex w-[min(100%-2rem,19rem)] gap-0.75 p-0.75"
+              class="bg-panel2 rounded-pill mbs-sibling gap-bond p-bond flex w-[min(100%-2rem,19rem)]"
               role="group"
               aria-label="Periodo de Patrimonio e Inversión"
             >
@@ -512,7 +512,7 @@ const PRESS =
                 v-for="option in PERIODS"
                 :key="option.value"
                 type="button"
-                class="rounded-pill outline-accent min-h-9 flex-1 px-2 text-[13px] font-extrabold focus-visible:outline-2"
+                class="rounded-pill outline-accent px-item min-h-9 flex-1 text-[13px] font-extrabold focus-visible:outline-2"
                 :class="
                   viewModel.selectedRange === option.value ? 'bg-sel-bg text-sel-text' : 'text-soft'
                 "
@@ -529,7 +529,7 @@ const PRESS =
 
     <Teleport v-if="barSlot" :to="barSlot">
       <p
-        class="flex items-baseline gap-2 whitespace-nowrap data-[bar-figure=hidden]:translate-y-1.5 data-[bar-figure=hidden]:opacity-0 motion-safe:transition-[opacity,translate] motion-safe:duration-200 motion-safe:ease-out"
+        class="gap-item flex items-baseline whitespace-nowrap data-[bar-figure=hidden]:translate-y-1.5 data-[bar-figure=hidden]:opacity-0 motion-safe:transition-[opacity,translate] motion-safe:duration-200 motion-safe:ease-out"
         :data-bar-figure="scrolled ? 'shown' : 'hidden'"
         aria-hidden="true"
       >
@@ -546,7 +546,7 @@ const PRESS =
     <button
       v-if="viewModel.pending.count"
       type="button"
-      class="bg-panel2 outline-accent flex min-h-14 items-center gap-3 rounded-[18px] p-2 text-start focus-visible:outline-2"
+      class="bg-panel2 outline-accent gap-sibling p-item flex min-h-14 items-center rounded-[18px] text-start focus-visible:outline-2"
       :class="PRESS"
       aria-haspopup="dialog"
       aria-labelledby="dashboard-pending-note"
@@ -593,9 +593,9 @@ const PRESS =
     </button>
 
     <section class="min-w-0" aria-label="Listas del inicio">
-      <div class="bg-bg sticky top-16 z-[4] py-1">
+      <div class="bg-bg py-bond sticky top-16 z-[4]">
         <div
-          class="bg-panel2 rounded-pill flex gap-0.75 p-0.75"
+          class="bg-panel2 rounded-pill gap-bond p-bond flex"
           role="tablist"
           aria-label="Listas del inicio"
           @keydown="moveTab"
@@ -607,7 +607,7 @@ const PRESS =
             :key="item.key"
             type="button"
             role="tab"
-            class="rounded-pill outline-accent min-h-9 flex-1 px-2 text-sm font-extrabold focus-visible:outline-2"
+            class="rounded-pill outline-accent px-item min-h-9 flex-1 text-sm font-extrabold focus-visible:outline-2"
             :class="list === index ? 'bg-sel-bg text-sel-text' : 'text-soft'"
             :aria-selected="list === index"
             :aria-controls="`dashboard-list-${item.key}`"
@@ -626,12 +626,12 @@ const PRESS =
         aria-labelledby="dashboard-tab-recent"
         data-dashboard-recent
       >
-        <NeonEmptyState v-if="!viewModel.recent.items.length" class="mbs-2">
+        <NeonEmptyState v-if="!viewModel.recent.items.length" class="mbs-item">
           {{ viewModel.recent.empty }}
           <template #action>
             <button
               type="button"
-              class="text-text outline-accent rounded-pill -ms-4 min-h-11 px-4 text-sm font-extrabold underline underline-offset-4 focus-visible:outline-2"
+              class="text-text outline-accent rounded-pill -ms-group px-group min-h-11 text-sm font-extrabold underline underline-offset-4 focus-visible:outline-2"
               @click="openEntrySheet"
             >
               Apuntar uno
@@ -662,7 +662,7 @@ const PRESS =
           </ul>
           <a
             :href="getPathFromSection('transactions')"
-            class="text-text outline-accent rounded-pill inline-flex min-h-11 items-center gap-0.5 px-1 text-sm font-extrabold focus-visible:outline-2"
+            class="text-text outline-accent rounded-pill gap-bond px-bond inline-flex min-h-11 items-center text-sm font-extrabold focus-visible:outline-2"
             @click="follow($event, 'transactions')"
           >
             Ver todos los movimientos
@@ -689,17 +689,17 @@ const PRESS =
         aria-labelledby="dashboard-tab-categories"
         data-dashboard-categories
       >
-        <NeonEmptyState v-if="!viewModel.categories.length" class="mbs-2">
+        <NeonEmptyState v-if="!viewModel.categories.length" class="mbs-item">
           Aún no hay gastos ni límites este mes.
         </NeonEmptyState>
         <template v-else>
-          <ul class="flex flex-col px-1">
+          <ul class="px-bond flex flex-col">
             <li
               v-for="item in viewModel.categories"
               :key="item.category"
-              class="border-line flex flex-col gap-1.5 border-t py-3 first:border-t-0"
+              class="border-line gap-item py-sibling flex flex-col border-t first:border-t-0"
             >
-              <div class="flex items-baseline justify-between gap-3">
+              <div class="gap-sibling flex items-baseline justify-between">
                 <span class="truncate text-[15px] font-bold">{{ item.category }}</span>
                 <span class="text-muted text-meta whitespace-nowrap">
                   <span
@@ -715,7 +715,7 @@ const PRESS =
           </ul>
           <a
             :href="getPathFromSection('budget')"
-            class="text-text outline-accent rounded-pill inline-flex min-h-11 items-center gap-0.5 px-1 text-sm font-extrabold focus-visible:outline-2"
+            class="text-text outline-accent rounded-pill gap-bond px-bond inline-flex min-h-11 items-center text-sm font-extrabold focus-visible:outline-2"
             @click="follow($event, 'budget')"
           >
             Ir a Presupuesto
@@ -742,16 +742,16 @@ const PRESS =
         aria-labelledby="dashboard-tab-goals"
         data-dashboard-goals
       >
-        <NeonEmptyState v-if="!viewModel.goals.length" class="mbs-2">
+        <NeonEmptyState v-if="!viewModel.goals.length" class="mbs-item">
           Aún no tienes objetivos definidos.
         </NeonEmptyState>
-        <ul v-else class="flex flex-col px-1">
+        <ul v-else class="px-bond flex flex-col">
           <li
             v-for="goal in viewModel.goals"
             :key="goal.key"
-            class="border-line flex flex-col gap-1.5 border-t py-3 first:border-t-0"
+            class="border-line gap-item py-sibling flex flex-col border-t first:border-t-0"
           >
-            <div class="flex items-baseline justify-between gap-3">
+            <div class="gap-sibling flex items-baseline justify-between">
               <span class="truncate text-[15px] font-bold">{{ goal.name }}</span>
               <span class="font-display text-[15px] font-semibold tabular-nums">
                 {{ goal.progress }}

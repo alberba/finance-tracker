@@ -11,7 +11,7 @@ const { theme } = useNeonTheme()
 
 <template>
   <div
-    class="grid grid-cols-2 gap-2 @lg:grid-cols-4"
+    class="gap-item grid grid-cols-2 @lg:grid-cols-4"
     role="group"
     aria-label="Tema"
     data-theme-picker
@@ -20,7 +20,7 @@ const { theme } = useNeonTheme()
       v-for="choice in THEME_CHOICES"
       :key="choice.value"
       type="button"
-      class="border-ctrl-line bg-panel text-soft rounded-field outline-accent aria-pressed:border-sel-border aria-pressed:bg-sel-bg aria-pressed:text-sel-text pointer-fine:hover:text-text flex min-h-12 min-w-0 items-center gap-2.5 border px-2.5 text-start text-[15px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-[transform,background-color,color] motion-safe:duration-140 motion-safe:ease-out motion-safe:active:scale-[0.98]"
+      class="border-ctrl-line bg-panel text-soft rounded-field outline-accent aria-pressed:border-sel-border aria-pressed:bg-sel-bg aria-pressed:text-sel-text pointer-fine:hover:text-text gap-sibling px-sibling flex min-h-12 min-w-0 items-center border text-start text-[15px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-[transform,background-color,color] motion-safe:duration-140 motion-safe:ease-out motion-safe:active:scale-[0.98]"
       :aria-pressed="theme === choice.value"
       :data-theme-option="choice.value"
       @click="theme = choice.value"

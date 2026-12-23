@@ -31,27 +31,27 @@ const TONE_CLASS: Record<FigureTone, string> = {
 <template>
   <section
     aria-labelledby="wealth-history-title"
-    class="bg-panel border-line rounded-card flex min-w-0 flex-col border px-6 py-[22px]"
+    class="bg-panel border-line rounded-card p-card flex min-w-0 flex-col border"
   >
     <h2 id="wealth-history-title" class="text-block-title font-extrabold">Balance por meses</h2>
-    <p class="text-soft mt-3 text-[16px]">
+    <p class="text-soft mt-sibling text-[16px]">
       Saldo de cada cuenta al cierre de cada mes, en euros redondeados. Pulsa un mes para abrirlo.
     </p>
     <div
       role="region"
       aria-label="Tabla de saldos por mes"
       tabindex="0"
-      class="outline-accent mt-5 min-w-0 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2"
+      class="outline-accent mt-card min-w-0 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2"
     >
       <div
         role="table"
         aria-label="Saldo de cada cuenta por mes, en euros redondeados"
-        class="grid min-w-max gap-x-1.5"
+        class="gap-x-item grid min-w-max"
         :style="{
           gridTemplateColumns: `minmax(180px, 2fr) repeat(${table.months.length}, minmax(56px, 1fr))`,
         }"
       >
-        <div role="row" class="col-span-full grid grid-cols-subgrid items-end pb-1.5">
+        <div role="row" class="pb-item col-span-full grid grid-cols-subgrid items-end">
           <span
             role="columnheader"
             class="bg-panel text-muted text-label tracking-label border-line sticky inset-s-0 z-10 flex items-end self-stretch border-e font-extrabold uppercase"
@@ -67,7 +67,7 @@ const TONE_CLASS: Record<FigureTone, string> = {
               type="button"
               :aria-pressed="entry.month === month"
               :aria-label="entry.aria"
-              class="outline-accent text-note flex min-h-11 w-full scroll-ms-52 items-center justify-end gap-1.5 border-b-2 px-0.5 font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2"
+              class="outline-accent text-note gap-item px-bond flex min-h-11 w-full scroll-ms-52 items-center justify-end border-b-2 font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2"
               :class="
                 entry.month === month ? 'border-accent text-text' : 'text-muted border-transparent'
               "
@@ -98,8 +98,8 @@ const TONE_CLASS: Record<FigureTone, string> = {
         >
           <span
             role="rowheader"
-            class="bg-panel border-line sticky inset-s-0 z-[1] flex min-w-0 items-center gap-2.5 self-stretch truncate border-e pe-2 text-[15px]"
-            :class="row.kind === 'item' ? 'ps-[22px] font-semibold' : 'font-extrabold'"
+            class="bg-panel border-line gap-sibling pe-item sticky inset-s-0 z-[1] flex min-w-0 items-center self-stretch truncate border-e text-[15px]"
+            :class="row.kind === 'item' ? 'ps-card font-semibold' : 'font-extrabold'"
           >
             <span
               v-if="row.kind === 'group' && row.group"
@@ -120,7 +120,7 @@ const TONE_CLASS: Record<FigureTone, string> = {
         </div>
       </div>
     </div>
-    <p class="text-muted text-meta mt-auto pt-4">
+    <p class="text-muted text-meta pt-group mt-auto">
       Verde o rojo: el saldo sube o baja más de un 10 % y más de 300 € frente al mes anterior. En
       gris, los meses que aún no están cerrados.
     </p>

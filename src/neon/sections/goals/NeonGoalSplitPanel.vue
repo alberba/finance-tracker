@@ -73,25 +73,27 @@ const iconButton =
   <NeonDetailPanel v-model:open="open" title="Repartir el ahorro">
     <form
       :id="FORM_ID"
-      class="grid grid-cols-[minmax(0,1fr)] gap-[22px]"
+      class="gap-group frame:gap-card grid grid-cols-[minmax(0,1fr)]"
       autocomplete="off"
       @submit.prevent="save"
     >
-      <label class="text-muted grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 text-[13px] font-bold">
+      <label
+        class="text-muted gap-item grid min-w-0 grid-cols-[minmax(0,1fr)] text-[13px] font-bold"
+      >
         Ahorras al mes
-        <span class="border-ctrl-line flex items-baseline gap-2 border-b-2">
+        <span class="border-ctrl-line gap-item flex items-baseline border-b-2">
           <input
             v-model="total"
             name="splitTotal"
             inputmode="decimal"
-            class="font-display text-text min-w-0 flex-1 bg-transparent py-0.5 text-[32px] font-bold tracking-[-0.02em] outline-none"
+            class="font-display text-text py-bond min-w-0 flex-1 bg-transparent text-[32px] font-bold tracking-[-0.02em] outline-none"
           />
           <span class="font-display text-muted text-[20px] font-bold" aria-hidden="true">€</span>
         </span>
       </label>
 
       <span
-        class="flex h-3.5 gap-0.5 overflow-clip rounded-[7px] shadow-[inset_0_0_0_1px_var(--color-ctrl-line)]"
+        class="gap-bond flex h-3.5 overflow-clip rounded-[7px] shadow-[inset_0_0_0_1px_var(--color-ctrl-line)]"
         aria-hidden="true"
       >
         <span
@@ -108,23 +110,23 @@ const iconButton =
         <li
           v-for="(row, index) in view.rows"
           :key="row.id"
-          class="border-line flex items-center justify-between gap-3 border-t py-3"
+          class="border-line gap-sibling py-sibling flex items-center justify-between border-t"
           :data-split-row="row.name"
         >
-          <span class="flex min-w-0 items-start gap-2.5">
+          <span class="gap-sibling flex min-w-0 items-start">
             <span
-              class="mbs-1.5 size-2.5 shrink-0 rounded-[3px]"
+              class="mbs-item size-2.5 shrink-0 rounded-[3px]"
               :class="hue(index)"
               aria-hidden="true"
             ></span>
-            <span class="grid min-w-0 gap-0.5">
+            <span class="gap-bond grid min-w-0">
               <span class="truncate text-[16px] font-bold">{{ row.name }}</span>
               <span class="text-meta" :class="row.late ? 'text-loss' : 'text-muted'">
                 {{ row.line }}
               </span>
             </span>
           </span>
-          <span class="flex shrink-0 items-center gap-1.5">
+          <span class="gap-item flex shrink-0 items-center">
             <button
               type="button"
               :class="iconButton"
@@ -144,7 +146,7 @@ const iconButton =
               </svg>
             </button>
             <span
-              class="border-ctrl-line bg-panel rounded-field flex min-h-11 w-26 items-center gap-1 border px-3"
+              class="border-ctrl-line bg-panel rounded-field gap-bond px-sibling flex min-h-11 w-26 items-center border"
             >
               <input
                 :value="shareText(row.id)"
@@ -178,7 +180,7 @@ const iconButton =
       </ul>
 
       <p
-        class="border-line flex items-baseline justify-between gap-3 border-t pbs-3.5"
+        class="border-line gap-sibling pbs-group flex items-baseline justify-between border-t"
         :class="view.rest.over ? 'text-loss' : 'text-text'"
         data-split-rest
       >

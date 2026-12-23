@@ -129,7 +129,7 @@ defineExpose({ validate })
 
 <template>
   <div
-    class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-2 gap-y-1.5"
+    class="gap-x-item gap-y-item grid grid-cols-[minmax(0,1fr)_auto] items-end"
     :class="chip && 'block'"
   >
     <label v-if="!chip" :class="ENTRY_LABEL_CLASS">
@@ -158,7 +158,7 @@ defineExpose({ validate })
       @open="reset"
     >
       <template #default="{ pick }">
-        <label v-if="chip" :class="[ENTRY_LABEL_CLASS, 'mbe-2']">
+        <label v-if="chip" :class="[ENTRY_LABEL_CLASS, 'mbe-item']">
           Fecha
           <input
             ref="input"
@@ -173,7 +173,7 @@ defineExpose({ validate })
             @keydown.enter.prevent="applyTyped"
           />
         </label>
-        <div class="flex items-center justify-between gap-1">
+        <div class="gap-bond flex items-center justify-between">
           <button
             type="button"
             aria-label="Mes anterior"
@@ -226,7 +226,7 @@ defineExpose({ validate })
           ref="grid"
           role="group"
           :aria-label="monthFormat.format(view)"
-          class="grid grid-cols-7 gap-px pbs-1"
+          class="gap-bond pbs-bond grid grid-cols-7"
           @keydown="moveDay"
         >
           <button
@@ -250,12 +250,12 @@ defineExpose({ validate })
         </div>
         <label
           v-if="props.months && chip"
-          class="border-line text-muted mbs-2 flex items-center justify-between gap-3 border-bs pbs-2 text-[13px] font-bold"
+          class="border-line text-muted mbs-item gap-sibling pbs-item flex items-center justify-between border-bs text-[13px] font-bold"
         >
           Cuenta en el mes
           <select
             v-model="accountingMonth"
-            class="text-text bg-panel border-ctrl-line rounded-field min-h-11 border px-2.5 text-[16px] font-bold"
+            class="text-text bg-panel border-ctrl-line rounded-field px-sibling min-h-11 border text-[16px] font-bold"
           >
             <option v-for="option in props.months" :key="option.value" :value="option.value">
               {{ option.label }}
@@ -266,12 +266,12 @@ defineExpose({ validate })
     </NeonEntryPicker>
     <label
       v-if="props.months && !chip"
-      class="text-muted col-span-full flex items-center justify-between gap-3 text-[13px] font-bold"
+      class="text-muted gap-sibling col-span-full flex items-center justify-between text-[13px] font-bold"
     >
       Cuenta en el mes
       <select
         v-model="accountingMonth"
-        class="text-text bg-panel border-ctrl-line rounded-field min-h-11 border px-2.5 text-[16px] font-bold"
+        class="text-text bg-panel border-ctrl-line rounded-field px-sibling min-h-11 border text-[16px] font-bold"
       >
         <option v-for="option in props.months" :key="option.value" :value="option.value">
           {{ option.label }}

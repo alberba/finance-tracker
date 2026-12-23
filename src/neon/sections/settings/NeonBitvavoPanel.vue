@@ -81,8 +81,8 @@ function onClosed(): void {
 }
 
 const FIELD =
-  'border-ctrl-line bg-panel text-text rounded-field outline-accent box-border min-h-[46px] w-full min-w-0 border px-3.5 text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
-const LABEL = 'text-muted grid min-w-0 gap-1.5 text-meta font-bold'
+  'border-ctrl-line bg-panel text-text rounded-field outline-accent box-border min-h-[46px] w-full min-w-0 border px-group text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
+const LABEL = 'text-muted grid min-w-0 gap-item text-meta font-bold'
 </script>
 
 <template>
@@ -96,8 +96,13 @@ const LABEL = 'text-muted grid min-w-0 gap-1.5 text-meta font-bold'
       Cuenta normal de Bitvavo. Crea una clave con exclusivamente permiso de lectura, sin
       negociación ni retiradas.
     </p>
-    <form id="neon-bitvavo-form" class="grid gap-4" autocomplete="off" @submit.prevent="connect">
-      <details :open="!configured || connection?.needsAttention" class="grid gap-4">
+    <form
+      id="neon-bitvavo-form"
+      class="gap-group grid"
+      autocomplete="off"
+      @submit.prevent="connect"
+    >
+      <details :open="!configured || connection?.needsAttention" class="gap-group grid">
         <summary class="cursor-pointer text-[16px] font-bold">
           {{
             !configured
@@ -107,7 +112,7 @@ const LABEL = 'text-muted grid min-w-0 gap-1.5 text-meta font-bold'
                 : 'Actualizar conexión'
           }}
         </summary>
-        <fieldset :disabled="busy" class="grid gap-4 pbs-4">
+        <fieldset :disabled="busy" class="gap-group pbs-group grid">
           <legend class="sr-only">Configuración Bitvavo</legend>
           <p v-if="configured" class="text-muted text-meta">
             Deja la clave y el secreto vacíos para conservar la clave guardada.
@@ -187,7 +192,7 @@ const LABEL = 'text-muted grid min-w-0 gap-1.5 text-meta font-bold'
     <p v-if="error" role="alert" class="text-loss text-note">{{ error }}</p>
     <p v-if="notice" role="status" class="text-note" data-bitvavo-notice>{{ notice }}</p>
 
-    <section v-if="preview" class="grid gap-4" aria-label="Vista previa Bitvavo">
+    <section v-if="preview" class="gap-group grid" aria-label="Vista previa Bitvavo">
       <h3 class="font-display text-[20px] font-semibold">
         {{ purchases }} compras · {{ sales }} ventas
       </h3>
@@ -198,9 +203,9 @@ const LABEL = 'text-muted grid min-w-0 gap-1.5 text-meta font-bold'
       <article
         v-for="operation in compatibleOperations"
         :key="operation.externalId"
-        class="border-line grid gap-2.5 border-t pbs-4"
+        class="border-line gap-sibling pbs-group grid border-t"
       >
-        <div class="flex items-center justify-between gap-3">
+        <div class="gap-sibling flex items-center justify-between">
           <strong class="font-mono">{{ operation.symbol }}</strong>
           <span class="text-muted text-meta font-bold">{{
             operation.side === 'buy' ? 'Compra' : 'Venta'
@@ -211,7 +216,7 @@ const LABEL = 'text-muted grid min-w-0 gap-1.5 text-meta font-bold'
           {{ formatTime(operation.executedAt ?? '', operation.timeZone ?? '') }} ·
           {{ operation.timeZone }}
         </p>
-        <dl class="text-note grid grid-cols-2 gap-2">
+        <dl class="text-note gap-item grid grid-cols-2">
           <dt>Cantidad</dt>
           <dd class="font-display text-end">{{ formatDecimal(operation.quantity) }}</dd>
           <dt>Precio unitario</dt>

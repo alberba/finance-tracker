@@ -137,11 +137,17 @@ const reading = computed(() =>
 )
 const lastIndex = computed(() => props.chart.points.length - 1)
 const lastOpen = computed(() => props.chart.readings[lastIndex.value]?.open)
-const tail = computed(() => lastOpen.value && !travelling.value ? chartPaths(props.chart.points.slice(-2)).line : '')
-const solidLine = computed(() => tail.value ? chartPaths(props.chart.points.slice(0, -1)).line : shown.value.line)
+const tail = computed(() =>
+  lastOpen.value && !travelling.value ? chartPaths(props.chart.points.slice(-2)).line : '',
+)
+const solidLine = computed(() =>
+  tail.value ? chartPaths(props.chart.points.slice(0, -1)).line : shown.value.line,
+)
 const current = computed(() => active.value ?? props.selected ?? lastIndex.value)
 const marker = computed(() =>
-  active.value === null && current.value === lastIndex.value ? null : props.chart.points[current.value],
+  active.value === null && current.value === lastIndex.value
+    ? null
+    : props.chart.points[current.value],
 )
 /** Room for the longest gridline value plus a gap, so the last dot never lands on it. */
 const gutter = computed(() => {
@@ -195,11 +201,18 @@ function nearest(clientX: number): number | null {
 }
 
 const positions = computed(() => props.chart.points.map((point) => point.x))
-const touchHost = computed(() => props.holdToExplore ? plot.value : null)
-const { index: scrubbed } = useChartScrub(touchHost, svg, () => positions.value, (index) => {
-  if (props.selected !== undefined) emit('select', index)
+const touchHost = computed(() => (props.holdToExplore ? plot.value : null))
+const { index: scrubbed } = useChartScrub(
+  touchHost,
+  svg,
+  () => positions.value,
+  (index) => {
+    if (props.selected !== undefined) emit('select', index)
+  },
+)
+watch(scrubbed, (index) => {
+  active.value = index
 })
-watch(scrubbed, (index) => { active.value = index })
 
 function explore(event: PointerEvent): void {
   if (props.holdToExplore && event.pointerType === 'touch') return
@@ -251,7 +264,7 @@ function step(event: KeyboardEvent): void {
 
 <template>
   <figure
-    class="@container/chart m-0 flex min-h-32 flex-1 flex-col gap-2"
+    class="gap-item @container/chart m-0 flex min-h-32 flex-1 flex-col"
     :class="reframe && 'chart-reframe'"
     :style="{ '--chart-gutter': gutter, '--plot-start': plotStart, '--chart-series': color }"
   >
@@ -292,8 +305,8 @@ function step(event: KeyboardEvent): void {
             class="text-muted absolute top-0 -translate-y-1/2 text-xs leading-none font-semibold whitespace-nowrap tabular-nums"
             :class="
               axis === 'start'
-                ? 'inset-s-0 w-(--chart-gutter) pe-3 text-end'
-                : 'inset-s-[calc(100%-var(--chart-gutter))] ps-3'
+                ? 'pe-sibling inset-s-0 w-(--chart-gutter) text-end'
+                : 'ps-sibling inset-s-[calc(100%-var(--chart-gutter))]'
             "
           >
             {{ chart.tickLabels[index] }}
@@ -322,22 +335,28 @@ function step(event: KeyboardEvent): void {
       <span
         v-if="chart.line"
         v-show="!marker"
-        class="ring-panel motion-safe:animate-dot chart-glide absolute -ms-1.5 -mt-1.5 size-3 rounded-full ring-3"
-        :class="lastOpen ? 'border-(--chart-series) bg-panel border-2' : 'bg-(--chart-series)'"
+        class="ring-panel motion-safe:animate-dot chart-glide absolute size-3 -translate-1/2 rounded-full ring-3"
+        :class="lastOpen ? 'bg-panel border-2 border-(--chart-series)' : 'bg-(--chart-series)'"
         :style="{ insetInlineStart: at(100), top: `${chart.lastTop}%` }"
         aria-hidden="true"
       />
       <span
         v-if="marker || selected !== undefined"
         class="pointer-events-none absolute inset-y-0"
-        :class="selected === undefined ? 'bg-ctrl-line w-px' : 'border-faint/60 border-s border-dashed'"
+        :class="
+          selected === undefined ? 'bg-ctrl-line w-px' : 'border-faint/60 border-s border-dashed'
+        "
         :style="{ insetInlineStart: at(marker?.x ?? 100) }"
         aria-hidden="true"
       />
       <template v-if="marker">
         <span
-          class="ring-panel pointer-events-none absolute -ms-1.5 -mt-1.5 size-3 rounded-full ring-3"
-          :class="chart.readings[current]?.open ? 'border-(--chart-series) bg-panel border-2' : 'bg-(--chart-series)'"
+          class="ring-panel pointer-events-none absolute size-3 -translate-1/2 rounded-full ring-3"
+          :class="
+            chart.readings[current]?.open
+              ? 'bg-panel border-2 border-(--chart-series)'
+              : 'bg-(--chart-series)'
+          "
           :style="{
             insetInlineStart: at(marker.x),
             top: `${marker.top}%`,
@@ -372,7 +391,7 @@ function step(event: KeyboardEvent): void {
       </TransitionGroup>
       <span
         v-if="marker && reading"
-        class="text-text bg-panel2 border-line rounded-pill pointer-events-none absolute -top-1 z-10 inline-flex border px-3 py-1 font-extrabold whitespace-nowrap"
+        class="text-text bg-panel2 border-line rounded-pill -top-bond px-sibling py-bond pointer-events-none absolute z-10 inline-flex border font-extrabold whitespace-nowrap"
         :style="{ insetInlineStart: `${marker.x}%`, translate: `${lean(marker.x)} 0` }"
         data-chart-readout
         >{{ reading.name }}</span

@@ -104,7 +104,7 @@ function resetLayout(): void {
 onBeforeUnmount(() => layoutStore.setEditing(false))
 
 const BAR_BUTTON =
-  'border-ctrl-line text-text outline-accent rounded-pill min-h-10 cursor-pointer border px-4 text-sm font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-default disabled:opacity-50 pointer-coarse:min-h-11 motion-safe:transition-transform motion-safe:duration-160 motion-safe:enabled:active:scale-[0.96]'
+  'border-ctrl-line text-text outline-accent rounded-pill min-h-10 cursor-pointer border px-group text-sm font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-default disabled:opacity-50 pointer-coarse:min-h-11 motion-safe:transition-transform motion-safe:duration-160 motion-safe:enabled:active:scale-[0.96]'
 
 function search(): void {
   if (query.value.trim()) store.searchMovements(query.value)
@@ -114,14 +114,14 @@ function search(): void {
 <template>
   <section
     id="dashboard"
-    class="@container grid min-w-0 content-start gap-5 tabular-nums"
+    class="gap-card @container grid min-w-0 content-start tabular-nums"
     aria-labelledby="dashboard-title"
     data-neon-section
   >
     <DashboardMobile v-if="!desktopFrame" :view-model="viewModel" @navigate="store.navigate" />
-    <header v-else class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-      <div class="flex flex-col gap-1">
-        <div class="flex items-center gap-3">
+    <header v-else class="gap-x-card gap-y-sibling flex flex-wrap items-center justify-between">
+      <div class="gap-bond flex flex-col">
+        <div class="gap-sibling flex items-center">
           <h1
             id="dashboard-title"
             class="text-text motion-safe:animate-rise font-sans text-[26px] leading-[1.15] font-extrabold tracking-tight text-balance"
@@ -163,10 +163,10 @@ function search(): void {
           </button>
         </div>
       </div>
-      <div class="flex flex-wrap items-center gap-2.5">
+      <div class="gap-sibling flex flex-wrap items-center">
         <form role="search" class="contents" @submit.prevent="search">
           <label
-            class="border-ctrl-line text-muted rounded-pill focus-within:outline-accent flex min-h-11.5 w-65 items-center gap-2.5 border px-4.5 focus-within:outline-2 focus-within:outline-offset-2"
+            class="border-ctrl-line text-muted rounded-pill focus-within:outline-accent gap-sibling px-group flex min-h-11.5 w-65 items-center border focus-within:outline-2 focus-within:outline-offset-2"
           >
             <svg
               class="size-4.5 shrink-0"
@@ -191,7 +191,7 @@ function search(): void {
         </form>
         <button
           type="button"
-          class="bg-accent text-on-accent font-display outline-text rounded-pill inline-flex min-h-11 items-center gap-2 ps-4.5 pe-5.5 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 motion-safe:transition-transform motion-safe:enabled:active:scale-[0.96]"
+          class="bg-accent text-on-accent font-display outline-text rounded-pill gap-item ps-group pe-card inline-flex min-h-11 items-center text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 motion-safe:transition-transform motion-safe:enabled:active:scale-[0.96]"
           :disabled="needsAccount"
           data-dashboard-apuntar
           @click="openEntrySheet"
@@ -214,7 +214,7 @@ function search(): void {
 
     <div
       v-if="desktopFrame && layoutStore.editing"
-      class="bg-panel2 border-line rounded-card hidden flex-wrap items-center justify-between gap-x-6 gap-y-2 border px-5 py-3 @4xl:flex"
+      class="bg-panel2 border-line rounded-card gap-x-card gap-y-item px-card py-sibling hidden flex-wrap items-center justify-between border @4xl:flex"
       role="region"
       aria-label="Edición del inicio"
       data-dashboard-edit-bar
@@ -222,7 +222,7 @@ function search(): void {
       <p class="text-soft text-note text-pretty">
         Arrastra un widget para moverlo y tira de su esquina para cambiar el tamaño.
       </p>
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="gap-item flex flex-wrap items-center">
         <button
           v-if="!layoutStore.catalogOpen"
           type="button"
@@ -318,7 +318,7 @@ function search(): void {
       <template v-if="!layoutStore.editing" #action>
         <button
           type="button"
-          class="text-text outline-accent rounded-pill -ms-4 min-h-11 cursor-pointer px-4 text-sm font-extrabold underline underline-offset-4 focus-visible:outline-2"
+          class="text-text outline-accent rounded-pill -ms-group px-group min-h-11 cursor-pointer text-sm font-extrabold underline underline-offset-4 focus-visible:outline-2"
           @click="toggleEditing"
         >
           Editar distribución
@@ -336,7 +336,7 @@ function search(): void {
       />
       <div
         v-if="layoutStore.ghost"
-        class="bg-panel2 text-text border-accent rounded-pill shadow-float pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-1/2 border px-4 py-2 text-sm font-extrabold"
+        class="bg-panel2 text-text border-accent rounded-pill shadow-float px-group py-item pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-1/2 border text-sm font-extrabold"
         :style="{ left: `${layoutStore.ghost.x}px`, top: `${layoutStore.ghost.y}px` }"
         aria-hidden="true"
       >

@@ -19,10 +19,10 @@ async function startFresh(): Promise<void> {
 <template>
   <section
     aria-labelledby="data-danger-title"
-    class="border-line rounded-card motion-safe:animate-rise flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-4 border border-dashed px-6 py-[22px] motion-safe:[animation-delay:210ms] @max-lg:px-3 @max-lg:py-4"
+    class="border-line rounded-card motion-safe:animate-rise gap-x-card gap-y-group p-card @max-lg:p-group flex min-w-0 flex-wrap items-center justify-between border border-dashed motion-safe:[animation-delay:210ms]"
     data-data-danger
   >
-    <div class="grid min-w-0 flex-[1_1_360px] gap-1.5">
+    <div class="gap-item grid min-w-0 flex-[1_1_360px]">
       <h2 id="data-danger-title" class="text-block-title font-sans font-extrabold">
         Zona peligrosa
       </h2>
@@ -44,7 +44,7 @@ async function startFresh(): Promise<void> {
 
     <div
       v-else
-      class="flex min-w-0 flex-[1_1_360px] flex-col gap-3"
+      class="gap-sibling flex min-w-0 flex-[1_1_360px] flex-col"
       role="alertdialog"
       aria-labelledby="data-fresh-title"
     >
@@ -53,7 +53,7 @@ async function startFresh(): Promise<void> {
         Se creará un espacio nuevo y vacío (año actual, EUR, sin cuentas ni movimientos). Si quieres
         conservar lo de ahora, exporta antes una copia.
       </p>
-      <div class="flex flex-wrap gap-2.5">
+      <div class="gap-sibling flex flex-wrap">
         <NeonButton class="flex-[1_1_140px]" @click="confirming = false">Cancelar</NeonButton>
         <NeonButton danger class="flex-[1_1_180px]" @click="startFresh">
           Crear espacio vacío

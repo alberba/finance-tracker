@@ -18,9 +18,9 @@ const { settled } = useTourAutoOpen()
 const state = computed(() => (uiStore.tourOpen ? 'open' : settled.value ? 'idle' : 'waiting'))
 
 /** Around the lit control. */
-const PAD = 6
+const PAD = 8
 /** Between the lit control and the bubble. */
-const GAP = 14
+const GAP = 16
 /** Between the bubble and the window's edge. */
 const EDGE = 12
 /** How long a step waits for its control to render before it is skipped. */
@@ -259,7 +259,7 @@ onBeforeUnmount(stop)
         aria-labelledby="tour-title"
         aria-describedby="tour-text"
         tabindex="-1"
-        class="bg-panel border-line rounded-popover shadow-float absolute grid w-[min(360px,calc(100%-24px))] gap-2.5 border px-[22px] pbs-5 pbe-4 outline-none"
+        class="bg-panel border-line rounded-popover shadow-float gap-sibling px-card pbs-card pbe-group absolute grid w-[min(360px,calc(100%-24px))] border outline-none"
         :class="[
           !shown && 'opacity-0',
           placed &&
@@ -281,7 +281,7 @@ onBeforeUnmount(stop)
           "
           aria-hidden="true"
         ></span>
-        <div class="flex items-center justify-between gap-3">
+        <div class="gap-sibling flex items-center justify-between">
           <p
             class="text-muted text-label tracking-label font-extrabold uppercase tabular-nums"
             data-tour-count
@@ -314,7 +314,7 @@ onBeforeUnmount(stop)
             {{ step.text }}
           </p>
         </template>
-        <div class="mbs-1.5 flex items-center justify-between gap-2">
+        <div class="mbs-item gap-item flex items-center justify-between">
           <NeonButton v-if="index > 0" class="px-0!" data-tour-back @click="back">Atrás</NeonButton>
           <span v-else aria-hidden="true"></span>
           <NeonButton variant="primary" data-tour-next @click="next">

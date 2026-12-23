@@ -59,7 +59,7 @@ async function importAll(): Promise<void> {
 </script>
 
 <template>
-  <div class="flex flex-col gap-3" data-data-bitvavo>
+  <div class="gap-sibling flex flex-col" data-data-bitvavo>
     <p v-if="busy && !preview && !configured" role="status" class="text-soft text-[15px]">
       Consultando Bitvavo…
     </p>
@@ -71,7 +71,7 @@ async function importAll(): Promise<void> {
       </p>
       <a
         :href="getPathFromSection('settings')"
-        class="text-text outline-accent rounded-pill text-note inline-flex min-h-11 items-center self-start px-4 font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+        class="text-text outline-accent rounded-pill text-note px-group inline-flex min-h-11 items-center self-start font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
       >
         Ir a Configuración
       </a>
@@ -87,7 +87,7 @@ async function importAll(): Promise<void> {
         <p class="text-soft text-[15px]">
           Compras y ventas de tu cuenta. Antes de importar verás cuántas son nuevas.
         </p>
-        <div class="flex flex-wrap items-center gap-2.5">
+        <div class="gap-sibling flex flex-wrap items-center">
           <slot name="back" />
           <NeonButton variant="primary" :disabled="busy" :aria-busy="busy" @click="generatePreview">
             {{ busy ? 'Consultando Bitvavo…' : 'Preparar vista previa' }}
@@ -106,28 +106,28 @@ async function importAll(): Promise<void> {
 
         <ul
           v-if="automatic.length"
-          class="grid list-none gap-1.5"
+          class="gap-item grid list-none"
           aria-label="Propuestas automáticas"
           data-preview-auto-proposals
         >
           <li
             v-for="item in automatic"
             :key="item.externalId"
-            class="text-soft text-note border-line border-t pbs-1.5"
+            class="text-soft text-note border-line pbs-item border-t"
           >
             {{ item.symbol ? `${item.symbol} · ` : '' }}{{ item.text }}
           </li>
         </ul>
 
-        <ul v-if="toResolve.length" class="grid gap-2.5" data-preview-review-ops>
+        <ul v-if="toResolve.length" class="gap-sibling grid" data-preview-review-ops>
           <li v-for="operation in toResolve" :key="operation.externalId">
-            <label class="grid gap-1.5">
+            <label class="gap-item grid">
               <span class="text-muted text-meta font-bold">
                 Resolver {{ operation.symbol }} del {{ formatShortDate(operationDate(operation)) }}
               </span>
               <select
                 v-model="resolutions[operation.externalId]"
-                class="bg-panel border-ctrl-line text-text rounded-field outline-accent min-h-[46px] border px-3.5 text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
+                class="bg-panel border-ctrl-line text-text rounded-field outline-accent px-group min-h-[46px] border text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
               >
                 <option :value="undefined" disabled>Elige una resolución</option>
                 <option value="">Crear un movimiento nuevo</option>
@@ -143,7 +143,7 @@ async function importAll(): Promise<void> {
           </li>
         </ul>
 
-        <div class="flex flex-wrap items-center gap-2.5">
+        <div class="gap-sibling flex flex-wrap items-center">
           <slot name="back" />
           <NeonButton
             variant="primary"

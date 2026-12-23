@@ -49,8 +49,7 @@ const SIDES = [
   { value: 'sell', label: 'Vender' },
 ] as const
 
-const CARD =
-  'bg-panel border-line rounded-card grid min-w-0 content-start gap-4 border px-7 pbs-6 pbe-5'
+const CARD = 'bg-panel border-line rounded-card grid min-w-0 content-start gap-group border p-card'
 
 function onBack(event: MouseEvent): void {
   event.preventDefault()
@@ -59,7 +58,7 @@ function onBack(event: MouseEvent): void {
 </script>
 
 <template>
-  <div class="grid min-w-0 content-start gap-[22px]" data-investment-asset>
+  <div class="gap-card grid min-w-0 content-start" data-investment-asset>
     <NeonDetailHeader
       class="motion-safe:animate-rise"
       :label="detail.name"
@@ -70,9 +69,9 @@ function onBack(event: MouseEvent): void {
     />
 
     <div
-      class="grid min-w-0 grid-cols-1 items-start gap-[22px] @7xl:grid-cols-[minmax(0,1.85fr)_minmax(320px,1fr)]"
+      class="gap-card grid min-w-0 grid-cols-1 items-start @7xl:grid-cols-[minmax(0,1.85fr)_minmax(320px,1fr)]"
     >
-      <div class="grid min-w-0 gap-[22px]">
+      <div class="gap-card grid min-w-0">
         <section
           v-if="detail.positions.length || detail.uninstrumented"
           :class="CARD"
@@ -91,11 +90,11 @@ function onBack(event: MouseEvent): void {
           class="motion-safe:animate-rise motion-safe:[animation-delay:75ms]"
           aria-labelledby="asset-chart-title"
         >
-          <header class="flex items-baseline justify-between gap-3">
+          <header class="gap-sibling flex items-baseline justify-between">
             <h2 id="asset-chart-title" class="text-block-title m-0 font-extrabold">
               <template v-if="instrument">
                 Cotización
-                <span class="text-muted text-note ms-1.5 font-bold">
+                <span class="text-muted text-note ms-item font-bold">
                   {{ instrument.quoteSymbol || instrument.symbol }}
                 </span>
               </template>
@@ -112,22 +111,22 @@ function onBack(event: MouseEvent): void {
           class="motion-safe:animate-rise motion-safe:[animation-delay:100ms]"
           aria-labelledby="asset-movements-title"
         >
-          <header class="flex flex-wrap items-center justify-between gap-x-5 gap-y-2.5">
+          <header class="gap-x-card gap-y-sibling flex flex-wrap items-center justify-between">
             <h2
               id="asset-movements-title"
-              class="text-block-title m-0 flex items-baseline gap-3 font-extrabold"
+              class="text-block-title gap-sibling m-0 flex items-baseline font-extrabold"
             >
               Movimientos
               <span class="text-muted text-note font-bold" data-asset-count>
                 {{ detail.count }}
               </span>
             </h2>
-            <div class="flex items-center gap-2">
+            <div class="gap-item flex items-center">
               <button
                 v-for="side in SIDES"
                 :key="side.value"
                 type="button"
-                class="rounded-pill inline-flex min-h-11 items-center gap-2 ps-3.5 pe-[18px] text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:active:scale-[0.97]"
+                class="rounded-pill gap-item ps-group pe-group inline-flex min-h-11 items-center text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:active:scale-[0.97]"
                 :class="
                   side.value === 'buy'
                     ? 'bg-accent text-on-accent outline-text'
@@ -158,7 +157,7 @@ function onBack(event: MouseEvent): void {
 
       <section
         :class="CARD"
-        class="motion-safe:animate-rise motion-safe:[animation-delay:150ms] @7xl:sticky @7xl:top-6"
+        class="motion-safe:animate-rise @7xl:top-card motion-safe:[animation-delay:150ms] @7xl:sticky"
         aria-labelledby="asset-position-title"
         data-asset-figures
       >
@@ -166,7 +165,7 @@ function onBack(event: MouseEvent): void {
           {{ detail.name }}
         </h2>
 
-        <div v-if="value" class="grid gap-1" data-asset-figure="value">
+        <div v-if="value" class="gap-bond grid" data-asset-figure="value">
           <span class="text-muted text-meta font-bold">{{ value.label }}</span>
           <span
             class="font-display text-[clamp(1.75rem,3.4cqi,2.75rem)] leading-[1.05] font-semibold tracking-[-0.035em] whitespace-nowrap tabular-nums"
@@ -175,7 +174,7 @@ function onBack(event: MouseEvent): void {
           </span>
           <span
             v-if="result"
-            class="font-display flex flex-wrap items-baseline gap-x-2.5 text-[15px] font-semibold tabular-nums"
+            class="font-display gap-x-item flex flex-wrap items-baseline text-[15px] font-semibold tabular-nums"
             :class="TONE_TEXT[result.tone]"
             data-asset-figure="result"
           >
@@ -188,7 +187,7 @@ function onBack(event: MouseEvent): void {
           <div
             v-for="figure in rest"
             :key="figure.key"
-            class="border-line flex items-baseline justify-between gap-3 border-t py-2.5"
+            class="border-line gap-sibling py-sibling flex items-baseline justify-between border-t"
             :data-asset-figure="figure.key"
           >
             <dt class="text-soft text-row font-bold">{{ figure.label }}</dt>
@@ -201,10 +200,10 @@ function onBack(event: MouseEvent): void {
           <div
             v-for="fact in detail.facts"
             :key="fact.label"
-            class="border-line flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t py-2.5"
+            class="border-line gap-x-sibling gap-y-bond py-sibling flex flex-wrap items-baseline justify-between border-t"
           >
             <dt class="text-soft text-row font-bold">{{ fact.label }}</dt>
-            <dd class="m-0 grid min-w-0 justify-items-end gap-px">
+            <dd class="gap-bond m-0 grid min-w-0 justify-items-end">
               <span
                 class="font-display text-figure-row font-semibold whitespace-nowrap tabular-nums"
               >

@@ -36,7 +36,7 @@ const TONE_TEXT = { gain: 'text-gain', loss: 'text-loss', neutral: 'text-text' }
       <span v-if="month.status" class="text-muted text-meta font-bold">{{ month.status }}</span>
     </template>
 
-    <div class="flex flex-col gap-1.5">
+    <div class="gap-item flex flex-col">
       <NeonFigure
         :value="month.left.text"
         class="text-figure-hero @max-sm/month:text-figure-lg font-bold"
@@ -54,7 +54,7 @@ const TONE_TEXT = { gain: 'text-gain', loss: 'text-loss', neutral: 'text-text' }
       v-if="month.split"
       role="img"
       :aria-label="month.split.label"
-      class="rounded-pill motion-safe:animate-stretch flex h-1.5 origin-left gap-0.75 overflow-hidden"
+      class="rounded-pill motion-safe:animate-stretch gap-bond flex h-1.5 origin-left overflow-hidden"
       style="animation-delay: 220ms"
     >
       <span
@@ -69,9 +69,9 @@ const TONE_TEXT = { gain: 'text-gain', loss: 'text-loss', neutral: 'text-text' }
       <li
         v-for="(row, rowIndex) in month.rows"
         :key="row.kind"
-        class="border-line flex min-h-16 items-center gap-3 border-t py-2.5 @max-xs/month:grid @max-xs/month:grid-cols-[minmax(0,1fr)_auto] @max-xs/month:gap-y-1"
+        class="border-line gap-sibling py-item @max-xs/month:gap-y-bond flex min-h-16 items-center border-t @max-xs/month:grid @max-xs/month:grid-cols-[minmax(0,1fr)_auto]"
       >
-        <span class="text-row flex min-w-0 flex-1 items-center gap-3 font-bold">
+        <span class="text-row gap-sibling flex min-w-0 flex-1 items-center font-bold">
           <span
             class="size-2.5 shrink-0 rounded-[3px]"
             :class="ROW_DOT[row.kind]"
@@ -125,7 +125,7 @@ const TONE_TEXT = { gain: 'text-gain', loss: 'text-loss', neutral: 'text-text' }
 
     <NeonFitList v-if="month.pace" class="flex flex-col">
       <li
-        class="bg-panel2 text-muted text-note rounded-field mt-auto px-3.5 py-3"
+        class="bg-panel2 text-muted text-note rounded-field px-group py-sibling mt-auto"
         data-dashboard-pace
       >
         {{ month.pace.lead

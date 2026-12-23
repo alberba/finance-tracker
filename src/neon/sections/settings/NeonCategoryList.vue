@@ -64,9 +64,9 @@ function askDelete(tag: CategoryTagViewModel): void {
 </script>
 
 <template>
-  <div class="grid min-w-0 content-start gap-1" :data-category-list="`${kind}Categories`">
+  <div class="gap-bond grid min-w-0 content-start" :data-category-list="`${kind}Categories`">
     <h3
-      class="text-muted text-label tracking-label mbe-1.5 flex items-baseline gap-2.5 font-sans font-extrabold uppercase"
+      class="text-muted text-label tracking-label mbe-item gap-sibling flex items-baseline font-sans font-extrabold uppercase"
     >
       {{ title }}
       <span class="text-meta font-bold tracking-normal normal-case">{{ tags.length }}</span>
@@ -75,11 +75,11 @@ function askDelete(tag: CategoryTagViewModel): void {
       <li
         v-for="(tag, index) in tags"
         :key="tag.id"
-        class="border-line pointer-fine:hover:bg-panel2 min-w-0 border-t py-2.5"
+        class="border-line pointer-fine:hover:bg-panel2 py-sibling min-w-0 border-t"
         :data-category="tag.name"
       >
         <div
-          class="grid min-h-11 min-w-0 grid-cols-[26px_40px_minmax(0,1fr)_auto] items-center gap-x-3"
+          class="gap-x-sibling grid min-h-11 min-w-0 grid-cols-[28px_40px_minmax(0,1fr)_auto] items-center"
         >
           <span class="font-display text-muted text-[13px]">
             {{ String(index + 1).padStart(2, '0') }}
@@ -94,7 +94,7 @@ function askDelete(tag: CategoryTagViewModel): void {
             <span aria-hidden="true">{{ tag.emoji }}</span>
           </button>
           <span class="min-w-0 truncate text-[16px] font-bold">{{ tag.name }}</span>
-          <span class="flex gap-0.5">
+          <span class="gap-bond flex">
             <button
               type="button"
               :class="ICON_BUTTON"
@@ -156,7 +156,7 @@ function askDelete(tag: CategoryTagViewModel): void {
             </button>
           </span>
         </div>
-        <div v-if="editing === tag.id" class="flex flex-wrap items-center gap-2 ps-[78px] pbs-2">
+        <div v-if="editing === tag.id" class="gap-item pbs-item flex flex-wrap items-center ps-23">
           <div class="min-w-36 flex-1">
             <NeonSettingsField
               v-model="newName"
@@ -177,7 +177,9 @@ function askDelete(tag: CategoryTagViewModel): void {
         </div>
       </li>
     </ol>
-    <div class="border-line grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-t pbs-3">
+    <div
+      class="border-line gap-item pbs-sibling grid grid-cols-[minmax(0,1fr)_auto] items-center border-t"
+    >
       <NeonSettingsField
         v-model="name"
         :label="`Nueva categoría ${noun}`"

@@ -39,13 +39,13 @@ function resolve(operationId: string, decision: ReconciliationReviewDecision): v
     <template #badge>
       <span
         v-if="views.length"
-        class="bg-panel2 text-text rounded-pill grid h-5.5 min-w-5.5 place-items-center px-1.75 text-xs font-extrabold"
+        class="bg-panel2 text-text rounded-pill px-item grid h-5.5 min-w-5.5 place-items-center text-xs font-extrabold"
         data-reconciliation-count
       >
         {{ views.length }}
       </span>
     </template>
-    <p class="text-muted text-note -mt-2">
+    <p class="text-muted text-note -mt-item">
       Operaciones externas en revisión. Vincúlalas a una ocurrencia recurrente o a un Movimiento, o
       crea un Movimiento nuevo; resolverlas no duplica Movimientos.
     </p>
@@ -59,16 +59,16 @@ function resolve(operationId: string, decision: ReconciliationReviewDecision): v
     <NeonEmptyState v-if="loaded && !views.length" data-reconciliation-empty>
       No hay operaciones pendientes de conciliar.
     </NeonEmptyState>
-    <ul v-else class="grid list-none gap-4" aria-label="Operaciones pendientes de conciliar">
+    <ul v-else class="gap-group grid list-none" aria-label="Operaciones pendientes de conciliar">
       <li
         v-for="review in views"
         :key="review.id"
-        class="border-line grid gap-3 border-t pbs-4"
+        class="border-line gap-sibling pbs-group grid border-t"
         :data-reconciliation-item="review.id"
         :data-reconciliation-provider="review.providerId"
       >
-        <header class="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-          <div class="grid min-w-0 gap-0.5">
+        <header class="gap-x-group gap-y-bond flex flex-wrap items-start justify-between">
+          <div class="gap-bond grid min-w-0">
             <span class="text-muted text-label tracking-label font-extrabold uppercase">
               {{ review.providerName }}
             </span>
@@ -79,27 +79,27 @@ function resolve(operationId: string, decision: ReconciliationReviewDecision): v
           }}</span>
         </header>
         <p class="text-loss text-note font-bold" data-reconciliation-reason>{{ review.reason }}</p>
-        <dl class="text-note grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
+        <dl class="text-note gap-x-group gap-y-bond grid grid-cols-[auto_minmax(0,1fr)]">
           <template v-for="field in review.fields" :key="field.label">
             <dt class="text-muted">{{ field.label }}</dt>
             <dd class="text-end font-bold break-words">{{ field.value }}</dd>
           </template>
         </dl>
-        <section class="grid gap-2" aria-label="Candidatos para conciliar">
+        <section class="gap-item grid" aria-label="Candidatos para conciliar">
           <h4 class="text-muted text-label tracking-label font-extrabold uppercase">Candidatos</h4>
           <ul
             v-if="review.candidates.length"
-            class="grid list-none gap-2"
+            class="gap-item grid list-none"
             data-reconciliation-candidates
           >
             <li
               v-for="candidate in review.candidates"
               :key="`${candidate.kind}:${candidate.id}`"
-              class="border-line flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t pbs-2.5"
+              class="border-line gap-x-sibling gap-y-item pbs-sibling flex flex-wrap items-center justify-between border-t"
               :data-reconciliation-candidate="candidate.id"
               :data-candidate-kind="candidate.kind"
             >
-              <span class="grid min-w-0 flex-1 basis-[220px] gap-0.5">
+              <span class="gap-bond grid min-w-0 flex-1 basis-[220px]">
                 <span class="text-[15px] font-bold">{{ candidate.title }}</span>
                 <span class="text-muted text-meta">{{ candidate.detail }}</span>
               </span>

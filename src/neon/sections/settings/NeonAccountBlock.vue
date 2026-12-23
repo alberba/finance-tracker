@@ -46,7 +46,7 @@ async function signOut(): Promise<void> {
     description="Con quién has entrado y cómo salir de este dispositivo."
   >
     <div
-      class="border-line flex min-h-16 flex-wrap items-center justify-between gap-3 border-t py-2.5"
+      class="border-line gap-sibling py-item flex min-h-16 flex-wrap items-center justify-between border-t"
       data-settings-account
     >
       <span class="grid min-w-0">

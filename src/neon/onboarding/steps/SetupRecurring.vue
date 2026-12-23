@@ -16,10 +16,17 @@ const panelOpen = ref(false)
 </script>
 
 <template>
-  <div class="grid gap-3">
+  <div class="gap-sibling grid">
     <div v-if="table.rows.length" class="bg-panel border-line rounded-card border">
-      <ul class="frame:px-7 divide-line grid divide-y px-4 py-1" aria-label="Fijos creados">
-        <li v-for="row in table.rows" :key="row.id" class="flex min-h-[68px] items-center gap-3.5">
+      <ul
+        class="frame:px-card divide-line px-group py-bond grid divide-y"
+        aria-label="Fijos creados"
+      >
+        <li
+          v-for="row in table.rows"
+          :key="row.id"
+          class="gap-group flex min-h-[68px] items-center"
+        >
           <div class="grid min-w-0 flex-1">
             <span class="truncate text-[16px] font-bold">{{ row.name }}</span>
             <span class="text-muted text-meta truncate"
@@ -33,14 +40,14 @@ const panelOpen = ref(false)
           />
         </li>
       </ul>
-      <p class="border-line text-muted text-meta frame:px-7 border-t px-4 py-3">
+      <p class="border-line text-muted text-meta frame:px-card px-group py-sibling border-t">
         Al mes: {{ table.netText }}
       </p>
     </div>
 
     <button
       type="button"
-      class="border-line rounded-card text-text outline-accent flex min-h-15 items-center gap-3 border border-dashed px-4 text-[15px] font-extrabold focus-visible:outline-2"
+      class="border-line rounded-card text-text outline-accent gap-sibling px-group flex min-h-15 items-center border border-dashed text-[15px] font-extrabold focus-visible:outline-2"
       @click="panelOpen = true"
     >
       <svg

@@ -70,8 +70,11 @@ Fuente: `docs/adr/0006-effect-de-punta-a-punta.md`.
 Fuente: `docs/adr/0004-estilos-hibridos-tailwind-y-componentes-base.md`.
 
 - Utilidades Tailwind en la plantilla por defecto, solo con tokens de `@theme` (`bg-panel`,
-  `text-gain`, `rounded-card`, `shadow-float`…). Un valor arbitrario (`p-[22px]`, `bg-(--x)`) solo
+  `text-gain`, `rounded-card`, `shadow-float`…). Un valor arbitrario (`w-[22px]`, `bg-(--x)`) solo
   cuando no exista token.
+- El espaciado (gap, padding, margen, posición) nombra una relación con su token: `gap-bond`,
+  `p-card`… La tabla y la regla de anidación están en `DESIGN.md` › Spacing Scale;
+  `tests/unit/styles-guards.test.ts` lo comprueba.
 - Un estilo que se repite entre ficheros se convierte en componente base. No en clase global ni en
   `@apply`.
 - `<style scoped>` solo para animaciones, selectores estructurales o pseudo-elementos,

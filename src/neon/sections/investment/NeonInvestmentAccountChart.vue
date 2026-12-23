@@ -23,7 +23,7 @@ const reading = computed(() => {
 </script>
 
 <template>
-  <div class="grid min-w-0 gap-3" data-account-chart>
+  <div class="gap-sibling grid min-w-0" data-account-chart>
     <p
       v-if="touch"
       class="font-display m-0 text-[38px] leading-[1.1] font-semibold tracking-[-0.02em] tabular-nums"
@@ -32,16 +32,16 @@ const reading = computed(() => {
       {{ (reading ?? chart.readings.at(-1))?.value }}
     </p>
     <p
-      class="text-muted text-note m-0 flex min-h-[1.6em] flex-wrap items-center gap-x-5 gap-y-1 font-bold tabular-nums"
+      class="text-muted text-note gap-x-card gap-y-bond m-0 flex min-h-[1.6em] flex-wrap items-center font-bold tabular-nums"
       aria-hidden="true"
       data-account-chart-key
     >
-      <span class="inline-flex items-center gap-2">
+      <span class="gap-item inline-flex items-center">
         <span class="border-accent-bright w-4 border-t-2"></span>
         Valor
         <span v-if="reading && !touch" class="text-text">{{ reading.value }}</span>
       </span>
-      <span class="inline-flex items-center gap-2">
+      <span class="gap-item inline-flex items-center">
         <span class="border-faint w-4 border-t border-dashed"></span>
         Has puesto
         <span v-if="reading" class="text-text">{{ reading.invested }}</span>

@@ -116,7 +116,7 @@ const progress = (index: number) =>
   <div class="contents" :data-setup-state="state">
     <aside
       v-if="setup.canResume.value && financial.state.onboardingPresented"
-      class="bg-panel border-line rounded-card flex flex-wrap items-center justify-between gap-3 border px-5 py-3.5"
+      class="bg-panel border-line rounded-card gap-sibling px-card py-sibling flex flex-wrap items-center justify-between border"
       aria-label="Puesta en marcha"
       data-setup-resume
     >
@@ -134,7 +134,7 @@ const progress = (index: number) =>
     >
       <div class="frame:grid-cols-[400px_minmax(0,1fr)] grid h-full grid-cols-1">
         <aside
-          class="bg-side border-side-line frame:flex hidden min-h-0 flex-col border-e px-9 py-10"
+          class="bg-side border-side-line frame:flex px-region py-page hidden min-h-0 flex-col border-e"
           aria-label="Pasos"
         >
           <p class="font-display text-brand tracking-brand font-extrabold">
@@ -143,11 +143,11 @@ const progress = (index: number) =>
           <p class="text-muted text-label tracking-label mbs-14 font-extrabold uppercase">
             Puesta en marcha
           </p>
-          <ol class="mbs-4 grid gap-1">
+          <ol class="mbs-group gap-bond grid">
             <li
               v-for="(item, index) in numbered"
               :key="item.name"
-              class="rounded-field flex min-h-13 items-center gap-3.5 px-3.5 text-[16px]"
+              class="rounded-field gap-group px-group flex min-h-13 items-center text-[16px]"
               :class="{
                 'bg-panel2 text-text font-extrabold': progress(index + 1) === 'current',
                 'text-soft font-semibold': progress(index + 1) === 'done',
@@ -182,15 +182,15 @@ const progress = (index: number) =>
               <span v-if="item.optional" class="text-faint text-meta font-normal">Opcional</span>
             </li>
           </ol>
-          <div class="mbs-auto grid justify-items-start gap-1.5">
-            <NeonButton class="px-0" @click="setup.dismiss">Ahora no</NeonButton>
+          <div class="gap-item mbs-auto grid justify-items-start">
+            <NeonButton @click="setup.dismiss">Ahora no</NeonButton>
             <p class="text-muted text-meta">Lo que crees se guarda. Puedes seguir otro día.</p>
           </div>
         </aside>
 
         <div class="flex min-h-0 flex-col">
-          <header class="frame:hidden grid gap-2 pbe-1">
-            <div class="flex min-h-16 items-center justify-between ps-3 pe-2">
+          <header class="frame:hidden gap-item pbe-item grid">
+            <div class="ps-sibling pe-item flex min-h-16 items-center justify-between">
               <button
                 v-if="setup.step.value > 0"
                 type="button"
@@ -217,7 +217,11 @@ const progress = (index: number) =>
               </span>
               <NeonButton @click="setup.dismiss">Ahora no</NeonButton>
             </div>
-            <div v-if="setup.step.value > 0" class="grid grid-cols-6 gap-1 px-5" aria-hidden="true">
+            <div
+              v-if="setup.step.value > 0"
+              class="gap-bond px-card grid grid-cols-6"
+              aria-hidden="true"
+            >
               <span
                 v-for="index in total"
                 :key="index"
@@ -236,7 +240,7 @@ const progress = (index: number) =>
           <main ref="main" class="min-h-0 flex-1 overflow-y-auto">
             <div
               :key="setup.step.value"
-              class="frame:px-0 frame:pbs-30 motion-safe:animate-rise mx-auto grid w-full max-w-[820px] content-start gap-3.5 px-4 pbs-7 pbe-10"
+              class="frame:px-0 frame:pbs-30 motion-safe:animate-rise gap-group px-group pbs-region pbe-page mx-auto grid w-full max-w-[820px] content-start"
             >
               <p
                 v-if="setup.step.value > 0"
@@ -252,7 +256,7 @@ const progress = (index: number) =>
                 {{ current.title }}
               </h1>
               <p class="text-soft text-lede max-w-[640px]">{{ current.lede }}</p>
-              <div class="mbs-5">
+              <div class="mbs-card">
                 <component :is="current.component" />
               </div>
             </div>
@@ -260,14 +264,14 @@ const progress = (index: number) =>
 
           <footer
             v-if="setup.step.value > 0"
-            class="frame:border-line frame:border-t frame:py-5.5 px-4 pbs-3 pbe-[calc(16px+env(safe-area-inset-bottom))]"
+            class="frame:border-line frame:border-t frame:py-card px-group pbs-sibling pbe-[calc(var(--spacing-group)+env(safe-area-inset-bottom))]"
           >
-            <div class="mx-auto flex w-full max-w-[820px] items-center justify-between gap-4">
+            <div class="gap-group mx-auto flex w-full max-w-[820px] items-center justify-between">
               <NeonButton v-if="setup.step.value > 1" class="frame:px-0" @click="back">
                 Atrás
               </NeonButton>
               <span v-else class="frame:block hidden" />
-              <div class="frame:w-auto frame:flex-none flex min-w-0 flex-1 items-center gap-4.5">
+              <div class="frame:w-auto frame:flex-none gap-group flex min-w-0 flex-1 items-center">
                 <span v-if="note" class="text-muted text-meta frame:inline hidden">{{ note }}</span>
                 <NeonButton
                   variant="primary"

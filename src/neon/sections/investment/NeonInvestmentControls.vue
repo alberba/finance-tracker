@@ -44,8 +44,8 @@ const methodGroups = computed<ChoiceGroup<ReturnMode>[]>(() => [
   <div
     :class="
       compact
-        ? 'relative z-20 flex flex-wrap gap-2 px-4'
-        : 'relative z-20 flex flex-wrap items-center gap-2'
+        ? 'gap-item px-group relative z-20 flex flex-wrap'
+        : 'gap-item relative z-20 flex flex-wrap items-center'
     "
     role="group"
     aria-label="Controles de la gráfica"

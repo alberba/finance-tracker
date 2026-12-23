@@ -86,15 +86,15 @@ function createNew(event: MouseEvent): void {
   <section
     v-show="isActive"
     id="transactions"
-    class="@container grid min-w-0 content-start gap-6"
+    class="gap-card @container grid min-w-0 content-start"
     aria-labelledby="transactions-title"
   >
     <NeonBarTitle v-if="isActive && !desktopFrame" title="Movimientos" />
     <header
-      class="motion-safe:animate-rise flex flex-wrap items-end justify-between gap-x-6 gap-y-4"
+      class="motion-safe:animate-rise gap-x-card gap-y-group flex flex-wrap items-end justify-between"
       :class="!desktopFrame && 'sr-only'"
     >
-      <div class="grid min-w-0 gap-1.5">
+      <div class="gap-item grid min-w-0">
         <p class="text-muted text-label tracking-label font-extrabold uppercase">{{ dateLabel }}</p>
         <h1 id="transactions-title" class="font-display text-h1 font-bold">Movimientos</h1>
         <p class="text-soft text-[15px] @min-[560px]:text-[16px]">
@@ -135,8 +135,8 @@ function createNew(event: MouseEvent): void {
       ref="tabList"
       role="tablist"
       aria-label="Subsecciones de movimientos"
-      class="border-line motion-safe:animate-rise mbs-[clamp(0px,2.2cqi_-_20px,16px)] flex border-be motion-safe:[animation-delay:var(--stagger)]"
-      :class="desktopFrame && 'gap-7'"
+      class="border-line motion-safe:animate-rise flex border-be motion-safe:[animation-delay:var(--stagger)]"
+      :class="desktopFrame && 'gap-card'"
       @keydown="onTabKey"
     >
       <button
@@ -148,7 +148,7 @@ function createNew(event: MouseEvent): void {
         :aria-selected="ui.txTab === tab.id"
         :aria-controls="`transactions-tab-${tab.id}`"
         :tabindex="ui.txTab === tab.id ? 0 : -1"
-        class="outline-accent mbe-[-1px] inline-flex min-h-11 items-baseline gap-2 border-be-2 pbs-3 pbe-3.5 text-[16px] font-extrabold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-[color,border-color] motion-safe:duration-160 motion-safe:ease-out"
+        class="outline-accent gap-item pbs-sibling pbe-group mbe-[-1px] inline-flex min-h-11 items-baseline border-be-2 text-[16px] font-extrabold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-[color,border-color] motion-safe:duration-160 motion-safe:ease-out"
         :class="[
           ui.txTab === tab.id
             ? 'border-text text-text'
@@ -191,7 +191,7 @@ function createNew(event: MouseEvent): void {
           <NeonButton
             v-if="!desktopFrame"
             variant="primary"
-            class="mbe-4"
+            class="mbe-group"
             :disabled="needsAccount"
             @click="createNew"
           >

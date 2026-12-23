@@ -205,11 +205,11 @@ function openCard(id: string): void {
 }
 
 // The page's own side padding: the chart and the sheet go over it, edge to edge.
-const BLEED = '-mx-[clamp(16px,2.6vw,40px)]'
+const BLEED = '-mx-gutter'
 </script>
 
 <template>
-  <div v-if="empty" class="grid min-w-0 gap-5">
+  <div v-if="empty" class="gap-card grid min-w-0">
     <h1 id="investment-title" tabindex="-1" class="sr-only">Inversión</h1>
     <NeonEmptyState>
       Aún no tienes inversiones. Apunta una compra para empezar a seguir tu cartera.
@@ -224,14 +224,14 @@ const BLEED = '-mx-[clamp(16px,2.6vw,40px)]'
        for screen readers and focus. -->
   <div
     v-else
-    class="-mt-[clamp(18px,2.6vw,36px)] -mb-5 flex h-[calc(100dvh-144px-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] min-h-136 min-w-0 flex-col"
+    class="-mt-gutter -mb-card flex h-[calc(100dvh-144px-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] min-h-136 min-w-0 flex-col"
   >
     <h1 id="investment-title" tabindex="-1" class="sr-only">Inversión</h1>
     <header
-      class="motion-safe:animate-rise pointer-events-none relative z-10 grid grid-cols-[minmax(0,1fr)_auto] px-2 pbs-1"
+      class="motion-safe:animate-rise px-item pbs-bond pointer-events-none relative z-10 grid grid-cols-[minmax(0,1fr)_auto]"
     >
       <div
-        class="col-span-full row-start-1 grid gap-0.5"
+        class="gap-bond col-span-full row-start-1 grid"
         role="group"
         aria-label="Cifras del periodo"
         aria-live="polite"
@@ -246,7 +246,7 @@ const BLEED = '-mx-[clamp(16px,2.6vw,40px)]'
           {{ lead.value }}
         </span>
         <span
-          class="text-note relative flex flex-wrap items-center gap-x-1.5 font-extrabold"
+          class="text-note gap-x-item relative flex flex-wrap items-center font-extrabold"
           :class="TONE_TEXT[lead.tone]"
         >
           <svg
@@ -276,7 +276,7 @@ const BLEED = '-mx-[clamp(16px,2.6vw,40px)]'
       </div>
       <p
         v-if="notice"
-        class="text-meta col-start-2 row-start-1 m-0 inline-flex items-center gap-2 self-start pbs-0.5 font-bold whitespace-nowrap"
+        class="text-meta gap-item pbs-bond col-start-2 row-start-1 m-0 inline-flex items-center self-start font-bold whitespace-nowrap"
         :class="notice.late ? 'text-soft' : 'text-muted'"
         :role="notice.late ? 'status' : undefined"
         :title="notice.title"
@@ -293,7 +293,7 @@ const BLEED = '-mx-[clamp(16px,2.6vw,40px)]'
 
     <div
       class="grid flex-none motion-safe:transition-[grid-template-rows,opacity,visibility,margin] motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.32,0.72,0,1)]"
-      :class="expanded ? 'invisible mbs-0 grid-rows-[0fr] opacity-0' : '-mbs-6 grid-rows-[1fr]'"
+      :class="expanded ? 'invisible mbs-0 grid-rows-[0fr] opacity-0' : '-mbs-card grid-rows-[1fr]'"
       :inert="expanded ? true : undefined"
       :aria-hidden="expanded ? 'true' : undefined"
       data-investment-overview
@@ -301,7 +301,7 @@ const BLEED = '-mx-[clamp(16px,2.6vw,40px)]'
     >
       <!-- Wider than the column by the page's padding, so the chart bleeds and
            the clipping of the collapse doesn't cut it. -->
-      <div class="grid min-h-0 gap-1 pbe-3" :class="[BLEED, clipped && 'overflow-clip']">
+      <div class="gap-bond pbe-sibling grid min-h-0" :class="[BLEED, clipped && 'overflow-clip']">
         <NeonInvestmentCompactChart
           v-model:hot="hot"
           class="motion-safe:animate-rise motion-safe:[animation-delay:50ms]"
@@ -312,14 +312,14 @@ const BLEED = '-mx-[clamp(16px,2.6vw,40px)]'
     </div>
 
     <section
-      class="bg-panel rounded-t-sheet motion-safe:animate-rise flex min-h-0 flex-1 flex-col px-4 pbe-3.5 motion-safe:[animation-delay:100ms]"
+      class="bg-panel rounded-t-sheet motion-safe:animate-rise px-group pbe-group flex min-h-0 flex-1 flex-col motion-safe:[animation-delay:100ms]"
       :class="BLEED"
       aria-labelledby="investment-accounts-title"
       data-investment-accounts
     >
       <!-- The whole head drags the sheet; the grip is its button. -->
       <div
-        class="-mx-4 grid touch-none px-4 pbe-1.5"
+        class="-mx-group px-group pbe-item grid touch-none"
         data-sheet-handle
         @pointerdown="onPress"
         @pointermove="onMove"
@@ -336,7 +336,7 @@ const BLEED = '-mx-[clamp(16px,2.6vw,40px)]'
         >
           <span class="bg-ctrl-line rounded-pill block h-1 w-9" aria-hidden="true"></span>
         </button>
-        <div class="flex items-center justify-between gap-3">
+        <div class="gap-sibling flex items-center justify-between">
           <h2 id="investment-accounts-title" class="text-block-title m-0 font-extrabold">
             {{ groupingTitle(list.grouping) }}
           </h2>
@@ -358,13 +358,13 @@ const BLEED = '-mx-[clamp(16px,2.6vw,40px)]'
         <template v-for="(item, index) in items" :key="item.id">
           <li
             v-if="item.kind === 'heading'"
-            class="border-line flex items-baseline justify-between gap-3 border-bs pbs-3 pbe-1"
+            class="border-line gap-sibling pbs-sibling pbe-bond flex items-baseline justify-between border-bs"
             :data-investment-type="item.section.id"
           >
             <h3 class="text-muted text-label tracking-label m-0 font-extrabold uppercase">
               {{ item.section.title }}
             </h3>
-            <span class="text-meta flex items-baseline gap-2 font-bold whitespace-nowrap">
+            <span class="text-meta gap-item flex items-baseline font-bold whitespace-nowrap">
               <span class="text-soft tabular-nums">{{ item.section.summary.weight }}</span>
               <span class="font-display tabular-nums">{{ item.section.summary.value }}</span>
               <span class="tabular-nums" :class="TONE_TEXT[item.section.summary.tone]">
@@ -380,7 +380,7 @@ const BLEED = '-mx-[clamp(16px,2.6vw,40px)]'
           >
             <button
               type="button"
-              class="outline-accent grid min-h-16 w-full grid-cols-[minmax(0,1fr)_auto_3.6rem] items-baseline gap-x-2.5 gap-y-1 py-2.5 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.99]"
+              class="outline-accent gap-x-item gap-y-bond py-item grid min-h-16 w-full grid-cols-[minmax(0,1fr)_auto_3.6rem] items-baseline text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.99]"
               :aria-label="item.row.openLabel"
               :data-investment-account="list.grouping === 'account' ? item.row.id : undefined"
               :data-investment-instrument="list.grouping === 'account' ? undefined : item.row.id"
@@ -397,7 +397,7 @@ const BLEED = '-mx-[clamp(16px,2.6vw,40px)]'
               >
                 {{ item.row.value }}
               </span>
-              <span class="text-meta flex min-w-0 items-center gap-2">
+              <span class="text-meta gap-item flex min-w-0 items-center">
                 <span v-if="item.row.holdings" class="text-muted font-bold">
                   {{ item.row.holdings }}
                 </span>
@@ -426,17 +426,17 @@ const BLEED = '-mx-[clamp(16px,2.6vw,40px)]'
         </template>
       </ul>
       <!-- The worst fall and the fees, one figure each; a tap opens its panel. -->
-      <div class="grid flex-none grid-cols-2 gap-2 pbs-2.5">
+      <div class="gap-item pbs-sibling grid flex-none grid-cols-2">
         <button
           v-for="tile in tiles"
           :key="tile.id"
           type="button"
-          class="bg-panel2 outline-accent rounded-tile grid min-h-16 min-w-0 content-start gap-0.5 px-3.5 py-2.5 text-start focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
+          class="bg-panel2 outline-accent rounded-tile gap-bond px-group py-item grid min-h-16 min-w-0 content-start text-start focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
           :aria-label="tile.title"
           aria-haspopup="dialog"
           @click="openCard(tile.id)"
         >
-          <span class="text-muted text-meta flex items-center justify-between gap-2 font-bold">
+          <span class="text-muted text-meta gap-item flex items-center justify-between font-bold">
             {{ tile.title }}
             <svg
               class="size-4 flex-none"

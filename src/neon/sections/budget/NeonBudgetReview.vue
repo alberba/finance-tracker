@@ -47,10 +47,10 @@ const barLabel = (category: ReviewCategory) =>
 </script>
 
 <template>
-  <div class="grid min-w-0 gap-6">
+  <div class="gap-card grid min-w-0">
     <button
       type="button"
-      class="text-text rounded-pill outline-accent -ms-2.5 inline-flex min-h-11 items-center gap-1.5 self-start ps-2.5 pe-4 text-sm font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+      class="text-text rounded-pill outline-accent -ms-sibling gap-item ps-sibling pe-group inline-flex min-h-11 items-center self-start text-sm font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
       @click="screens.go('month')"
     >
       <svg
@@ -69,8 +69,8 @@ const barLabel = (category: ReviewCategory) =>
       Este mes
     </button>
 
-    <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-      <div class="grid min-w-0 gap-2">
+    <header class="gap-x-card gap-y-sibling flex flex-wrap items-end justify-between">
+      <div class="gap-item grid min-w-0">
         <p class="text-muted text-xs font-extrabold tracking-[0.08em] uppercase">
           <template v-if="position">Cierre de mes · {{ monthLower }} {{ position.year }}</template>
           <template v-else>Cierre de mes</template>
@@ -108,12 +108,12 @@ const barLabel = (category: ReviewCategory) =>
       <div
         role="group"
         :aria-label="`${monthName} en cifras`"
-        class="grid min-w-0 grid-cols-4 gap-y-4"
+        class="gap-y-group grid min-w-0 grid-cols-4"
       >
         <div
           v-for="(kpi, index) in strip"
           :key="kpi.label"
-          class="border-line grid min-w-0 content-start gap-1.5 px-6"
+          class="border-line gap-item px-card grid min-w-0 content-start"
           :class="index === 0 ? 'ps-0' : 'border-s'"
         >
           <span class="text-muted text-sm">{{ kpi.label }}</span>
@@ -126,16 +126,16 @@ const barLabel = (category: ReviewCategory) =>
         </div>
       </div>
 
-      <div class="grid min-w-0 grid-cols-[minmax(0,1fr)_400px] items-start gap-5">
-        <ol class="m-0 grid min-w-0 list-none gap-3 p-0">
+      <div class="gap-card grid min-w-0 grid-cols-[minmax(0,1fr)_400px] items-start">
+        <ol class="gap-sibling m-0 grid min-w-0 list-none p-0">
           <li
             v-for="category in categories"
             :key="category.categoryId"
-            class="bg-panel border-line rounded-card grid min-w-0 grid-cols-[minmax(200px,260px)_minmax(0,1fr)_minmax(300px,340px)] items-center gap-x-7 gap-y-4 border px-6 py-[22px]"
+            class="bg-panel border-line rounded-card gap-x-card gap-y-group p-card grid min-w-0 grid-cols-[minmax(200px,260px)_minmax(0,1fr)_minmax(300px,340px)] items-center border"
           >
-            <div class="grid min-w-0 gap-1">
+            <div class="gap-bond grid min-w-0">
               <h2 class="text-lg font-extrabold">{{ category.category }}</h2>
-              <span class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+              <span class="gap-x-item gap-y-bond flex flex-wrap items-baseline">
                 <span class="font-display text-[22px] font-semibold tracking-[-0.02em]">{{
                   formatMoney(category.actual)
                 }}</span>
@@ -148,9 +148,9 @@ const barLabel = (category: ReviewCategory) =>
               >
             </div>
 
-            <div class="grid min-w-0 gap-2">
-              <div role="img" :aria-label="barLabel(category)" class="grid gap-2">
-                <div class="relative flex h-[52px] items-end gap-1" aria-hidden="true">
+            <div class="gap-item grid min-w-0">
+              <div role="img" :aria-label="barLabel(category)" class="gap-item grid">
+                <div class="gap-bond relative flex h-[52px] items-end" aria-hidden="true">
                   <span
                     v-for="bar in category.bars"
                     :key="bar.month"
@@ -163,7 +163,7 @@ const barLabel = (category: ReviewCategory) =>
                     :style="{ bottom: `${category.planLine}%` }"
                   />
                 </div>
-                <div class="text-faint flex gap-1 text-[11px] font-bold" aria-hidden="true">
+                <div class="text-faint gap-bond flex text-[11px] font-bold" aria-hidden="true">
                   <span v-for="bar in category.bars" :key="bar.month" class="flex-1 text-center">{{
                     MONTH_INITIALS[monthIndex(bar.month)]
                   }}</span>
@@ -172,18 +172,18 @@ const barLabel = (category: ReviewCategory) =>
               <p class="text-soft text-sm">{{ category.insight }}</p>
             </div>
 
-            <div class="grid min-w-0 gap-2.5">
+            <div class="gap-sibling grid min-w-0">
               <div
                 role="group"
                 :aria-label="`Qué hacer con el presupuesto de ${category.category}`"
-                class="bg-panel2 rounded-pill flex gap-[3px] p-[3px]"
+                class="bg-panel2 rounded-pill gap-bond p-bond flex"
               >
                 <button
                   v-for="option in DECISION_OPTIONS"
                   :key="option.mode"
                   type="button"
                   :aria-pressed="isPressed(category, option.mode)"
-                  class="rounded-pill outline-accent min-h-9 min-w-0 flex-1 px-2 text-sm font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2"
+                  class="rounded-pill outline-accent px-item min-h-9 min-w-0 flex-1 text-sm font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2"
                   :class="
                     isPressed(category, option.mode) ? 'bg-sel-bg text-sel-text' : 'text-soft'
                   "
@@ -194,15 +194,15 @@ const barLabel = (category: ReviewCategory) =>
               </div>
               <label
                 v-if="showAmount(category)"
-                class="text-muted grid gap-1.5 text-[13px] font-bold"
+                class="text-muted gap-item grid text-[13px] font-bold"
               >
                 <span>Nuevo presupuesto</span>
-                <span class="flex items-center gap-2">
+                <span class="gap-item flex items-center">
                   <input
                     type="text"
                     inputmode="decimal"
                     :value="draftOf(category)"
-                    class="border-ctrl-line bg-panel text-text font-display outline-accent min-h-[46px] w-full min-w-0 flex-1 rounded-[14px] border px-3.5 text-end text-base font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
+                    class="border-ctrl-line bg-panel text-text font-display outline-accent px-group min-h-[46px] w-full min-w-0 flex-1 rounded-[14px] border text-end text-base font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
                     @input="setDraft(category, ($event.target as HTMLInputElement).value)"
                   />
                   <span aria-hidden="true" class="text-muted text-base">€</span>
@@ -215,7 +215,7 @@ const barLabel = (category: ReviewCategory) =>
 
         <aside
           aria-labelledby="review-summary-title"
-          class="bg-panel border-line rounded-card sticky top-6 grid min-w-0 gap-4 border px-6 py-[22px]"
+          class="bg-panel border-line rounded-card top-card gap-group p-card sticky grid min-w-0 border"
         >
           <h2 id="review-summary-title" class="text-lg font-extrabold">
             <template v-if="from">Cambios para {{ applyRange(from) }}</template>
@@ -231,14 +231,14 @@ const barLabel = (category: ReviewCategory) =>
             <li
               v-for="change in changes"
               :key="change.categoryId"
-              class="border-line flex min-h-11 items-baseline justify-between gap-3 border-t py-2.5"
+              class="border-line gap-sibling py-sibling flex min-h-11 items-baseline justify-between border-t"
             >
               <span class="min-w-0 text-[15px] font-bold">{{ change.category }}</span>
               <span class="text-soft shrink-0 text-sm">{{ change.text }}</span>
             </li>
           </ul>
-          <div class="bg-panel2 grid gap-2 rounded-[18px] px-4 py-3.5">
-            <div class="flex items-baseline justify-between gap-3">
+          <div class="bg-panel2 gap-item px-group py-sibling grid rounded-[18px]">
+            <div class="gap-sibling flex items-baseline justify-between">
               <span class="text-soft text-sm">Presupuesto mensual</span>
               <span class="text-muted text-sm">{{ formatMoney(totals.planBefore) }} →</span>
             </div>
@@ -249,7 +249,11 @@ const barLabel = (category: ReviewCategory) =>
           <NeonButton v-if="from" variant="primary" :disabled="!canApply" @click="apply">
             Aplicar cambios
           </NeonButton>
-          <div v-if="applied && from" role="status" class="flex items-center justify-between gap-3">
+          <div
+            v-if="applied && from"
+            role="status"
+            class="gap-sibling flex items-center justify-between"
+          >
             <span class="text-sm font-bold">Aplicado de {{ applyRangeProse(from) }}.</span>
             <NeonButton @click="undo">Deshacer</NeonButton>
           </div>

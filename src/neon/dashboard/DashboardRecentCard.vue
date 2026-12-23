@@ -44,7 +44,7 @@ const AMOUNT_TEXT: Record<TransactionType, string> = {
       <template #action>
         <button
           type="button"
-          class="text-text outline-accent rounded-pill -ms-4 min-h-11 px-4 text-sm font-extrabold underline underline-offset-4 focus-visible:outline-2"
+          class="text-text outline-accent rounded-pill -ms-group px-group min-h-11 text-sm font-extrabold underline underline-offset-4 focus-visible:outline-2"
           @click="openEntrySheet"
         >
           Apuntar uno
@@ -56,21 +56,21 @@ const AMOUNT_TEXT: Record<TransactionType, string> = {
         <li
           v-for="(item, index) in recent.items"
           :key="item.id"
-          class="motion-safe:animate-row grid grid-cols-[2.75rem_minmax(0,1fr)] gap-x-4"
-          :class="item.newDay && 'not-first:mbs-3.5'"
+          class="motion-safe:animate-row gap-x-group grid grid-cols-[2.75rem_minmax(0,1fr)]"
+          :class="item.newDay && 'not-first:mbs-group'"
           :style="{ animationDelay: `${rowDelay(index)}ms` }"
         >
-          <span v-if="item.newDay" class="flex flex-col items-start pbs-2" aria-hidden="true">
+          <span v-if="item.newDay" class="pbs-item flex flex-col items-start" aria-hidden="true">
             <span class="font-display text-figure-block font-semibold tabular-nums">{{
               item.day
             }}</span>
-            <span class="text-muted text-label tracking-label mbs-0.5 font-extrabold uppercase">{{
+            <span class="text-muted text-label tracking-label mbs-bond font-extrabold uppercase">{{
               item.dayLabel
             }}</span>
           </span>
           <button
             type="button"
-            class="outline-accent rounded-field hover:bg-panel2 col-start-2 -mx-3 flex min-h-14 w-[calc(100%+1.5rem)] cursor-pointer items-center gap-3 px-3 py-2 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[background-color,transform] motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.985]"
+            class="outline-accent rounded-field hover:bg-panel2 -mx-sibling gap-sibling px-sibling py-item col-start-2 flex min-h-14 w-[calc(100%+2*var(--spacing-sibling))] cursor-pointer items-center text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[background-color,transform] motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.985]"
             :aria-label="`${item.description}, ${item.amount}, ${item.date}. Ver el movimiento`"
             @click="open(item.id)"
           >

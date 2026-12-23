@@ -71,7 +71,7 @@ onBeforeUnmount(stopListening)
     <button
       ref="trigger"
       type="button"
-      class="group outline-accent text-muted motion-safe:animate-rise flex items-center gap-2 rounded-lg font-sans text-[26px] leading-[1.15] font-extrabold tracking-tight whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-4"
+      class="group outline-accent text-muted motion-safe:animate-rise gap-item flex items-center rounded-lg font-sans text-[26px] leading-[1.15] font-extrabold tracking-tight whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-4"
       aria-haspopup="dialog"
       :aria-expanded="open"
       :aria-controls="open ? panelId : undefined"
@@ -103,18 +103,18 @@ onBeforeUnmount(stopListening)
       :id="panelId"
       role="dialog"
       aria-label="Periodo de los gráficos"
-      class="bg-panel border-line rounded-popover shadow-float text-text motion-safe:animate-pop-in absolute inset-s-0 inset-bs-full z-40 mbs-3 grid w-[min(24rem,calc(100vw-32px))] origin-top-left gap-0.5 border p-1.5"
+      class="bg-panel border-line rounded-popover shadow-float text-text motion-safe:animate-pop-in mbs-sibling gap-bond p-item absolute inset-s-0 inset-bs-full z-40 grid w-[min(24rem,calc(100vw-32px))] origin-top-left border"
     >
       <button
         v-for="option in options"
         :key="option.value"
         type="button"
         :aria-pressed="option.value === range"
-        class="outline-accent text-note flex min-h-11 items-center justify-between gap-4 rounded-[12px] px-3 font-bold focus-visible:outline-2 focus-visible:-outline-offset-2 active:scale-[0.99]"
+        class="outline-accent text-note gap-sibling px-sibling flex min-h-11 items-center justify-between rounded-[12px] font-bold focus-visible:outline-2 focus-visible:-outline-offset-2 active:scale-[0.99]"
         :class="option.value === range ? 'bg-panel2 text-text' : 'text-soft hover:bg-panel2'"
         @click="pick(option.value)"
       >
-        <span class="flex items-center gap-2.5">
+        <span class="gap-sibling flex items-center">
           <span
             class="size-2 rounded-full"
             :class="option.value === range ? 'bg-accent' : 'bg-transparent'"
@@ -125,12 +125,12 @@ onBeforeUnmount(stopListening)
         <span class="text-muted text-meta font-semibold tabular-nums">{{ option.span }}</span>
       </button>
       <form
-        class="border-line mbs-1 grid gap-1.5 border-bs px-3 pbs-3 pbe-1.5"
+        class="border-line mbs-bond gap-item px-sibling pbs-sibling pbe-item grid border-bs"
         novalidate
         @submit.prevent="pickStart"
       >
         <label :for="`${panelId}-start`" class="text-muted text-[13px] font-bold">Desde</label>
-        <div class="flex items-center gap-2">
+        <div class="gap-item flex items-center">
           <input
             :id="`${panelId}-start`"
             v-model="start"
@@ -138,12 +138,12 @@ onBeforeUnmount(stopListening)
             placeholder="MM/AAAA o AAAA"
             :aria-describedby="helpId"
             :aria-invalid="invalidStart || undefined"
-            class="bg-panel border-ctrl-line text-text placeholder:text-muted outline-accent rounded-field min-h-[46px] w-full min-w-0 border px-3.5 text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
+            class="bg-panel border-ctrl-line text-text placeholder:text-muted outline-accent rounded-field px-group min-h-[46px] w-full min-w-0 border text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
             @input="invalidStart = false"
           />
           <button
             type="submit"
-            class="bg-panel2 border-ctrl-line text-text outline-accent rounded-field text-note active:bg-bg min-h-[46px] border px-3.5 font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
+            class="bg-panel2 border-ctrl-line text-text outline-accent rounded-field text-note active:bg-bg px-group min-h-[46px] border font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
           >
             Aplicar
           </button>

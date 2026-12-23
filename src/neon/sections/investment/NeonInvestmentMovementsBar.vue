@@ -45,13 +45,13 @@ watch(
 
 <template>
   <div
-    class="neon-investment-bulk motion-safe:animate-sheet-in bg-panel border-line rounded-card frame:inset-be-4 sticky inset-be-[118px] z-10 grid gap-3 border px-5 py-3.5"
+    class="neon-investment-bulk motion-safe:animate-sheet-in bg-panel border-line rounded-card frame:inset-be-group gap-sibling px-card py-sibling sticky inset-be-30 z-10 grid border"
     role="region"
     aria-label="Acciones sobre la selección"
     data-investment-bulk-bar
   >
-    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      <p class="flex items-baseline gap-3" aria-live="polite">
+    <div class="gap-x-group gap-y-item flex flex-wrap items-center justify-between">
+      <p class="gap-sibling flex items-baseline" aria-live="polite">
         <span
           :key="summary.count"
           class="motion-safe:animate-swap inline-block text-[15px] font-extrabold"
@@ -62,7 +62,7 @@ watch(
           {{ summary.sum }}
         </span>
       </p>
-      <div class="flex flex-wrap items-center gap-1">
+      <div class="gap-bond flex flex-wrap items-center">
         <NeonButton :disabled="props.allShownSelected" @click="emit('selectAll')">
           Seleccionar todo
         </NeonButton>
@@ -89,7 +89,7 @@ watch(
     </div>
     <div
       v-if="confirming"
-      class="flex flex-wrap items-center gap-x-4 gap-y-2"
+      class="gap-x-group gap-y-item flex flex-wrap items-center"
       role="alertdialog"
       aria-labelledby="neon-investment-bulk-confirm"
       data-bulk-confirm
@@ -101,12 +101,12 @@ watch(
           deshacer.
         </span>
       </p>
-      <div class="ms-auto flex items-center gap-1">
+      <div class="gap-bond ms-auto flex items-center">
         <NeonButton @click="confirming = null">Cancelar</NeonButton>
         <NeonButton danger @click="confirmDelete">Eliminar {{ deleteLabel }}</NeonButton>
       </div>
     </div>
-    <div v-else class="flex items-center justify-end gap-1">
+    <div v-else class="gap-bond flex items-center justify-end">
       <NeonButton danger :disabled="!props.selected.length" @click="askDelete">Eliminar</NeonButton>
     </div>
   </div>

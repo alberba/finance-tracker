@@ -107,18 +107,18 @@ watch(
 
 <template>
   <NeonReportCard
-    class="motion-safe:animate-rise gap-3.5 [animation-delay:210ms]"
+    class="motion-safe:animate-rise gap-group [animation-delay:210ms]"
     aria-labelledby="reports-composer-title"
   >
-    <div class="flex flex-col gap-1">
+    <div class="gap-bond flex flex-col">
       <h3 id="reports-composer-title" class="text-block-title font-extrabold">Nueva aclaración</h3>
       <p class="text-muted text-note">
         {{ demo ? composerNote(report) : 'La aclaración se guarda de forma privada en la app.' }}
       </p>
     </div>
 
-    <form class="flex flex-col gap-3.5" novalidate @submit.prevent="onSubmit">
-      <div class="flex flex-col gap-1.5">
+    <form class="gap-group flex flex-col" novalidate @submit.prevent="onSubmit">
+      <div class="gap-item flex flex-col">
         <textarea
           v-model="text"
           :class="TEXTAREA_CLASS"
@@ -135,7 +135,7 @@ watch(
         </p>
       </div>
 
-      <ul v-if="files.length > 0" class="flex flex-wrap gap-2" aria-label="Capturas adjuntas">
+      <ul v-if="files.length > 0" class="gap-item flex flex-wrap" aria-label="Capturas adjuntas">
         <NeonAttachmentChip
           v-for="item in files"
           :key="item.id"
@@ -144,7 +144,7 @@ watch(
         />
       </ul>
 
-      <div class="flex flex-wrap items-center gap-x-3.5 gap-y-2">
+      <div class="gap-x-group gap-y-item flex flex-wrap items-center">
         <NeonAttachmentPicker :disabled="busy" @pick="onFilesPicked" />
         <p class="text-muted text-meta min-w-55 flex-1">{{ ATTACHMENT_LIMITS }}</p>
       </div>
@@ -156,14 +156,14 @@ watch(
 
       <p
         v-if="demo"
-        class="bg-panel2 text-soft rounded-[18px] px-4 py-3.5 text-[15px] font-bold"
+        class="bg-panel2 text-soft px-group py-sibling rounded-[18px] text-[15px] font-bold"
         role="note"
       >
         En la demo no se envían comentarios.
       </p>
       <p
         v-else-if="error || localError"
-        class="bg-panel2 text-loss flex items-start gap-2.5 rounded-[18px] px-4 py-3.5 text-[15px] font-bold"
+        class="bg-panel2 text-loss gap-sibling px-group py-sibling flex items-start rounded-[18px] text-[15px] font-bold"
         role="alert"
       >
         <svg

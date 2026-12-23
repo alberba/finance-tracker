@@ -9,7 +9,7 @@ defineProps<{ blocks: BlockNode[] }>()
 </script>
 
 <template>
-  <div class="[&>*]:mbs-0 [&>*+*]:mbs-3">
+  <div class="[&>*+*]:mbs-sibling [&>*]:mbs-0">
     <template v-for="(block, index) in blocks" :key="index">
       <p
         v-if="block.type === 'paragraph'"
@@ -29,29 +29,29 @@ defineProps<{ blocks: BlockNode[] }>()
       >
         <NeonReportMarkdownBlocks :blocks="block.blocks" />
       </blockquote>
-      <ul v-else-if="block.type === 'list' && !block.ordered" class="grid gap-1.5 ps-5">
+      <ul v-else-if="block.type === 'list' && !block.ordered" class="gap-item ps-card grid">
         <li
           v-for="(item, itemIndex) in block.items"
           :key="itemIndex"
           class="list-disc text-[16px] leading-normal wrap-break-word"
-          :class="item.depth > 0 ? 'ms-4' : ''"
+          :class="item.depth > 0 ? 'ms-group' : ''"
         >
           <NeonReportMarkdownInline :nodes="item.children" />
         </li>
       </ul>
-      <ol v-else-if="block.type === 'list'" class="grid gap-1.5 ps-5">
+      <ol v-else-if="block.type === 'list'" class="gap-item ps-card grid">
         <li
           v-for="(item, itemIndex) in block.items"
           :key="itemIndex"
           class="list-decimal text-[16px] leading-normal wrap-break-word"
-          :class="item.depth > 0 ? 'ms-4' : ''"
+          :class="item.depth > 0 ? 'ms-group' : ''"
         >
           <NeonReportMarkdownInline :nodes="item.children" />
         </li>
       </ol>
       <pre
         v-else-if="block.type === 'code'"
-        class="bg-panel2 border-line rounded-field text-meta overflow-x-auto border p-3 leading-relaxed"
+        class="bg-panel2 border-line rounded-field text-meta p-sibling overflow-x-auto border leading-relaxed"
       ><code class="font-mono">{{ block.value }}</code></pre>
       <hr v-else-if="block.type === 'rule'" class="border-line" />
     </template>

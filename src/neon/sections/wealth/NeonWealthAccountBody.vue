@@ -37,8 +37,8 @@ const TONE_CLASS: Record<FigureTone, string> = {
 </script>
 
 <template>
-  <div class="grid gap-5">
-    <div class="grid justify-items-start gap-1.5">
+  <div class="gap-group grid">
+    <div class="gap-item grid justify-items-start">
       <NeonFigure
         :value="detail.value"
         class="text-[30px] leading-[1.1] font-bold tracking-[-0.035em]"
@@ -49,7 +49,9 @@ const TONE_CLASS: Record<FigureTone, string> = {
         class="text-note font-extrabold"
         :class="TONE_CLASS[detail.delta.tone]"
         >{{ detail.delta.text
-        }}<span class="text-muted text-meta ms-3 font-normal">{{ detail.delta.note }}</span></span
+        }}<span class="text-muted text-meta ms-sibling font-normal">{{
+          detail.delta.note
+        }}</span></span
       >
       <span v-else class="text-muted text-meta">Primer mes del año</span>
     </div>
@@ -58,7 +60,7 @@ const TONE_CLASS: Record<FigureTone, string> = {
       ref="barsGroup"
       role="group"
       :aria-label="`Saldo de ${detail.name} mes a mes`"
-      class="bg-panel2 rounded-tile grid items-end gap-x-2 overflow-x-auto px-3 pt-3.5 pb-2.5 [--bar-min:0px] pointer-coarse:[--bar-min:44px]"
+      class="bg-panel2 rounded-tile gap-x-item px-sibling pt-group pb-sibling grid items-end overflow-x-auto [--bar-min:0px] pointer-coarse:[--bar-min:44px]"
       :style="{
         gridTemplateColumns: `repeat(${detail.bars.length}, minmax(var(--bar-min), 1fr))`,
       }"
@@ -69,7 +71,7 @@ const TONE_CLASS: Record<FigureTone, string> = {
         type="button"
         :aria-pressed="bar.selected"
         :aria-label="bar.aria"
-        class="outline-accent grid h-28 content-end justify-items-center gap-1.5 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+        class="outline-accent gap-item grid h-28 content-end justify-items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
         @click="picked = bar.month"
       >
         <span
@@ -83,15 +85,15 @@ const TONE_CLASS: Record<FigureTone, string> = {
       </button>
     </div>
 
-    <div class="frame:grid-cols-3 grid grid-cols-1 gap-2">
+    <div class="frame:grid-cols-3 gap-item grid grid-cols-1">
       <div
         v-for="tile in detail.tiles"
         :key="tile.label"
-        class="bg-panel2 rounded-tile frame:grid frame:gap-0.5 flex min-w-0 items-baseline justify-between gap-3 p-3"
+        class="bg-panel2 rounded-tile frame:grid frame:gap-bond frame:px-item gap-sibling p-sibling flex min-w-0 items-baseline justify-between"
       >
         <span class="text-muted text-meta">{{ tile.label }}</span>
         <span
-          class="font-display truncate text-[16px] font-semibold tabular-nums"
+          class="font-display text-[16px] font-semibold tracking-[-0.03em] whitespace-nowrap tabular-nums"
           :class="TONE_CLASS[tile.tone]"
           >{{ tile.value }}</span
         >

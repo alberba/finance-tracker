@@ -91,9 +91,9 @@ const sheetCount = computed(
 )
 
 const chipClass =
-  'border-ctrl-line text-soft outline-accent rounded-pill inline-flex min-h-[38px] items-center gap-1.5 border px-3.5 text-[13px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 aria-pressed:border-sel-border aria-pressed:bg-sel-bg aria-pressed:text-sel-text motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]'
+  'border-ctrl-line text-soft outline-accent rounded-pill inline-flex min-h-[38px] items-center gap-item border px-group text-[13px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 aria-pressed:border-sel-border aria-pressed:bg-sel-bg aria-pressed:text-sel-text motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]'
 const fieldClass =
-  'bg-panel border-ctrl-line text-text outline-accent rounded-field min-h-[46px] w-full min-w-0 border px-3.5 text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
+  'bg-panel border-ctrl-line text-text outline-accent rounded-field min-h-[46px] w-full min-w-0 border px-group text-[16px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
 const labelClass = 'text-muted text-label tracking-label font-extrabold uppercase'
 </script>
 
@@ -122,14 +122,19 @@ const labelClass = 'text-muted text-label tracking-label font-extrabold uppercas
       </svg>
       <span
         v-if="sheetCount"
-        class="bg-accent text-on-accent rounded-pill absolute inset-e-1.5 inset-bs-1.5 grid h-[18px] min-w-[18px] place-items-center px-1 text-[11px] font-extrabold"
+        class="bg-accent text-on-accent rounded-pill inset-e-item inset-bs-item px-bond absolute grid h-[18px] min-w-[18px] place-items-center text-[11px] font-extrabold"
         aria-hidden="true"
         >{{ sheetCount }}</span
       >
     </button>
   </Teleport>
 
-  <div v-if="active.length" class="flex flex-wrap gap-2" aria-label="Filtros activos" role="group">
+  <div
+    v-if="active.length"
+    class="gap-item flex flex-wrap"
+    aria-label="Filtros activos"
+    role="group"
+  >
     <button
       v-for="item in active"
       :key="item.key"
@@ -156,10 +161,10 @@ const labelClass = 'text-muted text-label tracking-label font-extrabold uppercas
   </div>
 
   <NeonDetailPanel v-model:open="open" title="Filtros" :return-focus="trigger">
-    <div class="grid gap-5">
-      <fieldset class="grid gap-2.5">
-        <legend :class="[labelClass, 'mbe-2.5']">Tipo</legend>
-        <div class="flex flex-wrap gap-2">
+    <div class="gap-group grid">
+      <fieldset class="gap-sibling grid">
+        <legend :class="[labelClass, 'mbe-sibling']">Tipo</legend>
+        <div class="gap-item flex flex-wrap">
           <button
             v-for="option in typeOptions"
             :key="option.value"
@@ -172,9 +177,9 @@ const labelClass = 'text-muted text-label tracking-label font-extrabold uppercas
           </button>
         </div>
       </fieldset>
-      <fieldset class="grid gap-2.5">
-        <legend :class="[labelClass, 'mbe-2.5']">Cuenta</legend>
-        <div class="flex flex-wrap gap-2">
+      <fieldset class="gap-sibling grid">
+        <legend :class="[labelClass, 'mbe-sibling']">Cuenta</legend>
+        <div class="gap-item flex flex-wrap">
           <button
             v-for="option in accountOptions"
             :key="option.value"
@@ -187,7 +192,7 @@ const labelClass = 'text-muted text-label tracking-label font-extrabold uppercas
           </button>
         </div>
       </fieldset>
-      <label class="grid gap-2.5">
+      <label class="gap-sibling grid">
         <span :class="labelClass">Fecha exacta</span>
         <input
           type="date"
@@ -197,10 +202,10 @@ const labelClass = 'text-muted text-label tracking-label font-extrabold uppercas
           @input="setExtra('date', ($event.target as HTMLInputElement).value)"
         />
       </label>
-      <fieldset class="grid gap-2.5">
-        <legend :class="[labelClass, 'mbe-2.5']">Importe</legend>
-        <div class="grid grid-cols-2 gap-3">
-          <label class="text-muted grid gap-1.5 text-[13px] font-bold">
+      <fieldset class="gap-sibling grid">
+        <legend :class="[labelClass, 'mbe-sibling']">Importe</legend>
+        <div class="gap-sibling grid grid-cols-2">
+          <label class="text-muted gap-item grid text-[13px] font-bold">
             Mínimo
             <input
               inputmode="decimal"
@@ -211,7 +216,7 @@ const labelClass = 'text-muted text-label tracking-label font-extrabold uppercas
               @input="setExtra('min', ($event.target as HTMLInputElement).value)"
             />
           </label>
-          <label class="text-muted grid gap-1.5 text-[13px] font-bold">
+          <label class="text-muted gap-item grid text-[13px] font-bold">
             Máximo
             <input
               inputmode="decimal"

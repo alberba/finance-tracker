@@ -96,7 +96,7 @@ defineExpose({ close })
     <button
       ref="trigger"
       type="button"
-      class="rounded-pill outline-accent inline-flex min-h-[40px] w-full min-w-0 items-center gap-1.5 border ps-3.5 pe-2.5 text-[14px] font-extrabold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-[background-color,border-color,color,scale] motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97] pointer-coarse:min-h-11"
+      class="rounded-pill outline-accent gap-item ps-group pe-sibling inline-flex min-h-[40px] w-full min-w-0 items-center border text-[14px] font-extrabold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-[background-color,border-color,color,scale] motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97] pointer-coarse:min-h-11"
       :class="
         active || open
           ? 'bg-sel-bg text-sel-text border-sel-border'
@@ -140,25 +140,25 @@ defineExpose({ close })
         class="bg-panel text-text grid"
         :class="[
           sheet
-            ? 'shadow-sheet motion-safe:animate-sheet-in fixed inset-x-0 inset-be-0 z-[61] max-h-[85dvh] overflow-y-auto rounded-t-[28px] px-4 pbs-2.5 pbe-[calc(24px+env(safe-area-inset-bottom,0px))]'
+            ? 'shadow-sheet motion-safe:animate-sheet-in px-group pbs-sibling fixed inset-x-0 inset-be-0 z-[61] max-h-[85dvh] overflow-y-auto rounded-t-[28px] pbe-[calc(var(--spacing-card)+env(safe-area-inset-bottom,0px))]'
             : [
-                'border-line rounded-popover shadow-float motion-safe:animate-pop-in absolute inset-bs-full z-40 mbs-2 w-max max-w-[calc(100vw-24px)] min-w-[240px] border',
-                options ? 'p-1.5' : 'gap-4 p-4',
+                'border-line rounded-popover shadow-float motion-safe:animate-pop-in mbs-item absolute inset-bs-full z-40 w-max max-w-[calc(100vw-24px)] min-w-[240px] border',
+                options ? 'p-item' : 'gap-group p-group',
                 endWhenNarrow
                   ? 'inset-e-0 origin-top-right @min-[720px]/registry:inset-s-0 @min-[720px]/registry:inset-e-auto @min-[720px]/registry:origin-top-left'
                   : 'inset-s-0 origin-top-left',
               ],
-          sheet && !options && 'gap-4',
+          sheet && !options && 'gap-group',
         ]"
       >
         <span
           v-if="sheet"
-          class="bg-ctrl-line mbe-1 h-1 w-9 justify-self-center rounded-full"
+          class="bg-ctrl-line mbe-bond h-1 w-9 justify-self-center rounded-full"
           aria-hidden="true"
         ></span>
         <template v-if="options">
           <p
-            class="px-3 pbs-2 pbe-1.5 font-extrabold"
+            class="px-sibling pbs-item pbe-item font-extrabold"
             :class="
               sheet ? 'text-text text-[18px]' : 'text-muted text-label tracking-label uppercase'
             "
@@ -171,7 +171,7 @@ defineExpose({ close })
             type="button"
             role="menuitemradio"
             :aria-checked="option.value === selected"
-            class="outline-accent flex w-full items-center gap-3 rounded-[14px] px-3 text-start font-bold focus-visible:outline-2 focus-visible:-outline-offset-2"
+            class="outline-accent gap-sibling px-sibling flex w-full items-center rounded-[14px] text-start font-bold focus-visible:outline-2 focus-visible:-outline-offset-2"
             :class="[
               sheet ? 'min-h-[52px] text-[16px]' : 'min-h-11 text-[15px]',
               option.value === selected

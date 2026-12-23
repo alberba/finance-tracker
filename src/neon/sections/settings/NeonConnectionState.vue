@@ -32,8 +32,12 @@ const timeZone = computed(() => connectionTimeZone(props.connection))
 </script>
 
 <template>
-  <section class="border-line grid gap-4 border-t pbs-4" data-connection-state :aria-label="title">
-    <div class="flex flex-wrap items-baseline justify-between gap-3">
+  <section
+    class="border-line gap-group pbs-group grid border-t"
+    data-connection-state
+    :aria-label="title"
+  >
+    <div class="gap-sibling flex flex-wrap items-baseline justify-between">
       <h3 class="font-display text-[20px] font-semibold">{{ title }}</h3>
       <strong
         class="text-meta font-extrabold"
@@ -46,7 +50,7 @@ const timeZone = computed(() => connectionTimeZone(props.connection))
     <p v-if="connection.lastError && status.alert" class="text-loss text-note">
       {{ connection.lastError }}
     </p>
-    <dl class="text-note grid grid-cols-[1fr_auto] gap-x-4 gap-y-2">
+    <dl class="text-note gap-x-group gap-y-item grid grid-cols-[1fr_auto]">
       <dt class="text-muted">Último intento</dt>
       <dd class="font-display text-end">{{ connectionStamp(connection.lastAttemptAt) }}</dd>
       <dt class="text-muted">Última sincronización correcta</dt>
@@ -56,15 +60,15 @@ const timeZone = computed(() => connectionTimeZone(props.connection))
       En la última sincronización
     </p>
     <dl
-      class="grid grid-cols-[repeat(auto-fit,minmax(110px,1fr))] gap-3"
+      class="gap-sibling grid grid-cols-[repeat(auto-fit,minmax(110px,1fr))]"
       :aria-label="`En la última ${title.toLowerCase()}`"
     >
-      <div v-for="counter in counters" :key="counter.label" class="grid gap-0.5">
+      <div v-for="counter in counters" :key="counter.label" class="gap-bond grid">
         <dt class="text-muted text-meta font-bold">{{ counter.label }}</dt>
         <dd class="font-display text-[22px] font-semibold">{{ counter.value }}</dd>
       </div>
     </dl>
-    <div class="flex flex-wrap items-center gap-2.5">
+    <div class="gap-sibling flex flex-wrap items-center">
       <NeonButton
         variant="primary"
         :disabled="busy || connection.needsAttention"
@@ -77,13 +81,17 @@ const timeZone = computed(() => connectionTimeZone(props.connection))
         Reintentar omitidas
       </NeonButton>
     </div>
-    <section v-if="connection.skipped.length" class="grid gap-2" aria-label="Operaciones omitidas">
+    <section
+      v-if="connection.skipped.length"
+      class="gap-item grid"
+      aria-label="Operaciones omitidas"
+    >
       <h4 class="text-[16px] font-bold">Omitidas pendientes ({{ connection.skipped.length }})</h4>
-      <ul class="grid gap-2">
+      <ul class="gap-item grid">
         <li
           v-for="operation in connection.skipped"
           :key="operation.id"
-          class="border-line text-note grid gap-0.5 border-t pbs-2"
+          class="border-line text-note gap-bond pbs-item grid border-t"
         >
           <span class="font-bold">{{ skippedOperationWhen(operation, timeZone) }}</span>
           <span class="text-muted font-mono break-all">{{ operation.externalId }}</span>

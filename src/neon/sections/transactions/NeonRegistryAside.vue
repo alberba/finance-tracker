@@ -81,15 +81,15 @@ const arrowClass =
 <template>
   <aside
     aria-label="Resumen del filtro"
-    class="bg-panel border-line rounded-card grid gap-5 self-start border px-6 py-[22px]"
+    class="bg-panel border-line rounded-card gap-card p-card grid self-start border"
     data-registry-aside
   >
-    <div class="grid gap-1.5">
-      <div class="flex items-center justify-between gap-2">
+    <div class="gap-item grid">
+      <div class="gap-item flex items-center justify-between">
         <h2 class="text-soft text-[15px] font-extrabold" aria-live="polite" data-registry-month>
           {{ monthTitle }}
         </h2>
-        <div class="flex gap-1.5">
+        <div class="gap-item flex">
           <button
             type="button"
             :class="arrowClass"
@@ -141,18 +141,18 @@ const arrowClass =
       </p>
     </div>
 
-    <div class="border-line grid gap-3.5 border-t pbs-[18px]">
-      <div class="flex items-baseline justify-between gap-3">
+    <div class="border-line gap-group pbs-group grid border-t">
+      <div class="gap-sibling flex items-baseline justify-between">
         <h3 class="text-[18px] font-extrabold">{{ breakdown.title }}</h3>
         <span v-if="rows.length > 1" class="text-muted text-[13px]">Pulsa para filtrar</span>
       </div>
       <template v-if="rows.length">
-        <div class="mbs-5 flex h-2.5 gap-0.5" role="group" aria-label="Reparto por categoría">
+        <div class="mbs-card gap-bond flex h-2.5" role="group" aria-label="Reparto por categoría">
           <button
             v-for="row in rows"
             :key="row.name"
             type="button"
-            class="outline-accent first:rounded-s-pill last:rounded-e-pill relative block h-full min-w-[3px] before:absolute before:inset-x-0 before:-inset-y-2.5 focus-visible:outline-2 focus-visible:outline-offset-3 motion-safe:transition-[opacity,scale] motion-safe:duration-200 motion-safe:ease-out"
+            class="outline-accent first:rounded-s-pill last:rounded-e-pill before:-inset-y-sibling relative block h-full min-w-[3px] before:absolute before:inset-x-0 focus-visible:outline-2 focus-visible:outline-offset-3 motion-safe:transition-[opacity,scale] motion-safe:duration-200 motion-safe:ease-out"
             :class="[
               (hovered && hovered !== row.name) ||
               (!hovered && categoryId !== undefined && row.categoryId !== categoryId)
@@ -169,7 +169,7 @@ const arrowClass =
           >
             <span
               v-if="hovered === row.name"
-              class="bg-sel-bg text-sel-text text-meta rounded-pill motion-safe:animate-pop-in pointer-events-none absolute bottom-full z-10 mb-2.5 px-2.5 py-1 font-extrabold whitespace-nowrap tabular-nums shadow-(--shadow-float)"
+              class="bg-sel-bg text-sel-text text-meta rounded-pill motion-safe:animate-pop-in mb-sibling px-sibling py-bond pointer-events-none absolute bottom-full z-10 font-extrabold whitespace-nowrap tabular-nums shadow-(--shadow-float)"
               :class="lean(row.center)"
               aria-hidden="true"
             >
@@ -177,11 +177,11 @@ const arrowClass =
             </span>
           </button>
         </div>
-        <ul class="-mx-3 grid gap-0.5" data-tx-breakdown>
+        <ul class="-mx-sibling gap-bond grid" data-tx-breakdown>
           <li v-for="row in visible" :key="row.name">
             <button
               type="button"
-              class="neon-cat outline-accent relative isolate grid min-h-11 w-full grid-cols-[10px_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-[14px] px-3 text-start text-[15px] font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[background-color,color,opacity,scale] motion-safe:duration-200 motion-safe:ease-out motion-safe:active:scale-[0.985]"
+              class="neon-cat outline-accent gap-sibling px-sibling relative isolate grid min-h-11 w-full grid-cols-[10px_minmax(0,1fr)_auto_auto] items-center rounded-[14px] text-start text-[15px] font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[background-color,color,opacity,scale] motion-safe:duration-200 motion-safe:ease-out motion-safe:active:scale-[0.985]"
               :class="[
                 row.categoryId === categoryId
                   ? 'is-on text-sel-text'

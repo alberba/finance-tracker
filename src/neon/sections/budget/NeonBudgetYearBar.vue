@@ -20,8 +20,7 @@ defineProps<{ bar: Bar; excess?: Tone; large?: boolean }>()
       :style="{ left: `${bar.fill}%`, width: `${bar.over}%` }"
     ></span>
     <span
-      class="bg-text absolute w-0.5 -translate-x-1/2 rounded-xs"
-      :class="large ? '-inset-y-[5px]' : '-inset-y-1'"
+      class="bg-text -inset-y-bond absolute w-0.5 -translate-x-1/2 rounded-xs"
       :style="{ left: `${bar.tick}%` }"
     ></span>
   </span>

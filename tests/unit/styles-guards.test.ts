@@ -144,6 +144,56 @@ describe('CSS variables', () => {
   })
 })
 
+/**
+ * Spacing (DESIGN.md, Espaciado): a margin, padding, gap or offset names the
+ * relation it expresses with a token, so the same relation never gets two
+ * sizes. Bare steps are left for the room an overlaid control takes (40px or
+ * more) and `px` for overlapping a hairline.
+ */
+describe('spacing', () => {
+  const RELATIONS = 'bond|item|sibling|group|card|region|page|gutter'
+  const SPACING =
+    /(?<=^|[\s"'`:!])-?(?:gap(?:-[xy])?|space-[xy]|(?:scroll-)?[pm](?:[xytrblse]|bs|be)?|(?:top|right|bottom|left|start|end|inset)(?:-(?:x|y|s|e|bs|be))?)-(\d[\d.]*|\[[^\]\s]+\])(?=!?(?:["'`\s]|$))/g
+
+  /** Fractions of a rem step and raw lengths; `em` follows the type and variables carry a token. */
+  function isLoose(utility: string, value: string): boolean {
+    if (value.startsWith('[')) {
+      const lengths = [...value.matchAll(/([\d.]+)(px|rem)\b/g)].map(
+        ([, size, unit]) => Number(size) * (unit === 'rem' ? 16 : 1),
+      )
+      // An arrow's half side and the like are geometry, only as an offset.
+      if (/^-?(?:top|right|bottom|left|start|end|inset)/.test(utility)) return false
+      return lengths.some((size) => size > 1 && size % 4 !== 0) || /\dv[wh]|\dcq|%/.test(value)
+    }
+    const step = Number(value)
+    return step !== 0 && (step < 10 || !Number.isInteger(step))
+  }
+
+  it('names a relation in every spacing utility', () => {
+    const loose = sourceFiles
+      .filter(({ path }) => /\.(vue|astro|ts)$/.test(path))
+      .flatMap(({ path, text }) =>
+        [...text.matchAll(SPACING)]
+          .filter(([utility, value]) => isLoose(utility, value))
+          .map(([utility]) => `${path}: ${utility}`),
+      )
+
+    expect(loose).toEqual([])
+  })
+
+  it('keeps every relation on the 4px grid, each looser than the one inside it', () => {
+    const steps = [
+      ...neonCss.matchAll(new RegExp(`--spacing-(?:${RELATIONS}): ([\\d.]+)rem;`, 'g')),
+    ]
+      .slice(0, 7)
+      .map(([, rem]) => Number(rem) * 16)
+
+    expect(steps).toHaveLength(7)
+    expect(steps.filter((step) => step % 4 !== 0)).toEqual([])
+    expect(steps).toEqual([...new Set(steps)].sort((a, b) => a - b))
+  })
+})
+
 const AA_NORMAL_TEXT = 4.5
 
 /**

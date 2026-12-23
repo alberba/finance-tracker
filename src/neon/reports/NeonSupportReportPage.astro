@@ -25,16 +25,16 @@ const { number, report, failed } = Astro.props
     <title>Consultar caso · Finanzas</title>
   </head>
   <body>
-    <main class="mx-auto grid w-full max-w-3xl min-w-0 gap-5 px-4 py-8">
+    <main class="mx-auto grid w-full max-w-3xl min-w-0 gap-card px-group py-region">
       <h1 class="font-display text-h1 font-bold">Consultar caso</h1>
       <form
-        class="bg-panel border-line rounded-card flex flex-wrap items-end gap-3 border p-4"
+        class="bg-panel border-line rounded-card flex flex-wrap items-end gap-sibling border p-group"
         method="get"
       >
-        <label class="text-note grid flex-1 gap-2 font-bold">
+        <label class="text-note grid flex-1 gap-item font-bold">
           Número de reporte
           <input
-            class="bg-panel2 border-ctrl-line rounded-field outline-accent min-h-11 w-full border px-3 focus-visible:outline-2"
+            class="bg-panel2 border-ctrl-line rounded-field outline-accent min-h-11 w-full border px-sibling focus-visible:outline-2"
             name="numero"
             type="text"
             inputmode="numeric"
@@ -52,8 +52,8 @@ const { number, report, failed } = Astro.props
         <p role="status">{failed ? 'No se pudo consultar el caso.' : 'Caso no disponible.'}</p>
       )}
       {report && (
-        <section class="bg-panel border-line rounded-card grid min-w-0 gap-5 border p-4">
-          <header class="grid gap-1">
+        <section class="bg-panel border-line rounded-card grid min-w-0 gap-card border p-group">
+          <header class="grid gap-bond">
             <p class="text-muted text-note">Reporte #{report.issueNumber}</p>
             <h2 class="font-display text-block-title font-bold wrap-break-word">
               {report.title ?? 'Reporte'}
@@ -63,7 +63,7 @@ const { number, report, failed } = Astro.props
             <p class="text-soft wrap-break-word whitespace-pre-wrap">{report.original}</p>
           )}
           {report.attachments.length > 0 && (
-            <ul aria-label="Capturas privadas" class="grid gap-1">
+            <ul aria-label="Capturas privadas" class="grid gap-bond">
               {report.attachments.map((file) => (
                 <li>
                   <a class="text-accent-text underline" href={file.url}>
@@ -73,7 +73,7 @@ const { number, report, failed } = Astro.props
               ))}
             </ul>
           )}
-          <section class="grid gap-2" aria-labelledby="diagnostic-heading">
+          <section class="grid gap-item" aria-labelledby="diagnostic-heading">
             <h3 id="diagnostic-heading" class="font-bold">
               Diagnóstico privado
             </h3>
@@ -86,13 +86,13 @@ const { number, report, failed } = Astro.props
             )}
           </section>
           {report.comments.length > 0 && (
-            <section class="grid gap-2" aria-labelledby="comments-heading">
+            <section class="grid gap-item" aria-labelledby="comments-heading">
               <h3 id="comments-heading" class="font-bold">
                 Aclaraciones privadas
               </h3>
-              <ol class="grid gap-3">
+              <ol class="grid gap-sibling">
                 {report.comments.map((comment) => (
-                  <li class="border-line grid gap-1 border-bs pt-2">
+                  <li class="border-line grid gap-bond border-bs pt-item">
                     <time class="text-muted text-note" datetime={comment.createdAt}>
                       {comment.createdAt.slice(0, 10)}
                     </time>
