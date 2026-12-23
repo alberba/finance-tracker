@@ -6,7 +6,8 @@ import { formatNumber } from '../../../lib/format'
 
 // The balance of one row of «Cerrar {mes}». At rest it reads like any other
 // amount («8.611,86»); while it is being edited it is the plain text, so no
-// thousands dot gets in the way of the keyboard.
+// thousands dot gets in the way of the keyboard, and a price that arrives
+// meanwhile waits for the field to be left.
 const props = defineProps<{
   field: SnapshotField | undefined
   label: string
@@ -17,18 +18,25 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ input: [text: string] }>()
 
-const focused = ref(false)
+/** The text being edited; null at rest. */
+const draft = ref<string | null>(null)
 const shown = computed(() => {
+  if (draft.value !== null) return draft.value
   const { text = '', parsed = null, invalid = false } = props.field ?? {}
-  return focused.value || invalid || parsed === null ? text : formatNumber(parsed, 2)
+  return invalid || parsed === null ? text : formatNumber(parsed, 2)
 })
 
 function edit(event: FocusEvent): void {
-  focused.value = true
   const input = event.target as HTMLInputElement
+  draft.value = props.field?.text ?? ''
   // Swapped here, not on the next render, which would drop the selection.
-  input.value = props.field?.text ?? ''
+  input.value = draft.value
   input.select()
+}
+
+function type(event: Event): void {
+  draft.value = (event.target as HTMLInputElement).value
+  emit('input', draft.value)
 }
 </script>
 
@@ -49,7 +57,7 @@ function edit(event: FocusEvent): void {
       field?.invalid ? 'text-loss' : 'text-text',
     ]"
     @focus="edit"
-    @blur="focused = false"
-    @input="emit('input', ($event.target as HTMLInputElement).value)"
+    @blur="draft = null"
+    @input="type"
   />
 </template>

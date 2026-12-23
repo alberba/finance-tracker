@@ -32,13 +32,19 @@ describe('parseSnapshotInput', () => {
     expect(parseSnapshotInput('1300 €')).toBe(1300)
   })
 
+  it('reads a pasted amount with the separators the other way round', () => {
+    expect(parseSnapshotInput('8,611.86')).toBe(8611.86)
+  })
+
   it('still reads a plain dot decimal', () => {
     expect(parseSnapshotInput('1250.40')).toBe(1250.4)
+    expect(parseSnapshotInput('0.500')).toBe(0.5)
   })
 
   it('rounds to cents and flags what is not a number', () => {
     expect(parseSnapshotInput('10,005')).toBe(10.01)
-    expect(Number.isNaN(parseSnapshotInput('abc'))).toBe(true)
+    expect(parseSnapshotInput('abc')).toBeNaN()
+    expect(parseSnapshotInput('8,61.86')).toBeNaN()
   })
 })
 

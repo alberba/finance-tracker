@@ -30,8 +30,9 @@ export interface CloseEntry extends CloseProposal {
  * What each investment account of an open month can be closed with (#697): the
  * month in progress with today's quotes, a past one with that month's closes. The
  * closes, which also tell the instrument's splits, are asked once per instrument
- * and year while the screen is open. Nothing for a closed month, nor for one
- * still to come.
+ * and year while the screen is open, and again with each round of quotes while
+ * they leave something in doubt. Nothing for a closed month, nor for one still to
+ * come.
  */
 export function useCloseProposals({ month, closed }: { month: Ref<Month>; closed: Ref<boolean> }): {
   entries: Ref<CloseEntry[]>
@@ -44,9 +45,10 @@ export function useCloseProposals({ month, closed }: { month: Ref<Month>; closed
   const { investmentToday, fxRates, now } = storeToRefs(marketStore)
   /** By `closesKey`; null while it is on its way, no closes when it failed. */
   const loaded = reactive(new Map<string, InstrumentCloses | null>())
+  const asking = new Set<string>()
   const quotesAnswered = ref(false)
 
-  useLiveQuotes()
+  useLiveQuotes(retryDoubtful)
   onMounted(async () => {
     const timeout = new Promise((resolve) => setTimeout(resolve, MAX_WAIT_MS))
     await Promise.race([marketStore.refreshQuotes(), timeout])
@@ -118,22 +120,37 @@ export function useCloseProposals({ month, closed }: { month: Ref<Month>; closed
   watch(
     () => toLoad.value.map(closesKey).join('|'),
     () => {
-      for (const instrument of toLoad.value) void load(instrument)
+      for (const instrument of toLoad.value) {
+        if (!loaded.has(closesKey(instrument))) void load(instrument)
+      }
     },
     { immediate: true },
   )
 
   async function load(instrument: Instrument): Promise<void> {
     const key = closesKey(instrument)
-    if (loaded.has(key)) return
-    loaded.set(key, null)
+    if (asking.has(key)) return
+    asking.add(key)
+    // What is known stays while it is asked again, so the close does not wait twice.
+    const previous = loaded.get(key)
+    if (!previous) loaded.set(key, null)
     const { year } = state.value
     const base = baseCurrencyOf(state.value)
-    // Without an answer the account is left to be checked or written down.
     const series = await runClientHttp(
       fetchInstrumentCloses(instrument, year, base).pipe(Effect.timeout(MAX_WAIT_MS)),
-    ).catch((): InstrumentCloses => ({ closes: [], currency: base, splits: null }))
-    loaded.set(key, series)
+    ).catch(() => null)
+    // Without an answer the account is left to be checked or written down.
+    loaded.set(key, series ?? previous ?? { closes: [], currency: base, splits: null })
+    asking.delete(key)
+  }
+
+  function retryDoubtful(): void {
+    for (const instrument of toLoad.value) {
+      const series = loaded.get(closesKey(instrument))
+      const price = unitPrices.value[instrument.id]
+      const doubtful = !series?.splits || (monthsAgo.value > 0 && price?.doubtful !== false)
+      if (series && doubtful) void load(instrument)
+    }
   }
 
   function isWaiting(instrumentId: string): boolean {
