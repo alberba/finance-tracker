@@ -232,6 +232,21 @@ describe('filter summary', () => {
       count: '1 movimiento · gastos',
     })
   })
+
+  it('takes the sales away from the purchases, and nothing away from other types', () => {
+    const bought = tx('compra', '2026-10-06', 'investment', 1000)
+    const sold = tx('venta', '2026-10-08', 'investment', -500)
+    const total = (movements: Transaction[], type: string) => filterSummary(movements, [type]).total
+
+    expect(total([bought, sold], 'investment')).toBe('500,00 €')
+    expect(total([sold], 'investment')).toBe('−500,00 €')
+    expect(
+      total(
+        [tx('gasto', '2026-10-06', 'expense', 100), tx('g2', '2026-10-07', 'expense', -30)],
+        'expense',
+      ),
+    ).toBe('130,00 €')
+  })
 })
 
 describe('category breakdown', () => {
@@ -276,6 +291,21 @@ describe('category breakdown', () => {
       title: 'Ingresos por categoría',
       rows: [{ name: 'Nómina', share: '100,0 %' }],
     })
+  })
+
+  it('leaves a category that sold more than it bought out of the strip, with its net', () => {
+    const trades = [
+      tx('a', '2026-10-01', 'investment', 600, { categoryId: 'Casa' }),
+      tx('b', '2026-10-02', 'investment', 200, { categoryId: 'Súper' }),
+      tx('c', '2026-10-03', 'investment', 100, { categoryId: 'Nómina' }),
+      tx('d', '2026-10-04', 'investment', -500, { categoryId: 'Nómina' }),
+    ]
+
+    expect(categoryBreakdown(trades, ['investment'], 'EUR', CATEGORIES).rows).toMatchObject([
+      { name: 'Casa', amount: '600,00 €', share: '75,0 %', width: 75 },
+      { name: 'Súper', amount: '200,00 €', share: '25,0 %', width: 25 },
+      { name: 'Nómina', amount: '−400,00 €', count: '2 movimientos', share: '', width: null },
+    ])
   })
 })
 
@@ -653,5 +683,17 @@ describe('monthCells', () => {
     )
 
     expect(cells.filter((cell) => !cell.future).map((cell) => cell.month)).toEqual([2])
+  })
+
+  it('gives the net of purchases and sales when only investment shows', () => {
+    const trades = [
+      tx('compra', '2026-02-10', 'investment', 100),
+      tx('venta', '2026-02-11', 'investment', -250),
+    ]
+    const cells = monthCells([{ month: 2, count: 2, net: 150, rows: trades }], 2026, '2026-12-24', [
+      'investment',
+    ])
+
+    expect(cells[1].total).toBe('−150,00 €')
   })
 })

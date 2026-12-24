@@ -3,7 +3,7 @@ import type { Month } from '../../src/lib/month'
 import type { TransactionType } from '../../src/scripts/types'
 import { test, expect } from './fixtures'
 import type { FinanceTrackerPage } from './pages/FinanceTrackerPage'
-import { editScenarioState } from './seed-sync'
+import { addTrades, editScenarioState } from './seed-sync'
 
 /**
  * Movimientos en el marco móvil (#432), en el proyecto móvil.
@@ -88,6 +88,27 @@ test('busca, filtra por tipo y por importe desde «Filtros»', async ({ page, tr
   await expect(row(page, 'e2e-movil-gasto-grande')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Filtros, 2 activos' })).toBeVisible()
   await expect(section(page).locator('[data-registry-total]')).toHaveText('300,00 €')
+})
+
+test('filtrando por inversión, el total del mes resta lo vendido', async ({ page, tracker }) => {
+  await addTrades(page, [
+    { id: 'e2e-neto-compra', category: 'Fondos Indexados', amount: 400 },
+    { id: 'e2e-neto-venta', category: 'Crypto', amount: -1000 },
+  ])
+  await tracker.open('transactions')
+  await searchFor(page, 'e2e-neto')
+  await filtersButton(page).click()
+  const filters = sheet(page, 'Filtros')
+  await filters.getByRole('button', { name: 'Inversión', exact: true }).click()
+  await filters.getByRole('button', { name: /^Ver 2 movimientos/ }).click()
+
+  await expect(section(page).locator('[data-registry-total]')).toHaveText('−600,00 €')
+  await section(page)
+    .getByRole('button', { name: /elegir otro mes/ })
+    .click()
+  await expect(sheet(page, 'Elegir mes').getByRole('button', { name: /^mar/ })).toContainText(
+    '−600,00 €',
+  )
 })
 
 test('elegir un mes llega a él aunque quede tras «Ver más»', async ({ page, tracker }) => {

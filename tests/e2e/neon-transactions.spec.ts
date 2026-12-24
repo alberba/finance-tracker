@@ -4,7 +4,7 @@ import type { TransactionType } from '../../src/scripts/types'
 import { test, expect } from './fixtures'
 import type { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { expectSyncCommand } from './pages/sync'
-import { editScenarioState } from './seed-sync'
+import { addTrades, editScenarioState } from './seed-sync'
 
 /**
  * Movimientos (#431), desktop. The clock sits in March 2026, the newest month of the seed.
@@ -121,6 +121,35 @@ test.describe('Movimientos', () => {
 
     await tracker.transactionSearch.fill('nada coincide con esto')
     await expect(section(page).getByText('Ningún movimiento coincide')).toBeVisible()
+  })
+
+  test('filtrando por inversión, el total y las categorías restan lo vendido', async ({
+    page,
+    tracker,
+  }) => {
+    await addTrades(page, [
+      { id: 'e2e-neto-compra', category: 'Fondos Indexados', amount: 1000 },
+      { id: 'e2e-neto-venta', category: 'Crypto', amount: -400 },
+    ])
+    await tracker.open('transactions')
+    await tracker.transactionSearch.fill('e2e-neto')
+    await section(page)
+      .getByRole('button', { name: /^Tipo: / })
+      .click()
+    await page
+      .getByRole('menu', { name: 'Tipo de movimiento' })
+      .getByRole('menuitemradio', { name: 'Inversión' })
+      .click()
+
+    await expect(section(page).locator('[data-registry-total]')).toHaveText('600,00 €')
+    const summary = section(page).getByRole('complementary', { name: 'Resumen del filtro' })
+    await expect(
+      summary.getByRole('button', { name: 'Crypto: −400,00 €, 1 movimiento' }),
+    ).toBeVisible()
+    // What was sold has no part of the strip.
+    await expect(
+      summary.getByRole('group', { name: 'Reparto por categoría' }).getByRole('button'),
+    ).toHaveAccessibleName('Fondos Indexados: 100,0 %')
   })
 
   test('llega a un gasto fechado el año siguiente con las flechas y buscándolo', async ({
