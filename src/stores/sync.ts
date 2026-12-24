@@ -239,8 +239,8 @@ type ShownRows = {
 }
 
 /**
- * Leaves these rows of `next` as `shown` has them. Taken from the live State, not from a copy:
- * one the user has deleted meanwhile stays deleted.
+ * Leaves these rows of `next` as `shown`, the live State, has them: those it no longer has were
+ * deleted by the user and stay deleted.
  */
 function keepShown<K extends ShownCollection>(
   next: State,
@@ -248,13 +248,18 @@ function keepShown<K extends ShownCollection>(
   collection: K,
   ids: ReadonlySet<string>,
 ): void {
-  const rows = next[collection] as Array<{ id: string }>
-  for (const row of shown[collection]) {
-    if (!ids.has(row.id)) continue
-    const index = rows.findIndex(({ id }) => id === row.id)
-    if (index >= 0) rows[index] = row
-    else rows.push(row)
-  }
+  const kept = new Map(
+    (shown[collection] as Array<State[K][number]>)
+      .filter(({ id }) => ids.has(id))
+      .map((row) => [row.id, row]),
+  )
+  const rows = (next[collection] as Array<State[K][number]>).flatMap((row) => {
+    if (!ids.has(row.id)) return [row]
+    const live = kept.get(row.id)
+    kept.delete(row.id)
+    return live ? [live] : []
+  })
+  next[collection] = [...rows, ...kept.values()] as State[K]
   if (collection === 'transactions') next.transactions.sort(byDateThenId)
 }
 
@@ -434,11 +439,11 @@ export const useSyncStore = defineStore('sync', () => {
   }
 
   /**
-   * Queues a write of rows the State already shows as added or changed. Their command first waits
-   * for what it references (an account, a category, an instrument), and it is built from the
-   * State: a render that lands in between (the answer to an earlier command, another device's
-   * change) must not take them away nor put their old values back. Writes of the same row reach the
-   * outbox in the order they were made: each waits for the earlier ones still on their way.
+   * Queues a write of rows the State already shows as added, changed or deleted. Their command
+   * first waits for what it references (an account, a category, an instrument) and is built from
+   * the State, so a render that lands in between (the answer to an earlier command, another
+   * device's change) must leave those rows as they are. Writes of the same row reach the outbox
+   * in the order they were made: each waits for the earlier ones still on their way.
    */
   async function queueShown<A>(
     collection: ShownCollection,

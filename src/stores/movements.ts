@@ -553,9 +553,7 @@ export const useMovementsStore = defineStore('movements', () => {
     financialStateStore.commitState((draft) => {
       draft.transactions = draft.transactions.filter((item) => item.id !== id)
     })
-    warnIfMovementNotSaved(
-      useSyncStore().runIntention(publishMovementRemove({ id, lastKnown: target }), false),
-    )
+    warnIfMovementNotSaved(publishShown([id], publishMovementRemove({ id, lastKnown: target })))
     ui.txSelectedIds = ui.txSelectedIds.filter((itemId) => itemId !== id)
     if (notify) showToast('Movimiento eliminado.')
     return true
@@ -658,7 +656,12 @@ export const useMovementsStore = defineStore('movements', () => {
         (item) => isProviderGoverned(item) || !selectedIds.has(item.id),
       )
     })
-    warnIfMovementNotSaved(useSyncStore().runIntention(publishMovementsRemove(removals), false))
+    warnIfMovementNotSaved(
+      publishShown(
+        removals.map(({ id }) => id),
+        publishMovementsRemove(removals),
+      ),
+    )
     ui.txSelectedIds = ui.txSelectedIds.filter((id) => !selectedIds.has(id))
     if (notify) showToast(`Eliminadas ${removals.length} filas.`)
     return removals.length
@@ -816,9 +819,7 @@ export const useMovementsStore = defineStore('movements', () => {
     financialStateStore.commitState((draft) => {
       draft.subscriptions = draft.subscriptions.filter((item) => item.id !== id)
     })
-    warnIfSubscriptionNotSaved(
-      useSyncStore().runIntention(publishSubscriptionRemove(id, version), false),
-    )
+    warnIfSubscriptionNotSaved(publishShownSubscription(id, publishSubscriptionRemove(id, version)))
     showToast('Suscripción eliminada. Sus gastos ya creados se conservan.')
   }
 

@@ -194,7 +194,7 @@ export const useGoalsStore = defineStore('goals', () => {
       const index = draft.goals.findIndex((item) => item.id === id)
       if (index >= 0) draft.goals.splice(index, 1)
     })
-    warnIfGoalNotSaved(useSyncStore().runIntention(publishSavingGoalRemove(id, version), false))
+    warnIfGoalNotSaved(publishShownGoal(id, publishSavingGoalRemove(id, version)))
     showToast('Objetivo de ahorro eliminado.')
   }
 

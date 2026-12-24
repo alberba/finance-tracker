@@ -23,6 +23,7 @@ const BOOTSTRAP = {
   categories: [
     { id: 'funds', name: 'Fondos', kind: 'investment', sortOrder: 0, version: 1 },
     { id: 'food', name: 'Comida', kind: 'expense', sortOrder: 0, version: 1 },
+    { id: 'trips', name: 'Viajes', kind: 'saving', sortOrder: 0, version: 1 },
   ],
   transactions: [],
   subscriptions: [],
@@ -258,5 +259,68 @@ describe('lo recién guardado sobrevive a un repintado', () => {
         { accountId: 'cash', description: 'Segunda' },
       ]),
     )
+  })
+
+  it('una fila borrada no reaparece mientras su borrado va a la cola', async () => {
+    await startWith({
+      transactions: [{ ...STORED_MOVEMENT, id: 't1', description: 'Cena' }],
+      subscriptions: [
+        {
+          id: 'netflix',
+          name: 'Netflix',
+          accountId: 'cash',
+          categoryId: 'food',
+          amount: 15,
+          currency: 'EUR',
+          frequency: 'monthly',
+          startDate: '2999-01-01',
+          nextChargeDate: '2999-01-01',
+          isActive: true,
+          version: 1,
+        },
+      ],
+      goals: [
+        {
+          id: 'g1',
+          key: 'saving:g1',
+          name: 'Viaje',
+          categoryId: 'trips',
+          targetAmount: 900,
+          currency: 'EUR',
+          version: 1,
+        },
+      ],
+    })
+    const state = useFinancialStateStore()
+    const rows = () => ({
+      transactions: state.transactions.length,
+      subscriptions: state.subscriptions.length,
+      goals: state.goals.length,
+      broker: state.accounts.some(({ id }) => id === 'broker'),
+      funds: state.state.categories.some(({ id }) => id === 'funds'),
+    })
+    expect(rows()).toEqual({
+      transactions: 1,
+      subscriptions: 1,
+      goals: 1,
+      broker: true,
+      funds: true,
+    })
+
+    const repainted = repaint()
+    useMovementsStore().deleteTransaction('t1')
+    useMovementsStore().deleteSubscription('netflix')
+    useGoalsStore().removeSavingGoal('g1')
+    useSettingsStore().removeEntity('broker')
+    useSettingsStore().removeCategory('funds')
+    await repainted
+
+    expect(rows()).toEqual({
+      transactions: 0,
+      subscriptions: 0,
+      goals: 0,
+      broker: false,
+      funds: false,
+    })
   })
 })

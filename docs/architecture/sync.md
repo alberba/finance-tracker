@@ -114,8 +114,8 @@ borrado.
 
 Entre que un cambio se ve en pantalla y su comando entra en la cola, un repintado (la respuesta a
 otro comando, un cambio de otro dispositivo) no lo encuentra ni en el servidor ni en la cola. Por eso
-altas y ediciones se publican con `publishShown` (o `queueShown`, si hay varios pasos): el repintado
-deja esas filas como están en pantalla. Dos escrituras de la misma fila entran en la cola en el orden
+altas, ediciones y borrados se publican con `publishShown` (o `queueShown`, si hay varios pasos): el repintado
+deja esas filas como están en pantalla, y las borradas siguen borradas. Dos escrituras de la misma fila entran en la cola en el orden
 en que se hicieron, aunque la primera espere a una cuenta nueva.
 
 Cerrar sesión borra las bases del usuario. Una pestaña que pierde así las suyas (o porque otra abre
