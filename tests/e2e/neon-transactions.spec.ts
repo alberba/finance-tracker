@@ -120,7 +120,28 @@ test.describe('Movimientos', () => {
     await expect(ledger(page).locator('[data-tx-id]')).toHaveCount(2)
 
     await tracker.transactionSearch.fill('nada coincide con esto')
-    await expect(section(page).getByText('Ningún movimiento de 2026 coincide')).toBeVisible()
+    await expect(section(page).getByText('Ningún movimiento coincide')).toBeVisible()
+  })
+
+  test('llega a un gasto fechado el año siguiente con las flechas y buscándolo', async ({
+    page,
+    tracker,
+  }) => {
+    await addMovements(page, tracker, [
+      { id: 'e2e-otro-ano', type: 'expense', amount: 50, date: '2027-02-10' },
+    ])
+
+    await tracker.transactionSearch.fill('e2e-otro-ano')
+    await expect(
+      month(page, 'Febrero 2027').getByRole('button', { name: /^e2e-otro-ano/ }),
+    ).toBeVisible()
+    await tracker.transactionSearch.fill('')
+
+    const next = section(page).getByRole('button', { name: 'Mes siguiente' })
+    for (let step = 0; step < 11; step += 1) await next.click()
+    await expect(section(page).locator('[data-registry-month]')).toHaveText('Febrero 2027')
+    await expect(row(page, 'e2e-otro-ano')).toBeVisible()
+    await expect(next).toBeDisabled()
   })
 
   test('abre un movimiento, lo edita y el cambio sigue al recargar', async ({ page, tracker }) => {

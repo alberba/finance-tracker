@@ -263,12 +263,16 @@ export const useMovementsStore = defineStore('movements', () => {
     return count
   })
 
-  /** True while the band shows the current month, so it cannot move forward. */
-  const isLatestMonth = computed(
-    () =>
-      ui.txYear > currentYear.value ||
-      (ui.txYear === currentYear.value && ui.txFilterMonth >= monthFromDate(today.value)),
-  )
+  /** True from the current month on, unless a later one has movements: the band cannot move forward. */
+  const isLatestMonth = computed(() => {
+    const shown = ui.txYear * 12 + ui.txFilterMonth
+    return (
+      shown >= currentYear.value * 12 + monthFromDate(today.value) &&
+      !financialStateStore.transactions.some(
+        (tx) => (accountingYear(tx) ?? 0) * 12 + tx.month > shown,
+      )
+    )
+  })
 
   const selectedTransactions = computed(() => {
     const selected = new Set(ui.txSelectedIds)

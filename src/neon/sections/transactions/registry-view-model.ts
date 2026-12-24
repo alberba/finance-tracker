@@ -453,8 +453,9 @@ export function categoryBreakdown(
   }
 }
 
-/** What the empty ledger says: nothing this year, or nothing that matches. */
-export function emptyLedgerText(year: number, yearCount: number): string {
+/** What the empty ledger says: nothing this year, or nothing that matches (in any year, for null). */
+export function emptyLedgerText(year: number | null, yearCount: number): string {
+  if (year === null) return 'Ningún movimiento coincide con estos filtros.'
   return yearCount
     ? `Ningún movimiento de ${year} coincide con estos filtros.`
     : `Aún no hay movimientos en ${year}.`
