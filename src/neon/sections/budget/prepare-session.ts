@@ -39,8 +39,14 @@ export function usePrepareSession() {
       ? screens.viewOf(target.value.year)
       : view.value,
   )
+  /** The year of the month before the one in progress: in January, the one before. */
+  const previousView = computed(() =>
+    view.value.currentMonth === 1 ? screens.viewOf(view.value.year - 1) : view.value,
+  )
   const groups = computed(() =>
-    target.value ? buildPrepareGroups(view.value, target.value.month, targetView.value) : [],
+    target.value
+      ? buildPrepareGroups(view.value, target.value.month, targetView.value, previousView.value)
+      : [],
   )
   const rows = computed(() => allRows(groups.value))
   const saved = computed(() => hasSavedPlan(groups.value))

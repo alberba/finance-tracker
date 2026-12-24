@@ -131,7 +131,7 @@ describe('start modes', () => {
 
   it('seeds each mode', () => {
     expect(seedValue(comida, 'average')).toBe(50)
-    expect(seedValue(comida, 'current')).toBe(310)
+    expect(seedValue({ ...comida, previous: 310 }, 'current')).toBe(310)
     expect(seedValue(comida, 'blank')).toBe(0)
     expect(seedValue(comida, 'saved')).toBe(0)
   })
@@ -139,6 +139,17 @@ describe('start modes', () => {
   it('starts from the average when the month in progress has no plan', () => {
     const unplanned = buildBudgetViewModel(state(false, { budgetCells: [] }), NOW)
     expect(defaultStart(buildPrepareGroups(unplanned, 11))).toBe('average')
+  })
+
+  it.each([
+    { why: 'a steady plan', previous: 300, current: 300, average: 290, start: 300 },
+    { why: 'a yearly insurance', previous: 0, current: 600, average: 0, start: 0 },
+    { why: 'an extra pay', previous: 2000, current: 4000, average: 2182, start: 2000 },
+    { why: 'a raise that stays', previous: 300, current: 320, average: 325, start: 320 },
+    { why: 'a cut', previous: 300, current: 250, average: 300, start: 250 },
+    { why: 'a new category', previous: 0, current: 300, average: null, start: 300 },
+  ])('starts $why at $start', ({ start, ...plans }) => {
+    expect(seedValue({ ...comida, ...plans }, 'current')).toBe(start)
   })
 
   it('starts from the current plan without an average, and does not offer it', () => {
