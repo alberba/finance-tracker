@@ -119,6 +119,43 @@ describe('fetchMarketQuotes', () => {
     expect(JSON.parse(String(init?.body))).toEqual({ instruments, fallbackQuotes: fallback })
   })
 
+  describe('con más instrumentos de los que admite una petición', () => {
+    const many = Array.from({ length: 55 }, (_, index) => ({
+      id: `i${index}`,
+      provider: 'yahoo',
+    })) as never[]
+    const known = Object.fromEntries(
+      Array.from({ length: 55 }, (_, index) => [`i${index}`, { price: index }]),
+    ) as never
+    type Body = { instruments: { id: string }[]; fallbackQuotes: Record<string, unknown> }
+    /** Como el servidor: 50 instrumentos por petición; falla la que lleve `failing`. */
+    const server = (failing?: string) =>
+      vi.fn<typeof fetch>(async (_url, init) => {
+        const { instruments, fallbackQuotes } = JSON.parse(String(init?.body)) as Body
+        if (instruments.some(({ id }) => id === failing)) return jsonResponse({}, 502)
+        const quotes = instruments.slice(0, 50).map(({ id }) => [id, fallbackQuotes[id]])
+        return jsonResponse({ quotes: Object.fromEntries(quotes) })
+      })
+
+    it('llegan las cotizaciones de todos, cada una con su reserva', async () => {
+      await expect(run(fetchMarketQuotes(many, known), server())).resolves.toEqual(known)
+    })
+
+    it('si falla una petición conserva las cotizaciones de las demás', async () => {
+      const quotes = await run(fetchMarketQuotes(many, known), server('i0'))
+
+      expect(Object.keys(quotes)).toEqual(['i50', 'i51', 'i52', 'i53', 'i54'])
+    })
+  })
+
+  it('falla si no responde ninguna petición', async () => {
+    const request = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({}, 502))
+
+    await expect(run(fetchMarketQuotes(instruments, fallback), request)).rejects.toBeInstanceOf(
+      ApiClientError,
+    )
+  })
+
   it('devuelve vacío si la respuesta no trae cotizaciones', async () => {
     const request = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({}))
 

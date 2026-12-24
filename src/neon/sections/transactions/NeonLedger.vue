@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
 
 import { categoryIcon } from '../../ui/category-icons'
-import { rowDelay, rowEnter, rowLeave } from '../../ui/row-motion'
+import { RowGroup } from '../../ui/row-group'
+import { rowDelay } from '../../ui/row-motion'
 import type { AmountTone, LedgerMonthView } from './registry-view-model'
 import NeonButton from '../../ui/NeonButton.vue'
 
@@ -11,12 +12,15 @@ import NeonButton from '../../ui/NeonButton.vue'
 // (DESIGN.md, «Movimientos en móvil»): no card, edge to edge, and each day's
 // label stays under the top bar while its rows scroll, without the net. Each row is a button that
 // opens the movement's detail; the open one carries the selected inset line.
-// Older months fold behind one button (the domain's folding rule). While
-// selecting, each row is a checkbox and its icon turns into the check.
+// A long list comes in batches behind «Ver más», and older months fold behind
+// one button (the domain's folding rule). While selecting, each row is a
+// checkbox and its icon turns into the check.
 const props = defineProps<{
   months: LedgerMonthView[]
   /** The month whose card leaves its title to screen readers (the phone's month line shows it). */
   untitledMonth?: string
+  /** «Ver más»'s text, or empty when every row of the months is in `months`. */
+  moreLabel: string
   /** The unfold button's text, or empty when nothing is folded. */
   olderLabel: string
   /** The movement whose detail is open. */
@@ -33,8 +37,20 @@ const emit = defineEmits<{
   toggle: [id: string]
   /** The row's icon was pressed: select it and enter the selection. */
   select: [id: string]
+  showMore: []
   showOlder: []
 }>()
+
+const root = useTemplateRef('root')
+
+// The new rows come in below the last one, where the button was: the focus
+// goes to the first of them, so the keyboard reads on from there.
+async function reveal(more: () => void): Promise<void> {
+  const next = rowOrder.value.size
+  more()
+  await nextTick()
+  root.value?.querySelectorAll<HTMLElement>('[data-tx-id]')[next]?.focus({ preventScroll: true })
+}
 
 function isSelected(id: string): boolean {
   return Boolean(props.selecting && props.selectedIds?.includes(id))
@@ -87,7 +103,7 @@ const CHIP_TONE: Record<string, string> = {
 </script>
 
 <template>
-  <div class="gap-group grid min-w-0" data-tx-ledger>
+  <div ref="root" class="gap-group grid min-w-0" data-tx-ledger>
     <section
       v-for="month in months"
       :key="month.key"
@@ -129,7 +145,7 @@ const CHIP_TONE: Record<string, string> = {
             <span class="font-display font-semibold tabular-nums">{{ day.net }}</span>
           </span>
         </div>
-        <TransitionGroup :css="false" @enter="rowEnter" @leave="rowLeave">
+        <RowGroup>
           <div v-for="(row, index) in day.rows" :key="row.id" class="relative">
             <button
               type="button"
@@ -260,14 +276,21 @@ const CHIP_TONE: Record<string, string> = {
               </span>
             </button>
           </div>
-        </TransitionGroup>
+        </RowGroup>
       </div>
     </section>
     <NeonButton
-      v-if="olderLabel"
+      v-if="moreLabel"
+      class="justify-self-center"
+      @click="reveal(() => emit('showMore'))"
+    >
+      {{ moreLabel }}
+    </NeonButton>
+    <NeonButton
+      v-else-if="olderLabel"
       class="justify-self-center"
       data-tx-show-older
-      @click="emit('showOlder')"
+      @click="reveal(() => emit('showOlder'))"
     >
       {{ olderLabel }}
     </NeonButton>

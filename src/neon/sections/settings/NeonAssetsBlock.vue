@@ -75,7 +75,7 @@ const adding = ref(false)
               class="text-accent-text text-note gap-item px-sibling flex min-w-0 items-center"
             >
               <span class="bg-accent size-2 shrink-0 rounded-full" aria-hidden="true" />
-              <span class="truncate">{{ row.warning }}</span>
+              <span class="min-w-0 wrap-anywhere">{{ row.warning }}</span>
             </span>
           </span>
           <span role="cell" class="grid min-w-0">

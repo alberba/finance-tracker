@@ -193,6 +193,8 @@ export interface CommitIntentCommandsInput {
   plainResolutions?: readonly PlainCommandResolution[]
   /** Ghost Movements whose server rows must be removed (#658). */
   retireTransactions?: readonly RetireTransactionInput[]
+  /** Created movements the server already held under another id: old id → canonical id. */
+  replacedMovements?: ReadonlyMap<string, string>
 }
 
 export interface AdoptIntentResolutionInput {
@@ -1479,6 +1481,23 @@ async function writeAdoption(
   }
 }
 
+/** What the user did to a movement the server kept under another id goes to that one. */
+async function readdressMovements(
+  commandStore: IDBObjectStore,
+  replaced: ReadonlyMap<string, string>,
+): Promise<void> {
+  const entries = (await requestToPromise(
+    commandStore.getAll() as IDBRequest<OutboxEntry[]>,
+  )) as OutboxEntry[]
+  for (const entry of entries) {
+    const { command } = entry
+    if (command.action !== 'update' && command.action !== 'remove') continue
+    const entityId = replaced.get(command.entityId)
+    if (command.entityType !== 'transaction' || !entityId) continue
+    commandStore.put({ ...entry, command: { ...command, entityId } } satisfies OutboxEntry)
+  }
+}
+
 async function writeCommit(
   tx: IDBTransaction,
   input: CommitIntentCommandsInput,
@@ -1492,6 +1511,7 @@ async function writeCommit(
   const resolutionRecords: ResolutionRecord[] = []
 
   for (const seq of input.plainSeqs ?? []) commandStore.delete(seq)
+  if (input.replacedMovements?.size) await readdressMovements(commandStore, input.replacedMovements)
   for (const plain of input.plainResolutions ?? []) {
     resolutionRecords.push({
       command: plain.entry.command,
