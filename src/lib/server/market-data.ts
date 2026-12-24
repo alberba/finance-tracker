@@ -416,7 +416,8 @@ function resolveCoinGeckoId(instrument: Instrument): string {
 }
 
 function buildFallbackQuote(instrument: Instrument, fallback?: Quote | null): Quote {
-  if (fallback) {
+  // A quote without a price is not a last known price, however it is labelled.
+  if (fallback && fallback.source !== 'unavailable') {
     return {
       ...fallback,
       instrumentId: instrument.id,

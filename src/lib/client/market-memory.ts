@@ -82,6 +82,7 @@ function isRememberedQuote(value: unknown): value is RememberedQuote {
   const { source, quote } = (value ?? {}) as Partial<RememberedQuote>
   return (
     typeof source === 'string' &&
+    quote?.source !== 'unavailable' &&
     Number.isFinite(quote?.price) &&
     typeof quote?.currency === 'string' &&
     typeof quote.timestamp === 'string'

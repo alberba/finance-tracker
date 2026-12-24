@@ -478,6 +478,23 @@ describe('adaptador de mercado server-side', () => {
     ])
   })
 
+  it('un instrumento que nunca tuvo precio sigue sin cotización cuando la fuente vuelve a fallar', async () => {
+    quoteMock.mockRejectedValue(new YahooFinanceHttpError(404, null))
+    const missing = { ...instrument, id: 'never-quoted', symbol: 'MALTICKER' }
+
+    const first = await loadQuote({ instrument: missing }, {})
+    const second = await loadQuote({ instrument: missing, fallback: first }, {})
+    // Así quedaron guardadas las que un fallo anterior ya dio por retrasadas.
+    const relabelled: Quote = { ...first, status: 'stale', isFallback: true }
+    const third = await loadQuote({ instrument: missing, fallback: relabelled }, {})
+
+    expect([first.status, second.status, third.status]).toEqual([
+      'unavailable',
+      'unavailable',
+      'unavailable',
+    ])
+  })
+
   it('enfría la fuente después de un 429 para no repetir el golpe al proveedor', async () => {
     quoteMock.mockRejectedValue(new YahooFinanceHttpError(429, 60_000))
     const request = {
