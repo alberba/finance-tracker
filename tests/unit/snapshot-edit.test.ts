@@ -14,6 +14,7 @@ import type { State } from '../../src/scripts/types'
 function initialState(): State {
   return {
     year: 2020,
+    instruments: [],
     accounts: [
       { kind: 'cash', id: 'bank', name: 'Banco', openingBalance: 1000 },
       { kind: 'cash', id: 'cash', name: 'Efectivo', openingBalance: 50 },

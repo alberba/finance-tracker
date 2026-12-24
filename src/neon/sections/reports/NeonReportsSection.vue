@@ -91,7 +91,8 @@ async function back(): Promise<void> {
     >
       <h1
         id="reports-title"
-        class="font-display motion-safe:animate-rise text-[clamp(30px,3.2cqi,44px)] leading-[1.1] font-bold tracking-[-0.03em]"
+        tabindex="-1"
+        class="font-display motion-safe:animate-rise text-[clamp(30px,3.2cqi,44px)] leading-[1.1] font-bold tracking-[-0.03em] outline-none"
       >
         Mis reportes
       </h1>

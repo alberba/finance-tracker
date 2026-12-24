@@ -52,23 +52,6 @@ export interface Snapshot {
   balances: Record<string, number>
 }
 
-export interface ContributionEntry {
-  id: string
-  date: string
-  amount: number
-  portfolioDate: string
-  portfolioValue: number
-  flow: number
-}
-
-export interface ContributionMetric extends ContributionEntry {
-  nav: number
-  unitsBefore: number
-  unitsAfter: number
-  periodReturn: number | null
-  cumulativeReturn: number | null
-}
-
 export interface WealthTotals {
   liquidity: number
   investment: number
@@ -132,70 +115,4 @@ export function wealthTotals(
     liabilities: round2(totals.liability),
     net: round2(totals.cash + totals.investment - totals.liability),
   }
-}
-
-export function computeContributionMetrics(entries: ContributionEntry[]): ContributionMetric[] {
-  const sorted = entries.toSorted((a, b) =>
-    String(a.portfolioDate || a.date).localeCompare(String(b.portfolioDate || b.date)),
-  )
-
-  if (!sorted.length) {
-    return []
-  }
-
-  const rows: ContributionMetric[] = []
-  const baseNav = 100
-  let prevNav = baseNav
-  let prevUnits = 0
-
-  sorted.forEach((item, index) => {
-    const portfolioValue = Number.isFinite(Number(item.portfolioValue))
-      ? Number(item.portfolioValue)
-      : 0
-    const flow = Number.isFinite(Number(item.flow)) ? Number(item.flow) : Number(item.amount || 0)
-
-    let nav: number
-    let unitsBefore: number
-    let unitsAfter: number
-    let periodReturn: number | null
-    let cumulativeReturn: number | null
-
-    if (index === 0) {
-      nav = baseNav
-      unitsBefore = portfolioValue > 0 ? portfolioValue / nav : 0
-      unitsAfter = nav > 0 ? unitsBefore + flow / nav : unitsBefore
-      periodReturn = null
-      cumulativeReturn = null
-    } else {
-      unitsBefore = prevUnits
-      nav = unitsBefore > 0 ? portfolioValue / unitsBefore : prevNav
-      if (!Number.isFinite(nav) || nav <= 0) {
-        nav = prevNav
-      }
-      unitsAfter = nav > 0 ? unitsBefore + flow / nav : unitsBefore
-      periodReturn = prevNav > 0 ? nav / prevNav - 1 : 0
-      cumulativeReturn = baseNav > 0 ? nav / baseNav - 1 : 0
-    }
-
-    if (!Number.isFinite(unitsAfter)) {
-      unitsAfter = unitsBefore
-    }
-
-    rows.push({
-      ...item,
-      amount: round2(item.amount),
-      portfolioValue: round2(portfolioValue),
-      flow: round2(flow),
-      nav,
-      unitsBefore,
-      unitsAfter,
-      periodReturn,
-      cumulativeReturn,
-    })
-
-    prevNav = nav
-    prevUnits = unitsAfter
-  })
-
-  return rows
 }

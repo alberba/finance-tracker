@@ -1636,7 +1636,13 @@ export const useSyncStore = defineStore('sync', () => {
         entityType: command.entityType,
         entityId: id,
         changeType: 'update',
-        payload: JSON.stringify(entity),
+        // A tracking link's row says which instrument, not what it is: until the catalog
+        // comes, it keeps what the command said, so the instrument is never nameless.
+        payload: JSON.stringify(
+          command.entityType === 'userInstrument'
+            ? { ...(command.action === 'create' ? command.data : command.patch), ...entity }
+            : entity,
+        ),
       }
     }
     return null

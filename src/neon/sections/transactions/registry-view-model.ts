@@ -453,8 +453,9 @@ export function categoryBreakdown(
   }
 }
 
-/** What the empty ledger says: nothing this year, or nothing that matches. */
-export function emptyLedgerText(year: number, yearCount: number): string {
+/** What the empty ledger says: nothing this year, or nothing that matches (in any year, for null). */
+export function emptyLedgerText(year: number | null, yearCount: number): string {
+  if (year === null) return 'Ningún movimiento coincide con estos filtros.'
   return yearCount
     ? `Ningún movimiento de ${year} coincide con estos filtros.`
     : `Aún no hay movimientos en ${year}.`
@@ -795,7 +796,7 @@ export interface MonthCell {
   total: string
   /** The net went below zero; only while every type shows. */
   negative: boolean
-  /** A month still to come: it cannot be picked. */
+  /** A month still to come without movements: it cannot be picked. */
   future: boolean
 }
 
@@ -817,7 +818,7 @@ export function monthCells(
       name: formatMonthName(month).slice(0, 3).toLowerCase(),
       total: rows.length ? filterSummary(rows, types, currency).total : '—',
       negative: !chosenType(types) && net < 0,
-      future: year > todayYear || (year === todayYear && month > todayMonth),
+      future: !rows.length && (year > todayYear || (year === todayYear && month > todayMonth)),
     }
   })
 }

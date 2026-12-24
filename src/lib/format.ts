@@ -11,6 +11,8 @@ import { monthIndex, type Month } from './month'
 export const MINUS = '−'
 const NBSP = ' '
 const MISSING = '—'
+/** As many as a unit price keeps (`formatUnitPrice`). */
+const MAX_AXIS_DIGITS = 12
 
 const MONTH_NAMES = [
   'enero',
@@ -97,17 +99,29 @@ export function formatMoney(value: unknown, currency = 'EUR'): string {
   return formatter ? withMinus(formatter.format(numeric)) : `${formatNumber(numeric, 2)} ${code}`
 }
 
-/** "1,2 mil €", "2,5 M €": chart axes, where the full amount would not fit. */
-export function formatCompactMoney(value: unknown, currency = 'EUR'): string {
+/** "1,2 mil €", "2,5 M €": where the full amount would not fit. */
+export function formatCompactMoney(value: unknown, currency = 'EUR', maxDigits = 1): string {
   const code = currency.toUpperCase()
   const formatter = cachedFormatter({
     style: 'currency',
     currency: code,
     notation: 'compact',
     minimumFractionDigits: 0,
-    maximumFractionDigits: 1,
+    maximumFractionDigits: maxDigits,
   })
   return formatter ? withMinus(formatter.format(toNumber(value))) : formatMoney(value, code)
+}
+
+/**
+ * The marks of a chart axis, compact, with as few decimals as tell them apart: "6,5 mil €" and
+ * "7 mil €", but "6,5 mil €" and "6,52 mil €".
+ */
+export function formatAxisMoney(values: readonly number[], currency = 'EUR'): string[] {
+  const marks = new Set(values).size
+  for (let digits = 1; ; digits += 1) {
+    const labels = values.map((value) => formatCompactMoney(value, currency, digits))
+    if (digits === MAX_AXIS_DIGITS || new Set(labels).size === marks) return labels
+  }
 }
 
 /** "18.420": rounded to whole units, thousands always grouped, for dense tables. */

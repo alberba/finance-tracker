@@ -124,7 +124,8 @@ function search(): void {
         <div class="gap-sibling flex items-center">
           <h1
             id="dashboard-title"
-            class="text-text motion-safe:animate-rise font-sans text-[26px] leading-[1.15] font-extrabold tracking-tight text-balance"
+            tabindex="-1"
+            class="text-text motion-safe:animate-rise font-sans text-[26px] leading-[1.15] font-extrabold tracking-tight text-balance outline-none"
           >
             Dashboard
           </h1>
@@ -275,7 +276,6 @@ function search(): void {
         <DashboardMonthCard
           v-else-if="item.id === 'month'"
           :month="viewModel.month"
-          :pending-count="viewModel.pending.count"
           class="h-full"
         />
         <DashboardRecentCard

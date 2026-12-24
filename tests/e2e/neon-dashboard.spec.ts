@@ -209,7 +209,9 @@ test('aplica una fecha de inicio de otro año y la conserva al volver al Dashboa
   await expect(trigger).toHaveAccessibleName('Periodo de los gráficos: desde mayo 2025')
   await expect(trigger).toBeFocused()
   await expect(card(page, 'Patrimonio').getByRole('slider')).toHaveAccessibleName(/mayo 2025/)
-  await expect(card(page, 'Inversiones').getByRole('slider')).toHaveAccessibleName(/mayo 2025/)
+  await expect(
+    card(page, 'Inversiones').getByRole('slider', { name: /^Evolución/ }),
+  ).toHaveAccessibleName(/mayo 2025/)
 
   await tracker.openBudget()
   await tracker.openDashboard()
@@ -229,7 +231,9 @@ test.describe('a principios de año', () => {
     tracker,
   }) => {
     await expect(tracker.dashboardSection).toBeVisible()
-    const charts = ['Patrimonio', 'Inversiones'].map((name) => card(page, name).getByRole('slider'))
+    const charts = ['Patrimonio', 'Inversiones'].map((name) =>
+      card(page, name).getByRole('slider', { name: /^Evolución/ }),
+    )
     for (const chart of charts)
       await expect(chart).toHaveAccessibleName(/de enero 2026 a enero 2027/)
     await expect(card(page, 'Patrimonio').getByText('este mes')).toBeVisible()
@@ -247,19 +251,30 @@ test.describe('a principios de año', () => {
   })
 })
 
-test('va a una sección desde el enlace de un bloque y vuelve con atrás', async ({
+test('va a una sección desde el enlace de un bloque y vuelve con atrás, con el foco en su título', async ({
   page,
   tracker,
 }) => {
-  await card(page, 'Gasto por categoría').getByRole('link', { name: 'Ir a Presupuesto' }).click()
+  await card(page, 'Gasto por categoría')
+    .getByRole('link', { name: 'Ir a Presupuesto' })
+    .press('Enter')
   await expect(page).toHaveURL(/\/presupuesto$/)
   await expect(page.locator('#budget')).toBeVisible()
+  await expect(page).toHaveTitle('Presupuesto · Finance Tracker')
+  await expect(page.locator('#budget').getByRole('heading', { level: 1 })).toBeFocused()
 
   await page.goBack()
   await expect(page).toHaveURL(/\/$/)
   await expect(
     tracker.dashboardSection.getByRole('heading', { level: 1, name: 'Dashboard' }),
-  ).toBeVisible()
+  ).toBeFocused()
+  await expect(page).toHaveTitle('Dashboard · Finance Tracker')
+
+  // The menu keeps the focus: it is still there.
+  const menuEntry = page.getByRole('button', { name: 'Objetivos', exact: true })
+  await menuEntry.press('Enter')
+  await expect(page.locator('#goals')).toBeVisible()
+  await expect(menuEntry).toBeFocused()
 })
 
 test('guarda el tamaño y los widgets del inicio y permite restablecerlos tras recargar', async ({
@@ -332,10 +347,7 @@ test.describe('pasada la medianoche en Madrid, aún el día anterior en UTC', ()
   test('Inicio ya está en el mes nuevo', async ({ page, tracker }) => {
     await expect(tracker.dashboardSection).toBeVisible()
     await expect(
-      card(page, 'Te quedan')
-        .getByRole('group', { name: 'Gastos, últimos seis meses' })
-        .getByRole('button')
-        .last(),
-    ).toHaveAccessibleName(/^jul: /)
+      card(page, 'Te quedan').getByRole('slider', { name: 'Gastos, últimos seis meses' }),
+    ).toHaveAttribute('aria-valuetext', /^jul: /)
   })
 })

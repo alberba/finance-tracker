@@ -6,6 +6,7 @@ import NeonMovementDetail from '../../src/neon/sections/transactions/NeonMovemen
 import { movementDetail } from '../../src/neon/sections/transactions/registry-view-model'
 import type { Transaction } from '../../src/scripts/types'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
+import { buttonByText } from '../helpers/buttons'
 
 vi.mock('../../src/lib/client/movement-commands', async () => {
   const { Effect } = await import('effect')
@@ -403,7 +404,9 @@ describe('NeonMovementDetail: edición de una operación de inversión (#684)', 
     declared: false,
   }
 
-  it('recalcula el importe y actualiza la operación al guardar', async () => {
+  const stored = () => useFinancialStateStore().transactions.find(({ id }) => id === buy.id)
+
+  async function openTrade(others: Transaction[]) {
     const store = useFinancialStateStore()
     store.commitState((draft) => {
       draft.accounts = [
@@ -414,9 +417,20 @@ describe('NeonMovementDetail: edición de una operación de inversión (#684)', 
         ...draft.categories,
         { id: 'Cripto', kind: 'investment', name: 'Cripto', sortOrder: 0 },
       ]
-      draft.transactions = [{ ...buy }]
+      draft.instruments = [
+        {
+          id: 'inst-btc',
+          type: 'crypto',
+          symbol: 'BTC',
+          market: 'cripto',
+          currency: 'EUR',
+          active: true,
+        },
+      ]
+      draft.transactions = [{ ...buy }, ...others]
     })
-    const movement = store.transactions[0]
+    const movement = stored()
+    if (!movement) throw new Error('Falta la compra')
     const wrapper = mount(NeonMovementDetail, {
       attachTo: document.body,
       global: { plugins: [pinia] },
@@ -432,10 +446,15 @@ describe('NeonMovementDetail: edición de una operación de inversión (#684)', 
       },
     })
     wrappers.push(wrapper)
+    return wrapper
+  }
 
-    const edit = wrapper.findAll('button').find((button) => button.text() === 'Editar')
-    if (!edit) throw new Error('Falta el botón Editar')
-    await edit.trigger('click')
+  it('recalcula el importe y actualiza la operación al guardar', async () => {
+    const wrapper = await openTrade([
+      { ...buy, id: 'before', date: '2026-01-10', month: 1, units: 2 },
+    ])
+
+    await buttonByText(wrapper, 'Editar').trigger('click')
     await wrapper.get('input[name="units"]').setValue('1.002')
     await wrapper.get('input[name="unitPrice"]').setValue('60000')
     // The fee is money («1.002» is a thousand and two); units and price are not.
@@ -445,7 +464,7 @@ describe('NeonMovementDetail: edición de una operación de inversión (#684)', 
     await sell.trigger('click')
     await wrapper.get('form').trigger('submit')
 
-    expect(store.transactions[0]).toMatchObject({
+    expect(stored()).toMatchObject({
       id: 'tx-btc',
       side: 'sell',
       units: 1.002,
@@ -454,5 +473,32 @@ describe('NeonMovementDetail: edición de una operación de inversión (#684)', 
       amount: -59118,
       description: 'Venta 1.002 BTC',
     })
+  })
+
+  const laterSale: Transaction = { ...buy, id: 'sale', date: '2026-04-20', month: 4, side: 'sell' }
+  const uncovered = 'Faltarían 0,001 títulos de BTC el 20 de abril'
+
+  it('no elimina a la primera una compra que deja una venta posterior sin títulos', async () => {
+    const wrapper = await openTrade([laterSale])
+    await buttonByText(wrapper, 'Eliminar').trigger('click')
+
+    expect(wrapper.get('[role="alertdialog"]').text()).toContain(uncovered)
+    expect(wrapper.emitted('delete')).toBeUndefined()
+
+    await buttonByText(wrapper, 'Eliminar igualmente').trigger('click')
+    expect(wrapper.emitted('delete')).toHaveLength(1)
+  })
+
+  it('no guarda a la primera una edición que deja una venta posterior sin títulos', async () => {
+    const wrapper = await openTrade([laterSale])
+    await buttonByText(wrapper, 'Editar').trigger('click')
+    await typeDate(wrapper, '01/05/2026')
+    await wrapper.get('form').trigger('submit')
+
+    expect(wrapper.get('[role="alertdialog"]').text()).toContain(uncovered)
+    expect(stored()?.date).toBe('2026-03-12')
+
+    await buttonByText(wrapper, 'Guardar igualmente').trigger('click')
+    expect(stored()?.date).toBe('2026-05-01')
   })
 })

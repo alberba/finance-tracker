@@ -7,6 +7,8 @@
 // costó cada cosa que la cuenta tenía en ese momento, y después cada parte suma
 // solo sus propios movimientos.
 
+import { round8 } from '../../lib/number'
+
 /** An investment movement as the account's money sees it. */
 export interface AccountMove {
   /** The instrument it moves units of; null when it forms no position. */
@@ -17,7 +19,7 @@ export interface AccountMove {
   units: number
   /** What the units bought cost; 0 for a sale. */
   cost: number
-  /** What the account's value moved by. */
+  /** What the account's value moved by; for what it began with, its part of the opening balance. */
   amount: number
 }
 
@@ -37,24 +39,67 @@ export interface UnquotedValues {
   other: number
 }
 
-/** Average cost of the units still held once every move up to `at` has happened. */
+/** The units held of something and what they cost. */
+export interface HeldCost {
+  units: number
+  cost: number
+}
+
+/**
+ * What is held after an operation of `units` (negative for a sale). A sale takes
+ * its part of the cost with it, so the average of what is left stays the same.
+ * Units sold before they were written down keep no cost of the ones that cover them.
+ */
+export function afterTrade(held: HeldCost, units: number, cost: number): HeldCost {
+  const left = held.units + units
+  if (round8(left) <= 0) return { units: left, cost: 0 }
+  if (units < 0) return { units: left, cost: (held.cost * left) / held.units }
+  return { units: left, cost: held.units < 0 ? (cost * left) / units : held.cost + cost }
+}
+
+/**
+ * Cost of the units still held once every move up to `at` has happened.
+ * `moves` come in the order they happened.
+ */
 export function costOfHeld(moves: readonly AccountMove[], at: number): Map<string, number> {
-  const totals = new Map<string, { units: number; bought: number; cost: number }>()
-  for (const move of moves) {
-    if (move.instrumentId === null || move.at > at) continue
-    const total = totals.get(move.instrumentId) ?? { units: 0, bought: 0, cost: 0 }
-    totals.set(move.instrumentId, total)
-    total.units += move.units
-    if (move.units > 0) {
-      total.bought += move.units
-      total.cost += move.cost
-    }
+  const held = new Map<string, HeldCost>()
+  for (const { instrumentId, at: moment, units, cost } of moves) {
+    if (instrumentId === null || moment > at) continue
+    held.set(instrumentId, afterTrade(held.get(instrumentId) ?? { units: 0, cost: 0 }, units, cost))
   }
   return new Map(
-    [...totals]
-      .filter(([, { units, bought }]) => bought > 0 && units > 1e-8)
-      .map(([id, { units, bought, cost }]) => [id, (cost / bought) * units]),
+    [...held].filter(([, { units }]) => round8(units) > 0).map(([id, { cost }]) => [id, cost]),
   )
+}
+
+/**
+ * What is left of what went in when nothing has been quoted nor closed. Units that were
+ * written down leave at their average cost, so what they earned is not taken out of the
+ * rest; those that never were come out of the money with no instrument, at what they were
+ * sold for, and may leave it below zero.
+ */
+export function valuesAtCost({
+  moves,
+  startingCash,
+  unquoted,
+}: Omit<UnquotedInput, 'close'>): UnquotedValues {
+  const held = new Map<string, HeldCost>()
+  let other = startingCash
+  for (const { instrumentId, units, amount } of moves) {
+    if (instrumentId === null) {
+      other += amount
+      continue
+    }
+    const before = held.get(instrumentId) ?? { units: 0, cost: 0 }
+    const after = afterTrade(before, units, amount)
+    held.set(instrumentId, after)
+    if (units >= 0) other += amount - (after.cost - before.cost)
+    else other += (amount * Math.max(0, -units - Math.max(0, before.units))) / -units
+  }
+  const byInstrument = new Map(unquoted.map((id) => [id, held.get(id)?.cost ?? 0]))
+  // A purchase of what an earlier year had sold too much of leaves no position: its money stays.
+  const left = sum([...held.values()].map(({ cost }) => cost)) - sum(byInstrument.values())
+  return { byInstrument, other: other + left }
 }
 
 export const sum = (values: Iterable<number>) =>
