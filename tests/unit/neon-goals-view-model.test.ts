@@ -291,7 +291,7 @@ describe('monthly saving and a new goal', () => {
       text: 'No te cabe: tu presupuesto deja 150\u00a0€ libres al mes y faltan 62\u00a0€.',
       fits: false,
     })
-    expect(newGoalFit(0, 18, 150)).toEqual({ needed: 0, text: 'Pon cuánto necesitas.', fits: true })
+    expect(newGoalFit(0, 18, 150)).toBeNull()
   })
 
   it('refuses a target above the maximum', () => {

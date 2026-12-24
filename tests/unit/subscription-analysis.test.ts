@@ -4,6 +4,7 @@ import {
   annualizeSubscription,
   buildSubscriptionAnalysis,
   monthlyEquivalent,
+  projectSubscriptionCharges,
 } from '../../src/domain/subscriptions/analysis'
 import type { Subscription } from '../../src/scripts/types'
 
@@ -15,7 +16,7 @@ function subscription(overrides: Partial<Subscription> = {}): Subscription {
     accountId: 'revolut',
     categoryId: 'Ocio',
     frequency: 'monthly',
-    startDate: '2026-01-01',
+    startDate: '2026-01-20',
     nextChargeDate: '2026-08-20',
     active: true,
     ...overrides,
@@ -82,6 +83,16 @@ describe('análisis de suscripciones', () => {
       '2026-01-31',
       '2026-02-28',
     ])
+  })
+
+  it('un cobro de febrero no cambia el día de los siguientes', () => {
+    const charges = projectSubscriptionCharges(
+      [subscription({ startDate: '2027-01-31', nextChargeDate: '2027-02-28' })],
+      '2027-02-10',
+      '2027-05-01',
+    )
+
+    expect(charges.map((charge) => charge.date)).toEqual(['2027-02-28', '2027-03-31', '2027-04-30'])
   })
 
   it('incluye todas las ocurrencias dentro de los próximos 30 días', () => {
