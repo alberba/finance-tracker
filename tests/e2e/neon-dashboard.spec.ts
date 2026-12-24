@@ -306,3 +306,17 @@ test('guarda el tamaño y los widgets del inicio y permite restablecerlos tras r
   await expect(card(page, 'Objetivos')).toBeVisible()
   await expect(monthWidget).toHaveCSS('--w', '2')
 })
+
+test.describe('pasada la medianoche en Madrid, aún el día anterior en UTC', () => {
+  test.use({ timezoneId: 'Europe/Madrid', fixedTime: '2026-06-30T22:30:00Z' })
+
+  test('Inicio ya está en el mes nuevo', async ({ page, tracker }) => {
+    await expect(tracker.dashboardSection).toBeVisible()
+    await expect(
+      card(page, 'Te quedan')
+        .getByRole('group', { name: 'Gastos, últimos seis meses' })
+        .getByRole('button')
+        .last(),
+    ).toHaveAccessibleName(/^jul: /)
+  })
+})

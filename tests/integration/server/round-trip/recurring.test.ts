@@ -6,6 +6,7 @@ import { useRecurringStore } from '../../../../src/stores/recurring'
 import { startRoundTrip, type RoundTrip } from './harness'
 import { runWithDb } from '../../../../src/db/database'
 import { seedRentPending } from './harness'
+import { materializeDueOccurrences } from '../../../../src/lib/server/recurring/occurrences'
 
 describe('round trip: recurring rules and pending movements', () => {
   let trip: RoundTrip | undefined
@@ -14,6 +15,8 @@ describe('round trip: recurring rules and pending movements', () => {
 
   afterEach(() => {
     trip?.cleanup()
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
     delete (window as Window & { __FINANCE_TODAY__?: string }).__FINANCE_TODAY__
   })
 
@@ -97,6 +100,26 @@ describe('round trip: recurring rules and pending movements', () => {
       ]),
     )
     expect(await trip.pending()).toEqual([])
+  })
+
+  it('lo que vence hoy sale pasada la medianoche del usuario y el servidor, aún en ayer, no lo duplica', async () => {
+    vi.stubEnv('TZ', 'Europe/Madrid')
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-02-28T23:30:00Z') })
+    trip = await startRoundTrip(async (db, userId) => {
+      await seedRentPending(db, userId, 'cash-rent')
+    })
+    const dueDates = (state: { pendingMovements: { occurrenceDate: string }[] }) =>
+      state.pendingMovements.map((item) => item.occurrenceDate).toSorted()
+
+    expect(await useRecurringStore().refreshPending()).toBe(1)
+    expect(dueDates(await trip.reload())).toEqual(['2026-02-01', '2026-03-01'])
+
+    await runWithDb(trip.testDb.db, materializeDueOccurrences(trip.userId))
+    vi.setSystemTime(new Date('2026-03-01T10:00:00Z'))
+    await runWithDb(trip.testDb.db, materializeDueOccurrences(trip.userId))
+    const reloaded = await trip.reload()
+    expect(dueDates(reloaded)).toEqual(['2026-02-01', '2026-03-01'])
+    expect(reloaded.recurringRules[0].nextOccurrenceDate).toBe('2026-04-01')
   })
 
   it('keeps a pending accounting month through sync and into the confirmed movement (#573)', async () => {

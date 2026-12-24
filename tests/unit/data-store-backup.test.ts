@@ -19,13 +19,14 @@ import { useDataStore } from '../../src/stores/data'
 function stubDom() {
   const reload = vi.fn()
   const click = vi.fn()
+  const anchor = { click, download: '' }
   vi.stubGlobal('document', {
     getElementById: () => null,
-    createElement: () => ({ click }),
+    createElement: () => anchor,
   })
   vi.stubGlobal('window', { location: { reload } })
   vi.stubGlobal('URL', { createObjectURL: () => 'blob:x', revokeObjectURL: vi.fn() })
-  return { reload, click }
+  return { reload, click, anchor }
 }
 
 const backupFile = { text: async () => '{"format":"finance-tracker/export"}' } as File
@@ -41,6 +42,7 @@ describe('useDataStore — JSON backup through sync', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()
     vi.mocked(isDemoMode).mockReturnValue(false)
@@ -53,6 +55,17 @@ describe('useDataStore — JSON backup through sync', () => {
     await useDataStore().exportJson()
 
     expect(click).toHaveBeenCalledTimes(1)
+  })
+
+  it('names the file after the day in the user zone', async () => {
+    vi.stubEnv('TZ', 'Europe/Madrid')
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-30T23:30:00Z') })
+    vi.mocked(fetchBackup).mockReturnValue(Effect.succeed({ ok: true, value: '{}' }))
+    const { anchor } = stubDom()
+
+    await useDataStore().exportJson()
+
+    expect(anchor.download).toBe('finance-tracker-2026-12-01.json')
   })
 
   it('does not download anything when the export fails', async () => {
