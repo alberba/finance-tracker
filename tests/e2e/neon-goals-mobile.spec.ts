@@ -37,6 +37,9 @@ async function createGoal(page: Page, name: string, amount: string, when: string
 
 test('reparte el ahorro entre los objetivos desde la hoja', async ({ page }) => {
   await createGoal(page, 'Colchón', '1.000', '1 año')
+  // With one goal there is nothing to share.
+  await expect(section(page).getByRole('button', { name: 'Repartir el ahorro' })).toBeHidden()
+  await createGoal(page, 'Coche', '6.000', '2 años')
 
   await section(page).getByRole('button', { name: 'Repartir el ahorro' }).click()
   const panel = page.getByRole('dialog', { name: 'Repartir el ahorro' })

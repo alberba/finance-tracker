@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { getCategoriesForType } from '../../../domain/transactions/categories'
 import { useScreenDiagnostic } from '../../reports/use-report-diagnostic'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 
 import { savingGoals } from '../../../lib/goals'
 import type { Goal } from '../../../scripts/types'
@@ -28,8 +28,8 @@ import {
 } from './view-model'
 
 // Objetivos (artboard «Objetivos · 2560 px», #441): one
-// column per savings goal, the most urgent first, and under them the selected
-// goal with the monthly amount it gets. «Repartir el ahorro» shares the
+// column per savings goal, the most urgent first, and under them (under its own card in
+// a narrow container) the selected goal with the monthly amount it gets. «Repartir el ahorro» shares the
 // monthly saving among the goals; «Nuevo objetivo» adds one.
 withDefaults(defineProps<{ isActive?: boolean }>(), { isActive: false })
 
@@ -93,6 +93,12 @@ function saveAmount(value: number): void {
   const plan = selectedPlan.value
   sliding.value = null
   if (!plan || value === plan.monthly) return
+  // The new amount can reorder the goals: the panel moves with its card, and a
+  // moved element drops the focus.
+  const focused = document.activeElement
+  void nextTick(() => {
+    if (focused instanceof HTMLElement && focused !== document.activeElement) focused.focus()
+  })
   goalsStore.setSavingGoalMonthlyAmounts(
     { [plan.id]: value },
     `${plan.name}: ${wholeEuros(value)} al mes.`,
@@ -164,7 +170,9 @@ function remove(): void {
         Objetivos
       </h1>
       <div class="gap-sibling flex flex-wrap">
-        <NeonButton v-if="plans.length" @click="splitOpen = true">Repartir el ahorro</NeonButton>
+        <NeonButton v-if="plans.length > 1" class="@max-lg:hidden" @click="splitOpen = true">
+          Repartir el ahorro
+        </NeonButton>
         <NeonButton variant="primary" @click="openForm(null)">
           <svg
             class="size-5"
@@ -187,28 +195,40 @@ function remove(): void {
     </NeonEmptyState>
 
     <template v-else>
+      <!-- Never more tracks than goals, so the columns fill the row and the
+           selected goal can span it. -->
       <ul
-        class="gap-card grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))]"
+        class="gap-card grid grid-cols-[repeat(auto-fill,minmax(max(220px,calc((100%+var(--spacing-card))/var(--goals)-var(--spacing-card)-1px)),1fr))] @max-lg:grid-cols-[minmax(0,1fr)]"
+        :style="{ '--goals': columns.length }"
         aria-label="Objetivos"
       >
-        <li v-for="column in columns" :key="column.id">
-          <NeonGoalColumn
-            :column="column"
-            :selected="column.id === selectedId"
-            @select="selectedId = column.id"
-          />
-        </li>
+        <template v-for="column in columns" :key="column.id">
+          <li>
+            <NeonGoalColumn
+              :column="column"
+              :selected="column.id === selectedId"
+              @select="selectedId = column.id"
+            />
+          </li>
+          <li
+            v-if="selected && selectedPlan && column.id === selectedId"
+            class="col-span-full @lg:order-last"
+          >
+            <NeonGoalSelected
+              :name="selectedPlan.name"
+              :goal="selected"
+              :amount="amount"
+              :changed="amount !== selectedPlan.monthly"
+              @slide="sliding = $event"
+              @save="saveAmount"
+              @edit="openForm(selectedPlan.id)"
+            />
+          </li>
+        </template>
       </ul>
-
-      <NeonGoalSelected
-        v-if="selected && selectedPlan"
-        :name="selectedPlan.name"
-        :goal="selected"
-        :amount="amount"
-        @slide="sliding = $event"
-        @save="saveAmount"
-        @edit="openForm(selectedPlan.id)"
-      />
+      <div v-if="plans.length > 1" class="flex justify-center @lg:hidden">
+        <NeonButton @click="splitOpen = true">Repartir el ahorro</NeonButton>
+      </div>
     </template>
 
     <NeonGoalSplitPanel

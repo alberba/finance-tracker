@@ -129,4 +129,21 @@ test.describe('Objetivos', () => {
     await removed
     await expect(section(page).locator('[data-empty-state]')).toBeVisible()
   })
+
+  test('ajusta la aportación con el teclado sin perder el foco al reordenarse', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.openGoals()
+    await createGoal(page, 'Colchón', '1.200', '1 año')
+    await createGoal(page, 'Coche', '1.200', '1 año')
+    const goals = section(page).locator('[data-goal-column]')
+    await expect(goals.first()).toContainText('Colchón')
+
+    const slider = section(page).getByRole('slider', { name: 'Aportas al mes' })
+    await slider.press('ArrowLeft')
+    // Late now, it goes first and takes its panel along.
+    await expect(goals.first()).toContainText('Coche')
+    await expect(slider).toBeFocused()
+  })
 })
