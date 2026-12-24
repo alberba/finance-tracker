@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { buildBudgetViewModel } from '../../src/domain/budget/view-model'
+import { dailyCumulative } from '../../src/domain/transactions/registry'
 import type { Month } from '../../src/lib/month'
 import {
   averageLabel,
@@ -8,7 +9,6 @@ import {
   categoryDetail,
   categoryStatus,
   chartLabel,
-  dailyCumulative,
   daysText,
   deltaText,
   detailReading,

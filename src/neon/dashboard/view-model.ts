@@ -20,6 +20,7 @@ import type {
 } from '../../scripts/types'
 import {
   accountingYear,
+  dailyCumulative,
   inPeriod,
   monthTotals,
   signedAmount,
@@ -535,20 +536,13 @@ function spendingPace(
   today: string,
 ): SpendingPace | null {
   if (period.phase === 'coming') return null
-  const day = period.phase === 'open' ? Number(today.slice(8, 10)) : 31
   const before = previous(period)
-  const spentUpTo = (target: Period) =>
-    round2(
-      transactions
-        .filter(
-          (tx) =>
-            isSpending(tx.type) && inPeriod(tx, target) && Number(tx.date.slice(8, 10)) <= day,
-        )
-        .reduce((sum, tx) => sum + Number(tx.amount || 0), 0),
-    )
-  const base = spentUpTo(before)
+  const days = daysIn(before)
+  const spent = dailyCumulative(transactions, period.year, period.month, reachedDay(period, today))
+  const earlier = dailyCumulative(transactions, before.year, before.month, days)
+  const base = earlier[Math.min(spent.length, days) - 1]
   if (base <= 0) return null
-  const change = ((spentUpTo(period) - base) / base) * 100
+  const change = ((spent[spent.length - 1] - base) / base) * 100
   const open = period.phase === 'open'
   const against = formatMonthName(before.month).toLowerCase()
   if (Math.abs(change) < SAME_PACE) {
@@ -567,20 +561,13 @@ function spendingPace(
   }
 }
 
-/** Spending added up day by day, through `upTo`, of the expenses counted in `target`. */
-function cumulativeSpending(transactions: Transaction[], target: Period, upTo: number): number[] {
-  const byDay = new Array<number>(upTo).fill(0)
-  for (const tx of transactions) {
-    if (!isSpending(tx.type) || !inPeriod(tx, target)) continue
-    const day = Math.min(Math.max(Number(tx.date.slice(8, 10)) || 1, 1), upTo)
-    byDay[day - 1] += Number(tx.amount || 0)
-  }
-  let total = 0
-  return byDay.map((amount) => (total = round2(total + amount)))
-}
-
 function daysIn({ year, month }: Period): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate()
+}
+
+/** The last day of the month there is spending to show for: today's while it is open. */
+function reachedDay(period: ReturnType<typeof shownPeriod>, today: string): number {
+  return period.phase === 'open' ? Number(today.slice(8, 10)) : daysIn(period)
 }
 
 function paceChart(
@@ -592,9 +579,13 @@ function paceChart(
   if (period.phase === 'coming') return null
   const days = daysIn(period)
   const before = previous(period)
-  const upTo = period.phase === 'open' ? Math.min(Number(today.slice(8, 10)), days) : days
-  const current = cumulativeSpending(transactions, period, upTo)
-  const earlier = cumulativeSpending(transactions, before, daysIn(before))
+  const current = dailyCumulative(
+    transactions,
+    period.year,
+    period.month,
+    reachedDay(period, today),
+  )
+  const earlier = dailyCumulative(transactions, before.year, before.month, daysIn(before))
   if (!current.at(-1) && !earlier.at(-1)) return null
   const series = (target: Period, values: number[]) => ({
     name: formatMonthName(target.month).toLowerCase(),

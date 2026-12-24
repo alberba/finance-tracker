@@ -14,6 +14,7 @@ import { wealthTimeline } from '../../src/neon/sections/wealth/evolution-range'
 import { closingEdits, holdings, monthTotals } from '../../src/neon/sections/wealth/view-model'
 import type { Instrument, Quote, State, Transaction } from '../../src/scripts/types'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
+import { useMarketStore } from '../../src/stores/market'
 import { useWealthStore } from '../../src/stores/wealth'
 import { createTestPinia } from '../helpers/pinia'
 import { makeState } from '../helpers/state'
@@ -525,4 +526,20 @@ describe('vender lo que cotiza', () => {
       expect([read([sell(4)]), read([sell(10)])]).toEqual([before, before])
     },
   )
+})
+
+describe('el día de hoy', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+  })
+
+  it('cambia de mes a medianoche en la zona del usuario, no en UTC', () => {
+    vi.stubEnv('TZ', 'Europe/Madrid')
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-31T22:30:00Z') })
+    setActivePinia(createTestPinia())
+    useFinancialStateStore().replaceState(portfolio())
+
+    expect(useMarketStore().investmentToday).toMatchObject({ year: 2026, month: 4 })
+  })
 })

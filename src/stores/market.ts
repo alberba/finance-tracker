@@ -16,11 +16,11 @@ import {
   normalizeSymbol,
   quoteSourceKey,
 } from '../domain/investment/symbol-matching'
-import { todayISO } from '../domain/recurring/occurrences'
 import { fetchExchangeRates, fetchMarketQuotes } from '../services/market-api'
 import { runClientHttp } from '../lib/client/runtime'
 import { recallRates, rememberQuotes, rememberRates } from '../lib/client/market-memory'
 import type { Instrument, InstrumentType, State } from '../scripts/types'
+import { todayISO } from '../scripts/utils'
 import { newId } from '../lib/client/ids'
 import { syncCreate, syncUpdate, syncRemove } from '../lib/client/command-mapping'
 import { isReadOnlyDemoActive } from '../lib/client/demo-source'
