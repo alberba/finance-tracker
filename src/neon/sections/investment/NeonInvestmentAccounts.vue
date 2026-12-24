@@ -23,7 +23,7 @@ import {
 // weight, value, result, and how it did in the period; an account carries no
 // symbol (ADR 0011). By instrument: the instrument summed over its accounts.
 // By type: the same, under a heading per instrument type, which has no detail
-// of its own. The whole row opens its detail (the account's or the
+// of its own and sums its instruments when there are several. The whole row opens its detail (the account's or the
 // instrument's); the name is the button keyboards and screen readers use.
 const props = defineProps<{
   list: CoverList
@@ -226,7 +226,7 @@ function onSort(_group: string, value: SortKey | SortDirection): void {
           :data-investment-instrument="row.id"
           @click="emit('open', row.id)"
         >
-          <NeonInvestmentInstrumentCells :row="row" @open="emit('open', row.id)" />
+          <NeonInvestmentInstrumentCells :row="row" show-type @open="emit('open', row.id)" />
         </li>
       </ul>
       <ul v-else class="m-0 list-none p-0">
@@ -243,29 +243,31 @@ function onSort(_group: string, value: SortKey | SortDirection): void {
             <h3 class="text-label tracking-label m-0 font-extrabold uppercase">
               {{ section.title }}
             </h3>
-            <span class="text-soft text-note text-end font-bold tabular-nums">
-              {{ section.rows.length }}
-            </span>
-            <span class="text-soft text-note font-bold tabular-nums">
-              {{ section.summary.weight }}
-            </span>
-            <span class="font-display text-figure-row text-end font-semibold tabular-nums">
-              {{ section.summary.value }}
-            </span>
-            <span class="gap-bond flex flex-col items-end text-end">
-              <span
-                class="font-display text-figure-row font-semibold tabular-nums"
-                :class="TONE_TEXT[section.summary.tone]"
-              >
-                {{ section.summary.gain }}
+            <template v-if="section.rows.length > 1">
+              <span class="text-soft text-note text-end font-bold tabular-nums">
+                {{ section.rows.length }}
               </span>
-              <span
-                class="text-note font-extrabold tabular-nums"
-                :class="TONE_TEXT[section.summary.tone]"
-              >
-                {{ section.summary.ret }}
+              <span class="text-soft text-note font-bold tabular-nums">
+                {{ section.summary.weight }}
               </span>
-            </span>
+              <span class="font-display text-figure-row text-end font-semibold tabular-nums">
+                {{ section.summary.value }}
+              </span>
+              <span class="gap-bond flex flex-col items-end text-end">
+                <span
+                  class="font-display text-figure-row font-semibold tabular-nums"
+                  :class="TONE_TEXT[section.summary.tone]"
+                >
+                  {{ section.summary.gain }}
+                </span>
+                <span
+                  class="text-note font-extrabold tabular-nums"
+                  :class="TONE_TEXT[section.summary.tone]"
+                >
+                  {{ section.summary.ret }}
+                </span>
+              </span>
+            </template>
           </div>
           <ul class="m-0 list-none p-0">
             <li

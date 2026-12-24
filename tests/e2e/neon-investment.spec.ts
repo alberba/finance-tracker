@@ -253,10 +253,8 @@ test.describe('Inversión', () => {
     await expect(position).toContainText(conversion)
 
     await tracker.investmentSection.getByRole('link', { name: 'VWCE' }).click()
-    await expect(tracker.instrumentTotal).toContainText('2.810,40')
-    await expect(tracker.investmentSection.locator('[data-instrument-position]')).toContainText(
-      conversion,
-    )
+    await expect(tracker.instrumentPositions).toContainText('2.810,40')
+    await expect(tracker.instrumentPositions).toContainText(conversion)
   })
 
   test('la cartera a mercado vale lo mismo en Inversión, Dashboard y Patrimonio, y el cierre de mes no la usa', async ({
@@ -311,10 +309,10 @@ test.describe('Inversión', () => {
     await expect(
       tracker.investmentSection.getByRole('heading', { name: 'Cotización' }),
     ).toBeVisible()
-    const positions = tracker.investmentSection.locator('[data-instrument-position]')
+    const positions = tracker.instrumentPositions
     await expect(positions).toContainText('Fondos Indexados')
     await expect(positions).toContainText('15')
-    await expect(tracker.instrumentTotal).toContainText('1.950,00')
+    await expect(tracker.instrumentPositions).toContainText('1.950,00')
     await expect(tracker.investmentSection.locator('[data-instrument-count]')).toHaveText(
       '2 operaciones',
     )
@@ -322,7 +320,7 @@ test.describe('Inversión', () => {
 
     await tracker.reload()
     await expect(tracker.investmentSection.getByRole('heading', { level: 1 })).toHaveText('VWCE')
-    await expect(tracker.instrumentTotal).toContainText('1.950,00')
+    await expect(tracker.instrumentPositions).toContainText('1.950,00')
 
     // The reload kept the history entry: the arrow still goes back to the account it came from.
     await tracker.investmentSection.getByRole('link', { name: 'Volver a Inversión' }).click()
@@ -330,6 +328,31 @@ test.describe('Inversión', () => {
     await expect(
       tracker.investmentSection.getByRole('heading', { name: 'Posiciones' }),
     ).toBeVisible()
+  })
+
+  test('una cuenta con un solo instrumento no lista posiciones y lo abre desde su cotización', async ({
+    page,
+    tracker,
+  }) => {
+    await serveLateQuotes(page)
+    await tracker.goto()
+    await editScenarioState(page, (state) => {
+      const crypto = state.accounts.find((account) => account.name === 'Crypto')!
+      crypto.openingBalance = 0
+    })
+    await tracker.openInvestment()
+    await tracker.investmentSection.getByRole('button', { name: 'Ver Crypto' }).click()
+
+    await expect(
+      tracker.investmentSection.getByRole('heading', { name: 'Tu posición' }),
+    ).toBeVisible()
+    await expect(
+      tracker.investmentSection.getByRole('heading', { name: 'Posiciones' }),
+    ).toHaveCount(0)
+    await expect(tracker.investmentSection.getByText('Retrasado', { exact: true })).toBeVisible()
+    await tracker.investmentSection.getByRole('link', { name: /^BTC/ }).click()
+    await expect(page).toHaveURL(/\/inversion\?instrumento=[^&]+$/)
+    await expect(tracker.investmentSection.getByRole('heading', { level: 1 })).toHaveText(/BTC/)
   })
 
   test('agrupa la portada por instrumento y por tipo, recuerda la elección y abre el instrumento', async ({
@@ -382,7 +405,26 @@ test.describe('Inversión', () => {
     await etf.getByRole('button', { name: 'Ver VWCE' }).click()
     await expect(page).toHaveURL(/\/inversion\?instrumento=[^&]+$/)
     await expect(tracker.investmentSection.getByRole('heading', { level: 1 })).toHaveText('VWCE')
-    await expect(tracker.instrumentTotal).toContainText('1.950,00')
+    await expect(tracker.instrumentPositions).toContainText('1.950,00')
+  })
+
+  test('los movimientos de años anteriores están plegados y se abren desde su cabecera', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.goto()
+    await holdVwceInFondos(page)
+    await editScenarioState(page, (state) => {
+      const bought = state.transactions.find((tx) => tx.description === 'Compra 10 VWCE')!
+      state.transactions.push({ ...bought, id: 'e2e-buy-2025', date: '2025-11-12', month: 11 })
+    })
+    await tracker.openInvestment()
+    await tracker.investmentSection.getByRole('button', { name: 'Ver Fondos Indexados' }).click()
+
+    await expect(tracker.investmentMovement('12 feb')).toBeVisible()
+    await expect(tracker.investmentMovement('12 nov')).toHaveCount(0)
+    await tracker.investmentSection.getByRole('button', { name: /^2025 · 1 operación/ }).click()
+    await expect(tracker.investmentMovement('12 nov')).toBeVisible()
   })
 
   test('edita una compra y elimina varias compras desde los movimientos de una cuenta', async ({

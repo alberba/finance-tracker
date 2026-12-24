@@ -51,6 +51,8 @@ const props = defineProps<{
   returns: Record<ReturnMode, { text: string; tone: Tone }>
   list: CoverList
   cards: readonly Card[]
+  /** One line for the cards with nothing to tell. */
+  quiet: string
   /** The cover is coming in: the rows follow the sheet (see the section). */
   entering: boolean
 }>()
@@ -114,21 +116,22 @@ const maxWeight = computed(() =>
 )
 
 const menu = computed(() => groupingMenu(props.list.grouping))
-const typeLabel = (row: Row): string | null => ('typeLabel' in row ? row.typeLabel : null)
+// By type, the heading over the row already says it.
+const typeLabel = (row: Row): string | null =>
+  props.list.grouping === 'instrument' && 'typeLabel' in row ? row.typeLabel : null
 
 // Each card at the foot of the sheet reads as one figure: its first row, with
-// the last one under it («Recuperación · 3 meses»). A card of a single row
-// (no fall worth telling) gives that row's label instead.
+// the last one under it («Recuperación · 3 meses»).
 const tiles = computed(() =>
   props.cards.map((card) => {
     const [first, ...rest] = card.rows
-    const last = rest.at(-1)
+    const last = rest.at(-1)!
     return {
       id: card.id,
       title: card.title,
-      value: first?.value ?? '—',
-      tone: first?.tone ?? 'neutral',
-      note: last ? `${last.label} · ${last.value}` : (first?.label ?? ''),
+      value: first.value,
+      tone: first.tone,
+      note: `${last.label} · ${last.value}`,
     }
   }),
 )
@@ -364,7 +367,10 @@ const BLEED = '-mx-gutter'
             <h3 class="text-muted text-label tracking-label m-0 font-extrabold uppercase">
               {{ item.section.title }}
             </h3>
-            <span class="text-meta gap-item flex items-baseline font-bold whitespace-nowrap">
+            <span
+              v-if="item.section.rows.length > 1"
+              class="text-meta gap-item flex items-baseline font-bold whitespace-nowrap"
+            >
               <span class="text-soft tabular-nums">{{ item.section.summary.weight }}</span>
               <span class="font-display tabular-nums">{{ item.section.summary.value }}</span>
               <span class="tabular-nums" :class="TONE_TEXT[item.section.summary.tone]">
@@ -424,9 +430,13 @@ const BLEED = '-mx-gutter'
             </button>
           </li>
         </template>
+        <li v-if="quiet" class="text-muted text-meta py-sibling font-semibold">{{ quiet }}</li>
       </ul>
-      <!-- The worst fall and the fees, one figure each; a tap opens its panel. -->
-      <div class="gap-item pbs-sibling grid flex-none grid-cols-2">
+      <!-- The worst fall and the fees, one figure each, when there are any; a tap opens its panel. -->
+      <div
+        v-if="tiles.length"
+        class="gap-item pbs-sibling grid flex-none auto-cols-fr grid-flow-col"
+      >
         <button
           v-for="tile in tiles"
           :key="tile.id"

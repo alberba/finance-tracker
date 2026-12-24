@@ -5,6 +5,7 @@ import { diagnosePositions } from '../../src/neon/sections/investment/position-d
 import type { Month } from '../../src/lib/month'
 import {
   compactChart,
+  coverCards,
   dropRows,
   feeRows,
   leadFigure,
@@ -305,12 +306,24 @@ describe('maxDrawdown y dropRows', () => {
     ])
   })
 
-  it('sin recuperar, o sin caídas, lo dice', () => {
+  it('una caída sin recuperar lo dice', () => {
     const rows = dropRows(maxDrawdown([0, 20, 5]), [1000, 1200, 1050])
     expect(rows[2]).toEqual({ label: 'Recuperación', value: 'Sin recuperar', tone: 'neutral' })
-    expect(dropRows(null, [])).toEqual([
-      { label: 'Sin caídas de más del 5 %', value: '—', tone: 'neutral' },
-    ])
+  })
+
+  it('sin caídas ni comisiones no hay tarjeta: lo dice una línea', () => {
+    const free = portfolio()
+    free.transactions = free.transactions.map((tx) => ({ ...tx, fee: 0 }))
+    const drops = dropRows(maxDrawdown([0, 10, 4, 12]), [1000, 1100, 1040, 1120])
+
+    expect(coverCards(dropRows(null, []), feeRows(free, 3, 2400), 2026)).toEqual({
+      cards: [],
+      quiet: 'Sin caídas de más del 5 % · Sin comisiones en 2026',
+    })
+    expect(coverCards(drops, feeRows(free, 3, 2400), 2026)).toEqual({
+      cards: [{ id: 'investment-drops', title: 'Caídas máximas', rows: drops }],
+      quiet: 'Sin comisiones en 2026',
+    })
   })
 })
 

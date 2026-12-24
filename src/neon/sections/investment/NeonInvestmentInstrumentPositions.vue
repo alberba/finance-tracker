@@ -3,7 +3,7 @@ import type { InstrumentPositionLine, InstrumentTotal } from './instrument-view-
 import NeonInvestmentInstrumentPositionRow from './NeonInvestmentInstrumentPositionRow.vue'
 
 // What is held of an instrument in each account (#561): units, value, what went
-// in and the result, with the total of all of them under the lines. Desktop is
+// in and the result, with the total under them when there are several. Desktop is
 // a dense table with the value as the figure of each row; the mobile frame
 // stacks each account as a short list. A position with no quote says so,
 // quietly: its value is an estimate.
@@ -42,7 +42,7 @@ const COLUMNS =
         :data-instrument-position="line.accountId"
       />
       <NeonInvestmentInstrumentPositionRow
-        v-if="total"
+        v-if="total && positions.length > 1"
         stacked
         total
         name="Total"
@@ -76,7 +76,7 @@ const COLUMNS =
           :data-instrument-position="line.accountId"
         />
         <NeonInvestmentInstrumentPositionRow
-          v-if="total"
+          v-if="total && positions.length > 1"
           :class="COLUMNS"
           total
           name="Total"

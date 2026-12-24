@@ -13,9 +13,11 @@ import NeonInvestmentMovementsBar from './NeonInvestmentMovementsBar.vue'
 import type { AssetMovementRow, AssetYear } from './movements'
 
 // The operations of an asset or an instrument by year, newest first: each
-// year with what was bought and sold in it, and a row per movement. The day
+// year with what was bought and sold in it, and a row per movement. The newest
+// year is open; an older one is folded under its heading until asked for. The day
 // leads (in a run of monthly buys it is what tells one row from the next);
-// then the operation and its units at their price, the fee only when one was
+// then its units at their price (the icon tells a buy; a sale, the exception,
+// also says so), the fee only when one was
 // charged, and the total. Wide, a row is one line; narrow (the mobile
 // movements screen), the operation goes under the day and the fee under the
 // total. A row opens the movement's detail to edit or delete it; pressing its
@@ -24,6 +26,24 @@ const props = defineProps<{ years: readonly AssetYear[] }>()
 
 const financialStateStore = useFinancialStateStore()
 const movementsStore = useMovementsStore()
+
+// --- Older years, folded ----------------------------------------------------
+
+const openedYears = ref<string[]>([])
+const shownYears = computed(() =>
+  props.years.map((year, index) => ({
+    ...year,
+    older: index > 0,
+    open: index === 0 || openedYears.value.includes(year.year),
+    count: `${year.rows.length} ${year.rows.length === 1 ? 'operación' : 'operaciones'}`,
+  })),
+)
+
+function toggleYear({ year }: AssetYear): void {
+  openedYears.value = openedYears.value.includes(year)
+    ? openedYears.value.filter((opened) => opened !== year)
+    : [...openedYears.value, year]
+}
 
 function rowLabel(row: AssetMovementRow): string {
   return [row.operation, row.detail, row.day, row.total].filter(Boolean).join(', ')
@@ -80,12 +100,21 @@ watch(undoOpen, (value) => {
 const selectedIds = ref<string[]>([])
 const selecting = computed(() => selectedIds.value.length > 0)
 const allIds = computed(() => props.years.flatMap((year) => year.rows.map((row) => row.id)))
-const allShownSelected = computed(
+const allSelected = computed(
   () => allIds.value.length > 0 && allIds.value.every((id) => selectedIds.value.includes(id)),
 )
 const selectedTransactions = computed(() => {
   const ids = new Set(selectedIds.value)
   return financialStateStore.transactions.filter((tx) => ids.has(tx.id))
+})
+
+// A delete never takes a row out of sight: a year that folds, by hand or because
+// a newer one arrives, lets go of its rows.
+watch(shownYears, (shown) => {
+  const inSight = new Set(
+    shown.filter((year) => year.open).flatMap((year) => year.rows.map((row) => row.id)),
+  )
+  selectedIds.value = selectedIds.value.filter((id) => inSight.has(id))
 })
 
 function isSelected(id: string): boolean {
@@ -107,7 +136,8 @@ function stopSelecting(): void {
   selectedIds.value = []
 }
 
-function selectAllShown(): void {
+function selectAll(): void {
+  openedYears.value = props.years.map((year) => year.year)
   selectedIds.value = [...allIds.value]
 }
 
@@ -139,22 +169,50 @@ watch(
 </script>
 
 <template>
-  <div class="@container/moves grid min-w-0">
+  <div class="@container/moves grid min-w-0 grid-cols-1">
     <p v-if="!years.length" class="text-muted text-note m-0">Aún no hay operaciones apuntadas.</p>
-    <div v-for="year in years" :key="year.year" class="grid" data-asset-year>
-      <div
-        class="gap-x-group gap-y-bond pbe-item [&:not(:first-child)]:mbs-group flex items-baseline justify-between"
-      >
+    <div v-for="year in shownYears" :key="year.year" class="grid grid-cols-1" data-asset-year>
+      <h3 v-if="year.older" class="m-0">
+        <button
+          type="button"
+          class="border-line text-muted text-meta outline-accent gap-x-sibling py-item flex min-h-12 w-full items-center border-bs text-start font-bold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
+          :aria-expanded="year.open"
+          @click="toggleYear(year)"
+        >
+          <span class="flex-none">
+            <span class="font-extrabold">{{ year.year }}</span> · {{ year.count }}
+          </span>
+          <span class="min-w-0 flex-1 text-end text-pretty">{{ year.sum }}</span>
+          <svg
+            class="size-4 flex-none motion-safe:transition-transform motion-safe:duration-200"
+            :class="year.open && 'rotate-180'"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
+      </h3>
+      <div v-else class="gap-x-group pbe-item flex items-baseline justify-between">
         <h3 class="text-muted text-meta m-0 flex-none font-extrabold">{{ year.year }}</h3>
-        <span class="text-muted text-meta min-w-0 truncate font-bold tabular-nums">
+        <span class="text-muted text-meta min-w-0 text-end font-bold text-pretty tabular-nums">
           {{ year.sum }}
         </span>
       </div>
-      <ul class="m-0 list-none p-0">
-        <li v-for="row in year.rows" :key="row.id" class="border-line relative border-bs">
+      <ul v-if="year.open" class="m-0 list-none p-0">
+        <li
+          v-for="row in year.rows"
+          :key="row.id"
+          class="border-line relative grid grid-cols-1 border-bs"
+        >
           <button
             type="button"
-            class="text-text outline-accent -mx-sibling gap-x-sibling gap-y-bond px-sibling py-item grid min-h-14 w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center text-start [grid-template-areas:'i_d_t'_'i_m_f'] focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[background-color,box-shadow] motion-safe:duration-200 motion-safe:ease-out @xl/moves:grid-cols-[auto_4.5rem_minmax(0,1fr)_auto_auto] @xl/moves:[grid-template-areas:'i_d_m_f_t']"
+            class="text-text outline-accent -mx-sibling gap-x-sibling gap-y-bond px-sibling py-item grid min-h-14 grid-cols-[auto_minmax(0,1fr)_auto] items-center text-start [grid-template-areas:'i_d_t'_'i_m_f'] focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[background-color,box-shadow] motion-safe:duration-200 motion-safe:ease-out @xl/moves:grid-cols-[auto_4.5rem_minmax(0,1fr)_auto_auto] @xl/moves:[grid-template-areas:'i_d_m_f_t']"
             :class="
               openId === row.id || isSelected(row.id)
                 ? 'bg-panel2 shadow-[inset_3px_0_0_var(--color-accent)]'
@@ -212,10 +270,14 @@ watch(
             <span
               class="text-meta text-muted min-w-0 truncate font-bold tabular-nums [grid-area:m]"
             >
-              <span :class="row.side === 'sell' ? 'text-soft font-extrabold' : undefined">
-                {{ row.operation }}
-              </span>
-              <template v-if="row.detail"> · {{ row.detail }}</template>
+              <span v-if="row.side === 'buy'" class="sr-only">{{ row.operation }} · </span>
+              <template v-else>
+                <span :class="row.side === 'sell' ? 'text-soft font-extrabold' : undefined">{{
+                  row.operation
+                }}</span>
+                <template v-if="row.detail"> · </template>
+              </template>
+              {{ row.detail }}
               <span
                 v-for="badge in row.provenance"
                 :key="badge"
@@ -268,8 +330,8 @@ watch(
       v-if="selecting"
       class="mbs-group"
       :selected="selectedTransactions"
-      :all-shown-selected="allShownSelected"
-      @select-all="selectAllShown"
+      :all-selected="allSelected"
+      @select-all="selectAll"
       @delete="removeSelected"
       @done="stopSelecting"
     />

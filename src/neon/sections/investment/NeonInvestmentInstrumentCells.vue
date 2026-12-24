@@ -3,10 +3,10 @@ import type { InstrumentRow } from './cover-groups'
 import { TONE_TEXT } from './view-model'
 
 // The five cells of an instrument's row on the cover (by instrument or by
-// type): name with its type, in how many accounts it is held, weight, value
+// type): name with its type (unless its heading already says it), in how many accounts it is held, weight, value
 // and result. The row that holds them is the grid and the click target; the
 // name is the button keyboards and screen readers use.
-defineProps<{ row: InstrumentRow }>()
+withDefaults(defineProps<{ row: InstrumentRow; showType?: boolean }>(), { showType: false })
 const emit = defineEmits<{ open: [] }>()
 </script>
 
@@ -18,7 +18,7 @@ const emit = defineEmits<{ open: [] }>()
     @click.stop="emit('open')"
   >
     <span class="text-row line-clamp-2 font-bold wrap-anywhere">{{ row.name }}</span>
-    <span class="text-muted text-note font-bold">{{ row.typeLabel }}</span>
+    <span v-if="showType" class="text-muted text-note font-bold">{{ row.typeLabel }}</span>
   </button>
   <span class="text-soft text-note min-w-0 text-end font-bold wrap-anywhere tabular-nums">
     {{ row.holdings }}
