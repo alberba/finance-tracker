@@ -6,7 +6,8 @@
  * work disappears from the UI on reload).
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { OutboxEntry } from '../../../../src/lib/client/outbox'
 import { startRoundTrip, type RoundTrip } from './harness'
 
 describe('round trip: sincronización', () => {
@@ -83,44 +84,90 @@ describe('round trip: sincronización', () => {
     expect(reloaded.accounts.map((account) => account.name)).toContain('Sin conexión')
   })
 
-  it('resolves a same-row conflict on its own: no dialog, the queue keeps flowing, and the user gets a discreet notice (ADR 0003, audit §2.4)', async () => {
-    const toast = document.createElement('div')
-    toast.id = 'toast'
-    document.body.append(toast)
+  describe('dos ediciones seguidas de la misma cuenta', () => {
+    let toast: HTMLElement
+    let accountId: string
 
-    const { useSettingsStore } = await import('../../../../src/stores/settings')
-    const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
-    const settingsStore = useSettingsStore()
-    settingsStore.addEntity('cash', 'Cuenta con prisa', '0')
-    const accountId = useFinancialStateStore().accounts[0].id
-    await trip.reload()
+    /** Two offline edits based on the version the server has. */
+    beforeEach(async () => {
+      toast = document.createElement('div')
+      toast.id = 'toast'
+      document.body.append(toast)
+      const { useSettingsStore } = await import('../../../../src/stores/settings')
+      const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
+      useSettingsStore().addEntity('cash', 'Cuenta con prisa', '0')
+      accountId = useFinancialStateStore().accounts[0].id
+      await trip.reload()
+      trip.setOffline(true)
+      useSettingsStore().updateEntityField(accountId, 'openingBalance', '10')
+      useSettingsStore().updateEntityField(accountId, 'openingBalance', '20')
+      await vi.waitFor(async () => expect(await trip.pending()).toHaveLength(2))
+    })
 
-    // Two edits to the same row, queued back to back while offline: both
-    // read the same cached version, so whichever one the server applies
-    // first bumps the version out from under the other — a same-device
-    // conflict, no second device needed (audit §2.4's exact repro).
-    trip.setOffline(true)
-    const reloadedSettings = useSettingsStore()
-    reloadedSettings.updateEntityField(accountId, 'openingBalance', '10')
-    reloadedSettings.updateEntityField(accountId, 'openingBalance', '20')
-    // An unrelated change, queued alongside — the conflict on the row above
-    // must not freeze it behind the conflicted commands.
-    reloadedSettings.addEntity('cash', 'Cuenta ajena', '5')
-    trip.setOffline(false)
+    afterEach(() => toast.remove())
 
-    const state = await trip.reload()
+    const accountAfterReload = async () =>
+      (await trip.reload()).accounts.find((account) => account.id === accountId)
 
-    // Nothing is left parked waiting on a manual choice.
-    expect(await trip.pending()).toHaveLength(0)
-    // The later edit is the one the user actually made last, reapplied over
-    // whatever version the earlier one left on the server.
-    expect(state.accounts.find((account) => account.id === accountId)?.openingBalance).toBe(20)
-    // The unrelated command sent alongside the conflict still went through.
-    expect(state.accounts.map((account) => account.name)).toContain('Cuenta ajena')
-    // The retry was silent — no modal — but not invisible.
-    expect(toast.textContent).toContain('se ha combinado con una versión más reciente')
+    it('gana la última, lo encolado detrás también sale y no hay aviso', async () => {
+      const { useSettingsStore } = await import('../../../../src/stores/settings')
+      useSettingsStore().addEntity('cash', 'Cuenta ajena', '5')
+      trip.setOffline(false)
 
-    toast.remove()
+      expect((await accountAfterReload())?.openingBalance).toBe(20)
+      expect(await trip.pending()).toHaveLength(0)
+      const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
+      expect(useFinancialStateStore().accounts.map(({ name }) => name)).toContain('Cuenta ajena')
+      expect(toast.textContent).not.toContain('se ha combinado')
+    })
+
+    it('borrarla después, también sin enviar, la borra sin aviso', async () => {
+      const { useSettingsStore } = await import('../../../../src/stores/settings')
+      useSettingsStore().removeEntity(accountId)
+      await vi.waitFor(async () => expect(await trip.pending()).toHaveLength(3))
+      trip.setOffline(false)
+
+      expect(await accountAfterReload()).toBeUndefined()
+      expect(await trip.pending()).toHaveLength(0)
+      expect(toast.textContent).not.toContain('se ha combinado')
+    })
+
+    it('las que una versión anterior envió juntas sin recibir respuesta acaban igual', async () => {
+      // The server applied the first and settled the second as a conflict, under these ids.
+      const queued = (await trip.pending()) as OutboxEntry[]
+      await trip.asOtherDevice(queued.map(({ command }) => command))
+      trip.setOffline(false)
+
+      expect((await accountAfterReload())?.openingBalance).toBe(20)
+      expect(toast.textContent).not.toContain('se ha combinado')
+    })
+
+    it('si otro dispositivo cambia la cuenta entre las dos, avisa y conserva su cambio', async () => {
+      const [, second] = (await trip.pending()) as OutboxEntry[]
+      const patch = (second!.command as { patch: unknown }).patch
+      const gate = trip.holdSync(
+        ([command]) =>
+          JSON.stringify((command as { patch?: unknown }).patch) === JSON.stringify(patch),
+      )
+      trip.setOffline(false)
+      const synced = trip.syncStore.syncNow()
+      await gate.entered
+      await trip.asOtherDevice([
+        {
+          commandId: 'otro-archiva',
+          action: 'update',
+          entityType: 'account',
+          entityId: accountId,
+          baseVersion: 2,
+          patch: { isArchived: true },
+        },
+      ])
+      gate.release()
+      await synced
+
+      expect(await accountAfterReload()).toMatchObject({ openingBalance: 20, archived: true })
+      expect(toast.textContent).toContain('se ha combinado con una versión más reciente')
+    })
   })
 
   it("reapplies two settings changes queued back to back without the notice: the conflict is with this device's own (#527)", async () => {

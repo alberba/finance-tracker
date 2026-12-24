@@ -25,6 +25,8 @@ const {
   chart,
   monthName,
   entries,
+  copyLabel,
+  copyPlan,
   openCategory,
   detailOpen,
   showCategory,
@@ -177,7 +179,7 @@ function dash(fill: number): string {
     <div class="border-line gap-item ps-group grid min-w-0 content-center border-s">
       <span class="text-muted text-[14px]">Gastado este mes</span>
       <span class="font-display text-[22px] font-semibold tracking-[-0.02em]">
-        {{ formatMoney(hero.spent) }}
+        {{ formatMoney(chart.total) }}
       </span>
       <span class="text-muted text-[13px]">de {{ formatMoney(hero.planned) }} previstos</span>
     </div>
@@ -187,10 +189,11 @@ function dash(fill: number): string {
     <h2 id="budget-categories-title" class="text-[18px] font-extrabold">Por categoría</h2>
 
     <NeonEmptyState v-if="!categories.length">
-      Aún no hay presupuesto de gastos para {{ monthName }}. Fija el límite de cada categoría en el
-      año.
+      Aún no hay presupuesto de gastos para {{ monthName }}.
+      <template v-if="!copyLabel">Fija el límite de cada categoría en el año.</template>
       <template #action>
-        <NeonButton @click="screens.go('year')">Ver el año</NeonButton>
+        <NeonButton v-if="copyLabel" @click="copyPlan">{{ copyLabel }}</NeonButton>
+        <NeonButton v-else @click="screens.go('year')">Ver el año</NeonButton>
       </template>
     </NeonEmptyState>
 

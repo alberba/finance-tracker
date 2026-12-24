@@ -366,6 +366,41 @@ export function syncUpsertByKey(
 }
 
 /**
+ * `syncUpsertByKey` for several rows at once, queued all or none. With `onlyIfMissing`, a row
+ * another device created first stays as it is.
+ */
+export function syncUpsertAllByKey(
+  entityType: SyncEntityType,
+  rows: readonly {
+    existing: { id: string; version: number } | null
+    data: JsonRecord
+    updateData: JsonRecord
+  }[],
+  onlyIfMissing: boolean,
+): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+  return useSyncStore()
+    .enqueueAllEffect(
+      rows.map(({ existing, data, updateData }) =>
+        existing
+          ? {
+              action: 'update',
+              entityType,
+              entityId: existing.id,
+              baseVersion: existing.version,
+              patch: updateData,
+            }
+          : {
+              action: 'create',
+              entityType,
+              data: { id: newId(), ...data },
+              ...(onlyIfMissing ? { onlyIfMissing } : {}),
+            },
+      ),
+    )
+    .pipe(upsertTurn.withPermit)
+}
+
+/**
  * `user_settings` singleton update. There is no entity id to resolve, so the
  * cached row's `version` is the only optimistic-concurrency guard this command
  * carries (audit §6.4); `null` means this device has never seen the row, which

@@ -11,7 +11,7 @@ import {
 } from '../../src/neon/sections/budget/budget-screens'
 import { plannedAmount } from '../../src/lib/budget-cells'
 import { ALL_MONTHS, type Month } from '../../src/lib/month'
-import type { State } from '../../src/scripts/types'
+import type { State, Transaction } from '../../src/scripts/types'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useUiStore } from '../../src/stores/ui'
 import { createTestPinia } from '../helpers/pinia'
@@ -28,6 +28,18 @@ function show(): void {
   })
 }
 
+/** The first movement of a category: with it, February closes with three complete months. */
+const lastNovember = (categoryId: string): Transaction => ({
+  id: `noviembre-${categoryId}`,
+  date: '2025-11-10',
+  month: 11,
+  type: 'expense',
+  accountId: 'cuenta',
+  categoryId,
+  description: 'Noviembre',
+  amount: 10,
+})
+
 function mountSection(screen: BudgetScreen, patch: Partial<State> = {}): void {
   pinia = createTestPinia()
   setActivePinia(pinia)
@@ -41,6 +53,7 @@ function mountSection(screen: BudgetScreen, patch: Partial<State> = {}): void {
         month: (index + 1) as Month,
         amount: 100,
       })),
+      transactions: [lastNovember('cat-ocio')],
       ...patch,
     }),
   )
@@ -140,16 +153,19 @@ describe('Presupuesto con la app abierta al cambiar de mes', () => {
         ALL_MONTHS.map((month) => ({ categoryId, year: 2026, month, amount: 100 })),
       ),
       // Over budget on average until February, within it once March counts.
-      transactions: ([1, 2] as const).map((month) => ({
-        id: `cena-${month}`,
-        date: `2026-0${month}-10`,
-        month,
-        type: 'expense',
-        accountId: 'cuenta',
-        categoryId: 'cat-cenas',
-        description: 'Cena',
-        amount: 130,
-      })),
+      transactions: [
+        ...ids.map(lastNovember),
+        ...([12, 1, 2] as const).map((month) => ({
+          id: `cena-${month}`,
+          date: `${month === 12 ? 2025 : 2026}-${String(month).padStart(2, '0')}-10`,
+          month,
+          type: 'expense' as const,
+          accountId: 'cuenta',
+          categoryId: 'cat-cenas',
+          description: 'Cena',
+          amount: 130,
+        })),
+      ],
     })
     await press('Aceptar')
     expect(limits('cat-cenas')[2]).toBe(130)

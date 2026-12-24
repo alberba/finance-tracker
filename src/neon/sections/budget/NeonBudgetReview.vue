@@ -205,7 +205,9 @@ function barClass(kind: 'over' | 'closed' | 'normal'): string {
                       <span aria-hidden="true" class="text-muted text-base">€</span>
                     </span>
                   </label>
-                  <span class="text-muted text-[13px]">{{ category.suggestion.text }}</span>
+                  <span v-if="category.suggestion.text" class="text-muted text-[13px]">{{
+                    category.suggestion.text
+                  }}</span>
                 </div>
               </li>
             </ol>
