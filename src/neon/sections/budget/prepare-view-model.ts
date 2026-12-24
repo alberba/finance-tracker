@@ -93,9 +93,11 @@ export function hasSavedPlan(groups: readonly PrepareGroup[]): boolean {
   return allRows(groups).some((row) => row.stored > 0)
 }
 
+/** The plan of the month in progress, if it has one: an average also carries what was a one-off. */
 export function defaultStart(groups: readonly PrepareGroup[]): StartMode {
   if (hasSavedPlan(groups)) return 'saved'
-  return hasAverage(groups) ? 'average' : 'current'
+  const planned = allRows(groups).some((row) => row.current > 0)
+  return !planned && hasAverage(groups) ? 'average' : 'current'
 }
 
 /** Whether there is enough history to start from the average. */

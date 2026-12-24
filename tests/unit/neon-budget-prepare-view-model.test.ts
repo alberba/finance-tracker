@@ -111,8 +111,8 @@ describe('groups and rows', () => {
 })
 
 describe('start modes', () => {
-  it('starts from the average, or from what is saved when the month has a plan', () => {
-    expect(defaultStart(groups)).toBe('average')
+  it('starts from the current plan, or from what is saved when the month has a plan', () => {
+    expect(defaultStart(groups)).toBe('current')
     const saved = buildPrepareGroups(buildBudgetViewModel(state(true), NOW), 11)
     expect(defaultStart(saved)).toBe('saved')
   })
@@ -131,6 +131,11 @@ describe('start modes', () => {
     expect(seedValue(comida, 'current')).toBe(310)
     expect(seedValue(comida, 'blank')).toBe(0)
     expect(seedValue(comida, 'saved')).toBe(0)
+  })
+
+  it('starts from the average when the month in progress has no plan', () => {
+    const unplanned = buildBudgetViewModel(state(false, { budgetCells: [] }), NOW)
+    expect(defaultStart(buildPrepareGroups(unplanned, 11))).toBe('average')
   })
 
   it('starts from the current plan without an average, and does not offer it', () => {
