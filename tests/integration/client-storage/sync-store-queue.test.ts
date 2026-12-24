@@ -560,6 +560,9 @@ describe('editar con la sesión caducada', () => {
   }
 
   let expired: boolean
+  /** Who holds the browser's session, when it matters; the middleware refuses anyone else. */
+  let signedIn: string | null
+  let offline: boolean
   let requests: string[]
   /** What the server took, and from whom. */
   let sent: Array<{ userId: string | null; entityType: string }>
@@ -569,20 +572,26 @@ describe('editar con la sesión caducada', () => {
     vi.stubGlobal('navigator', { onLine: true })
     setActivePinia(createTestPinia())
     expired = false
+    signedIn = null
+    offline = false
     requests = []
     sent = []
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string, init?: RequestInit) => {
         requests.push(url)
-        if (expired) return json({ error: 'Inicia sesión para continuar.' }, 401)
+        if (offline) throw new TypeError('Failed to fetch')
+        const userId = new Headers(init?.headers).get('X-Finance-User-Id')
+        if (expired || (signedIn && userId && signedIn !== userId)) {
+          return json({ error: 'Inicia sesión para continuar.' }, 401)
+        }
+        if (url === '/api/session') return json({ user: { id: userId } })
         if (url === '/api/bootstrap') return json(BOOTSTRAP)
         if (url.startsWith('/api/changes')) return json({ revision: 0, changes: [] })
         if (url !== '/api/sync') throw new Error(`unexpected fetch ${url}`)
         const { commands } = JSON.parse(String(init?.body)) as {
           commands: Array<{ commandId: string; entityType: string }>
         }
-        const userId = new Headers(init?.headers).get('X-Finance-User-Id')
         sent.push(...commands.map(({ entityType }) => ({ userId, entityType })))
         return json({
           results: commands.map(({ commandId }) => ({ commandId, status: 'noop' })),
@@ -693,5 +702,54 @@ describe('editar con la sesión caducada', () => {
     await store.init('expired-owner')
     await vi.waitFor(() => expect(sent).toHaveLength(EDITED.length))
     expect(new Set(sent.map((command) => command.userId))).toEqual(new Set(['expired-owner']))
+  })
+
+  it('al volver a la pestaña se recupera si se entró desde otra, y envía lo guardado', async () => {
+    vi.stubGlobal('window', new EventTarget())
+    const store = await startWithExpiredSession('expired-return')
+    editEverything()
+    await vi.waitFor(async () => expect(await queuedTypes('expired-return')).toHaveLength(5))
+
+    expired = false
+    window.dispatchEvent(new Event('focus'))
+
+    await vi.waitFor(() => expect(sent).toHaveLength(EDITED.length))
+    expect(store.sessionExpired).toBe(false)
+    await vi.waitFor(() => expect(store.syncStatus).toBe('idle'))
+
+    // It listens again: coming back asks for the changes, as before expiring.
+    requests = []
+    window.dispatchEvent(new Event('focus'))
+    await vi.waitFor(() => expect(requests).toContain('/api/changes?since=0'))
+    expect(requests).not.toContain('/api/session')
+  })
+
+  it('al volver a la pestaña sigue caducada si entró otro usuario o no hay red', async () => {
+    vi.stubGlobal('window', new EventTarget())
+    const store = await startWithExpiredSession('expired-other-user')
+    editEverything()
+    await vi.waitFor(async () => expect(await queuedTypes('expired-other-user')).toHaveLength(5))
+
+    expired = false
+    signedIn = 'someone-else'
+    window.dispatchEvent(new Event('focus'))
+    await vi.waitFor(() => expect(requests).toEqual(['/api/session']))
+    await vi.waitFor(() => expect(store.sessionExpired).toBe(true))
+
+    offline = true
+    await vi.waitFor(() => {
+      window.dispatchEvent(new Event('focus'))
+      expect(requests).toEqual(['/api/session', '/api/session'])
+    })
+    expect(store.sessionExpired).toBe(true)
+    expect(sent).toEqual([])
+
+    // Neither attempt spends the way back.
+    signedIn = null
+    offline = false
+    await vi.waitFor(() => {
+      window.dispatchEvent(new Event('focus'))
+      expect(sent).toHaveLength(EDITED.length)
+    })
   })
 })

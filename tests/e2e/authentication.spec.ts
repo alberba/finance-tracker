@@ -109,6 +109,7 @@ test('signing out with another tab open deletes the local data and reaches the l
 
 test('what is edited after the session expires reaches the server on signing in again', async ({
   page,
+  context,
 }) => {
   const email = `admin-${crypto.randomUUID()}@example.test`
   seedAdministrator(email)
@@ -116,11 +117,16 @@ test('what is edited after the session expires reaches the server on signing in 
   await access.goto()
   await access.signIn(email)
   await expect(access.sessionNotice).toBeHidden()
+  const otherTab = await context.newPage()
+  await otherTab.goto('/')
+  const other = new AuthenticationPage(otherTab)
+  await other.ready()
 
   executeSql(
     `DELETE FROM auth_session WHERE user_id = (SELECT id FROM auth_user WHERE email = '${email}')`,
   )
   await expect(access.sessionNotice).toContainText('Tu sesión ha terminado', { timeout: 15_000 })
+  await expect(other.sessionNotice).toBeVisible({ timeout: 15_000 })
   await new FinanceTrackerPage(page).addAccount({ name: 'Hucha sin sesión' })
 
   await access.sessionNotice.getByRole('link', { name: 'Volver a entrar' }).click()
@@ -130,6 +136,10 @@ test('what is edited after the session expires reaches the server on signing in 
     .poll(async () => (await page.request.get('/api/bootstrap')).text())
     .toContain('Hucha sin sesión')
   await expect(access.sessionNotice).toBeHidden()
+  // The tab left behind notices when the user comes back to it. Playwright keeps
+  // every page focused, so the browser's event is dispatched by hand.
+  await otherTab.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(other.sessionNotice).toBeHidden()
 })
 
 test('the dashboard opens with the code the login already downloaded', async ({ page }) => {

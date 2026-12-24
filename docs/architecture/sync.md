@@ -123,7 +123,9 @@ se incorpora cualquier cambio a la copia, porque deja de ser la que el servidor 
 
 Si el servidor responde 401, la sesión ha caducado (`sessionExpired`). Se puede seguir editando: los
 cambios entran en la cola de ese usuario (`isReady`), pero no sale ninguna petición de sincronización
-(`canReachServer`) hasta que vuelve a entrar. Una franja lo avisa y lleva a `/login`. La cola nunca
+(`canReachServer`) hasta que vuelve a entrar. Al recuperar el foco o la visibilidad, la pestaña
+pregunta a `/api/session` como ese usuario: si ya entró desde otra, se recupera y sincroniza; si entró
+otro o no hay red, sigue caducada. Una franja lo avisa y lleva a `/login`. La cola nunca
 cambia de dueño: cada usuario tiene su base y cada envío lleva su `X-Finance-User-Id`, que el
 middleware compara con la sesión.
 

@@ -90,7 +90,12 @@ import {
   SYNC_COLLECTIONS,
   type RemoteChange,
 } from '../lib/client/sync-read-model'
-import { reloadPage, watchSyncConnection, withSyncLock } from '../lib/client/sync-connection'
+import {
+  reloadPage,
+  watchPageReturn,
+  watchSyncConnection,
+  withSyncLock,
+} from '../lib/client/sync-connection'
 import type { State } from '../scripts/types'
 import { projectSyncState, type SyncBootstrap } from '../lib/client/state-projection'
 import { noteBootstrapEtag, takeEarlyBootstrap } from '../lib/client/early-bootstrap'
@@ -287,6 +292,7 @@ export const useSyncStore = defineStore('sync', () => {
   /** A batch just confirmed a private quote configuration (#491). */
   let configurationConfirmed = false
   let stopConnection: (() => void) | null = null
+  let recheckingSession = false
 
   function stop(): void {
     stopConnection?.()
@@ -408,7 +414,35 @@ export const useSyncStore = defineStore('sync', () => {
     if (response.status !== 401) return Effect.void
     sessionExpired.value = true
     stop()
+    stopConnection = watchPageReturn(() => void recheckSession())
     return failSync(SESSION_EXPIRED_MESSAGE)
+  }
+
+  /**
+   * The user may have signed in again from another tab. The request names this
+   * tab's user, so anyone else's session answers 401 and changes nothing.
+   */
+  async function recheckSession(): Promise<void> {
+    if (recheckingSession || !isReady()) return
+    recheckingSession = true
+    const checked = runtime
+    try {
+      const response = await run(sendRequest('/api/session', { headers: identityHeaders() }))
+      if (response.ok && runtime === checked && sessionExpired.value) await resumeSession()
+    } catch {
+      // No network: the next return to the page asks again.
+    } finally {
+      recheckingSession = false
+    }
+  }
+
+  /** Keeps every durable record and picks the work up where the 401 left it. */
+  async function resumeSession(): Promise<void> {
+    sessionExpired.value = false
+    if (!isLocalDemo()) installConnectionWatcher()
+    await run(refreshIntentState().pipe(Effect.orElseSucceed(() => undefined)))
+    await run(resumeIntents())
+    await syncNow({ full: true })
   }
 
   function renderReadModel(): SyncEffect<void, ClientStorageError> {
@@ -730,13 +764,8 @@ export const useSyncStore = defineStore('sync', () => {
     if (initialized && userId.value === nextUserId && !sessionExpired.value) return
     if (initialized && userId.value === nextUserId) {
       // The session expired and the user signed back in without a reload.
-      // Keep every durable record and resume.
-      sessionExpired.value = false
       email.value = options.email ?? email.value
-      if (!isLocalDemo()) installConnectionWatcher()
-      await run(refreshIntentState().pipe(Effect.orElseSucceed(() => undefined)))
-      await run(resumeIntents())
-      await syncNow({ full: true })
+      await resumeSession()
       return
     }
     stop()
