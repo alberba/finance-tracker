@@ -138,7 +138,11 @@ function open(month: Month): void {
         class="bg-panel border-line rounded-card gap-sibling px-sibling py-group grid min-w-0 border"
       >
         <div class="gap-sibling flex items-start justify-between">
-          <h2 id="wealth-close-title" class="text-block-title font-extrabold">
+          <h2
+            id="wealth-close-title"
+            tabindex="-1"
+            class="text-block-title font-extrabold outline-none"
+          >
             Saldos de {{ monthLower }}
           </h2>
           <NeonMonthStepper
@@ -147,9 +151,6 @@ function open(month: Month): void {
             @step="stepMonth"
           />
         </div>
-        <p class="text-soft text-note">
-          Lo que dejes vacío toma el saldo calculado con tus movimientos.
-        </p>
         <div v-for="group in groups" :key="group.kind" :data-ledger-group="group.kind">
           <div
             class="border-line gap-sibling pt-card pb-item flex items-baseline justify-between border-t"
@@ -163,27 +164,19 @@ function open(month: Month): void {
               {{ group.title }}
             </span>
             <span class="text-soft text-meta whitespace-nowrap">
-              {{ group.count }} · {{ formatMoney(totals[group.kind]) }}
+              {{ formatMoney(totals[group.kind]) }}
             </span>
           </div>
           <div v-for="row in group.rows" :key="row.id" class="border-line border-t">
             <label class="gap-item py-item flex min-h-16 items-center">
               <span class="gap-bond grid min-w-0 flex-1">
-                <span class="gap-item flex min-w-0 items-center">
-                  <span
-                    class="size-2 flex-none rounded-[2px]"
-                    :class="SWATCH[group.kind]"
-                    aria-hidden="true"
-                  ></span>
-                  <span class="truncate text-[16px] font-bold">{{ row.name }}</span>
-                </span>
-                <span class="text-muted text-meta ps-group truncate tabular-nums">
+                <span class="truncate text-[16px] font-bold">{{ row.name }}</span>
+                <span class="text-muted text-meta truncate tabular-nums">
                   {{ previousName }} {{ row.prev }}
                 </span>
                 <NeonWealthCloseNote
                   :id="`close-note-${row.id}`"
                   :note="noteOf(row.kind, row.id)"
-                  class="ps-group"
                 />
               </span>
               <span class="gap-item flex flex-none items-baseline">
@@ -206,7 +199,7 @@ function open(month: Month): void {
               :account-id="row.id"
               :name="row.name"
               :reasons="noteOf(row.kind, row.id)?.reasons ?? []"
-              class="-mbs-item ps-group pbe-item"
+              class="-mbs-item pbe-item"
             />
           </div>
         </div>
@@ -223,7 +216,13 @@ function open(month: Month): void {
               Descartar
             </NeonButton>
           </div>
-          <NeonButton variant="primary" class="w-full" :disabled="action.locked" @click="close">
+          <NeonButton
+            v-if="action.label"
+            variant="primary"
+            class="w-full"
+            :disabled="action.locked"
+            @click="close"
+          >
             {{ action.label }}
           </NeonButton>
         </div>

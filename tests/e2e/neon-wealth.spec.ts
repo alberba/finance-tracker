@@ -166,6 +166,8 @@ test.describe('Cerrar un mes anterior', () => {
     await section(page).getByRole('button', { name: 'Cerrar noviembre' }).click()
     await expect(page.getByRole('status').filter({ hasText: 'Noviembre cerrado.' })).toBeVisible()
     await expect(status(page)).toHaveText('Noviembre cerrado')
+    // The button is gone once closed: the focus stays in the card.
+    await expect(section(page).getByRole('heading', { name: 'Saldos de noviembre' })).toBeFocused()
 
     await next.click()
     await expect(section(page).getByRole('heading', { name: 'Cerrar diciembre' })).toBeVisible()
@@ -253,7 +255,9 @@ test.describe('Cerrar un mes con inversiones que cotizan', () => {
     const february = section(page).getByRole('textbox', { name: 'Saldo de Bróker en febrero' })
     await expect(february).toHaveValue('')
     await expect(february).toHaveAccessibleDescription('')
-    await expect(section(page).getByRole('button', { name: 'Cerrado', exact: true })).toBeDisabled()
+    await expect(section(page).getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0)
+    await february.fill('10')
+    await expect(section(page).getByRole('button', { name: 'Guardar cambios' })).toBeVisible()
   })
 
   test('completa las compras sin títulos desde su aviso sin perder lo ya escrito', async ({

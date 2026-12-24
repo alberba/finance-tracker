@@ -119,7 +119,7 @@ export function useMonthClose() {
   const history = computed(() => monthHistory(byMonth.value))
 
   function close(): void {
-    if (action.value.locked) return
+    if (!action.value.label || action.value.locked) return
     const edits = closingEdits(viewModel.value.groups, edit.field)
     if (!edits) return
     const wasClosed = status.value.closed
@@ -127,6 +127,10 @@ export function useMonthClose() {
     edit.discard()
     showToast(
       wasClosed ? `Cambios de ${monthLower.value} guardados.` : `${monthName.value} cerrado.`,
+    )
+    // The button that had the focus is gone.
+    void nextTick(() =>
+      document.getElementById('wealth-close-title')?.focus({ preventScroll: true }),
     )
   }
 

@@ -201,7 +201,7 @@ describe('ledgerGroups', () => {
   it('puts the month before next to each field, with the calculated balance as its hint', () => {
     const [cash, , debt] = ledgerGroups(vm(3), 3)
 
-    expect(cash).toMatchObject({ title: 'Efectivo', count: '2 cuentas' })
+    expect(cash).toMatchObject({ title: 'Efectivo' })
     expect(cash.rows[0]).toEqual({
       id: 'bank',
       kind: 'cash',
@@ -234,16 +234,16 @@ describe('closeAction', () => {
     ).toBe(true)
   })
 
-  it('saves the edits of a closed month and rests once nothing changed', () => {
+  it('saves the edits of a closed month and has no button once nothing changed', () => {
     expect(closeAction({ month: 3, closed: true, changes: 1, invalid: false })).toEqual({
       label: 'Guardar cambios',
       text: '1 saldo editado, sin guardar',
       locked: false,
     })
     expect(closeAction({ month: 3, closed: true, changes: 0, invalid: false })).toEqual({
-      label: 'Cerrado',
+      label: null,
       text: 'Cerrado con los saldos guardados',
-      locked: true,
+      locked: false,
     })
   })
 

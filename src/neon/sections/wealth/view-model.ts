@@ -320,13 +320,12 @@ export interface LedgerRow {
 export function ledgerGroups(
   view: WealthViewModel,
   month: Month,
-): { kind: AccountKind; title: string; count: string; rows: LedgerRow[] }[] {
+): { kind: AccountKind; title: string; rows: LedgerRow[] }[] {
   const index = column(view, month)
   const monthName = formatMonthName(month).toLowerCase()
   return view.groups.map((group) => ({
     kind: group.kind,
     title: GROUP_TITLE[group.kind],
-    count: countOf(group.kind, group.rows.length),
     rows: group.rows.map((row) => {
       const history = view.history.rows.find((r) => r.key === snapshotKey(group.kind, row.id))
       const before = index > 0 ? history?.values[index - 1] : undefined
@@ -415,7 +414,10 @@ function movementsWithoutUnits({
   return `${counted(movementIds.length, one, many)} sin títulos`
 }
 
-/** The button and the line next to it at the foot of «Cerrar {mes}». */
+/**
+ * The button and the line next to it at the foot of «Cerrar {mes}». A closed
+ * month with nothing changed has no button.
+ */
 export function closeAction({
   month,
   closed,
@@ -432,12 +434,12 @@ export function closeAction({
   pending?: number
   /** Prices are on their way. */
   loading?: boolean
-}): { label: string; text: string; locked: boolean } {
+}): { label: string | null; text: string; locked: boolean } {
   const edited = `${changes} ${changes === 1 ? 'saldo editado' : 'saldos editados'}`
   const label = closed
     ? changes
       ? 'Guardar cambios'
-      : 'Cerrado'
+      : null
     : `Cerrar ${formatMonthName(month).toLowerCase()}`
   let text = closed
     ? changes
@@ -453,7 +455,7 @@ export function closeAction({
     text = changes ? `${edited}, ${left}` : left.charAt(0).toUpperCase() + left.slice(1)
   }
   if (invalid) text = `Corrige los saldos no válidos para ${closed ? 'guardar' : 'cerrar el mes'}.`
-  return { label, text, locked: closed ? changes === 0 : loading }
+  return { label, text, locked: !closed && loading }
 }
 
 /**

@@ -90,8 +90,12 @@ const SWATCH: Record<AccountKind, string> = {
         class="bg-panel border-line rounded-card p-card flex min-w-0 flex-col border"
       >
         <div class="gap-sibling flex items-start justify-between">
-          <h2 id="wealth-close-title" class="text-block-title font-extrabold">
-            Cerrar {{ monthLower }}
+          <h2
+            id="wealth-close-title"
+            tabindex="-1"
+            class="text-block-title font-extrabold outline-none"
+          >
+            {{ status.closed ? 'Saldos de' : 'Cerrar' }} {{ monthLower }}
           </h2>
           <NeonMonthStepper
             :can-previous="previousMonth !== null"
@@ -99,9 +103,6 @@ const SWATCH: Record<AccountKind, string> = {
             @step="stepMonth"
           />
         </div>
-        <p class="text-soft mt-sibling text-[16px]">
-          Lo que dejes vacío toma el saldo calculado con tus movimientos.
-        </p>
         <div
           class="text-muted text-label tracking-label mt-card gap-group grid grid-cols-[minmax(0,1fr)_120px_160px] items-end font-extrabold uppercase"
           aria-hidden="true"
@@ -123,7 +124,7 @@ const SWATCH: Record<AccountKind, string> = {
               {{ group.title }}
             </span>
             <span class="text-muted text-note whitespace-nowrap">
-              {{ group.count }} · {{ formatMoney(totals[group.kind]) }}
+              {{ formatMoney(totals[group.kind]) }}
             </span>
           </div>
           <div
@@ -131,19 +132,9 @@ const SWATCH: Record<AccountKind, string> = {
             :key="row.id"
             class="border-line gap-x-group py-item grid min-h-16 grid-cols-[minmax(0,1fr)_120px_160px] items-center border-t"
           >
-            <span class="gap-item flex min-w-0 items-center">
-              <span
-                class="size-2 flex-none rounded-[2px]"
-                :class="SWATCH[group.kind]"
-                aria-hidden="true"
-              ></span>
-              <span class="grid min-w-0">
-                <span class="truncate font-bold">{{ row.name }}</span>
-                <NeonWealthCloseNote
-                  :id="`close-note-${row.id}`"
-                  :note="noteOf(row.kind, row.id)"
-                />
-              </span>
+            <span class="grid min-w-0">
+              <span class="truncate font-bold">{{ row.name }}</span>
+              <NeonWealthCloseNote :id="`close-note-${row.id}`" :note="noteOf(row.kind, row.id)" />
             </span>
             <span
               class="font-display text-muted text-end text-[16px] font-semibold whitespace-nowrap"
@@ -169,7 +160,7 @@ const SWATCH: Record<AccountKind, string> = {
               :account-id="row.id"
               :name="row.name"
               :reasons="noteOf(row.kind, row.id)?.reasons ?? []"
-              class="ps-group col-span-full"
+              class="col-span-full"
             />
           </div>
         </div>
@@ -185,7 +176,12 @@ const SWATCH: Record<AccountKind, string> = {
           >
           <div class="gap-sibling flex items-center">
             <NeonButton v-if="changes > 0" @click="edit.discard">Descartar</NeonButton>
-            <NeonButton variant="primary" :disabled="action.locked" @click="close">
+            <NeonButton
+              v-if="action.label"
+              variant="primary"
+              :disabled="action.locked"
+              @click="close"
+            >
               {{ action.label }}
             </NeonButton>
           </div>
