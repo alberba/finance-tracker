@@ -31,6 +31,7 @@ describe('round trip: presupuesto y categorías', () => {
   let trip: RoundTrip
 
   afterEach(() => {
+    document.getElementById('toast')?.remove()
     trip.cleanup()
   })
 
@@ -209,6 +210,29 @@ describe('round trip: presupuesto y categorías', () => {
       expect(plannedAmount(reloaded.budgetCells, ocioId, otherYear, 3)).toBe(175)
     })
 
+    it('cambiar dos veces una celda antes de que salga no avisa de otra versión', async () => {
+      const { useBudgetStore } = await import('../../../../src/stores/budget')
+      const notice = document.createElement('div')
+      notice.id = 'toast'
+      document.body.append(notice)
+      useBudgetStore().updateBudgetValue(ocioId, 2026, 3, 100)
+      await trip.reload()
+      const alreadySent = trip.commandBatches().length
+
+      trip.setOffline(true)
+      useBudgetStore().updateBudgetValue(ocioId, 2026, 3, 150)
+      useBudgetStore().updateBudgetValue(ocioId, 2026, 3, 200)
+      await vi.waitFor(async () => expect(await trip.pending()).toHaveLength(2))
+      trip.setOffline(false)
+
+      expect(plannedAmount((await trip.reload()).budgetCells, ocioId, 2026, 3)).toBe(200)
+      expect(trip.commandBatches().slice(alreadySent).flat()).toMatchObject([
+        { baseVersion: 1, patch: { amount: 150 } },
+        { baseVersion: 2, patch: { amount: 200 } },
+      ])
+      expect(notice.textContent).not.toContain('se ha combinado')
+    })
+
     it('keeps both cells when two are edited back-to-back for a category that has never synced (§4.7)', async () => {
       const { useBudgetStore } = await import('../../../../src/stores/budget')
       const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
@@ -251,8 +275,6 @@ describe('round trip: presupuesto y categorías', () => {
       notice.id = 'toast'
       document.body.append(notice)
     })
-
-    afterEach(() => notice.remove())
 
     const otherDevice = (entityType: string, data: Record<string, unknown>) =>
       trip.asOtherDevice([
