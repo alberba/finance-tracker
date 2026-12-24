@@ -99,6 +99,12 @@ test('prepara el mes, consulta suscripciones y vuelve al borrador para guardarlo
     section(page).getByRole('heading', { name: 'Presupuesto de abril', level: 1 }),
   ).toBeVisible()
 
+  // The dock repeats what is left only once the figure on top scrolls away.
+  const dockedFigure = section(page).locator('[data-bottom-dock]').getByText('Sin destino')
+  await expect(dockedFigure).toBeHidden()
+  await section(page).getByRole('checkbox').scrollIntoViewIfNeeded()
+  await expect(dockedFigure).toBeVisible()
+
   const expenses = section(page).locator('[data-prepare-group="expense"]')
   await expenses.click()
   const sheet = page.getByRole('dialog', { name: 'Gastos' })
@@ -110,8 +116,8 @@ test('prepara el mes, consulta suscripciones y vuelve al borrador para guardarlo
   await expect(sheet).toBeHidden()
 
   const draft = await expenses.innerText()
-  const shortcut = section(page).getByRole('button', { name: /^Ver suscripciones/ })
-  await shortcut.click()
+  await expenses.click()
+  await sheet.getByRole('button', { name: /^Suscripciones previstas/ }).click()
   const subscriptions = page.getByRole('tab', { name: /^Suscripciones/, selected: true })
   await expect(subscriptions).toBeFocused()
   const panel = page.getByRole('tabpanel', { name: /^Suscripciones/ })
