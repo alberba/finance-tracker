@@ -10,7 +10,6 @@ import NeonMonthStepper from '../../ui/NeonMonthStepper.vue'
 import NeonWealthCloseField from './NeonWealthCloseField.vue'
 import NeonWealthCloseNote from './NeonWealthCloseNote.vue'
 import NeonWealthCloseReasons from './NeonWealthCloseReasons.vue'
-import { monthHistory } from './mobile-view-model'
 import { useMonthClose } from './month-close'
 import { GROUP_TITLE } from './view-model'
 import { useNeonWealthScreens, type MonthsView } from './wealth-screens'
@@ -23,7 +22,6 @@ const screens = useNeonWealthScreens()
 const { monthsView } = storeToRefs(screens)
 const {
   year,
-  viewModel,
   edit,
   totals,
   changes,
@@ -39,6 +37,7 @@ const {
   noteOf,
   describedBy,
   action,
+  history,
   close,
   pick,
   stepMonth,
@@ -46,7 +45,6 @@ const {
 
 const net = computed(() => splitDecimals(formatMoney(totals.value.net)))
 const netSize = computed(() => (net.value.whole.length > 7 ? 'text-[34px]' : 'text-[40px]'))
-const history = computed(() => monthHistory(viewModel.value))
 const COLUMNS: AccountKind[] = ['cash', 'investment', 'liability']
 
 const VIEWS: { value: MonthsView; label: string }[] = [
