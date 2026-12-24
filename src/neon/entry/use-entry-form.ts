@@ -39,7 +39,7 @@ export interface EntryFormHooks {
   /** The date picker's typed-date validation; false keeps the sheet open. */
   validateDate: () => boolean
   /** The investment child's save; truthy closes the sheet. */
-  saveInvestment: () => boolean
+  saveInvestment: () => Promise<boolean>
   /** After an add-another reset: scroll to top and refocus the amount. */
   afterReset: () => void
   /** Whether the sheet opened on Inversión (investment-only presentation). */
@@ -433,18 +433,25 @@ export function useEntryForm(hooks: EntryFormHooks) {
       : shown.replace('.', ',')
   }
 
+  // A second press while the first is being saved would write it twice.
+  let saving = false
   async function save(addAnother = false): Promise<void> {
-    if (!open.value) return
+    if (!open.value || saving) return
+    saving = true
+    await dispatch(addAnother).finally(() => (saving = false))
+  }
+
+  async function dispatch(addAnother: boolean): Promise<void> {
     if (pending.value) return confirmPending(pending.value.id)
     if (hooks.investmentOnly()) {
-      if (hooks.saveInvestment()) closeEntrySheet()
+      if (await hooks.saveInvestment()) closeEntrySheet()
       return
     }
     settleCalc()
     if (!hooks.validateDate()) return
     const amount = parseMoneyInput(form.amount)
     if (!(amount > 0)) return hooks.refuse('amount', NO_AMOUNT)
-    const added = movementsStore.addTransaction({
+    const added = await movementsStore.addTransaction({
       date: form.date || todayISO(),
       month: form.month,
       type: form.type,
@@ -455,7 +462,6 @@ export function useEntryForm(hooks: EntryFormHooks) {
       amount,
     })
     if (!added) return
-    showToast('Movimiento guardado.')
     if (!addAnother) {
       closeEntrySheet()
       return

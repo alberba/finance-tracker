@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -6,6 +6,7 @@ import NeonMovementDetail from '../../src/neon/sections/transactions/NeonMovemen
 import { movementDetail } from '../../src/neon/sections/transactions/registry-view-model'
 import type { Transaction } from '../../src/scripts/types'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
+import { useSyncStore } from '../../src/stores/sync'
 import { buttonByText } from '../helpers/buttons'
 
 vi.mock('../../src/lib/client/movement-commands', async () => {
@@ -168,6 +169,7 @@ describe('NeonMovementDetail: edición de fecha y mes contable (#573)', () => {
     await details.trigger('click')
     expect(details.attributes('aria-expanded')).toBe('false')
     await wrapper.get('form').trigger('submit')
+    await flushPromises()
     expect(details.attributes('aria-expanded')).toBe('true')
   })
 
@@ -178,6 +180,17 @@ describe('NeonMovementDetail: edición de fecha y mes contable (#573)', () => {
     await wrapper.get('form').trigger('submit')
 
     expect(useFinancialStateStore().transactions[0].amount).toBe(1250)
+  })
+
+  it('si no se puede guardar, sigue editando con lo escrito', async () => {
+    vi.spyOn(useSyncStore(), 'queueShown').mockResolvedValue(false)
+    const wrapper = await openEditor()
+
+    await wrapper.get('input[name="amount"]').setValue('1.250')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.get<HTMLInputElement>('input[name="amount"]').element.value).toBe('1.250')
   })
 
   it('una sincronización que repite el mismo movimiento no cierra la edición', async () => {

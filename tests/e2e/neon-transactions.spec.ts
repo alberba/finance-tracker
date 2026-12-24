@@ -3,7 +3,7 @@ import type { Month } from '../../src/lib/month'
 import type { TransactionType } from '../../src/scripts/types'
 import { test, expect } from './fixtures'
 import type { FinanceTrackerPage } from './pages/FinanceTrackerPage'
-import { expectSyncCommand } from './pages/sync'
+import { breakLocalWrites, expectSyncCommand } from './pages/sync'
 import { editScenarioState } from './seed-sync'
 
 /**
@@ -177,6 +177,40 @@ test.describe('Movimientos', () => {
     await expect(row(page, 'e2e-editado').locator('[data-tx-amount]')).toHaveText('−45,50 €')
     await expect(row(page, 'e2e-editado')).toContainText('Ocio')
     await expect(row(page, 'e2e-editar')).toHaveCount(0)
+  })
+
+  test('un borrado que no se puede guardar deja el movimiento, y deshacer se puede repetir', async ({
+    page,
+    tracker,
+  }) => {
+    await addMovements(page, tracker, [
+      { id: 'e2e-se-queda', type: 'expense', amount: 13, date: '2026-03-13' },
+    ])
+    await row(page, 'e2e-se-queda').click()
+    const panel = detail(page, 'e2e-se-queda')
+    const undoNotice = page.locator('[data-undo-toast]')
+
+    let restore = await breakLocalWrites(page)
+    await panel.getByRole('button', { name: 'Eliminar' }).click()
+    await expect(page.locator('#toast')).toHaveText(
+      'No se pudo eliminar el movimiento. Inténtalo de nuevo.',
+    )
+    await expect(panel).toBeVisible()
+    await expect(undoNotice).toBeHidden()
+    await expect(row(page, 'e2e-se-queda')).toHaveCount(1)
+
+    await restore()
+    await panel.getByRole('button', { name: 'Eliminar' }).click()
+    await expect(undoNotice).toContainText('Movimiento eliminado: e2e-se-queda')
+    restore = await breakLocalWrites(page)
+    await undoNotice.getByRole('button', { name: 'Deshacer' }).click()
+    await expect(undoNotice).toContainText('No se pudo recuperar el movimiento')
+    await expect(row(page, 'e2e-se-queda')).toHaveCount(0)
+
+    await restore()
+    await undoNotice.getByRole('button', { name: 'Deshacer' }).click()
+    await expect(undoNotice).toBeHidden()
+    await expect(row(page, 'e2e-se-queda')).toBeVisible()
   })
 
   test('borra un movimiento y lo recupera desde el aviso', async ({ page, tracker }) => {

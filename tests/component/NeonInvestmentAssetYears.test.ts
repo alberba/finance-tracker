@@ -1,11 +1,12 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, expect, it } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 
 import { groupByYear } from '../../src/neon/sections/investment/movements'
 import NeonInvestmentAssetYears from '../../src/neon/sections/investment/NeonInvestmentAssetYears.vue'
 import type { Transaction } from '../../src/scripts/types'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
+import { useSyncStore } from '../../src/stores/sync'
 import { makeState } from '../helpers/state'
 
 const buy = (id: string, date: string): Transaction => ({
@@ -78,4 +79,24 @@ it('«Seleccionar todo» abre los años plegados, y plegar uno suelta sus filas'
   await olderYear().trigger('click')
   expect(shown()).toEqual(['now'])
   expect(wrapper.get('[data-bulk-count]').text()).toContain('1')
+})
+
+it('deshacer un borrado que no se puede guardar se ofrece otra vez', async () => {
+  const queued = vi.spyOn(useSyncStore(), 'queueShown').mockResolvedValueOnce(true)
+  const { wrapper, button } = mountYears()
+  await wrapper.get('[data-asset-movement]').trigger('click')
+  await button('Eliminar').trigger('click')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Movimiento eliminado: Compra VWCE')
+
+  queued.mockResolvedValueOnce(false)
+  await button('Deshacer').trigger('click')
+  await flushPromises()
+  expect(wrapper.text()).toContain('No se pudo recuperar el movimiento')
+
+  queued.mockResolvedValueOnce(true)
+  await button('Deshacer').trigger('click')
+  await flushPromises()
+  expect(queued).toHaveBeenCalledTimes(3)
+  expect(useFinancialStateStore().transactions.at(-1)).toMatchObject({ date: '2026-03-10' })
 })

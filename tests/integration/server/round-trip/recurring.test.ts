@@ -166,7 +166,7 @@ describe('round trip: recurring rules and pending movements', () => {
       const movement = confirmed.transactions[0]
 
       if (device === 'este dispositivo') {
-        expect(useMovementsStore().deleteTransaction(movement.id)).toBe(true)
+        expect(await useMovementsStore().deleteTransaction(movement.id)).toBe(true)
         await vi.waitFor(async () => {
           await trip!.syncStore.syncNow()
           expect(await trip!.pending()).toEqual([])

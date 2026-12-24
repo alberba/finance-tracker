@@ -252,7 +252,7 @@ describe('round trip: cargos de suscripción', () => {
     const [movement] = (await trip.reload()).transactions
     const movements = useMovementsStore()
     movements.deleteTransaction(movement.id)
-    const restoredId = movements.restoreTransaction(movement)
+    const restoredId = await movements.restoreTransaction(movement)
     expect((await trip.reload()).transactions.map(({ id }) => id)).toEqual([restoredId])
 
     expect(await send(charge('tarde'))).toMatchObject({ status: 'noop', entityId: restoredId })

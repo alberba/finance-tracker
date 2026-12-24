@@ -1,10 +1,11 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import NeonBulkBar from '../../src/neon/sections/transactions/NeonBulkBar.vue'
 import type { Transaction } from '../../src/scripts/types'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
+import { useSyncStore } from '../../src/stores/sync'
 import { useUiStore } from '../../src/stores/ui'
 import { buttonByText } from '../helpers/buttons'
 import { makeState } from '../helpers/state'
@@ -49,6 +50,23 @@ describe('NeonBulkBar', () => {
     expect(text).toContain('¿Eliminar 1 movimiento? No se puede deshacer.')
     expect(text).toContain('2 importados se conservan.')
     expect(buttonByText(wrapper, 'Eliminar 1 movimiento').exists()).toBe(true)
+  })
+
+  it.each([
+    [false, 'income'],
+    [true, ''],
+  ])('al aplicar un cambio (guardado: %s) deja elegido «%s»', async (saved, left) => {
+    const queued = vi.spyOn(useSyncStore(), 'queueShown').mockResolvedValue(saved)
+    wrapper = mountBar(['manual'])
+    const type = wrapper.get<HTMLSelectElement>('select[aria-label="Cambiar tipo"]')
+    await type.setValue('income')
+
+    const apply = buttonByText(wrapper, 'Aplicar')
+    await Promise.all([apply.trigger('click'), apply.trigger('click')])
+    await flushPromises()
+
+    expect(type.element.value).toBe(left)
+    expect(queued).toHaveBeenCalledOnce()
   })
 
   it('no deja cambiar ni eliminar una selección en la que todo es importado, y dice por qué', async () => {

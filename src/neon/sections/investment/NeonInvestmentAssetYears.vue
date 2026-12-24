@@ -8,6 +8,7 @@ import { useMovementsStore } from '../../../stores/movements'
 import NeonUndoToast from '../../ui/NeonUndoToast.vue'
 import NeonMovementDetail from '../transactions/NeonMovementDetail.vue'
 import { movementDetail } from '../transactions/registry-view-model'
+import { useMovementUndo } from '../transactions/use-movement-undo'
 import { OPERATION_ICONS } from './asset-icons'
 import NeonInvestmentMovementsBar from './NeonInvestmentMovementsBar.vue'
 import type { AssetMovementRow, AssetYear } from './movements'
@@ -73,27 +74,13 @@ function openDetail(id: string): void {
   detailOpen.value = true
 }
 
-const undoOpen = ref(false)
-const undoMessage = ref('')
-let deleted: Transaction | null = null
+const { undoOpen, undoMessage, offerUndo, undo } = useMovementUndo()
 
-function remove(movement: Transaction): void {
-  if (!movementsStore.deleteTransaction(movement.id, { notify: false })) return
+async function remove(movement: Transaction): Promise<void> {
+  if (!(await movementsStore.deleteTransaction(movement.id, { notify: false }))) return
   detailOpen.value = false
-  deleted = { ...movement }
-  undoMessage.value = `Movimiento eliminado: ${movement.description || 'Movimiento'}`
-  undoOpen.value = true
+  offerUndo(movement, `Movimiento eliminado: ${movement.description || 'Movimiento'}`)
 }
-
-function undo(): void {
-  if (!deleted) return
-  movementsStore.restoreTransaction(deleted)
-  deleted = null
-}
-
-watch(undoOpen, (value) => {
-  if (!value) deleted = null
-})
 
 // --- Selection and bulk delete ---------------------------------------------
 
@@ -146,11 +133,10 @@ function press(id: string): void {
   else openDetail(id)
 }
 
-function removeSelected(): void {
-  movementsStore.deleteTransactions(selectedIds.value)
-  selectedIds.value = selectedIds.value.filter((id) =>
-    financialStateStore.transactions.some((tx) => tx.id === id),
-  )
+// The rows leave the selection as they go; those that could not be deleted come back to it.
+async function removeSelected(): Promise<void> {
+  const ids = selectedIds.value
+  if (!(await movementsStore.deleteTransactions(ids))) selectedIds.value = ids
 }
 
 // After an edit the panel shows the saved data; a deleted row leaves the

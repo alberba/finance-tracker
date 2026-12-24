@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { editScenarioState, readScenarioState } from './seed-sync'
-import { expectSyncCommand } from './pages/sync'
+import { breakLocalWrites, expectSyncCommand } from './pages/sync'
 import { typeOnKeypad } from './entry-keypad'
 
 /** Alta y revisión de pendientes. */
@@ -50,6 +50,38 @@ test.describe('Mini modal de alta', () => {
     await expect(hint).toBeHidden()
     await page.keyboard.press('Escape')
     await expect(tracker.transactionsEntryButton).toBeFocused()
+  })
+
+  test('si el movimiento no se puede guardar, lo dice y deja lo escrito para volver a intentarlo', async ({
+    page,
+    tracker,
+  }) => {
+    await page.setViewportSize(DESKTOP)
+    await tracker.goto()
+    await tracker.dashboardEntryButton.click()
+    await tracker.entryAmount.fill('37,5')
+    await tracker.entryNote.fill('e2e-sin-espacio')
+
+    const restore = await breakLocalWrites(page)
+    await tracker.entrySaveButton.click()
+    const notice = page.locator('#toast')
+    await expect(notice).toHaveAttribute('data-visible', '')
+    await expect(notice).toHaveText('No se pudo guardar el movimiento. Inténtalo de nuevo.')
+    await expect(tracker.entrySheet).toBeVisible()
+    await expect(tracker.entryAmount).toHaveValue('37,5')
+    await expect(tracker.entryNote).toHaveValue('e2e-sin-espacio')
+
+    await restore()
+    const saved = expectSyncCommand(
+      page,
+      (command) => command.action === 'create' && command.entityType === 'transaction',
+    )
+    await tracker.entrySaveButton.click()
+    await expect(tracker.entrySheet).toBeHidden()
+    await expect(notice).toHaveText('Movimiento guardado.')
+    await saved
+    await tracker.openTransactions()
+    await expect(page.locator('[data-tx-id]').filter({ hasText: 'e2e-sin-espacio' })).toHaveCount(1)
   })
 
   test('guarda varios tipos seguidos desde «Apuntar» en el móvil y sobrevive a recargar', async ({

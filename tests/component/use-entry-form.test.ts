@@ -1,11 +1,13 @@
+import { Effect } from 'effect'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 
 const showToast = vi.hoisted(() => vi.fn())
 vi.mock('../../src/scripts/toast', () => ({ showToast }))
+const publishMovementCreate = vi.hoisted(() => vi.fn())
 vi.mock('../../src/lib/client/movement-commands', () => ({
-  publishMovementCreate: vi.fn(),
+  publishMovementCreate,
   publishMovementUpdate: vi.fn(),
   publishMovementRemove: vi.fn(),
   publishMovementsCreate: vi.fn(),
@@ -23,7 +25,7 @@ let pinia: Pinia
 const hooks = {
   refuse: vi.fn(),
   validateDate: vi.fn(() => true),
-  saveInvestment: vi.fn(() => true),
+  saveInvestment: vi.fn(() => Promise.resolve(true)),
   afterReset: vi.fn(),
   investmentOnly: vi.fn(() => false),
 }
@@ -37,6 +39,7 @@ beforeEach(() => {
     removeEventListener() {},
   }))
   showToast.mockClear()
+  publishMovementCreate.mockReset().mockReturnValue(Effect.succeed(true))
   hooks.refuse.mockClear()
   hooks.validateDate.mockClear()
   hooks.saveInvestment.mockClear()
@@ -210,6 +213,39 @@ describe('useEntryForm save dispatch', () => {
     expect(hooks.afterReset).toHaveBeenCalled()
     expect(useEntrySheet().open.value).toBe(true)
     expect(useFinancialStateStore().transactions).toHaveLength(1)
+  })
+
+  it.each([false, true])(
+    'si no se guarda, conserva lo escrito (añadir otro: %s)',
+    async (addAnother) => {
+      publishMovementCreate.mockReturnValue(Effect.succeed(false))
+      useEntrySheet().openEntrySheet()
+      const { form, save } = useEntryForm(hooks)
+      form.amount = '10'
+      form.accountId = 'corriente'
+      form.description = 'Cena'
+
+      await save(addAnother)
+
+      expect(form).toMatchObject({ amount: '10', description: 'Cena' })
+      expect(useEntrySheet().open.value).toBe(true)
+      expect(hooks.afterReset).not.toHaveBeenCalled()
+      expect(showToast).toHaveBeenCalledExactlyOnceWith(
+        'No se pudo guardar el movimiento. Inténtalo de nuevo.',
+      )
+    },
+  )
+
+  it('dos pulsaciones seguidas apuntan un solo movimiento', async () => {
+    useEntrySheet().openEntrySheet()
+    const { form, save } = useEntryForm(hooks)
+    form.amount = '10'
+    form.accountId = 'corriente'
+
+    await Promise.all([save(true), save(true)])
+
+    expect(useFinancialStateStore().transactions).toHaveLength(1)
+    expect(showToast).toHaveBeenCalledExactlyOnceWith('Movimiento guardado.')
   })
 
   it('the investment branch delegates to the registered saver and closes on success', async () => {

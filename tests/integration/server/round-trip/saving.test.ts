@@ -73,12 +73,12 @@ describe('round trip: ahorro', () => {
       amount: 50,
     }
 
-    expect(useMovementsStore().addTransaction({ ...input, destinationAccountId: ids.origin })).toBe(
-      false,
-    )
-    expect(useMovementsStore().addTransaction({ ...input, destinationAccountId: ids.broker })).toBe(
-      false,
-    )
+    expect(
+      await useMovementsStore().addTransaction({ ...input, destinationAccountId: ids.origin }),
+    ).toBe(false)
+    expect(
+      await useMovementsStore().addTransaction({ ...input, destinationAccountId: ids.broker }),
+    ).toBe(false)
     expect((await trip.reload()).transactions).toHaveLength(0)
   })
 

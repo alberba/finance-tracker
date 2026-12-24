@@ -184,6 +184,7 @@ const INVESTMENT_OPERATION_MESSAGE =
   'Una inversión necesita su símbolo, sus títulos y su precio: regístrala como compra o venta.'
 
 const MOVEMENT_NOT_SAVED = 'No se pudo guardar el movimiento.'
+const RETRY_MOVEMENT = `${MOVEMENT_NOT_SAVED} Inténtalo de nuevo.`
 const SUBSCRIPTION_NOT_SAVED = 'No se pudo guardar la suscripción. Inténtalo de nuevo.'
 
 export const useMovementsStore = defineStore('movements', () => {
@@ -193,17 +194,6 @@ export const useMovementsStore = defineStore('movements', () => {
   const ui = uiStore.ui
   const today = useToday()
   const currentYear = computed(() => today.value.getFullYear())
-
-  /**
-   * A movement save that cannot be queued (an unresolved account) must not
-   * pass as saved either: the optimistic success notice is replaced by the
-   * failure (#612 pattern).
-   */
-  function warnIfMovementNotSaved(published: Promise<boolean>): void {
-    void published.then((saved) => {
-      if (!saved) showToast(MOVEMENT_NOT_SAVED)
-    })
-  }
 
   /** Publishes movements the State already shows; it keeps them as they are until they are queued. */
   function publishShown(
@@ -345,7 +335,8 @@ export const useMovementsStore = defineStore('movements', () => {
     ui.txSelectedIds = []
   }
 
-  function addTransaction(input: NewTransactionInput): boolean {
+  /** False when it was not saved. */
+  async function addTransaction(input: NewTransactionInput): Promise<boolean> {
     if (input.amount <= 0) {
       showToast('El importe debe ser mayor que 0.')
       return false
@@ -374,18 +365,21 @@ export const useMovementsStore = defineStore('movements', () => {
     financialStateStore.commitState((draft) => {
       draft.transactions.push(transaction)
     })
-    warnIfMovementNotSaved(
+    return confirmSaved(
       publishShown([transaction.id], publishMovementCreate(transaction.id, transaction)),
+      { saved: 'Movimiento guardado.', failed: RETRY_MOVEMENT },
     )
-    return true
   }
 
-  /** Saves an edit; with `askIfShort`, one that leaves a sale without units is asked about instead. */
-  function saveEdit(
+  /**
+   * Saves an edit; with `askIfShort`, one that leaves a sale without units is asked about instead.
+   * False when it was not saved.
+   */
+  async function saveEdit(
     id: string,
     fields: EditedTransactionInput,
     { askIfShort }: { askIfShort?: (shortfall: UnitShortfall) => void } = {},
-  ): boolean {
+  ): Promise<boolean> {
     const existing = financialStateStore.transactions.find((tx) => tx.id === id)
     if (!existing) return false
     if (isProviderGoverned(existing)) {
@@ -423,9 +417,10 @@ export const useMovementsStore = defineStore('movements', () => {
         if (fields.declared !== undefined) tx.declared = fields.declared
         tx.month = month
       })
-      warnIfMovementNotSaved(publishShown([id], publishMovementUpdate(id, existing)))
-      showToast('Movimiento actualizado.')
-      return true
+      return confirmSaved(publishShown([id], publishMovementUpdate(id, existing)), {
+        saved: 'Movimiento actualizado.',
+        failed: RETRY_MOVEMENT,
+      })
     }
     const date = fields.date.trim()
     const accountId = fields.accountId.trim()
@@ -566,9 +561,10 @@ export const useMovementsStore = defineStore('movements', () => {
         tx.amount = round2(amount)
       }
     })
-    warnIfMovementNotSaved(publishShown([id], publishMovementUpdate(id, known)))
-    showToast('Movimiento actualizado.')
-    return true
+    return confirmSaved(publishShown([id], publishMovementUpdate(id, known)), {
+      saved: 'Movimiento actualizado.',
+      failed: RETRY_MOVEMENT,
+    })
   }
 
   /** The first sale that deleting these movements would leave without units. */
@@ -580,42 +576,66 @@ export const useMovementsStore = defineStore('movements', () => {
     })
   }
 
+  /** What is deleted leaves the selection, and comes back to it if it could not be deleted. */
+  async function confirmRemoved(
+    ids: readonly string[],
+    published: Promise<boolean>,
+    message: { saved?: string; failed: string },
+  ): Promise<boolean> {
+    const selected = ui.txSelectedIds.filter((id) => ids.includes(id))
+    ui.txSelectedIds = ui.txSelectedIds.filter((id) => !ids.includes(id))
+    const removed = await confirmSaved(published, message)
+    if (!removed) ui.txSelectedIds = [...new Set([...selected, ...ui.txSelectedIds])]
+    return removed
+  }
+
   /**
    * Deletes a movement. `notify: false` leaves the confirmation to the caller,
    * as the undo notice does. Returns whether it was deleted.
    */
-  function deleteTransaction(id: string, { notify = true }: { notify?: boolean } = {}): boolean {
+  async function deleteTransaction(
+    id: string,
+    { notify = true }: { notify?: boolean } = {},
+  ): Promise<boolean> {
     const target = financialStateStore.transactions.find((tx) => tx.id === id)
     if (!target || isProviderGoverned(target)) return false
     financialStateStore.commitState((draft) => {
       draft.transactions = draft.transactions.filter((item) => item.id !== id)
     })
-    warnIfMovementNotSaved(publishShown([id], publishMovementRemove({ id, lastKnown: target })))
-    ui.txSelectedIds = ui.txSelectedIds.filter((itemId) => itemId !== id)
-    if (notify) showToast('Movimiento eliminado.')
-    return true
+    return confirmRemoved(
+      [id],
+      publishShown([id], publishMovementRemove({ id, lastKnown: target })),
+      {
+        saved: notify ? 'Movimiento eliminado.' : undefined,
+        failed: 'No se pudo eliminar el movimiento. Inténtalo de nuevo.',
+      },
+    )
   }
 
   /**
    * Puts back a movement deleted a moment ago (the undo of a delete), with all
    * its data. It gets a new identity: the old one may already be deleted on the
    * server, and a row is never created twice under the same id (ADR 0001).
+   * Null when it was not saved.
    */
-  function restoreTransaction(movement: Transaction): string {
+  async function restoreTransaction(movement: Transaction): Promise<string | null> {
     const id = uid('tx')
     const restored = { ...movement, id }
     financialStateStore.commitState((draft) => {
       draft.transactions.push(restored)
     })
-    warnIfMovementNotSaved(publishShown([id], publishMovementCreate(id, restored)))
-    return id
+    const saved = await confirmSaved(publishShown([id], publishMovementCreate(id, restored)), {
+      failed: RETRY_MOVEMENT,
+    })
+    return saved ? id : null
   }
 
-  function applyBulkChanges(changes: BulkTransactionChanges): void {
+  /** False when it was not saved. */
+  async function applyBulkChanges(changes: BulkTransactionChanges): Promise<boolean> {
     const selectedIds = new Set(ui.txSelectedIds)
     if (selectedIds.size === 0) {
       showToast('Selecciona al menos una fila.')
-      return
+      return false
     }
 
     const newType = changes.type.trim()
@@ -624,15 +644,15 @@ export const useMovementsStore = defineStore('movements', () => {
 
     if (!newType && !newAccountId && !newCategoryId) {
       showToast('Define al menos un cambio de lote.')
-      return
+      return false
     }
     if (newType && !isTransactionType(newType)) {
       showToast('Tipo de movimiento no válido.')
-      return
+      return false
     }
     if (carriesDestination(newType)) {
       showToast('Un ahorro o una inversión necesitan más datos: apúntalos uno a uno.')
-      return
+      return false
     }
 
     let updated = 0
@@ -666,24 +686,27 @@ export const useMovementsStore = defineStore('movements', () => {
         }
       })
     })
-    warnIfMovementNotSaved(
+    return confirmSaved(
       publishShown([...knownById.keys()], publishMovementsUpdate([...knownById.keys()], knownById)),
+      {
+        saved: `Actualizadas ${updated} filas.`,
+        failed: 'No se pudieron guardar los cambios. Inténtalo de nuevo.',
+      },
     )
-    showToast(`Actualizadas ${updated} filas.`)
   }
 
   /**
    * Deletes several movements by id (a bulk delete). Provider-governed
-   * movements are left alone. Returns how many were removed.
+   * movements are left alone. Returns whether they were deleted.
    */
-  function deleteTransactions(
+  async function deleteTransactions(
     ids: readonly string[],
     { notify = true }: { notify?: boolean } = {},
-  ): number {
+  ): Promise<boolean> {
     const selectedIds = new Set(ids)
     if (selectedIds.size === 0) {
       if (notify) showToast('Selecciona al menos una fila.')
-      return 0
+      return false
     }
 
     const removals: MovementRemoval[] = financialStateStore.transactions
@@ -691,26 +714,26 @@ export const useMovementsStore = defineStore('movements', () => {
       .map((item) => ({ id: item.id, lastKnown: item }))
     if (removals.length === 0) {
       if (notify) showToast('Los movimientos del proveedor no se pueden eliminar.')
-      return 0
+      return false
     }
     financialStateStore.commitState((draft) => {
       draft.transactions = draft.transactions.filter(
         (item) => isProviderGoverned(item) || !selectedIds.has(item.id),
       )
     })
-    warnIfMovementNotSaved(
-      publishShown(
-        removals.map(({ id }) => id),
-        publishMovementsRemove(removals),
-      ),
+    const removedIds = removals.map(({ id }) => id)
+    return confirmRemoved(
+      [...selectedIds],
+      publishShown(removedIds, publishMovementsRemove(removals)),
+      {
+        saved: notify ? `Eliminadas ${removals.length} filas.` : undefined,
+        failed: 'No se pudieron eliminar los movimientos. Inténtalo de nuevo.',
+      },
     )
-    ui.txSelectedIds = ui.txSelectedIds.filter((id) => !selectedIds.has(id))
-    if (notify) showToast(`Eliminadas ${removals.length} filas.`)
-    return removals.length
   }
 
-  function deleteSelected(): void {
-    deleteTransactions(ui.txSelectedIds)
+  function deleteSelected(): Promise<boolean> {
+    return deleteTransactions(ui.txSelectedIds)
   }
 
   /**
