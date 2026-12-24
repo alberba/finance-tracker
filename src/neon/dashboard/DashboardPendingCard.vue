@@ -133,11 +133,25 @@ const linkButton =
               <span class="text-row font-bold">{{ item.description }}</span>
               <span class="text-muted text-meta">{{ item.due }}</span>
             </span>
-            <span
-              class="font-display text-figure-row font-semibold whitespace-nowrap tabular-nums"
-              :class="TONE_TEXT[item.tone]"
-            >
-              {{ item.amount }}
+            <span class="gap-bond flex items-center">
+              <span
+                class="font-display text-figure-row font-semibold whitespace-nowrap tabular-nums"
+                :class="TONE_TEXT[item.tone]"
+              >
+                {{ item.amount }}
+              </span>
+              <svg
+                class="text-muted size-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M9 6l6 6-6 6" />
+              </svg>
             </span>
           </button>
           <span
