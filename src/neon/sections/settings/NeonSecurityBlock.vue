@@ -5,7 +5,10 @@ import { useAccessMethodsSettings } from '../../../composables/useAccessMethodsS
 import { useInvitationSettings } from '../../../composables/useInvitationSettings'
 import { useSecuritySettings } from '../../../composables/useSecuritySettings'
 import { useSessionSettings } from '../../../composables/useSessionSettings'
+import { dateInZone, formatShortDate, formatStamp } from '../../../lib/format'
 import NeonButton from '../../ui/NeonButton.vue'
+import NeonDisclosure from '../../ui/NeonDisclosure.vue'
+import { sessionDevice } from './session-device'
 import NeonSettingsBlock from './NeonSettingsBlock.vue'
 
 // Acceso y seguridad: how the user signs in, where they are signed in and, for
@@ -29,11 +32,30 @@ const TITLE = 'min-w-0 truncate text-[16px] font-bold'
 const META = 'text-muted min-w-0 truncate text-meta'
 const SUBTITLE = 'text-block-title font-sans font-extrabold'
 
+const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+const localDate = (date: Date) => dateInZone(new Date(date).toISOString(), zone)
+
+/** «hoy», or the day of the last use. */
 function lastUse(date: Date): string {
-  return new Date(date).toLocaleString('es')
+  const day = localDate(date)
+  return day === localDate(new Date()) ? 'hoy' : formatShortDate(day)
 }
 
+const hasOtherSessions = computed(() =>
+  sessions.sessions.value.some((session) => session.id !== sessions.currentId.value),
+)
+
 const registration = computed(() => invitations.registration.value)
+/** The ones that still admit someone, and the revoked or expired. */
+const activeInvitations = computed(
+  () => registration.value?.invitations.filter((item) => !isOver(item)) ?? [],
+)
+const pastInvitations = computed(() => registration.value?.invitations.filter(isOver) ?? [])
+
+function isOver(invitation: { revoked: boolean; expiresAt: string }): boolean {
+  return invitation.revoked || Date.parse(invitation.expiresAt) <= Date.now()
+}
+
 const error = computed(() => methods.error.value || sessions.error.value || invitations.error.value)
 </script>
 
@@ -111,10 +133,14 @@ const error = computed(() => methods.error.value || sessions.error.value || invi
             <span :class="TITLE">
               {{ session.id === sessions.currentId.value ? 'Esta sesión' : 'Otra sesión' }}
             </span>
-            <span :class="META">
-              {{ session.userAgent || 'Navegador desconocido' }} · último uso
-              {{ lastUse(session.updatedAt) }}
-            </span>
+            <NeonDisclosure
+              :label="`${sessionDevice(session.userAgent)} · ${lastUse(session.updatedAt)}`"
+            >
+              <p class="text-muted text-meta break-words">
+                Último uso: {{ formatStamp(new Date(session.updatedAt).toISOString()) }}.
+                {{ session.userAgent }}
+              </p>
+            </NeonDisclosure>
           </span>
           <NeonButton
             v-if="session.id !== sessions.currentId.value"
@@ -125,7 +151,7 @@ const error = computed(() => methods.error.value || sessions.error.value || invi
             Cerrar
           </NeonButton>
         </div>
-        <div class="border-line pbs-sibling border-t">
+        <div v-if="hasOtherSessions" class="border-line pbs-sibling border-t">
           <NeonButton :disabled="sessions.busy.value" @click="sessions.revokeOthers">
             Cerrar las demás sesiones
           </NeonButton>
@@ -157,49 +183,49 @@ const error = computed(() => methods.error.value || sessions.error.value || invi
           }}
         </NeonButton>
       </div>
-      <div class="gap-sibling px-item pbe-group flex flex-wrap items-end">
-        <label class="text-muted text-meta gap-item grid w-[170px] max-w-full font-bold">
-          Plazas
-          <input
-            v-model.number="invitations.maxUses.value"
-            type="number"
-            min="1"
-            max="10000"
-            class="border-ctrl-line bg-panel text-text rounded-field outline-accent font-display px-group box-border min-h-[46px] w-full border text-[16px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
-          />
-        </label>
-        <label class="text-muted text-meta gap-item grid w-[210px] max-w-full font-bold">
-          Duración en días
-          <input
-            v-model.number="invitations.days.value"
-            type="number"
-            min="1"
-            max="365"
-            class="border-ctrl-line bg-panel text-text rounded-field outline-accent font-display px-group box-border min-h-[46px] w-full border text-[16px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
-          />
-        </label>
-        <NeonButton :disabled="invitations.busy.value" @click="invitations.create">
-          Crear invitación
-        </NeonButton>
-      </div>
+      <NeonDisclosure label="Crear invitación">
+        <div class="gap-sibling px-item pbe-group flex flex-wrap items-end">
+          <label class="text-muted text-meta gap-item grid w-[170px] max-w-full font-bold">
+            Plazas
+            <input
+              v-model.number="invitations.maxUses.value"
+              type="number"
+              min="1"
+              max="10000"
+              class="border-ctrl-line bg-panel text-text rounded-field outline-accent font-display px-group box-border min-h-[46px] w-full border text-[16px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+            />
+          </label>
+          <label class="text-muted text-meta gap-item grid w-[210px] max-w-full font-bold">
+            Duración en días
+            <input
+              v-model.number="invitations.days.value"
+              type="number"
+              min="1"
+              max="365"
+              class="border-ctrl-line bg-panel text-text rounded-field outline-accent font-display px-group box-border min-h-[46px] w-full border text-[16px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+            />
+          </label>
+          <NeonButton :disabled="invitations.busy.value" @click="invitations.create">
+            Crear enlace
+          </NeonButton>
+        </div>
+      </NeonDisclosure>
       <p v-if="invitations.link.value" role="status" class="text-note">
         Comparte este enlace:
         <a :href="invitations.link.value" class="text-accent-text underline">{{
           invitations.link.value
         }}</a>
       </p>
-      <div v-for="invitation in registration.invitations" :key="invitation.id" :class="ROW">
+      <div v-for="invitation in activeInvitations" :key="invitation.id" :class="ROW">
         <span class="grid min-w-0">
           <span :class="TITLE">
             {{ invitation.uses }} de {{ invitation.maxUses }} plazas usadas
           </span>
           <span :class="META">
             Caduca el {{ new Date(invitation.expiresAt).toLocaleDateString('es') }}
-            <template v-if="invitation.revoked"> · Revocada</template>
           </span>
         </span>
         <NeonButton
-          v-if="!invitation.revoked"
           danger
           :disabled="invitations.busy.value"
           aria-label="Revocar invitación"
@@ -208,6 +234,25 @@ const error = computed(() => methods.error.value || sessions.error.value || invi
           Revocar
         </NeonButton>
       </div>
+      <NeonDisclosure
+        v-if="pastInvitations.length"
+        :label="`Ver anteriores (${pastInvitations.length})`"
+      >
+        <ul class="list-none">
+          <li v-for="invitation in pastInvitations" :key="invitation.id" :class="ROW">
+            <span class="grid min-w-0">
+              <span :class="TITLE">
+                {{ invitation.uses }} de {{ invitation.maxUses }} plazas usadas
+              </span>
+              <span :class="META">{{
+                invitation.revoked
+                  ? 'Revocada'
+                  : `Caducó el ${new Date(invitation.expiresAt).toLocaleDateString('es')}`
+              }}</span>
+            </span>
+          </li>
+        </ul>
+      </NeonDisclosure>
     </div>
   </NeonSettingsBlock>
 </template>
