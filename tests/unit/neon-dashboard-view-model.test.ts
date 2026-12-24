@@ -192,6 +192,29 @@ describe('the month rows', () => {
   })
 })
 
+describe('a month that sold more than it bought', () => {
+  const vm = build({
+    transactions: [
+      tx('2026-09-06', 'investment', 400),
+      tx('2026-10-05', 'expense', 100),
+      tx('2026-10-08', 'investment', -500, { description: 'Venta IWDA' }),
+    ],
+  })
+
+  it('shows the sale as money in, without a bar of negative height', () => {
+    const investment = vm.month.rows[2]
+    expect(investment.amount).toBe('+500,00 €')
+    expect(investment.bars.map((bar) => bar.height)).toEqual([0, 0, 0, 0, 100, 0])
+  })
+
+  it('lists the sale with a plus', () => {
+    expect(vm.recent.items[0]).toMatchObject({
+      description: 'Venta IWDA',
+      amount: '+500,00 €',
+    })
+  })
+})
+
 describe('the spending pace', () => {
   it('compares with the previous month up to the same day', () => {
     const vm = build({

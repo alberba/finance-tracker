@@ -87,10 +87,6 @@ const TONE_PILL = {
   neutral: 'text-text bg-text/8',
 } as const
 const FLOW_TEXT = { income: 'text-gain', expense: 'text-text', investment: 'text-text' } as const
-/** The flows under the figure: the label says the direction, so the amount goes without its sign. */
-const flows = computed(() =>
-  month.value.rows.map((row) => ({ ...row, amount: row.amount.replace(/^[+−-]/, '') })),
-)
 
 // This month: spending added up day by day against last month.
 const paceHot = shallowRef<number | null>(null)
@@ -329,7 +325,7 @@ const PRESS =
           </p>
           <ul class="mbs-bond flex justify-center" aria-label="Entradas y salidas del mes">
             <li
-              v-for="row in flows"
+              v-for="row in month.rows"
               :key="row.kind"
               class="border-line px-sibling min-[380px]:px-group grid not-first:border-s"
             >
@@ -337,7 +333,7 @@ const PRESS =
               <span
                 class="font-display text-[13px] font-semibold tabular-nums"
                 :class="FLOW_TEXT[row.kind]"
-                >{{ row.amount }}</span
+                >{{ row.underLabel }}</span
               >
             </li>
           </ul>
