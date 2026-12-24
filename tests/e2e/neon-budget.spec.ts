@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import type { Month } from '../../src/lib/month'
+import { seedReviewInOrder } from './budget-review'
 import { test, expect } from './fixtures'
 import type { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { expectSyncCommand } from './pages/sync'
@@ -172,9 +173,46 @@ test.describe('Presupuesto', () => {
     await expect(limit('diciembre')).toContainText('400')
   })
 
+  test('la revisión pliega las categorías en orden, salvo la que se pasó este mes', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.goto()
+    await seedReviewInOrder(page)
+    await tracker.openBudget()
+    await section(page)
+      .getByRole('button', { name: /Revisar febrero$/ })
+      .click()
+
+    const heading = (name: string) => section(page).getByRole('heading', { name, level: 2 })
+    await expect(heading('Salud')).toBeVisible()
+    await expect(heading('Regalo')).toBeHidden()
+
+    const fold = section(page).getByRole('button', { name: /en orden/ })
+    await expect(fold).toHaveAttribute('aria-expanded', 'false')
+    await fold.click()
+    await expect(heading('Regalo')).toBeVisible()
+
+    // A decision taken inside the fold stays in sight when it folds again.
+    await section(page)
+      .getByRole('group', { name: 'Qué hacer con el presupuesto de Regalo' })
+      .getByRole('button', { name: 'Subir' })
+      .click()
+    await fold.click()
+    await expect(fold).toHaveAttribute('aria-expanded', 'false')
+    await expect(heading('Regalo')).toBeVisible()
+  })
+
   test('planifica los doce meses de una categoría desde su panel', async ({ page, tracker }) => {
     await tracker.openBudget()
     await section(page).getByRole('button', { name: 'Ver el año' }).click()
+
+    const legend = section(page).getByRole('button', { name: 'Cómo se lee' })
+    await legend.click()
+    await expect(section(page).getByRole('dialog', { name: 'Cómo se lee' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(legend).toBeFocused()
+
     await section(page).getByRole('button', { name: 'Plan de Ocio para el año' }).click()
 
     const panel = page.getByRole('dialog', { name: 'Ocio' })

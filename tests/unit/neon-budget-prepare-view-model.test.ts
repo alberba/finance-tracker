@@ -90,7 +90,6 @@ describe('prepareTarget', () => {
 describe('groups and rows', () => {
   it('averages the actuals of the closed months and keeps the current plan', () => {
     expect(comida.average).toBeCloseTo(66.67, 2)
-    expect(comida.closedCount).toBe(9)
     expect(comida.current).toBe(310)
     expect(comida.stored).toBe(0)
   })
@@ -137,14 +136,14 @@ describe('start modes', () => {
 })
 
 describe('row text and steps', () => {
-  it('writes the note with the average and the current month', () => {
-    expect(rowNote(comida, 'Octubre')).toMatch(/^Media 9 meses: .*66,67.* · octubre: .*310,00/)
+  it('notes the average once it is the value, and the current month while it differs', () => {
+    expect(rowNote(comida, 66.67, 'Octubre')).toMatch(/^Media .*66,67.* · octubre: .*310,00/)
+    expect(rowNote(comida, 310, 'Octubre')).toBe('')
+    expect(rowNote(comida, 200, 'Octubre')).toMatch(/^Octubre: .*310,00/)
   })
 
-  it('shows only the current month without an average', () => {
-    expect(rowNote({ ...comida, average: null, closedCount: 0 }, 'Octubre')).toMatch(
-      /^Octubre: .*310,00/,
-    )
+  it('notes only the current month without an average', () => {
+    expect(rowNote({ ...comida, average: null }, 0, 'Octubre')).toMatch(/^Octubre: .*310,00/)
   })
 
   it('offers «Usar media» while the value differs from the average', () => {
@@ -182,9 +181,8 @@ describe('split', () => {
   })
 
   it('labels the free figure', () => {
-    expect(freeFigures(1000).label).toBe('Sin destino')
-    expect(freeFigures(0).note).toBe('Cada euro que entra tiene destino.')
-    expect(freeFigures(-20)).toMatchObject({ label: 'Te pasas', tone: 'over' })
+    expect(freeFigures(0)).toEqual({ label: 'Sin destino', over: false })
+    expect(freeFigures(-20)).toEqual({ label: 'Te pasas', over: true })
   })
 
   it('describes the bar', () => {

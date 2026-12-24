@@ -22,7 +22,6 @@ export interface PrepareRow {
   label: string
   /** Mean of the actuals of this year's closed months; null when none has closed. */
   average: number | null
-  closedCount: number
   /** The plan of the month in progress. */
   current: number
   /** The plan already stored for the target month. */
@@ -34,19 +33,20 @@ export interface PrepareGroup {
   /** Heading id suffix. */
   id: string
   label: string
-  note: string
   /** Tailwind background class of the group's swatch and share of the bar. */
   swatch: string
   income: boolean
+  /** Whether its categories pay the subscriptions. */
+  subscriptions: boolean
   rows: PrepareRow[]
 }
 
 /** Every budget type's group, in the order the sheet shows them. */
-const GROUP_DEFS: Record<BudgetType, { label: string; note: string; swatch: string }> = {
-  income: { label: 'Lo que entra', note: 'Ingresos que esperas este mes.', swatch: 'bg-soft' },
-  expense: { label: 'Gastos', note: 'Lo que pagas y lo que gastas cada mes.', swatch: 'bg-peach' },
-  saving: { label: 'Ahorro', note: 'Apartado para tus objetivos.', swatch: 'bg-lilac3' },
-  investment: { label: 'Inversión', note: 'Las compras recurrentes del mes.', swatch: 'bg-lilac' },
+const GROUP_DEFS: Record<BudgetType, Pick<PrepareGroup, 'label' | 'swatch' | 'subscriptions'>> = {
+  income: { label: 'Lo que entra', swatch: 'bg-soft', subscriptions: false },
+  expense: { label: 'Gastos', swatch: 'bg-peach', subscriptions: true },
+  saving: { label: 'Ahorro', swatch: 'bg-lilac3', subscriptions: false },
+  investment: { label: 'Inversión', swatch: 'bg-lilac', subscriptions: false },
 }
 
 /** The month to prepare: the one after the month in progress; null in December, in a past year or in a future one. */
@@ -59,17 +59,6 @@ function monthLower(month: Month): string {
   return formatMonthName(month).toLowerCase()
 }
 
-/** «Planificación · noviembre 2026». */
-export function prepareKicker(year: number, target: Month): string {
-  return `Planificación · ${monthLower(target)} ${year}`
-}
-
-export function prepareLede(closedCount: number): string {
-  return closedCount > 0
-    ? 'Parte de lo que entra y dale un destino a cada euro. Las cifras salen de los meses cerrados de este año; cámbialas a tu gusto.'
-    : 'Parte de lo que entra y dale un destino a cada euro. Aún no hay meses cerrados este año, así que partes del presupuesto del mes en curso.'
-}
-
 function buildRow(type: BudgetType, row: BudgetRow, current: Month, target: Month): PrepareRow {
   const closed = row.cells.filter((cell) => cell.status === 'closed')
   const total = closed.reduce((sum, cell) => sum + (cell.actual ?? 0), 0)
@@ -80,7 +69,6 @@ function buildRow(type: BudgetType, row: BudgetRow, current: Month, target: Mont
     category: row.category,
     label: row.label,
     average: closed.length ? round2(total / closed.length) : null,
-    closedCount: closed.length,
     current: atMonth(row.cells, current).planned,
     stored: atMonth(row.cells, target).planned,
   }
@@ -147,12 +135,20 @@ export function stepValue(type: BudgetType, value: number, direction: 1 | -1): n
   return Math.max(0, round2(value + direction * stepFor(type, value)))
 }
 
-/** «Media 8 meses: 656,00 € · octubre: 650,00 €»; only the current month when none has closed. */
-export function rowNote(row: PrepareRow, currentName: string): string {
-  const now = `${currentName.toLowerCase()}: ${formatMoney(row.current)}`
-  if (row.average === null) return `${now.charAt(0).toUpperCase()}${now.slice(1)}`
-  const months = row.closedCount === 1 ? '1 mes' : `${row.closedCount} meses`
-  return `Media ${months}: ${formatMoney(row.average)} · ${now}`
+/**
+ * «Media 1.060,00 € · octubre: 1.100,00 €»: the average once the value is already
+ * there (until then «Usar media» says it), and the current month when it differs.
+ */
+export function rowNote(row: PrepareRow, value: number, currentName: string): string {
+  const parts: string[] = []
+  if (row.average !== null && !showUseAverage(row, value)) {
+    parts.push(`Media ${formatMoney(row.average)}`)
+  }
+  if (Math.abs(row.current - value) >= 0.005) {
+    parts.push(`${currentName.toLowerCase()}: ${formatMoney(row.current)}`)
+  }
+  const note = parts.join(' · ')
+  return `${note.charAt(0).toUpperCase()}${note.slice(1)}`
 }
 
 /** «Usar media» is offered while the value differs from the average. */
@@ -201,24 +197,10 @@ export function shareText(share: number | null): string {
   return share === null ? '—' : `${share} %`
 }
 
-export type FreeTone = 'over' | 'zero' | 'free'
-
-export function freeFigures(free: number): { label: string; note: string; tone: FreeTone } {
-  if (free < -0.005) {
-    return {
-      label: 'Te pasas',
-      note: 'Repartes más de lo que entra. Baja alguna categoría.',
-      tone: 'over',
-    }
-  }
-  if (free < 0.005) {
-    return { label: 'Sin destino', note: 'Cada euro que entra tiene destino.', tone: 'zero' }
-  }
-  return {
-    label: 'Sin destino',
-    note: 'Lo que no asignes se queda en la cuenta corriente.',
-    tone: 'free',
-  }
+/** Whether more is split than comes in, and how to name what is left. */
+export function freeFigures(free: number): { label: string; over: boolean } {
+  const over = free < -0.005
+  return { label: over ? 'Te pasas' : 'Sin destino', over }
 }
 
 /** Accessible description of the stacked bar. */

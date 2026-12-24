@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 
+import { useInView } from '../../../composables/useInView'
 import { formatMoney } from '../../../lib/format'
 import { formatDecimalInput } from '../../../lib/number'
 import NeonButton from '../../ui/NeonButton.vue'
@@ -51,10 +52,14 @@ const {
 
 const incomeGroup = computed(() => groups.value.find((group) => group.income) ?? null)
 const spendGroups = computed(() => groups.value.filter((group) => !group.income))
+// The dock repeats what is left only while the figure on top is out of sight.
+const TOP_BAR = 64
+const freeFigure = useTemplateRef<HTMLElement>('freeFigure')
+const freeInView = useInView(freeFigure, TOP_BAR)
 const startLabel = computed(
   () => options.value.find((option) => option.mode === start.value)?.label,
 )
-const freeTone = computed(() => (free.value.tone === 'over' ? 'text-loss' : 'text-text'))
+const freeTone = computed(() => (free.value.over ? 'text-loss' : 'text-text'))
 const segments = computed(() => [
   ...spendGroups.value
     .map((group) => ({
@@ -139,6 +144,7 @@ const iconButton =
         <div class="gap-bond grid">
           <span class="text-muted text-[14px] font-bold">{{ free.label }}</span>
           <span
+            ref="freeFigure"
             class="font-display text-[38px] leading-[1.05] font-bold tracking-[-0.035em]"
             :class="freeTone"
           >
@@ -212,8 +218,6 @@ const iconButton =
         </button>
       </div>
 
-      <NeonBudgetSubscriptionLink :year="view.year" :month="target" />
-
       <ul class="gap-sibling grid">
         <li v-for="group in spendGroups" :key="group.type" class="grid">
           <button
@@ -257,7 +261,7 @@ const iconButton =
               <span
                 class="rounded-pill block h-full"
                 :class="group.swatch"
-                :style="{ width: `${groupTotal(group.type)?.share ?? 0}%` }"
+                :style="{ width: `${Math.min(groupTotal(group.type)?.share ?? 0, 100)}%` }"
               ></span>
             </span>
             <span class="text-muted truncate text-[13px]">
@@ -285,13 +289,15 @@ const iconButton =
         data-bottom-dock
         class="bg-panel border-line shadow-float gap-sibling py-sibling ps-group pe-sibling sticky bottom-[calc(96px+env(safe-area-inset-bottom,0px))] z-20 flex items-center rounded-[20px] border"
       >
-        <div class="grid min-w-0 flex-1">
+        <div v-if="!freeInView" class="grid min-w-0 flex-1">
           <span class="text-muted text-[12px] font-bold">{{ free.label }}</span>
           <span class="font-display text-[20px] font-semibold tracking-[-0.02em]" :class="freeTone">
             {{ formatMoney(figure.free) }}
           </span>
         </div>
-        <NeonButton variant="primary" @click="save">Guardar</NeonButton>
+        <NeonButton variant="primary" :class="freeInView && 'flex-1'" @click="save"
+          >Guardar</NeonButton
+        >
       </div>
     </template>
   </div>
@@ -317,10 +323,14 @@ const iconButton =
               class="text-muted outline-accent min-h-11 flex-none text-[13px] font-bold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
               @click="setValue(row.key, row.average ?? 0)"
             >
-              Usar media
+              Usar media · {{ formatMoney(row.average) }}
             </button>
           </span>
-          <span class="text-muted text-[13px]">{{ rowNote(row, currentName) }}</span>
+          <span
+            v-if="rowNote(row, values[row.key] ?? 0, currentName)"
+            class="text-muted text-[13px]"
+            >{{ rowNote(row, values[row.key] ?? 0, currentName) }}</span
+          >
         </span>
         <span class="gap-sibling flex items-center">
           <button
@@ -375,6 +385,11 @@ const iconButton =
         </span>
       </li>
     </ul>
+    <NeonBudgetSubscriptionLink
+      v-if="sheetGroup?.subscriptions && target"
+      :year="view.year"
+      :month="target"
+    />
     <template #footer>
       <span class="ps-bond me-auto grid">
         <span class="text-muted text-[12px] font-bold">{{ free.label }}</span>

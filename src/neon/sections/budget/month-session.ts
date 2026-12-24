@@ -21,10 +21,11 @@ export const ICON_PREPARE = 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15h6'
 
 export interface Entry {
   key: string
-  kicker: string
   title: string
   teaser: string
   done: boolean
+  /** Waiting for the user: it carries the accent dot. */
+  pending: boolean
   open: () => void
   undo?: () => void
   undoLabel?: string
@@ -61,10 +62,10 @@ export function useMonthCover() {
       const done = reviewed.value?.month === closed ? reviewed.value : null
       list.push({
         key: 'review',
-        kicker: done ? 'Hecho' : `Pendiente · cierre de ${name.toLowerCase()}`,
         title: done ? `${name} revisado` : `Revisar ${name.toLowerCase()}`,
         teaser: done?.summary ?? '',
         done: !!done,
+        pending: !done,
         open: () => screens.go('review'),
         undo: done?.undo,
         undoLabel: `Deshacer la revisión de ${name.toLowerCase()}`,
@@ -76,10 +77,10 @@ export function useMonthCover() {
       const done = prepared.value?.month === next ? prepared.value : null
       list.push({
         key: 'prepare',
-        kicker: done ? 'Hecho' : '',
         title: done ? `${name} preparado` : `Preparar ${name.toLowerCase()}`,
         teaser: done ? `${done.summary} · ver` : '',
         done: !!done,
+        pending: false,
         open: () => screens.go('prepare'),
       })
     }

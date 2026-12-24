@@ -1,4 +1,4 @@
-import { computed, reactive } from 'vue'
+import { computed, reactive, ref } from 'vue'
 
 import { formatMonthName } from '../../../lib/format'
 import { plannedAmount } from '../../../lib/budget-cells'
@@ -13,7 +13,7 @@ import {
   reviewCategories,
   reviewChanges,
   reviewPosition,
-  reviewStrip,
+  reviewSummary,
   reviewTotals,
   undoPlan,
   type Decision,
@@ -43,19 +43,33 @@ export function useReviewSession() {
   const decisions = reactive<Record<string, Decision | undefined>>({})
   const totals = computed(() => reviewTotals(categories.value, decisions))
   const changes = computed(() => reviewChanges(categories.value, decisions))
-  const strip = computed(() =>
-    position.value ? reviewStrip(categories.value, position.value.closed) : [],
-  )
+  const summary = computed(() => reviewSummary(categories.value))
   const applied = computed(
     () => !!position.value && screens.reviewed?.month === position.value.closed,
   )
   const canApply = computed(() => from.value !== null && changes.value.length > 0 && !applied.value)
-  /** Categories whose suggestion is a change; the rest are «en orden». */
+  /** Categories whose suggestion is a change. */
   const exceptions = computed(() =>
     categories.value.filter((category) => category.suggestion.mode !== 'keep'),
   )
+  /** Nothing suggested, but over budget this month: always in sight. */
+  const overspent = computed(() =>
+    categories.value.filter(
+      (category) => category.suggestion.mode === 'keep' && category.overBudget,
+    ),
+  )
+  /** The rest, «en orden», fold away. */
   const inOrder = computed(() =>
-    categories.value.filter((category) => category.suggestion.mode === 'keep'),
+    categories.value.filter(
+      (category) => category.suggestion.mode === 'keep' && !category.overBudget,
+    ),
+  )
+  const showInOrder = ref(false)
+  /** Folded, the ones with a decision stay: «Aplicar» would write them unseen. */
+  const inOrderShown = computed(() =>
+    showInOrder.value
+      ? inOrder.value
+      : inOrder.value.filter((category) => decisions[category.categoryId]),
   )
 
   function pick(category: ReviewCategory, mode: DecisionMode): void {
@@ -134,14 +148,17 @@ export function useReviewSession() {
     rows,
     categories,
     exceptions,
+    overspent,
     inOrder,
+    showInOrder,
+    inOrderShown,
     monthName,
     monthLower,
     from,
     decisions,
     totals,
     changes,
-    strip,
+    summary,
     applied,
     canApply,
     pick,

@@ -11,17 +11,17 @@ import { MONTH_INITIALS } from './month-view-model'
 import { useReviewSession } from './review-session'
 import {
   applyRangeProse,
+  barsLabel,
   DECISION_OPTIONS,
   decisionAmount,
   suggestionChange,
   type ReviewCategory,
 } from './review-view-model'
-import { shortMonth } from './year-view-model'
 
 // «Revisar {mes}» in the mobile frame (artboard «Presupuesto · móvil · Pixel
 // 10», #434): how the closed month ended, one card per category whose budget
 // the suggestions would change (leave it or accept it, or open it to choose),
-// the ones that are in order folded away, and «Aplicar» docked at the bottom.
+// the ones that went over anyway as rows, the ones in order folded away, and «Aplicar» docked at the bottom.
 // The decisions and what applying writes are the desktop screen's.
 const screens = useNeonBudgetScreens()
 const review = useReviewSession()
@@ -29,7 +29,10 @@ const {
   position,
   categories,
   exceptions,
+  overspent,
   inOrder,
+  showInOrder,
+  inOrderShown,
   monthName,
   monthLower,
   from,
@@ -38,7 +41,10 @@ const {
   decisions,
 } = review
 
-const showInOrder = ref(false)
+const rowLists = computed(() => [
+  { key: 'overspent', folds: false, categories: overspent.value },
+  { key: 'in-order', folds: true, categories: inOrderShown.value },
+])
 const sheetCategoryId = ref<string | null>(null)
 const sheetOpen = computed({
   get: () => sheetCategoryId.value !== null,
@@ -60,7 +66,7 @@ const verdict = computed(() => {
   const under = diff < -0.005
   const over = diff > 0.005
   return {
-    figure: over ? `+${formatMoney(diff)}` : formatMoney(diff),
+    figure: formatMoney(Math.abs(diff)),
     note: `${under ? 'por debajo de' : over ? 'por encima de' : 'en'} los ${formatMoney(plan)} presupuestados`,
     tone: over ? 'text-loss' : under ? 'text-gain' : 'text-text',
   }
@@ -75,10 +81,6 @@ function decided(category: ReviewCategory): string | null {
 
 function barClass(kind: 'over' | 'closed' | 'normal'): string {
   return kind === 'over' ? 'bg-loss' : kind === 'closed' ? 'bg-soft' : 'bg-neutral-bar'
-}
-
-function barsLabel(category: ReviewCategory): string {
-  return `${category.category}: ${formatMoney(category.actual)} de ${formatMoney(category.plan)} en ${monthLower.value}. ${category.insight}`
 }
 
 function apply(): void {
@@ -135,9 +137,6 @@ const segment =
 
     <template v-else>
       <div class="gap-bond ps-bond grid">
-        <span class="text-muted text-label tracking-label font-extrabold uppercase">
-          {{ monthName }} cerrado
-        </span>
         <span
           class="font-display text-[38px] leading-[1.05] font-bold tracking-[-0.035em]"
           :class="verdict.tone"
@@ -183,57 +182,32 @@ const segment =
               {{ suggestionChange(category) }}
             </span>
             <span class="text-muted text-[14px]">
-              {{ monthName }}: {{ formatMoney(category.actual) }} de
-              {{ formatMoney(category.plan) }}
+              {{ monthName }}: {{ formatMoney(category.actual) }}
             </span>
           </button>
 
-          <div v-if="!decided(category)" class="gap-group pbs-group grid">
-            <span role="img" :aria-label="barsLabel(category)" class="gap-item grid">
-              <span class="gap-bond relative flex h-[84px] items-end" aria-hidden="true">
-                <span
-                  v-for="bar in category.bars"
-                  :key="bar.month"
-                  class="min-h-0.5 flex-1 rounded-t-[6px]"
-                  :class="barClass(bar.kind)"
-                  :style="{ height: `${bar.height}%` }"
-                ></span>
-                <span
-                  class="border-faint absolute inset-x-0 border-t border-dashed"
-                  :style="{ bottom: `${category.planLine}%` }"
-                ></span>
-              </span>
-              <span
-                class="text-faint flex justify-between text-[12px] font-bold"
-                aria-hidden="true"
-              >
-                <span>{{ shortMonth(category.bars[0].month) }}</span>
-                <span>- - Plan {{ formatMoney(category.plan) }}</span>
-                <span>{{ monthName.slice(0, 3) }}</span>
-              </span>
-            </span>
-            <div
-              role="group"
-              :aria-label="`Qué hacer con el presupuesto de ${category.category}`"
-              class="bg-panel2 rounded-pill gap-bond p-bond flex"
+          <div
+            v-if="!decided(category)"
+            role="group"
+            :aria-label="`Qué hacer con el presupuesto de ${category.category}`"
+            class="bg-panel2 rounded-pill gap-bond p-bond mbs-sibling flex"
+          >
+            <button
+              type="button"
+              :class="[segment, 'text-soft']"
+              :aria-label="`Dejar el presupuesto de ${category.category}`"
+              @click="review.pick(category, 'keep')"
             >
-              <button
-                type="button"
-                :class="[segment, 'text-soft']"
-                :aria-label="`Dejar el presupuesto de ${category.category}`"
-                @click="review.pick(category, 'keep')"
-              >
-                Dejar
-              </button>
-              <button
-                type="button"
-                :class="[segment, 'text-soft']"
-                :aria-label="`Aceptar la sugerencia para ${category.category}`"
-                @click="accept(category)"
-              >
-                Aceptar
-              </button>
-            </div>
+              Dejar
+            </button>
+            <button
+              type="button"
+              :class="[segment, 'text-soft']"
+              :aria-label="`Aceptar la sugerencia para ${category.category}`"
+              @click="accept(category)"
+            >
+              Aceptar
+            </button>
           </div>
           <div
             v-else
@@ -253,8 +227,9 @@ const segment =
         </li>
       </ul>
 
-      <section v-if="inOrder.length" class="grid">
+      <section v-for="list in rowLists" :key="list.key" class="grid empty:hidden">
         <button
+          v-if="list.folds && inOrder.length"
           type="button"
           class="text-text outline-accent gap-sibling flex min-h-14 items-center justify-between text-[16px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2"
           :aria-expanded="showInOrder"
@@ -265,8 +240,12 @@ const segment =
             showInOrder ? 'Ocultar' : 'Ver'
           }}</span>
         </button>
-        <ol v-if="showInOrder" class="grid">
-          <li v-for="category in inOrder" :key="category.categoryId" class="border-line border-t">
+        <ol v-if="list.categories.length" class="grid">
+          <li
+            v-for="category in list.categories"
+            :key="category.categoryId"
+            class="border-line border-t"
+          >
             <button
               type="button"
               class="text-text outline-accent gap-sibling py-item grid min-h-15 w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center text-start focus-visible:outline-2 focus-visible:-outline-offset-2"
@@ -324,7 +303,7 @@ const segment =
           shown.deviation
         }}</b>
       </p>
-      <div role="img" :aria-label="barsLabel(shown)" class="gap-item grid">
+      <div role="img" :aria-label="barsLabel(shown, monthLower)" class="gap-item grid">
         <div class="gap-bond relative flex h-[104px] items-end" aria-hidden="true">
           <span
             v-for="bar in shown.bars"
@@ -344,7 +323,6 @@ const segment =
           }}</span>
         </div>
       </div>
-      <p class="text-soft text-[14px]">{{ shown.insight }}</p>
       <div
         role="group"
         :aria-label="`Qué hacer con el presupuesto de ${shown.category}`"

@@ -93,12 +93,7 @@ const sortedCategories = computed(() =>
       aria-labelledby="budget-categories-title"
       class="bg-panel border-line motion-safe:animate-rise gap-group p-card @container grid min-w-0 rounded-[22px] border motion-safe:[animation-delay:70ms]"
     >
-      <div class="gap-x-card gap-y-bond flex flex-wrap items-baseline justify-between">
-        <h2 id="budget-categories-title" class="text-[18px] font-extrabold">Por categoría</h2>
-        <p v-if="categories.length" class="text-muted text-[13px]">
-          La raya es hoy, día {{ position.day }}.
-        </p>
-      </div>
+      <h2 id="budget-categories-title" class="text-[18px] font-extrabold">Por categoría</h2>
 
       <NeonEmptyState v-if="!categories.length">
         Aún no hay presupuesto de gastos para {{ monthName }}. Fija el límite de cada categoría en
@@ -118,7 +113,7 @@ const sortedCategories = computed(() =>
         >
           <span>Categoría</span>
           <span class="@max-[640px]:hidden">Gastado</span>
-          <span class="@max-[640px]:hidden"></span>
+          <span class="@max-[640px]:hidden">Raya: hoy</span>
           <span class="text-end">Queda</span>
         </div>
         <ul class="col-span-full grid grid-cols-subgrid">
@@ -236,22 +231,17 @@ const sortedCategories = computed(() =>
             </span>
             <span class="gap-bond grid min-w-0">
               <span
-                v-if="entry.kicker"
-                class="text-label tracking-label gap-item flex min-w-0 items-center font-extrabold uppercase"
-                :class="entry.done ? 'text-muted' : 'text-accent-text'"
-              >
-                <span
-                  v-if="!entry.done"
-                  class="bg-accent size-[7px] flex-none rounded-full"
-                  aria-hidden="true"
-                ></span>
-                <span>{{ entry.kicker }}</span>
-              </span>
-              <span
-                class="truncate text-[17px] font-extrabold"
+                class="gap-item flex min-w-0 items-center text-[17px] font-extrabold"
                 :class="entry.done ? 'text-soft' : 'text-text'"
               >
-                {{ entry.title }}
+                <template v-if="entry.pending">
+                  <span
+                    class="bg-accent size-[7px] flex-none rounded-full"
+                    aria-hidden="true"
+                  ></span>
+                  <span class="sr-only">Pendiente:</span>
+                </template>
+                <span class="truncate">{{ entry.title }}</span>
               </span>
               <span v-if="entry.teaser" class="text-muted text-[14px]">
                 {{ entry.teaser }}

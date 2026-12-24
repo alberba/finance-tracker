@@ -12,6 +12,7 @@ import { diagnoseBudget } from './budget-diagnostic'
 import { useBudgetStore } from '../../../stores/budget'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonEmptyState from '../../ui/NeonEmptyState.vue'
+import NeonPopover from '../../ui/NeonPopover.vue'
 import { useNeonBudgetScreens } from './budget-screens'
 import NeonBudgetPlanPanel from './NeonBudgetPlanPanel.vue'
 import NeonBudgetYearGrid from './NeonBudgetYearGrid.vue'
@@ -20,6 +21,7 @@ import {
   buildGrid,
   buildMonthList,
   defaultCursor,
+  gridLegend,
   isChange,
   moveCursor,
   navigation,
@@ -28,6 +30,7 @@ import {
   VIEWS,
   windowMonths,
   yearSummary,
+  monthlyPlan,
   type YearView,
 } from './year-view-model'
 
@@ -48,17 +51,12 @@ const planCategoryId = ref<string | null>(null)
 
 const current = computed(() => viewModel.value.types[type.value])
 const needsCategories = computed(() => budgetStore.getCategoriesForType(type.value).length === 0)
-const tabs = computed(() =>
-  BUDGET_TYPES.map((id) => ({
-    id,
-    label: TYPE_LABEL[id],
-    count: viewModel.value.types[id].count,
-  })),
-)
 const summary = computed(() =>
   yearSummary(type.value, current.value, viewModel.value.year, viewModel.value.currentMonth),
 )
-const nav = computed(() => navigation(view.value, cursor.value, viewModel.value.year))
+const nav = computed(() =>
+  view.value === 'year' ? null : navigation(view.value, cursor.value, viewModel.value.year),
+)
 const months = computed(() => windowMonths(view.value, cursor.value))
 const grid = computed(() =>
   buildGrid(type.value, current.value, months.value, viewModel.value.currentMonth),
@@ -153,9 +151,6 @@ function savePlan(plan: number[]): void {
     </NeonButton>
 
     <header class="gap-item grid min-w-0">
-      <p class="text-muted text-label tracking-label font-extrabold uppercase">
-        Planificación anual · {{ viewModel.year }}
-      </p>
       <h1
         id="budget-title"
         tabindex="-1"
@@ -163,9 +158,6 @@ function savePlan(plan: number[]): void {
       >
         El año
       </h1>
-      <p class="text-soft max-w-[58ch] text-[16px]">
-        Lo que prevés por categoría y mes, frente a lo que registras en Movimientos.
-      </p>
     </header>
 
     <div class="gap-x-group gap-y-sibling flex flex-wrap items-center">
@@ -176,25 +168,19 @@ function savePlan(plan: number[]): void {
         @keydown="onTypeKey"
       >
         <button
-          v-for="tab in tabs"
-          :id="`budget-tab-${tab.id}-button`"
-          :key="tab.id"
+          v-for="id in BUDGET_TYPES"
+          :id="`budget-tab-${id}-button`"
+          :key="id"
           type="button"
           role="tab"
-          :aria-selected="type === tab.id"
-          :aria-controls="`budget-panel-${tab.id}`"
-          :tabindex="type === tab.id ? 0 : -1"
-          class="outline-accent rounded-pill gap-item px-group inline-flex min-h-[38px] items-center text-[14px] font-extrabold whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2"
-          :class="type === tab.id ? 'bg-sel-bg text-sel-text' : 'text-soft'"
-          @click="pickType(tab.id)"
+          :aria-selected="type === id"
+          :aria-controls="`budget-panel-${id}`"
+          :tabindex="type === id ? 0 : -1"
+          class="outline-accent rounded-pill px-group min-h-[38px] text-[14px] font-extrabold whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2"
+          :class="type === id ? 'bg-sel-bg text-sel-text' : 'text-soft'"
+          @click="pickType(id)"
         >
-          {{ tab.label }}
-          <span
-            class="text-[13px] font-bold tabular-nums"
-            :class="type === tab.id ? 'text-sel-text' : 'text-muted'"
-          >
-            {{ tab.count }}
-          </span>
+          {{ TYPE_LABEL[id] }}
         </button>
       </div>
 
@@ -217,7 +203,7 @@ function savePlan(plan: number[]): void {
       </div>
 
       <div class="gap-sibling ms-auto flex items-center">
-        <div v-if="nav.arrows" class="gap-item flex items-center">
+        <div v-if="nav" class="gap-item flex items-center">
           <button
             type="button"
             class="border-ctrl-line text-text outline-accent grid size-11 place-items-center rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-35"
@@ -260,10 +246,22 @@ function savePlan(plan: number[]): void {
           </button>
         </div>
         <span
+          v-if="nav"
           class="font-display min-w-40 text-right text-[16px] font-semibold"
           aria-live="polite"
           >{{ nav.label }}</span
         >
+        <NeonPopover v-if="view !== 'month' && !needsCategories" label="Cómo se lee">
+          <template #trigger="{ toggle, expanded, panelId }">
+            <NeonButton :aria-expanded="expanded" :aria-controls="panelId" @click="toggle">
+              Cómo se lee
+            </NeonButton>
+          </template>
+          <p class="text-soft text-[14px]">{{ gridLegend(type, view) }}</p>
+          <p class="text-soft mbs-item text-[14px]">
+            El presupuesto del año sale a {{ monthlyPlan(current) }} al mes.
+          </p>
+        </NeonPopover>
       </div>
     </div>
 
@@ -285,7 +283,7 @@ function savePlan(plan: number[]): void {
           <div
             v-for="(figure, index) in summary"
             :key="figure.label"
-            class="border-line gap-item px-card grid min-w-0"
+            class="border-line gap-item px-card grid min-w-0 content-start"
             :class="index === 0 ? 'ps-0' : 'border-s'"
           >
             <span class="text-muted text-[14px]">{{ figure.label }}</span>
@@ -294,7 +292,7 @@ function savePlan(plan: number[]): void {
               :class="figure.tone ? TONE_TEXT[figure.tone] : 'text-text'"
               >{{ figure.value }}</span
             >
-            <span class="text-muted text-[14px]">{{ figure.note }}</span>
+            <span v-if="figure.note" class="text-muted text-[14px]">{{ figure.note }}</span>
           </div>
         </div>
 
