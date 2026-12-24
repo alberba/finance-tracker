@@ -10,6 +10,7 @@ import { registrationInvitation } from '../db/repositories/authentication'
 const env = getRuntimeEnv(Astro.locals)
 const invitation = Astro.url.searchParams.get('invitation')
 let invitationError = ''
+let invitationAccepted = false
 let verifyEmail: string | undefined
 let choosePasswordEmail: string | undefined
 const cookieHeader = Astro.request.headers.get('cookie') ?? ''
@@ -45,11 +46,14 @@ if (invitation) {
       path: '/',
       maxAge: 86400,
     })
+    invitationAccepted = true
   } catch (error) {
     invitationError = error instanceof Error ? error.message : 'Invitación no válida.'
     Astro.cookies.delete('finance-invitation', { path: '/' })
   }
 }
+// The token stays in the cookie, not in the address bar or the history.
+if (invitationAccepted) return Astro.redirect('/login')
 Astro.response.headers.set('Cache-Control', 'no-store')
 Astro.response.headers.set('Referrer-Policy', 'no-referrer')
 const access = {

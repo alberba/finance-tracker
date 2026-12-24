@@ -118,6 +118,7 @@ test('invitation registration grants private access without administrator contro
   const invited = await context.newPage()
   const access = new AuthenticationPage(invited)
   await access.goto((await link.getAttribute('href'))!)
+  await expect(invited).toHaveURL(/\/login$/)
   await access.signIn(`invited-${crypto.randomUUID()}@example.test`)
   await new AuthenticationPage(invited).openSecurity()
   await expect(invited.getByRole('heading', { name: 'Dispositivos y sesiones' })).toBeVisible()

@@ -16,7 +16,8 @@ recoge las decisiones de seguridad y los pasos del operador.
   su espacio financiero. Si algo falla, se revierte todo. El registro completado es
   idempotente por usuario.
 - Enlaces de invitación aleatorios; la base guarda solo su SHA-256. Cupo y vigencia
-  configurables. La cookie de invitación es HttpOnly/SameSite=Lax. El límite y la
+  configurables. La cookie de invitación es HttpOnly/SameSite=Lax;
+  con una invitación válida, `/login` la guarda y redirige sin el token en la dirección. El límite y la
   caducidad se comprueban al completar, también en OAuth. Una invitación nueva
   permite reintentar la admisión de un registro pendiente.
 - Rol `auth_role=admin` persistido en la base. Un administrador puede autorizar otros
