@@ -9,7 +9,7 @@ import { blockedDeletion, type PendingDeletion } from './deletion'
 import NeonDeleteButton from './NeonDeleteButton.vue'
 import NeonSettingsField from './NeonSettingsField.vue'
 
-// One list of categories (income, expense or investment) in the order the
+// One list of categories in the order the
 // selects show them. A row unfolds to rename it, change its emoji, move it or
 // remove it, and stays unfolded while it moves; a new one goes at the end.
 const props = defineProps<{
