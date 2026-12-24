@@ -54,6 +54,7 @@ import {
   type RetireTransactionInput,
 } from '../lib/client/durable-intents'
 import {
+  isSubscriptionCharge,
   movementPublicationWriterId,
   publishMovementCommands as publishMovementCommandsPrimitive,
   readMovementPublications as readMovementPublicationsPrimitive,
@@ -1501,6 +1502,20 @@ export const useSyncStore = defineStore('sync', () => {
     })
   }
 
+  /**
+   * Cuts the batch before a change to a charge created in it: the server may answer that create with
+   * the row another device stored, and the change must go to that one.
+   */
+  function beforeChangedCharge(entries: OutboxEntry[]): OutboxEntry[] {
+    const charges = new Set<unknown>()
+    const cut = entries.findIndex((entry) => {
+      const { command } = entry
+      if (isSubscriptionCharge(entry) && command.action === 'create') charges.add(command.data.id)
+      return 'entityId' in command && charges.has(command.entityId)
+    })
+    return cut < 0 ? entries : entries.slice(0, cut)
+  }
+
   /** Sends the outbox head; runs under the sync lock so no other client resends it. */
   function sendBatch(): SyncEffect<void, SyncFailure> {
     return Effect.gen(function* () {
@@ -1509,7 +1524,7 @@ export const useSyncStore = defineStore('sync', () => {
       // Once the head has failed, send it alone so a failure is charged to
       // the entry that caused it, not to whichever command led the batch.
       const [head] = yield* peekBatch(1)
-      const peeked = head && head.attempts > 0 ? [head] : yield* peekBatch(5)
+      const peeked = beforeChangedCharge(head && head.attempts > 0 ? [head] : yield* peekBatch(5))
       if (peeked.length === 0) return
       if (userId.value !== sendingUserId || runtime !== sendingRuntime) return
 
@@ -1736,14 +1751,6 @@ export const useSyncStore = defineStore('sync', () => {
               baseVersion: result.currentVersion ?? command.baseVersion,
             })
           }
-        } else if (
-          result.status === 'not_found' &&
-          !entry.intent &&
-          (entry.command.action === 'update' || entry.command.action === 'remove') &&
-          replacedMovements.has(entry.command.entityId)
-        ) {
-          // It travelled with the create the server replaced: send it again, to the canonical row.
-          retries.push({ seq: entry.seq, baseVersion: entry.command.baseVersion })
         } else {
           // `not_found` (entity removed elsewhere) and `rejected` (invalid
           // payload, dangling reference, entity in use) can never succeed on

@@ -189,15 +189,17 @@ describe('round trip: cargos de suscripción', () => {
     ])
   })
 
-  it.each(['edita', 'borra'])(
+  it.each(['edita', 'borra', 'borra y restaura'])(
     'lo que el usuario %s antes de que su cargo salga se aplica al que guardó el otro dispositivo',
     async (action) => {
       // Siete cargos vencidos: el último no cabe en el primer envío, que está retenido.
       vi.setSystemTime('2027-03-14T10:00:00Z')
       const { id, finish } = await chargeAfterOtherDevice('2027-03-14')
       const movements = useMovementsStore()
-      if (action === 'borra') movements.deleteTransaction(id)
-      else {
+      const movement = useFinancialStateStore().transactions.find((item) => item.id === id)!
+      if (action !== 'edita') movements.deleteTransaction(id)
+      if (action === 'borra y restaura') movements.restoreTransaction(movement)
+      if (action === 'edita') {
         movements.saveEdit(id, {
           date: '2027-03-14',
           accountId: 'revolut',
@@ -215,7 +217,11 @@ describe('round trip: cargos de suscripción', () => {
 
       const last = (await finish()).transactions.filter(({ date }) => date === '2027-03-14')
       expect(last).toMatchObject(
-        action === 'borra' ? [] : [{ id: 'otro', description: 'Netflix Premium', amount: 20 }],
+        {
+          edita: [{ id: 'otro', description: 'Netflix Premium', amount: 20 }],
+          borra: [],
+          'borra y restaura': [{ date: '2027-03-14', amount: 15 }],
+        }[action]!,
       )
       expect(await storedCharges()).toHaveLength(action === 'borra' ? 6 : 7)
     },

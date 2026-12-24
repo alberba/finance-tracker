@@ -65,7 +65,8 @@ una ocurrencia (`transaction_id` único con FK) (#656). El calendario puro de
 `create`: editar la fecha o el importe del movimiento no cambia qué cargo es. Otro `create` con la
 misma clave (otra pestaña, otro dispositivo, un cierre a medias) responde `noop` con la fila ya
 guardada; el cliente se queda con ella y redirige a su id lo que el usuario hubiera hecho con la
-suya. Por eso editar o borrar un cargo aún en cola no se pliega en su `create`: viaja detrás. `subscription_id` no es clave foránea: al borrar la suscripción sus gastos se conservan con su
+suya. Por eso editar o borrar un cargo aún en cola no se pliega en su `create`: sale en el envío
+siguiente, ya con el id definitivo. `subscription_id` no es clave foránea: al borrar la suscripción sus gastos se conservan con su
 clave. Los cargos anteriores a la migración `0014` no la tienen y no se comparan.
 
 **Un objetivo de patrimonio sin fila no existe.** El catálogo de slots (títulos, orden y grupo)

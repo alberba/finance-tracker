@@ -465,7 +465,7 @@ async function putRecord(
   store.put(record)
 }
 
-function isSubscriptionCharge({ command }: OutboxEntry): boolean {
+export function isSubscriptionCharge({ command }: OutboxEntry): boolean {
   return command.action === 'create' && Boolean((command.data as JsonRecord).subscriptionId)
 }
 
