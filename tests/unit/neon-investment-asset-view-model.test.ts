@@ -298,7 +298,7 @@ describe('assetDetail', () => {
       'Precio medio de compra',
       '123,46\u00a0€',
     ])
-    expect(detail?.position.rows[1].value).toBe('123,46\u00a0€')
+    expect(detail?.position.at(-1)?.value).toBe('123,46\u00a0€')
     expect(detail?.years[0].rows[0].detail).toBe('10 × 123,456789012345\u00a0€')
   })
 })
@@ -338,23 +338,24 @@ describe('assetDetail · móvil', () => {
     expect(detailOf('oro')?.units).toBeNull()
   })
 
-  it('resume tu posición con el precio medio, el resultado y lo que has puesto', () => {
+  it('resume tu posición con lo que vale, el resultado, lo puesto, el peso y sus títulos', () => {
     const position = detailOf('fondos')?.position
-    expect(position?.rows.map(({ label, value, note }) => [label, value, note])).toEqual([
-      ['Títulos', '15', ''],
-      ['Precio medio', '110,00\u00a0€', ''],
+    expect(position?.map(({ label, value, note }) => [label, value, note])).toEqual([
+      ['Vale hoy', '1.980,00\u00a0€', ''],
       ['Resultado', '−870,50\u00a0€', '−30,5\u00a0%'],
       ['Has puesto', '2.850,50\u00a0€', ''],
+      ['Peso en la cartera', '91,7\u00a0%', ''],
+      ['Títulos', '15', ''],
+      ['Precio medio', '110,00\u00a0€', ''],
     ])
-    expect(position?.rows[2].tone).toBe('loss')
+    expect(position?.[1].tone).toBe('loss')
   })
 
-  it('el anillo enseña lo que vale el activo y su peso en la cartera', () => {
-    expect(detailOf('fondos')?.position.ring).toEqual({
-      share: 91.67,
-      value: '1.980\u00a0€',
-      weight: '91,7\u00a0%',
-      label: '1.980,00\u00a0€, el 91,7\u00a0% de la cartera',
-    })
+  it('sin un instrumento único no repite lo que vale: ya lo dice la gráfica de la cuenta', () => {
+    expect(detailOf('oro')?.position.map((row) => row.label)).toEqual([
+      'Resultado',
+      'Has puesto',
+      'Peso en la cartera',
+    ])
   })
 })
