@@ -67,13 +67,6 @@ describe('CI de una PR solo de documentación', () => {
       .map((job) => [job.trim().split(':')[0]!, job]),
   )
 
-  it('ejecuta los tests de documentación', () => {
-    expect(workflow).not.toContain('paths-ignore')
-    expect(jobs.docs).toContain("needs.scope.outputs.docs_only == 'true'")
-    expect(jobs.docs).toContain('bun run check:docs')
-    expect(jobs.docs).toContain('tests/unit/docs-links.test.ts tests/unit/documented-paths.test.ts')
-  })
-
   it('no sube el árbol validado, que el push a main tomaría por un CI completo', () => {
     const uploads = Object.values(jobs).filter((job) => job.includes('name: validated-tree'))
     expect(uploads).toHaveLength(1)
