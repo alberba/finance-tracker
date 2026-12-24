@@ -7,6 +7,7 @@ import type { InvestmentSide, PendingMovement } from '../scripts/types'
 export interface InvestmentEntryPreset {
   side: InvestmentSide
   symbol: string
+  units?: number
   /** The instrument `symbol` stands for: two markets can share it. */
   instrumentId?: string
   /** An opening whose titles are those held before then: it says so and proposes its date. */

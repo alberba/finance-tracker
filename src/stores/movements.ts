@@ -28,6 +28,7 @@ import {
   readExchangeInput,
   type ExchangeInput,
 } from '../domain/investment/operation-exchange'
+import { unitShortfall, type UnitShortfall } from '../domain/investment/unit-shortfall'
 import { accountingYear, buildMonthGroups, registryYears } from '../domain/transactions/registry'
 import { carriesDestination, isTrade, isTransfer } from '../domain/transactions/movement-types'
 import { isProviderGoverned } from '../domain/transactions/provenance'
@@ -379,7 +380,12 @@ export const useMovementsStore = defineStore('movements', () => {
     return true
   }
 
-  function saveEdit(id: string, fields: EditedTransactionInput): boolean {
+  /** Saves an edit; with `askIfShort`, one that leaves a sale without units is asked about instead. */
+  function saveEdit(
+    id: string,
+    fields: EditedTransactionInput,
+    { askIfShort }: { askIfShort?: (shortfall: UnitShortfall) => void } = {},
+  ): boolean {
     const existing = financialStateStore.transactions.find((tx) => tx.id === id)
     if (!existing) return false
     if (isProviderGoverned(existing)) {
@@ -498,6 +504,25 @@ export const useMovementsStore = defineStore('movements', () => {
       return false
     }
 
+    const shortfall =
+      askIfShort &&
+      unitShortfall(financialStateStore.transactions, {
+        removed: [existing],
+        added: [
+          {
+            ...existing,
+            type,
+            date,
+            ...(operation ? { side: operation.side, units: operation.units } : {}),
+            destinationAccountId: destinationAccountId || existing.destinationAccountId,
+          },
+        ],
+      })
+    if (shortfall) {
+      askIfShort(shortfall)
+      return false
+    }
+
     const known = financialStateStore.transactions.find((item) => item.id === id)
     financialStateStore.commitState((draft) => {
       const tx = draft.transactions.find((item): item is Transaction => item.id === id)
@@ -544,6 +569,15 @@ export const useMovementsStore = defineStore('movements', () => {
     warnIfMovementNotSaved(publishShown([id], publishMovementUpdate(id, known)))
     showToast('Movimiento actualizado.')
     return true
+  }
+
+  /** The first sale that deleting these movements would leave without units. */
+  function shortfallWithout(ids: readonly string[]): UnitShortfall | null {
+    const { transactions } = financialStateStore
+    const removedIds = new Set(ids)
+    return unitShortfall(transactions, {
+      removed: transactions.filter((tx) => removedIds.has(tx.id) && !isProviderGoverned(tx)),
+    })
   }
 
   /**
@@ -847,6 +881,7 @@ export const useMovementsStore = defineStore('movements', () => {
     clearSelection,
     addTransaction,
     saveEdit,
+    shortfallWithout,
     deleteTransaction,
     restoreTransaction,
     applyBulkChanges,

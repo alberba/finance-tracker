@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, reactive, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, reactive, ref, useTemplateRef, watch } from 'vue'
 
-import type { InvestmentEntryPreset } from '../../composables/useEntrySheet'
+import { useEntrySheet, type InvestmentEntryPreset } from '../../composables/useEntrySheet'
 
 import { openingDate } from '../../domain/investment/opening'
+import type { UnitShortfall } from '../../domain/investment/unit-shortfall'
 import { currencyCodes } from '../../lib/currencies'
 import type { Month } from '../../lib/month'
 import { toUnitPriceDecimal } from '../../lib/money'
@@ -29,7 +30,8 @@ import NeonEntryDatePicker from './NeonEntryDatePicker.vue'
 import NeonEntryPicker from './NeonEntryPicker.vue'
 import NeonOperationDetails from './NeonOperationDetails.vue'
 import NeonOperationExchange from './NeonOperationExchange.vue'
-import { useOperationMoney } from './use-operation-money'
+import NeonShortfallDialog from './NeonShortfallDialog.vue'
+import { decimalField, useOperationMoney } from './use-operation-money'
 
 // A new investment from Inversión: a purchase or a sale of a symbol, with the
 // fields Inversión › Movimientos keeps (broker, category, units, price, fee,
@@ -41,6 +43,7 @@ const props = defineProps<{ preset?: InvestmentEntryPreset | null }>()
 const investmentStore = useInvestmentStore()
 const stockEventsStore = useStockEventsStore()
 const financialStateStore = useFinancialStateStore()
+const { closeEntrySheet } = useEntrySheet()
 
 const SIDES: ReadonlyArray<{ value: InvestmentSide; label: string }> = [
   { value: 'buy', label: 'Compra' },
@@ -84,7 +87,7 @@ const form = reactive({
     ) ??
     financialStateStore.activeInvestmentAccounts[0]?.id ??
     '',
-  units: '',
+  units: props.preset?.units ? decimalField(props.preset.units) : '',
   unitPrice: '',
   fee: '',
   currency: (props.preset?.currency || financialStateStore.currency || 'EUR').toUpperCase(),
@@ -236,27 +239,62 @@ function presetInstrumentId(): string | undefined {
   return same ? instrumentId : undefined
 }
 
-/** Saves the operation; the store says what is missing when it cannot. */
+const shortfall = ref<UnitShortfall | null>(null)
+/** The sale that waits while the opening it lacks is written down. */
+let waitingSale: Partial<typeof form> | null = null
+
+function add(askIfShort?: (found: UnitShortfall) => void): boolean {
+  return investmentStore.addMovement(
+    {
+      date: form.date,
+      month: form.month,
+      time: form.time,
+      side: form.side,
+      symbol: form.symbol,
+      instrumentId: presetInstrumentId(),
+      categoryId: form.categoryId || null,
+      unitPrice: asPriceInput(form.unitPrice),
+      units: asInput(parseDecimal(form.units)),
+      fee: asInput(parseMoneyInput(form.fee)) || '0',
+      ...money.exchangeInput(),
+      accountId: form.accountId,
+      destinationAccountId: form.investmentAccountId || undefined,
+      declared: form.declared,
+      toCash: movesCash.value && form.toCash,
+    },
+    { askIfShort },
+  )
+}
+
+/** Saves the operation; the store says what is missing when it cannot. True closes the sheet. */
 function save(): boolean {
   if (detailsIncomplete.value) detailsOpen.value = true
   if (!datePicker.value?.validate()) return false
-  return investmentStore.addMovement({
-    date: form.date,
-    month: form.month,
-    time: form.time,
-    side: form.side,
-    symbol: form.symbol,
-    instrumentId: presetInstrumentId(),
-    categoryId: form.categoryId || null,
-    unitPrice: asPriceInput(form.unitPrice),
-    units: asInput(parseDecimal(form.units)),
-    fee: asInput(parseMoneyInput(form.fee)) || '0',
-    ...money.exchangeInput(),
-    accountId: form.accountId,
-    destinationAccountId: form.investmentAccountId || undefined,
-    declared: form.declared,
-    toCash: movesCash.value && form.toCash,
+  if (!add((found) => (shortfall.value = found))) return false
+  if (form.side !== 'opening' || !waitingSale) return true
+  Object.assign(form, waitingSale)
+  waitingSale = null
+  return false
+}
+
+function saveAnyway(): void {
+  if (add()) closeEntrySheet()
+}
+
+const priceInput = useTemplateRef<HTMLInputElement>('priceInput')
+function registerOpening({ missing, firstYear }: UnitShortfall): void {
+  const { side, units, unitPrice, fee, date, month } = form
+  waitingSale = { side, units, unitPrice, fee, date, month }
+  const start = openingDate({ year: firstYear, month: 1 })
+  Object.assign(form, {
+    side: 'opening',
+    units: decimalField(missing),
+    unitPrice: '',
+    fee: '',
+    date: start,
+    month: monthFromISO(start),
   })
+  void nextTick(() => priceInput.value?.focus())
 }
 
 defineExpose({ save, side: computed(() => form.side) })
@@ -303,6 +341,7 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
     <label :class="ENTRY_LABEL_CLASS">
       Precio
       <input
+        ref="priceInput"
         v-model="form.unitPrice"
         name="unitPrice"
         inputmode="decimal"
@@ -422,4 +461,14 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
     <span class="text-[14px] font-bold">{{ cashLabel }}</span>
     <NeonSwitch v-model="form.toCash" :label="cashLabel" />
   </div>
+
+  <NeonShortfallDialog
+    v-model="shortfall"
+    title="¿Guardar la venta?"
+    confirm-label="Guardar igualmente"
+    :symbol="form.symbol.trim().toUpperCase()"
+    offer-opening
+    @confirm="saveAnyway"
+    @opening="registerOpening"
+  />
 </template>

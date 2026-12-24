@@ -7,6 +7,8 @@ import { formatDecimalInput, parseMoneyInput } from '../../../lib/number'
 import { currencyCodes } from '../../../lib/currencies'
 import { categoryNameOf } from '../../../lib/categories'
 import { isTrade } from '../../../domain/transactions/movement-types'
+import type { UnitShortfall } from '../../../domain/investment/unit-shortfall'
+import { useEntrySheet } from '../../../composables/useEntrySheet'
 import { priceCurrencyOf } from '../../../domain/investment/operation-exchange'
 import { isProviderGoverned } from '../../../domain/transactions/provenance'
 import type { InvestmentSide, Transaction } from '../../../scripts/types'
@@ -17,6 +19,7 @@ import NeonEntryDatePicker from '../../entry/NeonEntryDatePicker.vue'
 import NeonEntryPicker from '../../entry/NeonEntryPicker.vue'
 import NeonOperationDetails from '../../entry/NeonOperationDetails.vue'
 import NeonOperationExchange from '../../entry/NeonOperationExchange.vue'
+import NeonShortfallDialog from '../../entry/NeonShortfallDialog.vue'
 import { decimalField, useOperationMoney } from '../../entry/use-operation-money'
 import { categoryIcon } from '../../ui/category-icons'
 import NeonButton from '../../ui/NeonButton.vue'
@@ -187,13 +190,46 @@ function pickDate(date: string): void {
   form.date = date
 }
 
-function save(): void {
+const shortfall = ref<UnitShortfall | null>(null)
+const { openInvestmentEntry } = useEntrySheet()
+const symbol = computed(
+  () =>
+    props.movement?.symbol ??
+    financialStateStore.instruments.find(({ id }) => id === props.movement?.instrumentId)?.symbol ??
+    '',
+)
+
+function registerOpening({ missing, firstYear, instrumentId }: UnitShortfall): void {
+  openInvestmentEntry({
+    side: 'opening',
+    symbol: symbol.value,
+    instrumentId,
+    units: missing,
+    before: { year: firstYear, month: 1 },
+    categoryId: form.categoryId || null,
+    accountId: form.accountId,
+    destinationAccountId: form.destinationAccountId,
+    currency: form.currency,
+  })
+}
+
+function remove(movement: Transaction): void {
+  shortfall.value = movementsStore.shortfallWithout([movement.id])
+  if (!shortfall.value) emit('delete', movement)
+}
+
+function goAhead(): void {
+  if (editing.value) save(true)
+  else if (props.movement) emit('delete', props.movement)
+}
+
+function save(evenIfShort = false): void {
   const movement = props.movement
   if (!movement) return
   if (!locked.value && !datePicker.value?.validate()) return
   const amount = parseMoneyInput(form.amount)
   const trade = isTradeMovement.value
-  const saved = movementsStore.saveEdit(movement.id, {
+  const fields = {
     date: locked.value ? movement.date : form.date,
     month: form.month,
     accountId: locked.value ? movement.accountId : trade ? form.accountId : movement.accountId,
@@ -225,6 +261,9 @@ function save(): void {
           },
         }
       : {}),
+  }
+  const saved = movementsStore.saveEdit(movement.id, fields, {
+    askIfShort: evenIfShort ? undefined : (found) => (shortfall.value = found),
   })
   if (saved) editing.value = false
   else if (detailsIncomplete.value) detailsOpen.value = true
@@ -281,7 +320,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
         id="neon-movement-edit"
         class="gap-group grid"
         novalidate
-        @submit.prevent="save"
+        @submit.prevent="save()"
       >
         <template v-if="locked">
           <p class="text-muted text-note" data-movement-locked-fields>
@@ -594,13 +633,23 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
         <NeonButton variant="primary" type="submit" form="neon-movement-edit">Guardar</NeonButton>
       </template>
       <template v-else>
-        <NeonButton v-if="!locked" danger class="me-auto" @click="emit('delete', movement)"
+        <NeonButton v-if="!locked" danger class="me-auto" @click="remove(movement)"
           >Eliminar</NeonButton
         >
         <NeonButton @click="startEdit">Editar</NeonButton>
       </template>
     </template>
   </NeonDetailPanel>
+
+  <NeonShortfallDialog
+    v-model="shortfall"
+    :title="editing ? '¿Guardar los cambios?' : '¿Eliminar el movimiento?'"
+    :confirm-label="editing ? 'Guardar igualmente' : 'Eliminar igualmente'"
+    :symbol="symbol"
+    :offer-opening="editing"
+    @confirm="goAhead"
+    @opening="registerOpening"
+  />
 
   <NeonRuleHistoryPanel
     v-if="provenance?.ruleId"
