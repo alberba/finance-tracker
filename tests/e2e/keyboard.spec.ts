@@ -58,3 +58,24 @@ test('abrir desde Inicio, marcar y borrar movimientos no pierde el foco', async 
   await expect(rowById(page, third)).toHaveCount(0)
   await expect(rowById(page, fourth)).toBeFocused()
 })
+
+test('los menús se recorren con flechas y se cierran al salir con Tab', async ({
+  page,
+  tracker,
+}) => {
+  await tracker.openTransactions()
+  await page.getByRole('button', { name: 'Tipo: Todos' }).press('Enter')
+  const types = page.getByRole('menu', { name: 'Tipo de movimiento' })
+  await expect(types.getByRole('menuitemradio', { name: 'Todos' })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(types.getByRole('menuitemradio').nth(1)).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(types).toBeHidden()
+  await expect(page.getByRole('button', { name: /^Cuenta: / })).toBeFocused()
+
+  await page.getByRole('button', { name: 'Abrir menú de usuario' }).press('Enter')
+  const userMenu = page.getByRole('group', { name: 'Menú de usuario' })
+  await userMenu.getByRole('button', { name: /Cerrar sesión/ }).focus()
+  await page.keyboard.press('Tab')
+  await expect(userMenu).toBeHidden()
+})
