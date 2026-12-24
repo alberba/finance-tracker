@@ -125,7 +125,7 @@ export function useEntityActions(kind: EntityKind) {
   /** The confirmation that removes it, or why it cannot be removed. */
   function deletion(row: EntityRef): PendingDeletion {
     const block = settingsStore.entityBlock(row.id)
-    if (block) return blockedDeletion(words.the, block)
+    if (block) return blockedDeletion(row.name, block)
     return {
       title: `¿Eliminar ${words.the}?`,
       confirmLabel: `Eliminar ${words.one}`,

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onMounted, useId, useTemplateRef, watch } from 'vue'
 
+import { formatNumber } from '../../lib/format'
 import { createBackdropDismiss } from './dialog-backdrop'
 import NeonButton from './NeonButton.vue'
 
@@ -12,6 +13,8 @@ import NeonButton from './NeonButton.vue'
 defineProps<{
   title: string
   confirmLabel?: string
+  /** What stands in the way, folded: only whoever asks reads the breakdown. */
+  uses?: Array<{ label: string; count: number }>
 }>()
 
 const open = defineModel<boolean>('open', { required: true })
@@ -68,6 +71,31 @@ function confirm(): void {
     <div class="gap-sibling grid">
       <h2 :id="titleId" class="text-block-title font-extrabold">{{ title }}</h2>
       <p :id="bodyId" class="text-soft text-note"><slot /></p>
+      <details v-if="uses" :key="title" class="group text-note">
+        <summary
+          class="text-text outline-accent gap-bond inline-flex min-h-11 cursor-pointer list-none items-center rounded-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden"
+        >
+          Dónde se usa
+          <svg
+            class="size-4 group-open:rotate-180 motion-safe:transition-transform motion-safe:duration-160"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </summary>
+        <dl class="gap-y-item text-soft grid grid-cols-[1fr_auto]">
+          <template v-for="{ label, count } in uses" :key="label">
+            <dt>{{ label }}</dt>
+            <dd class="font-display text-end tabular-nums">{{ formatNumber(count) }}</dd>
+          </template>
+        </dl>
+      </details>
       <div class="gap-sibling pbs-item flex flex-wrap justify-end">
         <NeonButton @click="open = false">{{ confirmLabel ? 'Cancelar' : 'Entendido' }}</NeonButton>
         <NeonButton v-if="confirmLabel" danger @click="confirm">{{ confirmLabel }}</NeonButton>

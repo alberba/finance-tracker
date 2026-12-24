@@ -56,7 +56,7 @@ function resetEmoji(tag: CategoryTagViewModel): void {
 function askDelete(tag: CategoryTagViewModel): void {
   const block = settingsStore.categoryBlock(tag.id)
   if (block) {
-    emit('ask', blockedDeletion('esta categoría', block))
+    emit('ask', blockedDeletion(tag.name, block))
     return
   }
   emit('ask', {

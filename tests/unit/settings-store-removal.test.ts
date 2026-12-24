@@ -60,31 +60,31 @@ describe('eliminar una cuenta o una categoría', () => {
   beforeEach(() => setActivePinia(createTestPinia()))
 
   it.each([
-    ['un movimiento', { transactions: [{ ...movement, accountId: 'cuenta' }] }, '1 movimiento'],
+    ['un movimiento', { transactions: [{ ...movement, accountId: 'cuenta' }] }, 'Movimientos'],
     [
       'el destino de un movimiento',
       { transactions: [{ ...movement, type: 'saving', destinationAccountId: 'cuenta' }] },
-      '1 movimiento',
+      'Movimientos',
     ],
     [
       'una suscripción',
       { subscriptions: [{ ...subscription, accountId: 'cuenta' }] },
-      '1 suscripción',
+      'Suscripciones',
     ],
     [
       'una regla recurrente',
       { recurringRules: [{ ...rule, accountId: 'cuenta' }] },
-      '1 regla recurrente',
+      'Reglas recurrentes',
     ],
     [
       'el destino de una regla recurrente',
       { recurringRules: [{ ...rule, destinationAccountId: 'cuenta' }] },
-      '1 regla recurrente',
+      'Reglas recurrentes',
     ],
     [
       'un pendiente ya omitido',
       { recurringRules: [rule], pendingMovements: [{ ...pending, accountId: 'cuenta' }] },
-      '1 ocurrencia de una regla',
+      'Ocurrencias de reglas',
     ],
     [
       'el destino de un pendiente',
@@ -92,24 +92,24 @@ describe('eliminar una cuenta o una categoría', () => {
         recurringRules: [rule],
         pendingMovements: [{ ...pending, destinationAccountId: 'cuenta' }],
       },
-      '1 ocurrencia de una regla',
+      'Ocurrencias de reglas',
     ],
     [
       'un cierre con saldo cero',
       { wealthSnapshots: [{ id: 'w1', year: 2026, month: 2, balances: { cuenta: 0 } }] },
-      '1 cierre de patrimonio',
+      'Cierres de patrimonio',
     ],
     [
       'una aportación',
       {
         contributions: [{ id: 'c1', flowAllocations: [{ accountId: 'cuenta', amount: 50 }] }],
       },
-      '1 aportación',
+      'Aportaciones',
     ],
-  ])('no elimina la cuenta que usa %s y dice por qué', (_use, patch, words) => {
+  ])('no elimina la cuenta que usa %s y dice qué la usa', (_use, patch, label) => {
     const { financial, settings } = start(state(patch))
 
-    expect(settings.entityBlock('cuenta')).toContain(`«Nómina» está en uso en ${words}.`)
+    expect(settings.entityBlock('cuenta')?.uses).toEqual([{ label, count: 1 }])
     settings.removeEntity('cuenta')
 
     expect(financial.state.accounts.map(({ id }) => id)).toEqual(['cuenta'])
@@ -117,36 +117,36 @@ describe('eliminar una cuenta o una categoría', () => {
   })
 
   it.each([
-    ['un movimiento', { transactions: [{ ...movement, categoryId: 'cat' }] }, '1 movimiento'],
+    ['un movimiento', { transactions: [{ ...movement, categoryId: 'cat' }] }, 'Movimientos'],
     [
       'una suscripción',
       { subscriptions: [{ ...subscription, categoryId: 'cat' }] },
-      '1 suscripción',
+      'Suscripciones',
     ],
     [
       'una regla recurrente',
       { recurringRules: [{ ...rule, categoryId: 'cat' }] },
-      '1 regla recurrente',
+      'Reglas recurrentes',
     ],
     [
       'un pendiente',
       { recurringRules: [rule], pendingMovements: [{ ...pending, categoryId: 'cat' }] },
-      '1 ocurrencia de una regla',
+      'Ocurrencias de reglas',
     ],
     [
       'una celda de presupuesto a cero',
       { budgetCells: [{ categoryId: 'cat', year: 2026, month: 1, amount: 0 }] },
-      'el presupuesto',
+      'Meses de presupuesto',
     ],
     [
       'un objetivo',
       { goals: [{ id: 'g1', key: 'saving:g1', name: 'Colchón', categoryId: 'cat' }] },
-      'el objetivo de ahorro «Colchón»',
+      'Objetivos de ahorro',
     ],
-  ])('no elimina la categoría que usa %s y dice por qué', (_use, patch, words) => {
+  ])('no elimina la categoría que usa %s y dice qué la usa', (_use, patch, label) => {
     const { financial, settings } = start(state(patch))
 
-    expect(settings.categoryBlock('cat')).toContain(`«Ocio» está en uso en ${words}.`)
+    expect(settings.categoryBlock('cat')?.uses).toEqual([{ label, count: 1 }])
     settings.removeCategory('cat')
 
     expect(financial.state.categories.map(({ id }) => id)).toEqual(['cat'])
@@ -186,18 +186,16 @@ describe('eliminar una cuenta o una categoría', () => {
           { ...pending, status: 'confirmed', accountId: 'cuenta', categoryId: 'cat' },
         ],
       },
-      'El historial de las reglas recurrentes se conserva, así que no se puede eliminar.',
     ],
     [
       'una ocurrencia de una regla eliminada',
       { pendingMovements: [{ ...pending, accountId: 'cuenta', categoryId: 'cat' }] },
-      'El historial de las reglas recurrentes se conserva, así que no se puede eliminar.',
     ],
-  ])('no aconseja quitar %s, porque borrar la regla no basta', (_use, patch, words) => {
+  ])('%s es permanente: borrar la regla no la quita', (_use, patch) => {
     const { settings } = start(state(patch))
 
-    expect(settings.entityBlock('cuenta')).toContain(words)
-    expect(settings.categoryBlock('cat')).toContain(words)
+    expect(settings.entityBlock('cuenta')).toMatchObject({ permanent: true })
+    expect(settings.categoryBlock('cat')).toMatchObject({ permanent: true })
   })
 
   it('un movimiento importado puede cambiar de categoría, pero no de cuenta', () => {
@@ -214,27 +212,32 @@ describe('eliminar una cuenta o una categoría', () => {
       }),
     )
 
-    expect(settings.entityBlock('cuenta')).toBe(
-      '«Nómina» está en uso en 1 movimiento importado. Los movimientos importados no cambian de cuenta, así que no se puede eliminar. Sí puedes cambiarle el nombre.',
-    )
-    expect(settings.categoryBlock('cat')).toBe(
-      '«Ocio» está en uso en 1 movimiento. Cámbialo todo de categoría o elimínalo antes.',
-    )
+    expect(settings.entityBlock('cuenta')).toMatchObject({ permanent: true })
+    expect(settings.categoryBlock('cat')).toMatchObject({ permanent: false })
   })
 
-  it('no propone quitar lo que se conserva siempre, sino cambiar el nombre', () => {
+  it.each([
+    [
+      'un cierre',
+      { wealthSnapshots: [{ id: 'w1', year: 2026, month: 2, balances: { cuenta: 0 } }] },
+      { account: true, category: false },
+    ],
+    [
+      'una aportación',
+      { contributions: [{ id: 'c1', flowAllocations: [{ accountId: 'cuenta', amount: 50 }] }] },
+      { account: true, category: false },
+    ],
+    [
+      'un mes de presupuesto',
+      { budgetCells: [{ categoryId: 'cat', year: 2026, month: 1, amount: 0 }] },
+      { account: false, category: true },
+    ],
+  ])('lo demás se puede quitar, pero %s no', (_use, patch, permanent) => {
     const { settings } = start(
-      state({
-        transactions: [{ ...movement, accountId: 'cuenta', categoryId: 'cat' }],
-        wealthSnapshots: [{ id: 'w1', year: 2026, month: 2, balances: { cuenta: 10 } }],
-      }),
+      state({ transactions: [{ ...movement, accountId: 'cuenta', categoryId: 'cat' }], ...patch }),
     )
 
-    expect(settings.entityBlock('cuenta')).toBe(
-      '«Nómina» está en uso en 1 movimiento y 1 cierre de patrimonio. Los cierres de patrimonio se conservan, así que no se puede eliminar. Sí puedes cambiarle el nombre.',
-    )
-    expect(settings.categoryBlock('cat')).toBe(
-      '«Ocio» está en uso en 1 movimiento. Cámbialo todo de categoría o elimínalo antes.',
-    )
+    expect(settings.entityBlock('cuenta')?.permanent).toBe(permanent.account)
+    expect(settings.categoryBlock('cat')?.permanent).toBe(permanent.category)
   })
 })

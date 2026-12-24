@@ -8,105 +8,82 @@ import { isProviderGoverned } from '../transactions/provenance'
  * confirm. What the State does not carry — provider connections and the
  * categories of Stock Events mappings — is left to the server's rejection.
  */
-interface Use {
-  /** What uses it, in words: «2 movimientos». */
-  label: string
-  /** Set when the user cannot take this data away, so it can never be removed. */
-  permanent?: string
-}
-
-const list = new Intl.ListFormat('es', { type: 'conjunction' })
-
-function counted(count: number, one: string, many: string, permanent?: string): Use[] {
-  return count > 0 ? [{ label: `${count} ${count === 1 ? one : many}`, permanent }] : []
+export interface RemovalBlock {
+  /** What uses it, and how many times. */
+  uses: Array<{ label: string; count: number }>
+  /** Some of it is kept forever, so taking the rest away would not be enough. */
+  permanent: boolean
 }
 
 /** The movements, subscriptions, rules and occurrences that `uses` picks out. */
-function movementUses(
-  state: Pick<State, 'transactions' | 'subscriptions' | 'recurringRules' | 'pendingMovements'>,
+function movementBlock(
+  state: State,
   uses: (item: {
     accountId: string
     destinationAccountId?: string
     categoryId: string | null
   }) => boolean,
-): Use[] {
+): RemovalBlock {
   // Removing a rule takes its occurrences with it, except the confirmed ones.
   const ruleIds = new Set(state.recurringRules.map((rule) => rule.id))
   const occurrences = state.pendingMovements.filter(uses)
-  const removable = occurrences.filter(
-    (item) => ruleIds.has(item.ruleId) && item.status !== 'confirmed',
-  ).length
-  return [
-    ...counted(state.transactions.filter(uses).length, 'movimiento', 'movimientos'),
-    ...counted(state.subscriptions.filter(uses).length, 'suscripción', 'suscripciones'),
-    ...counted(state.recurringRules.filter(uses).length, 'regla recurrente', 'reglas recurrentes'),
-    ...counted(removable, 'ocurrencia de una regla', 'ocurrencias de reglas'),
-    ...counted(
-      occurrences.length - removable,
-      'ocurrencia del historial de reglas',
-      'ocurrencias del historial de reglas',
-      'El historial de las reglas recurrentes se conserva',
-    ),
-  ]
+  return {
+    uses: [
+      { label: 'Movimientos', count: state.transactions.filter(uses).length },
+      { label: 'Suscripciones', count: state.subscriptions.filter(uses).length },
+      { label: 'Reglas recurrentes', count: state.recurringRules.filter(uses).length },
+      { label: 'Ocurrencias de reglas', count: occurrences.length },
+    ],
+    permanent: occurrences.some((item) => !ruleIds.has(item.ruleId) || item.status === 'confirmed'),
+  }
 }
 
-function reason(name: string, uses: readonly Use[], advice: string): string | null {
-  if (!uses.length) return null
-  const permanent = uses.find((use) => use.permanent)?.permanent
-  return `«${name}» está en uso en ${list.format(uses.map((use) => use.label))}. ${
-    permanent
-      ? `${permanent}, así que no se puede eliminar. Sí puedes cambiarle el nombre.`
-      : advice
-  }`
+function block(...parts: RemovalBlock[]): RemovalBlock | null {
+  const uses = parts.flatMap((part) => part.uses).filter(({ count }) => count > 0)
+  return uses.length ? { uses, permanent: parts.some((part) => part.permanent) } : null
 }
 
-/** Why this account cannot be removed and what to do about it; null when nothing uses it. */
-export function accountRemovalBlock(state: State, id: string): string | null {
-  const account = state.accounts.find((item) => item.id === id)
-  if (!account) return null
+/** A use the user cannot take away. */
+const kept = (label: string, count: number): RemovalBlock => ({
+  uses: [{ label, count }],
+  permanent: count > 0,
+})
+
+/** What keeps this account from being removed; null when nothing uses it. */
+export function accountRemovalBlock(state: State, id: string): RemovalBlock | null {
   const inAccount = (item: { accountId: string; destinationAccountId?: string }) =>
     item.accountId === id || item.destinationAccountId === id
-  const uses = [
-    ...movementUses(
-      { ...state, transactions: state.transactions.filter((item) => !isProviderGoverned(item)) },
-      inAccount,
-    ),
-    ...counted(
-      state.transactions.filter((item) => isProviderGoverned(item) && inAccount(item)).length,
-      'movimiento importado',
-      'movimientos importados',
-      'Los movimientos importados no cambian de cuenta',
-    ),
-    ...counted(
+  const movements = movementBlock(state, inAccount)
+  // An imported movement cannot change account.
+  const imported = state.transactions.some((item) => isProviderGoverned(item) && inAccount(item))
+  return block(
+    { ...movements, permanent: movements.permanent || imported },
+    kept(
+      'Cierres de patrimonio',
       state.wealthSnapshots.filter((snapshot) => id in snapshot.balances).length,
-      'cierre de patrimonio',
-      'cierres de patrimonio',
-      'Los cierres de patrimonio se conservan',
     ),
-    ...counted(
+    kept(
+      'Aportaciones',
       state.contributions.filter((item) =>
         item.flowAllocations?.some((allocation) => allocation.accountId === id),
       ).length,
-      'aportación',
-      'aportaciones',
-      'Las aportaciones se conservan',
     ),
-  ]
-  return reason(account.name, uses, 'Cámbialo todo de cuenta o elimínalo antes.')
+  )
 }
 
-/** Why this category cannot be removed and what to do about it; null when nothing uses it. */
-export function categoryRemovalBlock(state: State, id: string): string | null {
-  const category = state.categories.find((item) => item.id === id)
-  if (!category) return null
-  const uses = [
-    ...movementUses(state, (item) => item.categoryId === id),
-    ...state.goals
-      .filter((goal) => goal.categoryId === id)
-      .map((goal) => ({ label: `el objetivo de ahorro «${goal.name}»` })),
-    ...(state.budgetCells.some((cell) => cell.categoryId === id)
-      ? [{ label: 'el presupuesto', permanent: 'El presupuesto conserva sus categorías' }]
-      : []),
-  ]
-  return reason(category.name, uses, 'Cámbialo todo de categoría o elimínalo antes.')
+/** What keeps this category from being removed; null when nothing uses it. */
+export function categoryRemovalBlock(state: State, id: string): RemovalBlock | null {
+  return block(
+    movementBlock(state, (item) => item.categoryId === id),
+    {
+      uses: [
+        {
+          label: 'Objetivos de ahorro',
+          count: state.goals.filter((goal) => goal.categoryId === id).length,
+        },
+      ],
+      permanent: false,
+    },
+    kept('Meses de presupuesto', state.budgetCells.filter((cell) => cell.categoryId === id).length),
+  )
 }

@@ -55,6 +55,7 @@ function confirm(): void {
       v-model:open="confirmOpen"
       :title="shown?.title ?? ''"
       :confirm-label="shown?.confirmLabel"
+      :uses="shown?.uses"
       @confirm="confirm"
     >
       {{ shown?.message }}

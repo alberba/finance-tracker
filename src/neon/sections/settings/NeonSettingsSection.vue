@@ -260,6 +260,7 @@ function confirmDeletion(): void {
       v-model:open="confirmOpen"
       :title="shown?.title ?? ''"
       :confirm-label="shown?.confirmLabel"
+      :uses="shown?.uses"
       @confirm="confirmDeletion"
     >
       {{ shown?.message }}

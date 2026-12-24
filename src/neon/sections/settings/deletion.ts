@@ -1,3 +1,5 @@
+import type { RemovalBlock } from '../../../domain/settings/removal'
+
 /** A deletion waiting for the user to confirm it in the dialog of the page. */
 export interface PendingDeletion {
   title: string
@@ -5,12 +7,20 @@ export interface PendingDeletion {
   confirmLabel?: string
   /** What is lost, or why it cannot be removed. */
   message: string
+  /** Where it is used, for whoever wants to know. */
+  uses?: RemovalBlock['uses']
   run?: () => void
 }
 
 /** What the dialog says of something in use, instead of asking to remove it. */
-export function blockedDeletion(the: string, reason: string): PendingDeletion {
-  return { title: `No se puede eliminar ${the}`, message: reason }
+export function blockedDeletion(name: string, block: RemovalBlock): PendingDeletion {
+  return {
+    title: `No se puede eliminar «${name}»`,
+    message: block.permanent
+      ? 'Su historial se conserva siempre.'
+      : 'Cambia o elimina antes lo vinculado.',
+    uses: block.uses,
+  }
 }
 
 /** The confirmation that removes a recurring rule. */

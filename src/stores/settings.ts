@@ -2,7 +2,11 @@ import { observeReportOutcome } from '../lib/client/report-observations'
 import { defineStore } from 'pinia'
 import { computed } from 'vue'
 
-import { accountRemovalBlock, categoryRemovalBlock } from '../domain/settings/removal'
+import {
+  accountRemovalBlock,
+  categoryRemovalBlock,
+  type RemovalBlock,
+} from '../domain/settings/removal'
 import { buildSettingsViewModel } from '../domain/settings/view-model'
 import { MOVEMENT_TYPES } from '../domain/transactions/movement-types'
 import { useToast } from '../composables/useToast'
@@ -296,22 +300,21 @@ export const useSettingsStore = defineStore('settings', () => {
     void useSyncStore().runIntention(publishAccountManualClose(id), undefined)
   }
 
-  /** Why the account cannot be removed, for the dialog to say it before asking; null when it can. */
-  function entityBlock(id: string): string | null {
+  /** What keeps the account from being removed; null when nothing does. */
+  function entityBlock(id: string): RemovalBlock | null {
     return accountRemovalBlock(financialStateStore.state, id)
   }
 
-  /** Why the category cannot be removed; null when it can. */
-  function categoryBlock(id: string): string | null {
+  /** What keeps the category from being removed; null when nothing does. */
+  function categoryBlock(id: string): RemovalBlock | null {
     return categoryRemovalBlock(financialStateStore.state, id)
   }
 
   function removeEntity(id: string): void {
     const account = liveAccount(id)
     if (!account) return
-    const block = entityBlock(id)
-    if (block) {
-      showToast(block)
+    if (entityBlock(id)) {
+      showToast('No se puede eliminar: está en uso.')
       return
     }
     const wasTwrLiquidity =
@@ -414,9 +417,8 @@ export const useSettingsStore = defineStore('settings', () => {
   function removeCategory(id: string): void {
     const current = financialStateStore.state.categories.find((category) => category.id === id)
     if (!current) return
-    const block = categoryBlock(id)
-    if (block) {
-      showToast(block)
+    if (categoryBlock(id)) {
+      showToast('No se puede eliminar: está en uso.')
       return
     }
     financialStateStore.commitState((draft) => {
