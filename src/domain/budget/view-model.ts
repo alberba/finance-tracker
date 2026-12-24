@@ -1,4 +1,11 @@
-import { ALL_MONTHS, asMonth, atMonth, monthFromDate, type Month } from '../../lib/month'
+import {
+  ALL_MONTHS,
+  asMonth,
+  atMonth,
+  monthFromDate,
+  monthIndex,
+  type Month,
+} from '../../lib/month'
 import { plannedAmount } from '../../lib/budget-cells'
 import { categoryById } from '../../lib/categories'
 import { everyMovementType, MOVEMENT_TYPES } from '../transactions/movement-types'
@@ -206,19 +213,71 @@ export function buildBudgetViewModel(state: State, now = new Date()): BudgetView
 }
 
 /**
- * What «Copiar el plan» repeats over the year in view: each category's December of the year
- * before. Empty when the year already has a plan.
+ * A category's twelve months, repeated for the year after. Its usual level is the last amount held
+ * two months running, and a month unlike its neighbours (an insurance, Christmas) keeps its own in
+ * the same month. So does every month after the level first appears: what came between was temporary.
+ * The first month has only one neighbour: below the level it is the amount before a raise. Without a
+ * level, each month repeats its own. The months before `first`, when the year's
+ * plan starts, say nothing: they take the level, or else December's.
+ */
+export function repeatYear(plan: readonly number[], first: Month): number[] {
+  const start = monthIndex(first)
+  const level = plan.findLast((amount, index) => index > start && plan[index - 1] === amount)
+  const held = level === undefined ? -1 : plan.indexOf(level, start)
+  return plan.map((amount, index) => {
+    if (index < start) return level ?? plan[plan.length - 1]
+    if (level === undefined) return amount
+    const alone =
+      (index === start ? amount > level : plan[index - 1] !== amount) && plan[index + 1] !== amount
+    return alone || index > held ? amount : level
+  })
+}
+
+/** A category's twelve months before and after a write. */
+export interface PlanWrite {
+  categoryId: string
+  before: number[]
+  after: number[]
+}
+
+export interface PlanCopy {
+  /** The months it fills: those of the year without any plan. */
+  months: Month[]
+  writes: PlanWrite[]
+}
+
+/**
+ * What «Copiar el plan» writes on a year: the plan of the year before (`repeatYear`) in the months
+ * without any, from the one in progress on, or in the twelve while the year is empty.
  */
 export function previousPlan(
   state: Pick<State, 'year' | 'categories' | 'budgetCells'>,
-): { categoryId: string; amount: number }[] {
-  const planned = state.budgetCells.filter(
-    (cell) => cell.amount > 0 && categoryById(state.categories, cell.categoryId),
+  currentMonth: number,
+): PlanCopy {
+  const plannedMonths = (year: number) =>
+    state.budgetCells
+      .filter(
+        (cell) =>
+          cell.year === year && cell.amount > 0 && categoryById(state.categories, cell.categoryId),
+      )
+      .map((cell) => cell.month)
+  const planned = new Set(plannedMonths(state.year))
+  const first = ALL_MONTHS.find((month) => plannedMonths(state.year - 1).includes(month)) ?? 1
+  const months = ALL_MONTHS.filter(
+    (month) => !planned.size || (month >= currentMonth && !planned.has(month)),
   )
-  if (planned.some((cell) => cell.year === state.year)) return []
-  return planned
-    .filter((cell) => cell.year === state.year - 1 && cell.month === 12)
-    .map(({ categoryId, amount }) => ({ categoryId, amount }))
+  const planOf = (categoryId: string, year: number) =>
+    ALL_MONTHS.map((month) => plannedAmount(state.budgetCells, categoryId, year, month))
+  const writes = state.categories.flatMap(({ id: categoryId }) => {
+    const repeated = repeatYear(planOf(categoryId, state.year - 1), first)
+    if (!months.some((month) => atMonth(repeated, month) > 0)) return []
+    const before = planOf(categoryId, state.year)
+    const after = before.map((amount, index) =>
+      months.includes((index + 1) as Month) ? repeated[index] : amount,
+    )
+    return [{ categoryId, before, after }]
+  })
+  return { months, writes }
 }
 
 /** First month of a window: the month before the current one, the current one and what follows. */

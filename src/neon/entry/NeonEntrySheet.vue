@@ -73,7 +73,7 @@ const { missing: investmentMissing } = useInvestmentRequirement()
 const investmentSetup = ref(false)
 const setupForm = useTemplateRef<InstanceType<typeof NeonEntryInvestmentSetup>>('setupForm')
 watch(
-  () => investmentMissing.value.length === 0,
+  () => investmentMissing.value.length === 0 && !setupForm.value?.creating,
   (ready) => {
     if (!ready || !investmentSetup.value) return
     investmentSetup.value = false
@@ -85,7 +85,7 @@ watch(
 
 function saveInvestment(): boolean {
   if (!investmentSetup.value) return investmentForm.value?.save() ?? false
-  setupForm.value?.create()
+  void setupForm.value?.create()
   return false
 }
 

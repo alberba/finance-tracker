@@ -77,6 +77,13 @@ function press(name: string): Promise<void> {
   return found.trigger('click')
 }
 
+/** Opens one of the cover's entries, whose name carries its state too. */
+function pressEntry(name: string): Promise<void> {
+  const found = wrapper.findAll('button').find((item) => item.text().includes(name))
+  if (!found) throw new Error(`Sin «${name}» en la portada`)
+  return found.trigger('click')
+}
+
 /** What a report sent from the screen would say of it. */
 function reportedSection() {
   useUiStore().setActiveSection('budget')
@@ -95,9 +102,9 @@ function reportedSection() {
 }
 
 /** The twelve monthly limits of a category, from January. */
-const limits = (categoryId: string) =>
+const limits = (categoryId: string, year = 2026) =>
   ALL_MONTHS.map((month) =>
-    plannedAmount(useFinancialStateStore().budgetCells, categoryId, 2026, month),
+    plannedAmount(useFinancialStateStore().budgetCells, categoryId, year, month),
   )
 
 /** The app stays in the background past midnight and is opened again on 1 April. */
@@ -200,5 +207,181 @@ describe('Presupuesto con la app abierta al cambiar de mes', () => {
 
     expect(title()).toBe(before)
     expect(reportedSection()).toMatchObject({ subview: 'review', year: 2026, month: 2 })
+  })
+})
+
+describe('Presupuesto entre dos años', () => {
+  const plan = (categoryId: string, year: number, amount: number, months = ALL_MONTHS) =>
+    months.map((month) => ({ categoryId, year, month, amount }))
+  const spent = (categoryId: string, date: string, amount: number): Transaction => ({
+    ...lastNovember(categoryId),
+    id: `${categoryId}-${date}`,
+    date,
+    month: Number(date.slice(5, 7)) as Month,
+    amount,
+  })
+  /** Ocio spends 60 € a month, all through 2026. */
+  const ocio2026 = ALL_MONTHS.map((month) =>
+    spent('cat-ocio', `2026-${String(month).padStart(2, '0')}-10`, 60),
+  )
+  const accounts = [{ id: 'cuenta', kind: 'cash' as const, name: 'Cuenta', openingBalance: 0 }]
+
+  it('en diciembre se prepara enero del año siguiente, sin cambiar de año', async () => {
+    vi.setSystemTime(new Date(2026, 11, 20, 12))
+    mountSection('month', { accounts, transactions: ocio2026 })
+
+    await pressEntry('Preparar enero')
+    expect(title()).toBe('Presupuesto de enero')
+    await wrapper.get('input[inputmode="decimal"]').setValue('135')
+    await press('Guardar presupuesto')
+
+    expect(limits('cat-ocio', 2027)).toEqual([135, ...Array(11).fill(0)])
+    expect(limits('cat-ocio')).toEqual(Array(12).fill(100))
+    expect(useFinancialStateStore().year).toBe(2026)
+    await press('Este mes')
+    expect(wrapper.text()).toContain('Enero preparado')
+  })
+
+  it('en diciembre, preparar enero parte de lo que ya tenga guardado', async () => {
+    vi.setSystemTime(new Date(2026, 11, 20, 12))
+    mountSection('prepare', {
+      budgetCells: [...plan('cat-ocio', 2026, 100), ...plan('cat-ocio', 2027, 80, [1])],
+    })
+
+    const input = wrapper.get<HTMLInputElement>('input[inputmode="decimal"]')
+    expect(input.element.value).toBe('80')
+  })
+
+  it('en enero se revisa diciembre y los cambios van al año nuevo entero', async () => {
+    vi.setSystemTime(new Date(2027, 0, 5, 12))
+    mountSection('month', {
+      year: 2027,
+      accounts,
+      transactions: ocio2026,
+      budgetCells: [...plan('cat-ocio', 2026, 100), ...plan('cat-ocio', 2027, 100)],
+    })
+
+    await pressEntry('Revisar diciembre')
+    expect(title()).toBe('Revisar diciembre')
+    expect(reportedSection()).toMatchObject({ subview: 'review', year: 2026, month: 12 })
+    await press('Bajar')
+    await press('Aplicar cambios')
+
+    expect(limits('cat-ocio', 2027)).toEqual(Array(12).fill(60))
+    expect(limits('cat-ocio')).toEqual(Array(12).fill(100))
+    // What was just applied stays in its place, not among the ones in order.
+    expect(wrapper.text()).not.toContain('en orden')
+    await press('Deshacer')
+    expect(limits('cat-ocio', 2027)).toEqual(Array(12).fill(100))
+  })
+
+  it('en enero y sin plan del año nuevo, aplicar la revisión copia también el resto del plan', async () => {
+    vi.setSystemTime(new Date(2027, 0, 5, 12))
+    mountSection('review', {
+      year: 2027,
+      accounts,
+      categories: [
+        { id: 'cat-ocio', kind: 'expense', name: 'Ocio', sortOrder: 0 },
+        { id: 'nomina', kind: 'income', name: 'Nómina', sortOrder: 0 },
+      ],
+      transactions: ocio2026,
+      budgetCells: [...plan('cat-ocio', 2026, 100), ...plan('nomina', 2026, 2000)],
+    })
+    expect(wrapper.text()).toContain('se copia también el plan de 2026')
+
+    await press('Bajar')
+    await press('Aplicar cambios')
+    expect(limits('cat-ocio', 2027)).toEqual(Array(12).fill(60))
+    expect(limits('nomina', 2027)).toEqual(Array(12).fill(2000))
+
+    await press('Deshacer')
+    expect(limits('nomina', 2027)).toEqual(Array(12).fill(0))
+  })
+
+  it('con enero ya preparado, revisar diciembre rellena el resto del año y respeta enero', async () => {
+    vi.setSystemTime(new Date(2027, 0, 5, 12))
+    mountSection('review', {
+      year: 2027,
+      accounts,
+      categories: ['cat-ocio', 'cat-casa'].map((id, sortOrder) => ({
+        id,
+        kind: 'expense',
+        name: id,
+        sortOrder,
+      })),
+      transactions: ocio2026,
+      budgetCells: [
+        ...plan('cat-ocio', 2026, 100),
+        ...plan('cat-casa', 2026, 650),
+        ...plan('cat-ocio', 2027, 135, [1]),
+        ...plan('cat-casa', 2027, 650, [1]),
+      ],
+    })
+
+    await pressEntry('en orden')
+    await press('Bajar')
+    await wrapper.get('input[inputmode="decimal"]').setValue('60')
+    expect(wrapper.text()).toContain('Los meses con otro importe no cambian.')
+    await press('Aplicar cambios')
+
+    expect(limits('cat-ocio', 2027)).toEqual([135, ...Array(11).fill(60)])
+    expect(limits('cat-casa', 2027)).toEqual(Array(12).fill(650))
+    await press('Deshacer')
+    expect(limits('cat-casa', 2027)).toEqual([650, ...Array(11).fill(0)])
+    expect(limits('cat-ocio', 2027)).toEqual([135, ...Array(11).fill(0)])
+  })
+
+  it('en febrero y con solo enero preparado, copiar el plan rellena desde febrero', async () => {
+    vi.setSystemTime(new Date(2027, 1, 1, 12))
+    mountSection('month', {
+      year: 2027,
+      budgetCells: [
+        ...plan('cat-ocio', 2026, 100, ALL_MONTHS.slice(0, 11)),
+        ...plan('cat-ocio', 2026, 300, [12]),
+        ...plan('cat-ocio', 2027, 135, [1]),
+      ],
+    })
+
+    await press('Copiar el plan de 2026')
+    expect(limits('cat-ocio', 2027)).toEqual([135, ...Array(10).fill(100), 300])
+    await press('Deshacer')
+    expect(limits('cat-ocio', 2027)).toEqual([135, ...Array(11).fill(0)])
+  })
+
+  it('en enero, preparar febrero no arrastra un gasto anual: mira el diciembre anterior', async () => {
+    vi.setSystemTime(new Date(2027, 0, 5, 12))
+    mountSection('prepare', {
+      year: 2027,
+      accounts,
+      transactions: ocio2026,
+      budgetCells: [...plan('cat-ocio', 2026, 60), ...plan('cat-ocio', 2027, 600, [1])],
+    })
+
+    const input = wrapper.get<HTMLInputElement>('input[inputmode="decimal"]')
+    expect(input.element.value).toBe('60')
+  })
+
+  it('un gasto anual no se reparte entre los meses, y el mensual sigue con su sugerencia', async () => {
+    stubMobile()
+    vi.setSystemTime(new Date(2026, 1, 5, 12))
+    mountSection('month', {
+      accounts,
+      categories: ['Seguro', 'Ocio'].map((name, sortOrder) => ({
+        id: name,
+        kind: 'expense',
+        name,
+        sortOrder,
+      })),
+      budgetCells: [...plan('Seguro', 2026, 600, [1]), ...plan('Ocio', 2026, 100)],
+      transactions: ['Seguro', 'Ocio'].flatMap((id) => [
+        spent(id, '2025-10-10', 10),
+        spent(id, '2026-01-10', id === 'Seguro' ? 600 : 150),
+      ]),
+    })
+
+    await press('Aceptar')
+
+    expect(limits('Seguro')).toEqual([600, ...Array(11).fill(0)])
+    expect(limits('Ocio')).toEqual([100, ...Array(11).fill(50)])
   })
 })

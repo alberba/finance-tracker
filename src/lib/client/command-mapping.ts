@@ -76,7 +76,7 @@
  *   `account-write.ts`, which publishes their intentions; the kind travels
  *   on the account itself, not on the list the UI showed it in.
  * - `data.ts`'s JSON restore and "empezar de cero" call their own
- *   endpoints (`/api/data/import`, `/api/state/initialize`) and reload —
+ *   endpoints (`/api/data/import`, `/api/state/reset`) and reload —
  *   intentionally not routed through the sync command outbox.
  */
 
@@ -422,14 +422,15 @@ export function syncSettingsUpdate(patch: {
   stockeventsEnabled?: boolean
   stockeventsTradesToCash?: boolean
   stockeventsCashMappings?: Array<{ accountId: string | null; watchlistId: string }>
-}): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+}): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   const syncStore = useSyncStore()
   return Effect.gen(function* () {
     const baseVersion = yield* syncStore.getSettingsVersionEffect()
-    yield* syncStore.enqueueCommandEffect({
+    const entry = yield* syncStore.enqueueCommandEffect({
       action: 'settingsUpdate',
       ...(baseVersion === null ? {} : { baseVersion }),
       patch,
     })
+    return entry !== null
   })
 }

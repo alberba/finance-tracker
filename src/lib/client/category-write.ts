@@ -14,13 +14,11 @@ import type { ClientRuntimeServices } from './runtime'
  * same row, so everything referencing the id keeps hanging off it.
  *
  * Intentions return effects (#625); the store action that accepted the
- * change runs them and shows a typed failure.
+ * change runs them and shows a typed failure. They succeed with false when the
+ * change could not be queued.
  */
 
-/**
- * Publishes the creation of a category already in the live state, under its minted id.
- * False when it could not be queued.
- */
+/** Publishes the creation of a category already in the live state, under its minted id. */
 export function publishCategoryCreate(
   category: Category,
 ): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
@@ -35,11 +33,11 @@ export function publishCategoryCreate(
 /** Publishes the live name of the category with this id. */
 export function publishCategoryRename(
   id: string,
-): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     const category = liveCategory(id)
-    if (!category) return
-    yield* syncUpdate('category', id, { name: category.name }, category.version)
+    if (!category) return true
+    return yield* syncUpdate('category', id, { name: category.name }, category.version)
   })
 }
 
@@ -47,10 +45,10 @@ export function publishCategoryRename(
 export function publishCategoryEmoji(
   id: string,
   emoji: string | null,
-): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     const category = liveCategory(id)
-    yield* syncUpdate('category', id, { emoji }, category?.version)
+    return yield* syncUpdate('category', id, { emoji }, category?.version)
   })
 }
 
@@ -61,9 +59,9 @@ export function publishCategoryEmoji(
 export function publishCategoryRemove(
   id: string,
   version?: number,
-): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
-    yield* syncRemove('category', id, version)
+    return yield* syncRemove('category', id, version)
   })
 }
 
@@ -75,20 +73,23 @@ export function publishCategoryRemove(
  */
 export function publishCategoryOrder(
   previousSortOrders: ReadonlyMap<string, number>,
-): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     const ordered = [...useFinancialStateStore().state.categories].sort(
       (a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id),
     )
+    let queued = true
     for (const category of ordered) {
       if (previousSortOrders.get(category.id) === category.sortOrder) continue
-      yield* syncUpdate(
+      const moved = yield* syncUpdate(
         'category',
         category.id,
         { sortOrder: category.sortOrder },
         category.version,
       )
+      queued &&= moved
     }
+    return queued
   })
 }
 

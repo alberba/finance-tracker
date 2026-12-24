@@ -75,12 +75,19 @@ esa fila (`findSameEntity`) y responde `applied` con el id guardado: gana el úl
 cliente avisa de que su cambio se reaplicó. Como en los cargos, el cliente adopta ese id y le redirige lo que tuviera en cola para el suyo, ahora sobre la
 versión que dejó su `create`; por eso esos cambios tampoco viajan en el mismo envío que él. Mientras el
 `create` espera, su fila se ve en lugar de la que haya llegado con la misma clave. Con
-`onlyIfMissing` (copiar el plan del año anterior) la fila del otro dispositivo se queda como está y
+`onlyIfMissing` (copiar el plan del año anterior, preparar enero o revisar diciembre) la fila del otro dispositivo se queda como está y
 el servidor responde `noop`.
 
 **Un objetivo de patrimonio sin fila no existe.** El catálogo de slots (títulos, orden y grupo)
 vive en `SLOTS` (`src/domain/goals/view-model.ts`); un slot sin fila del servidor se lee como no
 definido y no cuenta en los ritmos ni en el Dashboard. No se inventan importes.
+
+**«Empezar de cero» se publica como un `reset` de tipo `remove`; una restauración, de tipo
+`update`.** Al recibirlos, el cliente solo atiende al último: tras una restauración conserva la
+cola, y tras un vaciado descarta lo guardado antes de su `createdAt`. Una intención y sus comandos
+se fechan por la intención, y la diferencia entre su reloj y `serverTime` cuenta a favor de conservar.
+Si el reloj se corrige entre apuntar un cambio y recibir el vaciado, esa diferencia ya no se ve y el
+cambio puede quedar en el lado equivocado.
 
 **Dos ediciones seguidas de la misma fila no chocan entre sí.** Ambas nacen sobre la versión que se
 veía, así que nunca viajan en el mismo envío: al confirmarse la primera, la misma transacción que la

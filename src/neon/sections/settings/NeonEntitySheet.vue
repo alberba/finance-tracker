@@ -60,20 +60,27 @@ const suggestion = computed(() => (props.row?.symbol ? suggestions.value[props.r
 const title = computed(() => (props.row ? words.edit : words.fresh))
 const withSymbol = computed(() => props.kind === 'investment')
 
-function submit(): void {
+const saving = ref(false)
+
+/** False when something was not saved. */
+async function save(): Promise<boolean> {
+  if (!props.row) return actions.add(name.value, balance.value, symbol.value)
+  const { instrumentId = null, symbol: quoted = '', ticker = '' } = props.row
+  if (!(await actions.save(props.row, name.value, balance.value))) return false
+  if (!withSymbol.value || symbol.value.trim() === ticker) return true
+  return actions.setTicker(instrumentId, symbol.value, quoted)
+}
+
+async function submit(): Promise<void> {
+  if (saving.value) return
   const nameProblem = actions.nameProblem(name.value, props.row?.id)
   if (nameProblem) return fieldError.refuse('name', nameProblem)
   // A new one may leave the balance empty: it starts at zero.
   const balanceProblem =
     props.row || balance.value.trim() ? actions.balanceProblem(balance.value) : null
   if (balanceProblem) return fieldError.refuse('balance', balanceProblem)
-  const done = props.row
-    ? actions.save(props.row, name.value, balance.value)
-    : actions.add(name.value, balance.value, symbol.value)
-  if (done && props.row && withSymbol.value && symbol.value.trim() !== (props.row.ticker ?? '')) {
-    actions.setTicker(props.row.instrumentId ?? null, symbol.value, props.row.symbol ?? '')
-  }
-  if (done) open.value = false
+  saving.value = true
+  if (await save().finally(() => (saving.value = false))) open.value = false
 }
 
 const fieldClass =

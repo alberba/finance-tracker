@@ -8,6 +8,8 @@ import {
   applyRangeProse,
   closeVerdict,
   decisionAmount,
+  decisionOptions,
+  plansOf,
   reviewCategories,
   reviewChanges,
   reviewPosition,
@@ -70,11 +72,24 @@ function build(now = NOW, year = 2026) {
 
 describe('reviewPosition', () => {
   it('reviews the month before the current one and applies from the current one', () => {
-    expect(reviewPosition(build())).toEqual({ year: 2026, closed: 9, applyFrom: 10 })
+    expect(reviewPosition(build())).toEqual({
+      year: 2026,
+      closed: 9,
+      applyYear: 2026,
+      applyFrom: 10,
+    })
   })
 
-  it('has nothing to review in January or in a future year', () => {
-    expect(reviewPosition(build(new Date(2026, 0, 10)))).toBeNull()
+  it('in January, reviews December and applies to the whole new year', () => {
+    expect(reviewPosition(build(new Date(2026, 0, 10)))).toEqual({
+      year: 2025,
+      closed: 12,
+      applyYear: 2026,
+      applyFrom: 1,
+    })
+  })
+
+  it('has nothing to review in a future year', () => {
     expect(reviewPosition(build(NOW, 2027))).toBeNull()
   })
 
@@ -82,14 +97,21 @@ describe('reviewPosition', () => {
     expect(reviewPosition(build(new Date(2027, 2, 1)))).toEqual({
       year: 2026,
       closed: 12,
+      applyYear: 2026,
       applyFrom: null,
     })
   })
 
   it('names the apply range', () => {
-    expect(applyRange(10)).toBe('octubre–diciembre')
-    expect(applyRange(12)).toBe('diciembre')
-    expect(applyRangeProse(10)).toBe('octubre a diciembre')
+    const october = reviewPosition(build())!
+    const december = reviewPosition(build(new Date(2026, 11, 10)))!
+    const january = reviewPosition(build(new Date(2026, 0, 10)))!
+    expect(applyRange(october)).toBe('octubre–diciembre')
+    expect(applyRange(december)).toBe('diciembre')
+    expect(applyRange(january)).toBe('enero–diciembre de 2026')
+    expect(applyRangeProse(october)).toBe('de octubre a diciembre')
+    expect(applyRangeProse(december)).toBe('a diciembre')
+    expect(applyRangeProse(january)).toBe('de enero a diciembre de 2026')
   })
 })
 
@@ -129,6 +151,17 @@ describe('reviewCategories', () => {
     expect(categories[2].defaultUp).toBe(70)
   })
 
+  it('offers a change only while a month to come has the budget, and says if one has not', () => {
+    const casa = (coming: number[]) => {
+      const plans = new Map([['Casa', [...Array(9).fill(650), ...coming]]])
+      const [category] = reviewCategories(view.types.expense.rows, position, plans)
+      return { options: decisionOptions(category).map((o) => o.mode), skips: category.skipsMonths }
+    }
+    expect(casa([650, 650, 650])).toEqual({ options: ['keep', 'up', 'down'], skips: false })
+    expect(casa([650, 650, 900])).toEqual({ options: ['keep', 'up', 'down'], skips: true })
+    expect(casa([0, 0, 0])).toEqual({ options: ['keep'], skips: true })
+  })
+
   it('suggests keeping when the average is within the band', () => {
     expect(categories[0].suggestion.mode).toBe('keep')
   })
@@ -139,6 +172,11 @@ describe('suggest', () => {
     expect(suggest(100, 105).mode).toBe('keep')
     expect(suggest(100, 80).mode).toBe('keep')
     expect(suggest(100, 105.5).mode).toBe('up')
+  })
+
+  it('suggests nothing when the months to come already have another plan', () => {
+    expect(suggest(600, 200, 0).mode).toBe('keep')
+    expect(suggest(600, 200, 600).mode).toBe('down')
   })
 
   it('never goes below zero', () => {
@@ -197,10 +235,17 @@ describe('applyPlan', () => {
     const rows = view.types.expense.rows
     const categories = reviewCategories(rows, reviewPosition(view)!)
     const changes = reviewChanges(categories, { Súper: { mode: 'up', draft: '450' } })
-    const [write] = applyPlan(rows, changes, 10)
+    const [write] = applyPlan(plansOf(rows), changes, 10)
     expect(write.categoryId).toBe('Súper')
     expect(write.before).toEqual(Array(12).fill(400))
     expect(write.after).toEqual([...Array(9).fill(400), 450, 450, 450])
+  })
+
+  it('leaves the months planned with another amount', () => {
+    const plan = [...Array(11).fill(20), 300]
+    const change = { categoryId: 'Regalos', category: 'Regalos', before: 20, after: 30, text: '' }
+    const [write] = applyPlan(new Map([['Regalos', plan]]), [change], 10)
+    expect(write.after).toEqual([...Array(9).fill(20), 30, 30, 300])
   })
 })
 

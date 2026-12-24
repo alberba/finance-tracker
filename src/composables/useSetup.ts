@@ -30,8 +30,8 @@ export function useSetup() {
   const completed = computed(() => financial.state.onboardingCompleted)
   const canResume = computed(() => available.value && !completed.value && !uiStore.setupOpen)
 
-  function save(patch: SetupPatch): Promise<void> {
-    return useSettingsStore().applySettingsPatch(patch)
+  async function save(patch: SetupPatch): Promise<void> {
+    await useSettingsStore().applySettingsPatch(patch)
   }
 
   /** Moves to a step; resolves once the step is queued to sync. */

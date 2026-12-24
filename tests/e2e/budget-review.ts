@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import type { Month } from '../../src/lib/month'
+import { ALL_MONTHS, type Month } from '../../src/lib/month'
 import type { State } from '../../src/scripts/types'
 import { editScenarioState } from './seed-sync'
 
@@ -31,9 +31,13 @@ export async function seedReviewInOrder(page: Page): Promise<void> {
       const categoryId = state.categories.find((c) => c.kind === 'expense' && c.name === name)!.id
       state.budgetCells = state.budgetCells.filter((cell) => cell.categoryId !== categoryId)
       state.transactions = state.transactions.filter((tx) => tx.categoryId !== categoryId)
+      state.budgetCells.push(
+        ...[2025, 2026].flatMap((year) =>
+          ALL_MONTHS.map((month) => ({ categoryId, year, month, amount: 100 })),
+        ),
+      )
       amounts.forEach((amount, index) => {
-        const [year, month] = months[index].split('-').map(Number) as [number, Month]
-        state.budgetCells.push({ categoryId, year, month, amount: 100 })
+        const month = Number(months[index].slice(5)) as Month
         state.transactions.push({
           id: `e2e-${name}-${month}`,
           date: `${months[index]}-05`,

@@ -284,7 +284,6 @@ export function portfolioChart(
   low = Math.floor(low / step) * step
   high = Math.ceil(high / step) * step
   if (high === low) high = low + step
-  if (isSimple) low = Math.max(0, low)
 
   const count = value.length
   const x = (index: number) =>
@@ -450,7 +449,8 @@ export function compactChart(
   const min = Math.min(...all)
   const max = Math.max(...all)
   const margin = (max - min || Math.abs(max) * 0.1 || 1) * 0.02
-  const low = isSimple ? Math.max(0, min - margin) : min - margin
+  // In euros it only goes below zero when more came out than went in.
+  const low = isSimple && min >= 0 ? Math.max(0, min - margin) : min - margin
   const high = max + margin
 
   const count = value.length

@@ -40,11 +40,12 @@ function saveYear(text: string): void {
   showToast(SAVED)
 }
 
-function saveCurrency(text: string): void {
+async function saveCurrency(text: string): Promise<boolean> {
   const currency = parseCurrency(text)
-  if (currency === null || currency === viewModel.value.currency) return
-  settingsStore.saveCurrency(currency)
-  showToast(SAVED)
+  if (currency === null || currency === viewModel.value.currency) return true
+  const saved = await settingsStore.saveCurrency(currency)
+  if (saved) showToast(SAVED)
+  return saved
 }
 
 const ROW =
@@ -82,7 +83,7 @@ const ROW =
           kind="value"
           maxlength="3"
           :check="currencyProblem"
-          @commit="saveCurrency"
+          :save="saveCurrency"
         />
       </div>
       <div

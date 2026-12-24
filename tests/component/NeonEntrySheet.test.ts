@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
@@ -7,6 +7,7 @@ import { useEntrySheet } from '../../src/composables/useEntrySheet'
 import NeonEntrySheet from '../../src/neon/entry/NeonEntrySheet.vue'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useStockEventsStore } from '../../src/stores/stockevents'
+import { useSyncStore } from '../../src/stores/sync'
 import { useUiStore } from '../../src/stores/ui'
 import { buttonByText } from '../helpers/buttons'
 
@@ -768,8 +769,11 @@ describe('NeonEntrySheet: lo que falta para apuntar una inversión (#330)', () =
   async function create(wrapper: Awaited<ReturnType<typeof openSheet>>, name?: string) {
     if (name) await wrapper.get('[name="requirementName"]').setValue(name)
     await wrapper.get('form').trigger('submit')
-    await nextTick()
+    await flushPromises()
   }
+
+  /** This device's storage takes every write. */
+  const openStorage = () => vi.spyOn(useSyncStore(), 'publishShown').mockResolvedValue(true)
 
   async function buy(wrapper: Awaited<ReturnType<typeof openSheet>>) {
     await wrapper.get('[name="symbol"]').setValue('VWCE')
@@ -782,7 +786,26 @@ describe('NeonEntrySheet: lo que falta para apuntar una inversión (#330)', () =
     useUiStore().ui.activeSection = 'investment'
   })
 
+  it('si la última que falta no se guarda, la sigue pidiendo con lo escrito', async () => {
+    useFinancialStateStore().commitState((draft) => {
+      draft.accounts = draft.accounts.filter((account) => account.kind !== 'investment')
+    })
+    // Nobody opened this device's storage, so nothing can be queued: what is saved is this.
+    const financial = useFinancialStateStore()
+    const saved = financial.state
+    vi.spyOn(useSyncStore(), 'repaintSaved').mockImplementation(async () => {
+      financial.replaceState(saved)
+    })
+    const wrapper = await openSheet()
+    await create(wrapper, 'Trade Republic')
+
+    expect(requirements(wrapper)).toEqual(['investment'])
+    const name = wrapper.get<HTMLInputElement>('[name="requirementName"]')
+    expect(name.element.value).toBe('Trade Republic')
+  })
+
   it('sin cuentas, las crea en la hoja y deja apuntar la compra en ellas', async () => {
+    openStorage()
     const store = useFinancialStateStore()
     store.commitState((draft) => {
       draft.accounts = []
@@ -809,6 +832,7 @@ describe('NeonEntrySheet: lo que falta para apuntar una inversión (#330)', () =
   })
 
   it('desde Apuntar, elegir «Inversión» también pide la cuenta que falta', async () => {
+    openStorage()
     useUiStore().ui.activeSection = 'transactions'
     const wrapper = await openSheet()
     await wrapper.get('[data-entry-type="investment"]').trigger('click')
@@ -828,6 +852,7 @@ describe('NeonEntrySheet: lo que falta para apuntar una inversión (#330)', () =
   })
 
   it('sin categoría de inversión, la pide antes de mostrar la operación', async () => {
+    openStorage()
     const store = useFinancialStateStore()
     store.commitState((draft) => {
       draft.accounts.push({ id: 'tr', kind: 'investment', name: 'TR', openingBalance: 0 })

@@ -36,8 +36,8 @@ async function seedAccountAndCategory(trip: RoundTrip) {
   const { useSettingsStore } = await import('../../../../src/stores/settings')
   const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
   const financialState = useFinancialStateStore()
-  const accionesId = useSettingsStore().addCategory('investment', 'Acciones')!.id
-  const ocioId = useSettingsStore().addCategory('expense', 'Ocio')!.id
+  const accionesId = (await useSettingsStore().addCategory('investment', 'Acciones'))!.id
+  const ocioId = (await useSettingsStore().addCategory('expense', 'Ocio'))!.id
   useSettingsStore().addEntity('cash', 'MyInvestor', '0')
   useSettingsStore().addEntity('investment', 'Cartera', '0')
   const vwceId = await seedInstrument(trip, { symbol: 'VWCE', market: 'XETRA', type: 'etf' })

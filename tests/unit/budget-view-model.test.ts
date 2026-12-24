@@ -6,8 +6,9 @@ import {
   defaultWindowStart,
   moveWindow,
   previousPlan,
+  repeatYear,
 } from '../../src/domain/budget/view-model'
-import { monthIndex, type Month } from '../../src/lib/month'
+import { ALL_MONTHS, monthIndex, type Month } from '../../src/lib/month'
 import type { State } from '../../src/scripts/types'
 
 /** 3 October 2026: January to September are closed, October is in progress. */
@@ -111,27 +112,79 @@ describe('monthly average', () => {
   })
 })
 
-describe('previousPlan', () => {
-  const lastYear = state().budgetCells
+describe('repeatYear', () => {
+  const months = (amount: number, others: Record<number, number> = {}) =>
+    ALL_MONTHS.map((month) => others[month] ?? amount)
 
-  it('repeats December of the year before, whatever the other months had', () => {
-    expect(previousPlan(state({ year: 2027, budgetCells: lastYear }))).toEqual([
-      { categoryId: 'Nómina', amount: 2000 },
-      { categoryId: 'Comida', amount: 300 },
-      { categoryId: 'Ocio', amount: 250 },
-      { categoryId: 'Hucha', amount: 150 },
-      { categoryId: 'Fondos', amount: 200 },
-    ])
+  it('keeps a one-off in its month and the usual amount in the rest', () => {
+    expect(repeatYear(months(300), 1)).toEqual(months(300))
+    expect(repeatYear(months(300, { 12: 500 }), 1)).toEqual(months(300, { 12: 500 }))
+    expect(repeatYear(months(0, { 1: 600 }), 1)).toEqual(months(0, { 1: 600 }))
+    expect(repeatYear(months(0, { 12: 300 }), 1)).toEqual(months(0, { 12: 300 }))
+    expect(repeatYear(months(0, { 1: 600, 7: 600 }), 1)).toEqual(months(0, { 1: 600, 7: 600 }))
   })
 
-  it('has nothing to copy once the year has any amount, but a year left at 0 is still empty', () => {
-    const january = (amount: number) =>
-      state({
-        year: 2027,
-        budgetCells: [...lastYear, { categoryId: 'Ocio', year: 2027, month: 1, amount }],
-      })
-    expect(previousPlan(january(30))).toEqual([])
-    expect(previousPlan(january(0))).toHaveLength(5)
+  it('takes a raise for the whole year, also one made in February', () => {
+    const raised = ALL_MONTHS.map((month) => (month < 7 ? 300 : 320))
+    expect(repeatYear(raised, 1)).toEqual(months(320))
+    expect(repeatYear(months(320, { 1: 300 }), 1)).toEqual(months(320))
+  })
+
+  it('keeps a change of several months that went back to the usual amount', () => {
+    const summer = months(100, { 7: 500, 8: 500 })
+    expect(repeatYear(summer, 1)).toEqual(summer)
+    const heating = months(40, { 1: 120, 2: 120, 3: 120, 11: 120, 12: 120 })
+    expect(repeatYear(heating, 1)).toEqual(heating)
+  })
+
+  it('repeats month by month when no amount holds two months running', () => {
+    const uneven = ALL_MONTHS.map((month) => month * 10)
+    expect(repeatYear(uneven, 1)).toEqual(uneven)
+  })
+
+  it('fills the months before the plan of the year starts', () => {
+    expect(repeatYear(months(0, { 10: 300, 11: 300, 12: 300 }), 10)).toEqual(months(300))
+    expect(repeatYear(months(0, { 11: 300, 12: 350 }), 11)).toEqual(months(350, { 11: 300 }))
+    expect(repeatYear(months(0, { 12: 300 }), 12)).toEqual(months(300))
+  })
+})
+
+describe('previousPlan', () => {
+  const lastYear = state().budgetCells
+  const withJanuary = (amount: number) =>
+    state({
+      year: 2027,
+      budgetCells: [...lastYear, { categoryId: 'Comida', year: 2027, month: 1, amount }],
+    })
+  const comida = (from: State, currentMonth: number) =>
+    previousPlan(from, currentMonth).writes.find((w) => w.categoryId === 'Comida')?.after
+
+  it('fills the twelve months of an empty year, also one left at 0', () => {
+    const empty = previousPlan(state({ year: 2027, budgetCells: lastYear }), 3)
+    expect(empty.months).toEqual(ALL_MONTHS)
+    expect(empty.writes).toHaveLength(5)
+    expect(comida(withJanuary(0), 3)).toEqual(Array(12).fill(300))
+  })
+
+  it('counts the months from the first plan of any category, not of each one', () => {
+    const planned = (categoryId: string, months: readonly Month[], amount: number) =>
+      months.map((month) => ({ categoryId, year: 2026, month, amount }))
+    const gifts = planned('Ocio', [12], 300)
+    const after = (budgetCells: State['budgetCells']) =>
+      previousPlan(state({ year: 2027, budgetCells }), 1).writes.find(
+        (w) => w.categoryId === 'Ocio',
+      )?.after
+
+    expect(after([...planned('Comida', ALL_MONTHS, 300), ...gifts])).toEqual([
+      ...Array(11).fill(0),
+      300,
+    ])
+    expect(after(gifts)).toEqual(Array(12).fill(300))
+  })
+
+  it('leaves the planned months, and from the current one on fills only those without any', () => {
+    expect(comida(withJanuary(135), 1)).toEqual([135, ...Array(11).fill(300)])
+    expect(comida(withJanuary(135), 3)).toEqual([135, 0, ...Array(10).fill(300)])
   })
 })
 

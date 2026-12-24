@@ -35,6 +35,7 @@ import {
   countDurableWork,
   deleteDurableIntent,
   discardDurableIntent,
+  discardWorkBefore,
   type AdoptIntentResolutionInput,
   type AdoptIntentResolutionResult,
   type AppliedEdit,
@@ -93,6 +94,7 @@ import { ClientStorage, type ClientStorageError } from '../lib/client/storage'
 import {
   applyPendingCommands,
   applyRemoteChanges,
+  emptyReadModel,
   holdsSameRows,
   parseSyncBootstrap,
   SYNC_COLLECTIONS,
@@ -107,7 +109,7 @@ import {
 import type { State } from '../scripts/types'
 import { projectSyncState, type SyncBootstrap } from '../lib/client/state-projection'
 import { noteBootstrapEtag, takeEarlyBootstrap } from '../lib/client/early-bootstrap'
-import { recallQuotes, type RememberedQuote } from '../lib/client/market-memory'
+import { forgetMarket, recallQuotes, type RememberedQuote } from '../lib/client/market-memory'
 import { wipeAllClientData } from '../lib/client/wipe'
 import { budgetCellKey } from '../lib/budget-cells'
 import { quoteSourceKey } from '../domain/investment/symbol-matching'
@@ -240,7 +242,13 @@ const RETRY_BASE_DELAY_MS = 1000
 const RETRY_MAX_DELAY_MS = 30_000
 
 type ShownCollection =
-  'accounts' | 'budgetCells' | 'categories' | 'goals' | 'subscriptions' | 'transactions'
+  | 'accounts'
+  | 'budgetCells'
+  | 'categories'
+  | 'goals'
+  | 'instruments'
+  | 'subscriptions'
+  | 'transactions'
 type ShownRows = {
   collection: ShownCollection
   /** Row ids; for a budget cell, its natural key. */
@@ -332,6 +340,8 @@ export const useSyncStore = defineStore('sync', () => {
   let readModel: SyncBootstrap | null = null
   /** The bootstrap `readModel` still copies exactly; `null` once anything was folded into it. */
   let readModelEtag: string | null = null
+  /** What the page showed when it could load nothing, neither from this device nor the server. */
+  let shownUnloaded: State | null = null
   /** The last prices this device saw, shown until the first quotes of this page arrive. */
   let rememberedQuotes: Record<string, RememberedQuote> = {}
   /** Settings on screen whose command is still on its way to the outbox, oldest first. */
@@ -448,13 +458,13 @@ export const useSyncStore = defineStore('sync', () => {
    * answer to an earlier command) would put the old value back for a moment:
    * the setup went back a step and lost what was being typed.
    */
-  async function queueShownSettings(
+  async function queueShownSettings<A>(
     patch: Partial<State>,
-    write: Effect.Effect<void, unknown, ClientRuntimeServices>,
-  ): Promise<void> {
+    write: Effect.Effect<A, unknown, ClientRuntimeServices>,
+  ): Promise<A | undefined> {
     unqueuedSettings.add(patch)
     try {
-      await runIntention(write, undefined)
+      return await runIntention<A | undefined, unknown>(write, undefined)
     } finally {
       unqueuedSettings.delete(patch)
     }
@@ -543,16 +553,50 @@ export const useSyncStore = defineStore('sync', () => {
   function renderReadModel(): SyncEffect<void, ClientStorageError> {
     return Effect.gen(function* () {
       if (!readModel || !isReady()) return
+      const nextState = yield* projectSaved(readModel)
+      // The projection already normalized this state once; installing it
+      // must not normalize it again (#605).
+      useFinancialStateStore(ownPinia).replaceState(nextState)
+    })
+  }
+
+  /**
+   * Puts back on screen what is saved, after a change that could not be: the read model and the
+   * queue, without that change but with later ones still on their way. A page that loaded nothing
+   * goes back to what it showed then, plus whatever its queue holds.
+   */
+  async function repaintSaved(): Promise<void> {
+    try {
+      if (readModel) return await runEffect(renderReadModel())
+      const unloaded = shownUnloaded
+      if (!unloaded) return
+      const saved = await runEffect(projectSaved(emptyReadModel()))
+      useFinancialStateStore(ownPinia).commitState((draft) =>
+        Object.assign(draft, saved, {
+          categories: [
+            ...unloaded.categories.filter(({ id }) => !saved.categories.some((c) => c.id === id)),
+            ...saved.categories,
+          ],
+        }),
+      )
+    } catch (error) {
+      lastError.value = errorMessage(error, 'No se pudo leer lo guardado.')
+    }
+  }
+
+  /** The State of `model` with the queue over it and the writes still on their way as shown. */
+  function projectSaved(model: SyncBootstrap): SyncEffect<State, ClientStorageError> {
+    return Effect.gen(function* () {
       // Read before the queue: a patch may reach it while it is being listed.
       const unqueued = [...unqueuedSettings]
       const unqueuedAtStart = [...unqueuedRows]
-      const pending = yield* listOutbox()
+      const pending = isReady() ? yield* listOutbox() : []
       const projected = pending.length
         ? applyPendingCommands(
-            readModel,
+            model,
             pending.map((entry) => entry.command),
           )
-        : readModel
+        : model
       const financialStateStore = useFinancialStateStore(ownPinia)
       const nextState = projectSyncState(projected, financialStateStore.year)
       // Live prices are transient; a settings acknowledgement must not erase
@@ -573,10 +617,8 @@ export const useSyncStore = defineStore('sync', () => {
         Object.assign(nextState, patch)
       for (const { collection, ids } of new Set([...unqueuedAtStart, ...unqueuedRows]))
         keepShown(nextState, financialStateStore.state, collection, ids)
-      // The projection already normalized this state once; installing it
-      // must not normalize it again (#605).
-      financialStateStore.replaceState(nextState)
       showsQueued = pending.length > 0
+      return nextState
     })
   }
 
@@ -784,7 +826,11 @@ export const useSyncStore = defineStore('sync', () => {
         } catch (error) {
           lastError.value = errorMessage(error, 'No se pudieron descargar tus cambios.')
           syncStatus.value = 'error'
-          if (!readModel) useFinancialStateStore(ownPinia).failLoad(lastError.value)
+          if (!readModel) {
+            const financialStateStore = useFinancialStateStore(ownPinia)
+            shownUnloaded ??= financialStateStore.state
+            financialStateStore.failLoad(lastError.value)
+          }
           scheduleRetry()
           break
         }
@@ -806,8 +852,10 @@ export const useSyncStore = defineStore('sync', () => {
       // catches whatever came since, as it does after any pull.
       const bootstrapped = !readModel || readModelStale
       const postedBefore = postedBatches
-      if (bootstrapped) yield* bootstrapUnlocked()
-      else yield* pullUnlocked()
+      // Before sending what was waiting here, the changes tell whether the
+      // user has started from scratch since; a bootstrap does not say.
+      if (readModel && (!readModelStale || pendingCount.value > 0)) yield* pullUnlocked()
+      if (!readModel || readModelStale) yield* bootstrapUnlocked()
       // Publish whatever is ready before the flush, so a link accepted
       // offline reaches the queue in this same cycle.
       yield* resumeIntents()
@@ -878,6 +926,7 @@ export const useSyncStore = defineStore('sync', () => {
     showsQueued = false
     readModel = null
     readModelEtag = null
+    shownUnloaded = null
     initialized = false
     sessionExpired.value = false
     userId.value = nextUserId
@@ -896,6 +945,7 @@ export const useSyncStore = defineStore('sync', () => {
         })
       } catch (error) {
         runtime = null
+        shownUnloaded = useFinancialStateStore(ownPinia).state
         const message = errorMessage(error, 'No se pudo abrir el almacenamiento local.')
         lastError.value = message
         syncStatus.value = 'error'
@@ -2117,6 +2167,26 @@ export const useSyncStore = defineStore('sync', () => {
     return userId.value ? run(withSyncLock(userId.value, pullUnlocked())) : Promise.resolve()
   }
 
+  /**
+   * «Empezar de cero», here or on another device: what was waiting to be sent
+   * before it belongs to the deleted data and would bring part of it back. What
+   * came later stays, and so does whatever this device's clock cannot tell apart:
+   * losing a change is worse than bringing back an old one.
+   */
+  function forgetWipedData(
+    wipedAt: string,
+    serverTime: string | undefined,
+  ): SyncEffect<void, ClientStorageError> {
+    return Effect.gen(function* () {
+      rememberedQuotes = {}
+      if (userId.value) forgetMarket(userId.value)
+      const clockError = Math.abs(Date.parse(serverTime ?? '') - Date.now())
+      const discarded = yield* discardWorkBefore(Date.parse(wipedAt) - clockError)
+      yield* refreshIntentState()
+      if (discarded) showToast('Se han descartado cambios anteriores a empezar de cero.')
+    })
+  }
+
   function pullUnlocked(): SyncEffect<void, SyncFailure> {
     return Effect.gen(function* () {
       if (!canReachServer() || !readModel) return
@@ -2134,6 +2204,12 @@ export const useSyncStore = defineStore('sync', () => {
           changes: RemoteChange[]
           hasMore?: boolean
           requiresBootstrap?: boolean
+          serverTime?: string
+        }
+        // After a restore the queue stays, even if the user started from scratch before it.
+        const lastReset = body.changes.findLast((change) => change.entityType === 'reset')
+        if (lastReset?.changeType === 'remove') {
+          yield* forgetWipedData(lastReset.createdAt ?? '', body.serverTime)
         }
         if (
           body.requiresBootstrap ||
@@ -2494,6 +2570,7 @@ export const useSyncStore = defineStore('sync', () => {
     serverTransactionEffect,
     dropServerEntityEffect,
     renderReadModelEffect,
+    repaintSaved,
     adoptIntentResolutionEffect,
     notify,
   }

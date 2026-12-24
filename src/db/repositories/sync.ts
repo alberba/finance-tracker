@@ -239,6 +239,28 @@ async function bulkInsertChangesSql(
     .returning()
 }
 
+/**
+ * Forgets the content of everything this user has synced, for when they delete
+ * their data. The revision goes on, and each command keeps its outcome (sent
+ * again, it must not be applied) and the catalog id its provisional instrument
+ * got, which `assertInstrumentTracked` reads.
+ */
+async function forgetHistorySql(db: Db, userId: string): Promise<void> {
+  await db.delete(syncChanges).where(eq(syncChanges.userId, userId))
+  const { payload, result } = syncCommands
+  await db
+    .update(syncCommands)
+    .set({
+      payload: sql`json_object('data', json_object('instrumentId', json_extract(${payload}, '$.data.instrumentId')))`,
+      result: sql`case
+        when json_extract(${result}, '$.entity.instrumentId') is null then json_remove(${result}, '$.entity')
+        else json_set(${result}, '$.entity', json_object('instrumentId', json_extract(${result}, '$.entity.instrumentId')))
+      end`,
+    })
+    .where(eq(syncCommands.userId, userId))
+}
+
+export const forgetHistory = lift(forgetHistorySql)
 export const getRevision = lift(getRevisionSql)
 export const ensureRevision = lift(ensureRevisionSql)
 export const bumpRevision = lift(bumpRevisionSql)

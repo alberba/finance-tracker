@@ -35,9 +35,15 @@ const newField = useTemplateRef<Field>('newField')
 // Only the unfolded row has it, so the list holds one at most.
 const renameField = useTemplateRef<Field[]>('renameField')
 
-function add(): void {
-  if (!newField.value?.validate()) return
-  if (settingsStore.addCategory(props.kind, name.value)) name.value = ''
+const adding = ref(false)
+
+async function add(): Promise<void> {
+  if (adding.value || !newField.value?.validate()) return
+  adding.value = true
+  const added = await settingsStore
+    .addCategory(props.kind, name.value)
+    .finally(() => (adding.value = false))
+  if (added) name.value = ''
 }
 
 function edit(tag: CategoryTagViewModel): void {
@@ -48,7 +54,7 @@ function edit(tag: CategoryTagViewModel): void {
 
 async function move(tag: CategoryTagViewModel, direction: 'up' | 'down', event: MouseEvent) {
   const button = event.currentTarget as HTMLButtonElement
-  settingsStore.reorderCategory(props.kind, tag.id, direction)
+  void settingsStore.reorderCategory(props.kind, tag.id, direction)
   await nextTick()
   // The row that goes up is put back in the page, which drops the focus. At the end of the
   // list this button is off: the focus goes to the other one.
@@ -56,15 +62,24 @@ async function move(tag: CategoryTagViewModel, direction: 'up' | 'down', event: 
   ;(button.disabled ? (other as HTMLButtonElement) : button).focus()
 }
 
-function save(tag: CategoryTagViewModel): void {
-  if (!renameField.value?.[0]?.validate()) return
-  if (!settingsStore.renameCategory(tag.id, newName.value)) return
-  if (emoji.value.trim() !== tag.emoji) settingsStore.setCategoryEmoji(tag.id, emoji.value)
-  editing.value = null
+const saving = ref(false)
+
+async function save(tag: CategoryTagViewModel): Promise<void> {
+  if (saving.value || !renameField.value?.[0]?.validate()) return
+  saving.value = true
+  if (await saveNameAndEmoji(tag).finally(() => (saving.value = false))) editing.value = null
 }
 
-function resetEmoji(tag: CategoryTagViewModel): void {
-  settingsStore.resetCategoryEmoji(tag.id)
+async function saveNameAndEmoji(tag: CategoryTagViewModel): Promise<boolean> {
+  const icon = emoji.value.trim()
+  if (!(await settingsStore.renameCategory(tag.id, newName.value))) return false
+  if (icon === tag.emoji) return true
+  // An emptied emoji is not saved: the row closes with the one it had.
+  return (await settingsStore.setCategoryEmoji(tag.id, icon)) || !icon
+}
+
+async function resetEmoji(tag: CategoryTagViewModel): Promise<void> {
+  if (!(await settingsStore.resetCategoryEmoji(tag.id))) return
   editing.value = null
 }
 

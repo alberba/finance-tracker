@@ -3,7 +3,7 @@ import type { AuthPrincipal } from '../../../../src/lib/server/auth/principal'
 import * as accountsRepository from '../../../../src/db/repositories/accounts'
 import * as userSettingsRepository from '../../../../src/db/repositories/user-settings'
 import * as integrationsRepository from '../../../../src/db/repositories/integrations'
-import { createStatementRecorder, createTestDb, type TestDatabase } from '../setup'
+import { createTestDb, type TestDatabase } from '../setup'
 import { seedUser } from '../repositories/fixtures'
 import { runWithDb } from '../../../../src/db/database'
 
@@ -178,7 +178,7 @@ describe('POST /api/state/reset', () => {
     expect(response.status).toBe(401)
   })
 
-  it("wipes the user's private data and re-seeds defaults", async () => {
+  it("wipes the user's private data and leaves a new user's settings", async () => {
     const syncRepository = await import('../../../../src/db/repositories/sync')
     await runWithDb(testDb.db, syncRepository.ensureRevision(principal.userId))
     await runWithDb(testDb.db, syncRepository.bumpRevision(principal.userId))
@@ -210,14 +210,15 @@ describe('POST /api/state/reset', () => {
 
     const { POST } = await import('../../../../src/pages/api/state/reset')
     const response = await POST({
-      request: postJson('https://example.test/api/state/reset'),
+      request: postJson('https://example.test/api/state/reset', { revision: 1 }),
       locals: { principal },
     } as never)
     expect(response.status).toBe(200)
-    const body = await response.json()
-    expect(body.settings.currency).toBe('EUR')
-    expect(body.settings.onboardingCompleted).toBe(1)
-    expect(body.settings.onboardingPresented).toBe(1)
+    expect(await runWithDb(testDb.db, userSettingsRepository.get(principal.userId))).toMatchObject({
+      currency: 'EUR',
+      onboardingCompleted: 0,
+      onboardingPresented: 0,
+    })
     expect(await runWithDb(testDb.db, syncRepository.getRevision(principal.userId))).toMatchObject({
       revision: 2,
     })
@@ -392,7 +393,7 @@ describe('POST /api/state/reset', () => {
 
     const { POST } = await import('../../../../src/pages/api/state/reset')
     const response = await POST({
-      request: postJson('https://example.test/api/state/reset'),
+      request: postJson('https://example.test/api/state/reset', { revision: 0 }),
       locals: { principal },
     } as never)
 
@@ -431,59 +432,136 @@ describe('POST /api/state/reset', () => {
     ).toEqual([])
   })
 
-  it('vacía con las mismas sentencias tenga la cuenta 1 movimiento o 40, sin tocar a otro usuario', async () => {
-    const transactionsRepository = await import('../../../../src/db/repositories/transactions')
-    const { POST } = await import('../../../../src/pages/api/state/reset')
-    const recorder = createStatementRecorder()
-    const recorded = createTestDb({ onStatement: recorder.onStatement })
-    currentDb = recorded.db
-    try {
-      const seed = async (email: string, movements: number) => {
-        const user = await seedUser(recorded.db, email)
-        const account = await runWithDb(
-          recorded.db,
-          accountsRepository.create(user.id, {
-            name: 'Corriente',
-            kind: 'cash',
-            currency: 'EUR',
-            openingBalance: 0,
-          }),
-        )
-        for (let day = 0; day < movements; day += 1) {
-          await runWithDb(
-            recorded.db,
-            transactionsRepository.create(user.id, {
-              accountId: account.id,
-              type: 'expense',
-              date: '2026-09-01',
-              amount: -10,
-              currency: 'EUR',
-            }),
-          )
-        }
-        return user
-      }
-      const statementsToWipe = async (user: { id: string; email: string }) => {
-        recorder.clear()
-        const response = await POST({
-          request: postJson('https://example.test/api/state/reset'),
-          locals: { principal: { ...principal, userId: user.id, email: user.email } },
-        } as never)
-        expect(response.status).toBe(200)
-        return recorder.count()
-      }
-      const other = await seed('other@example.com', 2)
-      const small = await statementsToWipe(await seed('small@example.com', 1))
-      const large = await statementsToWipe(await seed('large@example.com', 40))
-
-      expect(large).toBe(small)
-      expect(
-        await runWithDb(recorded.db, transactionsRepository.listByUser(other.id)),
-      ).toHaveLength(2)
-      expect(await runWithDb(recorded.db, accountsRepository.listByUser(other.id))).toHaveLength(1)
-    } finally {
-      recorded.close()
+  describe('el registro de sincronización', () => {
+    const apply = async (commands: unknown[]) => {
+      const { applySyncBatch } = await import('../../../../src/lib/server/sync/apply-command')
+      return runWithDb(testDb.db, applySyncBatch(principal.userId, commands as never))
     }
+    const reset = async () => {
+      const { getRevision } = await import('../../../../src/db/repositories/sync')
+      const row = await runWithDb(testDb.db, getRevision(principal.userId))
+      const { POST } = await import('../../../../src/pages/api/state/reset')
+      const response = await POST({
+        request: postJson('https://example.test/api/state/reset', {
+          revision: row?.revision ?? 0,
+        }),
+        locals: { principal },
+      } as never)
+      expect(response.status).toBe(200)
+    }
+    const createAccount = (name: string) => ({
+      commandId: `crear-${name.length}`,
+      action: 'create',
+      entityType: 'account',
+      data: { id: `id-${name.length}`, name, kind: 'cash', currency: 'EUR', openingBalance: 5 },
+    })
+
+    it('no guarda nada de lo borrado, y la revisión sigue avanzando', async () => {
+      const { revision } = await apply([createAccount('secreto')])
+
+      await reset()
+
+      const syncRepository = await import('../../../../src/db/repositories/sync')
+      const stored = JSON.stringify([
+        await runWithDb(testDb.db, syncRepository.listChangesByUser(principal.userId)),
+        await runWithDb(testDb.db, syncRepository.listCommandsByUser(principal.userId)),
+      ])
+      expect(stored).not.toContain('secreto')
+      expect(
+        await runWithDb(testDb.db, syncRepository.listChangesSince(principal.userId, revision)),
+      ).toMatchObject([{ revision: revision + 1, entityType: 'reset' }])
+    })
+
+    it('conserva el registro de otro usuario', async () => {
+      const { applySyncBatch } = await import('../../../../src/lib/server/sync/apply-command')
+      const syncRepository = await import('../../../../src/db/repositories/sync')
+      const other = await seedUser(testDb.db, 'other-log@example.com')
+      await runWithDb(testDb.db, applySyncBatch(other.id, [createAccount('ajena')] as never))
+      const log = async () => [
+        await runWithDb(testDb.db, syncRepository.listChangesByUser(other.id)),
+        await runWithDb(testDb.db, syncRepository.listCommandsByUser(other.id)),
+      ]
+      const before = await log()
+
+      await reset()
+
+      expect(await log()).toEqual(before)
+    })
+
+    it('un comando ya aplicado que se reenvía después no vuelve a aplicarse', async () => {
+      await apply([createAccount('vieja')])
+
+      await reset()
+      const { results } = await apply([createAccount('vieja')])
+
+      expect(results).toMatchObject([{ status: 'applied', replayed: true, entityId: 'id-5' }])
+      expect(await runWithDb(testDb.db, accountsRepository.listByUser(principal.userId))).toEqual(
+        [],
+      )
+    })
+
+    it('el id provisional de un instrumento sigue llevando a su ficha', async () => {
+      const marketRepository = await import('../../../../src/db/repositories/market')
+      const { assertInstrumentTracked } = await import('../../../../src/db/repositories/shared')
+      const catalog = await runWithDb(
+        testDb.db,
+        marketRepository.createInstrument({
+          symbol: 'VWCE',
+          market: 'XETRA',
+          type: 'etf',
+          currency: 'EUR',
+        }),
+      )
+      const { results } = await apply([
+        {
+          commandId: 'seguir-vwce',
+          action: 'create',
+          entityType: 'userInstrument',
+          data: {
+            id: 'ficha',
+            instrumentId: 'provisional',
+            symbol: 'VWCE',
+            market: 'XETRA',
+            type: 'etf',
+            currency: 'EUR',
+          },
+        },
+      ])
+      expect(results).toMatchObject([{ status: 'applied' }])
+
+      await reset()
+
+      expect(await assertInstrumentTracked(testDb.db, principal.userId, 'provisional')).toBe(
+        catalog.id,
+      )
+    })
+  })
+
+  it.each([
+    ['sin cuerpo', undefined],
+    ['sin revisión', {}],
+    ['con una que no es un entero', { revision: '0' }],
+  ])('%s responde 400 y no borra nada', async (_, body) => {
+    await runWithDb(
+      testDb.db,
+      accountsRepository.create(principal.userId, {
+        name: 'Corriente',
+        kind: 'cash',
+        currency: 'EUR',
+        openingBalance: 42,
+      }),
+    )
+
+    const { POST } = await import('../../../../src/pages/api/state/reset')
+    const response = await POST({
+      request: postJson('https://example.test/api/state/reset', body),
+      locals: { principal },
+    } as never)
+
+    expect(response.status).toBe(400)
+    expect(
+      await runWithDb(testDb.db, accountsRepository.listByUser(principal.userId)),
+    ).toHaveLength(1)
   })
 
   it('si vaciar falla a medias, la cuenta sigue como estaba', async () => {
@@ -503,7 +581,7 @@ describe('POST /api/state/reset', () => {
 
     const { POST } = await import('../../../../src/pages/api/state/reset')
     const response = await POST({
-      request: postJson('https://example.test/api/state/reset'),
+      request: postJson('https://example.test/api/state/reset', { revision: 0 }),
       locals: { principal },
     } as never)
 
