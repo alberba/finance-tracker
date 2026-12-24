@@ -9,6 +9,7 @@ import { useInvestmentStore } from '../../../src/stores/investment'
 import { useMovementsStore } from '../../../src/stores/movements'
 import { useSettingsStore } from '../../../src/stores/settings'
 import { useSyncStore } from '../../../src/stores/sync'
+import { useUiStore } from '../../../src/stores/ui'
 
 const BOOTSTRAP = {
   revision: 1,
@@ -135,6 +136,44 @@ describe('un movimiento recién apuntado sobrevive a un repintado', () => {
         { accountId: account.id, description: 'Cena' },
       ]),
     )
+  })
+
+  it('la edición en bloque hacia una cuenta recién creada guarda la cuenta en todas las filas', async () => {
+    const stored = ['t1', 't2', 't3'].map((id) => ({
+      id,
+      accountId: 'cash',
+      categoryId: 'food',
+      type: 'expense',
+      date: '2026-03-10',
+      description: id,
+      amount: 40,
+      currency: 'EUR',
+      version: 1,
+    }))
+    vi.mocked(fetch).mockImplementation(async (url) => {
+      if (url === '/api/bootstrap') return Response.json({ ...BOOTSTRAP, transactions: stored })
+      throw new TypeError('sin red')
+    })
+    userId = `${userId}-stored`
+    await useSyncStore().init(userId)
+    useSettingsStore().addEntity('cash', 'Ahorro', '0')
+    const account = useFinancialStateStore().cashAccounts.find(({ name }) => name === 'Ahorro')!
+    useUiStore().ui.txSelectedIds = ['t1', 't2', 't3']
+
+    const repainted = repaint()
+    useMovementsStore().applyBulkChanges({ type: '', accountId: account.id, categoryId: '' })
+    await repainted
+
+    const toNewAccount = Array(3).fill(expect.objectContaining({ accountId: account.id }))
+    expect(useFinancialStateStore().transactions).toEqual(toNewAccount)
+    await vi.waitFor(async () => {
+      const storage = await openStorage(userId)
+      const queued = await listAll(storage).finally(() => storage.close())
+      const patches = queued.flatMap(({ command }) =>
+        command.action === 'update' && command.entityType === 'transaction' ? [command.patch] : [],
+      )
+      expect(patches).toEqual(toNewAccount)
+    })
   })
 
   it('una compra borrada antes de llegar a la cola no vuelve con el repintado', async () => {

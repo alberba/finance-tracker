@@ -210,12 +210,13 @@ export const useMovementsStore = defineStore('movements', () => {
     })
   }
 
-  /** Publishes a movement just added to the State, which keeps it until it is queued. */
-  function queueCreate(movement: Transaction): Promise<boolean> {
+  /** Publishes movements the State already shows; it keeps them as they are until they are queued. */
+  function publishShown(
+    ids: readonly string[],
+    publication: ReturnType<typeof publishMovementCreate>,
+  ): Promise<boolean> {
     const syncStore = useSyncStore()
-    return syncStore.queueShownMovements([movement.id], () =>
-      syncStore.runIntention(publishMovementCreate(movement.id, movement), false),
-    )
+    return syncStore.queueShownMovements(ids, () => syncStore.runIntention(publication, false))
   }
 
   /** A saving moves money between two different cash accounts. */
@@ -363,7 +364,9 @@ export const useMovementsStore = defineStore('movements', () => {
     financialStateStore.commitState((draft) => {
       draft.transactions.push(transaction)
     })
-    warnIfMovementNotSaved(queueCreate(transaction))
+    warnIfMovementNotSaved(
+      publishShown([transaction.id], publishMovementCreate(transaction.id, transaction)),
+    )
     return true
   }
 
@@ -405,9 +408,7 @@ export const useMovementsStore = defineStore('movements', () => {
         if (fields.declared !== undefined) tx.declared = fields.declared
         tx.month = month
       })
-      warnIfMovementNotSaved(
-        useSyncStore().runIntention(publishMovementUpdate(id, existing), false),
-      )
+      warnIfMovementNotSaved(publishShown([id], publishMovementUpdate(id, existing)))
       showToast('Movimiento actualizado.')
       return true
     }
@@ -531,7 +532,7 @@ export const useMovementsStore = defineStore('movements', () => {
         tx.amount = round2(amount)
       }
     })
-    warnIfMovementNotSaved(useSyncStore().runIntention(publishMovementUpdate(id, known), false))
+    warnIfMovementNotSaved(publishShown([id], publishMovementUpdate(id, known)))
     showToast('Movimiento actualizado.')
     return true
   }
@@ -565,7 +566,7 @@ export const useMovementsStore = defineStore('movements', () => {
     financialStateStore.commitState((draft) => {
       draft.transactions.push(restored)
     })
-    warnIfMovementNotSaved(queueCreate(restored))
+    warnIfMovementNotSaved(publishShown([id], publishMovementCreate(id, restored)))
     return id
   }
 
@@ -620,7 +621,7 @@ export const useMovementsStore = defineStore('movements', () => {
       })
     })
     warnIfMovementNotSaved(
-      useSyncStore().runIntention(publishMovementsUpdate([...knownById.keys()], knownById), false),
+      publishShown([...knownById.keys()], publishMovementsUpdate([...knownById.keys()], knownById)),
     )
     showToast(`Actualizadas ${updated} filas.`)
   }
@@ -670,11 +671,7 @@ export const useMovementsStore = defineStore('movements', () => {
     generatedIds: readonly string[],
     subscriptionIds: Iterable<string>,
   ): Promise<void> {
-    const syncStore = useSyncStore()
-    const saved = await syncStore.queueShownMovements(generatedIds, () =>
-      syncStore.runIntention(publishMovementsCreate(generatedIds), false),
-    )
-    if (!saved) {
+    if (!(await publishShown(generatedIds, publishMovementsCreate(generatedIds)))) {
       showToast('No se pudo guardar el movimiento.')
     }
     for (const id of subscriptionIds) {

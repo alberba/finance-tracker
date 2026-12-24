@@ -274,8 +274,8 @@ export const useSyncStore = defineStore('sync', () => {
   let rememberedQuotes: Record<string, RememberedQuote> = {}
   /** Settings on screen whose command is still on its way to the outbox, oldest first. */
   const unqueuedSettings = new Set<Partial<State>>()
-  /** Ids of movements just added to the State whose command is still on its way to the outbox. */
-  const unqueuedMovements = new Set<string>()
+  /** Movements the State already shows whose command is still on its way to the outbox. */
+  const unqueuedMovements = new Set<readonly string[]>()
   let onReadable: (() => void) | null = null
   /** This page shows the device's copy and has not heard from the server yet. */
   const startupPending = shallowRef(false)
@@ -389,20 +389,21 @@ export const useSyncStore = defineStore('sync', () => {
   }
 
   /**
-   * Publishes movements the State already shows. Their command first waits for the account or
-   * instrument it references, and a render that lands in between (the answer to an earlier
-   * command, another device's change) dropped them from the State: the publication then took them
-   * for deleted by the user and the movement was lost.
+   * Publishes movements the State already shows as added or changed. Their command first waits for
+   * the account or instrument it references, and the publication reads them from the State: a
+   * render that lands in between (the answer to an earlier command, another device's change) must
+   * not take them away nor put their old values back.
    */
   async function queueShownMovements<A>(
     ids: readonly string[],
     write: () => Promise<A>,
   ): Promise<A> {
-    for (const id of ids) unqueuedMovements.add(id)
+    const shown = [...ids]
+    unqueuedMovements.add(shown)
     try {
       return await write()
     } finally {
-      for (const id of ids) unqueuedMovements.delete(id)
+      unqueuedMovements.delete(shown)
     }
   }
 
@@ -454,14 +455,14 @@ export const useSyncStore = defineStore('sync', () => {
       for (const patch of new Set([...unqueued, ...unqueuedSettings]))
         Object.assign(nextState, patch)
       // Taken from the State, not from a copy: one the user has deleted meanwhile stays deleted.
-      const keep = new Set([...unqueuedIds, ...unqueuedMovements])
-      for (const { id } of nextState.transactions) keep.delete(id)
+      const keep = new Set([...unqueuedIds, ...unqueuedMovements].flat())
       const kept = financialStateStore.transactions.filter(({ id }) => keep.has(id))
       if (kept.length) {
-        nextState.transactions.push(...kept)
-        nextState.transactions.sort(
-          (a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id),
-        )
+        const shown = new Set(kept.map(({ id }) => id))
+        nextState.transactions = [
+          ...nextState.transactions.filter(({ id }) => !shown.has(id)),
+          ...kept,
+        ].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
       }
       // The projection already normalized this state once; installing it
       // must not normalize it again (#605).

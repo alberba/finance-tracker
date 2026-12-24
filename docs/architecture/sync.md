@@ -105,7 +105,8 @@ borrado.
 
 Entre que un movimiento se ve en pantalla y su comando entra en la cola, un repintado (la respuesta a
 otro comando, un cambio de otro dispositivo) no lo encuentra ni en el servidor ni en la cola. Por eso
-las altas se publican con `queueShownMovements`: el repintado conserva las que siguen en pantalla.
+altas y ediciones se publican con `queueShownMovements`: el repintado las conserva como están en
+pantalla.
 
 La caché del modelo de lectura vive en otra base y es reconstruible: las confirmaciones se
 incorporan a ella antes de retirar el comando. Si algo se interrumpe entre medias, el mismo
