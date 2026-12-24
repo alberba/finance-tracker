@@ -1,5 +1,6 @@
 import { categoryNameOf } from '../../lib/categories'
 import { round2 } from '../../lib/number'
+import { advanceSubscriptionDate } from '../../scripts/subscriptions'
 import type { Category, Subscription, SubscriptionFrequency } from '../../scripts/types'
 
 const ANNUAL_OCCURRENCES: Record<SubscriptionFrequency, number> = {
@@ -123,44 +124,27 @@ function projectCharges(
 
   return subscriptions
     .flatMap((subscription) => {
-      const firstCharge = parseIsoDate(subscription.nextChargeDate)
-      if (!firstCharge) return []
       const charges: UpcomingSubscriptionCharge[] = []
-      // Follow the actual next charge (which may be on a different day than
-      // the contract start); the anchor is that day, not the previous drift.
-      const anchorDay = firstCharge.getUTCDate()
-      let chargeDate = firstCharge
-      while (chargeDate < start) {
-        chargeDate = nextOccurrence(chargeDate, subscription.frequency, anchorDay)
-      }
-      while (chargeDate <= end) {
+      let chargeDate = parseIsoDate(subscription.nextChargeDate)
+      while (chargeDate && chargeDate <= end) {
         const date = chargeDate.toISOString().slice(0, 10)
-        charges.push({
-          id: `${subscription.id}:${date}`,
-          name: subscription.name,
-          date,
-          amount: round2(subscription.amount),
-          daysUntilCharge: utcDayNumber(chargeDate) - utcDayNumber(start),
-        })
-        chargeDate = nextOccurrence(chargeDate, subscription.frequency, anchorDay)
+        if (chargeDate >= start) {
+          charges.push({
+            id: `${subscription.id}:${date}`,
+            name: subscription.name,
+            date,
+            amount: round2(subscription.amount),
+            daysUntilCharge: utcDayNumber(chargeDate) - utcDayNumber(start),
+          })
+        }
+        // The same step the charge itself takes, so the forecast cannot drift from it.
+        chargeDate = parseIsoDate(
+          advanceSubscriptionDate({ ...subscription, nextChargeDate: date }),
+        )
       }
       return charges
     })
     .sort((a, b) => a.daysUntilCharge - b.daysUntilCharge || a.name.localeCompare(b.name))
-}
-
-function nextOccurrence(date: Date, frequency: SubscriptionFrequency, anchorDay: number): Date {
-  if (frequency === 'weekly') {
-    const next = new Date(date)
-    next.setUTCDate(next.getUTCDate() + 7)
-    return next
-  }
-  const months = frequency === 'monthly' ? 1 : frequency === 'quarterly' ? 3 : 12
-  const targetMonth = date.getUTCMonth() + months
-  const targetYear = date.getUTCFullYear() + Math.floor(targetMonth / 12)
-  const normalizedMonth = ((targetMonth % 12) + 12) % 12
-  const lastDay = new Date(Date.UTC(targetYear, normalizedMonth + 1, 0)).getUTCDate()
-  return new Date(Date.UTC(targetYear, normalizedMonth, Math.min(anchorDay, lastDay)))
 }
 
 function parseIsoDate(value: string): Date | null {
