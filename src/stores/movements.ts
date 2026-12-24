@@ -215,7 +215,10 @@ export const useMovementsStore = defineStore('movements', () => {
     ids: readonly string[],
     publication: ReturnType<typeof publishMovementCreate>,
   ): Promise<boolean> {
-    return useSyncStore().publishShown('transactions', ids, publication, false)
+    const syncStore = useSyncStore()
+    return syncStore.queueShown('transactions', ids, () =>
+      syncStore.runIntention(publication, false),
+    )
   }
 
   function publishShownSubscription(
