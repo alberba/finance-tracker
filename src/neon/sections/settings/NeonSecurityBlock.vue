@@ -46,14 +46,20 @@ const hasOtherSessions = computed(() =>
 )
 
 const registration = computed(() => invitations.registration.value)
-/** The ones that still admit someone, and the revoked or expired. */
+/** The ones that still admit someone, and the revoked, expired or full. */
 const activeInvitations = computed(
-  () => registration.value?.invitations.filter((item) => !isOver(item)) ?? [],
+  () => registration.value?.invitations.filter((item) => !overReason(item)) ?? [],
 )
-const pastInvitations = computed(() => registration.value?.invitations.filter(isOver) ?? [])
+const pastInvitations = computed(() => registration.value?.invitations.filter(overReason) ?? [])
 
-function isOver(invitation: { revoked: boolean; expiresAt: string }): boolean {
-  return invitation.revoked || Date.parse(invitation.expiresAt) <= Date.now()
+type Invitation = NonNullable<typeof registration.value>['invitations'][number]
+
+/** Why it no longer admits anyone, or '' while it does. */
+function overReason(invitation: Invitation): string {
+  if (invitation.revoked) return 'Revocada'
+  if (Date.parse(invitation.expiresAt) <= Date.now())
+    return `Caducó el ${new Date(invitation.expiresAt).toLocaleDateString('es')}`
+  return invitation.uses >= invitation.maxUses ? 'Sin plazas libres' : ''
 }
 
 const error = computed(() => methods.error.value || sessions.error.value || invitations.error.value)
@@ -244,11 +250,7 @@ const error = computed(() => methods.error.value || sessions.error.value || invi
               <span :class="TITLE">
                 {{ invitation.uses }} de {{ invitation.maxUses }} plazas usadas
               </span>
-              <span :class="META">{{
-                invitation.revoked
-                  ? 'Revocada'
-                  : `Caducó el ${new Date(invitation.expiresAt).toLocaleDateString('es')}`
-              }}</span>
+              <span :class="META">{{ overReason(invitation) }}</span>
             </span>
           </li>
         </ul>

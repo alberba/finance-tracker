@@ -370,5 +370,12 @@ test('two verified registrations cannot consume the same last invitation place',
   expect(
     administration.invitations.find((item: { id: string }) => item.id === invitation.id).uses,
   ).toBe(1)
+  // Full, it admits nobody else: there is nothing left to revoke.
+  await new FinanceTrackerPage(page).reload()
+  await new AuthenticationPage(page).openSecurity()
+  const invitations = page.locator('[data-settings-invitations]')
+  await invitations.getByText(/^Ver anteriores/).click()
+  await expect(invitations.getByText('1 de 1 plazas usadas')).toBeVisible()
+  await expect(invitations.getByRole('button', { name: 'Revocar invitación' })).toHaveCount(0)
   await Promise.all(contexts.map((context) => context.close()))
 })
