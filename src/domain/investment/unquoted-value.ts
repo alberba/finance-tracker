@@ -14,6 +14,8 @@ import type { CloseParts } from '../../lib/wealth-snapshots'
 export interface AccountMove {
   /** The instrument it moves units of; null when it forms no position. */
   instrumentId: string | null
+  /** ISO day; empty for what the account began with. */
+  date: string
   /** The month end it counts from (`monthEnd`). */
   at: number
   /** Units in (positive) or out (negative). */
@@ -106,7 +108,7 @@ export function valuesAtCost({
 /**
  * What was paid, after `since`, for units sold that nobody had written down: they were in
  * the money with no instrument, so it goes out of there. Negative or 0. A purchase that
- * covers them takes its part back.
+ * covers them takes its part back, and one of the same day was there before the sale.
  */
 export function soldUnwritten(
   moves: readonly AccountMove[],
@@ -115,7 +117,10 @@ export function soldUnwritten(
 ): number {
   const held = new Map<string, number>()
   const paid = new Map<string, number>()
-  for (const { instrumentId, at, units, amount } of moves) {
+  const ordered = moves.toSorted(
+    (a, b) => a.date.localeCompare(b.date) || Number(a.units < 0) - Number(b.units < 0),
+  )
+  for (const { instrumentId, at, units, amount } of ordered) {
     if (instrumentId === null || !counts(instrumentId)) continue
     const before = held.get(instrumentId) ?? 0
     const after = before + units

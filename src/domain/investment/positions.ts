@@ -170,6 +170,7 @@ function accountMove(
   }
   return {
     instrumentId: positionInstrument(instruments, tx)?.id ?? null,
+    date: tx.date,
     at,
     units: tx.side === 'sell' ? -units : units,
     cost: tx.side === 'opening' ? openingCost() : tx.side === 'sell' ? 0 : Number(tx.amount) || 0,
@@ -256,6 +257,7 @@ function accountRecords(
     moves: [
       ...[...started].map(([instrumentId, { cost, invested }]) => ({
         instrumentId,
+        date: '',
         at: ACCOUNT_START,
         units: sum(
           moves

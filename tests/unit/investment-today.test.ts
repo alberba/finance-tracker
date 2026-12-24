@@ -758,6 +758,20 @@ describe('vender lo que cotiza y nunca se apuntó', () => {
   ])('resta lo cobrado %s', (_, transactions, balance, closes, value) => {
     expect(untracked(transactions, balance, closes).value).toBe(value)
   })
+
+  it('comprar y vender el mismo día no es vender sin apuntar', () => {
+    const day = '2026-03-10'
+    const sameDay = [trade('e1', day, 'etf', 10, 100), trade('e2', day, 'etf', 10, 110, 'sell')]
+
+    expect(untracked(sameDay, 5000).value).toBe(5000)
+  })
+
+  it('lo cobrado también deja de contar como puesto sin instrumento', () => {
+    expect(untracked([plan, sold(10)], 4000, [close(2, 5000)]).other).toMatchObject({
+      invested: 2000,
+      value: 2000,
+    })
+  })
 })
 
 describe('un cierre que guarda qué tenía la cuenta', () => {
