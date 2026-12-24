@@ -14,7 +14,13 @@ import {
 import { sanitizeReporterText } from '../../domain/reports/reporter-comment'
 import type { RuntimeEnv } from './runtime-env'
 import { Http } from './http'
-import { fetchRepositoryId, GITHUB_API_BASE, githubConfig, githubHeaders } from './github-api'
+import {
+  fetchRepositoryId,
+  GITHUB_API_BASE,
+  GITHUB_TIMEOUT,
+  githubConfig,
+  githubHeaders,
+} from './github-api'
 import { uploadIssueAttachment } from './issue-attachments'
 import type { IssueReportPayload, ResolvedAttachment } from './issue-report-schema'
 
@@ -29,23 +35,37 @@ export class GithubIssueError extends Data.TaggedError('GithubIssueError')<{
   message: string
 }> {}
 
+interface IssueResponse {
+  ok: boolean
+  status: number
+  data: { number?: number; html_url?: string } | null
+}
+
 function postIssue(
   request: typeof fetch,
   token: string,
   owner: string,
   repo: string,
   body: object,
-): Effect.Effect<Response, GithubIssueError> {
+): Effect.Effect<IssueResponse, GithubIssueError> {
   return Effect.tryPromise({
-    try: (signal) =>
-      request(`${GITHUB_API_BASE}/repos/${owner}/${repo}/issues`, {
+    try: async (signal) => {
+      const response = await request(`${GITHUB_API_BASE}/repos/${owner}/${repo}/issues`, {
         method: 'POST',
         headers: { ...githubHeaders(token), 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
         signal,
-      }),
+      })
+      const data = (await response.json().catch(() => null)) as IssueResponse['data']
+      return { ok: response.ok, status: response.status, data }
+    },
     catch: () => new GithubIssueError({ message: 'No se pudo contactar con GitHub.' }),
-  })
+  }).pipe(
+    Effect.timeout(GITHUB_TIMEOUT),
+    Effect.catchTag('TimeoutError', () =>
+      Effect.fail(new GithubIssueError({ message: 'GitHub no respondió a tiempo.' })),
+    ),
+  )
 }
 
 /** Retries only the statuses GitHub documents as transient. */
@@ -55,7 +75,7 @@ function postWithRetry(
   owner: string,
   repo: string,
   body: object,
-): Effect.Effect<Response, GithubIssueError> {
+): Effect.Effect<IssueResponse, GithubIssueError> {
   return Effect.gen(function* () {
     let response = yield* postIssue(request, token, owner, repo, body)
     let attempt = 0
@@ -130,10 +150,7 @@ export function createIssueFromWebReport(
     if (!response.ok) {
       return yield* new GithubIssueError({ message: `GitHub API devolvió ${response.status}.` })
     }
-    const data = yield* Effect.promise(
-      () =>
-        response.json().catch(() => null) as Promise<{ number?: number; html_url?: string } | null>,
-    )
+    const { data } = response
     if (!Number.isSafeInteger(data?.number) || !data?.number || !data.html_url) {
       return yield* new GithubIssueError({
         message: 'Respuesta inválida al crear issue en GitHub.',
