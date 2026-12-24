@@ -215,8 +215,14 @@ export const useMovementsStore = defineStore('movements', () => {
     ids: readonly string[],
     publication: ReturnType<typeof publishMovementCreate>,
   ): Promise<boolean> {
-    const syncStore = useSyncStore()
-    return syncStore.queueShownMovements(ids, () => syncStore.runIntention(publication, false))
+    return useSyncStore().publishShown('transactions', ids, publication, false)
+  }
+
+  function publishShownSubscription(
+    id: string,
+    publication: ReturnType<typeof publishSubscriptionCreate>,
+  ): Promise<boolean> {
+    return useSyncStore().publishShown('subscriptions', [id], publication, false)
   }
 
   /** A saving moves money between two different cash accounts. */
@@ -671,14 +677,18 @@ export const useMovementsStore = defineStore('movements', () => {
     generatedIds: readonly string[],
     subscriptionIds: Iterable<string>,
   ): Promise<void> {
-    if (!(await publishShown(generatedIds, publishMovementsCreate(generatedIds)))) {
-      showToast('No se pudo guardar el movimiento.')
-    }
-    for (const id of subscriptionIds) {
-      if (!(await useSyncStore().runIntention(publishSubscriptionUpdate(id), false))) {
-        showToast('No se pudo guardar la suscripción.')
+    const syncStore = useSyncStore()
+    const updatedIds = [...subscriptionIds]
+    await syncStore.queueShown('subscriptions', updatedIds, async () => {
+      if (!(await publishShown(generatedIds, publishMovementsCreate(generatedIds)))) {
+        showToast('No se pudo guardar el movimiento.')
       }
-    }
+      for (const id of updatedIds) {
+        if (!(await syncStore.runIntention(publishSubscriptionUpdate(id), false))) {
+          showToast('No se pudo guardar la suscripción.')
+        }
+      }
+    })
   }
 
   async function refreshSubscriptions(recoveredIds: readonly string[] = []): Promise<void> {
@@ -739,7 +749,7 @@ export const useMovementsStore = defineStore('movements', () => {
       advancedIds = generated.advancedIds
     })
     warnIfSubscriptionNotSaved(
-      useSyncStore().runIntention(publishSubscriptionCreate(subscriptionId), false),
+      publishShownSubscription(subscriptionId, publishSubscriptionCreate(subscriptionId)),
     )
     // The same commit also charges any other subscription already due. The new
     // one is left out: its create carries its date after the charge.
@@ -782,7 +792,7 @@ export const useMovementsStore = defineStore('movements', () => {
       subscription.startDate = dates.startDate
       subscription.nextChargeDate = dates.nextChargeDate
     })
-    warnIfSubscriptionNotSaved(useSyncStore().runIntention(publishSubscriptionUpdate(id), false))
+    warnIfSubscriptionNotSaved(publishShownSubscription(id, publishSubscriptionUpdate(id)))
     showToast('Suscripción actualizada.')
     return true
   }
@@ -797,7 +807,7 @@ export const useMovementsStore = defineStore('movements', () => {
         subscription.active = active
       }
     })
-    warnIfSubscriptionNotSaved(useSyncStore().runIntention(publishSubscriptionUpdate(id), false))
+    warnIfSubscriptionNotSaved(publishShownSubscription(id, publishSubscriptionUpdate(id)))
     showToast(active ? 'Suscripción reactivada.' : 'Suscripción pausada.')
   }
 

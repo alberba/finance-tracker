@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { listAll, openStorage } from '../../helpers/client-storage'
 import { createTestPinia } from '../../helpers/pinia'
+import { todayISO } from '../../../src/domain/recurring/occurrences'
 import { useFinancialStateStore } from '../../../src/stores/financial-state'
+import { useGoalsStore } from '../../../src/stores/goals'
 import { useInvestmentStore } from '../../../src/stores/investment'
 import { useMovementsStore } from '../../../src/stores/movements'
 import { useSettingsStore } from '../../../src/stores/settings'
@@ -38,12 +40,22 @@ const BOOTSTRAP = {
   movementLinks: [],
 }
 
+const STORED_MOVEMENT = {
+  accountId: 'cash',
+  categoryId: 'food',
+  type: 'expense',
+  date: '2026-03-10',
+  amount: 40,
+  currency: 'EUR',
+  version: 1,
+}
+
 /**
  * A repaint (the answer to an earlier command, another device's change) installs the server's
- * model plus the queue. It starts here right before the movement is accepted, so it always ends
- * while the movement still waits for what it references and is in neither of the two.
+ * model plus the queue. It starts here right before the change is accepted, so it always ends
+ * while the change still waits for what it references and is in neither of the two.
  */
-describe('un movimiento recién apuntado sobrevive a un repintado', () => {
+describe('lo recién guardado sobrevive a un repintado', () => {
   let userId = ''
   let users = 0
 
@@ -73,15 +85,35 @@ describe('un movimiento recién apuntado sobrevive a un repintado', () => {
     return sync.runEffect(sync.renderReadModelEffect())
   }
 
-  async function queuedCreates(entityType: string) {
+  async function queued() {
     const storage = await openStorage(userId)
-    try {
-      return (await listAll(storage)).flatMap(({ command }) =>
-        command.action === 'create' && command.entityType === entityType ? [command.data] : [],
-      )
-    } finally {
-      storage.close()
-    }
+    const entries = await listAll(storage).finally(() => storage.close())
+    return entries.map(({ command }) => command)
+  }
+
+  const queuedCreates = async (entityType: string) =>
+    (await queued()).flatMap((command) =>
+      command.action === 'create' && command.entityType === entityType ? [command.data] : [],
+    )
+
+  const queuedUpdates = async (entityType: string) =>
+    (await queued()).flatMap((command) =>
+      command.action === 'update' && command.entityType === entityType ? [command.patch] : [],
+    )
+
+  /** Opens another user whose server already holds these rows. */
+  async function startWith(rows: Partial<Record<keyof typeof BOOTSTRAP, unknown[]>>) {
+    vi.mocked(fetch).mockImplementation(async (url) => {
+      if (url === '/api/bootstrap') return Response.json({ ...BOOTSTRAP, ...rows })
+      throw new TypeError('sin red')
+    })
+    userId = `${userId}-stored`
+    await useSyncStore().init(userId)
+  }
+
+  function addCashAccount(): string {
+    useSettingsStore().addEntity('cash', 'Ahorro', '0')
+    return useFinancialStateStore().cashAccounts.find(({ name }) => name === 'Ahorro')!.id
   }
 
   function buyVwce(): void {
@@ -117,14 +149,13 @@ describe('un movimiento recién apuntado sobrevive a un repintado', () => {
   })
 
   it('el gasto en una cuenta recién creada llega a la cola', async () => {
-    useSettingsStore().addEntity('cash', 'Ahorro', '0')
-    const account = useFinancialStateStore().cashAccounts.find(({ name }) => name === 'Ahorro')!
+    const accountId = addCashAccount()
     const repainted = repaint()
     useMovementsStore().addTransaction({
       date: '2026-03-10',
       month: 3,
       type: 'expense',
-      accountId: account.id,
+      accountId,
       categoryId: 'food',
       description: 'Cena',
       amount: 40,
@@ -133,47 +164,25 @@ describe('un movimiento recién apuntado sobrevive a un repintado', () => {
 
     await vi.waitFor(async () =>
       expect(await queuedCreates('transaction')).toMatchObject([
-        { accountId: account.id, description: 'Cena' },
+        { accountId, description: 'Cena' },
       ]),
     )
   })
 
   it('la edición en bloque hacia una cuenta recién creada guarda la cuenta en todas las filas', async () => {
-    const stored = ['t1', 't2', 't3'].map((id) => ({
-      id,
-      accountId: 'cash',
-      categoryId: 'food',
-      type: 'expense',
-      date: '2026-03-10',
-      description: id,
-      amount: 40,
-      currency: 'EUR',
-      version: 1,
-    }))
-    vi.mocked(fetch).mockImplementation(async (url) => {
-      if (url === '/api/bootstrap') return Response.json({ ...BOOTSTRAP, transactions: stored })
-      throw new TypeError('sin red')
+    await startWith({
+      transactions: ['t1', 't2', 't3'].map((id) => ({ ...STORED_MOVEMENT, id, description: id })),
     })
-    userId = `${userId}-stored`
-    await useSyncStore().init(userId)
-    useSettingsStore().addEntity('cash', 'Ahorro', '0')
-    const account = useFinancialStateStore().cashAccounts.find(({ name }) => name === 'Ahorro')!
+    const accountId = addCashAccount()
     useUiStore().ui.txSelectedIds = ['t1', 't2', 't3']
 
     const repainted = repaint()
-    useMovementsStore().applyBulkChanges({ type: '', accountId: account.id, categoryId: '' })
+    useMovementsStore().applyBulkChanges({ type: '', accountId, categoryId: '' })
     await repainted
 
-    const toNewAccount = Array(3).fill(expect.objectContaining({ accountId: account.id }))
+    const toNewAccount = Array(3).fill(expect.objectContaining({ accountId }))
     expect(useFinancialStateStore().transactions).toEqual(toNewAccount)
-    await vi.waitFor(async () => {
-      const storage = await openStorage(userId)
-      const queued = await listAll(storage).finally(() => storage.close())
-      const patches = queued.flatMap(({ command }) =>
-        command.action === 'update' && command.entityType === 'transaction' ? [command.patch] : [],
-      )
-      expect(patches).toEqual(toNewAccount)
-    })
+    await vi.waitFor(async () => expect(await queuedUpdates('transaction')).toEqual(toNewAccount))
   })
 
   it('una compra borrada antes de llegar a la cola no vuelve con el repintado', async () => {
@@ -187,5 +196,44 @@ describe('un movimiento recién apuntado sobrevive a un repintado', () => {
     await vi.waitFor(async () => expect(await queuedCreates('userInstrument')).toHaveLength(1))
     await repaint()
     expect(await queuedCreates('transaction')).toEqual([])
+  })
+
+  it('el objetivo creado con su categoría llega a la cola y no deja de verse', async () => {
+    const repainted = repaint()
+    useGoalsStore().addSavingGoal({
+      name: 'Coche',
+      categoryId: null,
+      targetAmount: 9000,
+      newCategoryName: 'Coche nuevo',
+    })
+    await repainted
+
+    expect(useFinancialStateStore().goals).toMatchObject([{ name: 'Coche' }])
+    expect(useFinancialStateStore().state.categories.map(({ name }) => name)).toContain(
+      'Coche nuevo',
+    )
+    await vi.waitFor(async () =>
+      expect(await queuedCreates('goal')).toMatchObject([{ name: 'Coche', targetAmount: 9000 }]),
+    )
+  })
+
+  it('la suscripción en una cuenta recién creada llega a la cola con su cargo', async () => {
+    const accountId = addCashAccount()
+    const repainted = repaint()
+    useMovementsStore().addSubscription({
+      name: 'Netflix',
+      amount: 15,
+      accountId,
+      categoryId: 'food',
+      frequency: 'yearly',
+      firstChargeDate: todayISO(),
+    })
+    await repainted
+
+    expect(useFinancialStateStore().subscriptions).toMatchObject([{ name: 'Netflix' }])
+    await vi.waitFor(async () => {
+      expect(await queuedCreates('subscription')).toMatchObject([{ accountId }])
+      expect(await queuedCreates('transaction')).toMatchObject([{ accountId, amount: 15 }])
+    })
   })
 })
