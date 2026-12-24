@@ -230,6 +230,36 @@ describe('round trip: dos dispositivos cambian lo mismo', () => {
     })
   })
 
+  it('el aviso no dice que se ha combinado si uno de los cambios del envío pisó al otro', async () => {
+    await offline(() =>
+      useWealthStore().saveSnapshot([{ id: 'banco', value: 800 }], {
+        notify: false,
+        year: YEAR,
+        month: 6,
+      }),
+    )
+    await offline(() => editMovement('gasto', { description: 'Super del barrio' }), 2)
+    await trip.asOtherDevice([
+      {
+        commandId: 'otro-cierre',
+        action: 'create',
+        entityType: 'wealthSnapshot',
+        data: {
+          id: 'otro',
+          snapshotDate: '2026-06-01',
+          year: YEAR,
+          month: 6,
+          balances: [{ accountId: 'banco', balance: 1000, currency: 'EUR' }],
+        },
+      },
+    ])
+    await otherDevice('transaction', 'gasto', { amount: 75 })
+
+    await reconnect()
+    expect(trip.commandBatches()[0]).toHaveLength(2)
+    expect(toast.textContent).toContain('se ha aplicado sobre una versión más reciente')
+  })
+
   it('una cuenta conserva el saldo inicial del otro al cambiar aquí el nombre', async () => {
     await offline(() => useSettingsStore().saveEntity('banco', 'Banco Azul', 100))
     await otherDevice('account', 'banco', { openingBalance: 3000 })

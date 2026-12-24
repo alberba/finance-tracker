@@ -1830,8 +1830,8 @@ export const useSyncStore = defineStore('sync', () => {
       // Whether a retry deserves the notice: any of them but a settings
       // change that only collided with this device's own.
       let noticed = false
-      // It left in place what another device did, in fields or accounts of its own.
-      let combined = false
+      // Some of them took the place of what another device did, instead of leaving it as it was.
+      let replaced = false
       // A link-owned command from a build without intents (#489 queue) is not
       // blindly rebased: the old recovery path re-reads the movement.
       const linkConflicts: Array<{
@@ -1913,7 +1913,7 @@ export const useSyncStore = defineStore('sync', () => {
             // Another device had put its own there first: ours replaced it, and it is said.
             if (result.status === 'applied') {
               noticed = true
-              combined = keepsOthersBalances(command.data, result.entity)
+              replaced ||= !keepsOthersBalances(command.data, result.entity)
             }
             adoptedIds.set(String(command.data.id), result.entityId)
             replacedRows.set(String(command.data.id), {
@@ -1994,8 +1994,8 @@ export const useSyncStore = defineStore('sync', () => {
             syncAgainRequested = true
           } else if (command.action === 'update' || command.action === 'remove') {
             noticed = true
-            combined =
-              entry.seen !== undefined && stillHolds(command.entityType, result.entity, entry.seen)
+            replaced ||=
+              entry.seen === undefined || !stillHolds(command.entityType, result.entity, entry.seen)
             retries.push({
               seq: entry.seq,
               baseVersion: result.currentVersion ?? command.baseVersion,
@@ -2012,6 +2012,7 @@ export const useSyncStore = defineStore('sync', () => {
             const cached = yield* getCachedSettings<{ version?: unknown } | null>()
             if (result.currentVersion === undefined || cached?.version !== result.currentVersion) {
               noticed = true
+              replaced = true
             }
             retries.push({
               seq: entry.seq,
@@ -2107,9 +2108,9 @@ export const useSyncStore = defineStore('sync', () => {
 
       if (noticed) {
         showToast(
-          combined
-            ? 'Tu cambio se ha combinado con una versión más reciente.'
-            : 'Tu cambio se ha aplicado sobre una versión más reciente.',
+          replaced
+            ? 'Tu cambio se ha aplicado sobre una versión más reciente.'
+            : 'Tu cambio se ha combinado con una versión más reciente.',
         )
       }
       if (linkConflicts.length > 0) {
