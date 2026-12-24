@@ -188,12 +188,12 @@ seeded.describe('Recorrido guiado desde Preferencias', () => {
       .getByRole('navigation', { name: 'Índice de configuración' })
       .getByRole('link', { name: 'Preferencias' })
       .click()
-    await section.getByRole('button', { name: 'Ver el recorrido otra vez' }).click()
+    await section.getByRole('button', { name: 'Ver el recorrido' }).click()
     await expectStep(page, 1, DESKTOP)
     await expect(page).toHaveURL(/\/dashboard$/)
     await page.keyboard.press('Escape')
     await expect(bubble(page)).toBeHidden()
-    await expect(page.getByRole('button', { name: 'Ver el recorrido otra vez' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Ver el recorrido' })).toHaveCount(0)
     const response = await context.request.get('/api/bootstrap')
     expect((await response.json()).settings).toMatchObject({
       tourDesktopSeen: 1,

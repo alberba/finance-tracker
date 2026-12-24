@@ -82,7 +82,7 @@ export function parseCurrency(text: string): string | null {
 }
 
 /**
- * The starting balance typed in an add row, as the text the store takes:
+ * The starting balance typed for a new item, as the text the store takes:
  * empty is zero, a number is itself, anything else is null (not accepted).
  */
 export function openingBalanceText(text: string): string | null {
@@ -95,17 +95,13 @@ export interface AccountRow {
   id: string
   name: string
   openingBalance: number
-  /** «Incluida» when its cash counts as liquidity of the portfolio, else «—». */
+  /** «En liquidez · Efectivo EUR» (its Stock Events list, if any) when its cash counts as liquidity; else empty. */
   liquidity: string
-  /** The Stock Events list of its cash: its name, «Sin lista», or «—» without liquidity. */
-  list: string
 }
 
 export interface AccountsTable {
   rows: AccountRow[]
   total: number
-  /** «3 de 5 en liquidez». */
-  liquidityNote: string
 }
 
 /** The accounts with their starting balance and what the portfolio does with their cash. */
@@ -123,16 +119,15 @@ export function accountsTable(
     id: account.id,
     name: account.name,
     openingBalance: account.openingBalance,
-    liquidity: account.twrLiquidity ? 'Incluida' : '—',
-    list: account.twrLiquidity
-      ? (account.cashWatchlistId && watchlistName(account.cashWatchlistId)) || 'Sin lista'
-      : '—',
+    liquidity: account.twrLiquidity
+      ? ['En liquidez', account.cashWatchlistId && watchlistName(account.cashWatchlistId)]
+          .filter(Boolean)
+          .join(' · ')
+      : '',
   }))
-  const included = accounts.filter((account) => account.twrLiquidity).length
   return {
     rows,
     total: accounts.reduce((sum, account) => sum + account.openingBalance, 0),
-    liquidityNote: `${included} de ${accounts.length} en liquidez`,
   }
 }
 
@@ -140,8 +135,8 @@ export interface AssetRow {
   id: string
   name: string
   openingBalance: number
-  /** «ETF», «Cripto»…; empty without a quote instrument. */
-  kind: string
+  /** «ETF · En la lista»: what it is and that Stock Events has it. */
+  detail: string
   /** The instrument whose quote the row sets; null when the asset holds none yet. */
   instrumentId: string | null
   /** The first symbol the asset trades under; empty without one. */
@@ -152,12 +147,8 @@ export interface AssetRow {
   ticker: string
   /** Where its price comes from; empty without a quote instrument. */
   provider: string
-  linked: number
-  /** Movements waiting to be linked to an instrument. */
-  pending: number
-  sync: string
-  /** The row needs a look: movements to link or a symbol Stock Events cannot sync. */
-  warn: boolean
+  /** What needs a look: movements to link or a symbol Stock Events cannot sync. */
+  warning: string
 }
 
 export interface AssetsTable {
@@ -172,7 +163,7 @@ export function assetsTable(
   assets: ReadonlyArray<
     Pick<
       AssetRowViewModel,
-      'id' | 'name' | 'openingBalance' | 'instruments' | 'linked' | 'pending' | 'symbols'
+      'id' | 'name' | 'openingBalance' | 'instruments' | 'pending' | 'symbols'
     > & {
       sync: StockEventsSyncSummary
     }
@@ -186,30 +177,33 @@ export function assetsTable(
         ? asset.instruments.find(({ id }) => id === target.instrumentId)
         : undefined
     const instrument = wanted ?? asset.instruments[0]
-    const warn = asset.pending > 0 || asset.sync.tone === 'warn'
     return {
       id: asset.id,
       name: asset.name,
       openingBalance: asset.openingBalance,
-      kind: instrument ? INSTRUMENT_TYPE_LABEL[instrument.type] : '',
+      detail: [
+        instrument ? INSTRUMENT_TYPE_LABEL[instrument.type] : '',
+        asset.sync.tone === 'gain' ? asset.sync.label : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
       instrumentId: instrument?.id ?? null,
       symbol: wanted?.symbol ?? asset.symbols[0] ?? '',
       quoted: wanted?.symbol ?? asset.name,
       ticker: instrument?.provider ? instrument.quoteSymbol || instrument.symbol : '',
       provider: instrument ? providerLabel(instrument.provider) : '',
-      linked: asset.linked,
-      pending: asset.pending,
-      sync:
+      warning:
         asset.pending > 0
           ? `Revisar ${asset.pending === 1 ? '1 movimiento' : `${asset.pending} movimientos`}`
-          : asset.sync.label,
-      warn,
+          : asset.sync.tone === 'warn'
+            ? asset.sync.label
+            : '',
     }
   })
   return {
     rows,
     total: assets.reduce((sum, asset) => sum + asset.openingBalance, 0),
-    alerts: rows.filter((row) => row.warn).length,
+    alerts: rows.filter((row) => row.warning).length,
   }
 }
 
@@ -256,7 +250,7 @@ export interface RulesTable {
 export function rulesTable(
   rules: readonly RecurringRule[],
   accounts: readonly Account[],
-  categories: readonly Category[] = [],
+  categories: readonly Category[],
 ): RulesTable {
   const own = rulesThatGeneratePendings(rules)
   const rows = own.map((rule) => ({
@@ -296,7 +290,7 @@ export interface InvestmentRuleRow {
 export function investmentRulesTable(
   rules: readonly RecurringRule[],
   accounts: readonly Account[],
-  categories: readonly Category[] = [],
+  categories: readonly Category[],
 ): InvestmentRuleRow[] {
   return rules
     .filter((rule) => isTrade(rule.type))
@@ -424,8 +418,8 @@ export function partCounts(
 }
 
 // ---- Mobile (artboard «Configuración · móvil · Pixel 10», #444) ----
-// The mobile frame shows an index of the apartados, grouped, each with a line
-// of what it holds; tapping one opens it on its own screen.
+// The mobile frame shows an index of the apartados, grouped, each with how much
+// it holds; tapping one opens it on its own screen.
 
 /** «Cuenta» has no place in the desktop index (it closes the page there), but it does in mobile. */
 export const ACCOUNT_PART = {
@@ -436,35 +430,17 @@ export const ACCOUNT_PART = {
 
 export type MobilePartId = SettingsPartId | typeof ACCOUNT_PART.id
 
-/** What each apartado is for: the line under its title. */
-export const PART_DESCRIPTIONS: Record<MobilePartId, string> = {
-  cuentas: 'Saldo de partida de cada cuenta y si cuenta como liquidez de la cartera.',
-  activos: 'Valor de partida, de dónde sale su cotización y cómo llega a Stock Events.',
-  pasivos: 'Préstamos y deudas con el importe del que parten.',
-  categorias: 'Con qué se clasifican los movimientos. El orden es el de los desplegables.',
-  recurrentes:
-    'Reglas que generan movimientos pendientes. Las compras recurrentes viven en Inversión.',
-  preferencias: 'Año de trabajo, moneda del tracker.',
-  seguridad: 'Cómo entras, en qué dispositivos estás y quién puede registrarse.',
-  conexiones: 'Gestiona los servicios conectados a tu tracker.',
-  cuenta: 'Con quién has entrado y cómo salir de este dispositivo.',
-}
-
 export interface MobileIndexItem {
   id: MobilePartId
   label: string
   icon: string
+  /** How much it holds, at the end of its row; empty when there is nothing to count. */
   meta: string
 }
 
 export interface MobileIndexGroup {
   title: string
   items: MobileIndexItem[]
-}
-
-function counted(count: number | null, one: string, many: string, none = `Sin ${many}`): string {
-  if (!count) return none
-  return `${count} ${count === 1 ? one : many}`
 }
 
 /** The index of the mobile frame: «Datos maestros» and «App y cuenta». */
@@ -479,22 +455,18 @@ export function mobileIndex(input: {
   account: boolean
 }): MobileIndexGroup[] {
   const { counts } = input
-  const alerts = input.alerts ? ` · ${counted(input.alerts, 'aviso', 'avisos')}` : ''
-  const meta: Record<MobilePartId, string> = {
-    cuentas: counted(counts.cuentas, 'cuenta', 'cuentas'),
-    activos: counted(counts.activos, 'activo', 'activos') + alerts,
-    pasivos: counted(counts.pasivos, 'pasivo', 'pasivos'),
-    categorias: counted(counts.categorias, 'categoría', 'categorías'),
-    recurrentes: counted(counts.recurrentes, 'regla', 'reglas'),
-    preferencias: `${input.currency} · ${input.year}`,
-    seguridad: 'Métodos de acceso y sesiones',
-    conexiones: counted(counts.conexiones, 'servicio', 'servicios'),
-    cuenta: 'Cerrar sesión en este dispositivo',
+  const alerts = input.alerts
+    ? ` · ${input.alerts === 1 ? '1 aviso' : `${input.alerts} avisos`}`
+    : ''
+  const meta = (id: MobilePartId): string => {
+    if (id === 'preferencias') return `${input.currency} · ${input.year}`
+    if (id === 'cuenta') return ''
+    return `${counts[id] ?? ''}${id === 'activos' ? alerts : ''}`
   }
   const parts = [...SETTINGS_PARTS, ACCOUNT_PART]
   const item = (id: MobilePartId): MobileIndexItem => {
     const part = parts.find((candidate) => candidate.id === id)!
-    return { id, label: part.label, icon: part.icon, meta: meta[id] }
+    return { id, label: part.label, icon: part.icon, meta: meta(id) }
   }
   const app: MobilePartId[] = ['preferencias', 'seguridad', 'conexiones', 'cuenta']
   return [
@@ -513,19 +485,14 @@ export function mobileIndex(input: {
   ]
 }
 
-/** The line under an account in the mobile list. */
-export function accountMeta(row: AccountRow): string {
-  return row.liquidity === '—' ? 'Fuera de la liquidez' : `En liquidez · ${row.list}`
-}
-
 /** The line under an asset in the mobile list: its symbol and its source, or what to review. */
 export function assetMeta(row: AssetRow): string {
-  const parts = [row.symbol, row.warn ? row.sync : row.provider].filter(Boolean)
+  const parts = [row.symbol, row.warning || row.provider].filter(Boolean)
   return parts.length ? parts.join(' · ') : 'Sin cotización'
 }
 
 /** The line under a rule in the mobile list. */
-export function ruleMeta(row: RuleRow): string {
+export function ruleMeta(row: Pick<RuleRow, 'frequency' | 'next'>): string {
   return `${row.frequency} · ${row.next}`
 }
 

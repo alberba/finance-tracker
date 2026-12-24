@@ -11,7 +11,9 @@ import NeonFigure from '../../ui/NeonFigure.vue'
 // as in Configuración, which opens over the wizard.
 const financial = useFinancialStateStore()
 const recurringStore = useRecurringStore()
-const table = computed(() => rulesTable(recurringStore.rules, financial.state.accounts))
+const table = computed(() =>
+  rulesTable(recurringStore.rules, financial.state.accounts, financial.state.categories),
+)
 const panelOpen = ref(false)
 </script>
 
@@ -64,6 +66,6 @@ const panelOpen = ref(false)
       Añadir un fijo
     </button>
 
-    <NeonRuleFormPanel v-model:open="panelOpen" description="" />
+    <NeonRuleFormPanel v-model:open="panelOpen" />
   </div>
 </template>

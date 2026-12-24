@@ -31,7 +31,7 @@ import { runClientHttp } from '../lib/client/runtime'
 import { accountsOfKind } from '../lib/accounts'
 import { categoriesOfKind } from '../lib/categories'
 import type { Account, AccountKind, BudgetType, Category, State } from '../scripts/types'
-import { parseFloatSafe, parseIntSafe, round2, slug } from '../scripts/utils'
+import { parseFloatSafe, round2, slug } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
 
@@ -100,14 +100,11 @@ export const useSettingsStore = defineStore('settings', () => {
 
   const viewModel = computed(() => buildSettingsViewModel(financialStateStore.state))
 
-  function saveGeneral(year: string, currency: string): void {
+  /** The working year has no counterpart in `user_settings`: it stays in this client, not synced. */
+  function saveYear(year: number): void {
     financialStateStore.commitState((draft) => {
-      draft.year = parseIntSafe(year, draft.year)
+      draft.year = year
     })
-    // `year` has no counterpart in `user_settings`/`settingsUpdateCommandSchema`
-    // (currency/locale/theme only) — it stays a client-only concept, not synced.
-    saveCurrency(currency)
-    showToast('Configuración general guardada.')
   }
 
   /**
@@ -495,7 +492,7 @@ export const useSettingsStore = defineStore('settings', () => {
     viewModel,
     applySettingsPatch,
     fetchSecurityAvailability,
-    saveGeneral,
+    saveYear,
     addEntity,
     updateEntityField,
     saveCurrency,

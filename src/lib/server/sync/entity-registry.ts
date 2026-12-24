@@ -214,6 +214,8 @@ interface EntityEntryBase {
    * inserting, emitting a second change or hitting the unique index.
    */
   findCreateDuplicate?(userId: string, data: unknown): RowEffect<VersionedEntityRow | undefined>
+  /** What the person reads when an edit lands on another row's unique key; absent means a generic one. */
+  updateDuplicateMessage?: string
   /** Attaches nested relations (trade detail, balances, allocations) to listed rows, batched. */
   attach?(userId: string, rows: readonly unknown[]): RowEffect<readonly unknown[]>
   /** Whether a listed row belongs to a bootstrap year; absent means always included. */
@@ -253,6 +255,7 @@ interface EntityEntry<
   }
   removalChanges?: EntityEntryBase['removalChanges']
   findCreateDuplicate?: EntityEntryBase['findCreateDuplicate']
+  updateDuplicateMessage?: string
   attach?: EntityEntryBase['attach']
   yearFilter?: EntityEntryBase['yearFilter']
   projectExportRow?: EntityEntryBase['projectExportRow']
@@ -1693,6 +1696,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
   userInstrument: {
     collection: 'userInstruments',
     table: userInstruments,
+    updateDuplicateMessage: 'Ese símbolo ya lo usa otro instrumento.',
     // `instrumentId` is the link's column; the catalog definition fields
     // travel nested — they land on the shared catalog row (#622).
     fields: {
@@ -1804,6 +1808,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
   wealthSnapshot: {
     collection: 'wealthSnapshots',
     table: wealthSnapshots,
+    updateDuplicateMessage: 'Ya hay un cierre de patrimonio de ese mes.',
     fields: {
       snapshotDate: 'snapshotDate',
       year: 'year',
@@ -2265,6 +2270,10 @@ export function updateEntity(
   expectedVersion: number,
 ): RowEffect<VersionedEntityRow | undefined> {
   return entryFor(entityType).repository.update(userId, entityId, patch as never, expectedVersion)
+}
+
+export function updateDuplicateMessage(entityType: SyncEntityType): string {
+  return entryFor(entityType).updateDuplicateMessage ?? 'Ya existe otra entidad con esos datos.'
 }
 
 export function removeEntity(

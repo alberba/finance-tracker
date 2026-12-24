@@ -23,6 +23,7 @@
  * the sole caller of Drizzle" design decision.
  */
 
+import { reportApiRouteFailure } from '../error-tracking'
 import { RejectedCommandError } from '../../../db/repositories/shared'
 import { Cause, Effect, Exit } from 'effect'
 import { Database, DatabaseError, transaction } from '../../../db/database'
@@ -47,6 +48,7 @@ import {
   loadEntity,
   removeEntity,
   removalChangesFor,
+  updateDuplicateMessage,
   updateEntity,
   type VersionedEntityRow,
 } from './entity-registry'
@@ -435,6 +437,13 @@ function performMutation(
           command.entityId,
           parsed,
           command.baseVersion,
+        ).pipe(
+          // A failure, not an outcome: the transaction has to undo whatever part
+          // of the edit was written.
+          Effect.mapError((error) => {
+            const message = updateConstraintMessage(command.entityType, error.cause)
+            return message ? new DatabaseError({ cause: new RejectedCommandError(message) }) : error
+          }),
         )
         if (!row) {
           const current = yield* loadEntity(userId, command.entityType, command.entityId)
@@ -559,7 +568,10 @@ function performMutation(
  * the whole `cause` chain is inspected.
  */
 export function isUniqueConstraintError(error: unknown): boolean {
-  const pattern = /unique constraint|constraint failed/i
+  return constraintFailure(error, /unique constraint|constraint failed/i)
+}
+
+function constraintFailure(error: unknown, pattern: RegExp): boolean {
   let current: unknown = error
   const seen = new Set<unknown>()
   while (current !== null && current !== undefined && !seen.has(current)) {
@@ -569,6 +581,18 @@ export function isUniqueConstraintError(error: unknown): boolean {
     current = current instanceof Error ? current.cause : undefined
   }
   return false
+}
+
+/**
+ * Why an edit the database refuses can never succeed, or null when a retry may.
+ * Only a duplicate is the user's doing; any other constraint is a defect to report.
+ */
+function updateConstraintMessage(entityType: SyncEntityType, cause: unknown): string | null {
+  if (constraintFailure(cause, /unique constraint failed/i))
+    return updateDuplicateMessage(entityType)
+  if (!isUniqueConstraintError(cause)) return null
+  reportApiRouteFailure(cause, { route: '/api/sync', status: 200 })
+  return 'El cambio tiene datos que no son válidos.'
 }
 
 /** Finds a `RejectedCommandError` behind the DatabaseError wrapping the driver call. */
@@ -688,7 +712,7 @@ export function applyOneCommand(
     }
     // Finalize with the outer handle (the SQLite transaction was rolled
     // back) so the reservation never stays `processing` and a
-    // replay returns the rejection. Guards throw before any write.
+    // replay returns the rejection.
     const outcome: Omit<CommandOutcome, 'commandId' | 'replayed'> = {
       status: 'rejected',
       ...('entityType' in command ? { entityType: command.entityType } : {}),
