@@ -38,6 +38,7 @@ export interface CreateSnapshotBalanceInput {
   accountId?: string | null
   balance: number
   currency: string
+  parts?: Record<string, number | null> | null
 }
 
 function toBalanceRow(row: typeof snapshotBalances.$inferSelect): SnapshotBalanceRow {
@@ -256,6 +257,7 @@ async function createBalanceSql(
       accountId: input.accountId ?? null,
       balanceMinor: toMinorUnits(input.balance, input.currency),
       currency: input.currency,
+      parts: input.parts ?? null,
       createdAt: nowIso(),
     })
     .returning()
@@ -295,9 +297,9 @@ async function bulkInsertBalancesSql(
   }
   const now = nowIso()
   const rows: Array<typeof snapshotBalances.$inferSelect> = []
-  // Each balance binds seven columns, including its generated id. Keep the
+  // Each balance binds eight columns, including its generated id. Keep the
   // whole replacement in the caller's transaction while respecting the per-statement variable limit.
-  const rowsPerStatement = Math.floor(MAX_SQL_VARIABLES_PER_STATEMENT / 7)
+  const rowsPerStatement = Math.floor(MAX_SQL_VARIABLES_PER_STATEMENT / 8)
   for (let start = 0; start < inputs.length; start += rowsPerStatement) {
     rows.push(
       ...(await db
@@ -309,6 +311,7 @@ async function bulkInsertBalancesSql(
             accountId: input.accountId ?? null,
             balanceMinor: toMinorUnits(input.balance, input.currency),
             currency: input.currency,
+            parts: input.parts ?? null,
             createdAt: now,
           })),
         )

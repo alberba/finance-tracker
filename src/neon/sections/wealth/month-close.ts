@@ -125,7 +125,11 @@ export function useMonthClose() {
     const edits = closingEdits(viewModel.value.groups, edit.field)
     if (!edits) return
     const wasClosed = status.value.closed
-    wealthStore.saveSnapshot(edits, { notify: false })
+    const parts = new Map(entries.value.map((entry) => [entry.accountId, entry.parts]))
+    wealthStore.saveSnapshot(
+      edits.map((item) => ({ ...item, parts: parts.get(item.id) })),
+      { notify: false },
+    )
     edit.discard()
     showToast(
       wasClosed ? `Cambios de ${monthLower.value} guardados.` : `${monthName.value} cerrado.`,

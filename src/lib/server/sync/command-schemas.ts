@@ -199,11 +199,17 @@ export type ReadModelCollectionName = (typeof READ_MODEL_COLLECTIONS)[ReadModelE
 
 const entityTypeSchema = Schema.Literals(SYNC_ENTITY_TYPES)
 
+/** What an account held when it was closed, by instrument id: its value, or null without a price. */
+const closeParts = Schema.optional(
+  Schema.NullOr(Schema.Record(Schema.String, Schema.NullOr(finite))),
+)
+
 /** One account's balance nested inside a `wealthSnapshot` command — see the module doc comment. */
 const wealthSnapshotBalance = Schema.Struct({
   accountId: Schema.String.check(Schema.isMinLength(1)),
   balance: finite,
   currency: Schema.String.check(Schema.isMinLength(1)),
+  parts: closeParts,
   /** Filled in by the app, not by the person: it never replaces a balance already stored. */
   onlyIfMissing: optionalBoolean,
 })
@@ -1233,6 +1239,7 @@ const wealthSnapshotBalanceRow = Schema.Struct({
   accountId: Schema.optional(nullableString),
   balance: finite,
   currency: Schema.optional(Schema.String),
+  parts: closeParts,
 })
 const wealthSnapshotRow = Schema.Struct({
   id: nonEmpty,
@@ -1247,7 +1254,11 @@ const wealthSnapshotDecoded = Schema.Struct({
   year: int,
   month: monthLiteral,
   balances: Schema.Array(
-    Schema.Struct({ accountId: Schema.NullOr(Schema.String), balance: finite }),
+    Schema.Struct({
+      accountId: Schema.NullOr(Schema.String),
+      balance: finite,
+      parts: closeParts,
+    }),
   ),
   version: optionalVersion,
 })
@@ -1261,6 +1272,7 @@ const wealthSnapshotRowCodec = rowCodec(
     balances: (row.balances ?? []).map((balance) => ({
       accountId: balance.accountId ?? null,
       balance: balance.balance,
+      ...(balance.parts ? { parts: balance.parts } : {}),
     })),
     ...(row.version !== undefined ? { version: row.version } : {}),
   }),

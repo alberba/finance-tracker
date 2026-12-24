@@ -395,15 +395,18 @@ export function projectSyncState(bootstrap: SyncBootstrap, year = new Date().get
   projected.wealthSnapshots = bootstrap.wealthSnapshots
     .map((snapshot) => {
       const balances: Record<string, number> = {}
+      const parts: Record<string, Record<string, number | null>> = {}
       for (const balance of snapshot.balances) {
         if (!balance.accountId) continue
         balances[balance.accountId] = balance.balance
+        if (balance.parts) parts[balance.accountId] = { ...balance.parts }
       }
       return {
         id: snapshot.id,
         year: snapshot.year,
         month: snapshot.month,
         balances,
+        ...(Object.keys(parts).length ? { parts } : {}),
         ...(snapshot.version !== undefined ? { version: snapshot.version } : {}),
       }
     })

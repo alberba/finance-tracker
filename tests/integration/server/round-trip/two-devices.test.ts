@@ -394,10 +394,47 @@ describe('round trip: dos dispositivos cambian lo mismo', () => {
       useWealthStore().saveSnapshot(edits, { notify: false, year: YEAR, month: 6 })
     const balances = async () =>
       wealthSnapshotOf((await reconnect()).wealthSnapshots, YEAR, 6)?.balances
-    const inEuros = (accountId: string, balance: number | null) => ({
+    const parts = async () => wealthSnapshotOf((await reconnect()).wealthSnapshots, YEAR, 6)?.parts
+    const inEuros = (
+      accountId: string,
+      balance: number | null,
+      held?: Record<string, number | null>,
+    ) => ({
       accountId,
       balance,
       currency: 'EUR',
+      ...(held ? { parts: held } : {}),
+    })
+    const createdElsewhere = (balance: ReturnType<typeof inEuros>) =>
+      trip.asOtherDevice([
+        {
+          commandId: 'otro-cierre',
+          action: 'create',
+          entityType: 'wealthSnapshot',
+          data: {
+            id: 'otro',
+            snapshotDate: '2026-06-01',
+            year: YEAR,
+            month: 6,
+            balances: [balance],
+          },
+        },
+      ])
+
+    it('cada saldo conserva lo que tenía su cuenta si cada uno cierra una', async () => {
+      await offline(() => close([{ id: 'broker', value: 2000, parts: { etf: 1500, plan: null } }]))
+      await createdElsewhere(inEuros('hucha', 1000, { oro: 900 }))
+
+      expect(await parts()).toEqual({ broker: { etf: 1500, plan: null }, hucha: { oro: 900 } })
+    })
+
+    it('si queda el saldo del otro, queda lo que él guardó con ese saldo', async () => {
+      await offline(() =>
+        close([{ id: 'broker', value: 2000, filled: true, parts: { etf: 1500, plan: null } }]),
+      )
+      await createdElsewhere(inEuros('broker', 1900, { etf: 1400, plan: null }))
+
+      expect(await parts()).toEqual({ broker: { etf: 1400, plan: null } })
     })
 
     it('junta los saldos de los dos cuando ambos lo cierran por primera vez', async () => {
@@ -465,6 +502,7 @@ describe('round trip: dos dispositivos cambian lo mismo', () => {
               accountId,
               balance: 500,
               currency: 'EUR',
+              parts: accountId === 'broker' ? { etf: 300, plan: null } : null,
             }),
           )
         }
@@ -492,6 +530,30 @@ describe('round trip: dos dispositivos cambian lo mismo', () => {
         expect(await balances()).toEqual({ banco: 800, hucha: 500, broker: 500 })
         expect(toast.textContent).not.toContain(COMBINED)
       })
+
+      it.each([
+        ['corregir el saldo a mano conserva', 700, { broker: { etf: 300, plan: null } }],
+        ['quitar el saldo quita', null, undefined],
+      ])('%s lo que tenía la cuenta', async (_, value, expected) => {
+        await offline(() => close([{ id: 'broker', value }]))
+
+        expect(await parts()).toEqual(expected)
+      })
+
+      // The lists and changes of a version that knows nothing of `parts`.
+      it.each([
+        ['la lista entera', 'balances', 500, { broker: { etf: 300, plan: null } }],
+        ['la lista entera', 'balances', 600, undefined],
+        ['un cambio', 'balanceChanges', 500, { broker: { etf: 300, plan: null } }],
+        ['un cambio', 'balanceChanges', 600, undefined],
+      ])(
+        'una versión anterior que manda %s (%s) con %d € solo borra lo que tenía si cambia el saldo',
+        async (_, field, balance, expected) => {
+          await otherDevice('wealthSnapshot', 'junio', { [field]: [inEuros('broker', balance)] })
+
+          expect(await parts()).toEqual(expected)
+        },
+      )
     })
   })
 })

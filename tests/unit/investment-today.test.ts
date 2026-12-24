@@ -760,6 +760,56 @@ describe('vender lo que cotiza y nunca se apuntó', () => {
   })
 })
 
+describe('un cierre que guarda qué tenía la cuenta', () => {
+  // 10 PLAN y 10 ETF comprados a 100 €; el ETF cotiza a 200 €.
+  const mixed = (quotes: Record<string, number>, overrides: Partial<State> = {}) =>
+    portfolio({
+      instruments: [
+        { ...instrument('plan'), provider: undefined },
+        instrument('etf'),
+        instrument('other'),
+      ],
+      quotes: Object.fromEntries(
+        Object.entries(quotes).map(([id, price]) => [id, quote(id, price)]),
+      ),
+      transactions: [
+        trade('p1', '2026-01-10', 'plan', 10, 100),
+        trade('e1', '2026-01-10', 'etf', 10, 100),
+      ],
+      ...overrides,
+    })
+  const [proposal] = buildCloseProposals(mixed({ etf: 200 }), 3, {
+    unitPrices: { etf: { amount: 200, doubtful: false } },
+  })
+  const closedAt = (value: number, parts: Record<string, number | null> = proposal.parts) => ({
+    wealthSnapshots: [{ ...close(3, value), parts: { broker: parts } }],
+  })
+  const worth = (state: State) => {
+    const { value, positions } = brokerToday(state)
+    return {
+      value,
+      ...Object.fromEntries(positions.map((item) => [item.instrumentId, item.value])),
+    }
+  }
+
+  it.each([
+    ['tras guardar', { etf: 200 }, 3000, { value: 3000, etf: 2000, plan: 1000 }],
+    ['si lo que cotiza sube después', { etf: 250 }, 3000, { value: 3500, etf: 2500, plan: 1000 }],
+    ['en un dispositivo sin cotizaciones', {}, 3000, { value: 3000, etf: 2000, plan: 1000 }],
+    ['con otro saldo escrito a mano', { etf: 200 }, 3300, { value: 3300, etf: 2000, plan: 1300 }],
+    ['con un saldo menor que lo cotizado', { etf: 200 }, 1500, { value: 2000, etf: 2000, plan: 0 }],
+  ])('deja a lo que no cotiza el resto %s', (_, quotes, saved, expected) => {
+    expect(worth(mixed(quotes, closedAt(saved)))).toEqual(expected)
+  })
+
+  it('no se reparte con lo que se compra después en el mismo mes, que vale lo que costó', () => {
+    const state = mixed({ etf: 200 }, closedAt(3000))
+    state.transactions.push(trade('o1', '2026-03-18', 'other', 5, 200))
+
+    expect(worth(state)).toEqual({ value: 4000, etf: 2000, plan: 1000, other: 1000 })
+  })
+})
+
 describe('línea temporal de la cuenta', () => {
   const nov2025 = trade('t1', '2025-11-10', 'vwce', 10, 100)
   const opening = trade('t1', '2026-02-10', 'vwce', 10, 50, 'opening')

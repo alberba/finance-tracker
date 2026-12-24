@@ -1,5 +1,6 @@
 import type { MonthOrStart } from '../../lib/month'
 import { round2 } from '../../lib/number'
+import type { CloseParts } from '../../lib/wealth-snapshots'
 import type { Account, AccountKind, State, Transaction } from '../../scripts/types'
 import { movementType } from '../transactions/movement-types'
 import { accountingYear } from '../transactions/registry'
@@ -31,6 +32,8 @@ export interface LedgerMove {
 export interface LedgerClose {
   at: number
   value: number
+  /** What it held; missing in closes from before it was kept. */
+  parts?: CloseParts
 }
 
 export interface AccountLedger {
@@ -61,9 +64,11 @@ function accountLedger(
 ): AccountLedger {
   const openingBalance = Number(account.openingBalance || 0)
   const closes = (state.wealthSnapshots ?? [])
-    .flatMap(({ year, month, balances }) => {
+    .flatMap(({ year, month, balances, parts }) => {
       const value = Number(balances[account.id] ?? Number.NaN)
-      return Number.isFinite(value) ? [{ at: monthEnd(year, month), year, value }] : []
+      return Number.isFinite(value)
+        ? [{ at: monthEnd(year, month), year, value, parts: parts?.[account.id] }]
+        : []
     })
     .toSorted((a, b) => a.at - b.at)
   const firstYear = closes[0]?.year ?? state.year
@@ -84,7 +89,7 @@ function accountLedger(
     kind: account.kind,
     openingBalance,
     firstYear,
-    closes: closes.map(({ at, value }) => ({ at, value })),
+    closes: closes.map(({ at, value, parts }) => ({ at, value, parts })),
     moves,
   }
 }

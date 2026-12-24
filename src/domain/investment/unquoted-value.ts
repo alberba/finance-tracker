@@ -8,6 +8,7 @@
 // solo sus propios movimientos.
 
 import { round8 } from '../../lib/number'
+import type { CloseParts } from '../../lib/wealth-snapshots'
 
 /** An investment movement as the account's money sees it. */
 export interface AccountMove {
@@ -27,7 +28,7 @@ export interface UnquotedInput {
   /** What the account began with and no position explains. */
   startingCash: number
   /** The latest saved close. */
-  close: { at: number; value: number }
+  close: { at: number; value: number; parts?: CloseParts }
   moves: readonly AccountMove[]
   /** The instruments still held that have no quote. */
   unquoted: readonly string[]
@@ -135,7 +136,14 @@ export function unquotedValues({
   moves,
   unquoted,
 }: UnquotedInput): UnquotedValues {
-  const held = costOfHeld(moves, close.at)
+  const { parts } = close
+  // What had a price took its own value from the close: the rest shares what is left.
+  // What the close does not name came after it, even in the same month, and is worth its cost.
+  const costs = valuesAtCost({ startingCash, moves, unquoted }).byInstrument
+  const held = new Map(
+    [...costOfHeld(moves, close.at)].filter(([id]) => !parts || parts[id] === null),
+  )
+  const left = Math.max(0, close.value - sum(Object.values(parts ?? {}).map((part) => part ?? 0)))
   const flows = (instrumentId: string | null, counts: (at: number) => boolean) =>
     sum(
       moves
@@ -147,15 +155,22 @@ export function unquotedValues({
   // With nothing to go by, the close belongs to whatever was held, in equal parts.
   const shareOf = (id: string) =>
     totalCost > 0 ? (held.get(id) ?? 0) / totalCost : held.has(id) ? 1 / held.size : 0
+  const atClose = (id: string) => parts?.[id] ?? left * shareOf(id)
 
   const valueOf = (instrumentId: string | null, value: number) =>
     Math.max(0, value + flows(instrumentId, (at) => at > close.at))
+  const nothingHeld = parts ? !Object.keys(parts).length : !held.size
 
   return {
-    byInstrument: new Map(unquoted.map((id) => [id, valueOf(id, close.value * shareOf(id))])),
+    byInstrument: new Map(
+      unquoted.map((id) => [
+        id,
+        parts && !(id in parts) ? (costs.get(id) ?? 0) : valueOf(id, atClose(id)),
+      ]),
+    ),
     other: valueOf(
       null,
-      close.value * (totalCost > 0 ? otherCost / totalCost : held.size ? 0 : 1) +
+      left * (totalCost > 0 ? otherCost / totalCost : nothingHeld ? 1 : 0) +
         soldUnwritten(moves, close.at, (id) => !unquoted.includes(id)),
     ),
   }

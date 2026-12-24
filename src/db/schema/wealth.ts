@@ -52,6 +52,8 @@ export const snapshotBalances = sqliteTable(
     accountId: text("account_id").references(() => accounts.id),
     balanceMinor: moneyMinorColumn("balance_minor"),
     currency: currencyColumn(),
+    /** What the account held, by instrument id: its value, or null without a price. */
+    parts: text("parts", { mode: "json" }).$type<Record<string, number | null>>(),
     createdAt: createdAtColumn(),
   },
   (table) => [

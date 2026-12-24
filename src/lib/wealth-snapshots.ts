@@ -59,18 +59,46 @@ export function snapshotsByMonth(
   return byMonth
 }
 
+/** What an account held when it was closed, by instrument id: its value, or null without a price. */
+export type CloseParts = Readonly<Record<string, number | null>>
+
 /** A change to one account's balance, as the commands carry it (`balanceChanges`). */
 export interface BalanceChange {
   accountId: string
   /** Null takes the balance out. */
   balance: number | null
   currency: string
+  /** What the account held; missing in the commands from before it was kept. */
+  parts?: CloseParts | null
   /** Filled in by the app, not by the person: it never replaces a balance already there. */
   onlyIfMissing?: boolean
 }
 
+interface StoredBalance {
+  accountId?: string | null
+  balance: number | null
+  parts?: CloseParts | null
+}
+
+/**
+ * `next` as it is stored over `stored`: a balance that says nothing of its parts keeps the
+ * stored ones while the amount is the same, and has none once it is another.
+ */
+export function keepParts<Balance extends StoredBalance>(
+  stored: readonly StoredBalance[],
+  next: readonly Balance[],
+): Balance[] {
+  return next.map((balance) => {
+    if (balance.parts !== undefined) return balance
+    const before = stored.find((item) => item.accountId === balance.accountId)
+    return before?.parts && before.balance === balance.balance
+      ? { ...balance, parts: before.parts }
+      : balance
+  })
+}
+
 /** The balances once changed: the accounts no change names keep theirs. */
-export function applyBalanceChanges<Balance extends { accountId?: string | null }>(
+export function applyBalanceChanges<Balance extends StoredBalance>(
   balances: readonly Balance[],
   changes: readonly BalanceChange[],
 ): Array<Balance | (BalanceChange & { balance: number })> {
@@ -81,8 +109,11 @@ export function applyBalanceChanges<Balance extends { accountId?: string | null 
   const changed = new Set<unknown>(applied.map((change) => change.accountId))
   return [
     ...balances.filter((balance) => !changed.has(balance.accountId)),
-    ...applied.filter(
-      (change): change is BalanceChange & { balance: number } => change.balance !== null,
+    ...keepParts(
+      balances,
+      applied.filter(
+        (change): change is BalanceChange & { balance: number } => change.balance !== null,
+      ),
     ),
   ]
 }

@@ -269,6 +269,8 @@ export type PendingMovement = Writable<
 export type WealthSnapshot = Writable<Omit<DecodedWealthSnapshot, 'balances'>> & {
   /** Balance of each account in this snapshot, by the account's own id. */
   balances: Record<string, number>
+  /** What each account held, by instrument id: its value, or null without a price. */
+  parts?: Record<string, Record<string, number | null>>
 }
 
 /**

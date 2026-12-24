@@ -652,6 +652,8 @@ export interface CloseProposal {
   status: 'priced' | 'partial' | 'unpriced' | 'empty'
   /** What to write down; null when nothing it holds has a price. */
   value: number | null
+  /** What it holds, to keep with the close: its value, or null without a price. */
+  parts: Record<string, number | null>
   /** The instruments it holds, to know which prices it is waiting for. */
   instrumentIds: string[]
   /**
@@ -819,6 +821,9 @@ export function buildCloseProposals(
       accountId,
       status,
       value: status === 'unpriced' ? null : account.value,
+      parts: Object.fromEntries(
+        positions.map(({ instrumentId, priced, value }) => [instrumentId, priced ? value : null]),
+      ),
       instrumentIds: positions.map((position) => position.instrumentId),
       reasons: status === 'partial' || status === 'unpriced' ? reasonsOf(accountId, positions) : [],
     }
