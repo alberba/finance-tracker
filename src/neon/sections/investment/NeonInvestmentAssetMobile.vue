@@ -44,6 +44,12 @@ const instrument = computed(() => {
     : undefined
 })
 
+// The provider's code, only when it isn't the symbol itself.
+const providerCode = computed(() => {
+  const { symbol, quoteSymbol } = instrument.value ?? {}
+  return quoteSymbol && quoteSymbol !== symbol ? quoteSymbol : null
+})
+
 function onBack(event: MouseEvent): void {
   event.preventDefault()
   if (props.movements) emit('closeMovements')
@@ -80,12 +86,15 @@ const PRESS =
       :aria-label="instrument ? 'Cotización' : 'Evolución de la cuenta'"
     >
       <template v-if="instrument">
-        <a
-          :href="instrumentHref(instrument.id)"
-          class="text-text text-note outline-accent -mbe-sibling rounded-pill inline-flex min-h-11 items-center justify-self-start font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
-          @click.exact.prevent="emit('openInstrument', instrument.id)"
-          >{{ instrument.quoteSymbol || instrument.symbol }}</a
-        >
+        <p class="gap-x-item -mbe-sibling m-0 flex flex-wrap items-baseline">
+          <a
+            :href="instrumentHref(instrument.id)"
+            class="text-text text-note outline-accent rounded-pill inline-flex min-h-11 items-center justify-self-start font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+            @click.exact.prevent="emit('openInstrument', instrument.id)"
+            >{{ instrument.symbol }}</a
+          >
+          <span v-if="providerCode" class="text-muted text-note font-bold">{{ providerCode }}</span>
+        </p>
         <NeonInvestmentQuote :instrument="instrument" touch />
       </template>
       <NeonInvestmentAccountChart v-else :chart="detail.chart" touch />
@@ -109,13 +118,7 @@ const PRESS =
           </span>
         </li>
       </ul>
-      <p
-        v-if="detail.only?.estimated"
-        class="text-muted text-meta m-0 font-bold"
-        :title="detail.unpricedNote ?? undefined"
-      >
-        Sin cotización
-      </p>
+      <p v-if="detail.only?.estimated" class="text-muted text-meta m-0 font-bold">Valor estimado</p>
       <NeonInvestmentConversion
         v-if="detail.only?.conversion"
         :conversion="detail.only.conversion"

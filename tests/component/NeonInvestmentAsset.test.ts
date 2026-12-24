@@ -66,14 +66,14 @@ const FRAMES = [
 ] as const
 
 it.each(FRAMES)(
-  'en %s, una posición sola no se lista y la ficha dice que no tiene cotización',
+  'en %s, una posición sola no se lista y la ficha dice que su valor es estimado',
   (_, component) => {
     const wrapper = mount(component as typeof NeonInvestmentAssetMobile, {
       props: { detail: onlyVwce(), movements: false },
     })
     expect(wrapper.find('[data-asset-positions]').exists()).toBe(false)
     expect(wrapper.text()).toMatch(/Títulos\s*10/)
-    expect(wrapper.text()).toContain('Sin cotización')
+    expect(wrapper.text()).toContain('Valor estimado')
   },
 )
 

@@ -41,6 +41,12 @@ const instrument = computed(() => {
     : undefined
 })
 
+// The provider's code, only when it isn't the symbol itself.
+const providerCode = computed(() => {
+  const { symbol, quoteSymbol } = instrument.value ?? {}
+  return quoteSymbol && quoteSymbol !== symbol ? quoteSymbol : null
+})
+
 const value = computed(() => props.detail.figures.find((figure) => figure.key === 'value'))
 const result = computed(() => props.detail.figures.find((figure) => figure.key === 'result'))
 const rest = computed(() =>
@@ -96,8 +102,11 @@ function onBack(event: MouseEvent): void {
                   :href="instrumentHref(instrument.id)"
                   class="text-text text-note outline-accent ms-item rounded-pill font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
                   @click.exact.prevent="emit('openInstrument', instrument.id)"
-                  >{{ instrument.quoteSymbol || instrument.symbol }}</a
+                  >{{ instrument.symbol }}</a
                 >
+                <span v-if="providerCode" class="text-muted text-note font-bold">{{
+                  providerCode
+                }}</span>
               </template>
               <template v-else>Evolución de la cuenta</template>
             </h2>
@@ -153,12 +162,8 @@ function onBack(event: MouseEvent): void {
             {{ result.value }}
             <span v-if="result.note">{{ result.note }}</span>
           </span>
-          <span
-            v-if="detail.only?.estimated"
-            class="text-muted text-meta font-bold"
-            :title="detail.unpricedNote ?? undefined"
-          >
-            Sin cotización
+          <span v-if="detail.only?.estimated" class="text-muted text-meta font-bold">
+            Valor estimado
           </span>
           <NeonInvestmentConversion
             v-if="detail.only?.conversion"

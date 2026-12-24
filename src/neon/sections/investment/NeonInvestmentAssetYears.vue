@@ -39,14 +39,10 @@ const shownYears = computed(() =>
   })),
 )
 
-/** Folding a year lets go of its selected rows: a delete never takes a row out of sight. */
-function toggleYear({ year, rows }: AssetYear): void {
-  if (!openedYears.value.includes(year)) {
-    openedYears.value = [...openedYears.value, year]
-    return
-  }
-  openedYears.value = openedYears.value.filter((opened) => opened !== year)
-  selectedIds.value = selectedIds.value.filter((id) => !rows.some((row) => row.id === id))
+function toggleYear({ year }: AssetYear): void {
+  openedYears.value = openedYears.value.includes(year)
+    ? openedYears.value.filter((opened) => opened !== year)
+    : [...openedYears.value, year]
 }
 
 function rowLabel(row: AssetMovementRow): string {
@@ -112,6 +108,15 @@ const selectedTransactions = computed(() => {
   return financialStateStore.transactions.filter((tx) => ids.has(tx.id))
 })
 
+// A delete never takes a row out of sight: a year that folds, by hand or because
+// a newer one arrives, lets go of its rows.
+watch(shownYears, (shown) => {
+  const inSight = new Set(
+    shown.filter((year) => year.open).flatMap((year) => year.rows.map((row) => row.id)),
+  )
+  selectedIds.value = selectedIds.value.filter((id) => inSight.has(id))
+})
+
 function isSelected(id: string): boolean {
   return selectedIds.value.includes(id)
 }
@@ -164,20 +169,20 @@ watch(
 </script>
 
 <template>
-  <div class="@container/moves grid min-w-0">
+  <div class="@container/moves grid min-w-0 grid-cols-1">
     <p v-if="!years.length" class="text-muted text-note m-0">Aún no hay operaciones apuntadas.</p>
-    <div v-for="year in shownYears" :key="year.year" class="grid" data-asset-year>
+    <div v-for="year in shownYears" :key="year.year" class="grid grid-cols-1" data-asset-year>
       <h3 v-if="year.older" class="m-0">
         <button
           type="button"
-          class="border-line text-muted text-meta outline-accent gap-x-sibling flex min-h-12 w-full items-center border-bs text-start font-bold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
+          class="border-line text-muted text-meta outline-accent gap-x-sibling py-item flex min-h-12 w-full items-center border-bs text-start font-bold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
           :aria-expanded="year.open"
           @click="toggleYear(year)"
         >
           <span class="flex-none">
             <span class="font-extrabold">{{ year.year }}</span> · {{ year.count }}
           </span>
-          <span class="min-w-0 flex-1 truncate text-end">{{ year.sum }}</span>
+          <span class="min-w-0 flex-1 text-end text-pretty">{{ year.sum }}</span>
           <svg
             class="size-4 flex-none motion-safe:transition-transform motion-safe:duration-200"
             :class="year.open && 'rotate-180'"
@@ -195,7 +200,7 @@ watch(
       </h3>
       <div v-else class="gap-x-group pbe-item flex items-baseline justify-between">
         <h3 class="text-muted text-meta m-0 flex-none font-extrabold">{{ year.year }}</h3>
-        <span class="text-muted text-meta min-w-0 truncate font-bold tabular-nums">
+        <span class="text-muted text-meta min-w-0 text-end font-bold text-pretty tabular-nums">
           {{ year.sum }}
         </span>
       </div>

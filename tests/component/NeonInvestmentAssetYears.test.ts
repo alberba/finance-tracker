@@ -57,6 +57,17 @@ it('abre el año más reciente y deja los anteriores plegados con lo que guardan
   expect(shown()).toEqual(['now', 'old-1', 'old-2'])
 })
 
+it('un año que se pliega porque llega otro más reciente suelta sus filas', async () => {
+  const older = transactions.slice(1)
+  useFinancialStateStore().replaceState(makeState({ year: 2026, transactions }))
+  const wrapper = mount(NeonInvestmentAssetYears, { props: { years: groupByYear(older) } })
+  await wrapper.get('[data-asset-pick]').trigger('click')
+  expect(wrapper.get('[data-bulk-count]').text()).toContain('1')
+
+  await wrapper.setProps({ years: groupByYear(transactions) })
+  expect(wrapper.find('[data-bulk-count]').exists()).toBe(false)
+})
+
 it('«Seleccionar todo» abre los años plegados, y plegar uno suelta sus filas', async () => {
   const { wrapper, shown, olderYear, button } = mountYears()
   await wrapper.get('[data-asset-pick]').trigger('click')
