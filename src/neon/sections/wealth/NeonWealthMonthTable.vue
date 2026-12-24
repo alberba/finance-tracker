@@ -34,10 +34,13 @@ watch(
     const names = scroller?.querySelector('[role="columnheader"]')?.getBoundingClientRect()
     if (!scroller || !month || !names) return
     // Only the table scrolls, past the fixed column of names: the page stays where it is.
-    const hiddenAfter = month.right - scroller.getBoundingClientRect().right
+    const box = scroller.getBoundingClientRect()
+    // The desktop density zooms the page: the boxes are zoomed, `scrollLeft` is not.
+    const zoom = box.width / scroller.offsetWidth
+    const hiddenAfter = month.right - box.right
     const hiddenBefore = names.right - month.left
-    if (hiddenAfter > 0) scroller.scrollLeft += hiddenAfter
-    else if (hiddenBefore > 0) scroller.scrollLeft -= hiddenBefore
+    if (hiddenAfter > 0) scroller.scrollLeft += hiddenAfter / zoom
+    else if (hiddenBefore > 0) scroller.scrollLeft -= hiddenBefore / zoom
   },
   { immediate: true },
 )
