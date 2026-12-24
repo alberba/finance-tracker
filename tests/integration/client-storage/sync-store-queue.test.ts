@@ -489,6 +489,47 @@ describe('logout and session expiry preserve queued work', () => {
   })
 })
 
+describe('las bases se borran desde otra pestaña', () => {
+  const reload = vi.fn()
+
+  beforeEach(() => {
+    vi.stubGlobal('navigator', { onLine: true })
+    vi.stubGlobal('window', Object.assign(new EventTarget(), { location: { reload } }))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        json(url === '/api/bootstrap' ? EMPTY_BOOTSTRAP : { revision: 0, changes: [] }),
+      ),
+    )
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  async function openTab(userId: string) {
+    setActivePinia(createTestPinia())
+    const store = useSyncStore()
+    await store.init(userId)
+    return store
+  }
+
+  it('la pestaña que se queda sin almacenamiento se recarga una sola vez', async () => {
+    const leaving = await openTab('two-tabs')
+    const other = await openTab('two-tabs')
+
+    await leaving.logout()
+
+    expect(reload).toHaveBeenCalledTimes(1)
+    await other.dispose()
+  })
+
+  it('la pestaña que cierra la sesión no se recarga con su propio borrado', async () => {
+    const store = await openTab('single-tab')
+
+    await store.logout()
+
+    expect(reload).not.toHaveBeenCalled()
+  })
+})
+
 describe('editar con la sesión caducada', () => {
   const ACCOUNT = {
     id: 'account-1',

@@ -103,6 +103,7 @@ test('signing out with another tab open deletes the local data and reaches the l
   await new FinanceTrackerPage(page).logout()
 
   await expect(page).toHaveURL(/\/login$/)
+  await expect(otherTab).toHaveURL(/\/login$/)
   expect(await access.localDatabases()).toEqual([])
 })
 

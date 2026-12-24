@@ -103,6 +103,10 @@ La generación persistida por movimiento hace que una continuación tardía (un 
 cotización, una confirmación recurrente) o la otra pestaña no pise una edición ni resucite un
 borrado.
 
+Cerrar sesión borra las bases del usuario. Una pestaña que pierde así las suyas (o porque otra abre
+una versión más nueva) cierra sus conexiones y se recarga: el servidor la lleva a `/login` o abre las
+bases nuevas. La que cierra la sesión suelta sus conexiones antes de borrar, así que no se recarga.
+
 La caché del modelo de lectura vive en otra base y es reconstruible: las confirmaciones se
 incorporan a ella antes de retirar el comando. Si algo se interrumpe entre medias, el mismo
 comando (mismo `commandId` y contenido) queda para un reenvío idempotente; solo un contenido

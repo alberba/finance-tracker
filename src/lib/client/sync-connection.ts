@@ -30,6 +30,11 @@ export function watchSyncConnection(callbacks: SyncConnectionCallbacks): () => v
   }
 }
 
+/** Starts the page over: the server sends it to `/login` or it opens the storage anew. */
+export function reloadPage(): void {
+  if (typeof window !== 'undefined') window.location.reload()
+}
+
 /** How long ago the server last confirmed this device is up to date. */
 export function describeCheckAge(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000))

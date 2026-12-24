@@ -90,7 +90,7 @@ import {
   SYNC_COLLECTIONS,
   type RemoteChange,
 } from '../lib/client/sync-read-model'
-import { watchSyncConnection, withSyncLock } from '../lib/client/sync-connection'
+import { reloadPage, watchSyncConnection, withSyncLock } from '../lib/client/sync-connection'
 import type { State } from '../scripts/types'
 import { projectSyncState, type SyncBootstrap } from '../lib/client/state-projection'
 import { noteBootstrapEtag, takeEarlyBootstrap } from '../lib/client/early-bootstrap'
@@ -759,7 +759,10 @@ export const useSyncStore = defineStore('sync', () => {
     initializing = (async () => {
       await previousRuntime?.dispose()
       try {
-        runtime = await createClientRuntime(nextUserId)
+        runtime = await createClientRuntime(nextUserId, () => {
+          stop()
+          reloadPage()
+        })
       } catch (error) {
         runtime = null
         const message = errorMessage(error, 'No se pudo abrir el almacenamiento local.')

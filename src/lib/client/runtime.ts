@@ -31,6 +31,8 @@ export interface ClientRuntime {
 
 export const createClientRuntime = async (
   userId: string,
+  /** Another tab deleted or upgraded a database: this runtime cannot store anything any more. */
+  onStorageLost: () => void = () => {},
   request: typeof fetch = fetch,
 ): Promise<ClientRuntime> => {
   // Both databases open at once: on a first visit each one is created and
@@ -51,6 +53,18 @@ export const createClientRuntime = async (
   const outbox = openedOutbox.value
   const storage = { cache, outbox }
   let disposed = false
+  const close = () => {
+    disposed = true
+    cache.close()
+    outbox.close()
+  }
+  const lose = () => {
+    if (disposed) return
+    close()
+    onStorageLost()
+  }
+  cache.addEventListener('versionchange', lose)
+  outbox.addEventListener('versionchange', lose)
 
   return {
     run: (effect) =>
@@ -61,10 +75,7 @@ export const createClientRuntime = async (
         ),
       ),
     dispose: async () => {
-      if (disposed) return
-      disposed = true
-      cache.close()
-      outbox.close()
+      if (!disposed) close()
     },
   }
 }
