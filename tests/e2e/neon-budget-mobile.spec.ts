@@ -121,3 +121,14 @@ test('prepara el mes, consulta suscripciones y vuelve al borrador para guardarlo
   await saved
   await expect(section(page).getByRole('status')).toContainText('Guardado para abril')
 })
+
+test('abre el plan del año desde la fila de la categoría', async ({ page, tracker }) => {
+  await tracker.goto()
+  await tracker.openBudget()
+  await section(page).getByRole('button', { name: 'Ver el año' }).click()
+  await section(page)
+    .getByRole('button', { name: /^Plan de Ocio para el año/ })
+    .getByText('Ocio')
+    .click()
+  await expect(page.getByRole('dialog', { name: 'Ocio' })).toBeVisible()
+})
