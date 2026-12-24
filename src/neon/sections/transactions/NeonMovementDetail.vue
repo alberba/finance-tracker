@@ -117,6 +117,9 @@ const provenance = computed(() =>
         currency: financialStateStore.currency || 'EUR',
         occurrences: financialStateStore.state.pendingMovements,
         rules: financialStateStore.state.recurringRules,
+        instruments: financialStateStore.state.instruments,
+        accountName: (id) =>
+          financialStateStore.accounts.find((account) => account.id === id)?.name ?? id,
       })
     : null,
 )

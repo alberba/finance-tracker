@@ -8,10 +8,11 @@ import type { AmountTone, LedgerMonthView } from './registry-view-model'
 import NeonButton from '../../ui/NeonButton.vue'
 
 // The registry's ledger (DESIGN.md, «Fila de libro mayor»): one card per month
-// shown, its rows grouped by day, with the net of the days with several. `flat` is the phone
-// (DESIGN.md, «Movimientos en móvil»): no card, edge to edge, and each day's
-// label stays under the top bar while its rows scroll, without the net. Each row is a button that
-// opens the movement's detail; the open one carries the selected inset line.
+// shown, its rows grouped by day, with the day's net where its rows do not say
+// it. `flat` is the phone (DESIGN.md, «Movimientos en móvil»): no card, edge to
+// edge, and each day's label stays under the top bar while its rows scroll,
+// without the net. Each row is a button that opens the movement's detail; the
+// open one carries the selected inset line.
 // A long list comes in batches behind «Ver más», and older months fold behind
 // one button (the domain's folding rule). While selecting, each row is a
 // checkbox and its icon turns into the check.
@@ -19,6 +20,8 @@ const props = defineProps<{
   months: LedgerMonthView[]
   /** The month whose card leaves its title to screen readers (the phone's month line shows it). */
   untitledMonth?: string
+  /** The month whose net the summary beside the ledger already shows. */
+  summedMonth?: string
   /** «Ver más»'s text, or empty when every row of the months is in `months`. */
   moreLabel: string
   /** The unfold button's text, or empty when nothing is folded. */
@@ -120,7 +123,7 @@ const CHIP_TONE: Record<string, string> = {
         <h2 :id="`tx-month-${month.key}`" class="text-[18px] font-extrabold">
           {{ month.title }}
         </h2>
-        <p class="text-muted text-[14px] font-bold">
+        <p v-if="month.key !== summedMonth" class="text-muted text-[14px] font-bold">
           <span class="sr-only">Neto </span>
           <span class="font-display font-semibold whitespace-nowrap tabular-nums">{{
             month.net

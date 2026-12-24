@@ -13,6 +13,7 @@ import {
   firstRows,
   moreFiltersLabel,
   movementDetail,
+  movementProvenanceView,
   narrowMonthGroups,
   NO_EXTRA_FILTERS,
   moreRowsLabel,
@@ -26,7 +27,13 @@ import {
   subscriptionRows,
   subscriptionsSummary,
 } from '../../src/neon/sections/transactions/subscriptions-view-model'
-import type { Category, Subscription, Transaction, TransactionType } from '../../src/scripts/types'
+import type {
+  Category,
+  PendingMovement,
+  Subscription,
+  Transaction,
+  TransactionType,
+} from '../../src/scripts/types'
 
 function tx(
   id: string,
@@ -326,7 +333,10 @@ describe('movement detail', () => {
       )
       const [month] = buildLedgerMonths([group(10, [purchase], -1873.6)], LEDGER)
       expect(month.net).toBe('−1.873,60 €')
-      expect(month.days[0].rows[0].amount).toBe(main)
+      expect(month.days[0]).toMatchObject({
+        net: shownIn === 'operation' ? '−1.873,60 €' : '',
+        rows: [{ amount: main }],
+      })
     },
   )
 
@@ -416,6 +426,87 @@ describe('selection', () => {
       'Se perderán 1 operación de inversión y 1 cuenta de destino.',
     )
     expect(losses('')).toBe('')
+  })
+})
+
+describe('plan against execution', () => {
+  const plan = {
+    id: 'occ',
+    occurrenceKey: 'rule:2026-10-09',
+    ruleId: 'rule',
+    occurrenceDate: '2026-10-09',
+    type: 'investment',
+    accountId: 'nomina',
+    destinationAccountId: 'fondos',
+    categoryId: null,
+    description: 'BTC',
+    amount: 100,
+    instrumentId: 'btc',
+    side: 'buy',
+    units: 2,
+    unitPrice: 50,
+    fee: 0,
+    status: 'confirmed',
+    transactionId: 'buy',
+    createdAt: '',
+    updatedAt: '',
+  } as const satisfies PendingMovement
+  const compare = (planned: Partial<PendingMovement>, executed: Partial<Transaction> = {}) =>
+    movementProvenanceView(
+      tx('buy', '2026-10-09', 'investment', 100, {
+        accountId: 'nomina',
+        destinationAccountId: 'fondos',
+        instrumentId: 'btc',
+        symbol: 'BTC',
+        side: 'buy',
+        units: 2,
+        unitPrice: 50,
+        fee: 0,
+        provenance: { provider: 'bitvavo', recurring: true },
+        ...executed,
+      }),
+      {
+        currency: 'EUR',
+        occurrences: [{ ...plan, ...planned }],
+        rules: [],
+        instruments: [
+          { id: 'btc', symbol: 'BTC' },
+          { id: 'eth', symbol: 'ETH' },
+        ],
+        accountName: (id) => id,
+      },
+    )!
+  const labels = (view: ReturnType<typeof compare>) => view.comparison.map((row) => row.label)
+
+  it('does not deviate when all matches, nor for a plan without a fee that had none', () => {
+    expect(compare({}).deviates).toBe(false)
+    expect(compare({ fee: undefined }).deviates).toBe(false)
+    expect(labels(compare({}))).toEqual(['Fecha', 'Importe', 'Títulos', 'Precio', 'Comisión'])
+  })
+
+  it.each([
+    ['a fee', { fee: undefined }, { fee: 1 }],
+    ['units', { units: undefined }, {}],
+    ['a price', { unitPrice: undefined }, {}],
+    [
+      'another currency',
+      { unitPrice: undefined, fee: undefined },
+      { unitPrice: 0, exchange: { currency: 'USD', rate: 0.9, shownIn: 'base' } },
+    ],
+  ] as Array<[string, Partial<PendingMovement>, Partial<Transaction>]>)(
+    'deviates with %s the plan did not have',
+    (_, planned, executed) => {
+      expect(compare(planned, executed).deviates).toBe(true)
+    },
+  )
+
+  it('names the account and the operation only when they differ', () => {
+    const view = compare({ accountId: 'tarjeta', side: 'sell', instrumentId: 'eth' })
+    expect(view.deviates).toBe(true)
+    expect(view.comparison.slice(0, 2)).toEqual([
+      { label: 'Cuenta', planned: 'tarjeta → fondos', executed: 'nomina → fondos' },
+      { label: 'Operación', planned: 'Venta ETH', executed: 'Compra BTC' },
+    ])
   })
 })
 
@@ -527,7 +618,7 @@ describe('subscriptions', () => {
       subscriptionFields(subscription(overrides), accountName, '2026-10-09').at(-1)?.value
 
     expect(nextOf({})).toBe('1 nov · después, 1 dic')
+    expect(nextOf({ nextChargeDate: '2026-08-15' })).toBe('15 oct · después, 15 nov')
     expect(nextOf({ frequency: 'yearly' })).toBe('1 nov')
   })
 })
-    expect(nextOf({ nextChargeDate: '2026-08-15' })).toBe('15 oct · después, 15 nov')

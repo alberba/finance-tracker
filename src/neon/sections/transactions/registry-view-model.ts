@@ -39,6 +39,8 @@ import { categoryById, categoryNameOf as resolveCategoryName } from '../../../li
 import {
   TRANSACTION_TYPES,
   type Category,
+  type Instrument,
+  type InvestmentSide,
   type PendingMovement,
   type RecurringRule,
   type Transaction,
@@ -242,7 +244,7 @@ export interface LedgerRowView {
 export interface LedgerDayView {
   date: string
   label: string
-  /** The day's net, the figure alone («−112,77 €»); empty with a single movement, which already says it. */
+  /** The day's net, the figure alone («−112,77 €»); empty when its only movement already says it. */
   net: string
   rows: LedgerRowView[]
 }
@@ -308,8 +310,8 @@ export function buildLedgerMonths(groups: MonthGroup[], context: LedgerContext):
       day.rows.push(ledgerRow(tx, context))
     })
     days.forEach((day) => {
-      if (day.rows.length > 1)
-        day.net = formatSignedMoney(nets.get(day.date) ?? 0, context.currency)
+      const net = formatSignedMoney(nets.get(day.date) ?? 0, context.currency)
+      if (day.rows.length > 1 || day.rows[0].amount !== net) day.net = net
     })
     return {
       key: ledgerMonthKey(context.year, group.month),
@@ -489,6 +491,17 @@ export interface DetailContext {
   plannedFor: (tx: Transaction, year: number) => number
 }
 
+const SIDE_LABEL: Record<InvestmentSide, string> = {
+  buy: 'Compra',
+  sell: 'Venta',
+  opening: 'Apertura',
+}
+
+/** «Compra BTC». */
+function operationText(side: InvestmentSide, symbol = ''): string {
+  return `${SIDE_LABEL[side]} ${symbol}`.trim()
+}
+
 /**
  * The detail of one movement: its data, how far its category went against the
  * budget that month (expenses with a budget) and the latest movements with the
@@ -517,9 +530,7 @@ export function movementDetail(
         value: context.accountName(tx.destinationAccountId),
       })
     }
-    const side =
-      tx.side === 'sell' ? 'Venta' : tx.side === 'opening' ? 'Apertura' : tx.side ? 'Compra' : ''
-    if (side) fields.push({ label: 'Operación', value: `${side} ${tx.symbol ?? ''}`.trim() })
+    if (tx.side) fields.push({ label: 'Operación', value: operationText(tx.side, tx.symbol) })
     if (Number(tx.units) > 0) {
       fields.push({ label: 'Títulos', value: formatDecimal(Number(tx.units) || 0) })
       fields.push({
@@ -623,6 +634,8 @@ export interface ProvenanceContext {
   currency: string
   occurrences: readonly PendingMovement[]
   rules: readonly RecurringRule[]
+  instruments: readonly Pick<Instrument, 'id' | 'symbol'>[]
+  accountName: (id: string) => string
 }
 
 const OCCURRENCE_STATUS_LABEL: Record<string, string> = {
@@ -672,7 +685,46 @@ export function movementProvenanceView(
   const priceCurrency = priceCurrencyOf(tx, currency)
   const executedTotal = formatMoney(Math.abs(Number(tx.amount) || 0), currency)
   const comparison: ProvenanceComparisonRow[] = []
+  // Something executed that the plan did not count on, or a price in another currency.
+  let unplanned = false
   if (occurrence) {
+    const planned = {
+      accountId: occurrence.accountId,
+      destinationAccountId: occurrence.destinationAccountId ?? tx.destinationAccountId,
+      side: occurrence.side ?? tx.side,
+      instrumentId: occurrence.instrumentId ?? tx.instrumentId,
+    }
+    if (
+      planned.accountId !== tx.accountId ||
+      planned.destinationAccountId !== tx.destinationAccountId
+    ) {
+      const route = (from: string, to: string | undefined) =>
+        [from, to].flatMap((id) => (id ? [context.accountName(id)] : [])).join(' → ')
+      comparison.push({
+        label: 'Cuenta',
+        planned: route(planned.accountId, planned.destinationAccountId),
+        executed: route(tx.accountId, tx.destinationAccountId),
+      })
+    }
+    if (
+      planned.side &&
+      tx.side &&
+      (planned.side !== tx.side || planned.instrumentId !== tx.instrumentId)
+    ) {
+      const symbolOf = (id: string | undefined) =>
+        context.instruments.find((instrument) => instrument.id === id)?.symbol
+      comparison.push({
+        label: 'Operación',
+        planned: operationText(planned.side, symbolOf(planned.instrumentId)),
+        executed: operationText(tx.side, tx.symbol ?? symbolOf(tx.instrumentId)),
+      })
+    }
+    unplanned =
+      Boolean(tx.side) &&
+      (priceCurrency !== currency.toUpperCase() ||
+        (['units', 'unitPrice', 'fee'] as const).some(
+          (field) => occurrence[field] == null && Number(tx[field]) > 0,
+        ))
     comparison.push({
       label: 'Fecha',
       planned: formatShortDate(occurrence.occurrenceDate),
@@ -718,7 +770,8 @@ export function movementProvenanceView(
       ? (OCCURRENCE_STATUS_LABEL[occurrence.status] ?? occurrence.status)
       : null,
     comparison,
-    deviates: comparison.some((row) => row.planned !== '—' && row.planned !== row.executed),
+    deviates:
+      unplanned || comparison.some((row) => row.planned !== '—' && row.planned !== row.executed),
     links,
   }
 }
