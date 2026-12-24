@@ -38,12 +38,16 @@ test.describe('Patrimonio', () => {
     const evolution = section(page).getByRole('region', { name: 'Evolución del patrimonio' })
     const line = evolution.getByRole('slider', { name: /^Patrimonio por mes/ })
     await expect(line).toHaveAttribute('aria-valuetext', /Marzo: .*saldo sin cerrar/)
+    // Today's figure is the one of the balance; the card gives it for another month.
+    const figure = evolution.locator('[data-wealth-evolution-value]')
+    await expect(figure).toBeHidden()
 
     await line.press('Home')
     await expect(line).toHaveAttribute('aria-valuetext', /^Enero:/)
     await line.press('Enter')
     await line.press('Escape')
     await expect(line).toHaveAttribute('aria-valuetext', /^Enero:/)
+    await expect(figure).toBeVisible()
     await expect(evolution.getByText('En enero', { exact: true })).toBeVisible()
     await expect(evolution.getByText('Desde enero', { exact: true })).toBeVisible()
 
