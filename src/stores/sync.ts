@@ -12,6 +12,7 @@ import {
   enqueue,
   findPendingCreate,
   InvalidCommandError,
+  isRebasable,
   listAll as listOutbox,
   mayHaveLeft,
   peekBatch,
@@ -35,6 +36,7 @@ import {
   discardDurableIntent,
   type AdoptIntentResolutionInput,
   type AdoptIntentResolutionResult,
+  type AppliedEdit,
   type DiscardIntentResult,
   failDurableIntent as failDurableIntentPrimitive,
   isUnresolvedIntent,
@@ -1640,9 +1642,12 @@ export const useSyncStore = defineStore('sync', () => {
   /**
    * Cuts the batch before a change to a charge, budget cell or snapshot created in it: the server
    * may answer that create with the row another device stored, and the change must go to that one.
+   * Also before a second change to the same version of a row, which goes on top of the first
+   * (`appliedEdits`).
    */
-  function beforeChangedCreate(entries: OutboxEntry[]): OutboxEntry[] {
+  function beforeDependentChange(entries: OutboxEntry[]): OutboxEntry[] {
     const created = new Set<unknown>()
+    const edited = new Set<string>()
     const cut = entries.findIndex((entry) => {
       const { command } = entry
       if (
@@ -1651,7 +1656,11 @@ export const useSyncStore = defineStore('sync', () => {
       ) {
         created.add(command.data.id)
       }
-      return 'entityId' in command && created.has(command.entityId)
+      if (!('entityId' in command)) return false
+      const edit = JSON.stringify([command.entityType, command.entityId, command.baseVersion])
+      if (created.has(command.entityId) || (edited.has(edit) && isRebasable(entry))) return true
+      edited.add(edit)
+      return false
     })
     return cut < 0 ? entries : entries.slice(0, cut)
   }
@@ -1688,7 +1697,7 @@ export const useSyncStore = defineStore('sync', () => {
       // Once the head has failed, send it alone so a failure is charged to
       // the entry that caused it, not to whichever command led the batch.
       const [head] = yield* peekBatch(1)
-      const peeked = beforeChangedCreate(head && head.attempts > 0 ? [head] : yield* peekBatch(5))
+      const peeked = beforeDependentChange(head && head.attempts > 0 ? [head] : yield* peekBatch(5))
       if (peeked.length === 0) return
       if (userId.value !== sendingUserId || runtime !== sendingRuntime) return
 
@@ -1747,6 +1756,7 @@ export const useSyncStore = defineStore('sync', () => {
       const retireTransactions: RetireTransactionInput[] = []
       /** Created rows the server already held under another id. */
       const replacedRows = new Map<string, ReplacedRow>()
+      const appliedEdits: AppliedEdit[] = []
       // ADR 0003: a same-user conflict is never worth a modal — it is
       // reapplied over the server's current version and the queue keeps
       // moving, instead of parking the command and freezing everything
@@ -1795,6 +1805,14 @@ export const useSyncStore = defineStore('sync', () => {
             confirmed.push(confirmedChange(command, result.entity))
             if ('entityType' in command && command.entityType === 'userInstrument')
               configurationConfirmed = true
+            if (command.action === 'update' && result.entity) {
+              appliedEdits.push({
+                entityType: command.entityType,
+                entityId: command.entityId,
+                baseVersion: command.baseVersion,
+                version: (result.entity as { version: number }).version,
+              })
+            }
           } else if (result.entity !== undefined) {
             // A noop with an explicit canonical entity (duplicate occurrence,
             // already fulfilled externally) still converges the read model and
@@ -1988,6 +2006,7 @@ export const useSyncStore = defineStore('sync', () => {
         ...(plainResolutions.length > 0 ? { plainResolutions } : {}),
         ...(retireTransactions.length > 0 ? { retireTransactions } : {}),
         ...(replacedRows.size > 0 ? { replacedRows } : {}),
+        appliedEdits,
       })
       // A long queue rebuilds the State once, with its last batch.
       const moreToSend = (yield* peekBatch(1)).length > 0

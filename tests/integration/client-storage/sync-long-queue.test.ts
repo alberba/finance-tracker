@@ -188,6 +188,21 @@ describe('una cola larga de movimientos', () => {
     expect(rows.get('t01')).toMatchObject({ categoryId: 'fun', version: 3 })
   })
 
+  it('editar otra vez un movimiento con la edición anterior en vuelo no choca con ella', async () => {
+    moveTo('home', ['t01'])
+    await batchSent(1)
+    moveTo('fun', ['t01'])
+    await vi.waitFor(() => expect(useSyncStore().pendingCount).toBe(2))
+    for (const number of [1, 2]) await answerBatch(number)
+    await settled()
+
+    expect(received).toMatchObject([
+      [{ baseVersion: 1, patch: { categoryId: 'home' } }],
+      [{ baseVersion: 2, patch: { categoryId: 'fun' } }],
+    ])
+    expect(shown('t01')).toMatchObject({ categoryId: 'fun', version: 3 })
+  })
+
   it('lo que otro dispositivo cambió en una fila se ve en cuanto se reaplica la edición', async () => {
     moveTo('home', [...rows.keys()])
     await batchSent(1)
