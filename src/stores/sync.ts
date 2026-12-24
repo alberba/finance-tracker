@@ -218,6 +218,9 @@ type SyncEffect<A, E = never> = Effect.Effect<A, E, ClientServices>
 /** Errors any sync step can surface; every one of them is already a message for the UI. */
 type SyncFailure = SyncError | ClientStorageError | ClientNetworkError | ClientJsonError
 
+export const SESSION_EXPIRED_MESSAGE =
+  'Tu sesión ha terminado. Tus cambios pendientes están guardados; vuelve a entrar con el mismo usuario.'
+
 const RETRY_BASE_DELAY_MS = 1000
 const RETRY_MAX_DELAY_MS = 30_000
 
@@ -237,6 +240,8 @@ export const useSyncStore = defineStore('sync', () => {
   const revision = shallowRef(0)
   const pendingCount = shallowRef(0)
   const lastError = shallowRef<string | null>(null)
+  /** The server answered 401: edits keep queueing here, but nothing is asked or sent. */
+  const sessionExpired = shallowRef(false)
   /** Durable intents: instrument links, confirmations and rule writes (#490/#492/#493). */
   const intents = shallowRef<DurableIntentView[]>([])
   const unresolvedIntentCount = computed(
@@ -282,7 +287,6 @@ export const useSyncStore = defineStore('sync', () => {
   /** A batch just confirmed a private quote configuration (#491). */
   let configurationConfirmed = false
   let stopConnection: (() => void) | null = null
-  let detached = false
 
   function stop(): void {
     stopConnection?.()
@@ -303,8 +307,14 @@ export const useSyncStore = defineStore('sync', () => {
     noteBootstrapEtag(userId.value, etag)
   }
 
+  /** This user's local storage is open: enough to read, write and queue. */
   function isReady(): boolean {
-    return !detached && runtime !== null && userId.value !== null
+    return runtime !== null && userId.value !== null
+  }
+
+  /** Whether a request may go out; `connection` is checked apart. */
+  function canReachServer(): boolean {
+    return isReady() && !sessionExpired.value
   }
 
   /**
@@ -396,15 +406,14 @@ export const useSyncStore = defineStore('sync', () => {
 
   function rejectExpiredSession(response: Response): Effect.Effect<void, SyncError> {
     if (response.status !== 401) return Effect.void
-    detach()
-    return failSync(
-      'Tu sesión ha terminado. Tus cambios pendientes están guardados; vuelve a entrar con el mismo usuario.',
-    )
+    sessionExpired.value = true
+    stop()
+    return failSync(SESSION_EXPIRED_MESSAGE)
   }
 
   function renderReadModel(): SyncEffect<void, ClientStorageError> {
     return Effect.gen(function* () {
-      if (!readModel || detached) return
+      if (!readModel || !isReady()) return
       // Read before the queue: a patch may reach it while it is being listed.
       const unqueued = [...unqueuedSettings]
       const pending = yield* listOutbox()
@@ -584,12 +593,6 @@ export const useSyncStore = defineStore('sync', () => {
     await runEffect(executeInstrumentLink({ intentId, ownerId, instrumentId, onError }))
   }
 
-  /** An unloaded page: stops every background read, send and render of this client. */
-  function detach(): void {
-    detached = true
-    stop()
-  }
-
   /** The outbox as it is now; empty before the client runtime exists. */
   async function listPending(): Promise<OutboxEntry[]> {
     return isReady() ? run(listOutbox()) : []
@@ -601,7 +604,7 @@ export const useSyncStore = defineStore('sync', () => {
    * storage without leaking connections that would block a later logout wipe.
    */
   async function dispose(): Promise<void> {
-    detach()
+    stop()
     const leaving = runtime
     runtime = null
     initialized = false
@@ -625,7 +628,7 @@ export const useSyncStore = defineStore('sync', () => {
   async function syncNow(options: { full?: boolean } = {}): Promise<void> {
     // El demo nunca sincroniza con el servidor (#606): su cola es local.
     if (isLocalDemo()) return
-    if (!isReady() || connection.value === 'offline') return
+    if (!canReachServer() || connection.value === 'offline') return
     if (options.full) readModelStale = true
     if (synchronizing) {
       syncAgainRequested = true
@@ -724,12 +727,11 @@ export const useSyncStore = defineStore('sync', () => {
     options: { email?: string | null; onReadable?: () => void } = {},
   ): Promise<void> {
     if (userId.value === nextUserId && initializing) return initializing
-    if (initialized && userId.value === nextUserId && !detached) return
+    if (initialized && userId.value === nextUserId && !sessionExpired.value) return
     if (initialized && userId.value === nextUserId) {
-      // The session expired (401 detached this client) and the user signed
-      // back in without a reload. Keep every durable record and resume: a
-      // plain `return` here used to leave the client detached forever.
-      detached = false
+      // The session expired and the user signed back in without a reload.
+      // Keep every durable record and resume.
+      sessionExpired.value = false
       email.value = options.email ?? email.value
       if (!isLocalDemo()) installConnectionWatcher()
       await run(refreshIntentState().pipe(Effect.orElseSucceed(() => undefined)))
@@ -746,7 +748,7 @@ export const useSyncStore = defineStore('sync', () => {
     readModel = null
     readModelEtag = null
     initialized = false
-    detached = false
+    sessionExpired.value = false
     userId.value = nextUserId
     email.value = options.email ?? null
     rememberedQuotes = isLocalDemo() ? {} : recallQuotes(nextUserId)
@@ -1474,13 +1476,13 @@ export const useSyncStore = defineStore('sync', () => {
    */
   async function flush(): Promise<void> {
     // El demo nunca envía su cola al servidor (#606).
-    if (isLocalDemo() || !isReady()) return
+    if (isLocalDemo() || !canReachServer()) return
     await run(flushEffect())
   }
 
   function flushEffect(): SyncEffect<void, SyncFailure> {
     return Effect.gen(function* () {
-      if (!isReady()) return
+      if (!canReachServer()) return
       if (flushing) {
         flushAgainRequested = true
         return
@@ -1860,7 +1862,7 @@ export const useSyncStore = defineStore('sync', () => {
 
   function pullUnlocked(): SyncEffect<void, SyncFailure> {
     return Effect.gen(function* () {
-      if (!isReady() || !readModel) return
+      if (!canReachServer() || !readModel) return
       let hasMore: boolean
       do {
         const response = yield* sendRequest(`/api/changes?since=${revision.value}`, {
@@ -2078,13 +2080,13 @@ export const useSyncStore = defineStore('sync', () => {
   ): Promise<void> {
     try {
       await syncNow()
-      if (!isReady() || detached || connection.value === 'offline') return
+      if (!canReachServer() || connection.value === 'offline') return
       await pullChanges()
     } catch (error) {
       lastError.value = errorMessage(error, 'No se pudo releer los movimientos vinculados.')
       return
     }
-    if (!isReady() || detached) return
+    if (!canReachServer()) return
     try {
       const { recoverLinkedMovement } = await import('../lib/client/instrument-link')
       for (const conflict of conflicts) {
@@ -2130,7 +2132,7 @@ export const useSyncStore = defineStore('sync', () => {
       resetLinkTargets(leavingUserId)
     }
     initialized = false
-    detached = false
+    sessionExpired.value = false
     userId.value = null
     email.value = null
     revision.value = 0
@@ -2147,6 +2149,7 @@ export const useSyncStore = defineStore('sync', () => {
     revision,
     pendingCount,
     lastError,
+    sessionExpired,
     lastCheckedAt,
     startupPending,
     intents,
@@ -2164,7 +2167,6 @@ export const useSyncStore = defineStore('sync', () => {
     listPending,
     /** Reloads the whole read model after a server-side write (integration import and link). */
     refreshFromServer: () => syncNow({ full: true }),
-    detach,
     dispose,
     prepareLogout,
     logout,

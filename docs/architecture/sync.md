@@ -117,6 +117,12 @@ La petición sale ya desde el `<head>` (`src/lib/client/early-bootstrap.ts`), si
 `/api/bootstrap` contesta `304` si el `ETag` guardado sigue valiendo; ese `ETag` se olvida en cuanto
 se incorpora cualquier cambio a la copia, porque deja de ser la que el servidor describió.
 
+Si el servidor responde 401, la sesión ha caducado (`sessionExpired`). Se puede seguir editando: los
+cambios entran en la cola de ese usuario (`isReady`), pero no sale ninguna petición de sincronización
+(`canReachServer`) hasta que vuelve a entrar. Una franja lo avisa y lleva a `/login`. La cola nunca
+cambia de dueño: cada usuario tiene su base y cada envío lleva su `X-Finance-User-Id`, que el
+middleware compara con la sesión.
+
 ADR 0003 rebasa contra la versión, no contra una edición posterior. Por eso las escrituras de una
 misma regla recurrente se publican en orden de aceptación y ninguna sale mientras otra anterior
 siga sin resolver. Cada módulo detalla sus garantías en su cabecera: `movement-publication.ts`,
