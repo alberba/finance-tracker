@@ -87,7 +87,7 @@ describe('transactionsToCsv', () => {
   it('does not let a text run as a formula, and leaves negative amounts as numbers', () => {
     const rows = read(
       transactionsToCsv(
-        ['=1+1', '+34 600', '-20 % Zara', '@SUM(A1)'].map((description) => ({
+        ['=1+1', '+34 600', '-20 % Zara', '@SUM(A1)', '\t=1+1'].map((description) => ({
           ...movement,
           description,
           amount: -12.5,
@@ -101,7 +101,8 @@ describe('transactionsToCsv', () => {
       "'+34 600",
       "'-20 % Zara",
       "'@SUM(A1)",
+      "'\t=1+1",
     ])
-    expect(rows.map((row) => row.Importe)).toEqual(['-12,5', '-12,5', '-12,5', '-12,5'])
+    expect(rows.map((row) => row.Importe)).toEqual(Array(5).fill('-12,5'))
   })
 })

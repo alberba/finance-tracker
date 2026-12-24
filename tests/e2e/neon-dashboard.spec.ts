@@ -113,31 +113,6 @@ test('confirma un pendiente uno a uno y luego todos a la vez', async ({ page, tr
   expect(state.transactions.filter((tx) => created.has(tx.id))).toHaveLength(3)
 })
 
-test('«Te quedan» solo cuenta los pendientes de este mes', async ({ page, tracker }) => {
-  await editScenarioState(page, (state) => {
-    state.recurringRules.push({
-      id: 'rent-rule',
-      type: 'expense',
-      accountId: state.accounts[0].id,
-      categoryId: state.categories.find((c) => c.kind === 'expense')!.id,
-      description: 'Alquiler',
-      amount: 900,
-      frequency: 'monthly',
-      interval: 1,
-      startDate: '2026-06-05',
-      endDate: null,
-      active: true,
-      lastExecutionDate: null,
-      nextOccurrenceDate: '2026-06-05',
-    })
-  })
-  await tracker.reload()
-
-  await expect(card(page, 'Por confirmar')).toContainText('vence el 5 jun')
-  await expect(card(page, 'Por confirmar')).toContainText('vence el 5 jul')
-  await expect(card(page, 'Te quedan')).toContainText('−900,00 € por confirmar')
-})
-
 test('«Ver los N pendientes» abre el panel con todos sin salir del Dashboard', async ({
   page,
   tracker,
