@@ -61,6 +61,7 @@ function startServiceWorker() {
 
   vi.stubGlobal('self', {
     location: { origin: ORIGIN },
+    registration: {},
     addEventListener: (type: string, handler: (event: FetchEventLike) => void) =>
       listeners.set(type, handler),
     skipWaiting: () => undefined,
@@ -182,5 +183,66 @@ describe('launch of the installed app', () => {
 
     expect(await cache.match(new Request(`${ORIGIN}/`))).toBeUndefined()
     expect(client.navigate).toHaveBeenCalledWith(`${ORIGIN}/`)
+  })
+})
+
+describe('private support cases', () => {
+  const CASE = `${ORIGIN}/soporte/reportes?numero=12`
+  const HTML = { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+
+  it('never keeps a case, neither when it opens nor when the page asks to store it', async () => {
+    const listeners = startServiceWorker()
+    vi.stubGlobal('fetch', async () => new Response('caso privado', HTML))
+    const work: Promise<unknown>[] = []
+    let response: Promise<Response> | undefined
+    listeners.get('fetch')?.({
+      request: { url: CASE, method: 'GET', mode: 'navigate', cache: 'default' } as Request,
+      respondWith: (promise) => {
+        response = promise
+      },
+      waitUntil: (promise) => {
+        work.push(promise)
+      },
+    })
+    expect(await (await response!).text()).toBe('caso privado')
+    listeners.get('message')?.({
+      data: { type: 'CACHE_RESOURCE_URLS', urls: ['/soporte/reportes', '/movimientos'] },
+      waitUntil: (promise: Promise<unknown>) => {
+        work.push(promise)
+      },
+    } as unknown as FetchEventLike)
+    await Promise.all(work)
+
+    const kept = (await (await caches.open('any')).keys()).map(({ url }) => url)
+    expect(kept).toEqual([`${ORIGIN}/movimientos`])
+  })
+
+  it('an update deletes the cases already stored and keeps the pages that open offline', async () => {
+    const listeners = startServiceWorker()
+    // What browsers hold today. A new version name would open an empty store in its place,
+    // and the installed app would not start offline until the next visit.
+    const stores = new Map([['finance-tracker-v8', new MemoryCache()]])
+    vi.stubGlobal('caches', {
+      open: async (name: string) => {
+        if (!stores.has(name)) stores.set(name, new MemoryCache())
+        return stores.get(name)
+      },
+      keys: async () => [...stores.keys()],
+      delete: async (name: string) => stores.delete(name),
+    })
+    const current = await caches.open('finance-tracker-v8')
+    await current.put(new Request(CASE), new Response('caso privado', HTML))
+    await current.put(new Request(`${ORIGIN}/`), new Response('inicio', HTML))
+
+    const work: Promise<unknown>[] = []
+    listeners.get('activate')?.({
+      waitUntil: (promise: Promise<unknown>) => {
+        work.push(promise)
+      },
+    } as unknown as FetchEventLike)
+    await Promise.all(work)
+
+    const kept = await Promise.all([...stores.values()].map((store) => store.keys()))
+    expect(kept.flat().map(({ url }) => url)).toEqual([`${ORIGIN}/`])
   })
 })

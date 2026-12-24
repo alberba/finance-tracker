@@ -16,6 +16,9 @@ const APP_SHELL = [
 // What the installed app opens: the manifest's `start_url` and its shortcuts.
 const LAUNCH_PAGES = ['/', '/movimientos', '/inversion']
 
+// Another person's case, open only while the permission lasts: it never stays on this device.
+const isSupportPage = (url) => url.pathname.startsWith('/soporte/')
+
 // Cache reads ignore `Vary`: static assets can answer `Vary: Origin`, and the request that filled an entry need not carry
 // the same headers as the CORS font request that reads it. Entries are keyed by
 // URL.
@@ -33,6 +36,8 @@ self.addEventListener('activate', (event) => {
         .then((keys) =>
           Promise.all(keys.filter((key) => key !== CACHE_VERSION).map((key) => caches.delete(key))),
         ),
+      // Earlier workers stored them. A new CACHE_VERSION would also drop the pages the app opens offline.
+      forgetSupportPages(),
       // The browser asks for the page while this worker is still starting up.
       self.registration.navigationPreload?.enable(),
     ]),
@@ -51,7 +56,7 @@ self.addEventListener('fetch', (event) => {
 
   if (request.method !== 'GET' || url.origin !== self.location.origin) return
 
-  if (url.pathname.startsWith('/api/') || url.pathname === '/login') {
+  if (url.pathname.startsWith('/api/') || url.pathname === '/login' || isSupportPage(url)) {
     // Never cached. A navigation still takes the preloaded answer: left alone, the
     // browser asks again, and an OAuth callback or a mailed link only works once.
     if (request.mode === 'navigate') event.respondWith(fromNetwork(event))
@@ -90,6 +95,7 @@ async function cacheResourceUrls(urls) {
         url.origin === self.location.origin &&
         !url.pathname.startsWith('/api/') &&
         url.pathname !== '/login' &&
+        !isSupportPage(url) &&
         !url.searchParams.has('invitation'),
     )
 
@@ -115,6 +121,16 @@ async function forgetPages() {
       const response = await cache.match(request, { ignoreVary: true })
       if (response?.headers.get('Content-Type')?.includes('text/html')) await cache.delete(request)
     }),
+  )
+}
+
+async function forgetSupportPages() {
+  const cache = await caches.open(CACHE_VERSION)
+  const requests = await cache.keys()
+  await Promise.all(
+    requests
+      .filter((request) => isSupportPage(new URL(request.url)))
+      .map((request) => cache.delete(request)),
   )
 }
 
