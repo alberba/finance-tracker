@@ -22,7 +22,7 @@ import { useReportsStore } from '../stores/reports'
 
 export type ReportThreadStatus = 'idle' | 'loading' | 'ready' | 'error' | 'notFound' | 'unavailable'
 
-const GENERIC_ERROR = 'No se pudo publicar en GitHub. Tu texto sigue aquí; inténtalo de nuevo.'
+const GENERIC_ERROR = 'Algo ha fallado. Inténtalo de nuevo.'
 
 function messageOf(cause: unknown): string {
   return cause instanceof ApiClientError ? cause.message : GENERIC_ERROR

@@ -1,16 +1,17 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 
 import type { CategoryTagViewModel } from '../../../domain/settings/view-model'
 import type { BudgetType } from '../../../scripts/types'
 import { useSettingsStore } from '../../../stores/settings'
 import NeonButton from '../../ui/NeonButton.vue'
 import { blockedDeletion, type PendingDeletion } from './deletion'
+import NeonDeleteButton from './NeonDeleteButton.vue'
 import NeonSettingsField from './NeonSettingsField.vue'
 
 // One list of categories (income, expense or investment) in the order the
-// selects show them: each with its emoji, moved up or down, or removed; a new
-// one goes at the end.
+// selects show them. A row unfolds to rename it, change its emoji, move it or
+// remove it, and stays unfolded while it moves; a new one goes at the end.
 const props = defineProps<{
   title: string
   /** «de ingresos», for the names of controls. */
@@ -39,12 +40,19 @@ function edit(tag: CategoryTagViewModel): void {
   newName.value = tag.name
 }
 
-function saveName(tag: CategoryTagViewModel): void {
-  if (settingsStore.renameCategory(tag.id, newName.value)) editing.value = null
+async function move(tag: CategoryTagViewModel, direction: 'up' | 'down', event: MouseEvent) {
+  const button = event.currentTarget as HTMLButtonElement
+  settingsStore.reorderCategory(props.kind, tag.id, direction)
+  await nextTick()
+  // The row that goes up is put back in the page, which drops the focus. At the end of the
+  // list this button is off: the focus goes to the other one.
+  const other = direction === 'up' ? button.nextElementSibling : button.previousElementSibling
+  ;(button.disabled ? (other as HTMLButtonElement) : button).focus()
 }
 
-function saveEmoji(tag: CategoryTagViewModel): void {
-  settingsStore.setCategoryEmoji(tag.id, emoji.value)
+function save(tag: CategoryTagViewModel): void {
+  if (!settingsStore.renameCategory(tag.id, newName.value)) return
+  if (emoji.value.trim() !== tag.emoji) settingsStore.setCategoryEmoji(tag.id, emoji.value)
   editing.value = null
 }
 
@@ -60,9 +68,9 @@ function askDelete(tag: CategoryTagViewModel): void {
     return
   }
   emit('ask', {
-    title: '¿Eliminar esta categoría?',
+    title: `¿Eliminar ${tag.name}?`,
     confirmLabel: 'Eliminar categoría',
-    message: `${tag.name}. No se puede deshacer.`,
+    message: 'No se puede deshacer.',
     run: () => settingsStore.removeCategory(tag.id),
   })
 }
@@ -80,32 +88,56 @@ function askDelete(tag: CategoryTagViewModel): void {
       <li
         v-for="(tag, index) in tags"
         :key="tag.id"
-        class="border-line pointer-fine:hover:bg-panel2 py-sibling min-w-0 border-t"
+        class="border-line min-w-0 border-t"
         :data-category="tag.name"
       >
-        <div
-          class="gap-x-sibling grid min-h-11 min-w-0 grid-cols-[28px_40px_minmax(0,1fr)_auto] items-center"
+        <button
+          type="button"
+          class="outline-accent rounded-field gap-sibling py-item pointer-fine:hover:bg-panel2 flex min-h-16 w-full min-w-0 items-center text-start focus-visible:outline-2 focus-visible:-outline-offset-2"
+          :aria-expanded="editing === tag.id"
+          @click="edit(tag)"
         >
-          <span class="font-display text-muted text-[13px]">
-            {{ String(index + 1).padStart(2, '0') }}
-          </span>
-          <button
-            type="button"
-            class="bg-panel2 text-soft outline-accent grid size-10 place-items-center rounded-full text-[18px] focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:size-11"
-            :aria-label="`Cambiar icono de ${tag.name}`"
-            :aria-expanded="editing === tag.id"
-            @click="edit(tag)"
+          <span
+            class="bg-panel2 grid size-10 shrink-0 place-items-center rounded-full text-[18px]"
+            aria-hidden="true"
           >
-            <span aria-hidden="true">{{ tag.emoji }}</span>
-          </button>
-          <span class="min-w-0 truncate text-[16px] font-bold">{{ tag.name }}</span>
-          <span class="gap-bond flex">
+            {{ tag.emoji }}
+          </span>
+          <span class="min-w-0 flex-1 truncate text-[16px] font-bold">{{ tag.name }}</span>
+          <svg
+            class="text-muted size-[18px] shrink-0 motion-safe:transition-transform motion-safe:duration-160"
+            :class="editing === tag.id ? 'rotate-180' : ''"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+        <div v-if="editing === tag.id" class="gap-item pbs-bond pbe-sibling grid">
+          <div class="gap-item grid grid-cols-[minmax(0,1fr)_64px]">
+            <NeonSettingsField
+              v-model="newName"
+              :label="`Nombre de ${tag.name}`"
+              @keydown.enter="save(tag)"
+            />
+            <NeonSettingsField
+              v-model="emoji"
+              :label="`Emoji de ${tag.name}`"
+              @keydown.enter="save(tag)"
+            />
+          </div>
+          <div class="gap-bond flex flex-wrap items-center">
             <button
               type="button"
               :class="ICON_BUTTON"
               :aria-label="`Subir ${tag.name}`"
               :disabled="index === 0"
-              @click="settingsStore.reorderCategory(kind, tag.id, 'up')"
+              @click="move(tag, 'up', $event)"
             >
               <svg
                 class="size-[18px]"
@@ -125,7 +157,7 @@ function askDelete(tag: CategoryTagViewModel): void {
               :class="ICON_BUTTON"
               :aria-label="`Bajar ${tag.name}`"
               :disabled="index === tags.length - 1"
-              @click="settingsStore.reorderCategory(kind, tag.id, 'down')"
+              @click="move(tag, 'down', $event)"
             >
               <svg
                 class="size-[18px]"
@@ -140,45 +172,12 @@ function askDelete(tag: CategoryTagViewModel): void {
                 <path d="M12 5v14M6 13l6 6 6-6" />
               </svg>
             </button>
-            <button
-              type="button"
-              :class="[ICON_BUTTON, 'pointer-fine:hover:text-loss']"
-              :aria-label="`Eliminar categoría ${tag.name}`"
-              @click="askDelete(tag)"
-            >
-              <svg
-                class="size-[18px]"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />
-              </svg>
-            </button>
-          </span>
-        </div>
-        <div v-if="editing === tag.id" class="gap-item pbs-item flex flex-wrap items-center ps-23">
-          <div class="min-w-36 flex-1">
-            <NeonSettingsField
-              v-model="newName"
-              :label="`Nombre de ${tag.name}`"
-              @keydown.enter="saveName(tag)"
-            />
+            <NeonDeleteButton :label="`Eliminar categoría ${tag.name}`" @click="askDelete(tag)" />
+            <NeonButton v-if="tag.isCustomEmoji" @click="resetEmoji(tag)">
+              Restablecer icono
+            </NeonButton>
+            <NeonButton class="ms-auto" @click="save(tag)">Guardar</NeonButton>
           </div>
-          <NeonButton @click="saveName(tag)">Guardar nombre</NeonButton>
-          <div class="w-24">
-            <NeonSettingsField
-              v-model="emoji"
-              :label="`Emoji de ${tag.name}`"
-              @keydown.enter="saveEmoji(tag)"
-            />
-          </div>
-          <NeonButton @click="saveEmoji(tag)">Guardar icono</NeonButton>
-          <NeonButton v-if="tag.isCustomEmoji" @click="resetEmoji(tag)">Restablecer</NeonButton>
         </div>
       </li>
     </ol>

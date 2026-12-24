@@ -1,7 +1,10 @@
 import { FinanceTrackerPage } from './FinanceTrackerPage'
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 export class AuthenticationPage {
   constructor(readonly page: Page) {}
+  get sessionNotice(): Locator {
+    return this.page.locator('#session-banner')
+  }
   async goto(invitation?: string) {
     await this.page.goto(invitation ?? '/login')
     await expect(this.page.getByRole('heading', { name: 'Accede a Finanzas' })).toBeVisible()
@@ -57,6 +60,13 @@ export class AuthenticationPage {
       )
       return entry ? entry.transferSize : null
     })
+  }
+  /** Databases with the user's data left in this browser. */
+  async localDatabases(): Promise<string[]> {
+    const names = await this.page.evaluate(async () =>
+      (await indexedDB.databases()).map((database) => database.name ?? ''),
+    )
+    return names.filter((name) => name.startsWith('finance-tracker-'))
   }
   async openSecurity() {
     await new FinanceTrackerPage(this.page).open('settings')

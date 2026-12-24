@@ -595,8 +595,8 @@ function publishLinkedTarget(
       ) {
         // Another tab published a state this tab has not seen. Flush and pull
         // before rebuilding, so the command carries the current state instead of
-        // overwriting it. Offline that read cannot be trusted: leave the target
-        // pending for a later retry rather than publish a stale command.
+        // overwriting it. Offline, or with the session expired, that read cannot be
+        // trusted: leave the target pending for a later retry rather than publish a stale command.
         refreshed = true
         if (!(yield* refreshBeforeRebuild(syncStore))) return
         continue
@@ -658,7 +658,7 @@ function refreshBeforeRebuild(
   return Effect.gen(function* () {
     if (syncStore.syncStatus === 'syncing') return false
     yield* Effect.promise(() => syncStore.syncNow())
-    return syncStore.connection !== 'offline'
+    return syncStore.connection !== 'offline' && !syncStore.sessionExpired
   })
 }
 

@@ -13,11 +13,7 @@ const { viewModel } = storeToRefs(useSettingsStore())
 </script>
 
 <template>
-  <NeonSettingsBlock
-    id="categorias"
-    title="Categorías"
-    description="Con qué se clasifican los movimientos. El orden es el de los desplegables."
-  >
+  <NeonSettingsBlock id="categorias" title="Categorías">
     <div class="gap-card grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] items-start">
       <NeonCategoryList
         title="Ingresos"

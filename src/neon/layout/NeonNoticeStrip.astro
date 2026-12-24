@@ -1,0 +1,23 @@
+---
+/**
+ * Strip above the content for a state of the whole app (demo mode, expired
+ * session): a panel strip with a 1px rule, the text on the left and one action
+ * on the right (`action` slot). src/scripts/shell.ts shows it by its id.
+ */
+export interface Props {
+  id: string
+  /** Extra classes: only for how the strip sits on the page. */
+  class?: string
+}
+
+const { id, class: className } = Astro.props
+---
+
+<div id={id} class:list={['bg-panel border-line border-be', className]} role="status" hidden>
+  <div class="mx-auto flex w-full max-w-(--page-max-width) items-center gap-sibling px-gutter py-bond">
+    <p class="text-soft min-w-0 flex-1 text-[14px]">
+      <slot />
+    </p>
+    <slot name="action" />
+  </div>
+</div>
