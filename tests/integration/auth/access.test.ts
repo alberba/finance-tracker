@@ -390,6 +390,14 @@ async function openRegistration() {
   const { updateRegistrationPolicy } = await import('../../../src/db/repositories/authentication')
   await runWithDb(database.db as unknown as Db, updateRegistrationPolicy(true))
 }
+async function invite() {
+  const { createInvitation } = await import('../../../src/db/repositories/authentication')
+  const { id, token } = await runWithDb(
+    database.db as unknown as Db,
+    createInvitation('administrator'),
+  )
+  return { id, cookie: `finance-invitation=${token}` }
+}
 /** Signs up and returns the cookies that browser keeps. */
 async function signUp(email: string, password: string) {
   const response = await post('/sign-up/email', { email, name: 'Name', password })
@@ -449,33 +457,40 @@ for (const [via, verify] of Object.entries(verifications)) {
   })
 }
 
-it('answers a repeated sign-up exactly like a new one', async () => {
-  await openRegistration()
-  const shape = async () => {
-    const response = await post('/sign-up/email', {
-      email: 'owner@example.com',
-      name: 'Name',
-      password: FIRST_PASSWORD,
-    })
-    const body = await response.json()
-    return {
-      status: response.status,
-      headers: [...response.headers.keys()],
-      body: { ...body, user: { ...body.user, id: '', createdAt: '', updatedAt: '' } },
-      idLength: body.user.id.length,
-      cookies: response.headers.getSetCookie().map((cookie) => {
-        const [pair, ...attributes] = cookie.split('; ')
-        const [name, value] = pair.split('=')
-        return { name, parts: value.split('.').map((part) => part.length), attributes }
-      }),
+for (const access of ['public registration', 'an invitation'] as const) {
+  it(`answers a repeated sign-up exactly like a new one with ${access}`, async () => {
+    if (access === 'public registration') await openRegistration()
+    const cookie = access === 'an invitation' ? (await invite()).cookie : ''
+    const shape = async () => {
+      const response = await post(
+        '/sign-up/email',
+        {
+          email: 'owner@example.com',
+          name: 'Name',
+          password: FIRST_PASSWORD,
+        },
+        cookie,
+      )
+      const body = await response.json()
+      return {
+        status: response.status,
+        headers: [...response.headers.keys()],
+        body: { ...body, user: { ...body.user, id: '', createdAt: '', updatedAt: '' } },
+        idLength: body.user.id.length,
+        cookies: response.headers.getSetCookie().map((cookie) => {
+          const [pair, ...attributes] = cookie.split('; ')
+          const [name, value] = pair.split('=')
+          return { name, parts: value.split('.').map((part) => part.length), attributes }
+        }),
+      }
     }
-  }
 
-  const created = await shape()
+    const created = await shape()
 
-  expect(created.cookies).toHaveLength(1)
-  expect(await shape()).toEqual(created)
-})
+    expect(created.cookies).toHaveLength(1)
+    expect(await shape()).toEqual(created)
+  })
+}
 
 it('protects the sign-up cookie and marks it Secure under HTTPS', async () => {
   await openRegistration()
