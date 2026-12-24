@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   buildStockEventsTransactionPayload,
@@ -8,10 +8,12 @@ import { Effect } from 'effect'
 import {
   checkStockEventsSymbols,
   createStockEventsTransaction,
+  listStockEventsWatchlists,
 } from '../../src/lib/server/stockevents'
 import { Http } from '../../src/lib/server/http'
 import type { StockEventsSettings, Transaction } from '../../src/scripts/types'
 import { createEmptyState } from '../../src/stores/financial-state'
+import { stalledFetch } from '../helpers/stalled-fetch'
 
 const buyMovement: Transaction = {
   id: 'tx-1',
@@ -148,6 +150,24 @@ describe('estado de Stock Events por defecto', () => {
       cashMappings: [],
       cashSyncEntries: [],
     })
+  })
+})
+
+describe('tiempo máximo de Stock Events', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('corta a los ocho segundos una respuesta que se queda a medias', async () => {
+    vi.useFakeTimers()
+    const settled = vi.fn()
+    runWithHttp(listStockEventsWatchlists('se_live_x'), stalledFetch).then(settled, settled)
+
+    await vi.advanceTimersByTimeAsync(8_000)
+
+    expect(settled).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 504, message: 'Stock Events no respondió a tiempo' }),
+    )
   })
 })
 

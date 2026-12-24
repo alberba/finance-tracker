@@ -460,9 +460,18 @@ function fetchJsonWithTimeout(
 ): Effect.Effect<unknown, MarketFailure, Http> {
   return Effect.gen(function* () {
     const http = yield* Http
-    const response = yield* Effect.tryPromise({
-      try: (signal) => http.request(url, { signal, headers }),
-      catch: () => new MarketQuoteError({ message: 'No se pudo contactar con el proveedor.' }),
+    const { response, body } = yield* Effect.tryPromise({
+      try: async (signal) => {
+        const response = await http.request(url, { signal, headers })
+        return { response, body: response.ok ? ((await response.json()) as unknown) : null }
+      },
+      catch: (error) =>
+        new MarketQuoteError({
+          message:
+            error instanceof SyntaxError
+              ? 'Respuesta inválida del proveedor.'
+              : 'No se pudo contactar con el proveedor.',
+        }),
     }).pipe(
       Effect.timeout(`${DEFAULT_TIMEOUT_MS} millis`),
       Effect.catchTag('TimeoutError', () =>
@@ -478,11 +487,7 @@ function fetchJsonWithTimeout(
         retryAfterMs: readRetryAfterMs(response),
       })
     }
-    return yield* Effect.promise(() =>
-      response.json().catch(() => {
-        throw new MarketQuoteError({ message: 'Respuesta inválida del proveedor.' })
-      }),
-    )
+    return body
   })
 }
 
