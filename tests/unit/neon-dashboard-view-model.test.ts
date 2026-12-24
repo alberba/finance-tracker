@@ -618,6 +618,22 @@ describe('los atajos cruzan el año', () => {
     expect(vm.rangeSpan).toBe('nov 2026 – ene 2027')
   })
 
+  it('en diciembre tampoco dibuja a cero los meses de este año sin datos', () => {
+    const vm = build(
+      {
+        accounts: [{ kind: 'cash', id: 'bank', name: 'Banco', openingBalance: 0 }],
+        transactions: [tx('2026-10-10', 'income', 1000), tx('2026-11-10', 'income', 500)],
+      },
+      { today: '2026-12-24' },
+    )
+    expect(vm.wealth.chart.labels).toEqual(['oct', 'nov', 'dic'])
+    expect(vm.wealth.periodChange).toEqual({
+      text: '+50,0 %',
+      tone: 'gain',
+      label: 'desde octubre',
+    })
+  })
+
   it('no repite el saldo inicial en los meses anteriores al primer apunte', () => {
     const vm = build({ year: 2027, transactions: [tx('2026-11-10', 'income', 100)] }, JANUARY)
     expect(vm.wealth.chart.labels).toEqual(['nov 26', 'dic 26', 'ene 27'])
