@@ -5,7 +5,7 @@ import type { CategoryTagViewModel } from '../../../domain/settings/view-model'
 import type { BudgetType } from '../../../scripts/types'
 import { useSettingsStore } from '../../../stores/settings'
 import NeonButton from '../../ui/NeonButton.vue'
-import type { PendingDeletion } from './deletion'
+import { blockedDeletion, type PendingDeletion } from './deletion'
 import NeonSettingsField from './NeonSettingsField.vue'
 
 // One list of categories (income, expense or investment) in the order the
@@ -54,10 +54,15 @@ function resetEmoji(tag: CategoryTagViewModel): void {
 }
 
 function askDelete(tag: CategoryTagViewModel): void {
+  const block = settingsStore.categoryBlock(tag.id)
+  if (block) {
+    emit('ask', blockedDeletion('esta categoría', block))
+    return
+  }
   emit('ask', {
     title: '¿Eliminar esta categoría?',
     confirmLabel: 'Eliminar categoría',
-    message: `${tag.name}. Los movimientos que ya la usan la conservan.`,
+    message: `${tag.name}. No se puede deshacer.`,
     run: () => settingsStore.removeCategory(tag.id),
   })
 }

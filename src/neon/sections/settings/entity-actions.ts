@@ -6,7 +6,7 @@ import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMarketStore } from '../../../stores/market'
 import type { AccountKind } from '../../../scripts/types'
 import { useSettingsStore } from '../../../stores/settings'
-import type { PendingDeletion } from './deletion'
+import { blockedDeletion, type PendingDeletion } from './deletion'
 import { openingBalanceText, parseAmount } from './view-model'
 
 // What Cuentas, Activos and Pasivos do with one of their rows, the same from
@@ -53,12 +53,6 @@ export const ENTITY_WORDS: Record<
     edit: 'Editar pasivo',
     balance: 'Importe inicial',
   },
-}
-
-const CONSEQUENCES: Record<EntityKind, string> = {
-  cash: 'Se eliminan también sus movimientos y suscripciones. ',
-  investment: 'Sus movimientos se conservan y sus instrumentos siguen en el catálogo. ',
-  liability: '',
 }
 
 export function useEntityActions(kind: EntityKind) {
@@ -128,12 +122,14 @@ export function useEntityActions(kind: EntityKind) {
     })
   }
 
-  /** The confirmation that removes it. */
+  /** The confirmation that removes it, or why it cannot be removed. */
   function deletion(row: EntityRef): PendingDeletion {
+    const block = settingsStore.entityBlock(row.id)
+    if (block) return blockedDeletion(words.the, block)
     return {
       title: `¿Eliminar ${words.the}?`,
       confirmLabel: `Eliminar ${words.one}`,
-      message: `${row.name}, con su ${words.balance.toLowerCase()} de ${formatMoney(row.openingBalance)}. ${CONSEQUENCES[kind]}No se puede deshacer.`,
+      message: `${row.name}, con su ${words.balance.toLowerCase()} de ${formatMoney(row.openingBalance)}. No se puede deshacer.`,
       run: () => settingsStore.removeEntity(row.id),
     }
   }

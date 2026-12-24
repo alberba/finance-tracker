@@ -6,11 +6,12 @@ import NeonButton from './NeonButton.vue'
 
 // Confirmation of a destructive action: a small modal
 // <dialog> with the consequence in the default slot, «Cancelar» and the
-// action in --color-loss. Escape and a press on the scrim cancel; focus goes
-// back to what opened it.
+// action in --color-loss. Without `confirmLabel` there is nothing to confirm:
+// it only explains, and «Entendido» closes it. Escape and a press on the scrim
+// cancel; focus goes back to what opened it.
 defineProps<{
   title: string
-  confirmLabel: string
+  confirmLabel?: string
 }>()
 
 const open = defineModel<boolean>('open', { required: true })
@@ -66,8 +67,8 @@ function confirm(): void {
       <h2 :id="titleId" class="text-block-title font-extrabold">{{ title }}</h2>
       <p class="text-soft text-note"><slot /></p>
       <div class="gap-sibling pbs-item flex flex-wrap justify-end">
-        <NeonButton @click="open = false">Cancelar</NeonButton>
-        <NeonButton danger @click="confirm">{{ confirmLabel }}</NeonButton>
+        <NeonButton @click="open = false">{{ confirmLabel ? 'Cancelar' : 'Entendido' }}</NeonButton>
+        <NeonButton v-if="confirmLabel" danger @click="confirm">{{ confirmLabel }}</NeonButton>
       </div>
     </div>
   </dialog>

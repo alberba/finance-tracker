@@ -2,8 +2,9 @@ import { observeReportOutcome } from '../lib/client/report-observations'
 import { defineStore } from 'pinia'
 import { computed } from 'vue'
 
+import { accountRemovalBlock, categoryRemovalBlock } from '../domain/settings/removal'
 import { buildSettingsViewModel } from '../domain/settings/view-model'
-import { isTrade, isTransfer, MOVEMENT_TYPES } from '../domain/transactions/movement-types'
+import { MOVEMENT_TYPES } from '../domain/transactions/movement-types'
 import { useToast } from '../composables/useToast'
 import { newId } from '../lib/client/ids'
 import {
@@ -295,72 +296,23 @@ export const useSettingsStore = defineStore('settings', () => {
     void useSyncStore().runIntention(publishAccountManualClose(id), undefined)
   }
 
-  /** What keeps an account as the destination of savings, in words; empty when nothing does. */
-  function savingDestinationUse(accountId: string): string {
-    const state = financialStateStore.state
-    const uses = [
-      [
-        state.transactions.filter(
-          (tx) => isTransfer(tx.type) && tx.destinationAccountId === accountId,
-        ).length,
-        'ahorro',
-        'ahorros',
-      ],
-      [
-        state.recurringRules.filter(
-          (rule) => isTransfer(rule.type) && rule.destinationAccountId === accountId,
-        ).length,
-        'regla recurrente de ahorro',
-        'reglas recurrentes de ahorro',
-      ],
-      [
-        state.pendingMovements.filter(
-          (item) =>
-            isTransfer(item.type) &&
-            item.status === 'pending' &&
-            item.destinationAccountId === accountId,
-        ).length,
-        'pendiente de ahorro',
-        'pendientes de ahorro',
-      ],
-    ] as const
-    return uses
-      .filter(([count]) => count > 0)
-      .map(([count, one, many]) => `${count} ${count === 1 ? one : many}`)
-      .join(', ')
+  /** Why the account cannot be removed, for the dialog to say it before asking; null when it can. */
+  function entityBlock(id: string): string | null {
+    return accountRemovalBlock(financialStateStore.state, id)
   }
 
-  /** What keeps an investment account as the destination of purchases and sales, in words. */
-  function investmentDestinationUse(accountId: string): string {
-    const count = financialStateStore.state.transactions.filter(
-      (tx) => isTrade(tx.type) && tx.destinationAccountId === accountId,
-    ).length
-    return count > 0
-      ? `${count} ${count === 1 ? 'movimiento de inversión' : 'movimientos de inversión'}`
-      : ''
+  /** Why the category cannot be removed; null when it can. */
+  function categoryBlock(id: string): string | null {
+    return categoryRemovalBlock(financialStateStore.state, id)
   }
 
   function removeEntity(id: string): void {
     const account = liveAccount(id)
     if (!account) return
-    const name = account.name
-    if (account.kind === 'investment') {
-      const use = investmentDestinationUse(id)
-      if (use) {
-        showToast(
-          `No se puede eliminar${name ? ` «${name}»` : ''}: es la cuenta destino de ${use}.`,
-        )
-        return
-      }
-    }
-    if (account.kind === 'cash') {
-      const use = savingDestinationUse(id)
-      if (use) {
-        showToast(
-          `No se puede eliminar${name ? ` «${name}»` : ''}: es la cuenta destino de ${use}.`,
-        )
-        return
-      }
+    const block = entityBlock(id)
+    if (block) {
+      showToast(block)
+      return
     }
     const wasTwrLiquidity =
       account.kind === 'cash' &&
@@ -370,10 +322,6 @@ export const useSettingsStore = defineStore('settings', () => {
       draft.accounts = draft.accounts.filter((item) => item.id !== id)
 
       if (account.kind === 'cash') {
-        draft.transactions = draft.transactions.filter((tx) => tx.accountId !== id)
-        draft.subscriptions = draft.subscriptions.filter(
-          (subscription) => subscription.accountId !== id,
-        )
         draft.twrLiquidityAccountIds = (draft.twrLiquidityAccountIds || []).filter(
           (accountId) => accountId !== id,
         )
@@ -385,11 +333,6 @@ export const useSettingsStore = defineStore('settings', () => {
       }
     })
     publishCreatedCategories(createdCategories)
-    // Note (documented leftover): the cascade above also drops the
-    // account's transactions/subscriptions from local state, but only the
-    // `account` row's own removal is synced here — cascading those deletes
-    // server-side is left to the `account` row's FK behavior rather than
-    // emitting a `remove` per affected transaction/subscription.
     if (wasTwrLiquidity) {
       // The liquidity mark references the account, so it goes first.
       void useSyncStore()
@@ -471,14 +414,10 @@ export const useSettingsStore = defineStore('settings', () => {
   function removeCategory(id: string): void {
     const current = financialStateStore.state.categories.find((category) => category.id === id)
     if (!current) return
-    if (MOVEMENT_TYPES[current.kind].savingsGoal) {
-      const goal = financialStateStore.state.goals.find((item) => item.categoryId === id)
-      if (goal) {
-        showToast(
-          `No se puede eliminar «${current.name}»: la usa el objetivo de ahorro «${goal.name}».`,
-        )
-        return
-      }
+    const block = categoryBlock(id)
+    if (block) {
+      showToast(block)
+      return
     }
     financialStateStore.commitState((draft) => {
       draft.categories = draft.categories.filter((item) => item.id !== id)
@@ -543,11 +482,13 @@ export const useSettingsStore = defineStore('settings', () => {
     saveCurrency,
     setLiquidity,
     saveEntity,
+    entityBlock,
     removeEntity,
     changeEntityKind,
     setManualClose,
     addCategory,
     renameCategory,
+    categoryBlock,
     removeCategory,
     reorderCategory,
     setCategoryEmoji,
