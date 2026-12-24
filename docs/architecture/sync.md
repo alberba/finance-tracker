@@ -82,6 +82,13 @@ el servidor responde `noop`.
 vive en `SLOTS` (`src/domain/goals/view-model.ts`); un slot sin fila del servidor se lee como no
 definido y no cuenta en los ritmos ni en el Dashboard. No se inventan importes.
 
+**«Empezar de cero» se publica como un `reset` de tipo `remove`; una restauración, de tipo
+`update`.** Al recibirlos, el cliente solo atiende al último: tras una restauración conserva la
+cola, y tras un vaciado descarta lo guardado antes de su `createdAt`. Una intención y sus comandos
+se fechan por la intención, y la diferencia entre su reloj y `serverTime` cuenta a favor de conservar.
+Si el reloj se corrige entre apuntar un cambio y recibir el vaciado, esa diferencia ya no se ve y el
+cambio puede quedar en el lado equivocado.
+
 **Dos ediciones seguidas de la misma fila no chocan entre sí.** Ambas nacen sobre la versión que se
 veía, así que nunca viajan en el mismo envío: al confirmarse la primera, la misma transacción que la
 retira pasa las que esperaban sobre esa versión a la que ha dejado (`appliedEdits`). Si otro

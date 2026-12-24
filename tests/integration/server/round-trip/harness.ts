@@ -174,7 +174,11 @@ export async function startRoundTrip(
         if (changesFailing) throw new TypeError('Failed to fetch')
         const since = Number(new URL(url, 'https://test.local').searchParams.get('since') ?? 0)
         const changes = await runWithDb(testDb.db, listChangesSince(user.id, since))
-        return json({ revision: changes.at(-1)?.revision ?? since, changes })
+        return json({
+          revision: changes.at(-1)?.revision ?? since,
+          changes,
+          serverTime: new Date().toISOString(),
+        })
       }
       if (url === '/api/sync') {
         const { commands } = JSON.parse(String(init?.body)) as {

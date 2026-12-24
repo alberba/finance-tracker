@@ -41,6 +41,8 @@ export const GET: APIRoute = async ({ request, locals }) =>
         since,
         revision: revisionRow?.revision ?? 0,
         changes,
+        /** Lets a device tell how far its clock is, to date its unsent changes. */
+        serverTime: new Date().toISOString(),
       },
       200,
     )

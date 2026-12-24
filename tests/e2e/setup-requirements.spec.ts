@@ -1,8 +1,7 @@
-import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import type { FinanceTrackerPage } from './pages/FinanceTrackerPage'
-import { syncTestHeaders } from './seed-sync'
+import { resetUser } from './seed-sync'
 
 async function startWithoutAccounts(
   page: Page,
@@ -10,25 +9,7 @@ async function startWithoutAccounts(
   testUserEmail: string,
 ) {
   await tracker.goto()
-  // Start from a clean slate through the supported state APIs: reset wipes the
-  // seeded scenario (accounts, movements, categories) and re-seeds defaults,
-  // then the setup wizard is marked complete so only setup requirements show.
-  const headers = { 'X-Test-User-Email': testUserEmail }
-  const reset = await page.request.post('/api/state/reset', { headers, data: {} })
-  expect(reset.ok(), await reset.text()).toBe(true)
-  const completed = await page.request.post('/api/sync', {
-    headers: await syncTestHeaders(page.request, testUserEmail),
-    data: {
-      commands: [
-        {
-          commandId: randomUUID(),
-          action: 'settingsUpdate',
-          patch: { onboardingPresented: true, onboardingCompleted: true },
-        },
-      ],
-    },
-  })
-  expect(completed.ok(), await completed.text()).toBe(true)
+  await resetUser(page.request, testUserEmail)
   await tracker.reload()
 }
 

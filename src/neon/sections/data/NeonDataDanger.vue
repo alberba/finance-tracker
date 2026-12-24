@@ -1,59 +1,79 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import { useDataStore } from '../../../stores/data'
 import NeonButton from '../../ui/NeonButton.vue'
+import NeonConfirmDialog from '../../ui/NeonConfirmDialog.vue'
+import NeonHoldButton from '../../ui/NeonHoldButton.vue'
 
-// «Zona peligrosa» (artboard «Datos · 2560 px»): a dashed block, the only one
-// that can wipe the space. «Empezar de cero» asks once more, in place, before
-// it creates the empty space.
+// «Zona peligrosa» (artboard «Datos · 2560 px»): a dashed line, the only one
+// that can delete everything. «Empezar de cero» asks in two steps, in the same
+// dialog: download a copy, and hold to delete once the user has it.
 const dataStore = useDataStore()
 const confirming = ref(false)
+const working = ref(false)
+/** The revision of the downloaded copy: with it, the second step. */
+const backupRevision = ref<number | null>(null)
+const outdated = ref(false)
 
-async function startFresh(): Promise<void> {
-  confirming.value = false
-  await dataStore.startFresh()
+const step = computed(() => {
+  if (backupRevision.value !== null)
+    return { title: 'Copia descargada', message: 'Compruébala antes de borrar.' }
+  return {
+    title: '¿Empezar de cero?',
+    message: outdated.value
+      ? 'Algo ha cambiado desde la copia: consérvala y descarga otra.'
+      : 'Se borran tus datos y tus conexiones.',
+  }
+})
+
+function open(): void {
+  backupRevision.value = null
+  outdated.value = false
+  confirming.value = true
+}
+
+async function advance(): Promise<void> {
+  working.value = true
+  const revision = backupRevision.value
+  if (revision === null) {
+    backupRevision.value = await dataStore.downloadFreshBackup()
+  } else if ((await dataStore.startFresh(revision)) === 'stale') {
+    backupRevision.value = null
+    outdated.value = true
+  }
+  working.value = false
 }
 </script>
 
 <template>
   <section
     aria-labelledby="data-danger-title"
-    class="border-line rounded-card motion-safe:animate-rise gap-x-card gap-y-group p-card @max-lg:p-group flex min-w-0 flex-wrap items-center justify-between border border-dashed motion-safe:[animation-delay:210ms]"
+    class="border-line rounded-card motion-safe:animate-rise gap-group px-card py-sibling @max-lg:px-group flex min-w-0 items-center justify-between border border-dashed motion-safe:[animation-delay:210ms]"
     data-data-danger
   >
-    <div class="gap-item grid min-w-0 flex-[1_1_360px]">
-      <h2 id="data-danger-title" class="text-block-title font-sans font-extrabold">
-        Zona peligrosa
-      </h2>
-    </div>
+    <h2 id="data-danger-title" class="text-block-title font-sans font-extrabold">Zona peligrosa</h2>
+    <NeonButton id="start-fresh" danger class="-me-group" @click="open">Empezar de cero</NeonButton>
 
-    <NeonButton
-      v-if="!confirming"
-      id="start-fresh"
-      danger
-      class="@max-lg:w-full"
-      @click="confirming = true"
-    >
-      Empezar de cero
-    </NeonButton>
-
-    <div
-      v-else
-      class="gap-sibling flex min-w-0 flex-[1_1_360px] flex-col"
-      role="alertdialog"
-      aria-labelledby="data-fresh-title"
-    >
-      <p id="data-fresh-title" class="text-[16px] font-extrabold">¿Empezar de cero?</p>
-      <p class="text-soft text-[15px]">
-        Se creará un espacio vacío. Exporta antes una copia si quieres conservar lo de ahora.
-      </p>
-      <div class="gap-sibling flex flex-wrap">
-        <NeonButton class="flex-[1_1_140px]" @click="confirming = false">Cancelar</NeonButton>
-        <NeonButton danger class="flex-[1_1_180px]" @click="startFresh">
-          Crear espacio vacío
-        </NeonButton>
-      </div>
-    </div>
+    <NeonConfirmDialog v-model:open="confirming" :title="step.title" :busy="working">
+      {{ step.message }}
+      <template #actions="{ cancel }">
+        <div class="gap-bond pbs-bond grid">
+          <NeonButton
+            v-if="backupRevision === null"
+            variant="primary"
+            :disabled="working"
+            :aria-busy="working"
+            @click="advance"
+          >
+            Descargar copia
+          </NeonButton>
+          <NeonHoldButton v-else :disabled="working" :aria-busy="working" @confirm="advance">
+            Mantén pulsado para borrar
+          </NeonHoldButton>
+          <NeonButton :disabled="working" @click="cancel">Cancelar</NeonButton>
+        </div>
+      </template>
+    </NeonConfirmDialog>
   </section>
 </template>
