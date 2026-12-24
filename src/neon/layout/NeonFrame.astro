@@ -8,6 +8,7 @@ import NeonFab from './NeonFab.vue'
 import NeonMoreSheet from './NeonMoreSheet.astro'
 import NeonScrollBar from '../ui/NeonScrollBar.vue'
 import NeonSessionBanner from './NeonSessionBanner.astro'
+import NeonUnsavedBanner from './NeonUnsavedBanner.astro'
 import NeonSidebar from './NeonSidebar.astro'
 import NeonTopBar from './NeonTopBar.astro'
 import type { Props as NeonTopBarProps } from './NeonTopBar.astro'
@@ -49,7 +50,11 @@ const { activeSection, detail } = Astro.props
   {/* A screen that fills the window takes the demo strip, when it shows, off its own height. */}
   <div class="flex min-w-0 flex-col has-[#demo-banner:not([hidden])]:[--demo-inset:var(--demo-banner-height)]">
     <NeonDemoBanner />
-    <NeonSessionBanner />
+    {/* They stay in view on scroll, under the mobile top bar. */}
+    <div class="frame:inset-bs-0 sticky inset-bs-[calc(64px+env(safe-area-inset-top,0px))] z-20">
+      <NeonSessionBanner />
+      <NeonUnsavedBanner />
+    </div>
     <main
       id="app-main"
       class="mx-auto grid w-full max-w-(--page-max-width) min-w-0 content-start gap-card px-gutter pbs-gutter pbe-[calc(104px+env(safe-area-inset-bottom))] frame:pbe-page"

@@ -6,8 +6,9 @@
  * One statement per table, never one per row: SQLite is synchronous, so the
  * whole server waits while this runs.
  *
- * `integration_credentials` is left untouched: wiping data should not
- * silently revoke a configured integration. Generic integration connections
+ * `integration_credentials` is left untouched: restoring a backup must not
+ * revoke a configured integration, and «Empezar de cero» deletes them itself.
+ * Generic integration connections
  * and their provenance (read-only entities) are removed before the accounts
  * and movements they reference, so the FK constraints never reject the wipe.
  */

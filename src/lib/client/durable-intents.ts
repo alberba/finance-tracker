@@ -35,6 +35,7 @@ import {
   INTENT_PROGRESS_STORE,
   InvalidCommandError,
   MOVEMENT_PUBLICATIONS_STORE,
+  editContextOf,
   generateCommandId,
   isRebasable,
   mayHaveLeft,
@@ -1559,6 +1560,7 @@ async function readdressToOwnEdits(
       command: { ...command, commandId: generateCommandId(), baseVersion: edit.version },
       enqueuedAt: entry.enqueuedAt,
       attempts: 0,
+      ...editContextOf(entry),
     } satisfies OutboxEntry)
   }
 }
@@ -2122,6 +2124,59 @@ export const countDurableWork = (): Effect.Effect<number, ClientStorageError, Cl
       if (hasRemainingWork) total += 1
     }
     return total
+  })
+
+/**
+ * Drops the work saved before `instant` (the user deleted the data it belongs
+ * to) and tells whether any of it was still waiting. A command follows its
+ * intent, whose recovery may have queued it again later. Whatever has no
+ * readable date stays.
+ */
+export const discardWorkBefore = (
+  instant: number,
+): Effect.Effect<boolean, ClientStorageError, ClientStorage> =>
+  withQueueDb('No se pudieron descartar los cambios anteriores.', async (db) => {
+    const tx = db.transaction(
+      [COMMANDS_STORE, MOVEMENT_PUBLICATIONS_STORE, INTENTS_STORE, INTENT_PROGRESS_STORE],
+      'readwrite',
+    )
+    const commandStore = tx.objectStore(COMMANDS_STORE)
+    const publicationStore = tx.objectStore(MOVEMENT_PUBLICATIONS_STORE)
+    const intentsStore = tx.objectStore(INTENTS_STORE)
+    const progressStore = tx.objectStore(INTENT_PROGRESS_STORE)
+    const isOld = (date: string) => Date.parse(date) < instant
+    let pending = false
+
+    const intents = await requestToPromise(
+      intentsStore.getAll() as IDBRequest<DurableIntentRecord[]>,
+    )
+    const oldIntents = new Map(intents.map((intent) => [intent.id, isOld(intent.createdAt)]))
+    for (const intent of intents) {
+      if (!oldIntents.get(intent.id)) continue
+      pending ||= isUnresolvedIntent(intent)
+      intentsStore.delete(intent.id)
+    }
+    const progress = await requestToPromise(
+      progressStore.getAll() as IDBRequest<IntentProgressRecord[]>,
+    )
+    for (const step of progress) {
+      if (oldIntents.get(step.intentId)) progressStore.delete(step.id)
+    }
+    const entries = await requestToPromise(commandStore.getAll() as IDBRequest<OutboxEntry[]>)
+    for (const entry of entries) {
+      const old = (entry.intent && oldIntents.get(entry.intent.intentId)) ?? isOld(entry.enqueuedAt)
+      if (!old) continue
+      pending = true
+      commandStore.delete(entry.seq)
+    }
+    const publications = await requestToPromise(
+      publicationStore.getAll() as IDBRequest<MovementPublicationRecord[]>,
+    )
+    for (const publication of publications) {
+      if (isOld(publication.updatedAt)) publicationStore.delete(publication.id)
+    }
+    await txDone(tx)
+    return pending
   })
 
 /**

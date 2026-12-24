@@ -201,6 +201,12 @@ Fondo `--color-accent`, texto `--color-on-accent`, Unbounded 700 a 14px, `border
 
 Texto subrayado, sin fondo ni borde: Manrope 800 a 14px, `color: --color-text`, `text-decoration: underline; text-underline-offset: 4px`, `min-height: 44px; padding: 0 16px; border-radius: 999px` (el radio solo se ve en el anillo de foco). Junto al primario, el secundario no compite: se lee como enlace.
 
+### Botón de mantener pulsado
+
+**Role:** borrar todo de golpe («Empezar de cero»); para lo demás basta el secundario en `--color-loss`
+
+Pastilla de 44px con filete de 1px y texto en `--color-loss`, Manrope 800 a 14px, a todo el ancho del diálogo, con «Cancelar» debajo. Mantenido 1,8s con el puntero, Intro o Espacio, se llena desde el inicio con `--color-loss` al 25 % y actúa; si se suelta antes, se vacía y no pasa nada.
+
 ### Botón de icono
 
 **Role:** acción sin etiqueta (cerrar, atrás, más)
@@ -251,9 +257,9 @@ Caja de 52px de alto como mínimo, radio 14px, fondo `--color-text` y texto `--c
 
 ### Franja de aviso
 
-**Role:** un estado de toda la app, encima del contenido (modo demo, sesión caducada)
+**Role:** un estado de toda la app, encima del contenido (modo demo, sesión caducada, cambios que no se guardaron)
 
-De borde a borde del contenido, fondo `--color-panel` y filete inferior de `1px solid --color-line`. Texto de 14px en `--color-soft` a la izquierda y una sola acción a la derecha, con el estilo del botón secundario. La de sesión caducada queda fija al desplazar (en móvil, bajo la barra superior), porque lo que se edite mientras tanto solo está en el dispositivo.
+De borde a borde del contenido, fondo `--color-panel` y filete inferior de `1px solid --color-line`. Texto de 14px en `--color-soft` a la izquierda y una sola acción a la derecha, con el estilo del botón secundario. La de sesión caducada queda fija al desplazar (en móvil, bajo la barra superior), porque lo que se edite mientras tanto solo está en el dispositivo. También queda fija la de cambios rechazados, hasta pulsar «Cerrar»: dice cuántos y nombra tres como mucho («No se han guardado 7 movimientos: uno, dos, tres y 4 más.»).
 
 ### Tarjeta
 

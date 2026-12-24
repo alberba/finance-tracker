@@ -398,7 +398,11 @@ describe('cerrar el mes en Patrimonio', () => {
     )
 
     for (const { groups } of [useWealthStore().viewModel, atMarket]) {
-      expect(closingEdits(groups, () => undefined)).toContainEqual({ id: 'broker', value: 1000 })
+      expect(closingEdits(groups, () => undefined)).toContainEqual({
+        id: 'broker',
+        value: 1000,
+        filled: true,
+      })
     }
   })
 })

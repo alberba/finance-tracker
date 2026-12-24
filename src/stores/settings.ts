@@ -275,7 +275,7 @@ export const useSettingsStore = defineStore('settings', () => {
       }
     })
     publishCreatedCategories(createdCategories)
-    if (account) void publishShownAccount(id, publishAccountUpdate(id))
+    if (account) void publishShownAccount(id, publishAccountUpdate(account))
   }
 
   /** Saves the name and opening balance of an account's card at once. */
@@ -299,7 +299,7 @@ export const useSettingsStore = defineStore('settings', () => {
       }
     })
     publishCreatedCategories(createdCategories)
-    const saved = await confirmSaved(publishShownAccount(id, publishAccountUpdate(id)), {
+    const saved = await confirmSaved(publishShownAccount(id, publishAccountUpdate(account)), {
       saved: 'Cambios guardados.',
       failed: NOT_SAVED,
     })

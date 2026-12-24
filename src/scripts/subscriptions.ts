@@ -33,7 +33,9 @@ function addMonths(date: Date, months: number, anchorDay: number): Date {
   )
 }
 
-export function advanceSubscriptionDate(subscription: Subscription): string {
+type Schedule = Pick<Subscription, 'startDate' | 'nextChargeDate' | 'frequency'>
+
+export function advanceSubscriptionDate(subscription: Schedule): string {
   const current = parseISODate(subscription.nextChargeDate)
   const start = parseISODate(subscription.startDate)
   if (!current || !start) {
@@ -79,7 +81,29 @@ export function getFirstUpcomingChargeDate(
   return candidate
 }
 
-export function materializeDueSubscriptions(state: State, today: string): DueSubscriptionsResult {
+/** An advance of the next charge that did not reach the server: another device had changed the row. */
+export interface DroppedAdvance {
+  subscriptionId: string
+  from: Schedule
+  until: string
+}
+
+/** Whether that advance already made the charge of this date, so making it again would undo its deletion. */
+function charged({ from, until }: DroppedAdvance, date: string): boolean {
+  let candidate = from.nextChargeDate
+  while (candidate < until && candidate < date) {
+    const next = advanceSubscriptionDate({ ...from, nextChargeDate: candidate })
+    if (next <= candidate) return false
+    candidate = next
+  }
+  return candidate === date && date < until
+}
+
+export function materializeDueSubscriptions(
+  state: State,
+  today: string,
+  dropped: readonly DroppedAdvance[] = [],
+): DueSubscriptionsResult {
   let generatedCount = 0
   let advancedCount = 0
   const generatedIds: string[] = []
@@ -95,12 +119,16 @@ export function materializeDueSubscriptions(state: State, today: string): DueSub
 
     while (subscription.nextChargeDate <= today) {
       const chargeDate = subscription.nextChargeDate
-      const alreadyExists = state.transactions.some(
-        (transaction) =>
-          transaction.subscriptionId === subscription.id &&
-          transaction.subscriptionChargeDate === chargeDate,
-      )
-      if (!alreadyExists) {
+      const alreadyMade =
+        state.transactions.some(
+          (transaction) =>
+            transaction.subscriptionId === subscription.id &&
+            transaction.subscriptionChargeDate === chargeDate,
+        ) ||
+        dropped.some(
+          (advance) => advance.subscriptionId === subscription.id && charged(advance, chargeDate),
+        )
+      if (!alreadyMade) {
         const generatedId = uid('tx')
         generatedIds.push(generatedId)
         state.transactions.push({

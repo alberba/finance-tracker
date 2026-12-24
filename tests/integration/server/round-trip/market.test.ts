@@ -238,13 +238,9 @@ describe('un símbolo nuevo apuntado desde «Nueva operación»', () => {
 
 describe('una edición que choca con otro instrumento del catálogo', () => {
   let trip: RoundTrip
-  let toast: HTMLElement
 
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval'] })
-    toast = document.createElement('div')
-    toast.id = 'toast'
-    document.body.append(toast)
     trip = await startRoundTrip(async (db, userId) => {
       await runWithDb(
         db,
@@ -264,7 +260,6 @@ describe('una edición que choca con otro instrumento del catálogo', () => {
 
   afterEach(() => {
     trip.cleanup()
-    toast.remove()
     vi.useRealTimers()
   })
 
@@ -297,7 +292,9 @@ describe('una edición que choca con otro instrumento del catálogo', () => {
     await vi.waitFor(async () => expect(await trip.pending()).toHaveLength(0))
     await vi.waitFor(() => expect(shownInstrument().type).toBe('etf'))
     expect(shownInstrument().quoteSymbol).toBeUndefined()
-    expect(toast.textContent).toContain('Ese símbolo ya lo usa otro instrumento.')
+    expect(trip.syncStore.unsavedNotice).toMatch(
+      /^No se ha guardado un cambio: BTC \(ese símbolo ya lo usa otro instrumento\)\.$/,
+    )
     const saved = await runWithDb(trip.testDb.db, accountsRepository.listByUser(trip.userId))
     expect(saved.map((account) => account.name)).toEqual(['Detrás en la cola'])
   })

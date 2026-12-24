@@ -149,6 +149,7 @@ export const useGoalsStore = defineStore('goals', () => {
 
   async function updateSavingGoal(id: string, input: SavingGoalInput): Promise<boolean> {
     if (!validSavingGoal(input)) return false
+    const known = goalById(financialStateStore.state.goals, id)
     financialStateStore.commitState((draft) => {
       const goal = goalById(draft.goals, id)
       if (!goal) return
@@ -157,10 +158,10 @@ export const useGoalsStore = defineStore('goals', () => {
       goal.targetAmount = round2(input.targetAmount)
       Object.assign(goal, savingGoalPlan(input))
     })
-    return confirmSaved(publishShownGoal(id, publishSavingGoalUpdate(id)), {
-      saved: 'Objetivo de ahorro guardado.',
-      failed: NOT_SAVED,
-    })
+    return confirmSaved(
+      known ? publishShownGoal(id, publishSavingGoalUpdate(known)) : Promise.resolve(true),
+      { saved: 'Objetivo de ahorro guardado.', failed: NOT_SAVED },
+    )
   }
 
   /** The monthly amount planned for each goal, by id («Repartir el ahorro»). */
@@ -168,18 +169,21 @@ export const useGoalsStore = defineStore('goals', () => {
     amounts: Record<string, number>,
     message = 'Aportación guardada.',
   ): Promise<boolean> {
-    const affectedIds: string[] = []
+    const { goals } = financialStateStore.state
+    const affectedIds = new Set<string>()
     financialStateStore.commitState((draft) => {
       for (const goal of draft.goals) {
         const amount = amounts[goal.id]
         if (amount !== undefined && Number.isFinite(amount)) {
           goal.monthlyAmount = round2(Math.max(amount, 0))
-          affectedIds.push(goal.id)
+          affectedIds.add(goal.id)
         }
       }
     })
     const published = Promise.all(
-      affectedIds.map((id) => publishShownGoal(id, publishSavingGoalUpdate(id))),
+      goals
+        .filter(({ id }) => affectedIds.has(id))
+        .map((goal) => publishShownGoal(goal.id, publishSavingGoalUpdate(goal))),
     ).then((queued) => queued.every(Boolean))
     return confirmSaved(published, {
       saved: message,

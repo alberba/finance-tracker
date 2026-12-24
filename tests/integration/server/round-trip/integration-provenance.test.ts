@@ -364,9 +364,9 @@ describe('procedencia genérica de integraciones (#659)', () => {
     expect(restoredLink.id).not.toBe(seeded.link.id)
   })
 
-  it('wipe/reset elimina las entidades genéricas y conserva las credenciales', async () => {
+  it('empezar de cero elimina las entidades genéricas y las credenciales', async () => {
     await seedProvenance(user.id)
-    const credential = await runWithDb(
+    await runWithDb(
       testDb.db,
       integrationCredentialsRepository.create(
         user.id,
@@ -376,7 +376,7 @@ describe('procedencia genérica de integraciones (#659)', () => {
     )
     const { POST } = await import('../../../../src/pages/api/state/reset')
     const response = await POST({
-      request: postJson('https://example.test/api/state/reset', {}),
+      request: postJson('https://example.test/api/state/reset', { revision: 0 }),
       locals: { principal },
     } as never)
     expect(response.status).toBe(200)
@@ -396,6 +396,6 @@ describe('procedencia genérica de integraciones (#659)', () => {
         testDb.db,
         integrationCredentialsRepository.getByProvider(user.id, 'broker-generico', ENCRYPTION_ENV),
       ),
-    ).toMatchObject({ id: credential.id, provider: 'broker-generico' })
+    ).toBeUndefined()
   })
 })

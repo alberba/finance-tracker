@@ -1,7 +1,9 @@
 import { Effect } from 'effect'
 
+import type { SnapshotCommitEdit } from '../../composables/useSnapshotEdit'
 import type { WealthSnapshot } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
+import { applyBalanceChanges, type BalanceChange } from '../wealth-snapshots'
 import {
   awaitQueuedCreate,
   syncCreate,
@@ -10,75 +12,55 @@ import {
 } from './command-mapping'
 import type { ClientRuntimeServices } from './runtime'
 
-interface SnapshotBalanceCommand {
-  accountId: string
-  balance: number
-  currency: string
-}
-
 /**
- * Saving a wealth snapshot as a domain intention (#610, following the pattern
- * #607 fixed for categories and #609 for budget cells): the snapshot is
- * addressed by its own id — minted in the store when the snapshot is first
- * saved — and its command is rebuilt from the live state in the store, never
- * from the year that happens to be active. The year and month travel on the
- * snapshot itself, so saving another year's snapshot does not require
- * changing the active year. Each balance is keyed by its account's own id
- * (#624); a referenced account create still landing in this tab's queue is
- * awaited so FIFO keeps the order.
- *
- * The intention returns an effect (#625); the store action runs it.
- */
-function snapshotCommand(
-  snapshot: WealthSnapshot,
-  currency: string,
-): Effect.Effect<
-  {
-    snapshotDate: string
-    year: number
-    month: WealthSnapshot['month']
-    balances: SnapshotBalanceCommand[]
-  },
-  IntentionError,
-  ClientRuntimeServices
-> {
-  return Effect.gen(function* () {
-    const balances: SnapshotBalanceCommand[] = []
-    for (const [accountId, value] of Object.entries(snapshot.balances)) {
-      yield* awaitQueuedCreate('account', accountId)
-      balances.push({ accountId, balance: value, currency })
-    }
-    return {
-      snapshotDate: `${snapshot.year}-${String(snapshot.month).padStart(2, '0')}-01`,
-      year: snapshot.year,
-      month: snapshot.month,
-      balances,
-    }
-  })
-}
-
-/**
- * Publishes the live snapshot with this id. `create` is fixed by the store at
- * acceptance: a snapshot saved for the first time is created under its minted
- * id, and later saves update that same row. While this device does not know it
- * landed it is found by its month, not by its id: another device may have saved
- * that month first, and then the row keeps the other's. False when it was not queued.
+ * Publishes the balances of `edits` for the live snapshot with this id, as a domain intention
+ * (#610): only the accounts edited travel, so the ones another device changed in the same month
+ * keep theirs. `known` is the snapshot before the edit; without one it is created under its minted
+ * id, and later saves change that same row. While this device does not know it landed it is found by
+ * its month, not by its id: another device may have saved that month first, and then the row keeps
+ * the other's. The year and month travel on the snapshot itself, never the active year. A referenced
+ * account create still landing in this tab's queue is awaited so FIFO keeps the order. False when it was not queued.
  */
 export function publishWealthSnapshotSave(
   id: string,
-  { create }: { create: boolean },
+  edits: readonly SnapshotCommitEdit[],
+  known: WealthSnapshot | null,
 ): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     const snapshot = liveSnapshot(id)
     if (!snapshot) return true
-    const version = snapshot.version
-    const data = yield* snapshotCommand(snapshot, useFinancialStateStore().state.currency)
-    if (create) return yield* syncCreate('wealthSnapshot', id, data)
+    const { version, year, month } = snapshot
+    const { currency } = useFinancialStateStore().state
+    const balanceChanges: BalanceChange[] = edits.map((edit) => ({
+      accountId: edit.id,
+      balance: edit.value,
+      currency,
+      ...(edit.filled ? { onlyIfMissing: true } : {}),
+    }))
+    for (const { accountId } of balanceChanges) yield* awaitQueuedCreate('account', accountId)
+    const key = { snapshotDate: `${year}-${String(month).padStart(2, '0')}-01`, year, month }
+    if (!known) {
+      const balances = applyBalanceChanges([], balanceChanges)
+      return yield* syncCreate('wealthSnapshot', id, { ...key, balances })
+    }
+    const balances = Object.entries(snapshot.balances).map(([accountId, balance]) => ({
+      accountId,
+      balance,
+      currency,
+    }))
     return yield* syncUpsertByKey(
       'wealthSnapshot',
       typeof version === 'number' ? { id, version } : null,
-      (row) => row.year === snapshot.year && row.month === snapshot.month,
-      data,
+      (row) => row.year === year && row.month === month,
+      { ...key, balances },
+      { balanceChanges },
+      {
+        seen: {
+          balanceChanges: edits
+            .filter((edit) => !edit.filled)
+            .map((edit) => ({ accountId: edit.id, balance: known.balances[edit.id] ?? null })),
+        },
+      },
     )
   })
 }

@@ -949,7 +949,7 @@ describe('round trip: imported movement protections (#263)', () => {
     providerCategoryId = ''
     trip = await startRoundTrip(async (db, userId) => {
       providerCategoryId = (
-        await runWithDb(db, accounts.createCategory(userId, { name: 'Ocio', kind: 'expense' }))
+        await runWithDb(db, accounts.createCategory(userId, { name: 'Cripto', kind: 'investment' }))
       ).id
       await runWithDb(
         db,

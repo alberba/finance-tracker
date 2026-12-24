@@ -64,6 +64,34 @@ export function snapshotsByMonth(
   return byMonth
 }
 
+/** A change to one account's balance, as the commands carry it (`balanceChanges`). */
+export interface BalanceChange {
+  accountId: string
+  /** Null takes the balance out. */
+  balance: number | null
+  currency: string
+  /** Filled in by the app, not by the person: it never replaces a balance already there. */
+  onlyIfMissing?: boolean
+}
+
+/** The balances once changed: the accounts no change names keep theirs. */
+export function applyBalanceChanges<Balance extends { accountId?: string | null }>(
+  balances: readonly Balance[],
+  changes: readonly BalanceChange[],
+): Array<Balance | (BalanceChange & { balance: number })> {
+  const stored = new Set(balances.map((balance) => balance.accountId))
+  const applied = changes.filter(
+    (change) => !(change.onlyIfMissing && stored.has(change.accountId)),
+  )
+  const changed = new Set<unknown>(applied.map((change) => change.accountId))
+  return [
+    ...balances.filter((balance) => !changed.has(balance.accountId)),
+    ...applied.filter(
+      (change): change is BalanceChange & { balance: number } => change.balance !== null,
+    ),
+  ]
+}
+
 /** Whether a snapshot holds any balance: without balances it is not a snapshot (GLOSSARY). */
 export function hasSnapshotBalances(snapshot: WealthSnapshot | null | undefined): boolean {
   return Boolean(snapshot && Object.keys(snapshot.balances).length > 0)

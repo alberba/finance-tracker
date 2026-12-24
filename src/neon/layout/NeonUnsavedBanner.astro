@@ -1,0 +1,20 @@
+---
+import NeonNoticeStrip from './NeonNoticeStrip.astro'
+
+/**
+ * Strip with the changes the server refused: how many and which. It stays until it is closed,
+ * because what was typed is nowhere else. The text goes in when it shows, so it is announced.
+ */
+---
+
+<NeonNoticeStrip id="unsaved-banner">
+  <span class="wrap-anywhere" data-unsaved-message></span>
+  <button
+    type="button"
+    slot="action"
+    class="text-text outline-accent px-group inline-flex min-h-11 shrink-0 items-center text-[14px] font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+    data-unsaved-close
+  >
+    Cerrar
+  </button>
+</NeonNoticeStrip>

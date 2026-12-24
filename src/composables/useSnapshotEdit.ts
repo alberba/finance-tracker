@@ -34,6 +34,8 @@ export interface SnapshotCommitEdit {
   id: string
   /** null removes the stored balance, back to the calculated one. */
   value: number | null
+  /** Nobody wrote it: the calculated or proposed balance. It never replaces a stored one. */
+  filled?: true
 }
 
 /** What has been written in a month and not saved, to pick it up again after leaving the screen. */

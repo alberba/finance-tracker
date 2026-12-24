@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as accounts from '../../../../src/db/repositories/accounts'
 import * as market from '../../../../src/db/repositories/market'
 import { runWithDb } from '../../../../src/db/database'
+import { removeRecurringRule } from '../../../../src/lib/client/recurring-rule-write'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useRecurringStore } from '../../../../src/stores/recurring'
 import { useSyncStore } from '../../../../src/stores/sync'
@@ -626,5 +627,39 @@ describe('regla recurrente durable (#493)', () => {
           (command as { action?: string }).action !== 'create',
       )
     expect(pendingCommands).toEqual([])
+  })
+
+  it('borra en el servidor una regla recién creada aunque la red caiga antes de avanzar su calendario', async () => {
+    const sending = trip.holdSync()
+    await useRecurringStore().addRule({
+      type: 'expense',
+      accountId: seeded.accountId,
+      categoryId: seeded.viviendaId,
+      description: 'Alquiler',
+      amount: 900,
+      frequency: 'monthly',
+      interval: 1,
+      startDate: '2026-03-01',
+    })
+    await sending.entered
+    // The row on screen while its create is on its way: it has no version yet.
+    const [shown] = useRecurringStore().rules
+    expect(shown.version).toBeUndefined()
+    // The batch in flight lands; whatever follows it finds no network.
+    trip.setOffline(true)
+    sending.release()
+    await vi.waitFor(async () => {
+      const [view] = await trip.intents()
+      const unconfirmed = view.steps.filter((step) => step.state !== 'confirmed')
+      expect(unconfirmed.map((step) => step.step)).toEqual(['calendar'])
+    })
+
+    await trip.syncStore.runIntention(removeRecurringRule(shown), null)
+    expect(useRecurringStore().rules).toEqual([])
+
+    trip.setOffline(false)
+    const synced = await trip.reload()
+    expect(synced.recurringRules).toEqual([])
+    expect(synced.pendingMovements).toEqual([])
   })
 })

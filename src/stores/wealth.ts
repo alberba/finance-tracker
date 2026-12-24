@@ -51,14 +51,18 @@ export const useWealthStore = defineStore('wealth', () => {
     const targetMonth = month ?? ui.snapshotMonth
     const targetYear = year ?? financialStateStore.state.year
 
+    const known = wealthSnapshotOf(
+      financialStateStore.state.wealthSnapshots,
+      targetYear,
+      targetMonth,
+    )
+    const changes = edits.filter(({ id, value }) => value !== (known?.balances[id] ?? null))
     let snapshotId = ''
-    let created = false
     financialStateStore.commitState((draft) => {
       let snapshot = wealthSnapshotOf(draft.wealthSnapshots, targetYear, targetMonth)
       if (!snapshot) {
         snapshot = { id: newId(), year: targetYear, month: targetMonth, balances: {} }
         draft.wealthSnapshots.push(snapshot)
-        created = true
       }
       snapshotId = snapshot.id
       edits.forEach(({ id, value }) => {
@@ -69,18 +73,20 @@ export const useWealthStore = defineStore('wealth', () => {
         }
       })
     })
-    return confirmSaved(
-      useSyncStore().publishShown(
-        'wealthSnapshots',
-        [snapshotMonthKey(targetYear, targetMonth)],
-        publishWealthSnapshotSave(snapshotId, { create: created }),
-        false,
-      ),
-      {
-        saved: saved ?? `Snapshot de ${formatMonthName(targetMonth).toLowerCase()} guardado.`,
-        failed: 'No se pudo guardar el mes. Inténtalo de nuevo.',
-      },
-    )
+    // Saving what it already holds sends nothing.
+    const published =
+      known && !changes.length
+        ? Promise.resolve(true)
+        : useSyncStore().publishShown(
+            'wealthSnapshots',
+            [snapshotMonthKey(targetYear, targetMonth)],
+            publishWealthSnapshotSave(snapshotId, changes, known),
+            false,
+          )
+    return confirmSaved(published, {
+      saved: saved ?? `Snapshot de ${formatMonthName(targetMonth).toLowerCase()} guardado.`,
+      failed: 'No se pudo guardar el mes. Inténtalo de nuevo.',
+    })
   }
 
   return {
