@@ -6,7 +6,7 @@ type Entity = { id: string; version: number; name: string }
 type Bootstrap = {
   settings: Record<string, number | string | null>
   twrLiquidityAccounts: Array<{ accountId: string }>
-  accounts: Entity[]
+  accounts: Array<Entity & { isManualClose: number | boolean }>
   transactions: Entity[]
   categories: Array<Entity & { kind: string }>
 }
@@ -180,7 +180,20 @@ test.describe('Puesta en marcha (sync)', () => {
     await expect(title(page)).toHaveText('Ingresos y gastos fijos')
     await next(page, 'Saltar')
     await expect(title(page)).toHaveText('¿Inviertes?')
-    await next(page, 'Saltar')
+    await setup(page).getByRole('button', { name: 'Sí, lo llevo a mano' }).click()
+    for (const [name, symbol] of [
+      ['Plan de pensiones', ''],
+      ['Fondo indexado', 'VWCE.DE'],
+    ]) {
+      await setup(page).getByLabel('Nombre').fill(name)
+      await setup(page).getByLabel('Valor actual').fill('500')
+      await setup(page).getByLabel('Símbolo (opcional)').fill(symbol)
+      await setup(page).getByRole('button', { name: 'Añadir activo' }).click()
+      await expect(setup(page).getByRole('list', { name: 'Inversiones creadas' })).toContainText(
+        name,
+      )
+    }
+    await next(page)
     await expect(title(page)).toHaveText('Categorías')
     await next(page)
     await expect(title(page)).toHaveText('Listo')
@@ -193,9 +206,12 @@ test.describe('Puesta en marcha (sync)', () => {
       onboardingCompleted: 1,
     })
     const data = await bootstrap(context.request)
-    expect(data.accounts.map(({ name }) => name)).toEqual(['Cuenta nómina'])
+    // Only the investment with no symbol is closed by hand.
+    expect(
+      Object.fromEntries(data.accounts.map((item) => [item.name, Boolean(item.isManualClose)])),
+    ).toEqual({ 'Cuenta nómina': false, 'Plan de pensiones': true, 'Fondo indexado': false })
     expect(data.twrLiquidityAccounts.map(({ accountId }) => accountId)).toEqual([
-      data.accounts[0].id,
+      data.accounts.find(({ name }) => name === 'Cuenta nómina')?.id,
     ])
     await expect(page.locator('#sidebar-sync-status')).toHaveText(/^Sincronizado ·/)
     await tracker.reload()
