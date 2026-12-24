@@ -82,7 +82,7 @@ function show(index: number): void {
 
 const TONE_TEXT = { gain: 'text-gain', loss: 'text-loss', neutral: 'text-text' } as const
 const TONE_PILL = {
-  gain: 'text-gain bg-gain/12',
+  gain: 'text-gain bg-gain/8',
   loss: 'text-loss bg-loss/12',
   neutral: 'text-text bg-text/8',
 } as const

@@ -1,9 +1,10 @@
-import { ALL_MONTHS, monthIndex, type Month } from '../lib/month'
+import { ALL_MONTHS, monthFromDate, monthIndex, type Month } from '../lib/month'
 import { defineStore } from 'pinia'
 
 import { computed, watch } from 'vue'
 
 import { useToast } from '../composables/useToast'
+import { useToday } from '../composables/useToday'
 import { getOrderedCategoriesForType } from '../domain/transactions/categories'
 import { accountIndex } from '../lib/accounts'
 import { categoryById, categoryNameOf } from '../lib/categories'
@@ -175,19 +176,13 @@ const SAVING_ACCOUNTS_MESSAGE =
 const INVESTMENT_OPERATION_MESSAGE =
   'Una inversión necesita su símbolo, sus títulos y su precio: regístrala como compra o venta.'
 
-function currentYear(): number {
-  return Number(todayISO().slice(0, 4))
-}
-
-function todayMonth(): Month {
-  return monthFromISO(todayISO()) ?? 1
-}
-
 export const useMovementsStore = defineStore('movements', () => {
   const financialStateStore = useFinancialStateStore()
   const uiStore = useUiStore()
   const { showToast } = useToast()
   const ui = uiStore.ui
+  const today = useToday()
+  const currentYear = computed(() => today.value.getFullYear())
 
   /**
    * A subscription save that cannot be queued (an unresolved account, above
@@ -251,7 +246,7 @@ export const useMovementsStore = defineStore('movements', () => {
 
   const subscriptions = computed(() => financialStateStore.subscriptions)
 
-  const years = computed(() => registryYears(financialStateStore.transactions, currentYear()))
+  const years = computed(() => registryYears(financialStateStore.transactions, currentYear.value))
 
   /** The selected year's movements under the toolbar filters, by month. */
   const monthGroups = computed(() =>
@@ -272,8 +267,8 @@ export const useMovementsStore = defineStore('movements', () => {
   /** True while the band shows the current month, so it cannot move forward. */
   const isLatestMonth = computed(
     () =>
-      ui.txYear > currentYear() ||
-      (ui.txYear === currentYear() && ui.txFilterMonth >= todayMonth()),
+      ui.txYear > currentYear.value ||
+      (ui.txYear === currentYear.value && ui.txFilterMonth >= monthFromDate(today.value)),
   )
 
   const selectedTransactions = computed(() => {
@@ -318,8 +313,8 @@ export const useMovementsStore = defineStore('movements', () => {
   function setYear(year: number): void {
     ui.txYear = year
     ui.txSelectedIds = []
-    if (year === currentYear()) {
-      ui.txFilterMonth = todayMonth()
+    if (year === currentYear.value) {
+      ui.txFilterMonth = monthFromDate(today.value)
       return
     }
     const months = buildMonthGroups(

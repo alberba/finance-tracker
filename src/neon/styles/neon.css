@@ -320,6 +320,10 @@
 @theme {
   --breakpoint-frame: 61.3125rem;
 
+  /* The focus ring (`outline-accent`): the accent as text, which is the accent
+     itself on the dark themes and reaches 3:1 on the light ones. */
+  --outline-color-accent: var(--color-accent-text);
+
   /* Spacing: one token per relation, not per size (DESIGN.md, Espaciado). The
      closer the relation, the smaller the step; going into a container the
      steps only go down, so a gap never exceeds the padding around it. */

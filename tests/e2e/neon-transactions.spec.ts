@@ -69,6 +69,25 @@ test.describe('Movimientos', () => {
     await page.mouse.up()
   })
 
+  test('al volver a la app otro día, lo de hoy pasa a ayer y sigue el mes que se miraba', async ({
+    page,
+    tracker,
+  }) => {
+    await page.clock.setFixedTime(new Date('2026-03-31T12:00:00Z'))
+    await addMovements(page, tracker, [
+      { id: 'e2e-medianoche', type: 'expense', amount: 10, date: '2026-03-31' },
+    ])
+    const movement = ledger(page).getByRole('button', { name: /^e2e-medianoche/ })
+    await expect(movement).toHaveAccessibleName(/, hoy,/)
+
+    await page.clock.setFixedTime(new Date('2026-04-01T12:00:00Z'))
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+
+    await expect(movement).toHaveAccessibleName(/, ayer,/)
+    await expect(section(page).getByRole('heading', { name: 'Marzo 2026' }).first()).toBeVisible()
+    await expect(section(page).getByRole('button', { name: 'Mes siguiente' })).toBeEnabled()
+  })
+
   test('busca un movimiento por texto y filtra por tipo', async ({ page, tracker }) => {
     await addMovements(page, tracker, [
       { id: 'e2e-filtro-ingreso', type: 'income', amount: 120, date: '2026-03-10' },
@@ -149,9 +168,16 @@ test.describe('Movimientos', () => {
       page,
       (command) => command.action === 'remove' && command.entityType === 'transaction',
     )
+    await page.clock.install()
     await detail(page, 'e2e-borrar').getByRole('button', { name: 'Eliminar' }).click()
     const notice = page.locator('[data-undo-toast]')
     await expect(notice).toContainText('Movimiento eliminado: e2e-borrar')
+    await expect(detail(page, 'e2e-borrar')).toBeHidden()
+    const undo = notice.getByRole('button', { name: 'Deshacer' })
+    await undo.focus()
+    await expect(undo).toBeFocused()
+    await page.clock.fastForward(30_000)
+    await expect(undo).toBeFocused()
     await expect(row(page, 'e2e-borrar')).toHaveCount(0)
     await removed
 
@@ -162,7 +188,7 @@ test.describe('Movimientos', () => {
         command.entityType === 'transaction' &&
         command.data.description === 'e2e-borrar',
     )
-    await notice.getByRole('button', { name: 'Deshacer' }).click()
+    await undo.click()
     await expect(notice).toBeHidden()
     await expect(row(page, 'e2e-borrar')).toBeVisible()
     await restored

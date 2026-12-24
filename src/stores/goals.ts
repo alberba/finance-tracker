@@ -119,7 +119,7 @@ export const useGoalsStore = defineStore('goals', () => {
       'categories',
       [category.id],
       publishCategoryCreate(category),
-      undefined,
+      false,
     )
     return category
   }

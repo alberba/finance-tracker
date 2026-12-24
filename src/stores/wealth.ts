@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { computed } from 'vue'
 
 import { useToast } from '../composables/useToast'
+import { useToday } from '../composables/useToday'
 import type { SnapshotCommitEdit } from '../composables/useSnapshotEdit'
 import { buildWealthViewModel } from '../domain/wealth/view-model'
 import { newId } from '../lib/client/ids'
@@ -18,10 +19,17 @@ export const useWealthStore = defineStore('wealth', () => {
   const uiStore = useUiStore()
   const { showToast } = useToast()
   const ui = uiStore.ui
+  const today = useToday()
 
   const snapshotMonth = computed(() => ui.snapshotMonth)
   const viewModel = computed(() =>
-    buildWealthViewModel(financialStateStore.state, ui.snapshotMonth),
+    buildWealthViewModel(
+      financialStateStore.state,
+      ui.snapshotMonth,
+      financialStateStore.year,
+      undefined,
+      today.value,
+    ),
   )
 
   function setMonth(month: Month): void {

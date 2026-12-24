@@ -20,6 +20,7 @@ import { runClientHttp } from '../../../lib/client/runtime'
 import { fetchBenchmarkCloses } from '../../../services/market-api'
 import { useLiveQuotes } from '../../../composables/useLiveQuotes'
 import { useMediaQuery } from '../../../composables/useMediaQuery'
+import { useToday } from '../../../composables/useToday'
 import { summarizeQuoteStatus } from '../../../domain/investment/quote-status'
 import {
   buildInvestmentDashboardViewModel,
@@ -127,7 +128,8 @@ const returns = computed(() => {
   }
 })
 
-const periods = computed(() => periodOptions(state.value.year, new Date()))
+const today = useToday()
+const periods = computed(() => periodOptions(state.value.year, today.value))
 const period = computed(() => periods.value.find((option) => option.value === month.value))
 const figures = computed(() => {
   const [result, value, invested] = periodFigures(vm.value, method.value, {

@@ -202,9 +202,12 @@ onMounted(markAuthenticationReady)
         type="password"
         :autocomplete="mode === 'password' ? 'current-password' : 'new-password'"
         :minlength="mode === 'password' ? 8 : 12"
+        :aria-describedby="mode === 'register' ? 'access-password-rule' : undefined"
         required
       />
-      <p v-if="mode === 'register'" class="text-meta text-muted">Al menos 12 caracteres.</p>
+      <p v-if="mode === 'register'" id="access-password-rule" class="text-meta text-muted">
+        Al menos 12 caracteres.
+      </p>
       <p v-if="mode === 'recover'" class="text-meta text-muted">Se cerrarán las demás sesiones.</p>
       <NeonButton
         variant="primary"

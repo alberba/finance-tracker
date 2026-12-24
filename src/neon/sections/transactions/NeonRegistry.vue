@@ -6,6 +6,7 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, w
 import { useMediaQuery } from '../../../composables/useMediaQuery'
 import { useMovementDetailRequest } from '../../../composables/useMovementDetailRequest'
 import { useMovementSetRequest, type MovementSet } from '../../../composables/useMovementSetRequest'
+import { useToday } from '../../../composables/useToday'
 import {
   accountingYear,
   buildMonthGroups,
@@ -151,7 +152,8 @@ useScreenDiagnostic('transactions', () => {
   return { subview: 'registry', year: ui.txYear, month: ui.txFilterMonth, options, checks }
 })
 
-const today = todayISO()
+const day = useToday()
+const today = computed(() => todayISO(day.value))
 // The movements asked for alone show whatever their year; the summary stays in its own.
 const ledgerYears = computed(() => {
   const { only } = extra.value
@@ -174,7 +176,7 @@ const months = computed(() =>
   ledgerYears.value.flatMap(({ year, groups: shownGroups }) =>
     buildLedgerMonths(shownGroups, {
       year,
-      today,
+      today: today.value,
       currency: currency.value,
       categories: financialStateStore.state.categories,
       accountName: accountName,
@@ -256,7 +258,7 @@ const monthTitle = computed(() => formatMonthYear(ui.txFilterMonth, ui.txYear))
 
 const monthLine = computed(() => ({
   count: monthLineCount(monthRows.value, ui.txFilters.types),
-  cells: monthCells(groups.value, ui.txYear, today, ui.txFilters.types, currency.value),
+  cells: monthCells(groups.value, ui.txYear, today.value, ui.txFilters.types, currency.value),
   previousYear: Math.max(...movementsStore.years.filter((year) => year < ui.txYear)),
   nextYear: Math.min(...movementsStore.years.filter((year) => year > ui.txYear)),
 }))
@@ -306,7 +308,7 @@ const openId = computed(() => (detailOpen.value ? (detailMovement.value?.id ?? n
 
 // The comparison is against this year's budget: only what counts in this year compares with it.
 function plannedFor(tx: Transaction, year: number): number {
-  if (year !== Number(today.slice(0, 4))) return 0
+  if (year !== Number(today.value.slice(0, 4))) return 0
   if (!tx.categoryId) return 0
   return plannedAmount(financialStateStore.budgetCells, tx.categoryId, year, tx.month)
 }
@@ -417,6 +419,8 @@ watch(extra, () => movementsStore.clearSelection())
 // Pressing a row's icon selects it and enters the selection; it ends with the
 // bulk bar's close button or when the last row is unselected.
 function selectRow(id: string): void {
+  // The undo notice would cover the bulk bar.
+  undoOpen.value = false
   detailOpen.value = false
   movementsStore.setSelected(id, true)
   selecting.value = true

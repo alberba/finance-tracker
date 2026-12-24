@@ -8,8 +8,10 @@ import type { AccountKind } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useSettingsStore } from '../../../stores/settings'
 import { useEntityActions } from '../../sections/settings/entity-actions'
+import NeonFieldError from '../../ui/NeonFieldError.vue'
 import NeonFigure from '../../ui/NeonFigure.vue'
 import NeonSwitch from '../../ui/NeonSwitch.vue'
+import { useFieldError } from '../../ui/field-error'
 import { FRAME_QUERY } from '../../ui/sheet-drag'
 
 // The accounts, or the investments, created in the wizard: one row each, and
@@ -19,7 +21,7 @@ const props = defineProps<{ kind: Extract<AccountKind, 'cash' | 'investment'> }>
 
 const financial = useFinancialStateStore()
 const settingsStore = useSettingsStore()
-const { words, add } = useEntityActions(props.kind)
+const { words, nameProblem, balanceProblem, add } = useEntityActions(props.kind)
 const { formatMoney } = useMoneyFormatter()
 const desktopFrame = useMediaQuery(FRAME_QUERY)
 
@@ -30,12 +32,18 @@ const liquidity = computed(() => new Set(financial.state.twrLiquidityAccountIds)
 const name = ref('')
 const balance = ref('')
 const symbol = ref('')
+const fieldError = useFieldError({ name, balance })
 const liquid = ref(true)
 // On a phone the form stays folded behind «Añadir» until it is needed.
 const formOpen = ref(rows.value.length === 0)
 const showForm = computed(() => desktopFrame.value || formOpen.value)
 
 function submit(): void {
+  const wrongName = nameProblem(name.value)
+  if (wrongName) return fieldError.refuse('name', wrongName)
+  // It may be left empty: it starts at zero.
+  const wrongBalance = balance.value.trim() ? balanceProblem(balance.value) : null
+  if (wrongBalance) return fieldError.refuse('balance', wrongBalance)
   if (!add(name.value, balance.value, symbol.value)) return
   const created = rows.value.at(-1)
   if (created && isAccounts && liquid.value) settingsStore.setLiquidity(created.id, true)
@@ -48,7 +56,7 @@ function submit(): void {
 }
 
 const FIELD =
-  'border-ctrl-line bg-panel text-text rounded-field min-h-[46px] w-full min-w-0 border px-group text-[16px] font-bold placeholder:text-faint placeholder:font-semibold'
+  'border-ctrl-line bg-panel text-text rounded-field aria-invalid:border-loss min-h-[46px] w-full min-w-0 border px-group text-[16px] font-bold placeholder:text-faint placeholder:font-semibold'
 const LABEL = 'text-muted text-[13px] font-bold'
 </script>
 
@@ -91,15 +99,22 @@ const LABEL = 'text-muted text-[13px] font-bold'
           <span :class="LABEL">Nombre</span>
           <input
             v-model="name"
+            v-bind="fieldError.attrs('name')"
             :class="FIELD"
             autocomplete="off"
             :placeholder="isAccounts ? 'Por ejemplo, Cuenta nómina' : 'Por ejemplo, Fondo indexado'"
           />
         </label>
+        <!-- Under the field; on the desktop, in a row of its own so no column moves. -->
+        <NeonFieldError
+          v-bind="fieldError.shown('name')"
+          class="frame:order-1 frame:col-span-full -mbs-item"
+        />
         <label class="gap-item grid">
           <span :class="LABEL">{{ isAccounts ? 'Saldo actual' : 'Valor actual' }}</span>
           <input
             v-model="balance"
+            v-bind="fieldError.attrs('balance')"
             :class="FIELD"
             class="text-end"
             inputmode="decimal"
@@ -107,6 +122,10 @@ const LABEL = 'text-muted text-[13px] font-bold'
             placeholder="0,00"
           />
         </label>
+        <NeonFieldError
+          v-bind="fieldError.shown('balance')"
+          class="frame:order-1 frame:col-span-full -mbs-item"
+        />
         <div
           v-if="isAccounts"
           class="text-soft gap-sibling flex min-h-[46px] items-center text-[14px] font-bold"

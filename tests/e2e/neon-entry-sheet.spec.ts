@@ -25,8 +25,14 @@ test.describe('Mini modal de alta', () => {
     await tracker.goto()
 
     const hint = page.locator('[data-entry-shortcut]')
+    await expect(tracker.dashboardEntryButton).toHaveAttribute(
+      'aria-keyshortcuts',
+      /Control\+Enter/,
+    )
     await page.keyboard.down('Meta')
     await expect(hint).toBeVisible()
+    // Ctrl silences the screen reader: the hint must not make it speak again.
+    await expect(page.locator('[aria-live]').filter({ has: hint })).toHaveCount(0)
     await page.keyboard.up('Meta')
     await expect(hint).toBeHidden()
     await page.keyboard.press('Meta+Enter')
@@ -171,6 +177,39 @@ test.describe('Mini modal de alta', () => {
     const amount = sheet(page).getByRole('textbox', { name: 'Importe' })
     await amount.pressSequentially('e1.234.567,89')
     await expect(amount).toHaveValue('1.234.567,89')
+  })
+
+  test('con un teclado físico en el móvil, los puntos de millar no se toman por decimales', async ({
+    page,
+    tracker,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 })
+    await tracker.goto()
+    await page.locator('[data-fab-apuntar]').click()
+
+    const amount = sheet(page).getByRole('textbox', { name: 'Importe' })
+    await amount.pressSequentially('1234567.89')
+    await expect(amount).toHaveValue('1.234.567,89')
+    // It shrinks to stay whole, with its currency sign.
+    const currency = amount.locator('xpath=preceding-sibling::span')
+    expect((await currency.boundingBox())!.x).toBeGreaterThanOrEqual(0)
+
+    for (let key = 0; key < 4; key += 1) await amount.press('Backspace')
+    await expect(amount).toHaveValue('123.456')
+    await amount.press('ArrowLeft')
+    await amount.press('Backspace')
+    await expect(amount).toHaveValue('12.346')
+    await amount.pressSequentially('0')
+    await expect(amount).toHaveValue('123.406')
+    // Erasing goes past the dot, and what is pasted joins the figure that was there.
+    for (let key = 0; key < 3; key += 1) await amount.press('Backspace')
+    await expect(amount).toHaveValue('126')
+    await amount.press('ControlOrMeta+a')
+    await amount.press('ControlOrMeta+c')
+    await amount.press('End')
+    await amount.press('ControlOrMeta+v')
+    await amount.press('ControlOrMeta+v')
+    await expect(amount).toHaveValue('126.126.126')
   })
 
   test('cancelar no guarda nada y la hoja reabre vacía y arriba', async ({ page, tracker }) => {

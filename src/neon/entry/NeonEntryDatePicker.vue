@@ -5,6 +5,7 @@ import { formatLongDate } from '../../lib/format'
 import type { Month } from '../../lib/month'
 import { todayISO } from '../../scripts/utils'
 import { ENTRY_FIELD_CLASS, ENTRY_LABEL_CLASS } from './entry-types'
+import NeonFieldError from '../ui/NeonFieldError.vue'
 import NeonEntryPicker from './NeonEntryPicker.vue'
 
 const CALENDAR_ICON = 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5'
@@ -286,9 +287,11 @@ defineExpose({ validate })
           </option>
         </select>
       </label>
-      <p v-if="invalid" :id="errorId" class="text-loss col-span-full text-[12px]" role="alert">
-        Escribe una fecha válida en formato DD/MM/AAAA.
-      </p>
+      <NeonFieldError
+        :id="errorId"
+        :message="invalid ? 'Escribe una fecha válida en formato DD/MM/AAAA.' : ''"
+        class="col-span-full"
+      />
     </div>
   </div>
 </template>

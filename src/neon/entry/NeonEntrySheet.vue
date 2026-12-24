@@ -22,7 +22,9 @@ import NeonEntryPicker from './NeonEntryPicker.vue'
 import NeonChoiceMenu from '../ui/NeonChoiceMenu.vue'
 import { createBackdropDismiss } from '../ui/dialog-backdrop'
 import { FLICK_WINDOW_MS, releaseVelocity, shouldCloseSheet, TAP_SLOP } from '../ui/sheet-drag'
+import NeonFieldError from '../ui/NeonFieldError.vue'
 import NeonScrollArea from '../ui/NeonScrollArea.vue'
+import { useFieldError } from '../ui/field-error'
 
 // New movements open as a modal on the desktop and fill the screen on a phone.
 // Pending movements keep their review sheet, including the investment operation
@@ -128,6 +130,7 @@ const {
   fromShown,
   save,
 } = useEntryForm({
+  refuse: (field, message) => fieldError.refuse(field, message),
   validateDate: () => datePicker.value?.validate() ?? false,
   saveInvestment,
   afterReset: () => {
@@ -136,6 +139,14 @@ const {
   },
   investmentOnly: () => investmentOnly.value,
 })
+const fieldError = useFieldError({
+  amount: () => form.amount,
+  description: () => form.description,
+  units: () => form.units,
+  unitPrice: () => form.unitPrice,
+})
+// Another type asks for other fields: the refused one may no longer be there.
+watch(() => form.type, fieldError.clear, { flush: 'sync' })
 
 function decideInvestmentSetup(): void {
   // Opened on an account, that one will do even when it is archived.
@@ -212,9 +223,35 @@ function onAmountKey(event: KeyboardEvent): void {
   }
 }
 
+/**
+ * An edit in the full screen's figure. The dots around what was typed or pasted
+ * are the thousands we put there; the ones inside it may be its decimal sign.
+ */
+function editAmount(input: HTMLInputElement, event: InputEvent): boolean {
+  const caret = input.selectionStart ?? input.value.length
+  const added = event.data ?? ''
+  // The browser may keep back what was pasted, or drop its line break.
+  if (!added && !event.inputType.startsWith('delete')) return false
+  if (!input.value.slice(0, caret).endsWith(added)) return false
+  const before = input.value.slice(0, caret - added.length).replaceAll('.', '')
+  const after = input.value.slice(caret).replaceAll('.', '')
+  const amount = `${before}${fromShown(added.replace(/\s/g, ''))}${after}`
+  if (/^\d*(?:,\d*)?$/.test(amount)) form.amount = amount.replace(/^0+(?=\d)/, '')
+
+  const shown = amountShown.value
+  input.value = shown
+  // The caret keeps the same digits after it, and a deletion crosses the dot.
+  let position = shown.length
+  for (let left = after.length; left > 0 && position > 0;) if (shown[--position] !== '.') left -= 1
+  if (event.inputType === 'deleteContentBackward' && shown[position - 1] === '.') position -= 1
+  input.setSelectionRange(position, position)
+  return true
+}
+
 function updateAmount(event: Event): void {
   const input = event.target
   if (!(input instanceof HTMLInputElement)) return
+  if (full.value && event instanceof InputEvent && editAmount(input, event)) return
   const compact = input.value.replace(/\s/g, '')
   if (/^\d*(?:[.,]\d*)?$|^\d{1,3}(?:\.\d{3})+(?:\.\d{0,3}|,\d*)?$/.test(compact)) {
     form.amount = full.value ? fromShown(compact) : input.value
@@ -422,6 +459,7 @@ function present(): void {
     !pending.value && (investmentPreset.value !== null || uiStore.ui.activeSection === 'investment')
   narrow.value = !window.matchMedia('(width >= 61.3125rem)').matches
   openings.value++
+  fieldError.clear()
   if (pending.value) fillFromPending(pending.value)
   else resetForNew(undefined, fromInvestment.value)
   decideInvestmentSetup()
@@ -746,10 +784,11 @@ const labelClass = ENTRY_LABEL_CLASS
           >
             {{ dateLine }}
           </p>
-          <!-- The figure is the screen: centred, and it shrinks as it grows. -->
+          <!-- The figure is the screen: centred, and it shrinks as it grows. The input clips
+               its last digit with a tighter tracking. -->
           <label
             ref="figureLine"
-            class="font-display pbs-sibling gap-x-bond flex h-[calc(44px*1.1+0.75rem)] w-full [scrollbar-width:none] items-center [justify-content:safe_center] overflow-x-auto leading-[1.1] font-semibold tracking-[-0.06em] tabular-nums *:shrink-0"
+            class="font-display pbs-sibling gap-x-bond flex h-[calc(44px*1.1+0.75rem)] w-full [scrollbar-width:none] items-center [justify-content:safe_center] overflow-x-auto leading-[1.1] font-semibold tracking-[-0.025em] tabular-nums *:shrink-0"
             :class="
               figureClipped && '[mask-image:linear-gradient(to_right,transparent,black_3rem)]'
             "
@@ -772,8 +811,9 @@ const labelClass = ENTRY_LABEL_CLASS
               inputmode="none"
               :placeholder="calcTerms.length ? '' : '0'"
               aria-label="Importe"
-              class="caret-accent placeholder:text-muted field-sizing-content max-w-full min-w-[0.62em] rounded-lg bg-transparent p-0 text-center outline-none"
+              class="caret-accent placeholder:text-muted field-sizing-content min-w-[0.62em] rounded-lg bg-transparent p-0 text-center outline-none"
               :class="calcTerms.length > 0 && 'text-muted'"
+              v-bind="fieldError.attrs('amount')"
               @input="updateAmount"
               @keydown="onAmountKey"
             />
@@ -784,6 +824,7 @@ const labelClass = ENTRY_LABEL_CLASS
               </span>
             </template>
           </label>
+          <NeonFieldError v-bind="fieldError.shown('amount')" class="-mbs-item text-center" />
 
           <div class="-mbe-item gap-item grid grid-cols-2">
             <NeonEntryPicker
@@ -926,6 +967,7 @@ const labelClass = ENTRY_LABEL_CLASS
                   ? 'outline-accent text-[32px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
                   : 'caret-accent text-[34px] font-semibold outline-2 outline-transparent'
               "
+              v-bind="fieldError.attrs('amount')"
               @input="updateAmount"
             />
             <span
@@ -936,6 +978,7 @@ const labelClass = ENTRY_LABEL_CLASS
             </span>
           </span>
         </label>
+        <NeonFieldError v-if="!full" v-bind="fieldError.shown('amount')" class="-mbs-item" />
 
         <label v-if="editing" :class="labelClass">
           Descripción
@@ -944,9 +987,11 @@ const labelClass = ENTRY_LABEL_CLASS
             name="description"
             maxlength="140"
             :placeholder="editing ? '' : 'Opcional'"
+            v-bind="fieldError.attrs('description')"
             :class="fieldClass"
           />
         </label>
+        <NeonFieldError v-bind="fieldError.shown('description')" class="-mbs-item" />
 
         <div v-if="editing" class="gap-sibling grid grid-cols-[repeat(2,minmax(0,1fr))]">
           <label :class="labelClass">
@@ -1108,7 +1153,13 @@ const labelClass = ENTRY_LABEL_CLASS
           </label>
           <label :class="labelClass">
             Títulos
-            <input v-model="form.units" name="units" inputmode="decimal" :class="fieldClass" />
+            <input
+              v-model="form.units"
+              name="units"
+              inputmode="decimal"
+              v-bind="fieldError.attrs('units')"
+              :class="fieldClass"
+            />
           </label>
           <label :class="labelClass">
             Precio por título
@@ -1116,9 +1167,12 @@ const labelClass = ENTRY_LABEL_CLASS
               v-model="form.unitPrice"
               name="unitPrice"
               inputmode="decimal"
+              v-bind="fieldError.attrs('unitPrice')"
               :class="fieldClass"
             />
           </label>
+          <NeonFieldError v-bind="fieldError.shown('units')" class="col-span-full" />
+          <NeonFieldError v-bind="fieldError.shown('unitPrice')" class="col-span-full" />
           <label :class="labelClass">
             Comisiones
             <input v-model="form.fee" name="fee" inputmode="decimal" :class="fieldClass" />

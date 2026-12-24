@@ -109,7 +109,7 @@ defineExpose({ close })
       :data-filter-chip="name"
       @click="open = !open"
     >
-      <span :class="active || open ? 'opacity-75' : 'text-muted'">{{ name }}</span>
+      <span :class="!active && !open && 'text-muted'">{{ name }}</span>
       <span class="min-w-0 flex-1 truncate text-start">{{ value }}</span>
       <svg
         class="size-4 flex-none motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out"
