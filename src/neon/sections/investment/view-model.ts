@@ -581,9 +581,9 @@ export interface Card {
   rows: readonly CardRow[]
 }
 
-/** «Caídas máximas»: the worst fall, what it meant in euros on the peak and its recovery. */
+/** «Caídas máximas»: the worst fall, what it meant in euros on the peak and its recovery; empty without one. */
 export function dropRows(drawdown: Drawdown | null, values: readonly number[]): CardRow[] {
-  if (!drawdown) return [{ label: 'Sin caídas de más del 5 %', value: '—', tone: 'neutral' }]
+  if (!drawdown) return []
   const months = drawdown.recovery === null ? null : drawdown.recovery - drawdown.peak
   return [
     { label: 'Peor caída', value: signedPct(drawdown.depth * 100), tone: 'loss' },
@@ -746,13 +746,14 @@ export function sortByKey<T>(
 
 /**
  * «Comisiones»: what the year's investment movements paid in fees up to the
- * analysed month, and that against what went in.
+ * analysed month, and that against what went in; empty when it was nothing.
  */
 export function feeRows(state: State, month: Month, investedCapital: number): CardRow[] {
   const prefix = `${state.year}-`
   const fees = state.transactions
     .filter((tx) => isTrade(tx.type) && tx.date.startsWith(prefix) && tx.month <= month)
     .reduce((sum, tx) => sum + convertedFee(tx), 0)
+  if (round2(fees) === 0) return []
   return [
     { label: `Pagadas en ${state.year}`, value: formatMoney(round2(fees)), tone: 'neutral' },
     {
@@ -761,6 +762,32 @@ export function feeRows(state: State, month: Month, investedCapital: number): Ca
       tone: 'neutral',
     },
   ]
+}
+
+/** The cards with something to tell, and one line for the ones without («Sin comisiones en 2026»). */
+export function coverCards(
+  drops: readonly CardRow[],
+  fees: readonly CardRow[],
+  year: number,
+): { cards: Card[]; quiet: string } {
+  const all = [
+    {
+      id: 'investment-drops',
+      title: 'Caídas máximas',
+      rows: drops,
+      none: 'Sin caídas de más del 5 %',
+    },
+    { id: 'investment-fees', title: 'Comisiones', rows: fees, none: `Sin comisiones en ${year}` },
+  ]
+  return {
+    cards: all
+      .filter((card) => card.rows.length)
+      .map(({ id, title, rows }) => ({ id, title, rows })),
+    quiet: all
+      .filter((card) => !card.rows.length)
+      .map((card) => card.none)
+      .join(' · '),
+  }
 }
 
 export interface QuoteNotice {

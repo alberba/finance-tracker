@@ -244,17 +244,6 @@ async function createBalanceSql(
   return toBalanceRow(row)
 }
 
-async function removeBalanceSql(db: Db, userId: string, id: string): Promise<boolean> {
-  const existing = await getBalanceSql(db, userId, id)
-  if (!existing) {
-    return false
-  }
-  await db
-    .delete(snapshotBalances)
-    .where(and(eq(snapshotBalances.id, id), eq(snapshotBalances.userId, userId)))
-  return true
-}
-
 /** Replaces every balance of a snapshot with `inputs`, atomically within the caller's transaction. */
 async function replaceBalancesSql(
   db: Db,
@@ -321,6 +310,5 @@ export const listBalancesBySnapshot = lift(listBalancesBySnapshotSql)
 export const listBalancesBySnapshots = lift(listBalancesBySnapshotsSql)
 export const getBalance = lift(getBalanceSql)
 export const createBalance = lift(createBalanceSql)
-export const removeBalance = lift(removeBalanceSql)
 export const replaceBalances = lift(replaceBalancesSql)
 export const bulkInsertBalances = lift(bulkInsertBalancesSql)
