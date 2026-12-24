@@ -12,7 +12,7 @@ import type { NeonDashboardViewModel } from './view-model'
 // month's, and leaving it brings the current month back. The three rows are
 // the month itself, so they always show; the pace is what gives way when the
 // box is short (DESIGN.md, «Inicio en escritorio»).
-defineProps<{ month: NeonDashboardViewModel['month']; pendingCount: number }>()
+defineProps<{ month: NeonDashboardViewModel['month'] }>()
 
 /** The bar being read: its row and its place among the six months. */
 const reading = ref<{ kind: string; index: number } | null>(null)
@@ -44,7 +44,7 @@ const TONE_TEXT = { gain: 'text-gain', loss: 'text-loss', neutral: 'text-text' }
         data-dashboard-left
       />
       <span class="text-muted text-note text-pretty">
-        de los {{ month.income }} que han entrado<template v-if="pendingCount">
+        de los {{ month.income }} que han entrado<template v-if="month.pendingNote">
           · {{ month.pendingNote }}</template
         >
       </span>

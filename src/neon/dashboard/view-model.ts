@@ -104,7 +104,8 @@ export interface NeonDashboardViewModel {
     leftLabel: string
     left: { text: string; tone: FigureTone }
     income: string
-    pendingNote: string
+    /** What waits for a yes in this month alone; null when nothing does. */
+    pendingNote: string | null
     split: {
       segments: Array<{ key: 'expense' | 'investment' | 'unspent'; weight: number }>
       label: string
@@ -116,6 +117,8 @@ export interface NeonDashboardViewModel {
   }
   pending: {
     count: number
+    /** The month's amount when every pending is of the shown month, their number otherwise. */
+    note: string
     items: Array<{ id: string; description: string; amount: string; due: string; tone: FigureTone }>
     moreLabel: string | null
   }
@@ -293,8 +296,18 @@ export function buildNeonDashboardViewModel({
   const monthName = formatMonthName(period.month)
   const totals = monthTotals(state.transactions, period.year, period.month)
   const left = totals.net
-  const pendingTotal = round2(pending.reduce((sum, item) => sum + signedAmount(item), 0))
   const pendingCount = pending.length
+  const monthPending = pending.filter(({ occurrenceDate, accountingMonth }) =>
+    inPeriod(
+      {
+        date: occurrenceDate,
+        month: accountingMonth ?? (Number(occurrenceDate.slice(5, 7)) as Month),
+      },
+      period,
+    ),
+  )
+  const monthPendingTotal = round2(monthPending.reduce((sum, item) => sum + signedAmount(item), 0))
+  const pendingNote = monthPending.length ? `${signed(monthPendingTotal)} por confirmar` : null
 
   const firstRecord = firstRecordedMonth(state, period)
   const rangeBounds = {
@@ -331,7 +344,7 @@ export function buildNeonDashboardViewModel({
       leftLabel: period.phase === 'closed' ? 'Te quedaron' : 'Te quedan',
       left: { text: money(left), tone: left < 0 ? 'loss' : 'neutral' },
       income: money(totals.income),
-      pendingNote: pendingCount ? `${signed(pendingTotal)} por confirmar` : 'nada por confirmar',
+      pendingNote,
       split: incomeSplit(totals),
       rows: monthRows(state.transactions, period, money, signed),
       pace: spendingPace(state.transactions, period, today),
@@ -339,6 +352,10 @@ export function buildNeonDashboardViewModel({
     },
     pending: {
       count: pendingCount,
+      note:
+        pendingNote && monthPending.length === pendingCount
+          ? pendingNote
+          : `${pendingCount} por confirmar`,
       items: pending.slice(0, PENDING_SHOWN).map((item) => {
         const amount = signedAmount(item)
         return {

@@ -274,7 +274,6 @@ function search(): void {
         <DashboardMonthCard
           v-else-if="item.id === 'month'"
           :month="viewModel.month"
-          :pending-count="viewModel.pending.count"
           class="h-full"
         />
         <DashboardRecentCard

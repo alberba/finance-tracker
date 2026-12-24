@@ -568,7 +568,7 @@ const PRESS =
       </span>
       <span class="flex min-w-0 flex-1 flex-col">
         <span id="dashboard-pending-note" class="text-[15px] font-bold">{{
-          month.pendingNote
+          viewModel.pending.note
         }}</span>
         <span id="dashboard-pending-line" class="text-muted text-meta truncate">{{
           pendingLine
