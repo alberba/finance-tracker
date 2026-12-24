@@ -93,7 +93,6 @@ function toggleAccount(kind: AccountKind, id: string): void {
       <NeonWealthMix
         :segments="mix.segments"
         :label="mix.label"
-        layout="list"
         class="motion-safe:animate-rise motion-safe:[animation-delay:140ms]"
       />
     </div>

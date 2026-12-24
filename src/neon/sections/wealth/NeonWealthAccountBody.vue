@@ -6,7 +6,8 @@ import NeonFigure from '../../ui/NeonFigure.vue'
 import type { AccountDetail, FigureTone } from './view-model'
 
 // One account, asset or debt month by month: its balance and how it moved from
-// the month before, a bar per month (pick one to read it) and three figures.
+// the month before, a bar per month (pick one to read it), four figures
+// and where the balance comes from.
 // The desktop shows it in a popover beside its row of «Lo que tienes», the
 // phone in the shared detail panel.
 const props = defineProps<{ detail: AccountDetail }>()
@@ -85,7 +86,7 @@ const TONE_CLASS: Record<FigureTone, string> = {
       </button>
     </div>
 
-    <div class="frame:grid-cols-3 gap-item grid grid-cols-1">
+    <div class="frame:grid-cols-2 gap-item grid grid-cols-1">
       <div
         v-for="tile in detail.tiles"
         :key="tile.label"
@@ -99,5 +100,7 @@ const TONE_CLASS: Record<FigureTone, string> = {
         >
       </div>
     </div>
+
+    <p v-if="detail.origin" class="text-muted text-meta">{{ detail.origin }}</p>
   </div>
 </template>
