@@ -228,7 +228,7 @@ const BLEED = '-mx-gutter'
        for screen readers and focus. -->
   <div
     v-else
-    class="-mt-gutter -mb-card flex h-[calc(100dvh-144px-var(--demo-banner-height,0px)-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] min-h-136 min-w-0 flex-col"
+    class="-mt-gutter -mb-card flex h-[calc(100dvh-144px-var(--demo-inset,0px)-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] min-h-136 min-w-0 flex-col"
   >
     <h1 id="investment-title" tabindex="-1" class="sr-only">Inversión</h1>
     <header
