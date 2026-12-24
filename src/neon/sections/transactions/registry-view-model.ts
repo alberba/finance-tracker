@@ -326,6 +326,38 @@ export function olderMonthsLabel(hidden: MonthGroup[]): string {
   return `Ver ${formatMonthName(hidden[0].month).toLowerCase()} y anteriores · ${plural(count, 'movimiento', 'movimientos')}`
 }
 
+/** Rows the ledger adds at a time: more at once and the page stops responding. */
+export const LEDGER_BATCH = 100
+
+/** How many rows come before a month; none when the ledger does not hold it. */
+export function rowsBeforeMonth(months: readonly LedgerMonthView[], key: string): number {
+  const index = months.findIndex((month) => month.key === key)
+  return index < 0 ? 0 : shownIds(months.slice(0, index)).length
+}
+
+/** The first `limit` rows, under their months and days: counts and nets stay those of the whole. */
+export function firstRows(months: readonly LedgerMonthView[], limit: number): LedgerMonthView[] {
+  const shown: LedgerMonthView[] = []
+  let left = limit
+  for (const month of months) {
+    const days: LedgerDayView[] = []
+    for (const day of month.days) {
+      if (left <= 0) break
+      days.push(day.rows.length > left ? { ...day, rows: day.rows.slice(0, left) } : day)
+      left -= day.rows.length
+    }
+    if (days.length) shown.push({ ...month, days })
+  }
+  return shown
+}
+
+/** The button that shows the next batch: «Ver más · quedan 1734 movimientos». */
+export function moreRowsLabel(total: number, limit: number): string {
+  const rest = total - limit
+  if (rest <= 0) return ''
+  return `Ver más · ${rest === 1 ? 'queda' : 'quedan'} ${plural(rest, 'movimiento', 'movimientos')}`
+}
+
 export interface FilterSummary {
   label: string
   total: string
@@ -756,7 +788,7 @@ export function monthLineCount(rows: readonly Transaction[], types: string[]): s
 
 // --- Selection and bulk actions ---------------------------------------------
 
-/** Ids of every row the ledger shows, in order: what «Seleccionar todo» picks. */
+/** Ids of every row, in order, also those behind «Ver más»: what «Seleccionar todo» picks. */
 export function shownIds(months: readonly LedgerMonthView[]): string[] {
   return months.flatMap((month) => month.days.flatMap((day) => day.rows.map((row) => row.id)))
 }

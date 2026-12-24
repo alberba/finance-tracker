@@ -180,6 +180,42 @@ test.describe('Movimientos', () => {
     await expect(month(page, 'Enero 2026')).toBeVisible()
   })
 
+  test('muestra muchas coincidencias por tandas y «Seleccionar todo» las coge todas', async ({
+    page,
+    tracker,
+  }) => {
+    await addMovements(
+      page,
+      tracker,
+      Array.from({ length: 130 }, (_, index) => ({
+        id: `e2e-tanda-${index}`,
+        type: 'expense',
+        amount: 1,
+        date: `2026-03-${String(1 + (index % 15)).padStart(2, '0')}`,
+      })),
+    )
+    await tracker.transactionSearch.fill('e2e-tanda')
+    await expect(tracker.transactionRows).toHaveCount(100)
+    await expect(month(page, 'Marzo 2026')).toContainText('130 movimientos')
+
+    await ledger(page)
+      .getByRole('button', { name: /^Seleccionar / })
+      .first()
+      .click()
+    const bar = section(page).getByRole('region', { name: 'Acciones sobre la selección' })
+    await bar.getByRole('button', { name: 'Seleccionar todo' }).click()
+    await expect(bar).toContainText('130 seleccionados')
+    await expect(bar).toContainText('−130,00 €')
+
+    // From the keyboard, the focus goes on at the first of the new rows.
+    await section(page)
+      .getByRole('button', { name: 'Ver más · quedan 30 movimientos' })
+      .press('Enter')
+    await expect(tracker.transactionRows).toHaveCount(130)
+    await expect(tracker.transactionRows.nth(100)).toBeFocused()
+    await expect(section(page).getByRole('button', { name: /^Ver más/ })).toHaveCount(0)
+  })
+
   test('exporta el informe de un periodo como PDF y CSV', async ({ page, tracker }) => {
     await page.goto('/movimientos')
     await tracker.open('transactions')
