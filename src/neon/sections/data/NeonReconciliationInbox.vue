@@ -8,6 +8,7 @@ import { useReconciliationStore } from '../../../stores/reconciliation'
 import { useSyncStore } from '../../../stores/sync'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonCard from '../../ui/NeonCard.vue'
+import NeonDisclosure from '../../ui/NeonDisclosure.vue'
 import { reconciliationReviewViews } from './reconciliation-view-model'
 
 // Conciliación (#664): external records waiting for an explicit decision.
@@ -97,6 +98,9 @@ function resolve(operationId: string, decision: ReconciliationReviewDecision): v
             <dd class="text-end font-bold break-words">{{ field.value }}</dd>
           </template>
         </dl>
+        <NeonDisclosure v-if="review.externalId" label="Identificador">
+          <p class="text-muted text-note font-mono break-all">{{ review.externalId }}</p>
+        </NeonDisclosure>
         <section
           v-if="review.linked"
           class="gap-item grid"
