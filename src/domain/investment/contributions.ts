@@ -1,44 +1,81 @@
-import { computeContributionMetrics } from '../../lib/finance-core'
 import { ALL_MONTHS, type Month } from '../../lib/month'
 import { deriveContributionFlow, toSnapshotDate } from '../../scripts/contribution-workflow'
-import type { Contribution, State } from '../../scripts/types'
-import { parseFloatSafe, round2 } from '../../scripts/utils'
+import type { State } from '../../scripts/types'
+import { round2 } from '../../scripts/utils'
 import {
+  ACCOUNT_START,
   accountLedgers,
   bookValue,
-  investedCapital,
   investmentLedgers,
   monthEnd,
   type AccountLedger,
 } from './account-ledger'
 import { twrLiquidityAccounts } from './calculations'
 
-const sumOf = <T>(items: readonly T[], amount: (item: T) => number) =>
-  round2(items.reduce((sum, item) => sum + amount(item), 0))
+// La rentabilidad por tiempo (TWR): la de cada tramo entre dos cierres,
+// encadenada. En cada tramo, Dietz modificado: lo que ganó la cartera entre el
+// capital que tuvo trabajando, con cada euro pesado por los días que estuvo.
+//
+//   r = (final − inicial − flujos) / max(inicial, inicial + Σ peso × flujo)
+//
+// Es una estimación: no se sabe lo que valía la cartera el día de cada compra.
+// Límite conocido: un interés o un dividendo cobrado en una cuenta de liquidez
+// cuenta como dinero que entra, no como ganancia.
 
-/** The contributions saved with a date, one per date; the last one wins. */
-function savedContributions(state: State): Contribution[] {
-  const byDate = new Map<string, Contribution>()
-  for (const item of state.contributions) {
-    const date = String(item.portfolioDate || item.date || '').trim()
-    if (!date) continue
-    const derived = deriveContributionFlow(item)
-    const flow = round2(derived.flow)
-    byDate.set(date, {
-      id: String(item.id || `contrib-${date}`),
-      date,
-      amount: round2(parseFloatSafe(item.amount, flow)),
-      portfolioDate: date,
-      portfolioValue: round2(parseFloatSafe(item.portfolioValue, 0)),
-      flow,
-      flowAllocations: derived.allocations,
-      flowSource: derived.flowSource,
-      warnings: Array.isArray(item.warnings)
-        ? item.warnings.map((entry: unknown) => String(entry || '').trim()).filter(Boolean)
-        : [],
-    })
+/** A day the whole portfolio has a known value. */
+interface ValuePoint {
+  /** The month end it stands for (`monthEnd`). */
+  at: number
+  date: string
+}
+
+/** Money in (positive) or out of the portfolio on a day. */
+interface Flow {
+  date: string
+  amount: number
+}
+
+const dayNumber = (date: string) => Date.parse(`${date.slice(0, 10)}T00:00:00Z`) / 86_400_000
+
+const total = (flows: readonly Pick<Flow, 'amount'>[]) =>
+  flows.reduce((sum, { amount }) => sum + amount, 0)
+
+/** The return of a stretch as a fraction. `flows` are those of the stretch, by date. */
+function stretchReturn(start: Flow, end: Flow, flows: readonly Flow[]): number {
+  let from = dayNumber(start.date)
+  let until = dayNumber(end.date)
+  const dated = flows
+    .map(({ date, amount }) => ({
+      day: Math.min(Math.max(dayNumber(date), from), until),
+      amount,
+    }))
+    .toSorted((a, b) => a.day - b.day || b.amount - a.amount)
+  const gain = end.amount - start.amount - total(flows)
+
+  // With nothing at the start the stretch begins with the first purchases, and
+  // with nothing at the end it finishes with the last sale.
+  let capital = start.amount
+  if (capital <= 0 && dated.length) {
+    from = dated[0].day
+    while (dated.length && dated[0].day === from && dated[0].amount > 0) {
+      capital += dated.shift()!.amount
+    }
   }
-  return [...byDate.values()]
+  if (end.amount <= 0 && dated.length) until = dated.at(-1)!.day
+
+  const span = until - from
+  const weighted = dated.reduce(
+    (sum, { day, amount }) => sum + (span > 0 ? (amount * (until - day)) / span : 0),
+    capital,
+  )
+  // What a sale takes out early never makes the base smaller than what there was.
+  const base = Math.max(capital, weighted)
+  if (base <= 0) return 0
+  // Money that came in at the last moment weighs little, but no more than what was put in is lost.
+  if (gain < -base) {
+    return gain / (capital + total(dated.filter(({ amount }) => amount > 0)))
+  }
+  return gain / base
 }
 
 /**
@@ -50,103 +87,101 @@ const joinsAt = (ledger: AccountLedger, at: number) =>
   ledger.closes[0]?.at === at &&
   ledger.moves.some(({ tx }) => tx.side === 'opening')
 
-/**
- * The points the TWR is measured at: every close, of any year, and the saved
- * contributions between them. Each carries the value of the portfolio
- * **before** its flow, so what goes in never reads as a gain.
- *
- * A close without a saved contribution takes its flow from the movements:
- * what went in and out of the portfolio's accounts since the close before it.
- * What moves between them (a purchase paid from the broker's cash) adds up to
- * nothing, and an opening is not money that went in.
- */
-export function getContributionEntriesFromSnapshots(state: State): Contribution[] {
+/** What the saved contributions put in that no movement explains, as `moved` accounts for. */
+function savedFlows(state: State, from: number, to: number, moved: number): Flow[] {
+  let left = moved
+  return state.contributions
+    .map((item) => ({
+      date: String(item.portfolioDate || item.date || '').trim(),
+      amount: deriveContributionFlow(item).flow,
+    }))
+    .filter(({ date }) => {
+      const at = monthEnd(Number(date.slice(0, 4)), 0) + Number(date.slice(5, 7))
+      return date !== '' && at > from && at <= to
+    })
+    .toSorted((a, b) => a.date.localeCompare(b.date))
+    .flatMap(({ date, amount }) => {
+      const covered =
+        amount > 0 ? Math.min(amount, Math.max(0, left)) : Math.max(amount, Math.min(0, left))
+      left -= covered
+      return amount === covered ? [] : [{ date, amount: amount - covered }]
+    })
+}
+
+/** The TWR index, 1 at the start, at every point the portfolio has a value. */
+function twrIndex(state: State): Array<ValuePoint & { index: number }> {
   const ledgers = accountLedgers(state)
   const portfolio = [
     ...investmentLedgers(ledgers).map(([, ledger]) => ledger),
     ...twrLiquidityAccounts(state).flatMap(({ id }) => ledgers.get(id) ?? []),
   ]
-  const valueAt = (at: number) => sumOf(portfolio, (ledger) => bookValue(ledger, at))
-  const saved = savedContributions(state)
-  const measured = saved.filter((row) => row.portfolioValue > 0)
-  const rows = [...measured]
-
-  const savedFlow = (after: string, until: string) =>
-    sumOf(
-      measured.filter(({ date }) => date > after && date < until),
-      (row) => row.flow,
-    )
-  const flowBetween = (from: number, to: number) =>
-    sumOf(portfolio, (ledger) =>
-      joinsAt(ledger, to)
-        ? bookValue(ledger, to) - bookValue(ledger, from)
-        : investedCapital(ledger, to) - investedCapital(ledger, from),
-    )
-
-  // Measuring starts at the first saved contribution or, without one before it, at the first close.
-  const start = measured.map((row) => row.date.slice(0, 7)).toSorted()[0]
-  let since = start
-    ? { at: monthEnd(Number(start.slice(0, 4)), 0) + Number(start.slice(5)) - 1, date: start }
-    : null
-
-  const closes = [
+  const points = [
     ...new Map(
-      state.wealthSnapshots.map(({ year, month }) => [monthEnd(year, month), { year, month }]),
-    ),
-  ].toSorted(([a], [b]) => a - b)
-  for (const [at, { year, month }] of closes) {
-    const date = toSnapshotDate(year, month)
-    const value = valueAt(at)
-    const own = saved.find((row) => row.date === date)
-    const from = since && since.at < at ? since : null
-    if (own) {
-      // Saved without its value: it is the close's, less what went in.
-      if (own.portfolioValue <= 0 && value > 0) {
-        rows.push({ ...own, portfolioValue: round2(value - own.flow) })
-      }
-    } else {
-      if (!from && value <= 0) continue
-      const flow = from ? flowNotSaved(flowBetween(from.at, at), savedFlow(from.date, date)) : 0
-      rows.push({
-        id: `contrib-snapshot-${year}-${month}`,
-        date,
-        amount: flow,
-        portfolioDate: date,
-        portfolioValue: round2(value - flow),
-        flow,
-        flowAllocations: [],
-        flowSource: 'direct',
-        warnings: [],
-      })
-    }
-    since = { at, date }
-  }
-  return rows.toSorted((a, b) => a.date.localeCompare(b.date))
-}
+      state.wealthSnapshots.map(({ year, month }) => {
+        const at = monthEnd(year, month)
+        return [at, { at, date: toSnapshotDate(year, month) }]
+      }),
+    ).values(),
+  ].toSorted((a, b) => a.at - b.at)
+  const valueAt = (at: number) =>
+    round2(portfolio.reduce((sum, ledger) => sum + bookValue(ledger, at), 0))
 
-/** The part of a flow the saved contributions don't cover yet; never one against it. */
-function flowNotSaved(flow: number, saved: number): number {
-  return round2(
-    flow > 0 ? Math.max(0, flow - Math.max(0, saved)) : Math.min(0, flow - Math.min(0, saved)),
+  function flowsOf(from: number, to: ValuePoint): Flow[] {
+    // What a movement takes from one account and puts in another of the portfolio is no flow.
+    const byMovement = new Map<string, Flow>()
+    let joined = 0
+    for (const ledger of portfolio) {
+      if (joinsAt(ledger, to.at)) {
+        joined += bookValue(ledger, to.at) - bookValue(ledger, from)
+        continue
+      }
+      for (const { tx, at, amount } of ledger.moves) {
+        if (at <= from || at > to.at) continue
+        const flow = byMovement.get(tx.id) ?? { date: tx.date, amount: 0 }
+        byMovement.set(tx.id, { ...flow, amount: round2(flow.amount + amount) })
+      }
+    }
+    const flows = [...byMovement.values(), { date: to.date, amount: joined }].filter(
+      ({ amount }) => amount !== 0,
+    )
+    return [...flows, ...savedFlows(state, from, to.at, total(flows))]
+  }
+
+  // The opening balances are what there was when the first year began.
+  const firstAt = Math.min(
+    ...points.map(({ at }) => at),
+    ...portfolio.flatMap(({ moves }) => moves.map(({ at }) => at).filter(Number.isFinite)),
   )
+  let start = { at: ACCOUNT_START, date: `${Math.ceil(firstAt / 12) - 2}-12-31` }
+  let index = 1
+  return points.map((point) => {
+    index *=
+      1 +
+      stretchReturn(
+        { date: start.date, amount: valueAt(start.at) },
+        { date: point.date, amount: valueAt(point.at) },
+        flowsOf(start.at, point),
+      )
+    start = point
+    return { ...point, index }
+  })
 }
 
 /**
  * The cumulative TWR in % at the opening of the year and at each month close
- * up to `month`, from the last point measured before the year. A month without
- * its own close keeps the last one before it, so a close that wasn't recorded
- * doesn't read as a fall to zero.
+ * up to `month`, from the last close before the year. A month without its own
+ * close keeps the last one before it, so a close that wasn't recorded doesn't
+ * read as a fall to zero.
  */
 export function twrSeries(state: State, month: Month): number[] {
-  const metrics = computeContributionMetrics(getContributionEntriesFromSnapshots(state))
-  const yearStart = `${state.year}-01-01`
-  const base = metrics.findLast((metric) => metric.date < yearStart)?.nav ?? 100
+  const points = twrIndex(state)
+  const indexAt = (at: number) => points.findLast((point) => point.at <= at)?.index ?? 1
+  // Everything lost before the year leaves nothing to compare with: it starts again.
+  const base = indexAt(monthEnd(state.year, 0)) || 1
   return [
     0,
-    ...ALL_MONTHS.filter((m) => m <= month).map((m) => {
-      const close = toSnapshotDate(state.year, m)
-      const nav = metrics.findLast((metric) => metric.date <= close)?.nav ?? base
-      return (nav / base - 1) * 100
-    }),
+    ...ALL_MONTHS.filter((m) => m <= month).map(
+      (m) => (indexAt(monthEnd(state.year, m)) / base - 1) * 100,
+    ),
   ]
 }

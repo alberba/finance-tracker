@@ -1,19 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
-import { computeContributionMetrics, type ContributionEntry } from '../../src/lib/finance-core'
-import {
-  getContributionEntriesFromSnapshots,
-  twrSeries,
-} from '../../src/domain/investment/contributions'
+import { twrSeries } from '../../src/domain/investment/contributions'
 import type { Month } from '../../src/lib/month'
 import { dropRows, maxDrawdown } from '../../src/neon/sections/investment/view-model'
 import type { Contribution, State, Transaction } from '../../src/scripts/types'
 import { makeState } from '../helpers/state'
 
 describe('TWR desde snapshots guardados', () => {
-  it('no cuenta dos veces el flujo cuando el mercado no se mueve', () => {
-    // January: 100 € go into the cash account; the stored portfolio value is the one before the
-    // flow and the snapshot already includes it. February: nothing moves.
+  it('una aportación guardada sin su movimiento es dinero que entra, no ganancia', () => {
+    // January: 100 € go into the cash account with no movement that says so, only the saved
+    // contribution, and the snapshot already includes them. February: nothing moves.
     const contribution = (date: string, portfolioValue: number, flow: number) => ({
       id: `contrib-${date}`,
       date,
@@ -40,12 +36,9 @@ describe('TWR desde snapshots guardados', () => {
       ],
     })
 
-    const rows = computeContributionMetrics(
-      getContributionEntriesFromSnapshots(state) as ContributionEntry[],
-    )
-    expect(rows).toHaveLength(2)
-    expect(rows[1].periodReturn).toBeCloseTo(0, 6)
-    expect(rows[1].cumulativeReturn).toBeCloseTo(0, 6)
+    const series = twrSeries(state, 2)
+    expect(series[1]).toBeCloseTo(0, 6)
+    expect(series[2]).toBeCloseTo(0, 6)
   })
 })
 
@@ -110,8 +103,9 @@ describe('TWR sin aportaciones guardadas: el flujo sale de los movimientos', () 
   })
 
   it('lo que gana y pierde el mercado sí cuenta, sin lo que entró', () => {
-    // February: 2.200 € less the 1.000 € put in is 1.200 € on 1.000 €, +20 %.
-    // March: 1.980 € on 2.200 €, −10 %. Together 1,2 × 0,9 = 1,08.
+    // February: 200 € on 1.000 € all the month and 1.000 € for 18 of its 28 days, +12,17 %.
+    // March: 1.980 € on 2.200 €, −10 %.
+    const february = 1 + 200 / (1000 + (1000 * 18) / 28)
     const state = stateOf({
       transactions: [trade('2026-01-10', 1000), trade('2026-02-10', 1000)],
       wealthSnapshots: [
@@ -120,7 +114,7 @@ describe('TWR sin aportaciones guardadas: el flujo sale de los movimientos', () 
         close('2026-03', { fund: 1980 }),
       ],
     })
-    expectTwr(state, 3, [0, 0, 20, 8])
+    expectTwr(state, 3, [0, 0, (february - 1) * 100, (february * 0.9 - 1) * 100])
   })
 
   it('el año parte del último cierre del anterior, no de lo ganado hasta entonces', () => {
@@ -139,8 +133,9 @@ describe('TWR sin aportaciones guardadas: el flujo sale de los movimientos', () 
 
   it('vender todo y volver a comprar conserva lo ganado y sigue desde ahí', () => {
     // Sold for 1.300 € what was worth 1.001 €: 1300/1001. 2.000 € go back in and are worth
-    // 2.100 € (+5 %), which counts at the first close they start from: 1365/1001.
+    // 2.100 € in March (+5 %): 1365/1001. April is flat.
     const out = (1300 / 1001 - 1) * 100
+    const back = (1365 / 1001 - 1) * 100
     const state = stateOf({
       transactions: [
         trade('2026-01-10', 1001),
@@ -154,12 +149,12 @@ describe('TWR sin aportaciones guardadas: el flujo sale de los movimientos', () 
         close('2026-04', { fund: 2100 }),
       ],
     })
-    expectTwr(state, 4, [0, 0, out, out, (1365 / 1001 - 1) * 100])
+    expectTwr(state, 4, [0, 0, out, back, back])
   })
 
   it('comprar con la liquidez de la cartera no es un aporte, y lo que entra en ella sí', () => {
     // 500 € come from the bank to the broker; the 1.000 € purchase moves inside the portfolio.
-    // 3.800 € less those 500 € is 3.300 € on 3.000 €.
+    // 3.800 € less those 500 € are 300 € won on 3.000 € and 500 € for 23 of 28 days.
     const state = stateOf({
       accounts: [
         { kind: 'cash', id: 'bank', name: 'Banco', openingBalance: 9000 },
@@ -180,7 +175,7 @@ describe('TWR sin aportaciones guardadas: el flujo sale de los movimientos', () 
         close('2026-02', { broker: 2500, fund: 1300 }),
       ],
     })
-    expectTwr(state, 2, [0, 0, 10])
+    expectTwr(state, 2, [0, 0, (300 / (3000 + (500 * 23) / 28)) * 100])
   })
 
   it('una cuenta que llega con una apertura no hace ganar lo que ya valía', () => {
@@ -227,5 +222,58 @@ describe('TWR sin aportaciones guardadas: el flujo sale de los movimientos', () 
       wealthSnapshots: [close('2026-01', { fund: 1000 }), close('2026-02', { fund: 1350 })],
     })
     expectTwr(state, 2, [0, 0, 0])
+  })
+
+  it.each([
+    // The 1.000 € of the 3rd work 28 of January's 31 days: 1.000 × 28/31 = 903,23 €.
+    ['1.000 € y 1.000 € el día 3, +5 %', 1000, [2094.8], [4.98]],
+    ['100 € y 1.000 € el día 3, +5 %', 100, [1149.83], [4.97]],
+    ['100 € y 1.000 € el día 3, −9 % y recuperado después', 100, [1009.7, 1109.56], [-9, 0]],
+    ['100 € y 1.000 € el día 3, −10 % ese mismo mes', 100, [998.98], [-10.07]],
+    ['la compra del día 3 abre la cartera: cuenta desde ese día', 0, [1100], [10]],
+  ])('una compra grande no infla la rentabilidad: %s', (_name, start, values, expected) => {
+    const state = stateOf({
+      accounts: [{ kind: 'investment', id: 'fund', name: 'Fondo', openingBalance: start }],
+      transactions: [trade('2026-01-03', 1000)],
+      wealthSnapshots: values.map((fund, index) => close(`2026-0${index + 1}`, { fund })),
+    })
+    const series = twrSeries(state, values.length as Month)
+    expect(series[0]).toBe(0)
+    expected.forEach((pct, index) => expect(series[index + 1]).toBeCloseTo(pct, 1))
+  })
+
+  it('sin compras, el saldo inicial es el punto de partida', () => {
+    const state = stateOf({
+      accounts: [{ kind: 'investment', id: 'fund', name: 'Fondo', openingBalance: 1000 }],
+      wealthSnapshots: [close('2026-01', { fund: 1100 })],
+    })
+    expectTwr(state, 1, [0, 10])
+  })
+
+  it('lo ganado hasta el primer cierre cuenta en ese cierre', () => {
+    const state = stateOf({
+      transactions: [trade('2026-01-10', 1000)],
+      wealthSnapshots: [close('2026-03', { fund: 1200 })],
+    })
+    expectTwr(state, 3, [0, 0, 0, 20])
+  })
+
+  it('retirar casi todo a principio de mes no convierte una caída pequeña en una enorme', () => {
+    // 990 € out on 2 March and the 10 € left fall to 5 €: 5 € lost of 1.000 €, not of 73 €.
+    const state = stateOf({
+      transactions: [trade('2026-02-10', 1000), trade('2026-03-02', -990)],
+      wealthSnapshots: [close('2026-02', { fund: 1000 }), close('2026-03', { fund: 5 })],
+    })
+    expectTwr(state, 3, [0, 0, 0, -0.5])
+  })
+
+  it('una compra del último día no puede perder más de lo que se puso', () => {
+    // 110 € lost with 100 € there all the month: over the 1.100 € put in, −10 %.
+    const state = stateOf({
+      accounts: [{ kind: 'investment', id: 'fund', name: 'Fondo', openingBalance: 100 }],
+      transactions: [trade('2026-01-31', 1000)],
+      wealthSnapshots: [close('2026-01', { fund: 990 })],
+    })
+    expectTwr(state, 1, [0, -10])
   })
 })
