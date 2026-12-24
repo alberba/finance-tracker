@@ -150,7 +150,15 @@ function amount(): number {
   return Number.isFinite(value) ? value : 0
 }
 
+const saving = ref(false)
+
 async function save(): Promise<void> {
+  if (saving.value) return
+  saving.value = true
+  await submit().finally(() => (saving.value = false))
+}
+
+async function submit(): Promise<void> {
   if (mode.value === 'new') {
     const added = await movementsStore.addSubscription({
       name: form.name,

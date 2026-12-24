@@ -116,6 +116,20 @@ describe('Objetivos: previsión del objetivo elegido', () => {
   })
 })
 
+describe('Objetivos: crear', () => {
+  it('pulsar dos veces mientras se guarda crea un solo objetivo', async () => {
+    vi.spyOn(useSyncStore(), 'queueShown').mockReturnValue(new Promise(() => {}))
+    await button('Nuevo objetivo').trigger('click')
+    await wrapper.get('input[name="goalName"]').setValue('Moto')
+    await wrapper.get('input[name="goalAmount"]').setValue('3000')
+    const form = wrapper.get('form#neon-goal-form')
+    await form.trigger('submit')
+    await form.trigger('submit')
+
+    expect(goalNames()).toEqual(['Coche', 'Moto'])
+  })
+})
+
 describe('Objetivos: aportación al editar', () => {
   it('guarda la aportación exacta escrita en el formulario', async () => {
     await button('Editar').trigger('click')

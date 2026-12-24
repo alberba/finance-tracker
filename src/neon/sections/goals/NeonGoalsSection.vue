@@ -146,14 +146,19 @@ function openForm(id: string | null): void {
   formOpen.value = true
 }
 
+const submitting = ref(false)
+
 async function create(
   input: Omit<Goal, 'id' | 'key'> & { newCategoryName?: string },
 ): Promise<void> {
+  if (submitting.value) return
+  submitting.value = true
   const due = monthNumber(input.targetYear ?? 0, input.targetMonth ?? 1)
   const message = `Creado «${input.name}»: ${wholeEuros(input.monthlyAmount ?? 0)} al mes hasta ${monthLabel(due)}.`
   const saved = goalsStore.addSavingGoal(input, { message })
   const id = savingGoals(financialStateStore.state.goals).at(-1)?.id ?? null
-  if (!(await saved)) return
+  const created = await saved.finally(() => (submitting.value = false))
+  if (!created) return
   selectedId.value = id
   formOpen.value = false
 }
