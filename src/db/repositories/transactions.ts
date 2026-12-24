@@ -90,6 +90,9 @@ export interface CreateTransactionInput {
   time?: string | null
   declared?: boolean
   accountingMonth?: number | null
+  /** The natural key of a subscription charge; fixed at creation, no update carries it. */
+  subscriptionId?: string | null
+  subscriptionChargeDate?: string | null
   operation?: MovementOperationInput | null
 }
 
@@ -139,6 +142,26 @@ async function getSql(db: Db, userId: string, id: string): Promise<TransactionRo
   return row ? toTransactionRow(row) : undefined
 }
 
+/** The movement that already holds a subscription's charge, if any. */
+async function findBySubscriptionChargeSql(
+  db: Db,
+  userId: string,
+  subscriptionId: string,
+  chargeDate: string,
+): Promise<TransactionRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(transactions)
+    .where(
+      and(
+        eq(transactions.userId, userId),
+        eq(transactions.subscriptionId, subscriptionId),
+        eq(transactions.subscriptionChargeDate, chargeDate),
+      ),
+    )
+  return row ? toTransactionRow(row) : undefined
+}
+
 async function createSql(
   db: Db,
   userId: string,
@@ -183,6 +206,8 @@ async function createSql(
       time: input.time ?? null,
       declared: input.declared ?? false,
       accountingMonth: input.accountingMonth ?? null,
+      subscriptionId: input.subscriptionId ?? null,
+      subscriptionChargeDate: input.subscriptionChargeDate ?? null,
       createdAt: now,
       updatedAt: now,
     })
@@ -901,6 +926,7 @@ async function linkMovementInstrumentSql(
 
 export const listByUser = lift(listByUserSql)
 export const get = lift(getSql)
+export const findBySubscriptionCharge = lift(findBySubscriptionChargeSql)
 export const create = lift(createSql)
 export const update = lift(updateSql)
 export const updateProviderFinancials = lift(updateProviderFinancialsSql)

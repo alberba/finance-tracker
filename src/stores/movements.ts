@@ -664,8 +664,8 @@ export const useMovementsStore = defineStore('movements', () => {
 
   /**
    * Saves what charging produced: the movements and then the subscriptions
-   * whose dates changed. An advance that is not saved is charged again on the
-   * next startup.
+   * whose dates changed. An advance that is not saved is made again on the next
+   * startup, without a second charge: the movement says which charge it is.
    */
   async function publishCharges(
     generatedIds: readonly string[],

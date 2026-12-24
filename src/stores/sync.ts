@@ -54,6 +54,7 @@ import {
   type RetireTransactionInput,
 } from '../lib/client/durable-intents'
 import {
+  isSubscriptionCharge,
   movementPublicationWriterId,
   publishMovementCommands as publishMovementCommandsPrimitive,
   readMovementPublications as readMovementPublicationsPrimitive,
@@ -1534,6 +1535,20 @@ export const useSyncStore = defineStore('sync', () => {
     })
   }
 
+  /**
+   * Cuts the batch before a change to a charge created in it: the server may answer that create with
+   * the row another device stored, and the change must go to that one.
+   */
+  function beforeChangedCharge(entries: OutboxEntry[]): OutboxEntry[] {
+    const charges = new Set<unknown>()
+    const cut = entries.findIndex((entry) => {
+      const { command } = entry
+      if (isSubscriptionCharge(entry) && command.action === 'create') charges.add(command.data.id)
+      return 'entityId' in command && charges.has(command.entityId)
+    })
+    return cut < 0 ? entries : entries.slice(0, cut)
+  }
+
   /** Sends the outbox head; runs under the sync lock so no other client resends it. */
   function sendBatch(): SyncEffect<void, SyncFailure> {
     return Effect.gen(function* () {
@@ -1542,7 +1557,7 @@ export const useSyncStore = defineStore('sync', () => {
       // Once the head has failed, send it alone so a failure is charged to
       // the entry that caused it, not to whichever command led the batch.
       const [head] = yield* peekBatch(1)
-      const peeked = head && head.attempts > 0 ? [head] : yield* peekBatch(5)
+      const peeked = beforeChangedCharge(head && head.attempts > 0 ? [head] : yield* peekBatch(5))
       if (peeked.length === 0) return
       if (userId.value !== sendingUserId || runtime !== sendingRuntime) return
 
@@ -1599,6 +1614,8 @@ export const useSyncStore = defineStore('sync', () => {
       const plainResolutions: PlainCommandResolution[] = []
       /** Optimistic Movements replaced by a canonical server resolution (#658). */
       const retireTransactions: RetireTransactionInput[] = []
+      /** Created movements the server already held under another id (a subscription charge). */
+      const replacedMovements = new Map<string, string>()
       // ADR 0003: a same-user conflict is never worth a modal — it is
       // reapplied over the server's current version and the queue keeps
       // moving, instead of parking the command and freezing everything
@@ -1669,6 +1686,14 @@ export const useSyncStore = defineStore('sync', () => {
             // model may never have seen it. Force a fresh bootstrap so the
             // dependent link resolves its catalog reference (#491).
             readModelStale = true
+          }
+          if (
+            command.action === 'create' &&
+            command.entityType === 'transaction' &&
+            result.entityId &&
+            result.entityId !== command.data.id
+          ) {
+            replacedMovements.set(String(command.data.id), result.entityId)
           }
           if (resolution) {
             // A canonical occurrence/Movement replaces the optimistic ids:
@@ -1822,6 +1847,7 @@ export const useSyncStore = defineStore('sync', () => {
         outcomes: intentOutcomes,
         ...(plainResolutions.length > 0 ? { plainResolutions } : {}),
         ...(retireTransactions.length > 0 ? { retireTransactions } : {}),
+        ...(replacedMovements.size > 0 ? { replacedMovements } : {}),
       })
       if (readModel) yield* renderReadModel()
       yield* refreshIntentState().pipe(Effect.orElseSucceed(() => undefined))
