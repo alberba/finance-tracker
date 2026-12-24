@@ -1,7 +1,7 @@
 import { asMonth, monthIndex, YEAR_START, type Month } from '../../lib/month'
 import { wealthTotals } from '../../lib/finance-core'
 import {
-  formatCompactMoney,
+  formatAxisMoney,
   formatDayMonth,
   formatMoney as formatMoneyIn,
   formatMonthName,
@@ -601,14 +601,17 @@ function chart(
   labels: string[],
   names: string[],
   money: (value: number) => string,
-  axis: (value: number) => string,
+  currency: string,
   name: string,
 ): DashboardChart {
   const geometry = buildLineChart(values)
   return {
     ...geometry,
     labels,
-    tickLabels: geometry.ticks.map((tick) => axis(tick.value)),
+    tickLabels: formatAxisMoney(
+      geometry.ticks.map((tick) => tick.value),
+      currency,
+    ),
     readings: values.map((value, index) => ({ name: names[index] ?? '', value: money(value) })),
     label: values.length
       ? `Evolución ${name} de ${names[0]?.toLocaleLowerCase('es')} a ${names[values.length - 1]?.toLocaleLowerCase('es')}: de ${money(values[0])} a ${money(values[values.length - 1])}`
@@ -691,7 +694,7 @@ function wealthBlock(
     drawn.map((point) => axisMonth(point, range, includeYear)),
     drawn.map((point) => monthNameAt(point, includeYear)),
     money,
-    (value) => formatCompactMoney(value, state.currency || 'EUR'),
+    state.currency || 'EUR',
     'del patrimonio',
   )
   // What a screen reader hears at each point: its amount, then the same two changes.
@@ -772,7 +775,7 @@ function investmentsBlock(
       drawn.map((point) => (point.opening ? 'inicio' : axisMonth(point, range, includeYear))),
       drawn.map((point) => (point.opening ? 'Inicio' : monthNameAt(point, includeYear))),
       money,
-      (value) => formatCompactMoney(value, state.currency || 'EUR'),
+      state.currency || 'EUR',
       'de la cartera',
     ),
     gains:
