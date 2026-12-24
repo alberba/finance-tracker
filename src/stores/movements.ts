@@ -403,7 +403,7 @@ export const useMovementsStore = defineStore('movements', () => {
         destinationChanged ||
         requestedAmount !== currentAmount
       if (governedChanged) {
-        showToast('El proveedor gobierna los campos financieros de este movimiento.')
+        showToast('Fecha, cuenta e importe vienen del proveedor y no se pueden cambiar.')
         return false
       }
       const description = fields.description.trim()
@@ -828,7 +828,7 @@ export const useMovementsStore = defineStore('movements', () => {
       draft.subscriptions = draft.subscriptions.filter((item) => item.id !== id)
     })
     warnIfSubscriptionNotSaved(publishShownSubscription(id, publishSubscriptionRemove(id, version)))
-    showToast('Suscripción eliminada. Sus gastos ya creados se conservan.')
+    showToast('Suscripción eliminada.')
   }
 
   return {

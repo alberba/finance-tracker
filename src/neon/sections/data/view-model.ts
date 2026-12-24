@@ -1,17 +1,17 @@
-import type { DataSummaryViewModel } from '../../../domain/data/view-model'
 import { formatMoney, formatNumber } from '../../../lib/format'
 import type { IntegrationPreview } from '../../../lib/integration-types'
 import type { OutboxEntry } from '../../../lib/client/outbox'
 import type { SyncEntityType } from '../../../lib/server/sync/command-schemas'
 import type { SyncStatus } from '../../../stores/sync'
 import { providerDisplayName } from '../../providers'
+import { needsResolution } from '../../providers/preview'
 
 // Presentation of Datos (artboard «Datos · 2560 px», #446):
 // what an export contains, the state of the sync with its queue, the steps of
 // the import flow and what a provider preview will do. Pure: the section reads
 // the stores and hands the values in.
 
-/** One piece of the sentence under «Exportar»: the figures go in Unbounded. */
+/** One piece of a sentence: the figures go in Unbounded. */
 export interface ContentPart {
   text: string
   figure: boolean
@@ -19,27 +19,6 @@ export interface ContentPart {
 
 function count(value: number, one: string, many: string): string {
   return value === 1 ? one : many
-}
-
-/**
- * «Contiene 1.214 movimientos, 38 snapshots y 24 aportes.» as parts, so the
- * figures can be painted apart from the words around them.
- */
-export function exportContents(summary: DataSummaryViewModel): ContentPart[] {
-  const items = [
-    { value: summary.totalTransactions, one: 'movimiento', many: 'movimientos' },
-    { value: summary.totalSnapshots, one: 'snapshot', many: 'snapshots' },
-    { value: summary.totalContributions, one: 'aporte', many: 'aportes' },
-  ]
-  const parts: ContentPart[] = [{ text: 'Contiene ', figure: false }]
-  items.forEach((item, index) => {
-    const separator = index === 0 ? '' : index === items.length - 1 ? ' y ' : ', '
-    if (separator) parts.push({ text: separator, figure: false })
-    parts.push({ text: formatNumber(item.value), figure: true })
-    parts.push({ text: ` ${count(item.value, item.one, item.many)}`, figure: false })
-  })
-  parts.push({ text: '.', figure: false })
-  return parts
 }
 
 export type SyncDot = 'ok' | 'pending' | 'idle'
@@ -54,8 +33,6 @@ export interface SyncView {
   button: string
   /** False while it syncs, offline or in the demo, which has nothing to sync with. */
   canSync: boolean
-  /** The figure under the status and the words that follow it. */
-  pending: { figure: string; word: string }
 }
 
 export interface SyncInput {
@@ -82,15 +59,7 @@ export function canSyncNow(online: boolean, status: SyncStatus): boolean {
   return online && status !== 'syncing'
 }
 
-export function pendingWord(pendingCount: number): string {
-  if (pendingCount === 0) return 'nada pendiente'
-  return pendingCount === 1 ? 'cambio pendiente' : 'cambios pendientes'
-}
-
-/**
- * The mobile toggle under the sync line (artboard «Datos · móvil · Pixel 10»):
- * the queue stays folded until asked for.
- */
+/** The toggle of the queue under the sync line. */
 export function queueToggleLabel(open: boolean, pendingCount: number): string {
   if (pendingCount === 1) return open ? 'Ocultar el cambio pendiente' : 'Ver el cambio pendiente'
   return open ? 'Ocultar cambios pendientes' : `Ver los ${pendingCount} cambios pendientes`
@@ -102,15 +71,13 @@ function pendingLabel(pendingCount: number): string {
 
 export function syncView(input: SyncInput): SyncView {
   const { demo, online, status, pendingCount } = input
-  const pending = { figure: formatNumber(pendingCount), word: pendingWord(pendingCount) }
   if (demo) {
     return {
       label: 'Sin sincronización',
-      meta: 'Modo demo: tus datos viven en este navegador.',
+      meta: 'Solo en este navegador',
       dot: 'idle',
       button: 'Sincronizar ahora',
       canSync: false,
-      pending,
     }
   }
   const since = sinceLabel(input.lastCheckedAt, input.now)
@@ -133,7 +100,6 @@ export function syncView(input: SyncInput): SyncView {
     dot: !online || syncing ? 'idle' : pendingCount > 0 || status === 'error' ? 'pending' : 'ok',
     button: syncing ? 'Sincronizando…' : 'Sincronizar ahora',
     canSync: canSyncNow(online, status),
-    pending,
   }
 }
 
@@ -230,17 +196,6 @@ export interface IntegrationPreviewSummary {
   incompatible: number
 }
 
-type PreviewOperation = IntegrationPreview['operations'][number]
-
-/** New to the app but alike a movement of yours: the person chooses create or link. */
-export function needsResolution(operation: PreviewOperation): boolean {
-  return (
-    operation.compatibility !== 'incompatible' &&
-    !operation.alreadyImported &&
-    operation.candidates.length > 0
-  )
-}
-
 export function integrationPreviewSummary(preview: IntegrationPreview): IntegrationPreviewSummary {
   const compatible = preview.operations.filter(
     (operation) => operation.compatibility !== 'incompatible',
@@ -256,7 +211,7 @@ export function integrationPreviewSummary(preview: IntegrationPreview): Integrat
   }
 }
 
-/** «Hemos encontrado 148 movimientos, 6 duplicados.» split in parts like the export one. */
+/** «Hemos encontrado 148 movimientos, 6 duplicados.» as parts, so the figures can be painted apart. */
 export function integrationPreviewHeadline(summary: IntegrationPreviewSummary): ContentPart[] {
   return [
     { text: 'Hemos encontrado ', figure: false },

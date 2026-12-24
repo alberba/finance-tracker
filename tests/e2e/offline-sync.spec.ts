@@ -171,7 +171,7 @@ test.describe('Sincronización offline (sync)', () => {
       // gets a discreet notice instead of a choice to make.
       await contextDeviceTwo.setOffline(false)
       await expect(pageTwo.locator('#toast')).toContainText(
-        'se reaplicó sobre la versión más reciente',
+        'se ha combinado con una versión más reciente',
         { timeout: 15000 },
       )
       await expect(pageTwo.locator('[data-conflict-resolution-dialog]')).toHaveCount(0)

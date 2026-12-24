@@ -131,18 +131,15 @@ const activeProvider = computed(() =>
     <div v-else-if="step === 'review' && origin === 'json'" class="gap-group flex flex-col">
       <template v-if="fileName">
         <p class="text-soft text-[15px]">
-          Archivo <span class="text-text font-bold [overflow-wrap:anywhere]">{{ fileName }}</span>.
-          Se sustituirán todos tus datos por los de este archivo. Lo que no esté en la copia se
-          perderá.
+          <span class="text-text font-bold [overflow-wrap:anywhere]">{{ fileName }}</span>
+          sustituirá todos tus datos: lo que no esté en la copia se perderá.
         </p>
         <div
           v-if="blocked"
           class="bg-panel border-ctrl-line gap-sibling px-group py-sibling flex flex-col items-start rounded-[18px] border-s-2"
           data-import-blocked
         >
-          <p class="text-[15px] font-bold">
-            Hay cambios sin sincronizar. Conéctate y vuelve a intentarlo.
-          </p>
+          <p class="text-[15px] font-bold">Envía tus cambios pendientes antes de importar.</p>
           <NeonButton
             variant="primary"
             :disabled="!canSync"
@@ -165,9 +162,7 @@ const activeProvider = computed(() =>
         </div>
       </template>
       <template v-else>
-        <p class="text-soft text-[15px]">
-          Elige la copia JSON que exportaste. Se sustituirán todos tus datos por los de ese archivo.
-        </p>
+        <p class="text-soft text-[15px]">Elige una copia JSON exportada desde Datos.</p>
         <div class="gap-sibling flex flex-wrap items-center">
           <NeonButton @click="$emit('back')">Cambiar origen</NeonButton>
           <NeonButton variant="primary" @click="$emit('chooseFile')"

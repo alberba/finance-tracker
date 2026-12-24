@@ -138,9 +138,6 @@ const SEGMENT =
           </span>
         </button>
       </div>
-      <p class="text-muted text-meta">
-        Se aplica al momento y se recuerda en todos tus dispositivos.
-      </p>
     </section>
   </div>
 </template>

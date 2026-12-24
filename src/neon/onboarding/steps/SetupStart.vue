@@ -49,8 +49,7 @@ async function restore(event: Event): Promise<void> {
       />
     </div>
     <p class="text-muted text-note max-w-[560px]">
-      La copia es el JSON que se descarga en Datos. Restaurarla trae tus cuentas, movimientos y
-      ajustes tal como estaban.
+      La copia es el JSON que se descarga en Datos; sustituye todo lo que tengas ahora.
     </p>
   </div>
 </template>
