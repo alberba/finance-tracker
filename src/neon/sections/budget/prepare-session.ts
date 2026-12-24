@@ -1,8 +1,10 @@
 import { computed, toRefs, watch } from 'vue'
 
+import { buildBudgetViewModel } from '../../../domain/budget/view-model'
 import { formatMonthName } from '../../../lib/format'
 import { asMonth } from '../../../lib/month'
 import { useBudgetStore } from '../../../stores/budget'
+import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useNeonBudgetScreens } from './budget-screens'
 import {
   allRows,
@@ -28,9 +30,12 @@ import { parseDraft } from './year-view-model'
  */
 export function usePrepareSession() {
   const budgetStore = useBudgetStore()
+  const financialStateStore = useFinancialStateStore()
   const screens = useNeonBudgetScreens()
 
-  const view = computed(() => budgetStore.viewModel)
+  // The month on screen stays as it was opened, even if the day changes meanwhile.
+  const openedOn = new Date()
+  const view = computed(() => buildBudgetViewModel(financialStateStore.state, openedOn))
   const target = computed(() => prepareTarget(view.value))
   const groups = computed(() => (target.value ? buildPrepareGroups(view.value, target.value) : []))
   const rows = computed(() => allRows(groups.value))

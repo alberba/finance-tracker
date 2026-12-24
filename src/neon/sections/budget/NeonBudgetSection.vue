@@ -9,6 +9,7 @@ import { storeToRefs } from 'pinia'
 import { nextTick, watch } from 'vue'
 
 import { useMediaQuery } from '../../../composables/useMediaQuery'
+import { useToday } from '../../../composables/useToday'
 import { FRAME_QUERY } from '../../ui/sheet-drag'
 import { diagnoseBudget } from './budget-diagnostic'
 import { useNeonBudgetScreens } from './budget-screens'
@@ -36,12 +37,13 @@ const { screen } = storeToRefs(screens)
 const desktopFrame = useMediaQuery(FRAME_QUERY)
 const budget = useBudgetStore()
 const financial = useFinancialStateStore()
+const today = useToday()
 useScreenDiagnostic('budget', () => {
   const view = budget.viewModel
   const subview = screen.value
   if (subview === 'year') return undefined
   const month = {
-    month: () => monthPosition(view, new Date()).month,
+    month: () => monthPosition(view, today.value).month,
     review: () => reviewPosition(view)?.closed,
     prepare: () => prepareTarget(view) ?? undefined,
   }[subview]()

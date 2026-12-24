@@ -2,6 +2,7 @@ import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
 
 import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
+import { useToday } from '../../../composables/useToday'
 import { formatMonthName } from '../../../lib/format'
 import { asMonth } from '../../../lib/month'
 import { useBudgetStore } from '../../../stores/budget'
@@ -43,8 +44,9 @@ export function useMonthCover() {
   const { reviewed, prepared } = storeToRefs(screens)
   const { viewModel } = storeToRefs(budgetStore)
   const { formatMoney } = useMoneyFormatter()
+  const today = useToday()
 
-  const position = computed(() => monthPosition(viewModel.value, new Date()))
+  const position = computed(() => monthPosition(viewModel.value, today.value))
   const expenseRows = computed(() => viewModel.value.types.expense.rows)
   const categories = computed(() => monthCategories(expenseRows.value, position.value))
   const unbudgeted = computed(() => unbudgetedCategories(expenseRows.value, position.value))

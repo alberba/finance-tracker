@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { computed } from 'vue'
 
 import { useToast } from '../composables/useToast'
+import { useToday } from '../composables/useToday'
 import { buildBudgetViewModel } from '../domain/budget/view-model'
 import { plannedAmount, upsertBudgetCell } from '../lib/budget-cells'
 import { categoriesOfKind, categoryNameOf } from '../lib/categories'
@@ -16,7 +17,9 @@ export const useBudgetStore = defineStore('budget', () => {
   const financialStateStore = useFinancialStateStore()
   const { showToast } = useToast()
 
-  const viewModel = computed(() => buildBudgetViewModel(financialStateStore.state))
+  const today = useToday()
+
+  const viewModel = computed(() => buildBudgetViewModel(financialStateStore.state, today.value))
 
   function getCategoriesForType(type: Category['kind']): Category[] {
     return categoriesOfKind(financialStateStore.state.categories, type)

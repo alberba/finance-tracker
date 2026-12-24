@@ -69,6 +69,25 @@ test.describe('Movimientos', () => {
     await page.mouse.up()
   })
 
+  test('al volver a la app otro día, lo de hoy pasa a ayer y sigue el mes que se miraba', async ({
+    page,
+    tracker,
+  }) => {
+    await page.clock.setFixedTime(new Date('2026-03-31T12:00:00Z'))
+    await addMovements(page, tracker, [
+      { id: 'e2e-medianoche', type: 'expense', amount: 10, date: '2026-03-31' },
+    ])
+    const movement = ledger(page).getByRole('button', { name: /^e2e-medianoche/ })
+    await expect(movement).toHaveAccessibleName(/, hoy,/)
+
+    await page.clock.setFixedTime(new Date('2026-04-01T12:00:00Z'))
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+
+    await expect(movement).toHaveAccessibleName(/, ayer,/)
+    await expect(section(page).getByRole('heading', { name: 'Marzo 2026' }).first()).toBeVisible()
+    await expect(section(page).getByRole('button', { name: 'Mes siguiente' })).toBeEnabled()
+  })
+
   test('busca un movimiento por texto y filtra por tipo', async ({ page, tracker }) => {
     await addMovements(page, tracker, [
       { id: 'e2e-filtro-ingreso', type: 'income', amount: 120, date: '2026-03-10' },
