@@ -218,12 +218,14 @@ test.describe('Presupuesto', () => {
     const save = section(page).getByRole('button', { name: 'Guardar presupuesto' })
     const confirmation = section(page).getByText('Guardado para abril.')
 
-    const notSaved = page
-      .locator('#toast')
-      .filter({ hasText: 'No se pudo guardar el presupuesto. Inténtalo de nuevo.' })
+    const notice = page.locator('#toast')
+    const expectNotSaved = async () => {
+      await expect(notice).toHaveAttribute('data-visible', '')
+      await expect(notice).toHaveText('No se pudo guardar el presupuesto. Inténtalo de nuevo.')
+    }
     const restore = await breakLocalWrites(page)
     await save.click()
-    await expect(notSaved).toBeVisible()
+    await expectNotSaved()
     await expect(confirmation).toHaveCount(0)
     await expect(amount).toHaveValue(/^175/)
 
@@ -248,18 +250,18 @@ test.describe('Presupuesto', () => {
     const field = section(page).getByRole('textbox', { name: cell, exact: true })
     await field.fill('190')
     await field.press('Enter')
-    await expect(notSaved).toBeVisible()
+    await expectNotSaved()
     await expect(field).toHaveValue('190')
     await field.press('Escape')
     await expect(limit).toContainText('175')
 
-    await expect(notSaved).toBeHidden()
+    await expect(notice).not.toHaveAttribute('data-visible')
     await section(page).getByRole('button', { name: 'Plan de Regalo para el año' }).click()
     const panel = page.getByRole('dialog', { name: 'Regalo' })
     const december = panel.getByRole('textbox', { name: 'Presupuesto de Regalo en diciembre' })
     await december.fill('250')
     await panel.getByRole('button', { name: 'Guardar plan' }).click()
-    await expect(notSaved).toBeVisible()
+    await expectNotSaved()
     await expect(december).toHaveValue('250')
   })
 
