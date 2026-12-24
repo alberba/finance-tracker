@@ -411,19 +411,12 @@ const payloadFields = Object.fromEntries(
   ]),
 ) as PayloadFields
 
-/** Fixed when the entity is created: an edited subscription charge is still that charge. */
-const CREATE_ONLY_FIELDS: Partial<Record<string, readonly string[]>> = {
-  transaction: ['subscriptionId', 'subscriptionChargeDate'],
-}
-
 const updateFields = {
   ...Object.fromEntries(
     Object.entries(entityCreateFields).map(([entityType, fields]) => [
       entityType,
       Object.fromEntries(
-        Object.entries(fields)
-          .filter(([field]) => !CREATE_ONLY_FIELDS[entityType]?.includes(field))
-          .map(([field, schema]) => [field, Schema.optionalKey(schema)]),
+        Object.entries(fields).map(([field, schema]) => [field, Schema.optionalKey(schema)]),
       ),
     ]),
   ),
