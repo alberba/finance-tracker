@@ -227,9 +227,12 @@ function onAmountKey(event: KeyboardEvent): void {
  * An edit in the full screen's figure. The dots around what was typed or pasted
  * are the thousands we put there; the ones inside it may be its decimal sign.
  */
-function editAmount(input: HTMLInputElement, event: InputEvent): void {
+function editAmount(input: HTMLInputElement, event: InputEvent): boolean {
   const caret = input.selectionStart ?? input.value.length
   const added = event.data ?? ''
+  // The browser may keep back what was pasted, or drop its line break.
+  if (!added && !event.inputType.startsWith('delete')) return false
+  if (!input.value.slice(0, caret).endsWith(added)) return false
   const before = input.value.slice(0, caret - added.length).replaceAll('.', '')
   const after = input.value.slice(caret).replaceAll('.', '')
   const amount = `${before}${fromShown(added.replace(/\s/g, ''))}${after}`
@@ -242,19 +245,13 @@ function editAmount(input: HTMLInputElement, event: InputEvent): void {
   for (let left = after.length; left > 0 && position > 0;) if (shown[--position] !== '.') left -= 1
   if (event.inputType === 'deleteContentBackward' && shown[position - 1] === '.') position -= 1
   input.setSelectionRange(position, position)
+  return true
 }
 
 function updateAmount(event: Event): void {
   const input = event.target
   if (!(input instanceof HTMLInputElement)) return
-  // A browser that does not say what was pasted gets the whole figure read again, below.
-  if (
-    full.value &&
-    event instanceof InputEvent &&
-    (event.data !== null || event.inputType.startsWith('delete'))
-  ) {
-    return editAmount(input, event)
-  }
+  if (full.value && event instanceof InputEvent && editAmount(input, event)) return
   const compact = input.value.replace(/\s/g, '')
   if (/^\d*(?:[.,]\d*)?$|^\d{1,3}(?:\.\d{3})+(?:\.\d{0,3}|,\d*)?$/.test(compact)) {
     form.amount = full.value ? fromShown(compact) : input.value
