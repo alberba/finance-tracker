@@ -24,7 +24,7 @@ const REGISTER_OPTIONS = {
  * does when asked for a new one (absent, it has no passkeys) and `refusal`, Better Auth's answer to
  * verifying it.
  */
-async function openWithPasskeys(create?: () => Promise<unknown>, refusal?: string) {
+async function openWithPasskeys(create?: () => Promise<unknown>, refusal?: object) {
   // The auth client keeps the `fetch` it finds when it loads, so it loads after the stub.
   vi.resetModules()
   vi.stubGlobal('PublicKeyCredential', create && class {})
@@ -39,8 +39,7 @@ async function openWithPasskeys(create?: () => Promise<unknown>, refusal?: strin
         return Response.json([{ id: 'llave', name: 'Portátil' }])
       if (url.includes('/get-session')) return Response.json(null)
       if (url.includes('/generate-register-options')) return Response.json(REGISTER_OPTIONS)
-      if (url.includes('/verify-registration'))
-        return Response.json({ message: refusal }, { status: 400 })
+      if (url.includes('/verify-registration')) return Response.json(refusal, { status: 400 })
       return Response.json([])
     }),
   )
@@ -107,9 +106,17 @@ it.each([
     'Resolved user is invalid',
     'No se pudo completar la operación. Inténtalo de nuevo.',
   ],
-])('una passkey %s se explica en español', async (_case, create, refusal, text) => {
-  const { press, says } = await openWithPasskeys(create, refusal)
+])('una passkey %s se explica en español', async (_case, create, message, text) => {
+  const { press, says } = await openWithPasskeys(create, { message })
   await press('Añadir passkey')
 
   expect(await says('alert')).toBe(text)
+})
+
+it('lo que rechaza nuestro servidor se lee tal cual', async () => {
+  const message = 'Verifica tu identidad y completa el registro antes de añadir una passkey.'
+  const { press, says } = await openWithPasskeys(credential, { message, own: true })
+  await press('Añadir passkey')
+
+  expect(await says('alert')).toBe(message)
 })

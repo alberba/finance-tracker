@@ -9,6 +9,7 @@ function unavailableResponse(): Response {
   return jsonResponse(
     {
       message: 'El acceso no está disponible. Inténtalo de nuevo.',
+      own: true,
       reference: reportAccessFailure(),
     },
     503,

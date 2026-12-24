@@ -18,21 +18,30 @@ export function openFinanzas(): void {
   window.location.assign('/')
 }
 
+interface AuthenticationFailure {
+  code?: string
+  message?: string
+  reference?: string
+  /** Our own server wrote the message, which is already in Spanish. */
+  own?: boolean
+}
+
+/** Throws what was refused: Better Auth's answers with no translation, with a sentence for them all. */
 export async function requireAuthenticationResult(result: {
-  error?: { message?: string; reference?: string } | null
+  error?: AuthenticationFailure | null
 }): Promise<void> {
-  if (result.error) {
-    throw new Error(result.error.message ?? 'No se pudo completar el acceso.', {
-      cause: result.error.reference,
-    })
-  }
+  if (!result.error) return
+  const { message = '', own, reference } = result.error
+  throw new Error(
+    own || isKnownAccessError(message)
+      ? message
+      : 'No se pudo completar la operación. Inténtalo de nuevo.',
+    { cause: reference },
+  )
 }
 
 /** Closing the browser's dialog or letting it time out: the browser does not tell them apart. */
 const PASSKEY_DISMISSED = ['ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY', 'ERROR_CEREMONY_ABORTED']
-
-/** The one answer of our own server among Better Auth's: its text is already in Spanish. */
-const UNAVAILABLE = 503
 
 const UNSUPPORTED_DEVICE = 'Este dispositivo no admite passkeys.'
 const PASSKEY_REFUSALS: Record<string, string> = {
@@ -44,11 +53,10 @@ const PASSKEY_REFUSALS: Record<string, string> = {
 
 /**
  * The result of a passkey operation: false when the user left the browser's dialog, which is no
- * failure. What the browser refuses is told by its code, because its text is in English and varies;
- * what Better Auth refuses and has no translation, with a sentence for them all.
+ * failure. What the browser refuses is told by its code, because its text is in English and varies.
  */
 export async function requirePasskeyResult(result: {
-  error?: { code?: string; message?: string; reference?: string; status?: number } | null
+  error?: AuthenticationFailure | null
 }): Promise<boolean> {
   const code = result.error?.code ?? ''
   if (PASSKEY_DISMISSED.includes(code)) return false
@@ -58,12 +66,6 @@ export async function requirePasskeyResult(result: {
         ? (PASSKEY_REFUSALS[code] ?? 'No se pudo comprobar la passkey. Inténtalo de nuevo.')
         : 'Este navegador no admite passkeys.',
     )
-  }
-  const { error } = result
-  if (error && error.status !== UNAVAILABLE && !isKnownAccessError(error.message ?? '')) {
-    throw new Error('No se pudo completar la operación. Inténtalo de nuevo.', {
-      cause: error.reference,
-    })
   }
   await requireAuthenticationResult(result)
   return true

@@ -1,7 +1,7 @@
 /**
  * Better Auth answers in English. The login and «Acceso y seguridad» show its
- * common refusals in Spanish; anything else (our own server errors are
- * already Spanish) passes through as it came.
+ * common refusals in Spanish; anything else is already Spanish and passes
+ * through as it came.
  */
 const SPANISH: Record<string, string> = {
   'Invalid email or password': 'El correo o la contraseña no son correctos.',

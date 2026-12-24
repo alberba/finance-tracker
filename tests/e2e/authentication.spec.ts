@@ -61,7 +61,7 @@ test('shows a technical reference when the sign-in server is unavailable', async
   await page.route('**/api/auth/sign-in/email', (route) =>
     route.fulfill({
       status: 503,
-      json: { message: 'El acceso no está disponible. Inténtalo de nuevo.', reference },
+      json: { message: 'El acceso no está disponible. Inténtalo de nuevo.', own: true, reference },
     }),
   )
   const access = new AuthenticationPage(page)
