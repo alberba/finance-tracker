@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import NeonGoalsSection from '../../src/neon/sections/goals/NeonGoalsSection.vue'
 import type { Goal } from '../../src/scripts/types'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
+import { useSyncStore } from '../../src/stores/sync'
 import { makeState } from '../helpers/state'
 
 const COCHE: Goal = {
@@ -155,6 +156,7 @@ describe('Objetivos: sitio del panel en el orden de lectura', () => {
   })
 
   it('al guardar un cambio que reordena los objetivos, el foco vuelve a «Editar»', async () => {
+    vi.spyOn(useSyncStore(), 'publishShown').mockResolvedValue(true)
     mountTwoGoals(true)
     await wrapper.get('[data-goal-column="Viaje"]').trigger('click')
     const edit = button('Editar').element as HTMLElement

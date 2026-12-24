@@ -1,7 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed } from 'vue'
 
-import { useToast } from '../composables/useToast'
 import { buildGoalsViewModel, previewGoalEdit, type GoalDraft } from '../domain/goals/view-model'
 import { publishCategoryCreate } from '../lib/client/category-write'
 import { goalById } from '../lib/goals'
@@ -14,6 +13,7 @@ import {
 import type { Category, Goal, GoalKey } from '../scripts/types'
 import { MOVEMENT_TYPES } from '../domain/transactions/movement-types'
 import { round2 } from '../scripts/utils'
+import { confirmSaved } from './confirm-saved'
 import { useFinancialStateStore } from './financial-state'
 import { useMarketStore } from './market'
 import { useSyncStore } from './sync'
@@ -21,11 +21,12 @@ import { useUiStore } from './ui'
 
 export type SavingGoalInput = Omit<Goal, 'id' | 'key'>
 
+const NOT_SAVED = 'No se pudo guardar el objetivo. Inténtalo de nuevo.'
+
 export const useGoalsStore = defineStore('goals', () => {
   const financialStateStore = useFinancialStateStore()
   const marketStore = useMarketStore()
   const uiStore = useUiStore()
-  const { showToast } = useToast()
 
   /** The month the goals are measured at: the one Inversión analyses. */
   const month = computed(() => uiStore.ui.investmentMonth)
@@ -47,17 +48,6 @@ export const useGoalsStore = defineStore('goals', () => {
       new Date(),
       marketStore.investmentToday,
     )
-  }
-
-  /**
-   * A savings-goal save that cannot be queued (an unresolved category, above
-   * all) must not pass as saved: the success notice already shown is
-   * replaced by the failure (#612).
-   */
-  function warnIfGoalNotSaved(published: Promise<boolean>): void {
-    void published.then((saved) => {
-      if (!saved) showToast('No se pudo guardar el objetivo de ahorro.')
-    })
   }
 
   /** Publishes a goal the State already shows; it keeps it as it is until it is queued. */
@@ -97,13 +87,12 @@ export const useGoalsStore = defineStore('goals', () => {
   }
 
   /** Mints the saving category a new goal sums, or reuses the one with that name. */
-  function createSavingCategory(name: string): Category | null {
+  function createSavingCategory(name: string): { id: string; queued: Promise<boolean> } {
     const trimmedName = name.trim()
-    if (!trimmedName) return null
     const existing = financialStateStore.state.categories.find(
       (category) => MOVEMENT_TYPES[category.kind].savingsGoal && category.name === trimmedName,
     )
-    if (existing) return existing
+    if (existing) return { id: existing.id, queued: Promise.resolve(true) }
     const category: Category = {
       id: newId(),
       kind: 'saving',
@@ -115,26 +104,28 @@ export const useGoalsStore = defineStore('goals', () => {
     financialStateStore.commitState((draft) => {
       draft.categories.push(category)
     })
-    void useSyncStore().publishShown(
+    const queued = useSyncStore().publishShown(
       'categories',
       [category.id],
       publishCategoryCreate(category),
       false,
     )
-    return category
+    return { id: category.id, queued }
   }
 
   /**
    * `newCategoryName` creates the saving category the goal sums along with
    * it: its `create` is queued ahead of the goal's, so the two never race.
-   * The goal's id is minted here, at acceptance (#612).
+   * The goal's id is minted here, at acceptance (#612). False when it was not saved.
    */
-  function addSavingGoal(
+  async function addSavingGoal(
     input: SavingGoalInput & { newCategoryName?: string },
     { message = 'Objetivo de ahorro guardado.' } = {},
-  ): boolean {
+  ): Promise<boolean> {
     if (!validSavingGoal(input, input.newCategoryName)) return false
-    const created = input.newCategoryName ? createSavingCategory(input.newCategoryName) : null
+    const created = input.newCategoryName?.trim()
+      ? createSavingCategory(input.newCategoryName)
+      : null
     const categoryId = created?.id ?? input.categoryId
     const id = newId()
     financialStateStore.commitState((draft) => {
@@ -147,12 +138,16 @@ export const useGoalsStore = defineStore('goals', () => {
         ...savingGoalPlan(input),
       })
     })
-    warnIfGoalNotSaved(publishShownGoal(id, publishSavingGoalCreate(id)))
-    showToast(message)
-    return true
+    const syncStore = useSyncStore()
+    const published = syncStore.queueShown('goals', [id], async () => {
+      // Without its category the server would refuse the goal.
+      if (created && !(await created.queued)) return false
+      return syncStore.runIntention(publishSavingGoalCreate(id), false)
+    })
+    return confirmSaved(published, { saved: message, failed: NOT_SAVED })
   }
 
-  function updateSavingGoal(id: string, input: SavingGoalInput): boolean {
+  async function updateSavingGoal(id: string, input: SavingGoalInput): Promise<boolean> {
     if (!validSavingGoal(input)) return false
     financialStateStore.commitState((draft) => {
       const goal = goalById(draft.goals, id)
@@ -162,16 +157,17 @@ export const useGoalsStore = defineStore('goals', () => {
       goal.targetAmount = round2(input.targetAmount)
       Object.assign(goal, savingGoalPlan(input))
     })
-    warnIfGoalNotSaved(publishShownGoal(id, publishSavingGoalUpdate(id)))
-    showToast('Objetivo de ahorro guardado.')
-    return true
+    return confirmSaved(publishShownGoal(id, publishSavingGoalUpdate(id)), {
+      saved: 'Objetivo de ahorro guardado.',
+      failed: NOT_SAVED,
+    })
   }
 
   /** The monthly amount planned for each goal, by id («Repartir el ahorro»). */
   function setSavingGoalMonthlyAmounts(
     amounts: Record<string, number>,
     message = 'Aportación guardada.',
-  ): void {
+  ): Promise<boolean> {
     const affectedIds: string[] = []
     financialStateStore.commitState((draft) => {
       for (const goal of draft.goals) {
@@ -182,20 +178,25 @@ export const useGoalsStore = defineStore('goals', () => {
         }
       }
     })
-    for (const id of affectedIds) {
-      warnIfGoalNotSaved(publishShownGoal(id, publishSavingGoalUpdate(id)))
-    }
-    showToast(message)
+    const published = Promise.all(
+      affectedIds.map((id) => publishShownGoal(id, publishSavingGoalUpdate(id))),
+    ).then((queued) => queued.every(Boolean))
+    return confirmSaved(published, {
+      saved: message,
+      failed: 'No se pudo guardar la aportación. Inténtalo de nuevo.',
+    })
   }
 
-  function removeSavingGoal(id: string): void {
+  function removeSavingGoal(id: string): Promise<boolean> {
     const version = financialStateStore.state.goals.find((item) => item.id === id)?.version
     financialStateStore.commitState((draft) => {
       const index = draft.goals.findIndex((item) => item.id === id)
       if (index >= 0) draft.goals.splice(index, 1)
     })
-    warnIfGoalNotSaved(publishShownGoal(id, publishSavingGoalRemove(id, version)))
-    showToast('Objetivo de ahorro eliminado.')
+    return confirmSaved(publishShownGoal(id, publishSavingGoalRemove(id, version)), {
+      saved: 'Objetivo de ahorro eliminado.',
+      failed: 'No se pudo eliminar el objetivo. Inténtalo de nuevo.',
+    })
   }
 
   return {

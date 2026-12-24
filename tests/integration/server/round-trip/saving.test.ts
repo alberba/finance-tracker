@@ -278,7 +278,7 @@ describe('round trip: ahorro', () => {
     const { useGoalsStore } = await import('../../../../src/stores/goals')
     await createSavingCategory(trip, 'Fondo de emergencia')
     expect(
-      useGoalsStore().addSavingGoal({
+      await useGoalsStore().addSavingGoal({
         name: 'Colchón',
         categoryId: ids.fondoId,
         targetAmount: 1000,
@@ -336,7 +336,7 @@ describe('round trip: ahorro', () => {
   it('creates a savings goal together with a saving category of its own', async () => {
     const { useGoalsStore } = await import('../../../../src/stores/goals')
     expect(
-      useGoalsStore().addSavingGoal({
+      await useGoalsStore().addSavingGoal({
         name: 'Viaje a Islandia',
         categoryId: null,
         newCategoryName: 'Viaje a Islandia',
@@ -371,7 +371,7 @@ describe('round trip: ahorro', () => {
         })
       })
       expect(
-        useGoalsStore().addSavingGoal({
+        await useGoalsStore().addSavingGoal({
           name: 'Colchón',
           categoryId: 'categoria-fantasma',
           targetAmount: 1000,
