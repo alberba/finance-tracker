@@ -58,6 +58,24 @@ async function getSql(db: Db, userId: string, id: string): Promise<WealthSnapsho
   return row
 }
 
+async function findByMonthSql(
+  db: Db,
+  userId: string,
+  { year, month }: Pick<CreateWealthSnapshotInput, 'year' | 'month'>,
+): Promise<WealthSnapshotRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(wealthSnapshots)
+    .where(
+      and(
+        eq(wealthSnapshots.userId, userId),
+        eq(wealthSnapshots.year, year),
+        eq(wealthSnapshots.month, month),
+      ),
+    )
+  return row
+}
+
 async function createSql(
   db: Db,
   userId: string,
@@ -302,6 +320,7 @@ async function bulkInsertBalancesSql(
 
 export const listByUser = lift(listByUserSql)
 export const get = lift(getSql)
+export const findByMonth = lift(findByMonthSql)
 export const create = lift(createSql)
 export const update = lift(updateSql)
 export const remove = lift(removeSql)

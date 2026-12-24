@@ -155,6 +155,15 @@ export const SYNC_COLLECTIONS = {
   stockeventsCashEntry: 'stockeventsCashSyncEntries',
 } as const satisfies Record<SyncEntityType, string>
 
+/**
+ * Entities that are the same one when these fields match, whatever their id: creating one that
+ * already exists is applied to the stored row, whose id the client adopts.
+ */
+export const NATURAL_KEYS: Partial<Record<SyncEntityType, readonly string[]>> = {
+  budgetEntry: ['categoryId', 'year', 'month'],
+  wealthSnapshot: ['year', 'month'],
+}
+
 export type SyncCollectionName = (typeof SYNC_COLLECTIONS)[keyof typeof SYNC_COLLECTIONS]
 
 /**

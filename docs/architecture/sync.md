@@ -69,6 +69,13 @@ suya. Por eso editar o borrar un cargo aún en cola no se pliega en su `create`:
 siguiente, ya con el id definitivo. `subscription_id` no es clave foránea: al borrar la suscripción sus gastos se conservan con su
 clave. Los cargos anteriores a la migración `0014` no la tienen y no se comparan.
 
+**Una celda de presupuesto es su categoría, año y mes; una foto de patrimonio, su año y mes**
+(`NATURAL_KEYS`). Si otro dispositivo ya la creó, el servidor aplica el `create` como una edición de
+esa fila (`findSameEntity`) y responde `applied` con el id guardado: gana el último en llegar, y el
+cliente avisa de que su cambio se reaplicó. Como en los cargos, el cliente adopta ese id y le redirige lo que tuviera en cola para el suyo, ahora sobre la
+versión que dejó su `create`; por eso esos cambios tampoco viajan en el mismo envío que él. Mientras el
+`create` espera, su fila se ve en lugar de la que haya llegado con la misma clave.
+
 **Un objetivo de patrimonio sin fila no existe.** El catálogo de slots (títulos, orden y grupo)
 vive en `SLOTS` (`src/domain/goals/view-model.ts`); un slot sin fila del servidor se lee como no
 definido y no cuenta en los ritmos ni en el Dashboard. No se inventan importes.
