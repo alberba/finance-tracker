@@ -180,6 +180,11 @@ function removeSymbolFromWatchlist(
   ).pipe(Effect.asVoid)
 }
 
+/** A 4xx says no to the symbol, except those that only ask to try again later. */
+function isSymbolRejection(status: number): boolean {
+  return status >= 400 && status < 500 && status !== 408 && status !== 429
+}
+
 /**
  * Verifies each symbol against Stock Events without leaving side effects:
  * symbols already present in the target watchlist are reported as such; the
@@ -230,7 +235,7 @@ export function checkStockEventsSymbols(
             Effect.succeed({
               symbol,
               watchlistId,
-              status: error.status >= 400 && error.status < 500 ? 'not-detected' : 'error',
+              status: isSymbolRejection(error.status) ? 'not-detected' : 'error',
               message: error.message,
             } satisfies SymbolCheckResult),
         ),

@@ -219,6 +219,21 @@ describe('comprobación de símbolos contra Stock Events', () => {
     expect(results[0]).toMatchObject({ symbol: 'NOPE', status: 'not-detected' })
   })
 
+  it.each([408, 429])(
+    'un %i al comprobar es un error temporal, no un símbolo desconocido',
+    async (status) => {
+      const fetchMock = vi.fn<typeof fetch>(async (_input, init) => {
+        if (!init?.method || init.method === 'GET') return jsonResponse({ data: [] })
+        return jsonResponse({ error: { message: 'Too many requests' } }, status)
+      })
+      const results = await runWithHttp(
+        checkStockEventsSymbols('se_live_x', [{ symbol: 'AAPL', watchlistId: 'wl-1' }]),
+        fetchMock,
+      )
+      expect(results[0]).toMatchObject({ status: 'error', message: 'Too many requests' })
+    },
+  )
+
   it('propaga errores de autenticación en lugar de marcarlos por símbolo', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () =>
       jsonResponse({ error: { code: 'unauthorized', message: 'nope' } }, 401),
