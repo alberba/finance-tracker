@@ -20,18 +20,17 @@ import {
   subscriptionsSummary,
 } from './subscriptions-view-model'
 
-// «Suscripciones» of Movimientos: a table that compares them by what
-// each costs per month (the active ones, with their total, then the paused
-// ones with what they save) and, in the aside, what they commit each month,
-// the charges of the next 12 months as bars and the next charge of each.
+// «Suscripciones» of Movimientos: a table ordered by next charge that
+// compares what each costs per month (the active ones, then the paused ones
+// with what they save) and, in the aside, what they commit each month and, when
+// it changes, the charges of the next 12 months as bars.
 // A row opens its detail in the shared panel, where it is paused, resumed,
 // edited or deleted; «Nueva suscripción» opens the same panel as a form. All
 // changes go through the movements store, with its validations and toasts.
 //
-// On the mobile frame (artboard «Movimientos · móvil», #432) the two figures
-// lead as a pair of tiles (monthly and yearly), the table folds each row into
-// two lines (per month on the right, with non-monthly charges under it), and
-// the next charges come before the chart in their own card.
+// On the mobile frame (artboard «Movimientos · móvil», #432) the monthly figure
+// leads with the yearly one under it, and the table folds each row into
+// two lines (per month on the right, with non-monthly charges under it).
 const movementsStore = useMovementsStore()
 const financialStateStore = useFinancialStateStore()
 const currency = computed(() => financialStateStore.currency || 'EUR')
@@ -52,6 +51,7 @@ const groups = computed(() =>
     { key: 'paused', rows: rows.value.filter((row) => !row.active) },
   ].filter((group) => group.rows.length),
 )
+const hasActive = computed(() => rows.value.some((row) => row.active))
 const summary = computed(() =>
   subscriptionsSummary(
     movementsStore.subscriptions,
@@ -81,6 +81,7 @@ const fields = computed(() =>
     ? subscriptionFields(
         selected.value,
         movementsStore.getAccountName,
+        todayISO(),
         currency.value,
         financialStateStore.state.categories,
       )
@@ -201,27 +202,14 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
 <template>
   <div class="subscriptions @container/subscriptions grid min-w-0">
     <div class="subscriptions-body gap-card grid min-w-0 items-start">
-      <div
-        v-if="!desktopFrame"
-        class="gap-sibling grid grid-cols-[repeat(2,minmax(0,1fr))]"
-        aria-label="Lo que comprometen"
-        role="group"
-      >
-        <div
-          v-for="tile in [
-            { label: 'Comprometido al mes', value: summary.monthly },
-            { label: 'Proyección anual', value: summary.annual },
-          ]"
-          :key="tile.label"
-          class="bg-panel border-line rounded-card gap-item p-group grid min-w-0 border"
+      <div v-if="!desktopFrame && hasActive" class="gap-bond grid">
+        <p
+          class="font-display text-[22px] leading-[1.2] font-semibold tracking-[-0.02em] tabular-nums"
         >
-          <p class="text-muted text-[13px] font-bold">{{ tile.label }}</p>
-          <p
-            class="font-display text-[22px] leading-[1.2] font-semibold tracking-[-0.02em] whitespace-nowrap tabular-nums"
-          >
-            {{ tile.value }}
-          </p>
-        </div>
+          {{ summary.monthly }}
+          <span class="text-muted font-sans text-[14px] font-bold tracking-normal">al mes</span>
+        </p>
+        <p class="text-muted text-[14px] tabular-nums">{{ summary.annual }} al año</p>
       </div>
       <section
         v-if="rows.length"
@@ -309,22 +297,6 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
               }}</span>
             </span>
           </button>
-          <div
-            v-if="group.key === 'active'"
-            class="sub-total bg-panel2 border-line gap-x-sibling px-group @min-[560px]/subscriptions:px-card hidden min-h-12 items-center border-t text-[15px] font-extrabold @min-[720px]/subscriptions:grid"
-          >
-            <span
-              >{{ group.rows.length }} {{ group.rows.length === 1 ? 'activa' : 'activas' }}</span
-            >
-            <span class="sub-monthly font-display text-end font-semibold tabular-nums">
-              {{ summary.monthly }}
-              <span
-                class="text-muted font-sans text-[13px] font-bold @min-[720px]/subscriptions:hidden"
-              >
-                al mes
-              </span>
-            </span>
-          </div>
         </template>
       </section>
       <NeonEmptyState v-else role="status">
@@ -332,7 +304,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
       </NeonEmptyState>
 
       <aside
-        v-if="rows.some((row) => row.active)"
+        v-if="hasActive && (desktopFrame || summary.months.length)"
         aria-label="Resumen de suscripciones"
         class="subscriptions-aside bg-panel border-line rounded-card gap-group p-group @min-[560px]/subscriptions:gap-card @min-[560px]/subscriptions:p-card grid self-start border"
       >
@@ -344,41 +316,10 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
           <p class="text-soft text-[15px]">{{ summary.line }}</p>
         </div>
         <section
-          aria-labelledby="subscriptions-upcoming-title"
-          class="gap-item grid"
-          :class="desktopFrame && 'border-line pbs-card order-last border-t'"
-        >
-          <h3 id="subscriptions-upcoming-title" class="text-[18px] font-extrabold">
-            Próximos cobros
-          </h3>
-          <ul v-if="summary.upcoming.length" class="gap-bond grid">
-            <li
-              v-for="charge in summary.upcoming"
-              :key="charge.id"
-              class="border-line gap-group py-sibling flex min-w-0 items-center [&+li]:border-t"
-            >
-              <span
-                class="font-display min-w-16 shrink-0 text-[14px] font-semibold whitespace-nowrap tabular-nums"
-              >
-                {{ charge.date }}
-              </span>
-              <span class="gap-bond grid min-w-0 flex-1">
-                <span class="truncate text-[15px] font-bold">{{ charge.name }}</span>
-                <span class="text-muted text-[13px]">{{ charge.when }}</span>
-              </span>
-              <span class="font-display shrink-0 text-[15px] font-semibold tabular-nums">
-                {{ charge.amount }}
-              </span>
-            </li>
-          </ul>
-          <p v-else class="text-muted text-[14px]">
-            No hay cobros previstos en los próximos 12 meses.
-          </p>
-        </section>
-
-        <section
+          v-if="summary.months.length"
           aria-labelledby="subscriptions-months-title"
-          class="border-line gap-item pbs-card grid border-t"
+          class="gap-item grid"
+          :class="desktopFrame && 'border-line pbs-card border-t'"
         >
           <div class="gap-x-sibling gap-y-bond flex flex-wrap items-baseline justify-between">
             <h3 id="subscriptions-months-title" class="text-[18px] font-extrabold">
@@ -414,9 +355,6 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
               </span>
             </li>
           </ol>
-          <p v-if="summary.partialMonth" class="text-muted text-[13px]">
-            {{ summary.partialMonth }} desde hoy.
-          </p>
         </section>
       </aside>
     </div>
@@ -508,13 +446,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
             <dd class="text-end font-bold">{{ field.value }}</dd>
           </div>
         </dl>
-        <p class="text-soft text-[14px]">
-          {{
-            selected.active
-              ? 'Activa: genera un gasto en cada cobro.'
-              : 'En pausa: no genera gastos.'
-          }}
-        </p>
+        <p v-if="!selected.active" class="text-soft text-[14px]">En pausa</p>
         <p v-if="mode === 'confirm-delete'" class="text-[14px] font-bold" role="alert">
           ¿Eliminar {{ selected.name }}? Los gastos que ya generó se conservan.
         </p>
@@ -546,8 +478,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
 </template>
 
 <style scoped>
-.sub-row,
-.sub-total {
+.sub-row {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
@@ -555,11 +486,6 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
   .sub-grid,
   .sub-row {
     grid-template-columns: minmax(0, 1fr) 96px 112px 112px 120px;
-    column-gap: var(--spacing-group);
-  }
-
-  .sub-total {
-    grid-template-columns: minmax(0, 1fr) 112px 120px;
     column-gap: var(--spacing-group);
   }
 }

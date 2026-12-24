@@ -21,6 +21,7 @@ import {
   toggleTypeChip,
 } from '../../src/neon/sections/transactions/registry-view-model'
 import {
+  subscriptionFields,
   subscriptionRows,
   subscriptionsSummary,
 } from '../../src/neon/sections/transactions/subscriptions-view-model'
@@ -419,15 +420,21 @@ describe('subscriptions', () => {
     }),
   ]
 
-  it('lists the active ones by what they cost per month, then the paused ones', () => {
-    const rows = subscriptionRows(list, accountName, '2026-10-09', 'EUR', CATEGORIES)
+  it('lists the active ones by their next charge, then the paused ones', () => {
+    const rows = subscriptionRows(
+      list.with(1, subscription({ name: 'Netflix', nextChargeDate: '2027-04-01' })),
+      accountName,
+      '2026-10-09',
+      'EUR',
+      CATEGORIES,
+    )
     expect(rows.map((row) => [row.name, row.monthly, row.next, row.when])).toEqual([
-      ['Netflix', '13,99 €', '1 nov', 'en 23 días'],
       ['Seguro', '10,00 €', '1 mar', 'en 5 meses'],
+      ['Netflix', '13,99 €', '1 abr', 'en 6 meses'],
       ['Revista', '4,50 €', '—', ''],
     ])
-    expect(rows[0].periodicCharge).toBe('')
-    expect(rows[1]).toMatchObject({
+    expect(rows[1].periodicCharge).toBe('')
+    expect(rows[0]).toMatchObject({
       meta: 'Ocio · Tarjeta',
       frequency: 'Anual',
       amount: '120,00 €',
@@ -444,20 +451,13 @@ describe('subscriptions', () => {
     expect(row.next).toBe('1 mar')
   })
 
-  it('sums the commitment and lists the next four charges chronologically, including repeats', () => {
+  it('sums the commitment and what each of the next 12 months charges', () => {
     const summary = subscriptionsSummary(list, '2026-10-09')
     expect(summary).toMatchObject({
       monthly: '23,99 €',
       annual: '287,88 €',
       line: '287,88 € al año · 2 activas',
       paused: 'Dejas de pagar 54,00 € al año',
-      partialMonth: 'Resto de octubre',
-      upcoming: [
-        { date: '1 nov', name: 'Netflix', when: 'en 23 días', amount: '13,99 €' },
-        { date: '1 dic', name: 'Netflix', amount: '13,99 €' },
-        { date: '1 ene', name: 'Netflix', amount: '13,99 €' },
-        { date: '1 feb', name: 'Netflix', amount: '13,99 €' },
-      ],
     })
     expect(summary.months.map((month) => [month.label, month.amount, month.peak])).toEqual([
       ['oct', '0,00 €', false],
@@ -475,6 +475,18 @@ describe('subscriptions', () => {
     ])
     expect(summary.months[0].title).toBe('Resto de octubre de 2026: 0,00 €')
     expect(summary.months[5].title).toBe('Marzo de 2027: 133,99 €')
-    expect(subscriptionsSummary(list, '2026-10-01').partialMonth).toBe('')
+    expect(subscriptionsSummary(list, '2026-10-01').months[0].title).toBe('Octubre de 2026: 0,00 €')
+  })
+
+  it('leaves the 12 months out when every whole month costs the same', () => {
+    expect(subscriptionsSummary([subscription({})], '2026-10-09').months).toEqual([])
+  })
+
+  it('names in the detail the charge after the next one, within a year', () => {
+    const nextOf = (overrides: Partial<Subscription>) =>
+      subscriptionFields(subscription(overrides), accountName, '2026-10-09').at(-1)?.value
+
+    expect(nextOf({})).toBe('1 nov · después, 1 dic')
+    expect(nextOf({ frequency: 'yearly' })).toBe('1 nov')
   })
 })
