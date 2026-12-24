@@ -7,7 +7,6 @@ import {
   formatMonthName,
   formatPercent,
   formatSignedMoney as formatSignedMoneyIn,
-  formatWeekdayDate,
 } from '../../lib/format'
 import { plannedAmount } from '../../lib/budget-cells'
 import { categoriesOfKind, categoryNameOf } from '../../lib/categories'
@@ -89,10 +88,6 @@ export interface PaceChart {
 }
 
 export interface NeonDashboardViewModel {
-  /** «Jueves, 9 de octubre» */
-  date: string
-  title: string
-  lede: string
   /** «ene – nov 2026»: the stretch the charts draw, beside the range picker. */
   rangeSpan: string
   /** The presets with the months each would draw. */
@@ -299,14 +294,6 @@ export function buildNeonDashboardViewModel({
   const left = totals.net
   const pendingTotal = round2(pending.reduce((sum, item) => sum + signedAmount(item), 0))
   const pendingCount = pending.length
-  const pendingWords = `${pendingCount} ${pendingCount === 1 ? 'movimiento' : 'movimientos'}`
-
-  const lede =
-    period.phase === 'closed'
-      ? `Te quedaron ${money(left)} de lo que entró en ${monthName.toLowerCase()}.`
-      : `Te quedan ${money(left)} para el resto del mes${
-          pendingCount ? ` y ${pendingWords} por confirmar.` : '. No queda nada por confirmar.'
-        }`
 
   const firstRecord = firstRecordedMonth(state, period)
   const rangeBounds = {
@@ -329,9 +316,6 @@ export function buildNeonDashboardViewModel({
     : presetMonths
 
   return {
-    date: formatWeekdayDate(today),
-    title: `${period.phase === 'closed' ? 'Así fue' : 'Así va'} ${monthName.toLowerCase()}`,
-    lede,
     rangeSpan: rangeSpan(period, range, months),
     rangeOptions: CHART_RANGES.map((option) => ({
       ...option,

@@ -30,24 +30,26 @@ function pendingMovement(id: string, description: string, amount: number) {
 
 function setup(pending: Array<ReturnType<typeof pendingMovement>>) {
   setActivePinia(createPinia())
-  useFinancialStateStore().replaceState(makeState({
-    year: 2026,
-    currency: 'EUR',
-    accounts: [{ kind: 'cash', id: 'acc-cash', name: 'Cuenta Principal', openingBalance: 1000 }],
-    categories: [
-      { id: 'Nómina', kind: 'income', name: 'Nómina', sortOrder: 0 },
-      { id: 'Vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 },
-    ],
-    transactions: [],
-    wealthSnapshots: [],
-    budgetCells: [],
-    goals: [],
-    contributions: [],
-    recurringRules: [],
-    pendingMovements: pending,
-    instruments: [],
-    quotes: {},
-  }) as never)
+  useFinancialStateStore().replaceState(
+    makeState({
+      year: 2026,
+      currency: 'EUR',
+      accounts: [{ kind: 'cash', id: 'acc-cash', name: 'Cuenta Principal', openingBalance: 1000 }],
+      categories: [
+        { id: 'Nómina', kind: 'income', name: 'Nómina', sortOrder: 0 },
+        { id: 'Vivienda', kind: 'expense', name: 'Vivienda', sortOrder: 0 },
+      ],
+      transactions: [],
+      wealthSnapshots: [],
+      budgetCells: [],
+      goals: [],
+      contributions: [],
+      recurringRules: [],
+      pendingMovements: pending,
+      instruments: [],
+      quotes: {},
+    }) as never,
+  )
   const wrapper = mount(NeonPendingMenu, { attachTo: document.body })
   wrappers.push(wrapper)
   return { wrapper, recurringStore: useRecurringStore() }
