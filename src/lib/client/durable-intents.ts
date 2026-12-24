@@ -44,7 +44,7 @@ import {
   type OutboxPublication,
 } from './outbox'
 import type { MovementPublicationRecord } from './movement-publication'
-import type { CommandResolution } from '../server/sync/command-schemas'
+import type { CommandResolution, SyncEntityType } from '../server/sync/command-schemas'
 import { ClientStorage, storageError, type ClientStorageError } from './storage'
 
 /** A value that survives IndexedDB's structured clone unchanged. */
@@ -193,8 +193,16 @@ export interface CommitIntentCommandsInput {
   plainResolutions?: readonly PlainCommandResolution[]
   /** Ghost Movements whose server rows must be removed (#658). */
   retireTransactions?: readonly RetireTransactionInput[]
-  /** Created movements the server already held under another id: old id → canonical id. */
-  replacedMovements?: ReadonlyMap<string, string>
+  /** Rows the server already held under another id, by the id this client created them with. */
+  replacedRows?: ReadonlyMap<string, ReplacedRow>
+}
+
+export interface ReplacedRow {
+  entityType: SyncEntityType
+  /** The canonical id. */
+  entityId: string
+  /** The version this client's create left, when it was applied to the canonical row. */
+  version?: number
 }
 
 export interface AdoptIntentResolutionInput {
@@ -1481,10 +1489,10 @@ async function writeAdoption(
   }
 }
 
-/** What the user did to a movement the server kept under another id goes to that one. */
-async function readdressMovements(
+/** What the user did to a row the server kept under another id goes to that one. */
+async function readdressReplacedRows(
   commandStore: IDBObjectStore,
-  replaced: ReadonlyMap<string, string>,
+  replaced: ReadonlyMap<string, ReplacedRow>,
 ): Promise<void> {
   const entries = (await requestToPromise(
     commandStore.getAll() as IDBRequest<OutboxEntry[]>,
@@ -1492,9 +1500,16 @@ async function readdressMovements(
   for (const entry of entries) {
     const { command } = entry
     if (command.action !== 'update' && command.action !== 'remove') continue
-    const entityId = replaced.get(command.entityId)
-    if (command.entityType !== 'transaction' || !entityId) continue
-    commandStore.put({ ...entry, command: { ...command, entityId } } satisfies OutboxEntry)
+    const row = replaced.get(command.entityId)
+    if (command.entityType !== row?.entityType) continue
+    commandStore.put({
+      ...entry,
+      command: {
+        ...command,
+        entityId: row.entityId,
+        baseVersion: row.version ?? command.baseVersion,
+      },
+    } satisfies OutboxEntry)
   }
 }
 
@@ -1511,7 +1526,7 @@ async function writeCommit(
   const resolutionRecords: ResolutionRecord[] = []
 
   for (const seq of input.plainSeqs ?? []) commandStore.delete(seq)
-  if (input.replacedMovements?.size) await readdressMovements(commandStore, input.replacedMovements)
+  if (input.replacedRows?.size) await readdressReplacedRows(commandStore, input.replacedRows)
   for (const plain of input.plainResolutions ?? []) {
     resolutionRecords.push({
       command: plain.entry.command,

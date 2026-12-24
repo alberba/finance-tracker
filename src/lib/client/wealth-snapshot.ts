@@ -2,7 +2,12 @@ import { Effect } from 'effect'
 
 import type { WealthSnapshot } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
-import { awaitQueuedCreate, syncCreate, syncUpdate, type IntentionError } from './command-mapping'
+import {
+  awaitQueuedCreate,
+  syncCreate,
+  syncUpsertByKey,
+  type IntentionError,
+} from './command-mapping'
 import type { ClientRuntimeServices } from './runtime'
 
 interface SnapshotBalanceCommand {
@@ -55,8 +60,9 @@ function snapshotCommand(
 /**
  * Publishes the live snapshot with this id. `create` is fixed by the store at
  * acceptance: a snapshot saved for the first time is created under its minted
- * id, and later saves update that same row (folding into the still-queued
- * create while it has not landed yet, through `syncUpdate`).
+ * id, and later saves update that same row. While this device does not know it
+ * landed it is found by its month, not by its id: another device may have saved
+ * that month first, and then the row keeps the other's.
  */
 export function publishWealthSnapshotSave(
   id: string,
@@ -70,7 +76,12 @@ export function publishWealthSnapshotSave(
     if (create) {
       yield* syncCreate('wealthSnapshot', id, data)
     } else {
-      yield* syncUpdate('wealthSnapshot', id, data, version)
+      yield* syncUpsertByKey(
+        'wealthSnapshot',
+        typeof version === 'number' ? { id, version } : null,
+        (row) => row.year === snapshot.year && row.month === snapshot.month,
+        data,
+      )
     }
   })
 }
