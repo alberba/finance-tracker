@@ -1,7 +1,7 @@
 /**
  * Better Auth answers in English. The login and «Acceso y seguridad» show its
- * common refusals in Spanish; anything else (our own server errors are
- * already Spanish) passes through as it came.
+ * common refusals in Spanish; anything else is already Spanish and passes
+ * through as it came.
  */
 const SPANISH: Record<string, string> = {
   'Invalid email or password': 'El correo o la contraseña no son correctos.',
@@ -22,6 +22,9 @@ const SPANISH: Record<string, string> = {
   'User already exists.': 'Ya hay una cuenta con ese correo.',
   'User already exists. Use another email.': 'Ya hay una cuenta con ese correo.',
 }
+
+/** `fetch` found no network: its own text is in English and changes with the browser. */
+export const NO_CONNECTION = 'Sin conexión. Inténtalo de nuevo.'
 
 export function isKnownAccessError(message: string): boolean {
   return Object.hasOwn(SPANISH, message)

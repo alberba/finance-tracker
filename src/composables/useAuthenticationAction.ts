@@ -1,4 +1,5 @@
 import { shallowRef } from 'vue'
+import { NO_CONNECTION } from '../lib/client/access-errors'
 export function useAuthenticationAction() {
   const busy = shallowRef(false)
   const error = shallowRef('')
@@ -13,6 +14,13 @@ export function useAuthenticationAction() {
     try {
       await action()
     } catch (cause) {
+      if (cause instanceof TypeError) {
+        // `fetch` fails with it when there is no network, and so does a bug of ours: the console
+        // keeps which one it was.
+        console.error('[auth] La acción no terminó', cause)
+        error.value = NO_CONNECTION
+        return
+      }
       error.value = cause instanceof Error ? cause.message : 'Inténtalo de nuevo.'
       if (
         cause instanceof Error &&

@@ -52,6 +52,11 @@ function localTestEmailEndpoint(env: RuntimeEnv): string | undefined {
   return env.TEST_RESEND_URL
 }
 
+/** A refusal in our own words, already in Spanish: `own` tells the client to show it as it comes. */
+function ownRefusal(status: ConstructorParameters<typeof APIError>[0], message: string): APIError {
+  return new APIError(status, { message, own: true })
+}
+
 export function createAuthentication(
   db: Db,
   env: RuntimeEnv,
@@ -78,9 +83,7 @@ export function createAuthentication(
     try {
       await deliverEmail(message)
     } catch {
-      throw new APIError('SERVICE_UNAVAILABLE', {
-        message: 'No se pudo enviar el correo. Inténtalo de nuevo.',
-      })
+      throw ownRefusal('SERVICE_UNAVAILABLE', 'No se pudo enviar el correo. Inténtalo de nuevo.')
     }
   }
   // Better Auth logs and swallows a failed sign-up verification email; the caller must see it.
@@ -190,9 +193,10 @@ export function createAuthentication(
               handler: createAuthMiddleware(async (context) => {
                 const email = (context.body as { email?: string }).email?.trim().toLowerCase()
                 if (email && undeliveredSignUps.delete(email))
-                  throw new APIError('SERVICE_UNAVAILABLE', {
-                    message: 'No se pudo enviar el correo. Inténtalo de nuevo.',
-                  })
+                  throw ownRefusal(
+                    'SERVICE_UNAVAILABLE',
+                    'No se pudo enviar el correo. Inténtalo de nuevo.',
+                  )
               }),
             },
           ],
@@ -224,19 +228,17 @@ export function createAuthentication(
               !verification.registrationInfo?.userVerified ||
               !(await runWithDb(db, authenticatedPrincipal(user.id)))
             ) {
-              throw new APIError('FORBIDDEN', {
-                message:
-                  'Verifica tu identidad y completa el registro antes de añadir una passkey.',
-              })
+              throw ownRefusal(
+                'FORBIDDEN',
+                'Verifica tu identidad y completa el registro antes de añadir una passkey.',
+              )
             }
           },
         },
         authentication: {
           afterVerification: async ({ verification }) => {
             if (!verification.authenticationInfo.userVerified)
-              throw new APIError('UNAUTHORIZED', {
-                message: 'La passkey requiere verificar al usuario.',
-              })
+              throw ownRefusal('UNAUTHORIZED', 'La passkey requiere verificar al usuario.')
           },
         },
       }),
@@ -251,9 +253,10 @@ export function createAuthentication(
               const invitationId = await runWithDb(db, registrationInvitation(token))
               return { data: { ...user, email: user.email.trim().toLowerCase(), invitationId } }
             } catch (error) {
-              throw new APIError('FORBIDDEN', {
-                message: error instanceof Error ? error.message : 'Registro no disponible.',
-              })
+              throw ownRefusal(
+                'FORBIDDEN',
+                error instanceof Error ? error.message : 'Registro no disponible.',
+              )
             }
           },
         },
@@ -263,9 +266,7 @@ export function createAuthentication(
               try {
                 await runWithDb(db, admitVerifiedUser(user.id))
               } catch {
-                throw new APIError('FORBIDDEN', {
-                  message: 'La invitación ya no está disponible. Solicita otra.',
-                })
+                throw ownRefusal('FORBIDDEN', 'La invitación ya no está disponible. Solicita otra.')
               }
             }
           },
@@ -298,9 +299,7 @@ export function createAuthentication(
                 }
                 await runWithDb(db, admitVerifiedUser(session.userId))
               } catch {
-                throw new APIError('FORBIDDEN', {
-                  message: 'La invitación ya no está disponible. Solicita otra.',
-                })
+                throw ownRefusal('FORBIDDEN', 'La invitación ya no está disponible. Solicita otra.')
               }
             }
           },
