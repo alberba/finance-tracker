@@ -4,6 +4,7 @@ import { ZodError } from 'zod'
 import { getDb } from '../../../db/client'
 import { getByUserAndNumber } from '../../../db/repositories/issue-reports'
 import * as privateReports from '../../../db/repositories/private-reports'
+import { REPORT_MAYBE_CREATED_MESSAGE } from '../../../domain/reports/submission'
 import { signReportReceipt, verifyReportReceipt } from '../../../lib/server/issue-reports/receipt'
 import { reportScreenSchema } from '../../../lib/server/report-diagnostic-schema'
 import { jsonResponse, requirePrincipal, withApiErrorHandling } from '../../../lib/server/api-auth'
@@ -109,7 +110,7 @@ export const POST: APIRoute = async ({ request, locals }) =>
       })
       const message =
         error instanceof GithubIssueError && error.maybeCreated
-          ? 'GitHub no confirmó el reporte, pero pudo crearse. Compruébalo en GitHub antes de enviarlo otra vez.'
+          ? REPORT_MAYBE_CREATED_MESSAGE
           : 'No se pudo crear la issue'
       return jsonResponse({ ok: false, error: message }, 500)
     }

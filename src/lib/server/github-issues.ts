@@ -57,8 +57,13 @@ function postIssue(
         body: JSON.stringify(body),
         signal,
       })
+      if (!response.ok) {
+        // El estado ya dice que se rechazó; un cuerpo colgado no debe convertirlo en una duda.
+        void response.body?.cancel()
+        return { ok: false, status: response.status, data: null }
+      }
       const data = (await response.json().catch(() => null)) as IssueResponse['data']
-      return { ok: response.ok, status: response.status, data }
+      return { ok: true, status: response.status, data }
     },
     catch: () =>
       new GithubIssueError({ message: 'No se pudo contactar con GitHub.', maybeCreated: true }),
@@ -92,7 +97,10 @@ function postWithRetry(
   })
 }
 
-/** Sube las capturas a GitHub y devuelve su bloque Markdown. Un fallo no impide crear el reporte. */
+/**
+ * Sube las capturas a GitHub y devuelve su bloque Markdown. Un fallo no impide crear el reporte.
+ * Van a la vez para que varias subidas bloqueadas no agoten la espera del proxy.
+ */
 function publishAttachments(
   attachments: ResolvedAttachment[],
   config: { token: string; owner: string; repo: string },
@@ -100,22 +108,26 @@ function publishAttachments(
   return Effect.gen(function* () {
     if (attachments.length === 0) return ''
     const http = yield* Http
-    const lines = ['### Capturas']
     const repositoryId = yield* fetchRepositoryId(config).pipe(Effect.orElseSucceed(() => null))
-    for (const attachment of attachments) {
-      // Los corchetes romperían la referencia Markdown; el nombre solo es alt text.
-      const alt = attachment.name.replace(/[[\]()]/g, '')
-      const url =
-        repositoryId === null
-          ? null
-          : yield* uploadIssueAttachment(attachment, {
-              fetch: http.request,
-              headers: githubHeaders(config.token),
-              repositoryId,
-            }).pipe(Effect.orElseSucceed(() => null))
-      lines.push(url ? `![${alt}](${url})` : `- ${alt}: no se pudo subir a GitHub.`)
-    }
-    return `${lines.join('\n')}\n\n`
+    const lines = yield* Effect.forEach(
+      attachments,
+      (attachment) =>
+        Effect.gen(function* () {
+          // Los corchetes romperían la referencia Markdown; el nombre solo es alt text.
+          const alt = attachment.name.replace(/[[\]()]/g, '')
+          const url =
+            repositoryId === null
+              ? null
+              : yield* uploadIssueAttachment(attachment, {
+                  fetch: http.request,
+                  headers: githubHeaders(config.token),
+                  repositoryId,
+                }).pipe(Effect.orElseSucceed(() => null))
+          return url ? `![${alt}](${url})` : `- ${alt}: no se pudo subir a GitHub.`
+        }),
+      { concurrency: 'unbounded' },
+    )
+    return `### Capturas\n${lines.join('\n')}\n\n`
   })
 }
 

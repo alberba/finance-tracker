@@ -37,52 +37,71 @@ const noResponse = (init?: RequestInit) =>
 describe('límite de tiempo de GitHub', () => {
   afterEach(() => vi.useRealTimers())
 
-  it.each([
-    ['no responde', noResponse],
-    ['deja el cuerpo a medias', async () => new Response(new ReadableStream(), { status: 201 })],
-  ])('el alta falla a los 8 s si GitHub %s', async (_name, issueResponse) => {
+  it('el alta falla a los 8 s y corta la petición si GitHub deja el cuerpo a medias', async () => {
     vi.useFakeTimers()
     const settled = vi.fn()
+    let signal: AbortSignal | null | undefined
     void captureError(
-      createIssueFromWebReport(payload, env, (_input, init) => issueResponse(init)),
+      createIssueFromWebReport(payload, env, async (_input, init) => {
+        signal = init?.signal
+        return new Response(new ReadableStream(), { status: 201 })
+      }),
     ).then(settled)
 
     await vi.advanceTimersByTimeAsync(8_000)
 
     expect(settled).toHaveBeenCalledWith(expect.objectContaining({ maybeCreated: true }))
+    expect(signal?.aborted).toBe(true)
+  })
+
+  it('un rechazo de GitHub no deja dudas aunque el cuerpo se quede a medias', async () => {
+    const error = await captureError(
+      createIssueFromWebReport(
+        payload,
+        env,
+        async () => new Response(new ReadableStream(), { status: 401 }),
+      ),
+    )
+
+    expect(error).toMatchObject({ maybeCreated: false })
   })
 
   it.each([
     ['la lectura del repositorio', '/repos/org/repo', 8_000],
     ['la subida', 'uploads.github.com', 30_000],
-  ])('crea la issue sin la captura si se bloquea %s', async (_name, blocked, limit) => {
-    vi.useFakeTimers()
-    const settled = vi.fn()
-    void createIssueFromWebReport(
-      {
-        ...payload,
-        publicText: {
-          summary: 'Resumen',
-          description: 'Detalle',
-          attachments: [
-            { name: 'pantalla.png', contentType: 'image/png', bytes: new Uint8Array([1]) },
-          ],
+  ])(
+    'crea la issue sin las capturas y sin sumar esperas si se bloquea %s',
+    async (_name, blocked, limit) => {
+      vi.useFakeTimers()
+      const settled = vi.fn()
+      void createIssueFromWebReport(
+        {
+          ...payload,
+          publicText: {
+            summary: 'Resumen',
+            description: 'Detalle',
+            attachments: ['una.png', 'dos.png', 'tres.png'].map((name) => ({
+              name,
+              contentType: 'image/png',
+              bytes: new Uint8Array([1]),
+            })),
+          },
         },
-      },
-      env,
-      async (input, init) => {
-        const url = String(input)
-        if (url.endsWith('/issues')) {
-          return Response.json({ number: 22, html_url: 'https://x/issues/22' }, { status: 201 })
-        }
-        return url.includes(blocked) ? noResponse(init) : Response.json({ id: 7 })
-      },
-    ).then(settled)
+        env,
+        async (input, init) => {
+          const url = String(input)
+          if (url.endsWith('/issues')) {
+            return Response.json({ number: 22, html_url: 'https://x/issues/22' }, { status: 201 })
+          }
+          return url.includes(blocked) ? noResponse(init) : Response.json({ id: 7 })
+        },
+      ).then(settled)
 
-    await vi.advanceTimersByTimeAsync(limit)
+      await vi.advanceTimersByTimeAsync(limit)
 
-    expect(settled).toHaveBeenCalledWith({ number: 22, url: 'https://x/issues/22' })
-  })
+      expect(settled).toHaveBeenCalledWith({ number: 22, url: 'https://x/issues/22' })
+    },
+  )
 })
 
 describe('github issues service', () => {

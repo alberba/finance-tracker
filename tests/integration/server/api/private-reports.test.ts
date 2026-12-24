@@ -295,7 +295,7 @@ it('rejects invalid report bodies without sending an incident to Sentry', async 
 })
 
 it.each<[string, typeof fetch]>([
-  ['la conexión se corta', () => Promise.reject(new TypeError('fetch failed'))],
+  ['corta la conexión', () => Promise.reject(new TypeError('fetch failed'))],
   ['responde 502', async () => new Response('bad gateway', { status: 502 })],
   ['confirma sin decir qué issue es', async () => new Response('{', { status: 201 })],
 ])('avisa de que el reporte pudo crearse si GitHub %s', async (_name, request) => {
@@ -304,7 +304,6 @@ it.each<[string, typeof fetch]>([
   expect(response.status).toBe(500)
   expect(await response.json()).toEqual({
     ok: false,
-    error:
-      'GitHub no confirmó el reporte, pero pudo crearse. Compruébalo en GitHub antes de enviarlo otra vez.',
+    error: 'El reporte pudo crearse: compruébalo en GitHub antes de reenviarlo.',
   })
 })

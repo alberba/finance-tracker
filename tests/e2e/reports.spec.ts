@@ -141,13 +141,14 @@ test.describe('Reports E2E', () => {
     await expect(status).not.toContainText('Reporte creado:')
   })
 
-  test('no da por fallido un reporte que GitHub pudo crear', async ({ page, tracker }) => {
-    const error = 'GitHub no confirmó el reporte, pero pudo crearse.'
+  test('no invita a reenviar un reporte si el proxy agota la espera', async ({ page, tracker }) => {
     await page.route('**/api/issues/report', (route) =>
-      route.fulfill({ status: 500, json: { ok: false, error } }),
+      route.fulfill({ status: 504, contentType: 'text/html', body: '<h1>504</h1>' }),
     )
     await tracker.submitIssueReport({ type: 'bug', summary: 'El guardado no persiste' })
-    await expect(tracker.issueReportStatus()).toHaveText(error)
+    await expect(tracker.issueReportStatus()).toHaveText(
+      'El reporte pudo crearse: compruébalo en GitHub antes de reenviarlo.',
+    )
   })
 
   test('crea un reporte con solo resumen y avisa de la publicación antes de enviar', async ({
