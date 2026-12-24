@@ -14,7 +14,7 @@ export function useAccessMethodsSettings() {
     await requireAuthenticationResult(result)
     accounts.value = result.data ?? []
     const keys = await authentication.passkey.listUserPasskeys()
-    await requireAuthenticationResult(keys)
+    await requirePasskeyResult(keys)
     passkeys.value = keys.data ?? []
   }
   function link(provider: 'google' | 'github') {
@@ -33,7 +33,7 @@ export function useAccessMethodsSettings() {
   }
   function removePasskey(id: string) {
     return run(async () => {
-      await requireAuthenticationResult(await authentication.passkey.deletePasskey({ id }))
+      await requirePasskeyResult(await authentication.passkey.deletePasskey({ id }))
       await load()
     })
   }

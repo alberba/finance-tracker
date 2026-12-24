@@ -6,7 +6,7 @@ import { useInvitationSettings } from '../../../composables/useInvitationSetting
 import { useSecuritySettings } from '../../../composables/useSecuritySettings'
 import { useSessionSettings } from '../../../composables/useSessionSettings'
 import { dateInZone, formatShortDate, formatStamp } from '../../../lib/format'
-import { accessErrorText } from '../../auth/access-errors'
+import { accessErrorText } from '../../../lib/client/access-errors'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDisclosure from '../../ui/NeonDisclosure.vue'
 import { sessionDevice } from './session-device'

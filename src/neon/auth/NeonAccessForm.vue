@@ -6,7 +6,7 @@ import { useAuthenticationForm, type AccessMode } from '../../composables/useAut
 import { markAuthenticationReady } from '../../lib/client/authentication-ready'
 import NeonButton from '../ui/NeonButton.vue'
 import NeonAccessField from './NeonAccessField.vue'
-import { accessErrorText } from './access-errors'
+import { accessErrorText } from '../../lib/client/access-errors'
 import NeonProviderIcon from './NeonProviderIcon.vue'
 import NeonVerifyEmail from './NeonVerifyEmail.vue'
 

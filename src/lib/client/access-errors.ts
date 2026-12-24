@@ -8,6 +8,7 @@ const SPANISH: Record<string, string> = {
   'Invalid password': 'La contraseña no es correcta.',
   'Invalid OTP': 'El código no es correcto. Revisa el último que te enviamos.',
   'OTP expired': 'El código ha caducado. Pide otro.',
+  'Too many requests. Please try again later.': 'Demasiados intentos. Espera un momento.',
   'Too many attempts': 'Demasiados intentos. Pide un código nuevo.',
   'Password too short': 'La contraseña es demasiado corta.',
   Unauthorized: 'Tu sesión venció. Vuelve a entrar o recarga la página.',
@@ -20,6 +21,10 @@ const SPANISH: Record<string, string> = {
   'User not found': 'No hay ninguna cuenta con ese correo.',
   'User already exists.': 'Ya hay una cuenta con ese correo.',
   'User already exists. Use another email.': 'Ya hay una cuenta con ese correo.',
+}
+
+export function isKnownAccessError(message: string): boolean {
+  return Object.hasOwn(SPANISH, message)
 }
 
 export function accessErrorText(message: string): string {

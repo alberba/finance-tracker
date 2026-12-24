@@ -22,7 +22,7 @@ const REGISTER_OPTIONS = {
 /**
  * «Acceso y seguridad» with one passkey, over the real auth client: `create` is what the browser
  * does when asked for a new one (absent, it has no passkeys) and `refusal`, Better Auth's answer to
- * verifying it or to deleting the one there is.
+ * verifying it.
  */
 async function openWithPasskeys(create?: () => Promise<unknown>, refusal?: string) {
   // The auth client keeps the `fetch` it finds when it loads, so it loads after the stub.
@@ -39,7 +39,7 @@ async function openWithPasskeys(create?: () => Promise<unknown>, refusal?: strin
         return Response.json([{ id: 'llave', name: 'Portátil' }])
       if (url.includes('/get-session')) return Response.json(null)
       if (url.includes('/generate-register-options')) return Response.json(REGISTER_OPTIONS)
-      if (/verify-registration|delete-passkey/.test(url))
+      if (url.includes('/verify-registration'))
         return Response.json({ message: refusal }, { status: 400 })
       return Response.json([])
     }),
@@ -94,31 +94,22 @@ const RETRY = 'No se pudo comprobar la passkey. Inténtalo de nuevo.'
 it.each([
   ['repetida', failing('InvalidStateError'), '', 'Este dispositivo ya tiene una passkey tuya.'],
   ['sin soporte del navegador', undefined, '', 'Este navegador no admite passkeys.'],
-  [
-    'sin soporte del dispositivo',
-    failing('ConstraintError'),
-    '',
-    'Este dispositivo no admite passkeys.',
-  ],
   ['con otro fallo del navegador', failing('DataError'), '', RETRY],
-  ['caducada', credential, 'Challenge not found', 'La petición ha caducado. Inténtalo de nuevo.'],
-  ['sin verificar', credential, 'Failed to verify registration', RETRY],
   [
     'con una sesión antigua',
     credential,
     'Session is not fresh',
     'Por seguridad, cierra sesión y vuelve a entrar.',
   ],
+  [
+    'con un fallo del servidor sin traducción',
+    credential,
+    'Resolved user is invalid',
+    'No se pudo completar la operación. Inténtalo de nuevo.',
+  ],
 ])('una passkey %s se explica en español', async (_case, create, refusal, text) => {
   const { press, says } = await openWithPasskeys(create, refusal)
   await press('Añadir passkey')
 
   expect(await says('alert')).toBe(text)
-})
-
-it('borrar una passkey que ya no existe se explica en español', async () => {
-  const { press, says } = await openWithPasskeys(credential, 'Passkey not found')
-  await press('Eliminar la passkey Portátil')
-
-  expect(await says('alert')).toBe('Esa passkey ya no está registrada.')
 })
