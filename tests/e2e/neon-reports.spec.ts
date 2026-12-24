@@ -83,9 +83,16 @@ test.describe('Mis reportes', () => {
     const own = section(page).locator('[data-thread-item="555"]')
 
     const menu = own.getByRole('button', { name: 'Acciones de la aclaración' })
+    const editor = own.getByRole('textbox', { name: 'Editar aclaración' })
     await menu.click()
     await own.getByRole('button', { name: 'Editar' }).click()
-    await own.getByRole('textbox', { name: 'Editar aclaración' }).fill('Texto corregido.')
+    await expect(editor).toBeFocused()
+    await own.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(menu).toBeFocused()
+
+    await menu.click()
+    await own.getByRole('button', { name: 'Editar' }).click()
+    await editor.fill('Texto corregido.')
     await own.getByRole('button', { name: 'Guardar' }).click()
     await expect(own).toContainText('Texto corregido.')
 

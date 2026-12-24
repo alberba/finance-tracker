@@ -4,6 +4,7 @@ import { computed, ref, nextTick, useTemplateRef, watch } from 'vue'
 import type { ReportDetail } from '../../../domain/reports/report-entry'
 import type { ReportThreadStatus } from '../../../composables/useReportThread'
 import { runClientHttp } from '../../../lib/client/runtime'
+import { formatLongDate } from '../../../lib/format'
 import { withdrawReportDiagnostic } from '../../../services/reports-api'
 import { isDemoMode } from '../../../scripts/demo-mode'
 import type { ReportCommentInput, ReportCommentUpdateInput } from '../../../services/reports-api'
@@ -295,9 +296,9 @@ watch(
               class="border-line gap-x-group pbs-item flex flex-wrap items-center justify-between not-first:border-t"
             >
               <p class="text-soft text-note">
-                Diagnóstico disponible hasta el {{ diagnosticExpiresAt.slice(0, 10) }}.
+                Diagnóstico disponible hasta el {{ formatLongDate(diagnosticExpiresAt) }}.
               </p>
-              <NeonButton :disabled="withdrawing" @click="withdrawDiagnostic">
+              <NeonButton class="-mx-group" :disabled="withdrawing" @click="withdrawDiagnostic">
                 Retirar diagnóstico
               </NeonButton>
               <p v-if="withdrawError" class="text-loss text-note basis-full" role="alert">

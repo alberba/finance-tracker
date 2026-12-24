@@ -68,12 +68,14 @@ function resetEditor(): void {
   attachmentNotice.value = ''
 }
 
-function startEdit(item: ThreadItem): void {
+async function startEdit(item: ThreadItem): Promise<void> {
   confirmingId.value = null
   resetEditor()
   editText.value = item.text
   kept.value = item.attachments.map((attachment) => attachment.url)
   emit('update:editingId', item.id)
+  await nextTick()
+  document.querySelector<HTMLElement>(`[data-thread-item="${item.id}"] textarea`)?.focus()
 }
 
 function cancelEdit(): void {
@@ -84,8 +86,11 @@ function cancelEdit(): void {
 // The parent closes the editor once the edit was saved.
 watch(
   () => props.editingId,
-  (value) => {
-    if (value === null) resetEditor()
+  async (value, edited) => {
+    if (value !== null) return
+    resetEditor()
+    await nextTick()
+    if (confirmingId.value === null && edited !== null) focusMenu(edited)
   },
 )
 
@@ -152,7 +157,11 @@ async function askDelete(item: ThreadItem): Promise<void> {
 async function cancelDelete(item: ThreadItem): Promise<void> {
   confirmingId.value = null
   await nextTick()
-  document.querySelector<HTMLElement>(`[data-thread-item="${item.id}"] [data-thread-menu]`)?.focus()
+  focusMenu(item.id)
+}
+
+function focusMenu(id: number): void {
+  document.querySelector<HTMLElement>(`[data-thread-item="${id}"] [data-thread-menu]`)?.focus()
 }
 
 function confirmDelete(item: ThreadItem): void {
@@ -284,6 +293,10 @@ function confirmDelete(item: ThreadItem): void {
             {{
               item.deletable ? 'Se eliminará de GitHub para siempre.' : 'Se eliminará para siempre.'
             }}
+            <!-- GitHub keeps the files of a comment after it is deleted. -->
+            <template v-if="item.deletable && item.attachments.length">
+              Sus capturas seguirán allí.
+            </template>
           </p>
           <div class="gap-item flex flex-wrap justify-end">
             <NeonButton ref="cancelDelete" @click="cancelDelete(item)">Cancelar</NeonButton>
