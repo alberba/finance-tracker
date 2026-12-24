@@ -106,12 +106,10 @@ describe('composition', () => {
   it('splits the assets by weight, biggest first, leaving the debt out', () => {
     const mix = composition(vm(), 3)
 
-    expect(
-      mix.segments.map((segment) => [segment.name, segment.note, segment.pct, segment.tone]),
-    ).toEqual([
-      ['Fondo', 'Inversión', '55\u00a0%', 'lilac'],
-      ['Banco', 'Efectivo', '44\u00a0%', 'lilac2'],
-      ['Efectivo en mano', 'Efectivo', '1\u00a0%', 'lilac3'],
+    expect(mix.segments.map((segment) => [segment.name, segment.pct, segment.tone])).toEqual([
+      ['Fondo', '55\u00a0%', 'lilac'],
+      ['Banco', '44\u00a0%', 'lilac2'],
+      ['Efectivo en mano', '1\u00a0%', 'lilac3'],
     ])
   })
 
@@ -123,35 +121,32 @@ describe('composition', () => {
     )
     const mix = composition(vm(3, many), 3)
 
-    expect(mix.segments.map((segment) => [segment.name, segment.note, segment.value])).toEqual([
-      ['Fondo', 'Inversión', '2.000,00\u00a0€'],
-      ['Banco', 'Efectivo', '1.600,00\u00a0€'],
-      ['Efectivo en mano', 'Efectivo', '50,00\u00a0€'],
-      ['Resto', '2 cuentas o activos', '50,00\u00a0€'],
+    expect(mix.segments.map((segment) => [segment.name, segment.pct])).toEqual([
+      ['Fondo', '54\u00a0%'],
+      ['Banco', '43\u00a0%'],
+      ['Efectivo en mano', '1\u00a0%'],
+      ['Resto', '1\u00a0%'],
     ])
   })
 })
 
 describe('holdings', () => {
-  it('lists each group with its total, its count and each row with its share', () => {
+  it('lists each group with its total and its rows', () => {
     const groups = holdings(vm(3), 3)
 
-    expect(groups.map((group) => [group.title, group.total, group.count])).toEqual([
-      ['Efectivo', '1.650,00\u00a0€', '2 cuentas'],
-      ['Inversión', '2.000,00\u00a0€', '1 activo'],
-      ['Pasivos', '−500,00\u00a0€', '1 pasivo'],
+    expect(groups.map((group) => [group.title, group.total])).toEqual([
+      ['Efectivo', '1.650,00\u00a0€'],
+      ['Inversión', '2.000,00\u00a0€'],
+      ['Pasivos', '−500,00\u00a0€'],
     ])
-    expect(groups[0].rows.map((row) => [row.name, row.value, row.share])).toEqual([
-      ['Banco', '1.600,00\u00a0€', '97\u00a0%'],
-      ['Efectivo en mano', '50,00\u00a0€', '3\u00a0%'],
+    expect(groups[0].rows.map((row) => [row.name, row.value])).toEqual([
+      ['Banco', '1.600,00\u00a0€'],
+      ['Efectivo en mano', '50,00\u00a0€'],
     ])
   })
 
-  it('says whether a balance was written down or comes from the movements', () => {
-    expect(holdings(vm(2), 2)[0].rows.map((row) => row.note)).toEqual([
-      'Apuntado en febrero',
-      'Calculado con tus movimientos',
-    ])
+  it('tells apart only the balances that were written down', () => {
+    expect(holdings(vm(2), 2)[0].rows.map((row) => row.note)).toEqual(['Apuntado en febrero', null])
   })
 })
 
@@ -163,6 +158,7 @@ describe('accountDetail', () => {
     expect(detail.delta).toEqual({ text: '+400,00\u00a0€', note: 'desde febrero', tone: 'gain' })
     expect(detail.tiles).toEqual([
       { label: 'Del patrimonio', value: '44\u00a0%', tone: 'plain' },
+      { label: 'De efectivo', value: '97\u00a0%', tone: 'plain' },
       { label: 'Desde enero', value: '+60,0\u00a0%', tone: 'gain' },
       { label: 'Saldo inicial', value: '1.000,00\u00a0€', tone: 'plain' },
     ])
@@ -189,7 +185,21 @@ describe('accountDetail', () => {
 
     expect(detail.value).toBe('−500,00\u00a0€')
     expect(detail.delta).toEqual({ text: 'Sin cambios', note: 'desde febrero', tone: 'muted' })
-    expect(detail.tiles[0]).toEqual({ label: 'Del patrimonio', value: '—', tone: 'plain' })
+    expect(detail.tiles.slice(0, 2)).toEqual([
+      { label: 'Del patrimonio', value: '—', tone: 'plain' },
+      { label: 'De pasivos', value: '100\u00a0%', tone: 'plain' },
+    ])
+  })
+
+  it('says where the balance of the month of the cover comes from', () => {
+    const written = state()
+    written.wealthSnapshots.push({ id: 'd', year: 2020, month: 12, balances: { bank: 1700 } })
+    const view = vm(12, written)
+
+    expect(accountDetail(view, 'cash', 'bank', 12)!.origin).toBe('Apuntado en diciembre')
+    expect(accountDetail(view, 'cash', 'cash', 12)!.origin).toBe('Calculado con tus movimientos')
+    // The view only knows how its own month was filled.
+    expect(accountDetail(view, 'cash', 'bank', 3)!.origin).toBeNull()
   })
 
   it('is gone when the account no longer exists', () => {
@@ -201,7 +211,7 @@ describe('ledgerGroups', () => {
   it('puts the month before next to each field, with the calculated balance as its hint', () => {
     const [cash, , debt] = ledgerGroups(vm(3), 3)
 
-    expect(cash).toMatchObject({ title: 'Efectivo', count: '2 cuentas' })
+    expect(cash).toMatchObject({ title: 'Efectivo' })
     expect(cash.rows[0]).toEqual({
       id: 'bank',
       kind: 'cash',
@@ -234,16 +244,16 @@ describe('closeAction', () => {
     ).toBe(true)
   })
 
-  it('saves the edits of a closed month and rests once nothing changed', () => {
+  it('saves the edits of a closed month and has no button once nothing changed', () => {
     expect(closeAction({ month: 3, closed: true, changes: 1, invalid: false })).toEqual({
       label: 'Guardar cambios',
       text: '1 saldo editado, sin guardar',
       locked: false,
     })
     expect(closeAction({ month: 3, closed: true, changes: 0, invalid: false })).toEqual({
-      label: 'Cerrado',
+      label: null,
       text: 'Cerrado con los saldos guardados',
-      locked: true,
+      locked: false,
     })
   })
 

@@ -58,9 +58,18 @@ export function fetchMorningstarCloses(
   if (fund.idType === 'ISIN') params.set('idtype', 'ISIN')
   return Effect.gen(function* () {
     const http = yield* Http
-    const response = yield* Effect.tryPromise({
-      try: (signal) => http.request(`${BASE_URL}?${params.toString()}`, { signal }),
-      catch: () => new MorningstarError({ message: 'No se pudo contactar con Morningstar.' }),
+    const { response, body } = yield* Effect.tryPromise({
+      try: async (signal) => {
+        const response = await http.request(`${BASE_URL}?${params.toString()}`, { signal })
+        return { response, body: response.ok ? ((await response.json()) as unknown) : null }
+      },
+      catch: (error) =>
+        new MorningstarError({
+          message:
+            error instanceof SyntaxError
+              ? 'Respuesta inválida de Morningstar.'
+              : 'No se pudo contactar con Morningstar.',
+        }),
     }).pipe(
       Effect.timeout(TIMEOUT),
       Effect.catchTag('TimeoutError', () =>
@@ -70,10 +79,6 @@ export function fetchMorningstarCloses(
     if (!response.ok) {
       return yield* new MorningstarError({ message: `Morningstar respondió ${response.status}` })
     }
-    const body = yield* Effect.tryPromise({
-      try: () => response.json() as Promise<unknown>,
-      catch: () => new MorningstarError({ message: 'Respuesta inválida de Morningstar.' }),
-    })
     const points = parseCloses(body)
     if (!points.length) {
       return yield* new MorningstarError({ message: 'Morningstar no tiene precios de ese fondo.' })

@@ -7,6 +7,7 @@ import NeonEntryShortcut from '../entry/NeonEntryShortcut.vue'
 import NeonFab from './NeonFab.vue'
 import NeonMoreSheet from './NeonMoreSheet.astro'
 import NeonScrollBar from '../ui/NeonScrollBar.vue'
+import NeonSessionBanner from './NeonSessionBanner.astro'
 import NeonSidebar from './NeonSidebar.astro'
 import NeonTopBar from './NeonTopBar.astro'
 import type { Props as NeonTopBarProps } from './NeonTopBar.astro'
@@ -15,8 +16,8 @@ import type { Props as NeonTopBarProps } from './NeonTopBar.astro'
  * Desktop frame (DESIGN.md, Layout): the 236px sidebar and a
  * fluid main area, `max-width: 1640px` and centred. One media query decides the
  * frame (`frame:`): from it up the sidebar shows, below it the mobile frame
- * (top bar, bottom bar, «Más» sheet and the «Apuntar» button). The demo strip
- * sits above the content; `detail` turns the mobile top bar into the detail
+ * (top bar, bottom bar, «Más» sheet and the «Apuntar» button). The demo and
+ * expired session strips sit above the content; `detail` turns the mobile top bar into the detail
  * header («‹ VWCE», see NeonTopBar).
  */
 export interface Props {
@@ -48,6 +49,7 @@ const { activeSection, detail } = Astro.props
   {/* A screen that fills the window takes the demo strip's height (button, padding and rule) off its own. */}
   <div class="flex min-w-0 flex-col has-[#demo-banner:not([hidden])]:[--demo-banner-height:53px]">
     <NeonDemoBanner />
+    <NeonSessionBanner />
     <main
       id="app-main"
       class="mx-auto grid w-full max-w-(--page-max-width) min-w-0 content-start gap-card px-gutter pbs-gutter pbe-[calc(104px+env(safe-area-inset-bottom))] frame:pbe-page"

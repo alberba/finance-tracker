@@ -147,7 +147,8 @@ expone la app a Internet.
   fichero de `dist/client` sus variantes `.br` y `.gz`, y el servidor entrega la que acepte el
   navegador sin comprimir por petición; el HTML y el JSON que renderiza Astro salen en brotli o
   gzip con su `Content-Length`. `/_astro/*` es inmutable un año; fuentes, iconos y manifest, un
-  día más una semana de `stale-while-revalidate`; `sw.js`, `no-cache`. NPM no necesita activar
+  día más una semana de `stale-while-revalidate`; `sw.js` y
+  `build-files.json`, `no-cache`. NPM no necesita activar
   gzip: deja pasar las respuestas que ya traen `Content-Encoding` y no recomprime.
   `node dist/server/entry.mjs` sigue arrancando, pero sin compresión.
 - **IP del cliente**: `CLIENT_IP_HEADER=x-real-ip`, que NPM sobrescribe con la IP real. Una

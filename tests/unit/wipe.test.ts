@@ -15,6 +15,11 @@ import {
 
 const USER_ID = 'user-wipe-test'
 
+async function databasesOf(userId: string): Promise<string[]> {
+  const names = (await indexedDB.databases()).map((database) => database.name ?? '')
+  return names.filter((name) => name.endsWith(`:${userId}`)).sort()
+}
+
 describe('wipeAllClientData', () => {
   beforeEach(() => {
     vi.stubGlobal('localStorage', memoryStorage())
@@ -43,6 +48,40 @@ describe('wipeAllClientData', () => {
     expect(await count(reopenedOutbox)).toBe(0)
     reopenedOutbox.close()
   })
+
+  it('borra las tres bases aunque otra pestaña siga abierta', async () => {
+    const userId = 'user-other-tab'
+    const otherTab = await openStorage(userId)
+    await getOrCreateEncryptionKey(userId)
+    expect(await databasesOf(userId)).toHaveLength(3)
+
+    try {
+      await wipeAllClientData(userId)
+      expect(await databasesOf(userId)).toEqual([])
+    } finally {
+      otherTab.close()
+    }
+  })
+
+  it('una base bloqueada no deja sin borrar las demás, y el fallo se conoce', async () => {
+    const userId = 'user-blocked-cache'
+    ;(await openStorage(userId)).close()
+    await getOrCreateEncryptionKey(userId)
+    // A tab with an older build: it does not give up its connection.
+    const blocker = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open(`finance-tracker-cache:${userId}`)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+
+    try {
+      await expect(wipeAllClientData(userId)).rejects.toThrow('Otra pestaña mantiene abierta')
+      expect(await databasesOf(userId)).toEqual([`finance-tracker-cache:${userId}`])
+    } finally {
+      blocker.close()
+    }
+  })
+
   it('forgets the prices of the user who leaves and only theirs', async () => {
     rememberCloses(USER_ID, 'VWCE:2026', [100, 110])
     rememberCloses('someone-else', 'VWCE:2026', [100, 110])

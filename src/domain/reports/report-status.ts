@@ -88,10 +88,9 @@ function toneFor(state: ReportIssueRef['state'] | ReportIssueRef['stateReason'])
   return 'neutral'
 }
 
-/** Titular, dato secundario y aviso de una entrada o de un estado de issue. */
+/** Titular y aviso de una entrada o de un estado de issue. */
 export interface ReportStatusDescription {
   headline: string
-  secondary: string | null
   /** Issue cuyo estado se muestra (la seguida si existe). */
   state: ReportIssueRef | null
   tone: ReportStatusTone
@@ -103,7 +102,6 @@ function describeIssue(issue: ReportIssueRef): ReportStatusDescription {
   if (issue.state === 'OPEN') {
     return {
       headline: 'Abierto',
-      secondary: null,
       state: issue,
       tone: 'warn',
       warning: null,
@@ -112,7 +110,6 @@ function describeIssue(issue: ReportIssueRef): ReportStatusDescription {
   if (reason === 'COMPLETED') {
     return {
       headline: 'Cerrado · Completado',
-      secondary: null,
       state: issue,
       tone: 'gain',
       warning: null,
@@ -121,7 +118,6 @@ function describeIssue(issue: ReportIssueRef): ReportStatusDescription {
   if (reason === 'NOT_PLANNED') {
     return {
       headline: 'Cerrado · No planificado',
-      secondary: null,
       state: issue,
       tone: 'neutral',
       warning: null,
@@ -130,7 +126,6 @@ function describeIssue(issue: ReportIssueRef): ReportStatusDescription {
   if (reason === 'DUPLICATE') {
     return {
       headline: 'Cerrado como duplicado',
-      secondary: null,
       state: issue,
       tone: 'neutral',
       warning: null,
@@ -138,7 +133,6 @@ function describeIssue(issue: ReportIssueRef): ReportStatusDescription {
   }
   return {
     headline: 'Cerrado',
-    secondary: null,
     state: issue,
     tone: 'neutral',
     warning: null,
@@ -150,7 +144,6 @@ export function describeReportStatus(entry: ReportEntry): ReportStatusDescriptio
   if (entry.unavailable) {
     return {
       headline: `Reporte #${entry.number}`,
-      secondary: null,
       state: null,
       tone: 'neutral',
       warning: 'Este reporte ya no está disponible en GitHub',
@@ -161,7 +154,6 @@ export function describeReportStatus(entry: ReportEntry): ReportStatusDescriptio
     const followed: ReportIssueRef = entry.followed
     return {
       headline: `Se sigue en #${followed.number}`,
-      secondary: `#${entry.number} · Cerrado como duplicado`,
       state: followed,
       tone: toneFor(followed.state === 'OPEN' ? 'OPEN' : followed.stateReason),
       warning: entry.duplicateLinkUnavailable

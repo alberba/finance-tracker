@@ -14,6 +14,8 @@ describe('Conexiones renderizadas desde el registro de proveedores (#664)', () =
   })
   afterEach(() => {
     for (const wrapper of mounted.splice(0)) wrapper.unmount()
+    // happy-dom has no `animate`, and the other files share this document.
+    Reflect.deleteProperty(Element.prototype, 'animate')
   })
 
   it('paints one card per registered provider with its registry metadata', () => {
@@ -35,6 +37,9 @@ describe('Conexiones renderizadas desde el registro de proveedores (#664)', () =
   })
 
   it('mantiene el panel montado hasta que termina su salida y devuelve el foco', async () => {
+    let finish = () => {}
+    const finished = new Promise<void>((resolve) => (finish = resolve))
+    Element.prototype.animate = () => ({ finished, cancel: () => {} }) as unknown as Animation
     const wrapper = mount(NeonConnectionsBlock, {
       attachTo: document.body,
       global: { plugins: [createPinia()] },
@@ -48,10 +53,11 @@ describe('Conexiones renderizadas desde el registro de proveedores (#664)', () =
     expect(wrapper.find('dialog').element).toHaveProperty('open', true)
 
     await wrapper.get('dialog button[aria-label="Cerrar"]').trigger('click')
-    await nextTick()
+    await flushPromises()
     // The panel slides out before it unmounts.
     expect(wrapper.find('dialog').exists()).toBe(true)
 
+    finish()
     await vi.waitFor(() => expect(wrapper.find('dialog').exists()).toBe(false))
     await nextTick()
     expect(document.activeElement).toBe(launcher.element)

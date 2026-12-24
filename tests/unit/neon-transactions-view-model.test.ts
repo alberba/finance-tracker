@@ -5,14 +5,17 @@ import type { Month } from '../../src/lib/month'
 import {
   buildLedgerMonths,
   bulkCategoryType,
+  bulkTypeLosses,
   categoryBreakdown,
   dayLabel,
   extraMatcher,
   filterSummary,
+  firstRows,
   moreFiltersLabel,
   movementDetail,
   narrowMonthGroups,
   NO_EXTRA_FILTERS,
+  moreRowsLabel,
   olderMonthsLabel,
   selectionSummary,
   shownIds,
@@ -22,7 +25,7 @@ import {
   subscriptionRows,
   subscriptionsSummary,
 } from '../../src/neon/sections/transactions/subscriptions-view-model'
-import type { Subscription, Transaction, TransactionType } from '../../src/scripts/types'
+import type { Category, Subscription, Transaction, TransactionType } from '../../src/scripts/types'
 
 function tx(
   id: string,
@@ -148,6 +151,36 @@ describe('ledger', () => {
     ])
     expect(month.days[1].rows[2].meta).toBe('Cuenta nómina → Tarjeta')
     expect(month.days[0].rows[0].label).toBe('Mercadona, hoy, −64,32 €')
+  })
+
+  it('cuts a long ledger by rows and keeps the counts and nets of the whole', () => {
+    const october = group(
+      10,
+      [
+        tx('a', '2026-10-09', 'expense', 1),
+        tx('b', '2026-10-08', 'expense', 2),
+        tx('c', '2026-10-08', 'expense', 3),
+      ],
+      -6,
+    )
+    const september = group(9, [tx('d', '2026-09-01', 'expense', 4)], -4)
+    const months = buildLedgerMonths([october, september], LEDGER)
+
+    const [month, ...rest] = firstRows(months, 2)
+
+    expect(rest).toEqual([])
+    expect(month).toMatchObject({ count: '3 movimientos', net: '−6,00 €' })
+    expect(month.days.map((day) => [day.net, day.rows.map((row) => row.id)])).toEqual([
+      ['−1,00 €', ['a']],
+      ['−5,00 €', ['b']],
+    ])
+    expect(firstRows(months, 4)).toEqual(months)
+  })
+
+  it('says how many movements are left behind «Ver más», and nothing when none', () => {
+    expect(moreRowsLabel(130, 100)).toBe('Ver más · quedan 30 movimientos')
+    expect(moreRowsLabel(101, 100)).toBe('Ver más · queda 1 movimiento')
+    expect(moreRowsLabel(100, 100)).toBe('')
   })
 
   it('names the first folded month and how many movements the button unfolds', () => {
@@ -362,6 +395,31 @@ describe('selection', () => {
     expect(bulkCategoryType(rows, '')).toBeNull()
     expect(bulkCategoryType(rows, 'investment')).toBe('investment')
     expect(bulkCategoryType(rows.slice(0, 1), '')).toBe('expense')
+  })
+
+  it('says what the movements lose with the new type, leaving out the imported ones', () => {
+    const categories: Category[] = [
+      { id: 'Súper', kind: 'expense', name: 'Súper', sortOrder: 0 },
+      { id: 'Nómina', kind: 'income', name: 'Nómina', sortOrder: 0 },
+    ]
+    const provenance = { provider: 'bitvavo' } as Transaction['provenance']
+    const selected = [
+      ...rows,
+      tx('nómina con categoría de gasto', '2026-10-08', 'income', 900, { categoryId: 'Súper' }),
+      tx('compra', '2026-10-07', 'investment', 100, { categoryId: null }),
+      tx('hucha', '2026-10-06', 'saving', 50, { categoryId: null }),
+      tx('importada', '2026-10-05', 'investment', 10, { provenance }),
+    ]
+    const losses = (type: TransactionType | '', categoryId = '') =>
+      bulkTypeLosses(selected, type, categoryId, categories)
+
+    expect(losses('income')).toBe(
+      'Se perderán 2 categorías, 1 operación de inversión y 1 cuenta de destino.',
+    )
+    expect(losses('income', 'Nómina')).toBe(
+      'Se perderán 1 operación de inversión y 1 cuenta de destino.',
+    )
+    expect(losses('')).toBe('')
   })
 })
 
