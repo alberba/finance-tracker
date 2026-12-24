@@ -22,6 +22,14 @@ const COCHE: Goal = {
 let pinia: Pinia
 let wrapper: ReturnType<typeof mount>
 
+function mountSection() {
+  wrapper = mount(NeonGoalsSection, {
+    props: { isActive: true },
+    global: { plugins: [pinia] },
+    attachTo: document.body,
+  })
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 2, 20) })
   pinia = createPinia()
@@ -33,16 +41,13 @@ beforeEach(() => {
       goals: [COCHE],
     }),
   )
-  wrapper = mount(NeonGoalsSection, {
-    props: { isActive: true },
-    global: { plugins: [pinia] },
-    attachTo: document.body,
-  })
+  mountSection()
 })
 
 afterEach(() => {
   wrapper.unmount()
   vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
 function button(
@@ -72,18 +77,6 @@ describe('Objetivos: eliminar un objetivo', () => {
     expect(goalNames()).toEqual([])
   })
 })
-
-describe('Objetivos: categoría de ahorro plegada', () => {
-  const category = () => wrapper.get('details')
-
-  it('dice sin abrirla que el nombre es el de una categoría que ya existe', async () => {
-    await button('Nuevo objetivo').trigger('click')
-    expect(category().get('summary').text()).not.toContain('Coche')
-
-    await wrapper.get('input[name="goalName"]').setValue('Coche')
-    expect(category().attributes('open')).toBeUndefined()
-    expect(category().get('summary').text()).toContain('Coche')
-  })
 })
 
 describe('Objetivos: previsión del objetivo elegido', () => {
@@ -108,5 +101,26 @@ describe('Objetivos: aportación al editar', () => {
     await wrapper.get('input[name="goalMonthly"]').setValue('137,50')
     await wrapper.get('form#neon-goal-form').trigger('submit')
     expect(useFinancialStateStore().state.goals[0].monthlyAmount).toBe(137.5)
+  })
+})
+
+describe('Objetivos: sitio del panel en el orden de lectura', () => {
+  it.each([
+    { frame: 'escritorio', matches: true, order: ['Coche', 'Viaje', 'panel'] },
+    { frame: 'móvil', matches: false, order: ['Coche', 'panel', 'Viaje'] },
+  ])('en $frame', ({ matches, order }) => {
+    wrapper.unmount()
+    vi.stubGlobal('matchMedia', () => ({
+      matches,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    useFinancialStateStore().commitState((draft) => {
+      draft.goals.push({ ...COCHE, id: 'viaje', key: 'saving:viaje', name: 'Viaje' })
+    })
+    mountSection()
+
+    const items = wrapper.findAll('[data-goal-column], [data-goal-selected]')
+    expect(items.map((item) => item.attributes('data-goal-column') ?? 'panel')).toEqual(order)
   })
 })

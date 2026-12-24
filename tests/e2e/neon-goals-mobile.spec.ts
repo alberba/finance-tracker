@@ -57,3 +57,21 @@ test('reparte el ahorro entre los objetivos desde la hoja', async ({ page }) => 
   await expect(panel).toBeHidden()
   await saved
 })
+
+test('«Subir a X €» deja el foco en el deslizador del objetivo', async ({ page }) => {
+  for (const name of ['Colchón', 'Viaje', 'Coche']) {
+    await createGoal(page, name, '1.200', '1 año')
+  }
+  const slider = section(page).getByRole('slider', { name: 'Aportas al mes' })
+  await slider.press('ArrowLeft')
+  const goals = section(page).locator('[data-goal-column]')
+  await expect(goals.first()).toContainText('Coche')
+
+  // On time again, it goes back to the last place with its panel.
+  await section(page)
+    .getByRole('button', { name: /^Subir a/ })
+    .click()
+  await expect(goals.last()).toContainText('Coche')
+  await expect(slider).toBeFocused()
+  await expect(slider).toBeInViewport()
+})

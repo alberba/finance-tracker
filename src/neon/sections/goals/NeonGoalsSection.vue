@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { getCategoriesForType } from '../../../domain/transactions/categories'
 import { useScreenDiagnostic } from '../../reports/use-report-diagnostic'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 
+import { useMediaQuery } from '../../../composables/useMediaQuery'
 import { savingGoals } from '../../../lib/goals'
 import type { Goal } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
@@ -10,6 +11,7 @@ import { useGoalsStore } from '../../../stores/goals'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonConfirmDialog from '../../ui/NeonConfirmDialog.vue'
 import NeonEmptyState from '../../ui/NeonEmptyState.vue'
+import { FRAME_QUERY } from '../../ui/sheet-drag'
 import NeonGoalColumn from './NeonGoalColumn.vue'
 import NeonGoalFormPanel from './NeonGoalFormPanel.vue'
 import NeonGoalSelected from './NeonGoalSelected.vue'
@@ -28,8 +30,8 @@ import {
 } from './view-model'
 
 // Objetivos (artboard «Objetivos · 2560 px», #441): one
-// column per savings goal, the most urgent first, and under them (under its own card in
-// a narrow container) the selected goal with the monthly amount it gets. «Repartir el ahorro» shares the
+// column per savings goal, the most urgent first, and under them (below the desktop frame,
+// under its own card) the selected goal with the monthly amount it gets. «Repartir el ahorro» shares the
 // monthly saving among the goals; «Nuevo objetivo» adds one.
 withDefaults(defineProps<{ isActive?: boolean }>(), { isActive: false })
 
@@ -59,6 +61,19 @@ watch(
   },
   { immediate: true },
 )
+
+const desktopFrame = useMediaQuery(FRAME_QUERY)
+/** The card the panel of the selected goal goes after. */
+const panelAfter = computed(() =>
+  desktopFrame.value ? columns.value.at(-1)?.id : selectedId.value,
+)
+
+const root = useTemplateRef<HTMLElement>('root')
+
+/** Once the change is on screen: what had the focus may have moved or gone. */
+function focusAfterUpdate(selector: string): void {
+  void nextTick(() => root.value?.querySelector<HTMLElement>(selector)?.focus())
+}
 
 /** The amount on the slider while it moves; null once let go. */
 useScreenDiagnostic('goals', () => {
@@ -93,16 +108,12 @@ function saveAmount(value: number): void {
   const plan = selectedPlan.value
   sliding.value = null
   if (!plan || value === plan.monthly) return
-  // The new amount can reorder the goals: the panel moves with its card, and a
-  // moved element drops the focus.
-  const focused = document.activeElement
-  void nextTick(() => {
-    if (focused instanceof HTMLElement && focused !== document.activeElement) focused.focus()
-  })
   goalsStore.setSavingGoalMonthlyAmounts(
     { [plan.id]: value },
     `${plan.name}: ${wholeEuros(value)} al mes.`,
   )
+  // The new amount can reorder the goals and take the panel along with its card.
+  focusAfterUpdate('[data-goal-selected] input')
 }
 
 const splitOpen = ref(false)
@@ -158,6 +169,7 @@ function remove(): void {
   <section
     v-show="isActive"
     id="goals"
+    ref="root"
     class="gap-card @container mx-auto grid w-full max-w-[1480px] min-w-0 content-start"
     aria-labelledby="goals-title"
   >
@@ -170,7 +182,7 @@ function remove(): void {
         Objetivos
       </h1>
       <div class="gap-sibling flex flex-wrap">
-        <NeonButton v-if="plans.length > 1" class="@max-lg:hidden" @click="splitOpen = true">
+        <NeonButton v-if="plans.length > 1" class="max-frame:hidden" @click="splitOpen = true">
           Repartir el ahorro
         </NeonButton>
         <NeonButton variant="primary" @click="openForm(null)">
@@ -198,7 +210,7 @@ function remove(): void {
       <!-- Never more tracks than goals, so the columns fill the row and the
            selected goal can span it. -->
       <ul
-        class="gap-card grid grid-cols-[repeat(auto-fill,minmax(max(220px,calc((100%+var(--spacing-card))/var(--goals)-var(--spacing-card)-1px)),1fr))] @max-lg:grid-cols-[minmax(0,1fr)]"
+        class="gap-card max-frame:grid-cols-[minmax(0,1fr)] grid grid-cols-[repeat(auto-fill,minmax(max(220px,calc((100%+var(--spacing-card))/var(--goals)-var(--spacing-card)-1px)),1fr))]"
         :style="{ '--goals': columns.length }"
         aria-label="Objetivos"
       >
@@ -210,10 +222,7 @@ function remove(): void {
               @select="selectedId = column.id"
             />
           </li>
-          <li
-            v-if="selected && selectedPlan && column.id === selectedId"
-            class="col-span-full @lg:order-last"
-          >
+          <li v-if="selected && selectedPlan && column.id === panelAfter" class="col-span-full">
             <NeonGoalSelected
               :name="selectedPlan.name"
               :goal="selected"
@@ -226,7 +235,7 @@ function remove(): void {
           </li>
         </template>
       </ul>
-      <div v-if="plans.length > 1" class="flex justify-center @lg:hidden">
+      <div v-if="plans.length > 1" class="frame:hidden flex justify-center">
         <NeonButton @click="splitOpen = true">Repartir el ahorro</NeonButton>
       </div>
     </template>

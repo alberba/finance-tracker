@@ -2,8 +2,8 @@
 import NeonButton from '../../ui/NeonButton.vue'
 import type { SelectedGoal } from './view-model'
 
-// The selected goal, under its card (narrow: the card already names it) or
-// under the columns: the slider with the monthly amount and, when it is off the
+// The selected goal, under the columns or, below the desktop frame, under its
+// card (which already names it): the slider with the monthly amount and, when it is off the
 // amount that arrives right on the deadline, the button that sets it. Moving
 // the slider only reads, and says when the goal would arrive; letting it go
 // saves the amount.
@@ -23,11 +23,11 @@ function value(event: Event): number {
 
 <template>
   <section
-    class="bg-panel border-line rounded-card gap-x-page gap-y-item p-card @max-lg:p-group grid grid-cols-[minmax(0,1fr)] items-center border @2xl:grid-cols-[minmax(200px,1fr)_minmax(0,1.5fr)_auto]"
+    class="bg-panel border-line rounded-card gap-x-page gap-y-item p-card max-frame:p-group frame:grid-cols-[minmax(200px,1fr)_minmax(0,1.5fr)_auto] grid grid-cols-[minmax(0,1fr)] items-center border"
     aria-label="Objetivo seleccionado"
     data-goal-selected
   >
-    <p class="text-block-title font-extrabold break-words @max-lg:sr-only">{{ name }}</p>
+    <p class="text-block-title max-frame:sr-only font-extrabold break-words">{{ name }}</p>
     <div class="grid">
       <label class="gap-item grid">
         <span class="gap-sibling flex items-baseline justify-between">
@@ -54,7 +54,7 @@ function value(event: Event): number {
         </span>
       </p>
     </div>
-    <div class="gap-bond flex flex-wrap justify-end @2xl:min-w-[150px]">
+    <div class="gap-bond frame:min-w-[150px] flex flex-wrap justify-end">
       <NeonButton v-if="goal.action" @click="emit('save', goal.action.amount)">
         {{ goal.action.label }}
       </NeonButton>
