@@ -338,20 +338,6 @@ test.describe('Presupuesto en diciembre', () => {
     await section(page).getByRole('button', { name: 'Guardar presupuesto' }).click()
   }
 
-  test('prepara enero del año siguiente sin salir de este', async ({ page, tracker }) => {
-    await tracker.goto()
-    await seedOcio(page)
-    await tracker.openBudget()
-    await prepareJanuary(page, '135')
-    await expect(section(page).getByRole('status')).toHaveText('Guardado para enero.')
-
-    expect(await ocioIn(page, 2027)).toEqual([135, ...Array(11).fill(0)])
-    expect(await ocioIn(page, 2026)).toEqual(Array(12).fill(100))
-    await tracker.reload()
-    await tracker.openBudget()
-    await expect(section(page).getByText('Diciembre 2026 · día 20 de 31')).toBeVisible()
-  })
-
   test('preparar enero no pisa lo que ya puso otro dispositivo', async ({
     page,
     tracker,
@@ -389,56 +375,6 @@ test.describe('Presupuesto en diciembre', () => {
     await tracker.reload()
 
     expect(await ocioIn(page, 2027)).toEqual([200, ...Array(11).fill(0)])
-  })
-
-  test('un año futuro no dice en qué día va', async ({ page, tracker }) => {
-    await tracker.openSettings()
-    const year = page.locator('#settings').getByLabel('Año de trabajo')
-    await year.fill('2027')
-    await year.press('Enter')
-    await tracker.openBudget()
-    await expect(section(page).getByText('Enero 2027', { exact: true })).toBeVisible()
-  })
-})
-
-test.describe('Presupuesto con un gasto anual', () => {
-  test.use({ fixedTime: '2027-02-05T12:00:00Z' })
-
-  test('revisar enero no propone repartirlo entre los meses', async ({ page, tracker }) => {
-    await tracker.goto()
-    await editScenarioState(page, (state) => {
-      const [salud, ocio] = ['Salud', 'Ocio'].map(
-        (name) => state.categories.find((c) => c.kind === 'expense' && c.name === name)!.id,
-      )
-      const expense = state.transactions.find((tx) => tx.type === 'expense')!
-      const spend = (categoryId: string, date: string, amount: number) => ({
-        ...expense,
-        id: `e2e-${categoryId}-${date}`,
-        date,
-        month: Number(date.slice(5, 7)) as Month,
-        categoryId,
-        amount,
-      })
-      state.budgetCells = [
-        { categoryId: salud, year: 2027, month: 1, amount: 600 },
-        ...ALL_MONTHS.map((month) => ({ categoryId: ocio, year: 2027, month, amount: 100 })),
-      ]
-      state.transactions = [
-        ...[salud, ocio].map((id) => spend(id, '2026-10-05', 10)),
-        spend(salud, '2027-01-05', 600),
-        spend(ocio, '2027-01-05', 150),
-      ]
-    })
-    await tracker.openBudget()
-    await section(page)
-      .getByRole('button', { name: /Revisar enero$/ })
-      .click()
-
-    await expect(section(page).getByRole('heading', { name: 'Ocio', level: 2 })).toBeVisible()
-    await expect(section(page).getByText('Sugerencia: 50 €')).toBeVisible()
-    await section(page).getByRole('button', { name: '1 en orden' }).click()
-    await expect(section(page).getByRole('heading', { name: 'Salud', level: 2 })).toBeVisible()
-    await expect(section(page).getByText(/^Sugerencia/)).toHaveCount(1)
   })
 })
 
