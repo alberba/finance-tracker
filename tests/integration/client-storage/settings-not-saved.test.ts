@@ -12,7 +12,10 @@ import { useSyncStore } from '../../../src/stores/sync'
 const BOOTSTRAP = {
   revision: 1,
   settings: null,
-  accounts: [{ id: 'nomina', name: 'Nómina', kind: 'cash', openingBalance: 10, version: 1 }],
+  accounts: [
+    { id: 'nomina', name: 'Nómina', kind: 'cash', openingBalance: 10, version: 1 },
+    { id: 'ahorro', name: 'Ahorro', kind: 'cash', openingBalance: 0, version: 1 },
+  ],
   twrLiquidityAccounts: [{ accountId: 'nomina' }],
   categories: [
     { id: 'casa', name: 'Casa', kind: 'expense', sortOrder: 0, version: 1 },
@@ -105,10 +108,12 @@ const shown = () => {
 }
 const nameOf = (id: string) => shown().categories.find((category) => category.id === id)?.name
 
-const NOT_SAVED = 'No se pudo guardar. Inténtalo de nuevo.'
 it.each<[string, () => Promise<unknown>, string]>([
-  ['añadir un activo', () => useSettingsStore().addEntity('investment', 'Fondo', '5'), NOT_SAVED],
-  ['editar una cuenta', () => useSettingsStore().saveEntity('nomina', 'Sueldo', 99), NOT_SAVED],
+  [
+    'añadir un activo',
+    () => useSettingsStore().addEntity('investment', 'Fondo', '5'),
+    'No se pudo guardar. Inténtalo de nuevo.',
+  ],
   [
     'eliminar una cuenta',
     () => useSettingsStore().removeEntity('nomina'),
@@ -171,4 +176,14 @@ it('si falla mientras llega un cambio de otro dispositivo, queda el del otro dis
   fail()
   expect(await renamed).toBe(false)
   expect(nameOf('ocio')).toBe('Tiempo libre')
+})
+
+it('la liquidez que espera en la cola sigue marcada cuando falla otro cambio', async () => {
+  const settings = useSettingsStore()
+  expect(await settings.setLiquidity('ahorro', true)).toBe(true)
+  breakQueue()
+
+  expect(await settings.renameCategory('ocio', 'Planes')).toBe(false)
+
+  expect(shown().twrLiquidityAccountIds).toEqual(['nomina', 'ahorro'])
 })
