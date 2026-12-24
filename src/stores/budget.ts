@@ -37,7 +37,7 @@ export const useBudgetStore = defineStore('budget', () => {
       useSyncStore().publishShown(
         'budgetCells',
         cells.map((cell) => budgetCellKey(cell.categoryId, cell.year, cell.month)),
-        publication.pipe(Effect.as(true)),
+        publication,
         false,
       ),
       { saved, failed: NOT_SAVED },
@@ -92,7 +92,9 @@ export const useBudgetStore = defineStore('budget', () => {
     })
     return confirmCells(
       cells,
-      cells.length ? publishBudgetCells(cells, financialStateStore.currency, options) : Effect.void,
+      cells.length
+        ? publishBudgetCells(cells, financialStateStore.currency, options)
+        : Effect.succeed(true),
       saved,
     )
   }

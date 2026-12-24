@@ -13,6 +13,7 @@ import { plannedAmount } from '../../src/lib/budget-cells'
 import { ALL_MONTHS, type Month } from '../../src/lib/month'
 import type { State, Transaction } from '../../src/scripts/types'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
+import { useSyncStore } from '../../src/stores/sync'
 import { useUiStore } from '../../src/stores/ui'
 import { createTestPinia } from '../helpers/pinia'
 import { makeState } from '../helpers/state'
@@ -43,6 +44,8 @@ const lastNovember = (categoryId: string): Transaction => ({
 function mountSection(screen: BudgetScreen, patch: Partial<State> = {}): void {
   pinia = createTestPinia()
   setActivePinia(pinia)
+  // Without a client runtime nothing is queued, and the screen would go back.
+  vi.spyOn(useSyncStore(), 'publishShown').mockResolvedValue(true)
   useFinancialStateStore().replaceState(
     makeState({
       year: 2026,

@@ -1127,12 +1127,15 @@ export const useSyncStore = defineStore('sync', () => {
     })
   }
 
-  /** Queues creates and edits together, all or none (`enqueueAll`), then attempts a flush. */
+  /**
+   * Queues creates and edits together, all or none (`enqueueAll`), then attempts a flush. Not ready
+   * it succeeds with `false`: nothing was queued.
+   */
   function enqueueAllEffect(
     commands: readonly OutboxCommandInput[],
-  ): SyncEffect<void, InvalidCommandError | ClientStorageError> {
+  ): SyncEffect<boolean, InvalidCommandError | ClientStorageError> {
     return Effect.gen(function* () {
-      if (!isReady()) return
+      if (!isReady()) return false
       yield* enqueueAll(commands, ({ entityType, data }) => {
         const key = NATURAL_KEYS[entityType]
         const rows = (readModel?.[SYNC_COLLECTIONS[entityType]] ?? []) as unknown as Array<
@@ -1145,6 +1148,7 @@ export const useSyncStore = defineStore('sync', () => {
         Effect.orElseSucceed(() => pendingCount.value),
       )
       if (!isLocalDemo()) void syncNow()
+      return true
     })
   }
 

@@ -62,27 +62,24 @@ function snapshotCommand(
  * acceptance: a snapshot saved for the first time is created under its minted
  * id, and later saves update that same row. While this device does not know it
  * landed it is found by its month, not by its id: another device may have saved
- * that month first, and then the row keeps the other's.
+ * that month first, and then the row keeps the other's. False when it was not queued.
  */
 export function publishWealthSnapshotSave(
   id: string,
   { create }: { create: boolean },
-): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     const snapshot = liveSnapshot(id)
-    if (!snapshot) return
+    if (!snapshot) return true
     const version = snapshot.version
     const data = yield* snapshotCommand(snapshot, useFinancialStateStore().state.currency)
-    if (create) {
-      yield* syncCreate('wealthSnapshot', id, data)
-    } else {
-      yield* syncUpsertByKey(
-        'wealthSnapshot',
-        typeof version === 'number' ? { id, version } : null,
-        (row) => row.year === snapshot.year && row.month === snapshot.month,
-        data,
-      )
-    }
+    if (create) return yield* syncCreate('wealthSnapshot', id, data)
+    return yield* syncUpsertByKey(
+      'wealthSnapshot',
+      typeof version === 'number' ? { id, version } : null,
+      (row) => row.year === snapshot.year && row.month === snapshot.month,
+      data,
+    )
   })
 }
 

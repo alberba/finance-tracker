@@ -137,7 +137,7 @@ const subscription = {
 const GOAL = 'No se pudo guardar el objetivo. Inténtalo de nuevo.'
 const SUBSCRIPTION_NOT_SAVED = 'No se pudo guardar la suscripción. Inténtalo de nuevo.'
 
-it.each<[string, () => Promise<boolean>, string]>([
+const ACTIONS: Array<[string, () => Promise<boolean>, string]> = [
   [
     'guardar un plan de presupuesto',
     () => useBudgetStore().saveBudgetPlan('ocio', 2026, Array(12).fill(200)),
@@ -203,12 +203,35 @@ it.each<[string, () => Promise<boolean>, string]>([
     () => useWealthStore().saveSnapshot([{ id: 'nomina', value: 99 }], { month: 2 }),
     'No se pudo guardar el mes. Inténtalo de nuevo.',
   ],
-])('%s sin poder guardarlo avisa y deja lo que había', async (_action, act, notice) => {
-  const before = shown()
-  breakQueue()
+]
 
-  expect(await act()).toBe(false)
+it.each(ACTIONS)(
+  '%s sin poder guardarlo avisa y deja lo que había',
+  async (_action, act, notice) => {
+    const before = shown()
+    breakQueue()
 
-  expect(shown()).toEqual(before)
-  expect(toasts.at(-1)).toBe(notice)
-})
+    expect(await act()).toBe(false)
+
+    expect(shown()).toEqual(before)
+    expect(toasts.at(-1)).toBe(notice)
+  },
+)
+
+it.each(ACTIONS)(
+  '%s sin almacenamiento avisa de que no se guarda',
+  async (_action, act, notice) => {
+    const state = shown()
+    await useSyncStore().dispose()
+    setActivePinia(createTestPinia())
+    useFinancialStateStore().replaceState(state)
+    vi.spyOn(IDBFactory.prototype, 'open').mockImplementation(() => {
+      throw new DOMException('Sin acceso', 'SecurityError')
+    })
+    await expect(useSyncStore().init('sin-almacenamiento')).rejects.toThrow()
+
+    expect(await act()).toBe(false)
+
+    expect(toasts.at(-1)).toBe(notice)
+  },
+)

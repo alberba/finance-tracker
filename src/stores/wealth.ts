@@ -1,5 +1,4 @@
 import type { Month } from '../lib/month'
-import { Effect } from 'effect'
 import { defineStore } from 'pinia'
 import { computed } from 'vue'
 
@@ -72,7 +71,7 @@ export const useWealthStore = defineStore('wealth', () => {
     })
     return confirmSaved(
       useSyncStore().runIntention(
-        publishWealthSnapshotSave(snapshotId, { create: created }).pipe(Effect.as(true)),
+        publishWealthSnapshotSave(snapshotId, { create: created }),
         false,
       ),
       {

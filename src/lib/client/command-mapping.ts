@@ -332,6 +332,8 @@ const upsertTurn = Semaphore.makeUnsafe(1)
  * The `create` carries a client-minted UUID as `data.id` when the caller
  * supplied one, and one is minted here otherwise (ADR 0001) — the local id
  * *is* the row's primary key, so nothing correlates the two afterwards.
+ *
+ * Returns whether the write was queued.
  */
 export function syncUpsertByKey(
   entityType: SyncEntityType,
@@ -339,34 +341,28 @@ export function syncUpsertByKey(
   matches: EntityMatch,
   data: JsonRecord,
   updateData: JsonRecord = data,
-): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   const syncStore = useSyncStore()
   return Effect.gen(function* () {
     if (existing) {
-      yield* enqueueUpdate(
-        syncStore,
-        entityType,
-        { entityId: existing.id, version: existing.version },
-        updateData,
-      )
-      return
+      const ref = { entityId: existing.id, version: existing.version }
+      return Boolean(yield* enqueueUpdate(syncStore, entityType, ref, updateData))
     }
     const merged =
       (yield* syncStore.sentCreateIdEffect(entityType, matches)) === null &&
       (yield* syncStore.mergeIntoPendingCreateEffect(entityType, matches, data))
-    if (merged) return
+    if (merged) return true
     const sentId = yield* syncStore.sentCreateIdEffect(entityType, matches)
     if (sentId !== null) {
       const created = { entityId: sentId, version: CREATED_VERSION }
-      yield* enqueueUpdate(syncStore, entityType, created, updateData)
-      return
+      return Boolean(yield* enqueueUpdate(syncStore, entityType, created, updateData))
     }
-    yield* syncCreate(entityType, newId(), data)
+    return yield* syncCreate(entityType, newId(), data)
   }).pipe(upsertTurn.withPermit)
 }
 
 /**
- * `syncUpsertByKey` for several rows at once, queued all or none. With `onlyIfMissing`, a row
+ * `syncUpsertByKey` for several rows at once, queued all or none; false when not queued. With `onlyIfMissing`, a row
  * another device created first stays as it is.
  */
 export function syncUpsertAllByKey(
@@ -377,7 +373,7 @@ export function syncUpsertAllByKey(
     updateData: JsonRecord
   }[],
   onlyIfMissing: boolean,
-): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   return useSyncStore()
     .enqueueAllEffect(
       rows.map(({ existing, data, updateData }) =>
