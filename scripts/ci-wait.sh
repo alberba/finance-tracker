@@ -6,13 +6,24 @@
 # Lánzalo en segundo plano (run_in_background) para no bloquear el turno.
 set -uo pipefail
 pr="${1:-}"
-gh pr checks $pr --watch --fail-fast --interval 20 >/dev/null 2>&1
-checks="$(gh pr checks $pr --json name,bucket,link 2>/dev/null)" || {
-  echo "No hay PR para esta rama (o gh no responde)." >&2
+# El --watch también termina si se corta la red o el límite de la API: mientras queden checks
+# pendientes y ninguno haya fallado, se reanuda.
+for attempt in 1 2 3 4 5; do
+  [[ $attempt -gt 1 ]] && sleep "${CI_WAIT_RETRY_SECONDS:-20}"
+  gh pr checks $pr --watch --fail-fast --interval 20 >/dev/null 2>&1
+  checks="$(gh pr checks $pr --json name,bucket,link 2>/dev/null)" || {
+    echo "No hay PR para esta rama (o gh no responde)." >&2
+    exit 1
+  }
+  failed="$(jq -r '.[] | select(.bucket == "fail" or .bucket == "cancel") | "\(.name)\t\(.link)"' <<<"$checks")"
+  pending="$(jq -r '.[] | select(.bucket == "pending") | .name' <<<"$checks")"
+  [[ -n "$failed" || -z "$pending" ]] && break
+done
+jq -r '.[] | "\(.bucket)\t\(.name)"' <<<"$checks" | column -t -s $'\t'
+[[ -z "$failed" && -n "$pending" ]] && {
+  echo "La espera se cortó con checks sin terminar: vuelve a lanzar ci:wait." >&2
   exit 1
 }
-failed="$(jq -r '.[] | select(.bucket == "fail" or .bucket == "cancel") | "\(.name)\t\(.link)"' <<<"$checks")"
-jq -r '.[] | "\(.bucket)\t\(.name)"' <<<"$checks" | column -t -s $'\t'
 [[ -z "$failed" ]] && { echo "CI en verde."; exit 0; }
 while IFS=$'\t' read -r name link; do
   job="${link##*/job/}"
