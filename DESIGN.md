@@ -29,7 +29,7 @@ Valores del tema por defecto (oscuro suave). Los otros tres temas redefinen los 
 | Lámpara            | `#E8703F`             | `--color-accent`                                    | Acción principal, sección activa, línea de gráfico, foco, punto de la marca. El único color con intención |
 | Sobre lámpara      | `#1B1A18`             | `--color-on-accent`                                 | Texto sobre `--color-accent`                                                                              |
 | Lámpara como texto | `#E8703F`             | `--color-accent-text`                               | El acento cuando es texto (enlace, nav activo); en los temas claros se oscurece para contrastar           |
-| Verde salvia       | `#86CFA5`             | `--color-gain`                                      | Ganancias y deltas positivos: en texto, o al 12 % como fondo de la pastilla de delta del inicio           |
+| Verde salvia       | `#86CFA5`             | `--color-gain`                                      | Ganancias y deltas positivos: en texto, o al 8 % como fondo de la pastilla de delta del inicio            |
 | Rosa arcilla       | `#E99383`             | `--color-loss`                                      | Pérdidas, deltas negativos, acciones destructivas                                                         |
 | Lila               | `#ABA0E6`             | `--color-lilac`                                     | Serie secundaria de gráficos y reparto (inversión)                                                        |
 | Lila 2             | `#867BCB`             | `--color-lilac2`                                    | Segundo tono de la serie lila                                                                             |
@@ -341,7 +341,7 @@ Pista `display: flex; padding: 4px; gap: 4px; background: --color-panel2; border
 
 **Role:** variación junto a una cifra
 
-Texto sin fondo: Manrope 800 a 14px en `--color-gain` o `--color-loss`, con signo explícito (`+18,4 %`, `−2,1 %`). Va en la misma línea que la cifra, separado 12px. En los widgets del inicio (Patrimonio, Inversiones) el delta va en una pastilla tintada, para que se lea como un estado de un vistazo: radio 999px, `padding: 4px 8px`, texto del color del tono y fondo del mismo color al 12 % (`bg-gain/12`, `bg-loss/12`; el neutro, `--color-text` al 8 %). La única excepción es la cifra protagonista del móvil, centrada en su diapositiva: ahí el delta va debajo, centrado, porque a 52px no caben los dos en una línea.
+Texto sin fondo: Manrope 800 a 14px en `--color-gain` o `--color-loss`, con signo explícito (`+18,4 %`, `−2,1 %`). Va en la misma línea que la cifra, separado 12px. En los widgets del inicio (Patrimonio, Inversiones) el delta va en una pastilla tintada, para que se lea como un estado de un vistazo: radio 999px, `padding: 4px 8px`, texto del color del tono y fondo del mismo color (`bg-gain/8`, `bg-loss/12`; el neutro, `--color-text` al 8 %). La única excepción es la cifra protagonista del móvil, centrada en su diapositiva: ahí el delta va debajo, centrado, porque a 52px no caben los dos en una línea.
 
 ### Etiqueta
 
@@ -532,7 +532,7 @@ Escritorio (desde 981px, `--breakpoint-frame`): fila con la barra lateral fija d
 
 **Móvil nativo.** Curvas `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)` y `--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)`. Pulsar: `scale(0.97)` en 160ms con `--ease-out`. Entrada de bloques: 420ms con 50ms de escalonado, solo la primera vez que se abre la pantalla. Hoja de alta: crece desde su botón en 380ms y vuelve en 260ms (ver **Hoja / panel de alta**); el resto de hojas entran con `anim-sheet` y salen en 200ms. Velo: 240ms al entrar, 200ms al salir. FAB: `clip-path` y `transform` en 260ms. Aviso: `opacity` 180ms y `transform` 260ms. Las salidas son más rápidas que las entradas.
 
-Todo dentro de `@media (prefers-reduced-motion: no-preference)`. Foco: `outline: 2px solid var(--color-accent)` en `:focus-visible`; los campos de texto (`input`, `select`, `textarea`) no llevan anillo: su borde pasa a `--color-text` (regla global en `neon.css`). Hover solo en `@media (hover: hover) and (pointer: fine)`.
+Todo dentro de `@media (prefers-reduced-motion: no-preference)`. Foco: `outline: 2px solid var(--color-accent-text)` en `:focus-visible` (la utilidad `outline-accent`; en los temas oscuros es el mismo acento); los campos de texto (`input`, `select`, `textarea`) no llevan anillo: su borde pasa a `--color-text` (regla global en `neon.css`). Hover solo en `@media (hover: hover) and (pointer: fine)`.
 
 **Barras de desplazamiento.** El navegador desplaza y su barra se oculta; encima se dibuja una propia que no ocupa sitio (`NeonScrollArea`, y `NeonScrollBar` para la página y el menú lateral). Sus medidas son píxeles reales: deshace el zoom de escritorio. Zona sensible de 16px en el borde; pulgar de 4px a `--spacing-bond` del borde, `--color-text` al 40%; con el puntero, 8px al 50% sobre un carril al 6%; al arrastrar, 60%. Largo entre 32px y el 40% del carril. Pulsar el carril avanza un 90% de la vista en 260ms.
 
