@@ -54,7 +54,7 @@ const actions = computed(() => [
     key: entry.key,
     label: entry.title,
     icon: entry.key === 'review' ? ICON_REVIEW : ICON_PREPARE,
-    dot: entry.key === 'review' && !entry.done,
+    pending: entry.pending,
     done: entry.done,
     open: entry.open,
   })),
@@ -62,7 +62,7 @@ const actions = computed(() => [
     key: 'year',
     label: 'Ver el año',
     icon: ICON_YEAR,
-    dot: false,
+    pending: false,
     done: false,
     open: () => screens.go('year'),
   },
@@ -144,11 +144,12 @@ function dash(fill: number): string {
           <path :d="action.icon" />
         </svg>
         <span
-          v-if="action.dot"
+          v-if="action.pending"
           class="bg-accent ring-bg top-bond right-bond absolute size-3 rounded-full ring-[3px]"
           aria-hidden="true"
         ></span>
       </span>
+      <span v-if="action.pending" class="sr-only">Pendiente:</span>
       <span
         class="text-center text-[13px] leading-[1.2] font-extrabold"
         :class="action.done ? 'text-soft' : 'text-text'"

@@ -1,5 +1,5 @@
 import type { BudgetRow, BudgetViewModel } from '../../../domain/budget/view-model'
-import { formatMoney, formatMonthName, formatSignedMoney } from '../../../lib/format'
+import { formatMoney, formatMonthName } from '../../../lib/format'
 import { ALL_MONTHS, asMonth, atMonth, type Month } from '../../../lib/month'
 import { round2 } from '../../../lib/number'
 import { isSpending } from '../../../domain/transactions/movement-types'
@@ -236,10 +236,10 @@ export function spendChart(
   }
 }
 
-/** «+120,35 € más que septiembre a día 10». */
+/** «120,35 € más que septiembre a día 10». */
 export function deltaText(delta: number, previousName: string, day: number): string {
   if (Math.abs(delta) < 0.005) return `Lo mismo que ${previousName} a día ${day}`
-  return `${formatSignedMoney(delta)} ${delta > 0 ? 'más' : 'menos'} que ${previousName} a día ${day}`
+  return `${formatMoney(Math.abs(delta))} ${delta > 0 ? 'más' : 'menos'} que ${previousName} a día ${day}`
 }
 
 export function chartLabel(chart: SpendChart, day: number): string {
