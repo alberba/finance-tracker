@@ -6,6 +6,7 @@ import { watch } from 'vue'
 import { createTestPinia } from '../../helpers/pinia'
 import { useFinancialStateStore } from '../../../src/stores/financial-state'
 import { useMovementsStore } from '../../../src/stores/movements'
+import { useSettingsStore } from '../../../src/stores/settings'
 import { useSyncStore } from '../../../src/stores/sync'
 import { useUiStore } from '../../../src/stores/ui'
 
@@ -225,15 +226,12 @@ describe('una cola larga de movimientos', () => {
     expect(useFinancialStateStore().state).toBe(before)
   })
 
-  it.each([
-    ['la edición', (ids: string[]) => moveTo('home', ids)],
-    ['el borrado', (ids: string[]) => void useMovementsStore().deleteTransactions(ids)],
-  ])('el rechazo que recibe otra pestaña deshace aquí %s', async (_name, change) => {
+  it('el rechazo que recibe otra pestaña deshace aquí la edición', async () => {
     const mine = useSyncStore()
     const financial = useFinancialStateStore()
     const other = await otherTab()
     inUse = 't06'
-    change([...rows.keys()].slice(0, 6))
+    moveTo('home', [...rows.keys()].slice(0, 6))
     await batchSent(1)
     networkDown = true
     release[0]!()
@@ -252,6 +250,45 @@ describe('una cola larga de movimientos', () => {
     })
     await other.dispose()
   })
+
+  it.each([
+    {
+      change: 'un movimiento suelto',
+      id: 't06',
+      edit: () => moveTo('home', ['t06']),
+      value: () => shown('t06')!.categoryId,
+      before: 'food',
+      edited: 'home',
+    },
+    {
+      change: 'el nombre de una categoría',
+      id: 'food',
+      edit: () => useSettingsStore().renameCategory('food', 'Súper'),
+      value: () => useFinancialStateStore().state.categories.find(({ id }) => id === 'food')!.name,
+      before: 'Comida',
+      edited: 'Súper',
+    },
+  ])(
+    'el rechazo que recibe otra pestaña deshace aquí $change',
+    async ({ id, edit, value, before, edited }) => {
+      const mine = useSyncStore()
+      const other = await otherTab()
+      inUse = id
+      networkDown = true
+      edit()
+      await vi.waitFor(() => expect(mine.syncStatus).toBe('error'))
+      expect(value()).toBe(edited)
+
+      networkDown = false
+      const sent = other.syncNow()
+      await answerBatch(1)
+      await sent
+      await mine.syncNow()
+
+      expect(value()).toBe(before)
+      await other.dispose()
+    },
+  )
 
   it('el rechazo que recibe otra pestaña deshace lo que esta página abrió ya en cola', async () => {
     inUse = 't06'

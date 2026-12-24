@@ -1056,6 +1056,7 @@ export const useSyncStore = defineStore('sync', () => {
       const entry = yield* enqueue(
         canonical ? ({ ...command, entityId: canonical } as OutboxCommandInput) : command,
       )
+      showsQueued = true
       pendingCount.value = yield* countDurableWork().pipe(
         Effect.orElseSucceed(() => pendingCount.value),
       )
@@ -1096,6 +1097,7 @@ export const useSyncStore = defineStore('sync', () => {
     return Effect.gen(function* () {
       if (!isReady() || inputs.length === 0) return unresolvedPublications(inputs)
       const results = yield* publishMovementCommandsPrimitive(inputs)
+      showsQueued = true
       yield* refreshIntentState().pipe(Effect.orElseSucceed(() => undefined))
       pendingCount.value = yield* countDurableWork().pipe(
         Effect.orElseSucceed(() => pendingCount.value),
