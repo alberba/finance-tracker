@@ -21,9 +21,11 @@ const props = withDefaults(
   defineProps<{
     connection: IntegrationConnectionState
     busy?: boolean
+    /** Why the last action failed; it stands in for the stored error. */
+    error?: string
     title?: string
   }>(),
-  { busy: false, title: 'Sincronización' },
+  { busy: false, error: '', title: 'Sincronización' },
 )
 const emit = defineEmits<{ sync: []; retrySkipped: [] }>()
 
@@ -52,7 +54,8 @@ const timeZone = computed(() => connectionTimeZone(props.connection))
         >{{ status.label }}</strong
       >
     </div>
-    <p v-if="connection.lastError && status.alert" class="text-loss text-note">
+    <p v-if="error" role="alert" class="text-loss text-note">{{ error }}</p>
+    <p v-else-if="connection.lastError && status.alert" class="text-loss text-note">
       {{ connection.lastError }}
     </p>
     <dl class="text-note gap-x-group gap-y-item grid grid-cols-[1fr_auto]">
@@ -63,19 +66,15 @@ const timeZone = computed(() => connectionTimeZone(props.connection))
         <dd class="font-display text-end">{{ connectionStamp(connection.lastAttemptAt) }}</dd>
       </template>
     </dl>
-    <div class="gap-sibling flex flex-wrap items-center">
-      <NeonButton
-        variant="primary"
-        :disabled="busy || connection.needsAttention"
-        :aria-busy="busy"
-        @click="emit('sync')"
-      >
-        Sincronizar ahora
-      </NeonButton>
-      <NeonButton v-if="connection.skipped.length" :disabled="busy" @click="emit('retrySkipped')">
-        Reintentar omitidas
-      </NeonButton>
-    </div>
+    <NeonButton
+      variant="primary"
+      class="justify-self-start"
+      :disabled="busy || connection.needsAttention"
+      :aria-busy="busy"
+      @click="emit('sync')"
+    >
+      Sincronizar ahora
+    </NeonButton>
     <section v-if="connection.skipped.length" aria-label="Operaciones omitidas">
       <NeonDisclosure :label="skippedLabel">
         <ul class="gap-item grid">
@@ -89,6 +88,9 @@ const timeZone = computed(() => connectionTimeZone(props.connection))
             <span>{{ operation.compatibilityReason }}</span>
           </li>
         </ul>
+        <NeonButton class="mbs-item" :disabled="busy" @click="emit('retrySkipped')">
+          Reintentar omitidas
+        </NeonButton>
       </NeonDisclosure>
     </section>
     <NeonDisclosure label="Detalles">

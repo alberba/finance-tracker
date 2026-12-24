@@ -1,6 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
 import type { IntegrationConnectionState } from '../../src/lib/integration-types'
 import NeonBitvavoPanel from '../../src/neon/sections/settings/NeonBitvavoPanel.vue'
@@ -23,7 +23,7 @@ const base: IntegrationConnectionState = {
 }
 
 let state: IntegrationConnectionState
-let fetchMock: ReturnType<typeof vi.fn>
+let fetchMock: Mock<(input: unknown, init?: RequestInit) => Promise<Response>>
 const mounted: Array<{ unmount(): void }> = []
 
 beforeEach(() => {
@@ -51,6 +51,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const wrapper of mounted.splice(0)) wrapper.unmount()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 async function mountPanel() {
@@ -131,7 +132,74 @@ describe('Bitvavo panel after the first import', () => {
     expect(syncNow.attributes('disabled')).toBeUndefined()
     await syncNow.trigger('click')
     await flushPromises()
-    expect(wrapper.text()).toContain('1 creadas, 0 actualizadas, 7 sin cambios y 0 omitidas')
+    expect(wrapper.find('[data-bitvavo-notice]').exists()).toBe(true)
+  })
+
+  it('says once why a sync failed, beside the state', async () => {
+    const wrapper = await mountPanel()
+    const answer = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (input: unknown, init?: RequestInit) => {
+      if (init?.method !== 'POST') return answer(input, init)
+      state = {
+        ...base,
+        needsAttention: true,
+        lastAttemptStatus: 'attention',
+        lastError: 'Clave rechazada.',
+      }
+      return Response.json({ error: 'Clave rechazada.' }, { status: 422 })
+    })
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Sincronizar ahora')!
+      .trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text().match(/Clave rechazada\./g)).toHaveLength(1)
+    expect(wrapper.get('[data-connection-state] [role="alert"]').text()).toBe('Clave rechazada.')
+  })
+
+  it('still says why when the failure never reached the server', async () => {
+    const wrapper = await mountPanel()
+    const answer = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (input: unknown, init?: RequestInit) => {
+      if (init?.method === 'POST') throw new TypeError('Failed to fetch')
+      return answer(input, init)
+    })
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Sincronizar ahora')!
+      .trigger('click')
+    await flushPromises()
+
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+  })
+
+  it('keeps the focus on the connection after replacing the key folds the form', async () => {
+    state = { ...base, needsAttention: true, lastAttemptStatus: 'attention' }
+    const wrapper = await mountPanel()
+    const submit = wrapper.get<HTMLButtonElement>('button[type="submit"]')
+    submit.element.focus()
+    state = { ...base, lastAttemptStatus: 'attention' }
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.get('details').attributes('open')).toBeUndefined()
+    expect(document.activeElement).toBe(wrapper.get('summary').element)
+  })
+
+  it('proposes the zone of the browser to a new connection', async () => {
+    const options = Intl.DateTimeFormat().resolvedOptions()
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
+      ...options,
+      timeZone: 'America/Bogota',
+    })
+    fetchMock.mockImplementation(async () =>
+      Response.json({ configured: false, destinations: [], connection: null }),
+    )
+    const wrapper = await mountPanel()
+
+    const zone = wrapper.findAll('label').find((label) => label.text().includes('Zona horaria'))!
+    expect(zone.get('input').element.value).toBe('America/Bogota')
   })
 
   it('asks for a new key when the connection requires attention', async () => {
@@ -262,6 +330,7 @@ describe('Bitvavo panel after the first import', () => {
       'Se vinculará a la ocurrencia recurrente: Compra BTC',
     )
     const section = wrapper.get('[aria-label="Vista previa Bitvavo"]')
+    expect(section.get('h3').text()).toBe('3 compras')
     expect(section.get('select').element.closest('details')).toBeNull()
     expect(section.get('details').attributes('open')).toBeUndefined()
     expect(section.get('details').findAll('[data-preview-suggestion]')).toHaveLength(2)

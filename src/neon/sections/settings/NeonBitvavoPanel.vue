@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue'
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue'
 
 import { useBitvavoImport } from '../../../composables/useBitvavoImport'
 import {
@@ -66,17 +66,31 @@ const settledLabel = computed(() => {
   const total = settledCount.value
   return `Ver ${toResolve.value.length ? 'otras ' : ''}${total} ${total === 1 ? 'operación' : 'operaciones'}`
 })
-/** «12 compras · 3 ventas · 1 incompatible» */
-const previewHeadline = computed(() => {
-  const incompatible = incompatibleOperations.value.length
-  return [
-    `${purchases.value} ${purchases.value === 1 ? 'compra' : 'compras'}`,
-    `${sales.value} ${sales.value === 1 ? 'venta' : 'ventas'}`,
-    ...(incompatible
-      ? [`${incompatible} ${incompatible === 1 ? 'incompatible' : 'incompatibles'}`]
-      : []),
-  ].join(' · ')
-})
+/** «12 compras · 3 ventas · 1 incompatible», without the kinds that have none. */
+const previewHeadline = computed(
+  () =>
+    [
+      { total: purchases.value, one: 'compra', many: 'compras' },
+      { total: sales.value, one: 'venta', many: 'ventas' },
+      { total: incompatibleOperations.value.length, one: 'incompatible', many: 'incompatibles' },
+    ]
+      .filter(({ total }) => total > 0)
+      .map(({ total, one, many }) => `${total} ${total === 1 ? one : many}`)
+      .join(' · ') || 'Sin operaciones',
+)
+
+const connectionForm = useTemplateRef('connection-form')
+
+/** Saving disables the form and may fold it, which would drop the focus. */
+async function save(): Promise<void> {
+  await connect()
+  await nextTick()
+  const element = connectionForm.value
+  const active = document.activeElement
+  if (!element || (active && !active.contains(element) && !element.contains(active))) return
+  const unfolded = element.querySelector('details')?.open
+  element.querySelector<HTMLElement>(unfolded ? '[type="submit"]' : 'summary')?.focus()
+}
 
 function unfold(event: Event): void {
   const details = (event.target as HTMLElement).closest('details')
@@ -114,9 +128,10 @@ const LABEL = 'text-muted grid min-w-0 gap-item text-meta font-bold'
     </p>
     <form
       id="neon-bitvavo-form"
+      ref="connection-form"
       class="gap-group grid"
       autocomplete="off"
-      @submit.prevent="connect"
+      @submit.prevent="save"
     >
       <NeonDisclosure
         :open="!configured || connection?.needsAttention"
@@ -194,6 +209,7 @@ const LABEL = 'text-muted grid min-w-0 gap-item text-meta font-bold'
       v-if="connection && imported"
       :connection="connection"
       :busy="busy"
+      :error="error"
       data-bitvavo-status
       @sync="synchronize"
       @retry-skipped="retrySkipped"
@@ -216,7 +232,9 @@ const LABEL = 'text-muted grid min-w-0 gap-item text-meta font-bold'
       Preparar vista previa
     </NeonButton>
     <p v-if="busy" role="status" class="text-muted text-note">Consultando Bitvavo…</p>
-    <p v-if="error" role="alert" class="text-loss text-note">{{ error }}</p>
+    <p v-if="error && !(connection && imported)" role="alert" class="text-loss text-note">
+      {{ error }}
+    </p>
     <p v-if="notice" role="status" class="text-note" data-bitvavo-notice>{{ notice }}</p>
 
     <section v-if="preview" class="gap-group grid" aria-label="Vista previa Bitvavo">

@@ -57,6 +57,7 @@ describe('estado genérico de conexión (#664)', () => {
     const retry = wrapper
       .findAll('button')
       .find((button) => button.text() === 'Reintentar omitidas')
+    expect(retry!.element.closest('details')?.textContent).toContain('ext-skip')
     await sync!.trigger('click')
     await retry!.trigger('click')
     expect(wrapper.emitted('sync')).toHaveLength(1)

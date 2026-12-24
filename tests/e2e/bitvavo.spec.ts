@@ -71,9 +71,7 @@ test('imports a closed preview, retains exact data after reload and synchronizes
     await bitvavo.open()
     await expect(bitvavo.status).toHaveText('Sincronizada')
     await bitvavo.syncNow()
-    await expect(bitvavo.notice).toContainText(
-      '0 creadas, 0 actualizadas, 2 sin cambios y 0 omitidas',
-    )
+    await bitvavo.expectSynced({ created: 0, updated: 0, unchanged: 2, skipped: 0 })
     await bitvavo.close()
     expect(await imported(context.request)).toBe(2)
 
@@ -172,9 +170,7 @@ test('keeps synchronizing after the first import and recovers from a revoked key
     await expect(skipped).toContainText('Precio y comisión deben estar en EUR.')
 
     await bitvavo.syncNow()
-    await expect(bitvavo.notice).toContainText(
-      '0 creadas, 0 actualizadas, 2 sin cambios y 1 omitidas',
-    )
+    await bitvavo.expectSynced({ created: 0, updated: 0, unchanged: 2, skipped: 1 })
 
     // Recoverable failure: the provider is down, the last attempt says so.
     await context.setExtraHTTPHeaders({ ...headers, 'X-Test-Bitvavo-Status': '503' })
@@ -363,9 +359,7 @@ test('auto-links a recurring occurrence on incremental sync without duplicating 
       'X-Test-Bitvavo-History': JSON.stringify([purchase, sale]),
     })
     await bitvavo.syncNow()
-    await expect(bitvavo.notice).toContainText(
-      '1 creadas, 0 actualizadas, 1 sin cambios y 0 omitidas',
-    )
+    await bitvavo.expectSynced({ created: 1, updated: 0, unchanged: 1, skipped: 0 })
 
     const bootstrap = async () =>
       (await (await context.request.get('/api/bootstrap')).json()) as {
@@ -416,9 +410,7 @@ test('auto-links a recurring occurrence on incremental sync without duplicating 
     })
 
     await bitvavo.syncNow()
-    await expect(bitvavo.notice).toContainText(
-      '0 creadas, 0 actualizadas, 2 sin cambios y 0 omitidas',
-    )
+    await bitvavo.expectSynced({ created: 0, updated: 0, unchanged: 2, skipped: 0 })
     state = await bootstrap()
     expect(state.transactions).toHaveLength(2)
     expect(state.pendingMovements).toHaveLength(1)
@@ -453,9 +445,7 @@ test('leaves ambiguous recurring occurrences in review and resolves one from the
       'X-Test-Bitvavo-History': JSON.stringify([purchase, sale]),
     })
     await bitvavo.syncNow()
-    await expect(bitvavo.notice).toContainText(
-      '1 creadas, 0 actualizadas, 1 sin cambios y 0 omitidas',
-    )
+    await bitvavo.expectSynced({ created: 1, updated: 0, unchanged: 1, skipped: 0 })
     const bootstrap = async () =>
       (await (await context.request.get('/api/bootstrap')).json()) as {
         transactions: Array<{ id: string }>
@@ -546,9 +536,7 @@ test('resolves an ambiguous operation from the reconciliation inbox without dupl
       'X-Test-Bitvavo-History': JSON.stringify([purchase, sale]),
     })
     await bitvavo.syncNow()
-    await expect(bitvavo.notice).toContainText(
-      '1 creadas, 0 actualizadas, 1 sin cambios y 0 omitidas',
-    )
+    await bitvavo.expectSynced({ created: 1, updated: 0, unchanged: 1, skipped: 0 })
     await bitvavo.close()
 
     const bootstrap = async () =>
@@ -647,7 +635,7 @@ test('keeps the Movement of an operation Bitvavo no longer accepts and clears it
       'X-Test-Bitvavo-History': JSON.stringify([{ ...purchase, priceCurrency: 'USD' }, sale]),
     })
     await bitvavo.syncNow()
-    await expect(bitvavo.notice).toContainText('1 actualizadas, 1 sin cambios y 0 omitidas')
+    await bitvavo.expectSynced({ updated: 1, unchanged: 1, skipped: 0 })
     await bitvavo.close()
 
     const transactions = async () =>
@@ -668,7 +656,7 @@ test('keeps the Movement of an operation Bitvavo no longer accepts and clears it
     // The next sync gets the same answer from Bitvavo: it does not come back.
     await bitvavo.open()
     await bitvavo.syncNow()
-    await expect(bitvavo.notice).toContainText('2 sin cambios y 0 omitidas')
+    await bitvavo.expectSynced({ unchanged: 2, skipped: 0 })
     await expect(bitvavo.status).toHaveText('Sincronizada')
     await bitvavo.close()
     const reviewsLoaded = page.waitForResponse('**/api/integrations/reconciliation')
@@ -724,9 +712,7 @@ test('shows fulfilled recurring provenance, local editable fields and rule histo
       'X-Test-Bitvavo-History': JSON.stringify([recurringPurchase, sale]),
     })
     await bitvavo.syncNow()
-    await expect(bitvavo.notice).toContainText(
-      '1 creadas, 0 actualizadas, 1 sin cambios y 0 omitidas',
-    )
+    await bitvavo.expectSynced({ created: 1, updated: 0, unchanged: 1, skipped: 0 })
     await bitvavo.close()
 
     const bootstrap = async () =>

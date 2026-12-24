@@ -18,7 +18,7 @@ export function useBitvavoImport() {
     apiSecret: '',
     accountId: '',
     startDate: '',
-    timeZone: 'Europe/Madrid',
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   })
   const destinations = shallowRef<Array<{ id: string; name: string }>>([])
   const configured = shallowRef(false)
@@ -106,9 +106,11 @@ export function useBitvavoImport() {
         await sync.flush()
         const result = await request<{ counts: IntegrationSyncCounts }>({ action })
         await sync.refreshFromServer()
-        const { created, updated, unchanged, skipped } = result.counts
-        observeReportOutcome('data', skipped > 0 ? 'import-skipped' : 'import-complete')
-        notice.value = `Sincronización completada: ${created} creadas, ${updated} actualizadas, ${unchanged} sin cambios y ${skipped} omitidas.`
+        observeReportOutcome(
+          'data',
+          result.counts.skipped > 0 ? 'import-skipped' : 'import-complete',
+        )
+        notice.value = 'Sincronización completada.'
       } catch (failure) {
         observeReportOutcome('data', 'import-failed')
         throw failure
