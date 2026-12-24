@@ -23,6 +23,9 @@ const SPANISH: Record<string, string> = {
   'User already exists. Use another email.': 'Ya hay una cuenta con ese correo.',
 }
 
+/** `fetch` found no network: its own text is in English and changes with the browser. */
+export const NO_CONNECTION = 'Sin conexión. Inténtalo de nuevo.'
+
 export function isKnownAccessError(message: string): boolean {
   return Object.hasOwn(SPANISH, message)
 }

@@ -120,3 +120,15 @@ it('lo que rechaza nuestro servidor se lee tal cual', async () => {
 
   expect(await says('alert')).toBe(message)
 })
+
+it('sin conexión lo dice, y la consola guarda el error', async () => {
+  const { press, says } = await openWithPasskeys(credential)
+  const failure = new TypeError('Failed to fetch')
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.anything(), expect.anything()))
+  vi.mocked(fetch).mockRejectedValue(failure)
+  await press('Añadir passkey')
+
+  expect(await says('alert')).toBe('Sin conexión. Inténtalo de nuevo.')
+  expect(logged).toHaveBeenCalledWith(expect.any(String), failure)
+})

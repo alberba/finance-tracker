@@ -7,6 +7,7 @@
 
 import { Data, Effect } from 'effect'
 
+import { NO_CONNECTION } from './access-errors'
 import { readJson, sendRequest, type ClientHttp } from './http'
 
 export class AuthenticationRequestError extends Data.TaggedError('AuthenticationRequestError')<{
@@ -27,17 +28,7 @@ export const authenticationRequest = <T>(
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body),
           },
-    ).pipe(
-      Effect.mapError(
-        (cause) =>
-          new AuthenticationRequestError({
-            message:
-              cause.cause instanceof Error
-                ? cause.cause.message
-                : 'No se pudo completar la acción.',
-          }),
-      ),
-    )
+    ).pipe(Effect.mapError(() => new AuthenticationRequestError({ message: NO_CONNECTION })))
 
     const result = (yield* readJson(response).pipe(
       Effect.orElseSucceed(() => ({}) as Record<string, unknown>),
