@@ -153,3 +153,21 @@ test('mantiene la posición al pasar de movimientos a ningún resultado y volver
   await expect(row(page, 'e2e-movil-scroll-0')).toBeVisible()
   expect(await scrollPosition()).toBe(210)
 })
+
+test('en una pantalla estrecha los importes caben aunque el botón de meses antiguos sea largo', async ({
+  page,
+  tracker,
+}) => {
+  await page.setViewportSize({ width: 320, height: 780 })
+  await addMovements(page, tracker, [
+    { id: 'e2e-estrecho', type: 'expense', amount: 1234.56, date: '2026-03-12' },
+    { id: 'e2e-antiguo', type: 'expense', amount: 5, date: '2025-09-12' },
+  ])
+  const older = section(page).getByRole('button', { name: /^Ver .* y anteriores/ })
+  await expect(older).toBeVisible()
+
+  for (const item of [row(page, 'e2e-estrecho').locator('[data-tx-amount]'), older]) {
+    const box = (await item.boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(320)
+  }
+})
