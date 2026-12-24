@@ -150,6 +150,7 @@ function storePage(cache, request, response) {
     const html = await response.text()
     const build = await (await fetch(BUILD_FILES, { cache: 'no-cache' })).json()
     await cacheStartupFiles(cache, build, new URL(request.url).pathname, html)
+    await keepBuild(cache, build)
     // The login opened meanwhile: this page is the previous user's.
     if (forgotten !== pagesForgotten) return
     const headers = new Headers(response.headers)
@@ -181,6 +182,51 @@ async function cacheStartupFiles(cache, build, pathname, html) {
         await cache.put(request, response)
       }),
   )
+}
+
+/**
+ * Keeps a new build's file list, and drops the files that neither it nor the build of any stored
+ * page uses. A build is kept whole: open tabs still load its chunks.
+ */
+async function keepBuild(cache, build) {
+  const requests = await cache.keys()
+  const known = requests
+    .map(({ url }) => new URL(url))
+    .filter(({ pathname }) => pathname === BUILD_FILES)
+    .map(({ searchParams }) => searchParams.get('build'))
+  if (known.includes(build.build)) return
+  await cache.put(buildKey(build.build), new Response(JSON.stringify(build)))
+  // Files from before the first known build may belong to an open tab: they wait for the next one.
+  if (!known.length) return
+
+  // The page about to be replaced is still stored, so the previous build is one of the kept.
+  const kept = new Set([build.build])
+  for (const request of requests) {
+    const response = await cache.match(request, { ignoreVary: true })
+    if (!response || !isPage(response)) continue
+    if (isComplete(response)) kept.add(response.headers.get(BUILD_HEADER))
+    else await cache.delete(request, { ignoreVary: true })
+  }
+
+  const used = new Set()
+  for (const id of kept) {
+    const list = await cache.match(buildKey(id))
+    for (const file of Object.keys((await list.json()).files)) used.add(file)
+  }
+  await Promise.all(
+    requests
+      .filter(({ url }) => {
+        const { pathname, searchParams } = new URL(url)
+        return pathname === BUILD_FILES
+          ? !kept.has(searchParams.get('build'))
+          : pathname.startsWith('/_astro/') && !used.has(pathname)
+      })
+      .map((request) => cache.delete(request, { ignoreVary: true })),
+  )
+}
+
+function buildKey(id) {
+  return new Request(new URL(`${BUILD_FILES}?build=${id}`, self.location.origin))
 }
 
 async function forgetPages() {

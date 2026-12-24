@@ -293,6 +293,8 @@ describe('launches around a deploy', () => {
     const [a, b, c] = [build('a'), build('b'), build('c')]
     const { server, open } = startApp(a)
     await open()
+    // An earlier attempt left what the page names, but not what that imports.
+    await (await caches.open('any')).put(`${ORIGIN}${b.file('entry')}`, new Response('js'))
     server.build = { ...c, page: b.page }
     await open()
 
@@ -351,5 +353,51 @@ describe('launches around a deploy', () => {
     await launch
 
     expect(await (await caches.open('any')).match('/')).toBeUndefined()
+  })
+
+  it('deletes the files of old builds, but not those of the previous one, which open tabs still use', async () => {
+    const [a, b, c] = [build('a'), build('b'), build('c')]
+    const { server, dispatch, open, cachedFiles } = startApp(a)
+    await open()
+    server.build = b
+    await open()
+    await dispatch('fetch', { request: new Request(`${ORIGIN}${b.file('pdfmake')}`) })
+    server.build = c
+    await open()
+
+    expect(await cachedFiles()).toEqual([...b.startup, b.file('pdfmake'), ...c.startup].sort())
+  })
+
+  it('keeps the files of an old build while another stored page starts with them', async () => {
+    const [a, b, c] = [build('a'), build('b'), build('c')]
+    const { server, open, cachedFiles } = startApp(a)
+    await open('/movimientos')
+    for (const next of [b, c]) {
+      server.build = next
+      await open()
+    }
+
+    expect(await cachedFiles()).toEqual(expect.arrayContaining([a.file('entry'), a.file('shared')]))
+  })
+
+  it('files cached before the builds were known last until the second deploy', async () => {
+    const [b, c] = [build('b'), build('c')]
+    const { server, open, cachedFiles } = startApp(b)
+    const cache = await caches.open('any')
+    const unlisted = '/_astro/entry.old.js'
+    await cache.put(`${ORIGIN}${unlisted}`, new Response('js'))
+    await cache.put(
+      `${ORIGIN}/presupuesto`,
+      new Response('old', { headers: { 'Content-Type': 'text/html' } }),
+    )
+
+    await open()
+    expect(await cachedFiles()).toContain(unlisted)
+
+    server.build = c
+    await open()
+    expect(await cachedFiles()).not.toContain(unlisted)
+    // Without its files that page would open blank; `/` answers for it.
+    expect(await cache.match('/presupuesto')).toBeUndefined()
   })
 })
