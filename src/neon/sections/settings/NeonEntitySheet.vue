@@ -4,6 +4,8 @@ import { computed, ref, watch } from 'vue'
 import { formatMoney } from '../../../lib/format'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
+import NeonFieldError from '../../ui/NeonFieldError.vue'
+import { useFieldError } from '../../ui/field-error'
 import { useEntityActions, type EntityKind } from './entity-actions'
 import { useTickerSuggestions } from './ticker-suggestions'
 
@@ -31,6 +33,7 @@ const words = actions.words
 const name = ref('')
 const balance = ref('')
 const symbol = ref('')
+const fieldError = useFieldError({ name, balance })
 const FORM_ID = `neon-entity-form-${props.kind}`
 
 // Mounted already open the first time, so it fills in from the start too.
@@ -38,6 +41,7 @@ watch(
   open,
   (isOpen) => {
     if (!isOpen) return
+    fieldError.clear()
     name.value = props.row?.name ?? ''
     balance.value = props.row ? formatMoney(props.row.openingBalance) : ''
     symbol.value = props.row?.ticker ?? ''
@@ -57,6 +61,12 @@ const title = computed(() => (props.row ? words.edit : words.fresh))
 const withSymbol = computed(() => props.kind === 'investment')
 
 function submit(): void {
+  const nameProblem = actions.nameProblem(name.value, props.row?.id)
+  if (nameProblem) return fieldError.refuse('name', nameProblem)
+  // A new one may leave the balance empty: it starts at zero.
+  const balanceProblem =
+    props.row || balance.value.trim() ? actions.balanceProblem(balance.value) : null
+  if (balanceProblem) return fieldError.refuse('balance', balanceProblem)
   const done = props.row
     ? actions.save(props.row, name.value, balance.value)
     : actions.add(name.value, balance.value, symbol.value)
@@ -67,7 +77,7 @@ function submit(): void {
 }
 
 const fieldClass =
-  'min-w-0 bg-panel border-ctrl-line text-text outline-accent rounded-field min-h-[46px] w-full border px-group text-row font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
+  'min-w-0 bg-panel border-ctrl-line text-text outline-accent rounded-field aria-invalid:border-loss min-h-[46px] w-full border px-group text-row font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
 const labelClass = 'text-muted grid min-w-0 gap-item text-meta font-bold'
 </script>
 
@@ -79,20 +89,27 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-meta font-bold'
       autocomplete="off"
       @submit.prevent="submit"
     >
-      <label :class="labelClass">
-        Nombre
-        <input v-model="name" name="name" :class="fieldClass" />
-      </label>
-      <label :class="labelClass">
-        {{ words.balance }}
-        <input
-          v-model="balance"
-          name="balance"
-          inputmode="decimal"
-          placeholder="0,00 €"
-          :class="[fieldClass, 'font-display text-end font-semibold']"
-        />
-      </label>
+      <div class="gap-item grid">
+        <label :class="labelClass">
+          Nombre
+          <input v-model="name" name="name" v-bind="fieldError.attrs('name')" :class="fieldClass" />
+        </label>
+        <NeonFieldError v-bind="fieldError.shown('name')" />
+      </div>
+      <div class="gap-item grid">
+        <label :class="labelClass">
+          {{ words.balance }}
+          <input
+            v-model="balance"
+            name="balance"
+            inputmode="decimal"
+            placeholder="0,00 €"
+            v-bind="fieldError.attrs('balance')"
+            :class="[fieldClass, 'font-display text-end font-semibold']"
+          />
+        </label>
+        <NeonFieldError v-bind="fieldError.shown('balance')" />
+      </div>
       <label v-if="withSymbol" :class="labelClass">
         Símbolo de cotización{{ row?.quoted && row.quoted !== row.name ? ` de ${row.quoted}` : '' }}
         <input

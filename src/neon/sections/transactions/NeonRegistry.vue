@@ -445,6 +445,8 @@ watch(extra, () => movementsStore.clearSelection())
 // Pressing a row's icon selects it and enters the selection; it ends with the
 // bulk bar's close button or when the last row is unselected.
 function selectRow(id: string): void {
+  // The undo notice would cover the bulk bar.
+  undoOpen.value = false
   detailOpen.value = false
   movementsStore.setSelected(id, true)
   selecting.value = true

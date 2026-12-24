@@ -35,6 +35,7 @@ function october(ids: string[]): LedgerMonthView {
 }
 
 let wrapper: ReturnType<typeof mount<typeof NeonLedger>>
+const animate = Element.prototype.animate
 
 function mountLedger(ids: string[]) {
   wrapper = mount(NeonLedger, {
@@ -58,8 +59,8 @@ const shownRows = () =>
 afterEach(() => {
   wrapper.unmount()
   vi.unstubAllGlobals()
-  // happy-dom has no `animate`, and the other files share this document.
-  Reflect.deleteProperty(Element.prototype, 'animate')
+  // The other files share this document.
+  Element.prototype.animate = animate
 })
 
 it('no mide las filas al cambiar la lista: con cientos, buscar bloqueaba la página', async () => {

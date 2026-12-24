@@ -24,8 +24,9 @@ test.describe('Configuración', () => {
       const current = await year.inputValue()
       await year.fill('1999')
       await year.press('Enter')
-      await expect(page.getByRole('status')).toContainText('El año de trabajo va de 2000 a 2100.')
-      await expect(year).toHaveValue(current)
+      await expect(year).toHaveAccessibleDescription('Entre 2000 y 2100.')
+      await year.fill(current)
+      await expect(year).toHaveAccessibleDescription('')
       await year.fill('2025')
       await year.press('Enter')
       await expect(page.getByRole('status')).toContainText('Configuración general guardada.')
@@ -59,6 +60,10 @@ test.describe('Configuración', () => {
         command.entityType === 'account' &&
         command.patch.openingBalance === 1234.5,
     )
+    await balance.fill('abc')
+    await balance.press('Tab')
+    await expect(balance).toHaveAccessibleDescription('El saldo inicial no es un número.')
+    await expect(balance).toHaveValue('abc')
     await balance.fill('1.234,5')
     await balance.press('Enter')
     await renamed

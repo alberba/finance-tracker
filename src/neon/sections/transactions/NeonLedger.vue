@@ -110,7 +110,7 @@ const CHIP_TONE: Record<string, string> = {
 </script>
 
 <template>
-  <div ref="root" class="gap-group grid min-w-0" data-tx-ledger>
+  <div ref="root" class="gap-group grid min-w-0 grid-cols-[minmax(0,1fr)]" data-tx-ledger>
     <section
       v-for="month in months"
       :key="month.key"
@@ -288,14 +288,14 @@ const CHIP_TONE: Record<string, string> = {
     </section>
     <NeonButton
       v-if="moreLabel"
-      class="justify-self-center"
+      class="justify-self-center whitespace-normal!"
       @click="reveal(() => emit('showMore'))"
     >
       {{ moreLabel }}
     </NeonButton>
     <NeonButton
       v-else-if="olderLabel"
-      class="justify-self-center"
+      class="justify-self-center whitespace-normal!"
       data-tx-show-older
       @click="reveal(() => emit('showOlder'))"
     >

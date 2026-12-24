@@ -243,6 +243,19 @@ it.each(Object.entries(NEON_THEMES))(
   },
 )
 
+it.each(Object.entries(NEON_THEMES))(
+  'the focus ring of %s stands out 3:1 from every surface',
+  (_theme, selector) => {
+    const [, ring] = /--outline-color-accent: var\((--[\w-]+)\)/.exec(neonCss) ?? []
+    const tokens = neonTokens(selector)
+    const low = NEON_SURFACES.filter(
+      (surface) => contrastRatio(tokens[ring ?? '--color-accent'], tokens[surface]) < 3,
+    )
+
+    expect(low).toEqual([])
+  },
+)
+
 describe('token contrast (WCAG AA, normal text)', () => {
   for (const [theme, selector] of Object.entries(NEON_THEMES)) {
     const tokens = neonTokens(selector)

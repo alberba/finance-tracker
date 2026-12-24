@@ -194,6 +194,7 @@ function search(): void {
           type="button"
           class="bg-accent text-on-accent font-display outline-text rounded-pill gap-item ps-group pe-card inline-flex min-h-11 items-center text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 motion-safe:transition-transform motion-safe:enabled:active:scale-[0.96]"
           :disabled="needsAccount"
+          aria-keyshortcuts="Control+Enter Meta+Enter"
           data-dashboard-apuntar
           @click="openEntrySheet"
         >
