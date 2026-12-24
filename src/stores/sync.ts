@@ -3,6 +3,7 @@ import { defineStore, getActivePinia } from 'pinia'
 import { computed, onScopeDispose, shallowRef } from 'vue'
 
 import { DEMO_USER_ID, isReadOnlyDemoActive } from '../lib/client/demo-source'
+import { demoBootstrapAt } from '../lib/client/demo-bootstrap'
 import demoBootstrap from '../data/demo-bootstrap.json'
 import { useToast } from '../composables/useToast'
 import {
@@ -318,7 +319,7 @@ export const useSyncStore = defineStore('sync', () => {
 
   function demoReadModel(): SyncBootstrap {
     // The demo adapter enters by the same decoder as the network (#620).
-    return parseSyncBootstrap(structuredClone(demoBootstrap))
+    return parseSyncBootstrap(demoBootstrapAt(demoBootstrap, new Date()))
   }
 
   /**

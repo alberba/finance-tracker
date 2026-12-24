@@ -1,21 +1,33 @@
 /**
  * Convierte la semilla demo en el bootstrap de ejemplo versionado (#606).
  *
- * Es una conversión de una sola vez: el resultado se escribe en
- * `src/data/demo-bootstrap.json` y el demo arranca de ahí sin convertir en
- * cada arranque. El test `demo-bootstrap.test.ts` compara la proyección del
+ * El resultado se escribe en `src/data/demo-bootstrap.json`: la plantilla de
+ * dos años naturales completos que `demoBootstrapAt` lleva a la fecha de hoy
+ * al cargar la demo. No hay que regenerarla cada año. El test `demo-bootstrap.test.ts` compara la proyección del
  * fichero con la semilla para que ambos no se separen.
  */
+import { buildDemoSeed } from '../../src/data/demo-seed'
+import { ALL_MONTHS, monthIndex } from '../../src/lib/month'
 import { monthFromISO } from '../../src/scripts/utils'
 import { nestOperation, tradeDetailOf } from '../../src/lib/operation'
 import type { BudgetType, State } from '../../src/scripts/types'
 
-/** Fecha fija del ejemplo: la misma que compara el test del bootstrap. */
-export const DEMO_BOOTSTRAP_DATE = '2026-12-10T10:00:00.000Z'
+/** El último día de la plantilla, para que traiga entero su último año. */
+export const DEMO_BOOTSTRAP_DATE = '2026-12-31T10:00:00.000Z'
+
+/** Las cotizaciones de cada mes del último año: la demo enseña la del mes en que se abre. */
+function monthlyQuotes(): Array<State['quotes']> {
+  const year = new Date(DEMO_BOOTSTRAP_DATE).getUTCFullYear()
+  return ALL_MONTHS.map(
+    (month) => buildDemoSeed(new Date(Date.UTC(year, monthIndex(month), 1, 10))).quotes,
+  )
+}
 
 const CATEGORY_KIND_ORDER: BudgetType[] = ['income', 'expense', 'saving', 'investment']
 
-export function buildDemoBootstrap(state: State): Record<string, unknown> {
+export function buildDemoBootstrap(): Record<string, unknown> {
+  const state = buildDemoSeed(new Date(DEMO_BOOTSTRAP_DATE))
+  const quotesByMonth = monthlyQuotes()
   const currency = state.currency
   const accounts = state.accounts.map((account) => ({
     id: account.id,
@@ -181,7 +193,6 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
     version: 1,
   }))
   const instruments = state.instruments.map((instrument) => {
-    const quote = state.quotes[instrument.id]
     return {
       id: instrument.id,
       symbol: instrument.symbol,
@@ -194,17 +205,13 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
       userInstrument: {
         id: `user-${instrument.id}`,
       },
-      quotes: quote
-        ? [
-            {
-              price: quote.price,
-              currency: quote.currency,
-              quotedAt: quote.timestamp,
-              previousClose: quote.previousClose,
-              changePercent: quote.changePercent,
-            },
-          ]
-        : [],
+      quotes: quotesByMonth.map(({ [instrument.id]: quote }) => ({
+        price: quote.price,
+        currency: quote.currency,
+        quotedAt: quote.timestamp,
+        previousClose: quote.previousClose,
+        changePercent: quote.changePercent,
+      })),
     }
   })
 
@@ -243,5 +250,8 @@ export function buildDemoBootstrap(state: State): Record<string, unknown> {
     stockeventsSymbolMappings: [],
     stockeventsCashMappings: [],
     stockeventsCashSyncEntries: [],
+    integrationConnections: [],
+    providerOperations: [],
+    movementLinks: [],
   }
 }
