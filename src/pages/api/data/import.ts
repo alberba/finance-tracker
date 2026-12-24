@@ -46,7 +46,7 @@ import * as userSettingsRepository from '../../../db/repositories/user-settings'
 import { jsonResponse, requirePrincipal, withApiErrorHandling } from '../../../lib/server/api-auth'
 import { runInTransaction } from '../../../db/repositories/shared'
 import { DATA_EXPORT_FORMAT } from '../../../lib/data-export-format'
-import { wipeUserData } from '../../../lib/server/wipe-user-data'
+import { wipeUserData } from '../../../db/repositories/wipe-user-data'
 import { marketKeyFor } from '../../../domain/investment/symbol-matching'
 import { isInvestmentSide } from '../../../scripts/types'
 import {
@@ -211,15 +211,25 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
       // decodes and restores its own rows; the import records the new ids.
       for (const entityType of SYNC_ENTITY_TYPES) {
         const { collection, backup } = SYNC_ENTITY_REGISTRY[entityType]
+        const pending: { row: Row; input: never }[] = []
+        const restored = (row: Row, created: { id: string }) => {
+          if (typeof row.id === 'string') idMaps.get(entityType)?.set(row.id, created.id)
+          bump(imported, collection)
+        }
         for (const row of asRows(body[collection])) {
           const input = await runServer(tx, backup.decode(row, refs))
           if (!input || !isReadableRow(entityType, input)) {
             bump(skipped, collection)
-            continue
+          } else if (backup.restoreMany) {
+            pending.push({ row, input: input as never })
+          } else {
+            restored(row, await runServer(tx, backup.restore(userId, input as never, refs)))
           }
-          const created = await runServer(tx, backup.restore(userId, input as never, refs))
-          if (typeof row.id === 'string') idMaps.get(entityType)?.set(row.id, created.id)
-          bump(imported, collection)
+        }
+        if (backup.restoreMany && pending.length > 0) {
+          const inputs = pending.map(({ input }) => input)
+          const created = await runServer(tx, backup.restoreMany(userId, inputs))
+          pending.forEach(({ row }, index) => restored(row, created[index]))
         }
       }
 

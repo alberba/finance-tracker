@@ -159,6 +159,8 @@ export interface EntityContractExample<Create, Update> {
 export interface BackupCodec<Input> {
   decode(row: BackupRow, refs: BackupRefs): RowEffect<AllFields<Input> | null>
   restore(userId: string, input: Input, refs: BackupRefs): RowEffect<{ id: string }>
+  /** Writes every row of the collection in few statements, for one with thousands of rows. */
+  restoreMany?(userId: string, inputs: readonly Input[]): RowEffect<readonly { id: string }[]>
 }
 
 /** A contribution restores with its allocations; each names its account. */
@@ -223,6 +225,7 @@ interface EntityEntryBase {
   backup: {
     decode(row: BackupRow, refs: BackupRefs): RowEffect<unknown>
     restore(userId: string, input: never, refs: BackupRefs): RowEffect<{ id: string }>
+    restoreMany?(userId: string, inputs: readonly never[]): RowEffect<readonly { id: string }[]>
   }
 }
 
@@ -704,6 +707,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           }
         }),
       restore: (userId, input) => transactionsRepository.create(userId, input),
+      restoreMany: (userId, inputs) => transactionsRepository.createMany(userId, inputs),
     },
   } satisfies EntityEntry<
     EntityCreatePayload<'transaction'>,
@@ -1386,6 +1390,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           }
         }),
       restore: (userId, input) => budgetEntriesRepository.create(userId, input),
+      restoreMany: (userId, inputs) => budgetEntriesRepository.createMany(userId, inputs),
     },
   } satisfies EntityEntry<
     EntityCreatePayload<'budgetEntry'>,

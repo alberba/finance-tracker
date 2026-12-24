@@ -19,7 +19,7 @@ import * as stockeventsSymbolMappingsRepository from '../../../../src/db/reposit
 import * as stockeventsCashMappingsRepository from '../../../../src/db/repositories/stockevents-cash-mappings'
 import * as syncRepository from '../../../../src/db/repositories/sync'
 import * as userSettingsRepository from '../../../../src/db/repositories/user-settings'
-import { createTestDb, type TestDatabase } from '../setup'
+import { createStatementRecorder, createTestDb, type TestDatabase } from '../setup'
 import { seedUser } from '../repositories/fixtures'
 
 let currentDb: TestDatabase['db']
@@ -1152,5 +1152,81 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     const imported = accounts.find((account) => account.name === 'Importada')
     expect(imported).toBeDefined()
     expect(imported).not.toHaveProperty('externalRef')
+  })
+
+  it('restaura cientos de filas en pocas sentencias, cada operación y cada celda en su sitio', async () => {
+    const recorder = createStatementRecorder()
+    const recorded = createTestDb({ onStatement: recorder.onStatement })
+    currentDb = recorded.db
+    try {
+      const { GET } = await import('../../../../src/pages/api/data/export')
+      const { POST } = await import('../../../../src/pages/api/data/import')
+      const url = new URL('https://example.test/api/data/import?mode=replace')
+      const user = await seedUser(recorded.db, 'volumen@example.com')
+      const locals = { principal: { ...principal, userId: user.id, email: user.email } }
+      const account = { currency: 'EUR', openingBalance: 0 }
+      const movements = Array.from({ length: 450 }, (_, index) => ({
+        id: `tx-${index}`,
+        accountId: 'cash',
+        destinationAccountId: index % 2 ? 'broker' : null,
+        type: index % 2 ? 'investment' : 'expense',
+        date: '2026-03-02',
+        description: `Movimiento ${index}`,
+        amount: -index - 1,
+        currency: 'EUR',
+        operation:
+          index % 2
+            ? { instrumentId: 'vwce', side: 'buy', units: index, unitPrice: 1, fee: 0 }
+            : null,
+      }))
+      const cells = Array.from({ length: 450 }, (_, index) => ({
+        id: `cell-${index}`,
+        categoryId: 'food',
+        year: 2000 + Math.floor(index / 12),
+        month: (index % 12) + 1,
+        amount: index + 1,
+        currency: 'EUR',
+      }))
+      const restore = async (rows: number) => {
+        recorder.clear()
+        const response = await POST({
+          request: postJson(url.href, {
+            accounts: [
+              { ...account, id: 'cash', name: 'Efectivo', kind: 'cash' },
+              { ...account, id: 'broker', name: 'Broker', kind: 'investment' },
+            ],
+            categories: [{ id: 'food', name: 'Comida', kind: 'expense', sortOrder: 0 }],
+            instruments: [
+              { id: 'vwce', symbol: 'VWCE', market: 'XETRA', type: 'etf', currency: 'EUR' },
+            ],
+            transactions: movements.slice(0, rows),
+            budgetEntries: cells.slice(0, rows),
+          }),
+          locals,
+          url,
+        } as never)
+        expect(response.status).toBe(200)
+        return recorder.count()
+      }
+
+      const few = await restore(2)
+      const many = await restore(450)
+
+      expect(many - few).toBeLessThan(10)
+      const exported = await (await GET({ locals } as never)).json()
+      expect(exported.transactions).toHaveLength(450)
+      for (const movement of exported.transactions as Row[]) {
+        const index = Number(String(movement.description).split(' ')[1])
+        expect(movement).toMatchObject({
+          amount: -index - 1,
+          operation: index % 2 ? { units: index } : null,
+        })
+      }
+      expect(
+        (exported.budgetEntries as Row[]).map(({ amount }) => amount).sort((a, b) => +a! - +b!),
+      ).toEqual(cells.map(({ amount }) => amount))
+    } finally {
+      recorded.close()
+    }
   })
 })

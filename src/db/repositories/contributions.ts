@@ -303,17 +303,6 @@ async function createAllocationSql(
   return toAllocationRow(row)
 }
 
-async function removeAllocationSql(db: Db, userId: string, id: string): Promise<boolean> {
-  const existing = await getAllocationSql(db, userId, id)
-  if (!existing) {
-    return false
-  }
-  await db
-    .delete(contributionAllocations)
-    .where(and(eq(contributionAllocations.id, id), eq(contributionAllocations.userId, userId)))
-  return true
-}
-
 async function bulkInsertAllocationsSql(
   db: Db,
   userId: string,
@@ -377,6 +366,5 @@ export const listAllocationsByContribution = lift(listAllocationsByContributionS
 export const listAllocationsByContributions = lift(listAllocationsByContributionsSql)
 export const getAllocation = lift(getAllocationSql)
 export const createAllocation = lift(createAllocationSql)
-export const removeAllocation = lift(removeAllocationSql)
 export const bulkInsertAllocations = lift(bulkInsertAllocationsSql)
 export const replaceAllocations = lift(replaceAllocationsSql)

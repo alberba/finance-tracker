@@ -35,6 +35,9 @@ export function nowIso(): string {
  */
 export const MAX_SQL_VARIABLES_PER_STATEMENT = 50
 
+/** Rows per INSERT when many are written at once, far below SQLite's 32,766 bound values. */
+export const ROWS_PER_INSERT = 200
+
 /**
  * Splits `ids` into order-preserving chunks of at most `size` entries, so
  * each chunk can be passed to its own `inArray(...)`.
