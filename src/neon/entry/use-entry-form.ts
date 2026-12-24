@@ -2,6 +2,7 @@ import { computed, nextTick, reactive, ref, watch } from 'vue'
 
 import { useEntrySheet } from '../../composables/useEntrySheet'
 import { useToast } from '../../composables/useToast'
+import { useToday } from '../../composables/useToday'
 import { formatMonthName, formatShortDate, formatWeekdayDate } from '../../lib/format'
 import { monthFromDate } from '../../lib/month'
 import { toUnitPriceDecimal } from '../../lib/money'
@@ -63,6 +64,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
   const recurringStore = useRecurringStore()
   const financialStateStore = useFinancialStateStore()
   const { showToast } = useToast()
+  const today = useToday()
 
   const form = reactive({
     type: 'expense' as TransactionType,
@@ -310,12 +312,13 @@ export function useEntryForm(hooks: EntryFormHooks) {
   const dateLine = computed(() => {
     const date = form.date || todayISO()
     const weekday = formatWeekdayDate(date)
-    const day = date === todayISO() ? `Hoy, ${weekday.split(', ')[1] ?? weekday}` : weekday
+    const day =
+      date === todayISO(today.value) ? `Hoy, ${weekday.split(', ')[1] ?? weekday}` : weekday
     return accountingMonthHint.value ? `${day} · ${accountingMonthHint.value}` : day
   })
   const dateSummary = computed(() => {
     const date = form.date || todayISO()
-    const label = date === todayISO() ? 'Hoy' : formatShortDate(date)
+    const label = date === todayISO(today.value) ? 'Hoy' : formatShortDate(date)
     return monthFromISO(date) === form.month ? label : `${label} · ${formatMonthName(form.month)}`
   })
   // The phone pill always names the month it counts in, so the entry point to

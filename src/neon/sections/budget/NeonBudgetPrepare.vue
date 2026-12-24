@@ -19,7 +19,6 @@ import {
 // next month, a stepper per category and the split of the income beside it.
 const screens = useNeonBudgetScreens()
 const {
-  view,
   target,
   groups,
   figure,
@@ -222,8 +221,8 @@ const iconButton =
             </ul>
             <NeonBudgetSubscriptionLink
               v-if="group.subscriptions"
-              :year="view.year"
-              :month="target"
+              :year="target.year"
+              :month="target.month"
             />
           </section>
         </div>

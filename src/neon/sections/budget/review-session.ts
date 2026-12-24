@@ -1,13 +1,16 @@
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, shallowRef, watch } from 'vue'
 
+import { previousPlan } from '../../../domain/budget/view-model'
 import { formatMonthName } from '../../../lib/format'
 import { useBudgetStore } from '../../../stores/budget'
+import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useNeonBudgetScreens } from './budget-screens'
 import { undoPlanWrites } from './plan-undo'
 import {
   applyPlan,
   applyRange,
   defaultDraft,
+  plansOf,
   reviewCategories,
   reviewChanges,
   reviewPosition,
@@ -25,14 +28,42 @@ import {
  */
 export function useReviewSession() {
   const budgetStore = useBudgetStore()
+  const financialStateStore = useFinancialStateStore()
   const screens = useNeonBudgetScreens()
 
   const view = computed(() => screens.view)
   const position = computed(() => reviewPosition(view.value))
-  const rows = computed(() => view.value.types.expense.rows)
-  const categories = computed(() =>
-    position.value ? reviewCategories(rows.value, position.value) : [],
+  /** The year the changes apply to, and the closed month's: in January, the one before. */
+  const applyRows = computed(() => view.value.types.expense.rows)
+  const rows = computed(() => {
+    const year = position.value?.year ?? view.value.year
+    return year === view.value.year ? applyRows.value : screens.viewOf(year).types.expense.rows
+  })
+  /** In January, last year's plan for the months of the new one without any: applying fills them too. */
+  const copied = computed(() => {
+    if (!position.value || position.value.year === position.value.applyYear) return []
+    const { categories, budgetCells } = financialStateStore.state
+    const { applyYear, applyFrom } = position.value
+    return previousPlan({ year: applyYear, categories, budgetCells }, applyFrom ?? 1).writes
+  })
+  /** What the months to come have, or will have once copied. */
+  const plans = computed(() => {
+    const current = plansOf(applyRows.value)
+    for (const { categoryId, after } of copied.value) {
+      if (current.has(categoryId)) current.set(categoryId, after)
+    }
+    return current
+  })
+  const applied = computed(
+    () => !!position.value && screens.reviewed?.month === position.value.closed,
   )
+  /** What was on screen when applying: the plan just written would take its own suggestions away. */
+  const appliedCategories = shallowRef<ReviewCategory[] | null>(null)
+  const categories = computed(() => {
+    if (!position.value) return []
+    if (applied.value && appliedCategories.value) return appliedCategories.value
+    return reviewCategories(rows.value, position.value, plans.value)
+  })
   const monthName = computed(() => (position.value ? formatMonthName(position.value.closed) : ''))
   const monthLower = computed(() => monthName.value.toLowerCase())
   const from = computed(() => position.value?.applyFrom ?? null)
@@ -49,9 +80,6 @@ export function useReviewSession() {
   const totals = computed(() => reviewTotals(categories.value, decisions))
   const changes = computed(() => reviewChanges(categories.value, decisions))
   const summary = computed(() => reviewSummary(categories.value))
-  const applied = computed(
-    () => !!position.value && screens.reviewed?.month === position.value.closed,
-  )
   const canApply = computed(() => from.value !== null && changes.value.length > 0 && !applied.value)
   /** Categories whose suggestion is a change. */
   const exceptions = computed(() =>
@@ -75,6 +103,14 @@ export function useReviewSession() {
     showInOrder.value
       ? inOrder.value
       : inOrder.value.filter((category) => decisions[category.categoryId]),
+  )
+
+  /** Whether applying leaves some month of a changed category as it was. */
+  const skipsMonths = computed(() =>
+    categories.value.some(
+      ({ categoryId, skipsMonths: skips }) =>
+        skips && changes.value.some((change) => change.categoryId === categoryId),
+    ),
   )
 
   function pick(category: ReviewCategory, mode: DecisionMode): void {
@@ -112,16 +148,28 @@ export function useReviewSession() {
     const start = from.value
     const current = position.value
     if (!start || !current || !canApply.value) return
-    const writes = applyPlan(rows.value, changes.value, start)
+    const stored = plansOf(applyRows.value)
+    const changed = applyPlan(plans.value, changes.value, start).map((write) => ({
+      ...write,
+      before: stored.get(write.categoryId) ?? write.before,
+    }))
+    const writes = [
+      ...copied.value.filter((copy) => !changed.some((w) => w.categoryId === copy.categoryId)),
+      ...changed,
+    ]
+    // What another device already put in the new year stays, as when copying the plan.
+    const options = { onlyIfMissing: current.applyYear !== current.year }
+    appliedCategories.value = categories.value
     budgetStore.saveBudgetPlans(
       writes.map(({ categoryId, after }) => ({ categoryId, plan: after })),
-      current.year,
+      current.applyYear,
+      options,
     )
     screens.reviewed = {
       month: current.closed,
-      summary: `Cambios aplicados a ${applyRange(start)}`,
+      summary: `Cambios aplicados a ${applyRange(current)}`,
       undo() {
-        undoPlanWrites(writes, current.year)
+        undoPlanWrites(writes, current.applyYear, options)
         screens.reviewed = null
       },
     }
@@ -149,10 +197,12 @@ export function useReviewSession() {
     monthName,
     monthLower,
     from,
+    copied,
     decisions,
     totals,
     changes,
     summary,
+    skipsMonths,
     applied,
     canApply,
     pick,
