@@ -8,7 +8,7 @@ import { buildWealthViewModel } from '../domain/wealth/view-model'
 import { newId } from '../lib/client/ids'
 import { formatMonthName } from '../lib/format'
 import { publishWealthSnapshotSave } from '../lib/client/wealth-snapshot'
-import { wealthSnapshotOf } from '../lib/wealth-snapshots'
+import { snapshotMonthKey, wealthSnapshotOf } from '../lib/wealth-snapshots'
 import { confirmSaved } from './confirm-saved'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
@@ -70,7 +70,9 @@ export const useWealthStore = defineStore('wealth', () => {
       })
     })
     return confirmSaved(
-      useSyncStore().runIntention(
+      useSyncStore().publishShown(
+        'wealthSnapshots',
+        [snapshotMonthKey(targetYear, targetMonth)],
         publishWealthSnapshotSave(snapshotId, { create: created }),
         false,
       ),

@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto'
+import { Effect } from 'effect'
 import { setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -7,6 +8,7 @@ import { useBudgetStore } from '../../../src/stores/budget'
 import { useFinancialStateStore } from '../../../src/stores/financial-state'
 import { useGoalsStore } from '../../../src/stores/goals'
 import { useMovementsStore } from '../../../src/stores/movements'
+import { useSettingsStore } from '../../../src/stores/settings'
 import { useStockEventsStore } from '../../../src/stores/stockevents'
 import { useSyncStore } from '../../../src/stores/sync'
 import { useWealthStore } from '../../../src/stores/wealth'
@@ -235,3 +237,37 @@ it.each(ACTIONS)(
     expect(toasts.at(-1)).toBe(notice)
   },
 )
+
+/** Only this entity's writes meet `before`; the rest reach the queue. */
+function interceptQueue(entityType: string, before: () => Effect.Effect<null>): void {
+  const sync = useSyncStore()
+  const enqueue = sync.enqueueCommandEffect
+  vi.spyOn(sync, 'enqueueCommandEffect').mockImplementation((command) =>
+    'entityType' in command && command.entityType === entityType ? before() : enqueue(command),
+  )
+}
+
+it('si falla solo la categoría nueva, el objetivo tampoco se guarda', async () => {
+  const before = shown()
+  interceptQueue('category', () => Effect.succeed(null))
+
+  expect(await useGoalsStore().addSavingGoal({ ...goal, newCategoryName: 'Moto' })).toBe(false)
+
+  expect(shown()).toEqual(before)
+  expect(await useSyncStore().listPending()).toEqual([])
+})
+
+it('un mes que aún espera su turno sigue en pantalla si falla otro cambio', async () => {
+  let release = (): void => {}
+  const waiting = new Promise<null>((resolve) => (release = () => resolve(null)))
+  interceptQueue('account', () => Effect.promise(() => waiting))
+  void useSettingsStore().addEntity('cash', 'Ahorro', '0')
+  const accountId = useFinancialStateStore().cashAccounts.find(({ name }) => name === 'Ahorro')!.id
+  const closed = useWealthStore().saveSnapshot([{ id: accountId, value: 99 }], { month: 2 })
+
+  await useSyncStore().repaintSaved()
+
+  expect(shown().wealthSnapshots).toMatchObject([{ month: 2, balances: { [accountId]: 99 } }])
+  release()
+  expect(await closed).toBe(true)
+})

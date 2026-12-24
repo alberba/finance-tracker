@@ -111,6 +111,7 @@ import { noteBootstrapEtag, takeEarlyBootstrap } from '../lib/client/early-boots
 import { recallQuotes, type RememberedQuote } from '../lib/client/market-memory'
 import { wipeAllClientData } from '../lib/client/wipe'
 import { budgetCellKey } from '../lib/budget-cells'
+import { snapshotMonthKey } from '../lib/wealth-snapshots'
 import { quoteSourceKey } from '../domain/investment/symbol-matching'
 import { byDateThenId, useFinancialStateStore } from './financial-state'
 import {
@@ -248,15 +249,17 @@ type ShownCollection =
   | 'instruments'
   | 'subscriptions'
   | 'transactions'
+  | 'wealthSnapshots'
 type ShownRows = {
   collection: ShownCollection
-  /** Row ids; for a budget cell, its natural key. */
+  /** Row ids; for a budget cell or a month's balances, its natural key. */
   ids: ReadonlySet<string>
   /** Settles once the write is in the outbox, or could not be. */
   landed: Promise<unknown>
 }
 
 function shownRowId(row: State[ShownCollection][number]): string {
+  if ('balances' in row) return snapshotMonthKey(row.year, row.month)
   return 'categoryId' in row && 'year' in row
     ? budgetCellKey(row.categoryId, row.year, row.month)
     : row.id
