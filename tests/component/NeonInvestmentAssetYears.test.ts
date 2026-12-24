@@ -1,6 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { groupByYear } from '../../src/neon/sections/investment/movements'
 import NeonInvestmentAssetYears from '../../src/neon/sections/investment/NeonInvestmentAssetYears.vue'
@@ -32,6 +32,7 @@ const transactions = [
 ]
 
 beforeEach(() => setActivePinia(createPinia()))
+afterEach(() => vi.unstubAllGlobals())
 
 function mountYears() {
   useFinancialStateStore().replaceState(makeState({ year: 2026, transactions }))
@@ -99,4 +100,28 @@ it('deshacer un borrado que no se puede guardar se ofrece otra vez', async () =>
   await flushPromises()
   expect(queued).toHaveBeenCalledTimes(3)
   expect(useFinancialStateStore().transactions.at(-1)).toMatchObject({ date: '2026-03-10' })
+})
+
+it('un borrado que termina con otro movimiento abierto no lo cierra', async () => {
+  // Reduced motion: a panel that closes does it at once.
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true,
+    addEventListener() {},
+    removeEventListener() {},
+  }))
+  let answer: (saved: boolean) => void = () => {}
+  vi.spyOn(useSyncStore(), 'queueShown').mockReturnValueOnce(
+    new Promise((resolve) => (answer = resolve)),
+  )
+  const { wrapper, button, olderYear } = mountYears()
+  await olderYear().trigger('click')
+  await wrapper.get('[data-asset-movement="now"]').trigger('click')
+  await button('Eliminar').trigger('click')
+  await wrapper.get('[data-asset-movement="old-1"]').trigger('click')
+
+  answer(true)
+  await flushPromises()
+
+  expect(wrapper.get<HTMLDialogElement>('[data-movement-detail]').element.open).toBe(true)
+  expect(wrapper.text()).toContain('Movimiento eliminado: Compra VWCE')
 })

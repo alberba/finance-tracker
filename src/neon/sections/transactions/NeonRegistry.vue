@@ -404,8 +404,11 @@ function onDetailClosed(): void {
 async function remove(movement: Transaction): Promise<void> {
   const next = rowAfter([movement.id])
   if (!(await movementsStore.deleteTransaction(movement.id, { notify: false }))) return
-  focusNext = () => focusRow(next)
-  detailOpen.value = false
+  // Another movement may be on the panel by now.
+  if (detailOpen.value && detailMovement.value?.id === movement.id) {
+    focusNext = () => focusRow(next)
+    detailOpen.value = false
+  }
   const name =
     movement.description ||
     categoryNameOf(financialStateStore.state.categories, movement.categoryId)

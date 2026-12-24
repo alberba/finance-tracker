@@ -78,7 +78,8 @@ const { undoOpen, undoMessage, offerUndo, undo } = useMovementUndo()
 
 async function remove(movement: Transaction): Promise<void> {
   if (!(await movementsStore.deleteTransaction(movement.id, { notify: false }))) return
-  detailOpen.value = false
+  // Another movement may be on the panel by now.
+  if (detailMovement.value?.id === movement.id) detailOpen.value = false
   offerUndo(movement, `Movimiento eliminado: ${movement.description || 'Movimiento'}`)
 }
 

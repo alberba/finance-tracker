@@ -224,10 +224,10 @@ function goAhead(): void {
 }
 
 // A second press while the first is being saved would write it twice.
-let saving = false
+let saving: string | null = null
 async function save(evenIfShort = false): Promise<void> {
   const movement = props.movement
-  if (!movement || saving) return
+  if (!movement || saving === movement.id) return
   if (!locked.value && !datePicker.value?.validate()) return
   const amount = parseMoneyInput(form.amount)
   const trade = isTradeMovement.value
@@ -264,12 +264,14 @@ async function save(evenIfShort = false): Promise<void> {
         }
       : {}),
   }
-  saving = true
+  saving = movement.id
   const saved = await movementsStore
     .saveEdit(movement.id, fields, {
       askIfShort: evenIfShort ? undefined : (found) => (shortfall.value = found),
     })
-    .finally(() => (saving = false))
+    .finally(() => (saving = null))
+  // Another movement may be on the panel by now.
+  if (props.movement?.id !== movement.id) return
   if (saved) editing.value = false
   else if (detailsIncomplete.value) detailsOpen.value = true
 }
