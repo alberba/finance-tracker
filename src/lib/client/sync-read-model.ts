@@ -24,6 +24,7 @@ import { Schema } from 'effect'
 
 import { validator } from '../schema'
 import {
+  NATURAL_KEYS,
   READ_MODEL_COLLECTIONS,
   READ_MODEL_ENTITY_TYPES,
   READ_ONLY_COLLECTIONS as REGISTRY_READ_ONLY_COLLECTIONS,
@@ -477,7 +478,7 @@ export function applyPendingCommands(
     if (!collection) {
       continue
     }
-    const rows = ((next[collection] as { id: string }[] | undefined) ?? []).slice()
+    let rows = ((next[collection] as { id: string }[] | undefined) ?? []).slice()
 
     if (command.action === 'create') {
       const data = command.data as Record<string, unknown>
@@ -509,6 +510,14 @@ export function applyPendingCommands(
               row.subscriptionId === charge.subscriptionId &&
               row.subscriptionChargeDate === charge.subscriptionChargeDate,
           )
+        // The server will apply it to the row it holds for the same key: shown instead of it,
+        // so there is one row and a later edit still goes through this create.
+        const key = NATURAL_KEYS[command.entityType]
+        if (key) {
+          rows = rows.filter((row) =>
+            key.some((field) => (row as Record<string, unknown>)[field] !== overlaid[field]),
+          )
+        }
         if (!hasCanonicalOccurrence && !hasCanonicalCharge) {
           rows.push(overlaid as (typeof rows)[number])
         }

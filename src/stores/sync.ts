@@ -51,6 +51,7 @@ import {
   type IntentWaitReason,
   type PlainCommandResolution,
   type PublishIntentCommandsResult,
+  type ReplacedRow,
   type RetireTransactionInput,
 } from '../lib/client/durable-intents'
 import {
@@ -105,6 +106,7 @@ import { wipeAllClientData } from '../lib/client/wipe'
 import { quoteSourceKey } from '../domain/investment/symbol-matching'
 import { useFinancialStateStore } from './financial-state'
 import {
+  NATURAL_KEYS,
   type CommandResolution,
   type CommandStatus,
   type DecodedPendingMovement,
@@ -1570,15 +1572,20 @@ export const useSyncStore = defineStore('sync', () => {
   }
 
   /**
-   * Cuts the batch before a change to a charge created in it: the server may answer that create with
-   * the row another device stored, and the change must go to that one.
+   * Cuts the batch before a change to a charge, budget cell or snapshot created in it: the server
+   * may answer that create with the row another device stored, and the change must go to that one.
    */
-  function beforeChangedCharge(entries: OutboxEntry[]): OutboxEntry[] {
-    const charges = new Set<unknown>()
+  function beforeChangedCreate(entries: OutboxEntry[]): OutboxEntry[] {
+    const created = new Set<unknown>()
     const cut = entries.findIndex((entry) => {
       const { command } = entry
-      if (isSubscriptionCharge(entry) && command.action === 'create') charges.add(command.data.id)
-      return 'entityId' in command && charges.has(command.entityId)
+      if (
+        command.action === 'create' &&
+        (isSubscriptionCharge(entry) || NATURAL_KEYS[command.entityType])
+      ) {
+        created.add(command.data.id)
+      }
+      return 'entityId' in command && created.has(command.entityId)
     })
     return cut < 0 ? entries : entries.slice(0, cut)
   }
@@ -1591,7 +1598,7 @@ export const useSyncStore = defineStore('sync', () => {
       // Once the head has failed, send it alone so a failure is charged to
       // the entry that caused it, not to whichever command led the batch.
       const [head] = yield* peekBatch(1)
-      const peeked = beforeChangedCharge(head && head.attempts > 0 ? [head] : yield* peekBatch(5))
+      const peeked = beforeChangedCreate(head && head.attempts > 0 ? [head] : yield* peekBatch(5))
       if (peeked.length === 0) return
       if (userId.value !== sendingUserId || runtime !== sendingRuntime) return
 
@@ -1648,8 +1655,8 @@ export const useSyncStore = defineStore('sync', () => {
       const plainResolutions: PlainCommandResolution[] = []
       /** Optimistic Movements replaced by a canonical server resolution (#658). */
       const retireTransactions: RetireTransactionInput[] = []
-      /** Created movements the server already held under another id (a subscription charge). */
-      const replacedMovements = new Map<string, string>()
+      /** Created rows the server already held under another id. */
+      const replacedRows = new Map<string, ReplacedRow>()
       // ADR 0003: a same-user conflict is never worth a modal — it is
       // reapplied over the server's current version and the queue keeps
       // moving, instead of parking the command and freezing everything
@@ -1723,11 +1730,17 @@ export const useSyncStore = defineStore('sync', () => {
           }
           if (
             command.action === 'create' &&
-            command.entityType === 'transaction' &&
+            (command.entityType === 'transaction' || NATURAL_KEYS[command.entityType]) &&
             result.entityId &&
             result.entityId !== command.data.id
           ) {
-            replacedMovements.set(String(command.data.id), result.entityId)
+            replacedRows.set(String(command.data.id), {
+              entityType: command.entityType,
+              entityId: result.entityId,
+              ...(result.status === 'applied'
+                ? { version: (result.entity as { version: number }).version }
+                : {}),
+            })
           }
           if (resolution) {
             // A canonical occurrence/Movement replaces the optimistic ids:
@@ -1881,7 +1894,7 @@ export const useSyncStore = defineStore('sync', () => {
         outcomes: intentOutcomes,
         ...(plainResolutions.length > 0 ? { plainResolutions } : {}),
         ...(retireTransactions.length > 0 ? { retireTransactions } : {}),
-        ...(replacedMovements.size > 0 ? { replacedMovements } : {}),
+        ...(replacedRows.size > 0 ? { replacedRows } : {}),
       })
       if (readModel) yield* renderReadModel()
       yield* refreshIntentState().pipe(Effect.orElseSucceed(() => undefined))

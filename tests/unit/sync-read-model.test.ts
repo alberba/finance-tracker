@@ -46,6 +46,30 @@ describe('settings responses arriving out of order', () => {
 })
 
 describe('pending commands over the read model (#605)', () => {
+  it('una celda en cola se ve en lugar de la misma celda llegada de otro dispositivo', () => {
+    const cell = { categoryId: 'comida', year: 2026, month: 3 as const }
+    const model = {
+      ...emptyReadModel(),
+      budgetEntries: [
+        { ...cell, id: 'otro', amount: 200, version: 1 },
+        { ...cell, id: 'abril', month: 4 as const, amount: 90, version: 1 },
+      ],
+    }
+    const next = applyPendingCommands(model, [
+      {
+        commandId: 'pending-cell',
+        action: 'create',
+        entityType: 'budgetEntry',
+        data: { ...cell, id: 'propia', amount: 350, currency: 'EUR' },
+      },
+    ])
+
+    expect(next.budgetEntries.map(({ id, amount }) => [id, amount])).toEqual([
+      ['abril', 90],
+      ['propia', 350],
+    ])
+  })
+
   it('shows a queued investment purchase with its operation after a reload', () => {
     const command: SyncCommandInput = {
       commandId: 'pending-buy',
