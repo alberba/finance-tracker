@@ -108,4 +108,25 @@ test.describe('Objetivos', () => {
     const recent = categories.getByRole('region', { name: 'Usadas recientemente' })
     await expect(recent.getByRole('button', { name: 'Colchón', exact: true })).toBeVisible()
   })
+
+  test('elimina un objetivo después de confirmarlo', async ({ page, tracker }) => {
+    await tracker.openGoals()
+    await createGoal(page, 'Colchón', '1.000', '1 año')
+    await section(page).getByRole('button', { name: 'Editar' }).click()
+    const panel = page.getByRole('dialog', { name: 'Colchón', exact: true })
+    await panel.getByRole('button', { name: 'Eliminar' }).click()
+    const confirmation = page.getByRole('alertdialog', { name: '¿Eliminar este objetivo?' })
+    await confirmation.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(panel).toBeVisible()
+
+    await panel.getByRole('button', { name: 'Eliminar' }).click()
+    const removed = expectSyncCommand(
+      page,
+      (command) => command.action === 'remove' && command.entityType === 'goal',
+    )
+    await confirmation.getByRole('button', { name: 'Eliminar objetivo' }).click()
+    await expect(panel).toBeHidden()
+    await removed
+    await expect(section(page).locator('[data-empty-state]')).toBeVisible()
+  })
 })

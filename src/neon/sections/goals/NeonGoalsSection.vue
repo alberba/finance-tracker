@@ -8,6 +8,7 @@ import type { Goal } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useGoalsStore } from '../../../stores/goals'
 import NeonButton from '../../ui/NeonButton.vue'
+import NeonConfirmDialog from '../../ui/NeonConfirmDialog.vue'
 import NeonEmptyState from '../../ui/NeonEmptyState.vue'
 import NeonGoalColumn from './NeonGoalColumn.vue'
 import NeonGoalFormPanel from './NeonGoalFormPanel.vue'
@@ -138,8 +139,11 @@ function update(id: string, input: Omit<Goal, 'id' | 'key'>): void {
   if (goalsStore.updateSavingGoal(id, input)) formOpen.value = false
 }
 
-function remove(id: string): void {
-  goalsStore.removeSavingGoal(id)
+const removeOpen = ref(false)
+
+function remove(): void {
+  if (!formPlan.value) return
+  goalsStore.removeSavingGoal(formPlan.value.id)
   formOpen.value = false
 }
 </script>
@@ -222,7 +226,16 @@ function remove(id: string): void {
       :now="now"
       @create="create"
       @update="update"
-      @remove="remove"
+      @remove="removeOpen = true"
     />
+    <NeonConfirmDialog
+      v-model:open="removeOpen"
+      title="¿Eliminar este objetivo?"
+      confirm-label="Eliminar objetivo"
+      @confirm="remove"
+    >
+      {{ formPlan?.name }}. Se pierden su meta, su fecha y lo que aportas al mes; los movimientos de
+      ahorro se conservan.
+    </NeonConfirmDialog>
   </section>
 </template>

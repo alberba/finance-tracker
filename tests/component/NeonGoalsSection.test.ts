@@ -1,0 +1,71 @@
+import { mount, type DOMWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
+
+import NeonGoalsSection from '../../src/neon/sections/goals/NeonGoalsSection.vue'
+import type { Goal } from '../../src/scripts/types'
+import { useFinancialStateStore } from '../../src/stores/financial-state'
+import { makeState } from '../helpers/state'
+
+const COCHE: Goal = {
+  id: 'coche',
+  key: 'saving:coche',
+  name: 'Coche',
+  categoryId: 'cat-coche',
+  targetAmount: 6000,
+  targetYear: 2027,
+  targetMonth: 3,
+  monthlyAmount: 100,
+}
+
+let pinia: Pinia
+let wrapper: ReturnType<typeof mount>
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 2, 20) })
+  pinia = createPinia()
+  setActivePinia(pinia)
+  useFinancialStateStore().replaceState(
+    makeState({
+      year: 2026,
+      categories: [{ id: 'cat-coche', kind: 'saving', name: 'Coche', sortOrder: 0 }],
+      goals: [COCHE],
+    }),
+  )
+  wrapper = mount(NeonGoalsSection, {
+    props: { isActive: true },
+    global: { plugins: [pinia] },
+    attachTo: document.body,
+  })
+})
+
+afterEach(() => {
+  wrapper.unmount()
+  vi.useRealTimers()
+})
+
+function button(name: string, within: Pick<DOMWrapper<Element>, 'findAll'> = wrapper.get('#goals')) {
+  const found = within.findAll('button').find((item) => item.text() === name)
+  if (!found) throw new Error(`No button «${name}»`)
+  return found
+}
+
+const goalNames = () => useFinancialStateStore().state.goals.map((goal) => goal.name)
+
+describe('Objetivos: eliminar un objetivo', () => {
+  it('pregunta antes de borrarlo y no lo borra si se cancela', async () => {
+    await button('Editar').trigger('click')
+    await button('Eliminar').trigger('click')
+    expect(goalNames()).toEqual(['Coche'])
+
+    const confirmation = wrapper.get('[role="alertdialog"]')
+    await button('Cancelar', confirmation).trigger('click')
+    expect(goalNames()).toEqual(['Coche'])
+
+    await button('Eliminar').trigger('click')
+    await button('Eliminar objetivo', confirmation).trigger('click')
+    await nextTick()
+    expect(goalNames()).toEqual([])
+  })
+})

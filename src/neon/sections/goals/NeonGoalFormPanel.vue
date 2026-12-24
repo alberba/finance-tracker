@@ -33,7 +33,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   create: [input: Omit<Goal, 'id' | 'key'> & { newCategoryName?: string }]
   update: [id: string, input: Omit<Goal, 'id' | 'key'>]
-  remove: [id: string]
+  remove: []
 }>()
 
 const open = defineModel<boolean>('open', { required: true })
@@ -216,9 +216,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
     </form>
 
     <template #footer>
-      <NeonButton v-if="goal" danger class="me-auto" @click="emit('remove', goal.id)">
-        Eliminar
-      </NeonButton>
+      <NeonButton v-if="goal" danger class="me-auto" @click="emit('remove')"> Eliminar </NeonButton>
       <NeonButton @click="open = false">Cancelar</NeonButton>
       <NeonButton variant="primary" type="submit" :form="FORM_ID" :disabled="!valid">
         {{ goal ? 'Guardar objetivo' : 'Crear objetivo' }}
