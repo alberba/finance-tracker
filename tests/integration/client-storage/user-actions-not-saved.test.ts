@@ -1,0 +1,214 @@
+import 'fake-indexeddb/auto'
+import { setActivePinia } from 'pinia'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
+import { createTestPinia } from '../../helpers/pinia'
+import { useBudgetStore } from '../../../src/stores/budget'
+import { useFinancialStateStore } from '../../../src/stores/financial-state'
+import { useGoalsStore } from '../../../src/stores/goals'
+import { useMovementsStore } from '../../../src/stores/movements'
+import { useStockEventsStore } from '../../../src/stores/stockevents'
+import { useSyncStore } from '../../../src/stores/sync'
+import { useWealthStore } from '../../../src/stores/wealth'
+
+const SUBSCRIPTION = {
+  id: 'cine',
+  name: 'Cine',
+  amount: 10,
+  currency: 'EUR',
+  accountId: 'nomina',
+  categoryId: 'ocio',
+  frequency: 'monthly',
+  startDate: '2026-01-15',
+  nextChargeDate: '2026-04-15',
+  isActive: true,
+  version: 1,
+}
+
+const BOOTSTRAP = {
+  revision: 1,
+  settings: null,
+  accounts: [{ id: 'nomina', name: 'Nómina', kind: 'cash', openingBalance: 10, version: 1 }],
+  twrLiquidityAccounts: [],
+  categories: [
+    { id: 'ocio', name: 'Ocio', kind: 'expense', sortOrder: 0, version: 1 },
+    { id: 'coche', name: 'Coche', kind: 'saving', sortOrder: 0, version: 1 },
+  ],
+  instruments: [],
+  userInstruments: [],
+  transactions: [],
+  subscriptions: [SUBSCRIPTION],
+  recurringRules: [],
+  pendingMovements: [],
+  budgetEntries: [
+    {
+      id: 'b1',
+      categoryId: 'ocio',
+      year: 2026,
+      month: 1,
+      amount: 100,
+      currency: 'EUR',
+      version: 1,
+    },
+  ],
+  goals: [
+    {
+      id: 'g1',
+      key: 'saving:g1',
+      name: 'Coche',
+      categoryId: 'coche',
+      targetAmount: 900,
+      currency: 'EUR',
+      version: 1,
+    },
+  ],
+  contributions: [],
+  wealthSnapshots: [],
+  stockeventsSymbolMappings: [],
+  stockeventsCashSyncEntries: [],
+  integrationConnections: [],
+  providerOperations: [],
+  movementLinks: [],
+}
+
+let users = 0
+let toasts: string[]
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 2, 20) })
+  setActivePinia(createTestPinia())
+  toasts = []
+  vi.stubGlobal('navigator', { onLine: true })
+  const toast = {
+    dataset: {},
+    hasAttribute: () => false,
+    set textContent(message: string) {
+      toasts.push(message)
+    },
+  }
+  vi.stubGlobal('document', {
+    getElementById: () => toast,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url === '/api/bootstrap') return Response.json(BOOTSTRAP)
+      if (url.startsWith('/api/changes')) return Response.json({ revision: 1, changes: [] })
+      throw new TypeError('sin red')
+    }),
+  )
+  await useSyncStore().init(`user-actions-not-saved-${(users += 1)}`)
+  expect(useFinancialStateStore().state.goals).toHaveLength(1)
+})
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await useSyncStore().dispose()
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+/** From now on the queue takes no write, as with a full disk. */
+function breakQueue(): void {
+  const { transaction } = IDBDatabase.prototype
+  vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
+    this: IDBDatabase,
+    stores,
+    mode,
+  ) {
+    if (mode === 'readwrite' && this.name.includes('outbox'))
+      throw new DOMException('Sin espacio', 'QuotaExceededError')
+    return transaction.call(this, stores, mode)
+  })
+}
+
+const shown = () => structuredClone(useFinancialStateStore().state)
+
+const goal = { name: 'Moto', categoryId: 'coche', targetAmount: 3000 }
+const subscription = {
+  name: 'Teatro',
+  amount: 20,
+  accountId: 'nomina',
+  categoryId: 'ocio',
+  frequency: 'monthly' as const,
+}
+const GOAL = 'No se pudo guardar el objetivo. Inténtalo de nuevo.'
+const SUBSCRIPTION_NOT_SAVED = 'No se pudo guardar la suscripción. Inténtalo de nuevo.'
+
+it.each<[string, () => Promise<boolean>, string]>([
+  [
+    'guardar un plan de presupuesto',
+    () => useBudgetStore().saveBudgetPlan('ocio', 2026, Array(12).fill(200)),
+    'No se pudo guardar el presupuesto. Inténtalo de nuevo.',
+  ],
+  [
+    'editar un mes del presupuesto',
+    () => useBudgetStore().updateBudgetValue('ocio', 2026, 2, 200),
+    'No se pudo guardar el presupuesto. Inténtalo de nuevo.',
+  ],
+  [
+    'crear un objetivo con su categoría',
+    () => useGoalsStore().addSavingGoal({ ...goal, newCategoryName: 'Moto' }),
+    GOAL,
+  ],
+  ['editar un objetivo', () => useGoalsStore().updateSavingGoal('g1', goal), GOAL],
+  [
+    'repartir el ahorro',
+    () => useGoalsStore().setSavingGoalMonthlyAmounts({ g1: 50 }),
+    'No se pudo guardar la aportación. Inténtalo de nuevo.',
+  ],
+  [
+    'eliminar un objetivo',
+    () => useGoalsStore().removeSavingGoal('g1'),
+    'No se pudo eliminar el objetivo. Inténtalo de nuevo.',
+  ],
+  [
+    'activar Stock Events',
+    () => useStockEventsStore().setEnabled(true),
+    'No se pudo guardar. Inténtalo de nuevo.',
+  ],
+  [
+    'mover el efectivo en Stock Events',
+    () => useStockEventsStore().setTradesToCash(true),
+    'No se pudo guardar. Inténtalo de nuevo.',
+  ],
+  [
+    'crear una suscripción ya cobrada',
+    () => useMovementsStore().addSubscription({ ...subscription, firstChargeDate: '2026-03-15' }),
+    SUBSCRIPTION_NOT_SAVED,
+  ],
+  [
+    'editar una suscripción',
+    () =>
+      useMovementsStore().updateSubscription('cine', {
+        ...subscription,
+        nextChargeDate: '2026-04-20',
+      }),
+    SUBSCRIPTION_NOT_SAVED,
+  ],
+  [
+    'pausar una suscripción',
+    () => useMovementsStore().setSubscriptionActive('cine', false),
+    SUBSCRIPTION_NOT_SAVED,
+  ],
+  [
+    'eliminar una suscripción',
+    () => useMovementsStore().deleteSubscription('cine'),
+    'No se pudo eliminar la suscripción. Inténtalo de nuevo.',
+  ],
+  [
+    'cerrar el mes de Patrimonio',
+    () => useWealthStore().saveSnapshot([{ id: 'nomina', value: 99 }], { month: 2 }),
+    'No se pudo guardar el mes. Inténtalo de nuevo.',
+  ],
+])('%s sin poder guardarlo avisa y deja lo que había', async (_action, act, notice) => {
+  const before = shown()
+  breakQueue()
+
+  expect(await act()).toBe(false)
+
+  expect(shown()).toEqual(before)
+  expect(toasts.at(-1)).toBe(notice)
+})

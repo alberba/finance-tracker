@@ -426,7 +426,6 @@ describe('round trip: presupuesto y categorías', () => {
       const { useWealthStore } = await import('../../../../src/stores/wealth')
       const save = (value: number) =>
         useWealthStore().saveSnapshot([{ id: 'banco', value }], {
-          notify: false,
           year: YEAR,
           month: MONTH,
         })
@@ -450,7 +449,6 @@ describe('round trip: presupuesto y categorías', () => {
       const { useSyncStore } = await import('../../../../src/stores/sync')
       const save = (value: number) =>
         useWealthStore().saveSnapshot([{ id: 'banco', value }], {
-          notify: false,
           year: YEAR,
           month: MONTH,
         })
