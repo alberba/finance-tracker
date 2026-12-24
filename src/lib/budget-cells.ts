@@ -9,7 +9,8 @@ import type { BudgetCell } from '../scripts/types'
  * 12-month array. A missing cell reads as 0.
  */
 
-function budgetCellKey(categoryId: string, year: number, month: Month): string {
+/** The natural key as text, to compare cells by. */
+export function budgetCellKey(categoryId: string, year: number, month: Month): string {
   return `${categoryId}:${year}:${month}`
 }
 

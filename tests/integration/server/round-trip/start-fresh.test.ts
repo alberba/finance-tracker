@@ -455,6 +455,35 @@ describe('round trip: empezar de cero', () => {
       expect(await accountNames()).toEqual(['De después'])
     })
 
+    it('un presupuesto anterior corregido después del vaciado se conserva', async () => {
+      const { useBudgetStore } = await import('../../../../src/stores/budget')
+      await runWithDb(
+        currentDb,
+        accountsRepository.createCategory(trip.userId, {
+          id: 'comida',
+          name: 'Comida',
+          kind: 'expense',
+        }),
+      )
+      await trip.reload()
+      const budget = async (amount: number) => {
+        useBudgetStore().saveBudgetPlan('comida', 2026, [amount, ...Array<number>(11).fill(0)])
+        await vi.waitFor(async () =>
+          expect(await trip.pending()).toMatchObject([{ command: { data: { amount } } }]),
+        )
+      }
+      trip.setOffline(true)
+      await budget(100)
+      await wipeElsewhere()
+      await budget(200)
+
+      const storage = await openStorage(trip.userId)
+      await discardWorkBefore(storage, Date.now() - MINUTE)
+      storage.close()
+
+      expect(await trip.pending()).toMatchObject([{ command: { data: { amount: 200 } } }])
+    })
+
     it('lo apuntado mientras falla la descarga tras el vaciado se envía', async () => {
       await wipeElsewhere()
       intercept = (path) =>

@@ -35,6 +35,8 @@ import {
   INTENT_PROGRESS_STORE,
   InvalidCommandError,
   MOVEMENT_PUBLICATIONS_STORE,
+  generateCommandId,
+  isRebasable,
   mayHaveLeft,
   parseOutboxCommand,
   requestToPromise,
@@ -195,6 +197,16 @@ export interface CommitIntentCommandsInput {
   retireTransactions?: readonly RetireTransactionInput[]
   /** Rows the server already held under another id, by the id this client created them with. */
   replacedRows?: ReadonlyMap<string, ReplacedRow>
+  /** Edits the server applied: what is queued on their base goes on top of them. */
+  appliedEdits?: readonly AppliedEdit[]
+}
+
+export interface AppliedEdit {
+  entityType: SyncEntityType
+  entityId: string
+  baseVersion: number
+  /** The version the edit left. */
+  version: number
 }
 
 export interface ReplacedRow {
@@ -1489,7 +1501,10 @@ async function writeAdoption(
   }
 }
 
-/** What the user did to a row the server kept under another id goes to that one. */
+/**
+ * What the user did to a row the server kept under another id goes to that one, except undoing a
+ * copy that never replaced it.
+ */
 async function readdressReplacedRows(
   commandStore: IDBObjectStore,
   replaced: ReadonlyMap<string, ReplacedRow>,
@@ -1502,6 +1517,10 @@ async function readdressReplacedRows(
     if (command.action !== 'update' && command.action !== 'remove') continue
     const row = replaced.get(command.entityId)
     if (command.entityType !== row?.entityType) continue
+    if (entry.onlyIfCreated && row.version === undefined) {
+      commandStore.delete(entry.seq)
+      continue
+    }
     commandStore.put({
       ...entry,
       command: {
@@ -1509,6 +1528,37 @@ async function readdressReplacedRows(
         entityId: row.entityId,
         baseVersion: row.version ?? command.baseVersion,
       },
+    } satisfies OutboxEntry)
+  }
+}
+
+/**
+ * Moves the changes queued on the version an applied edit consumed to the one it left. The server
+ * cannot have applied them on that base, only settled a conflict, hence the new `commandId`.
+ */
+async function readdressToOwnEdits(
+  commandStore: IDBObjectStore,
+  edits: readonly AppliedEdit[],
+): Promise<void> {
+  const entries = (await requestToPromise(
+    commandStore.getAll() as IDBRequest<OutboxEntry[]>,
+  )) as OutboxEntry[]
+  for (const entry of entries) {
+    const { command } = entry
+    if (!isRebasable(entry) || (command.action !== 'update' && command.action !== 'remove'))
+      continue
+    const edit = edits.find(
+      ({ entityType, entityId, baseVersion }) =>
+        entityType === command.entityType &&
+        entityId === command.entityId &&
+        baseVersion === command.baseVersion,
+    )
+    if (!edit) continue
+    commandStore.put({
+      seq: entry.seq,
+      command: { ...command, commandId: generateCommandId(), baseVersion: edit.version },
+      enqueuedAt: entry.enqueuedAt,
+      attempts: 0,
     } satisfies OutboxEntry)
   }
 }
@@ -1527,6 +1577,7 @@ async function writeCommit(
 
   for (const seq of input.plainSeqs ?? []) commandStore.delete(seq)
   if (input.replacedRows?.size) await readdressReplacedRows(commandStore, input.replacedRows)
+  if (input.appliedEdits?.length) await readdressToOwnEdits(commandStore, input.appliedEdits)
   for (const plain of input.plainResolutions ?? []) {
     resolutionRecords.push({
       command: plain.entry.command,

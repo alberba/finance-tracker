@@ -65,7 +65,7 @@ function mountMobile(investment: number) {
 describe('una venta en el Dashboard', () => {
   it('entra con «+» en la tarjeta del mes del escritorio', () => {
     const vm = october(-500)
-    const wrapper = mount(DashboardMonthCard, { props: { month: vm.month, pendingCount: 0 } })
+    const wrapper = mount(DashboardMonthCard, { props: { month: vm.month } })
     wrappers.push(wrapper)
 
     expect(figures(wrapper.findAll('li'))).toContainEqual(expect.stringMatching(/\+500,00 €$/))

@@ -55,7 +55,7 @@ export interface Suggestion {
   mode: DecisionMode
   /** The amount suggested for «up» and «down»; the plan for «keep». */
   amount: number
-  /** «Sugerencia: 45 € · media 43 €»; only the average for «keep». */
+  /** «Sugerencia: 45 € · media 43 €»; only the average for «keep», empty without one. */
   text: string
 }
 
@@ -79,7 +79,7 @@ export interface ReviewCategory {
   planLine: number
   /** How many of the months in `bars` went over their budget. */
   overCount: number
-  average: number
+  average: number | null
   step: number
   suggestion: Suggestion
   /** The amounts «Subir» and «Bajar» start at. */
@@ -100,8 +100,9 @@ function wholeEuros(value: number): string {
   return `${formatNumber(Math.round(value))} €`
 }
 
-/** Compares the average of the closed months with the budget and says what to do. */
-export function suggest(plan: number, average: number): Suggestion {
+/** Compares the monthly average with the budget and says what to do; nothing without an average. */
+export function suggest(plan: number, average: number | null): Suggestion {
+  if (average === null) return { mode: 'keep', amount: plan, text: '' }
   const step = amountStep(plan)
   if (average > plan * 1.05) {
     const amount = ceilToStep(average, step)
@@ -146,7 +147,7 @@ export function reviewCategories(rows: BudgetRow[], position: ReviewPosition): R
     const months = row.cells.slice(0, monthIndex(closed) + 1)
     const actuals = months.map((c) => c.actual ?? 0)
     const overCount = months.filter((c) => (c.actual ?? 0) > c.planned + 0.005).length
-    const average = round2(actuals.reduce((sum, v) => sum + v, 0) / months.length)
+    const { average } = row
     const plan = cell.planned
     const actual = cell.actual ?? 0
     const diff = round2(actual - plan)

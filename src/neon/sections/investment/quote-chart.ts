@@ -1,5 +1,5 @@
 import type { PriceHistory } from '../../../domain/investment/price-history'
-import { formatCompactMoney, formatPercent, formatQuotePrice } from '../../../lib/format'
+import { formatAxisMoney, formatPercent, formatQuotePrice } from '../../../lib/format'
 import { buildLineChart, type LabelledLineChart } from '../../ui/line-chart'
 
 const TIME_ZONE = 'Europe/Madrid'
@@ -52,7 +52,10 @@ export function quoteLineChart(history: PriceHistory): LabelledLineChart {
   return {
     ...geometry,
     labels: history.points.map((point) => axis.format(point.t).replace('.', '')),
-    tickLabels: geometry.ticks.map((tick) => formatCompactMoney(tick.value, history.currency)),
+    tickLabels: formatAxisMoney(
+      geometry.ticks.map((tick) => tick.value),
+      history.currency,
+    ),
     readings: history.points.map((point) => ({
       name: reading.format(point.t).replace('.', ''),
       value: price(point.close),

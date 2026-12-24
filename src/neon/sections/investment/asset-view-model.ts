@@ -13,7 +13,7 @@ import { accountsOfKind } from '../../../lib/accounts'
 import { movementBelongsToInvestmentAsset } from '../../../lib/finance-core'
 import {
   formatAveragePrice,
-  formatCompactMoney,
+  formatAxisMoney,
   formatHeldUnits,
   formatMoney,
   formatPercent,
@@ -174,7 +174,7 @@ function accountChart({ name, evolution }: InvestmentAccount, year: number): Acc
   return {
     ...geometry,
     labels: shown.map((_, index) => (start + index ? MONTHS[start + index - 1] : 'inicio')),
-    tickLabels: geometry.ticks.map((tick) => formatCompactMoney(tick.value)),
+    tickLabels: formatAxisMoney(geometry.ticks.map((tick) => tick.value)),
     readings,
     invested,
     label: `Evolución de ${name}: lo que vale frente a lo que has puesto`,

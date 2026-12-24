@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 
 import { hasCashDestination } from '../../../domain/transactions/movement-types'
 import type { RecurringFrequency } from '../../../scripts/types'
@@ -64,7 +64,9 @@ function settle(): void {
     form.destinationAccountId = destinations.value[0]?.id ?? ''
   }
 }
-watch(() => [form.type, form.accountId], settle)
+// The lists also change with the panel open: another tab adds a category, or
+// this one when the rule could not be saved after its new category.
+watch([() => form.type, () => form.accountId, categories, destinations], settle)
 
 watch(
   open,
@@ -90,27 +92,32 @@ const amount = computed(() => parseAmount(form.amount))
 const interval = computed(() => Math.max(1, Math.floor(Number(form.interval)) || 1))
 const valid = computed(
   () =>
-    Boolean(form.description.trim() && form.accountId && form.categoryId && form.startDate) &&
+    Boolean(form.description.trim() && form.accountId && form.startDate) &&
+    Boolean(form.categoryId || !categories.value.length) &&
     amount.value !== null &&
     amount.value > 0 &&
     (!needsDestination.value || Boolean(form.destinationAccountId)),
 )
 
-function save(): void {
-  if (!valid.value) return
-  const created = recurringStore.addRule({
+const saving = ref(false)
+
+async function save(): Promise<void> {
+  if (!valid.value || saving.value) return
+  saving.value = true
+  const created = await recurringStore.addRule({
     type: form.type,
     accountId: form.accountId,
     destinationAccountId: needsDestination.value ? form.destinationAccountId : undefined,
     categoryId: form.categoryId || null,
+    newCategoryName: form.categoryId ? undefined : form.description,
     description: form.description.trim(),
     amount: amount.value ?? 0,
     frequency: form.frequency,
     interval: interval.value,
     startDate: form.startDate,
   })
-  if (!created) return
-  open.value = false
+  saving.value = false
+  if (created) open.value = false
 }
 
 const fieldClass =
@@ -173,6 +180,13 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
       <label :class="labelClass">
         Categoría
         <select v-model="form.categoryId" name="category" :class="fieldClass">
+          <option v-if="!categories.length" value="">
+            {{
+              form.description.trim()
+                ? `Una nueva: «${form.description.trim()}»`
+                : 'Una nueva, con el nombre de la regla'
+            }}
+          </option>
           <option v-for="category in categories" :key="category.id" :value="category.id">
             {{ category.name }}
           </option>
@@ -191,6 +205,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
       <label v-if="needsDestination" :class="labelClass">
         Cuenta destino
         <select v-model="form.destinationAccountId" name="destinationAccountId" :class="fieldClass">
+          <option v-if="!destinations.length" value="">Necesitas otra cuenta de efectivo</option>
           <option v-for="account in destinations" :key="account.id" :value="account.id">
             {{ account.name }}
           </option>
@@ -231,7 +246,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
 
     <template #footer>
       <NeonButton @click="open = false">Cancelar</NeonButton>
-      <NeonButton variant="primary" type="submit" :form="FORM_ID" :disabled="!valid">
+      <NeonButton variant="primary" type="submit" :form="FORM_ID" :disabled="!valid || saving">
         Crear regla
       </NeonButton>
     </template>

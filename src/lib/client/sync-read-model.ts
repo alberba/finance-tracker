@@ -292,7 +292,20 @@ export function emptyReadModel(): SyncBootstrap {
   return { revision: 0, settings: null, ...collections } as SyncBootstrap
 }
 
-/** Advances the projection only after every change can be represented. */
+const sameContent = (left: unknown, right: unknown): boolean =>
+  JSON.stringify(left) === JSON.stringify(right)
+
+/** Whether both models hold the very same rows, whatever their revision. */
+export function holdsSameRows(left: SyncBootstrap, right: SyncBootstrap): boolean {
+  return (Object.keys(right) as Array<keyof SyncBootstrap>).every(
+    (key) => key === 'revision' || left[key] === right[key],
+  )
+}
+
+/**
+ * Advances the projection only after every change can be represented. A change that brings
+ * nothing new (this device's own, coming back) leaves its collection as the same object.
+ */
 export function applyRemoteChanges(
   model: SyncBootstrap,
   changes: RemoteChange[],
@@ -309,8 +322,7 @@ export function applyRemoteChanges(
       }
       const settings = decoded.data
       if ((settings.version ?? 0) < (next.settings?.version ?? 0)) continue
-      next = {
-        ...next,
+      const merged = {
         settings: { ...next.settings, ...settings },
         twrLiquidityAccounts: settings.twrLiquidityAccounts
           ? [...settings.twrLiquidityAccounts]
@@ -319,6 +331,11 @@ export function applyRemoteChanges(
           ? ([...settings.stockeventsCashMappings] as DecodedCashMappingRow[])
           : next.stockeventsCashMappings,
       }
+      const { settings: current, twrLiquidityAccounts, stockeventsCashMappings } = next
+      if (
+        !sameContent(merged, { settings: current, twrLiquidityAccounts, stockeventsCashMappings })
+      )
+        next = { ...next, ...merged }
       continue
     }
     if (!(change.entityType in READ_MODEL_COLLECTIONS)) {
@@ -330,16 +347,21 @@ export function applyRemoteChanges(
     const rows = ((next[key] ?? []) as ModelRow[]).slice()
     const index = rows.findIndex((row) => row.id === change.entityId)
     if (change.changeType === 'remove') {
-      if (index >= 0) rows.splice(index, 1)
+      if (index < 0) continue
+      rows.splice(index, 1)
     } else {
       const row = parseEntityPayload(change, entityType) as ModelRow
       if (index < 0) rows.push(row)
-      else if ((row.version ?? 0) >= (rows[index].version ?? 0)) {
+      else if ((row.version ?? 0) < (rows[index].version ?? 0)) continue
+      else {
         // A same-version redelivery may be partial (an older producer that
         // omits fields it does not know, #307): keep what the previous row
         // had where the new one says nothing. A newer version replaces.
         const previous = rows[index]
-        rows[index] = (row.version ?? 0) === (previous.version ?? 0) ? { ...previous, ...row } : row
+        const merged =
+          (row.version ?? 0) === (previous.version ?? 0) ? { ...previous, ...row } : row
+        if (sameContent(merged, previous)) continue
+        rows[index] = merged
       }
     }
     next = { ...next, [key]: rows } as SyncBootstrap

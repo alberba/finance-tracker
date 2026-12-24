@@ -16,6 +16,8 @@ import { createTestPinia } from '../../../helpers/pinia'
 import { startRoundTrip, type RoundTrip } from './harness'
 import { runWithDb } from '../../../../src/db/database'
 import { plannedAmount } from '../../../../src/lib/budget-cells'
+import { ALL_MONTHS } from '../../../../src/lib/month'
+import type { State } from '../../../../src/scripts/types'
 import { wealthSnapshotOf } from '../../../../src/lib/wealth-snapshots'
 
 /** Seeds a category the way older production rows were written: id from its name. */
@@ -306,6 +308,98 @@ describe('round trip: presupuesto y categorías', () => {
 
       expect((await trip.reload()).budgetCells).toMatchObject([{ id: 'otro', amount: 400 }])
       expect(notice.textContent).toContain('se ha combinado con una versión más reciente')
+    })
+
+    describe('al copiar un plan', () => {
+      const plan = ALL_MONTHS.map(() => 350)
+      /** What the twelve months hold when March is `march`. */
+      const withMarch = (amount: number, march: number) =>
+        ALL_MONTHS.map((month) => (month === MONTH ? march : amount))
+      const amounts = (state: State) =>
+        ALL_MONTHS.map((month) => plannedAmount(state.budgetCells, 'Comida', YEAR, month))
+      async function save(values: readonly number[]) {
+        const { useBudgetStore } = await import('../../../../src/stores/budget')
+        const plans = [{ categoryId: 'Comida', plan: values }]
+        useBudgetStore().saveBudgetPlans(plans, YEAR, { onlyIfMissing: true })
+      }
+
+      it('el mes que ya escribió el otro se queda como estaba, y se ve, sin avisos', async () => {
+        trip.setOffline(true)
+        await save(plan)
+        await queued(12)
+        await otherCell()
+        trip.setOffline(false)
+
+        const state = await trip.reload()
+        expect(amounts(state)).toEqual(withMarch(350, 200))
+        expect(state.budgetCells).toHaveLength(12)
+        expect(notice.textContent).toBe('')
+      })
+
+      it('deshacerla antes de que salga tampoco toca lo del otro', async () => {
+        trip.setOffline(true)
+        await save(plan)
+        await queued(12)
+        await save(plan.map(() => 0))
+        await otherCell()
+        trip.setOffline(false)
+
+        expect(amounts(await trip.reload())).toEqual(withMarch(0, 200))
+      })
+
+      it('deshacerla con parte ya en camino la deshace entera', async () => {
+        const release = await sendAndLoseResponse(() => void save(plan))
+        await save(plan.map(() => 0))
+        release()
+
+        expect(amounts(await trip.reload())).toEqual(withMarch(0, 0))
+      })
+
+      it('deshacerla en camino no toca el mes que ya era del otro', async () => {
+        await otherCell()
+        const release = await sendAndLoseResponse(() => void save(plan))
+        await save(plan.map(() => 0))
+        // Seven creates not sent yet become 0; the five on their way are followed by an edit.
+        await queued(17)
+        release()
+
+        expect(amounts(await trip.reload())).toEqual(withMarch(0, 200))
+      })
+
+      it('un mes corregido a mano en camino sí se aplica sobre el del otro', async () => {
+        const { useBudgetStore } = await import('../../../../src/stores/budget')
+        await otherCell()
+        const release = await sendAndLoseResponse(() => void save(plan))
+        useBudgetStore().updateBudgetValue('Comida', YEAR, MONTH, 400)
+        await queued(13)
+        release()
+
+        expect(amounts(await trip.reload())).toEqual(withMarch(350, 400))
+      })
+
+      it('deshacerla con los meses recién confirmados, aún sin versión en pantalla, los vacía', async () => {
+        const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
+        await save(plan)
+        await trip.reload()
+        useFinancialStateStore().commitState((draft) => {
+          draft.budgetCells = draft.budgetCells.map((cell) => ({ ...cell, version: undefined }))
+        })
+        await save(plan.map(() => 0))
+
+        expect(amounts(await trip.reload())).toEqual(withMarch(0, 0))
+      })
+
+      it('un mes corregido después a mano sí se aplica sobre el del otro', async () => {
+        const { useBudgetStore } = await import('../../../../src/stores/budget')
+        trip.setOffline(true)
+        await save(plan)
+        await queued(12)
+        useBudgetStore().updateBudgetValue('Comida', YEAR, MONTH, 400)
+        await otherCell()
+        trip.setOffline(false)
+
+        expect(amounts(await trip.reload())).toEqual(withMarch(350, 400))
+      })
     })
 
     it('una edición que aún nombra la celda propia llega a la que ya era del otro', async () => {

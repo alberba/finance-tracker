@@ -8,6 +8,7 @@ import {
   cellsToWrite,
   defaultStart,
   freeFigures,
+  hasAverage,
   prepareTarget,
   repeatLabel,
   rowNote,
@@ -89,7 +90,7 @@ describe('prepareTarget', () => {
 
 describe('groups and rows', () => {
   it('averages the actuals of the closed months and keeps the current plan', () => {
-    expect(comida.average).toBeCloseTo(66.67, 2)
+    expect(comida.average).toBe(50)
     expect(comida.current).toBe(310)
     expect(comida.stored).toBe(0)
   })
@@ -117,27 +118,35 @@ describe('start modes', () => {
   })
 
   it('offers «Lo guardado» only with a saved plan', () => {
-    expect(startOptions(10, false).map((o) => o.label)).toEqual(['Media', 'Octubre', 'En blanco'])
-    expect(startOptions(10, true)[0]).toEqual({ mode: 'saved', label: 'Lo guardado' })
+    expect(startOptions(10, false, true).map((o) => o.label)).toEqual([
+      'Media',
+      'Octubre',
+      'En blanco',
+    ])
+    expect(startOptions(10, true, true)[0]).toEqual({ mode: 'saved', label: 'Lo guardado' })
   })
 
   it('seeds each mode', () => {
-    expect(seedValue(comida, 'average')).toBeCloseTo(66.67, 2)
+    expect(seedValue(comida, 'average')).toBe(50)
     expect(seedValue(comida, 'current')).toBe(310)
     expect(seedValue(comida, 'blank')).toBe(0)
     expect(seedValue(comida, 'saved')).toBe(0)
   })
 
-  it('falls back to the current plan without closed months', () => {
-    const january = buildPrepareGroups(buildBudgetViewModel(state(false), new Date(2026, 0, 5)), 2)
+  it('starts from the current plan without an average, and does not offer it', () => {
+    const january = buildPrepareGroups(buildBudgetViewModel(state(false), new Date(2026, 0, 5)), 11)
     expect(january[1].rows[0].average).toBeNull()
-    expect(seedValue(january[1].rows[0], 'average')).toBe(300)
+    expect(defaultStart(january)).toBe('current')
+    expect(startOptions(1, false, hasAverage(january)).map((o) => o.label)).toEqual([
+      'Enero',
+      'En blanco',
+    ])
   })
 })
 
 describe('row text and steps', () => {
   it('notes the average once it is the value, and the current month while it differs', () => {
-    expect(rowNote(comida, 66.67, 'Octubre')).toMatch(/^Media .*66,67.* · octubre: .*310,00/)
+    expect(rowNote(comida, 50, 'Octubre')).toMatch(/^Media .*50,00.* · octubre: .*310,00/)
     expect(rowNote(comida, 310, 'Octubre')).toBe('')
     expect(rowNote(comida, 200, 'Octubre')).toMatch(/^Octubre: .*310,00/)
   })
@@ -148,7 +157,7 @@ describe('row text and steps', () => {
 
   it('offers «Usar media» while the value differs from the average', () => {
     expect(showUseAverage(comida, 310)).toBe(true)
-    expect(showUseAverage(comida, 66.67)).toBe(false)
+    expect(showUseAverage(comida, 50)).toBe(false)
     expect(showUseAverage({ ...comida, average: null }, 310)).toBe(false)
   })
 

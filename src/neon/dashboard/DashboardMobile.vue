@@ -82,7 +82,7 @@ function show(index: number): void {
 
 const TONE_TEXT = { gain: 'text-gain', loss: 'text-loss', neutral: 'text-text' } as const
 const TONE_PILL = {
-  gain: 'text-gain bg-gain/12',
+  gain: 'text-gain bg-gain/8',
   loss: 'text-loss bg-loss/12',
   neutral: 'text-text bg-text/8',
 } as const
@@ -309,7 +309,8 @@ const PRESS =
         >
           <h1
             id="dashboard-title"
-            class="text-soft font-sans text-[15px] leading-[1.35] font-bold tracking-normal"
+            tabindex="-1"
+            class="text-soft font-sans text-[15px] leading-[1.35] font-bold tracking-normal outline-none"
           >
             {{ month.leftLabel }} en {{ month.name.toLowerCase() }}
           </h1>
@@ -568,7 +569,7 @@ const PRESS =
       </span>
       <span class="flex min-w-0 flex-1 flex-col">
         <span id="dashboard-pending-note" class="text-[15px] font-bold">{{
-          month.pendingNote
+          viewModel.pending.note
         }}</span>
         <span id="dashboard-pending-line" class="text-muted text-meta truncate">{{
           pendingLine

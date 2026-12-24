@@ -1,6 +1,7 @@
+import { accountsOfKind } from '../../lib/accounts'
 import type { MonthOrStart } from '../../lib/month'
 import { findLiquidityTargets } from '../../scripts/contribution-workflow'
-import type { State } from '../../scripts/types'
+import type { Entity, State } from '../../scripts/types'
 import { isTrade } from '../transactions/movement-types'
 import { round2 } from '../../scripts/utils'
 import { accountLedgers, bookValue, monthEnd, type AccountLedgers } from './account-ledger'
@@ -41,17 +42,16 @@ export function resolveInvestmentCategory(
   return investmentCategory(String(fallbackCategory || '').trim())
 }
 
-/**
- * The liquidity the TWR portfolio adds to the investment, at any month end.
- * Every matched account is read as cash, whatever its kind.
- */
+/** The cash accounts the TWR portfolio counts besides the investment ones. */
+export function twrLiquidityAccounts(state: State): Entity[] {
+  return findLiquidityTargets(accountsOfKind(state.accounts, 'cash'), state.twrLiquidityAccountIds)
+    .matched
+}
+
+/** The liquidity the TWR portfolio adds to the investment, at any month end. */
 export function twrLiquidityAt(state: State): (month: MonthOrStart) => number {
-  const matched = findLiquidityTargets(state.accounts, state.twrLiquidityAccountIds).matched
-  const ledgers = accountLedgers({
-    ...state,
-    accounts: matched.map((account) => ({ ...account, kind: 'cash' })),
-  })
-  const valuesAt = accountValuesAt(ledgers)
+  const matched = twrLiquidityAccounts(state)
+  const valuesAt = accountValuesAt(accountLedgers(state))
   return (month) => {
     const valueOf = valuesAt(state.year, month)
     return round2(matched.reduce((sum, { id }) => sum + valueOf(id), 0))

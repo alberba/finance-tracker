@@ -10,8 +10,10 @@ import {
   clear as clearOutbox,
   discard as discardOutboxEntry,
   enqueue,
+  enqueueAll,
   findPendingCreate,
   InvalidCommandError,
+  isRebasable,
   listAll as listOutbox,
   mayHaveLeft,
   peekBatch,
@@ -36,6 +38,7 @@ import {
   discardWorkBefore,
   type AdoptIntentResolutionInput,
   type AdoptIntentResolutionResult,
+  type AppliedEdit,
   type DiscardIntentResult,
   failDurableIntent as failDurableIntentPrimitive,
   isUnresolvedIntent,
@@ -65,6 +68,7 @@ import {
   type MovementPublicationResult,
 } from '../lib/client/movement-publication'
 import {
+  advanceReadModel,
   getCachedSettings,
   getRevision as getCachedRevision,
   loadCachedReadModel,
@@ -90,6 +94,7 @@ import { ClientStorage, type ClientStorageError } from '../lib/client/storage'
 import {
   applyPendingCommands,
   applyRemoteChanges,
+  holdsSameRows,
   parseSyncBootstrap,
   SYNC_COLLECTIONS,
   type RemoteChange,
@@ -105,6 +110,7 @@ import { projectSyncState, type SyncBootstrap } from '../lib/client/state-projec
 import { noteBootstrapEtag, takeEarlyBootstrap } from '../lib/client/early-bootstrap'
 import { forgetMarket, recallQuotes, type RememberedQuote } from '../lib/client/market-memory'
 import { wipeAllClientData } from '../lib/client/wipe'
+import { budgetCellKey } from '../lib/budget-cells'
 import { quoteSourceKey } from '../domain/investment/symbol-matching'
 import { byDateThenId, useFinancialStateStore } from './financial-state'
 import {
@@ -234,12 +240,20 @@ export const SESSION_EXPIRED_MESSAGE =
 const RETRY_BASE_DELAY_MS = 1000
 const RETRY_MAX_DELAY_MS = 30_000
 
-type ShownCollection = 'accounts' | 'categories' | 'goals' | 'subscriptions' | 'transactions'
+type ShownCollection =
+  'accounts' | 'budgetCells' | 'categories' | 'goals' | 'subscriptions' | 'transactions'
 type ShownRows = {
   collection: ShownCollection
+  /** Row ids; for a budget cell, its natural key. */
   ids: ReadonlySet<string>
   /** Settles once the write is in the outbox, or could not be. */
   landed: Promise<unknown>
+}
+
+function shownRowId(row: State[ShownCollection][number]): string {
+  return 'categoryId' in row && 'year' in row
+    ? budgetCellKey(row.categoryId, row.year, row.month)
+    : row.id
 }
 
 /**
@@ -254,13 +268,14 @@ function keepShown<K extends ShownCollection>(
 ): void {
   const kept = new Map(
     (shown[collection] as Array<State[K][number]>)
-      .filter(({ id }) => ids.has(id))
-      .map((row) => [row.id, row]),
+      .filter((row) => ids.has(shownRowId(row)))
+      .map((row) => [shownRowId(row), row]),
   )
   const rows = (next[collection] as Array<State[K][number]>).flatMap((row) => {
-    if (!ids.has(row.id)) return [row]
-    const live = kept.get(row.id)
-    kept.delete(row.id)
+    const id = shownRowId(row)
+    if (!ids.has(id)) return [row]
+    const live = kept.get(id)
+    kept.delete(id)
     return live ? [live] : []
   })
   next[collection] = [...rows, ...kept.values()] as State[K]
@@ -326,6 +341,8 @@ export const useSyncStore = defineStore('sync', () => {
   const unqueuedRows = new Set<ShownRows>()
   /** Rows the server already had under another id: what still names them by ours goes there. */
   const adoptedIds = new Map<string, string>()
+  /** The State was last left over a queue with work: another tab may send it and have it rejected. */
+  let showsQueued = false
   let onReadable: (() => void) | null = null
   /** This page shows the device's copy and has not heard from the server yet. */
   const startupPending = shallowRef(false)
@@ -560,6 +577,7 @@ export const useSyncStore = defineStore('sync', () => {
       // The projection already normalized this state once; installing it
       // must not normalize it again (#605).
       financialStateStore.replaceState(nextState)
+      showsQueued = pending.length > 0
     })
   }
 
@@ -860,6 +878,7 @@ export const useSyncStore = defineStore('sync', () => {
     resetLinkTargets()
     unqueuedRows.clear()
     adoptedIds.clear()
+    showsQueued = false
     readModel = null
     readModelEtag = null
     initialized = false
@@ -883,7 +902,7 @@ export const useSyncStore = defineStore('sync', () => {
         const message = errorMessage(error, 'No se pudo abrir el almacenamiento local.')
         lastError.value = message
         syncStatus.value = 'error'
-        showToast(`⚠️ ${message}`)
+        showToast(message)
         throw error
       }
       if (isLocalDemo()) {
@@ -1032,7 +1051,7 @@ export const useSyncStore = defineStore('sync', () => {
           : 'No se pudo encolar el cambio.'
     lastError.value = message
     syncStatus.value = 'error'
-    showToast(`⚠️ ${message}`)
+    showToast(message)
   }
 
   /**
@@ -1053,6 +1072,7 @@ export const useSyncStore = defineStore('sync', () => {
       const entry = yield* enqueue(
         canonical ? ({ ...command, entityId: canonical } as OutboxCommandInput) : command,
       )
+      showsQueued = true
       pendingCount.value = yield* countDurableWork().pipe(
         Effect.orElseSucceed(() => pendingCount.value),
       )
@@ -1060,6 +1080,27 @@ export const useSyncStore = defineStore('sync', () => {
       // el cambio ya se ve porque el store mutó el estado antes de encolar.
       if (entry && !isLocalDemo()) void syncNow()
       return entry
+    })
+  }
+
+  /** Queues creates and edits together, all or none (`enqueueAll`), then attempts a flush. */
+  function enqueueAllEffect(
+    commands: readonly OutboxCommandInput[],
+  ): SyncEffect<void, InvalidCommandError | ClientStorageError> {
+    return Effect.gen(function* () {
+      if (!isReady()) return
+      yield* enqueueAll(commands, ({ entityType, data }) => {
+        const key = NATURAL_KEYS[entityType]
+        const rows = (readModel?.[SYNC_COLLECTIONS[entityType]] ?? []) as unknown as Array<
+          Record<string, unknown> & { id: string }
+        >
+        return key && rows.find((row) => key.every((field) => row[field] === data[field]))?.id
+      })
+      showsQueued = true
+      pendingCount.value = yield* countDurableWork().pipe(
+        Effect.orElseSucceed(() => pendingCount.value),
+      )
+      if (!isLocalDemo()) void syncNow()
     })
   }
 
@@ -1093,6 +1134,7 @@ export const useSyncStore = defineStore('sync', () => {
     return Effect.gen(function* () {
       if (!isReady() || inputs.length === 0) return unresolvedPublications(inputs)
       const results = yield* publishMovementCommandsPrimitive(inputs)
+      showsQueued = true
       yield* refreshIntentState().pipe(Effect.orElseSucceed(() => undefined))
       pendingCount.value = yield* countDurableWork().pipe(
         Effect.orElseSucceed(() => pendingCount.value),
@@ -1550,7 +1592,13 @@ export const useSyncStore = defineStore('sync', () => {
         entityType: command.entityType,
         entityId: id,
         changeType: 'update',
-        payload: JSON.stringify(entity),
+        // A tracking link's row says which instrument, not what it is: until the catalog
+        // comes, it keeps what the command said, so the instrument is never nameless.
+        payload: JSON.stringify(
+          command.entityType === 'userInstrument'
+            ? { ...(command.action === 'create' ? command.data : command.patch), ...entity }
+            : entity,
+        ),
       }
     }
     return null
@@ -1635,9 +1683,12 @@ export const useSyncStore = defineStore('sync', () => {
   /**
    * Cuts the batch before a change to a charge, budget cell or snapshot created in it: the server
    * may answer that create with the row another device stored, and the change must go to that one.
+   * Also before a second change to the same version of a row, which goes on top of the first
+   * (`appliedEdits`).
    */
-  function beforeChangedCreate(entries: OutboxEntry[]): OutboxEntry[] {
+  function beforeDependentChange(entries: OutboxEntry[]): OutboxEntry[] {
     const created = new Set<unknown>()
+    const edited = new Set<string>()
     const cut = entries.findIndex((entry) => {
       const { command } = entry
       if (
@@ -1646,9 +1697,37 @@ export const useSyncStore = defineStore('sync', () => {
       ) {
         created.add(command.data.id)
       }
-      return 'entityId' in command && created.has(command.entityId)
+      if (!('entityId' in command)) return false
+      const edit = JSON.stringify([command.entityType, command.entityId, command.baseVersion])
+      if (created.has(command.entityId) || (edited.has(edit) && isRebasable(entry))) return true
+      edited.add(edit)
+      return false
     })
     return cut < 0 ? entries : entries.slice(0, cut)
+  }
+
+  /**
+   * Whether the screen already shows what the server just confirmed for a whole batch: movements
+   * applied right on top of the version shown. Its rows then only need their new version, the one
+   * the next edit is based on; any other outcome may carry something this device has not shown.
+   */
+  function confirmShownMovements(batch: OutboxEntry[], results: SyncCommandResult[]): boolean {
+    const shown = new Map(
+      useFinancialStateStore(ownPinia).transactions.map((row) => [row.id, row] as const),
+    )
+    const confirmed: Array<[row: { version?: number }, version: number]> = []
+    for (const [index, { command }] of batch.entries()) {
+      const result = results[index]
+      if (result?.status !== 'applied') return false
+      if (!('entityType' in command) || command.entityType !== 'transaction') return false
+      if (command.action === 'remove') continue
+      const entity = result.entity as { id: string; version: number } | undefined
+      const row = entity && shown.get(entity.id)
+      if (!row || entity.version !== (row.version ?? 0) + 1) return false
+      confirmed.push([row, entity.version])
+    }
+    for (const [row, version] of confirmed) row.version = version
+    return true
   }
 
   /** Sends the outbox head; runs under the sync lock so no other client resends it. */
@@ -1659,7 +1738,7 @@ export const useSyncStore = defineStore('sync', () => {
       // Once the head has failed, send it alone so a failure is charged to
       // the entry that caused it, not to whichever command led the batch.
       const [head] = yield* peekBatch(1)
-      const peeked = beforeChangedCreate(head && head.attempts > 0 ? [head] : yield* peekBatch(5))
+      const peeked = beforeDependentChange(head && head.attempts > 0 ? [head] : yield* peekBatch(5))
       if (peeked.length === 0) return
       if (userId.value !== sendingUserId || runtime !== sendingRuntime) return
 
@@ -1718,6 +1797,7 @@ export const useSyncStore = defineStore('sync', () => {
       const retireTransactions: RetireTransactionInput[] = []
       /** Created rows the server already held under another id. */
       const replacedRows = new Map<string, ReplacedRow>()
+      const appliedEdits: AppliedEdit[] = []
       // ADR 0003: a same-user conflict is never worth a modal — it is
       // reapplied over the server's current version and the queue keeps
       // moving, instead of parking the command and freezing everything
@@ -1766,6 +1846,14 @@ export const useSyncStore = defineStore('sync', () => {
             confirmed.push(confirmedChange(command, result.entity))
             if ('entityType' in command && command.entityType === 'userInstrument')
               configurationConfirmed = true
+            if (command.action === 'update' && result.entity) {
+              appliedEdits.push({
+                entityType: command.entityType,
+                entityId: command.entityId,
+                baseVersion: command.baseVersion,
+                version: (result.entity as { version: number }).version,
+              })
+            }
           } else if (result.entity !== undefined) {
             // A noop with an explicit canonical entity (duplicate occurrence,
             // already fulfilled externally) still converges the read model and
@@ -1959,8 +2047,12 @@ export const useSyncStore = defineStore('sync', () => {
         ...(plainResolutions.length > 0 ? { plainResolutions } : {}),
         ...(retireTransactions.length > 0 ? { retireTransactions } : {}),
         ...(replacedRows.size > 0 ? { replacedRows } : {}),
+        appliedEdits,
       })
-      if (readModel) yield* renderReadModel()
+      // A long queue rebuilds the State once, with its last batch.
+      const moreToSend = (yield* peekBatch(1)).length > 0
+      if (moreToSend && confirmShownMovements(batch, body.results)) showsQueued = true
+      else if (readModel) yield* renderReadModel()
       yield* refreshIntentState().pipe(Effect.orElseSucceed(() => undefined))
       // The cursor deliberately does NOT move here (audit §5.3). `body.revision`
       // is the user's *global* revision after this batch, which includes changes
@@ -1989,7 +2081,7 @@ export const useSyncStore = defineStore('sync', () => {
         syncAgainRequested = true
       }
       if (lastDropMessage) {
-        showToast(`⚠️ No se pudo guardar este cambio: ${lastDropMessage}`)
+        showToast(`No se pudo guardar este cambio: ${lastDropMessage}`)
       }
 
       if (resendAfterBackoff) {
@@ -2089,14 +2181,20 @@ export const useSyncStore = defineStore('sync', () => {
           return
         }
         if (body.changes.length || body.revision !== revision.value) {
-          const next = applyRemoteChanges(readModel, body.changes, body.revision)
-          readModel = yield* saveReadModel(next)
+          const previous: SyncBootstrap = readModel
+          const next = applyRemoteChanges(previous, body.changes, body.revision)
+          // This device's own changes come back too: with nothing new, only the cursor moves.
+          readModel = yield* holdsSameRows(previous, next)
+            ? advanceReadModel(previous, body.revision)
+            : saveReadModel(next)
           setReadModelEtag(null)
           revision.value = readModel.revision
-          yield* renderReadModel()
+          if (!holdsSameRows(previous, readModel)) yield* renderReadModel()
         }
         hasMore = body.hasMore === true
       } while (hasMore)
+      // Another tab emptied the queue; what the server rejected there comes in no change.
+      if (showsQueued && (yield* peekBatch(1)).length === 0) yield* renderReadModel()
     })
   }
 
@@ -2292,7 +2390,7 @@ export const useSyncStore = defineStore('sync', () => {
           await run(recoverLinkedMovement(conflict))
         } catch (error) {
           lastError.value = errorMessage(error, 'No se pudo reintentar la vinculación.')
-          showToast('⚠️ No se pudo reintentar la vinculación de un movimiento.')
+          showToast('No se pudo reintentar la vinculación de un movimiento.')
         }
       }
     } catch (error) {
@@ -2397,6 +2495,7 @@ export const useSyncStore = defineStore('sync', () => {
     publishShown,
     runInstrumentLinkBackground,
     enqueueCommandEffect,
+    enqueueAllEffect,
     publishMovementCommandsEffect,
     readMovementPublicationsEffect,
     acceptIntentEffect,

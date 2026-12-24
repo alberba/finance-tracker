@@ -96,7 +96,8 @@ declara que el cambio de ajustes invalida el historial, el cursor se anula.
 La reserva (`lock_token`/`lock_until`) es de base de datos, por conexión, con diez minutos de
 vida y renovación entre operaciones: impide confirmar, sincronizar o desconectar a la vez desde
 otra pestaña o instancia. Configurar no toma la reserva, pero una configuración nueva cambia la
-versión de la conexión y deja inválida cualquier vista previa anterior.
+versión de la conexión, deja inválida cualquier vista previa anterior e impide que un sync o una
+confirmación en curso escriba el cursor: el siguiente sync relee desde el que dejó la configuración.
 
 - **Vista previa inicial**: lee del `initialFrom` del adaptador hasta ahora, con cursor nulo;
   materializa las ocurrencias vencidas antes de emparejar; pide al servicio común una propuesta

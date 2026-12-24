@@ -6,12 +6,14 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, w
 import { useMediaQuery } from '../../../composables/useMediaQuery'
 import { useMovementDetailRequest } from '../../../composables/useMovementDetailRequest'
 import { useMovementSetRequest, type MovementSet } from '../../../composables/useMovementSetRequest'
+import { useToday } from '../../../composables/useToday'
 import {
   accountingYear,
   buildMonthGroups,
   foldMonthGroups,
   hasTypeRestriction,
 } from '../../../domain/transactions/registry'
+import { moveFocus } from '../../../lib/client/focus'
 import { plannedAmount } from '../../../lib/budget-cells'
 import { categoryNameOf } from '../../../lib/categories'
 import { formatMonthYear } from '../../../lib/format'
@@ -147,34 +149,34 @@ useScreenDiagnostic('transactions', () => {
     checks.push('filters-none')
   }
   if (fold.value.hidden.length > 0) checks.push('registry-folded')
-  if (count(fold.value.shown) === 0) checks.push('registry-empty', 'insufficient')
+  if (!months.value.length) checks.push('registry-empty', 'insufficient')
   return { subview: 'registry', year: ui.txYear, month: ui.txFilterMonth, options, checks }
 })
 
-const today = todayISO()
-// The movements asked for alone show whatever their year; the summary stays in its own.
+const day = useToday()
+const today = computed(() => todayISO(day.value))
+// A search, an exact day and the movements asked for alone show whatever their year; the summary
+// stays in its own.
+const anyYear = computed(() =>
+  Boolean(ui.txFilters.search.trim() || extra.value.date || extra.value.only),
+)
 const ledgerYears = computed(() => {
-  const { only } = extra.value
-  if (!only) return [{ year: ui.txYear, groups: fold.value.shown }]
-  const asked = financialStateStore.transactions.filter((tx) => only.ids.includes(tx.id))
-  const years = new Set(asked.map((tx) => accountingYear(tx) ?? ui.txYear))
-  return [...years]
-    .toSorted((a, b) => b - a)
-    .map((year) => ({
-      year,
-      groups: narrowMonthGroups(
-        buildMonthGroups(asked, year, ui.txFilters, ui.txSort, (tx) =>
-          categoryNameOf(financialStateStore.state.categories, tx.categoryId),
-        ),
-        extra.value,
+  if (!anyYear.value) return [{ year: ui.txYear, groups: fold.value.shown }]
+  return movementsStore.years.map((year) => ({
+    year,
+    groups: narrowMonthGroups(
+      buildMonthGroups(financialStateStore.transactions, year, ui.txFilters, ui.txSort, (tx) =>
+        categoryNameOf(financialStateStore.state.categories, tx.categoryId),
       ),
-    }))
+      extra.value,
+    ),
+  }))
 })
 const months = computed(() =>
   ledgerYears.value.flatMap(({ year, groups: shownGroups }) =>
     buildLedgerMonths(shownGroups, {
       year,
-      today,
+      today: today.value,
       currency: currency.value,
       categories: financialStateStore.state.categories,
       accountName: accountName,
@@ -256,7 +258,7 @@ const monthTitle = computed(() => formatMonthYear(ui.txFilterMonth, ui.txYear))
 
 const monthLine = computed(() => ({
   count: monthLineCount(monthRows.value, ui.txFilters.types),
-  cells: monthCells(groups.value, ui.txYear, today, ui.txFilters.types, currency.value),
+  cells: monthCells(groups.value, ui.txYear, today.value, ui.txFilters.types, currency.value),
   previousYear: Math.max(...movementsStore.years.filter((year) => year < ui.txYear)),
   nextYear: Math.min(...movementsStore.years.filter((year) => year > ui.txYear)),
 }))
@@ -306,7 +308,7 @@ const openId = computed(() => (detailOpen.value ? (detailMovement.value?.id ?? n
 
 // The comparison is against this year's budget: only what counts in this year compares with it.
 function plannedFor(tx: Transaction, year: number): number {
-  if (year !== Number(today.slice(0, 4))) return 0
+  if (year !== Number(today.value.slice(0, 4))) return 0
   if (!tx.categoryId) return 0
   return plannedAmount(financialStateStore.budgetCells, tx.categoryId, year, tx.month)
 }
@@ -379,8 +381,31 @@ const undoOpen = ref(false)
 const undoMessage = ref('')
 let deleted: Transaction | null = null
 
+/** The row that takes the place of the ones about to go: the next one or, at the end, the one before. */
+function rowAfter(ids: readonly string[]): string | undefined {
+  const last = shown.value.findLastIndex((id) => ids.includes(id))
+  if (last < 0) return undefined
+  const stays = (id: string) => !ids.includes(id)
+  return shown.value.slice(last).find(stays) ?? shown.value.slice(0, last).findLast(stays)
+}
+
+function focusRow(id: string | undefined): void {
+  moveFocus(
+    id ? results.value?.querySelector<HTMLElement>(`[data-tx-id="${CSS.escape(id)}"]`) : null,
+  )
+}
+
+// The panel gives the focus back to the row that opened it, which is folding away.
+let focusNext: (() => void) | null = null
+function onDetailClosed(): void {
+  focusNext?.()
+  focusNext = null
+}
+
 function remove(movement: Transaction): void {
+  const next = rowAfter([movement.id])
   if (!movementsStore.deleteTransaction(movement.id, { notify: false })) return
+  focusNext = () => focusRow(next)
   detailOpen.value = false
   deleted = { ...movement }
   undoMessage.value = `Movimiento eliminado: ${
@@ -392,8 +417,10 @@ function remove(movement: Transaction): void {
 
 function undo(): void {
   if (!deleted) return
-  movementsStore.restoreTransaction(deleted)
+  const id = movementsStore.restoreTransaction(deleted)
   deleted = null
+  // The notice leaves with its button: the focus goes to the row that is back.
+  void nextTick(() => focusRow(id))
 }
 
 watch(undoOpen, (value) => {
@@ -417,6 +444,8 @@ watch(extra, () => movementsStore.clearSelection())
 // Pressing a row's icon selects it and enters the selection; it ends with the
 // bulk bar's close button or when the last row is unselected.
 function selectRow(id: string): void {
+  // The undo notice would cover the bulk bar.
+  undoOpen.value = false
   detailOpen.value = false
   movementsStore.setSelected(id, true)
   selecting.value = true
@@ -430,8 +459,16 @@ watch(
 )
 
 function stopSelecting(): void {
+  const [first] = ui.txSelectedIds
   movementsStore.clearSelection()
   selecting.value = false
+  void nextTick(() => focusRow(first))
+}
+
+function removeSelected(): void {
+  const next = rowAfter(ui.txSelectedIds)
+  movementsStore.deleteSelected()
+  void nextTick(() => focusRow(next))
 }
 
 function selectAllShown(): void {
@@ -498,7 +535,7 @@ const reportOpen = ref(false)
             @show-older="revealOlder"
           />
           <NeonEmptyState v-else role="status">
-            {{ emptyLedgerText(ui.txYear, movementsStore.yearCount) }}
+            {{ emptyLedgerText(anyYear ? null : ui.txYear, movementsStore.yearCount) }}
             <template v-if="filtering" #action>
               <NeonButton @click="clearFilters">Limpiar filtros</NeonButton>
             </template>
@@ -508,6 +545,7 @@ const reportOpen = ref(false)
           v-if="selecting"
           :all-shown-selected="allShownSelected"
           @select-all="selectAllShown"
+          @remove="removeSelected"
           @done="stopSelecting"
         />
       </div>
@@ -528,6 +566,7 @@ const reportOpen = ref(false)
       :movement="detailMovement"
       :detail="detail"
       @delete="remove"
+      @closed="onDetailClosed"
     />
     <NeonReportPanel v-model:open="reportOpen" />
     <NeonUndoToast v-model:open="undoOpen" :message="undoMessage" @undo="undo" />

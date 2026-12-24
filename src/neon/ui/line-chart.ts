@@ -42,6 +42,9 @@ export function niceStep(raw: number): number {
   return nice * power
 }
 
+/** The multiple of `step` next to `value`, without the noise of adding decimals up. */
+const roundTo = (step: number, value: number) =>
+  Number((Math.round(value / step) * step).toPrecision(12))
 const round1 = (value: number) => Math.round(value * 10) / 10
 const round2 = (value: number) => Math.round(value * 100) / 100
 
@@ -66,7 +69,7 @@ export function buildLineChart(
     const found: LineChartGeometry['ticks'] = []
     for (let value = Math.ceil(low / step) * step; value <= high; value += step) {
       const top = round2((y(value) / CHART_HEIGHT) * 100)
-      if (top >= 6 && top <= 94) found.push({ value: round2(value), top })
+      if (top >= 6 && top <= 94) found.push({ value: roundTo(step, value), top })
     }
     return found
   }

@@ -71,7 +71,7 @@ function downloadCsv(): void {
     filters: ui.txFilters,
   })
   downloadBlob(
-    transactionsToCsv(rows),
+    transactionsToCsv(rows, financialState.state),
     'text/csv;charset=utf-8',
     `movimientos-${period.from}-${period.to}.csv`,
   )

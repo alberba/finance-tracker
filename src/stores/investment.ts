@@ -17,6 +17,8 @@ import {
   marketKeyFor,
 } from '../domain/investment/symbol-matching'
 import { baseCurrencyOf } from '../domain/investment/exchange-rates'
+import { hasUnexplainedBalance } from '../domain/investment/positions'
+import { unitShortfall, type UnitShortfall } from '../domain/investment/unit-shortfall'
 import { readExchangeInput, type ExchangeInput } from '../domain/investment/operation-exchange'
 import { useMarketStore } from './market'
 import { categoriesOfKind } from '../lib/categories'
@@ -137,7 +139,11 @@ export const useInvestmentStore = defineStore('investment', () => {
     )
   }
 
-  function addMovement(input: NewInvestmentMovementInput): boolean {
+  /** Saves an operation; with `askIfShort`, one that sells units not held is asked about instead. */
+  function addMovement(
+    input: NewInvestmentMovementInput,
+    { askIfShort }: { askIfShort?: (shortfall: UnitShortfall) => void } = {},
+  ): boolean {
     const side = normalizeInvestmentSide(input.side)
     const symbol = normalizeInvestmentSymbol(input.symbol)
     const date = input.date.trim() || todayISO()
@@ -192,12 +198,33 @@ export const useInvestmentStore = defineStore('investment', () => {
       showToast('Selecciona una cuenta de inversión.')
       return false
     }
-    // Un símbolo nuevo crea su instrumento sin consultar a ningún proveedor
-    // (#622); el enlace se encola antes que el movimiento que lo referencia.
-    const type = inferInstrumentType(computed.normalizedSymbol)
     const knownInstrumentId =
       financialStateStore.instruments.find(({ id }) => id === input.instrumentId)?.id ??
       findInstrumentId(computed.normalizedSymbol)
+    const id = uid('tx')
+    const shortfall =
+      askIfShort &&
+      unitShortfall(financialStateStore.transactions, {
+        added: [
+          {
+            id,
+            type: 'investment',
+            date,
+            side,
+            units: computed.normalizedUnits,
+            instrumentId: knownInstrumentId ?? computed.normalizedSymbol,
+            destinationAccountId,
+          },
+        ],
+      })
+    if (shortfall) {
+      askIfShort(shortfall)
+      return false
+    }
+    // Un símbolo nuevo crea su instrumento sin esperar a ningún proveedor
+    // (#622): su fuente de precio se busca después de guardar. El enlace se encola
+    // antes que el movimiento que lo referencia.
+    const type = inferInstrumentType(computed.normalizedSymbol)
     const createdInstrument = knownInstrumentId
       ? null
       : marketStore.addInstrumentLocal({
@@ -213,7 +240,7 @@ export const useInvestmentStore = defineStore('investment', () => {
     }
 
     const transaction: Transaction = {
-      id: uid('tx'),
+      id,
       date,
       month: asMonth(input.month) ?? monthFromISO(date) ?? ui.investmentMonth,
       type: 'investment',
@@ -242,18 +269,30 @@ export const useInvestmentStore = defineStore('investment', () => {
         if (!saved) showToast('No se pudo guardar el movimiento de inversión.')
       })
     const syncStore = useSyncStore()
-    warnIfInvestmentNotSaved(
-      syncStore.queueShown('transactions', [transaction.id], async () => {
-        if (createdInstrument) await marketStore.queueInstrumentCreate(createdInstrument)
-        return syncStore.runIntention(publishMovementCreate(transaction.id, transaction), false)
-      }),
-    )
+    const published = syncStore.queueShown('transactions', [transaction.id], async () => {
+      if (createdInstrument) await marketStore.queueInstrumentCreate(createdInstrument)
+      return syncStore.runIntention(publishMovementCreate(transaction.id, transaction), false)
+    })
+    warnIfInvestmentNotSaved(published)
+    void published.then(() => marketStore.adoptPriceSource(instrumentId))
     showToast('Movimiento de inversión guardado.')
     void stockEventsStore.syncMovement(transaction, { toCash: input.toCash })
     return true
   }
 
+  /**
+   * Whether an opening would explain the units a sale lacks. With an opening balance or a
+   * close that no opening explains, they were already in it: the opening would take it all.
+   */
+  function canRegisterOpening({ accountId, date }: UnitShortfall): boolean {
+    const month = monthFromISO(date)
+    const year = Number(date.slice(0, 4))
+    return !month || !hasUnexplainedBalance(financialStateStore.state, accountId, { year, month })
+  }
+
   return {
+    findInstrumentId,
+    canRegisterOpening,
     investmentCategories,
     dashboardViewModel,
     resolveInvestmentCategory,

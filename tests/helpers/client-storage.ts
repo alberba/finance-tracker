@@ -15,6 +15,7 @@ import * as cache from '../../src/lib/client/idb-cache'
 import * as movementPublication from '../../src/lib/client/movement-publication'
 import * as outbox from '../../src/lib/client/outbox'
 import { ClientStorage, type ClientStorageHandles } from '../../src/lib/client/storage'
+import type { SyncBootstrap } from '../../src/lib/client/state-projection'
 import * as wipe from '../../src/lib/client/wipe'
 
 export type { ClientStorageHandles }
@@ -106,6 +107,12 @@ export const getCachedSettings = <T = unknown>(storage: ClientStorageHandles) =>
 
 export const setCachedSettings = (storage: ClientStorageHandles, settings: unknown) =>
   runWithStorage(storage, cache.setCachedSettings(settings))
+
+export const advanceReadModel = (
+  storage: ClientStorageHandles,
+  model: SyncBootstrap,
+  revision: number,
+) => runWithStorage(storage, cache.advanceReadModel(model, revision))
 
 export const getCachedBootstrap = <T = unknown>(storage: ClientStorageHandles) =>
   runWithStorage(storage, cache.getCachedBootstrap<T>())

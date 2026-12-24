@@ -19,6 +19,12 @@ describe('buildLineChart', () => {
     expect(buildLineChart([100, 200]).ticks.map((tick) => tick.value)).toEqual([100, 150, 200])
   })
 
+  it('tells the gridlines of a price below a cent apart', () => {
+    expect(buildLineChart([0.00001, 0.00002]).ticks.map((tick) => tick.value)).toEqual([
+      0.00001, 0.000015, 0.00002,
+    ])
+  })
+
   it('draws a flat series in the middle band instead of dividing by zero', () => {
     const chart = buildLineChart([500, 500, 500])
     expect(chart.line).not.toContain('NaN')

@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { useBudgetStore } from '../../../stores/budget'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useScreenDiagnostic } from '../../reports/use-report-diagnostic'
 import { monthPosition } from './month-view-model'
 import { prepareTarget } from './prepare-view-model'
 import { reviewPosition } from './review-view-model'
 import { storeToRefs } from 'pinia'
-import { nextTick, watch } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 
 import { useMediaQuery } from '../../../composables/useMediaQuery'
+import NeonUndoToast from '../../ui/NeonUndoToast.vue'
 import { FRAME_QUERY } from '../../ui/sheet-drag'
 import { diagnoseBudget } from './budget-diagnostic'
 import { useNeonBudgetScreens } from './budget-screens'
@@ -32,16 +32,15 @@ import NeonBudgetYearMobile from './NeonBudgetYearMobile.vue'
 const props = withDefaults(defineProps<{ isActive?: boolean }>(), { isActive: false })
 
 const screens = useNeonBudgetScreens()
-const { screen } = storeToRefs(screens)
+const { screen, copied } = storeToRefs(screens)
 const desktopFrame = useMediaQuery(FRAME_QUERY)
-const budget = useBudgetStore()
 const financial = useFinancialStateStore()
 useScreenDiagnostic('budget', () => {
-  const view = budget.viewModel
+  const { view } = screens
   const subview = screen.value
   if (subview === 'year') return undefined
   const month = {
-    month: () => monthPosition(view, new Date()).month,
+    month: () => monthPosition(view, screens.day).month,
     review: () => reviewPosition(view)?.closed,
     prepare: () => prepareTarget(view) ?? undefined,
   }[subview]()
@@ -52,6 +51,9 @@ useScreenDiagnostic('budget', () => {
     type: subview === 'month' ? 'expense' : undefined,
   })
 })
+
+const copyUndoOpen = ref(false)
+watch(copied, () => (copyUndoOpen.value = true))
 
 watch(screen, async () => {
   window.scrollTo?.({ top: 0 })
@@ -79,5 +81,10 @@ watch(screen, async () => {
       <NeonBudgetPrepareMobile v-else-if="screen === 'prepare'" />
       <NeonBudgetYearMobile v-else />
     </template>
+    <NeonUndoToast
+      v-model:open="copyUndoOpen"
+      :message="copied?.message ?? ''"
+      @undo="copied?.undo()"
+    />
   </section>
 </template>

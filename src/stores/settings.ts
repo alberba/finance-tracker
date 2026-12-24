@@ -82,10 +82,18 @@ function publishShownCategories(
   return useSyncStore().publishShown('categories', ids, publication, undefined)
 }
 
+/** Publishes a category the State already shows as added; false when it could not be queued. */
+function publishCreatedCategory(category: Category): Promise<boolean> {
+  return useSyncStore().publishShown(
+    'categories',
+    [category.id],
+    publishCategoryCreate(category),
+    false,
+  )
+}
+
 function publishCreatedCategories(categories: readonly Category[]): void {
-  for (const category of categories) {
-    void publishShownCategories([category.id], publishCategoryCreate(category))
-  }
+  for (const category of categories) void publishCreatedCategory(category)
 }
 
 const ENTITY_SUBVIEW: Record<AccountKind, 'accounts' | 'assets' | 'liabilities'> = {
@@ -93,6 +101,9 @@ const ENTITY_SUBVIEW: Record<AccountKind, 'accounts' | 'assets' | 'liabilities'>
   investment: 'assets',
   liability: 'liabilities',
 }
+
+const MISSING_NAME = 'Indica un nombre.'
+const TAKEN_NAME = 'Ese elemento ya existe.'
 
 export const useSettingsStore = defineStore('settings', () => {
   const financialStateStore = useFinancialStateStore()
@@ -171,27 +182,26 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   /**
-   * The trimmed name if it is usable for an account of `kind`, else null after
-   * telling why. The duplicate check compares normalized names among the
+   * What is wrong with a name for an account of `kind`, or null. The duplicate check compares normalized names among the
    * accounts of that kind, so `Revolut` and `revolut` keep colliding exactly
    * as they did when the slug was the id.
    */
-  function usableName(kind: AccountKind, name: string, exceptId?: string): string | null {
+  function entityNameProblem(kind: AccountKind, name: string, exceptId?: string): string | null {
     const trimmedName = name.trim()
-    if (!trimmedName) {
-      showToast('Indica un nombre.')
-      return null
-    }
+    if (!trimmedName) return MISSING_NAME
     const normalized = slug(trimmedName)
-    if (
-      accountsOfKind(financialStateStore.state.accounts, kind).some(
-        (item) => item.id !== exceptId && slug(item.name) === normalized,
-      )
-    ) {
-      showToast('Ese elemento ya existe.')
-      return null
-    }
-    return trimmedName
+    const taken = accountsOfKind(financialStateStore.state.accounts, kind).some(
+      (item) => item.id !== exceptId && slug(item.name) === normalized,
+    )
+    return taken ? TAKEN_NAME : null
+  }
+
+  /** The trimmed name if it is usable for an account of `kind`, else null after telling why. */
+  function usableName(kind: AccountKind, name: string, exceptId?: string): string | null {
+    const problem = entityNameProblem(kind, name, exceptId)
+    if (!problem) return name.trim()
+    showToast(problem)
+    return null
   }
 
   function liveAccount(id: string): Account | null {
@@ -363,6 +373,16 @@ export const useSettingsStore = defineStore('settings', () => {
     showToast('Elemento eliminado.')
   }
 
+  /** What is wrong with a name for a category of `kind`, or null. */
+  function categoryNameProblem(kind: BudgetType, name: string, exceptId?: string): string | null {
+    const trimmedName = name.trim()
+    if (!trimmedName) return MISSING_NAME
+    const taken = categoriesOfKind(financialStateStore.state.categories, kind).some(
+      (category) => category.id !== exceptId && category.name === trimmedName,
+    )
+    return taken ? TAKEN_NAME : null
+  }
+
   /**
    * Adds a category of `kind`, minted with its own id at acceptance: the id
    * is the server row's primary key, so every later reference (a movement,
@@ -389,7 +409,9 @@ export const useSettingsStore = defineStore('settings', () => {
     financialStateStore.commitState((draft) => {
       draft.categories.push(category)
     })
-    void publishShownCategories([category.id], publishCategoryCreate(category))
+    void publishCreatedCategory(category).then((saved) => {
+      if (!saved) showToast('No se pudo guardar la categoría.')
+    })
     observeReportOutcome('settings', 'settings-saved', 'categories')
     showToast('Categoría agregada.')
     return category
@@ -406,11 +428,9 @@ export const useSettingsStore = defineStore('settings', () => {
       observeReportOutcome('settings', 'settings-rejected', 'categories')
       return false
     }
-    const clash = categoriesOfKind(financialStateStore.state.categories, current.kind).some(
-      (category) => category.id !== id && category.name === trimmedName,
-    )
-    if (clash) {
-      showToast('Ese elemento ya existe.')
+    const problem = categoryNameProblem(current.kind, name, id)
+    if (problem) {
+      showToast(problem)
       return false
     }
     if (current.name === trimmedName) return true
@@ -499,12 +519,14 @@ export const useSettingsStore = defineStore('settings', () => {
     setLiquidity,
     saveEntity,
     entityBlock,
+    entityNameProblem,
     removeEntity,
     changeEntityKind,
     setManualClose,
     addCategory,
     renameCategory,
     categoryBlock,
+    categoryNameProblem,
     removeCategory,
     reorderCategory,
     setCategoryEmoji,

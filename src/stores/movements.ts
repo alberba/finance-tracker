@@ -1,9 +1,10 @@
-import { ALL_MONTHS, monthIndex, type Month } from '../lib/month'
+import { ALL_MONTHS, monthFromDate, type Month } from '../lib/month'
 import { defineStore } from 'pinia'
 
 import { computed, watch } from 'vue'
 
 import { useToast } from '../composables/useToast'
+import { useToday } from '../composables/useToday'
 import { getOrderedCategoriesForType } from '../domain/transactions/categories'
 import { accountIndex } from '../lib/accounts'
 import { categoryById, categoryNameOf } from '../lib/categories'
@@ -28,7 +29,14 @@ import {
   readExchangeInput,
   type ExchangeInput,
 } from '../domain/investment/operation-exchange'
-import { accountingYear, buildMonthGroups, registryYears } from '../domain/transactions/registry'
+import { unitShortfall, type UnitShortfall } from '../domain/investment/unit-shortfall'
+import {
+  accountingYear,
+  buildMonthGroups,
+  monthPosition,
+  registryYears,
+  steppedMonth,
+} from '../domain/transactions/registry'
 import { carriesDestination, isTrade, isTransfer } from '../domain/transactions/movement-types'
 import { isProviderGoverned } from '../domain/transactions/provenance'
 import {
@@ -174,19 +182,13 @@ const SAVING_ACCOUNTS_MESSAGE =
 const INVESTMENT_OPERATION_MESSAGE =
   'Una inversión necesita su símbolo, sus títulos y su precio: regístrala como compra o venta.'
 
-function currentYear(): number {
-  return Number(todayISO().slice(0, 4))
-}
-
-function todayMonth(): Month {
-  return monthFromISO(todayISO()) ?? 1
-}
-
 export const useMovementsStore = defineStore('movements', () => {
   const financialStateStore = useFinancialStateStore()
   const uiStore = useUiStore()
   const { showToast } = useToast()
   const ui = uiStore.ui
+  const today = useToday()
+  const currentYear = computed(() => today.value.getFullYear())
 
   /**
    * A subscription save that cannot be queued (an unresolved account, above
@@ -250,7 +252,7 @@ export const useMovementsStore = defineStore('movements', () => {
 
   const subscriptions = computed(() => financialStateStore.subscriptions)
 
-  const years = computed(() => registryYears(financialStateStore.transactions, currentYear()))
+  const years = computed(() => registryYears(financialStateStore.transactions, currentYear.value))
 
   /** The selected year's movements under the toolbar filters, by month. */
   const monthGroups = computed(() =>
@@ -268,12 +270,17 @@ export const useMovementsStore = defineStore('movements', () => {
     return count
   })
 
-  /** True while the band shows the current month, so it cannot move forward. */
-  const isLatestMonth = computed(
-    () =>
-      ui.txYear > currentYear() ||
-      (ui.txYear === currentYear() && ui.txFilterMonth >= todayMonth()),
-  )
+  function monthFrom(delta: -1 | 1): number | null {
+    return steppedMonth(
+      financialStateStore.transactions,
+      monthPosition(ui.txYear, ui.txFilterMonth),
+      monthPosition(currentYear.value, monthFromDate(today.value)),
+      delta,
+    )
+  }
+
+  /** True from the current month on, unless a later one has movements: the band cannot move forward. */
+  const isLatestMonth = computed(() => monthFrom(1) === null)
 
   const selectedTransactions = computed(() => {
     const selected = new Set(ui.txSelectedIds)
@@ -305,20 +312,21 @@ export const useMovementsStore = defineStore('movements', () => {
     ui.txFilterMonth = month
   }
 
-  /** Moves the band one month back or forward, across the turn of the year. */
+  /** Moves the band one step back or forward (`steppedMonth`), across the turn of the year. */
   function stepMonth(delta: -1 | 1): void {
-    const index = ui.txYear * 12 + monthIndex(ui.txFilterMonth) + delta
-    const year = Math.floor(index / 12)
+    const position = monthFrom(delta)
+    if (position === null) return
+    const year = Math.floor(position / 12)
     if (year !== ui.txYear) setYear(year)
-    ui.txFilterMonth = ALL_MONTHS[index - year * 12]
+    ui.txFilterMonth = ALL_MONTHS[position - year * 12]
   }
 
   /** Shows another year, starting at its latest month with movements. */
   function setYear(year: number): void {
     ui.txYear = year
     ui.txSelectedIds = []
-    if (year === currentYear()) {
-      ui.txFilterMonth = todayMonth()
+    if (year === currentYear.value) {
+      ui.txFilterMonth = monthFromDate(today.value)
       return
     }
     const months = buildMonthGroups(
@@ -379,7 +387,12 @@ export const useMovementsStore = defineStore('movements', () => {
     return true
   }
 
-  function saveEdit(id: string, fields: EditedTransactionInput): boolean {
+  /** Saves an edit; with `askIfShort`, one that leaves a sale without units is asked about instead. */
+  function saveEdit(
+    id: string,
+    fields: EditedTransactionInput,
+    { askIfShort }: { askIfShort?: (shortfall: UnitShortfall) => void } = {},
+  ): boolean {
     const existing = financialStateStore.transactions.find((tx) => tx.id === id)
     if (!existing) return false
     if (isProviderGoverned(existing)) {
@@ -498,6 +511,25 @@ export const useMovementsStore = defineStore('movements', () => {
       return false
     }
 
+    const shortfall =
+      askIfShort &&
+      unitShortfall(financialStateStore.transactions, {
+        removed: [existing],
+        added: [
+          {
+            ...existing,
+            type,
+            date,
+            ...(operation ? { side: operation.side, units: operation.units } : {}),
+            destinationAccountId: destinationAccountId || existing.destinationAccountId,
+          },
+        ],
+      })
+    if (shortfall) {
+      askIfShort(shortfall)
+      return false
+    }
+
     const known = financialStateStore.transactions.find((item) => item.id === id)
     financialStateStore.commitState((draft) => {
       const tx = draft.transactions.find((item): item is Transaction => item.id === id)
@@ -544,6 +576,15 @@ export const useMovementsStore = defineStore('movements', () => {
     warnIfMovementNotSaved(publishShown([id], publishMovementUpdate(id, known)))
     showToast('Movimiento actualizado.')
     return true
+  }
+
+  /** The first sale that deleting these movements would leave without units. */
+  function shortfallWithout(ids: readonly string[]): UnitShortfall | null {
+    const { transactions } = financialStateStore
+    const removedIds = new Set(ids)
+    return unitShortfall(transactions, {
+      removed: transactions.filter((tx) => removedIds.has(tx.id) && !isProviderGoverned(tx)),
+    })
   }
 
   /**
@@ -847,6 +888,7 @@ export const useMovementsStore = defineStore('movements', () => {
     clearSelection,
     addTransaction,
     saveEdit,
+    shortfallWithout,
     deleteTransaction,
     restoreTransaction,
     applyBulkChanges,

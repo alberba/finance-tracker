@@ -80,8 +80,11 @@ test('the login shows the error for wrong credentials and stays on /login @smoke
   seedAdministrator(email)
   const access = new AuthenticationPage(page)
   await access.goto()
-  await access.submitPassword(email, 'not-the-password')
+  await page.getByLabel('Correo electrónico').fill(email)
+  await page.getByLabel('Contraseña', { exact: true }).fill('not-the-password')
+  await page.keyboard.press('Enter')
   await expect(page.getByRole('alert')).toHaveText('El correo o la contraseña no son correctos.')
+  await expect(page.getByLabel('Contraseña', { exact: true })).toBeFocused()
   await expect(page).toHaveURL(/\/login$/)
   expect((await page.request.get('/api/session')).status()).toBe(401)
 })
@@ -140,6 +143,25 @@ test('what is edited after the session expires reaches the server on signing in 
   // every page focused, so the browser's event is dispatched by hand.
   await otherTab.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(other.sessionNotice).toBeHidden()
+})
+
+test('security settings explain in Spanish that the session expired', async ({ page }) => {
+  const email = `admin-${crypto.randomUUID()}@example.test`
+  seedAdministrator(email)
+  const access = new AuthenticationPage(page)
+  await access.goto()
+  await access.signIn(email)
+  await access.ready()
+  await access.openSecurity()
+  await expect(page.getByText('Esta sesión', { exact: true })).toBeVisible()
+
+  executeSql(
+    `DELETE FROM auth_session WHERE user_id = (SELECT id FROM auth_user WHERE email = '${email}')`,
+  )
+  await page.getByRole('button', { name: 'Añadir passkey' }).click()
+
+  await expect(page.getByRole('alert').filter({ hasText: 'Vuelve a entrar' })).toBeVisible()
+  await expect(page.getByText('Unauthorized')).toHaveCount(0)
 })
 
 test('the dashboard opens with the code the login already downloaded', async ({ page }) => {

@@ -1,19 +1,23 @@
 <script setup lang="ts">
-import { computed, reactive, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, reactive, ref, useTemplateRef, watch } from 'vue'
 
-import type { InvestmentEntryPreset } from '../../composables/useEntrySheet'
+import { useEntrySheet, type InvestmentEntryPreset } from '../../composables/useEntrySheet'
 
 import { openingDate } from '../../domain/investment/opening'
+import type { UnitShortfall } from '../../domain/investment/unit-shortfall'
 import { currencyCodes } from '../../lib/currencies'
 import type { Month } from '../../lib/month'
 import { toUnitPriceDecimal } from '../../lib/money'
 import { parseDecimal, parseMoneyInput } from '../../lib/number'
+import type { OperationExchange } from '../../lib/operation'
 import type { InvestmentSide } from '../../scripts/types'
 import { monthFromISO, todayISO } from '../../scripts/utils'
 import { providerAccountRuleFor } from '../../config/provider-account-rules'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useInvestmentStore } from '../../stores/investment'
 import { useStockEventsStore } from '../../stores/stockevents'
+import NeonFieldError from '../ui/NeonFieldError.vue'
+import { useFieldError } from '../ui/field-error'
 import NeonSwitch from '../ui/NeonSwitch.vue'
 import NeonTonalRadios from '../ui/NeonTonalRadios.vue'
 import { categoryIcon } from '../ui/category-icons'
@@ -29,7 +33,8 @@ import NeonEntryDatePicker from './NeonEntryDatePicker.vue'
 import NeonEntryPicker from './NeonEntryPicker.vue'
 import NeonOperationDetails from './NeonOperationDetails.vue'
 import NeonOperationExchange from './NeonOperationExchange.vue'
-import { useOperationMoney } from './use-operation-money'
+import NeonShortfallDialog from './NeonShortfallDialog.vue'
+import { decimalField, useOperationMoney } from './use-operation-money'
 
 // A new investment from Inversión: a purchase or a sale of a symbol, with the
 // fields Inversión › Movimientos keeps (broker, category, units, price, fee,
@@ -41,6 +46,7 @@ const props = defineProps<{ preset?: InvestmentEntryPreset | null }>()
 const investmentStore = useInvestmentStore()
 const stockEventsStore = useStockEventsStore()
 const financialStateStore = useFinancialStateStore()
+const { closeEntrySheet } = useEntrySheet()
 
 const SIDES: ReadonlyArray<{ value: InvestmentSide; label: string }> = [
   { value: 'buy', label: 'Compra' },
@@ -84,7 +90,7 @@ const form = reactive({
     ) ??
     financialStateStore.activeInvestmentAccounts[0]?.id ??
     '',
-  units: '',
+  units: props.preset?.units ? decimalField(props.preset.units) : '',
   unitPrice: '',
   fee: '',
   currency: (props.preset?.currency || financialStateStore.currency || 'EUR').toUpperCase(),
@@ -229,34 +235,99 @@ const openingHint = computed(() => {
     : 'Los que ya tenías antes de empezar a apuntar'
 })
 
-/** The instrument it was opened on, while its symbol is still the one there. */
-function presetInstrumentId(): string | undefined {
-  const { symbol = '', instrumentId } = props.preset ?? {}
+/** The instrument it was opened on, or that its opening was saved with. */
+let named: { symbol?: string; instrumentId?: string } = props.preset ?? {}
+
+/** That instrument, while its symbol is still the one there. */
+function namedInstrumentId(): string | undefined {
+  const { symbol = '', instrumentId } = named
   const same = form.symbol.trim().toUpperCase() === symbol.trim().toUpperCase()
   return same ? instrumentId : undefined
 }
 
-/** Saves the operation; the store says what is missing when it cannot. */
+const fieldError = useFieldError({
+  symbol: () => form.symbol,
+  units: () => form.units,
+  unitPrice: () => form.unitPrice,
+})
+// An opening may do without the price a purchase was refused for.
+watch(() => form.side, fieldError.clear)
+
+const shortfall = ref<UnitShortfall | null>(null)
+/** The sale that waits while the opening it lacks is written down. */
+let waitingSale: { fields: typeof form; exchange: OperationExchange | undefined } | null = null
+
+function add(askIfShort?: (found: UnitShortfall) => void): boolean {
+  return investmentStore.addMovement(
+    {
+      date: form.date,
+      month: form.month,
+      time: form.time,
+      side: form.side,
+      symbol: form.symbol,
+      instrumentId: namedInstrumentId(),
+      categoryId: form.categoryId || null,
+      unitPrice: asPriceInput(form.unitPrice),
+      units: asInput(parseDecimal(form.units)),
+      fee: asInput(parseMoneyInput(form.fee)) || '0',
+      ...money.exchangeInput(),
+      accountId: form.accountId,
+      destinationAccountId: form.investmentAccountId || undefined,
+      declared: form.declared,
+      toCash: movesCash.value && form.toCash,
+    },
+    { askIfShort },
+  )
+}
+
+/** Saves the operation; the store says what is missing when it cannot. True closes the sheet. */
 function save(): boolean {
   if (detailsIncomplete.value) detailsOpen.value = true
   if (!datePicker.value?.validate()) return false
-  return investmentStore.addMovement({
-    date: form.date,
-    month: form.month,
-    time: form.time,
-    side: form.side,
-    symbol: form.symbol,
-    instrumentId: presetInstrumentId(),
-    categoryId: form.categoryId || null,
-    unitPrice: asPriceInput(form.unitPrice),
-    units: asInput(parseDecimal(form.units)),
-    fee: asInput(parseMoneyInput(form.fee)) || '0',
-    ...money.exchangeInput(),
-    accountId: form.accountId,
-    destinationAccountId: form.investmentAccountId || undefined,
-    declared: form.declared,
-    toCash: movesCash.value && form.toCash,
+  if (!form.symbol.trim()) return refuse('symbol', 'Indica el símbolo.')
+  if (!(parseDecimal(form.units) > 0)) return refuse('units', 'Indica los títulos.')
+  // An opening may not know what its titles cost.
+  if (form.side !== 'opening' && !(parseDecimal(form.unitPrice) > 0))
+    return refuse('unitPrice', 'Indica el precio.')
+  if (!add((found) => (shortfall.value = found))) return false
+  if (form.side !== 'opening' || !waitingSale) return true
+  const { symbol } = form
+  named = { symbol, instrumentId: namedInstrumentId() ?? investmentStore.findInstrumentId(symbol) }
+  Object.assign(form, waitingSale.fields)
+  money.load(waitingSale.exchange)
+  waitingSale = null
+  return false
+}
+
+function saveAnyway(): void {
+  if (add()) closeEntrySheet()
+}
+
+const priceInput = useTemplateRef<HTMLInputElement>('priceInput')
+function registerOpening({ missing, firstYear }: UnitShortfall): void {
+  const typedRate = parseDecimal(rate.value)
+  waitingSale = {
+    fields: { ...form },
+    exchange:
+      foreign.value && typedRate > 0
+        ? { currency: form.currency, rate: typedRate, shownIn: shownIn.value }
+        : undefined,
+  }
+  const start = openingDate({ year: firstYear, month: 1 })
+  Object.assign(form, {
+    side: 'opening',
+    units: decimalField(missing),
+    unitPrice: '',
+    fee: '',
+    date: start,
+    month: monthFromISO(start),
   })
+  void nextTick(() => priceInput.value?.focus())
+}
+
+function refuse(...refused: Parameters<typeof fieldError.refuse>): false {
+  fieldError.refuse(...refused)
+  return false
 }
 
 defineExpose({ save, side: computed(() => form.side) })
@@ -277,6 +348,7 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
         placeholder="VWCE"
         autocapitalize="characters"
         spellcheck="false"
+        v-bind="fieldError.attrs('symbol')"
         :class="[ENTRY_FIELD_CLASS, 'placeholder:text-faint uppercase']"
       />
     </label>
@@ -286,6 +358,7 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
         <option v-for="code in currencies" :key="code">{{ code }}</option>
       </select>
     </label>
+    <NeonFieldError v-bind="fieldError.shown('symbol')" class="col-span-full" />
   </div>
 
   <div class="gap-item grid grid-cols-3">
@@ -296,17 +369,19 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
         name="units"
         inputmode="decimal"
         placeholder="0"
-        :aria-describedby="openingHint ? 'entry-opening-hint' : undefined"
+        v-bind="fieldError.attrs('units', openingHint ? 'entry-opening-hint' : undefined)"
         :class="[numberClass, 'placeholder:text-faint']"
       />
     </label>
     <label :class="ENTRY_LABEL_CLASS">
       Precio
       <input
+        ref="priceInput"
         v-model="form.unitPrice"
         name="unitPrice"
         inputmode="decimal"
         placeholder="0,00"
+        v-bind="fieldError.attrs('unitPrice')"
         :class="[numberClass, 'placeholder:text-faint']"
       />
     </label>
@@ -320,6 +395,8 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
         :class="[numberClass, 'placeholder:text-faint']"
       />
     </label>
+    <NeonFieldError v-bind="fieldError.shown('units')" class="col-span-full" />
+    <NeonFieldError v-bind="fieldError.shown('unitPrice')" class="col-span-full" />
   </div>
 
   <p v-if="openingHint" id="entry-opening-hint" class="text-soft text-[13px] font-bold">
@@ -422,4 +499,14 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
     <span class="text-[14px] font-bold">{{ cashLabel }}</span>
     <NeonSwitch v-model="form.toCash" :label="cashLabel" />
   </div>
+
+  <NeonShortfallDialog
+    v-model="shortfall"
+    title="¿Guardar la venta?"
+    confirm-label="Guardar igualmente"
+    :symbol="form.symbol.trim().toUpperCase()"
+    offer-opening
+    @confirm="saveAnyway"
+    @opening="registerOpening"
+  />
 </template>

@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 
 import type { Transaction } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
+import { useDeletionNotice } from '../../entry/shortfall-text'
 import NeonButton from '../../ui/NeonButton.vue'
 import { selectionSummary } from '../transactions/registry-view-model'
 
@@ -20,14 +21,19 @@ const financialStateStore = useFinancialStateStore()
 const summary = computed(() =>
   selectionSummary(props.selected, financialStateStore.currency || 'EUR'),
 )
-const confirming = ref<{ count: string; sum: string; total: number } | null>(null)
+const deletionNotice = useDeletionNotice()
+const confirming = ref<{ sum: string; total: number; notice: string } | null>(null)
 const deleteLabel = computed(() => {
   const total = confirming.value?.total ?? 0
   return `${total} ${total === 1 ? 'movimiento' : 'movimientos'}`
 })
 
 function askDelete(): void {
-  confirming.value = { ...summary.value, total: props.selected.length }
+  confirming.value = {
+    sum: summary.value.sum,
+    total: props.selected.length,
+    notice: deletionNotice(props.selected.map(({ id }) => id)),
+  }
 }
 
 function confirmDelete(): void {
@@ -97,8 +103,8 @@ watch(
       <p id="neon-investment-bulk-confirm" class="text-[15px]">
         <strong class="font-extrabold">¿Eliminar {{ deleteLabel }}?</strong>{{ ' ' }}
         <span class="text-soft">
-          {{ confirming.total === 1 ? 'Suma' : 'Suman' }} {{ confirming.sum }}. No se puede
-          deshacer.
+          {{ confirming.total === 1 ? 'Suma' : 'Suman' }} {{ confirming.sum }}.
+          {{ confirming.notice }} No se puede deshacer.
         </span>
       </p>
       <div class="gap-bond ms-auto flex items-center">

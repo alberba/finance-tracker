@@ -11,6 +11,7 @@ import { storeToRefs } from 'pinia'
 import { nextTick, watch } from 'vue'
 
 import { useMediaQuery } from '../../../composables/useMediaQuery'
+import { useToday } from '../../../composables/useToday'
 import NeonBarTitle from '../../ui/NeonBarTitle.vue'
 import { FRAME_QUERY } from '../../ui/sheet-drag'
 import NeonWealthHome from './NeonWealthHome.vue'
@@ -34,12 +35,16 @@ const desktopFrame = useMediaQuery(FRAME_QUERY)
 const wealth = useWealthStore()
 const financial = useFinancialStateStore()
 const ui = useUiStore().ui
+const today = useToday()
 useScreenDiagnostic('wealth', () => {
   const view = wealth.viewModel
   const home = screen.value === 'home'
   const month = home ? coverMonth(view) : ui.snapshotMonth
   const entry = atMonth(view.months, month)
-  const period = month === ui.snapshotMonth ? view : buildWealthViewModel(financial.state, month)
+  const period =
+    month === ui.snapshotMonth
+      ? view
+      : buildWealthViewModel(financial.state, month, financial.year, undefined, today.value)
   const groups =
     home && !desktopFrame.value && screens.tab === 'accounts'
       ? period.groups.filter((group) => screens.filter === 'all' || group.kind === screens.filter)

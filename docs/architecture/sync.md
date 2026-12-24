@@ -74,7 +74,9 @@ clave. Los cargos anteriores a la migración `0014` no la tienen y no se compara
 esa fila (`findSameEntity`) y responde `applied` con el id guardado: gana el último en llegar, y el
 cliente avisa de que su cambio se reaplicó. Como en los cargos, el cliente adopta ese id y le redirige lo que tuviera en cola para el suyo, ahora sobre la
 versión que dejó su `create`; por eso esos cambios tampoco viajan en el mismo envío que él. Mientras el
-`create` espera, su fila se ve en lugar de la que haya llegado con la misma clave.
+`create` espera, su fila se ve en lugar de la que haya llegado con la misma clave. Con
+`onlyIfMissing` (copiar el plan del año anterior) la fila del otro dispositivo se queda como está y
+el servidor responde `noop`.
 
 **Un objetivo de patrimonio sin fila no existe.** El catálogo de slots (títulos, orden y grupo)
 vive en `SLOTS` (`src/domain/goals/view-model.ts`); un slot sin fila del servidor se lee como no
@@ -86,6 +88,12 @@ cola, y tras un vaciado descarta lo guardado antes de su `createdAt`. Una intenc
 se fechan por la intención, y la diferencia entre su reloj y `serverTime` cuenta a favor de conservar.
 Si el reloj se corrige entre apuntar un cambio y recibir el vaciado, esa diferencia ya no se ve y el
 cambio puede quedar en el lado equivocado.
+
+**Dos ediciones seguidas de la misma fila no chocan entre sí.** Ambas nacen sobre la versión que se
+veía, así que nunca viajan en el mismo envío: al confirmarse la primera, la misma transacción que la
+retira pasa las que esperaban sobre esa versión a la que ha dejado (`appliedEdits`). Si otro
+dispositivo cambia la fila entre medias, el conflicto es real: se reaplica y se avisa. Los comandos
+de una intención o de un vínculo no se mueven así; los reconstruye su dueño.
 
 ## Integraciones externas
 
@@ -141,6 +149,11 @@ incorporan a ella antes de retirar el comando. Si algo se interrumpe entre media
 comando (mismo `commandId` y contenido) queda para un reenvío idempotente; solo un contenido
 nuevo o un reintento explícito tras un rechazo definitivo usan un `commandId` nuevo, conservando
 la identidad de la entidad.
+
+El cursor puede ir por delante del modelo guardado: cuando lo recibido ya estaba, avanza solo él
+(`advanceReadModel`), y únicamente sobre la copia que guardó esta pestaña. Con varios lotes por
+enviar, el `State` se reconstruye al final; hasta entonces las filas confirmadas toman solo su
+versión nueva, que es la base de la siguiente edición.
 
 El arranque enseña primero esa caché y habla con el servidor después: la página trae la identidad
 (`src/lib/client/page-identity.ts`), `init` avisa con `onReadable` en cuanto lo local está en el

@@ -3,6 +3,8 @@ import { Data, Effect } from 'effect'
 import type { ResolvedAttachment } from './issue-report-schema'
 
 const GITHUB_UPLOADS_URL = 'https://uploads.github.com/user-attachments/assets'
+/** Más que una llamada a la API: sube hasta 2 MB. */
+const UPLOAD_TIMEOUT = '30 seconds'
 
 export class AttachmentUploadError extends Data.TaggedError('AttachmentUploadError')<{
   message: string
@@ -34,21 +36,33 @@ export const uploadIssueAttachment: AttachmentUploader = (attachment, context) =
     url.searchParams.set('content_type', attachment.contentType)
     url.searchParams.set('repository_id', String(context.repositoryId))
 
-    const response = yield* Effect.tryPromise({
-      try: () =>
-        context.fetch(url, {
+    const { response, data } = yield* Effect.tryPromise({
+      try: async (signal) => {
+        const response = await context.fetch(url, {
           method: 'POST',
           headers: {
             ...context.headers,
             'Content-Type': attachment.contentType,
           },
           body: new Blob([attachment.bytes], { type: attachment.contentType }),
-        }),
+          signal,
+        })
+        const data = (await response.json().catch(() => null)) as {
+          href?: string
+          url?: string
+        } | null
+        return { response, data }
+      },
       catch: (error) =>
         new AttachmentUploadError({
           message: error instanceof Error ? error.message : 'Error desconocido.',
         }),
-    })
+    }).pipe(
+      Effect.timeout(UPLOAD_TIMEOUT),
+      Effect.catchTag('TimeoutError', () =>
+        Effect.fail(new AttachmentUploadError({ message: 'GitHub no respondió a tiempo.' })),
+      ),
+    )
     if (!response.ok) {
       return yield* new AttachmentUploadError({
         message: `GitHub devolvió ${response.status}.`,
@@ -56,11 +70,7 @@ export const uploadIssueAttachment: AttachmentUploader = (attachment, context) =
       })
     }
 
-    const data = yield* Effect.tryPromise({
-      try: () => response.json() as Promise<{ href?: string; url?: string }>,
-      catch: () => new AttachmentUploadError({ message: 'Respuesta inválida de GitHub.' }),
-    })
-    const resourceUrl = String(data.href || data.url || '')
+    const resourceUrl = String(data?.href || data?.url || '')
     if (!resourceUrl) {
       return yield* new AttachmentUploadError({ message: 'Respuesta sin URL del adjunto.' })
     }

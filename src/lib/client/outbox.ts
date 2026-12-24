@@ -19,6 +19,7 @@
 import { Data, Effect } from 'effect'
 
 import {
+  NATURAL_KEYS,
   entityCreatePayloadSchemas,
   entityUpdateSchemas,
   syncCommandSchema,
@@ -82,6 +83,8 @@ export interface OutboxEntry {
    * wire contract is untouched.
    */
   intent?: OutboxIntentRef
+  /** Client-only: this edit goes with an `onlyIfMissing` create, and is dropped if that did nothing. */
+  onlyIfCreated?: boolean
 }
 
 /**
@@ -92,6 +95,12 @@ export interface OutboxEntry {
  */
 export const mayHaveLeft = (entry: OutboxEntry): boolean =>
   entry.sentAt !== undefined || entry.attempts > 0
+
+/**
+ * Whether the queue may move this command to a newer version as it is. One that belongs to a link
+ * or an intent is rebuilt by its owner from the current row instead.
+ */
+export const isRebasable = (entry: OutboxEntry): boolean => !entry.intent && !entry.publication
 
 /**
  * The version a row has when its `create` is applied: what a person who changes a row they have
@@ -326,6 +335,26 @@ function editablePatch(
   return Object.keys(patch).length > 0 ? patch : null
 }
 
+type CreateCommand = Extract<SyncCommandInput, { action: 'create' }>
+
+/** The edit a `create` amounts to when its row already left this device under `entityId`. */
+function editOfCreate({ entityType, data }: CreateCommand, entityId: string): SyncCommandInput {
+  const patch = editablePatch(entityType, data) ?? {}
+  return parseOutboxCommand({
+    action: 'update',
+    entityType,
+    entityId,
+    baseVersion: CREATED_VERSION,
+    patch,
+  })
+}
+
+/** The row a `create` with a natural key is for. */
+function createdKey({ entityType, data }: CreateCommand): string | null {
+  const fields = NATURAL_KEYS[entityType]
+  return fields ? JSON.stringify([entityType, ...fields.map((field) => data[field])]) : null
+}
+
 /**
  * Validates and appends a command to the outbox. Adds `commandId` if the
  * caller didn't supply one. Fails with `InvalidCommandError` if the command
@@ -429,6 +458,60 @@ export const enqueue = (
       const key = await requestToPromise(store.add(entry) as IDBRequest<number>)
       await txDone(tx)
       return { ...entry, seq: key }
+    })
+  })
+
+/**
+ * Appends several commands in one transaction: either all of them survive closing the app or none
+ * does. A `create` of a row whose own `create` is still queued, by its natural key, takes its
+ * place, or follows it as an edit once it may have left. `confirmedId` finds the row of one the
+ * server has just confirmed, which is in the queue no more.
+ */
+export const enqueueAll = (
+  commands: readonly OutboxCommandInput[],
+  confirmedId: (command: CreateCommand) => string | undefined,
+): Effect.Effect<void, InvalidCommandError | ClientStorageError, ClientStorage> =>
+  Effect.gen(function* () {
+    const parsed = yield* Effect.try({
+      try: () => commands.map(parseOutboxCommand),
+      catch: (cause) => {
+        if (cause instanceof InvalidCommandError) return cause
+        throw cause
+      },
+    })
+    const enqueuedAt = new Date().toISOString()
+    yield* withOutbox('No se pudieron encolar los comandos.', async (db) => {
+      const tx = db.transaction(STORE, 'readwrite')
+      const store = tx.objectStore(STORE)
+      const queued = new Map<string, { entry: OutboxEntry; id: string }>()
+      for (const entry of await requestToPromise(store.getAll() as IDBRequest<OutboxEntry[]>)) {
+        if (entry.command.action !== 'create') continue
+        const key = createdKey(entry.command)
+        if (key) queued.set(key, { entry, id: String(entry.command.data.id) })
+      }
+      for (const command of parsed) {
+        if (command.action !== 'create') {
+          store.add({ command, enqueuedAt, attempts: 0 })
+          continue
+        }
+        const earlier = queued.get(createdKey(command) ?? '')
+        const id = earlier ? earlier.id : confirmedId(command)
+        if (earlier && !mayHaveLeft(earlier.entry)) {
+          const { commandId } = earlier.entry.command
+          const data = { ...command.data, id }
+          store.put({ ...earlier.entry, command: { ...command, commandId, data }, enqueuedAt })
+        } else {
+          const next = id ? editOfCreate(command, id) : command
+          const onlyIfCreated = Boolean(id && command.onlyIfMissing)
+          store.add({
+            command: next,
+            enqueuedAt,
+            attempts: 0,
+            ...(onlyIfCreated ? { onlyIfCreated } : {}),
+          })
+        }
+      }
+      await txDone(tx)
     })
   })
 
@@ -590,16 +673,15 @@ export const amendPendingCreate = (
     let amended = false
     if (existing && existing.command.action === 'create' && !mayHaveLeft(existing)) {
       const mergedData = { ...existing.command.data, ...patch }
+      // From here on it is an edit made by hand, which goes over what another device wrote.
+      const command = { ...existing.command, data: mergedData }
+      delete command.onlyIfMissing
       const entityCheck =
         entityCreatePayloadSchemas[existing.command.entityType].safeParse(mergedData)
       if (!entityCheck.success) {
         throw new InvalidCommandError(entityCheck.issues)
       }
-      store.put({
-        ...existing,
-        command: { ...existing.command, data: mergedData },
-        enqueuedAt: new Date().toISOString(),
-      })
+      store.put({ ...existing, command, enqueuedAt: new Date().toISOString() })
       amended = true
     }
     await txDone(tx)

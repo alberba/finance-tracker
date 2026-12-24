@@ -4,6 +4,7 @@ import { accountsOfKind } from '../../lib/accounts'
 import { formatMonthName } from '../../lib/format'
 import { parseMoneyInput, round2 } from '../../lib/number'
 import { accountLedgers, bookValue, monthEnd } from '../investment/account-ledger'
+import { buildRecordedValues } from '../investment/positions'
 import { accountValuesAt } from '../investment/calculations'
 import { todayAccountsAt, type InvestmentToday } from '../investment/investment-today'
 import { hasSnapshotBalances, snapshotsByMonth, wealthSnapshotOf } from '../../lib/wealth-snapshots'
@@ -91,8 +92,7 @@ export function formatSnapshotInput(value: number | null): string {
   return value === null ? '' : String(value).replace('.', ',')
 }
 
-function visibleMonthLimit(year: number): Month {
-  const now = new Date()
+function visibleMonthLimit(year: number, now: Date): Month {
   return year === now.getFullYear() ? monthFromDate(now) : 12
 }
 
@@ -109,15 +109,17 @@ export function buildWealthViewModel(
   month: Month,
   year: number = state.year,
   today?: InvestmentToday,
+  now = new Date(),
 ): WealthViewModel {
   const ledgers = accountLedgers(state)
   const valuesAt = accountValuesAt(ledgers, today)
   // The calculated balance of the month leaves its own snapshot out: it is what
   // the month reads once that snapshot is removed.
+  const recorded = buildRecordedValues({ ...state, year }, month, ledgers)
   const calculated = (id: string) => {
     const at = monthEnd(year, month)
     const ledger = ledgers.get(id)
-    return ledger ? bookValue(ledger, at, at) : 0
+    return recorded.get(id) ?? (ledger ? bookValue(ledger, at, at) : 0)
   }
   const snapshots = snapshotsByMonth(state.wealthSnapshots, year)
 
@@ -138,7 +140,7 @@ export function buildWealthViewModel(
     })),
   }))
 
-  const limit = visibleMonthLimit(year)
+  const limit = visibleMonthLimit(year, now)
   const months: WealthMonthViewModel[] = ALL_MONTHS.map((entryMonth) => {
     const name = formatMonthName(entryMonth)
     return {

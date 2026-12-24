@@ -1,7 +1,7 @@
 import { Cause, Data, Deferred, Effect } from 'effect'
 import type { PricePoint } from '../../domain/investment/price-history'
 import type { Instrument, Quote, QuoteDataType, QuoteProvider } from '../../scripts/types'
-import { yahooQuoteSymbol } from '../../domain/investment/symbol-matching'
+import { COINGECKO_IDS, yahooQuoteSymbol } from '../../domain/investment/symbol-matching'
 import { Http } from './http'
 import { fetchMorningstarCloses, morningstarId } from './morningstar'
 import { providerCurrency } from './provider-currency'
@@ -409,22 +409,7 @@ function normalizeMorningstarQuote(
 function resolveCoinGeckoId(instrument: Instrument): string {
   const configuredId = instrument.market.trim().toLowerCase()
   if (configuredId) return configuredId
-  const knownIds: Record<string, string> = {
-    BTC: 'bitcoin',
-    ETH: 'ethereum',
-    SOL: 'solana',
-    XRP: 'ripple',
-    ADA: 'cardano',
-    DOGE: 'dogecoin',
-    DOT: 'polkadot',
-    AVAX: 'avalanche-2',
-    LINK: 'chainlink',
-    USDT: 'tether',
-    USDC: 'usd-coin',
-    BNB: 'binancecoin',
-    LTC: 'litecoin',
-  }
-  return knownIds[instrument.symbol.toUpperCase()] || ''
+  return COINGECKO_IDS.get(instrument.symbol.toUpperCase()) ?? ''
 }
 
 function buildFallbackQuote(instrument: Instrument, fallback?: Quote | null): Quote {

@@ -4,6 +4,7 @@ import { computed, nextTick, onMounted } from 'vue'
 import { buildWealthViewModel, snapshotKey } from '../../../domain/wealth/view-model'
 import { useSnapshotEdit } from '../../../composables/useSnapshotEdit'
 import { useToast } from '../../../composables/useToast'
+import { useToday } from '../../../composables/useToday'
 import { formatMonthName } from '../../../lib/format'
 import { atMonth, type Month } from '../../../lib/month'
 import type { AccountKind } from '../../../scripts/types'
@@ -35,6 +36,7 @@ export function useMonthClose() {
   const { closeDraft, returnTo } = storeToRefs(useNeonWealthScreens())
   const { investmentToday } = storeToRefs(useMarketStore())
   const { showToast } = useToast()
+  const day = useToday()
 
   const status = computed(() => closeStatus(viewModel.value, snapshotMonth.value))
   const { entries, proposals, loading } = useCloseProposals({
@@ -113,7 +115,7 @@ export function useMonthClose() {
     const { state, year } = financialStateStore
     if (today.year === year && atMonth(viewModel.value.months, today.month).saved)
       return viewModel.value
-    return buildWealthViewModel(state, snapshotMonth.value, year, today)
+    return buildWealthViewModel(state, snapshotMonth.value, year, today, day.value)
   })
   const table = computed(() => monthTable(byMonth.value))
   const history = computed(() => monthHistory(byMonth.value))
