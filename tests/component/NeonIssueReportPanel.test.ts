@@ -41,7 +41,7 @@ it('preserves the draft but asks for fresh consent when reopened on another scre
   await wrapper.get<HTMLInputElement>('input[type="checkbox"]').setValue(true)
   await wrapper.get('form').trigger('submit')
   await flushPromises()
-  expect(wrapper.get('[role="status"]').text()).toContain('No se pudo crear la issue')
+  expect(wrapper.get('[role="status"]').text()).toBe('No se pudo guardar')
 
   await wrapper.setProps({ open: false })
   ui.setActiveSection('transactions')

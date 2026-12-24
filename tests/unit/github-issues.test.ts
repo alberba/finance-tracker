@@ -49,7 +49,7 @@ describe('límite de tiempo de GitHub', () => {
 
     await vi.advanceTimersByTimeAsync(8_000)
 
-    expect(settled).toHaveBeenCalledWith(expect.any(Error))
+    expect(settled).toHaveBeenCalledWith(expect.objectContaining({ maybeCreated: true }))
   })
 
   it.each([
@@ -252,10 +252,19 @@ describe('github issues service', () => {
     expect(fallbackBody).not.toHaveProperty('type')
   })
 
-  it('reintenta errores transitorios', async () => {
+  it('no repite el alta ante un 5xx, porque la issue pudo crearse', async () => {
+    const fakeFetch = vi.fn<typeof fetch>(async () => new Response('bad gateway', { status: 502 }))
+
+    const error = await captureError(createIssueFromWebReport(payload, env, fakeFetch))
+
+    expect(error.message).toContain('GitHub API devolvió 502')
+    expect(fakeFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('reintenta el alta si GitHub la rechaza por límite de frecuencia', async () => {
     const fakeFetch = vi
       .fn<typeof fetch>()
-      .mockResolvedValueOnce(new Response('busy', { status: 503 }))
+      .mockResolvedValueOnce(new Response('busy', { status: 429 }))
       .mockResolvedValueOnce(
         new Response(JSON.stringify({ number: 7, html_url: 'https://x/issues/7' }), {
           status: 201,

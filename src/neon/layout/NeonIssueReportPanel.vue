@@ -189,7 +189,7 @@ async function onSubmit(): Promise<void> {
     if (!result.ok) {
       submissionFailed.value = true
       observeReportOutcome('reports', 'reports-create-failed')
-      statusMessage.value = `No se pudo crear la issue: ${result.error}`
+      statusMessage.value = result.error
       return
     }
     statusMessage.value = ''

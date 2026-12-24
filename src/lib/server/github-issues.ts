@@ -24,7 +24,6 @@ import {
 import { uploadIssueAttachment } from './issue-attachments'
 import type { IssueReportPayload, ResolvedAttachment } from './issue-report-schema'
 
-const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504])
 const TYPE_RETRY_STATUS = new Set([400, 403, 404, 422])
 const MAX_RETRIES = 2
 const RETRY_DELAY_MS = 500
@@ -33,6 +32,8 @@ type ReportType = IssueReportPayload['type']
 
 export class GithubIssueError extends Data.TaggedError('GithubIssueError')<{
   message: string
+  /** GitHub no confirmó el alta, pero pudo haberla hecho. */
+  maybeCreated?: boolean
 }> {}
 
 interface IssueResponse {
@@ -59,16 +60,19 @@ function postIssue(
       const data = (await response.json().catch(() => null)) as IssueResponse['data']
       return { ok: response.ok, status: response.status, data }
     },
-    catch: () => new GithubIssueError({ message: 'No se pudo contactar con GitHub.' }),
+    catch: () =>
+      new GithubIssueError({ message: 'No se pudo contactar con GitHub.', maybeCreated: true }),
   }).pipe(
     Effect.timeout(GITHUB_TIMEOUT),
     Effect.catchTag('TimeoutError', () =>
-      Effect.fail(new GithubIssueError({ message: 'GitHub no respondió a tiempo.' })),
+      Effect.fail(
+        new GithubIssueError({ message: 'GitHub no respondió a tiempo.', maybeCreated: true }),
+      ),
     ),
   )
 }
 
-/** Retries only the statuses GitHub documents as transient. */
+/** Retries only a rate limit: after a 5xx GitHub may have created the issue already. */
 function postWithRetry(
   request: typeof fetch,
   token: string,
@@ -79,7 +83,7 @@ function postWithRetry(
   return Effect.gen(function* () {
     let response = yield* postIssue(request, token, owner, repo, body)
     let attempt = 0
-    while (attempt < MAX_RETRIES && RETRYABLE_STATUS.has(response.status)) {
+    while (attempt < MAX_RETRIES && response.status === 429) {
       yield* Effect.sleep(Duration.millis(RETRY_DELAY_MS * (attempt + 1)))
       response = yield* postIssue(request, token, owner, repo, body)
       attempt += 1
@@ -148,12 +152,16 @@ export function createIssueFromWebReport(
       response = yield* postWithRetry(request, token, owner, repo, base)
     }
     if (!response.ok) {
-      return yield* new GithubIssueError({ message: `GitHub API devolvió ${response.status}.` })
+      return yield* new GithubIssueError({
+        message: `GitHub API devolvió ${response.status}.`,
+        maybeCreated: response.status >= 500,
+      })
     }
     const { data } = response
     if (!Number.isSafeInteger(data?.number) || !data?.number || !data.html_url) {
       return yield* new GithubIssueError({
         message: 'Respuesta inválida al crear issue en GitHub.',
+        maybeCreated: true,
       })
     }
     return { number: data.number, url: data.html_url }

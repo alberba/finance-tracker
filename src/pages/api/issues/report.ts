@@ -9,7 +9,7 @@ import { reportScreenSchema } from '../../../lib/server/report-diagnostic-schema
 import { jsonResponse, requirePrincipal, withApiErrorHandling } from '../../../lib/server/api-auth'
 import { getRuntimeEnv } from '../../../lib/server/runtime-env'
 import { reportApiRouteFailure, reportReportSideFailure } from '../../../lib/server/error-tracking'
-import { createIssueFromWebReport } from '../../../lib/server/github-issues'
+import { createIssueFromWebReport, GithubIssueError } from '../../../lib/server/github-issues'
 import { parseIssueReportPayload } from '../../../lib/server/issue-report-schema'
 import { reportSubmissionLimiter } from '../../../lib/server/rate-limit'
 import { runHttp, runServer } from '../../../lib/server/runtime'
@@ -107,6 +107,10 @@ export const POST: APIRoute = async ({ request, locals }) =>
         route: ROUTE,
         status: 500,
       })
-      return jsonResponse({ ok: false, error: 'No se pudo crear la issue' }, 500)
+      const message =
+        error instanceof GithubIssueError && error.maybeCreated
+          ? 'GitHub no confirmó el reporte, pero pudo crearse. Compruébalo en GitHub antes de enviarlo otra vez.'
+          : 'No se pudo crear la issue'
+      return jsonResponse({ ok: false, error: message }, 500)
     }
   })

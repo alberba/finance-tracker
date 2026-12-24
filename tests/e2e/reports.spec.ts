@@ -141,6 +141,15 @@ test.describe('Reports E2E', () => {
     await expect(status).not.toContainText('Reporte creado:')
   })
 
+  test('no da por fallido un reporte que GitHub pudo crear', async ({ page, tracker }) => {
+    const error = 'GitHub no confirmó el reporte, pero pudo crearse.'
+    await page.route('**/api/issues/report', (route) =>
+      route.fulfill({ status: 500, json: { ok: false, error } }),
+    )
+    await tracker.submitIssueReport({ type: 'bug', summary: 'El guardado no persiste' })
+    await expect(tracker.issueReportStatus()).toHaveText(error)
+  })
+
   test('crea un reporte con solo resumen y avisa de la publicación antes de enviar', async ({
     page,
     tracker,
