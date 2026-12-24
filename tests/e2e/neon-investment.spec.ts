@@ -92,6 +92,9 @@ test.describe('Inversión', () => {
     await sheet.getByLabel('Comisión').fill('1')
     await sheet.getByRole('radio', { name: 'Venta' }).click()
     await sheet.getByRole('button', { name: 'Guardar venta' }).click()
+    // The account holds none: it asks first, and it can be saved anyway.
+    const question = page.getByRole('alertdialog', { name: '¿Guardar la venta?' })
+    await question.getByRole('button', { name: 'Guardar igualmente' }).click()
     await expect(sheet).toBeHidden()
     await expect(page.getByText('Movimiento de inversión guardado.')).toBeVisible()
 
@@ -100,6 +103,43 @@ test.describe('Inversión', () => {
     await page.locator('#dashboard').getByRole('button', { name: 'Apuntar', exact: true }).click()
     const other = page.getByRole('dialog', { name: 'Nuevo movimiento' })
     await expect(other.getByRole('radiogroup', { name: 'Tipo de movimiento' })).toBeVisible()
+  })
+
+  test('vender más títulos de los que había pregunta y ofrece la apertura que falta', async ({
+    page,
+    tracker,
+  }) => {
+    // Nothing before its records: only then an opening explains what a sale lacks.
+    await editScenarioState(page, (state) => {
+      for (const account of state.accounts)
+        if (account.kind === 'investment') account.openingBalance = 0
+      state.wealthSnapshots = []
+    })
+    await tracker.fillInvestmentMovement({
+      date: '2026-03-12',
+      time: '10:00',
+      side: 'sell',
+      symbol: 'NUEVO',
+      unitPrice: 200,
+      units: 10,
+      fee: 0,
+    })
+    const sheet = tracker.entrySheet
+    await sheet.getByRole('button', { name: 'Guardar venta' }).click()
+    const question = page.getByRole('alertdialog', { name: '¿Guardar la venta?' })
+    await expect(question).toContainText('No tienes títulos de NUEVO el 12 de marzo.')
+
+    await question.getByRole('button', { name: 'Registrar la apertura que falta' }).click()
+    await expect(sheet.getByLabel('Títulos')).toHaveValue('10')
+    await sheet.getByLabel('Precio', { exact: true }).fill('80')
+    await sheet.getByRole('button', { name: 'Guardar apertura' }).click()
+    await expect(sheet.getByLabel('Precio', { exact: true })).toHaveValue('200')
+    await sheet.getByRole('button', { name: 'Guardar venta' }).click()
+    await expect(sheet).toBeHidden()
+
+    await tracker.reload()
+    await tracker.openTransactions()
+    await expect(tracker.transactionRow('Venta 10 NUEVO')).toBeVisible()
   })
 
   test('avisa cuando el proveedor devuelve una cotización atrasada', async ({ page, tracker }) => {

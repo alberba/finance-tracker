@@ -196,6 +196,19 @@ describe('proposal for a month already over', () => {
 
     expect(november(state, {})).toMatchObject({ status: 'empty', value: 0 })
   })
+
+  it.each([
+    [120, 'partial', [{ kind: 'untitled-balance' }]],
+    [490, 'partial', [{ kind: 'untitled-balance' }]],
+    [520, 'empty', []],
+  ])('sold everything at %d after a close of 5.000 €: 0 is «%s»', (price, status, reasons) => {
+    const state = portfolio(
+      [buy('t1', '2026-09-05', 'plan', 10, 100), sell('t2', '2026-11-05', 'plan', 10, price)],
+      { wealthSnapshots: [{ id: 'oct', year: 2026, month: 10, balances: { broker: 5000 } }] },
+    )
+
+    expect(november(state, {})).toMatchObject({ status, value: 0, reasons })
+  })
 })
 
 describe('what keeps an account from closing at market (#703)', () => {

@@ -6,6 +6,7 @@ import { recoverFocus } from '../../../lib/client/focus'
 import type { TransactionType } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMovementsStore } from '../../../stores/movements'
+import { useDeletionNotice } from '../../entry/shortfall-text'
 import NeonButton from '../../ui/NeonButton.vue'
 import {
   BULK_TYPES,
@@ -47,7 +48,8 @@ watch(categories, (options) => {
 })
 
 // The confirmation keeps the figures it asked with.
-const confirming = ref<{ total: number; kept: number } | null>(null)
+const deletionNotice = useDeletionNotice()
+const confirming = ref<{ total: number; kept: number; notice: string } | null>(null)
 const deleteLabel = computed(() => {
   const total = confirming.value?.total ?? 0
   return `${total} ${total === 1 ? 'movimiento' : 'movimientos'}`
@@ -62,7 +64,11 @@ function follow(selector: string): void {
 
 function askDelete(): void {
   const total = editable.value.length
-  confirming.value = { total, kept: selected.value.length - total }
+  confirming.value = {
+    total,
+    kept: selected.value.length - total,
+    notice: deletionNotice(editable.value.map(({ id }) => id)),
+  }
   follow('[data-bulk-confirm] button')
 }
 
@@ -149,7 +155,7 @@ const selectClass =
       <p id="neon-bulk-confirm" class="text-[15px]">
         <strong class="font-extrabold">¿Eliminar {{ deleteLabel }}?</strong>{{ ' ' }}
         <span class="text-soft">
-          No se puede deshacer.
+          {{ confirming.notice }} No se puede deshacer.
           <template v-if="confirming.kept">
             {{ confirming.kept }}
             {{ confirming.kept === 1 ? 'importado se conserva' : 'importados se conservan' }}.

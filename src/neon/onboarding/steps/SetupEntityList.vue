@@ -53,10 +53,11 @@ async function submit(): Promise<void> {
     () => (saving.value = false),
   )
   if (!added) return
-  if (isAccounts && liquid.value) {
-    const created = rows.value.find((row) => row.name === createdName)
-    if (created) void settingsStore.setLiquidity(created.id, true)
-  }
+  const created = rows.value.find((row) => row.name === createdName)
+  if (created && isAccounts && liquid.value) void settingsStore.setLiquidity(created.id, true)
+  // With no symbol there is no price to close it at: its balance is written by hand.
+  if (created && !isAccounts && !symbol.value.trim())
+    void settingsStore.setManualClose(created.id, true)
   name.value = ''
   balance.value = ''
   symbol.value = ''

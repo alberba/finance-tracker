@@ -4,6 +4,7 @@ import { accountsOfKind } from '../../lib/accounts'
 import { formatMonthName } from '../../lib/format'
 import { parseMoneyInput, round2 } from '../../lib/number'
 import { accountLedgers, bookValue, monthEnd } from '../investment/account-ledger'
+import { buildRecordedValues } from '../investment/positions'
 import { accountValuesAt } from '../investment/calculations'
 import { todayAccountsAt, type InvestmentToday } from '../investment/investment-today'
 import { hasSnapshotBalances, snapshotsByMonth, wealthSnapshotOf } from '../../lib/wealth-snapshots'
@@ -114,10 +115,11 @@ export function buildWealthViewModel(
   const valuesAt = accountValuesAt(ledgers, today)
   // The calculated balance of the month leaves its own snapshot out: it is what
   // the month reads once that snapshot is removed.
+  const recorded = buildRecordedValues({ ...state, year }, month, ledgers)
   const calculated = (id: string) => {
     const at = monthEnd(year, month)
     const ledger = ledgers.get(id)
-    return ledger ? bookValue(ledger, at, at) : 0
+    return recorded.get(id) ?? (ledger ? bookValue(ledger, at, at) : 0)
   }
   const snapshots = snapshotsByMonth(state.wealthSnapshots, year)
 

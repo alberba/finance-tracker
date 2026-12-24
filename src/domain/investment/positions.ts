@@ -25,8 +25,10 @@ import {
   costOfHeld,
   sum,
   unquotedValues,
+  valuesAtCost,
   type AccountMove,
   type HeldCost,
+  type UnquotedValues,
 } from './unquoted-value'
 import {
   baseCurrencyOf,
@@ -250,7 +252,7 @@ function accountRecords(
   }
   return {
     moves: [
-      ...[...started].map(([instrumentId, { cost }]) => ({
+      ...[...started].map(([instrumentId, { cost, invested }]) => ({
         instrumentId,
         at: ACCOUNT_START,
         units: sum(
@@ -259,7 +261,7 @@ function accountRecords(
             .map((move) => move.units),
         ),
         cost,
-        amount: 0,
+        amount: invested,
       })),
       ...moves.filter((move) => !atStart(move)),
     ],
@@ -412,11 +414,53 @@ function hasBeenQuoted(state: State, moves: readonly AccountMove[], since: numbe
   )
 }
 
+interface RecordedValues extends UnquotedValues {
+  total: number
+  /** What was put into what has no instrument. */
+  otherInvested: number
+  /** What closing at 0 leaves out of the book value: the balance of a close no title explains. */
+  leftOut: number
+}
+
+/**
+ * What an account where nothing has been quoted is worth, by its records: what is left of
+ * what went in or, after a close, its book value shared as `unquotedValues` says. Never
+ * below 0. To close the month, what was held at the close before and is all sold is 0.
+ */
+function recordedValues(
+  ledger: AccountLedger,
+  at: number,
+  { moves, startingCash, holdings }: AccountRecords,
+  ignoredClose: number | undefined,
+): RecordedValues {
+  const close = latestClose(ledger, at, ignoredClose)
+  const closed = close.at !== ACCOUNT_START
+  const input = { startingCash, moves, unquoted: holdings.map(({ instrument }) => instrument.id) }
+  const parts = closed ? unquotedValues({ ...input, close }) : valuesAtCost(input)
+  const known = sum(parts.byInstrument.values()) + parts.other
+  const book = closed ? bookValue(ledger, at, ignoredClose) : known
+  const closing = ignoredClose !== undefined && !holdings.length
+  const total = Math.max(0, closing ? Math.min(known, book) : book)
+  // The parts follow the total: what is missing comes out of all of them.
+  const positive = sum(parts.byInstrument.values()) + Math.max(0, parts.other)
+  const scale = positive > 0 ? total / positive : 0
+  const byInstrument = new Map([...parts.byInstrument].map(([id, value]) => [id, value * scale]))
+  return {
+    total,
+    byInstrument,
+    other: Math.max(0, total - sum(byInstrument.values())),
+    otherInvested: closed
+      ? investedCapital(ledger, at) - sum(holdings.map(({ invested }) => invested))
+      : parts.other,
+    leftOut: Math.max(0, book) - total,
+  }
+}
+
 interface MarketReadingOptions extends Pick<PositionOptions, 'accountId' | 'fxRates' | 'ledgers'> {
   /**
    * To close the month: the only prices to use, instead of the quotes; an instrument
    * left out has none. It starts from the close before it, as if its own were not
-   * saved, and an account that sold all it had is worth nothing, not its result.
+   * saved, and an account that sold all it had is worth nothing.
    */
   closePrices?: UnitPrices
 }
@@ -425,13 +469,13 @@ interface MarketReadingOptions extends Pick<PositionOptions, 'accountId' | 'fxRa
  * What each investment account is worth at market at a month end (ADR 0013),
  * today's quotes by default. What has a price is worth units × price; the rest
  * keeps the value `unquotedValues` gives it, whatever the quoted part does. An
- * account where nothing has been quoted is worth its book value.
+ * account where nothing has been quoted is worth what `recordedValues` says.
  */
 function accountsAtMarket(
   state: State,
   month: Month,
   options: MarketReadingOptions,
-): Map<string, AccountToday> {
+): Map<string, AccountToday & { leftOut: number }> {
   const baseCurrency = baseCurrencyOf(state)
   const at = monthEnd(state.year, month)
   const context = { instruments: instrumentsById(state), baseCurrency, fxRates: options.fxRates }
@@ -445,32 +489,31 @@ function accountsAtMarket(
           baseCurrency,
           options.fxRates,
         )
-  const result = new Map<string, AccountToday>()
+  const result = new Map<string, AccountToday & { leftOut: number }>()
 
   for (const [accountId, ledger] of investmentLedgers(options.ledgers ?? accountLedgers(state))) {
     if (options.accountId !== undefined && accountId !== options.accountId) continue
-    const { moves, startingCash, holdings } = accountRecords(accountId, ledger, at, context)
+    const records = accountRecords(accountId, ledger, at, context)
+    const { moves, startingCash, holdings } = records
     const own = holdings.map((holding) => ({ holding, price: priceOf(holding) }))
     const close = latestClose(ledger, at, ignoredClose)
-    const rest = unquotedValues({
-      startingCash,
-      close,
-      moves,
-      unquoted: own
-        .filter(({ price }) => price.unit === null)
-        .map(({ holding }) => holding.instrument.id),
-    })
-    // Where nothing has been quoted the account's value is the known figure and the parts follow it.
-    const soldOut =
-      options.closePrices && !own.length && moves.some((move) => move.instrumentId !== null)
-    const book =
-      soldOut || hasBeenQuoted(state, moves, close.at) ? null : bookValue(ledger, at, ignoredClose)
-    const restTotal = sum(rest.byInstrument.values()) + rest.other
-    const scale = book === null ? 1 : restTotal > 0 ? Math.max(0, book) / restTotal : 0
+    const recorded = hasBeenQuoted(state, moves, close.at)
+      ? null
+      : recordedValues(ledger, at, records, ignoredClose)
+    const rest =
+      recorded ??
+      unquotedValues({
+        startingCash,
+        close,
+        moves,
+        unquoted: own
+          .filter(({ price }) => price.unit === null)
+          .map(({ holding }) => holding.instrument.id),
+      })
 
     const values = own.map(({ holding, price }) =>
       price.unit === null
-        ? (rest.byInstrument.get(holding.instrument.id) ?? 0) * scale
+        ? (rest.byInstrument.get(holding.instrument.id) ?? 0)
         : holding.units * price.unit,
     )
     const positions = own.map(({ holding, price }, index) =>
@@ -481,22 +524,46 @@ function accountsAtMarket(
       }),
     )
     // The total adds the parts before rounding them: it may be a cent away from what they show.
-    const positionsValue = sum(values)
-    const other = book === null ? rest.other : book - positionsValue
+    const value = recorded?.total ?? sum(values) + rest.other
     // What was sold out left its result in the account's capital, not in money with no instrument.
     const otherInvested =
-      book === null
-        ? startingCash +
-          sum(moves.filter((move) => move.instrumentId === null).map((move) => move.amount))
-        : investedCapital(ledger, at) - sum(own.map(({ holding }) => holding.invested))
+      recorded?.otherInvested ??
+      startingCash +
+        sum(moves.filter((move) => move.instrumentId === null).map((move) => move.amount))
     result.set(accountId, {
-      value: round2(positionsValue + other),
+      value: round2(value),
       quoted: own.some(({ price }) => price.unit !== null),
       positions: weighted(positions),
-      other: { accountId, invested: round2(otherInvested), value: round2(other) },
+      other: { accountId, invested: round2(otherInvested), value: round2(rest.other) },
+      leftOut: recorded?.leftOut ?? 0,
     })
   }
   return result
+}
+
+/**
+ * What the accounts where nothing has been quoted are worth at the end of a month of the
+ * state's year, by id, as if that month were not closed. The others are left out.
+ */
+export function buildRecordedValues(
+  state: State,
+  month: Month,
+  ledgers: AccountLedgers,
+): Map<string, number> {
+  const at = monthEnd(state.year, month)
+  const context = {
+    instruments: instrumentsById(state),
+    baseCurrency: baseCurrencyOf(state),
+    fxRates: undefined,
+  }
+  return new Map(
+    investmentLedgers(ledgers).flatMap(([accountId, ledger]) => {
+      const records = accountRecords(accountId, ledger, at, context)
+      return hasBeenQuoted(state, records.moves, latestClose(ledger, at, at).at)
+        ? []
+        : [[accountId, round2(recordedValues(ledger, at, records, at).total)] as const]
+    }),
+  )
 }
 
 /**
@@ -541,7 +608,8 @@ export interface CloseProposal {
   accountId: string
   /**
    * `priced`: everything in it has that day's price. `partial`: something has none, or
-   * one that may not be right, so `value` is an estimate to check. `unpriced`:
+   * one that may not be right, so `value` is an estimate to check; or it holds nothing
+   * and still keeps balance of its last close that no title explains. `unpriced`:
    * nothing to propose. `empty`: it holds nothing, so it is worth 0 even if its
    * movements add up to the result of what was sold.
    */
@@ -555,6 +623,43 @@ export interface CloseProposal {
    * unless it is kept by hand.
    */
   reasons: CloseReason[]
+}
+
+/** When the titles an opening has to add were held; null when none is missing. */
+function openingBefore(
+  ledger: AccountLedger,
+  startingCash: number,
+  counted: readonly LedgerMove[],
+  at: number,
+  instruments: InstrumentsById,
+): OpeningBefore | null {
+  // One that is there and names no instrument is told as that.
+  if (counted.some(({ tx }) => tx.side === 'opening' && !instruments.has(tx.instrumentId ?? '')))
+    return null
+  if (startingCash >= NEGLIGIBLE_AMOUNT) return { year: ledger.firstYear, month: 1 }
+  // Closed with a balance before anything was written down: it held something already.
+  const close = latestClose(ledger, at, at)
+  const known = close.at === ACCOUNT_START || counted.some((move) => move.at <= close.at)
+  return !known && close.value >= NEGLIGIBLE_AMOUNT ? monthAfter(close.at) : null
+}
+
+/**
+ * Whether an account held something before its records, by its opening balance or a close,
+ * and no opening says what: titles nobody wrote down are already in that money.
+ */
+export function hasUnexplainedBalance(
+  state: State,
+  accountId: string,
+  { year, month }: OpeningBefore,
+): boolean {
+  const ledger = accountLedgers(state).get(accountId)
+  if (!ledger) return false
+  const at = monthEnd(year, month)
+  const instruments = instrumentsById(state)
+  const context = { instruments, baseCurrency: baseCurrencyOf(state), fxRates: undefined }
+  const { startingCash } = accountRecords(accountId, ledger, at, context)
+  const counted = ledger.moves.filter((move) => move.at <= at)
+  return openingBefore(ledger, startingCash, counted, at, instruments) !== null
 }
 
 /**
@@ -615,7 +720,7 @@ export function buildCloseProposals(
     const withoutInstrument = counted.filter(
       (move) => hasUnits(move) && !instruments.has(move.tx.instrumentId ?? ''),
     )
-    const before = openingBefore(ledger, startingCash, counted)
+    const before = openingBefore(ledger, startingCash, counted, at, instruments)
     const sourceless = (position: AccountPosition) =>
       unconfirmed(position) && !instruments.get(position.instrumentId)?.provider
     const named = ({ instrumentId, symbol }: AccountPosition) => ({ instrumentId, symbol })
@@ -660,24 +765,8 @@ export function buildCloseProposals(
     ]
     return reasons.length ? reasons : [{ kind: 'untitled-balance' }]
   }
-
-  /** When the titles an opening has to add were held; null when none is missing. */
-  function openingBefore(
-    ledger: AccountLedger,
-    startingCash: number,
-    counted: readonly LedgerMove[],
-  ): OpeningBefore | null {
-    // One that is there and names no instrument is told as that.
-    if (counted.some(({ tx }) => tx.side === 'opening' && !instruments.has(tx.instrumentId ?? '')))
-      return null
-    if (startingCash >= NEGLIGIBLE_AMOUNT) return { year: ledger.firstYear, month: 1 }
-    // Closed with a balance before anything was written down: it held something already.
-    const close = latestClose(ledger, at, at)
-    const known = close.at === ACCOUNT_START || counted.some((move) => move.at <= close.at)
-    return !known && close.value >= NEGLIGIBLE_AMOUNT ? monthAfter(close.at) : null
-  }
   return [...accounts].map(([accountId, account]) => {
-    const { positions, quoted } = account
+    const { positions, quoted, leftOut } = account
     const other = listUninstrumented([account]).length > 0
     const complete =
       !other && positions.every((position) => !unconfirmed(position) && !splitSince(position))
@@ -687,7 +776,9 @@ export function buildCloseProposals(
         : 'partial'
       : positions.length || other
         ? 'unpriced'
-        : 'empty'
+        : leftOut >= NEGLIGIBLE_AMOUNT
+          ? 'partial'
+          : 'empty'
     return {
       accountId,
       status,

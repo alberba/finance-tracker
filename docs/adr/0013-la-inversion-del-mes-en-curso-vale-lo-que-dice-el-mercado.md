@@ -22,8 +22,13 @@ contable: si lo cotizado subía, lo demás bajaba lo mismo y el total no se mov�
 
 Esa regla vale para toda cuenta que tenga o haya tenido algo cotizado desde el último cierre, aunque
 ya no le quede ningún título: vender a precio de hoy no cambia el patrimonio. «Cotizado» incluye un
-instrumento con fuente de precio cuya cotización aún no ha llegado. El valor contable completo queda
-para las cuentas donde nada ha cotizado.
+instrumento con fuente de precio cuya cotización aún no ha llegado. Una cuenta
+donde nada ha cotizado vale lo que dicen sus apuntes, hoy y al cerrar el mes, sin bajar de 0:
+
+- **Sin ningún cierre**, lo que queda de lo que se puso. Los títulos vendidos que estaban apuntados salen
+  por lo que costaron: restar lo cobrado se llevaría la ganancia de lo demás. Los que nunca se apuntaron
+  salen por lo cobrado, del saldo inicial, que ya los incluía.
+- **Con un cierre**, su valor contable: el cierre más los movimientos posteriores.
 
 ## La línea temporal de una cuenta
 
@@ -64,7 +69,8 @@ Un mes sin cerrar propone el valor de cada cuenta de inversión con la misma sum
 - El precio está en títulos de hoy, con todos los splits aplicados. Un split no es un movimiento, así que no
   se sabe si la persona ha puesto al día sus títulos: si hubo uno después de comprar lo que aún tiene, la
   cuenta queda por revisar.
-- Una cuenta que lo ha vendido todo se cierra a 0, tenga o no fuente de precio.
+- Una cuenta que lo ha vendido todo se cierra a 0, tenga o no fuente de precio. Si no la tiene y hubo un
+  cierre antes, hoy enseña lo que queda de ese cierre; si queda algo, el 0 se propone por revisar.
 - Un mes cerrado no propone nada.
 
 La cuenta que queda por revisar o pendiente dice por qué (#703). Los motivos salen junto a la propuesta,
