@@ -149,29 +149,28 @@ useScreenDiagnostic('transactions', () => {
     checks.push('filters-none')
   }
   if (fold.value.hidden.length > 0) checks.push('registry-folded')
-  if (count(fold.value.shown) === 0) checks.push('registry-empty', 'insufficient')
+  if (!months.value.length) checks.push('registry-empty', 'insufficient')
   return { subview: 'registry', year: ui.txYear, month: ui.txFilterMonth, options, checks }
 })
 
 const day = useToday()
 const today = computed(() => todayISO(day.value))
-// The movements asked for alone show whatever their year; the summary stays in its own.
+// A search, an exact day and the movements asked for alone show whatever their year; the summary
+// stays in its own.
+const anyYear = computed(() =>
+  Boolean(ui.txFilters.search.trim() || extra.value.date || extra.value.only),
+)
 const ledgerYears = computed(() => {
-  const { only } = extra.value
-  if (!only) return [{ year: ui.txYear, groups: fold.value.shown }]
-  const asked = financialStateStore.transactions.filter((tx) => only.ids.includes(tx.id))
-  const years = new Set(asked.map((tx) => accountingYear(tx) ?? ui.txYear))
-  return [...years]
-    .toSorted((a, b) => b - a)
-    .map((year) => ({
-      year,
-      groups: narrowMonthGroups(
-        buildMonthGroups(asked, year, ui.txFilters, ui.txSort, (tx) =>
-          categoryNameOf(financialStateStore.state.categories, tx.categoryId),
-        ),
-        extra.value,
+  if (!anyYear.value) return [{ year: ui.txYear, groups: fold.value.shown }]
+  return movementsStore.years.map((year) => ({
+    year,
+    groups: narrowMonthGroups(
+      buildMonthGroups(financialStateStore.transactions, year, ui.txFilters, ui.txSort, (tx) =>
+        categoryNameOf(financialStateStore.state.categories, tx.categoryId),
       ),
-    }))
+      extra.value,
+    ),
+  }))
 })
 const months = computed(() =>
   ledgerYears.value.flatMap(({ year, groups: shownGroups }) =>
@@ -536,7 +535,7 @@ const reportOpen = ref(false)
             @show-older="revealOlder"
           />
           <NeonEmptyState v-else role="status">
-            {{ emptyLedgerText(ui.txYear, movementsStore.yearCount) }}
+            {{ emptyLedgerText(anyYear ? null : ui.txYear, movementsStore.yearCount) }}
             <template v-if="filtering" #action>
               <NeonButton @click="clearFilters">Limpiar filtros</NeonButton>
             </template>
