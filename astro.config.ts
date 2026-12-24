@@ -14,6 +14,7 @@ import svgLoader from 'vite-svg-loader'
 
 import { sentryAstro as sentry } from '@sentry/astro/integration'
 
+import { buildFiles } from './scripts/lib/astro-build-files'
 import { hoistTransitiveImports } from './scripts/lib/vite-hoist-transitive-imports'
 import { precompressDirectory } from './server/precompress.mjs'
 
@@ -110,6 +111,7 @@ export default defineConfig({
 
   integrations: [
     devVars,
+    buildFiles(),
     {
       // `server/node.mjs` serves these `.br`/`.gz` siblings instead of compressing per request.
       name: 'precompress-client-files',

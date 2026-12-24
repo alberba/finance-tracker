@@ -16,12 +16,24 @@ const APP_SHELL = [
 // What the installed app opens: the manifest's `start_url` and its shortcuts.
 const LAUNCH_PAGES = ['/', '/movimientos', '/inversion']
 
+// What each file of the build imports, and the section each route opens on
+// (`scripts/lib/astro-build-files.ts`).
+const BUILD_FILES = '/build-files.json'
+
+// On a stored page: the build it belongs to. Only a page stored with every file it starts with has it.
+const BUILD_HEADER = 'X-Build'
+
 // Cache reads ignore `Vary`: static assets can answer `Vary: Origin`, and the request that filled an entry need not carry
 // the same headers as the CORS font request that reads it. Entries are keyed by
 // URL.
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_VERSION).then((cache) => cache.addAll(APP_SHELL)))
+  event.waitUntil(
+    Promise.all([
+      caches.open(CACHE_VERSION).then((cache) => cache.addAll(APP_SHELL)),
+      completeLaunchPages().catch(() => undefined),
+    ]),
+  )
   self.skipWaiting()
 })
 
@@ -96,24 +108,89 @@ async function cacheResourceUrls(urls) {
   await Promise.allSettled(
     sameOriginUrls.map(async (url) => {
       const request = new Request(url, { credentials: 'same-origin' })
-      if (await cache.match(request, { ignoreVary: true })) {
-        return
-      }
+      const cached = await cache.match(request, { ignoreVary: true })
+      if (cached && (!isPage(cached) || isComplete(cached))) return
       const response = await fetch(request)
       if (response.ok && !response.redirected) {
-        await cache.put(request, response)
+        await store(cache, request, response)
       }
     }),
   )
 }
 
+/**
+ * The previous version of this worker stored pages without checking their files. Done on install,
+ * while that one still answers, so that nobody waits for it.
+ */
+async function completeLaunchPages() {
+  const cache = await caches.open(CACHE_VERSION)
+  const stored = await Promise.all(LAUNCH_PAGES.map((path) => cache.match(path)))
+  await cacheResourceUrls(LAUNCH_PAGES.filter((_path, index) => stored[index]))
+}
+
+function isPage(response) {
+  return Boolean(response.headers.get('Content-Type')?.includes('text/html'))
+}
+
+function isComplete(page) {
+  return page.headers.has(BUILD_HEADER)
+}
+
+function store(cache, request, response) {
+  return isPage(response) ? storePage(cache, request, response) : cache.put(request, response)
+}
+
+let pagesForgotten = 0
+let lastPageStored = Promise.resolve()
+
+/** One page at a time: during a deploy, two launches can bring different builds. */
+function storePage(cache, request, response) {
+  const forgotten = pagesForgotten
+  const stored = lastPageStored.then(async () => {
+    const html = await response.text()
+    const build = await (await fetch(BUILD_FILES, { cache: 'no-cache' })).json()
+    await cacheStartupFiles(cache, build, new URL(request.url).pathname, html)
+    // The login opened meanwhile: this page is the previous user's.
+    if (forgotten !== pagesForgotten) return
+    const headers = new Headers(response.headers)
+    headers.set(BUILD_HEADER, build.build)
+    await cache.put(request, new Response(html, { headers }))
+  })
+  lastPageStored = stored.catch(() => undefined)
+  return stored
+}
+
+/** Rejects unless every file the page starts with ends up in the cache. */
+async function cacheStartupFiles(cache, build, pathname, html) {
+  const startup = new Set(html.match(/\/_astro\/[^"'\s?&)]+\.(?:js|css)/g))
+  if (build.sections[pathname]) startup.add(build.sections[pathname])
+  // A set also iterates over what is added on the way.
+  for (const file of startup) {
+    if (!build.files[file]) throw new Error(`${file} is not from the build ${build.build}`)
+    for (const imported of build.files[file]) startup.add(imported)
+  }
+
+  const cached = new Set((await cache.keys()).map(({ url }) => new URL(url).pathname))
+  await Promise.all(
+    [...startup]
+      .filter((file) => !cached.has(file))
+      .map(async (file) => {
+        const request = new Request(new URL(file, self.location.origin))
+        const response = await fetch(request)
+        if (!response.ok || response.redirected) throw new Error(`${file}: ${response.status}`)
+        await cache.put(request, response)
+      }),
+  )
+}
+
 async function forgetPages() {
+  pagesForgotten += 1
   const cache = await caches.open(CACHE_VERSION)
   const requests = await cache.keys()
   await Promise.all(
     requests.map(async (request) => {
       const response = await cache.match(request, { ignoreVary: true })
-      if (response?.headers.get('Content-Type')?.includes('text/html')) await cache.delete(request)
+      if (response && isPage(response)) await cache.delete(request)
     }),
   )
 }
@@ -121,7 +198,7 @@ async function forgetPages() {
 /** Stores a copy without holding the response back until it is written. */
 function keepCopy(event, cache, response) {
   if (response.ok && !response.redirected) {
-    event.waitUntil(cache.put(event.request, response.clone()).catch(() => undefined))
+    event.waitUntil(store(cache, event.request, response.clone()).catch(() => undefined))
   }
 }
 
@@ -145,7 +222,8 @@ async function networkFirst(event) {
 async function launchPage(event) {
   const cache = await caches.open(CACHE_VERSION)
   const cached = await cache.match(event.request, { ignoreVary: true })
-  if (!cached) return networkFirst(event)
+  // A copy that may lack files is only for when there is no network.
+  if (!cached || !isComplete(cached)) return networkFirst(event)
   event.waitUntil(refreshLaunchPage(event, cache).catch(() => undefined))
   return cached
 }
@@ -161,10 +239,7 @@ async function refreshLaunchPage(event, cache) {
     return
   }
   if (!response.ok || response.redirected) return
-  // After a deploy the new page names new files: bring them before the page that needs them.
-  const html = await response.clone().text()
-  await cacheResourceUrls(html.match(/\/_astro\/[^"'\s?&)]+\.(?:js|css)/g) ?? [])
-  await cache.put(request, response)
+  await store(cache, request, response)
 }
 
 async function cacheFirst(event) {

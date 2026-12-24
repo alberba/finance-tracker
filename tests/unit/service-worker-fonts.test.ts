@@ -16,7 +16,8 @@ type QueryOptions = { ignoreVary?: boolean }
 class MemoryCache {
   private entries = new Map<string, { request: Request; response: Response }>()
 
-  async match(request: Request, options: QueryOptions = {}): Promise<Response | undefined> {
+  async match(target: Request | string, options: QueryOptions = {}): Promise<Response | undefined> {
+    const request = typeof target === 'string' ? new Request(new URL(target, ORIGIN)) : target
     const entry = this.entries.get(request.url)
     if (!entry) return undefined
     if (!options.ignoreVary) {
@@ -28,7 +29,8 @@ class MemoryCache {
     return entry.response.clone()
   }
 
-  async put(request: Request, response: Response): Promise<void> {
+  async put(target: Request | string, response: Response): Promise<void> {
+    const request = typeof target === 'string' ? new Request(new URL(target, ORIGIN)) : target
     this.entries.set(request.url, { request, response: response.clone() })
   }
 
@@ -148,7 +150,10 @@ describe('launch of the installed app', () => {
     const worker = startServiceWorker()
     vi.stubGlobal('fetch', network)
     const cache = await caches.open('any')
-    await cache.put(new Request(`${ORIGIN}/`), new Response('stored', HTML))
+    await cache.put(
+      new Request(`${ORIGIN}/`),
+      new Response('stored', { headers: { ...HTML.headers, 'X-Build': 'stored' } }),
+    )
     let response: Promise<Response> | undefined
     const work: Promise<unknown>[] = []
     worker.get('fetch')?.({
@@ -182,5 +187,169 @@ describe('launch of the installed app', () => {
 
     expect(await cache.match(new Request(`${ORIGIN}/`))).toBeUndefined()
     expect(client.navigate).toHaveBeenCalledWith(`${ORIGIN}/`)
+  })
+})
+
+describe('launches around a deploy', () => {
+  /** A build of the app: entry → shared chunk, and a lazy section that `/` opens on. */
+  function build(id: string) {
+    const file = (name: string) => `/_astro/${name}.${id}.js`
+    const files: Record<string, string[]> = {
+      [file('entry')]: [file('shared')],
+      [file('shared')]: [],
+      [file('dashboard')]: [file('chart')],
+      [file('chart')]: [],
+      [file('pdfmake')]: [],
+    }
+    return {
+      file,
+      files,
+      page: `<script src="${file('entry')}"></script>`,
+      manifest: { build: id, files, sections: { '/': file('dashboard') } },
+      startup: ['entry', 'shared', 'dashboard', 'chart'].map(file),
+    }
+  }
+  type Build = ReturnType<typeof build>
+
+  /** A server that a deploy replaces whole: the previous build's files are gone. */
+  function startApp(installed: Build) {
+    const listeners = startServiceWorker()
+    const server = { build: installed, online: true, missing: new Set<string>() }
+    vi.stubGlobal('fetch', async (target: Request | string) => {
+      if (!server.online) throw new TypeError('offline')
+      const { pathname } = new URL(target instanceof Request ? target.url : target, ORIGIN)
+      if (server.missing.has(pathname)) return new Response('', { status: 404 })
+      if (pathname === '/build-files.json') return Response.json(server.build.manifest)
+      if (pathname.startsWith('/_astro/')) {
+        return new Response('js', { status: pathname in server.build.files ? 200 : 404 })
+      }
+      return new Response(server.build.page, { headers: { 'Content-Type': 'text/html' } })
+    })
+
+    async function dispatch(type: string, event: object) {
+      const work: Promise<unknown>[] = []
+      let response: Promise<Response> | undefined
+      listeners.get(type)?.({
+        ...event,
+        respondWith: (promise: Promise<Response>) => {
+          response = promise
+        },
+        waitUntil: (promise: Promise<unknown>) => {
+          work.push(promise)
+        },
+      } as FetchEventLike)
+      const answer = await response
+      // Work may add more work while it runs.
+      for (const promise of work) await promise
+      return answer
+    }
+
+    const open = async (path = '/', mode: RequestCache = 'default') => {
+      const request = { url: `${ORIGIN}${path}`, method: 'GET', mode: 'navigate', cache: mode }
+      return (await dispatch('fetch', { request }))!.text()
+    }
+    const cachedFiles = async () =>
+      (await (await caches.open('any')).keys())
+        .map(({ url }) => new URL(url).pathname)
+        .filter((path) => path.startsWith('/_astro/'))
+        .sort()
+    return { server, dispatch, open, cachedFiles }
+  }
+
+  it('after a deploy, the next launch opens the new version without network', async () => {
+    const [a, b] = [build('a'), build('b')]
+    const { server, open, cachedFiles } = startApp(a)
+    await open()
+    server.build = b
+
+    expect(await open()).toBe(a.page)
+    server.online = false
+
+    expect(await open()).toBe(b.page)
+    expect(await cachedFiles()).toEqual(expect.arrayContaining(b.startup))
+    expect(await cachedFiles()).not.toContain(b.file('pdfmake'))
+  })
+
+  it.each([
+    ['a launch', 'default'],
+    ['a reload', 'no-cache'],
+  ] as const)(
+    '%s that cannot bring every file of the new version keeps the complete one',
+    async (_name, mode) => {
+      const [a, b] = [build('a'), build('b')]
+      const { server, open, cachedFiles } = startApp(a)
+      await open()
+      server.build = b
+      server.missing.add(b.file('chart'))
+      await open('/', mode)
+      server.online = false
+
+      expect(await open()).toBe(a.page)
+      expect(await cachedFiles()).toEqual(expect.arrayContaining(a.startup))
+    },
+  )
+
+  it('a page and a file list from different deploys do not replace the stored page', async () => {
+    const [a, b, c] = [build('a'), build('b'), build('c')]
+    const { server, open } = startApp(a)
+    await open()
+    server.build = { ...c, page: b.page }
+    await open()
+
+    expect(await open()).toBe(a.page)
+  })
+
+  it('a page stored by the previous worker, maybe incomplete, is completed when this one installs', async () => {
+    const [a, b] = [build('a'), build('b')]
+    const { server, dispatch, open } = startApp(b)
+    const cache = await caches.open('any')
+    await cache.put(
+      `${ORIGIN}/`,
+      new Response(a.page, { headers: { 'Content-Type': 'text/html' } }),
+    )
+
+    await dispatch('install', {})
+    server.online = false
+
+    expect(await open()).toBe(b.page)
+  })
+
+  it('a page never checked waits for the server instead of opening on missing files', async () => {
+    const [a, b] = [build('a'), build('b')]
+    const { open } = startApp(b)
+    const cache = await caches.open('any')
+    await cache.put(
+      `${ORIGIN}/`,
+      new Response(a.page, { headers: { 'Content-Type': 'text/html' } }),
+    )
+
+    expect(await open()).toBe(b.page)
+  })
+
+  it('a page still being stored when the login opens is not kept for the next user', async () => {
+    const { server, dispatch, open } = startApp(build('a'))
+    await open()
+    server.build = build('b')
+    const fetchNow = globalThis.fetch
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    let downloading = false
+    vi.stubGlobal('fetch', async (target: Request | string) => {
+      if (target instanceof Request && target.url.includes('/_astro/')) {
+        downloading = true
+        await held
+      }
+      return fetchNow(target)
+    })
+
+    const launch = open()
+    await vi.waitFor(() => expect(downloading).toBe(true))
+    await dispatch('fetch', {
+      request: { url: `${ORIGIN}/login`, method: 'GET', mode: 'navigate' },
+    })
+    release()
+    await launch
+
+    expect(await (await caches.open('any')).match('/')).toBeUndefined()
   })
 })

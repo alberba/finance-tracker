@@ -19,3 +19,13 @@ test('hydrates the workspace without client runtime errors', async ({ tracker })
     tracker.dashboardSection.getByRole('button', { name: 'Apuntar' }).first(),
   ).toBeEnabled()
 })
+
+test('opens without network after one visit, from the page the service worker stored', async ({
+  tracker,
+  context,
+}) => {
+  await tracker.expectStoredForOffline('/')
+  await context.setOffline(true)
+
+  await tracker.goto()
+})
