@@ -18,6 +18,7 @@ import {
   unbudgetedCategories,
 } from './month-view-model'
 import { undoPlanWrites } from './plan-undo'
+import { prepareTarget } from './prepare-view-model'
 
 export const ICON_REVIEW = 'M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11'
 export const ICON_PREPARE = 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15h6'
@@ -56,7 +57,7 @@ export function useMonthCover() {
   const chart = computed(() => spendChart(financialStateStore.state.transactions, position.value))
   const monthName = computed(() => formatMonthName(position.value.month).toLowerCase())
 
-  // The month just closed exists from February on; the next month, until November.
+  // The month just closed exists from February on.
   const entries = computed<Entry[]>(() => {
     const current = viewModel.value.currentMonth
     const list: Entry[] = []
@@ -75,7 +76,7 @@ export function useMonthCover() {
         undoLabel: `Deshacer la revisión de ${name.toLowerCase()}`,
       })
     }
-    const next = current >= 1 && current <= 11 ? asMonth(current + 1) : null
+    const next = prepareTarget(viewModel.value)?.month
     if (next) {
       const name = formatMonthName(next)
       const done = prepared.value?.month === next ? prepared.value : null

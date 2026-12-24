@@ -39,15 +39,18 @@ useScreenDiagnostic('budget', () => {
   const { view } = screens
   const subview = screen.value
   if (subview === 'year') return undefined
-  const month = {
-    month: () => monthPosition(view, screens.day).month,
-    review: () => reviewPosition(view)?.closed,
-    prepare: () => prepareTarget(view) ?? undefined,
+  const period = {
+    month: () => monthPosition(view, screens.day),
+    review: () => {
+      const position = reviewPosition(view)
+      return position && { year: view.year, month: position.closed }
+    },
+    prepare: () => prepareTarget(view),
   }[subview]()
-  if (month === undefined) return { subview, year: view.year, checks: ['insufficient'] }
-  return diagnoseBudget(view, financial.transactions, {
+  if (!period) return { subview, year: view.year, checks: ['insufficient'] }
+  return diagnoseBudget(screens.viewOf(period.year), financial.transactions, {
     subview,
-    months: [month],
+    months: [period.month],
     type: subview === 'month' ? 'expense' : undefined,
   })
 })

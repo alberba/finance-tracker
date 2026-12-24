@@ -1,6 +1,6 @@
 import type { BudgetRow, BudgetViewModel } from '../../../domain/budget/view-model'
 import { formatMoney, formatMonthName } from '../../../lib/format'
-import { ALL_MONTHS, asMonth, atMonth, type Month } from '../../../lib/month'
+import { asMonth, atMonth, type Month } from '../../../lib/month'
 import { round2 } from '../../../lib/number'
 import { MOVEMENT_TYPES } from '../../../domain/transactions/movement-types'
 import type { BudgetType } from '../../../scripts/types'
@@ -49,17 +49,30 @@ const GROUP_DEFS: Record<BudgetType, Pick<PrepareGroup, 'label' | 'swatch' | 'su
   investment: { label: 'Inversión', swatch: 'bg-lilac', subscriptions: false },
 }
 
-/** The month to prepare: the one after the month in progress; null in December, in a past year or in a future one. */
-export function prepareTarget(view: BudgetViewModel): Month | null {
-  if (view.currentMonth < 1 || view.currentMonth > 11) return null
-  return asMonth(view.currentMonth + 1)
+export interface PrepareTarget {
+  year: number
+  month: Month
+}
+
+/** The month to prepare: the one after the month in progress; null in a past year or in a future one. */
+export function prepareTarget({ year, currentMonth }: BudgetViewModel): PrepareTarget | null {
+  if (currentMonth === 12) return { year: year + 1, month: 1 }
+  const month = currentMonth < 1 ? null : asMonth(currentMonth + 1)
+  return month && { year, month }
 }
 
 function monthLower(month: Month): string {
   return formatMonthName(month).toLowerCase()
 }
 
-function buildRow(type: BudgetType, row: BudgetRow, current: Month, target: Month): PrepareRow {
+function buildRow(
+  type: BudgetType,
+  row: BudgetRow,
+  current: Month,
+  target: Month,
+  targetView: BudgetViewModel,
+): PrepareRow {
+  const planned = targetView.types[type].rows.find((r) => r.categoryId === row.categoryId)
   return {
     key: `${type}:${row.categoryId}`,
     type,
@@ -68,19 +81,26 @@ function buildRow(type: BudgetType, row: BudgetRow, current: Month, target: Mont
     label: row.label,
     average: row.average,
     current: atMonth(row.cells, current).planned,
-    stored: atMonth(row.cells, target).planned,
+    stored: planned ? atMonth(planned.cells, target).planned : 0,
   }
 }
 
-/** Every budget type as a group with its categories as rows; types without categories keep an empty group. */
-export function buildPrepareGroups(view: BudgetViewModel, target: Month): PrepareGroup[] {
+/**
+ * Every budget type as a group with its categories as rows; types without categories keep an empty
+ * group. `view` brings the history, and `targetView` the plan of the target month: in December, next year's.
+ */
+export function buildPrepareGroups(
+  view: BudgetViewModel,
+  target: Month,
+  targetView = view,
+): PrepareGroup[] {
   const current = asMonth(view.currentMonth) ?? 1
   return (Object.keys(GROUP_DEFS) as BudgetType[]).map((type) => ({
     type,
     id: type,
     ...GROUP_DEFS[type],
     income: MOVEMENT_TYPES[type].flow === 'in',
-    rows: view.types[type].rows.map((row) => buildRow(type, row, current, target)),
+    rows: view.types[type].rows.map((row) => buildRow(type, row, current, target, targetView)),
   }))
 }
 
@@ -223,32 +243,26 @@ export function barLabel(groups: readonly PrepareGroup[], figure: Split): string
   return `Reparto: ${parts.join(', ')}, sin destino ${shareText(free)}`
 }
 
-export interface BudgetWrite {
-  type: BudgetType
-  categoryId: string
-  month: Month
-  value: number
-}
-
 /**
- * The cells to write: for every row, the target month and, with `repeat`, the
- * months after it through December, wherever the stored plan differs from the value.
+ * The year's plans to save: for every row, its value in the target month and, with `repeat`, in the
+ * months after it through December.
  */
-export function cellsToWrite(
-  view: BudgetViewModel,
+export function plansToSave(
+  targetView: BudgetViewModel,
   groups: readonly PrepareGroup[],
   values: Record<string, number>,
   target: Month,
   repeat: boolean,
-): BudgetWrite[] {
+): { categoryId: string; plan: number[] }[] {
   const last = repeat ? 12 : target
   return allRows(groups).flatMap((row) => {
     const value = round2(values[row.key] ?? 0)
-    const stored = view.types[row.type].rows.find((r) => r.categoryId === row.categoryId)
+    const stored = targetView.types[row.type].rows.find((r) => r.categoryId === row.categoryId)
     if (!stored) return []
-    return ALL_MONTHS.filter((month) => month >= target && month <= last)
-      .filter((month) => Math.abs(atMonth(stored.cells, month).planned - value) >= 0.005)
-      .map((month) => ({ type: row.type, categoryId: row.categoryId, month, value }))
+    const plan = stored.cells.map(({ month, planned }) =>
+      month >= target && month <= last ? value : planned,
+    )
+    return [{ categoryId: row.categoryId, plan }]
   })
 }
 

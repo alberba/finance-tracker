@@ -4,7 +4,7 @@ import { seedHistory, seedReviewInOrder } from './budget-review'
 import { test, expect } from './fixtures'
 import type { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { blockSyncApi, expectSyncCommand } from './pages/sync'
-import { editScenarioState, readScenarioState } from './seed-sync'
+import { editScenarioState, readScenarioState, syncTestHeaders } from './seed-sync'
 
 /**
  * Presupuesto (#433), desktop. The clock sits on 20 March 2026, the newest month of the seed.
@@ -306,6 +306,90 @@ test.describe('Presupuesto al cambiar de año', () => {
 
 test.describe('Presupuesto en diciembre', () => {
   test.use({ fixedTime: '2026-12-20T12:00:00Z' })
+
+  const seedOcio = (page: Page) =>
+    editScenarioState(page, (state) => {
+      const ocio = state.categories.find((c) => c.kind === 'expense' && c.name === 'Ocio')!.id
+      state.budgetCells = ALL_MONTHS.map((month) => ({
+        categoryId: ocio,
+        year: 2026,
+        month,
+        amount: 100,
+      }))
+    })
+  const ocioIn = async (page: Page, year: number) => {
+    const { categories, budgetCells } = await readScenarioState(page)
+    const ocio = categories.find((c) => c.kind === 'expense' && c.name === 'Ocio')!.id
+    return ALL_MONTHS.map(
+      (month) =>
+        budgetCells.find((c) => c.categoryId === ocio && c.year === year && c.month === month)
+          ?.amount ?? 0,
+    )
+  }
+  const prepareJanuary = async (page: Page, amount: string) => {
+    await section(page).getByRole('button', { name: 'Preparar enero' }).click()
+    await expect(
+      section(page).getByRole('heading', { name: 'Presupuesto de enero', level: 1 }),
+    ).toBeVisible()
+    const field = section(page).getByRole('textbox', { name: 'Ocio en enero, en euros' })
+    // It starts from December's plan, not from the average.
+    await expect(field).toHaveValue('100')
+    await field.fill(amount)
+    await section(page).getByRole('button', { name: 'Guardar presupuesto' }).click()
+  }
+
+  test('prepara enero del año siguiente sin salir de este', async ({ page, tracker }) => {
+    await tracker.goto()
+    await seedOcio(page)
+    await tracker.openBudget()
+    await prepareJanuary(page, '135')
+    await expect(section(page).getByRole('status')).toHaveText('Guardado para enero.')
+
+    expect(await ocioIn(page, 2027)).toEqual([135, ...Array(11).fill(0)])
+    expect(await ocioIn(page, 2026)).toEqual(Array(12).fill(100))
+    await tracker.reload()
+    await tracker.openBudget()
+    await expect(section(page).getByText('Diciembre 2026 · día 20 de 31')).toBeVisible()
+  })
+
+  test('preparar enero no pisa lo que ya puso otro dispositivo', async ({
+    page,
+    tracker,
+    testUserEmail,
+  }) => {
+    await tracker.goto()
+    await seedOcio(page)
+    await tracker.openBudget()
+    const { categories } = await readScenarioState(page)
+    const reconnect = await blockSyncApi(page)
+    await prepareJanuary(page, '135')
+
+    const other = await page.request.post('/api/sync', {
+      headers: await syncTestHeaders(page.request, testUserEmail),
+      data: {
+        commands: [
+          {
+            commandId: 'otro-dispositivo-enero',
+            action: 'create',
+            entityType: 'budgetEntry',
+            data: {
+              id: 'otro-enero',
+              categoryId: categories.find((c) => c.kind === 'expense' && c.name === 'Ocio')!.id,
+              year: 2027,
+              month: 1,
+              amount: 200,
+              currency: 'EUR',
+            },
+          },
+        ],
+      },
+    })
+    expect(other.ok(), await other.text()).toBe(true)
+    await reconnect()
+    await tracker.reload()
+
+    expect(await ocioIn(page, 2027)).toEqual([200, ...Array(11).fill(0)])
+  })
 
   test('un año futuro no dice en qué día va', async ({ page, tracker }) => {
     await tracker.openSettings()

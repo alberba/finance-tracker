@@ -77,6 +77,13 @@ function press(name: string): Promise<void> {
   return found.trigger('click')
 }
 
+/** Opens one of the cover's entries, whose name carries its state too. */
+function pressEntry(name: string): Promise<void> {
+  const found = wrapper.findAll('button').find((item) => item.text().includes(name))
+  if (!found) throw new Error(`Sin «${name}» en la portada`)
+  return found.trigger('click')
+}
+
 /** What a report sent from the screen would say of it. */
 function reportedSection() {
   useUiStore().setActiveSection('budget')
@@ -95,9 +102,9 @@ function reportedSection() {
 }
 
 /** The twelve monthly limits of a category, from January. */
-const limits = (categoryId: string) =>
+const limits = (categoryId: string, year = 2026) =>
   ALL_MONTHS.map((month) =>
-    plannedAmount(useFinancialStateStore().budgetCells, categoryId, 2026, month),
+    plannedAmount(useFinancialStateStore().budgetCells, categoryId, year, month),
   )
 
 /** The app stays in the background past midnight and is opened again on 1 April. */
@@ -200,5 +207,48 @@ describe('Presupuesto con la app abierta al cambiar de mes', () => {
 
     expect(title()).toBe(before)
     expect(reportedSection()).toMatchObject({ subview: 'review', year: 2026, month: 2 })
+  })
+})
+
+describe('Presupuesto entre dos años', () => {
+  const plan = (categoryId: string, year: number, amount: number, months = ALL_MONTHS) =>
+    months.map((month) => ({ categoryId, year, month, amount }))
+  const spent = (categoryId: string, date: string, amount: number): Transaction => ({
+    ...lastNovember(categoryId),
+    id: `${categoryId}-${date}`,
+    date,
+    month: Number(date.slice(5, 7)) as Month,
+    amount,
+  })
+  /** Ocio spends 60 € a month, all through 2026. */
+  const ocio2026 = ALL_MONTHS.map((month) =>
+    spent('cat-ocio', `2026-${String(month).padStart(2, '0')}-10`, 60),
+  )
+  const accounts = [{ id: 'cuenta', kind: 'cash' as const, name: 'Cuenta', openingBalance: 0 }]
+
+  it('en diciembre se prepara enero del año siguiente, sin cambiar de año', async () => {
+    vi.setSystemTime(new Date(2026, 11, 20, 12))
+    mountSection('month', { accounts, transactions: ocio2026 })
+
+    await pressEntry('Preparar enero')
+    expect(title()).toBe('Presupuesto de enero')
+    await wrapper.get('input[inputmode="decimal"]').setValue('135')
+    await press('Guardar presupuesto')
+
+    expect(limits('cat-ocio', 2027)).toEqual([135, ...Array(11).fill(0)])
+    expect(limits('cat-ocio')).toEqual(Array(12).fill(100))
+    expect(useFinancialStateStore().year).toBe(2026)
+    await press('Este mes')
+    expect(wrapper.text()).toContain('Enero preparado')
+  })
+
+  it('en diciembre, preparar enero parte de lo que ya tenga guardado', async () => {
+    vi.setSystemTime(new Date(2026, 11, 20, 12))
+    mountSection('prepare', {
+      budgetCells: [...plan('cat-ocio', 2026, 100), ...plan('cat-ocio', 2027, 80, [1])],
+    })
+
+    const input = wrapper.get<HTMLInputElement>('input[inputmode="decimal"]')
+    expect(input.element.value).toBe('80')
   })
 })

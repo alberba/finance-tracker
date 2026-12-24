@@ -7,11 +7,11 @@ import { useNeonBudgetScreens } from './budget-screens'
 import {
   allRows,
   buildPrepareGroups,
-  cellsToWrite,
   defaultStart,
   freeFigures,
   hasAverage,
   hasSavedPlan,
+  plansToSave,
   prepareTarget,
   repeatLabel,
   savedSummary,
@@ -33,15 +33,21 @@ export function usePrepareSession() {
 
   const view = computed(() => screens.view)
   const target = computed(() => prepareTarget(view.value))
-  const groups = computed(() => (target.value ? buildPrepareGroups(view.value, target.value) : []))
+  /** The year of the month to prepare: in December, the next one. */
+  const targetView = computed(() =>
+    target.value && target.value.year !== view.value.year
+      ? screens.viewOf(target.value.year)
+      : view.value,
+  )
+  const groups = computed(() =>
+    target.value ? buildPrepareGroups(view.value, target.value.month, targetView.value) : [],
+  )
   const rows = computed(() => allRows(groups.value))
   const saved = computed(() => hasSavedPlan(groups.value))
 
   // The budget section unmounts when opening the subscriptions list.
   const { chosenStart, edited, drafts, repeat, confirmation } = toRefs(screens.prepareDraft)
-  watch([() => view.value.year, target], ([year, month]) => screens.setPreparePeriod(year, month), {
-    immediate: true,
-  })
+  watch(target, (period) => screens.setPreparePeriod(period), { immediate: true })
   const start = computed<StartMode>(() => {
     const chosen = chosenStart.value
     return chosen && (chosen !== 'saved' || saved.value) ? chosen : defaultStart(groups.value)
@@ -56,12 +62,12 @@ export function usePrepareSession() {
   const currentMonth = computed(() => asMonth(view.value.currentMonth) ?? 1)
   const currentName = computed(() => formatMonthName(currentMonth.value))
   const targetName = computed(() =>
-    target.value ? formatMonthName(target.value).toLowerCase() : '',
+    target.value ? formatMonthName(target.value.month).toLowerCase() : '',
   )
   const options = computed(() =>
     startOptions(currentMonth.value, saved.value, hasAverage(groups.value)),
   )
-  const repeatText = computed(() => (target.value ? repeatLabel(target.value) : null))
+  const repeatText = computed(() => (target.value ? repeatLabel(target.value.month) : null))
   const spendLegend = computed(() =>
     figure.value.groups.flatMap((g) => {
       const def = groups.value.find((x) => x.type === g.type)
@@ -109,19 +115,21 @@ export function usePrepareSession() {
   }
 
   function save(): void {
-    const month = target.value
-    if (!month) return
+    if (!target.value) return
+    const { year, month } = target.value
     const withRepeat = repeat.value && month < 12
-    for (const write of cellsToWrite(view.value, groups.value, values.value, month, withRepeat)) {
-      budgetStore.updateBudgetValue(write.categoryId, view.value.year, write.month, write.value)
-    }
+    budgetStore.saveBudgetPlans(
+      plansToSave(targetView.value, groups.value, values.value, month, withRepeat),
+      year,
+      // What another device already put in the new year stays, as when copying the plan.
+      { onlyIfMissing: year !== view.value.year },
+    )
     const summary = savedSummary(month, withRepeat)
     confirmation.value = `${summary}.`
     screens.prepared = { month, summary }
   }
 
   return {
-    view,
     target,
     groups,
     rows,

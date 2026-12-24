@@ -5,10 +5,10 @@ import type { Month } from '../../src/lib/month'
 import {
   barLabel,
   buildPrepareGroups,
-  cellsToWrite,
   defaultStart,
   freeFigures,
   hasAverage,
+  plansToSave,
   prepareTarget,
   repeatLabel,
   rowNote,
@@ -80,9 +80,12 @@ const groups = buildPrepareGroups(view, target)
 const comida = groups[1].rows[0]
 
 describe('prepareTarget', () => {
-  it('is the month after the one in progress, only inside the year', () => {
-    expect(prepareTarget(view)).toBe(11)
-    expect(prepareTarget(buildBudgetViewModel(state(false), new Date(2026, 11, 5)))).toBeNull()
+  it('is the month after the one in progress, also in December', () => {
+    expect(prepareTarget(view)).toEqual({ year: 2026, month: 11 })
+    expect(prepareTarget(buildBudgetViewModel(state(false), new Date(2026, 11, 5)))).toEqual({
+      year: 2027,
+      month: 1,
+    })
     expect(prepareTarget(buildBudgetViewModel(state(false), new Date(2027, 2, 5)))).toBeNull()
     expect(prepareTarget(buildBudgetViewModel(state(false), new Date(2025, 2, 5)))).toBeNull()
   })
@@ -214,28 +217,15 @@ describe('what is saved', () => {
     'investment:Fondos': 0,
   }
 
-  it('writes only the target month when it differs from the stored plan', () => {
-    expect(cellsToWrite(view, groups, values, 11, false)).toEqual([
-      { type: 'income', categoryId: 'Nómina', month: 11, value: 2000 },
-      { type: 'expense', categoryId: 'Comida', month: 11, value: 320 },
-    ])
+  const planOf = (repeat: boolean, categoryId: string, target: Month = 11) =>
+    plansToSave(view, groups, values, target, repeat).find((p) => p.categoryId === categoryId)?.plan
+
+  it('changes only the target month', () => {
+    expect(planOf(false, 'Comida')).toEqual([...Array(9).fill(300), 310, 320, 300])
   })
 
-  it('repeats through December where the plan differs', () => {
-    const writes = cellsToWrite(view, groups, values, 11, true)
-    expect(writes.filter((w) => w.categoryId === 'Comida').map((w) => w.month)).toEqual([11, 12])
-    // Hucha is 150 in December, so 0 is written there but not in November (already 0).
-    expect(writes.filter((w) => w.categoryId === 'Hucha').map((w) => w.month)).toEqual([12])
-  })
-
-  it('writes nothing when nothing changed', () => {
-    const same = {
-      'income:Nómina': 0,
-      'expense:Comida': 0,
-      'saving:Hucha': 0,
-      'investment:Fondos': 0,
-    }
-    expect(cellsToWrite(view, groups, same, 11, false)).toEqual([])
+  it('repeats through December, and leaves the months before', () => {
+    expect(planOf(true, 'Hucha', 8)).toEqual([...Array(7).fill(150), 0, 0, 0, 0, 0])
   })
 
   it('words the repeat option and the confirmation', () => {
