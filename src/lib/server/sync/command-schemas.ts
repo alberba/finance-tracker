@@ -57,6 +57,13 @@ const intInRange = (minimum: number, maximum: number) =>
   Schema.Int.check(Schema.isGreaterThanOrEqualTo(minimum), Schema.isLessThanOrEqualTo(maximum))
 const nonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 
+// Shared by the commands and the rows: a value the command let through and the row
+// did not would leave the user's whole bootstrap unreadable on every device.
+// The movement types are declared once (#629): a new one reaches both.
+const transactionType = Schema.Literals(TRANSACTION_TYPES)
+const accountKind = Schema.Literals(['cash', 'investment', 'liability'])
+const investmentSide = Schema.Literals(['buy', 'sell', 'opening'])
+
 /**
  * A catalog instrument definition (#622): creating a tracking link with a
  * typed symbol finds-or-creates the shared catalog row by (symbol, market);
@@ -206,7 +213,7 @@ const operationFields = {
   // instrument, never a loose symbol. Required on investment templates by the
   // repository, absent on the rest.
   instrumentId: optionalText,
-  side: optionalText,
+  side: Schema.optional(Schema.NullOr(investmentSide)),
   units: Schema.optional(nullableFinite),
   unitPrice: Schema.optional(nullableFinite),
   fee: Schema.optional(nullableFinite),
@@ -230,7 +237,7 @@ export const transactionOperationSchema = validator(
   Schema.Struct({
     // Catalog instrument id (#622): the only reference, no loose symbol.
     instrumentId: nonEmpty,
-    side: Schema.Literals(['buy', 'sell', 'opening']),
+    side: investmentSide,
     units: finite,
     unitPrice: finite,
     fee: finite,
@@ -244,7 +251,7 @@ export const transactionOperationSchema = validator(
 const entityCreateFields = {
   account: {
     name: nonEmpty,
-    kind: nonEmpty,
+    kind: accountKind,
     currency: nonEmpty,
     openingBalance: finite,
     isArchived: optionalBoolean,
@@ -252,7 +259,7 @@ const entityCreateFields = {
   },
   category: {
     name: nonEmpty,
-    kind: nonEmpty,
+    kind: transactionType,
     sortOrder: Schema.optional(int),
     emoji: optionalText,
   },
@@ -262,7 +269,7 @@ const entityCreateFields = {
     // A saving (cash account) or an investment (investment account) carries one; it travels
     // in the movement's own command (ADR 0007).
     destinationAccountId: optionalText,
-    type: nonEmpty,
+    type: transactionType,
     date: nonEmpty,
     description: optionalText,
     amount: finite,
@@ -290,7 +297,7 @@ const entityCreateFields = {
   },
   recurringRule: {
     name: nonEmpty,
-    type: nonEmpty,
+    type: transactionType,
     accountId: optionalText,
     destinationAccountId: optionalText,
     categoryId: optionalText,
@@ -315,7 +322,7 @@ const entityCreateFields = {
     dueDate: nonEmpty,
     // 1-12; `null` counts the pending in the month of its due date (#573).
     accountingMonth: Schema.optional(Schema.NullOr(intInRange(1, 12))),
-    type: optionalText,
+    type: Schema.optional(Schema.NullOr(transactionType)),
     description: optionalText,
     ...operationFields,
     transactionId: optionalText,
@@ -509,10 +516,6 @@ const optionalFlag = Schema.optional(flagValue)
 const optionalVersion = Schema.optional(nonNegativeInt)
 const monthLiteral = Schema.Literals([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
 const monthInRange = intInRange(1, 12)
-const investmentSide = Schema.Literals(['buy', 'sell', 'opening'])
-// The movement types are declared once (#629): a new one reaches the decoded rows.
-const transactionType = Schema.Literals(TRANSACTION_TYPES)
-const accountKind = Schema.Literals(['cash', 'investment', 'liability'])
 
 /** A nullable reference as the `State` names it: trimmed, empty becomes `null`. */
 const cleanId = (value: string | null | undefined): string | null => {

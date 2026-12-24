@@ -32,7 +32,7 @@ import type { SQLiteTable } from 'drizzle-orm/sqlite-core'
 
 import { query, type Database, type DatabaseError } from '../../../db/database'
 import { assertOwnedReferences } from '../../../db/repositories/shared'
-import { fromMinorUnits } from '../../money'
+import { fromMinorUnits, toCanonicalDecimal } from '../../money'
 import * as accountsRepository from '../../../db/repositories/accounts'
 import * as transactionsRepository from '../../../db/repositories/transactions'
 import * as subscriptionsRepository from '../../../db/repositories/subscriptions'
@@ -1758,7 +1758,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
             provider: optionalString(row.provider),
             quoteSymbol: optionalString(row.quoteSymbol),
             name: optionalString(row.name),
-            currency: optionalString(row.currency) ?? 'EUR',
+            currency: optionalString(row.currency) || 'EUR',
           }
         }),
       restore: (userId, input) => marketRepository.createUserInstrument(userId, input),
@@ -2282,10 +2282,14 @@ function optionalSide(value: unknown): ProviderOperationSide | null {
   return value === 'buy' || value === 'sell' ? value : null
 }
 
+/** Canonical, as it is stored; what is not a decimal stays as it came and the import skips its row. */
 function optionalDecimal(value: unknown): string | null {
-  if (typeof value === 'string') return value
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
-  return null
+  if (typeof value !== 'string' && typeof value !== 'number') return null
+  try {
+    return toCanonicalDecimal(value)
+  } catch {
+    return typeof value === 'string' ? value : null
+  }
 }
 
 function optionalCounts(value: unknown): Record<string, number> | null {

@@ -8,6 +8,8 @@ import * as pendingMovementsRepository from '../../../../src/db/repositories/pen
 import * as subscriptionsRepository from '../../../../src/db/repositories/subscriptions'
 import * as budgetEntriesRepository from '../../../../src/db/repositories/budget-entries'
 import { runWithDb } from '../../../../src/db/database'
+import { buildBootstrapPayload } from '../../../../src/lib/server/bootstrap-payload'
+import { parseSyncBootstrap } from '../../../../src/lib/client/sync-read-model'
 import * as goalsRepository from '../../../../src/db/repositories/goals'
 import * as wealthRepository from '../../../../src/db/repositories/wealth'
 import * as contributionsRepository from '../../../../src/db/repositories/contributions'
@@ -443,6 +445,12 @@ async function seedFullDataset(db: TestDatabase['db'], userId: string): Promise<
   )
 }
 
+/** The user's bootstrap as a device receives and decodes it; throws when a row is unreadable. */
+async function loadBootstrap(db: TestDatabase['db'], userId: string) {
+  const payload = await runWithDb(db, buildBootstrapPayload(userId))
+  return parseSyncBootstrap(JSON.parse(JSON.stringify(payload)))
+}
+
 function postJson(url: string, body: unknown): Request {
   return new Request(url, {
     method: 'POST',
@@ -771,6 +779,62 @@ describe('GET /api/data/export + POST /api/data/import', () => {
       await exportGET({ locals: { principal: targetPrincipal } } as never)
     ).json()
     expect(comparable(restored)).toEqual(comparable(exported))
+    const loaded = await loadBootstrap(testDb.db, target.id)
+    expect(loaded.accounts).toHaveLength(exported.accounts.length)
+  })
+
+  it.each([
+    ['accounts', { kind: undefined }],
+    ['categories', { kind: undefined }],
+    ['transactions', { type: 'transfer' }],
+    ['recurringRules', { type: 'transfer' }],
+    ['recurringRules', { side: 'swap' }],
+    ['pendingMovements', { type: 'transfer' }],
+    ['budgetEntries', { month: 0 }],
+    ['budgetEntries', { month: 13 }],
+    ['wealthSnapshots', { month: 0 }],
+    ['wealthSnapshots', { month: 13 }],
+    ['providerOperations', { quantity: 'mucho' }],
+  ])(
+    'omite la fila de %s con %o y el resto de la copia se puede cargar',
+    async (collection, invalid) => {
+      await seedFullDataset(testDb.db, principal.userId)
+      const { GET } = await import('../../../../src/pages/api/data/export')
+      const backup = (await (await GET({ locals: { principal } } as never)).json()) as Row
+      const rows = backup[collection] as Row[]
+      // A row of its own, so nothing else in the backup depends on it.
+      rows.push({ ...rows[0], id: 'invalid-row', ...invalid })
+      const target = await seedUser(testDb.db, 'invalid-row@example.com')
+
+      const { POST } = await import('../../../../src/pages/api/data/import')
+      const url = new URL('https://example.test/api/data/import?mode=replace')
+      const response = await POST({
+        request: postJson(url.href, backup),
+        locals: { principal: { ...principal, userId: target.id, email: target.email } },
+        url,
+      } as never)
+
+      expect(response.status).toBe(200)
+      expect((await response.json()).skipped).toEqual({ [collection]: 1 })
+      const loaded = await loadBootstrap(testDb.db, target.id)
+      expect(loaded[collection as 'accounts']).toHaveLength(rows.length - 1)
+    },
+  )
+
+  it('un instrumento de la copia sin moneda entra en euros, no con una moneda vacía ilegible', async () => {
+    const { POST } = await import('../../../../src/pages/api/data/import')
+    const url = new URL('https://example.test/api/data/import')
+    const response = await POST({
+      request: postJson(url.href, {
+        instruments: [{ id: 'fund', symbol: 'FUND', market: 'XETRA', type: 'fund', currency: '' }],
+        userInstruments: [{ id: 'link', instrumentId: 'fund' }],
+      }),
+      locals: { principal },
+      url,
+    } as never)
+    expect(response.status).toBe(200)
+    const loaded = await loadBootstrap(testDb.db, principal.userId)
+    expect(loaded.instruments).toMatchObject([{ symbol: 'FUND', currency: 'EUR' }])
   })
 
   it('remaps the occurrence↔movement link and preserves fulfilled history past rule deletion on import (#656)', async () => {
