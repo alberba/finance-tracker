@@ -423,14 +423,20 @@ class RehearsalDone extends Error {}
 
 /**
  * Throws `InvalidBackupError` if the backup of what the user has now could not
- * be imported again. It restores it for real, over their data, in a transaction
- * that is always undone.
+ * be imported again, or would lose accounts or movements on the way. It restores
+ * it for real, over their data, in a transaction that is always undone.
  */
 export async function assertBackupRestorable(db: Db, userId: string): Promise<void> {
   await runInTransaction(db, async (tx) => {
     // Through JSON, as the file goes.
     const backup = JSON.parse(JSON.stringify(await readBackup(tx, userId))) as Row
-    await restoreBackup(tx, userId, backup, { replace: true })
+    const { skipped } = await restoreBackup(tx, userId, backup, { replace: true })
+    const lost = (skipped.accounts ?? 0) + (skipped.transactions ?? 0)
+    if (lost > 0) {
+      throw new InvalidBackupError(
+        `La copia no podría devolverte ${lost} ${lost === 1 ? 'cuenta o movimiento' : 'cuentas o movimientos'}.`,
+      )
+    }
     throw new RehearsalDone()
   }).catch((error: unknown) => {
     if (!(error instanceof RehearsalDone)) throw error

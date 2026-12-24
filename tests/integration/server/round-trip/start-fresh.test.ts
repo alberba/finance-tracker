@@ -11,7 +11,10 @@ import * as syncRepository from '../../../../src/db/repositories/sync'
 import * as transactionsRepository from '../../../../src/db/repositories/transactions'
 import * as userSettingsRepository from '../../../../src/db/repositories/user-settings'
 import { runWithDb } from '../../../../src/db/database'
-import { accounts as accountsTable } from '../../../../src/db/schema'
+import {
+  accounts as accountsTable,
+  transactions as transactionsTable,
+} from '../../../../src/db/schema'
 import type { State } from '../../../../src/scripts/types'
 import { discardWorkBefore, openStorage } from '../../../helpers/client-storage'
 import { createTestPinia } from '../../../helpers/pinia'
@@ -246,6 +249,32 @@ describe('round trip: empezar de cero', () => {
       'No se pudo empezar de cero. La copia tiene una fila no válida en movimientos (Traspaso, 2026-03-02): La cuenta destino de un ahorro debe ser de efectivo.',
     )
     expect(await movements()).toHaveLength(2)
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('si al importar la copia se perdería un movimiento, no borra nada', async () => {
+    const broker = await runWithDb(
+      currentDb,
+      accountsRepository.create(trip.userId, {
+        name: 'Bróker',
+        kind: 'investment',
+        currency: 'EUR',
+        openingBalance: 0,
+      }),
+    )
+    // Old data: a purchase without its operation, which the import leaves out.
+    await currentDb
+      .update(transactionsTable)
+      .set({ type: 'investment', destinationAccountId: broker.id })
+      .where(eq(transactionsTable.userId, trip.userId))
+    const revision = await downloadBackup()
+
+    expect(await deleteAll(revision)).toBe('failed')
+
+    expect(toast()).toBe(
+      'No se pudo empezar de cero. La copia no podría devolverte 1 cuenta o movimiento.',
+    )
+    expect(await movements()).toHaveLength(1)
     expect(reload).not.toHaveBeenCalled()
   })
 
