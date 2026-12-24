@@ -209,7 +209,9 @@ test('aplica una fecha de inicio de otro año y la conserva al volver al Dashboa
   await expect(trigger).toHaveAccessibleName('Periodo de los gráficos: desde mayo 2025')
   await expect(trigger).toBeFocused()
   await expect(card(page, 'Patrimonio').getByRole('slider')).toHaveAccessibleName(/mayo 2025/)
-  await expect(card(page, 'Inversiones').getByRole('slider')).toHaveAccessibleName(/mayo 2025/)
+  await expect(
+    card(page, 'Inversiones').getByRole('slider', { name: /^Evolución/ }),
+  ).toHaveAccessibleName(/mayo 2025/)
 
   await tracker.openBudget()
   await tracker.openDashboard()
@@ -229,7 +231,9 @@ test.describe('a principios de año', () => {
     tracker,
   }) => {
     await expect(tracker.dashboardSection).toBeVisible()
-    const charts = ['Patrimonio', 'Inversiones'].map((name) => card(page, name).getByRole('slider'))
+    const charts = ['Patrimonio', 'Inversiones'].map((name) =>
+      card(page, name).getByRole('slider', { name: /^Evolución/ }),
+    )
     for (const chart of charts)
       await expect(chart).toHaveAccessibleName(/de enero 2026 a enero 2027/)
     await expect(card(page, 'Patrimonio').getByText('este mes')).toBeVisible()
@@ -343,10 +347,7 @@ test.describe('pasada la medianoche en Madrid, aún el día anterior en UTC', ()
   test('Inicio ya está en el mes nuevo', async ({ page, tracker }) => {
     await expect(tracker.dashboardSection).toBeVisible()
     await expect(
-      card(page, 'Te quedan')
-        .getByRole('group', { name: 'Gastos, últimos seis meses' })
-        .getByRole('button')
-        .last(),
-    ).toHaveAccessibleName(/^jul: /)
+      card(page, 'Te quedan').getByRole('slider', { name: 'Gastos, últimos seis meses' }),
+    ).toHaveAttribute('aria-valuetext', /^jul: /)
   })
 })

@@ -79,3 +79,32 @@ test('los menús se recorren con flechas y se cierran al salir con Tab', async (
   await page.keyboard.press('Tab')
   await expect(userMenu).toBeHidden()
 })
+
+test('en Inicio, las flechas recorren las barras y mueven un widget varias veces', async ({
+  page,
+  tracker,
+}) => {
+  const home = tracker.dashboardSection
+  const spending = home.getByRole('slider', { name: 'Gastos, últimos seis meses' })
+  await expect(spending).toHaveAttribute('aria-valuetext', /^mar: /)
+  await spending.press('ArrowLeft')
+  await expect(spending).toHaveAttribute('aria-valuetext', /^feb: /)
+  const february = (await spending.getAttribute('aria-valuetext'))!.replace('feb: ', '')
+  await expect(spending.locator('..')).toContainText(february)
+
+  const shares = home.getByRole('slider', { name: 'Reparto de la cartera' })
+  const first = (await shares.getAttribute('aria-valuetext'))!
+  await shares.press('ArrowRight')
+  await expect(shares).not.toHaveAttribute('aria-valuetext', first)
+
+  await home.getByRole('button', { name: 'Editar distribución', exact: true }).click()
+  const widget = home.getByRole('group', { name: /^Te quedan\. Flechas/ })
+  await widget.focus()
+  const top = () => home.locator('[data-widget="month"]').boundingBox()
+  for (let press = 0; press < 2; press += 1) {
+    const before = (await top())!.y
+    await page.keyboard.press('ArrowDown')
+    await expect.poll(async () => (await top())!.y).toBeGreaterThan(before)
+    await expect(widget).toBeFocused()
+  }
+})
