@@ -15,20 +15,23 @@ Una cuenta vale hoy la suma de tres partes:
 2. **Lo que no cotiza**, por instrumento.
 3. **Lo que no tiene instrumento.**
 
-Las dos últimas tienen un valor propio: su parte del último cierre (o del saldo inicial), en
-proporción a lo que costó lo que la cuenta tenía entonces, más sus propios movimientos desde ese
-cierre. La alternativa, el reparto de antes, les daba lo que la cotización de hoy dejaba del valor
-contable: si lo cotizado subía, lo demás bajaba lo mismo y el total no se movía.
+Las dos últimas tienen un valor propio, que no depende de lo que cotiza:
 
-Esa regla vale para toda cuenta que tenga o haya tenido algo cotizado desde el último cierre, aunque
-ya no le quede ningún título: vender a precio de hoy no cambia el patrimonio. «Cotizado» incluye un
-instrumento con fuente de precio cuya cotización aún no ha llegado. Una cuenta
-donde nada ha cotizado vale lo que dicen sus apuntes, hoy y al cerrar el mes, sin bajar de 0:
-
+- **Con un cierre**, su parte del último, en proporción a lo que costó lo que la cuenta tenía entonces,
+  más sus propios movimientos desde ese cierre.
 - **Sin ningún cierre**, lo que queda de lo que se puso. Los títulos vendidos que estaban apuntados salen
   por lo que costaron: restar lo cobrado se llevaría la ganancia de lo demás. Los que nunca se apuntaron
-  salen por lo cobrado, del saldo inicial, que ya los incluía.
-- **Con un cierre**, su valor contable: el cierre más los movimientos posteriores.
+  salen por lo cobrado, del saldo inicial, que ya los incluía. Así, comprar algo que cotiza no cambia lo
+  que vale lo demás.
+
+La alternativa, el reparto de antes, les daba lo que la cotización de hoy dejaba del valor
+contable: si lo cotizado subía, lo demás bajaba lo mismo y el total no se movía.
+
+Con un cierre, esa regla vale para toda cuenta que tenga o haya tenido algo cotizado desde entonces,
+aunque ya no le quede ningún título: vender a precio de hoy no cambia el patrimonio. «Cotizado» incluye un
+instrumento con fuente de precio cuya cotización aún no ha llegado; sin ningún cierre, mientras llega vale
+lo que costó. Una cuenta cerrada donde nada ha cotizado desde entonces vale su valor contable, hoy y al
+cerrar el mes: el cierre más los movimientos posteriores, sin bajar de 0.
 
 ## La línea temporal de una cuenta
 
@@ -111,6 +114,7 @@ llevan una marca propia, «a mano», que calla los motivos y nada más.
   guardar el cambio se convierte con el tipo de hoy, así que lo puesto en esa posición varía con él.
 - Un mes pasado sin cierre usa el valor contable, que puede quedar negativo si en él se vendió todo con
   ganancia.
-- Un Instrumento sin fuente de precio cuenta hoy como no cotizado y sale del cierre. El precio de su
-  última operación ([ADR 0012](0012-el-instrumento-es-simbolo-y-mercado-y-la-cuenta-va-en-cada-movimiento.md))
-  queda para las posiciones de un mes pasado: el cierre lo apunta la persona y es más reciente.
+- Un Instrumento sin fuente de precio cuenta hoy como no cotizado y sale del cierre o, sin ninguno, de su
+  coste. El precio de su última operación
+  ([ADR 0012](0012-el-instrumento-es-simbolo-y-mercado-y-la-cuenta-va-en-cada-movimiento.md)) queda para
+  las posiciones de un mes pasado: el cierre lo apunta la persona y es más reciente.
