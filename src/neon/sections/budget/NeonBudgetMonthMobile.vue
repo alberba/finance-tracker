@@ -8,8 +8,8 @@ import NeonBudgetCategoryDetail from './NeonBudgetCategoryDetail.vue'
 import NeonBudgetSpendChart from './NeonBudgetSpendChart.vue'
 import NeonCents from './NeonCents.vue'
 import { ICON_PREPARE, ICON_REVIEW, useMonthCover } from './month-session'
-import { categoryAria, isWarning, STATUS_LABEL } from './month-view-model'
-import { closeVerdict, suggestionLine } from './review-view-model'
+import { categoryAria, figureEms, isWarning, STATUS_LABEL } from './month-view-model'
+import { closeVerdict, SKIPS_MONTHS_NOTE, suggestionLine } from './review-view-model'
 import { useReviewSession } from './review-session'
 
 // «Este mes» in the mobile frame (artboard «Presupuesto · móvil · Pixel 10»,
@@ -40,19 +40,21 @@ const review = useReviewSession()
 const RING = 2 * Math.PI * 21
 const ICON_YEAR = 'M4 5h16v14H4zM4 10h16M4 14.5h16M9.3 5v14M14.6 5v14'
 
-// The close card offers the suggestions of the closed month until it is reviewed.
+// The close card offers the suggestions of the closed month until it is reviewed. Without a plan in
+// some month of the new year, accepting them would also copy last year's: «Revisar» says so before.
 const closing = computed(() =>
   review.position.value && !review.applied.value && review.exceptions.value.length
     ? {
         kicker: `${review.monthName.value} cerrado`,
         verdict: closeVerdict(review.categories.value, review.monthName.value),
         line: suggestionLine(review.exceptions.value),
+        skipsMonths: review.exceptions.value.some((category) => category.skipsMonths),
       }
     : null,
 )
 // Accepting and undoing swap the card for the other one, and its button goes with it.
-function settle(act: () => void): void {
-  act()
+async function settle(act: () => Promise<void>): Promise<void> {
+  await act()
   void nextTick(() => recoverFocus())
 }
 const reviewed = computed(() => (review.applied.value ? screens.reviewed : null))
@@ -102,11 +104,12 @@ function dash(fill: number): string {
         {{ closing.verdict }}
       </span>
       <span class="text-soft text-[15px]">{{ closing.line }}</span>
+      <span v-if="closing.skipsMonths" class="text-muted text-[13px]">{{ SKIPS_MONTHS_NOTE }}</span>
     </div>
     <div class="gap-sibling flex">
       <NeonButton class="flex-1" @click="screens.go('review')">Revisar</NeonButton>
       <NeonButton
-        v-if="review.from.value"
+        v-if="review.from.value && !review.copied.value.length"
         class="flex-1"
         variant="primary"
         @click="settle(review.acceptAll)"
@@ -173,18 +176,23 @@ function dash(fill: number): string {
   </div>
 
   <section aria-label="Lo que queda este mes" class="grid min-w-0 grid-cols-2">
-    <div class="gap-bond pe-sibling grid min-w-0">
+    <!-- An amount too long for its column is set smaller, not over the one beside it. -->
+    <div class="gap-bond pe-sibling @container grid min-w-0">
       <span class="text-muted text-[14px]">Libre hasta el {{ position.days }}</span>
       <span
-        class="font-display text-[38px] leading-[1.05] font-bold tracking-[-0.035em]"
+        class="font-display text-[length:min(38px,(100cqi+var(--spacing-sibling))/var(--figure-ems))] leading-[1.05] font-bold tracking-[-0.035em]"
+        :style="{ '--figure-ems': figureEms(formatMoney(hero.free), 0.42) }"
         data-budget-free
       >
         <NeonCents :text="formatMoney(hero.free)" />
       </span>
     </div>
-    <div class="border-line gap-item ps-group grid min-w-0 content-center border-s">
+    <div class="border-line gap-item ps-group @container grid min-w-0 content-center border-s">
       <span class="text-muted text-[14px]">Gastado este mes</span>
-      <span class="font-display text-[22px] font-semibold tracking-[-0.02em]">
+      <span
+        class="font-display text-[length:min(22px,100cqi/var(--figure-ems))] font-semibold tracking-[-0.02em]"
+        :style="{ '--figure-ems': figureEms(formatMoney(chart.total)) }"
+      >
         {{ formatMoney(chart.total) }}
       </span>
       <span class="text-muted text-[13px]">de {{ formatMoney(hero.planned) }} previstos</span>
