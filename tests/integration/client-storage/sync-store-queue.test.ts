@@ -434,6 +434,78 @@ describe('useSyncStore — queue never stays poisoned (audit §2)', () => {
     expect(steps).toEqual([2])
     expect(applied).toEqual([1, 2])
   })
+
+  it.each([
+    { when: 'con la página abierta', reload: false, pending: ['pendiente'] },
+    { when: 'tras recargar', reload: true, pending: ['pendiente'] },
+    { when: 'tras recargar sin nada pendiente', reload: true, pending: [] },
+  ])(
+    'si el servidor vuelve a una copia anterior, adopta sus datos y envía lo pendiente ($when)',
+    async ({ reload, pending }) => {
+      const account = {
+        id: 'acc-1',
+        kind: 'cash',
+        currency: 'EUR',
+        openingBalance: 0,
+        isArchived: false,
+        isManualClose: false,
+        version: 1,
+      }
+      let server = { revision: 100, name: 'Corriente nueva', up: true }
+      const sent: string[] = []
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string, init?: RequestInit) => {
+          if (url === '/api/bootstrap')
+            return json({
+              ...EMPTY_BOOTSTRAP,
+              revision: server.revision,
+              accounts: [{ ...account, name: server.name }],
+            })
+          if (url.startsWith('/api/changes'))
+            return json({ revision: server.revision, changes: [] })
+          if (!server.up) return json({}, 503)
+          const { commands } = JSON.parse(String(init?.body))
+          sent.push(...commands.map((c: { commandId: string }) => c.commandId))
+          return json({
+            results: commands.map((c: { commandId: string }) => ({
+              commandId: c.commandId,
+              status: 'noop',
+            })),
+            revision: server.revision,
+            halted: false,
+          })
+        }),
+      )
+      let store = useSyncStore()
+      await store.init(userId)
+
+      server = { ...server, up: false }
+      for (const commandId of pending) {
+        await store.enqueueCommand({ action: 'noop', commandId })
+        await vi.waitFor(() => expect(store.syncStatus).toBe('error'))
+      }
+
+      server = { revision: 90, name: 'Corriente de la copia', up: true }
+      if (reload) {
+        await store.dispose()
+        setActivePinia(createTestPinia())
+        store = useSyncStore()
+        await store.init(userId)
+      } else {
+        await store.syncNow()
+      }
+
+      await vi.waitFor(async () => expect(await queued()).toHaveLength(0))
+      expect(sent).toEqual(pending)
+      expect(store.syncStatus).toBe('idle')
+      expect(store.revision).toBe(90)
+      expect(useFinancialStateStore().accounts.map(({ name }) => name)).toEqual([
+        'Corriente de la copia',
+      ])
+      await store.dispose()
+    },
+  )
 })
 
 describe('logout and session expiry preserve queued work', () => {

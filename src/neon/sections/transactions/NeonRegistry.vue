@@ -483,6 +483,7 @@ const reportOpen = ref(false)
             v-if="months.length"
             :months="visibleMonths"
             :untitled-month="desktopFrame ? undefined : untitledMonth"
+            :summed-month="desktopFrame ? ledgerMonthKey(ui.txYear, ui.txFilterMonth) : undefined"
             :flat="!desktopFrame"
             :more-label="moreLabel"
             :older-label="olderLabel"

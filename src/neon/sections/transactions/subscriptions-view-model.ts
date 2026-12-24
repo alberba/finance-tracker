@@ -10,8 +10,8 @@ import type { Category, Subscription, SubscriptionFrequency } from '../../../scr
 
 // What the new «Suscripciones» tab shows (artboard «Movimientos», second
 // tab): a table that compares them by what they cost per month and, in the
-// aside, the monthly commitment, the charges of the next 12 months and the
-// next charge of each. Pure functions over the shared analysis.
+// aside, the monthly commitment and the charges of the next 12 months. Pure
+// functions over the shared analysis.
 
 export const FREQUENCY_OPTIONS: ReadonlyArray<{ value: SubscriptionFrequency; label: string }> = [
   { value: 'weekly', label: 'Semanal' },
@@ -55,8 +55,8 @@ export interface SubscriptionRowView {
 const NEXT_CHARGE_HORIZON_DAYS = 400
 
 /**
- * One row per subscription: the active ones by what they cost per month
- * (largest first), then the paused ones by name.
+ * One row per subscription: the active ones by their next charge, then the
+ * paused ones by name.
  */
 export function subscriptionRows(
   subscriptions: Subscription[],
@@ -67,16 +67,19 @@ export function subscriptionRows(
 ): SubscriptionRowView[] {
   const horizon = addDays(today, NEXT_CHARGE_HORIZON_DAYS)
   return subscriptions
+    .map((subscription) => ({
+      subscription,
+      charge: subscription.active
+        ? projectSubscriptionCharges([subscription], today, horizon)[0]
+        : undefined,
+    }))
     .toSorted(
       (a, b) =>
-        Number(b.active) - Number(a.active) ||
-        (a.active ? monthlyEquivalent(b) - monthlyEquivalent(a) : 0) ||
-        a.name.localeCompare(b.name, 'es'),
+        Number(b.subscription.active) - Number(a.subscription.active) ||
+        (a.charge?.daysUntilCharge ?? Infinity) - (b.charge?.daysUntilCharge ?? Infinity) ||
+        a.subscription.name.localeCompare(b.subscription.name, 'es'),
     )
-    .map((subscription) => {
-      const charge = subscription.active
-        ? projectSubscriptionCharges([subscription], today, horizon)[0]
-        : undefined
+    .map(({ subscription, charge }) => {
       const amount = formatMoney(subscription.amount, currency)
       const cadence = CHARGE_CADENCE[subscription.frequency]
       return {
@@ -102,14 +105,6 @@ export function inTime(days: number): string {
   return `en ${Math.round(days / 30.44)} meses`
 }
 
-export interface UpcomingView {
-  id: string
-  date: string
-  name: string
-  when: string
-  amount: string
-}
-
 export interface MonthChargesView {
   /** «2026-12». */
   key: string
@@ -131,12 +126,11 @@ export interface SubscriptionsSummary {
   line: string
   /** «Dejas de pagar 258,00 € al año», or empty without paused ones. */
   paused: string
-  /** What the active ones charge in each of the next 12 months, this one first. */
+  /**
+   * What the active ones charge in each of the next 12 months, this one first;
+   * empty when every whole month costs the same and what is left of this one no more.
+   */
   months: MonthChargesView[]
-  /** Labels the first bar when it covers only the remaining days of this month. */
-  partialMonth: string
-  /** The upcoming charges in date order, including repeats. */
-  upcoming: UpcomingView[]
 }
 
 const MONTH_LABELS = [
@@ -167,7 +161,6 @@ const MONTH_NAMES = [
   'Noviembre',
   'Diciembre',
 ]
-const UPCOMING_SHOWN = 4
 
 export function subscriptionsSummary(
   subscriptions: Subscription[],
@@ -198,7 +191,12 @@ export function subscriptionsSummary(
   const max = Math.max(...totals.map((item) => item.total))
   const min = Math.min(...totals.map((item) => item.total))
 
+  // This month only counts its remaining days.
   const partialMonth = day > 1 ? `Resto de ${MONTH_NAMES[month - 1].toLowerCase()}` : ''
+  const wholeMonths = totals.slice(partialMonth ? 1 : 0)
+  const flat =
+    wholeMonths.every((item) => item.total === wholeMonths[0].total) &&
+    totals[0].total <= wholeMonths[0].total
 
   return {
     monthly: formatMoney(analysis.monthlyCommitment, currency),
@@ -207,8 +205,7 @@ export function subscriptionsSummary(
     paused: analysis.pausedCount
       ? `Dejas de pagar ${formatMoney(analysis.pausedAnnualAmount, currency)} al año`
       : '',
-    partialMonth,
-    months: totals.map((item, index) => {
+    months: (flat ? [] : totals).map((item, index) => {
       const amount = formatMoney(item.total, currency)
       const name = index === 0 && partialMonth ? partialMonth : MONTH_NAMES[item.monthIndex]
       return {
@@ -220,13 +217,6 @@ export function subscriptionsSummary(
         peak: max > min && item.total === max,
       }
     }),
-    upcoming: charges.slice(0, UPCOMING_SHOWN).map((charge) => ({
-      id: charge.id,
-      date: formatDayMonth(charge.date),
-      name: charge.name,
-      when: inTime(charge.daysUntilCharge),
-      amount: formatMoney(charge.amount, currency),
-    })),
   }
 }
 
@@ -245,21 +235,32 @@ export interface SubscriptionDetailField {
 export function subscriptionFields(
   subscription: Subscription,
   accountName: (id: string) => string,
+  today: string,
   currency = 'EUR',
   categories: readonly Category[] = [],
 ): SubscriptionDetailField[] {
+  const [charge, following] = projectSubscriptionCharges(
+    [subscription],
+    today,
+    addDays(today, NEXT_CHARGE_HORIZON_DAYS),
+  )
+  const next = [
+    formatDayMonth(charge?.date ?? subscription.nextChargeDate),
+    // Without its year, a date further than one away reads as the wrong one.
+    following && following.daysUntilCharge <= 365 && `después, ${formatDayMonth(following.date)}`,
+  ]
   return [
     { label: 'Importe', value: formatMoney(subscription.amount, currency) },
     { label: 'Frecuencia', value: FREQUENCY_LABEL[subscription.frequency] },
-    { label: 'Al mes', value: formatMoney(monthlyEquivalent(subscription), currency) },
+    ...(subscription.frequency === 'monthly'
+      ? []
+      : [{ label: 'Al mes', value: formatMoney(monthlyEquivalent(subscription), currency) }]),
     { label: 'Cuenta', value: accountName(subscription.accountId) },
     { label: 'Categoría', value: categoryNameOf(categories, subscription.categoryId) },
     {
       label: 'Próximo cobro',
       value:
-        subscription.active && subscription.nextChargeDate
-          ? formatDayMonth(subscription.nextChargeDate)
-          : '—',
+        subscription.active && subscription.nextChargeDate ? next.filter(Boolean).join(' · ') : '—',
     },
   ]
 }

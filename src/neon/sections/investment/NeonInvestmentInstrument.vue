@@ -11,7 +11,7 @@ import NeonInvestmentQuote from './NeonInvestmentQuote.vue'
 
 // The detail of an instrument in Inversión (#561, ADR 0011), route
 // `/inversion?instrumento=<id>`: its quote (the same chart as an account's
-// single instrument), what is held of it in each account with the total, and
+// single instrument), what is held of it in each account, and
 // its buys and sells by year. Desktop draws the detail header («‹ ETH») in the
 // page and lays the three blocks as cards; the mobile frame (`touch`) puts the
 // header in the top bar and stacks them. The arrow goes back to wherever the
@@ -49,14 +49,12 @@ function onBack(event: MouseEvent): void {
     data-investment-instrument
   >
     <section class="gap-sibling grid min-w-0" aria-label="Cotización">
-      <p
-        class="font-display text-h1-detail tracking-h1 -mbe-item m-0 leading-[1.15] font-bold"
-        data-instrument-name
-      >
-        {{ detail.symbol }}
-        <span class="text-muted text-note ms-item font-bold">{{ detail.typeLabel }}</span>
-      </p>
-      <NeonInvestmentQuote v-if="instrument" :instrument="instrument" touch />
+      <NeonInvestmentQuote
+        v-if="instrument"
+        :instrument="instrument"
+        :type-label="detail.typeLabel"
+        touch
+      />
     </section>
 
     <NeonInvestmentInstrumentPositions

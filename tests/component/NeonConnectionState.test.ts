@@ -57,6 +57,7 @@ describe('estado genérico de conexión (#664)', () => {
     const retry = wrapper
       .findAll('button')
       .find((button) => button.text() === 'Reintentar omitidas')
+    expect(retry!.element.closest('details')?.textContent).toContain('ext-skip')
     await sync!.trigger('click')
     await retry!.trigger('click')
     expect(wrapper.emitted('sync')).toHaveLength(1)
@@ -80,5 +81,7 @@ describe('estado genérico de conexión (#664)', () => {
     const sync = wrapper.findAll('button').find((button) => button.text() === 'Sincronizar ahora')
     expect(sync!.attributes('disabled')).toBeDefined()
     expect(wrapper.text()).toContain('Clave rechazada.')
+    const lastAttempt = wrapper.findAll('dt').find((term) => term.text() === 'Último intento')
+    expect(lastAttempt!.element.closest('details')).toBeNull()
   })
 })

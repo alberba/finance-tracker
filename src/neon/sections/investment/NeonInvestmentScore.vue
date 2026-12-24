@@ -76,7 +76,7 @@ const FIGURE =
         <dd
           class="text-muted gap-x-item m-0 flex flex-wrap items-baseline text-base leading-snug font-semibold"
         >
-          frente al
+          <template v-if="loading || available">frente al</template>
           <NeonChoiceMenu
             class="text-lilac"
             look="link"
@@ -88,7 +88,7 @@ const FIGURE =
             @select="(_, id) => emit('select', id)"
           />
           <span v-if="loading" aria-live="polite">· cargando…</span>
-          <span v-else-if="!available">· sin datos</span>
+          <span v-else-if="!available" class="-ms-item">, sin datos</span>
         </dd>
       </div>
     </dl>

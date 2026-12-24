@@ -164,9 +164,7 @@ test.describe('Reports E2E', () => {
     const panel = tracker.issueReportDialog
     await expect(panel.getByLabel('Resultado esperado')).toHaveCount(0)
     await expect(panel.getByLabel('Resultado actual')).toHaveCount(0)
-    await expect(
-      panel.getByText(/El resumen, la descripción y las capturas se publicarán en GitHub/),
-    ).toBeVisible()
+    await expect(panel.getByText(/Se publica en GitHub/)).toBeVisible()
     await expect(panel.getByRole('checkbox', { name: /Adjuntar diagnóstico/ })).not.toBeChecked()
     await panel.getByLabel('Resumen').fill('El filtro no guarda el valor')
 

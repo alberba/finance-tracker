@@ -726,11 +726,13 @@ const labelClass = ENTRY_LABEL_CLASS
             ? 'frame:px-card gap-group px-group grid grid-cols-[minmax(0,1fr)] content-start pbe-[calc(var(--spacing-card)+env(safe-area-inset-bottom,0px))]'
             : [
                 'gap-group flex flex-col px-(--entry-gutter) *:shrink-0',
-                sheet
-                  ? 'pbe-[calc(var(--spacing-group)+env(safe-area-inset-bottom,0px))] [--entry-gutter:var(--spacing-group)]'
-                  : full
-                    ? 'pbs-group [--entry-gutter:var(--spacing-group)]'
-                    : 'pbs-group [--entry-gutter:var(--spacing-card)]',
+                sheet || full
+                  ? '[--entry-gutter:var(--spacing-group)]'
+                  : '[--entry-gutter:var(--spacing-card)]',
+                !sheet && 'pbs-group',
+                sheet &&
+                  investmentSetup &&
+                  'pbe-[calc(var(--spacing-group)+env(safe-area-inset-bottom,0px))]',
               ],
         ]"
         autocomplete="off"
@@ -1215,7 +1217,9 @@ const labelClass = ENTRY_LABEL_CLASS
         <div
           v-else-if="!investmentSetup"
           class="bg-panel border-line gap-bond pbs-group @min-[26rem]:gap-sibling sticky inset-be-0 z-1 mx-[calc(var(--entry-gutter)*-1)] mbs-auto flex flex-col border-bs px-(--entry-gutter) @min-[26rem]:flex-row-reverse @min-[26rem]:items-center @min-[26rem]:justify-start"
-          :class="'pbe-card'"
+          :class="
+            sheet ? 'pbe-[calc(var(--spacing-group)+env(safe-area-inset-bottom,0px))]' : 'pbe-card'
+          "
         >
           <button
             type="submit"

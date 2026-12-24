@@ -12,7 +12,6 @@ import {
   resolvePendingEdit,
   type PendingMovementEdit,
 } from '../domain/recurring/pending'
-import { todayISO } from '../domain/recurring/occurrences'
 import { carriesDestination, isTrade } from '../domain/transactions/movement-types'
 import {
   openPendingMovements as openPendingMovementsOf,
@@ -43,7 +42,7 @@ import type {
   RecurringRule,
   TransactionType,
 } from '../scripts/types'
-import { round2, uid } from '../scripts/utils'
+import { round2, todayISO, uid } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
 import { useStockEventsStore } from './stockevents'
@@ -107,10 +106,7 @@ export const useRecurringStore = defineStore('recurring', () => {
       },
     )
     if (!outcome.accepted) {
-      showToast(
-        outcome.message ??
-          '⚠️ El cambio aún no está guardado. Se reintentará al reconectar o actualizar pendientes.',
-      )
+      showToast(outcome.message ?? 'No se pudo guardar el cambio; vuelve a intentarlo.')
       return false
     }
     showToast(message)
@@ -283,7 +279,6 @@ export const useRecurringStore = defineStore('recurring', () => {
         resolved: fields,
         transaction,
         edited: Boolean(edit),
-        pendingCreatedAt: pending.createdAt,
         pendingUpdatedAt: now,
         pendingVersion: pending.version,
         originalOccurrenceDate: pending.occurrenceDate,

@@ -41,6 +41,7 @@ export interface ReconciliationReviewView {
   dateLabel: string
   reason: string
   fields: ReconciliationFieldView[]
+  externalId: string
   candidates: ReconciliationCandidateView[]
   createDecision: ReconciliationReviewDecision
   /** Set when the operation already has its Movement: it can only be kept. */
@@ -118,7 +119,6 @@ function operationFields(
   if (operation.amount != null) {
     fields.push({ label: 'Importe', value: formatMoney(operation.amount, currency) })
   }
-  if (operation.externalId) fields.push({ label: 'Identificador', value: operation.externalId })
   return fields
 }
 
@@ -128,26 +128,34 @@ function candidateView(
   state: Pick<State, 'instruments' | 'currency' | 'recurringRules' | 'pendingMovements'>,
 ): ReconciliationCandidateView {
   const currency = operation.currency || state.currency || 'EUR'
+  const operationAmount = operation.amount == null ? null : formatMoney(operation.amount, currency)
   if (proposal.kind === 'recurringOccurrence') {
     const ruleName = ruleNameFor(proposal, state)
     const planned = formatMoney(proposal.plannedAmount, currency)
     const date = formatShortDate(proposal.dueDate)
+    const description = proposal.description?.trim()
     return {
       id: proposal.occurrenceId,
       kind: 'recurringOccurrence',
       title: `Ocurrencia recurrente · ${ruleName}`,
-      detail: `${proposal.description?.trim() || ruleName} · vence ${date} · planificado ${planned}`,
+      // The card already shows the operation's amount, and the title the rule.
+      detail: [
+        ...(description && description !== ruleName ? [description] : []),
+        `vence ${date}`,
+        ...(planned === operationAmount ? [] : [`planificado ${planned}`]),
+      ].join(' · '),
       actionLabel: `Vincular a la ocurrencia de ${ruleName} del ${date}`,
       decision: { kind: 'linkOccurrence', occurrenceId: proposal.occurrenceId },
     }
   }
   const description = proposal.description?.trim() || 'Movimiento manual'
   const date = formatShortDate(proposal.date)
+  const amount = formatMoney(proposal.amount, proposal.currency || currency)
   return {
     id: proposal.transactionId,
     kind: 'manualMovement',
     title: `Movimiento manual · ${description}`,
-    detail: `${date} · ${formatMoney(proposal.amount, proposal.currency || currency)}`,
+    detail: amount === operationAmount ? date : `${date} · ${amount}`,
     actionLabel: `Vincular al movimiento ${description} del ${date}`,
     decision: { kind: 'linkMovement', transactionId: proposal.transactionId },
   }
@@ -185,6 +193,7 @@ export function reconciliationReviewViews(
       dateLabel: operationDateLabel(operation),
       reason: review.reason ?? 'Operación pendiente de revisión.',
       fields: operationFields(operation, state),
+      externalId: operation.externalId,
       candidates: review.proposals.map((proposal) => candidateView(proposal, operation, state)),
       createDecision: { kind: 'create' },
       linked: review.linkedMovement ? linkedView(review.linkedMovement) : null,

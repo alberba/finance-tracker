@@ -28,6 +28,7 @@ import {
   formatPercent,
   formatShortDate,
   formatSignedMoney,
+  formatStamp,
   formatUnitPrice,
 } from '../../../lib/format'
 import { isProviderGoverned } from '../../../domain/transactions/provenance'
@@ -38,6 +39,8 @@ import { categoryById, categoryNameOf as resolveCategoryName } from '../../../li
 import {
   TRANSACTION_TYPES,
   type Category,
+  type Instrument,
+  type InvestmentSide,
   type PendingMovement,
   type RecurringRule,
   type Transaction,
@@ -241,7 +244,7 @@ export interface LedgerRowView {
 export interface LedgerDayView {
   date: string
   label: string
-  /** The day's net, the figure alone («−112,77 €»); the template adds «Neto». */
+  /** The day's net, the figure alone («−112,77 €»); empty when its only movement already says it. */
   net: string
   rows: LedgerRowView[]
 }
@@ -251,8 +254,6 @@ export interface LedgerMonthView {
   key: string
   month: Month
   title: string
-  /** «12 movimientos»; the net goes apart so it can take the figure font. */
-  count: string
   net: string
   days: LedgerDayView[]
 }
@@ -309,13 +310,16 @@ export function buildLedgerMonths(groups: MonthGroup[], context: LedgerContext):
       day.rows.push(ledgerRow(tx, context))
     })
     days.forEach((day) => {
-      day.net = formatSignedMoney(nets.get(day.date) ?? 0, context.currency)
+      const sum = nets.get(day.date) ?? 0
+      const net = formatSignedMoney(sum, context.currency)
+      // A single row only needs its net when it says something else: another currency, not the
+      // zero of a transfer between own accounts.
+      if (day.rows.length > 1 || (sum && day.rows[0].amount !== net)) day.net = net
     })
     return {
       key: ledgerMonthKey(context.year, group.month),
       month: group.month,
       title: formatMonthYear(group.month, context.year),
-      count: plural(group.count, 'movimiento', 'movimientos'),
       net: formatSignedMoney(group.net, context.currency),
       days,
     }
@@ -377,8 +381,8 @@ export function filterSummary(
   currency = 'EUR',
 ): FilterSummary {
   const type = chosenType(types)
-  const noun = type ? TYPE_NOUN[type] : 'todos los tipos'
-  const count = `${plural(rows.length, 'movimiento', 'movimientos')} · ${noun}`
+  const all = plural(rows.length, 'movimiento', 'movimientos')
+  const count = type ? `${all} · ${TYPE_NOUN[type]}` : all
   if (!type) {
     const net = round2(rows.reduce((sum, tx) => sum + signedAmount(tx), 0))
     return { label: 'Neto del filtro', total: formatSignedMoney(net, currency), count }
@@ -390,8 +394,8 @@ export function filterSummary(
 export interface BreakdownRow {
   categoryId: string | null
   name: string
-  /** How many movements it sums. */
-  count: number
+  /** «2 movimientos», for the row's accessible name. */
+  count: string
   amount: string
   share: string
   /** Bar width, 0–100. */
@@ -440,7 +444,7 @@ export function categoryBreakdown(
         return {
           categoryId,
           name,
-          count: counts.get(categoryId ?? '') ?? 0,
+          count: plural(counts.get(categoryId ?? '') ?? 0, 'movimiento', 'movimientos'),
           amount: formatMoney(round2(amount), currency),
           share: formatPercent(share, { digits: 1 }),
           width: Math.round(share * 10) / 10,
@@ -490,6 +494,17 @@ export interface DetailContext {
   plannedFor: (tx: Transaction, year: number) => number
 }
 
+const SIDE_LABEL: Record<InvestmentSide, string> = {
+  buy: 'Compra',
+  sell: 'Venta',
+  opening: 'Apertura',
+}
+
+/** «Compra BTC». */
+function operationText(side: InvestmentSide, symbol = ''): string {
+  return `${SIDE_LABEL[side]} ${symbol}`.trim()
+}
+
 /**
  * The detail of one movement: its data, how far its category went against the
  * budget that month (expenses with a budget) and the latest movements with the
@@ -510,10 +525,7 @@ export function movementDetail(
   if (isTransfer(tx.type) && tx.destinationAccountId) {
     fields.push({ label: 'Cuenta destino', value: context.accountName(tx.destinationAccountId) })
   }
-  fields.push(
-    { label: 'Categoría', value: categoryName(tx, context.categories) },
-    { label: 'Tipo', value: TYPE_LABEL[tx.type] },
-  )
+  fields.push({ label: 'Categoría', value: categoryName(tx, context.categories) })
   if (isTrade(tx.type)) {
     if (tx.destinationAccountId) {
       fields.push({
@@ -521,9 +533,7 @@ export function movementDetail(
         value: context.accountName(tx.destinationAccountId),
       })
     }
-    const side =
-      tx.side === 'sell' ? 'Venta' : tx.side === 'opening' ? 'Apertura' : tx.side ? 'Compra' : ''
-    if (side) fields.push({ label: 'Operación', value: `${side} ${tx.symbol ?? ''}`.trim() })
+    if (tx.side) fields.push({ label: 'Operación', value: operationText(tx.side, tx.symbol) })
     if (Number(tx.units) > 0) {
       fields.push({ label: 'Títulos', value: formatDecimal(Number(tx.units) || 0) })
       fields.push({
@@ -551,6 +561,9 @@ export function movementDetail(
   const dateMonth = Number(tx.date.slice(5, 7))
   if (dateMonth && dateMonth !== Number(tx.month)) {
     fields.push({ label: 'Cuenta en el mes', value: formatMonthName(tx.month) })
+  }
+  if (isTrade(tx.type) || tx.declared) {
+    fields.push({ label: 'Declarado', value: tx.declared ? 'Sí' : 'No' })
   }
 
   let budget: BudgetUse | null = null
@@ -612,26 +625,20 @@ export interface MovementProvenanceView {
   recurring: boolean
   occurrenceId: string | null
   ruleId: string | null
-  ruleName: string | null
-  occurrenceDate: string | null
   occurrenceStatus: string | null
   comparison: ProvenanceComparisonRow[]
-  remote: {
-    externalId: string | null
-    side: string | null
-    units: string
-    unitPrice: string
-    fee: string
-    total: string
-    reason: string | null
-    linkedAt: string | null
-  } | null
+  /** What was planned is not what was executed. */
+  deviates: boolean
+  /** The rule it comes from and how it is linked to the provider. */
+  links: DetailField[]
 }
 
 export interface ProvenanceContext {
   currency: string
   occurrences: readonly PendingMovement[]
   rules: readonly RecurringRule[]
+  instruments: readonly Pick<Instrument, 'id' | 'symbol'>[]
+  accountName: (id: string) => string
 }
 
 const OCCURRENCE_STATUS_LABEL: Record<string, string> = {
@@ -657,7 +664,7 @@ function ruleSnapshotOf(occurrence: PendingMovement | null): { id?: string; name
 /**
  * Generic provenance of one movement (#664): provider name from the registry,
  * linked recurring occurrence and rule, planned vs executed values and the
- * remote operation. Pure; the detail composes it without provider branches.
+ * link to the provider. Pure; the detail composes it without provider branches.
  */
 export function movementProvenanceView(
   tx: Transaction,
@@ -681,11 +688,50 @@ export function movementProvenanceView(
   const priceCurrency = priceCurrencyOf(tx, currency)
   const executedTotal = formatMoney(Math.abs(Number(tx.amount) || 0), currency)
   const comparison: ProvenanceComparisonRow[] = []
+  // Something executed that the plan did not count on, or a price in another currency.
+  let unplanned = false
   if (occurrence) {
+    const planned = {
+      accountId: occurrence.accountId,
+      destinationAccountId: occurrence.destinationAccountId ?? tx.destinationAccountId,
+      side: occurrence.side ?? tx.side,
+      instrumentId: occurrence.instrumentId ?? tx.instrumentId,
+    }
+    if (
+      planned.accountId !== tx.accountId ||
+      planned.destinationAccountId !== tx.destinationAccountId
+    ) {
+      const route = (from: string, to: string | undefined) =>
+        [from, to].flatMap((id) => (id ? [context.accountName(id)] : [])).join(' → ')
+      comparison.push({
+        label: 'Cuenta',
+        planned: route(planned.accountId, planned.destinationAccountId),
+        executed: route(tx.accountId, tx.destinationAccountId),
+      })
+    }
+    if (
+      planned.side &&
+      tx.side &&
+      (planned.side !== tx.side || planned.instrumentId !== tx.instrumentId)
+    ) {
+      const symbolOf = (id: string | undefined) =>
+        context.instruments.find((instrument) => instrument.id === id)?.symbol
+      comparison.push({
+        label: 'Operación',
+        planned: operationText(planned.side, symbolOf(planned.instrumentId)),
+        executed: operationText(tx.side, tx.symbol ?? symbolOf(tx.instrumentId)),
+      })
+    }
+    unplanned =
+      Boolean(tx.side) &&
+      (priceCurrency !== currency.toUpperCase() ||
+        (['units', 'unitPrice', 'fee'] as const).some(
+          (field) => occurrence[field] == null && Number(tx[field]) > 0,
+        ))
     comparison.push({
       label: 'Fecha',
-      planned: formatLongDate(occurrence.occurrenceDate),
-      executed: formatLongDate(tx.date),
+      planned: formatShortDate(occurrence.occurrenceDate),
+      executed: formatShortDate(tx.date),
     })
     comparison.push({
       label: 'Importe',
@@ -711,31 +757,25 @@ export function movementProvenanceView(
       })
     }
   }
-  const remote = provenance.provider
-    ? {
-        externalId: provenance.externalId ?? null,
-        side: tx.side === 'sell' ? 'Venta' : tx.side === 'buy' ? 'Compra' : null,
-        units: tx.units != null ? formatDecimal(tx.units) : '—',
-        unitPrice: tx.unitPrice != null ? formatUnitPrice(tx.unitPrice, currency) : '—',
-        fee: tx.fee != null ? formatMoney(tx.fee, currency) : '—',
-        total: executedTotal,
-        reason: provenance.reason ?? null,
-        linkedAt: provenance.linkedAt ?? null,
-      }
-    : null
+  const links = [
+    { label: 'Regla', value: ruleName },
+    { label: 'Identificador', value: provenance.externalId },
+    { label: 'Vínculo', value: provenance.reason },
+    { label: 'Vinculado', value: provenance.linkedAt && formatStamp(provenance.linkedAt) },
+  ].flatMap(({ label, value }) => (value ? [{ label, value }] : []))
   return {
     providerId,
     providerName,
     recurring: Boolean(provenance.recurring),
     occurrenceId: occurrence?.id ?? tx.occurrenceId ?? null,
     ruleId,
-    ruleName,
-    occurrenceDate: occurrence?.occurrenceDate ?? null,
     occurrenceStatus: occurrence
       ? (OCCURRENCE_STATUS_LABEL[occurrence.status] ?? occurrence.status)
       : null,
     comparison,
-    remote,
+    deviates:
+      unplanned || comparison.some((row) => row.planned !== '—' && row.planned !== row.executed),
+    links,
   }
 }
 

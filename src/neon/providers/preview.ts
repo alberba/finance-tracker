@@ -41,6 +41,15 @@ export function previewSuggestionText(
   return 'Nuevo movimiento'
 }
 
+/** New to the app but alike a movement of yours: the person chooses create or link. */
+export function needsResolution(operation: IntegrationPreviewOperation): boolean {
+  return (
+    operation.compatibility !== 'incompatible' &&
+    !operation.alreadyImported &&
+    operation.candidates.length > 0
+  )
+}
+
 /** Label of one candidate in a resolution select (#664). */
 export function previewCandidateText(
   candidate: IntegrationPreviewCandidate,

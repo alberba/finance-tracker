@@ -543,11 +543,6 @@ async function removeSql(
   return deleted.length > 0
 }
 
-/** Internal wipe/reset path: removes every occurrence, fulfilled history included. */
-async function purgeByUserSql(db: Db, userId: string): Promise<void> {
-  await db.delete(pendingMovements).where(eq(pendingMovements.userId, userId))
-}
-
 async function bulkInsertSql(
   db: Db,
   userId: string,
@@ -607,5 +602,4 @@ export const create = lift(createSql)
 export const ensure = lift(ensureSql)
 export const update = lift(updateSql)
 export const remove = lift(removeSql)
-export const purgeByUser = lift(purgeByUserSql)
 export const bulkInsert = lift(bulkInsertSql)

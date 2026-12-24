@@ -1,12 +1,6 @@
 import { categoryNameOf } from '../../lib/categories'
 import type { Category, State, Transaction } from '../../scripts/types'
 
-export interface DataSummaryViewModel {
-  totalTransactions: number
-  totalSnapshots: number
-  totalContributions: number
-}
-
 const CSV_HEADER = [
   'id',
   'date',
@@ -29,14 +23,6 @@ const CSV_HEADER = [
 ] as const
 
 type CsvField = string | number | undefined
-
-export function buildDataSummaryViewModel(state: State): DataSummaryViewModel {
-  return {
-    totalTransactions: state.transactions.length,
-    totalSnapshots: state.wealthSnapshots?.length ?? 0,
-    totalContributions: state.contributions.length,
-  }
-}
 
 export function buildTransactionsCsv(state: State): string {
   return transactionsToCsv(state.transactions, state.categories)

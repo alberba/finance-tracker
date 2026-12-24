@@ -29,7 +29,6 @@ function october(ids: string[]): LedgerMonthView {
     key: '2026-10',
     month: 10,
     title: 'Octubre 2026',
-    count: `${ids.length} movimientos`,
     net: '',
     days: [{ date: '2026-10-09', label: 'Hoy', net: '', rows: ids.map(row) }],
   }

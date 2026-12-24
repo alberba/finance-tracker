@@ -48,9 +48,6 @@ function toneClass(tone: 'gain' | 'loss' | null): string {
     class="bg-panel border-line rounded-card gap-group p-card grid min-w-0 border"
     data-budget-month
   >
-    <p class="text-muted text-[14px]">
-      Ordenadas por lo cerca que están del presupuesto. Haz clic en el presupuesto para cambiarlo.
-    </p>
     <NeonScrollArea axis="x">
       <div class="min-w-[900px]">
         <div

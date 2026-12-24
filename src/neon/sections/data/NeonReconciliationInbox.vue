@@ -1,22 +1,25 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 
 import type { ReconciliationReviewDecision } from '../../../lib/integration-types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useReconciliationStore } from '../../../stores/reconciliation'
+import { useSyncStore } from '../../../stores/sync'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonCard from '../../ui/NeonCard.vue'
-import NeonEmptyState from '../../ui/NeonEmptyState.vue'
+import NeonDisclosure from '../../ui/NeonDisclosure.vue'
 import { reconciliationReviewViews } from './reconciliation-view-model'
 
 // Conciliación (#664): external records waiting for an explicit decision.
 // Each one shows the provider, its canonical operation and the candidates
 // (recurring occurrences with rule/date/planned amount, manual Movements);
-// linking or creating goes through the common reconciliation service.
+// linking or creating goes through the common reconciliation service. With
+// nothing to decide, no error and nothing just resolved, there is no block.
 const store = useReconciliationStore()
 const financialStateStore = useFinancialStateStore()
-const { reviews, loading, loaded, busyOperationId, error, notice } = storeToRefs(store)
+const { connection, lastCheckedAt, revision } = storeToRefs(useSyncStore())
+const { reviews, busyOperationId, loadError, error, notice } = storeToRefs(store)
 const views = computed(() =>
   reconciliationReviewViews(reviews.value, {
     instruments: financialStateStore.state.instruments,
@@ -25,9 +28,19 @@ const views = computed(() =>
     pendingMovements: financialStateStore.state.pendingMovements,
   }),
 )
+const message = computed(() => error.value || loadError.value)
 const busy = computed(() => busyOperationId.value !== null)
 
-onMounted(() => void store.load())
+onMounted(() => {
+  error.value = ''
+  void store.load()
+})
+// A provider can leave something to decide while Data is open.
+watch([revision, connection], () => void store.load())
+// A failed read is asked again with the next check.
+watch(lastCheckedAt, () => {
+  if (loadError.value) void store.load()
+})
 
 function resolve(operationId: string, decision: ReconciliationReviewDecision): void {
   void store.resolve(operationId, decision)
@@ -35,7 +48,12 @@ function resolve(operationId: string, decision: ReconciliationReviewDecision): v
 </script>
 
 <template>
-  <NeonCard title="Conciliación" title-id="data-reconciliation-title" data-reconciliation>
+  <NeonCard
+    v-if="views.length || message || notice"
+    title="Conciliación"
+    title-id="data-reconciliation-title"
+    data-reconciliation
+  >
     <template #badge>
       <span
         v-if="views.length"
@@ -45,21 +63,20 @@ function resolve(operationId: string, decision: ReconciliationReviewDecision): v
         {{ views.length }}
       </span>
     </template>
-    <p class="text-muted text-note -mt-item">
-      Operaciones externas en revisión. Vincúlalas a una ocurrencia recurrente o a un Movimiento, o
-      crea un Movimiento nuevo; resolverlas no duplica Movimientos.
+    <p v-if="views.length" class="text-muted text-note -mt-item">
+      Vincula cada operación o crea un movimiento nuevo.
     </p>
-    <p v-if="loading && !loaded" role="status" class="text-muted text-note">Cargando…</p>
-    <p v-if="error" role="alert" class="text-loss text-note" data-reconciliation-error>
-      {{ error }}
+    <p v-if="message" role="alert" class="text-loss text-note" data-reconciliation-error>
+      {{ message }}
     </p>
     <p v-if="notice" role="status" class="text-gain text-note" data-reconciliation-notice>
       {{ notice }}
     </p>
-    <NeonEmptyState v-if="loaded && !views.length" data-reconciliation-empty>
-      No hay operaciones pendientes de conciliar.
-    </NeonEmptyState>
-    <ul v-else class="gap-group grid list-none" aria-label="Operaciones pendientes de conciliar">
+    <ul
+      v-if="views.length"
+      class="gap-group grid list-none"
+      aria-label="Operaciones pendientes de conciliar"
+    >
       <li
         v-for="review in views"
         :key="review.id"
@@ -85,6 +102,9 @@ function resolve(operationId: string, decision: ReconciliationReviewDecision): v
             <dd class="text-end font-bold break-words">{{ field.value }}</dd>
           </template>
         </dl>
+        <NeonDisclosure v-if="review.externalId" label="Identificador">
+          <p class="text-muted text-note font-mono break-all">{{ review.externalId }}</p>
+        </NeonDisclosure>
         <section
           v-if="review.linked"
           class="gap-item grid"
@@ -110,10 +130,6 @@ function resolve(operationId: string, decision: ReconciliationReviewDecision): v
               Mantener
             </NeonButton>
           </div>
-          <p class="text-muted text-note">
-            Esta operación ya tiene su movimiento. Al mantenerlo se queda como está y la operación
-            sale de esta lista.
-          </p>
         </section>
         <section v-else class="gap-item grid" aria-label="Candidatos para conciliar">
           <h4 class="text-muted text-label tracking-label font-extrabold uppercase">Candidatos</h4>

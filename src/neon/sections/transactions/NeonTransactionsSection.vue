@@ -4,9 +4,7 @@ import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useAccountRequirement } from '../../../composables/useAccountRequirement'
 import { useEntrySheet } from '../../../composables/useEntrySheet'
 import { useMediaQuery } from '../../../composables/useMediaQuery'
-import { formatWeekdayDate } from '../../../lib/format'
 import type { TransactionsSubTab } from '../../../scripts/types'
-import { todayISO } from '../../../scripts/utils'
 import { useMovementsStore } from '../../../stores/movements'
 import { useUiStore } from '../../../stores/ui'
 import NeonBarTitle from '../../ui/NeonBarTitle.vue'
@@ -16,16 +14,16 @@ import { FRAME_QUERY } from '../../ui/sheet-drag'
 import NeonRegistry from './NeonRegistry.vue'
 import NeonSubscriptions from './NeonSubscriptions.vue'
 
-// Movimientos (artboard «Movimientos · 2560 px», #431): the
-// date label, the title and its lede with the primary action, the two tabs
-// (Registro and Suscripciones) and each tab's content. A new movement opens
-// the shared entry sheet; a new subscription, the subscriptions panel.
+// Movimientos (artboard «Movimientos · 2560 px», #431): the title with the
+// primary action, the two tabs (Registro and Suscripciones) and each tab's
+// content. A new movement opens the shared entry sheet; a new subscription, the
+// subscriptions panel.
 //
 // On the mobile frame the content is one column (container queries do that).
 // The title goes up to the top bar (the page keeps its heading for screen
-// readers), without the date and the lede, and the tabs split the width in
-// halves. The frame's FAB opens «Apuntar» and the subscription action lives in
-// its own panel, so showing it does not move the tabs.
+// readers) and the tabs split the width in halves. The frame's FAB opens
+// «Apuntar» and the subscription action lives in its own panel, so showing it
+// does not move the tabs.
 withDefaults(defineProps<{ isActive?: boolean }>(), { isActive: false })
 
 const movementsStore = useMovementsStore()
@@ -52,9 +50,8 @@ watch(
   },
 )
 
-const dateLabel = formatWeekdayDate(todayISO())
 const tabs = computed(() => [
-  { id: 'registry' as const, label: 'Registro', count: movementsStore.yearCount },
+  { id: 'registry' as const, label: 'Registro' },
   {
     id: 'subscriptions' as const,
     label: 'Suscripciones',
@@ -91,16 +88,10 @@ function createNew(event: MouseEvent): void {
   >
     <NeonBarTitle v-if="isActive && !desktopFrame" title="Movimientos" />
     <header
-      class="motion-safe:animate-rise gap-x-card gap-y-group flex flex-wrap items-end justify-between"
+      class="motion-safe:animate-rise gap-x-card gap-y-group flex flex-wrap items-center justify-between"
       :class="!desktopFrame && 'sr-only'"
     >
-      <div class="gap-item grid min-w-0">
-        <p class="text-muted text-label tracking-label font-extrabold uppercase">{{ dateLabel }}</p>
-        <h1 id="transactions-title" class="font-display text-h1 font-bold">Movimientos</h1>
-        <p class="text-soft text-[15px] @min-[560px]:text-[16px]">
-          Lo que entra, lo que sale y lo que inviertes, mes a mes.
-        </p>
-      </div>
+      <h1 id="transactions-title" class="font-display text-h1 font-bold">Movimientos</h1>
       <NeonButton
         v-if="desktopFrame"
         variant="primary"
@@ -158,7 +149,9 @@ function createNew(event: MouseEvent): void {
         @click="pickTab(tab.id)"
       >
         {{ tab.label }}
-        <span class="text-muted text-[13px] font-bold tabular-nums">{{ tab.count }}</span>
+        <span v-if="'count' in tab" class="text-muted text-[13px] font-bold tabular-nums">{{
+          tab.count
+        }}</span>
       </button>
     </div>
 

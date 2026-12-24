@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { seedReviewInOrder } from './budget-review'
 import { test, expect } from './fixtures'
 import { expectSyncCommand } from './pages/sync'
 import { editScenarioState } from './seed-sync'
@@ -59,6 +60,30 @@ test('revisa el mes categoría a categoría y aplica los cambios', async ({ page
   ).toBeVisible()
 })
 
+test('la revisión deja a la vista la que se pasó y las que ya tienen decisión', async ({
+  page,
+  tracker,
+}) => {
+  await tracker.goto()
+  await seedReviewInOrder(page)
+  await tracker.openBudget()
+  await closingCard(page).getByRole('button', { name: 'Revisar' }).click()
+
+  const row = (name: string) => section(page).getByRole('button', { name: new RegExp(`^${name}`) })
+  const fold = section(page).getByRole('button', { name: /en orden/ })
+  await expect(row('Salud')).toBeVisible()
+  await expect(row('Regalo')).toBeHidden()
+
+  await fold.click()
+  await row('Regalo').click()
+  const panel = page.getByRole('dialog', { name: 'Regalo' })
+  await panel.getByRole('button', { name: 'Subir' }).click()
+  await panel.getByRole('button', { name: 'Listo' }).click()
+  await fold.click()
+  await expect(fold).toHaveAttribute('aria-expanded', 'false')
+  await expect(row('Regalo')).toContainText('→')
+})
+
 test('prepara el mes, consulta suscripciones y vuelve al borrador para guardarlo', async ({
   page,
   tracker,
@@ -96,6 +121,12 @@ test('prepara el mes, consulta suscripciones y vuelve al borrador para guardarlo
     section(page).getByRole('heading', { name: 'Presupuesto de abril', level: 1 }),
   ).toBeVisible()
 
+  // The dock repeats what is left only once the figure on top scrolls away.
+  const dockedFigure = section(page).locator('[data-bottom-dock]').getByText('Sin destino')
+  await expect(dockedFigure).toBeHidden()
+  await section(page).getByRole('checkbox').scrollIntoViewIfNeeded()
+  await expect(dockedFigure).toBeVisible()
+
   const expenses = section(page).locator('[data-prepare-group="expense"]')
   await expenses.click()
   const sheet = page.getByRole('dialog', { name: 'Gastos' })
@@ -107,8 +138,8 @@ test('prepara el mes, consulta suscripciones y vuelve al borrador para guardarlo
   await expect(sheet).toBeHidden()
 
   const draft = await expenses.innerText()
-  const shortcut = section(page).getByRole('button', { name: /^Ver suscripciones/ })
-  await shortcut.click()
+  await expenses.click()
+  await sheet.getByRole('button', { name: /^Suscripciones previstas/ }).click()
   const subscriptions = page.getByRole('tab', { name: /^Suscripciones/, selected: true })
   await expect(subscriptions).toBeFocused()
   const panel = page.getByRole('tabpanel', { name: /^Suscripciones/ })
@@ -120,4 +151,15 @@ test('prepara el mes, consulta suscripciones y vuelve al borrador para guardarlo
   await section(page).getByRole('button', { name: 'Guardar' }).click()
   await saved
   await expect(section(page).getByRole('status')).toContainText('Guardado para abril')
+})
+
+test('abre el plan del año desde la fila de la categoría', async ({ page, tracker }) => {
+  await tracker.goto()
+  await tracker.openBudget()
+  await section(page).getByRole('button', { name: 'Ver el año' }).click()
+  await section(page)
+    .getByRole('button', { name: /^Plan de Ocio para el año/ })
+    .getByText('Ocio')
+    .click()
+  await expect(page.getByRole('dialog', { name: 'Ocio' })).toBeVisible()
 })

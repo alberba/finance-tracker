@@ -19,13 +19,20 @@ import NeonLineChart from '../../ui/NeonLineChart.vue'
 import { quoteLineChart, quoteRangeChange } from './quote-chart'
 
 // The quote of the asset's symbol, the main chart of its detail (#524): the
-// price, its change over the period, its time and state, and the chart from one
-// day (every five minutes, about 15 minutes late) to five years. A fund has one
-// price a day, so it starts at a week. `touch` is the mobile frame: a bigger
-// price and a chart explored by holding a finger on it.
-const props = withDefaults(defineProps<{ instrument: Instrument; touch?: boolean }>(), {
-  touch: false,
-})
+// price, its change over the period, its time (its state too, only when it is
+// late or missing), and the chart from one day (every five minutes, about 15
+// minutes late) to five years. A fund has one price a day, so it starts at a
+// week. `touch` is the mobile frame: a bigger price and a chart explored by
+// holding a finger on it.
+const props = withDefaults(
+  defineProps<{
+    instrument: Instrument
+    touch?: boolean
+    /** «Cripto», «ETF»…, before the time of the price where no heading says it. */
+    typeLabel?: string
+  }>(),
+  { touch: false, typeLabel: undefined },
+)
 
 const marketStore = useMarketStore()
 useLiveQuotes()
@@ -43,6 +50,9 @@ const ranges = computed(() => priceRangesFor(instrument.value.type))
 const range = shallowRef<PriceRange>('1d')
 const history = shallowRef<PriceHistory | null>(null)
 const loading = shallowRef(false)
+// The first read holds the chart's height so nothing jumps when it lands; after
+// it, a period without a chart takes only the room of its message.
+const settled = shallowRef(false)
 const failed = shallowRef(false)
 let request = 0
 // The periods already read while the detail is open: going back to one shows it
@@ -69,7 +79,10 @@ watch(
     } catch {
       if (id === request) failed.value = true
     } finally {
-      if (id === request) loading.value = false
+      if (id === request) {
+        loading.value = false
+        settled.value = true
+      }
     }
   },
   { immediate: true },
@@ -134,6 +147,7 @@ const TONE_PILL = {
           </span>
         </p>
         <p class="text-muted text-note m-0 font-bold tabular-nums">
+          <template v-if="typeLabel">{{ typeLabel }} · </template>
           <template v-if="reading">{{ reading }}</template>
           <template v-else-if="quote?.dataType === 'eod'">
             Valor liquidativo del {{ formatShortDate(quote.timestamp.slice(0, 10)) }}
@@ -143,6 +157,7 @@ const TONE_PILL = {
         </p>
       </div>
       <span
+        v-if="status !== QUOTE_STATUS.fresh"
         class="rounded-pill px-sibling py-bond text-[12px] font-extrabold"
         :class="TONE_PILL[status.tone]"
         data-asset-quote-status
@@ -184,7 +199,7 @@ const TONE_PILL = {
     <p
       v-else
       class="text-muted text-note m-0 content-center text-center font-semibold"
-      :class="touch ? 'min-h-56' : 'min-h-72'"
+      :class="settled ? 'min-h-24' : touch ? 'min-h-56' : 'min-h-72'"
     >
       {{
         loading

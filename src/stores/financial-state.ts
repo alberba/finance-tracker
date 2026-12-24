@@ -75,7 +75,7 @@ export function createEmptyState(year = new Date().getFullYear()): State {
   }
 }
 
-function byDateThenId(
+export function byDateThenId(
   left: { date: string; id: string },
   right: { date: string; id: string },
 ): number {
@@ -148,7 +148,6 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
     )
     return replaceState(draft)
   }
-
 
   return {
     state,

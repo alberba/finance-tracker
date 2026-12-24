@@ -166,14 +166,12 @@ test('invitation registration grants private access without administrator contro
   page,
   browser,
 }, info) => {
-  await admittedAdministrator(page)
-  await page.getByRole('button', { name: 'Crear invitación', exact: true }).click()
-  const link = page.getByRole('status').getByRole('link')
-  await expect(link).toHaveAttribute('href', /invitation=/)
+  const { access: admin } = await admittedAdministrator(page)
+  const url = await admin.createInvitation()
   const context = await browser.newContext({ extraHTTPHeaders: authenticationHeaders(info) })
   const invited = await context.newPage()
   const access = new AuthenticationPage(invited)
-  await access.goto((await link.getAttribute('href'))!)
+  await access.goto(url)
   await access.signIn(`invited-${crypto.randomUUID()}@example.test`)
   await new AuthenticationPage(invited).openSecurity()
   await expect(invited.getByRole('heading', { name: 'Dispositivos y sesiones' })).toBeVisible()
@@ -182,12 +180,11 @@ test('invitation registration grants private access without administrator contro
 })
 
 test('revoked invitation refuses new admission', async ({ page, browser }, info) => {
-  await admittedAdministrator(page)
-  await page.getByRole('button', { name: 'Crear invitación', exact: true }).click()
-  const link = page.getByRole('status').getByRole('link')
-  await expect(link).toHaveAttribute('href', /invitation=/)
-  const url = (await link.getAttribute('href'))!
+  const { access: admin } = await admittedAdministrator(page)
+  const url = await admin.createInvitation()
   await page.getByRole('button', { name: 'Revocar invitación' }).first().click()
+  await page.getByText(/^Ver anteriores/).click()
+  await expect(page.getByText('Revocada', { exact: true }).first()).toBeVisible()
   const context = await browser.newContext({ extraHTTPHeaders: authenticationHeaders(info) })
   const invited = await context.newPage()
   await invited.goto(url)
@@ -268,6 +265,7 @@ for (const kind of ['selected', 'others'] as const) {
       })
       .click()
     await expect(page.getByText('Otra sesión', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Cerrar las demás sesiones' })).toHaveCount(0)
     expect((await other.request.get('/api/session')).status()).toBe(401)
     expect((await page.request.get('/api/session')).status()).toBe(200)
     await other.close()
@@ -346,7 +344,7 @@ test('public registration verifies a password account before granting financial 
   await expect(invited.getByRole('heading', { name: 'Revisa tu correo' })).toBeVisible()
   const verification = invited.getByRole('note', { name: 'Verificación del correo' })
   await expect(verification).toContainText(email)
-  await expect(verification).toContainText('carpeta de spam')
+  await expect(verification).toContainText('mira en spam')
   await expect(invited.getByLabel('Contraseña', { exact: true })).toHaveCount(0)
   await expect(invited.getByRole('status')).toContainText('Verifica tu correo')
   await expect(invited.getByRole('button', { name: 'Recuperar acceso', exact: true })).toHaveCount(
@@ -428,5 +426,12 @@ test('two verified registrations cannot consume the same last invitation place',
   expect(
     administration.invitations.find((item: { id: string }) => item.id === invitation.id).uses,
   ).toBe(1)
+  // Full, it admits nobody else: there is nothing left to revoke.
+  await new FinanceTrackerPage(page).reload()
+  await new AuthenticationPage(page).openSecurity()
+  const invitations = page.locator('[data-settings-invitations]')
+  await invitations.getByText(/^Ver anteriores/).click()
+  await expect(invitations.getByText('1 de 1 plazas usadas')).toBeVisible()
+  await expect(invitations.getByRole('button', { name: 'Revocar invitación' })).toHaveCount(0)
   await Promise.all(contexts.map((context) => context.close()))
 })

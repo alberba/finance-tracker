@@ -147,22 +147,14 @@ export interface Navigation {
   nextLabel: string
   canPrev: boolean
   canNext: boolean
-  /** Arrows only make sense for a quarter or a month. */
-  arrows: boolean
 }
 
-/** «Todo 2026», «Ene – Mar 2026», «Octubre 2026». */
-export function navigation(view: YearView, cursor: Cursor, year: number): Navigation {
-  if (view === 'year') {
-    return {
-      label: `Todo ${year}`,
-      prevLabel: '',
-      nextLabel: '',
-      canPrev: false,
-      canNext: false,
-      arrows: false,
-    }
-  }
+/** «Ene – Mar 2026», «Octubre 2026». */
+export function navigation(
+  view: Exclude<YearView, 'year'>,
+  cursor: Cursor,
+  year: number,
+): Navigation {
   const quarter = view === 'quarter'
   const months = windowMonths(view, cursor)
   const first = months[0]
@@ -175,7 +167,6 @@ export function navigation(view: YearView, cursor: Cursor, year: number): Naviga
     nextLabel: quarter ? 'Trimestre siguiente' : 'Mes siguiente',
     canPrev: first > 1,
     canNext: last < 12,
-    arrows: true,
   }
 }
 
@@ -184,7 +175,7 @@ export function navigation(view: YearView, cursor: Cursor, year: number): Naviga
 export interface Figure {
   label: string
   value: string
-  note: string
+  note?: string
   tone: Tone | null
 }
 
@@ -210,33 +201,32 @@ export function yearSummary(
     {
       label: `Presupuestado en ${year}`,
       value: formatMoney(totals.plannedTotal),
-      note: `unos ${formatWholeAmount(totals.plannedTotal / 12)} € al mes`,
       tone: null,
     },
     {
       label: 'Real hasta hoy',
       value: formatMoney(totals.actualTotal),
-      note: `${formatShare(share)} de lo previsto en el año`,
+      note: `${formatShare(share)} de lo previsto`,
       tone: null,
     },
     {
       label: REMAINING_LABEL[type],
       value: formatMoney(remaining),
-      note: 'de aquí a diciembre',
       tone: null,
     },
     closed
       ? {
           label: `Desvío ${deviationSpan(currentMonth)}`,
           value: signed(diff),
-          note:
-            Math.abs(diff) < 0.005
-              ? 'justo lo previsto'
-              : `${diff < 0 ? 'por debajo' : 'por encima'} de lo previsto`,
           tone: deviationTone(type, 0, diff, true),
         }
       : { label: 'Desvío', value: '—', note: 'aún no hay meses cerrados', tone: null },
   ]
+}
+
+/** «unos 1.705 €»: the year's plan spread over its months. */
+export function monthlyPlan(view: BudgetTypeViewModel): string {
+  return `unos ${formatWholeAmount(view.totals.plannedTotal / 12)} €`
 }
 
 function formatShare(value: number): string {
@@ -396,14 +386,14 @@ export function buildGrid(
   return { months: [...months], statuses, rows, monthTotals, total: aggregate(type, every, true) }
 }
 
-/** The legend over the grid. */
+/** How to read a cell of the grid. */
 export function gridLegend(type: BudgetType, view: YearView): string {
   const tones = isFloor(type)
     ? 'En verde, lo que supera lo previsto; en rojo, lo que queda por debajo.'
-    : 'En rojo, lo que se sale del presupuesto.'
+    : 'En rojo, lo que se pasa.'
   return (
-    `Cifra grande: lo ${PAST_LABEL[type].toLowerCase()}. Debajo, el presupuesto: haz clic para cambiarlo. ${tones}` +
-    `${view === 'quarter' ? ' La raya marca el presupuesto.' : ''} El nombre de la categoría abre su plan del año.`
+    `Arriba, lo ${PAST_LABEL[type].toLowerCase()}; debajo, el presupuesto. ${tones}` +
+    (view === 'quarter' ? ' La raya marca el presupuesto.' : '')
   )
 }
 

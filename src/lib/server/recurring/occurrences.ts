@@ -19,7 +19,7 @@ import type {
 import * as recurringRulesRepository from '../../../db/repositories/recurring-rules'
 import type { RecurringRuleRow } from '../../../db/repositories/recurring-rules'
 import { advanceRecurringRule, occurrenceTemplateFromRule } from '../../../domain/recurring/pending'
-import { todayISO } from '../../../domain/recurring/occurrences'
+import { todayUTC } from '../../../domain/recurring/occurrences'
 import type { RecurringRule } from '../../../scripts/types'
 import { isValidISODate } from '../../../scripts/utils'
 import { RejectedCommandError } from '../../../db/repositories/shared'
@@ -36,7 +36,7 @@ export { resolveOccurrence } from './resolve-occurrence'
  */
 export function materializeDueOccurrences(
   userId: string,
-  throughDate: string = todayISO(),
+  throughDate: string = todayUTC(),
 ): Effect.Effect<MaterializeOccurrencesResult[], DatabaseError | RejectedCommandError, Database> {
   return Effect.gen(function* () {
     const rules = yield* recurringRulesRepository.listByUser(userId)
@@ -132,7 +132,7 @@ export function ensureOccurrenceForDate(
 export function materializeOccurrencesForRule(
   userId: string,
   ruleId: string,
-  throughDate: string = todayISO(),
+  throughDate: string = todayUTC(),
 ): Effect.Effect<
   MaterializeOccurrencesResult | undefined,
   DatabaseError | RejectedCommandError,
