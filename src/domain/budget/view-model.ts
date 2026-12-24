@@ -1,11 +1,4 @@
-import {
-  ALL_MONTHS,
-  asMonth,
-  atMonth,
-  monthFromDate,
-  monthIndex,
-  type Month,
-} from '../../lib/month'
+import { ALL_MONTHS, asMonth, atMonth, monthFromDate, type Month } from '../../lib/month'
 import { plannedAmount } from '../../lib/budget-cells'
 import { categoryById } from '../../lib/categories'
 import { everyMovementType, MOVEMENT_TYPES } from '../transactions/movement-types'
@@ -14,7 +7,7 @@ import { decorateCategoryLabel } from '../../scripts/category-emoji'
 import { MONTHS, type BudgetType, type State } from '../../scripts/types'
 import { round2 } from '../../scripts/utils'
 import { getCategoriesForType } from '../transactions/categories'
-import { accountingYear, inPeriod } from '../transactions/registry'
+import { accountingYear } from '../transactions/registry'
 
 /** How many months the table shows at once. */
 export type BudgetRange = 3 | 6 | 12
@@ -91,18 +84,27 @@ export function toneOf(type: BudgetType, diff: number): Tone | null {
   return over === (MOVEMENT_TYPES[type].budget === 'floor') ? 'gain' : 'loss'
 }
 
-function monthlyActuals(state: State, type: BudgetType): Map<string, number[]> {
-  const actuals = new Map<string, number[]>()
+/** What a category recorded, by month counted from January of the year: 1 is January, 0 the December before. */
+interface CategoryHistory {
+  /** The month of its first movement. An opening does not count: it declares titles held before. */
+  first: number
+  amounts: Map<number, number>
+}
+
+function categoryHistories(state: State, type: BudgetType): Map<string, CategoryHistory> {
+  const histories = new Map<string, CategoryHistory>()
   for (const transaction of state.transactions) {
-    if (transaction.type !== type) continue
     const month = asMonth(Number(transaction.month))
-    if (!month || !inPeriod(transaction, { year: state.year, month })) continue
+    const year = accountingYear(transaction)
+    if (transaction.type !== type || !month || year === null) continue
+    const at = (year - state.year) * MONTHS.length + month
     const categoryId = transaction.categoryId ?? ''
-    const row = actuals.get(categoryId) ?? Array<number>(MONTHS.length).fill(0)
-    row[monthIndex(month)] += Number(transaction.amount || 0)
-    actuals.set(categoryId, row)
+    const history = histories.get(categoryId) ?? { first: Infinity, amounts: new Map() }
+    if (transaction.side !== 'opening') history.first = Math.min(history.first, at)
+    history.amounts.set(at, (history.amounts.get(at) ?? 0) + Number(transaction.amount || 0))
+    histories.set(categoryId, history)
   }
-  return actuals
+  return histories
 }
 
 function buildLine(
@@ -134,54 +136,41 @@ function buildLine(
   }
 }
 
-/** Closed months of history below which an average says nothing. */
+/** Complete months below which an average says nothing. */
 const MIN_HISTORY = 3
 
 /**
- * The first month with movements, counted from January of `year`: 1 is January, 0 the December
- * before. An opening does not start it: it declares titles held from earlier.
+ * What a category adds up to in a complete month, on average: the year's closed months, reaching
+ * back into the year before while they are fewer than three. The month of its first movement may
+ * be a partial one, so it counts from the next on; from there, a month without any counts as 0.
  */
-function historyStart(state: State, year: number): number {
-  let first = Infinity
-  for (const transaction of state.transactions) {
-    const transactionYear = accountingYear(transaction)
-    if (transactionYear === null || transaction.side === 'opening') continue
-    first = Math.min(first, (transactionYear - year) * MONTHS.length + Number(transaction.month))
-  }
-  return first
+function monthlyAverage({ first, amounts }: CategoryHistory, currentMonth: number): number | null {
+  if (currentMonth < 1) return null
+  const from = Math.max(first + 1, Math.min(1, currentMonth - MIN_HISTORY))
+  const count = currentMonth - from
+  if (count < MIN_HISTORY) return null
+  let total = 0
+  for (let at = from; at < currentMonth; at++) total += amounts.get(at) ?? 0
+  return round2(total / count)
 }
 
-/**
- * What a category adds up to in one of the year's closed months, on average, from the first month
- * with movements (`start`) on: later months without any count as 0. Null with too little history.
- */
-export function monthlyAverage(cells: readonly BudgetCell[], start: number): number | null {
-  const closed = cells.filter((cell) => cell.status === 'closed')
-  if (!closed.length || closed.length - start + 1 < MIN_HISTORY) return null
-  const counted = closed.filter((cell) => cell.month >= start)
-  return round2(counted.reduce((sum, cell) => sum + (cell.actual ?? 0), 0) / counted.length)
-}
+const NO_HISTORY: CategoryHistory = { first: Infinity, amounts: new Map() }
 
-function buildType(
-  state: State,
-  type: BudgetType,
-  current: number,
-  start: number,
-): BudgetTypeViewModel {
-  const actuals = monthlyActuals(state, type)
-  const empty = Array<number>(MONTHS.length).fill(0)
+function buildType(state: State, type: BudgetType, current: number): BudgetTypeViewModel {
+  const histories = categoryHistories(state, type)
   const rows = getCategoriesForType(state, type).map((category): BudgetRow => {
     // The year's plan is a derived reading of the cells (#609).
     const planned = ALL_MONTHS.map((month) =>
       plannedAmount(state.budgetCells, category.id, state.year, month),
     )
-    const line = buildLine(type, current, planned, actuals.get(category.id) ?? empty)
+    const history = histories.get(category.id) ?? NO_HISTORY
+    const actual = ALL_MONTHS.map((month) => history.amounts.get(month) ?? 0)
     return {
       categoryId: category.id,
       category: category.name,
       label: decorateCategoryLabel(type, category.name, category.emoji),
-      average: monthlyAverage(line.cells, start),
-      ...line,
+      average: monthlyAverage(history, current),
+      ...buildLine(type, current, planned, actual),
     }
   })
   const sum = (pick: (cell: BudgetCell) => number) =>
@@ -204,15 +193,14 @@ function buildType(
 
 export function buildBudgetViewModel(state: State, now = new Date()): BudgetViewModel {
   const currentMonth = currentMonthOf(Number(state.year), now)
-  const start = historyStart(state, Number(state.year))
   return {
     year: Number(state.year),
     currentMonth,
     types: {
-      expense: buildType(state, 'expense', currentMonth, start),
-      income: buildType(state, 'income', currentMonth, start),
-      saving: buildType(state, 'saving', currentMonth, start),
-      investment: buildType(state, 'investment', currentMonth, start),
+      expense: buildType(state, 'expense', currentMonth),
+      income: buildType(state, 'income', currentMonth),
+      saving: buildType(state, 'saving', currentMonth),
+      investment: buildType(state, 'investment', currentMonth),
     },
   }
 }

@@ -3,24 +3,28 @@ import type { Month } from '../../src/lib/month'
 import type { State } from '../../src/scripts/types'
 import { editScenarioState } from './seed-sync'
 
-/** A movement of last December: with it, February closes with three months of history. */
+/** Every category starts last November: with it, February closes with three complete months. */
 export async function seedHistory(page: Page): Promise<void> {
   await editScenarioState(page, addHistory)
 }
 
 function addHistory(state: State): void {
-  state.transactions.push({
-    ...state.transactions.find((tx) => tx.type === 'income')!,
-    id: 'e2e-december',
-    date: '2025-12-10',
-    month: 12,
-  })
+  for (const { id: categoryId } of state.categories.filter(({ kind }) => kind === 'expense')) {
+    state.transactions.push({
+      ...state.transactions.find((tx) => tx.type === 'expense')!,
+      id: `e2e-november-${categoryId}`,
+      date: '2025-11-10',
+      month: 11,
+      categoryId,
+    })
+  }
 }
 
 /** Leaves Regalo and Salud with nothing to change in the review of February. */
 export async function seedReviewInOrder(page: Page): Promise<void> {
   // Both average within their budget of 100; only Salud went over in February.
-  const spent = { Regalo: [90, 90], Salud: [80, 120] }
+  const months = ['2025-11', '2025-12', '2026-01', '2026-02']
+  const spent = { Regalo: [90, 90, 90, 90], Salud: [80, 80, 80, 120] }
   await editScenarioState(page, (state) => {
     addHistory(state)
     for (const [name, amounts] of Object.entries(spent)) {
@@ -28,11 +32,11 @@ export async function seedReviewInOrder(page: Page): Promise<void> {
       state.budgetCells = state.budgetCells.filter((cell) => cell.categoryId !== categoryId)
       state.transactions = state.transactions.filter((tx) => tx.categoryId !== categoryId)
       amounts.forEach((amount, index) => {
-        const month = (index + 1) as Month
-        state.budgetCells.push({ categoryId, year: state.year, month, amount: 100 })
+        const [year, month] = months[index].split('-').map(Number) as [number, Month]
+        state.budgetCells.push({ categoryId, year, month, amount: 100 })
         state.transactions.push({
           id: `e2e-${name}-${month}`,
-          date: `2026-0${month}-05`,
+          date: `${months[index]}-05`,
           month,
           type: 'expense',
           accountId: state.accounts[0].id,

@@ -28,17 +28,17 @@ function show(): void {
   })
 }
 
-/** With it, February closes with three months of history. */
-const DECEMBER: Transaction = {
-  id: 'nomina',
-  date: '2025-12-10',
-  month: 12,
-  type: 'income',
+/** The first movement of a category: with it, February closes with three complete months. */
+const lastNovember = (categoryId: string): Transaction => ({
+  id: `noviembre-${categoryId}`,
+  date: '2025-11-10',
+  month: 11,
+  type: 'expense',
   accountId: 'cuenta',
-  categoryId: null,
-  description: 'Nómina',
-  amount: 1500,
-}
+  categoryId,
+  description: 'Noviembre',
+  amount: 10,
+})
 
 function mountSection(screen: BudgetScreen, patch: Partial<State> = {}): void {
   pinia = createTestPinia()
@@ -53,7 +53,7 @@ function mountSection(screen: BudgetScreen, patch: Partial<State> = {}): void {
         month: (index + 1) as Month,
         amount: 100,
       })),
-      transactions: [DECEMBER],
+      transactions: [lastNovember('cat-ocio')],
       ...patch,
     }),
   )
@@ -154,10 +154,10 @@ describe('Presupuesto con la app abierta al cambiar de mes', () => {
       ),
       // Over budget on average until February, within it once March counts.
       transactions: [
-        DECEMBER,
-        ...([1, 2] as const).map((month) => ({
+        ...ids.map(lastNovember),
+        ...([12, 1, 2] as const).map((month) => ({
           id: `cena-${month}`,
-          date: `2026-0${month}-10`,
+          date: `${month === 12 ? 2025 : 2026}-${String(month).padStart(2, '0')}-10`,
           month,
           type: 'expense' as const,
           accountId: 'cuenta',

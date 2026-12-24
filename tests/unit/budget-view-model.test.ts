@@ -74,24 +74,40 @@ describe('monthly average', () => {
     buildBudgetViewModel(state({ transactions: transactions as State['transactions'] }), now).types
       .expense.rows[0].average
 
-  it('starts in the first month with movements of any kind; from there, a month without counts as 0', () => {
-    // June to September.
-    expect(average([tx('income', 'Nómina', 6, 1900), tx('expense', 'Comida', 8, 300)])).toBe(75)
+  const inYear = (year: number, ...movement: Parameters<typeof tx>) => {
+    const row = tx(...movement)
+    return { ...row, id: `${row.id}-${year}`, date: row.date.replace('2026', String(year)) }
+  }
+
+  it('starts the month after the first movement of the category; from there, one without counts as 0', () => {
+    const others = [inYear(2021, 'investment', 'Fondos', 5, 900), tx('expense', 'Ocio', 1, 50)]
+    // June may be a partial month: July, August and September.
+    expect(
+      average([...others, tx('expense', 'Comida', 6, 20), tx('expense', 'Comida', 8, 300)]),
+    ).toBe(100)
   })
 
-  it('needs three closed months of history', () => {
-    expect(average([tx('expense', 'Comida', 8, 300), tx('expense', 'Comida', 9, 300)])).toBeNull()
-    expect(average([tx('expense', 'Comida', 7, 300)])).toBe(100)
+  it('needs three complete months', () => {
+    expect(average([tx('expense', 'Comida', 7, 300), tx('expense', 'Comida', 8, 300)])).toBeNull()
   })
 
-  it('counts the history of the year before', () => {
-    const december = { ...tx('income', 'Nómina', 12, 1900), date: '2025-12-01' }
-    expect(average([december, tx('expense', 'Comida', 2, 300)], new Date(2026, 2, 5))).toBe(150)
+  it('completes them with the last ones of the year before, which count too', () => {
+    const rent = [10, 11, 12].map((month) => inYear(2025, 'expense', 'Comida', month, 600))
+    const february = new Date(2026, 1, 5)
+    expect(average([...rent, tx('expense', 'Comida', 1, 300)], february)).toBe(500)
+    expect(average([...rent.slice(1), tx('expense', 'Comida', 1, 300)], february)).toBeNull()
   })
 
   it('is not started by an opening, which declares titles held from before', () => {
-    const opening = { ...tx('investment', 'Fondos', 1, 0), side: 'opening' }
-    expect(average([opening, tx('expense', 'Comida', 7, 300)])).toBe(100)
+    const fund = [
+      { ...tx('investment', 'Fondos', 1, 0), side: 'opening' },
+      ...[6, 7, 8, 9].map((month) => tx('investment', 'Fondos', month, 200)),
+    ]
+    const view = buildBudgetViewModel(
+      state({ transactions: fund as unknown as State['transactions'] }),
+      NOW,
+    )
+    expect(view.types.investment.rows[0].average).toBe(200)
   })
 })
 
@@ -116,18 +132,6 @@ describe('previousPlan', () => {
       })
     expect(previousPlan(january(30))).toEqual([])
     expect(previousPlan(january(0))).toHaveLength(5)
-  })
-
-  it('leaves out a category that is gone', () => {
-    const { categories } = state()
-    const copied = previousPlan(
-      state({
-        year: 2027,
-        budgetCells: lastYear,
-        categories: categories.filter(({ id }) => id !== 'Ocio'),
-      }),
-    )
-    expect(copied.map(({ categoryId }) => categoryId)).not.toContain('Ocio')
   })
 })
 

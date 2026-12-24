@@ -226,8 +226,8 @@ describe('spendChart', () => {
 
 describe('categoryDetail', () => {
   it('sums up the closed months and lists the year newest first', () => {
-    const january = tx('2026-01-15', 'Nómina', 3000, 'income')
-    const { rows, position } = setup([...OCTOBER, ...SEPTEMBER, january])
+    const lastDecember = tx('2025-12-15', 'Súper', 80)
+    const { rows, position } = setup([...OCTOBER, ...SEPTEMBER, lastDecember])
     const detail = categoryDetail(
       rows.find((r) => r.category === 'Súper')!,
       position,

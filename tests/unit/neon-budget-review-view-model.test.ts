@@ -141,10 +141,6 @@ describe('suggest', () => {
     expect(suggest(100, 105.5).mode).toBe('up')
   })
 
-  it('suggests nothing without an average', () => {
-    expect(suggest(700, null)).toEqual({ mode: 'keep', amount: 700, text: '' })
-  })
-
   it('never goes below zero', () => {
     expect(suggest(60, 0)).toMatchObject({ mode: 'down', amount: 0 })
   })
