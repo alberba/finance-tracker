@@ -17,7 +17,6 @@ import {
   suggestionChange,
   type ReviewCategory,
 } from './review-view-model'
-import { shortMonth } from './year-view-model'
 
 // «Revisar {mes}» in the mobile frame (artboard «Presupuesto · móvil · Pixel
 // 10», #434): how the closed month ended, one card per category whose budget
@@ -132,9 +131,6 @@ const segment =
 
     <template v-else>
       <div class="gap-bond ps-bond grid">
-        <span class="text-muted text-label tracking-label font-extrabold uppercase">
-          {{ monthName }} cerrado
-        </span>
         <span
           class="font-display text-[38px] leading-[1.05] font-bold tracking-[-0.035em]"
           :class="verdict.tone"
@@ -180,57 +176,32 @@ const segment =
               {{ suggestionChange(category) }}
             </span>
             <span class="text-muted text-[14px]">
-              {{ monthName }}: {{ formatMoney(category.actual) }} de
-              {{ formatMoney(category.plan) }}
+              {{ monthName }}: {{ formatMoney(category.actual) }}
             </span>
           </button>
 
-          <div v-if="!decided(category)" class="gap-group pbs-group grid">
-            <span role="img" :aria-label="barsLabel(category, monthLower)" class="gap-item grid">
-              <span class="gap-bond relative flex h-[84px] items-end" aria-hidden="true">
-                <span
-                  v-for="bar in category.bars"
-                  :key="bar.month"
-                  class="min-h-0.5 flex-1 rounded-t-[6px]"
-                  :class="barClass(bar.kind)"
-                  :style="{ height: `${bar.height}%` }"
-                ></span>
-                <span
-                  class="border-faint absolute inset-x-0 border-t border-dashed"
-                  :style="{ bottom: `${category.planLine}%` }"
-                ></span>
-              </span>
-              <span
-                class="text-faint flex justify-between text-[12px] font-bold"
-                aria-hidden="true"
-              >
-                <span>{{ shortMonth(category.bars[0].month) }}</span>
-                <span>- - Plan {{ formatMoney(category.plan) }}</span>
-                <span>{{ monthName.slice(0, 3) }}</span>
-              </span>
-            </span>
-            <div
-              role="group"
-              :aria-label="`Qué hacer con el presupuesto de ${category.category}`"
-              class="bg-panel2 rounded-pill gap-bond p-bond flex"
+          <div
+            v-if="!decided(category)"
+            role="group"
+            :aria-label="`Qué hacer con el presupuesto de ${category.category}`"
+            class="bg-panel2 rounded-pill gap-bond p-bond mbs-sibling flex"
+          >
+            <button
+              type="button"
+              :class="[segment, 'text-soft']"
+              :aria-label="`Dejar el presupuesto de ${category.category}`"
+              @click="review.pick(category, 'keep')"
             >
-              <button
-                type="button"
-                :class="[segment, 'text-soft']"
-                :aria-label="`Dejar el presupuesto de ${category.category}`"
-                @click="review.pick(category, 'keep')"
-              >
-                Dejar
-              </button>
-              <button
-                type="button"
-                :class="[segment, 'text-soft']"
-                :aria-label="`Aceptar la sugerencia para ${category.category}`"
-                @click="accept(category)"
-              >
-                Aceptar
-              </button>
-            </div>
+              Dejar
+            </button>
+            <button
+              type="button"
+              :class="[segment, 'text-soft']"
+              :aria-label="`Aceptar la sugerencia para ${category.category}`"
+              @click="accept(category)"
+            >
+              Aceptar
+            </button>
           </div>
           <div
             v-else
