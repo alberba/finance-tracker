@@ -15,7 +15,7 @@ function warmAuth(): void {
 warmAuth()
 export type AccessMode = 'code' | 'password' | 'register' | 'verify' | 'recover'
 const CHOOSE_PASSWORD =
-  'Correo verificado. La contraseña del registro ya no vale porque se creó en otro navegador: pide un código y elige una nueva.'
+  'Correo verificado. No hemos podido confirmar que el acceso anterior a esta cuenta lo pusiste tú, así que ya no vale. Pide un código y elige una contraseña nueva.'
 /** `account-creator.ts` adds it to the verification answers; Better Auth's types do not know it. */
 function passwordRevoked(data: object | null): boolean {
   return data !== null && 'passwordRevoked' in data

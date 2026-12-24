@@ -347,7 +347,7 @@ for (const via of ['link', 'code', 'sign-in code'] as const) {
       await access.verifyByCode(email)
     }
     await expect(page.getByRole('heading', { name: 'Recupera tu acceso' })).toBeVisible()
-    await expect(page.getByRole('status')).toContainText('elige una nueva')
+    await expect(page.getByRole('status')).toContainText('No hemos podido confirmar')
     await expect(page.getByLabel('Correo electrónico')).toHaveValue(email)
     await access.ready()
     await access.chooseNewPassword(email)
