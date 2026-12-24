@@ -150,6 +150,23 @@ function stripCryptoQuoteCurrency(symbol: string): string {
   return symbol.replace(/[-/][A-Z]{3}$/, '')
 }
 
+/** The coins known by their bare symbol, with their CoinGecko id. */
+export const COINGECKO_IDS: ReadonlyMap<string, string> = new Map([
+  ['BTC', 'bitcoin'],
+  ['ETH', 'ethereum'],
+  ['SOL', 'solana'],
+  ['XRP', 'ripple'],
+  ['ADA', 'cardano'],
+  ['DOGE', 'dogecoin'],
+  ['DOT', 'polkadot'],
+  ['AVAX', 'avalanche-2'],
+  ['LINK', 'chainlink'],
+  ['USDT', 'tether'],
+  ['USDC', 'usd-coin'],
+  ['BNB', 'binancecoin'],
+  ['LTC', 'litecoin'],
+])
+
 /**
  * The kind of instrument a Yahoo or Morningstar ticker most likely is: a fund
  * for an ISIN or a `0P…` id (one price a day), crypto for a pair like `BTC-EUR`,

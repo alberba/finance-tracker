@@ -10,6 +10,7 @@ import {
   type PortfolioValuation,
 } from '../domain/investment/valuation'
 import {
+  COINGECKO_IDS,
   findInstrumentByIdentity,
   inferInstrumentType,
   marketKeyFor,
@@ -242,26 +243,31 @@ export const useMarketStore = defineStore('market', () => {
   }
 
   /**
-   * Gives an instrument created with an operation the source «Añadir activo» gives, once it
-   * answers. A price in another currency than the operation's is likely another listing of
-   * the symbol: the instrument stays with no source, for its owner to choose the ticker.
+   * Gives an instrument with an operation and no source the one «Añadir activo» gives, once
+   * it answers. A price in another currency is likely another listing of the symbol, and a
+   * coin by its bare symbol is another security in Yahoo: those are left for their owner.
    */
-  async function adoptPriceSource(created: Instrument): Promise<void> {
+  async function adoptPriceSource(id: string): Promise<void> {
+    const instrument = instruments.value.find((item) => item.id === id)
+    if (!instrument || instrument.provider || COINGECKO_IDS.has(instrument.symbol)) return
+    const { symbol, market, type, currency } = instrument
     const quoted = await runClientHttp(
-      fetchMarketQuotes([{ ...created, provider: 'yahoo' }], {}),
+      fetchMarketQuotes([{ ...instrument, provider: 'yahoo' }], {}),
     ).catch((): Record<string, Quote> => ({}))
-    const quote = quoted[created.id]
-    if (!quote || quote.status === 'unavailable' || quote.currency !== created.currency) return
+    const quote = quoted[id]
+    if (!quote || quote.status === 'unavailable' || quote.currency !== currency) return
     // Its id is the catalog's once the server answers: another one may have it already.
-    const current = findInstrumentByIdentity(
-      instruments.value,
-      created.symbol,
-      created.market,
-      created.type,
+    const { id: catalogId } =
+      findInstrumentByIdentity(instruments.value, symbol, market, type) ?? {}
+    const current = instruments.value.find((item) => item.id === catalogId)
+    if (!current || current.provider) return
+    // Asked for as a create: the catalog is everyone's, and the server only fills a source
+    // the row lacks. An edit would replace the one somebody else has just chosen.
+    const saved = await persistConfiguration(
+      { ...current, provider: 'yahoo', trackingId: newId() },
+      true,
     )
-    if (!current || !setQuoteTicker(current.id, created.symbol)) return
-    // Until the server has it, a sync that lands takes the source away, and its quote with it.
-    await configurationWrites
+    if (!saved) return
     await syncStore.syncNow()
     await refreshQuotes(true)
   }

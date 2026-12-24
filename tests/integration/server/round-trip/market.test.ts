@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { watch } from 'vue'
 import * as accountsRepository from '../../../../src/db/repositories/accounts'
 import * as marketRepository from '../../../../src/db/repositories/market'
 import { seedUser } from '../repositories/fixtures'
@@ -115,11 +116,15 @@ describe('un símbolo nuevo apuntado desde «Nueva operación»', () => {
   })
   afterEach(() => trip.cleanup())
 
-  const answerQuotes = (quote: Partial<Quote>) => {
-    const server = globalThis.fetch
+  let server: typeof fetch
+  beforeEach(() => {
+    server = globalThis.fetch
+  })
+  const answerQuotes = (quote: Partial<Quote>, before?: () => Promise<void>) => {
     vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
       if (input !== '/api/market/quotes') return server(input, init)
       const { instruments } = JSON.parse(String(init?.body)) as { instruments: Instrument[] }
+      if (instruments.length) await before?.()
       const quotes = Object.fromEntries(
         instruments.map(({ id }) => [id, { instrumentId: id, status: 'fresh', ...quote }]),
       )
@@ -129,13 +134,13 @@ describe('un símbolo nuevo apuntado desde «Nueva operación»', () => {
     })
   }
 
-  const buy = () => {
+  const buy = (symbol = 'IWDA.AS') => {
     const { cashAccounts, investmentAccounts, state } = useFinancialStateStore()
     return useInvestmentStore().addMovement({
       date: '2026-06-10',
       time: '10:00',
       side: 'buy',
-      symbol: 'IWDA.AS',
+      symbol,
       categoryId: state.categories.find(({ kind }) => kind === 'investment')?.id ?? null,
       units: '1',
       unitPrice: '90',
@@ -158,6 +163,60 @@ describe('un símbolo nuevo apuntado desde «Nueva operación»', () => {
     expect((await trip.reboot()).instruments).toEqual([
       expect.objectContaining({ symbol: 'IWDA.AS', provider: 'yahoo' }),
     ])
+  })
+
+  it('no se queda sin símbolo mientras llega el catálogo', async () => {
+    const symbols = new Set<string>()
+    const stop = watch(
+      () => useFinancialStateStore().instruments,
+      (instruments) => instruments.forEach(({ symbol }) => symbols.add(symbol)),
+      { flush: 'sync' },
+    )
+    expect(buy()).toBe(true)
+    await trip.syncStore.syncNow()
+    stop()
+
+    expect([...symbols]).toEqual(['IWDA.AS'])
+  })
+
+  it('no pisa la fuente que otra persona ha puesto mientras tanto en el catálogo común', async () => {
+    const asked = Promise.withResolvers<void>()
+    const answer = Promise.withResolvers<void>()
+    answerQuotes({ price: 132, currency: 'EUR' }, async () => {
+      asked.resolve()
+      await answer.promise
+    })
+    expect(buy()).toBe(true)
+    await asked.promise
+    await trip.syncStore.syncNow()
+    const [row] = await runWithDb(trip.testDb.db, marketRepository.listInstruments())
+    const chosen = { provider: 'morningstar', quoteSymbol: '0P0000XXXX' }
+    await runWithDb(trip.testDb.db, marketRepository.updateInstrument(row.id, chosen))
+    answer.resolve()
+
+    await vi.waitFor(() => expect(useMarketStore().instruments[0]).toMatchObject(chosen))
+    await trip.reload()
+    expect(await runWithDb(trip.testDb.db, marketRepository.listInstruments())).toEqual([
+      expect.objectContaining(chosen),
+    ])
+  })
+
+  it('una moneda sin su par no toma el valor de bolsa que se llama igual', async () => {
+    answerQuotes({ price: 40, currency: 'EUR' })
+    expect(buy('BTC')).toBe(true)
+
+    expect((await trip.reload()).instruments[0].provider).toBeUndefined()
+  })
+
+  it('si no encontró su fuente la busca otra vez al apuntar otra operación suya', async () => {
+    answerQuotes({ status: 'unavailable', price: 0, currency: 'EUR' })
+    expect(buy()).toBe(true)
+    expect((await trip.reload()).instruments[0].provider).toBeUndefined()
+
+    answerQuotes({ price: 132, currency: 'EUR' })
+    expect(buy()).toBe(true)
+    await vi.waitFor(() => expect(useMarketStore().instruments[0].provider).toBe('yahoo'))
+    expect((await trip.reload()).instruments).toHaveLength(1)
   })
 
   it.each([

@@ -274,8 +274,7 @@ export const useInvestmentStore = defineStore('investment', () => {
       return syncStore.runIntention(publishMovementCreate(transaction.id, transaction), false)
     })
     warnIfInvestmentNotSaved(published)
-    if (createdInstrument)
-      void published.then(() => marketStore.adoptPriceSource(createdInstrument))
+    void published.then(() => marketStore.adoptPriceSource(instrumentId))
     showToast('Movimiento de inversión guardado.')
     void stockEventsStore.syncMovement(transaction, { toCash: input.toCash })
     return true
