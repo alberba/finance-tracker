@@ -61,6 +61,8 @@ describe('una cola larga de movimientos', () => {
   let networkDown: boolean
   let userId = ''
   let users = 0
+  /** Every tab a case opens: one left alive retries inside whichever file runs next. */
+  let clients: Array<ReturnType<typeof useSyncStore>>
 
   beforeEach(async () => {
     setActivePinia(createTestPinia())
@@ -128,11 +130,12 @@ describe('una cola larga de movimientos', () => {
       }),
     )
     userId = `long-queue-${(users += 1)}`
-    await useSyncStore().init(userId)
+    clients = [useSyncStore()]
+    await clients[0]!.init(userId)
   })
 
   afterEach(async () => {
-    await useSyncStore().dispose()
+    for (const client of clients) await client.dispose()
     vi.unstubAllGlobals()
   })
 
@@ -153,6 +156,7 @@ describe('una cola larga de movimientos', () => {
     const mine = getActivePinia()!
     setActivePinia(createTestPinia())
     const other = useSyncStore()
+    clients.push(other)
     await other.init(userId)
     setActivePinia(mine)
     return other
@@ -268,7 +272,6 @@ describe('una cola larga de movimientos', () => {
       categoryId: 'food',
       version: 1,
     })
-    await other.dispose()
   })
 
   it.each([
@@ -314,7 +317,6 @@ describe('una cola larga de movimientos', () => {
       await mine.syncNow()
 
       expect(value()).toBe(before)
-      await other.dispose()
     },
   )
 
@@ -325,16 +327,16 @@ describe('una cola larga de movimientos', () => {
     await vi.waitFor(() => expect(useSyncStore().syncStatus).toBe('error'))
     await useSyncStore().dispose()
     setActivePinia(createTestPinia())
+    clients.push(useSyncStore())
     await useSyncStore().init(userId)
     expect(shown('t06')).toMatchObject({ categoryId: 'home' })
 
     networkDown = false
     const opened = otherTab()
     await answerBatch(1)
-    const other = await opened
+    await opened
     await useSyncStore().syncNow()
 
     expect(shown('t06')).toMatchObject({ categoryId: 'food' })
-    await other.dispose()
   })
 })
