@@ -376,7 +376,7 @@ describe('procedencia genérica de integraciones (#659)', () => {
     )
     const { POST } = await import('../../../../src/pages/api/state/reset')
     const response = await POST({
-      request: postJson('https://example.test/api/state/reset', {}),
+      request: postJson('https://example.test/api/state/reset', { revision: 0 }),
       locals: { principal },
     } as never)
     expect(response.status).toBe(200)

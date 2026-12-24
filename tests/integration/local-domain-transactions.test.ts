@@ -131,7 +131,7 @@ it.each(['initialize', 'reset', 'import', 'replace'] as const)(
       operation === 'initialize'
         ? await initialize(context('/api/state/initialize'))
         : operation === 'reset'
-          ? await reset(context('/api/state/reset'))
+          ? await reset(context('/api/state/reset', { revision: 0 }))
           : await importData(
               context(`/api/data/import${operation === 'replace' ? '?mode=replace' : ''}`, {
                 categories: [{ id: 'category-1', name: 'First', kind: 'expense' }],

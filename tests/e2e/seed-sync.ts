@@ -248,7 +248,10 @@ export async function syncTestHeaders(
 /** Empties the user's data through the API, with the setup wizard and the tour already behind. */
 export async function resetUser(request: APIRequestContext, email: string): Promise<void> {
   const headers = await syncTestHeaders(request, email)
-  const reset = await request.post('/api/state/reset', { headers, data: {} })
+  const bootstrap = await request.get('/api/bootstrap', { headers })
+  expect(bootstrap.ok(), await bootstrap.text()).toBe(true)
+  const { revision } = (await bootstrap.json()) as { revision: number }
+  const reset = await request.post('/api/state/reset', { headers, data: { revision } })
   expect(reset.ok(), await reset.text()).toBe(true)
   const completed = await request.post('/api/sync', {
     headers,

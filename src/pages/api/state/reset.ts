@@ -26,10 +26,13 @@ export const POST: APIRoute = async ({ request, locals }) =>
     const userId = principal.userId
     const body = (await request.json().catch(() => null)) as { revision?: unknown } | null
     const backupRevision = body?.revision
+    if (!Number.isInteger(backupRevision)) {
+      return jsonResponse({ error: 'Falta la revisión de la copia. No se ha borrado nada.' }, 400)
+    }
 
     const wiped = await runInTransaction(db, async (tx) => {
       const { revision } = await runServer(tx, syncRepository.ensureRevision(userId))
-      if (backupRevision !== undefined && backupRevision !== revision) return false
+      if (backupRevision !== revision) return false
       await runServer(tx, wipeUserData(userId))
       await runServer(tx, integrationCredentialsRepository.removeByUser(userId))
       await runServer(tx, syncRepository.forgetHistory(userId))

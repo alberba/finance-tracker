@@ -210,7 +210,7 @@ describe('POST /api/state/reset', () => {
 
     const { POST } = await import('../../../../src/pages/api/state/reset')
     const response = await POST({
-      request: postJson('https://example.test/api/state/reset'),
+      request: postJson('https://example.test/api/state/reset', { revision: 1 }),
       locals: { principal },
     } as never)
     expect(response.status).toBe(200)
@@ -393,7 +393,7 @@ describe('POST /api/state/reset', () => {
 
     const { POST } = await import('../../../../src/pages/api/state/reset')
     const response = await POST({
-      request: postJson('https://example.test/api/state/reset'),
+      request: postJson('https://example.test/api/state/reset', { revision: 0 }),
       locals: { principal },
     } as never)
 
@@ -467,7 +467,7 @@ describe('POST /api/state/reset', () => {
       const statementsToWipe = async (user: { id: string; email: string }) => {
         recorder.clear()
         const response = await POST({
-          request: postJson('https://example.test/api/state/reset'),
+          request: postJson('https://example.test/api/state/reset', { revision: 0 }),
           locals: { principal: { ...principal, userId: user.id, email: user.email } },
         } as never)
         expect(response.status).toBe(200)
@@ -493,9 +493,13 @@ describe('POST /api/state/reset', () => {
       return runWithDb(testDb.db, applySyncBatch(principal.userId, commands as never))
     }
     const reset = async () => {
+      const { getRevision } = await import('../../../../src/db/repositories/sync')
+      const row = await runWithDb(testDb.db, getRevision(principal.userId))
       const { POST } = await import('../../../../src/pages/api/state/reset')
       const response = await POST({
-        request: postJson('https://example.test/api/state/reset'),
+        request: postJson('https://example.test/api/state/reset', {
+          revision: row?.revision ?? 0,
+        }),
         locals: { principal },
       } as never)
       expect(response.status).toBe(200)
@@ -588,6 +592,33 @@ describe('POST /api/state/reset', () => {
     })
   })
 
+  it.each([
+    ['sin cuerpo', undefined],
+    ['sin revisión', {}],
+    ['con una que no es un entero', { revision: '0' }],
+  ])('%s responde 400 y no borra nada', async (_, body) => {
+    await runWithDb(
+      testDb.db,
+      accountsRepository.create(principal.userId, {
+        name: 'Corriente',
+        kind: 'cash',
+        currency: 'EUR',
+        openingBalance: 42,
+      }),
+    )
+
+    const { POST } = await import('../../../../src/pages/api/state/reset')
+    const response = await POST({
+      request: postJson('https://example.test/api/state/reset', body),
+      locals: { principal },
+    } as never)
+
+    expect(response.status).toBe(400)
+    expect(
+      await runWithDb(testDb.db, accountsRepository.listByUser(principal.userId)),
+    ).toHaveLength(1)
+  })
+
   it('si vaciar falla a medias, la cuenta sigue como estaba', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     await runWithDb(
@@ -605,7 +636,7 @@ describe('POST /api/state/reset', () => {
 
     const { POST } = await import('../../../../src/pages/api/state/reset')
     const response = await POST({
-      request: postJson('https://example.test/api/state/reset'),
+      request: postJson('https://example.test/api/state/reset', { revision: 0 }),
       locals: { principal },
     } as never)
 
