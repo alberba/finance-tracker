@@ -21,7 +21,7 @@
       "name": "Cuenta Corriente",
       "kind": "cash",
       "currency": "EUR",
-      "openingBalance": 1850.75,
+      "openingBalance": 290.75,
       "isArchived": false,
       "version": 1
     },
@@ -30,7 +30,7 @@
       "name": "Cuenta Ahorro",
       "kind": "cash",
       "currency": "EUR",
-      "openingBalance": 9500,
+      "openingBalance": 7700,
       "isArchived": false,
       "version": 1
     },
@@ -39,7 +39,7 @@
       "name": "Efectivo",
       "kind": "cash",
       "currency": "EUR",
-      "openingBalance": 120,
+      "openingBalance": 168,
       "isArchived": false,
       "version": 1
     },
@@ -48,7 +48,7 @@
       "name": "Fondos Indexados",
       "kind": "investment",
       "currency": "EUR",
-      "openingBalance": 14200,
+      "openingBalance": 9160,
       "isArchived": false,
       "version": 1
     },
@@ -57,7 +57,7 @@
       "name": "Criptomonedas",
       "kind": "investment",
       "currency": "EUR",
-      "openingBalance": 1650,
+      "openingBalance": 1110,
       "isArchived": false,
       "version": 1
     },
@@ -66,7 +66,7 @@
       "name": "Préstamo Coche",
       "kind": "liability",
       "currency": "EUR",
-      "openingBalance": 5400,
+      "openingBalance": 7620,
       "isArchived": false,
       "version": 1
     }
@@ -179,9 +179,9 @@
   ],
   "transactions": [
     {
-      "id": "demo-tx-001",
+      "id": "demo-tx-prev-001",
       "type": "investment",
-      "date": "2025-01-15",
+      "date": "2025-01-01",
       "accountingMonth": null,
       "accountId": "fondos-indexados",
       "destinationAccountId": "fondos-indexados",
@@ -194,17 +194,17 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "opening",
-        "units": 152.4,
-        "unitPrice": 92,
+        "units": 111,
+        "unitPrice": 82.4,
         "fee": 0,
         "currency": "EUR"
       },
       "version": 1
     },
     {
-      "id": "demo-tx-002",
+      "id": "demo-tx-prev-002",
       "type": "investment",
-      "date": "2025-02-15",
+      "date": "2025-01-01",
       "accountingMonth": null,
       "accountId": "criptomonedas",
       "destinationAccountId": "criptomonedas",
@@ -217,8 +217,2406 @@
       "tradeDetail": {
         "instrumentId": "btc",
         "side": "opening",
-        "units": 0.026,
-        "unitPrice": 56000,
+        "units": 0.0203,
+        "unitPrice": 50600,
+        "fee": 0,
+        "currency": "EUR"
+      },
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-003",
+      "type": "income",
+      "date": "2025-01-01",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-income-1",
+      "description": "Nómina mensual",
+      "amount": 2350,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-004",
+      "type": "expense",
+      "date": "2025-01-02",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-1",
+      "description": "Alquiler",
+      "amount": 875,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-005",
+      "type": "expense",
+      "date": "2025-01-05",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-3",
+      "description": "Abono transporte",
+      "amount": 42.5,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-006",
+      "type": "expense",
+      "date": "2025-01-06",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-1",
+      "description": "Cuota préstamo coche",
+      "amount": 185,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-007",
+      "type": "expense",
+      "date": "2025-01-04",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Hiper Ahorro",
+      "amount": 38.6,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-008",
+      "type": "expense",
+      "date": "2025-01-11",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Supermercado Norte",
+      "amount": 46.96,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-009",
+      "type": "expense",
+      "date": "2025-01-18",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Hiper Ahorro",
+      "amount": 44.01,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-010",
+      "type": "expense",
+      "date": "2025-01-25",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Supermercado Norte",
+      "amount": 84.98,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-011",
+      "type": "expense",
+      "date": "2025-01-09",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-4",
+      "description": "Libros",
+      "amount": 41.3,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-012",
+      "type": "expense",
+      "date": "2025-01-18",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-4",
+      "description": "Libros",
+      "amount": 37.45,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-013",
+      "type": "investment",
+      "date": "2025-01-03",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": "fondos-indexados",
+      "categoryId": "demo-category-investment-1",
+      "description": "Aportación mensual fondo indexado",
+      "amount": 300,
+      "currency": "EUR",
+      "declared": true,
+      "time": null,
+      "tradeDetail": {
+        "instrumentId": "fondo-msci-world",
+        "side": "buy",
+        "units": 3.64,
+        "unitPrice": 83.46,
+        "fee": 0,
+        "currency": "EUR"
+      },
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-014",
+      "type": "investment",
+      "date": "2025-01-15",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": "criptomonedas",
+      "categoryId": "demo-category-investment-2",
+      "description": "Compra periódica BTC",
+      "amount": 50,
+      "currency": "EUR",
+      "declared": true,
+      "time": null,
+      "tradeDetail": {
+        "instrumentId": "btc",
+        "side": "buy",
+        "units": 0.00098814,
+        "unitPrice": 50600,
+        "fee": 0,
+        "currency": "EUR"
+      },
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-015",
+      "type": "income",
+      "date": "2025-02-01",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-income-1",
+      "description": "Nómina mensual",
+      "amount": 2350,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-016",
+      "type": "expense",
+      "date": "2025-02-02",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-1",
+      "description": "Alquiler",
+      "amount": 875,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-017",
+      "type": "expense",
+      "date": "2025-02-05",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-3",
+      "description": "Abono transporte",
+      "amount": 42.5,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-018",
+      "type": "expense",
+      "date": "2025-02-06",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-1",
+      "description": "Cuota préstamo coche",
+      "amount": 185,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-019",
+      "type": "expense",
+      "date": "2025-02-04",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Supermercado Norte",
+      "amount": 93.07,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-020",
+      "type": "expense",
+      "date": "2025-02-11",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Supermercado Norte",
+      "amount": 90.79,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-021",
+      "type": "expense",
+      "date": "2025-02-18",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Supermercado Norte",
+      "amount": 62.13,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-022",
+      "type": "expense",
+      "date": "2025-02-25",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Hiper Ahorro",
+      "amount": 63.73,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-023",
+      "type": "expense",
+      "date": "2025-02-09",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-4",
+      "description": "Cena con amigos",
+      "amount": 31.91,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-024",
+      "type": "expense",
+      "date": "2025-02-18",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-4",
+      "description": "Cine",
+      "amount": 61.93,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-025",
+      "type": "expense",
+      "date": "2025-02-17",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-6",
+      "description": "Farmacia",
+      "amount": 32.01,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-026",
+      "type": "investment",
+      "date": "2025-02-03",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": "fondos-indexados",
+      "categoryId": "demo-category-investment-1",
+      "description": "Aportación mensual fondo indexado",
+      "amount": 300,
+      "currency": "EUR",
+      "declared": true,
+      "time": null,
+      "tradeDetail": {
+        "instrumentId": "fondo-msci-world",
+        "side": "buy",
+        "units": 3.61,
+        "unitPrice": 83.37,
+        "fee": 0,
+        "currency": "EUR"
+      },
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-027",
+      "type": "income",
+      "date": "2025-03-01",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-income-1",
+      "description": "Nómina mensual",
+      "amount": 2350,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-028",
+      "type": "expense",
+      "date": "2025-03-02",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-1",
+      "description": "Alquiler",
+      "amount": 875,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-029",
+      "type": "expense",
+      "date": "2025-03-05",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-3",
+      "description": "Abono transporte",
+      "amount": 42.5,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-030",
+      "type": "expense",
+      "date": "2025-03-06",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-1",
+      "description": "Cuota préstamo coche",
+      "amount": 185,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-031",
+      "type": "expense",
+      "date": "2025-03-04",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Hiper Ahorro",
+      "amount": 58.04,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-032",
+      "type": "expense",
+      "date": "2025-03-11",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Supermercado Norte",
+      "amount": 41.6,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-033",
+      "type": "expense",
+      "date": "2025-03-18",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Hiper Ahorro",
+      "amount": 39.84,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-034",
+      "type": "expense",
+      "date": "2025-03-25",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Mercado Central",
+      "amount": 82.24,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-035",
+      "type": "expense",
+      "date": "2025-03-09",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-4",
+      "description": "Cine",
+      "amount": 53.27,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-036",
+      "type": "expense",
+      "date": "2025-03-18",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-4",
+      "description": "Cine",
+      "amount": 32.4,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-037",
+      "type": "investment",
+      "date": "2025-03-03",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": "fondos-indexados",
+      "categoryId": "demo-category-investment-1",
+      "description": "Aportación mensual fondo indexado",
+      "amount": 300,
+      "currency": "EUR",
+      "declared": true,
+      "time": null,
+      "tradeDetail": {
+        "instrumentId": "fondo-msci-world",
+        "side": "buy",
+        "units": 3.57,
+        "unitPrice": 85.9,
+        "fee": 0,
+        "currency": "EUR"
+      },
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-038",
+      "type": "investment",
+      "date": "2025-03-15",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": "criptomonedas",
+      "categoryId": "demo-category-investment-2",
+      "description": "Compra periódica BTC",
+      "amount": 50,
+      "currency": "EUR",
+      "declared": true,
+      "time": null,
+      "tradeDetail": {
+        "instrumentId": "btc",
+        "side": "buy",
+        "units": 0.00097087,
+        "unitPrice": 51500,
+        "fee": 0,
+        "currency": "EUR"
+      },
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-039",
+      "type": "income",
+      "date": "2025-04-01",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-income-1",
+      "description": "Nómina mensual",
+      "amount": 2350,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-040",
+      "type": "expense",
+      "date": "2025-04-02",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-1",
+      "description": "Alquiler",
+      "amount": 875,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-041",
+      "type": "expense",
+      "date": "2025-04-05",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-3",
+      "description": "Abono transporte",
+      "amount": 42.5,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-042",
+      "type": "expense",
+      "date": "2025-04-06",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-1",
+      "description": "Cuota préstamo coche",
+      "amount": 185,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-043",
+      "type": "expense",
+      "date": "2025-04-04",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Mercado Central",
+      "amount": 91.08,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-044",
+      "type": "expense",
+      "date": "2025-04-11",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Hiper Ahorro",
+      "amount": 94.85,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-045",
+      "type": "expense",
+      "date": "2025-04-18",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Hiper Ahorro",
+      "amount": 76.55,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-046",
+      "type": "expense",
+      "date": "2025-04-25",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Hiper Ahorro",
+      "amount": 88.07,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-047",
+      "type": "expense",
+      "date": "2025-04-09",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-4",
+      "description": "Cine",
+      "amount": 58.69,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-048",
+      "type": "expense",
+      "date": "2025-04-18",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-4",
+      "description": "Escapada fin de semana",
+      "amount": 29.91,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-049",
+      "type": "investment",
+      "date": "2025-04-03",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": "fondos-indexados",
+      "categoryId": "demo-category-investment-1",
+      "description": "Aportación mensual fondo indexado",
+      "amount": 300,
+      "currency": "EUR",
+      "declared": true,
+      "time": null,
+      "tradeDetail": {
+        "instrumentId": "fondo-msci-world",
+        "side": "buy",
+        "units": 3.54,
+        "unitPrice": 85.17,
+        "fee": 0,
+        "currency": "EUR"
+      },
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-050",
+      "type": "income",
+      "date": "2025-05-01",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-income-1",
+      "description": "Nómina mensual",
+      "amount": 2350,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-051",
+      "type": "expense",
+      "date": "2025-05-02",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-1",
+      "description": "Alquiler",
+      "amount": 875,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-052",
+      "type": "expense",
+      "date": "2025-05-05",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-3",
+      "description": "Abono transporte",
+      "amount": 42.5,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-053",
+      "type": "expense",
+      "date": "2025-05-06",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-1",
+      "description": "Cuota préstamo coche",
+      "amount": 185,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-054",
+      "type": "expense",
+      "date": "2025-05-04",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Hiper Ahorro",
+      "amount": 69.61,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-055",
+      "type": "expense",
+      "date": "2025-05-11",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Hiper Ahorro",
+      "amount": 41.88,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-056",
+      "type": "expense",
+      "date": "2025-05-18",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Hiper Ahorro",
+      "amount": 91.17,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-057",
+      "type": "expense",
+      "date": "2025-05-25",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Mercado Central",
+      "amount": 55.16,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-058",
+      "type": "expense",
+      "date": "2025-05-09",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-4",
+      "description": "Libros",
+      "amount": 57.64,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-059",
+      "type": "expense",
+      "date": "2025-05-18",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-4",
+      "description": "Libros",
+      "amount": 52.44,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-060",
+      "type": "expense",
+      "date": "2025-05-17",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-6",
+      "description": "Farmacia",
+      "amount": 24.02,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-061",
+      "type": "investment",
+      "date": "2025-05-03",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": "fondos-indexados",
+      "categoryId": "demo-category-investment-1",
+      "description": "Aportación mensual fondo indexado",
+      "amount": 300,
+      "currency": "EUR",
+      "declared": true,
+      "time": null,
+      "tradeDetail": {
+        "instrumentId": "fondo-msci-world",
+        "side": "buy",
+        "units": 3.5,
+        "unitPrice": 87.6,
+        "fee": 0,
+        "currency": "EUR"
+      },
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-062",
+      "type": "investment",
+      "date": "2025-05-15",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": "criptomonedas",
+      "categoryId": "demo-category-investment-2",
+      "description": "Compra periódica BTC",
+      "amount": 50,
+      "currency": "EUR",
+      "declared": true,
+      "time": null,
+      "tradeDetail": {
+        "instrumentId": "btc",
+        "side": "buy",
+        "units": 0.0009542,
+        "unitPrice": 52400,
+        "fee": 0,
+        "currency": "EUR"
+      },
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-063",
+      "type": "income",
+      "date": "2025-06-01",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-income-1",
+      "description": "Nómina mensual",
+      "amount": 2350,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-064",
+      "type": "expense",
+      "date": "2025-06-02",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-1",
+      "description": "Alquiler",
+      "amount": 875,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-065",
+      "type": "expense",
+      "date": "2025-06-05",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-3",
+      "description": "Abono transporte",
+      "amount": 42.5,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-066",
+      "type": "expense",
+      "date": "2025-06-06",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-1",
+      "description": "Cuota préstamo coche",
+      "amount": 185,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-067",
+      "type": "expense",
+      "date": "2025-06-04",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Mercado Central",
+      "amount": 74.11,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-068",
+      "type": "expense",
+      "date": "2025-06-11",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Supermercado Norte",
+      "amount": 40.85,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-069",
+      "type": "expense",
+      "date": "2025-06-18",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Mercado Central",
+      "amount": 45.81,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-070",
+      "type": "expense",
+      "date": "2025-06-25",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Mercado Central",
+      "amount": 71.45,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-071",
+      "type": "expense",
+      "date": "2025-06-09",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-4",
+      "description": "Libros",
+      "amount": 55.61,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-072",
+      "type": "expense",
+      "date": "2025-06-18",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-4",
+      "description": "Cine",
+      "amount": 33.75,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-073",
+      "type": "investment",
+      "date": "2025-06-03",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": "fondos-indexados",
+      "categoryId": "demo-category-investment-1",
+      "description": "Aportación mensual fondo indexado",
+      "amount": 300,
+      "currency": "EUR",
+      "declared": true,
+      "time": null,
+      "tradeDetail": {
+        "instrumentId": "fondo-msci-world",
+        "side": "buy",
+        "units": 3.47,
+        "unitPrice": 88.35,
+        "fee": 0,
+        "currency": "EUR"
+      },
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-074",
+      "type": "income",
+      "date": "2025-07-01",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-income-1",
+      "description": "Nómina mensual",
+      "amount": 2350,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-075",
+      "type": "expense",
+      "date": "2025-07-02",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-1",
+      "description": "Alquiler",
+      "amount": 875,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-076",
+      "type": "expense",
+      "date": "2025-07-05",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-3",
+      "description": "Abono transporte",
+      "amount": 42.5,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-077",
+      "type": "expense",
+      "date": "2025-07-06",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-1",
+      "description": "Cuota préstamo coche",
+      "amount": 185,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-078",
+      "type": "expense",
+      "date": "2025-07-04",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Mercado Central",
+      "amount": 66.73,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-079",
+      "type": "expense",
+      "date": "2025-07-11",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Supermercado Norte",
+      "amount": 67.16,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-080",
+      "type": "expense",
+      "date": "2025-07-18",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Supermercado Norte",
+      "amount": 76.27,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-081",
+      "type": "expense",
+      "date": "2025-07-25",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Hiper Ahorro",
+      "amount": 48.04,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-082",
+      "type": "expense",
+      "date": "2025-07-09",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-4",
+      "description": "Cine",
+      "amount": 34.05,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-083",
+      "type": "expense",
+      "date": "2025-07-18",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-4",
+      "description": "Cena con amigos",
+      "amount": 45.32,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-084",
+      "type": "investment",
+      "date": "2025-07-03",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": "fondos-indexados",
+      "categoryId": "demo-category-investment-1",
+      "description": "Aportación mensual fondo indexado",
+      "amount": 300,
+      "currency": "EUR",
+      "declared": true,
+      "time": null,
+      "tradeDetail": {
+        "instrumentId": "fondo-msci-world",
+        "side": "buy",
+        "units": 3.44,
+        "unitPrice": 88.44,
+        "fee": 0,
+        "currency": "EUR"
+      },
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-085",
+      "type": "investment",
+      "date": "2025-07-15",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": "criptomonedas",
+      "categoryId": "demo-category-investment-2",
+      "description": "Compra periódica BTC",
+      "amount": 50,
+      "currency": "EUR",
+      "declared": true,
+      "time": null,
+      "tradeDetail": {
+        "instrumentId": "btc",
+        "side": "buy",
+        "units": 0.00093809,
+        "unitPrice": 53300,
+        "fee": 0,
+        "currency": "EUR"
+      },
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-086",
+      "type": "income",
+      "date": "2025-08-01",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-income-1",
+      "description": "Nómina mensual",
+      "amount": 2350,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-087",
+      "type": "expense",
+      "date": "2025-08-02",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-1",
+      "description": "Alquiler",
+      "amount": 875,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-088",
+      "type": "expense",
+      "date": "2025-08-05",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-3",
+      "description": "Abono transporte",
+      "amount": 42.5,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-089",
+      "type": "expense",
+      "date": "2025-08-06",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-1",
+      "description": "Cuota préstamo coche",
+      "amount": 185,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-090",
+      "type": "expense",
+      "date": "2025-08-04",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Hiper Ahorro",
+      "amount": 60.27,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-091",
+      "type": "expense",
+      "date": "2025-08-11",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Supermercado Norte",
+      "amount": 94.29,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-092",
+      "type": "expense",
+      "date": "2025-08-18",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Hiper Ahorro",
+      "amount": 94.36,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-093",
+      "type": "expense",
+      "date": "2025-08-25",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Supermercado Norte",
+      "amount": 85.85,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-094",
+      "type": "expense",
+      "date": "2025-08-09",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-4",
+      "description": "Cena con amigos",
+      "amount": 26.69,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-095",
+      "type": "expense",
+      "date": "2025-08-18",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-4",
+      "description": "Concierto",
+      "amount": 36.32,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-096",
+      "type": "expense",
+      "date": "2025-08-17",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-6",
+      "description": "Farmacia",
+      "amount": 28.45,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-097",
+      "type": "investment",
+      "date": "2025-08-03",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": "fondos-indexados",
+      "categoryId": "demo-category-investment-1",
+      "description": "Aportación mensual fondo indexado",
+      "amount": 300,
+      "currency": "EUR",
+      "declared": true,
+      "time": null,
+      "tradeDetail": {
+        "instrumentId": "fondo-msci-world",
+        "side": "buy",
+        "units": 3.41,
+        "unitPrice": 88.37,
+        "fee": 0,
+        "currency": "EUR"
+      },
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-098",
+      "type": "income",
+      "date": "2025-09-01",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-income-1",
+      "description": "Nómina mensual",
+      "amount": 2350,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-099",
+      "type": "expense",
+      "date": "2025-09-02",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-1",
+      "description": "Alquiler",
+      "amount": 875,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-100",
+      "type": "expense",
+      "date": "2025-09-05",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-3",
+      "description": "Abono transporte",
+      "amount": 42.5,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-101",
+      "type": "expense",
+      "date": "2025-09-06",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-1",
+      "description": "Cuota préstamo coche",
+      "amount": 185,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-102",
+      "type": "expense",
+      "date": "2025-09-04",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Hiper Ahorro",
+      "amount": 76.83,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-103",
+      "type": "expense",
+      "date": "2025-09-11",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Hiper Ahorro",
+      "amount": 70.02,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-104",
+      "type": "expense",
+      "date": "2025-09-18",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Mercado Central",
+      "amount": 49.54,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-105",
+      "type": "expense",
+      "date": "2025-09-25",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Hiper Ahorro",
+      "amount": 85.13,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-106",
+      "type": "expense",
+      "date": "2025-09-09",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-4",
+      "description": "Cena con amigos",
+      "amount": 42.22,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-107",
+      "type": "expense",
+      "date": "2025-09-18",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-4",
+      "description": "Libros",
+      "amount": 26.06,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-108",
+      "type": "investment",
+      "date": "2025-09-03",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": "fondos-indexados",
+      "categoryId": "demo-category-investment-1",
+      "description": "Aportación mensual fondo indexado",
+      "amount": 300,
+      "currency": "EUR",
+      "declared": true,
+      "time": null,
+      "tradeDetail": {
+        "instrumentId": "fondo-msci-world",
+        "side": "buy",
+        "units": 3.38,
+        "unitPrice": 90,
+        "fee": 0,
+        "currency": "EUR"
+      },
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-109",
+      "type": "investment",
+      "date": "2025-09-15",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": "criptomonedas",
+      "categoryId": "demo-category-investment-2",
+      "description": "Compra periódica BTC",
+      "amount": 50,
+      "currency": "EUR",
+      "declared": true,
+      "time": null,
+      "tradeDetail": {
+        "instrumentId": "btc",
+        "side": "buy",
+        "units": 0.00092251,
+        "unitPrice": 54200,
+        "fee": 0,
+        "currency": "EUR"
+      },
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-110",
+      "type": "income",
+      "date": "2025-10-01",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-income-1",
+      "description": "Nómina mensual",
+      "amount": 2350,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-111",
+      "type": "expense",
+      "date": "2025-10-02",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-1",
+      "description": "Alquiler",
+      "amount": 875,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-112",
+      "type": "expense",
+      "date": "2025-10-05",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-3",
+      "description": "Abono transporte",
+      "amount": 42.5,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-113",
+      "type": "expense",
+      "date": "2025-10-06",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-1",
+      "description": "Cuota préstamo coche",
+      "amount": 185,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-114",
+      "type": "expense",
+      "date": "2025-10-04",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Supermercado Norte",
+      "amount": 57.25,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-115",
+      "type": "expense",
+      "date": "2025-10-11",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Mercado Central",
+      "amount": 60.79,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-116",
+      "type": "expense",
+      "date": "2025-10-18",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Supermercado Norte",
+      "amount": 40.51,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-117",
+      "type": "expense",
+      "date": "2025-10-25",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Mercado Central",
+      "amount": 50.56,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-118",
+      "type": "expense",
+      "date": "2025-10-09",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-4",
+      "description": "Libros",
+      "amount": 28.46,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-119",
+      "type": "expense",
+      "date": "2025-10-18",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-4",
+      "description": "Cena con amigos",
+      "amount": 36.97,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-120",
+      "type": "investment",
+      "date": "2025-10-03",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": "fondos-indexados",
+      "categoryId": "demo-category-investment-1",
+      "description": "Aportación mensual fondo indexado",
+      "amount": 300,
+      "currency": "EUR",
+      "declared": true,
+      "time": null,
+      "tradeDetail": {
+        "instrumentId": "fondo-msci-world",
+        "side": "buy",
+        "units": 3.35,
+        "unitPrice": 91.57,
+        "fee": 0,
+        "currency": "EUR"
+      },
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-121",
+      "type": "income",
+      "date": "2025-11-01",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-income-1",
+      "description": "Nómina mensual",
+      "amount": 2350,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-122",
+      "type": "expense",
+      "date": "2025-11-02",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-1",
+      "description": "Alquiler",
+      "amount": 875,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-123",
+      "type": "expense",
+      "date": "2025-11-05",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-3",
+      "description": "Abono transporte",
+      "amount": 42.5,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-124",
+      "type": "expense",
+      "date": "2025-11-06",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-1",
+      "description": "Cuota préstamo coche",
+      "amount": 185,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-125",
+      "type": "expense",
+      "date": "2025-11-04",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Hiper Ahorro",
+      "amount": 73.84,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-126",
+      "type": "expense",
+      "date": "2025-11-11",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Mercado Central",
+      "amount": 93.41,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-127",
+      "type": "expense",
+      "date": "2025-11-18",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Supermercado Norte",
+      "amount": 66.33,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-128",
+      "type": "expense",
+      "date": "2025-11-25",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Supermercado Norte",
+      "amount": 41.29,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-129",
+      "type": "expense",
+      "date": "2025-11-09",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-4",
+      "description": "Escapada fin de semana",
+      "amount": 50.79,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-130",
+      "type": "expense",
+      "date": "2025-11-18",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-4",
+      "description": "Cena con amigos",
+      "amount": 61.22,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-131",
+      "type": "expense",
+      "date": "2025-11-17",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-6",
+      "description": "Farmacia",
+      "amount": 16.35,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-132",
+      "type": "investment",
+      "date": "2025-11-03",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": "fondos-indexados",
+      "categoryId": "demo-category-investment-1",
+      "description": "Aportación mensual fondo indexado",
+      "amount": 300,
+      "currency": "EUR",
+      "declared": true,
+      "time": null,
+      "tradeDetail": {
+        "instrumentId": "fondo-msci-world",
+        "side": "buy",
+        "units": 3.32,
+        "unitPrice": 90.83,
+        "fee": 0,
+        "currency": "EUR"
+      },
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-133",
+      "type": "investment",
+      "date": "2025-11-15",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": "criptomonedas",
+      "categoryId": "demo-category-investment-2",
+      "description": "Compra periódica BTC",
+      "amount": 50,
+      "currency": "EUR",
+      "declared": true,
+      "time": null,
+      "tradeDetail": {
+        "instrumentId": "btc",
+        "side": "buy",
+        "units": 0.00090744,
+        "unitPrice": 55100,
+        "fee": 0,
+        "currency": "EUR"
+      },
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-134",
+      "type": "income",
+      "date": "2025-12-01",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-income-1",
+      "description": "Nómina mensual",
+      "amount": 2350,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-135",
+      "type": "expense",
+      "date": "2025-12-02",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-1",
+      "description": "Alquiler",
+      "amount": 875,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-136",
+      "type": "expense",
+      "date": "2025-12-05",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-3",
+      "description": "Abono transporte",
+      "amount": 42.5,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-137",
+      "type": "expense",
+      "date": "2025-12-06",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-1",
+      "description": "Cuota préstamo coche",
+      "amount": 185,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-138",
+      "type": "expense",
+      "date": "2025-12-04",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Hiper Ahorro",
+      "amount": 58.91,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-139",
+      "type": "expense",
+      "date": "2025-12-11",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Mercado Central",
+      "amount": 89.55,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-140",
+      "type": "expense",
+      "date": "2025-12-18",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Supermercado Norte",
+      "amount": 94.65,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-141",
+      "type": "expense",
+      "date": "2025-12-25",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Supermercado Norte",
+      "amount": 64.22,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-142",
+      "type": "expense",
+      "date": "2025-12-09",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-4",
+      "description": "Cine",
+      "amount": 16.86,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-143",
+      "type": "expense",
+      "date": "2025-12-18",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-4",
+      "description": "Cine",
+      "amount": 14.59,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-prev-144",
+      "type": "investment",
+      "date": "2025-12-03",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": "fondos-indexados",
+      "categoryId": "demo-category-investment-1",
+      "description": "Aportación mensual fondo indexado",
+      "amount": 300,
+      "currency": "EUR",
+      "declared": true,
+      "time": null,
+      "tradeDetail": {
+        "instrumentId": "fondo-msci-world",
+        "side": "buy",
+        "units": 3.29,
+        "unitPrice": 92.59,
         "fee": 0,
         "currency": "EUR"
       },
@@ -2635,6 +5033,54 @@
       "version": 1
     },
     {
+      "id": "demo-tx-144",
+      "type": "expense",
+      "date": "2026-12-11",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Supermercado Norte",
+      "amount": 62.89,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-145",
+      "type": "expense",
+      "date": "2026-12-18",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Supermercado Norte",
+      "amount": 40.74,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-146",
+      "type": "expense",
+      "date": "2026-12-25",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-2",
+      "description": "Supermercado Norte",
+      "amount": 40.85,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
       "id": "demo-tx-147",
       "type": "expense",
       "date": "2026-12-09",
@@ -2644,6 +5090,22 @@
       "categoryId": "demo-category-expense-4",
       "description": "Cena con amigos",
       "amount": 43.58,
+      "currency": "EUR",
+      "declared": false,
+      "time": null,
+      "tradeDetail": null,
+      "version": 1
+    },
+    {
+      "id": "demo-tx-148",
+      "type": "expense",
+      "date": "2026-12-18",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": null,
+      "categoryId": "demo-category-expense-4",
+      "description": "Cena con amigos",
+      "amount": 37.89,
       "currency": "EUR",
       "declared": false,
       "time": null,
@@ -2668,6 +5130,29 @@
         "side": "buy",
         "units": 2.98,
         "unitPrice": 101.25,
+        "fee": 0,
+        "currency": "EUR"
+      },
+      "version": 1
+    },
+    {
+      "id": "demo-tx-150",
+      "type": "investment",
+      "date": "2026-12-16",
+      "accountingMonth": null,
+      "accountId": "cuenta-corriente",
+      "destinationAccountId": "criptomonedas",
+      "categoryId": "demo-category-investment-2",
+      "description": "Compra periódica ETH",
+      "amount": 30,
+      "currency": "EUR",
+      "declared": true,
+      "time": null,
+      "tradeDetail": {
+        "instrumentId": "eth",
+        "side": "buy",
+        "units": 0.00955414,
+        "unitPrice": 3140,
         "fee": 0,
         "currency": "EUR"
       },
@@ -2699,8 +5184,8 @@
       "categoryId": "demo-category-expense-5",
       "currency": "EUR",
       "frequency": "monthly",
-      "startDate": "2026-01-08",
-      "nextChargeDate": "2026-12-18",
+      "startDate": "2025-01-08",
+      "nextChargeDate": "2027-01-08",
       "isActive": true,
       "version": 1
     },
@@ -2712,8 +5197,8 @@
       "categoryId": "demo-category-expense-5",
       "currency": "EUR",
       "frequency": "monthly",
-      "startDate": "2026-01-15",
-      "nextChargeDate": "2026-12-25",
+      "startDate": "2025-01-15",
+      "nextChargeDate": "2027-01-15",
       "isActive": true,
       "version": 1
     },
@@ -2725,8 +5210,8 @@
       "categoryId": "demo-category-expense-5",
       "currency": "EUR",
       "frequency": "monthly",
-      "startDate": "2026-01-20",
-      "nextChargeDate": "2026-12-30",
+      "startDate": "2025-01-20",
+      "nextChargeDate": "2027-01-20",
       "isActive": true,
       "version": 1
     }
@@ -2749,7 +5234,7 @@
       "time": null,
       "frequency": "monthly",
       "interval": 1,
-      "startDate": "2026-01-01",
+      "startDate": "2025-01-01",
       "endDate": null,
       "status": "active",
       "lastExecutionDate": "2026-12-01",
@@ -2773,7 +5258,7 @@
       "time": null,
       "frequency": "monthly",
       "interval": 1,
-      "startDate": "2026-01-02",
+      "startDate": "2025-01-02",
       "endDate": null,
       "status": "active",
       "lastExecutionDate": "2026-12-02",
@@ -4078,6 +6563,1302 @@
       "amount": 25,
       "currency": "EUR",
       "version": 1
+    },
+    {
+      "id": "demo-budget-145",
+      "categoryId": "demo-category-income-1",
+      "year": 2025,
+      "month": 1,
+      "amount": 2350,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-146",
+      "categoryId": "demo-category-income-1",
+      "year": 2025,
+      "month": 2,
+      "amount": 2350,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-147",
+      "categoryId": "demo-category-income-1",
+      "year": 2025,
+      "month": 3,
+      "amount": 2350,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-148",
+      "categoryId": "demo-category-income-1",
+      "year": 2025,
+      "month": 4,
+      "amount": 2350,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-149",
+      "categoryId": "demo-category-income-1",
+      "year": 2025,
+      "month": 5,
+      "amount": 2350,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-150",
+      "categoryId": "demo-category-income-1",
+      "year": 2025,
+      "month": 6,
+      "amount": 2350,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-151",
+      "categoryId": "demo-category-income-1",
+      "year": 2025,
+      "month": 7,
+      "amount": 2350,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-152",
+      "categoryId": "demo-category-income-1",
+      "year": 2025,
+      "month": 8,
+      "amount": 2350,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-153",
+      "categoryId": "demo-category-income-1",
+      "year": 2025,
+      "month": 9,
+      "amount": 2350,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-154",
+      "categoryId": "demo-category-income-1",
+      "year": 2025,
+      "month": 10,
+      "amount": 2350,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-155",
+      "categoryId": "demo-category-income-1",
+      "year": 2025,
+      "month": 11,
+      "amount": 2350,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-156",
+      "categoryId": "demo-category-income-1",
+      "year": 2025,
+      "month": 12,
+      "amount": 2350,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-157",
+      "categoryId": "demo-category-income-2",
+      "year": 2025,
+      "month": 1,
+      "amount": 50,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-158",
+      "categoryId": "demo-category-income-2",
+      "year": 2025,
+      "month": 2,
+      "amount": 50,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-159",
+      "categoryId": "demo-category-income-2",
+      "year": 2025,
+      "month": 3,
+      "amount": 50,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-160",
+      "categoryId": "demo-category-income-2",
+      "year": 2025,
+      "month": 4,
+      "amount": 50,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-161",
+      "categoryId": "demo-category-income-2",
+      "year": 2025,
+      "month": 5,
+      "amount": 50,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-162",
+      "categoryId": "demo-category-income-2",
+      "year": 2025,
+      "month": 6,
+      "amount": 50,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-163",
+      "categoryId": "demo-category-income-2",
+      "year": 2025,
+      "month": 7,
+      "amount": 50,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-164",
+      "categoryId": "demo-category-income-2",
+      "year": 2025,
+      "month": 8,
+      "amount": 50,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-165",
+      "categoryId": "demo-category-income-2",
+      "year": 2025,
+      "month": 9,
+      "amount": 50,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-166",
+      "categoryId": "demo-category-income-2",
+      "year": 2025,
+      "month": 10,
+      "amount": 50,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-167",
+      "categoryId": "demo-category-income-2",
+      "year": 2025,
+      "month": 11,
+      "amount": 50,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-168",
+      "categoryId": "demo-category-income-2",
+      "year": 2025,
+      "month": 12,
+      "amount": 50,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-169",
+      "categoryId": "demo-category-income-3",
+      "year": 2025,
+      "month": 1,
+      "amount": 10,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-170",
+      "categoryId": "demo-category-income-3",
+      "year": 2025,
+      "month": 2,
+      "amount": 10,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-171",
+      "categoryId": "demo-category-income-3",
+      "year": 2025,
+      "month": 3,
+      "amount": 10,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-172",
+      "categoryId": "demo-category-income-3",
+      "year": 2025,
+      "month": 4,
+      "amount": 10,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-173",
+      "categoryId": "demo-category-income-3",
+      "year": 2025,
+      "month": 5,
+      "amount": 10,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-174",
+      "categoryId": "demo-category-income-3",
+      "year": 2025,
+      "month": 6,
+      "amount": 10,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-175",
+      "categoryId": "demo-category-income-3",
+      "year": 2025,
+      "month": 7,
+      "amount": 10,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-176",
+      "categoryId": "demo-category-income-3",
+      "year": 2025,
+      "month": 8,
+      "amount": 10,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-177",
+      "categoryId": "demo-category-income-3",
+      "year": 2025,
+      "month": 9,
+      "amount": 10,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-178",
+      "categoryId": "demo-category-income-3",
+      "year": 2025,
+      "month": 10,
+      "amount": 10,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-179",
+      "categoryId": "demo-category-income-3",
+      "year": 2025,
+      "month": 11,
+      "amount": 10,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-180",
+      "categoryId": "demo-category-income-3",
+      "year": 2025,
+      "month": 12,
+      "amount": 10,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-181",
+      "categoryId": "demo-category-expense-1",
+      "year": 2025,
+      "month": 1,
+      "amount": 1060,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-182",
+      "categoryId": "demo-category-expense-1",
+      "year": 2025,
+      "month": 2,
+      "amount": 1060,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-183",
+      "categoryId": "demo-category-expense-1",
+      "year": 2025,
+      "month": 3,
+      "amount": 1060,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-184",
+      "categoryId": "demo-category-expense-1",
+      "year": 2025,
+      "month": 4,
+      "amount": 1060,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-185",
+      "categoryId": "demo-category-expense-1",
+      "year": 2025,
+      "month": 5,
+      "amount": 1060,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-186",
+      "categoryId": "demo-category-expense-1",
+      "year": 2025,
+      "month": 6,
+      "amount": 1060,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-187",
+      "categoryId": "demo-category-expense-1",
+      "year": 2025,
+      "month": 7,
+      "amount": 1060,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-188",
+      "categoryId": "demo-category-expense-1",
+      "year": 2025,
+      "month": 8,
+      "amount": 1060,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-189",
+      "categoryId": "demo-category-expense-1",
+      "year": 2025,
+      "month": 9,
+      "amount": 1060,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-190",
+      "categoryId": "demo-category-expense-1",
+      "year": 2025,
+      "month": 10,
+      "amount": 1060,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-191",
+      "categoryId": "demo-category-expense-1",
+      "year": 2025,
+      "month": 11,
+      "amount": 1060,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-192",
+      "categoryId": "demo-category-expense-1",
+      "year": 2025,
+      "month": 12,
+      "amount": 1060,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-193",
+      "categoryId": "demo-category-expense-2",
+      "year": 2025,
+      "month": 1,
+      "amount": 320,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-194",
+      "categoryId": "demo-category-expense-2",
+      "year": 2025,
+      "month": 2,
+      "amount": 320,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-195",
+      "categoryId": "demo-category-expense-2",
+      "year": 2025,
+      "month": 3,
+      "amount": 320,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-196",
+      "categoryId": "demo-category-expense-2",
+      "year": 2025,
+      "month": 4,
+      "amount": 320,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-197",
+      "categoryId": "demo-category-expense-2",
+      "year": 2025,
+      "month": 5,
+      "amount": 320,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-198",
+      "categoryId": "demo-category-expense-2",
+      "year": 2025,
+      "month": 6,
+      "amount": 320,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-199",
+      "categoryId": "demo-category-expense-2",
+      "year": 2025,
+      "month": 7,
+      "amount": 320,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-200",
+      "categoryId": "demo-category-expense-2",
+      "year": 2025,
+      "month": 8,
+      "amount": 320,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-201",
+      "categoryId": "demo-category-expense-2",
+      "year": 2025,
+      "month": 9,
+      "amount": 320,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-202",
+      "categoryId": "demo-category-expense-2",
+      "year": 2025,
+      "month": 10,
+      "amount": 320,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-203",
+      "categoryId": "demo-category-expense-2",
+      "year": 2025,
+      "month": 11,
+      "amount": 320,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-204",
+      "categoryId": "demo-category-expense-2",
+      "year": 2025,
+      "month": 12,
+      "amount": 320,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-205",
+      "categoryId": "demo-category-expense-3",
+      "year": 2025,
+      "month": 1,
+      "amount": 60,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-206",
+      "categoryId": "demo-category-expense-3",
+      "year": 2025,
+      "month": 2,
+      "amount": 60,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-207",
+      "categoryId": "demo-category-expense-3",
+      "year": 2025,
+      "month": 3,
+      "amount": 60,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-208",
+      "categoryId": "demo-category-expense-3",
+      "year": 2025,
+      "month": 4,
+      "amount": 60,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-209",
+      "categoryId": "demo-category-expense-3",
+      "year": 2025,
+      "month": 5,
+      "amount": 60,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-210",
+      "categoryId": "demo-category-expense-3",
+      "year": 2025,
+      "month": 6,
+      "amount": 60,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-211",
+      "categoryId": "demo-category-expense-3",
+      "year": 2025,
+      "month": 7,
+      "amount": 60,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-212",
+      "categoryId": "demo-category-expense-3",
+      "year": 2025,
+      "month": 8,
+      "amount": 60,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-213",
+      "categoryId": "demo-category-expense-3",
+      "year": 2025,
+      "month": 9,
+      "amount": 60,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-214",
+      "categoryId": "demo-category-expense-3",
+      "year": 2025,
+      "month": 10,
+      "amount": 60,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-215",
+      "categoryId": "demo-category-expense-3",
+      "year": 2025,
+      "month": 11,
+      "amount": 60,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-216",
+      "categoryId": "demo-category-expense-3",
+      "year": 2025,
+      "month": 12,
+      "amount": 60,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-217",
+      "categoryId": "demo-category-expense-4",
+      "year": 2025,
+      "month": 1,
+      "amount": 120,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-218",
+      "categoryId": "demo-category-expense-4",
+      "year": 2025,
+      "month": 2,
+      "amount": 120,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-219",
+      "categoryId": "demo-category-expense-4",
+      "year": 2025,
+      "month": 3,
+      "amount": 120,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-220",
+      "categoryId": "demo-category-expense-4",
+      "year": 2025,
+      "month": 4,
+      "amount": 120,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-221",
+      "categoryId": "demo-category-expense-4",
+      "year": 2025,
+      "month": 5,
+      "amount": 120,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-222",
+      "categoryId": "demo-category-expense-4",
+      "year": 2025,
+      "month": 6,
+      "amount": 120,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-223",
+      "categoryId": "demo-category-expense-4",
+      "year": 2025,
+      "month": 7,
+      "amount": 120,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-224",
+      "categoryId": "demo-category-expense-4",
+      "year": 2025,
+      "month": 8,
+      "amount": 120,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-225",
+      "categoryId": "demo-category-expense-4",
+      "year": 2025,
+      "month": 9,
+      "amount": 120,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-226",
+      "categoryId": "demo-category-expense-4",
+      "year": 2025,
+      "month": 10,
+      "amount": 120,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-227",
+      "categoryId": "demo-category-expense-4",
+      "year": 2025,
+      "month": 11,
+      "amount": 120,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-228",
+      "categoryId": "demo-category-expense-4",
+      "year": 2025,
+      "month": 12,
+      "amount": 120,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-229",
+      "categoryId": "demo-category-expense-5",
+      "year": 2025,
+      "month": 1,
+      "amount": 65,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-230",
+      "categoryId": "demo-category-expense-5",
+      "year": 2025,
+      "month": 2,
+      "amount": 65,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-231",
+      "categoryId": "demo-category-expense-5",
+      "year": 2025,
+      "month": 3,
+      "amount": 65,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-232",
+      "categoryId": "demo-category-expense-5",
+      "year": 2025,
+      "month": 4,
+      "amount": 65,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-233",
+      "categoryId": "demo-category-expense-5",
+      "year": 2025,
+      "month": 5,
+      "amount": 65,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-234",
+      "categoryId": "demo-category-expense-5",
+      "year": 2025,
+      "month": 6,
+      "amount": 65,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-235",
+      "categoryId": "demo-category-expense-5",
+      "year": 2025,
+      "month": 7,
+      "amount": 65,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-236",
+      "categoryId": "demo-category-expense-5",
+      "year": 2025,
+      "month": 8,
+      "amount": 65,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-237",
+      "categoryId": "demo-category-expense-5",
+      "year": 2025,
+      "month": 9,
+      "amount": 65,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-238",
+      "categoryId": "demo-category-expense-5",
+      "year": 2025,
+      "month": 10,
+      "amount": 65,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-239",
+      "categoryId": "demo-category-expense-5",
+      "year": 2025,
+      "month": 11,
+      "amount": 65,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-240",
+      "categoryId": "demo-category-expense-5",
+      "year": 2025,
+      "month": 12,
+      "amount": 65,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-241",
+      "categoryId": "demo-category-expense-6",
+      "year": 2025,
+      "month": 1,
+      "amount": 30,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-242",
+      "categoryId": "demo-category-expense-6",
+      "year": 2025,
+      "month": 2,
+      "amount": 30,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-243",
+      "categoryId": "demo-category-expense-6",
+      "year": 2025,
+      "month": 3,
+      "amount": 30,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-244",
+      "categoryId": "demo-category-expense-6",
+      "year": 2025,
+      "month": 4,
+      "amount": 30,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-245",
+      "categoryId": "demo-category-expense-6",
+      "year": 2025,
+      "month": 5,
+      "amount": 30,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-246",
+      "categoryId": "demo-category-expense-6",
+      "year": 2025,
+      "month": 6,
+      "amount": 30,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-247",
+      "categoryId": "demo-category-expense-6",
+      "year": 2025,
+      "month": 7,
+      "amount": 30,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-248",
+      "categoryId": "demo-category-expense-6",
+      "year": 2025,
+      "month": 8,
+      "amount": 30,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-249",
+      "categoryId": "demo-category-expense-6",
+      "year": 2025,
+      "month": 9,
+      "amount": 30,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-250",
+      "categoryId": "demo-category-expense-6",
+      "year": 2025,
+      "month": 10,
+      "amount": 30,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-251",
+      "categoryId": "demo-category-expense-6",
+      "year": 2025,
+      "month": 11,
+      "amount": 30,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-252",
+      "categoryId": "demo-category-expense-6",
+      "year": 2025,
+      "month": 12,
+      "amount": 30,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-253",
+      "categoryId": "demo-category-expense-7",
+      "year": 2025,
+      "month": 1,
+      "amount": 50,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-254",
+      "categoryId": "demo-category-expense-7",
+      "year": 2025,
+      "month": 2,
+      "amount": 50,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-255",
+      "categoryId": "demo-category-expense-7",
+      "year": 2025,
+      "month": 3,
+      "amount": 50,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-256",
+      "categoryId": "demo-category-expense-7",
+      "year": 2025,
+      "month": 4,
+      "amount": 50,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-257",
+      "categoryId": "demo-category-expense-7",
+      "year": 2025,
+      "month": 5,
+      "amount": 50,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-258",
+      "categoryId": "demo-category-expense-7",
+      "year": 2025,
+      "month": 6,
+      "amount": 50,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-259",
+      "categoryId": "demo-category-expense-7",
+      "year": 2025,
+      "month": 7,
+      "amount": 50,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-260",
+      "categoryId": "demo-category-expense-7",
+      "year": 2025,
+      "month": 8,
+      "amount": 50,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-261",
+      "categoryId": "demo-category-expense-7",
+      "year": 2025,
+      "month": 9,
+      "amount": 50,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-262",
+      "categoryId": "demo-category-expense-7",
+      "year": 2025,
+      "month": 10,
+      "amount": 50,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-263",
+      "categoryId": "demo-category-expense-7",
+      "year": 2025,
+      "month": 11,
+      "amount": 50,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-264",
+      "categoryId": "demo-category-expense-7",
+      "year": 2025,
+      "month": 12,
+      "amount": 50,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-265",
+      "categoryId": "demo-category-investment-1",
+      "year": 2025,
+      "month": 1,
+      "amount": 300,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-266",
+      "categoryId": "demo-category-investment-1",
+      "year": 2025,
+      "month": 2,
+      "amount": 300,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-267",
+      "categoryId": "demo-category-investment-1",
+      "year": 2025,
+      "month": 3,
+      "amount": 300,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-268",
+      "categoryId": "demo-category-investment-1",
+      "year": 2025,
+      "month": 4,
+      "amount": 300,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-269",
+      "categoryId": "demo-category-investment-1",
+      "year": 2025,
+      "month": 5,
+      "amount": 300,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-270",
+      "categoryId": "demo-category-investment-1",
+      "year": 2025,
+      "month": 6,
+      "amount": 300,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-271",
+      "categoryId": "demo-category-investment-1",
+      "year": 2025,
+      "month": 7,
+      "amount": 300,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-272",
+      "categoryId": "demo-category-investment-1",
+      "year": 2025,
+      "month": 8,
+      "amount": 300,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-273",
+      "categoryId": "demo-category-investment-1",
+      "year": 2025,
+      "month": 9,
+      "amount": 300,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-274",
+      "categoryId": "demo-category-investment-1",
+      "year": 2025,
+      "month": 10,
+      "amount": 300,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-275",
+      "categoryId": "demo-category-investment-1",
+      "year": 2025,
+      "month": 11,
+      "amount": 300,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-276",
+      "categoryId": "demo-category-investment-1",
+      "year": 2025,
+      "month": 12,
+      "amount": 300,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-277",
+      "categoryId": "demo-category-investment-2",
+      "year": 2025,
+      "month": 1,
+      "amount": 25,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-278",
+      "categoryId": "demo-category-investment-2",
+      "year": 2025,
+      "month": 2,
+      "amount": 25,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-279",
+      "categoryId": "demo-category-investment-2",
+      "year": 2025,
+      "month": 3,
+      "amount": 25,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-280",
+      "categoryId": "demo-category-investment-2",
+      "year": 2025,
+      "month": 4,
+      "amount": 25,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-281",
+      "categoryId": "demo-category-investment-2",
+      "year": 2025,
+      "month": 5,
+      "amount": 25,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-282",
+      "categoryId": "demo-category-investment-2",
+      "year": 2025,
+      "month": 6,
+      "amount": 25,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-283",
+      "categoryId": "demo-category-investment-2",
+      "year": 2025,
+      "month": 7,
+      "amount": 25,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-284",
+      "categoryId": "demo-category-investment-2",
+      "year": 2025,
+      "month": 8,
+      "amount": 25,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-285",
+      "categoryId": "demo-category-investment-2",
+      "year": 2025,
+      "month": 9,
+      "amount": 25,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-286",
+      "categoryId": "demo-category-investment-2",
+      "year": 2025,
+      "month": 10,
+      "amount": 25,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-287",
+      "categoryId": "demo-category-investment-2",
+      "year": 2025,
+      "month": 11,
+      "amount": 25,
+      "currency": "EUR",
+      "version": 1
+    },
+    {
+      "id": "demo-budget-288",
+      "categoryId": "demo-category-investment-2",
+      "year": 2025,
+      "month": 12,
+      "amount": 25,
+      "currency": "EUR",
+      "version": 1
     }
   ],
   "goals": [
@@ -4155,6 +7936,474 @@
     }
   ],
   "wealthSnapshots": [
+    {
+      "id": "demo-snapshot-prev-1",
+      "snapshotDate": "2025-01-01",
+      "year": 2025,
+      "month": 1,
+      "balances": [
+        {
+          "accountId": "cuenta-corriente",
+          "balance": 373.15,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "cuenta-ahorro",
+          "balance": 7850,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "efectivo",
+          "balance": 168,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "fondos-indexados",
+          "balance": 9562.52,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "criptomonedas",
+          "balance": 1167.06,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "prestamo-coche",
+          "balance": 7435,
+          "currency": "EUR"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "id": "demo-snapshot-prev-2",
+      "snapshotDate": "2025-02-01",
+      "year": 2025,
+      "month": 2,
+      "balances": [
+        {
+          "accountId": "cuenta-corriente",
+          "balance": 596.03,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "cuenta-ahorro",
+          "balance": 8000,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "efectivo",
+          "balance": 164,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "fondos-indexados",
+          "balance": 9969.33,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "criptomonedas",
+          "balance": 1214.04,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "prestamo-coche",
+          "balance": 7250,
+          "currency": "EUR"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "id": "demo-snapshot-prev-3",
+      "snapshotDate": "2025-03-01",
+      "year": 2025,
+      "month": 3,
+      "balances": [
+        {
+          "accountId": "cuenta-corriente",
+          "balance": 679.21,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "cuenta-ahorro",
+          "balance": 8150,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "efectivo",
+          "balance": 160,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "fondos-indexados",
+          "balance": 10390.13,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "criptomonedas",
+          "balance": 1267.44,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "prestamo-coche",
+          "balance": 7065,
+          "currency": "EUR"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "id": "demo-snapshot-prev-4",
+      "snapshotDate": "2025-04-01",
+      "year": 2025,
+      "month": 4,
+      "balances": [
+        {
+          "accountId": "cuenta-corriente",
+          "balance": 856.87,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "cuenta-ahorro",
+          "balance": 8300,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "efectivo",
+          "balance": 156,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "fondos-indexados",
+          "balance": 10880.04,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "criptomonedas",
+          "balance": 1301.59,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "prestamo-coche",
+          "balance": 6880,
+          "currency": "EUR"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "id": "demo-snapshot-prev-5",
+      "snapshotDate": "2025-05-01",
+      "year": 2025,
+      "month": 5,
+      "balances": [
+        {
+          "accountId": "cuenta-corriente",
+          "balance": 903.65,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "cuenta-ahorro",
+          "balance": 8450,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "efectivo",
+          "balance": 152,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "fondos-indexados",
+          "balance": 11232.36,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "criptomonedas",
+          "balance": 1323.72,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "prestamo-coche",
+          "balance": 6695,
+          "currency": "EUR"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "id": "demo-snapshot-prev-6",
+      "snapshotDate": "2025-06-01",
+      "year": 2025,
+      "month": 6,
+      "balances": [
+        {
+          "accountId": "cuenta-corriente",
+          "balance": 1078.92,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "cuenta-ahorro",
+          "balance": 8600,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "efectivo",
+          "balance": 148,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "fondos-indexados",
+          "balance": 11678.14,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "criptomonedas",
+          "balance": 1391.93,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "prestamo-coche",
+          "balance": 6510,
+          "currency": "EUR"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "id": "demo-snapshot-prev-7",
+      "snapshotDate": "2025-07-01",
+      "year": 2025,
+      "month": 7,
+      "balances": [
+        {
+          "accountId": "cuenta-corriente",
+          "balance": 1144.92,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "cuenta-ahorro",
+          "balance": 8750,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "efectivo",
+          "balance": 144,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "fondos-indexados",
+          "balance": 12104.74,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "criptomonedas",
+          "balance": 1400.19,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "prestamo-coche",
+          "balance": 6325,
+          "currency": "EUR"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "id": "demo-snapshot-prev-8",
+      "snapshotDate": "2025-08-01",
+      "year": 2025,
+      "month": 8,
+      "balances": [
+        {
+          "accountId": "cuenta-corriente",
+          "balance": 1299.69,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "cuenta-ahorro",
+          "balance": 8900,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "efectivo",
+          "balance": 140,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "fondos-indexados",
+          "balance": 12563.3,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "criptomonedas",
+          "balance": 1473.78,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "prestamo-coche",
+          "balance": 6140,
+          "currency": "EUR"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "id": "demo-snapshot-prev-9",
+      "snapshotDate": "2025-09-01",
+      "year": 2025,
+      "month": 9,
+      "balances": [
+        {
+          "accountId": "cuenta-corriente",
+          "balance": 1446.43,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "cuenta-ahorro",
+          "balance": 9050,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "efectivo",
+          "balance": 136,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "fondos-indexados",
+          "balance": 12932.96,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "criptomonedas",
+          "balance": 1490.25,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "prestamo-coche",
+          "balance": 5955,
+          "currency": "EUR"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "id": "demo-snapshot-prev-10",
+      "snapshotDate": "2025-10-01",
+      "year": 2025,
+      "month": 10,
+      "balances": [
+        {
+          "accountId": "cuenta-corriente",
+          "balance": 1586.56,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "cuenta-ahorro",
+          "balance": 9200,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "efectivo",
+          "balance": 132,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "fondos-indexados",
+          "balance": 13342.1,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "criptomonedas",
+          "balance": 1555.65,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "prestamo-coche",
+          "balance": 5770,
+          "currency": "EUR"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "id": "demo-snapshot-prev-11",
+      "snapshotDate": "2025-11-01",
+      "year": 2025,
+      "month": 11,
+      "balances": [
+        {
+          "accountId": "cuenta-corriente",
+          "balance": 1691.88,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "cuenta-ahorro",
+          "balance": 9350,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "efectivo",
+          "balance": 128,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "fondos-indexados",
+          "balance": 13838.5,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "criptomonedas",
+          "balance": 1579.63,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "prestamo-coche",
+          "balance": 5585,
+          "currency": "EUR"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "id": "demo-snapshot-prev-12",
+      "snapshotDate": "2025-12-01",
+      "year": 2025,
+      "month": 12,
+      "balances": [
+        {
+          "accountId": "cuenta-corriente",
+          "balance": 1810.35,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "cuenta-ahorro",
+          "balance": 9500,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "efectivo",
+          "balance": 124,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "fondos-indexados",
+          "balance": 14197.03,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "criptomonedas",
+          "balance": 1668.12,
+          "currency": "EUR"
+        },
+        {
+          "accountId": "prestamo-coche",
+          "balance": 5400,
+          "currency": "EUR"
+        }
+      ],
+      "version": 1
+    },
     {
       "id": "demo-snapshot-1",
       "snapshotDate": "2026-01-01",
@@ -4811,9 +9060,86 @@
       },
       "quotes": [
         {
+          "price": 92,
+          "currency": "EUR",
+          "quotedAt": "2026-01-01T10:00:00.000Z",
+          "previousClose": 91.4,
+          "changePercent": 0.42
+        },
+        {
+          "price": 92.8,
+          "currency": "EUR",
+          "quotedAt": "2026-02-01T10:00:00.000Z",
+          "previousClose": 92.2,
+          "changePercent": 0.42
+        },
+        {
+          "price": 93.6,
+          "currency": "EUR",
+          "quotedAt": "2026-03-01T10:00:00.000Z",
+          "previousClose": 93,
+          "changePercent": 0.42
+        },
+        {
+          "price": 94.4,
+          "currency": "EUR",
+          "quotedAt": "2026-04-01T10:00:00.000Z",
+          "previousClose": 93.8,
+          "changePercent": 0.42
+        },
+        {
+          "price": 95.2,
+          "currency": "EUR",
+          "quotedAt": "2026-05-01T10:00:00.000Z",
+          "previousClose": 94.6,
+          "changePercent": 0.42
+        },
+        {
+          "price": 96,
+          "currency": "EUR",
+          "quotedAt": "2026-06-01T10:00:00.000Z",
+          "previousClose": 95.4,
+          "changePercent": 0.42
+        },
+        {
+          "price": 96.8,
+          "currency": "EUR",
+          "quotedAt": "2026-07-01T10:00:00.000Z",
+          "previousClose": 96.2,
+          "changePercent": 0.42
+        },
+        {
+          "price": 97.6,
+          "currency": "EUR",
+          "quotedAt": "2026-08-01T10:00:00.000Z",
+          "previousClose": 97,
+          "changePercent": 0.42
+        },
+        {
+          "price": 98.4,
+          "currency": "EUR",
+          "quotedAt": "2026-09-01T10:00:00.000Z",
+          "previousClose": 97.8,
+          "changePercent": 0.42
+        },
+        {
+          "price": 99.2,
+          "currency": "EUR",
+          "quotedAt": "2026-10-01T10:00:00.000Z",
+          "previousClose": 98.6,
+          "changePercent": 0.42
+        },
+        {
+          "price": 100,
+          "currency": "EUR",
+          "quotedAt": "2026-11-01T10:00:00.000Z",
+          "previousClose": 99.4,
+          "changePercent": 0.42
+        },
+        {
           "price": 100.8,
           "currency": "EUR",
-          "quotedAt": "2026-12-10T10:00:00.000Z",
+          "quotedAt": "2026-12-01T10:00:00.000Z",
           "previousClose": 100.2,
           "changePercent": 0.42
         }
@@ -4835,7 +9161,84 @@
         {
           "price": 61250,
           "currency": "EUR",
-          "quotedAt": "2026-12-10T10:00:00.000Z",
+          "quotedAt": "2026-01-01T10:00:00.000Z",
+          "previousClose": 60480,
+          "changePercent": 1.27
+        },
+        {
+          "price": 61250,
+          "currency": "EUR",
+          "quotedAt": "2026-02-01T10:00:00.000Z",
+          "previousClose": 60480,
+          "changePercent": 1.27
+        },
+        {
+          "price": 61250,
+          "currency": "EUR",
+          "quotedAt": "2026-03-01T10:00:00.000Z",
+          "previousClose": 60480,
+          "changePercent": 1.27
+        },
+        {
+          "price": 61250,
+          "currency": "EUR",
+          "quotedAt": "2026-04-01T10:00:00.000Z",
+          "previousClose": 60480,
+          "changePercent": 1.27
+        },
+        {
+          "price": 61250,
+          "currency": "EUR",
+          "quotedAt": "2026-05-01T10:00:00.000Z",
+          "previousClose": 60480,
+          "changePercent": 1.27
+        },
+        {
+          "price": 61250,
+          "currency": "EUR",
+          "quotedAt": "2026-06-01T10:00:00.000Z",
+          "previousClose": 60480,
+          "changePercent": 1.27
+        },
+        {
+          "price": 61250,
+          "currency": "EUR",
+          "quotedAt": "2026-07-01T10:00:00.000Z",
+          "previousClose": 60480,
+          "changePercent": 1.27
+        },
+        {
+          "price": 61250,
+          "currency": "EUR",
+          "quotedAt": "2026-08-01T10:00:00.000Z",
+          "previousClose": 60480,
+          "changePercent": 1.27
+        },
+        {
+          "price": 61250,
+          "currency": "EUR",
+          "quotedAt": "2026-09-01T10:00:00.000Z",
+          "previousClose": 60480,
+          "changePercent": 1.27
+        },
+        {
+          "price": 61250,
+          "currency": "EUR",
+          "quotedAt": "2026-10-01T10:00:00.000Z",
+          "previousClose": 60480,
+          "changePercent": 1.27
+        },
+        {
+          "price": 61250,
+          "currency": "EUR",
+          "quotedAt": "2026-11-01T10:00:00.000Z",
+          "previousClose": 60480,
+          "changePercent": 1.27
+        },
+        {
+          "price": 61250,
+          "currency": "EUR",
+          "quotedAt": "2026-12-01T10:00:00.000Z",
           "previousClose": 60480,
           "changePercent": 1.27
         }
@@ -4857,7 +9260,84 @@
         {
           "price": 3180,
           "currency": "EUR",
-          "quotedAt": "2026-12-10T10:00:00.000Z",
+          "quotedAt": "2026-01-01T10:00:00.000Z",
+          "previousClose": 3141,
+          "changePercent": 1.24
+        },
+        {
+          "price": 3180,
+          "currency": "EUR",
+          "quotedAt": "2026-02-01T10:00:00.000Z",
+          "previousClose": 3141,
+          "changePercent": 1.24
+        },
+        {
+          "price": 3180,
+          "currency": "EUR",
+          "quotedAt": "2026-03-01T10:00:00.000Z",
+          "previousClose": 3141,
+          "changePercent": 1.24
+        },
+        {
+          "price": 3180,
+          "currency": "EUR",
+          "quotedAt": "2026-04-01T10:00:00.000Z",
+          "previousClose": 3141,
+          "changePercent": 1.24
+        },
+        {
+          "price": 3180,
+          "currency": "EUR",
+          "quotedAt": "2026-05-01T10:00:00.000Z",
+          "previousClose": 3141,
+          "changePercent": 1.24
+        },
+        {
+          "price": 3180,
+          "currency": "EUR",
+          "quotedAt": "2026-06-01T10:00:00.000Z",
+          "previousClose": 3141,
+          "changePercent": 1.24
+        },
+        {
+          "price": 3180,
+          "currency": "EUR",
+          "quotedAt": "2026-07-01T10:00:00.000Z",
+          "previousClose": 3141,
+          "changePercent": 1.24
+        },
+        {
+          "price": 3180,
+          "currency": "EUR",
+          "quotedAt": "2026-08-01T10:00:00.000Z",
+          "previousClose": 3141,
+          "changePercent": 1.24
+        },
+        {
+          "price": 3180,
+          "currency": "EUR",
+          "quotedAt": "2026-09-01T10:00:00.000Z",
+          "previousClose": 3141,
+          "changePercent": 1.24
+        },
+        {
+          "price": 3180,
+          "currency": "EUR",
+          "quotedAt": "2026-10-01T10:00:00.000Z",
+          "previousClose": 3141,
+          "changePercent": 1.24
+        },
+        {
+          "price": 3180,
+          "currency": "EUR",
+          "quotedAt": "2026-11-01T10:00:00.000Z",
+          "previousClose": 3141,
+          "changePercent": 1.24
+        },
+        {
+          "price": 3180,
+          "currency": "EUR",
+          "quotedAt": "2026-12-01T10:00:00.000Z",
           "previousClose": 3141,
           "changePercent": 1.24
         }

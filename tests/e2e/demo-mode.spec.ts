@@ -3,6 +3,11 @@ import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { readScenarioState } from './seed-sync'
 
 test.describe('Modo demo', () => {
+  // Los movimientos que se apuntan son de 2026, y Movimientos abre en el año en curso.
+  test.beforeEach(async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-10T12:00:00'))
+  })
+
   test('entra por la ruta pública y mantiene los cambios fuera de las APIs persistentes', async ({
     page,
   }) => {

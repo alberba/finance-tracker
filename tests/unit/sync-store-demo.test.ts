@@ -46,6 +46,7 @@ describe('useSyncStore — adapter local del demo (#606)', () => {
   })
 
   afterEach(async () => {
+    vi.useRealTimers()
     await useSyncStore()
       .dispose()
       .catch(() => undefined)
@@ -64,6 +65,16 @@ describe('useSyncStore — adapter local del demo (#606)', () => {
     )
     expect(useFinancialStateStore().transactions.length).toBeGreaterThan(0)
     expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('abre con datos y presupuesto del año en curso cuando cambia el año', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 2, 12) })
+    await useSyncStore().init(DEMO_USER_ID)
+
+    const { state } = useFinancialStateStore()
+    expect(state.year).toBe(2027)
+    expect(state.budgetCells.some((cell) => cell.year === 2027)).toBe(true)
+    expect(state.transactions.some((transaction) => transaction.date === '2027-01-02')).toBe(true)
   })
 
   it('un comando encolado en el demo se ve tras recargar y nunca se envía', async () => {

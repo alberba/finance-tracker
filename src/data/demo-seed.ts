@@ -10,11 +10,11 @@ import type {
 import { round2 } from '../lib/number'
 
 /**
- * Datos sintéticos para el modo demo. Se generan de forma determinista
- * (PRNG con semilla fija) y relativos a la fecha actual, para que la demo
- * siempre muestre un año en curso con movimientos verosímiles sin exponer
- * ningún dato real. Se importa tanto en el servidor (siembra del namespace
- * `demo` en la base) como en el cliente (seed base cuando el modo demo está activo).
+ * Datos sintéticos para el modo demo: el año de `now` hasta ese día y el
+ * anterior entero, deterministas (PRNG con semilla fija) y sin ningún dato
+ * real. De aquí sale la plantilla `demo-bootstrap.json`
+ * (`scripts/generate-demo-bootstrap.ts`); al cargar la demo,
+ * `demoBootstrapAt` la lleva a la fecha de hoy.
  */
 
 function mulberry32(seed: number): () => number {
@@ -32,55 +32,55 @@ function iso(year: number, month: Month, day: number): string {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 
-function addDays(date: Date, days: number): Date {
-  const next = new Date(date)
-  next.setDate(next.getDate() + days)
-  return next
-}
-
 function toISODate(date: Date): string {
   return iso(date.getFullYear(), monthFromDate(date), date.getDate())
 }
 
 export function buildDemoSeed(now: Date = new Date()): State {
   const random = mulberry32(20260101)
+  const previousRandom = mulberry32(20250101)
   const year = now.getFullYear()
   const currentMonth = now.getMonth()
   const today = toISODate(now)
   const generatedAt = now.toISOString()
 
-  const between = (min: number, max: number): number => round2(min + random() * (max - min))
+  const betweenWith = (draw: () => number, min: number, max: number): number =>
+    round2(min + draw() * (max - min))
+  const between = (min: number, max: number): number => betweenWith(random, min, max)
 
+  // Lo que valía cada cuenta al empezar el año anterior, el primero con cierres.
   const accounts: Account[] = [
-    { id: 'cuenta-corriente', kind: 'cash', name: 'Cuenta Corriente', openingBalance: 1850.75 },
-    { id: 'cuenta-ahorro', kind: 'cash', name: 'Cuenta Ahorro', openingBalance: 9500 },
-    { id: 'efectivo', kind: 'cash', name: 'Efectivo', openingBalance: 120 },
+    { id: 'cuenta-corriente', kind: 'cash', name: 'Cuenta Corriente', openingBalance: 290.75 },
+    { id: 'cuenta-ahorro', kind: 'cash', name: 'Cuenta Ahorro', openingBalance: 7700 },
+    { id: 'efectivo', kind: 'cash', name: 'Efectivo', openingBalance: 168 },
     {
       id: 'fondos-indexados',
       kind: 'investment',
       name: 'Fondos Indexados',
-      openingBalance: 14200,
+      openingBalance: 9160,
     },
-    { id: 'criptomonedas', kind: 'investment', name: 'Criptomonedas', openingBalance: 1650 },
-    { id: 'prestamo-coche', kind: 'liability', name: 'Préstamo Coche', openingBalance: 5400 },
+    { id: 'criptomonedas', kind: 'investment', name: 'Criptomonedas', openingBalance: 1110 },
+    { id: 'prestamo-coche', kind: 'liability', name: 'Préstamo Coche', openingBalance: 7620 },
   ]
 
   const transactions: Transaction[] = []
-  let txCounter = 0
+  // `demo-tx` empieza en 003: la cola local de quien ya usó la demo guarda esos ids.
+  const txCounters = { 'demo-tx': 2, 'demo-tx-prev': 0 }
   const pushTx = (tx: Omit<Transaction, 'id'>): void => {
-    txCounter += 1
+    const prefix = tx.date < iso(year, 1, 1) ? 'demo-tx-prev' : 'demo-tx'
+    txCounters[prefix] += 1
     if (tx.date > today) {
       return
     }
-    transactions.push({ id: `demo-tx-${String(txCounter).padStart(3, '0')}`, ...tx })
+    transactions.push({ id: `${prefix}-${String(txCounters[prefix]).padStart(3, '0')}`, ...tx })
   }
 
   const groceryStores = ['Supermercado Norte', 'Mercado Central', 'Hiper Ahorro']
   const leisureItems = ['Cena con amigos', 'Cine', 'Concierto', 'Escapada fin de semana', 'Libros']
 
-  // Apertura (#622): lo que ya se tenía antes del año de la demo.
+  // Apertura (#622): lo que ya se tenía al empezar el año anterior.
   pushTx({
-    date: iso(year - 1, ALL_MONTHS[0], 15),
+    date: iso(year - 1, ALL_MONTHS[0], 1),
     month: ALL_MONTHS[0],
     type: 'investment',
     accountId: 'fondos-indexados',
@@ -91,12 +91,12 @@ export function buildDemoSeed(now: Date = new Date()): State {
     symbol: 'SWDA',
     instrumentId: 'fondo-msci-world',
     side: 'opening',
-    unitPrice: 92,
-    units: 152.4,
+    unitPrice: 82.4,
+    units: 111,
   })
   pushTx({
-    date: iso(year - 1, ALL_MONTHS[1], 15),
-    month: ALL_MONTHS[1],
+    date: iso(year - 1, ALL_MONTHS[0], 1),
+    month: ALL_MONTHS[0],
     type: 'investment',
     accountId: 'criptomonedas',
     destinationAccountId: 'criptomonedas',
@@ -106,14 +106,16 @@ export function buildDemoSeed(now: Date = new Date()): State {
     symbol: 'BTC',
     instrumentId: 'btc',
     side: 'opening',
-    unitPrice: 56000,
-    units: 0.026,
+    unitPrice: 50600,
+    units: 0.0203,
   })
 
-  for (let slot = 0; slot <= currentMonth; slot += 1) {
+  /** Los movimientos de un mes; los precios suben sin saltos de un año al otro. */
+  const pushMonth = (txYear: number, slot: number, draw: () => number): void => {
     const month = ALL_MONTHS[slot]
+    const priceSlot = slot + (txYear - year) * 12
     pushTx({
-      date: iso(year, month, 1),
+      date: iso(txYear, month, 1),
       month,
       type: 'income',
       accountId: 'cuenta-corriente',
@@ -122,7 +124,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
       amount: 2350,
     })
     pushTx({
-      date: iso(year, month, 2),
+      date: iso(txYear, month, 2),
       month,
       type: 'expense',
       accountId: 'cuenta-corriente',
@@ -131,7 +133,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
       amount: 875,
     })
     pushTx({
-      date: iso(year, month, 5),
+      date: iso(txYear, month, 5),
       month,
       type: 'expense',
       accountId: 'cuenta-corriente',
@@ -140,7 +142,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
       amount: 42.5,
     })
     pushTx({
-      date: iso(year, month, 6),
+      date: iso(txYear, month, 6),
       month,
       type: 'expense',
       accountId: 'cuenta-corriente',
@@ -151,42 +153,42 @@ export function buildDemoSeed(now: Date = new Date()): State {
 
     for (let i = 0; i < 4; i += 1) {
       pushTx({
-        date: iso(year, month, 4 + i * 7),
+        date: iso(txYear, month, 4 + i * 7),
         month,
         type: 'expense',
         accountId: 'cuenta-corriente',
         categoryId: 'demo-category-expense-2',
-        description: groceryStores[Math.floor(random() * groceryStores.length)],
-        amount: between(38, 96),
+        description: groceryStores[Math.floor(draw() * groceryStores.length)],
+        amount: betweenWith(draw, 38, 96),
       })
     }
 
     for (let i = 0; i < 2; i += 1) {
       pushTx({
-        date: iso(year, month, 9 + i * 9),
+        date: iso(txYear, month, 9 + i * 9),
         month,
         type: 'expense',
         accountId: 'cuenta-corriente',
         categoryId: 'demo-category-expense-4',
-        description: leisureItems[Math.floor(random() * leisureItems.length)],
-        amount: between(14, 62),
+        description: leisureItems[Math.floor(draw() * leisureItems.length)],
+        amount: betweenWith(draw, 14, 62),
       })
     }
 
     if (slot % 3 === 1) {
       pushTx({
-        date: iso(year, month, 17),
+        date: iso(txYear, month, 17),
         month,
         type: 'expense',
         accountId: 'cuenta-corriente',
         categoryId: 'demo-category-expense-6',
         description: 'Farmacia',
-        amount: between(12, 34),
+        amount: betweenWith(draw, 12, 34),
       })
     }
 
     pushTx({
-      date: iso(year, month, 3),
+      date: iso(txYear, month, 3),
       month,
       type: 'investment',
       accountId: 'cuenta-corriente',
@@ -197,15 +199,15 @@ export function buildDemoSeed(now: Date = new Date()): State {
       symbol: 'SWDA',
       instrumentId: 'fondo-msci-world',
       side: 'buy',
-      unitPrice: round2(92 + slot * 0.8 + random() * 2),
-      units: round2(300 / (92 + slot * 0.8)),
+      unitPrice: round2(92 + priceSlot * 0.8 + draw() * 2),
+      units: round2(300 / (92 + priceSlot * 0.8)),
       declared: true,
     })
 
     if (slot % 2 === 0) {
-      const btcPrice = round2(56000 + slot * 450)
+      const btcPrice = round2(56000 + priceSlot * 450)
       pushTx({
-        date: iso(year, month, 15),
+        date: iso(txYear, month, 15),
         month,
         type: 'investment',
         accountId: 'cuenta-corriente',
@@ -222,11 +224,12 @@ export function buildDemoSeed(now: Date = new Date()): State {
       })
     }
 
-    // Criptomonedas holds two instruments: ETH is bought on the other months.
-    if (slot % 2 === 1) {
-      const ethPrice = round2(2700 + slot * 40)
+    // Criptomonedas holds two instruments: ETH is bought on the other
+    // months, since this year.
+    if (txYear === year && slot % 2 === 1) {
+      const ethPrice = round2(2700 + priceSlot * 40)
       pushTx({
-        date: iso(year, month, 16),
+        date: iso(txYear, month, 16),
         month,
         type: 'investment',
         accountId: 'cuenta-corriente',
@@ -244,6 +247,9 @@ export function buildDemoSeed(now: Date = new Date()): State {
     }
   }
 
+  for (let slot = 0; slot < 12; slot += 1) pushMonth(year - 1, slot, previousRandom)
+  for (let slot = 0; slot <= currentMonth; slot += 1) pushMonth(year, slot, random)
+
   pushTx({
     date: iso(year, ALL_MONTHS[Math.min(4, currentMonth)], 22),
     month: ALL_MONTHS[Math.min(4, currentMonth)],
@@ -254,7 +260,23 @@ export function buildDemoSeed(now: Date = new Date()): State {
     amount: 140,
   })
 
-  const wealthSnapshots: WealthSnapshot[] = []
+  const wealthSnapshots: WealthSnapshot[] = ALL_MONTHS.map((month) => {
+    // Meses que faltan para el cierre de diciembre, de donde parte el año de la demo.
+    const left = 12 - month
+    return {
+      id: `demo-snapshot-prev-${month}`,
+      year: year - 1,
+      month,
+      balances: {
+        'cuenta-corriente': round2(1850 - left * 130 + betweenWith(previousRandom, -60, 60)),
+        'cuenta-ahorro': round2(9500 - left * 150),
+        efectivo: round2(124 + left * 4),
+        'fondos-indexados': round2(14200 - left * 420 + betweenWith(previousRandom, -60, 60)),
+        criptomonedas: round2(1650 - left * 45 + betweenWith(previousRandom, -30, 30)),
+        'prestamo-coche': round2(5400 + left * 185),
+      },
+    }
+  })
   for (let slot = 0; slot < currentMonth; slot += 1) {
     const month = ALL_MONTHS[slot]
     wealthSnapshots.push({
@@ -272,6 +294,8 @@ export function buildDemoSeed(now: Date = new Date()): State {
     })
   }
 
+  // Solo las de este año: el TWR acumula desde la primera, y con las del
+  // anterior la gráfica saltaría en enero de 0 a lo ganado hasta entonces.
   const contributions: Contribution[] = []
   for (let slot = 0; slot <= currentMonth; slot += 1) {
     const month = ALL_MONTHS[slot]
@@ -292,6 +316,8 @@ export function buildDemoSeed(now: Date = new Date()): State {
     })
   }
 
+  const nextChargeOn = (day: number): string =>
+    toISODate(new Date(year, currentMonth + (now.getDate() < day ? 0 : 1), day))
   const subscriptions: Subscription[] = [
     {
       id: 'demo-sub-streaming',
@@ -300,8 +326,8 @@ export function buildDemoSeed(now: Date = new Date()): State {
       accountId: 'cuenta-corriente',
       categoryId: 'demo-category-expense-5',
       frequency: 'monthly',
-      startDate: iso(year, 1, 8),
-      nextChargeDate: toISODate(addDays(now, 8)),
+      startDate: iso(year - 1, 1, 8),
+      nextChargeDate: nextChargeOn(8),
       active: true,
     },
     {
@@ -311,8 +337,8 @@ export function buildDemoSeed(now: Date = new Date()): State {
       accountId: 'cuenta-corriente',
       categoryId: 'demo-category-expense-5',
       frequency: 'monthly',
-      startDate: iso(year, 1, 15),
-      nextChargeDate: toISODate(addDays(now, 15)),
+      startDate: iso(year - 1, 1, 15),
+      nextChargeDate: nextChargeOn(15),
       active: true,
     },
     {
@@ -322,14 +348,29 @@ export function buildDemoSeed(now: Date = new Date()): State {
       accountId: 'cuenta-corriente',
       categoryId: 'demo-category-expense-5',
       frequency: 'monthly',
-      startDate: iso(year, 1, 20),
-      nextChargeDate: toISODate(addDays(now, 20)),
+      startDate: iso(year - 1, 1, 20),
+      nextChargeDate: nextChargeOn(20),
       active: true,
     },
   ]
 
   const budgetCellsOf = (categoryId: string, value: number) =>
     ALL_MONTHS.map((month) => ({ categoryId, year, month, amount: value }))
+
+  const budgetCells = [
+    ...budgetCellsOf('demo-category-income-1', 2350),
+    ...budgetCellsOf('demo-category-income-2', 50),
+    ...budgetCellsOf('demo-category-income-3', 10),
+    ...budgetCellsOf('demo-category-expense-1', 1060),
+    ...budgetCellsOf('demo-category-expense-2', 320),
+    ...budgetCellsOf('demo-category-expense-3', 60),
+    ...budgetCellsOf('demo-category-expense-4', 120),
+    ...budgetCellsOf('demo-category-expense-5', 65),
+    ...budgetCellsOf('demo-category-expense-6', 30),
+    ...budgetCellsOf('demo-category-expense-7', 50),
+    ...budgetCellsOf('demo-category-investment-1', 300),
+    ...budgetCellsOf('demo-category-investment-2', 25),
+  ]
 
   const nextMonthFirst = toISODate(new Date(year, currentMonth + 1, 1))
   // El día 1 del mes la "última ejecución" del alquiler (día 2) aún no ocurrió.
@@ -381,20 +422,8 @@ export function buildDemoSeed(now: Date = new Date()): State {
     transactions,
     subscriptions,
     wealthSnapshots,
-    budgetCells: [
-      ...budgetCellsOf('demo-category-income-1', 2350),
-      ...budgetCellsOf('demo-category-income-2', 50),
-      ...budgetCellsOf('demo-category-income-3', 10),
-      ...budgetCellsOf('demo-category-expense-1', 1060),
-      ...budgetCellsOf('demo-category-expense-2', 320),
-      ...budgetCellsOf('demo-category-expense-3', 60),
-      ...budgetCellsOf('demo-category-expense-4', 120),
-      ...budgetCellsOf('demo-category-expense-5', 65),
-      ...budgetCellsOf('demo-category-expense-6', 30),
-      ...budgetCellsOf('demo-category-expense-7', 50),
-      ...budgetCellsOf('demo-category-investment-1', 300),
-      ...budgetCellsOf('demo-category-investment-2', 25),
-    ],
+    // El mismo plan los dos años.
+    budgetCells: [...budgetCells, ...budgetCells.map((cell) => ({ ...cell, year: year - 1 }))],
     goals: [
       {
         id: 'demo-goal-short',
@@ -526,7 +555,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
         amount: 2350,
         frequency: 'monthly',
         interval: 1,
-        startDate: iso(year, 1, 1),
+        startDate: iso(year - 1, 1, 1),
         endDate: null,
         active: true,
         lastExecutionDate: toISODate(new Date(year, currentMonth, 1)),
@@ -541,7 +570,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
         amount: 875,
         frequency: 'monthly',
         interval: 1,
-        startDate: iso(year, 1, 2),
+        startDate: iso(year - 1, 1, 2),
         endDate: null,
         active: true,
         lastExecutionDate: rentLastExecution,
