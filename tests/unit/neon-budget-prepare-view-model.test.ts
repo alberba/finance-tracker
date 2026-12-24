@@ -5,10 +5,10 @@ import type { Month } from '../../src/lib/month'
 import {
   barLabel,
   buildPrepareGroups,
-  cellsToWrite,
   defaultStart,
   freeFigures,
   hasAverage,
+  plansToSave,
   prepareTarget,
   repeatLabel,
   rowNote,
@@ -80,9 +80,12 @@ const groups = buildPrepareGroups(view, target)
 const comida = groups[1].rows[0]
 
 describe('prepareTarget', () => {
-  it('is the month after the one in progress, only inside the year', () => {
-    expect(prepareTarget(view)).toBe(11)
-    expect(prepareTarget(buildBudgetViewModel(state(false), new Date(2026, 11, 5)))).toBeNull()
+  it('is the month after the one in progress, also in December', () => {
+    expect(prepareTarget(view)).toEqual({ year: 2026, month: 11 })
+    expect(prepareTarget(buildBudgetViewModel(state(false), new Date(2026, 11, 5)))).toEqual({
+      year: 2027,
+      month: 1,
+    })
     expect(prepareTarget(buildBudgetViewModel(state(false), new Date(2027, 2, 5)))).toBeNull()
     expect(prepareTarget(buildBudgetViewModel(state(false), new Date(2025, 2, 5)))).toBeNull()
   })
@@ -111,8 +114,8 @@ describe('groups and rows', () => {
 })
 
 describe('start modes', () => {
-  it('starts from the average, or from what is saved when the month has a plan', () => {
-    expect(defaultStart(groups)).toBe('average')
+  it('starts from the current plan, or from what is saved when the month has a plan', () => {
+    expect(defaultStart(groups)).toBe('current')
     const saved = buildPrepareGroups(buildBudgetViewModel(state(true), NOW), 11)
     expect(defaultStart(saved)).toBe('saved')
   })
@@ -128,9 +131,43 @@ describe('start modes', () => {
 
   it('seeds each mode', () => {
     expect(seedValue(comida, 'average')).toBe(50)
-    expect(seedValue(comida, 'current')).toBe(310)
+    expect(seedValue({ ...comida, previous: 310 }, 'current')).toBe(310)
     expect(seedValue(comida, 'blank')).toBe(0)
     expect(seedValue(comida, 'saved')).toBe(0)
+  })
+
+  it('knows the plan of the month before, unless that month had none at all', () => {
+    expect(comida.previous).toBe(300)
+    const cells = state(false).budgetCells.filter((cell) => cell.month !== 9)
+    const first = buildBudgetViewModel(state(false, { budgetCells: cells }), NOW)
+    expect(buildPrepareGroups(first, 11)[1].rows[0].previous).toBeNull()
+    const newCategory = cells.concat(planCells('Hucha', 150))
+    const others = buildBudgetViewModel(state(false, { budgetCells: newCategory }), NOW)
+    expect(buildPrepareGroups(others, 11)[1].rows[0].previous).toBe(0)
+  })
+
+  it('starts from the average when the month in progress has no plan', () => {
+    const unplanned = buildBudgetViewModel(state(false, { budgetCells: [] }), NOW)
+    expect(defaultStart(buildPrepareGroups(unplanned, 11))).toBe('average')
+  })
+
+  it.each([
+    { why: 'a steady plan', previous: 300, current: 300, average: 290, start: 300 },
+    { why: 'a yearly insurance', previous: 0, current: 600, average: 0, start: 0 },
+    { why: 'an extra pay', previous: 2000, current: 4000, average: 2182, start: 2000 },
+    { why: 'a raise that stays', previous: 300, current: 320, average: 325, start: 320 },
+    {
+      why: 'a raise the average lags behind',
+      previous: 300,
+      current: 320,
+      average: 290,
+      start: 320,
+    },
+    { why: 'a first plan', previous: null, current: 300, average: 100, start: 300 },
+    { why: 'a cut', previous: 300, current: 250, average: 300, start: 250 },
+    { why: 'a new category', previous: 0, current: 300, average: null, start: 300 },
+  ])('starts $why at $start', ({ start, ...plans }) => {
+    expect(seedValue({ ...comida, ...plans }, 'current')).toBe(start)
   })
 
   it('starts from the current plan without an average, and does not offer it', () => {
@@ -209,28 +246,15 @@ describe('what is saved', () => {
     'investment:Fondos': 0,
   }
 
-  it('writes only the target month when it differs from the stored plan', () => {
-    expect(cellsToWrite(view, groups, values, 11, false)).toEqual([
-      { type: 'income', categoryId: 'Nómina', month: 11, value: 2000 },
-      { type: 'expense', categoryId: 'Comida', month: 11, value: 320 },
-    ])
+  const planOf = (repeat: boolean, categoryId: string, target: Month = 11) =>
+    plansToSave(view, groups, values, target, repeat).find((p) => p.categoryId === categoryId)?.plan
+
+  it('changes only the target month', () => {
+    expect(planOf(false, 'Comida')).toEqual([...Array(9).fill(300), 310, 320, 300])
   })
 
-  it('repeats through December where the plan differs', () => {
-    const writes = cellsToWrite(view, groups, values, 11, true)
-    expect(writes.filter((w) => w.categoryId === 'Comida').map((w) => w.month)).toEqual([11, 12])
-    // Hucha is 150 in December, so 0 is written there but not in November (already 0).
-    expect(writes.filter((w) => w.categoryId === 'Hucha').map((w) => w.month)).toEqual([12])
-  })
-
-  it('writes nothing when nothing changed', () => {
-    const same = {
-      'income:Nómina': 0,
-      'expense:Comida': 0,
-      'saving:Hucha': 0,
-      'investment:Fondos': 0,
-    }
-    expect(cellsToWrite(view, groups, same, 11, false)).toEqual([])
+  it('repeats through December, and leaves the months before', () => {
+    expect(planOf(true, 'Hucha', 8)).toEqual([...Array(7).fill(150), 0, 0, 0, 0, 0])
   })
 
   it('words the repeat option and the confirmation', () => {

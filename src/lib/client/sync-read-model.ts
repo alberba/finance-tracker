@@ -102,6 +102,8 @@ export interface RemoteChange {
   entityId: string
   changeType: string
   payload: string | null
+  /** When the server recorded it. */
+  createdAt?: string
 }
 
 const nonEmptyString = Schema.String.check(Schema.isMinLength(1))
@@ -521,6 +523,11 @@ export function applyPendingCommands(
       const settings: DecodedSettings = { ...((next.settings as DecodedSettings | null) ?? {}) }
       for (const [key, value] of Object.entries(patch)) {
         if (value === undefined) continue
+        // The one setting the model keeps in rows of its own.
+        if (key === 'twrLiquidityAccountIds') {
+          next.twrLiquidityAccounts = (value as string[]).map((accountId) => ({ accountId }))
+          continue
+        }
         ;(settings as Record<string, unknown>)[key] = value
       }
       next.settings = settings

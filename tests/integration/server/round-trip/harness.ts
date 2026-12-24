@@ -174,7 +174,11 @@ export async function startRoundTrip(
         if (changesFailing) throw new TypeError('Failed to fetch')
         const since = Number(new URL(url, 'https://test.local').searchParams.get('since') ?? 0)
         const changes = await runWithDb(testDb.db, listChangesSince(user.id, since))
-        return json({ revision: changes.at(-1)?.revision ?? since, changes })
+        return json({
+          revision: changes.at(-1)?.revision ?? since,
+          changes,
+          serverTime: new Date().toISOString(),
+        })
       }
       if (url === '/api/sync') {
         const { commands } = JSON.parse(String(init?.body)) as {
@@ -444,7 +448,7 @@ export async function addLinkInstrument(): Promise<string> {
   const { useMarketStore } = await import('../../../../src/stores/market')
   const market = useMarketStore()
   expect(
-    market.addInstrument({
+    await market.addInstrument({
       type: 'etf',
       symbol: 'LINK',
       market: '',

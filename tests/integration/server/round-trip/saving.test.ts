@@ -15,8 +15,8 @@ async function seed(trip: RoundTrip) {
   const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
   const financialState = useFinancialStateStore()
   const settings = useSettingsStore()
-  const fondo = settings.addCategory('saving', 'Fondo de emergencia')!
-  const ocio = settings.addCategory('expense', 'Ocio')!
+  const fondo = (await settings.addCategory('saving', 'Fondo de emergencia'))!
+  const ocio = (await settings.addCategory('expense', 'Ocio'))!
   settings.addEntity('cash', 'Corriente', '1000')
   settings.addEntity('cash', 'Hucha', '0')
   settings.addEntity('investment', 'Broker', '0')

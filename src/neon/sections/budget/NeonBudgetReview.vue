@@ -7,7 +7,13 @@ import NeonButton from '../../ui/NeonButton.vue'
 import NeonEmptyState from '../../ui/NeonEmptyState.vue'
 import { useNeonBudgetScreens } from './budget-screens'
 import { MONTH_INITIALS } from './month-view-model'
-import { applyRange, applyRangeProse, barsLabel, DECISION_OPTIONS } from './review-view-model'
+import {
+  applyRange,
+  applyRangeProse,
+  barsLabel,
+  decisionOptions,
+  SKIPS_MONTHS_NOTE,
+} from './review-view-model'
 import { useReviewSession } from './review-session'
 
 // «Revisar {mes}» in Presupuesto (artboard «Presupuesto · 2560 px»,
@@ -23,9 +29,11 @@ const {
   inOrderShown,
   monthLower,
   from,
+  copied,
   totals,
   changes,
   summary,
+  skipsMonths,
   applied,
   canApply,
   pick,
@@ -176,7 +184,7 @@ function barClass(kind: 'over' | 'closed' | 'normal'): string {
                     class="bg-panel2 rounded-pill gap-bond p-bond flex"
                   >
                     <button
-                      v-for="option in DECISION_OPTIONS"
+                      v-for="option in decisionOptions(category)"
                       :key="option.mode"
                       type="button"
                       :aria-pressed="isPressed(category, option.mode)"
@@ -219,7 +227,7 @@ function barClass(kind: 'over' | 'closed' | 'normal'): string {
           class="bg-panel border-line rounded-card top-card gap-group p-card sticky grid min-w-0 border"
         >
           <h2 id="review-summary-title" class="text-lg font-extrabold">
-            <template v-if="from">Cambios para {{ applyRange(from) }}</template>
+            <template v-if="from">Cambios para {{ applyRange(position) }}</template>
             <template v-else>Cambios</template>
           </h2>
           <p class="text-muted text-sm" aria-live="polite">
@@ -249,6 +257,10 @@ function barClass(kind: 'over' | 'closed' | 'normal'): string {
               formatMoney(totals.planAfter)
             }}</span>
           </div>
+          <p v-if="skipsMonths" class="text-muted text-sm">{{ SKIPS_MONTHS_NOTE }}</p>
+          <p v-if="copied.length" class="text-muted text-sm">
+            Al aplicar, se copia también el plan de {{ position.year }}.
+          </p>
           <NeonButton v-if="from" variant="primary" :disabled="!canApply" @click="apply">
             Aplicar cambios
           </NeonButton>
@@ -257,7 +269,7 @@ function barClass(kind: 'over' | 'closed' | 'normal'): string {
             role="status"
             class="gap-sibling flex items-center justify-between"
           >
-            <span class="text-sm font-bold">Aplicado de {{ applyRangeProse(from) }}.</span>
+            <span class="text-sm font-bold">Aplicado {{ applyRangeProse(position) }}.</span>
             <NeonButton @click="undo">Deshacer</NeonButton>
           </div>
         </aside>

@@ -10,12 +10,15 @@ import NeonButton from './NeonButton.vue'
 // <dialog> with the consequence in the default slot, «Cancelar» and the
 // action in --color-loss. Without `confirmLabel` there is nothing to confirm:
 // it only explains, and «Entendido» closes it. Escape and a press on the scrim
-// cancel; focus goes back to what opened it.
-defineProps<{
+// cancel; focus goes back to what opened it. The `actions` slot replaces both
+// buttons, for an action in several steps: whoever opened it changes the title.
+const props = defineProps<{
   title: string
   confirmLabel?: string
   /** What stands in the way, folded: only whoever asks reads the breakdown. */
   uses?: Array<{ label: string; count: number }>
+  /** The action is under way: closing does not answer. */
+  busy?: boolean
 }>()
 
 const open = defineModel<boolean>('open', { required: true })
@@ -24,10 +27,7 @@ const emit = defineEmits<{ confirm: [] }>()
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 const titleId = useId()
 const bodyId = useId()
-const backdrop = createBackdropDismiss(
-  () => dialog.value,
-  () => (open.value = false),
-)
+const backdrop = createBackdropDismiss(() => dialog.value, cancel)
 let opener: HTMLElement | null = null
 
 function sync(shouldOpen: boolean): void {
@@ -47,9 +47,21 @@ function sync(shouldOpen: boolean): void {
 watch(open, (value) => void nextTick(() => sync(value)))
 onMounted(() => sync(open.value))
 
+// A new step never leaves the focus on its button: a second Enter would take it.
+watch(
+  () => props.title,
+  () => {
+    if (dialog.value?.open) void nextTick(() => dialog.value?.focus())
+  },
+)
+
+function cancel(): void {
+  if (!props.busy) open.value = false
+}
+
 function onCancel(event: Event): void {
   event.preventDefault()
-  open.value = false
+  cancel()
 }
 
 function confirm(): void {
@@ -62,7 +74,8 @@ function confirm(): void {
   <dialog
     ref="dialog"
     role="alertdialog"
-    class="bg-panel text-text border-line rounded-popover shadow-float p-card m-auto w-[min(420px,calc(100vw-32px))] border backdrop:bg-[oklch(0%_none_none/0.55)]"
+    tabindex="-1"
+    class="bg-panel text-text border-line rounded-popover shadow-float p-card m-auto w-[min(420px,calc(100vw-32px))] border outline-none backdrop:bg-[oklch(0%_none_none/0.55)]"
     :aria-labelledby="titleId"
     :aria-describedby="bodyId"
     @cancel="onCancel"
@@ -98,10 +111,12 @@ function confirm(): void {
           </template>
         </dl>
       </details>
-      <div class="gap-sibling pbs-item flex flex-wrap justify-end">
-        <NeonButton @click="open = false">{{ confirmLabel ? 'Cancelar' : 'Entendido' }}</NeonButton>
-        <NeonButton v-if="confirmLabel" danger @click="confirm">{{ confirmLabel }}</NeonButton>
-      </div>
+      <slot name="actions" :cancel="cancel">
+        <div class="gap-sibling pbs-item flex flex-wrap justify-end">
+          <NeonButton @click="cancel">{{ confirmLabel ? 'Cancelar' : 'Entendido' }}</NeonButton>
+          <NeonButton v-if="confirmLabel" danger @click="confirm">{{ confirmLabel }}</NeonButton>
+        </div>
+      </slot>
     </div>
   </dialog>
 </template>

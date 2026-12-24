@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, shallowRef, watch } from 'vue'
 
 import { baseCurrencyOf, ratePair, type ExchangeRates } from '../domain/investment/exchange-rates'
+import { useToast } from '../composables/useToast'
 import type { InvestmentToday } from '../domain/investment/investment-today'
 import { buildInvestmentToday } from '../domain/investment/positions'
 import {
@@ -133,12 +134,24 @@ export const useMarketStore = defineStore('market', () => {
         return true
       })
       .catch((error) => {
-        errorMessage.value =
-          error instanceof Error ? error.message : 'No se pudo guardar la cotización.'
+        const message = error instanceof Error ? error.message : 'No se pudo guardar la cotización.'
+        errorMessage.value = message
+        useToast().showToast(message)
         return false
       })
     configurationWrites = run.then(() => undefined)
     return run
+  }
+
+  /** Saves an instrument the State already shows; if it cannot, the user sees again what is saved. */
+  async function confirmConfiguration(instrument: Instrument, create = false): Promise<boolean> {
+    // The demo keeps its instruments in memory.
+    if (isReadOnlyDemoActive()) return true
+    const saved = await syncStore.queueShown('instruments', [instrument.id], () =>
+      persistConfiguration(instrument, create),
+    )
+    if (!saved) await syncStore.repaintSaved()
+    return saved
   }
 
   /** Commits a new instrument locally without queueing it yet; the caller persists it. */
@@ -173,7 +186,8 @@ export const useMarketStore = defineStore('market', () => {
     return instruments.value.find((instrument) => instrument.id === id) ?? null
   }
 
-  function addInstrument(input: NewInstrumentInput): boolean {
+  /** False when it has no symbol or could not be saved; one that already exists is left as it is. */
+  async function addInstrument(input: NewInstrumentInput): Promise<boolean> {
     const existing = findInstrumentByIdentity(
       instruments.value,
       input.symbol,
@@ -182,9 +196,8 @@ export const useMarketStore = defineStore('market', () => {
     )
     const added = addInstrumentLocal(input)
     if (!added) return false
-    if (existing && existing.id === added.id) return false
-    void persistConfiguration(added, true)
-    return true
+    if (existing && existing.id === added.id) return true
+    return confirmConfiguration(added, true)
   }
 
   /**
@@ -221,14 +234,14 @@ export const useMarketStore = defineStore('market', () => {
 
   /**
    * Points the instrument at another provider ticker (`VWCE.DE`, an ISIN…);
-   * its visible symbol, which movements match, stays. False when nothing changed.
+   * its visible symbol, which movements match, stays. False when it was not saved.
    */
-  function setQuoteTicker(id: string, ticker: string): boolean {
+  async function setQuoteTicker(id: string, ticker: string): Promise<boolean> {
     const quoteSymbol = ticker.trim().toUpperCase()
     const current = instruments.value.find((instrument) => instrument.id === id)
     if (!quoteSymbol || !current) return false
     // Without a source, its own symbol is already a change: it starts to be quoted by it.
-    if (current.provider && (current.quoteSymbol || current.symbol) === quoteSymbol) return false
+    if (current.provider && (current.quoteSymbol || current.symbol) === quoteSymbol) return true
     financialStateStore.commitState((draft) => {
       const instrument = draft.instruments.find((item) => item.id === id)
       if (!instrument) return
@@ -238,8 +251,7 @@ export const useMarketStore = defineStore('market', () => {
       delete draft.quotes[id]
     })
     const updated = instruments.value.find((instrument) => instrument.id === id)
-    if (updated) persistConfiguration(updated)
-    return true
+    return updated ? confirmConfiguration(updated) : false
   }
 
   /**
@@ -272,10 +284,11 @@ export const useMarketStore = defineStore('market', () => {
     await refreshQuotes(true)
   }
 
-  /** Leaves the instrument with no price source (#622): valued at its last operation. */
-  function clearQuoteTicker(id: string): boolean {
+  /** Leaves the instrument with no price source (#622): valued at its last operation. False when it was not saved. */
+  async function clearQuoteTicker(id: string): Promise<boolean> {
     const current = instruments.value.find((instrument) => instrument.id === id)
-    if (!current || (!current.quoteSymbol && !current.provider)) return false
+    if (!current) return false
+    if (!current.quoteSymbol && !current.provider) return true
     financialStateStore.commitState((draft) => {
       const instrument = draft.instruments.find((item) => item.id === id)
       if (!instrument) return
@@ -284,10 +297,7 @@ export const useMarketStore = defineStore('market', () => {
       delete draft.quotes[id]
     })
     const updated = instruments.value.find((instrument) => instrument.id === id)
-    if (updated) {
-      void persistConfiguration(updated)
-    }
-    return true
+    return updated ? confirmConfiguration(updated) : false
   }
 
   function removeInstrument(id: string): void {

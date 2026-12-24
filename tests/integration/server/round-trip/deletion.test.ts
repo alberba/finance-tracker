@@ -16,8 +16,8 @@ async function seedAccountAndCategory(trip: RoundTrip) {
   const { useSettingsStore } = await import('../../../../src/stores/settings')
   const financialState = useFinancialStateStore()
   const settings = useSettingsStore()
-  const ocioId = settings.addCategory('expense', 'Ocio')!.id
-  const accionesId = settings.addCategory('investment', 'Acciones')!.id
+  const ocioId = (await settings.addCategory('expense', 'Ocio'))!.id
+  const accionesId = (await settings.addCategory('investment', 'Acciones'))!.id
   settings.addEntity('cash', 'Revolut', '100')
   settings.addEntity('investment', 'Cartera', '0')
   // The account's own identity, read from the state instead of assumed from

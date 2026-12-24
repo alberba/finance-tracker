@@ -110,16 +110,20 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
   const recurringRules = computed(() => state.value.recurringRules)
   const pendingMovements = computed(() => state.value.pendingMovements)
 
+  function install(nextState: State): void {
+    // Integration credentials live encrypted server-side and must never be
+    // retained in the client financial snapshot.
+    nextState.stockEvents.apiKey = ''
+    state.value = nextState
+  }
+
   /**
    * Installs a state built by the reading path (the projection, #605): it is
    * already the server's model, complete and typed, so nothing completes it
    * again here.
    */
   function replaceState(nextState: State): State {
-    // Integration credentials live encrypted server-side and must never be
-    // retained in the client financial snapshot.
-    nextState.stockEvents.apiKey = ''
-    state.value = nextState
+    install(nextState)
     errorMessage.value = null
     status.value = 'idle'
     return state.value
@@ -134,7 +138,7 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
    * The one door for mutating State: clone, mutate, renormalize the sorted
    * collections, install. Changing the active year moves nothing here
    * (#610): the snapshots of every year stay in the one collection, and the
-   * year's reading is derived.
+   * year's reading is derived. A failed load stays failed: editing loads nothing.
    */
   function commitState(mutator: (draft: State) => void): State {
     const draft = clone(state.value)
@@ -146,7 +150,8 @@ export const useFinancialStateStore = defineStore('financial-state', () => {
         { date: b.portfolioDate || b.date, id: b.id },
       ),
     )
-    return replaceState(draft)
+    install(draft)
+    return state.value
   }
 
   return {

@@ -94,7 +94,7 @@ describe('round trip: presupuesto y categorías', () => {
     beforeEach(async () => {
       trip = await startRoundTrip()
       const { useSettingsStore } = await import('../../../../src/stores/settings')
-      ocioId = useSettingsStore().addCategory('expense', 'Ocio')!.id
+      ocioId = (await useSettingsStore().addCategory('expense', 'Ocio'))!.id
       await trip.reload()
     })
 

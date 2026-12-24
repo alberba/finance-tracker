@@ -10,7 +10,7 @@ import NeonSettingsBlock from './NeonSettingsBlock.vue'
 import NeonScrollArea from '../../ui/NeonScrollArea.vue'
 import NeonSettingsField from './NeonSettingsField.vue'
 import { DATA_ROW, HEAD_ROW, PLAIN_ROW, TOTAL_FIGURE } from './table-styles'
-import { parseAmount, type AccountRow, type AccountsTable } from './view-model'
+import type { AccountRow, AccountsTable } from './view-model'
 import type { PendingDeletion } from './deletion'
 import { useEntityActions } from './entity-actions'
 
@@ -23,13 +23,12 @@ const settingsStore = useSettingsStore()
 const actions = useEntityActions('cash')
 const COLUMNS = 'grid-cols-[minmax(0,2fr)_190px_44px]'
 
-function rename(row: AccountRow, name: string): void {
-  settingsStore.saveEntity(row.id, name, row.openingBalance)
+function rename(row: AccountRow, name: string): Promise<boolean> {
+  return settingsStore.saveEntity(row.id, name, row.openingBalance)
 }
 
-function rebalance(row: AccountRow, text: string): void {
-  const value = parseAmount(text)
-  if (value !== null) settingsStore.saveEntity(row.id, row.name, value)
+function rebalance(row: AccountRow, text: string): Promise<boolean> {
+  return actions.save(row, row.name, text)
 }
 
 function askDelete(row: AccountRow): void {
@@ -60,7 +59,7 @@ const adding = ref(false)
               :model-value="row.name"
               label="Nombre de la cuenta"
               :check="(name) => actions.nameProblem(name, row.id)"
-              @commit="rename(row, $event)"
+              :save="(name) => rename(row, name)"
             />
             <span v-if="row.liquidity" class="text-muted text-note px-sibling truncate">
               {{ row.liquidity }}
@@ -72,7 +71,7 @@ const adding = ref(false)
               :label="`Saldo inicial de ${row.name}`"
               kind="figure"
               :check="actions.balanceProblem"
-              @commit="rebalance(row, $event)"
+              :save="(text) => rebalance(row, text)"
             />
           </span>
           <span role="cell" class="flex justify-end">

@@ -6,7 +6,7 @@ import { useInvitationSettings } from '../../../composables/useInvitationSetting
 import { useSecuritySettings } from '../../../composables/useSecuritySettings'
 import { useSessionSettings } from '../../../composables/useSessionSettings'
 import { dateInZone, formatShortDate, formatStamp } from '../../../lib/format'
-import { accessErrorText } from '../../auth/access-errors'
+import { accessErrorText } from '../../../lib/client/access-errors'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDisclosure from '../../ui/NeonDisclosure.vue'
 import { sessionDevice } from './session-device'
@@ -122,6 +122,9 @@ const error = computed(() =>
           <NeonButton :disabled="methods.busy.value" @click="methods.addPasskey">
             Añadir passkey
           </NeonButton>
+          <p v-if="methods.message.value" role="status" class="text-soft text-note">
+            {{ methods.message.value }}
+          </p>
         </div>
       </div>
 

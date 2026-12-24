@@ -9,16 +9,13 @@ const client = vi.hoisted(() => ({
   openFinanzas: vi.fn(),
 }))
 
-vi.mock('../../src/lib/client/authentication', () => ({
+vi.mock('../../src/lib/client/authentication', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/lib/client/authentication')>()),
   authentication: {
     signIn: { email: client.passwordSignIn },
     emailOtp: { sendVerificationOtp: client.sendCode },
   },
   openFinanzas: client.openFinanzas,
-  markAuthenticationReady: vi.fn(),
-  requireAuthenticationResult: async (result: { error?: { message: string } }) => {
-    if (result.error) throw new Error(result.error.message)
-  },
 }))
 
 const baseProps = { googleEnabled: false, githubEnabled: false }
@@ -57,18 +54,24 @@ describe('NeonAccessForm', () => {
     expect(button(wrapper, 'Código por correo').attributes('aria-pressed')).toBe('true')
   })
 
-  it('muestra el error del servidor cuando las credenciales no valen', async () => {
-    client.passwordSignIn.mockResolvedValue({
-      error: { code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' },
-    })
+  it.each([
+    ['conocido', 'Invalid email or password', 'El correo o la contraseña no son correctos.'],
+    [
+      'sin traducción',
+      'Unable to create session',
+      'No se pudo completar la operación. Inténtalo de nuevo.',
+    ],
+  ])('muestra en español un error %s del servidor', async (_case, message, text) => {
+    client.passwordSignIn.mockResolvedValue({ error: { message } })
     const wrapper = mount(NeonAccessForm, { props: baseProps })
     await field(wrapper, 'Correo electrónico')!.setValue('ana@example.test')
     await field(wrapper, 'Contraseña')!.setValue('contraseña-mala')
 
     await wrapper.get('form').trigger('submit')
-    await flushPromises()
 
-    expect(wrapper.get('[role="alert"]').text()).toBe('El correo o la contraseña no son correctos.')
+    // The form loads the authentication module on its first use.
+    const alert = await vi.waitFor(() => wrapper.get('[role="alert"]'))
+    expect(alert.text()).toBe(text)
     expect(client.openFinanzas).not.toHaveBeenCalled()
   })
 
@@ -81,12 +84,14 @@ describe('NeonAccessForm', () => {
     expect(field(wrapper, 'Nueva contraseña')?.attributes('disabled')).toBeDefined()
     await field(wrapper, 'Correo electrónico')!.setValue('ana@example.test')
     await button(wrapper, 'Enviar código').trigger('click')
-    await flushPromises()
 
-    expect(client.sendCode).toHaveBeenCalledWith({
-      email: 'ana@example.test',
-      type: 'forget-password',
-    })
+    await vi.waitFor(() =>
+      expect(client.sendCode).toHaveBeenCalledWith({
+        email: 'ana@example.test',
+        type: 'forget-password',
+      }),
+    )
+    await flushPromises()
     expect(wrapper.get('[role="status"]').text()).toContain('Revisa tu correo')
     expect(field(wrapper, 'Nueva contraseña')?.attributes('disabled')).toBeUndefined()
   })

@@ -201,6 +201,12 @@ Fondo `--color-accent`, texto `--color-on-accent`, Unbounded 700 a 14px, `border
 
 Texto subrayado, sin fondo ni borde: Manrope 800 a 14px, `color: --color-text`, `text-decoration: underline; text-underline-offset: 4px`, `min-height: 44px; padding: 0 16px; border-radius: 999px` (el radio solo se ve en el anillo de foco). Junto al primario, el secundario no compite: se lee como enlace.
 
+### Botón de mantener pulsado
+
+**Role:** borrar todo de golpe («Empezar de cero»); para lo demás basta el secundario en `--color-loss`
+
+Pastilla de 44px con filete de 1px y texto en `--color-loss`, Manrope 800 a 14px, a todo el ancho del diálogo, con «Cancelar» debajo. Mantenido 1,8s con el puntero, Intro o Espacio, se llena desde el inicio con `--color-loss` al 25 % y actúa; si se suelta antes, se vacía y no pasa nada.
+
 ### Botón de icono
 
 **Role:** acción sin etiqueta (cerrar, atrás, más)

@@ -8,8 +8,9 @@ import NeonFieldError from '../../ui/NeonFieldError.vue'
 // saved value and sends it up with `commit` when the user leaves it or presses
 // Enter. What `check` refuses is not sent up: it stays as typed with the reason
 // under it. If the parent does not accept the change, the field goes back to the
-// value it was given. With v-model it also follows each keystroke, which is
-// how a new item keeps what is typed before «Añadir».
+// value it was given. With `save` it waits to know whether the change was saved:
+// if not, what was typed comes back, and Enter tries again. With v-model it also
+// follows each keystroke, which is how a new item keeps what is typed before «Añadir».
 defineOptions({ inheritAttrs: false })
 const props = withDefaults(
   defineProps<{
@@ -21,8 +22,10 @@ const props = withDefaults(
     type?: 'text' | 'password' | 'number'
     /** What is wrong with a value, or null when it can be saved. */
     check?: (value: string) => string | null
+    /** Saves the value instead of `commit`; false when it was not saved. */
+    save?: (value: string) => Promise<boolean>
   }>(),
-  { kind: 'text', placeholder: undefined, type: 'text', check: undefined },
+  { kind: 'text', placeholder: undefined, type: 'text', check: undefined, save: undefined },
 )
 const emit = defineEmits<{ commit: [value: string]; 'update:modelValue': [value: string] }>()
 
@@ -34,12 +37,27 @@ watch(
 
 const fieldError = useFieldError({ value: text })
 
-function commit(): void {
+const NOT_SAVED = 'No se ha guardado.'
+
+async function commit(): Promise<void> {
   if (text.value === props.modelValue || fieldError.error.value) return
   const problem = props.check?.(text.value)
   if (problem) return fieldError.mark('value', problem)
-  emit('commit', text.value)
+  const typed = text.value
+  const saving = props.save?.(typed)
+  if (!saving) emit('commit', typed)
   void nextTick(() => (text.value = props.modelValue))
+  if ((await saving) !== false) return
+  await nextTick()
+  // Something else typed meanwhile stays.
+  if (text.value !== props.modelValue) return
+  text.value = typed
+  fieldError.mark('value', NOT_SAVED)
+}
+
+function retry(): void {
+  if (fieldError.error.value?.message === NOT_SAVED) fieldError.clear()
+  void commit()
 }
 
 /** Checks what is typed; when it is refused, takes the focus to it and returns false. */
@@ -71,7 +89,7 @@ defineExpose({ validate })
       ]"
       @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
       @change="commit"
-      @keydown.enter="commit"
+      @keydown.enter="retry"
     />
     <NeonFieldError v-bind="fieldError.shown('value')" />
   </div>

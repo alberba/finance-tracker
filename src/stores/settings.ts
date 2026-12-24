@@ -66,34 +66,20 @@ function syncInvestmentCategoriesWithAssets(draft: State): Category[] {
   return created
 }
 
-/** Publishes an account the State already shows (or no longer shows). */
+/** Publishes an account the State already shows (or no longer shows); false when it could not be queued. */
 function publishShownAccount(
   id: string,
   publication: ReturnType<typeof publishAccountUpdate>,
-): Promise<void> {
-  return useSyncStore().publishShown('accounts', [id], publication, undefined)
+): Promise<boolean> {
+  return useSyncStore().publishShown('accounts', [id], publication, false)
 }
 
-/** Publishes categories the State already shows (or no longer shows). */
+/** Publishes categories the State already shows (or no longer shows); false when they could not be queued. */
 function publishShownCategories(
   ids: readonly string[],
   publication: ReturnType<typeof publishCategoryRename>,
-): Promise<void> {
-  return useSyncStore().publishShown('categories', ids, publication, undefined)
-}
-
-/** Publishes a category the State already shows as added; false when it could not be queued. */
-function publishCreatedCategory(category: Category): Promise<boolean> {
-  return useSyncStore().publishShown(
-    'categories',
-    [category.id],
-    publishCategoryCreate(category),
-    false,
-  )
-}
-
-function publishCreatedCategories(categories: readonly Category[]): void {
-  for (const category of categories) void publishCreatedCategory(category)
+): Promise<boolean> {
+  return useSyncStore().publishShown('categories', ids, publication, false)
 }
 
 const ENTITY_SUBVIEW: Record<AccountKind, 'accounts' | 'assets' | 'liabilities'> = {
@@ -104,12 +90,42 @@ const ENTITY_SUBVIEW: Record<AccountKind, 'accounts' | 'assets' | 'liabilities'>
 
 const MISSING_NAME = 'Indica un nombre.'
 const TAKEN_NAME = 'Ese elemento ya existe.'
+const NOT_SAVED = 'No se pudo guardar. Inténtalo de nuevo.'
+const NOT_REMOVED = 'No se pudo eliminar. Inténtalo de nuevo.'
+const CATEGORY_NOT_SAVED = 'No se pudo guardar la categoría.'
 
 export const useSettingsStore = defineStore('settings', () => {
   const financialStateStore = useFinancialStateStore()
   const { showToast } = useToast()
 
   const viewModel = computed(() => buildSettingsViewModel(financialStateStore.state))
+
+  /**
+   * Waits for a change the State already shows to be in the local queue, and only then says it is
+   * saved. If it could not be queued, the user is told and sees again what is saved.
+   */
+  async function confirmSaved(
+    published: Promise<boolean>,
+    message: { saved?: string; failed: string },
+  ): Promise<boolean> {
+    const saved = await published
+    if (!saved) await useSyncStore().repaintSaved()
+    const notice = saved ? message.saved : message.failed
+    if (notice) showToast(notice)
+    return saved
+  }
+
+  /** Publishes a category the State already shows as added. */
+  function confirmCreatedCategory(category: Category, saved?: string): Promise<boolean> {
+    return confirmSaved(publishShownCategories([category.id], publishCategoryCreate(category)), {
+      saved,
+      failed: CATEGORY_NOT_SAVED,
+    })
+  }
+
+  function publishCreatedCategories(categories: readonly Category[]): void {
+    for (const category of categories) void confirmCreatedCategory(category)
+  }
 
   /** The working year has no counterpart in `user_settings`: it stays in this client, not synced. */
   function saveYear(year: number): void {
@@ -122,20 +138,21 @@ export const useSettingsStore = defineStore('settings', () => {
    * Applies a settings patch to the live state and queues it (#625 review):
    * the one store action the theme, setup, tour and presentation stores go
    * through, so only store actions run the sync runner — composables and
-   * neon components never execute an Effect.
+   * neon components never execute an Effect. False when it could not be queued.
    */
-  function applySettingsPatch(patch: SettingsPatch): Promise<void> {
+  async function applySettingsPatch(patch: SettingsPatch): Promise<boolean> {
     const shown = patch as Partial<State>
     financialStateStore.commitState((draft) => Object.assign(draft, shown))
-    return useSyncStore().queueShownSettings(shown, syncSettingsUpdate(patch))
+    return (await useSyncStore().queueShownSettings(shown, syncSettingsUpdate(patch))) === true
   }
 
-  function saveCurrency(currency: string): void {
+  async function saveCurrency(currency: string): Promise<boolean> {
     const next = String(currency || financialStateStore.state.currency || 'EUR')
       .toUpperCase()
       .slice(0, 3)
-    void applySettingsPatch({ currency: next })
-    observeReportOutcome('settings', 'settings-saved', 'preferences')
+    const saved = await confirmSaved(applySettingsPatch({ currency: next }), { failed: NOT_SAVED })
+    if (saved) observeReportOutcome('settings', 'settings-saved', 'preferences')
+    return saved
   }
 
   /** What the server answered in this page load: neither value changes while it is open. */
@@ -169,15 +186,20 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   /** Whether an account counts as liquidity: money the user could use tomorrow. */
-  function setLiquidity(accountId: string, liquid: boolean): void {
+  function setLiquidity(accountId: string, liquid: boolean): Promise<boolean> {
     financialStateStore.commitState((draft) => {
       const others = (draft.twrLiquidityAccountIds || []).filter((id) => id !== accountId)
       draft.twrLiquidityAccountIds = liquid ? [...others, accountId] : others
     })
     const { twrLiquidityAccountIds } = financialStateStore.state
-    void useSyncStore().queueShownSettings(
-      { twrLiquidityAccountIds },
-      syncTwrLiquidityAccounts(twrLiquidityAccountIds),
+    return confirmSaved(
+      useSyncStore()
+        .queueShownSettings(
+          { twrLiquidityAccountIds },
+          syncTwrLiquidityAccounts(twrLiquidityAccountIds),
+        )
+        .then((queued) => queued === true),
+      { failed: NOT_SAVED },
     )
   }
 
@@ -213,7 +235,11 @@ export const useSettingsStore = defineStore('settings', () => {
    * is the server row's primary key, and the kind travels on the account
    * itself (#608) instead of being read from the list it was added to.
    */
-  function addEntity(kind: AccountKind, name: string, openingBalance: string): boolean {
+  async function addEntity(
+    kind: AccountKind,
+    name: string,
+    openingBalance: string,
+  ): Promise<boolean> {
     const trimmedName = usableName(kind, name)
     if (!trimmedName) {
       observeReportOutcome('settings', 'settings-rejected', ENTITY_SUBVIEW[kind])
@@ -235,10 +261,12 @@ export const useSettingsStore = defineStore('settings', () => {
       }
     })
     publishCreatedCategories(createdCategories)
-    void publishShownAccount(account.id, publishAccountCreate(account))
-    observeReportOutcome('settings', 'settings-saved', ENTITY_SUBVIEW[kind])
-    showToast('Elemento agregado.')
-    return true
+    const saved = await confirmSaved(
+      publishShownAccount(account.id, publishAccountCreate(account)),
+      { saved: 'Elemento agregado.', failed: NOT_SAVED },
+    )
+    if (saved) observeReportOutcome('settings', 'settings-saved', ENTITY_SUBVIEW[kind])
+    return saved
   }
 
   function updateEntityField(id: string, field: EntityField, value: string): void {
@@ -265,7 +293,7 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   /** Saves the name and opening balance of an account's card at once. */
-  function saveEntity(id: string, name: string, openingBalance: number): boolean {
+  async function saveEntity(id: string, name: string, openingBalance: number): Promise<boolean> {
     const account = liveAccount(id)
     if (!account) return false
     const trimmedName = usableName(account.kind, name, id)
@@ -285,10 +313,12 @@ export const useSettingsStore = defineStore('settings', () => {
       }
     })
     publishCreatedCategories(createdCategories)
-    void publishShownAccount(id, publishAccountUpdate(account))
-    observeReportOutcome('settings', 'settings-saved', ENTITY_SUBVIEW[account.kind])
-    showToast('Cambios guardados.')
-    return true
+    const saved = await confirmSaved(publishShownAccount(id, publishAccountUpdate(account)), {
+      saved: 'Cambios guardados.',
+      failed: NOT_SAVED,
+    })
+    if (saved) observeReportOutcome('settings', 'settings-saved', ENTITY_SUBVIEW[account.kind])
+    return saved
   }
 
   /**
@@ -297,7 +327,7 @@ export const useSettingsStore = defineStore('settings', () => {
    * account leaves the derived list of its old kind and joins the new one —
    * nothing moves it between stored lists, because there is only one.
    */
-  function changeEntityKind(id: string, kind: AccountKind): boolean {
+  async function changeEntityKind(id: string, kind: AccountKind): Promise<boolean> {
     const account = liveAccount(id)
     if (!account) return false
     if (account.kind === kind) return true
@@ -306,21 +336,25 @@ export const useSettingsStore = defineStore('settings', () => {
       const item = draft.accounts.find((entry) => entry.id === id)
       if (item) item.kind = kind
     })
-    void publishShownAccount(id, publishAccountKindChange(id))
-    observeReportOutcome('settings', 'settings-saved', ENTITY_SUBVIEW[kind])
-    showToast('Tipo actualizado.')
-    return true
+    const saved = await confirmSaved(publishShownAccount(id, publishAccountKindChange(id)), {
+      saved: 'Tipo actualizado.',
+      failed: NOT_SAVED,
+    })
+    if (saved) observeReportOutcome('settings', 'settings-saved', ENTITY_SUBVIEW[kind])
+    return saved
   }
 
   /** Marks an account to be kept by hand, or no longer: the close says nothing of what it lacks (#703). */
-  function setManualClose(id: string, manual: boolean): void {
+  function setManualClose(id: string, manual: boolean): Promise<boolean> {
     financialStateStore.commitState((draft) => {
       const item = draft.accounts.find((entry) => entry.id === id)
       if (!item) return
       if (manual) item.manualClose = true
       else delete item.manualClose
     })
-    void publishShownAccount(id, publishAccountManualClose(id))
+    return confirmSaved(publishShownAccount(id, publishAccountManualClose(id)), {
+      failed: NOT_SAVED,
+    })
   }
 
   /** What keeps the account from being removed; null when nothing does. */
@@ -333,12 +367,12 @@ export const useSettingsStore = defineStore('settings', () => {
     return categoryRemovalBlock(financialStateStore.state, id)
   }
 
-  function removeEntity(id: string): void {
+  function removeEntity(id: string): Promise<boolean> {
     const account = liveAccount(id)
-    if (!account) return
+    if (!account) return Promise.resolve(false)
     if (entityBlock(id)) {
       showToast('No se puede eliminar: está en uso.')
-      return
+      return Promise.resolve(false)
     }
     const wasTwrLiquidity =
       account.kind === 'cash' &&
@@ -360,17 +394,18 @@ export const useSettingsStore = defineStore('settings', () => {
     })
     publishCreatedCategories(createdCategories)
     const syncStore = useSyncStore()
-    void syncStore.queueShown('accounts', [id], async () => {
+    const removed = syncStore.queueShown('accounts', [id], async () => {
       if (wasTwrLiquidity) {
         // The liquidity mark references the account, so it goes first.
-        await syncStore.runIntention(
+        const unmarked = await syncStore.runIntention(
           syncTwrLiquidityAccounts(financialStateStore.state.twrLiquidityAccountIds),
-          undefined,
+          false,
         )
+        if (!unmarked) return false
       }
-      await syncStore.runIntention(publishAccountRemove(id, account.version), undefined)
+      return syncStore.runIntention(publishAccountRemove(id, account.version), false)
     })
-    showToast('Elemento eliminado.')
+    return confirmSaved(removed, { saved: 'Elemento eliminado.', failed: NOT_REMOVED })
   }
 
   /** What is wrong with a name for a category of `kind`, or null. */
@@ -387,9 +422,10 @@ export const useSettingsStore = defineStore('settings', () => {
    * Adds a category of `kind`, minted with its own id at acceptance: the id
    * is the server row's primary key, so every later reference (a movement,
    * a budget cell) carries it from the start. Returns the category — the
-   * existing one when the name is already taken in that kind — or null.
+   * existing one when the name is already taken in that kind — or null when
+   * there is no name or it could not be saved.
    */
-  function addCategory(kind: BudgetType, name: string): Category | null {
+  async function addCategory(kind: BudgetType, name: string): Promise<Category | null> {
     const trimmedName = name.trim()
     if (!trimmedName) {
       observeReportOutcome('settings', 'settings-rejected', 'categories')
@@ -409,11 +445,8 @@ export const useSettingsStore = defineStore('settings', () => {
     financialStateStore.commitState((draft) => {
       draft.categories.push(category)
     })
-    void publishCreatedCategory(category).then((saved) => {
-      if (!saved) showToast('No se pudo guardar la categoría.')
-    })
+    if (!(await confirmCreatedCategory(category, 'Categoría agregada.'))) return null
     observeReportOutcome('settings', 'settings-saved', 'categories')
-    showToast('Categoría agregada.')
     return category
   }
 
@@ -421,7 +454,7 @@ export const useSettingsStore = defineStore('settings', () => {
    * Renames a category in place: same id, one `update` intention, so its
    * movements, budget cells and goals keep hanging off it (#607).
    */
-  function renameCategory(id: string, name: string): boolean {
+  async function renameCategory(id: string, name: string): Promise<boolean> {
     const trimmedName = name.trim()
     const current = financialStateStore.state.categories.find((category) => category.id === id)
     if (!trimmedName || !current) {
@@ -439,27 +472,35 @@ export const useSettingsStore = defineStore('settings', () => {
       const item = draft.categories.find((entry) => entry.id === id)
       if (item) item.name = trimmedName
     })
-    void publishShownCategories([id], publishCategoryRename(id))
-    observeReportOutcome('settings', 'settings-saved', 'categories')
-    showToast('Categoría renombrada.')
-    return true
+    const saved = await confirmSaved(publishShownCategories([id], publishCategoryRename(id)), {
+      saved: 'Categoría renombrada.',
+      failed: CATEGORY_NOT_SAVED,
+    })
+    if (saved) observeReportOutcome('settings', 'settings-saved', 'categories')
+    return saved
   }
 
-  function removeCategory(id: string): void {
+  function removeCategory(id: string): Promise<boolean> {
     const current = financialStateStore.state.categories.find((category) => category.id === id)
-    if (!current) return
+    if (!current) return Promise.resolve(false)
     if (categoryBlock(id)) {
       showToast('No se puede eliminar: está en uso.')
-      return
+      return Promise.resolve(false)
     }
     financialStateStore.commitState((draft) => {
       draft.categories = draft.categories.filter((item) => item.id !== id)
     })
-    void publishShownCategories([id], publishCategoryRemove(id, current.version))
-    showToast('Categoría eliminada.')
+    return confirmSaved(publishShownCategories([id], publishCategoryRemove(id, current.version)), {
+      saved: 'Categoría eliminada.',
+      failed: NOT_REMOVED,
+    })
   }
 
-  function reorderCategory(kind: BudgetType, id: string, direction: ReorderDirection): void {
+  function reorderCategory(
+    kind: BudgetType,
+    id: string,
+    direction: ReorderDirection,
+  ): Promise<boolean> {
     const previousSortOrders = new Map(
       financialStateStore.state.categories.map((category) => [category.id, category.sortOrder]),
     )
@@ -477,35 +518,42 @@ export const useSettingsStore = defineStore('settings', () => {
       })
     })
     // One intention publishes the sortOrder of the rows that moved.
-    void publishShownCategories(
-      [...previousSortOrders.keys()],
-      publishCategoryOrder(previousSortOrders),
+    return confirmSaved(
+      publishShownCategories(
+        [...previousSortOrders.keys()],
+        publishCategoryOrder(previousSortOrders),
+      ),
+      { failed: 'No se pudo guardar el orden.' },
     )
   }
 
-  function setCategoryEmoji(id: string, emoji: string): void {
+  /** Shows and publishes the emoji of a category; `null` goes back to the one of its name. */
+  function saveEmoji(id: string, emoji: string | null, saved: string): Promise<boolean> {
+    financialStateStore.commitState((draft) => {
+      const item = draft.categories.find((entry) => entry.id === id)
+      if (!item) return
+      if (emoji) item.emoji = emoji
+      else delete item.emoji
+    })
+    return confirmSaved(publishShownCategories([id], publishCategoryEmoji(id, emoji)), {
+      saved,
+      failed: CATEGORY_NOT_SAVED,
+    })
+  }
+
+  async function setCategoryEmoji(id: string, emoji: string): Promise<boolean> {
     const trimmedEmoji = emoji.trim()
     if (!trimmedEmoji) {
       observeReportOutcome('settings', 'settings-rejected', 'categories')
-      return
+      return false
     }
-
-    financialStateStore.commitState((draft) => {
-      const item = draft.categories.find((entry) => entry.id === id)
-      if (item) item.emoji = trimmedEmoji
-    })
-    void publishShownCategories([id], publishCategoryEmoji(id, trimmedEmoji))
-    observeReportOutcome('settings', 'settings-saved', 'categories')
-    showToast('Emoji actualizado.')
+    const saved = await saveEmoji(id, trimmedEmoji, 'Emoji actualizado.')
+    if (saved) observeReportOutcome('settings', 'settings-saved', 'categories')
+    return saved
   }
 
-  function resetCategoryEmoji(id: string): void {
-    financialStateStore.commitState((draft) => {
-      const item = draft.categories.find((entry) => entry.id === id)
-      if (item) delete item.emoji
-    })
-    void publishShownCategories([id], publishCategoryEmoji(id, null))
-    showToast('Emoji restablecido.')
+  function resetCategoryEmoji(id: string): Promise<boolean> {
+    return saveEmoji(id, null, 'Emoji restablecido.')
   }
 
   return {

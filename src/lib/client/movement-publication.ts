@@ -420,6 +420,7 @@ async function writePublications(
     commands.put({
       ...amendable,
       command: { ...amendable.command, data: merged },
+      enqueuedAt: entryBase.enqueuedAt,
       ...(entryBase.publication ? { publication: entryBase.publication } : {}),
       ...(input.intent ? { intent: input.intent } : {}),
     })

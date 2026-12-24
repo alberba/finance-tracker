@@ -522,7 +522,7 @@ export const enqueueAll = (
         if (earlier && !mayHaveLeft(earlier.entry)) {
           const { commandId } = earlier.entry.command
           const data = { ...command.data, id }
-          store.put({ ...earlier.entry, command: { ...command, commandId, data } })
+          store.put({ ...earlier.entry, command: { ...command, commandId, data }, enqueuedAt })
         } else {
           const next = id ? editOfCreate(command, id) : command
           const onlyIfCreated = Boolean(id && command.onlyIfMissing)
@@ -712,7 +712,7 @@ export const amendPendingCreate = (
       if (!entityCheck.success) {
         throw new InvalidCommandError(entityCheck.issues)
       }
-      store.put({ ...existing, command })
+      store.put({ ...existing, command, enqueuedAt: new Date().toISOString() })
       amended = true
     }
     await txDone(tx)
