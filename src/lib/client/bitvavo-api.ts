@@ -29,9 +29,9 @@ export const requestBitvavo = <T>(
       ),
     )
 
-    const result = (yield* readJson(response).pipe(Effect.orElseSucceed(() => null))) as {
-      error?: string
-    } | null
+    const result = (yield* readJson(response).pipe(
+      Effect.orElseSucceed(() => null),
+    )) as { error?: string } | null
 
     if (!response.ok) {
       return yield* Effect.fail(
