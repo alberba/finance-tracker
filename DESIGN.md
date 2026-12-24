@@ -249,6 +249,12 @@ La barra de estado, la de gestos y el marco del dispositivo que dibujan los artb
 
 Caja de 52px de alto como mínimo, radio 14px, fondo `--color-text` y texto `--color-bg` (invertido), a 16px de los bordes laterales y a 96px del inferior (16px por encima de la barra), con `box-shadow: 0 12px 30px -10px oklch(0% 0 none / 0.6)`. Texto de 15px, peso 700; a la derecha, «Deshacer» como botón de texto de 44px de alto mínimo, peso 800, en `color-mix(in oklch, var(--color-accent), black 30%)`. Dura 4s. Entra desde 16px por debajo con `opacity` y `transform` en 260ms y sale por el mismo sitio 8px más abajo.
 
+### Franja de aviso
+
+**Role:** un estado de toda la app, encima del contenido (modo demo, sesión caducada)
+
+De borde a borde del contenido, fondo `--color-panel` y filete inferior de `1px solid --color-line`. Texto de 14px en `--color-soft` a la izquierda y una sola acción a la derecha, con el estilo del botón secundario. La de sesión caducada queda fija al desplazar (en móvil, bajo la barra superior), porque lo que se edite mientras tanto solo está en el dispositivo.
+
 ### Tarjeta
 
 **Role:** contenedor de cada bloque de contenido

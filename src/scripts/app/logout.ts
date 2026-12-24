@@ -31,8 +31,14 @@ export async function logOut(session: LogoutSession | null): Promise<boolean> {
   const { authentication, requireAuthenticationResult } =
     await import('../../lib/client/authentication')
   await requireAuthenticationResult(await authentication.signOut())
-  if (syncStore.userId) await syncStore.logout({ discardPending: true })
-  else if (session?.user?.id) await runDetachedEffect(wipeAllClientData(session.user.id))
+  // The session is already closed: a local database that cannot be deleted
+  // must not leave the user on a page that no longer works.
+  try {
+    if (syncStore.userId) await syncStore.logout({ discardPending: true })
+    else if (session?.user?.id) await runDetachedEffect(wipeAllClientData(session.user.id))
+  } catch (error) {
+    console.error('No se pudieron borrar todos los datos de este dispositivo.', error)
+  }
   window.location.href = '/login'
   return true
 }

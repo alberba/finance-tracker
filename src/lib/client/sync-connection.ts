@@ -8,26 +8,43 @@ interface SyncConnectionCallbacks {
   offline: () => void
 }
 
+const visible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden'
+
+/** Calls back whenever the user comes back to this page. */
+export function watchPageReturn(callback: () => void): () => void {
+  if (typeof window === 'undefined') return () => {}
+  const refresh = () => {
+    if (visible()) callback()
+  }
+  window.addEventListener('focus', refresh)
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', refresh)
+  return () => {
+    window.removeEventListener('focus', refresh)
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', refresh)
+  }
+}
+
 /** Reconciles foreground devices even when a notification or connection is lost. */
 export function watchSyncConnection(callbacks: SyncConnectionCallbacks): () => void {
   if (typeof window === 'undefined') return () => {}
-  const visible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden'
-  const refresh = () => {
-    if (visible()) callbacks.changed()
-  }
   window.addEventListener('online', callbacks.online)
   window.addEventListener('offline', callbacks.offline)
-  window.addEventListener('focus', refresh)
-  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', refresh)
-  const timer = setInterval(refresh, 5000)
+  const stopReturn = watchPageReturn(callbacks.changed)
+  const timer = setInterval(() => {
+    if (visible()) callbacks.changed()
+  }, 5000)
   timer.unref?.()
   return () => {
     clearInterval(timer)
     window.removeEventListener('online', callbacks.online)
     window.removeEventListener('offline', callbacks.offline)
-    window.removeEventListener('focus', refresh)
-    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', refresh)
+    stopReturn()
   }
+}
+
+/** Starts the page over: the server sends it to `/login` or it opens the storage anew. */
+export function reloadPage(): void {
+  if (typeof window !== 'undefined') window.location.reload()
 }
 
 /** How long ago the server last confirmed this device is up to date. */

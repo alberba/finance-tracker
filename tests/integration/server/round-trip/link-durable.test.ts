@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useMarketStore } from '../../../../src/stores/market'
 import { useInvestmentStore } from '../../../../src/stores/investment'
-import { openStorage, wipeOutbox } from '../../../helpers/client-storage'
+import { openStorage, publishMovementCommands, wipeOutbox } from '../../../helpers/client-storage'
 import {
   addLinkInstrument,
   LINK_CASH_ID as CASH_ID,
@@ -302,6 +302,45 @@ describe('ciclo de vida del trabajo durable (#490)', () => {
     await trip.syncStore.init(trip.userId)
     await waitForIntent(trip, (view) => view.intent.state === 'confirmed')
     expect(await trip.pending()).toHaveLength(0)
+  })
+
+  it('con la sesión caducada, la vinculación no pisa lo que publicó otra pestaña', async () => {
+    const instrumentId = await configuredInstrument(trip)
+    trip.expireSessionOnce()
+    await trip.syncStore.syncNow()
+    expect(trip.syncStore.sessionExpired).toBe(true)
+    const movement = useFinancialStateStore().transactions.find((item) => item.id === targetId)!
+    const storage = await openStorage(trip.userId)
+    try {
+      await publishMovementCommands(
+        storage,
+        [
+          {
+            movementId: targetId,
+            plan: {
+              action: 'update',
+              patch: { description: 'Editada en otra pestaña' },
+              ref: { entityId: targetId, baseVersion: movement.version! },
+            },
+            origin: 'movement',
+            type: movement.type,
+            instrumentId: movement.instrumentId ?? null,
+            fingerprint: 'other-tab',
+          },
+        ],
+        { writerId: 'other-tab' },
+      )
+    } finally {
+      storage.close()
+    }
+
+    const { accepted } = await useMarketStore().linkExistingMovements(instrumentId)
+    expect(accepted).toBe(true)
+    await trip.syncStore.resumePendingIntents()
+
+    const [view] = await trip.intents()
+    expect(view.steps[0].state).toBe('pending')
+    expect(await trip.pending()).toHaveLength(1)
   })
 
   it('detiene la ejecución anterior y aísla los usuarios al cambiar de cuenta', async () => {
