@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, useTemplateRef, watch } from 'vue'
 
 import { isProviderGoverned } from '../../../domain/transactions/provenance'
+import { recoverFocus } from '../../../lib/client/focus'
 import type { TransactionType } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMovementsStore } from '../../../stores/movements'
@@ -20,7 +21,7 @@ import {
 // it). Sticks to the bottom of the ledger column while the ledger scrolls
 // under it.
 const props = defineProps<{ allShownSelected: boolean }>()
-const emit = defineEmits<{ selectAll: []; done: [] }>()
+const emit = defineEmits<{ selectAll: []; remove: []; done: [] }>()
 
 const movementsStore = useMovementsStore()
 const financialStateStore = useFinancialStateStore()
@@ -52,13 +53,26 @@ const deleteLabel = computed(() => {
   return `${total} ${total === 1 ? 'movimiento' : 'movimientos'}`
 })
 
+// The question takes the place of the controls, and back: the focus follows,
+// to «Cancelar» and to «Eliminar».
+const bar = useTemplateRef<HTMLElement>('bar')
+function follow(selector: string): void {
+  void nextTick(() => recoverFocus(bar.value?.querySelector<HTMLElement>(selector)))
+}
+
 function askDelete(): void {
   const total = editable.value.length
   confirming.value = { total, kept: selected.value.length - total }
+  follow('[data-bulk-confirm] button')
+}
+
+function cancelDelete(): void {
+  confirming.value = null
+  follow('[data-bulk-delete]')
 }
 
 function confirmDelete(): void {
-  movementsStore.deleteSelected()
+  emit('remove')
   confirming.value = null
 }
 
@@ -82,6 +96,7 @@ const selectClass =
 
 <template>
   <div
+    ref="bar"
     class="neon-bulk motion-safe:animate-sheet-in bg-panel border-line rounded-card frame:inset-be-group gap-sibling px-card py-sibling sticky inset-be-30 z-10 grid border"
     role="region"
     aria-label="Acciones sobre la selección"
@@ -142,7 +157,7 @@ const selectClass =
         </span>
       </p>
       <div class="gap-bond ms-auto flex items-center">
-        <NeonButton @click="confirming = null">Cancelar</NeonButton>
+        <NeonButton @click="cancelDelete">Cancelar</NeonButton>
         <NeonButton danger @click="confirmDelete">Eliminar {{ deleteLabel }}</NeonButton>
       </div>
     </div>
@@ -175,7 +190,9 @@ const selectClass =
         </option>
       </select>
       <div class="gap-bond ms-auto flex items-center">
-        <NeonButton danger :disabled="!editable.length" @click="askDelete"> Eliminar </NeonButton>
+        <NeonButton danger :disabled="!editable.length" data-bulk-delete @click="askDelete">
+          Eliminar
+        </NeonButton>
         <NeonButton variant="primary" :disabled="!editable.length || !hasChange" @click="apply">
           Aplicar
         </NeonButton>

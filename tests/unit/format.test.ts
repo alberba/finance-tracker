@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   formatAveragePrice,
+  formatAxisMoney,
   formatCompactMoney,
   formatDayMonth,
   formatDecimal,
@@ -65,6 +66,21 @@ describe('formatCompactMoney', () => {
     expect(formatCompactMoney(1234)).toBe(`1,2${NBSP}mil${NBSP}€`)
     expect(formatCompactMoney(2_500_000)).toBe(`2,5${NBSP}M${NBSP}€`)
     expect(formatCompactMoney(950)).toBe(`950${NBSP}€`)
+  })
+})
+
+describe('formatAxisMoney', () => {
+  it('añade decimales solo si dos marcas distintas saldrían iguales', () => {
+    expect(formatAxisMoney([6500, 7000, 7500])).toEqual([
+      `6,5${NBSP}mil${NBSP}€`,
+      `7${NBSP}mil${NBSP}€`,
+      `7,5${NBSP}mil${NBSP}€`,
+    ])
+    expect(formatAxisMoney([6500, 6520, 6540])).toEqual([
+      `6,5${NBSP}mil${NBSP}€`,
+      `6,52${NBSP}mil${NBSP}€`,
+      `6,54${NBSP}mil${NBSP}€`,
+    ])
   })
 })
 

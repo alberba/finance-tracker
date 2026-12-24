@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 
+import { recoverFocus } from '../../lib/client/focus'
 import { createBackdropDismiss } from './dialog-backdrop'
 import {
   dragOffset,
@@ -164,6 +165,7 @@ async function sync(shouldOpen: boolean): Promise<void> {
     element.style.transform = ''
     dragOffsetPx = 0
     opener?.focus()
+    recoverFocus()
     opener = null
     emit('closed')
   }

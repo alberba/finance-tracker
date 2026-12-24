@@ -32,7 +32,11 @@ import { ENTRY_TYPES, nextAccountingMonth } from './entry-types'
  * own account and category. That suppression is an internal detail of the
  * fill, not something callers manage.
  */
+export type EntryRefusedField = 'amount' | 'description' | 'units' | 'unitPrice'
+
 export interface EntryFormHooks {
+  /** Says what is wrong with a field, under it, and takes the focus there. */
+  refuse: (field: EntryRefusedField, message: string) => void
   /** The date picker's typed-date validation; false keeps the sheet open. */
   validateDate: () => boolean
   /** The investment child's save; truthy closes the sheet. */
@@ -44,6 +48,8 @@ export interface EntryFormHooks {
 }
 
 const PAD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'] as const
+
+const NO_AMOUNT = 'El importe debe ser mayor que 0.'
 
 const SAVE_LABEL: Record<TransactionType, string> = {
   expense: 'Guardar gasto',
@@ -423,7 +429,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
     void nextTick(() => (filling = false))
   }
 
-  /** The amount as the store keeps it (no thousands dots) from what the full screen shows. */
+  /** The amount as the store keeps it (no thousands dots) from a whole one, typed or pasted. */
   function fromShown(shown: string): string {
     return /^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d*)?$/.test(shown)
       ? shown.replaceAll('.', '')
@@ -440,6 +446,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
     settleCalc()
     if (!hooks.validateDate()) return
     const amount = parseMoneyInput(form.amount)
+    if (!(amount > 0)) return hooks.refuse('amount', NO_AMOUNT)
     const added = movementsStore.addTransaction({
       date: form.date || todayISO(),
       month: form.month,
@@ -448,7 +455,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
       destinationAccountId: form.destinationAccountId,
       categoryId: form.categoryId || null,
       description: form.description,
-      amount: Number.isFinite(amount) ? amount : 0,
+      amount,
     })
     if (!added) return
     showToast('Movimiento guardado.')
@@ -458,6 +465,15 @@ export function useEntryForm(hooks: EntryFormHooks) {
     }
     resetForNew(form.date, hooks.investmentOnly())
     hooks.afterReset()
+  }
+
+  /** The first field a pending movement cannot be confirmed with, and why. */
+  function refusedField(): [EntryRefusedField, string] | null {
+    if (!form.description.trim()) return ['description', 'Escribe una descripción.']
+    if (!isTradeType.value) return parseMoneyInput(form.amount) > 0 ? null : ['amount', NO_AMOUNT]
+    if (!(parseDecimal(form.units) > 0)) return ['units', 'Indica los títulos.']
+    if (!(parseDecimal(form.unitPrice) > 0)) return ['unitPrice', 'Indica el precio.']
+    return null
   }
 
   async function confirmPending(id: string): Promise<void> {
@@ -485,6 +501,8 @@ export function useEntryForm(hooks: EntryFormHooks) {
       time: form.time,
     })
     if (!outcome.accepted) {
+      const refused = refusedField()
+      if (refused) return hooks.refuse(...refused)
       showToast(
         showOperation.value
           ? 'Revisa la descripción, la fecha, la cuenta destino, el instrumento, los títulos y el precio.'

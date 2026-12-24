@@ -427,6 +427,35 @@ test.describe('Inversión', () => {
     await expect(tracker.investmentMovement('12 nov')).toBeVisible()
   })
 
+  test('una apertura se lista con su nombre y lo que costó, sin sumar a lo comprado', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.goto()
+    await holdVwceInFondos(page)
+    await editScenarioState(page, (state) => {
+      const bought = state.transactions.find((tx) => tx.description === 'Compra 10 VWCE')!
+      state.transactions.push({
+        ...bought,
+        id: 'e2e-opening-2025',
+        date: '2025-01-01',
+        month: 1,
+        description: 'Apertura 20 VWCE',
+        amount: 0,
+        side: 'opening',
+        units: 20,
+        unitPrice: 90,
+      })
+    })
+    await tracker.openInvestment()
+    await tracker.investmentSection.getByRole('button', { name: 'Ver Fondos Indexados' }).click()
+    const year = tracker.investmentSection.getByRole('button', { name: /^2025 · 1 operación/ })
+    await expect(year).not.toContainText('Comprado')
+    await year.click()
+    await expect(tracker.investmentMovement('1 ene')).toContainText('Apertura · 20 × 90,00 €')
+    await expect(tracker.investmentMovement('1 ene')).toContainText('1.800,00 €')
+  })
+
   test('edita una compra y elimina varias compras desde los movimientos de una cuenta', async ({
     page,
     tracker,

@@ -21,6 +21,7 @@ import type { PendingMovement } from '../../src/scripts/types'
 
 let pinia: Pinia
 const hooks = {
+  refuse: vi.fn(),
   validateDate: vi.fn(() => true),
   saveInvestment: vi.fn(() => true),
   afterReset: vi.fn(),
@@ -36,6 +37,7 @@ beforeEach(() => {
     removeEventListener() {},
   }))
   showToast.mockClear()
+  hooks.refuse.mockClear()
   hooks.validateDate.mockClear()
   hooks.saveInvestment.mockClear()
   hooks.afterReset.mockClear()
@@ -250,9 +252,7 @@ describe('useEntryForm save dispatch', () => {
     await save()
     await nextTick()
 
-    expect(showToast).toHaveBeenCalledWith(
-      'Revisa la descripción, la fecha y que el importe sea mayor que 0.',
-    )
+    expect(hooks.refuse).toHaveBeenCalledWith('amount', 'El importe debe ser mayor que 0.')
     expect(useEntrySheet().open.value).toBe(true)
     expect(useFinancialStateStore().transactions).toHaveLength(0)
   })

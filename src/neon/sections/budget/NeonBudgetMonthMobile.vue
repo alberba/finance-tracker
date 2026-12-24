@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick } from 'vue'
 
+import { recoverFocus } from '../../../lib/client/focus'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonEmptyState from '../../ui/NeonEmptyState.vue'
 import NeonBudgetCategoryDetail from './NeonBudgetCategoryDetail.vue'
@@ -51,6 +52,11 @@ const closing = computed(() =>
       }
     : null,
 )
+// Accepting and undoing swap the card for the other one, and its button goes with it.
+function settle(act: () => void): void {
+  act()
+  void nextTick(() => recoverFocus())
+}
 const reviewed = computed(() => (review.applied.value ? screens.reviewed : null))
 
 const actions = computed(() => [
@@ -106,7 +112,7 @@ function dash(fill: number): string {
         v-if="review.from.value && !review.copied.value.length"
         class="flex-1"
         variant="primary"
-        @click="review.acceptAll"
+        @click="settle(review.acceptAll)"
         >Aceptar</NeonButton
       >
     </div>
@@ -124,7 +130,7 @@ function dash(fill: number): string {
       type="button"
       class="text-muted outline-accent px-item min-h-11 flex-none text-[14px] font-bold underline underline-offset-4 focus-visible:outline-2"
       :aria-label="`Deshacer la revisión de ${review.monthName.value.toLowerCase()}`"
-      @click="review.undo"
+      @click="settle(review.undo)"
     >
       Deshacer
     </button>

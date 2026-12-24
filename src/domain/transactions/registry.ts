@@ -196,6 +196,32 @@ export function buildMonthGroups(
   })).sort((a, b) => b.month - a.month)
 }
 
+/** A month of a year as one number, so months count on across the turn of the year. */
+export function monthPosition(year: number, month: Month): number {
+  return year * 12 + month - 1
+}
+
+/**
+ * The month (`monthPosition`) one step from the shown one: next to it up to the current month and,
+ * past it, the nearest with movements. Null when there is none further on.
+ */
+export function steppedMonth(
+  transactions: readonly Transaction[],
+  shown: number,
+  current: number,
+  delta: -1 | 1,
+): number | null {
+  if (delta > 0 ? shown < current : shown <= current) return shown + delta
+  const coming = transactions.flatMap((tx) => {
+    const year = accountingYear(tx)
+    const position = year === null ? current : monthPosition(year, tx.month)
+    return position > current ? [position] : []
+  })
+  if (delta < 0) return Math.max(current, ...coming.filter((position) => position < shown))
+  const later = coming.filter((position) => position > shown)
+  return later.length ? Math.min(...later) : null
+}
+
 /** Years the registry can show: those with movements plus the current one, newest first. */
 export function registryYears(transactions: Transaction[], currentYear: number): number[] {
   const years = new Set<number>([currentYear])
