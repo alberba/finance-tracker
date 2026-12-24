@@ -70,11 +70,24 @@ function build(now = NOW, year = 2026) {
 
 describe('reviewPosition', () => {
   it('reviews the month before the current one and applies from the current one', () => {
-    expect(reviewPosition(build())).toEqual({ year: 2026, closed: 9, applyFrom: 10 })
+    expect(reviewPosition(build())).toEqual({
+      year: 2026,
+      closed: 9,
+      applyYear: 2026,
+      applyFrom: 10,
+    })
   })
 
-  it('has nothing to review in January or in a future year', () => {
-    expect(reviewPosition(build(new Date(2026, 0, 10)))).toBeNull()
+  it('in January, reviews December and applies to the whole new year', () => {
+    expect(reviewPosition(build(new Date(2026, 0, 10)))).toEqual({
+      year: 2025,
+      closed: 12,
+      applyYear: 2026,
+      applyFrom: 1,
+    })
+  })
+
+  it('has nothing to review in a future year', () => {
     expect(reviewPosition(build(NOW, 2027))).toBeNull()
   })
 
@@ -82,14 +95,21 @@ describe('reviewPosition', () => {
     expect(reviewPosition(build(new Date(2027, 2, 1)))).toEqual({
       year: 2026,
       closed: 12,
+      applyYear: 2026,
       applyFrom: null,
     })
   })
 
   it('names the apply range', () => {
-    expect(applyRange(10)).toBe('octubre–diciembre')
-    expect(applyRange(12)).toBe('diciembre')
-    expect(applyRangeProse(10)).toBe('octubre a diciembre')
+    const october = reviewPosition(build())!
+    const december = reviewPosition(build(new Date(2026, 11, 10)))!
+    const january = reviewPosition(build(new Date(2026, 0, 10)))!
+    expect(applyRange(october)).toBe('octubre–diciembre')
+    expect(applyRange(december)).toBe('diciembre')
+    expect(applyRange(january)).toBe('enero–diciembre de 2026')
+    expect(applyRangeProse(october)).toBe('de octubre a diciembre')
+    expect(applyRangeProse(december)).toBe('a diciembre')
+    expect(applyRangeProse(january)).toBe('de enero a diciembre de 2026')
   })
 })
 
@@ -139,6 +159,11 @@ describe('suggest', () => {
     expect(suggest(100, 105).mode).toBe('keep')
     expect(suggest(100, 80).mode).toBe('keep')
     expect(suggest(100, 105.5).mode).toBe('up')
+  })
+
+  it('suggests nothing when the months to come already have another plan', () => {
+    expect(suggest(600, 200, 0).mode).toBe('keep')
+    expect(suggest(600, 200, 600).mode).toBe('down')
   })
 
   it('never goes below zero', () => {

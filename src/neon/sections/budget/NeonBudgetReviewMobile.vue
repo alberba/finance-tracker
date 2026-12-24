@@ -36,6 +36,7 @@ const {
   monthName,
   monthLower,
   from,
+  copied,
   totals,
   canApply,
   decisions,
@@ -147,7 +148,10 @@ const segment =
           Es un año ya cerrado: no queda ningún mes al que aplicar cambios.
         </p>
         <p v-else class="text-muted mbs-bond text-[14px]">
-          Los cambios se aplican de {{ applyRangeProse(from) }}.
+          <template v-if="copied.length">
+            Al aplicar, se copia también el plan de {{ position.year }}.
+          </template>
+          <template v-else>Los cambios se aplican {{ applyRangeProse(position) }}.</template>
         </p>
       </div>
 

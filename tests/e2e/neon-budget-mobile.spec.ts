@@ -1,8 +1,9 @@
 import type { Page } from '@playwright/test'
+import { ALL_MONTHS } from '../../src/lib/month'
 import { seedHistory, seedReviewInOrder } from './budget-review'
 import { test, expect } from './fixtures'
 import { expectSyncCommand } from './pages/sync'
-import { editScenarioState } from './seed-sync'
+import { editScenarioState, readScenarioState } from './seed-sync'
 
 /**
  * Presupuesto en el marco móvil (#434), en el proyecto móvil.
@@ -207,6 +208,43 @@ test('lo gastado es una sola cifra, la de Inicio, también con lo fechado más a
 
 test.describe('al cambiar de año', () => {
   test.use({ fixedTime: '2027-01-05T12:00:00Z' })
+
+  test('en enero revisa diciembre y aplica los cambios al año nuevo', async ({ page, tracker }) => {
+    await tracker.goto()
+    await editScenarioState(page, (state) => {
+      const ocio = state.categories.find((c) => c.kind === 'expense' && c.name === 'Ocio')!.id
+      const expense = state.transactions.find((tx) => tx.type === 'expense')!
+      state.budgetCells = [2026, 2027].flatMap((year) =>
+        ALL_MONTHS.map((month) => ({ categoryId: ocio, year, month, amount: 100 })),
+      )
+      state.transactions = ([8, 9, 10, 11, 12] as const).map((month) => ({
+        ...expense,
+        id: `e2e-ocio-${month}`,
+        date: `2026-${String(month).padStart(2, '0')}-05`,
+        month,
+        categoryId: ocio,
+        amount: 150,
+      }))
+    })
+    await tracker.openBudget()
+    await expect(closingCard(page).getByText('Diciembre cerrado')).toBeVisible()
+    await closingCard(page).getByRole('button', { name: 'Revisar' }).click()
+    await expect(
+      section(page).getByText('Los cambios se aplican de enero a diciembre de 2027.'),
+    ).toBeVisible()
+    await section(page).getByRole('button', { name: 'Aceptar la sugerencia para Ocio' }).click()
+    await section(page).getByRole('button', { name: 'Aplicar', exact: true }).click()
+    await expect(
+      section(page).getByRole('status').filter({ hasText: 'Diciembre revisado' }),
+    ).toBeVisible()
+
+    const { budgetCells } = await readScenarioState(page)
+    const amounts = (year: number) =>
+      budgetCells.filter((cell) => cell.year === year).map((cell) => cell.amount)
+    expect(amounts(2027)).toEqual(Array(12).fill(amounts(2027)[0]))
+    expect(amounts(2027)[0]).toBeGreaterThan(100)
+    expect(amounts(2026)).toEqual(Array(12).fill(100))
+  })
 
   test('el alta abierta en Nochevieja conserva su fecha sin llamarla «Hoy»', async ({
     page,

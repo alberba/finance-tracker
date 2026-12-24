@@ -5,7 +5,7 @@ import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { useToday } from '../../../composables/useToday'
 import { previousPlan } from '../../../domain/budget/view-model'
 import { formatMonthName } from '../../../lib/format'
-import { ALL_MONTHS, asMonth } from '../../../lib/month'
+import { ALL_MONTHS } from '../../../lib/month'
 import { useBudgetStore } from '../../../stores/budget'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useNeonBudgetScreens } from './budget-screens'
@@ -19,6 +19,7 @@ import {
 } from './month-view-model'
 import { undoPlanWrites } from './plan-undo'
 import { prepareTarget } from './prepare-view-model'
+import { reviewPosition } from './review-view-model'
 
 export const ICON_REVIEW = 'M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11'
 export const ICON_PREPARE = 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15h6'
@@ -57,12 +58,12 @@ export function useMonthCover() {
   const chart = computed(() => spendChart(financialStateStore.state.transactions, position.value))
   const monthName = computed(() => formatMonthName(position.value.month).toLowerCase())
 
-  // The month just closed exists from February on.
+  // In a past or future year there is nothing to do.
   const entries = computed<Entry[]>(() => {
-    const current = viewModel.value.currentMonth
     const list: Entry[] = []
-    const closed = current >= 2 && current <= 12 ? asMonth(current - 1) : null
-    if (closed) {
+    const review = reviewPosition(viewModel.value)
+    if (review?.applyFrom) {
+      const { closed } = review
       const name = formatMonthName(closed)
       const done = reviewed.value?.month === closed ? reviewed.value : null
       list.push({

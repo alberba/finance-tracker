@@ -39,7 +39,8 @@ const review = useReviewSession()
 const RING = 2 * Math.PI * 21
 const ICON_YEAR = 'M4 5h16v14H4zM4 10h16M4 14.5h16M9.3 5v14M14.6 5v14'
 
-// The close card offers the suggestions of the closed month until it is reviewed.
+// The close card offers the suggestions of the closed month until it is reviewed. Without a plan in
+// the new year, accepting them would also copy last year's: «Revisar» says so before.
 const closing = computed(() =>
   review.position.value && !review.applied.value && review.exceptions.value.length
     ? {
@@ -100,7 +101,7 @@ function dash(fill: number): string {
     <div class="gap-sibling flex">
       <NeonButton class="flex-1" @click="screens.go('review')">Revisar</NeonButton>
       <NeonButton
-        v-if="review.from.value"
+        v-if="review.from.value && !review.copied.value.length"
         class="flex-1"
         variant="primary"
         @click="review.acceptAll"

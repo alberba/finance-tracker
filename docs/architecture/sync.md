@@ -75,7 +75,7 @@ esa fila (`findSameEntity`) y responde `applied` con el id guardado: gana el úl
 cliente avisa de que su cambio se reaplicó. Como en los cargos, el cliente adopta ese id y le redirige lo que tuviera en cola para el suyo, ahora sobre la
 versión que dejó su `create`; por eso esos cambios tampoco viajan en el mismo envío que él. Mientras el
 `create` espera, su fila se ve en lugar de la que haya llegado con la misma clave. Con
-`onlyIfMissing` (copiar el plan del año anterior o preparar enero) la fila del otro dispositivo se queda como está y
+`onlyIfMissing` (copiar el plan del año anterior, preparar enero o revisar diciembre) la fila del otro dispositivo se queda como está y
 el servidor responde `noop`.
 
 **Un objetivo de patrimonio sin fila no existe.** El catálogo de slots (títulos, orden y grupo)

@@ -251,4 +251,74 @@ describe('Presupuesto entre dos años', () => {
     const input = wrapper.get<HTMLInputElement>('input[inputmode="decimal"]')
     expect(input.element.value).toBe('80')
   })
+
+  it('en enero se revisa diciembre y los cambios van al año nuevo entero', async () => {
+    vi.setSystemTime(new Date(2027, 0, 5, 12))
+    mountSection('month', {
+      year: 2027,
+      accounts,
+      transactions: ocio2026,
+      budgetCells: [...plan('cat-ocio', 2026, 100), ...plan('cat-ocio', 2027, 100)],
+    })
+
+    await pressEntry('Revisar diciembre')
+    expect(title()).toBe('Revisar diciembre')
+    expect(reportedSection()).toMatchObject({ subview: 'review', year: 2026, month: 12 })
+    await press('Bajar')
+    await press('Aplicar cambios')
+
+    expect(limits('cat-ocio', 2027)).toEqual(Array(12).fill(60))
+    expect(limits('cat-ocio')).toEqual(Array(12).fill(100))
+    // What was just applied stays in its place, not among the ones in order.
+    expect(wrapper.text()).not.toContain('en orden')
+    await press('Deshacer')
+    expect(limits('cat-ocio', 2027)).toEqual(Array(12).fill(100))
+  })
+
+  it('en enero y sin plan del año nuevo, aplicar la revisión copia también el resto del plan', async () => {
+    vi.setSystemTime(new Date(2027, 0, 5, 12))
+    mountSection('review', {
+      year: 2027,
+      accounts,
+      categories: [
+        { id: 'cat-ocio', kind: 'expense', name: 'Ocio', sortOrder: 0 },
+        { id: 'nomina', kind: 'income', name: 'Nómina', sortOrder: 0 },
+      ],
+      transactions: ocio2026,
+      budgetCells: [...plan('cat-ocio', 2026, 100), ...plan('nomina', 2026, 2000)],
+    })
+    expect(wrapper.text()).toContain('se copia también el plan de 2026')
+
+    await press('Bajar')
+    await press('Aplicar cambios')
+    expect(limits('cat-ocio', 2027)).toEqual(Array(12).fill(60))
+    expect(limits('nomina', 2027)).toEqual(Array(12).fill(2000))
+
+    await press('Deshacer')
+    expect(limits('nomina', 2027)).toEqual(Array(12).fill(0))
+  })
+
+  it('un gasto anual no se reparte entre los meses, y el mensual sigue con su sugerencia', async () => {
+    stubMobile()
+    vi.setSystemTime(new Date(2026, 1, 5, 12))
+    mountSection('month', {
+      accounts,
+      categories: ['Seguro', 'Ocio'].map((name, sortOrder) => ({
+        id: name,
+        kind: 'expense',
+        name,
+        sortOrder,
+      })),
+      budgetCells: [...plan('Seguro', 2026, 600, [1]), ...plan('Ocio', 2026, 100)],
+      transactions: ['Seguro', 'Ocio'].flatMap((id) => [
+        spent(id, '2025-10-10', 10),
+        spent(id, '2026-01-10', id === 'Seguro' ? 600 : 150),
+      ]),
+    })
+
+    await press('Aceptar')
+
+    expect(limits('Seguro')).toEqual([600, ...Array(11).fill(0)])
+    expect(limits('Ocio')).toEqual([100, ...Array(11).fill(50)])
+  })
 })

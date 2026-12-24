@@ -23,6 +23,7 @@ const {
   inOrderShown,
   monthLower,
   from,
+  copied,
   totals,
   changes,
   summary,
@@ -219,7 +220,7 @@ function barClass(kind: 'over' | 'closed' | 'normal'): string {
           class="bg-panel border-line rounded-card top-card gap-group p-card sticky grid min-w-0 border"
         >
           <h2 id="review-summary-title" class="text-lg font-extrabold">
-            <template v-if="from">Cambios para {{ applyRange(from) }}</template>
+            <template v-if="from">Cambios para {{ applyRange(position) }}</template>
             <template v-else>Cambios</template>
           </h2>
           <p class="text-muted text-sm" aria-live="polite">
@@ -249,6 +250,9 @@ function barClass(kind: 'over' | 'closed' | 'normal'): string {
               formatMoney(totals.planAfter)
             }}</span>
           </div>
+          <p v-if="copied.length" class="text-muted text-sm">
+            Al aplicar, se copia también el plan de {{ position.year }}.
+          </p>
           <NeonButton v-if="from" variant="primary" :disabled="!canApply" @click="apply">
             Aplicar cambios
           </NeonButton>
@@ -257,7 +261,7 @@ function barClass(kind: 'over' | 'closed' | 'normal'): string {
             role="status"
             class="gap-sibling flex items-center justify-between"
           >
-            <span class="text-sm font-bold">Aplicado de {{ applyRangeProse(from) }}.</span>
+            <span class="text-sm font-bold">Aplicado {{ applyRangeProse(position) }}.</span>
             <NeonButton @click="undo">Deshacer</NeonButton>
           </div>
         </aside>

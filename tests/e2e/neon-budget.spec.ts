@@ -401,6 +401,47 @@ test.describe('Presupuesto en diciembre', () => {
   })
 })
 
+test.describe('Presupuesto con un gasto anual', () => {
+  test.use({ fixedTime: '2027-02-05T12:00:00Z' })
+
+  test('revisar enero no propone repartirlo entre los meses', async ({ page, tracker }) => {
+    await tracker.goto()
+    await editScenarioState(page, (state) => {
+      const [salud, ocio] = ['Salud', 'Ocio'].map(
+        (name) => state.categories.find((c) => c.kind === 'expense' && c.name === name)!.id,
+      )
+      const expense = state.transactions.find((tx) => tx.type === 'expense')!
+      const spend = (categoryId: string, date: string, amount: number) => ({
+        ...expense,
+        id: `e2e-${categoryId}-${date}`,
+        date,
+        month: Number(date.slice(5, 7)) as Month,
+        categoryId,
+        amount,
+      })
+      state.budgetCells = [
+        { categoryId: salud, year: 2027, month: 1, amount: 600 },
+        ...ALL_MONTHS.map((month) => ({ categoryId: ocio, year: 2027, month, amount: 100 })),
+      ]
+      state.transactions = [
+        ...[salud, ocio].map((id) => spend(id, '2026-10-05', 10)),
+        spend(salud, '2027-01-05', 600),
+        spend(ocio, '2027-01-05', 150),
+      ]
+    })
+    await tracker.openBudget()
+    await section(page)
+      .getByRole('button', { name: /Revisar enero$/ })
+      .click()
+
+    await expect(section(page).getByRole('heading', { name: 'Ocio', level: 2 })).toBeVisible()
+    await expect(section(page).getByText('Sugerencia: 50 €')).toBeVisible()
+    await section(page).getByRole('button', { name: '1 en orden' }).click()
+    await expect(section(page).getByRole('heading', { name: 'Salud', level: 2 })).toBeVisible()
+    await expect(section(page).getByText(/^Sugerencia/)).toHaveCount(1)
+  })
+})
+
 async function setLimit(page: Page, category: string, month: string, value: string) {
   const saved = expectSyncCommand(
     page,

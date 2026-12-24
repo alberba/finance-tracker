@@ -1,40 +1,48 @@
 import type { BudgetRow, BudgetViewModel } from '../../../domain/budget/view-model'
 import { formatMoney, formatMonthName, formatNumber } from '../../../lib/format'
-import { asMonth, atMonth, monthIndex, type Month } from '../../../lib/month'
+import { ALL_MONTHS, asMonth, atMonth, monthIndex, type Month } from '../../../lib/month'
 import { parseMoneyInput, round2 } from '../../../lib/number'
 
 // «Revisar {mes}», the month close review of Presupuesto (artboard
 // «Presupuesto · 2560 px», #433): how each expense category did in the month
 // that just closed, a suggestion for its budget and the changes to apply from
-// the current month through December. Pure functions over the budget view-model.
+// the current month through December: in January, December of the year before
+// and the whole new year. Pure functions over the budget view-model.
 
 /** The month under review and the months its changes would apply to. */
 export interface ReviewPosition {
+  /** The year of the closed month. */
   year: number
   closed: Month
+  /** The year the changes apply to: in January, the one after the closed month's. */
+  applyYear: number
   /** First month the changes apply to; null when there is none left (a past year). */
   applyFrom: Month | null
 }
 
-/** The month that just closed; null when none has closed yet or the year is still to come. */
+/** The month that just closed; null when the year is still to come. */
 export function reviewPosition(view: BudgetViewModel): ReviewPosition | null {
   const { year, currentMonth } = view
-  if (currentMonth > 12) return { year, closed: 12, applyFrom: null }
-  if (currentMonth < 2) return null
+  if (currentMonth > 12) return { year, closed: 12, applyYear: year, applyFrom: null }
+  if (currentMonth === 1) return { year: year - 1, closed: 12, applyYear: year, applyFrom: 1 }
   const closed = asMonth(currentMonth - 1)
-  return closed ? { year, closed, applyFrom: asMonth(currentMonth) } : null
+  return closed && { year, closed, applyYear: year, applyFrom: asMonth(currentMonth) }
 }
 
-/** «octubre–diciembre», or «diciembre» when it is the last month. */
-export function applyRange(from: Month): string {
-  const start = formatMonthName(from).toLowerCase()
-  return from === 12 ? start : `${start}–diciembre`
+/** «octubre–diciembre», «diciembre» when it is the last month, «enero–diciembre de 2027» in another year. */
+export function applyRange({ year, applyYear, applyFrom }: ReviewPosition): string {
+  if (!applyFrom) return ''
+  const start = formatMonthName(applyFrom).toLowerCase()
+  const range = applyFrom === 12 ? start : `${start}–diciembre`
+  return applyYear === year ? range : `${range} de ${applyYear}`
 }
 
-/** «octubre a diciembre», for running text. */
-export function applyRangeProse(from: Month): string {
-  const start = formatMonthName(from).toLowerCase()
-  return from === 12 ? start : `${start} a diciembre`
+/** «de octubre a diciembre», «a diciembre»: the same range for running text. */
+export function applyRangeProse({ year, applyYear, applyFrom }: ReviewPosition): string {
+  if (!applyFrom) return ''
+  const range =
+    applyFrom === 12 ? 'a diciembre' : `de ${formatMonthName(applyFrom).toLowerCase()} a diciembre`
+  return applyYear === year ? range : `${range} de ${applyYear}`
 }
 
 export type DecisionMode = 'keep' | 'up' | 'down'
@@ -100,9 +108,16 @@ function wholeEuros(value: number): string {
   return `${formatNumber(Math.round(value))} €`
 }
 
-/** Compares the monthly average with the budget and says what to do; nothing without an average. */
-export function suggest(plan: number, average: number | null): Suggestion {
+/**
+ * Compares the monthly average with the budget and says what to do; nothing without an average.
+ * When the months to come already have another amount (`next`), the budget is not a monthly one, or
+ * it is already changed: there is nothing to suggest.
+ */
+export function suggest(plan: number, average: number | null, next = plan): Suggestion {
   if (average === null) return { mode: 'keep', amount: plan, text: '' }
+  if (Math.abs(next - plan) >= 0.005) {
+    return { mode: 'keep', amount: plan, text: `Media ${wholeEuros(average)}` }
+  }
   const step = amountStep(plan)
   if (average > plan * 1.05) {
     const amount = ceilToStep(average, step)
@@ -138,9 +153,16 @@ export function barsLabel(category: ReviewCategory, monthName: string): string {
   return `${category.category}: ${formatMoney(category.actual)} de ${formatMoney(category.plan)} en ${monthName}; ${over}`
 }
 
-/** Expense categories with a budget in the closed month, in the order of the categories list. */
-export function reviewCategories(rows: BudgetRow[], position: ReviewPosition): ReviewCategory[] {
-  const { closed } = position
+/**
+ * Expense categories with a budget in the closed month, in the order of the categories list. `rows`
+ * are the closed month's year, and `applyRows` the year the changes apply to.
+ */
+export function reviewCategories(
+  rows: BudgetRow[],
+  position: ReviewPosition,
+  applyRows: BudgetRow[] = rows,
+): ReviewCategory[] {
+  const { closed, applyFrom } = position
   return rows.flatMap((row) => {
     const cell = atMonth(row.cells, closed)
     if (cell.planned <= 0) return []
@@ -152,7 +174,9 @@ export function reviewCategories(rows: BudgetRow[], position: ReviewPosition): R
     const actual = cell.actual ?? 0
     const diff = round2(actual - plan)
     const step = amountStep(plan)
-    const suggestion = suggest(plan, average)
+    const applyRow = applyRows.find((r) => r.categoryId === row.categoryId)
+    const next = applyFrom && applyRow ? atMonth(applyRow.cells, applyFrom).planned : plan
+    const suggestion = suggest(plan, average, next)
     const max = Math.max(plan, ...actuals, ...months.map((c) => c.planned)) * 1.08
     const pct = (value: number) => Math.round((value / max) * 1000) / 10
     return [
@@ -290,6 +314,19 @@ export function applyPlan(rows: BudgetRow[], changes: ReviewChange[], from: Mont
     const before = row.cells.map((cell) => cell.planned)
     const after = before.map((value, index) => (index + 1 >= from ? change.after : value))
     return [{ categoryId: change.categoryId, before, after }]
+  })
+}
+
+/**
+ * The plans of a year that had none: it starts from `copied`, the December before, with the changes.
+ */
+export function applyOverCopy(
+  copied: readonly { categoryId: string; amount: number }[],
+  changes: ReviewChange[],
+): PlanWrite[] {
+  return copied.map(({ categoryId, amount }) => {
+    const after = changes.find((change) => change.categoryId === categoryId)?.after ?? amount
+    return { categoryId, before: ALL_MONTHS.map(() => 0), after: ALL_MONTHS.map(() => after) }
   })
 }
 

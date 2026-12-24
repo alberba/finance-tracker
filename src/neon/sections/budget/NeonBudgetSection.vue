@@ -43,7 +43,7 @@ useScreenDiagnostic('budget', () => {
     month: () => monthPosition(view, screens.day),
     review: () => {
       const position = reviewPosition(view)
-      return position && { year: view.year, month: position.closed }
+      return position && { year: position.year, month: position.closed }
     },
     prepare: () => prepareTarget(view),
   }[subview]()
