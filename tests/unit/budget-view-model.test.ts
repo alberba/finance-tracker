@@ -117,26 +117,28 @@ describe('repeatYear', () => {
     ALL_MONTHS.map((month) => others[month] ?? amount)
 
   it('keeps a one-off in its month and the usual amount in the rest', () => {
-    expect(repeatYear(months(300))).toEqual(months(300))
-    expect(repeatYear(months(300, { 12: 500 }))).toEqual(months(300, { 12: 500 }))
-    expect(repeatYear(months(0, { 1: 600 }))).toEqual(months(0, { 1: 600 }))
-    expect(repeatYear(months(0, { 1: 600, 7: 600 }))).toEqual(months(0, { 1: 600, 7: 600 }))
+    expect(repeatYear(months(300), 1)).toEqual(months(300))
+    expect(repeatYear(months(300, { 12: 500 }), 1)).toEqual(months(300, { 12: 500 }))
+    expect(repeatYear(months(0, { 1: 600 }), 1)).toEqual(months(0, { 1: 600 }))
+    expect(repeatYear(months(0, { 12: 300 }), 1)).toEqual(months(0, { 12: 300 }))
+    expect(repeatYear(months(0, { 1: 600, 7: 600 }), 1)).toEqual(months(0, { 1: 600, 7: 600 }))
   })
 
-  it('takes a raise for the whole year', () => {
+  it('takes a raise for the whole year, also one made in February', () => {
     const raised = ALL_MONTHS.map((month) => (month < 7 ? 300 : 320))
-    expect(repeatYear(raised)).toEqual(months(320))
+    expect(repeatYear(raised, 1)).toEqual(months(320))
+    expect(repeatYear(months(320, { 1: 300 }), 1)).toEqual(months(320))
   })
 
   it('repeats month by month when no amount holds two months running', () => {
     const uneven = ALL_MONTHS.map((month) => month * 10)
-    expect(repeatYear(uneven)).toEqual(uneven)
+    expect(repeatYear(uneven, 1)).toEqual(uneven)
   })
 
-  it('fills the months before the first plan', () => {
-    expect(repeatYear(months(0, { 10: 300, 11: 300, 12: 300 }))).toEqual(months(300))
-    expect(repeatYear(months(0, { 11: 300, 12: 350 }))).toEqual(months(350, { 11: 300 }))
-    expect(repeatYear(months(0, { 12: 300 }))).toEqual(months(300))
+  it('fills the months before the plan of the year starts', () => {
+    expect(repeatYear(months(0, { 10: 300, 11: 300, 12: 300 }), 10)).toEqual(months(300))
+    expect(repeatYear(months(0, { 11: 300, 12: 350 }), 11)).toEqual(months(350, { 11: 300 }))
+    expect(repeatYear(months(0, { 12: 300 }), 12)).toEqual(months(300))
   })
 })
 
@@ -155,6 +157,22 @@ describe('previousPlan', () => {
     expect(empty.months).toEqual(ALL_MONTHS)
     expect(empty.writes).toHaveLength(5)
     expect(comida(withJanuary(0), 3)).toEqual(Array(12).fill(300))
+  })
+
+  it('counts the months from the first plan of any category, not of each one', () => {
+    const planned = (categoryId: string, months: readonly Month[], amount: number) =>
+      months.map((month) => ({ categoryId, year: 2026, month, amount }))
+    const gifts = planned('Ocio', [12], 300)
+    const after = (budgetCells: State['budgetCells']) =>
+      previousPlan(state({ year: 2027, budgetCells }), 1).writes.find(
+        (w) => w.categoryId === 'Ocio',
+      )?.after
+
+    expect(after([...planned('Comida', ALL_MONTHS, 300), ...gifts])).toEqual([
+      ...Array(11).fill(0),
+      300,
+    ])
+    expect(after(gifts)).toEqual(Array(12).fill(300))
   })
 
   it('leaves the planned months, and from the current one on fills only those without any', () => {

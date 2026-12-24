@@ -136,6 +136,16 @@ describe('start modes', () => {
     expect(seedValue(comida, 'saved')).toBe(0)
   })
 
+  it('knows the plan of the month before, unless that month had none at all', () => {
+    expect(comida.previous).toBe(300)
+    const cells = state(false).budgetCells.filter((cell) => cell.month !== 9)
+    const first = buildBudgetViewModel(state(false, { budgetCells: cells }), NOW)
+    expect(buildPrepareGroups(first, 11)[1].rows[0].previous).toBeNull()
+    const newCategory = cells.concat(planCells('Hucha', 150))
+    const others = buildBudgetViewModel(state(false, { budgetCells: newCategory }), NOW)
+    expect(buildPrepareGroups(others, 11)[1].rows[0].previous).toBe(0)
+  })
+
   it('starts from the average when the month in progress has no plan', () => {
     const unplanned = buildBudgetViewModel(state(false, { budgetCells: [] }), NOW)
     expect(defaultStart(buildPrepareGroups(unplanned, 11))).toBe('average')
@@ -146,6 +156,14 @@ describe('start modes', () => {
     { why: 'a yearly insurance', previous: 0, current: 600, average: 0, start: 0 },
     { why: 'an extra pay', previous: 2000, current: 4000, average: 2182, start: 2000 },
     { why: 'a raise that stays', previous: 300, current: 320, average: 325, start: 320 },
+    {
+      why: 'a raise the average lags behind',
+      previous: 300,
+      current: 320,
+      average: 290,
+      start: 320,
+    },
+    { why: 'a first plan', previous: null, current: 300, average: 100, start: 300 },
     { why: 'a cut', previous: 300, current: 250, average: 300, start: 250 },
     { why: 'a new category', previous: 0, current: 300, average: null, start: 300 },
   ])('starts $why at $start', ({ start, ...plans }) => {

@@ -24,8 +24,8 @@ export interface PrepareRow {
   average: number | null
   /** The plan of the month in progress. */
   current: number
-  /** The plan of the month before it. */
-  previous: number
+  /** The plan of the month before it; null when that month had none in any category. */
+  previous: number | null
   /** The plan already stored for the target month. */
   stored: number
 }
@@ -67,6 +67,10 @@ function monthLower(month: Month): string {
   return formatMonthName(month).toLowerCase()
 }
 
+function hasPlan(view: BudgetViewModel, month: Month): boolean {
+  return Object.values(view.types).some(({ totals }) => atMonth(totals.cells, month).planned > 0)
+}
+
 function buildRow(
   type: BudgetType,
   row: BudgetRow,
@@ -79,6 +83,7 @@ function buildRow(
     const found = view.types[type].rows.find((r) => r.categoryId === row.categoryId)
     return found ? atMonth(found.cells, month).planned : 0
   }
+  const before = asMonth(current - 1) ?? 12
   return {
     key: `${type}:${row.categoryId}`,
     type,
@@ -87,7 +92,7 @@ function buildRow(
     label: row.label,
     average: row.average,
     current: atMonth(row.cells, current).planned,
-    previous: planned(previousView, asMonth(current - 1) ?? 12),
+    previous: hasPlan(previousView, before) ? planned(previousView, before) : null,
     stored: planned(targetView, target),
   }
 }
@@ -150,14 +155,18 @@ export function startOptions(
   return saved ? [{ mode: 'saved', label: 'Lo guardado' }, ...options] : options
 }
 
+/** A raise above this share of the plan before may be for one month only. */
+const LARGE_RAISE = 0.5
+
 /**
- * The plan of the month in progress, unless it went up only for that month: then, the one before.
+ * The plan of the month in progress, unless it soared only for that month: then, the one before.
  * The average tells a one-off (an insurance, an extra pay) from a raise that stays.
  */
 function usualPlan({ current, previous, average }: PrepareRow): number {
   const oneOff =
     average !== null &&
-    current > previous &&
+    previous !== null &&
+    current > previous * (1 + LARGE_RAISE) &&
     Math.abs(average - previous) < Math.abs(average - current)
   return oneOff ? previous : current
 }

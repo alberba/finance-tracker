@@ -1,4 +1,11 @@
-import { ALL_MONTHS, asMonth, atMonth, monthFromDate, type Month } from '../../lib/month'
+import {
+  ALL_MONTHS,
+  asMonth,
+  atMonth,
+  monthFromDate,
+  monthIndex,
+  type Month,
+} from '../../lib/month'
 import { plannedAmount } from '../../lib/budget-cells'
 import { categoryById } from '../../lib/categories'
 import { everyMovementType, MOVEMENT_TYPES } from '../transactions/movement-types'
@@ -208,17 +215,19 @@ export function buildBudgetViewModel(state: State, now = new Date()): BudgetView
 /**
  * A category's twelve months, repeated for the year after. Its usual level is the last amount held
  * two months running, and a month unlike its neighbours (an insurance, Christmas) keeps its own in
- * the same month. Without a level, each month repeats its own. The months before its first plan say
- * nothing: they take the level, or else December's.
+ * the same month. The first month has only one neighbour: below the level it is the amount before a
+ * raise. Without a level, each month repeats its own. The months before `first`, when the year's
+ * plan starts, say nothing: they take the level, or else December's.
  */
-export function repeatYear(plan: readonly number[]): number[] {
-  const first = plan.findIndex((amount) => amount > 0)
-  if (first < 0) return [...plan]
-  const level = plan.findLast((amount, index) => index > first && plan[index - 1] === amount)
+export function repeatYear(plan: readonly number[], first: Month): number[] {
+  const start = monthIndex(first)
+  const level = plan.findLast((amount, index) => index > start && plan[index - 1] === amount)
   return plan.map((amount, index) => {
-    if (index < first) return level ?? plan[plan.length - 1]
-    const alone = (index === first || plan[index - 1] !== amount) && plan[index + 1] !== amount
-    return level === undefined || alone ? amount : level
+    if (index < start) return level ?? plan[plan.length - 1]
+    if (level === undefined) return amount
+    const alone =
+      (index === start ? amount > level : plan[index - 1] !== amount) && plan[index + 1] !== amount
+    return alone ? amount : level
   })
 }
 
@@ -243,23 +252,22 @@ export function previousPlan(
   state: Pick<State, 'year' | 'categories' | 'budgetCells'>,
   currentMonth: number,
 ): PlanCopy {
-  const planned = new Set(
+  const plannedMonths = (year: number) =>
     state.budgetCells
       .filter(
         (cell) =>
-          cell.year === state.year &&
-          cell.amount > 0 &&
-          categoryById(state.categories, cell.categoryId),
+          cell.year === year && cell.amount > 0 && categoryById(state.categories, cell.categoryId),
       )
-      .map((cell) => cell.month),
-  )
+      .map((cell) => cell.month)
+  const planned = new Set(plannedMonths(state.year))
+  const first = ALL_MONTHS.find((month) => plannedMonths(state.year - 1).includes(month)) ?? 1
   const months = ALL_MONTHS.filter(
     (month) => !planned.size || (month >= currentMonth && !planned.has(month)),
   )
   const planOf = (categoryId: string, year: number) =>
     ALL_MONTHS.map((month) => plannedAmount(state.budgetCells, categoryId, year, month))
   const writes = state.categories.flatMap(({ id: categoryId }) => {
-    const repeated = repeatYear(planOf(categoryId, state.year - 1))
+    const repeated = repeatYear(planOf(categoryId, state.year - 1), first)
     if (!months.some((month) => atMonth(repeated, month) > 0)) return []
     const before = planOf(categoryId, state.year)
     const after = before.map((amount, index) =>
