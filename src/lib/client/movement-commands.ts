@@ -14,7 +14,7 @@ import {
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSyncStore } from '../../stores/sync'
 import { linkTargetFor } from './link-targets'
-import { awaitQueuedCreate, type IntentionError } from './command-mapping'
+import { awaitQueuedCreate, changedFields, type IntentionError } from './command-mapping'
 import {
   isCompleteOperation,
   nestOperation,
@@ -75,14 +75,14 @@ export function publishMovementsCreate(
   })
 }
 
-/** Publishes the live state of the movement with this id as an edit. */
+/** Publishes what changed in the movement with this id since `known`. */
 export function publishMovementUpdate(id: string, known?: Transaction): MovementEffect<boolean> {
   return publishMovementsUpdate([id], known && new Map([[id, known]]))
 }
 
 /**
- * Publishes the live state of several movements as edits (a bulk edit). One deleted meanwhile
- * has nothing left to edit, and its own removal is already on its way.
+ * Publishes what changed in several movements (a bulk edit). One deleted meanwhile has nothing
+ * left to edit, and its own removal is already on its way; one left as it was sends nothing.
  */
 export function publishMovementsUpdate(
   ids: readonly string[],
@@ -94,7 +94,7 @@ export function publishMovementsUpdate(
       // Re-read on every step: another command may have edited or deleted the
       // movement while this one was resolving references.
       const publication = yield* buildMovementSavePublication(id, 'update', knownById?.get(id))
-      if (liveMovement(id)) publications.push(publication)
+      if (liveMovement(id) && !changesNothing(publication)) publications.push(publication)
     }
     return yield* publishSavePublications(publications)
   })
@@ -126,6 +126,10 @@ export function publishMovementsRemove(
   })
 }
 
+function changesNothing(publication: MovementPublicationInput | null): boolean {
+  return publication?.plan.action === 'update' && Object.keys(publication.plan.patch).length === 0
+}
+
 function publishSavePublications(
   publications: readonly (MovementPublicationInput | null)[],
 ): MovementEffect<boolean> {
@@ -145,7 +149,8 @@ function publishSavePublications(
  * command is built — deleted while its references were resolving — is
  * published as a removal instead of being recreated from a stale copy;
  * `known` (the movement as the store last saw it) then only feeds the
- * removal record's metadata. `null` when a required reference cannot be
+ * removal record's metadata. An edit carries only what differs from `known`,
+ * so whatever another device changed in the rest stays. `null` when a required reference cannot be
  * resolved yet.
  */
 export function buildMovementSavePublication(
@@ -194,9 +199,11 @@ export function buildMovementSavePublication(
       // Without a confirmed row (no seen version) the patch folds into the
       // still-queued create inside the publication transaction (or reports
       // unresolved).
+      const currency = useFinancialStateStore().currency
+      const changes = known && movementChanges(live, known, data, currency)
       plan = {
         action: 'update',
-        patch: data,
+        ...(changes ?? { patch: data }),
         ...(typeof seenVersion === 'number'
           ? { ref: { entityId: current.id, baseVersion: seenVersion } }
           : {}),
@@ -260,55 +267,89 @@ function fallbackMovement(id: string): Transaction {
   }
 }
 
+/** Everything a movement's command says of it, as the State has it. */
+function movementFields(movement: Transaction, currency: string) {
+  return {
+    accountId: movement.accountId,
+    // Explicit null clears the destination when a saving becomes another type.
+    destinationAccountId:
+      (carriesDestination(movement.type) && movement.destinationAccountId) || null,
+    categoryId: movement.categoryId,
+    type: movement.type,
+    date: movement.date,
+    description: movement.description,
+    amount: movement.amount,
+    currency: movement.movementCurrency || currency,
+    time: movement.time ?? null,
+    declared: Boolean(movement.declared),
+    // Only a month other than the date's is stored; otherwise it follows the date.
+    accountingMonth: movement.month === monthFromISO(movement.date) ? null : movement.month,
+  }
+}
+
+/** The operation as it is, complete or not, to tell whether an edit changed it. */
+function heldOperation(movement: Transaction) {
+  if (!isTrade(movement.type)) return null
+  const { side, units, unitPrice, fee, exchange } = movement
+  const instrumentId = movement.instrumentId ?? movement.symbol
+  return { instrumentId, side, units, unitPrice, fee, exchange: exchange ?? null }
+}
+
+/**
+ * The part of `data` that `live` changes from `known`. The type, the accounts and the operation
+ * are checked against each other, so they travel together, and the amount and currency of an
+ * operation go with it (ADR 0002).
+ */
+function movementChanges(
+  live: Transaction,
+  known: Transaction,
+  data: Record<string, unknown>,
+  currency: string,
+) {
+  const held = (movement: Transaction) => ({
+    ...movementFields(movement, currency),
+    operation: heldOperation(movement),
+  })
+  const together = ['type', 'accountId', 'destinationAccountId', 'operation']
+  if (isTrade(live.type) || isTrade(known.type)) together.push('amount', 'currency')
+  const { patch, seen } = changedFields(held(live), held(known), [together])
+  const sent = (fields: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(fields).filter(([field]) => field in data))
+  return {
+    patch: Object.fromEntries(Object.keys(sent(patch)).map((field) => [field, data[field]])),
+    seen: sent(seen),
+  }
+}
+
 /** Builds the command payload for one movement from its current state. */
 export function buildMovementData(
   movement: Transaction,
   currency: string,
 ): MovementEffect<Record<string, unknown> | null> {
   return Effect.gen(function* () {
+    const fields = movementFields(movement, currency)
     if (isProviderGoverned(movement)) {
       // The provider owns the financial fields; local metadata keeps traveling
       // as a narrow, server-validated update (#664).
-      return {
-        categoryId: movement.categoryId,
-        description: movement.description,
-        declared: Boolean(movement.declared),
-        accountingMonth: movement.month === monthFromISO(movement.date) ? null : movement.month,
-      }
+      const { categoryId, description, declared, accountingMonth } = fields
+      return { categoryId, description, declared, accountingMonth }
     }
     // References are ids (#624): the movement carries its account's, category's
     // and destination's own ids. A referenced create still landing in this
     // tab's queue is awaited (ordering only), so FIFO keeps it ahead; a
     // reference that does not exist server-side is the server's rejection to
     // show, never a reason to skip the command silently.
-    const accountId = movement.accountId
+    const { accountId, destinationAccountId, categoryId } = fields
     if (!accountId) return null
     yield* awaitQueuedCreate('account', accountId)
     // A saving is meaningless without a destination: skip until it has one.
     // An investment's account is its destination, mandatory too (#622).
-    const destinationAccountId =
-      carriesDestination(movement.type) && movement.destinationAccountId
-        ? movement.destinationAccountId
-        : null
     if (carriesDestination(movement.type) && !destinationAccountId) return null
     if (destinationAccountId) yield* awaitQueuedCreate('account', destinationAccountId)
-    const categoryId = movement.categoryId
     if (categoryId) yield* awaitQueuedCreate('category', categoryId)
-    const operation = yield* buildOperation(movement, movement.movementCurrency || currency)
+    const operation = yield* buildOperation(movement, fields.currency)
     return {
-      accountId,
-      // Explicit null clears the destination when a saving becomes another type.
-      destinationAccountId,
-      categoryId,
-      type: movement.type,
-      date: movement.date,
-      description: movement.description,
-      amount: movement.amount,
-      currency: movement.movementCurrency || currency,
-      time: movement.time ?? null,
-      declared: Boolean(movement.declared),
-      // Only a month other than the date's is stored; otherwise it follows the date.
-      accountingMonth: movement.month === monthFromISO(movement.date) ? null : movement.month,
+      ...fields,
       // ADR 0002: the operation travels nested inside the movement command —
       // amount and operation are written together or not at all. The client
       // State keeps it flattened (see docs/architecture/sync.md).

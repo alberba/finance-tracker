@@ -77,6 +77,7 @@ import type {
   ProviderOperationSide,
 } from '../../integration-types'
 import { nestOperation, type FlatOperation } from '../../operation'
+import { applyBalanceChanges } from '../../wealth-snapshots'
 import { asMonth } from '../../month'
 import { monthFromISO } from '../../../scripts/utils'
 import { isTrade } from '../../../domain/transactions/movement-types'
@@ -221,6 +222,8 @@ interface EntityEntryBase {
    * applied to it as an edit, so the last one to arrive wins.
    */
   findSameEntity?(userId: string, data: unknown): RowEffect<VersionedEntityRow | undefined>
+  /** The edit that create amounts to; absent means its editable fields as they are. */
+  editOfCreate?(patch: Record<string, unknown>): Record<string, unknown>
   /** What the person reads when an edit lands on another row's unique key; absent means a generic one. */
   updateDuplicateMessage?: string
   /** Attaches nested relations (trade detail, balances, allocations) to listed rows, batched. */
@@ -264,6 +267,7 @@ interface EntityEntry<
   removalChanges?: EntityEntryBase['removalChanges']
   findCreateDuplicate?: EntityEntryBase['findCreateDuplicate']
   findSameEntity?: EntityEntryBase['findSameEntity']
+  editOfCreate?: EntityEntryBase['editOfCreate']
   updateDuplicateMessage?: string
   attach?: EntityEntryBase['attach']
   yearFilter?: EntityEntryBase['yearFilter']
@@ -1895,7 +1899,12 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       },
     },
     repository: {
-      get: (userId, id) => Effect.map(wealthRepository.get(userId, id), asMaybeRow),
+      get: (userId, id) =>
+        Effect.gen(function* () {
+          const row = yield* wealthRepository.get(userId, id)
+          if (!row) return undefined
+          return { ...row, balances: yield* wealthRepository.listBalancesBySnapshot(userId, id) }
+        }),
       list: (userId) => wealthRepository.listByUser(userId),
       create: (userId, data) =>
         Effect.gen(function* () {
@@ -1912,16 +1921,23 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         }),
       update: (userId, id, patch, expectedVersion) =>
         Effect.gen(function* () {
-          const { balances, ...input } = patch
+          const { balances, balanceChanges, ...input } = patch
           const row = yield* wealthRepository.update(userId, id, input, expectedVersion)
           if (!row) return undefined
-          const balanceRows = balances
+          const stored = yield* wealthRepository.listBalancesBySnapshot(userId, row.id)
+          const next = balanceChanges
+            ? applyBalanceChanges<Omit<CreateSnapshotBalanceInput, 'snapshotId'>>(
+                balances ?? stored,
+                balanceChanges,
+              )
+            : balances
+          const balanceRows = next
             ? yield* wealthRepository.replaceBalances(
                 userId,
                 row.id,
-                balances.map((balance) => ({ ...balance })),
+                next.map((balance) => ({ ...balance })),
               )
-            : yield* wealthRepository.listBalancesBySnapshot(userId, row.id)
+            : stored
           return { ...row, balances: balanceRows }
         }),
       remove: (userId, id, expectedVersion) => wealthRepository.remove(userId, id, expectedVersion),
@@ -1931,6 +1947,8 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         wealthRepository.findByMonth(userId, data as CreateWealthSnapshotInput),
         asMaybeRow,
       ),
+    // The other device's accounts keep their balances.
+    editOfCreate: ({ balances, ...patch }) => ({ ...patch, balanceChanges: balances ?? [] }),
     attach: (userId, rows) =>
       Effect.gen(function* () {
         const balances = yield* wealthRepository.listBalancesBySnapshots(
@@ -2281,6 +2299,14 @@ export function findSameEntity(
   data: unknown,
 ): RowEffect<VersionedEntityRow | undefined> {
   return entryFor(entityType).findSameEntity?.(userId, data) ?? Effect.succeed(undefined)
+}
+
+/** The patch that applies a create to the row `findSameEntity` found. */
+export function editOfCreate(
+  entityType: SyncEntityType,
+  patch: Record<string, unknown>,
+): Record<string, unknown> {
+  return entryFor(entityType).editOfCreate?.(patch) ?? patch
 }
 
 export function createEntity(

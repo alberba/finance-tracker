@@ -78,6 +78,8 @@ export type MovementCommandPlan =
   | {
       action: 'update'
       patch: JsonRecord
+      /** What those fields held before the edit (`OutboxEntry.seen`). */
+      seen?: JsonRecord
       /**
        * Absent while the movement has no confirmed version: the patch is folded
        * into its create, or follows it if the create may have left already or is a
@@ -381,8 +383,9 @@ async function writePublications(
         baseVersion: ref.baseVersion,
         patch: input.plan.patch,
       })
+      const { seen } = input.plan
       const seq = await requestToPromise(
-        commands.add({ command, ...entryBase }) as IDBRequest<number>,
+        commands.add({ command, ...entryBase, ...(seen ? { seen } : {}) }) as IDBRequest<number>,
       )
       queued.entries = null
       await putRecord(publications, input, existing, writerId, nextGeneration, {

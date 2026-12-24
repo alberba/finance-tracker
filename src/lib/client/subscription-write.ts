@@ -4,9 +4,10 @@ import type { Subscription } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import {
   awaitQueuedCreate,
+  changedFields,
+  syncChanges,
   syncCreate,
   syncRemove,
-  syncUpdate,
   type IntentionError,
 } from './command-mapping'
 import type { ClientRuntimeServices } from './runtime'
@@ -28,6 +29,20 @@ import type { ClientRuntimeServices } from './runtime'
  * reads the failure back as `false`.
  */
 
+function subscriptionFields(subscription: Subscription): Record<string, unknown> {
+  return {
+    name: subscription.name,
+    categoryId: subscription.categoryId,
+    accountId: subscription.accountId,
+    amount: subscription.amount,
+    currency: useFinancialStateStore().currency,
+    startDate: subscription.startDate,
+    nextChargeDate: subscription.nextChargeDate,
+    frequency: subscription.frequency,
+    isActive: subscription.active,
+  }
+}
+
 function subscriptionData(
   subscription: Subscription,
 ): Effect.Effect<Record<string, unknown> | null, IntentionError, ClientRuntimeServices> {
@@ -36,17 +51,7 @@ function subscriptionData(
     if (!accountId) return null
     yield* awaitQueuedCreate('account', accountId)
     if (subscription.categoryId) yield* awaitQueuedCreate('category', subscription.categoryId)
-    return {
-      name: subscription.name,
-      categoryId: subscription.categoryId,
-      accountId,
-      amount: subscription.amount,
-      currency: useFinancialStateStore().currency,
-      startDate: subscription.startDate,
-      nextChargeDate: subscription.nextChargeDate,
-      frequency: subscription.frequency,
-      isActive: subscription.active,
-    }
+    return subscriptionFields(subscription)
   })
 }
 
@@ -64,18 +69,35 @@ export function publishSubscriptionCreate(
   })
 }
 
-/** Publishes the live state of the subscription with this id as an edit. */
+/** The next charge follows from the other two. */
+const SCHEDULE = ['frequency', 'startDate', 'nextChargeDate']
+
+/**
+ * Publishes what changed in the subscription since `known`. The person's edit sends the schedule as
+ * a whole. The app's own (`automatic`) only moves the dates on, and gives way to any other change:
+ * once the other's has arrived they are worked out again
+ * (`DroppedAdvance`), and for that the schedule it started from goes along.
+ */
 export function publishSubscriptionUpdate(
-  id: string,
+  known: Subscription,
+  { automatic = false } = {},
 ): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
+    const { id } = known
     const subscription = liveSubscription(id)
     if (!subscription) return true
     const version = subscription.version
     const data = yield* subscriptionData(subscription)
     if (!liveSubscription(id)) return true
     if (!data) return false
-    return (yield* syncUpdate('subscription', id, data, version)) !== false
+    const before = subscriptionFields(known)
+    const changes = changedFields(data, before, automatic ? [] : [SCHEDULE])
+    return yield* syncChanges(
+      'subscription',
+      id,
+      automatic ? { ...changes, seen: before, automatic } : changes,
+      version,
+    )
   })
 }
 

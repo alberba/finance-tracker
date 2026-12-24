@@ -154,6 +154,7 @@ export const useGoalsStore = defineStore('goals', () => {
 
   function updateSavingGoal(id: string, input: SavingGoalInput): boolean {
     if (!validSavingGoal(input)) return false
+    const known = goalById(financialStateStore.state.goals, id)
     financialStateStore.commitState((draft) => {
       const goal = goalById(draft.goals, id)
       if (!goal) return
@@ -162,7 +163,7 @@ export const useGoalsStore = defineStore('goals', () => {
       goal.targetAmount = round2(input.targetAmount)
       Object.assign(goal, savingGoalPlan(input))
     })
-    warnIfGoalNotSaved(publishShownGoal(id, publishSavingGoalUpdate(id)))
+    if (known) warnIfGoalNotSaved(publishShownGoal(id, publishSavingGoalUpdate(known)))
     showToast('Objetivo de ahorro guardado.')
     return true
   }
@@ -172,18 +173,20 @@ export const useGoalsStore = defineStore('goals', () => {
     amounts: Record<string, number>,
     message = 'Aportación guardada.',
   ): void {
-    const affectedIds: string[] = []
+    const { goals } = financialStateStore.state
+    const affectedIds = new Set<string>()
     financialStateStore.commitState((draft) => {
       for (const goal of draft.goals) {
         const amount = amounts[goal.id]
         if (amount !== undefined && Number.isFinite(amount)) {
           goal.monthlyAmount = round2(Math.max(amount, 0))
-          affectedIds.push(goal.id)
+          affectedIds.add(goal.id)
         }
       }
     })
-    for (const id of affectedIds) {
-      warnIfGoalNotSaved(publishShownGoal(id, publishSavingGoalUpdate(id)))
+    for (const goal of goals) {
+      if (!affectedIds.has(goal.id)) continue
+      warnIfGoalNotSaved(publishShownGoal(goal.id, publishSavingGoalUpdate(goal)))
     }
     showToast(message)
   }

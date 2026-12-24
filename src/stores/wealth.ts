@@ -51,14 +51,18 @@ export const useWealthStore = defineStore('wealth', () => {
     const targetMonth = month ?? ui.snapshotMonth
     const targetYear = year ?? financialStateStore.state.year
 
+    const known = wealthSnapshotOf(
+      financialStateStore.state.wealthSnapshots,
+      targetYear,
+      targetMonth,
+    )
+    const changes = edits.filter(({ id, value }) => value !== (known?.balances[id] ?? null))
     let snapshotId = ''
-    let created = false
     financialStateStore.commitState((draft) => {
       let snapshot = wealthSnapshotOf(draft.wealthSnapshots, targetYear, targetMonth)
       if (!snapshot) {
         snapshot = { id: newId(), year: targetYear, month: targetMonth, balances: {} }
         draft.wealthSnapshots.push(snapshot)
-        created = true
       }
       snapshotId = snapshot.id
       edits.forEach(({ id, value }) => {
@@ -69,10 +73,12 @@ export const useWealthStore = defineStore('wealth', () => {
         }
       })
     })
-    void useSyncStore().runIntention(
-      publishWealthSnapshotSave(snapshotId, { create: created }),
-      undefined,
-    )
+    if (!known || changes.length) {
+      void useSyncStore().runIntention(
+        publishWealthSnapshotSave(snapshotId, changes, known),
+        undefined,
+      )
+    }
     if (notify) showToast(`Snapshot de ${formatMonthName(targetMonth).toLowerCase()} guardado.`)
   }
 

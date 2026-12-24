@@ -204,6 +204,14 @@ const wealthSnapshotBalance = Schema.Struct({
   accountId: Schema.String.check(Schema.isMinLength(1)),
   balance: finite,
   currency: Schema.String.check(Schema.isMinLength(1)),
+  /** Filled in by the app, not by the person: it never replaces a balance already stored. */
+  onlyIfMissing: optionalBoolean,
+})
+
+/** A change to one account's balance: null takes it out, and the other accounts keep theirs. */
+const wealthSnapshotBalanceChange = Schema.Struct({
+  ...wealthSnapshotBalance.fields,
+  balance: nullableFinite,
 })
 
 /** One account's share of a contribution's flow, nested inside a `contribution` command. */
@@ -411,7 +419,18 @@ type PayloadFields = {
 type PartialFields<F> = F extends Schema.Struct.Fields
   ? { [P in keyof F]: Schema.optionalKey<F[P] extends Schema.Constraint ? F[P] : never> }
   : never
-type UpdateFields = { [K in keyof CreateFields]: PartialFields<CreateFields[K]> }
+type UpdateFields = {
+  [K in keyof CreateFields]: PartialFields<CreateFields[K]> &
+    (K extends 'wealthSnapshot' ? typeof snapshotChangeFields : unknown)
+}
+
+/**
+ * What an edit of a snapshot carries, merged by account over what is stored. `balances`, the whole
+ * list, replaces it: still accepted from queues written before this existed.
+ */
+const snapshotChangeFields = {
+  balanceChanges: Schema.optional(Schema.Array(wealthSnapshotBalanceChange)),
+}
 
 const payloadFields = Object.fromEntries(
   Object.entries(entityCreateFields).map(([entityType, fields]) => [
@@ -429,6 +448,15 @@ const updateFields = {
       ),
     ]),
   ),
+  wealthSnapshot: {
+    ...Object.fromEntries(
+      Object.entries(entityCreateFields.wealthSnapshot).map(([field, schema]) => [
+        field,
+        Schema.optionalKey(schema),
+      ]),
+    ),
+    ...snapshotChangeFields,
+  },
   // These four entities accept a deliberately narrower patch than their
   // create payload: identity and grouping live outside the editable fields.
   budgetEntry: { amount: Schema.optional(finite), currency: Schema.optional(nonEmpty) },

@@ -4,6 +4,8 @@ import type { Account } from '../../scripts/types'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import {
   awaitQueuedCreate,
+  changedFields,
+  syncChanges,
   syncCreate,
   syncRemove,
   syncSettingsUpdate,
@@ -42,22 +44,16 @@ export function publishAccountCreate(
   })
 }
 
-/** Publishes the live name and opening balance of the account with this id. */
+/** Publishes what changed in the name and opening balance of the account `known`. */
 export function publishAccountUpdate(
-  id: string,
+  known: Account,
 ): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
-    const account = liveAccount(id)
+    const account = liveAccount(known.id)
     if (!account) return true
-    return yield* syncUpdate(
-      'account',
-      id,
-      {
-        name: account.name,
-        openingBalance: account.openingBalance,
-      },
-      account.version,
-    )
+    const editable = ({ name, openingBalance }: Account) => ({ name, openingBalance })
+    const changes = changedFields(editable(account), editable(known))
+    return yield* syncChanges('account', known.id, changes, account.version)
   })
 }
 

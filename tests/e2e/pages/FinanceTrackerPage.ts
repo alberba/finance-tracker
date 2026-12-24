@@ -562,7 +562,11 @@ export class FinanceTrackerPage {
       await panel.getByLabel('Importe').fill(String(payload.amount))
     }
     if (typeof payload.category === 'string') {
-      await panel.getByLabel('Categoría').selectOption({ label: payload.category })
+      await panel.getByRole('button', { name: 'Categoría' }).click()
+      const picker = panel.getByRole('dialog', { name: 'Categoría' })
+      // A category may also sit among the recent ones: the full list comes last.
+      await picker.getByRole('button', { name: payload.category, exact: true }).last().click()
+      await expect(picker).toBeHidden()
     }
     if (typeof payload.newDescription === 'string') {
       await panel.getByLabel('Descripción').fill(payload.newDescription)

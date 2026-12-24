@@ -47,6 +47,7 @@ import {
   type SyncEntityType,
 } from '../server/sync/command-schemas'
 import { flattenOperation, OPERATION_FLAT_FIELDS } from '../operation'
+import { applyBalanceChanges, type BalanceChange } from '../wealth-snapshots'
 import type { State } from '../../scripts/types'
 import type { SyncBootstrap } from './state-projection'
 
@@ -463,7 +464,14 @@ function overlayEntity(
   previous: Record<string, unknown>,
   data: Record<string, unknown>,
 ): Record<string, unknown> {
-  const next = mergeTranslated(previous, translateCommandFields(entityType, data))
+  const { balanceChanges, ...fields } = data
+  const next = mergeTranslated(previous, translateCommandFields(entityType, fields))
+  if (balanceChanges) {
+    next.balances = applyBalanceChanges(
+      (next.balances ?? []) as BalanceChange[],
+      balanceChanges as BalanceChange[],
+    )
+  }
   if (entityType === 'pendingMovement') {
     const ruleId = next.ruleId
     const occurrenceDate = next.occurrenceDate
@@ -472,6 +480,31 @@ function overlayEntity(
     }
   }
   return next
+}
+
+/**
+ * Whether a server row still holds, in the fields an edit changes, what the person had on screen
+ * when making it (`OutboxEntry.seen`): then the edit replaces nothing of what another device did.
+ */
+export function stillHolds(
+  entityType: SyncEntityType,
+  row: unknown,
+  seen: Record<string, unknown>,
+): boolean {
+  const decoded = entityRowValidators[entityType].safeParse(row)
+  if (!decoded.success) return false
+  const held = decoded.data as Record<string, unknown>
+  const { balanceChanges, ...fields } = seen
+  const balances = (held.balances ?? []) as BalanceChange[]
+  return (
+    Object.entries(translateCommandFields(entityType, fields)).every(([field, value]) =>
+      sameContent(held[field] ?? null, value ?? null),
+    ) &&
+    ((balanceChanges ?? []) as BalanceChange[]).every(
+      ({ accountId, balance }) =>
+        (balances.find((item) => item.accountId === accountId)?.balance ?? null) === balance,
+    )
+  )
 }
 
 /**

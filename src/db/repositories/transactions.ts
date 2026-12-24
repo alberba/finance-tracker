@@ -23,6 +23,7 @@ import {
 import type { OperationExchange } from '../../lib/operation'
 import { uuidv7 } from '../../lib/server/uuidv7'
 import {
+  categories,
   investmentTradeDetails,
   movementLinks,
   pendingMovements,
@@ -311,6 +312,29 @@ async function hasMovementLinkSql(db: Db, userId: string, transactionId: string)
   return Boolean(row)
 }
 
+/**
+ * The category an edit leaves. An edit carries only what changed, so its category may meet a type
+ * another device chose, or the other way round: the type stays, and a category of another kind does
+ * not get in or is taken out.
+ */
+async function categoryAfterEdit(
+  db: Db,
+  userId: string,
+  existing: TransactionRow,
+  { type, categoryId }: UpdateTransactionInput,
+): Promise<string | null> {
+  const next = categoryId === undefined ? existing.categoryId : categoryId
+  const onlyCategory = type === undefined && categoryId !== undefined
+  const onlyType = categoryId === undefined && type !== undefined && type !== existing.type
+  if (!next || !(onlyCategory || onlyType)) return next
+  const [category] = await db
+    .select({ kind: categories.kind })
+    .from(categories)
+    .where(and(eq(categories.id, next), eq(categories.userId, userId)))
+  if (!category || category.kind === (type ?? existing.type)) return next
+  return onlyCategory ? existing.categoryId : null
+}
+
 async function updateSql(
   db: Db,
   userId: string,
@@ -389,11 +413,12 @@ async function updateSql(
       await assertInvestmentDestination(db, userId, nextDestination)
     }
   }
+  const categoryId = await categoryAfterEdit(db, userId, existing, input)
   const [row] = await db
     .update(transactions)
     .set({
       accountId: input.accountId ?? existing.accountId,
-      categoryId: input.categoryId === undefined ? existing.categoryId : input.categoryId,
+      categoryId,
       destinationAccountId: nextDestination,
       type: nextType,
       date: input.date ?? existing.date,

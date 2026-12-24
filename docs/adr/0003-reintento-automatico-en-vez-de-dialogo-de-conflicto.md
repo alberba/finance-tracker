@@ -7,3 +7,7 @@ Como todos los dispositivos en conflicto son del mismo usuario, la elección cas
 información: pedirla es ceremonia, y bloquear la sincronización hasta que alguien la atienda
 convierte un conflicto trivial en una parada total. Decidimos reintentar automáticamente sobre
 la versión del servidor y avisar de forma discreta, en lugar de interrumpir.
+
+Lo que se reintenta es solo lo que cambió la persona: los demás campos, y los saldos de otras cuentas
+en un cierre de mes, quedan como los dejó el otro dispositivo. Si los dos cambian lo mismo, gana el
+último en llegar. El aviso habla de combinar solo cuando no se ha sustituido nada.

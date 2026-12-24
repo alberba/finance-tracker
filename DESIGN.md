@@ -257,9 +257,9 @@ Caja de 52px de alto como mínimo, radio 14px, fondo `--color-text` y texto `--c
 
 ### Franja de aviso
 
-**Role:** un estado de toda la app, encima del contenido (modo demo, sesión caducada)
+**Role:** un estado de toda la app, encima del contenido (modo demo, sesión caducada, cambios que no se guardaron)
 
-De borde a borde del contenido, fondo `--color-panel` y filete inferior de `1px solid --color-line`. Texto de 14px en `--color-soft` a la izquierda y una sola acción a la derecha, con el estilo del botón secundario. La de sesión caducada queda fija al desplazar (en móvil, bajo la barra superior), porque lo que se edite mientras tanto solo está en el dispositivo.
+De borde a borde del contenido, fondo `--color-panel` y filete inferior de `1px solid --color-line`. Texto de 14px en `--color-soft` a la izquierda y una sola acción a la derecha, con el estilo del botón secundario. La de sesión caducada queda fija al desplazar (en móvil, bajo la barra superior), porque lo que se edite mientras tanto solo está en el dispositivo. También queda fija la de cambios rechazados, hasta pulsar «Cerrar»: dice cuántos y nombra tres como mucho («No se han guardado 7 movimientos: uno, dos, tres y 4 más.»).
 
 ### Tarjeta
 
