@@ -5,6 +5,14 @@ import { computed, onScopeDispose, shallowRef } from 'vue'
 import { DEMO_USER_ID, isReadOnlyDemoActive } from '../lib/client/demo-source'
 import { demoBootstrapAt } from '../lib/client/demo-bootstrap'
 import demoBootstrap from '../data/demo-bootstrap.json'
+import {
+  addUnsaved,
+  rowKey,
+  rowName,
+  unsavedChange,
+  unsavedNotice as describeUnsaved,
+  type UnsavedChange,
+} from '../lib/client/unsaved-changes'
 import { useToast } from '../composables/useToast'
 import {
   clear as clearOutbox,
@@ -308,6 +316,11 @@ export const useSyncStore = defineStore('sync', () => {
   const revision = shallowRef(0)
   const pendingCount = shallowRef(0)
   const lastError = shallowRef<string | null>(null)
+  /** What the server refused for good, until the person closes the notice that says so. */
+  const unsavedChanges = shallowRef<UnsavedChange[]>([])
+  /** What the rows other devices removed were called, for a change to one still queued here. */
+  const removedNames = new Map<string, string>()
+  const unsavedNotice = computed(() => describeUnsaved(unsavedChanges.value))
   /** The server answered 401: edits keep queueing here, but nothing is asked or sent. */
   const sessionExpired = shallowRef(false)
   /** Durable intents: instrument links, confirmations and rule writes (#490/#492/#493). */
@@ -1826,6 +1839,7 @@ export const useSyncStore = defineStore('sync', () => {
         generation: number
       }> = []
       let lastDropMessage: string | null = null
+      const refused: UnsavedChange[] = []
       // Another request still holds this command's reservation; the server
       // halted the batch there, so the entry stays queued and is resent
       // after a backoff instead of immediately.
@@ -2018,20 +2032,27 @@ export const useSyncStore = defineStore('sync', () => {
             result.status === 'not_found' &&
             'entityType' in entry.command &&
             entry.command.entityType === 'pendingMovement'
+          // Removing what another device already removed loses nothing either.
+          const alreadyRemoved = result.status === 'not_found' && entry.command.action === 'remove'
           if (entry.intent) {
             intentOutcomes.push({
               entry,
               status: 'failed',
               message: result.message,
             })
-            if (!removedDependency) {
-              lastDropMessage = result.message ?? `No se pudo aplicar un cambio (${result.status}).`
-            }
           } else {
             plainAcked.push(entry.seq)
-            if (!removedDependency) {
-              lastDropMessage = result.message ?? `No se pudo aplicar un cambio (${result.status}).`
-            }
+          }
+          if (!removedDependency && !alreadyRemoved) {
+            lastDropMessage = result.message ?? `No se pudo aplicar un cambio (${result.status}).`
+            refused.push(
+              unsavedChange(
+                entry.command,
+                useFinancialStateStore(ownPinia).state,
+                removedNames,
+                result.message,
+              ),
+            )
           }
         }
       }
@@ -2080,10 +2101,6 @@ export const useSyncStore = defineStore('sync', () => {
       lastError.value = lastDropMessage
       syncStatus.value = lastDropMessage ? 'error' : 'idle'
 
-      // The discreet conflict notice goes first: if the same batch also had
-      // a hard failure, that more actionable message is the one left on
-      // screen — `showToast` is a single shared banner (`useToast.ts`), so
-      // whichever call lands last wins the visible text.
       if (noticed) {
         showToast(
           combined
@@ -2101,9 +2118,7 @@ export const useSyncStore = defineStore('sync', () => {
         // republishes from them with a fresh command identity.
         syncAgainRequested = true
       }
-      if (lastDropMessage) {
-        showToast(`No se pudo guardar este cambio: ${lastDropMessage}`)
-      }
+      if (refused.length > 0) unsavedChanges.value = addUnsaved(unsavedChanges.value, refused)
 
       if (resendAfterBackoff) {
         scheduleRetry()
@@ -2134,6 +2149,15 @@ export const useSyncStore = defineStore('sync', () => {
       }
       scheduleRetry()
     })
+  }
+
+  /** Runs before the rows leave the screen. */
+  function rememberRemoved(changes: readonly RemoteChange[]): void {
+    const { state } = useFinancialStateStore(ownPinia)
+    for (const { entityType, entityId, changeType } of changes) {
+      const name = changeType === 'remove' && rowName(entityType, entityId, state)
+      if (name) removedNames.set(rowKey(entityType, entityId), name)
+    }
   }
 
   /** Persists rows, projection and cursor in one IndexedDB transaction. */
@@ -2178,6 +2202,7 @@ export const useSyncStore = defineStore('sync', () => {
         if (body.changes.length || body.revision !== revision.value) {
           const previous: SyncBootstrap = readModel
           const next = applyRemoteChanges(previous, body.changes, body.revision)
+          rememberRemoved(body.changes)
           // This device's own changes come back too: with nothing new, only the cursor moves.
           readModel = yield* holdsSameRows(previous, next)
             ? advanceReadModel(previous, body.revision)
@@ -2429,7 +2454,13 @@ export const useSyncStore = defineStore('sync', () => {
     revision.value = 0
     pendingCount.value = 0
     intents.value = []
+    dismissUnsaved()
+    removedNames.clear()
     syncStatus.value = 'idle'
+  }
+
+  function dismissUnsaved(): void {
+    unsavedChanges.value = []
   }
 
   return {
@@ -2440,6 +2471,8 @@ export const useSyncStore = defineStore('sync', () => {
     revision,
     pendingCount,
     lastError,
+    unsavedNotice,
+    dismissUnsaved,
     sessionExpired,
     lastCheckedAt,
     startupPending,

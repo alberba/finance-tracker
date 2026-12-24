@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto'
 import { test, expect, devices, type BrowserContext, type Page } from '@playwright/test'
 import { FinanceTrackerPage } from './pages/FinanceTrackerPage'
+import { syncTestHeaders } from './seed-sync'
 
 /**
  * Offline CRUD + sync-on-reconnect E2E, sync flow
@@ -194,6 +196,59 @@ test.describe('Sincronización offline (sync)', () => {
       await contextDeviceTwo.close()
     }
   })
+
+  test('los gastos en una cuenta borrada en otro dispositivo se nombran en un aviso que espera a que lo cierren', async ({
+    browser,
+  }) => {
+    const email = uniqueEmail('rejected')
+    const context = await browser.newContext()
+    try {
+      const { tracker, page } = await provisionUser(context, email)
+      const otherDevice = async (command: Record<string, unknown>) => {
+        const response = await context.request.post('/api/sync', {
+          headers: await syncTestHeaders(context.request, email),
+          data: { commands: [{ commandId: randomUUID(), entityType: 'account', ...command }] },
+        })
+        expect((await response.json()).results[0].status).toBe('applied')
+      }
+      const id = randomUUID()
+      await otherDevice({
+        action: 'create',
+        data: { id, name: 'Hucha', kind: 'cash', currency: 'EUR', openingBalance: 0 },
+      })
+      await tracker.reload()
+      await waitForSynced(page)
+
+      await context.setOffline(true)
+      for (const description of ['Pan', 'Cine']) {
+        await tracker.addCustomTransaction({
+          date: '2026-02-05',
+          monthLabel: 'FEBRERO',
+          type: 'expense',
+          categoryLabel: 'Alimentación',
+          amount: 10,
+          description,
+          accountLabel: 'Hucha',
+        })
+      }
+      await otherDevice({ action: 'remove', entityId: id, baseVersion: 1 })
+
+      await context.setOffline(false)
+      const notice = page.getByRole('status').filter({ hasText: 'No se han guardado' })
+      await expect(notice).toContainText('No se han guardado 2 movimientos: Pan y Cine.', {
+        timeout: 15000,
+      })
+      await waitForSynced(page)
+      await tracker.openSettings()
+      await expect(notice).toBeVisible()
+
+      await notice.getByRole('button', { name: 'Cerrar' }).click()
+      await expect(notice).toBeHidden()
+    } finally {
+      await context.close()
+    }
+  })
+
   test('un movimiento guardado en el móvil aparece en el ordenador abierto sin recargar', async ({
     browser,
   }) => {

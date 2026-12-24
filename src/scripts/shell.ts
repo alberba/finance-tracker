@@ -10,6 +10,7 @@ import { pinia } from '../stores/pinia'
 import { SESSION_EXPIRED_MESSAGE, useSyncStore } from '../stores/sync'
 import { describeCheckAge } from '../lib/client/sync-connection'
 import { isRecurringIntentKind, runRecurringIntentAction } from '../lib/client/recurring-write'
+import { recoverFocus } from '../lib/client/focus'
 import { loadSession } from '../lib/client/session'
 import { whenShown } from '../lib/client/page-shown'
 
@@ -203,6 +204,28 @@ function initSessionBanner(): void {
   )
 }
 
+/** Says which changes the server refused; it stays until it is closed. */
+function initUnsavedBanner(): void {
+  const banner = document.getElementById('unsaved-banner')
+  const message = banner?.querySelector<HTMLElement>('[data-unsaved-message]')
+  const close = banner?.querySelector<HTMLElement>('[data-unsaved-close]')
+  if (!banner || !message || !close) return
+  const syncStore = useSyncStore(pinia)
+
+  close.addEventListener('click', () => {
+    syncStore.dismissUnsaved()
+    recoverFocus()
+  })
+  watch(
+    () => syncStore.unsavedNotice,
+    (notice) => {
+      banner.hidden = !notice
+      message.textContent = notice
+    },
+    { immediate: true },
+  )
+}
+
 const SYNC_STATUS_LABELS: Record<string, string> = {
   idle: 'Sincronizado',
   syncing: 'Sincronizando…',
@@ -349,6 +372,7 @@ function initShellInteractions(): void {
   initUserMenu()
   initDemoBanner()
   initSessionBanner()
+  initUnsavedBanner()
   initSyncMenu()
 }
 

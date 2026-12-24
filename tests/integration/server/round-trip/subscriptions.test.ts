@@ -524,34 +524,30 @@ describe('round trip: subscriptions', () => {
     const { useSettingsStore } = await import('../../../../src/stores/settings')
     const { useMovementsStore } = await import('../../../../src/stores/movements')
 
-    const toast = document.createElement('div')
-    toast.id = 'toast'
-    document.body.append(toast)
-    try {
-      const ocioId = useSettingsStore().addCategory('expense', 'Ocio')!.id
-      useSettingsStore().addEntity('cash', 'Revolut', '0')
-      await trip.reload()
-      expect(useFinancialStateStore().subscriptions).toHaveLength(0)
+    const ocioId = useSettingsStore().addCategory('expense', 'Ocio')!.id
+    useSettingsStore().addEntity('cash', 'Revolut', '0')
+    await trip.reload()
+    expect(useFinancialStateStore().subscriptions).toHaveLength(0)
 
-      // Una cuenta que no consta: una referencia es un id (#624), así que el
-      // alta viaja y es el servidor quien la rechaza, mostrado por la vía actual.
-      expect(
-        useMovementsStore().addSubscription({
-          name: 'Netflix',
-          amount: 13.99,
-          accountId: 'cuenta-que-no-existe',
-          categoryId: ocioId,
-          frequency: 'monthly',
-          firstChargeDate: '2026-10-10',
-        }),
-      ).toBe(true)
+    // Una cuenta que no consta: una referencia es un id (#624), así que el
+    // alta viaja y es el servidor quien la rechaza, mostrado por la vía actual.
+    expect(
+      useMovementsStore().addSubscription({
+        name: 'Netflix',
+        amount: 13.99,
+        accountId: 'cuenta-que-no-existe',
+        categoryId: ocioId,
+        frequency: 'monthly',
+        firstChargeDate: '2026-10-10',
+      }),
+    ).toBe(true)
 
-      const reloaded = await trip.reload()
-      expect(toast.textContent).toContain('No se pudo guardar este cambio')
-      expect(toast.textContent).toContain('no existe o no pertenece')
-      expect(reloaded.subscriptions).toHaveLength(0)
-    } finally {
-      toast.remove()
-    }
+    await vi.waitFor(() =>
+      expect(trip.syncStore.unsavedNotice).toMatch(
+        /^No se ha guardado una suscripción: Netflix \(.*no existe o no pertenece/,
+      ),
+    )
+    const reloaded = await trip.reload()
+    expect(reloaded.subscriptions).toHaveLength(0)
   })
 })
