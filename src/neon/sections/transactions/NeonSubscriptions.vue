@@ -225,8 +225,10 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
           aria-hidden="true"
         >
           <span>Suscripción</span>
-          <span class="text-end">Cada</span>
-          <span v-if="!allMonthly" class="text-end">Cobro</span>
+          <template v-if="!allMonthly">
+            <span class="text-end">Cada</span>
+            <span class="text-end">Cobro</span>
+          </template>
           <span class="text-end">Al mes</span>
           <span class="text-end">Próximo</span>
         </div>
@@ -266,6 +268,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
               </span>
             </span>
             <span
+              v-if="!allMonthly"
               class="sub-freq text-soft hidden text-end text-[14px] font-bold @min-[720px]/subscriptions:block"
             >
               {{ row.frequency }}
@@ -495,7 +498,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
   }
 
   .all-monthly :is(.sub-grid, .sub-row) {
-    grid-template-columns: minmax(0, 1fr) 96px 112px 120px;
+    grid-template-columns: minmax(0, 1fr) 112px 120px;
   }
 }
 

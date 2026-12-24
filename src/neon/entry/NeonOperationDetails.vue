@@ -27,7 +27,11 @@ const route = computed(() => {
   ].filter(Boolean)
   return (props.side === 'sell' ? accounts.toReversed() : accounts).join(' → ')
 })
-const summary = computed(() => [route.value, props.categoryName].filter(Boolean).join(' · '))
+// A category named like the account it is bought into is already said.
+const category = computed(() =>
+  props.categoryName === props.investmentAccountName ? undefined : props.categoryName,
+)
+const summary = computed(() => [route.value, category.value].filter(Boolean).join(' · '))
 
 watch(
   () => props.incomplete,

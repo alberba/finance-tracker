@@ -139,7 +139,7 @@ describe('NeonMovementDetail: edición de fecha y mes contable (#573)', () => {
 
   it('marca un ingreso como declarado', async () => {
     const wrapper = await openEditor()
-    await wrapper.get('[data-movement-more] [role="switch"]').trigger('click')
+    await wrapper.get('[role="switch"][aria-label="Declarado"]').trigger('click')
     await wrapper.get('form').trigger('submit')
 
     expect(useFinancialStateStore().transactions[0].declared).toBe(true)

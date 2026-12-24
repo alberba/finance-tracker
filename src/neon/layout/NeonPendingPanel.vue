@@ -116,7 +116,7 @@ function skip(): void {
             "
           />
           <span class="grid min-w-0">
-            <span class="text-text text-row truncate font-bold">{{ item.description }}</span>
+            <span class="text-text text-row line-clamp-2 font-bold">{{ item.description }}</span>
             <span class="text-muted text-meta truncate">{{
               formatDueLabel(item.occurrenceDate, todayISO())
             }}</span>

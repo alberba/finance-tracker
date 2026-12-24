@@ -161,6 +161,13 @@ describe('ledger', () => {
     expect(month.days[0].rows[0].label).toBe('Mercadona, hoy, −64,32 €')
   })
 
+  it('says no net on a day with a single saving, which moves nothing', () => {
+    const saving = tx('Hucha', '2026-10-08', 'saving', 50, { destinationAccountId: 'tarjeta' })
+    const [month] = buildLedgerMonths([group(10, [saving], 0)], LEDGER)
+
+    expect(month.days[0].net).toBe('')
+  })
+
   it('cuts a long ledger by rows and keeps the nets of the whole', () => {
     const october = group(
       10,

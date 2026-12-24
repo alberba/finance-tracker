@@ -310,8 +310,11 @@ export function buildLedgerMonths(groups: MonthGroup[], context: LedgerContext):
       day.rows.push(ledgerRow(tx, context))
     })
     days.forEach((day) => {
-      const net = formatSignedMoney(nets.get(day.date) ?? 0, context.currency)
-      if (day.rows.length > 1 || day.rows[0].amount !== net) day.net = net
+      const sum = nets.get(day.date) ?? 0
+      const net = formatSignedMoney(sum, context.currency)
+      // A single row only needs its net when it says something else: another currency, not the
+      // zero of a transfer between own accounts.
+      if (day.rows.length > 1 || (sum && day.rows[0].amount !== net)) day.net = net
     })
     return {
       key: ledgerMonthKey(context.year, group.month),

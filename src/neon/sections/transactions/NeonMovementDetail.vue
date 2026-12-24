@@ -464,7 +464,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
           :text="form.categoryId ? undefined : 'Sin categoría'"
           :options="categoryOptions"
         />
-        <div v-if="isTradeMovement" class="gap-sibling flex min-h-11 items-center justify-between">
+        <div class="gap-sibling flex min-h-11 items-center justify-between">
           <span class="text-[15px] font-bold">Declarado</span>
           <NeonSwitch v-model="form.declared" label="Declarado" />
         </div>
@@ -484,32 +484,6 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
             </option>
           </select>
         </label>
-        <details
-          v-if="!isTradeMovement"
-          :open="Boolean(movement.declared)"
-          class="group border-line pbs-item border-t"
-          data-movement-more
-        >
-          <summary :class="summaryClass">
-            Más opciones
-            <svg
-              class="text-muted size-4 shrink-0 group-open:rotate-180 motion-safe:transition-transform motion-safe:duration-160"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="m6 9 6 6 6-6" />
-            </svg>
-          </summary>
-          <div class="gap-sibling flex min-h-11 items-center justify-between">
-            <span class="text-[15px] font-bold">Declarado</span>
-            <NeonSwitch v-model="form.declared" label="Declarado" />
-          </div>
-        </details>
       </form>
 
       <template v-else>
