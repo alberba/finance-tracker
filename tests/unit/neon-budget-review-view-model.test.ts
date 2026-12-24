@@ -225,13 +225,13 @@ describe('the close card', () => {
   it('says how the closed month ended against its budget', () => {
     // Súper spent 50 over, Salud 41.55 under: 8.45 over in all.
     expect(closeVerdict(categories, 'Septiembre')).toBe(
-      `Septiembre cerró ${formatMoney(8.45)} por encima`,
+      `Septiembre cerró ${formatMoney(8.45)} por encima del presupuesto`,
     )
     expect(closeVerdict(categories.slice(0, 1), 'Septiembre')).toBe(
       'Septiembre cerró justo en el presupuesto',
     )
     expect(closeVerdict([categories[2]], 'Septiembre')).toBe(
-      `Septiembre cerró ${formatMoney(41.55)} por debajo`,
+      `Septiembre cerró ${formatMoney(41.55)} por debajo del presupuesto`,
     )
   })
 

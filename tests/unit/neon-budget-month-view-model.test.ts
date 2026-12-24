@@ -161,6 +161,7 @@ describe('monthHero', () => {
     const hero = monthHero(monthCategories(rows, position), position)
     expect(hero).toEqual({
       free: 245.2,
+      spent: 424.8,
       planned: 660,
       daysLeft: 21,
       perDay: 11.68,

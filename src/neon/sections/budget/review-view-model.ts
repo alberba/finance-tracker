@@ -297,11 +297,11 @@ export function undoPlan({ before, after }: PlanWrite, current: readonly number[
   return current.map((amount, index) => (amount === after[index] ? before[index] : amount))
 }
 
-/** «Septiembre cerró 45,68 € por debajo»: the closed month against its budget. */
+/** «Septiembre cerró 45,68 € por debajo del presupuesto»: the closed month against its budget. */
 export function closeVerdict(categories: ReviewCategory[], monthName: string): string {
   const diff = round2(categories.reduce((sum, category) => sum + category.diff, 0))
-  if (diff > 0.005) return `${monthName} cerró ${formatMoney(diff)} por encima`
-  if (diff < -0.005) return `${monthName} cerró ${formatMoney(-diff)} por debajo`
+  if (diff > 0.005) return `${monthName} cerró ${formatMoney(diff)} por encima del presupuesto`
+  if (diff < -0.005) return `${monthName} cerró ${formatMoney(-diff)} por debajo del presupuesto`
   return `${monthName} cerró justo en el presupuesto`
 }
 
