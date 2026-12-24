@@ -231,7 +231,12 @@ const RETRY_BASE_DELAY_MS = 1000
 const RETRY_MAX_DELAY_MS = 30_000
 
 type ShownCollection = 'accounts' | 'categories' | 'goals' | 'subscriptions' | 'transactions'
-type ShownRows = { collection: ShownCollection; ids: ReadonlySet<string> }
+type ShownRows = {
+  collection: ShownCollection
+  ids: ReadonlySet<string>
+  /** Settles once the write is in the outbox, or could not be. */
+  landed: Promise<unknown>
+}
 
 /**
  * Leaves these rows of `next` as `shown` has them. Taken from the live State, not from a copy:
@@ -432,17 +437,24 @@ export const useSyncStore = defineStore('sync', () => {
    * Queues a write of rows the State already shows as added or changed. Their command first waits
    * for what it references (an account, a category, an instrument), and it is built from the
    * State: a render that lands in between (the answer to an earlier command, another device's
-   * change) must not take them away nor put their old values back.
+   * change) must not take them away nor put their old values back. Writes of the same row reach the
+   * outbox in the order they were made: each waits for the earlier ones still on their way.
    */
   async function queueShown<A>(
     collection: ShownCollection,
     ids: readonly string[],
     write: () => Promise<A>,
   ): Promise<A> {
-    const shown = { collection, ids: new Set(ids) }
+    const earlier = [...unqueuedRows].filter(
+      (rows) => rows.collection === collection && ids.some((id) => rows.ids.has(id)),
+    )
+    const landed = earlier.length
+      ? Promise.allSettled(earlier.map((rows) => rows.landed)).then(write)
+      : write()
+    const shown = { collection, ids: new Set(ids), landed }
     unqueuedRows.add(shown)
     try {
-      return await write()
+      return await landed
     } finally {
       unqueuedRows.delete(shown)
     }

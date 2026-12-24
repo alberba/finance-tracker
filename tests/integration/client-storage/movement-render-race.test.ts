@@ -236,4 +236,27 @@ describe('lo recién guardado sobrevive a un repintado', () => {
       expect(await queuedCreates('transaction')).toMatchObject([{ accountId, amount: 15 }])
     })
   })
+
+  it('de dos ediciones seguidas queda la última, aunque la primera espere a una cuenta nueva', async () => {
+    await startWith({ transactions: [{ ...STORED_MOVEMENT, id: 't1', description: 'Cena' }] })
+    const newAccountId = addCashAccount()
+    const edit = (accountId: string, description: string) =>
+      useMovementsStore().saveEdit('t1', {
+        date: '2026-03-10',
+        accountId,
+        type: 'expense',
+        categoryId: 'food',
+        description,
+        amount: '40',
+      })
+    edit(newAccountId, 'Primera')
+    edit('cash', 'Segunda')
+
+    await vi.waitFor(async () =>
+      expect(await queuedUpdates('transaction')).toMatchObject([
+        { accountId: newAccountId, description: 'Primera' },
+        { accountId: 'cash', description: 'Segunda' },
+      ]),
+    )
+  })
 })
