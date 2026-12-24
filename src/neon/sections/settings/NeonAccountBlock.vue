@@ -39,12 +39,7 @@ async function signOut(): Promise<void> {
 </script>
 
 <template>
-  <NeonSettingsBlock
-    v-if="!demo"
-    id="cuenta"
-    title="Cuenta"
-    description="Con quién has entrado y cómo salir de este dispositivo."
-  >
+  <NeonSettingsBlock v-if="!demo" id="cuenta" title="Cuenta">
     <div
       class="border-line gap-sibling py-item flex min-h-16 flex-wrap items-center justify-between border-t"
       data-settings-account

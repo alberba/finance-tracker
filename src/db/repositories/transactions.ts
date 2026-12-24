@@ -248,12 +248,14 @@ async function createManySql(
   userId: string,
   inputs: readonly CreateTransactionInput[],
 ): Promise<{ id: string }[]> {
-  const now = nowIso()
+  const first = Date.now() - inputs.length
   const destinations = new Map<string, string | null>()
   const trackedInstruments = new Map<string, string>()
   const movements: (typeof transactions.$inferInsert & { id: string })[] = []
   const operations: (typeof investmentTradeDetails.$inferInsert)[] = []
   for (const [index, input] of inputs.entries()) {
+    // The creation time breaks ties between operations of the same day: each keeps its place.
+    const now = new Date(first + index).toISOString()
     try {
       const { accountId, categoryId, destinationAccountId, type, currency, operation } = input
       const checked = JSON.stringify([

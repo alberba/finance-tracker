@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 
+import { isProviderGoverned } from '../../../domain/transactions/provenance'
 import type { TransactionType } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMovementsStore } from '../../../stores/movements'
 import NeonButton from '../../ui/NeonButton.vue'
-import { BULK_TYPES, bulkCategoryType, selectionSummary } from './registry-view-model'
+import {
+  BULK_TYPES,
+  bulkCategoryType,
+  bulkTypeLosses,
+  selectionSummary,
+} from './registry-view-model'
 
 // Bulk actions of the registry while selecting rows: the count and signed sum
 // of the selection, change its type, account or category, select every row
@@ -24,9 +30,14 @@ const selected = computed(() => movementsStore.selectedTransactions)
 const summary = computed(() =>
   selectionSummary(selected.value, financialStateStore.currency || 'EUR'),
 )
+// Bulk actions leave the imported ones alone.
+const editable = computed(() => selected.value.filter((tx) => !isProviderGoverned(tx)))
 const categoryType = computed(() => bulkCategoryType(selected.value, bulk.type))
 const categories = computed(() =>
   categoryType.value ? movementsStore.orderedCategories(categoryType.value) : [],
+)
+const losses = computed(() =>
+  bulkTypeLosses(selected.value, bulk.type, bulk.categoryId, financialStateStore.state.categories),
 )
 const hasChange = computed(() => Boolean(bulk.type || bulk.accountId || bulk.categoryId))
 
@@ -35,14 +46,15 @@ watch(categories, (options) => {
 })
 
 // The confirmation keeps the figures it asked with.
-const confirming = ref<{ count: string; sum: string; total: number } | null>(null)
+const confirming = ref<{ total: number; kept: number } | null>(null)
 const deleteLabel = computed(() => {
   const total = confirming.value?.total ?? 0
   return `${total} ${total === 1 ? 'movimiento' : 'movimientos'}`
 })
 
 function askDelete(): void {
-  confirming.value = { ...summary.value, total: selected.value.length }
+  const total = editable.value.length
+  confirming.value = { total, kept: selected.value.length - total }
 }
 
 function confirmDelete(): void {
@@ -122,8 +134,11 @@ const selectClass =
       <p id="neon-bulk-confirm" class="text-[15px]">
         <strong class="font-extrabold">¿Eliminar {{ deleteLabel }}?</strong>{{ ' ' }}
         <span class="text-soft">
-          {{ confirming.total === 1 ? 'Suma' : 'Suman' }} {{ confirming.sum }}. No se puede
-          deshacer.
+          No se puede deshacer.
+          <template v-if="confirming.kept">
+            {{ confirming.kept }}
+            {{ confirming.kept === 1 ? 'importado se conserva' : 'importados se conservan' }}.
+          </template>
         </span>
       </p>
       <div class="gap-bond ms-auto flex items-center">
@@ -160,11 +175,15 @@ const selectClass =
         </option>
       </select>
       <div class="gap-bond ms-auto flex items-center">
-        <NeonButton danger :disabled="!selected.length" @click="askDelete"> Eliminar </NeonButton>
-        <NeonButton variant="primary" :disabled="!selected.length || !hasChange" @click="apply">
+        <NeonButton danger :disabled="!editable.length" @click="askDelete"> Eliminar </NeonButton>
+        <NeonButton variant="primary" :disabled="!editable.length || !hasChange" @click="apply">
           Aplicar
         </NeonButton>
       </div>
+      <p v-if="losses" class="text-soft w-full text-[14px]" role="status">{{ losses }}</p>
+      <p v-if="selected.length && !editable.length" class="text-soft w-full text-[14px]">
+        Los importados no se editan en lote.
+      </p>
     </div>
   </div>
 </template>

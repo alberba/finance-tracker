@@ -134,6 +134,44 @@ test.describe('Presupuesto', () => {
     await expect(card(page, 'Regalo').locator('[data-budget-left]')).toHaveText('−5,00 €')
   })
 
+  test('deshacer la revisión respeta el límite cambiado después a mano', async ({
+    page,
+    tracker,
+  }) => {
+    await resetCategory(page, tracker, 'Regalo', { plan: 100 })
+    await section(page)
+      .getByRole('button', { name: /Revisar febrero$/ })
+      .click()
+    await section(page)
+      .getByRole('group', { name: 'Qué hacer con el presupuesto de Regalo' })
+      .getByRole('button', { name: 'Subir' })
+      .click()
+    await section(page).getByRole('textbox', { name: 'Nuevo presupuesto' }).fill('160')
+    const isBudgetEntry = (command: object) =>
+      'entityType' in command && command.entityType === 'budgetEntry'
+    const applied = expectSyncCommand(page, isBudgetEntry, 10)
+    await section(page).getByRole('button', { name: 'Aplicar cambios' }).click()
+    await applied
+
+    await section(page).getByRole('button', { name: 'Este mes' }).click()
+    await section(page).getByRole('button', { name: 'Ver el año' }).click()
+    await setLimit(page, 'Regalo', 'diciembre', '400')
+    await section(page)
+      .getByRole('button', { name: /Este mes/ })
+      .click()
+    const undone = expectSyncCommand(page, isBudgetEntry, 9)
+    await section(page).getByRole('button', { name: 'Deshacer la revisión de febrero' }).click()
+    await undone
+
+    await tracker.reload()
+    await tracker.openBudget()
+    await section(page).getByRole('button', { name: 'Ver el año' }).click()
+    const limit = (month: string) =>
+      section(page).getByRole('button', { name: `Presupuesto de Regalo en ${month}`, exact: true })
+    await expect(limit('noviembre')).toContainText('100')
+    await expect(limit('diciembre')).toContainText('400')
+  })
+
   test('planifica los doce meses de una categoría desde su panel', async ({ page, tracker }) => {
     await tracker.openBudget()
     await section(page).getByRole('button', { name: 'Ver el año' }).click()

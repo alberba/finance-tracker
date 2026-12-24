@@ -10,7 +10,7 @@ export const HEAD_ROW =
 export const DATA_ROW =
   'border-line grid min-h-16 min-w-0 items-center gap-x-sibling border-t py-item motion-safe:transition-colors motion-safe:duration-160 pointer-fine:hover:bg-panel2'
 
-/** A row that is not data: totals and the add row. */
+/** A row that is not data: a total. */
 export const PLAIN_ROW =
   'border-line grid min-h-16 min-w-0 items-center gap-x-sibling border-t py-item'
 

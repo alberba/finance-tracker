@@ -29,7 +29,7 @@ const emit = defineEmits<{ open: [kind: AccountKind, id: string] }>()
             data-wealth-group-total
             >{{ group.total }}</span
           >
-          <span class="text-muted text-meta">{{ group.count }}</span>
+          <span v-if="group.note" class="text-muted text-meta col-span-full">{{ group.note }}</span>
         </div>
         <p v-if="!group.rows.length" class="text-muted border-line text-note pbs-group border-t">
           Nada apuntado en este grupo.
@@ -38,23 +38,20 @@ const emit = defineEmits<{ open: [kind: AccountKind, id: string] }>()
           <li v-for="row in group.rows" :key="row.id" class="border-line border-t">
             <button
               type="button"
-              class="text-text outline-accent hover:bg-panel2/60 gap-x-group py-item grid min-h-16 w-full grid-cols-[minmax(0,1fr)_auto] items-center text-start focus-visible:outline-2 focus-visible:-outline-offset-2"
+              class="text-text outline-accent hover:bg-panel2/60 gap-x-group py-item grid min-h-13 w-full grid-cols-[minmax(0,1fr)_auto] items-center text-start focus-visible:outline-2 focus-visible:-outline-offset-2"
               :aria-label="`${row.name}: ${row.value}. Ver mes a mes`"
               :data-wealth-account="`${row.kind}:${row.id}`"
               @click="emit('open', row.kind, row.id)"
             >
               <span class="gap-bond grid min-w-0">
                 <span class="truncate text-[16px] font-bold">{{ row.name }}</span>
-                <span class="text-muted text-meta truncate">{{ row.note }}</span>
+                <span v-if="row.note" class="text-muted text-meta truncate">{{ row.note }}</span>
               </span>
-              <span class="gap-bond grid justify-items-end">
-                <span
-                  class="font-display text-end text-[16px] font-semibold whitespace-nowrap tabular-nums"
-                  :class="row.empty ? 'text-muted' : 'text-text'"
-                  >{{ row.value }}</span
-                >
-                <span class="text-muted text-meta tabular-nums">{{ row.share }}</span>
-              </span>
+              <span
+                class="font-display text-end text-[16px] font-semibold whitespace-nowrap tabular-nums"
+                :class="row.empty ? 'text-muted' : 'text-text'"
+                >{{ row.value }}</span
+              >
             </button>
           </li>
         </ul>

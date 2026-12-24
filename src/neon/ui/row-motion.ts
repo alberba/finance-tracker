@@ -7,7 +7,7 @@
  *
  * While the list is in use, a row that is added opens its own room and one
  * that leaves folds away, so the rows around it slide instead of jumping.
- * These are the `enter` and `leave` hooks of a `<TransitionGroup :css="false">`.
+ * These are the `enter` and `leave` hooks of `RowGroup` and of a `<TransitionGroup :css="false">`.
  * When many rows change at once (a filter, a month switched), the list just
  * swaps: a wave of rows folding would hide what changed.
  */

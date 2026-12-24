@@ -41,16 +41,6 @@ export const GROUP_TITLE: Record<AccountKind, string> = {
   liability: 'Pasivos',
 }
 
-const GROUP_UNIT: Record<AccountKind, [string, string]> = {
-  cash: ['cuenta', 'cuentas'],
-  investment: ['activo', 'activos'],
-  liability: ['pasivo', 'pasivos'],
-}
-
-function countOf(kind: AccountKind, count: number): string {
-  return `${count} ${GROUP_UNIT[kind][count === 1 ? 0 : 1]}`
-}
-
 function share(part: number, whole: number): string {
   return whole > 0 && part > 0 ? formatPercent((part / whole) * 100, { digits: 0 }) : '—'
 }
@@ -106,9 +96,6 @@ export type MixTone = 'lilac' | 'lilac2' | 'lilac3' | 'peach'
 
 export interface MixSegment {
   name: string
-  /** The group it belongs to, or how many the «Resto» folds. */
-  note: string
-  value: string
   /** «55 %». */
   pct: string
   /** Its weight, for the width of its piece of the bar. */
@@ -127,7 +114,7 @@ export function composition(
   const index = column(view, month)
   const assets = view.history.rows
     .filter((row) => row.kind === 'item' && row.group !== 'liability')
-    .map((row) => ({ name: row.label, group: row.group!, value: row.values[index] ?? 0 }))
+    .map((row) => ({ name: row.label, value: row.values[index] ?? 0 }))
     .filter((asset) => asset.value > 0)
     .sort((a, b) => b.value - a.value)
   const total = round2(assets.reduce((sum, asset) => sum + asset.value, 0))
@@ -135,22 +122,15 @@ export function composition(
 
   const head = assets.length > MIX_SHOWN + 1 ? assets.slice(0, MIX_SHOWN) : assets
   const rest = assets.slice(head.length)
-  const parts = head.map((asset) => ({
-    name: asset.name,
-    note: GROUP_TITLE[asset.group],
-    value: asset.value,
-  }))
+  const parts = head.map(({ name, value }) => ({ name, value }))
   if (rest.length) {
     parts.push({
       name: 'Resto',
-      note: `${rest.length} cuentas o activos`,
       value: round2(rest.reduce((sum, asset) => sum + asset.value, 0)),
     })
   }
   const segments = parts.map((part, i) => ({
     name: part.name,
-    note: part.note,
-    value: formatMoney(part.value),
     pct: share(part.value, total),
     weight: total > 0 ? part.value / total : 0,
     tone: MIX_TONES[i],
@@ -165,13 +145,11 @@ export interface HoldingRow {
   id: string
   kind: AccountKind
   name: string
-  /** «Apuntado en marzo», «Calculado con tus movimientos» or, at market, its quotes' note. */
-  note: string
+  /** «Apuntado en marzo», when its balance was written down. */
+  note: string | null
   value: string
   /** The figure behind `value`; debt reads negative. */
   amount: number
-  /** Weight within its group. */
-  share: string
   /** Nothing in it: the figure goes muted. */
   empty: boolean
 }
@@ -181,24 +159,27 @@ export interface HoldingGroup {
   title: string
   /** The group total; debt reads negative. */
   total: string
-  count: string
+  /** When the quotes of its accounts at market were taken. */
+  note: string | null
   rows: HoldingRow[]
+}
+
+/** Where the balance of an account at the month of its view comes from. */
+function originOf({ quoted, snapshot }: SnapshotRowViewModel, month: Month): string {
+  if (quoted) return 'A precio de mercado'
+  if (snapshot === null) return 'Calculado con tus movimientos'
+  return `Apuntado en ${formatMonthName(month).toLowerCase()}`
 }
 
 /**
  * «Lo que tienes»: each group with its accounts at the month of `view`.
- * `quotesNote` says when the quotes were taken, for the accounts at market.
+ * `quotesNote` says when the quotes were taken, for the group with accounts at market.
  */
 export function holdings(
   view: WealthViewModel,
   month: Month,
   quotesNote = 'con su última cotización',
 ): HoldingGroup[] {
-  const monthName = formatMonthName(month).toLowerCase()
-  const noteOf = ({ quoted, snapshot }: SnapshotRowViewModel): string => {
-    if (quoted) return `${quotesNote.charAt(0).toUpperCase()}${quotesNote.slice(1)}`
-    return snapshot === null ? 'Calculado con tus movimientos' : `Apuntado en ${monthName}`
-  }
   return view.groups.map((group) => {
     const values = group.rows.map((row) => row.market ?? row.snapshot ?? row.calculated)
     const total = round2(values.reduce((sum, value) => sum + value, 0))
@@ -207,15 +188,16 @@ export function holdings(
       kind: group.kind,
       title: GROUP_TITLE[group.kind],
       total: formatMoney(sign * total),
-      count: countOf(group.kind, group.rows.length),
+      note: group.rows.some((row) => row.quoted)
+        ? `${quotesNote.charAt(0).toUpperCase()}${quotesNote.slice(1)}`
+        : null,
       rows: group.rows.map((row, i) => ({
         id: row.id,
         kind: group.kind,
         name: row.name,
-        note: noteOf(row),
+        note: row.snapshot !== null && !row.quoted ? originOf(row, month) : null,
         value: formatMoney(sign * values[i]),
         amount: sign * values[i],
-        share: share(values[i], total),
         empty: values[i] === 0,
       })),
     }
@@ -233,6 +215,8 @@ export interface AccountDetail {
   delta: { text: string; note: string; tone: FigureTone } | null
   bars: { month: Month; label: string; aria: string; height: number; selected: boolean }[]
   tiles: { label: string; value: string; tone: FigureTone }[]
+  /** «Calculado con tus movimientos»; null in a month other than the cover's. */
+  origin: string | null
 }
 
 const BAR_FLOOR = 20
@@ -292,6 +276,11 @@ export function accountDetail(
         tone: 'plain',
       },
       {
+        label: `De ${GROUP_TITLE[kind].toLowerCase()}`,
+        value: share(Math.abs(current), Math.abs(groupValue(view, kind, month))),
+        tone: 'plain',
+      },
+      {
         label: `Desde ${firstName}`,
         value: change === null ? '—' : formatPercent(change, { digits: 1, signed: true }),
         tone: change === null ? 'plain' : figureTone(round2(change)),
@@ -302,6 +291,7 @@ export function accountDetail(
         tone: 'plain',
       },
     ],
+    origin: month === coverMonth(view) ? originOf(entity, month) : null,
   }
 }
 
@@ -320,13 +310,12 @@ export interface LedgerRow {
 export function ledgerGroups(
   view: WealthViewModel,
   month: Month,
-): { kind: AccountKind; title: string; count: string; rows: LedgerRow[] }[] {
+): { kind: AccountKind; title: string; rows: LedgerRow[] }[] {
   const index = column(view, month)
   const monthName = formatMonthName(month).toLowerCase()
   return view.groups.map((group) => ({
     kind: group.kind,
     title: GROUP_TITLE[group.kind],
-    count: countOf(group.kind, group.rows.length),
     rows: group.rows.map((row) => {
       const history = view.history.rows.find((r) => r.key === snapshotKey(group.kind, row.id))
       const before = index > 0 ? history?.values[index - 1] : undefined
@@ -415,7 +404,10 @@ function movementsWithoutUnits({
   return `${counted(movementIds.length, one, many)} sin títulos`
 }
 
-/** The button and the line next to it at the foot of «Cerrar {mes}». */
+/**
+ * The button and the line next to it at the foot of «Cerrar {mes}». A closed
+ * month with nothing changed has no button.
+ */
 export function closeAction({
   month,
   closed,
@@ -432,12 +424,12 @@ export function closeAction({
   pending?: number
   /** Prices are on their way. */
   loading?: boolean
-}): { label: string; text: string; locked: boolean } {
+}): { label: string | null; text: string; locked: boolean } {
   const edited = `${changes} ${changes === 1 ? 'saldo editado' : 'saldos editados'}`
   const label = closed
     ? changes
       ? 'Guardar cambios'
-      : 'Cerrado'
+      : null
     : `Cerrar ${formatMonthName(month).toLowerCase()}`
   let text = closed
     ? changes
@@ -453,7 +445,7 @@ export function closeAction({
     text = changes ? `${edited}, ${left}` : left.charAt(0).toUpperCase() + left.slice(1)
   }
   if (invalid) text = `Corrige los saldos no válidos para ${closed ? 'guardar' : 'cerrar el mes'}.`
-  return { label, text, locked: closed ? changes === 0 : loading }
+  return { label, text, locked: !closed && loading }
 }
 
 /**

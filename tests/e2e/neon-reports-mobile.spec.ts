@@ -46,6 +46,26 @@ test(
   },
 )
 
+test('un reporte abierto ocupa la página y se vuelve a la lista desde él', async ({
+  page,
+  tracker,
+}) => {
+  await mockReportsApi(page)
+  await tracker.openReports()
+  const create = section(page).getByRole('button', { name: 'Crear reporte' })
+  await expect(create).toBeVisible()
+
+  await section(page).locator('[data-report-entry="901"]').click()
+  await expect(
+    section(page).getByRole('heading', { name: reportEntry().title, level: 2 }),
+  ).toBeVisible()
+  await expect(create).toBeHidden()
+
+  await section(page).getByRole('button', { name: '← Mis reportes' }).click()
+  await expect(section(page).locator('[data-report-entry="901"]')).toBeFocused()
+  await expect(create).toBeVisible()
+})
+
 test('atribuye al marco móvil el diagnóstico que se abre desde Más', async ({ tracker }) => {
   await tracker.openReports()
   await tracker.openGlobalReportDialog()

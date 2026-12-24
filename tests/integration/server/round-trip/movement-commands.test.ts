@@ -657,6 +657,53 @@ describe('round trip: shared movement commands (#263)', () => {
     }
   })
 
+  describe('cambiar el tipo en lote', () => {
+    function addDinner(): void {
+      useMovementsStore().addTransaction({
+        date: '2026-09-12',
+        month: 9,
+        type: 'expense',
+        accountId,
+        categoryId: categoryIds.Ocio,
+        description: 'Cena',
+        amount: 40,
+      })
+    }
+
+    it.each([
+      { type: 'income', chosen: '', expected: null, case: 'otro tipo sin elegir categoría' },
+      { type: 'income', chosen: 'Nómina', expected: 'Nómina', case: 'otro tipo y su categoría' },
+      { type: 'expense', chosen: '', expected: 'Ocio', case: 'el tipo que ya tenía' },
+    ] as const)('deja la categoría que corresponde: $case', async ({ type, chosen, expected }) => {
+      addDinner()
+      const { id } = (await trip.reload()).transactions[0]
+      useUiStore().ui.txSelectedIds = [id]
+      useMovementsStore().applyBulkChanges({
+        type,
+        accountId: '',
+        categoryId: chosen && categoryIds[chosen],
+      })
+
+      expect((await trip.reload()).transactions[0]).toMatchObject({
+        type,
+        categoryId: expected && categoryIds[expected],
+      })
+    })
+
+    it('una venta pasa a ingreso con su importe en positivo y sin la operación', async () => {
+      useInvestmentStore().addMovement({ ...investmentInput, side: 'sell' })
+      const sale = (await trip.reload()).transactions[0]
+      expect(sale.amount).toBeLessThan(0)
+      useUiStore().ui.txSelectedIds = [sale.id]
+      useMovementsStore().applyBulkChanges({ type: 'income', accountId: '', categoryId: '' })
+
+      const income = (await trip.reload()).transactions[0]
+      expect(income).toMatchObject({ type: 'income', categoryId: null, amount: -sale.amount })
+      expect(income).not.toHaveProperty('units')
+      expect(income).not.toHaveProperty('destinationAccountId')
+    })
+  })
+
   it('confirms a pending purchase with its operation and time', async () => {
     await trip.asOtherDevice([
       {

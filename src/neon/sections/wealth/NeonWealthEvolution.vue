@@ -18,8 +18,9 @@ import {
   type TimelinePoint,
 } from './evolution-range'
 
-// «Evolución del patrimonio»: the net worth of the chosen month, what it moved
-// in that month and over the range, and the line of the range. The range is
+// «Evolución del patrimonio»: what the net worth moved in the month and over the
+// range, and the line of the range. The figure shows, in a place kept for it, while
+// the chart is explored or an earlier month is chosen. The range is
 // part of the title («· 2026 ▾») and opens a small tab of presets, from three
 // months to five years. The month is picked on the chart itself.
 const props = defineProps<{
@@ -43,6 +44,8 @@ const chosen = computed(
 const reading = computed(
   () => (active.value === null ? null : visible.value[active.value]) ?? chosen.value,
 )
+/** Today's figure is already in the balance: the card gives the one of another moment. */
+const showsFigure = computed(() => active.value !== null || chosen.value !== visible.value.at(-1))
 const selectedIndex = computed(() => visible.value.findIndex((point) => point === chosen.value))
 const option = computed(
   () => EVOLUTION_RANGES.find((item) => item.value === range.value) ?? EVOLUTION_RANGES[2],
@@ -160,7 +163,7 @@ onBeforeUnmount(() => {
     class="bg-panel border-line rounded-card frame:gap-group frame:px-card frame:pbs-card frame:pbe-card gap-sibling p-group @container/evolution grid min-w-0 content-start border"
     aria-labelledby="wealth-evolution-title"
   >
-    <header class="gap-x-group gap-y-item flex items-center justify-between">
+    <header class="gap-x-group gap-y-item flex flex-wrap items-center justify-between">
       <div ref="root" class="relative min-w-0">
         <div class="text-block-title flex flex-wrap items-center font-extrabold">
           <h2 id="wealth-evolution-title">Evolución del patrimonio</h2>
@@ -224,38 +227,18 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <button
-        v-if="mobile && lineChart.line"
-        type="button"
-        :aria-pressed="expanded"
-        :aria-label="expanded ? 'Volver a la vista compacta' : 'Ver el gráfico completo'"
-        class="border-ctrl-line text-soft outline-accent grid size-11 shrink-0 place-items-center rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
-        @click="expanded = !expanded"
+      <div
+        v-if="reading"
+        class="gap-x-card gap-y-item ms-auto flex flex-wrap items-end justify-end"
       >
-        <svg
-          class="size-5"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path :d="expanded ? 'M6 6l12 12M18 6 6 18' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'" />
-        </svg>
-      </button>
-    </header>
-
-    <template v-if="reading && chosen">
-      <div class="gap-x-card gap-y-sibling flex flex-wrap items-end">
         <p
-          class="font-display text-[clamp(1.25rem,6cqi,2.75rem)] leading-[1.05] font-semibold tracking-[-0.035em] wrap-anywhere tabular-nums"
+          class="font-display text-[clamp(1.25rem,3.6cqi,1.75rem)] leading-[1.05] font-semibold tracking-[-0.035em] whitespace-nowrap tabular-nums"
+          :class="!showsFigure && 'invisible'"
           data-wealth-evolution-value
         >
           {{ money(reading.value) }}
         </p>
-        <dl class="gap-card pbe-bond flex">
+        <dl class="gap-card flex">
           <div class="gap-bond grid min-w-0">
             <dt class="text-muted text-meta">En {{ monthName(reading).toLowerCase() }}</dt>
             <dd
@@ -284,6 +267,30 @@ onBeforeUnmount(() => {
         </dl>
       </div>
 
+      <button
+        v-if="mobile && lineChart.line"
+        type="button"
+        :aria-pressed="expanded"
+        :aria-label="expanded ? 'Volver a la vista compacta' : 'Ver el gráfico completo'"
+        class="border-ctrl-line text-soft outline-accent grid size-11 shrink-0 place-items-center rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
+        @click="expanded = !expanded"
+      >
+        <svg
+          class="size-5"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path :d="expanded ? 'M6 6l12 12M18 6 6 18' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'" />
+        </svg>
+      </button>
+    </header>
+
+    <template v-if="reading && chosen">
       <NeonLineChart
         v-if="lineChart.line"
         v-model:active="active"

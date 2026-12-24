@@ -6,8 +6,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../src/scripts/demo-mode', () => ({ isDemoMode: vi.fn(() => false) }))
 
-import { listAll, openStorage, publishMovementCommands } from '../../helpers/client-storage'
+import {
+  listAll,
+  openStorage,
+  publishMovementCommands,
+  wipeIdbCache,
+  wipeOutbox,
+} from '../../helpers/client-storage'
+import { useBudgetStore } from '../../../src/stores/budget'
 import { useFinancialStateStore } from '../../../src/stores/financial-state'
+import { useGoalsStore } from '../../../src/stores/goals'
+import { useMovementsStore } from '../../../src/stores/movements'
 import { useSettingsStore } from '../../../src/stores/settings'
 import { useSyncStore } from '../../../src/stores/sync'
 
@@ -530,7 +539,7 @@ describe('logout and session expiry preserve queued work', () => {
       'unsent-before-logout',
     )
     db.close()
-    store.detach()
+    await store.dispose()
   })
   it('stops sending after revocation and retains the identity-bound command', async () => {
     const send = vi.fn(async (url: string) =>
@@ -554,6 +563,288 @@ describe('logout and session expiry preserve queued work', () => {
       'preserved-on-revocation',
     )
     db.close()
-    store.detach()
+    await store.dispose()
+  })
+})
+
+describe('las bases se borran desde otra pestaña', () => {
+  const reload = vi.fn()
+
+  beforeEach(() => {
+    vi.stubGlobal('navigator', { onLine: true })
+    vi.stubGlobal('window', Object.assign(new EventTarget(), { location: { reload } }))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        json(url === '/api/bootstrap' ? EMPTY_BOOTSTRAP : { revision: 0, changes: [] }),
+      ),
+    )
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  async function openTab(userId: string) {
+    setActivePinia(createTestPinia())
+    const store = useSyncStore()
+    await store.init(userId)
+    return store
+  }
+
+  it('la pestaña que se queda sin almacenamiento se recarga una sola vez', async () => {
+    const leaving = await openTab('two-tabs')
+    const other = await openTab('two-tabs')
+
+    await leaving.logout()
+
+    expect(reload).toHaveBeenCalledTimes(1)
+    await other.dispose()
+  })
+
+  it('se recarga también si la caché se borra mientras la cola se está abriendo', async () => {
+    const slowQueue = await openStorage('opening-tab')
+    slowQueue.cache.close()
+    slowQueue.outbox.onversionchange = null
+    // The deletion waits for that connection, and the tab's own opening waits for the deletion.
+    const queueWiped = wipeOutbox('opening-tab').catch(() => undefined)
+
+    const opening = openTab('opening-tab')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await wipeIdbCache('opening-tab')
+    slowQueue.outbox.close()
+    await queueWiped
+    await opening.then((store) => store.dispose()).catch(() => undefined)
+
+    expect(reload).toHaveBeenCalled()
+  })
+
+  it('la pestaña que cierra la sesión no se recarga con su propio borrado', async () => {
+    const store = await openTab('single-tab')
+
+    await store.logout()
+
+    expect(reload).not.toHaveBeenCalled()
+  })
+})
+
+describe('editar con la sesión caducada', () => {
+  const ACCOUNT = {
+    id: 'account-1',
+    name: 'Corriente',
+    kind: 'cash',
+    currency: 'EUR',
+    openingBalance: 0,
+    isArchived: false,
+    isManualClose: false,
+    version: 1,
+  }
+  const category = (id: string, name: string, kind: string) => ({
+    id,
+    name,
+    kind,
+    sortOrder: 0,
+    emoji: null,
+    version: 1,
+  })
+  const BOOTSTRAP = {
+    ...EMPTY_BOOTSTRAP,
+    accounts: [ACCOUNT],
+    categories: [
+      category('food', 'Comida', 'expense'),
+      category('leisure', 'Ocio', 'expense'),
+      category('trip', 'Viaje', 'saving'),
+    ],
+  }
+
+  let expired: boolean
+  /** Who holds the browser's session, when it matters; the middleware refuses anyone else. */
+  let signedIn: string | null
+  let offline: boolean
+  let requests: string[]
+  /** What the server took, and from whom. */
+  let sent: Array<{ userId: string | null; entityType: string }>
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-10T10:00:00Z') })
+    vi.stubGlobal('navigator', { onLine: true })
+    setActivePinia(createTestPinia())
+    expired = false
+    signedIn = null
+    offline = false
+    requests = []
+    sent = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        requests.push(url)
+        if (offline) throw new TypeError('Failed to fetch')
+        const userId = new Headers(init?.headers).get('X-Finance-User-Id')
+        if (expired || (signedIn && userId && signedIn !== userId)) {
+          return json({ error: 'Inicia sesión para continuar.' }, 401)
+        }
+        if (url === '/api/session') return json({ user: { id: userId } })
+        if (url === '/api/bootstrap') return json(BOOTSTRAP)
+        if (url.startsWith('/api/changes')) return json({ revision: 0, changes: [] })
+        if (url !== '/api/sync') throw new Error(`unexpected fetch ${url}`)
+        const { commands } = JSON.parse(String(init?.body)) as {
+          commands: Array<{ commandId: string; entityType: string }>
+        }
+        sent.push(...commands.map(({ entityType }) => ({ userId, entityType })))
+        return json({
+          results: commands.map(({ commandId }) => ({ commandId, status: 'noop' })),
+          revision: 0,
+          halted: false,
+        })
+      }),
+    )
+  })
+
+  afterEach(async () => {
+    await useSyncStore().dispose()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  async function queuedTypes(userId: string): Promise<string[]> {
+    const db = await openStorage(userId)
+    try {
+      return (await listAll(db)).map(
+        (entry) => (entry.command as { entityType: string }).entityType,
+      )
+    } finally {
+      db.close()
+    }
+  }
+
+  async function startWithExpiredSession(userId: string) {
+    const store = useSyncStore()
+    await store.init(userId)
+    expired = true
+    await store.syncNow()
+    expect(store.sessionExpired).toBe(true)
+    requests = []
+    return store
+  }
+
+  function editEverything(): void {
+    useBudgetStore().updateBudgetValue('food', 2026, 12, 300)
+    useSettingsStore().renameCategory('leisure', 'Planes')
+    expect(
+      useMovementsStore().addTransaction({
+        date: '2026-12-09',
+        month: 12,
+        type: 'expense',
+        accountId: 'account-1',
+        categoryId: 'food',
+        description: 'Compra',
+        amount: 12,
+      }),
+    ).toBe(true)
+    expect(
+      useMovementsStore().addSubscription({
+        name: 'Música',
+        amount: 10,
+        accountId: 'account-1',
+        categoryId: 'leisure',
+        frequency: 'monthly',
+        firstChargeDate: '2026-12-20',
+      }),
+    ).toBe(true)
+    expect(
+      useGoalsStore().addSavingGoal({ name: 'Japón', categoryId: 'trip', targetAmount: 3000 }),
+    ).toBe(true)
+  }
+
+  const EDITED = ['budgetEntry', 'category', 'goal', 'subscription', 'transaction']
+
+  it('guarda los cambios sin pedir nada al servidor y los envía al volver a entrar', async () => {
+    const store = await startWithExpiredSession('expired-edits')
+
+    editEverything()
+
+    await vi.waitFor(async () =>
+      expect((await queuedTypes('expired-edits')).sort()).toEqual(EDITED),
+    )
+    expect(store.pendingCount).toBe(EDITED.length)
+    await store.syncNow()
+    await store.flush()
+    expect(requests).toEqual([])
+
+    // Signing in again loads the page anew: another client over the same storage.
+    await store.dispose()
+    expired = false
+    setActivePinia(createTestPinia())
+    const back = useSyncStore()
+    await back.init('expired-edits')
+
+    expect(back.sessionExpired).toBe(false)
+    await vi.waitFor(() => expect(sent.map((command) => command.entityType).sort()).toEqual(EDITED))
+    await vi.waitFor(async () => expect(await queuedTypes('expired-edits')).toEqual([]))
+  })
+
+  it('si entra otro usuario, los cambios del primero esperan en su cola y salen solo con él', async () => {
+    const store = await startWithExpiredSession('expired-owner')
+    editEverything()
+    await vi.waitFor(async () => expect(await queuedTypes('expired-owner')).toHaveLength(5))
+
+    expired = false
+    await store.init('someone-else')
+    await store.syncNow()
+
+    expect(sent).toEqual([])
+    expect(await queuedTypes('someone-else')).toEqual([])
+    expect((await queuedTypes('expired-owner')).sort()).toEqual(EDITED)
+    expect(useFinancialStateStore().transactions).toEqual([])
+
+    await store.init('expired-owner')
+    await vi.waitFor(() => expect(sent).toHaveLength(EDITED.length))
+    expect(new Set(sent.map((command) => command.userId))).toEqual(new Set(['expired-owner']))
+  })
+
+  it('al volver a la pestaña se recupera si se entró desde otra, y envía lo guardado', async () => {
+    vi.stubGlobal('window', new EventTarget())
+    const store = await startWithExpiredSession('expired-return')
+    editEverything()
+    await vi.waitFor(async () => expect(await queuedTypes('expired-return')).toHaveLength(5))
+
+    expired = false
+    window.dispatchEvent(new Event('focus'))
+
+    await vi.waitFor(() => expect(sent).toHaveLength(EDITED.length))
+    expect(store.sessionExpired).toBe(false)
+    await vi.waitFor(() => expect(store.syncStatus).toBe('idle'))
+
+    // It listens again: coming back asks for the changes, as before expiring.
+    requests = []
+    window.dispatchEvent(new Event('focus'))
+    await vi.waitFor(() => expect(requests).toContain('/api/changes?since=0'))
+    expect(requests).not.toContain('/api/session')
+  })
+
+  it('al volver a la pestaña sigue caducada si entró otro usuario o no hay red', async () => {
+    vi.stubGlobal('window', new EventTarget())
+    const store = await startWithExpiredSession('expired-other-user')
+    editEverything()
+    await vi.waitFor(async () => expect(await queuedTypes('expired-other-user')).toHaveLength(5))
+
+    expired = false
+    signedIn = 'someone-else'
+    window.dispatchEvent(new Event('focus'))
+    await vi.waitFor(() => expect(requests).toEqual(['/api/session']))
+    await vi.waitFor(() => expect(store.sessionExpired).toBe(true))
+
+    offline = true
+    await vi.waitFor(() => {
+      window.dispatchEvent(new Event('focus'))
+      expect(requests).toEqual(['/api/session', '/api/session'])
+    })
+    expect(store.sessionExpired).toBe(true)
+    expect(sent).toEqual([])
+
+    // Neither attempt spends the way back.
+    signedIn = null
+    offline = false
+    await vi.waitFor(() => {
+      window.dispatchEvent(new Event('focus'))
+      expect(sent).toHaveLength(EDITED.length)
+    })
   })
 })
