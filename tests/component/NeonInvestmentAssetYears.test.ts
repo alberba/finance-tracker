@@ -1,0 +1,70 @@
+import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, expect, it } from 'vitest'
+
+import { groupByYear } from '../../src/neon/sections/investment/movements'
+import NeonInvestmentAssetYears from '../../src/neon/sections/investment/NeonInvestmentAssetYears.vue'
+import type { Transaction } from '../../src/scripts/types'
+import { useFinancialStateStore } from '../../src/stores/financial-state'
+import { makeState } from '../helpers/state'
+
+const buy = (id: string, date: string): Transaction => ({
+  id,
+  date,
+  month: 3,
+  type: 'investment',
+  accountId: 'cash',
+  destinationAccountId: 'fondos',
+  categoryId: 'Fondos',
+  description: 'Compra VWCE',
+  amount: 100,
+  side: 'buy',
+  units: 1,
+  unitPrice: 100,
+  symbol: 'VWCE',
+})
+
+const transactions = [
+  buy('now', '2026-03-10'),
+  buy('old-1', '2025-03-10'),
+  buy('old-2', '2025-02-10'),
+]
+
+beforeEach(() => setActivePinia(createPinia()))
+
+function mountYears() {
+  useFinancialStateStore().replaceState(makeState({ year: 2026, transactions }))
+  const wrapper = mount(NeonInvestmentAssetYears, {
+    props: { years: groupByYear(transactions) },
+  })
+  return {
+    wrapper,
+    shown: () =>
+      wrapper.findAll('[data-asset-movement]').map((row) => row.attributes('data-asset-movement')),
+    olderYear: () => wrapper.get('button[aria-expanded]'),
+    button: (text: string) => wrapper.findAll('button').find((item) => item.text() === text)!,
+  }
+}
+
+it('abre el año más reciente y deja los anteriores plegados con lo que guardan', async () => {
+  const { shown, olderYear } = mountYears()
+  expect(shown()).toEqual(['now'])
+  expect(olderYear().attributes('aria-expanded')).toBe('false')
+  expect(olderYear().text()).toMatch(/2025.*2 operaciones.*Comprado 200,00\s€/)
+
+  await olderYear().trigger('click')
+  expect(olderYear().attributes('aria-expanded')).toBe('true')
+  expect(shown()).toEqual(['now', 'old-1', 'old-2'])
+})
+
+it('«Seleccionar todo» abre los años plegados, y plegar uno suelta sus filas', async () => {
+  const { wrapper, shown, olderYear, button } = mountYears()
+  await wrapper.get('[data-asset-pick]').trigger('click')
+  await button('Seleccionar todo').trigger('click')
+  expect(shown()).toEqual(['now', 'old-1', 'old-2'])
+  expect(wrapper.get('[data-bulk-count]').text()).toContain('3')
+
+  await olderYear().trigger('click')
+  expect(shown()).toEqual(['now'])
+  expect(wrapper.get('[data-bulk-count]').text()).toContain('1')
+})

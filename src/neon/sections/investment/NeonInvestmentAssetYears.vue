@@ -13,9 +13,11 @@ import NeonInvestmentMovementsBar from './NeonInvestmentMovementsBar.vue'
 import type { AssetMovementRow, AssetYear } from './movements'
 
 // The operations of an asset or an instrument by year, newest first: each
-// year with what was bought and sold in it, and a row per movement. The day
+// year with what was bought and sold in it, and a row per movement. The newest
+// year is open; an older one is folded under its heading until asked for. The day
 // leads (in a run of monthly buys it is what tells one row from the next);
-// then the operation and its units at their price, the fee only when one was
+// then its units at their price (the icon tells a buy; a sale, the exception,
+// also says so), the fee only when one was
 // charged, and the total. Wide, a row is one line; narrow (the mobile
 // movements screen), the operation goes under the day and the fee under the
 // total. A row opens the movement's detail to edit or delete it; pressing its
@@ -24,6 +26,28 @@ const props = defineProps<{ years: readonly AssetYear[] }>()
 
 const financialStateStore = useFinancialStateStore()
 const movementsStore = useMovementsStore()
+
+// --- Older years, folded ----------------------------------------------------
+
+const openedYears = ref<string[]>([])
+const shownYears = computed(() =>
+  props.years.map((year, index) => ({
+    ...year,
+    older: index > 0,
+    open: index === 0 || openedYears.value.includes(year.year),
+    count: `${year.rows.length} ${year.rows.length === 1 ? 'operación' : 'operaciones'}`,
+  })),
+)
+
+/** Folding a year lets go of its selected rows: a delete never takes a row out of sight. */
+function toggleYear({ year, rows }: AssetYear): void {
+  if (!openedYears.value.includes(year)) {
+    openedYears.value = [...openedYears.value, year]
+    return
+  }
+  openedYears.value = openedYears.value.filter((opened) => opened !== year)
+  selectedIds.value = selectedIds.value.filter((id) => !rows.some((row) => row.id === id))
+}
 
 function rowLabel(row: AssetMovementRow): string {
   return [row.operation, row.detail, row.day, row.total].filter(Boolean).join(', ')
@@ -80,7 +104,7 @@ watch(undoOpen, (value) => {
 const selectedIds = ref<string[]>([])
 const selecting = computed(() => selectedIds.value.length > 0)
 const allIds = computed(() => props.years.flatMap((year) => year.rows.map((row) => row.id)))
-const allShownSelected = computed(
+const allSelected = computed(
   () => allIds.value.length > 0 && allIds.value.every((id) => selectedIds.value.includes(id)),
 )
 const selectedTransactions = computed(() => {
@@ -107,7 +131,8 @@ function stopSelecting(): void {
   selectedIds.value = []
 }
 
-function selectAllShown(): void {
+function selectAll(): void {
+  openedYears.value = props.years.map((year) => year.year)
   selectedIds.value = [...allIds.value]
 }
 
@@ -141,16 +166,40 @@ watch(
 <template>
   <div class="@container/moves grid min-w-0">
     <p v-if="!years.length" class="text-muted text-note m-0">Aún no hay operaciones apuntadas.</p>
-    <div v-for="year in years" :key="year.year" class="grid" data-asset-year>
-      <div
-        class="gap-x-group gap-y-bond pbe-item [&:not(:first-child)]:mbs-group flex items-baseline justify-between"
-      >
+    <div v-for="year in shownYears" :key="year.year" class="grid" data-asset-year>
+      <h3 v-if="year.older" class="m-0">
+        <button
+          type="button"
+          class="border-line text-muted text-meta outline-accent gap-x-sibling flex min-h-12 w-full items-center border-bs text-start font-bold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2"
+          :aria-expanded="year.open"
+          @click="toggleYear(year)"
+        >
+          <span class="flex-none">
+            <span class="font-extrabold">{{ year.year }}</span> · {{ year.count }}
+          </span>
+          <span class="min-w-0 flex-1 truncate text-end">{{ year.sum }}</span>
+          <svg
+            class="size-4 flex-none motion-safe:transition-transform motion-safe:duration-200"
+            :class="year.open && 'rotate-180'"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
+      </h3>
+      <div v-else class="gap-x-group pbe-item flex items-baseline justify-between">
         <h3 class="text-muted text-meta m-0 flex-none font-extrabold">{{ year.year }}</h3>
         <span class="text-muted text-meta min-w-0 truncate font-bold tabular-nums">
           {{ year.sum }}
         </span>
       </div>
-      <ul class="m-0 list-none p-0">
+      <ul v-if="year.open" class="m-0 list-none p-0">
         <li
           v-for="row in year.rows"
           :key="row.id"
@@ -216,10 +265,14 @@ watch(
             <span
               class="text-meta text-muted min-w-0 truncate font-bold tabular-nums [grid-area:m]"
             >
-              <span :class="row.side === 'sell' ? 'text-soft font-extrabold' : undefined">
-                {{ row.operation }}
-              </span>
-              <template v-if="row.detail"> · {{ row.detail }}</template>
+              <span v-if="row.side === 'buy'" class="sr-only">{{ row.operation }} · </span>
+              <template v-else>
+                <span :class="row.side === 'sell' ? 'text-soft font-extrabold' : undefined">{{
+                  row.operation
+                }}</span>
+                <template v-if="row.detail"> · </template>
+              </template>
+              {{ row.detail }}
               <span
                 v-for="badge in row.provenance"
                 :key="badge"
@@ -272,8 +325,8 @@ watch(
       v-if="selecting"
       class="mbs-group"
       :selected="selectedTransactions"
-      :all-shown-selected="allShownSelected"
-      @select-all="selectAllShown"
+      :all-selected="allSelected"
+      @select-all="selectAll"
       @delete="removeSelected"
       @done="stopSelecting"
     />

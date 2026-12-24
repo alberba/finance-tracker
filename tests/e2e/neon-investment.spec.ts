@@ -385,6 +385,25 @@ test.describe('Inversión', () => {
     await expect(tracker.instrumentTotal).toContainText('1.950,00')
   })
 
+  test('los movimientos de años anteriores están plegados y se abren desde su cabecera', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.goto()
+    await holdVwceInFondos(page)
+    await editScenarioState(page, (state) => {
+      const bought = state.transactions.find((tx) => tx.description === 'Compra 10 VWCE')!
+      state.transactions.push({ ...bought, id: 'e2e-buy-2025', date: '2025-11-12', month: 11 })
+    })
+    await tracker.openInvestment()
+    await tracker.investmentSection.getByRole('button', { name: 'Ver Fondos Indexados' }).click()
+
+    await expect(tracker.investmentMovement('12 feb')).toBeVisible()
+    await expect(tracker.investmentMovement('12 nov')).toHaveCount(0)
+    await tracker.investmentSection.getByRole('button', { name: /^2025 · 1 operación/ }).click()
+    await expect(tracker.investmentMovement('12 nov')).toBeVisible()
+  })
+
   test('edita una compra y elimina varias compras desde los movimientos de una cuenta', async ({
     page,
     tracker,

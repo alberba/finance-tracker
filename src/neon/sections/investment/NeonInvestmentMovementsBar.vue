@@ -7,12 +7,12 @@ import NeonButton from '../../ui/NeonButton.vue'
 import { selectionSummary } from '../transactions/registry-view-model'
 
 // The selection bar of an asset's or instrument's movements list: how many
-// movements are picked and what they add up to, select every row shown, or
+// movements are picked and what they add up to, select them all, or
 // delete the selection after confirming. Only delete applies to investment
 // operations: changing one movement's account or type needs its operation.
 const props = defineProps<{
   selected: readonly Transaction[]
-  allShownSelected: boolean
+  allSelected: boolean
 }>()
 const emit = defineEmits<{ selectAll: []; delete: []; done: [] }>()
 
@@ -63,7 +63,7 @@ watch(
         </span>
       </p>
       <div class="gap-bond flex flex-wrap items-center">
-        <NeonButton :disabled="props.allShownSelected" @click="emit('selectAll')">
+        <NeonButton :disabled="props.allSelected" @click="emit('selectAll')">
           Seleccionar todo
         </NeonButton>
         <button
