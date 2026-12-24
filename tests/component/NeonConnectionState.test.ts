@@ -80,5 +80,7 @@ describe('estado genérico de conexión (#664)', () => {
     const sync = wrapper.findAll('button').find((button) => button.text() === 'Sincronizar ahora')
     expect(sync!.attributes('disabled')).toBeDefined()
     expect(wrapper.text()).toContain('Clave rechazada.')
+    const lastAttempt = wrapper.findAll('dt').find((term) => term.text() === 'Último intento')
+    expect(lastAttempt!.element.closest('details')).toBeNull()
   })
 })

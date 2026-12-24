@@ -3,6 +3,7 @@ import { computed } from 'vue'
 
 import type { IntegrationConnectionState } from '../../../lib/integration-types'
 import NeonButton from '../../ui/NeonButton.vue'
+import NeonDisclosure from '../../ui/NeonDisclosure.vue'
 import {
   connectionCounters,
   connectionStamp,
@@ -11,9 +12,9 @@ import {
   skippedOperationWhen,
 } from './connection-status'
 
-// Generic state of an imported provider connection (#664): status, last
-// attempt, last correct sync, the four counters, skipped records with retry
-// and the attention state. Provider-agnostic: the panel injects its own
+// Generic state of an imported provider connection (#664): status, last correct
+// sync and, when it failed, the error and the last attempt. The skipped records
+// and the counters unfold. Provider-agnostic: the panel injects its own
 // provider-specific notice and passes attributes through to the status label.
 defineOptions({ inheritAttrs: false })
 const props = withDefaults(
@@ -28,6 +29,10 @@ const emit = defineEmits<{ sync: []; retrySkipped: [] }>()
 
 const status = computed(() => connectionStatus(props.connection))
 const counters = computed(() => connectionCounters(props.connection))
+const skippedLabel = computed(() => {
+  const total = props.connection.skipped.length
+  return total === 1 ? '1 omitida' : `${total} omitidas`
+})
 const timeZone = computed(() => connectionTimeZone(props.connection))
 </script>
 
@@ -51,22 +56,12 @@ const timeZone = computed(() => connectionTimeZone(props.connection))
       {{ connection.lastError }}
     </p>
     <dl class="text-note gap-x-group gap-y-item grid grid-cols-[1fr_auto]">
-      <dt class="text-muted">Último intento</dt>
-      <dd class="font-display text-end">{{ connectionStamp(connection.lastAttemptAt) }}</dd>
       <dt class="text-muted">Última sincronización correcta</dt>
       <dd class="font-display text-end">{{ connectionStamp(connection.lastSuccessAt) }}</dd>
-    </dl>
-    <p class="text-muted text-label tracking-label font-extrabold uppercase">
-      En la última sincronización
-    </p>
-    <dl
-      class="gap-sibling grid grid-cols-[repeat(auto-fit,minmax(110px,1fr))]"
-      :aria-label="`En la última ${title.toLowerCase()}`"
-    >
-      <div v-for="counter in counters" :key="counter.label" class="gap-bond grid">
-        <dt class="text-muted text-meta font-bold">{{ counter.label }}</dt>
-        <dd class="font-display text-[22px] font-semibold">{{ counter.value }}</dd>
-      </div>
+      <template v-if="status.alert">
+        <dt class="text-muted">Último intento</dt>
+        <dd class="font-display text-end">{{ connectionStamp(connection.lastAttemptAt) }}</dd>
+      </template>
     </dl>
     <div class="gap-sibling flex flex-wrap items-center">
       <NeonButton
@@ -81,23 +76,37 @@ const timeZone = computed(() => connectionTimeZone(props.connection))
         Reintentar omitidas
       </NeonButton>
     </div>
-    <section
-      v-if="connection.skipped.length"
-      class="gap-item grid"
-      aria-label="Operaciones omitidas"
-    >
-      <h4 class="text-[16px] font-bold">Omitidas pendientes ({{ connection.skipped.length }})</h4>
-      <ul class="gap-item grid">
-        <li
-          v-for="operation in connection.skipped"
-          :key="operation.id"
-          class="border-line text-note gap-bond pbs-item grid border-t"
-        >
-          <span class="font-bold">{{ skippedOperationWhen(operation, timeZone) }}</span>
-          <span class="text-muted font-mono break-all">{{ operation.externalId }}</span>
-          <span>{{ operation.compatibilityReason }}</span>
-        </li>
-      </ul>
+    <section v-if="connection.skipped.length" aria-label="Operaciones omitidas">
+      <NeonDisclosure :label="skippedLabel">
+        <ul class="gap-item grid">
+          <li
+            v-for="operation in connection.skipped"
+            :key="operation.id"
+            class="border-line text-note gap-bond pbs-item grid border-t"
+          >
+            <span class="font-bold">{{ skippedOperationWhen(operation, timeZone) }}</span>
+            <span class="text-muted font-mono break-all">{{ operation.externalId }}</span>
+            <span>{{ operation.compatibilityReason }}</span>
+          </li>
+        </ul>
+      </NeonDisclosure>
     </section>
+    <NeonDisclosure label="Detalles">
+      <div class="gap-group grid">
+        <dl v-if="!status.alert" class="text-note gap-x-group gap-y-item grid grid-cols-[1fr_auto]">
+          <dt class="text-muted">Último intento</dt>
+          <dd class="font-display text-end">{{ connectionStamp(connection.lastAttemptAt) }}</dd>
+        </dl>
+        <dl
+          class="gap-sibling grid grid-cols-[repeat(auto-fit,minmax(110px,1fr))]"
+          :aria-label="`En la última ${title.toLowerCase()}`"
+        >
+          <div v-for="counter in counters" :key="counter.label" class="gap-bond grid">
+            <dt class="text-muted text-meta font-bold">{{ counter.label }}</dt>
+            <dd class="font-display text-[22px] font-semibold">{{ counter.value }}</dd>
+          </div>
+        </dl>
+      </div>
+    </NeonDisclosure>
   </section>
 </template>

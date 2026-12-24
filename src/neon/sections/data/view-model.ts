@@ -4,6 +4,7 @@ import type { OutboxEntry } from '../../../lib/client/outbox'
 import type { SyncEntityType } from '../../../lib/server/sync/command-schemas'
 import type { SyncStatus } from '../../../stores/sync'
 import { providerDisplayName } from '../../providers'
+import { needsResolution } from '../../providers/preview'
 
 // Presentation of Datos (artboard «Datos · 2560 px», #446):
 // what an export contains, the state of the sync with its queue, the steps of
@@ -193,17 +194,6 @@ export interface IntegrationPreviewSummary {
   /** Fresh ones that look like a movement of yours and need a choice. */
   toResolve: number
   incompatible: number
-}
-
-type PreviewOperation = IntegrationPreview['operations'][number]
-
-/** New to the app but alike a movement of yours: the person chooses create or link. */
-export function needsResolution(operation: PreviewOperation): boolean {
-  return (
-    operation.compatibility !== 'incompatible' &&
-    !operation.alreadyImported &&
-    operation.candidates.length > 0
-  )
 }
 
 export function integrationPreviewSummary(preview: IntegrationPreview): IntegrationPreviewSummary {

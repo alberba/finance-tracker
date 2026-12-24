@@ -149,7 +149,7 @@ describe('Bitvavo panel after the first import', () => {
     expect(syncNow.attributes('disabled')).toBeDefined()
   })
 
-  it('shows the automatic occurrence proposal and the already linked state in the preview', async () => {
+  it('keeps in sight only what needs a decision in the preview and folds the rest with its outcome', async () => {
     state = {
       ...base,
       imported: false,
@@ -167,6 +167,24 @@ describe('Bitvavo panel after the first import', () => {
       from: 0,
       to: 1,
       operations: [
+        {
+          externalId: 'ext-review',
+          executedAt: '2026-02-01T10:00:00.000Z',
+          timeZone: 'Europe/Madrid',
+          side: 'buy',
+          instrumentId: 'inst-btc',
+          symbol: 'BTC',
+          quantity: '1',
+          unitPrice: '100',
+          fee: '1',
+          amount: '101',
+          currency: 'EUR',
+          compatibility: 'compatible',
+          compatibilityReason: null,
+          candidates: [{ id: 'tx-1', description: 'Compra manual', date: '2026-02-01' }],
+          alreadyImported: false,
+          suggestion: 'review',
+        },
         {
           externalId: 'ext-linked',
           executedAt: '2026-03-01T10:00:00.000Z',
@@ -243,5 +261,9 @@ describe('Bitvavo panel after the first import', () => {
     expect(wrapper.get('[data-preview-suggestion="link_occurrence"]').text()).toContain(
       'Se vinculará a la ocurrencia recurrente: Compra BTC',
     )
+    const section = wrapper.get('[aria-label="Vista previa Bitvavo"]')
+    expect(section.get('select').element.closest('details')).toBeNull()
+    expect(section.get('details').attributes('open')).toBeUndefined()
+    expect(section.get('details').findAll('[data-preview-suggestion]')).toHaveLength(2)
   })
 })

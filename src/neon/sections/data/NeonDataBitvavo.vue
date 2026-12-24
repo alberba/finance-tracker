@@ -2,7 +2,11 @@
 import { computed, onMounted } from 'vue'
 
 import { useBitvavoImport } from '../../../composables/useBitvavoImport'
-import { automaticPreviewProposals, previewCandidateText } from '../../providers/preview'
+import {
+  automaticPreviewProposals,
+  needsResolution,
+  previewCandidateText,
+} from '../../providers/preview'
 import type { IntegrationPreviewOperation } from '../../../lib/integration-types'
 import { dateInZone, formatLongDate, formatShortDate } from '../../../lib/format'
 import { getPathFromSection } from '../../../scripts/app/dashboard-section-routing'
@@ -12,7 +16,6 @@ import {
   integrationPreviewDetail,
   integrationPreviewHeadline,
   integrationPreviewSummary,
-  needsResolution,
 } from './view-model'
 
 // The Bitvavo origin of the import flow: the account must be connected in

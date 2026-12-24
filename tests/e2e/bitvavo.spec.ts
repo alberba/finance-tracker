@@ -60,6 +60,7 @@ test('imports a closed preview, retains exact data after reload and synchronizes
     await bitvavo.open()
     await bitvavo.connect(accountId)
     await bitvavo.preview()
+    await bitvavo.panel.getByText('Ver 2 operaciones', { exact: true }).click()
     await expect(bitvavo.panel.getByText('0,00008878285', { exact: true })).toBeVisible()
     await bitvavo.confirm()
     await bitvavo.close()
@@ -166,7 +167,8 @@ test('keeps synchronizing after the first import and recovers from a revoked key
     // Warning: the non-EUR purchase is skipped with its identity and reason.
     await expect(bitvavo.status).toHaveText('Sincronizada con omitidas')
     const skipped = bitvavo.panel.getByRole('region', { name: 'Operaciones omitidas' })
-    await expect(skipped).toContainText('example-usd')
+    await skipped.getByText('1 omitida', { exact: true }).click()
+    await expect(skipped.getByText('example-usd')).toBeVisible()
     await expect(skipped).toContainText('Precio y comisión deben estar en EUR.')
 
     await bitvavo.syncNow()

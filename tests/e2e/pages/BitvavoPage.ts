@@ -26,7 +26,9 @@ export class BitvavoPage {
     await this.panel.getByLabel('Secreto API').fill('test-secret')
     await this.panel.getByLabel('Cuenta de destino').selectOption(accountId)
     await this.panel.getByLabel('Fecha inicial').fill('2019-01-01')
-    await this.panel.getByLabel('Zona horaria').fill('Europe/Madrid')
+    const timeZone = this.panel.getByLabel('Zona horaria')
+    if (!(await timeZone.isVisible())) await this.panel.getByText('Opciones avanzadas').click()
+    await timeZone.fill('Europe/Madrid')
     await this.panel.getByRole('button', { name: 'Validar y guardar conexión' }).click()
     await expect(this.panel.getByRole('button', { name: 'Preparar vista previa' })).toBeVisible()
   }
@@ -36,7 +38,9 @@ export class BitvavoPage {
   async previewFor(buys: number, sells: number) {
     await this.panel.getByRole('button', { name: 'Preparar vista previa' }).click()
     await expect(
-      this.panel.getByRole('heading', { name: `${buys} compras · ${sells} ventas` }),
+      this.panel.getByRole('heading', {
+        name: `${buys} ${buys === 1 ? 'compra' : 'compras'} · ${sells} ${sells === 1 ? 'venta' : 'ventas'}`,
+      }),
     ).toBeVisible()
   }
   async confirm() {
@@ -61,6 +65,7 @@ export class BitvavoPage {
     await expect(this.notice).toContainText('Conexión validada')
   }
   async disconnect() {
+    await this.panel.getByText('Actualizar conexión', { exact: true }).click()
     await this.panel.getByRole('button', { name: 'Desconectar Bitvavo' }).click()
     const dialog = this.page.getByRole('alertdialog', { name: '¿Desconectar Bitvavo?' })
     await dialog.getByRole('button', { name: 'Desconectar', exact: true }).click()

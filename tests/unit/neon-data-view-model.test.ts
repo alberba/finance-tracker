@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { IntegrationPreview } from '../../src/lib/integration-types'
 import type { OutboxEntry } from '../../src/lib/client/outbox'
+import { needsResolution } from '../../src/neon/providers/preview'
 import {
   integrationConfirmLabel,
   integrationPreviewDetail,
@@ -10,7 +11,6 @@ import {
   integrationPreviewSummary,
   canSyncNow,
   lastImportNote,
-  needsResolution,
   queueRows,
   queueToggleLabel,
   sinceLabel,
