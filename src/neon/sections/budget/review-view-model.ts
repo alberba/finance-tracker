@@ -55,7 +55,7 @@ export interface Suggestion {
   mode: DecisionMode
   /** The amount suggested for «up» and «down»; the plan for «keep». */
   amount: number
-  /** «Bajar a 45 € · media 43 €»; only the average for «keep». */
+  /** «Sugerencia: 45 € · media 43 €»; only the average for «keep». */
   text: string
 }
 
@@ -108,7 +108,7 @@ export function suggest(plan: number, average: number): Suggestion {
     return {
       mode: 'up',
       amount,
-      text: `Subir a ${wholeEuros(amount)} · media ${wholeEuros(average)}`,
+      text: `Sugerencia: ${wholeEuros(amount)} · media ${wholeEuros(average)}`,
     }
   }
   if (average < plan * 0.8) {
@@ -116,7 +116,7 @@ export function suggest(plan: number, average: number): Suggestion {
     return {
       mode: 'down',
       amount,
-      text: `Bajar a ${wholeEuros(amount)} · media ${wholeEuros(average)}`,
+      text: `Sugerencia: ${wholeEuros(amount)} · media ${wholeEuros(average)}`,
     }
   }
   return { mode: 'keep', amount: plan, text: `Media ${wholeEuros(average)}` }

@@ -21,7 +21,7 @@ import {
 // «Revisar {mes}» in the mobile frame (artboard «Presupuesto · móvil · Pixel
 // 10», #434): how the closed month ended, one card per category whose budget
 // the suggestions would change (leave it or accept it, or open it to choose),
-// the ones that are in order folded away, and «Aplicar» docked at the bottom.
+// the ones that went over anyway as rows, the ones in order folded away, and «Aplicar» docked at the bottom.
 // The decisions and what applying writes are the desktop screen's.
 const screens = useNeonBudgetScreens()
 const review = useReviewSession()
@@ -29,7 +29,10 @@ const {
   position,
   categories,
   exceptions,
+  overspent,
   inOrder,
+  showInOrder,
+  inOrderShown,
   monthName,
   monthLower,
   from,
@@ -38,7 +41,10 @@ const {
   decisions,
 } = review
 
-const showInOrder = ref(false)
+const rowLists = computed(() => [
+  { key: 'overspent', folds: false, categories: overspent.value },
+  { key: 'in-order', folds: true, categories: inOrderShown.value },
+])
 const sheetCategoryId = ref<string | null>(null)
 const sheetOpen = computed({
   get: () => sheetCategoryId.value !== null,
@@ -60,7 +66,7 @@ const verdict = computed(() => {
   const under = diff < -0.005
   const over = diff > 0.005
   return {
-    figure: over ? `+${formatMoney(diff)}` : formatMoney(diff),
+    figure: formatMoney(Math.abs(diff)),
     note: `${under ? 'por debajo de' : over ? 'por encima de' : 'en'} los ${formatMoney(plan)} presupuestados`,
     tone: over ? 'text-loss' : under ? 'text-gain' : 'text-text',
   }
@@ -221,8 +227,9 @@ const segment =
         </li>
       </ul>
 
-      <section v-if="inOrder.length" class="grid">
+      <section v-for="list in rowLists" :key="list.key" class="grid empty:hidden">
         <button
+          v-if="list.folds && inOrder.length"
           type="button"
           class="text-text outline-accent gap-sibling flex min-h-14 items-center justify-between text-[16px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2"
           :aria-expanded="showInOrder"
@@ -233,8 +240,12 @@ const segment =
             showInOrder ? 'Ocultar' : 'Ver'
           }}</span>
         </button>
-        <ol v-if="showInOrder" class="grid">
-          <li v-for="category in inOrder" :key="category.categoryId" class="border-line border-t">
+        <ol v-if="list.categories.length" class="grid">
+          <li
+            v-for="category in list.categories"
+            :key="category.categoryId"
+            class="border-line border-t"
+          >
             <button
               type="button"
               class="text-text outline-accent gap-sibling py-item grid min-h-15 w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center text-start focus-visible:outline-2 focus-visible:-outline-offset-2"

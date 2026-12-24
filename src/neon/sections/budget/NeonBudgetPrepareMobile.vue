@@ -261,7 +261,7 @@ const iconButton =
               <span
                 class="rounded-pill block h-full"
                 :class="group.swatch"
-                :style="{ width: `${groupTotal(group.type)?.share ?? 0}%` }"
+                :style="{ width: `${Math.min(groupTotal(group.type)?.share ?? 0, 100)}%` }"
               ></span>
             </span>
             <span class="text-muted truncate text-[13px]">

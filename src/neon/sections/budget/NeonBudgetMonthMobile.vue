@@ -112,7 +112,13 @@ function dash(fill: number): string {
     </div>
     <div class="gap-sibling flex">
       <NeonButton class="flex-1" @click="screens.go('review')">Revisar</NeonButton>
-      <NeonButton class="flex-1" variant="primary" @click="review.acceptAll">Aceptar</NeonButton>
+      <NeonButton
+        v-if="review.from.value"
+        class="flex-1"
+        variant="primary"
+        @click="review.acceptAll"
+        >Aceptar</NeonButton
+      >
     </div>
   </section>
   <div

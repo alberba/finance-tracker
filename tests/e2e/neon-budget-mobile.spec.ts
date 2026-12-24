@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { seedReviewInOrder } from './budget-review'
 import { test, expect } from './fixtures'
 import { expectSyncCommand } from './pages/sync'
 import { editScenarioState } from './seed-sync'
@@ -60,6 +61,30 @@ test('revisa el mes categoría a categoría y aplica los cambios', async ({ page
   await expect(
     section(page).getByRole('status').filter({ hasText: 'Febrero revisado' }),
   ).toBeVisible()
+})
+
+test('la revisión deja a la vista la que se pasó y las que ya tienen decisión', async ({
+  page,
+  tracker,
+}) => {
+  await tracker.goto()
+  await seedReviewInOrder(page)
+  await tracker.openBudget()
+  await closingCard(page).getByRole('button', { name: 'Revisar' }).click()
+
+  const row = (name: string) => section(page).getByRole('button', { name: new RegExp(`^${name}`) })
+  const fold = section(page).getByRole('button', { name: /en orden/ })
+  await expect(row('Salud')).toBeVisible()
+  await expect(row('Regalo')).toBeHidden()
+
+  await fold.click()
+  await row('Regalo').click()
+  const panel = page.getByRole('dialog', { name: 'Regalo' })
+  await panel.getByRole('button', { name: 'Subir' }).click()
+  await panel.getByRole('button', { name: 'Listo' }).click()
+  await fold.click()
+  await expect(fold).toHaveAttribute('aria-expanded', 'false')
+  await expect(row('Regalo')).toContainText('→')
 })
 
 test('prepara el mes, consulta suscripciones y vuelve al borrador para guardarlo', async ({

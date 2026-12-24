@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 
 import { formatMoney } from '../../../lib/format'
 import { monthIndex } from '../../../lib/month'
@@ -18,6 +18,9 @@ const screens = useNeonBudgetScreens()
 const {
   position,
   categories,
+  inOrder,
+  showInOrder,
+  inOrderShown,
   monthLower,
   from,
   totals,
@@ -35,15 +38,14 @@ const {
 } = useReviewSession()
 
 // The categories with nothing to decide fold away at the end, unless they went over this month.
-const showInOrder = ref(false)
-const lists = computed(() => {
-  const pending = categories.value.filter((c) => c.suggestion.mode !== 'keep' || c.overBudget)
-  const inOrder = categories.value.filter((c) => !pending.includes(c))
-  return [
-    { key: 'pending', folds: false, categories: pending },
-    { key: 'in-order', folds: true, categories: inOrder },
-  ].filter((list) => list.categories.length)
-})
+const lists = computed(() => [
+  {
+    key: 'pending',
+    folds: false,
+    categories: categories.value.filter((c) => !inOrder.value.includes(c)),
+  },
+  { key: 'in-order', folds: true, categories: inOrderShown.value },
+])
 
 function barClass(kind: 'over' | 'closed' | 'normal'): string {
   return kind === 'over' ? 'bg-loss' : kind === 'closed' ? 'bg-soft' : 'bg-neutral-bar'
@@ -107,21 +109,18 @@ function barClass(kind: 'over' | 'closed' | 'normal'): string {
         <div class="gap-sibling grid min-w-0">
           <template v-for="list in lists" :key="list.key">
             <button
-              v-if="list.folds"
+              v-if="list.folds && inOrder.length"
               type="button"
               class="text-text outline-accent gap-sibling px-card flex min-h-14 items-center justify-between text-[16px] font-extrabold focus-visible:outline-2 focus-visible:-outline-offset-2"
               :aria-expanded="showInOrder"
               @click="showInOrder = !showInOrder"
             >
-              <span>{{ list.categories.length }} en orden</span>
+              <span>{{ inOrder.length }} en orden</span>
               <span class="text-muted text-[14px] font-bold">{{
                 showInOrder ? 'Ocultar' : 'Ver'
               }}</span>
             </button>
-            <ol
-              v-if="!list.folds || showInOrder"
-              class="gap-sibling m-0 grid min-w-0 list-none p-0"
-            >
+            <ol v-if="list.categories.length" class="gap-sibling m-0 grid min-w-0 list-none p-0">
               <li
                 v-for="category in list.categories"
                 :key="category.categoryId"
