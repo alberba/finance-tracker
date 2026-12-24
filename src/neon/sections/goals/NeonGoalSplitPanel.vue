@@ -4,7 +4,8 @@ import { computed, reactive, ref, watch } from 'vue'
 import { formatNumber } from '../../../lib/format'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
-import { clampAmount, MAX_MONTHLY, parseAmount, splitView, type GoalPlan } from './view-model'
+import { parseMoneyInput } from '../../../lib/number'
+import { clampAmount, MAX_MONTHLY, splitView, type GoalPlan } from './view-model'
 
 // «Repartir el ahorro»: what is saved each month (the saving budget of this
 // month, to start with) shared among the goals, ten euros at a time or typed.
@@ -38,7 +39,7 @@ watch(
 )
 
 const totalAmount = computed(() => {
-  return clampAmount(parseAmount(total.value), MAX_MONTHLY)
+  return clampAmount(parseMoneyInput(total.value), MAX_MONTHLY)
 })
 const view = computed(() => splitView(props.plans, shares, totalAmount.value, props.today))
 
@@ -57,7 +58,7 @@ function step(id: string, delta: number): void {
 
 function type(id: string, text: string): void {
   drafts[id] = text
-  const value = parseAmount(text)
+  const value = parseMoneyInput(text)
   shares[id] = Math.round(clampAmount(value, MAX_MONTHLY))
 }
 

@@ -4,7 +4,6 @@ import { categoryById, categoryNameOf } from '../../../lib/categories'
 import { savingGoals } from '../../../lib/goals'
 import { formatMonthName, formatNumber } from '../../../lib/format'
 import { asMonth } from '../../../lib/month'
-import { parseDecimal } from '../../../lib/number'
 import type { State } from '../../../scripts/types'
 
 // Objetivos (artboard «Objetivos · 2560 px», #441): one
@@ -332,14 +331,4 @@ export function newGoalFit(
   return needed <= free
     ? { needed, text: `Te cabe: ${left}.`, fits: true }
     : { needed, text: `No te cabe: ${left} y faltan ${wholeEuros(needed - free)}.`, fits: false }
-}
-
-/**
- * An amount typed in a goal field. Goals are written in whole euros with the
- * thousands dotted («3.600»), so a dot before groups of three digits is a
- * thousands mark; anything else reads as `parseDecimal` reads it.
- */
-export function parseAmount(text: string): number {
-  const compact = String(text).trim().replace(/\s/g, '')
-  return parseDecimal(/^\d{1,3}(\.\d{3})+$/.test(compact) ? compact.replace(/\./g, '') : compact)
 }

@@ -5,7 +5,7 @@ import { useToast } from '../../composables/useToast'
 import { formatMonthName, formatShortDate, formatWeekdayDate } from '../../lib/format'
 import { monthFromDate } from '../../lib/month'
 import { toUnitPriceDecimal } from '../../lib/money'
-import { parseDecimal } from '../../lib/number'
+import { formatDecimalInput, parseDecimal, parseMoneyInput } from '../../lib/number'
 import { categoryNameOf } from '../../lib/categories'
 import { computeInvestmentMovement } from '../../scripts/investment-movements'
 import type { InvestmentSide, PendingMovement, TransactionType } from '../../scripts/types'
@@ -113,10 +113,10 @@ export function useEntryForm(hooks: EntryFormHooks) {
   const calcResult = computed(() => {
     const term = calcTerms.value[0]
     if (!term) return null
-    const left = parseDecimal(term.amount)
+    const left = parseMoneyInput(term.amount)
     // An operator with nothing typed after it does not count yet.
     if (!form.amount) return left
-    const right = parseDecimal(form.amount)
+    const right = parseMoneyInput(form.amount)
     if (term.op === '+') return left + right
     if (term.op === '−') return left - right
     if (term.op === '×') return left * right
@@ -217,7 +217,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
       symbol: '',
       units: parseDecimal(form.units) || 0,
       unitPrice: parseDecimal(form.unitPrice) || 0,
-      fee: parseDecimal(form.fee) || 0,
+      fee: parseMoneyInput(form.fee) || 0,
     })
     return Math.abs(operation.signedAmount)
   })
@@ -366,7 +366,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
       return
     }
     if (isTrade(previous) && investmentTotal.value > 0) {
-      form.amount = String(investmentTotal.value)
+      form.amount = formatDecimalInput(investmentTotal.value)
     }
     if (assets.some((option) => option.value === form.accountId)) {
       form.accountId = accounts[0]?.value ?? ''
@@ -403,7 +403,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
   function fillFromPending(item: PendingMovement): void {
     filling = true
     form.type = item.type || 'expense'
-    form.amount = String(item.amount)
+    form.amount = formatDecimalInput(item.amount)
     form.description = item.description
     form.categoryId = item.categoryId ?? ''
     form.accountId = item.accountId
@@ -414,7 +414,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
     form.instrumentId = item.instrumentId ?? ''
     form.units = String(item.units ?? 0)
     form.unitPrice = toUnitPriceDecimal(item.unitPrice ?? 0)
-    form.fee = String(item.fee ?? 0)
+    form.fee = formatDecimalInput(item.fee ?? 0)
     form.time = item.time ?? ''
     // The type watcher runs in the next flush; it must still see the flag.
     void nextTick(() => (filling = false))
@@ -422,7 +422,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
 
   /** The amount as the store keeps it (no thousands dots) from what the full screen shows. */
   function fromShown(shown: string): string {
-    return /^\d{1,3}(?:\.\d{3})+(?:,\d*)?$/.test(shown)
+    return /^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d*)?$/.test(shown)
       ? shown.replaceAll('.', '')
       : shown.replace('.', ',')
   }
@@ -436,7 +436,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
     }
     settleCalc()
     if (!hooks.validateDate()) return
-    const amount = parseDecimal(form.amount)
+    const amount = parseMoneyInput(form.amount)
     const added = movementsStore.addTransaction({
       date: form.date || todayISO(),
       month: form.month,
@@ -464,7 +464,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
       closeEntrySheet()
       return
     }
-    const amount = parseDecimal(form.amount)
+    const amount = parseMoneyInput(form.amount)
     const outcome = await recurringStore.confirmPending(id, {
       type: form.type,
       date: form.date,
@@ -478,7 +478,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
       side: form.side,
       units: parseDecimal(form.units) || 0,
       unitPrice: parseDecimal(form.unitPrice) || 0,
-      fee: parseDecimal(form.fee) || 0,
+      fee: parseMoneyInput(form.fee) || 0,
       time: form.time,
     })
     if (!outcome.accepted) {

@@ -2,7 +2,7 @@
 import { computed, reactive, watch } from 'vue'
 
 import { formatNumber } from '../../../lib/format'
-import { round2 } from '../../../lib/number'
+import { parseMoneyInput, round2 } from '../../../lib/number'
 
 import type { Category, Goal } from '../../../scripts/types'
 import NeonButton from '../../ui/NeonButton.vue'
@@ -11,7 +11,6 @@ import {
   MAX_TARGET,
   monthLabel,
   newGoalFit,
-  parseAmount,
   WHEN_OPTIONS,
   wholeEuros,
   yearMonth,
@@ -65,7 +64,7 @@ watch(
   { immediate: true },
 )
 
-const target = computed(() => parseAmount(form.amount))
+const target = computed(() => parseMoneyInput(form.amount))
 const name = computed(() => form.name.trim())
 // A new category takes the goal's name; one by that name already is the same category.
 const existingByName = computed(() =>

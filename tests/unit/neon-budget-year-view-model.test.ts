@@ -315,6 +315,7 @@ describe('plan panel', () => {
 describe('drafts', () => {
   it('parses Spanish and plain decimals and takes a blank as zero', () => {
     expect(parseDraft('64,32')).toBe(64.32)
+    expect(parseDraft('1.250')).toBe(1250)
     expect(parseDraft('1.250,5')).toBe(1250.5)
     expect(parseDraft('123.45')).toBe(123.45)
     expect(parseDraft('  ')).toBe(0)

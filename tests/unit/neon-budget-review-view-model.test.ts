@@ -146,6 +146,7 @@ describe('decisions', () => {
 
   it('takes the typed amount, or the default when it is not a number', () => {
     expect(decisionAmount(supermarket, { mode: 'up', draft: '450,5' })).toBe(450.5)
+    expect(decisionAmount(supermarket, { mode: 'up', draft: '1.250' })).toBe(1250)
     expect(decisionAmount(supermarket, { mode: 'up', draft: 'abc' })).toBe(480)
     expect(decisionAmount(supermarket, { mode: 'keep', draft: '999' })).toBe(400)
     expect(decisionAmount(supermarket, undefined)).toBe(400)

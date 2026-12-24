@@ -2,7 +2,7 @@
 import { computed, reactive, ref, shallowRef } from 'vue'
 
 import { useMediaQuery } from '../../../composables/useMediaQuery'
-import { parseDecimal } from '../../../lib/number'
+import { parseMoneyInput } from '../../../lib/number'
 import type { Subscription, SubscriptionFrequency } from '../../../scripts/types'
 import { categoryNameOf } from '../../../lib/categories'
 import { todayISO } from '../../../scripts/utils'
@@ -140,7 +140,7 @@ function startEdit(): void {
 }
 
 function amount(): number {
-  const value = parseDecimal(form.amount)
+  const value = parseMoneyInput(form.amount)
   return Number.isFinite(value) ? value : 0
 }
 

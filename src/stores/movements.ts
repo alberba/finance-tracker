@@ -54,7 +54,7 @@ import {
   todayISO,
   uid,
 } from '../scripts/utils'
-import { parseDecimal } from '../lib/number'
+import { parseDecimal, parseMoneyInput } from '../lib/number'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
 import { useUiStore } from './ui'
@@ -125,7 +125,7 @@ function keepsOperation(
     edited.side === existing.side &&
     parseDecimal(edited.units) === Number(existing.units) &&
     parseDecimal(edited.unitPrice) === Number(existing.unitPrice) &&
-    parseDecimal(edited.fee) === round2(existing.fee)
+    parseMoneyInput(edited.fee) === round2(existing.fee)
   )
 }
 
@@ -437,7 +437,7 @@ export const useMovementsStore = defineStore('movements', () => {
             symbol,
             units: parseDecimal(editedOperation.units),
             unitPrice: parseDecimal(editedOperation.unitPrice),
-            fee: parseDecimal(editedOperation.fee),
+            fee: parseMoneyInput(editedOperation.fee),
             currency: exchange?.currency ?? baseCurrency,
             exchangeRate: exchange?.rate,
           })

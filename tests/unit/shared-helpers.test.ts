@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { getInvestmentBuckets } from '../../src/domain/investment/buckets'
-import { formatDecimalInput, parseDecimal, round2 } from '../../src/lib/number'
+import { formatMoney } from '../../src/lib/format'
+import { formatDecimalInput, parseDecimal, parseMoneyInput, round2 } from '../../src/lib/number'
 
 describe('shared helpers', () => {
   it('agrupa fondos y cripto usando el calculador recibido', () => {
@@ -40,9 +41,36 @@ describe('parseDecimal', () => {
   })
 })
 
-describe('formatDecimalInput', () => {
-  it('writes the amount with a decimal comma, ready to parse back', () => {
-    expect(formatDecimalInput(64.32)).toBe('64,32')
-    expect(parseDecimal(formatDecimalInput(1250.5))).toBe(1250.5)
+describe('parseMoneyInput', () => {
+  it.each([
+    ['1.250', 1250],
+    ['1.250.000', 1_250_000],
+    ['1.250,50', 1250.5],
+    ['1250,5', 1250.5],
+    ['-1.250', -1250],
+    ['1 250 €', 1250],
+    ['8,611.86', 8611.86],
+    ['12.5', 12.5],
+    ['1250.40', 1250.4],
+    ['0.500', 0.5],
+    ['1,250', 1.25],
+  ])('reads «%s» as money', (text, value) => {
+    expect(parseMoneyInput(text)).toBe(value)
   })
+
+  it.each(['', '  ', 'doce', '1.250.50', '8,61.86', '1,2,3'])('is NaN for «%s»', (text) => {
+    expect(parseMoneyInput(text)).toBeNaN()
+  })
+
+  it('leaves the dot of a unit price, a quantity or a rate as a decimal', () => {
+    expect(parseDecimal('1.250')).toBe(1.25)
+  })
+
+  it.each([0, 0.5, 1.23, 64.32, 1250, 1250.5, 1_234_567.89, -1250.5])(
+    'reads back %d as an amount field shows it',
+    (amount) => {
+      expect(parseMoneyInput(formatDecimalInput(amount))).toBe(amount)
+      expect(parseMoneyInput(formatMoney(amount))).toBe(amount)
+    },
+  )
 })

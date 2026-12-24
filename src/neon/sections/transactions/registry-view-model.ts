@@ -27,7 +27,7 @@ import {
 } from '../../../lib/format'
 import { providerDisplayName } from '../../providers'
 import { ALL_MONTHS, type Month } from '../../../lib/month'
-import { parseDecimal, round2 } from '../../../lib/number'
+import { parseMoneyInput, round2 } from '../../../lib/number'
 import { categoryNameOf as resolveCategoryName } from '../../../lib/categories'
 import {
   TRANSACTION_TYPES,
@@ -69,7 +69,7 @@ export function categoryName(tx: Transaction, categories: readonly Category[] = 
 
 function amountBound(text: string): number | null {
   if (!text.trim()) return null
-  const value = parseDecimal(text)
+  const value = parseMoneyInput(text)
   return Number.isFinite(value) ? value : null
 }
 

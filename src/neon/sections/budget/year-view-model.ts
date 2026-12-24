@@ -13,7 +13,7 @@ import {
   formatWholeAmount,
 } from '../../../lib/format'
 import { ALL_MONTHS, asMonth, atMonth, type Month } from '../../../lib/month'
-import { parseDecimal, round2 } from '../../../lib/number'
+import { parseMoneyInput, round2 } from '../../../lib/number'
 import type { Tone } from '../../../lib/tone'
 import { MOVEMENT_TYPES } from '../../../domain/transactions/movement-types'
 import type { BudgetType } from '../../../scripts/types'
@@ -542,7 +542,7 @@ export function planReference(cell: BudgetCell): string {
 /** The amount a field holds: blank is 0; null when it is not a non-negative number. */
 export function parseDraft(text: string): number | null {
   if (text.trim() === '') return 0
-  const value = parseDecimal(text)
+  const value = parseMoneyInput(text)
   return Number.isFinite(value) && value >= 0 ? round2(value) : null
 }
 

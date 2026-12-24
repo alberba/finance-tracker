@@ -2,7 +2,6 @@ import { computed, toRefs, watch } from 'vue'
 
 import { formatMonthName } from '../../../lib/format'
 import { asMonth } from '../../../lib/month'
-import { parseDecimal } from '../../../lib/number'
 import { useBudgetStore } from '../../../stores/budget'
 import { useNeonBudgetScreens } from './budget-screens'
 import {
@@ -20,6 +19,7 @@ import {
   startOptions,
   type StartMode,
 } from './prepare-view-model'
+import { parseDraft } from './year-view-model'
 
 /**
  * The state of «Hacer el presupuesto»: the plan of next month, the value of
@@ -100,8 +100,8 @@ export function usePrepareSession() {
   function onInput(key: string, event: Event): void {
     const raw = (event.target as HTMLInputElement).value
     drafts.value = { ...drafts.value, [key]: raw }
-    const number = raw.trim() === '' ? 0 : parseDecimal(raw)
-    if (Number.isFinite(number) && number >= 0) edited.value = { ...edited.value, [key]: number }
+    const value = parseDraft(raw)
+    if (value !== null) edited.value = { ...edited.value, [key]: value }
     confirmation.value = ''
   }
 

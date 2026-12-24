@@ -66,6 +66,12 @@ const LEDGER = {
 }
 
 describe('extra filters', () => {
+  it('reads «1.000» in the range as a thousand', () => {
+    const matches = extraMatcher({ ...NO_EXTRA_FILTERS, min: '1.000' })
+    expect(matches(tx('a', '2026-10-01', 'expense', 1000))).toBe(true)
+    expect(matches(tx('b', '2026-10-01', 'expense', 999))).toBe(false)
+  })
+
   it('keeps the exact day and the amount range, inclusive, by the absolute amount', () => {
     const matches = extraMatcher({ date: '', min: '10', max: '64,32' })
     expect(matches(tx('a', '2026-10-01', 'expense', 64.32))).toBe(true)

@@ -5,7 +5,7 @@ import type { ExchangeInput } from '../../domain/investment/operation-exchange'
 import { runClientHttp } from '../../lib/client/runtime'
 import { formatDecimal, formatMoney, formatUnitPrice } from '../../lib/format'
 import { toUnitPriceDecimal } from '../../lib/money'
-import { parseDecimal } from '../../lib/number'
+import { parseDecimal, parseMoneyInput } from '../../lib/number'
 import type { OperationExchange } from '../../lib/operation'
 import { computeInvestmentMovement } from '../../scripts/investment-movements'
 import type { InvestmentSide } from '../../scripts/types'
@@ -108,7 +108,7 @@ export function useOperationMoney(form: OperationMoneyForm) {
       units: parseDecimal(form.units) || 0,
       unitPrice: parseDecimal(form.unitPrice) || 0,
       // An opening pays none: the store does not keep it either.
-      fee: opening ? 0 : parseDecimal(form.fee) || 0,
+      fee: opening ? 0 : parseMoneyInput(form.fee) || 0,
     }
     const exchangeRate = foreign.value ? typedRate.value : 1
     const compute = (side: InvestmentSide, by: number) =>

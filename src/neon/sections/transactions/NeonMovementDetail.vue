@@ -3,7 +3,7 @@ import { computed, reactive, ref, useTemplateRef, watch } from 'vue'
 
 import type { Month } from '../../../lib/month'
 import { formatLongDate, formatStamp } from '../../../lib/format'
-import { formatDecimalInput, parseDecimal } from '../../../lib/number'
+import { formatDecimalInput, parseMoneyInput } from '../../../lib/number'
 import { currencyCodes } from '../../../lib/currencies'
 import { categoryNameOf } from '../../../lib/categories'
 import { isTrade } from '../../../domain/transactions/movement-types'
@@ -171,7 +171,7 @@ function save(): void {
   const movement = props.movement
   if (!movement) return
   if (!locked.value && !datePicker.value?.validate()) return
-  const amount = parseDecimal(form.amount)
+  const amount = parseMoneyInput(form.amount)
   const trade = isTradeMovement.value
   const saved = movementsStore.saveEdit(movement.id, {
     date: locked.value ? movement.date : form.date,

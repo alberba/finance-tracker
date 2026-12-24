@@ -7,7 +7,7 @@ import { openingDate } from '../../domain/investment/opening'
 import { currencyCodes } from '../../lib/currencies'
 import type { Month } from '../../lib/month'
 import { toUnitPriceDecimal } from '../../lib/money'
-import { parseDecimal } from '../../lib/number'
+import { parseDecimal, parseMoneyInput } from '../../lib/number'
 import type { InvestmentSide } from '../../scripts/types'
 import { monthFromISO, todayISO } from '../../scripts/utils'
 import { providerAccountRuleFor } from '../../config/provider-account-rules'
@@ -176,9 +176,8 @@ const cashLabel = computed(() =>
   selling.value ? 'Añadir al efectivo en Stock Events' : 'Descontar del efectivo en Stock Events',
 )
 
-/** A typed number as the store expects it ("2110.3"), or '' when it is none. */
-function asInput(text: string): string {
-  const value = parseDecimal(text)
+/** A number read from a field as the store expects it ("2110.3"), or '' when it is none. */
+function asInput(value: number): string {
   return Number.isFinite(value) ? String(value) : ''
 }
 
@@ -232,8 +231,8 @@ function save(): boolean {
     instrumentId: presetInstrumentId(),
     categoryId: form.categoryId || null,
     unitPrice: asPriceInput(form.unitPrice),
-    units: asInput(form.units),
-    fee: asInput(form.fee) || '0',
+    units: asInput(parseDecimal(form.units)),
+    fee: asInput(parseMoneyInput(form.fee)) || '0',
     ...money.exchangeInput(),
     accountId: form.accountId,
     destinationAccountId: form.investmentAccountId || undefined,
