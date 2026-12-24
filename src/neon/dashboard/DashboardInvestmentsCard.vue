@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, shallowRef } from 'vue'
 
+import { sliderStep } from '../ui/arrow-keys'
 import NeonCard from '../ui/NeonCard.vue'
 import NeonEmptyState from '../ui/NeonEmptyState.vue'
 import NeonFigure from '../ui/NeonFigure.vue'
@@ -39,6 +40,15 @@ const SWATCHES = ['bg-lilac', 'bg-peach', 'bg-lilac3', 'bg-soft'] as const
 function swatch(name: string, index: number): string {
   return name === 'Otros' ? 'bg-neutral-bar' : SWATCHES[index % SWATCHES.length]
 }
+// The keyboard goes along the bar with the arrows: the share it reads.
+const share = shallowRef(0)
+const readShare = computed(() => props.investments.positions[share.value])
+function stepShare(event: KeyboardEvent): void {
+  const next = sliderStep(event, share.value, props.investments.positions.length - 1)
+  if (next === null) return
+  event.preventDefault()
+  share.value = next
+}
 /** The tooltip leans in at the ends of the bar so it never leaves the card. */
 function lean(index: number): string {
   const last = props.investments.positions.length - 1
@@ -46,7 +56,7 @@ function lean(index: number): string {
 }
 
 const TONE_PILL = {
-  gain: 'text-gain bg-gain/12',
+  gain: 'text-gain bg-gain/8',
   loss: 'text-loss bg-loss/12',
   neutral: 'text-text bg-text/8',
 } as const
@@ -99,31 +109,41 @@ const FADE = 'motion-safe:transition-opacity motion-safe:duration-160'
             </span>
           </div>
           <!-- What the portfolio is made of: one bar, no legend. Each share names
-               itself on hover or keyboard focus. -->
-          <ul
+               itself on hover, or with the arrow keys (one slider). -->
+          <div
             v-if="investments.positions.length"
+            tabindex="0"
+            role="slider"
             aria-label="Reparto de la cartera"
-            class="group/bar motion-safe:animate-wipe gap-bond flex h-1.5 w-full"
+            aria-valuemin="0"
+            :aria-valuemax="investments.positions.length - 1"
+            :aria-valuenow="share"
+            :aria-valuetext="readShare && `${readShare.name} ${readShare.share}`"
+            class="group/bar outline-accent rounded-pill motion-safe:animate-wipe gap-bond flex h-1.5 w-full focus-visible:outline-2 focus-visible:outline-offset-3"
             style="animation-delay: 220ms"
+            @keydown="stepShare"
+            @blur="share = 0"
           >
-            <li
+            <span
               v-for="(position, index) in investments.positions"
               :key="position.name"
-              tabindex="0"
-              class="group outline-accent first:rounded-s-pill last:rounded-e-pill before:-inset-y-sibling relative h-full cursor-default group-has-[li:focus-visible]/bar:opacity-35 group-has-[li:hover]/bar:opacity-35 before:absolute before:inset-x-0 hover:opacity-100! focus-visible:opacity-100! focus-visible:outline-2 focus-visible:outline-offset-3 motion-safe:transition-opacity motion-safe:duration-160"
-              :class="swatch(position.name, index)"
+              data-share
+              class="group first:rounded-s-pill last:rounded-e-pill before:-inset-y-sibling relative h-full cursor-default group-has-[[data-share]:hover]/bar:opacity-35 before:absolute before:inset-x-0 hover:opacity-100! motion-safe:transition-opacity motion-safe:duration-160"
+              :class="[
+                swatch(position.name, index),
+                index !== share && 'group-focus-visible/bar:opacity-35',
+              ]"
               :style="{ flex: `${position.weight} 1 0px` }"
             >
-              <span class="sr-only">{{ position.name }} {{ position.share }}</span>
               <span
-                class="bg-sel-bg text-sel-text text-meta rounded-pill mb-sibling px-sibling py-bond pointer-events-none absolute bottom-full z-10 hidden font-extrabold whitespace-nowrap tabular-nums shadow-(--shadow-float) group-hover:block group-focus-visible:block"
-                :class="lean(index)"
+                class="bg-sel-bg text-sel-text text-meta rounded-pill mb-sibling px-sibling py-bond pointer-events-none absolute bottom-full z-10 hidden font-extrabold whitespace-nowrap tabular-nums shadow-(--shadow-float) group-hover:block"
+                :class="[lean(index), index === share && 'group-focus-visible/bar:block']"
                 aria-hidden="true"
               >
                 {{ position.name }} <span class="opacity-65">{{ position.share }}</span>
               </span>
-            </li>
-          </ul>
+            </span>
+          </div>
         </div>
         <NeonLineChart
           v-if="investments.chart.line"

@@ -238,6 +238,7 @@ it('reports a submission failure to Sentry using only the fixed route, status an
   vi.stubGlobal('fetch', async () => new Response('upstream-private-token', { status: 401 }))
   const response = await submit(context(owner, { body: payload }))
   expect(response.status).toBe(500)
+  expect(await response.json()).toEqual({ ok: false, error: 'No se pudo crear la issue' })
   expect(sentry.setTag.mock.calls).toEqual([
     ['api.route', '/api/issues/report'],
     ['http.response.status_code', '500'],
@@ -291,4 +292,18 @@ it('rejects invalid report bodies without sending an incident to Sentry', async 
   )
   expect(response.status).toBe(400)
   expect(sentry.captureException).not.toHaveBeenCalled()
+})
+
+it.each<[string, typeof fetch]>([
+  ['corta la conexión', () => Promise.reject(new TypeError('fetch failed'))],
+  ['responde 502', async () => new Response('bad gateway', { status: 502 })],
+  ['confirma sin decir qué issue es', async () => new Response('{', { status: 201 })],
+])('avisa de que el reporte pudo crearse si GitHub %s', async (_name, request) => {
+  vi.stubGlobal('fetch', request)
+  const response = await submit(context(owner, { body: payload }))
+  expect(response.status).toBe(500)
+  expect(await response.json()).toEqual({
+    ok: false,
+    error: 'El reporte pudo crearse: compruébalo en GitHub antes de reenviarlo.',
+  })
 })

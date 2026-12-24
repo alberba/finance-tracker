@@ -152,9 +152,25 @@ describe('«Te quedan»', () => {
     expect(vm.month.pendingNote).toBe('−617,99 € por confirmar')
   })
 
-  it('says when nothing is pending', () => {
-    const vm = build({ transactions: OCTOBER })
-    expect(vm.month.pendingNote).toBe('nada por confirmar')
+  it('leaves out of the note what is pending from other months', () => {
+    const september = {
+      ...pending('expense', 850, 'Alquiler'),
+      occurrenceDate: '2026-09-30',
+    }
+    const lastYear = { ...pending('income', 2000, 'Nómina'), occurrenceDate: '2025-10-28' }
+    const countsInOctober = {
+      ...pending('expense', 40, 'Luz'),
+      occurrenceDate: '2026-09-30',
+      accountingMonth: 10 as Month,
+    }
+
+    const mixed = build({}, { pending: [september, lastYear, countsInOctober] })
+    expect(mixed.month.pendingNote).toBe('−40,00 € por confirmar')
+    expect(mixed.pending.note).toBe('3 por confirmar')
+
+    const older = build({}, { pending: [september, lastYear] })
+    expect(older.month.pendingNote).toBeNull()
+    expect(older.pending.note).toBe('2 por confirmar')
   })
 })
 

@@ -124,13 +124,46 @@ describe('NeonEntrySheet', () => {
     expect(useEntrySheet().open.value).toBe(false)
   })
 
-  it('rejects a zero amount and keeps the sheet open', async () => {
+  it('dice bajo el importe que falta, lleva allí el foco y lo retira al corregirlo', async () => {
     const wrapper = await openSheet()
+    const amount = wrapper.get<HTMLInputElement>('[name="amount"]')
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    wrapper.get<HTMLInputElement>('[name="description"]').element.focus()
     await wrapper.get('form').trigger('submit')
+    await nextTick()
 
-    expect(showToast).toHaveBeenCalledWith('El importe debe ser mayor que 0.')
+    const error = wrapper.get('[role="alert"]')
+    expect(error.text()).toBe('El importe debe ser mayor que 0.')
+    expect(amount.attributes()).toMatchObject({
+      'aria-invalid': 'true',
+      'aria-describedby': error.attributes('id'),
+    })
+    expect(document.activeElement).toBe(amount.element)
     expect(transactions()).toHaveLength(0)
     expect(useEntrySheet().open.value).toBe(true)
+
+    await amount.setValue('5')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(amount.attributes('aria-invalid')).toBeUndefined()
+
+    // Another type has other fields: the error does not stay behind.
+    await amount.setValue('')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    await wrapper.get('[data-entry-type="investment"]').trigger('click')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+
+    // Nor does it wait for the next opening.
+    await wrapper.get('[data-entry-type="expense"]').trigger('click')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    await wrapper.get('[aria-label="Cerrar"]').trigger('click')
+    await nextTick()
+    useEntrySheet().openEntrySheet()
+    await nextTick()
+    await nextTick()
+    await nextTick()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 
   it('never offers the origin account as destination of a saving', async () => {
@@ -224,6 +257,18 @@ describe('NeonEntrySheet: compra desde Inversión', () => {
     await wrapper.get('[name="units"]').setValue('2')
     await wrapper.get('[name="unitPrice"]').setValue('100')
   }
+
+  it('al pasar a «Apertura» se va el error del precio, que ahí no hace falta', async () => {
+    const wrapper = await openSheet()
+    await fillPurchase(wrapper, 'eth')
+    await wrapper.get('[name="unitPrice"]').setValue('')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.get('[role="alert"]').text()).toBe('Indica el precio.')
+
+    const opening = wrapper.findAll('[role="radio"]').find((item) => item.text() === 'Apertura')!
+    await opening.trigger('click')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
 
   it('pide la cuenta de inversión y propone la del instrumento del símbolo', async () => {
     const wrapper = await openSheet()
@@ -587,9 +632,7 @@ describe('NeonEntrySheet: mes contable visible y en todos los flujos (#573)', ()
     await wrapper.get('form').trigger('submit')
     await nextTick()
 
-    expect(showToast).toHaveBeenCalledWith(
-      'Revisa la descripción, la fecha y que el importe sea mayor que 0.',
-    )
+    expect(wrapper.get('[role="alert"]').text()).toBe('El importe debe ser mayor que 0.')
     expect(transactions()).toHaveLength(0)
     expect(useEntrySheet().open.value).toBe(true)
   })

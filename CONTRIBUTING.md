@@ -71,7 +71,9 @@ bun run test:e2e:smoke          # recorridos críticos
 
 El CI de cada PR ejecuta lint, tipos (`astro check` + `vue-tsc`), `bun run test`, comprueba que las
 migraciones aplican limpias sobre una SQLite nueva y ejecuta `bun run build`. Un único job de navegador comprueba los recorridos
-`@smoke` de la app, de autenticación y de sync, automáticamente y sin labels.
+`@smoke` de la app, de autenticación y de sync, automáticamente y sin labels. Una PR que solo cambia
+ficheros `.md` ejecuta en su lugar `check:docs` y los tests de enlaces y rutas de la documentación;
+al mezclarla, el push a `main` pasa los checks de respaldo.
 Al empujar a `main`, un job breve busca el CI verde de la PR que produjo el merge y compara
 el árbol Git del push con el árbol que realmente se probó. Si coinciden, reutiliza la validación
 sin repetir checks. Si difieren, es un push directo o no se puede verificar la evidencia, ejecuta

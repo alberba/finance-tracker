@@ -218,6 +218,97 @@ describe('buildAccountPositions', () => {
     expect(eth).toMatchObject({ units: 6, averagePrice: 100 })
   })
 
+  // The state's order is not the date's: the trades are given out of order on purpose.
+  it.each([
+    [
+      'tras vender todo, la recompra empieza una posición nueva con su propio precio',
+      [
+        operation('t3', '2026-03-10', 'buy', 10, 150, { instrumentId: 'i-eth' }),
+        operation('t1', '2026-01-10', 'buy', 10, 100, { instrumentId: 'i-eth' }),
+        operation('t2', '2026-02-10', 'sell', 10, 200, { instrumentId: 'i-eth' }),
+      ],
+      150,
+    ],
+    [
+      'vender y recomprar el mismo día, sin hora, también',
+      [
+        operation('t3', '2026-02-10', 'buy', 10, 150, { instrumentId: 'i-eth' }),
+        operation('t1', '2026-01-10', 'buy', 10, 100, { instrumentId: 'i-eth' }),
+        operation('t2', '2026-02-10', 'sell', 10, 200, { instrumentId: 'i-eth' }),
+      ],
+      150,
+    ],
+    [
+      // 10 at 100 € and 10 at 150 € were held together: 125 €.
+      'comprar por la mañana y vender por la tarde no vacía la posición',
+      [
+        operation('t3', '2026-02-10', 'sell', 10, 200, { instrumentId: 'i-eth', time: '16:00' }),
+        operation('t1', '2026-01-10', 'buy', 10, 100, { instrumentId: 'i-eth' }),
+        operation('t2', '2026-02-10', 'buy', 10, 150, { instrumentId: 'i-eth', time: '09:30' }),
+      ],
+      125,
+    ],
+    [
+      // 10 at 100 € were there all along and 10 more at 200 € came in: 150 € each.
+      'una apertura apuntada después cuenta desde el principio y la venta no vacía la posición',
+      [
+        operation('t1', '2026-01-10', 'buy', 10, 200, { instrumentId: 'i-eth' }),
+        operation('t2', '2026-02-10', 'sell', 10, 200, { instrumentId: 'i-eth' }),
+        operation('t0', '2026-03-10', 'buy', 10, 100, {
+          instrumentId: 'i-eth',
+          side: 'opening',
+          amount: 0,
+        }),
+      ],
+      150,
+    ],
+    [
+      // 5 left at 100 € and 5 at 200 €.
+      'una venta parcial se lleva su parte del coste antes de recomprar',
+      [
+        operation('t1', '2026-01-10', 'buy', 10, 100, { instrumentId: 'i-eth' }),
+        operation('t2', '2026-02-10', 'sell', 5, 100, { instrumentId: 'i-eth' }),
+        operation('t3', '2026-03-10', 'buy', 5, 200, { instrumentId: 'i-eth' }),
+      ],
+      150,
+    ],
+    [
+      // 100 € of the one left and 1.350 € of the nine new.
+      'vender casi todo y recomprar da casi el precio de la recompra',
+      [
+        operation('t1', '2026-01-10', 'buy', 10, 100, { instrumentId: 'i-eth' }),
+        operation('t2', '2026-02-10', 'sell', 9, 100, { instrumentId: 'i-eth' }),
+        operation('t3', '2026-03-10', 'buy', 9, 150, { instrumentId: 'i-eth' }),
+      ],
+      145,
+    ],
+    [
+      // Sold out with the 5 of that day: only the 10 at 200 € are left.
+      'una venta ordenada antes que la compra del mismo día vacía igual la posición',
+      [
+        operation('t1', '2026-01-10', 'buy', 10, 100, { instrumentId: 'i-eth' }),
+        operation('t2', '2026-02-10', 'buy', 5, 100, { instrumentId: 'i-eth' }),
+        operation('t3', '2026-02-10', 'sell', 15, 100, { instrumentId: 'i-eth' }),
+        operation('t4', '2026-03-10', 'buy', 10, 200, { instrumentId: 'i-eth' }),
+      ],
+      200,
+    ],
+    [
+      // 2 of the 12 bought that day at 200 € covered the sale: 10 are left.
+      'lo que compra ese día para cubrir la venta no carga su coste a lo que queda',
+      [
+        operation('t1', '2026-01-10', 'buy', 10, 100, { instrumentId: 'i-eth' }),
+        operation('t2', '2026-02-10', 'buy', 12, 200, { instrumentId: 'i-eth' }),
+        operation('t3', '2026-02-10', 'sell', 12, 100, { instrumentId: 'i-eth' }),
+      ],
+      200,
+    ],
+  ])('precio medio: %s', (_name, transactions, averagePrice) => {
+    const [position] = buildAccountPositions(crypto({ transactions }), 3)
+    expect(position.units).toBe(10)
+    expect(position.averagePrice).toBeCloseTo(averagePrice, 6)
+  })
+
   it('un movimiento sin instrumento no forma posición aunque su símbolo case con uno (#622)', () => {
     const state = crypto({
       transactions: [operation('t1', '2026-01-10', 'buy', 3, 100, { symbol: 'ETH' })],

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
+import { nextTick, ref, useTemplateRef } from 'vue'
 
 import type { CategoryTagViewModel } from '../../../domain/settings/view-model'
 import type { BudgetType } from '../../../scripts/types'
@@ -9,7 +9,7 @@ import { blockedDeletion, type PendingDeletion } from './deletion'
 import NeonDeleteButton from './NeonDeleteButton.vue'
 import NeonSettingsField from './NeonSettingsField.vue'
 
-// One list of categories (income, expense or investment) in the order the
+// One list of categories in the order the
 // selects show them. A row unfolds to rename it, change its emoji, move it or
 // remove it, and stays unfolded while it moves; a new one goes at the end.
 const props = defineProps<{
@@ -30,7 +30,13 @@ const newName = ref('')
 const ICON_BUTTON =
   'bg-panel2 text-muted outline-accent grid size-9 pointer-coarse:size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40 pointer-fine:hover:text-text motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.96]'
 
+type Field = InstanceType<typeof NeonSettingsField>
+const newField = useTemplateRef<Field>('newField')
+// Only the unfolded row has it, so the list holds one at most.
+const renameField = useTemplateRef<Field[]>('renameField')
+
 function add(): void {
+  if (!newField.value?.validate()) return
   if (settingsStore.addCategory(props.kind, name.value)) name.value = ''
 }
 
@@ -51,6 +57,7 @@ async function move(tag: CategoryTagViewModel, direction: 'up' | 'down', event: 
 }
 
 function save(tag: CategoryTagViewModel): void {
+  if (!renameField.value?.[0]?.validate()) return
   if (!settingsStore.renameCategory(tag.id, newName.value)) return
   if (emoji.value.trim() !== tag.emoji) settingsStore.setCategoryEmoji(tag.id, emoji.value)
   editing.value = null
@@ -121,7 +128,9 @@ function askDelete(tag: CategoryTagViewModel): void {
         <div v-if="editing === tag.id" class="gap-item pbs-bond pbe-sibling grid">
           <div class="gap-item grid grid-cols-[minmax(0,1fr)_64px]">
             <NeonSettingsField
+              ref="renameField"
               v-model="newName"
+              :check="(value) => settingsStore.categoryNameProblem(kind, value, tag.id)"
               :label="`Nombre de ${tag.name}`"
               @keydown.enter="save(tag)"
             />
@@ -182,10 +191,12 @@ function askDelete(tag: CategoryTagViewModel): void {
       </li>
     </ol>
     <div
-      class="border-line gap-item pbs-sibling grid grid-cols-[minmax(0,1fr)_auto] items-center border-t"
+      class="border-line gap-item pbs-sibling grid grid-cols-[minmax(0,1fr)_auto] items-start border-t"
     >
       <NeonSettingsField
+        ref="newField"
         v-model="name"
+        :check="(value) => settingsStore.categoryNameProblem(kind, value)"
         :label="`Nueva categoría ${noun}`"
         placeholder="Nueva categoría"
         @keydown.enter="add"

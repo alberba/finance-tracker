@@ -4,6 +4,7 @@ import type { Component } from 'vue'
 
 import { useFinanceReady } from '../../composables/useFinanceReady'
 import { useUserTheme } from '../../composables/useNeonTheme'
+import { recoverFocus } from '../../lib/client/focus'
 import type { SectionId } from '../../scripts/types'
 import { reportsLoader, sectionLoaders } from './section-loaders'
 import { useYearTurn } from './use-year-turn'
@@ -110,6 +111,16 @@ uiStore.setPage(props.page)
 const currentSection = computed(() => uiStore.ui.activeSection)
 const activeSectionComponent = computed(() => sectionComponents[currentSection.value])
 const isReportsPage = computed(() => uiStore.page === 'reports')
+// Going to another page from a link of the one that leaves takes the focus away
+// with it: it goes on from the new title. The menu's button keeps its own, and
+// the page this load opened leaves it to the browser.
+let moved = false
+watch([currentSection, isReportsPage], () => {
+  moved = true
+})
+function onPageMounted(): void {
+  if (moved) recoverFocus()
+}
 // A section shows once the shell has the data (sync, or the demo's local copy),
 // not before: mounted on the empty state it would draw its empty cards and
 // then jump when the data arrives, its entrance spent on nothing. If loading
@@ -124,9 +135,15 @@ const canShow = computed(() => financeReady.value || financialStateStore.status 
     <NeonSetup />
     <NeonTour />
     <!-- «Mis reportes» reads nothing of the financial data: it does not wait for it. -->
-    <ReportsPage v-if="isReportsPage" />
+    <ReportsPage v-if="isReportsPage" @vue:mounted="onPageMounted" />
     <template v-else-if="!canShow" />
-    <component :is="activeSectionComponent" v-else :key="currentSection" :is-active="true" />
+    <component
+      :is="activeSectionComponent"
+      v-else
+      :key="currentSection"
+      :is-active="true"
+      @vue:mounted="onPageMounted"
+    />
     <NeonReportLauncher />
   </div>
 </template>

@@ -120,7 +120,7 @@ const reading = computed(() =>
 
 const TONE_TEXT = { gain: 'text-gain', loss: 'text-loss', neutral: 'text-soft' } as const
 const TONE_PILL = {
-  gain: 'text-gain bg-gain/12',
+  gain: 'text-gain bg-gain/8',
   warn: 'text-accent-text bg-accent/12',
   loss: 'text-loss bg-loss/12',
 } as const

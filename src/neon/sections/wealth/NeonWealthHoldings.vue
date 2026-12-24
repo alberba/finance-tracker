@@ -4,7 +4,11 @@ import type { HoldingGroup } from './view-model'
 
 // «Lo que tienes»: one card per group (cash, investment, debt) with its total
 // and its accounts as ledger rows. A row opens that account's detail.
-defineProps<{ groups: HoldingGroup[] }>()
+defineProps<{
+  groups: HoldingGroup[]
+  /** The row whose detail is open, as its `data-wealth-account`. */
+  openAccount: string | null
+}>()
 const emit = defineEmits<{ open: [kind: AccountKind, id: string] }>()
 </script>
 
@@ -40,6 +44,8 @@ const emit = defineEmits<{ open: [kind: AccountKind, id: string] }>()
               type="button"
               class="text-text outline-accent hover:bg-panel2/60 gap-x-group py-item grid min-h-13 w-full grid-cols-[minmax(0,1fr)_auto] items-center text-start focus-visible:outline-2 focus-visible:-outline-offset-2"
               :aria-label="`${row.name}: ${row.value}. Ver mes a mes`"
+              aria-haspopup="dialog"
+              :aria-expanded="openAccount === `${row.kind}:${row.id}`"
               :data-wealth-account="`${row.kind}:${row.id}`"
               @click="emit('open', row.kind, row.id)"
             >

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 
 import type { WealthViewModel } from '../../../domain/wealth/view-model'
 import type { Month } from '../../../lib/month'
@@ -18,6 +18,8 @@ const props = defineProps<{
 }>()
 
 const open = defineModel<boolean>('open', { required: true })
+
+const body = useTemplateRef<InstanceType<typeof NeonWealthAccountBody>>('body')
 
 const picked = ref<Month>(props.month)
 watch(
@@ -46,7 +48,8 @@ const anchor = computed(() =>
     :anchor="anchor"
     rows="[data-wealth-account]"
     data-wealth-detail
+    @opened="body?.focusPicked()"
   >
-    <NeonWealthAccountBody v-model:picked="picked" :detail="detail" />
+    <NeonWealthAccountBody ref="body" v-model:picked="picked" :detail="detail" />
   </NeonRowPopover>
 </template>

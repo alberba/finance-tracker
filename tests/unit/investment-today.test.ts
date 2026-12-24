@@ -116,6 +116,82 @@ describe('la inversión del mes en curso, a mercado', () => {
     expect(vm.accounts[0].evolution.map((point) => point.value)).toEqual([0, 1000, 1000, 1200])
   })
 
+  it('la TWR del mes en curso usa el valor de hoy y coincide con la simple sin más compras', () => {
+    // 1.000 € on 10 January, 1.050 € at the February close and 1.200 € today.
+    const twr = (wealthSnapshots: State['wealthSnapshots'], transactions?: Transaction[]) => {
+      const state = portfolio({ wealthSnapshots, ...(transactions && { transactions }) })
+      const today = buildInvestmentToday(state, { date: TODAY })
+      return buildInvestmentDashboardViewModel(state, 3, 'twr', today)
+    }
+
+    expect(twr([close(2, 1050)]).percentSeries[0].values.map(Math.round)).toEqual([0, 0, 5, 20])
+    // A close of the month in course gives way to the market, as in the rest of the cover.
+    expect(twr([close(2, 1050), close(3, 1050)]).displayReturn).toBeCloseTo(20, 6)
+    // 10 more at 100 € on 10 March are 10 of the 20 days gone: 350 € on 1.050 + 500 €.
+    const bought = twr(
+      [close(2, 1050)],
+      [trade('t1', '2026-01-10', 'vwce', 10, 100), trade('t2', '2026-03-10', 'vwce', 10, 100)],
+    )
+    expect(bought.displayReturn).toBeCloseTo((1.05 * (1 + 350 / 1550) - 1) * 100, 6)
+  })
+
+  it('una apertura sin cierre todavía entra en la TWR con lo que vale hoy, sin ganancia', () => {
+    const accounts: State['accounts'] = [
+      { kind: 'investment', id: 'fund', name: 'Plan', openingBalance: 0 },
+      { kind: 'investment', id: 'broker', name: 'Fondos', openingBalance: 0 },
+    ]
+    const state = portfolio({
+      accounts,
+      transactions: [
+        { ...trade('plan', '2026-01-10', 'gold', 10, 100), destinationAccountId: 'fund' },
+        trade('open', '2026-03-05', 'vwce', 50, 80, 'opening'),
+      ],
+      wealthSnapshots: [{ id: 'feb', year: 2026, month: 2, balances: { fund: 1000 } }],
+    })
+    const vm = buildInvestmentDashboardViewModel(
+      state,
+      3,
+      'twr',
+      buildInvestmentToday(state, { date: TODAY }),
+    )
+    // The plan is still worth 1.000 €; the opening, 50 × 120 €.
+    expect(vm.portfolioValue).toBe(7000)
+    expect(vm.displayReturn).toBeCloseTo(0, 6)
+  })
+
+  it('el cierre se reparte por lo que costó lo que se tiene, sin lo que ya se vendió entero', () => {
+    // Held at the February close: 10 fund that cost 3.000 € and 10 VWCE that cost 1.000 €.
+    // The fund is 3/4 of the 4.400 € of the close; the 10 bought at 100 € are gone.
+    const state = portfolio({
+      transactions: [
+        trade('again', '2026-02-10', 'fund', 10, 300),
+        trade('first', '2026-01-10', 'fund', 10, 100),
+        trade('out', '2026-01-20', 'fund', 10, 100, 'sell'),
+        trade('vwce', '2026-01-10', 'vwce', 10, 100),
+      ],
+      wealthSnapshots: [close(2, 4400)],
+    })
+
+    const fund = brokerToday(state).positions.find((position) => position.instrumentId === 'fund')
+    expect(fund?.value).toBe(3300)
+  })
+
+  it('una venta parcial también se lleva su parte del coste con el que se reparte el cierre', () => {
+    // The fund left: 5 at 100 € and 5 at 300 €, 2.000 €; VWCE, 1.000 €. 2/3 of 3.300 €.
+    const state = portfolio({
+      transactions: [
+        trade('first', '2026-01-10', 'fund', 10, 100),
+        trade('part', '2026-01-20', 'fund', 5, 100, 'sell'),
+        trade('again', '2026-02-10', 'fund', 5, 300),
+        trade('vwce', '2026-01-10', 'vwce', 10, 100),
+      ],
+      wealthSnapshots: [close(2, 3300)],
+    })
+
+    const fund = brokerToday(state).positions.find((position) => position.instrumentId === 'fund')
+    expect(fund?.value).toBe(2200)
+  })
+
   it('Inversión, Dashboard, Patrimonio, Objetivos y el informe dan la misma cifra aunque el mes esté cerrado', () => {
     const state = portfolio({
       wealthSnapshots: [close(3, 1050)],

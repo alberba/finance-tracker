@@ -228,6 +228,31 @@ describe('regla recurrente — fases durables y reanudación (#493)', () => {
     expect(view.steps.map((step) => step.state)).toEqual(['queued', 'queued', 'queued'])
   })
 
+  it('la categoría nueva de una regla solo existe si se ha encolado, y va por delante de ella', async () => {
+    setupState()
+    await startSync()
+    await seedRefs()
+    const recurring = useRecurringStore()
+    const input = ruleInput({ categoryId: null, newCategoryName: 'Viaje' })
+    const created = () =>
+      useFinancialStateStore().state.categories.filter((category) => category.name === 'Viaje')
+
+    const restore = failQueueTransactionNumber(1, (stores) => stores.includes('commands'))
+    expect(await recurring.addRule(input)).toBe(false)
+    restore()
+    expect(created()).toEqual([])
+    expect(await readCommands()).toEqual([])
+
+    expect(await recurring.addRule(input)).toBe(true)
+    expect(created()).toHaveLength(1)
+    const entries = await readCommands()
+    expect(entries.map(commandLabel).slice(0, 2)).toEqual([
+      'category:create',
+      'recurringRule:create',
+    ])
+    expect(entries[1].command).toMatchObject({ data: { categoryId: created()[0].id } })
+  })
+
   it('retoma entre la regla y los pendientes sin perder ni duplicar ocurrencias', async () => {
     clock.__FINANCE_TODAY__ = '2026-04-15'
     setupState()
@@ -304,6 +329,4 @@ describe('regla recurrente — fases durables y reanudación (#493)', () => {
     })
     expect(await readCommands()).toHaveLength(3)
   })
-
-
 })

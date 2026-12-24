@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue'
 
+import { menuOption } from '../../ui/arrow-keys'
+
 // One filter of the registry as a chip that says its value («Tipo · Gastos»)
 // and opens its own floating panel (DESIGN.md, Popover). With `options` the
 // panel is a list of exclusive choices: picking one applies it and closes it.
@@ -68,6 +70,21 @@ function onKeyDown(event: KeyboardEvent): void {
   if (event.key === 'Escape') close(true)
 }
 
+function onMenuKey(event: KeyboardEvent): void {
+  if (!props.options) return
+  const option = menuOption(event, [
+    ...(panel.value?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? []),
+  ])
+  if (!option) return
+  event.preventDefault()
+  option.focus()
+}
+
+function onFocusOut(event: FocusEvent): void {
+  if (!props.options) return
+  if (event.relatedTarget instanceof Node && !root.value?.contains(event.relatedTarget)) close()
+}
+
 function stopListening(): void {
   document.removeEventListener('pointerdown', onPointerDown)
   document.removeEventListener('keydown', onKeyDown)
@@ -92,7 +109,7 @@ defineExpose({ close })
 </script>
 
 <template>
-  <div ref="root" class="relative">
+  <div ref="root" class="relative" @focusout="onFocusOut">
     <button
       ref="trigger"
       type="button"
@@ -109,7 +126,7 @@ defineExpose({ close })
       :data-filter-chip="name"
       @click="open = !open"
     >
-      <span :class="active || open ? 'opacity-75' : 'text-muted'">{{ name }}</span>
+      <span :class="!active && !open && 'text-muted'">{{ name }}</span>
       <span class="min-w-0 flex-1 truncate text-start">{{ value }}</span>
       <svg
         class="size-4 flex-none motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out"
@@ -150,6 +167,7 @@ defineExpose({ close })
               ],
           sheet && !options && 'gap-group',
         ]"
+        @keydown="onMenuKey"
       >
         <span
           v-if="sheet"
@@ -170,6 +188,7 @@ defineExpose({ close })
             :key="option.value"
             type="button"
             role="menuitemradio"
+            tabindex="-1"
             :aria-checked="option.value === selected"
             class="outline-accent gap-sibling px-sibling flex w-full items-center rounded-[14px] text-start font-bold focus-visible:outline-2 focus-visible:-outline-offset-2"
             :class="[

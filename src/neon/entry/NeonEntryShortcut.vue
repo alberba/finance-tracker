@@ -31,8 +31,6 @@ function openFromShortcut(): void {
 
 <template>
   <div
-    aria-live="polite"
-    aria-atomic="true"
     class="frame:inset-be-20 inset-e-group pointer-events-none fixed inset-be-[calc(96px+env(safe-area-inset-bottom))] z-40"
   >
     <div

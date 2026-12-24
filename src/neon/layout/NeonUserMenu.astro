@@ -17,7 +17,6 @@ const ITEM =
     class="group rounded-field outline-accent flex min-h-13 w-full items-center gap-sibling px-sibling py-item text-start focus-visible:outline-2 focus-visible:outline-offset-2 aria-expanded:bg-panel2 pointer-fine:hover:bg-panel2 motion-safe:transition-[transform,background-color] motion-safe:duration-140 motion-safe:ease-out motion-safe:active:scale-[0.96]"
     type="button"
     aria-label="Abrir menú de usuario"
-    aria-haspopup="menu"
     aria-expanded="false"
     aria-controls="sidebar-user-menu"
   >
@@ -52,7 +51,7 @@ const ITEM =
   <div
     id="sidebar-user-menu"
     class="bg-panel border-line rounded-popover shadow-float absolute inset-s-0 inset-be-full z-30 mbe-item grid w-[min(300px,calc(100vw-32px))] gap-bond border p-item"
-    role="menu"
+    role="group"
     aria-label="Menú de usuario"
     hidden
   >
@@ -82,13 +81,7 @@ const ITEM =
         </button>
       </div>
     </div>
-    <button
-      id="demo-mode-menu-action"
-      class={ITEM}
-      data-demo-mode-action
-      type="button"
-      role="menuitem"
-    >
+    <button id="demo-mode-menu-action" class={ITEM} data-demo-mode-action type="button">
       <svg
         class="text-muted mbs-bond size-5 shrink-0"
         viewBox="0 0 24 24"
@@ -111,13 +104,7 @@ const ITEM =
         </span>
       </span>
     </button>
-    <button
-      id="sidebar-logout-action"
-      class={ITEM}
-      data-logout-action
-      type="button"
-      role="menuitem"
-    >
+    <button id="sidebar-logout-action" class={ITEM} data-logout-action type="button">
       <svg
         class="text-muted mbs-bond size-5 shrink-0"
         viewBox="0 0 24 24"

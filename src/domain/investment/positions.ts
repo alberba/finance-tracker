@@ -20,7 +20,14 @@ import { monthAfter, type OpeningBefore } from './opening'
 import { accountingYear } from '../transactions/registry'
 import { returnPercent } from './return-percent'
 import type { AccountToday, InvestmentToday } from './investment-today'
-import { costOfHeld, sum, unquotedValues, type AccountMove } from './unquoted-value'
+import {
+  afterTrade,
+  costOfHeld,
+  sum,
+  unquotedValues,
+  type AccountMove,
+  type HeldCost,
+} from './unquoted-value'
 import {
   baseCurrencyOf,
   convertAmount,
@@ -47,7 +54,7 @@ export interface AccountPosition {
   instrumentType: InstrumentType
   /** Units held at the end of the month, from buys and sells. Always above zero. */
   units: number
-  /** Average buy price per unit, each buy at its own rate; null when the position has no buys. */
+  /** Average cost of a unit held, each buy at its own rate; a detail of several positions has none. */
   averagePrice: number | null
   /** What went in net of sales, from the movements that make the position. */
   invested: number
@@ -103,12 +110,9 @@ export interface UninstrumentedHolding {
 /** Below this many currency units a leftover is rounding dust, not a holding to show. */
 const NEGLIGIBLE_AMOUNT = 0.5
 
-interface Holding {
+interface Holding extends HeldCost {
   accountId: string
   instrument: Instrument
-  units: number
-  boughtUnits: number
-  boughtCost: number
   invested: number
   lastMovementDate: string
 }
@@ -180,6 +184,16 @@ interface ReadingContext {
 const byDate = (a: LedgerMove, b: LedgerMove) =>
   a.tx.date < b.tx.date ? -1 : a.tx.date > b.tx.date ? 1 : 0
 
+/**
+ * The order the operations happened in: what was held before the first record,
+ * then by date and time, a sale before a purchase of the same moment.
+ */
+const byTrade = ({ tx: a }: LedgerMove, { tx: b }: LedgerMove) =>
+  Number(b.side === 'opening') - Number(a.side === 'opening') ||
+  a.date.localeCompare(b.date) ||
+  (a.time ?? '').localeCompare(b.time ?? '') ||
+  Number(b.side === 'sell') - Number(a.side === 'sell')
+
 interface AccountRecords {
   /** Its movements, with what the account began with as one move per instrument. */
   moves: AccountMove[]
@@ -200,7 +214,7 @@ function accountRecords(
   { instruments, baseCurrency, fxRates }: ReadingContext,
 ): AccountRecords {
   const { openingBalance } = ledger
-  const counted = ledger.moves.filter((move) => move.at <= at)
+  const counted = ledger.moves.filter((move) => move.at <= at).toSorted(byTrade)
   const moves = counted.map((move) => accountMove(instruments, baseCurrency, move, fxRates))
   const atStart = (move: AccountMove) => move.at === ACCOUNT_START && move.instrumentId !== null
   const startCosts = costOfHeld(moves, ACCOUNT_START)
@@ -216,7 +230,7 @@ function accountRecords(
   )
 
   const holdings = new Map<string, Holding>()
-  for (const { tx, amount } of counted.toSorted(byDate)) {
+  for (const { tx, amount } of counted) {
     const instrument = positionInstrument(instruments, tx)
     if (!instrument) continue
     const units = Number(tx.units)
@@ -224,21 +238,15 @@ function accountRecords(
       accountId,
       instrument,
       units: 0,
-      boughtUnits: 0,
-      boughtCost: 0,
+      cost: 0,
       invested: started.get(instrument.id)?.invested ?? 0,
       lastMovementDate: '',
     }
     holdings.set(instrument.id, holding)
     holding.invested += amount
-    holding.lastMovementDate = tx.date
-    if (tx.side === 'sell') {
-      holding.units -= units
-    } else {
-      holding.units += units
-      holding.boughtUnits += units
-      holding.boughtCost += units * Number(tx.unitPrice || 0) * exchangeRateOf(tx)
-    }
+    if (tx.date > holding.lastMovementDate) holding.lastMovementDate = tx.date
+    const cost = units * Number(tx.unitPrice || 0) * exchangeRateOf(tx)
+    Object.assign(holding, afterTrade(holding, tx.side === 'sell' ? -units : units, cost))
   }
   return {
     moves: [
@@ -297,7 +305,7 @@ function toPosition(
     symbol: holding.instrument.symbol,
     instrumentType: holding.instrument.type,
     units: round8(holding.units),
-    averagePrice: holding.boughtUnits > 0 ? holding.boughtCost / holding.boughtUnits : null,
+    averagePrice: holding.cost / holding.units,
     invested: round2(holding.invested),
     value: round2(value),
     priced,
@@ -501,7 +509,7 @@ export function buildInvestmentToday(
 ): InvestmentToday {
   const year = Number(date.slice(0, 4))
   const month = asMonth(Number(date.slice(5, 7))) ?? 12
-  return { year, month, accounts: accountsAtMarket({ ...state, year }, month, { fxRates }) }
+  return { date, year, month, accounts: accountsAtMarket({ ...state, year }, month, { fxRates }) }
 }
 
 /**
