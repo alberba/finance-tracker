@@ -14,8 +14,11 @@ import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMovementsStore } from '../../../stores/movements'
 import { MONTH_OPTIONS, nextAccountingMonth } from '../../entry/entry-types'
 import NeonEntryDatePicker from '../../entry/NeonEntryDatePicker.vue'
+import NeonEntryPicker from '../../entry/NeonEntryPicker.vue'
+import NeonOperationDetails from '../../entry/NeonOperationDetails.vue'
 import NeonOperationExchange from '../../entry/NeonOperationExchange.vue'
 import { decimalField, useOperationMoney } from '../../entry/use-operation-money'
+import { categoryIcon } from '../../ui/category-icons'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
 import NeonSwitch from '../../ui/NeonSwitch.vue'
@@ -120,22 +123,32 @@ const provenance = computed(() =>
 const recurringLabel = computed(() =>
   ['Recurrente', provenance.value?.occurrenceStatus].filter(Boolean).join(' · '),
 )
-const categories = computed(() => {
+const categoryOptions = computed(() => {
   const movement = props.movement
   if (!movement) return []
   const ordered = movementsStore.orderedCategories(movement.type)
-  return movement.categoryId && !ordered.some((category) => category.id === movement.categoryId)
-    ? [
-        {
-          id: movement.categoryId,
-          kind: movement.type,
-          name: categoryNameOf(financialStateStore.state.categories, movement.categoryId),
-          sortOrder: -1,
-        },
-        ...ordered,
-      ]
-    : ordered
+  const offered =
+    movement.categoryId && !ordered.some((category) => category.id === movement.categoryId)
+      ? [
+          {
+            id: movement.categoryId,
+            kind: movement.type,
+            name: categoryNameOf(financialStateStore.state.categories, movement.categoryId),
+            sortOrder: -1,
+          },
+          ...ordered,
+        ]
+      : ordered
+  return offered.map(({ id, name }) => ({
+    value: id,
+    label: name,
+    icon: categoryIcon(movement.type, name),
+  }))
 })
+
+const detailsOpen = ref(false)
+// Editing, an operation without category or time is still valid.
+const detailsIncomplete = computed(() => !form.accountId || !form.destinationAccountId)
 
 // Every opening starts in reading mode.
 watch([open, () => props.movement?.id], () => {
@@ -161,6 +174,7 @@ function startEdit(): void {
   form.currency = isTrade(movement.type) ? priceCurrencyOf(movement, base.value) : ''
   // A rate towards another base currency is no use for this one.
   money.load(movement.movementCurrency === base.value ? movement.exchange : undefined)
+  detailsOpen.value = false
   editing.value = true
 }
 
@@ -210,6 +224,7 @@ function save(): void {
       : {}),
   })
   if (saved) editing.value = false
+  else if (detailsIncomplete.value) detailsOpen.value = true
 }
 
 const fieldClass =
@@ -350,28 +365,60 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
               >{{ breakdown }}</span
             >
           </div>
-          <div class="gap-sibling grid grid-cols-[repeat(2,minmax(0,1fr))]">
+          <NeonOperationDetails
+            v-model:open="detailsOpen"
+            :selling="form.side === 'sell'"
+            :broker-name="brokerAccounts.find(({ id }) => id === form.accountId)?.name"
+            :investment-account-name="
+              investmentAccounts.find(({ id }) => id === form.destinationAccountId)?.name
+            "
+            :incomplete="detailsIncomplete"
+          >
+            <div class="gap-sibling grid grid-cols-[repeat(2,minmax(0,1fr))]">
+              <label :class="labelClass">
+                Cuenta
+                <select v-model="form.accountId" name="accountId" :class="fieldClass">
+                  <option v-for="account in brokerAccounts" :key="account.id" :value="account.id">
+                    {{ account.name }}
+                  </option>
+                </select>
+              </label>
+              <label :class="labelClass">
+                Cuenta de inversión
+                <select
+                  v-model="form.destinationAccountId"
+                  name="destinationAccountId"
+                  :class="fieldClass"
+                >
+                  <option
+                    v-for="account in investmentAccounts"
+                    :key="account.id"
+                    :value="account.id"
+                  >
+                    {{ account.name }}
+                  </option>
+                </select>
+              </label>
+            </div>
+            <NeonEntryPicker
+              v-model="form.categoryId"
+              label="Categoría"
+              field
+              searchable
+              :icon="categoryIcon(movement.type, '')"
+              :text="form.categoryId ? undefined : 'Sin categoría'"
+              :options="categoryOptions"
+            />
             <label :class="labelClass">
-              Cuenta
-              <select v-model="form.accountId" name="accountId" :class="fieldClass">
-                <option v-for="account in brokerAccounts" :key="account.id" :value="account.id">
-                  {{ account.name }}
-                </option>
-              </select>
+              Hora
+              <input
+                v-model="form.time"
+                name="time"
+                type="time"
+                :class="[fieldClass, 'tabular-nums']"
+              />
             </label>
-            <label :class="labelClass">
-              Cuenta de inversión
-              <select
-                v-model="form.destinationAccountId"
-                name="destinationAccountId"
-                :class="fieldClass"
-              >
-                <option v-for="account in investmentAccounts" :key="account.id" :value="account.id">
-                  {{ account.name }}
-                </option>
-              </select>
-            </label>
-          </div>
+          </NeonOperationDetails>
           <NeonEntryDatePicker
             ref="datePicker"
             v-model:accounting-month="form.month"
@@ -379,15 +426,6 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
             :model-value="form.date"
             @update:model-value="pickDate"
           />
-          <label :class="labelClass">
-            Hora
-            <input
-              v-model="form.time"
-              name="time"
-              type="time"
-              :class="[fieldClass, 'tabular-nums']"
-            />
-          </label>
         </template>
         <label v-else :class="labelClass">
           Importe
@@ -407,33 +445,20 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
             :class="[fieldClass, 'text-[16px]']"
           />
         </label>
-        <div class="gap-item grid">
-          <span id="neon-movement-category" class="text-muted text-[13px] font-bold"
-            >Categoría</span
-          >
-          <div
-            class="gap-item flex flex-wrap"
-            role="group"
-            aria-labelledby="neon-movement-category"
-          >
-            <button
-              v-for="category in categories"
-              :key="category.id"
-              type="button"
-              :aria-pressed="form.categoryId === category.id"
-              class="outline-accent rounded-pill px-group min-h-[38px] border text-[13px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:min-h-11"
-              :class="
-                form.categoryId === category.id
-                  ? 'bg-sel-bg border-sel-border text-sel-text'
-                  : 'border-ctrl-line text-soft'
-              "
-              @click="form.categoryId = category.id"
-            >
-              {{ category.name }}
-            </button>
-          </div>
-        </div>
-        <div class="gap-sibling flex min-h-11 items-center justify-between">
+        <NeonEntryPicker
+          v-if="locked || !isTradeMovement"
+          v-model="form.categoryId"
+          label="Categoría"
+          field
+          searchable
+          :icon="categoryIcon(movement.type, '')"
+          :text="form.categoryId ? undefined : 'Sin categoría'"
+          :options="categoryOptions"
+        />
+        <div
+          v-if="isTradeMovement || movement.declared"
+          class="gap-sibling flex min-h-11 items-center justify-between"
+        >
           <span class="text-[15px] font-bold">Declarado</span>
           <NeonSwitch v-model="form.declared" label="Declarado" />
         </div>

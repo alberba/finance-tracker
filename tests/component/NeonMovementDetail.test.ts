@@ -324,9 +324,12 @@ describe('NeonMovementDetail: procedencia y edición local (#664)', () => {
     expect(wrapper.get('[data-movement-locked-fields]').text()).toContain('Bitvavo')
 
     await wrapper.get('input[name="description"]').setValue('Compra BTC editada')
+    // happy-dom has no popover API: choosing an option closes its panel with it.
+    Object.assign(HTMLElement.prototype, { hidePopover() {} })
     const category = wrapper.findAll('button').find((button) => button.text() === 'Otra')
     expect(category).toBeDefined()
     await category!.trigger('click')
+    delete (HTMLElement.prototype as { hidePopover?: () => void }).hidePopover
     const declared = wrapper
       .findAll('button')
       .find((button) => button.attributes('role') === 'switch')
