@@ -109,25 +109,33 @@ test.describe('Objetivos', () => {
     await expect(recent.getByRole('button', { name: 'Colchón', exact: true })).toBeVisible()
   })
 
-  test('elimina un objetivo después de confirmarlo', async ({ page, tracker }) => {
+  test('al eliminar un objetivo el foco pasa a lo que queda', async ({ page, tracker }) => {
     await tracker.openGoals()
     await createGoal(page, 'Colchón', '1.000', '1 año')
-    await section(page).getByRole('button', { name: 'Editar' }).click()
-    const panel = page.getByRole('dialog', { name: 'Colchón', exact: true })
-    await panel.getByRole('button', { name: 'Eliminar' }).click()
-    const confirmation = page.getByRole('alertdialog', { name: '¿Eliminar este objetivo?' })
-    await confirmation.getByRole('button', { name: 'Cancelar' }).click()
-    await expect(panel).toBeVisible()
+    await createGoal(page, 'Coche', '1.000', '1 año')
+    const edit = section(page).getByRole('button', { name: 'Editar' })
+    const remove = async (name: string) => {
+      await edit.click()
+      const panel = page.getByRole('dialog', { name, exact: true })
+      await panel.getByRole('button', { name: 'Eliminar' }).click()
+      const removed = expectSyncCommand(
+        page,
+        (command) => command.action === 'remove' && command.entityType === 'goal',
+      )
+      await page
+        .getByRole('alertdialog', { name: '¿Eliminar este objetivo?' })
+        .getByRole('button', { name: 'Eliminar objetivo' })
+        .click()
+      await removed
+    }
 
-    await panel.getByRole('button', { name: 'Eliminar' }).click()
-    const removed = expectSyncCommand(
-      page,
-      (command) => command.action === 'remove' && command.entityType === 'goal',
-    )
-    await confirmation.getByRole('button', { name: 'Eliminar objetivo' }).click()
-    await expect(panel).toBeHidden()
-    await removed
+    await remove('Coche')
+    await expect(column(page, 'Coche')).toBeHidden()
+    await expect(edit).toBeFocused()
+
+    await remove('Colchón')
     await expect(section(page).locator('[data-empty-state]')).toBeVisible()
+    await expect(section(page).getByRole('button', { name: 'Nuevo objetivo' })).toBeFocused()
   })
 
   test('ajusta la aportación con el teclado sin perder el foco al reordenarse', async ({

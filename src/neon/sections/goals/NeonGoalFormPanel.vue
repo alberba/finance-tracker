@@ -35,6 +35,8 @@ const emit = defineEmits<{
   create: [input: Omit<Goal, 'id' | 'key'> & { newCategoryName?: string }]
   update: [id: string, input: Omit<Goal, 'id' | 'key'>]
   remove: []
+  /** The panel is out of the screen. */
+  closed: []
 }>()
 
 const open = defineModel<boolean>('open', { required: true })
@@ -146,7 +148,11 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
 </script>
 
 <template>
-  <NeonDetailPanel v-model:open="open" :title="goal ? goal.name : 'Nuevo objetivo'">
+  <NeonDetailPanel
+    v-model:open="open"
+    :title="goal ? goal.name : 'Nuevo objetivo'"
+    @closed="emit('closed')"
+  >
     <form
       :id="FORM_ID"
       class="gap-group frame:gap-card grid grid-cols-[minmax(0,1fr)]"

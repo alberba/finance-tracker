@@ -157,11 +157,19 @@ function update(id: string, input: Omit<Goal, 'id' | 'key'>): void {
 }
 
 const removeOpen = ref(false)
+let removing: string | null = null
 
 function remove(): void {
-  if (!formPlan.value) return
-  goalsStore.removeSavingGoal(formPlan.value.id)
+  removing = formGoal.value
   formOpen.value = false
+}
+
+/** Removes the goal once its panel is out, so the panel shows it until then. */
+function onFormClosed(): void {
+  if (!removing) return
+  goalsStore.removeSavingGoal(removing)
+  removing = null
+  focusAfterUpdate(plans.value.length ? '[data-goal-edit]' : '[data-goal-new]')
 }
 </script>
 
@@ -185,7 +193,7 @@ function remove(): void {
         <NeonButton v-if="plans.length > 1" class="max-frame:hidden" @click="splitOpen = true">
           Repartir el ahorro
         </NeonButton>
-        <NeonButton variant="primary" @click="openForm(null)">
+        <NeonButton variant="primary" data-goal-new @click="openForm(null)">
           <svg
             class="size-5"
             viewBox="0 0 24 24"
@@ -256,6 +264,7 @@ function remove(): void {
       @create="create"
       @update="update"
       @remove="removeOpen = true"
+      @closed="onFormClosed"
     />
     <NeonConfirmDialog
       v-model:open="removeOpen"
@@ -263,8 +272,8 @@ function remove(): void {
       confirm-label="Eliminar objetivo"
       @confirm="remove"
     >
-      {{ formPlan?.name }}. Se pierden su meta, su fecha y lo que aportas al mes; los movimientos de
-      ahorro se conservan.
+      {{ formPlan?.name }}. Se pierden su meta, su fecha y su aportación prevista. Los movimientos,
+      la categoría y su presupuesto se conservan.
     </NeonConfirmDialog>
   </section>
 </template>

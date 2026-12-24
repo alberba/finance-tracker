@@ -1,7 +1,6 @@
 import { mount, type DOMWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
 
 import NeonGoalsSection from '../../src/neon/sections/goals/NeonGoalsSection.vue'
 import type { Goal } from '../../src/scripts/types'
@@ -73,10 +72,30 @@ describe('Objetivos: eliminar un objetivo', () => {
 
     await button('Eliminar').trigger('click')
     await button('Eliminar objetivo', confirmation).trigger('click')
-    await nextTick()
-    expect(goalNames()).toEqual([])
+    await vi.waitFor(() => expect(goalNames()).toEqual([]))
+  })
+
+  it('el panel sigue mostrando el objetivo mientras se cierra', async () => {
+    await button('Editar').trigger('click')
+    const panel = wrapper.get('dialog:has(#neon-goal-form)')
+    await button('Eliminar').trigger('click')
+    await button('Eliminar objetivo', wrapper.get('[role="alertdialog"]')).trigger('click')
+    expect((panel.element as HTMLDialogElement).open).toBe(true)
+    expect(panel.get('h2').text()).toBe('Coche')
   })
 })
+
+describe('Objetivos: categoría de ahorro plegada', () => {
+  const category = () => wrapper.get('details')
+
+  it('dice sin abrirla que el nombre es el de una categoría que ya existe', async () => {
+    await button('Nuevo objetivo').trigger('click')
+    expect(category().get('summary').text()).not.toContain('Coche')
+
+    await wrapper.get('input[name="goalName"]').setValue('Coche')
+    expect(category().attributes('open')).toBeUndefined()
+    expect(category().get('summary').text()).toContain('Coche')
+  })
 })
 
 describe('Objetivos: previsión del objetivo elegido', () => {

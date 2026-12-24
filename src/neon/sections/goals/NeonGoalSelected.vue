@@ -58,7 +58,7 @@ function value(event: Event): number {
       <NeonButton v-if="goal.action" @click="emit('save', goal.action.amount)">
         {{ goal.action.label }}
       </NeonButton>
-      <NeonButton @click="emit('edit')">Editar</NeonButton>
+      <NeonButton data-goal-edit @click="emit('edit')">Editar</NeonButton>
     </div>
   </section>
 </template>
