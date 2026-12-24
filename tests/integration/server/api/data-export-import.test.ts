@@ -1216,7 +1216,7 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     expect(await exportData()).toEqual(before)
   })
 
-  it('restaura cientos de filas en pocas sentencias, cada operación y cada celda en su sitio', async () => {
+  it('restaura cientos de filas en pocas sentencias, cada una en su sitio y en su orden', async () => {
     const recorder = createStatementRecorder()
     const recorded = createTestDb({ onStatement: recorder.onStatement })
     currentDb = recorded.db
@@ -1284,6 +1284,12 @@ describe('GET /api/data/export + POST /api/data/import', () => {
           operation: index % 2 ? { units: index } : null,
         })
       }
+      const byCreation = (exported.transactions as Row[]).toSorted((a, b) =>
+        `${a.createdAt}${a.id}`.localeCompare(`${b.createdAt}${b.id}`),
+      )
+      expect(byCreation.map(({ description }) => description)).toEqual(
+        movements.map(({ description }) => description),
+      )
       expect(
         (exported.budgetEntries as Row[]).map(({ amount }) => amount).sort((a, b) => +a! - +b!),
       ).toEqual(cells.map(({ amount }) => amount))
