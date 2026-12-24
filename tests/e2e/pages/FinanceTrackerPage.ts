@@ -160,6 +160,11 @@ export class FinanceTrackerPage {
     })
   }
 
+  /** The strip with the save button, fixed under the fields. */
+  get entryFooter(): Locator {
+    return this.entrySaveButton.locator('..')
+  }
+
   /** On a phone the sheet's title is its type, a menu («Gasto ▾»). */
   get entryTypeMenu(): Locator {
     return this.entrySheet.locator('[data-entry-type-menu]')
