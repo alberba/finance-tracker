@@ -15,9 +15,13 @@ const LARGER_LIMITS = /** @type {const} */ ([
   ['/api/reports/', 16 * MB],
 ])
 
-/** @param {string | undefined} url */
+/**
+ * Resolves `..` like Astro does before routing; otherwise an open route could borrow a larger limit.
+ * @param {string | undefined} url
+ */
 function bodyLimitFor(url = '') {
-  return LARGER_LIMITS.find(([path]) => url.startsWith(path))?.[1] ?? DEFAULT_LIMIT
+  const pathname = URL.parse(`http://localhost${url}`)?.pathname ?? ''
+  return LARGER_LIMITS.find(([path]) => pathname.startsWith(path))?.[1] ?? DEFAULT_LIMIT
 }
 
 /** @param {import('node:http').IncomingMessage} req @param {number} limit */

@@ -147,6 +147,13 @@ describe('servidor Node de producción', () => {
       })
     }
 
+    it('los «..» de la ruta no dan a una ruta abierta el tope de la importación', async () => {
+      const response = await post('/api/data/import/../../recover-access', 5 * MB)
+
+      expect(response).toMatchObject({ status: 413 })
+      expect(read).toBe(0)
+    })
+
     it('una ruta abierta sin sesión rechaza un cuerpo enorme sin leerlo', async () => {
       const response = await post('/api/recover-access', 5 * MB)
 
