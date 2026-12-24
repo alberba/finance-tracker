@@ -1583,6 +1583,30 @@ export const useSyncStore = defineStore('sync', () => {
     return cut < 0 ? entries : entries.slice(0, cut)
   }
 
+  /**
+   * Whether the screen already shows what the server just confirmed for a whole batch: movements
+   * applied right on top of the version shown. Its rows then only need their new version, the one
+   * the next edit is based on; any other outcome may carry something this device has not shown.
+   */
+  function confirmShownMovements(batch: OutboxEntry[], results: SyncCommandResult[]): boolean {
+    const shown = new Map(
+      useFinancialStateStore(ownPinia).transactions.map((row) => [row.id, row] as const),
+    )
+    const confirmed: Array<[row: { version?: number }, version: number]> = []
+    for (const [index, { command }] of batch.entries()) {
+      const result = results[index]
+      if (result?.status !== 'applied') return false
+      if (!('entityType' in command) || command.entityType !== 'transaction') return false
+      if (command.action === 'remove') continue
+      const entity = result.entity as { id: string; version: number } | undefined
+      const row = entity && shown.get(entity.id)
+      if (!row || entity.version !== (row.version ?? 0) + 1) return false
+      confirmed.push([row, entity.version])
+    }
+    for (const [row, version] of confirmed) row.version = version
+    return true
+  }
+
   /** Sends the outbox head; runs under the sync lock so no other client resends it. */
   function sendBatch(): SyncEffect<void, SyncFailure> {
     return Effect.gen(function* () {
@@ -1883,7 +1907,11 @@ export const useSyncStore = defineStore('sync', () => {
         ...(retireTransactions.length > 0 ? { retireTransactions } : {}),
         ...(replacedMovements.size > 0 ? { replacedMovements } : {}),
       })
-      if (readModel) yield* renderReadModel()
+      // A long queue rebuilds the State once, with its last batch.
+      const moreToSend = (yield* peekBatch(1)).length > 0
+      if (readModel && !(moreToSend && confirmShownMovements(batch, body.results))) {
+        yield* renderReadModel()
+      }
       yield* refreshIntentState().pipe(Effect.orElseSucceed(() => undefined))
       // The cursor deliberately does NOT move here (audit §5.3). `body.revision`
       // is the user's *global* revision after this batch, which includes changes
