@@ -1,5 +1,6 @@
 // @ts-check
 /** The production request pipeline in front of Astro: client files first, then the app. */
+import { rejectOversizedBody } from './body-limit.mjs'
 import { compressRenderedResponse } from './rendered-response.mjs'
 import { indexStaticFiles, serveStaticFile } from './static-files.mjs'
 
@@ -14,6 +15,7 @@ export function createRequestListener({ clientDir, app }) {
   const files = indexStaticFiles(clientDir)
   return (req, res) => {
     if (serveStaticFile(files, req, res)) return
+    if (rejectOversizedBody(req, res)) return
     compressRenderedResponse(req, res)
     app(req, res)
   }

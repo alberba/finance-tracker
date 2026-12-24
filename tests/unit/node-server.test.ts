@@ -1,9 +1,10 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer, request, type Server } from 'node:http'
+import { createServer, request, type RequestListener, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { brotliDecompressSync } from 'node:zlib'
+import { createRequest } from 'astro/app/node'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { precompressDirectory } from '../../server/precompress.mjs'
@@ -27,22 +28,24 @@ afterEach(() => {
   clientDir = undefined
 })
 
-async function startServer() {
+const renderPage: RequestListener = (_req, res) => {
+  res.writeHead(200, {
+    'content-type': 'text/html',
+    'set-cookie': ['a=1; Path=/', 'b=2; Path=/'],
+    'cache-control': 'no-store',
+  })
+  res.write(page.slice(0, 100))
+  res.end(page.slice(100))
+}
+
+async function startServer(app = renderPage) {
   clientDir = mkdtempSync(join(tmpdir(), 'node-server-'))
   mkdirSync(join(clientDir, '_astro'))
   writeFileSync(join(clientDir, '_astro/rows.Ab12.js'), chunk)
   await precompressDirectory(clientDir)
   const listener = createRequestListener({
     clientDir,
-    app: (_req, res) => {
-      res.writeHead(200, {
-        'content-type': 'text/html',
-        'set-cookie': ['a=1; Path=/', 'b=2; Path=/'],
-        'cache-control': 'no-store',
-      })
-      res.write(page.slice(0, 100))
-      res.end(page.slice(100))
-    },
+    app,
   })
   server = createServer(listener)
   await new Promise<void>((resolve) => server?.listen(0, '127.0.0.1', resolve))
@@ -104,5 +107,77 @@ describe('servidor Node de producción', () => {
     expect(response.headers['cache-control']).toBe('no-store')
     expect(Number(response.headers['content-length'])).toBe(response.body.length)
     expect(brotliDecompressSync(response.body).toString()).toBe(page)
+  })
+
+  describe('tamaño del cuerpo', () => {
+    const MB = 1024 * 1024
+    /** Bytes the app got to read, through the same `Request` Astro builds. */
+    let read: number
+
+    async function post(path: string, bytes: number, chunked = false) {
+      read = 0
+      const port = await startServer(async (req, res) => {
+        try {
+          for await (const part of createRequest(req).body!) read += part.length
+        } catch {
+          // Cut at the limit; what matters is how much was read.
+        }
+        res.end('leído')
+      })
+      return new Promise<{ status: number; body: string } | 'cortada'>((resolve) => {
+        const outgoing = request(
+          {
+            port,
+            path,
+            host: '127.0.0.1',
+            method: 'POST',
+            headers: chunked ? {} : { 'content-length': bytes },
+          },
+          (res) => {
+            let body = ''
+            res.on('data', (part: Buffer) => (body += part.toString()))
+            res.on('end', () => resolve({ status: res.statusCode ?? 0, body }))
+          },
+        )
+        outgoing.on('error', () => resolve('cortada'))
+        for (let sent = 0; sent < bytes; sent += MB)
+          outgoing.write(Buffer.alloc(Math.min(MB, bytes - sent)))
+        outgoing.end()
+      })
+    }
+
+    it('una ruta abierta sin sesión rechaza un cuerpo enorme sin leerlo', async () => {
+      const response = await post('/api/recover-access', 5 * MB)
+
+      expect(response).toEqual({
+        status: 413,
+        body: '{"error":"El archivo o los datos enviados superan el máximo de 1 MB."}',
+      })
+      expect(read).toBe(0)
+    })
+
+    it('un cuerpo que no declara su tamaño se corta al llegar al tope', async () => {
+      await post('/api/recover-access', 5 * MB, true)
+
+      expect(read).toBeGreaterThan(0)
+      expect(read).toBeLessThanOrEqual(MB)
+    })
+
+    it('la importación admite una copia de años y dice el máximo cuando no cabe', async () => {
+      expect(await post('/api/data/import?mode=replace', 30 * MB)).toMatchObject({ status: 200 })
+      expect(read).toBe(30 * MB)
+
+      server?.close()
+      expect(await post('/api/data/import?mode=replace', 65 * MB)).toEqual({
+        status: 413,
+        body: '{"error":"El archivo o los datos enviados superan el máximo de 64 MB."}',
+      })
+    })
+
+    it('un reporte con sus tres imágenes cabe', async () => {
+      expect(await post('/api/issues/report', 9 * MB)).toMatchObject({ status: 200 })
+      server?.close()
+      expect(await post('/api/reports/12/comments', 9 * MB)).toMatchObject({ status: 200 })
+    })
   })
 })
