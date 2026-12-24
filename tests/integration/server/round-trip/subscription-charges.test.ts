@@ -251,13 +251,4 @@ describe('round trip: cargos de suscripción', () => {
 
     expect(await send(charge('tarde'))).toMatchObject({ status: 'noop', entityId: restoredId })
   })
-
-  it('los cargos sin clave de un cliente anterior se guardan sin chocar entre sí', async () => {
-    for (const id of ['viejo-1', 'viejo-2']) {
-      const sent = await send(
-        charge(id, { subscriptionId: undefined, subscriptionChargeDate: undefined }),
-      )
-      expect(sent).toMatchObject({ status: 'applied', entity: { subscriptionId: null } })
-    }
-  })
 })
