@@ -946,6 +946,16 @@ describe('un cierre que guarda qué tenía la cuenta', () => {
     },
   )
 
+  it('vender sin apuntar lo que no cotiza y recomprar más resta lo cobrado', () => {
+    const moves = [
+      trade('e1', '2026-03-01', 'etf', 1, 200),
+      trade('p1', '2026-03-05', 'plan', 10, 200, 'sell'),
+      trade('p2', '2026-03-10', 'plan', 15, 100),
+    ]
+
+    expect(febClosed(5000, { holdings: {}, other: 5000 }, moves, 5000)).toBe(4700)
+  })
+
   it('si nada puede quedarse el resto, va al dinero sin instrumento', () => {
     const parts = { holdings: { old: null }, other: 1000 }
 

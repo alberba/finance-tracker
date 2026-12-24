@@ -192,7 +192,7 @@ export function unquotedValues({
     ),
     other: valueOf(
       null,
-      otherAtClose() + soldUnwritten(moves, close.at, (id) => !unquoted.includes(id)),
+      otherAtClose() + soldUnwritten(moves, close.at, (id) => !unquoted.includes(id) || later(id)),
     ),
   }
 }
