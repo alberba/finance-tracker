@@ -37,6 +37,9 @@ async function createGoal(page: Page, name: string, amount: string, when: string
 
 test('reparte el ahorro entre los objetivos desde la hoja', async ({ page }) => {
   await createGoal(page, 'Colchón', '1.000', '1 año')
+  // With one goal there is nothing to share.
+  await expect(section(page).getByRole('button', { name: 'Repartir el ahorro' })).toBeHidden()
+  await createGoal(page, 'Coche', '6.000', '2 años')
 
   await section(page).getByRole('button', { name: 'Repartir el ahorro' }).click()
   const panel = page.getByRole('dialog', { name: 'Repartir el ahorro' })
@@ -53,4 +56,22 @@ test('reparte el ahorro entre los objetivos desde la hoja', async ({ page }) => 
   await panel.getByRole('button', { name: 'Guardar reparto' }).click()
   await expect(panel).toBeHidden()
   await saved
+})
+
+test('«Subir a X €» deja el foco en el deslizador del objetivo', async ({ page }) => {
+  for (const name of ['Colchón', 'Viaje', 'Coche']) {
+    await createGoal(page, name, '1.200', '1 año')
+  }
+  const slider = section(page).getByRole('slider', { name: 'Aportas al mes' })
+  await slider.press('ArrowLeft')
+  const goals = section(page).locator('[data-goal-column]')
+  await expect(goals.first()).toContainText('Coche')
+
+  // On time again, it goes back to the last place with its panel.
+  await section(page)
+    .getByRole('button', { name: /^Subir a/ })
+    .click()
+  await expect(goals.last()).toContainText('Coche')
+  await expect(slider).toBeFocused()
+  await expect(slider).toBeInViewport()
 })

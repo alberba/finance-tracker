@@ -2,8 +2,7 @@ import type { BudgetRow, BudgetViewModel } from '../../../domain/budget/view-mod
 import { formatMoney, formatMonthName, formatSignedMoney } from '../../../lib/format'
 import { ALL_MONTHS, asMonth, atMonth, type Month } from '../../../lib/month'
 import { round2 } from '../../../lib/number'
-import { isSpending } from '../../../domain/transactions/movement-types'
-import { inPeriod } from '../../../domain/transactions/registry'
+import { dailyCumulative } from '../../../domain/transactions/registry'
 import type { Transaction } from '../../../scripts/types'
 
 // «Este mes», the cover of Presupuesto (artboard «Presupuesto · 2560 px»,
@@ -146,31 +145,6 @@ export function monthHero(categories: MonthCategory[], position: MonthPosition):
 /** «21 días», «1 día». */
 export function daysText(days: number): string {
   return `${days} ${days === 1 ? 'día' : 'días'}`
-}
-
-/**
- * Running total of the expenses that count in a month, one value per day up to `upTo`. One dated
- * before the month adds up from its first day; one dated after it, on the last.
- */
-export function dailyCumulative(
-  transactions: readonly Transaction[],
-  year: number,
-  month: Month,
-  upTo: number,
-): number[] {
-  const prefix = `${year}-${String(month).padStart(2, '0')}-`
-  const daily = Array<number>(upTo).fill(0)
-  for (const tx of transactions) {
-    if (!isSpending(tx.type) || !inPeriod(tx, { year, month })) continue
-    const day = tx.date.startsWith(prefix)
-      ? Number(tx.date.slice(8, 10))
-      : tx.date < prefix
-        ? 1
-        : upTo
-    if (day >= 1 && day <= upTo) daily[day - 1] += Number(tx.amount) || 0
-  }
-  let total = 0
-  return daily.map((value) => (total = round2(total + value)))
 }
 
 export interface ChartPoint {

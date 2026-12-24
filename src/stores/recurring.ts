@@ -13,7 +13,6 @@ import {
   resolvePendingEdit,
   type PendingMovementEdit,
 } from '../domain/recurring/pending'
-import { todayISO } from '../domain/recurring/occurrences'
 import { carriesDestination, isTrade } from '../domain/transactions/movement-types'
 import { categoriesOfKind } from '../lib/categories'
 import { publishCategoryCreate } from '../lib/client/category-write'
@@ -48,7 +47,7 @@ import type {
   RecurringRule,
   TransactionType,
 } from '../scripts/types'
-import { round2, uid } from '../scripts/utils'
+import { round2, todayISO, uid } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
 import { useStockEventsStore } from './stockevents'

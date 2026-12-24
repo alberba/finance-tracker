@@ -157,3 +157,27 @@ test.describe('suscripciones de gastos', () => {
     await expect(await registryRows(tracker, 'E2E Editable')).toHaveCount(0)
   })
 })
+
+test.describe('a mediados de febrero', () => {
+  test.use({ fixedTime: '2027-02-10T10:00:00Z' })
+
+  test('una suscripción del día 31 anuncia sus próximos cobros a fin de mes', async ({
+    tracker,
+  }) => {
+    await tracker.addSubscription({
+      name: 'E2E Fin de mes',
+      amount: 9,
+      categoryLabel: 'Comida',
+      frequency: 'monthly',
+      firstChargeDate: '2027-01-31',
+    })
+
+    const upcoming = tracker.transactionsSection.getByRole('region', { name: 'Próximos cobros' })
+    await expect(upcoming.getByRole('listitem')).toContainText([
+      '28 feb',
+      '31 mar',
+      '30 abr',
+      '31 may',
+    ])
+  })
+})

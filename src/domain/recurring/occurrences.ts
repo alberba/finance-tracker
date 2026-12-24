@@ -2,8 +2,9 @@ import type { RecurringFrequency, RecurringRule } from '../../scripts/types'
 
 const MAX_OCCURRENCES_PER_RULE = 3660
 
-export function todayISO(date = new Date()): string {
-  return formatDate(date)
+/** The server's day: it does not know the user's zone. In the browser, `todayISO` from `scripts/utils`. */
+export function todayUTC(): string {
+  return formatDate(new Date())
 }
 
 export function buildOccurrenceKey(ruleId: string, occurrenceDate: string): string {

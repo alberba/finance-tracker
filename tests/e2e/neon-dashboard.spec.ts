@@ -306,3 +306,36 @@ test('guarda el tamaño y los widgets del inicio y permite restablecerlos tras r
   await expect(card(page, 'Objetivos')).toBeVisible()
   await expect(monthWidget).toHaveCSS('--w', '2')
 })
+
+test('el ritmo de gasto cuenta un gasto del mes fechado a finales del anterior', async ({
+  page,
+  tracker,
+}) => {
+  await editScenarioState(page, (state) => {
+    const expense = state.transactions.find((tx) => tx.type === 'expense')!
+    const add = (id: string, date: string, month: 6 | 7, amount: number) =>
+      state.transactions.push({ ...expense, id, date, month, amount })
+    add('june', '2026-06-05', 6, 500)
+    add('july-early', '2026-06-28', 7, 800)
+    add('july', '2026-07-05', 7, 100)
+  })
+  await tracker.reload()
+
+  await expect(dashboard(page).locator('[data-dashboard-pace]')).toHaveText(
+    'Llevas un 80,0 % más de gasto que a estas alturas de junio.',
+  )
+})
+
+test.describe('pasada la medianoche en Madrid, aún el día anterior en UTC', () => {
+  test.use({ timezoneId: 'Europe/Madrid', fixedTime: '2026-06-30T22:30:00Z' })
+
+  test('Inicio ya está en el mes nuevo', async ({ page, tracker }) => {
+    await expect(tracker.dashboardSection).toBeVisible()
+    await expect(
+      card(page, 'Te quedan')
+        .getByRole('group', { name: 'Gastos, últimos seis meses' })
+        .getByRole('button')
+        .last(),
+    ).toHaveAccessibleName(/^jul: /)
+  })
+})
