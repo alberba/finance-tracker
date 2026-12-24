@@ -304,6 +304,19 @@ test.describe('Presupuesto al cambiar de año', () => {
   })
 })
 
+test.describe('Presupuesto en diciembre', () => {
+  test.use({ fixedTime: '2026-12-20T12:00:00Z' })
+
+  test('un año futuro no dice en qué día va', async ({ page, tracker }) => {
+    await tracker.openSettings()
+    const year = page.locator('#settings').getByLabel('Año de trabajo')
+    await year.fill('2027')
+    await year.press('Enter')
+    await tracker.openBudget()
+    await expect(section(page).getByText('Enero 2027', { exact: true })).toBeVisible()
+  })
+})
+
 async function setLimit(page: Page, category: string, month: string, value: string) {
   const saved = expectSyncCommand(
     page,

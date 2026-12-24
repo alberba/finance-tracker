@@ -32,9 +32,10 @@ export function daysIn(year: number, month: Month): number {
   return new Date(year, month, 0).getDate()
 }
 
-/** «Octubre 2026 · día 10 de 31». */
-export function monthKicker(position: MonthPosition): string {
-  return `${formatMonthName(position.month)} ${position.year} · día ${position.day} de ${position.days}`
+/** «Octubre 2026 · día 10 de 31»; only the month in a future year. */
+export function monthKicker({ year, month, day, days }: MonthPosition): string {
+  const name = `${formatMonthName(month)} ${year}`
+  return day > 0 ? `${name} · día ${day} de ${days}` : name
 }
 
 export type CategoryStatus = 'over' | 'spent' | 'ahead' | 'slack' | 'on-pace'
@@ -220,7 +221,8 @@ export function deltaText(delta: number, previousName: string, day: number): str
 }
 
 export function chartLabel(chart: SpendChart, day: number): string {
-  const now = `${chart.monthName} ${formatMoney(chart.atDay)} a día ${day}`
+  const spent = `${chart.monthName} ${formatMoney(chart.atDay)}`
+  const now = day > 0 ? `${spent} a día ${day}` : spent
   if (!chart.previous) return `Gasto acumulado día a día: ${now}`
   return (
     `Gasto acumulado día a día: ${now}, ${chart.previous.name} ` +
