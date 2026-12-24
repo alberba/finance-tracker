@@ -213,6 +213,43 @@ describe('portfolioChart', () => {
     expect(chart.zero).not.toBeNull()
     expect(chart.grid.some((line) => line.text === '0\u00a0%')).toBe(true)
   })
+
+  it.each([
+    [
+      [0, -0.4, 0.3],
+      ['−0,4', '−0,2', '0,0', '+0,2', '+0,4'],
+    ],
+    [
+      [0, 0.9],
+      ['0,00', '+0,25', '+0,50', '+0,75', '+1,00'],
+    ],
+    [
+      [0, 0.09],
+      ['0,000', '+0,025', '+0,050', '+0,075', '+0,100'],
+    ],
+    [
+      [0, 1e-14],
+      ['0,00', '+0,01'],
+    ],
+  ])('en TWR de %j cada marca del eje dice su valor, sin repetirse', (twr, marks) => {
+    const vm = buildInvestmentDashboardViewModel(portfolio(), 3, 'twr')
+
+    expect(portfolioChart(vm, 'twr', twr, null).grid.map(({ text }) => text)).toEqual(
+      marks.map((mark) => `${mark}\u00a0%`),
+    )
+  })
+
+  it('en euros, un rango de céntimos escribe los decimales de sus marcas', () => {
+    const vm = simple()
+    const small = {
+      ...vm,
+      valueSeries: vm.valueSeries.map((line) => ({ ...line, values: [0, 0.8] })),
+    }
+
+    expect(portfolioChart(small, 'simple', [], null).grid.map(({ text }) => text)).toEqual(
+      ['0,0', '0,2', '0,4', '0,6', '0,8'].map((mark) => `${mark}\u00a0€`),
+    )
+  })
 })
 
 describe('compactChart', () => {

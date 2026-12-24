@@ -1,5 +1,5 @@
 // Lo que vale hoy la parte de una cuenta de inversión que no cotiza (#503,
-// ADR 0013). Sale del último cierre guardado (o del saldo inicial) y nunca de
+// ADR 0013). Sale del último cierre guardado (o, sin ninguno, de lo que costó) y nunca de
 // «lo que queda» al restar la cotización de hoy: así, que suba lo cotizado no
 // cambia lo que vale lo demás.
 //
@@ -26,7 +26,7 @@ export interface AccountMove {
 export interface UnquotedInput {
   /** What the account began with and no position explains. */
   startingCash: number
-  /** The latest saved close, or the opening balance. */
+  /** The latest saved close. */
   close: { at: number; value: number }
   moves: readonly AccountMove[]
   /** The instruments still held that have no quote. */
@@ -73,7 +73,7 @@ export function costOfHeld(moves: readonly AccountMove[], at: number): Map<strin
 }
 
 /**
- * What is left of what went in when nothing has been quoted nor closed. Units that were
+ * What is left of what went in when nothing has been closed. Units that were
  * written down leave at their average cost, so what they earned is not taken out of the
  * rest; those that never were come out of the money with no instrument, at what they were
  * sold for, and may leave it below zero.

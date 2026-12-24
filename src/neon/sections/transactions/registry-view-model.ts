@@ -371,9 +371,15 @@ export interface FilterSummary {
   count: string
 }
 
+/** What a movement adds to its type's total: a sale takes away from what was invested. */
+function amountInType(tx: Transaction): number {
+  const amount = Number(tx.amount) || 0
+  return isTrade(tx.type) ? amount : Math.abs(amount)
+}
+
 /**
  * The aside's figure for the movements of the month that pass the filters:
- * the net when every type shows, the plain total of the chosen type otherwise.
+ * the net when every type shows, the total of the chosen type otherwise.
  */
 export function filterSummary(
   rows: Transaction[],
@@ -387,8 +393,8 @@ export function filterSummary(
     const net = round2(rows.reduce((sum, tx) => sum + signedAmount(tx), 0))
     return { label: 'Neto del filtro', total: formatSignedMoney(net, currency), count }
   }
-  const total = round2(rows.reduce((sum, tx) => sum + Math.abs(Number(tx.amount) || 0), 0))
-  return { label: 'Total filtrado', total: formatMoney(total, currency), count }
+  const total = rows.reduce((sum, tx) => sum + amountInType(tx), 0)
+  return { label: 'Total filtrado', total: formatMoney(round2(total), currency), count }
 }
 
 export interface BreakdownRow {
@@ -397,9 +403,10 @@ export interface BreakdownRow {
   /** «2 movimientos», for the row's accessible name. */
   count: string
   amount: string
+  /** Of what the categories above zero add up to; empty for the others. */
   share: string
-  /** Bar width, 0–100. */
-  width: number
+  /** Its part of the strip, 0–100; null when its sales match or outweigh its purchases. */
+  width: number | null
 }
 
 export interface Breakdown {
@@ -427,10 +434,10 @@ export function categoryBreakdown(
   rows.forEach((tx) => {
     if (tx.type !== type) return
     const key = tx.categoryId ?? ''
-    totals.set(key, (totals.get(key) ?? 0) + Math.abs(Number(tx.amount) || 0))
+    totals.set(key, (totals.get(key) ?? 0) + amountInType(tx))
     counts.set(key, (counts.get(key) ?? 0) + 1)
   })
-  const total = Array.from(totals.values()).reduce((sum, amount) => sum + amount, 0)
+  const total = Array.from(totals.values()).reduce((sum, amount) => sum + Math.max(0, amount), 0)
   return {
     title: BREAKDOWN_TITLE[type],
     rows: Array.from(totals, ([key, amount]) => ({
@@ -440,14 +447,14 @@ export function categoryBreakdown(
     }))
       .sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name, 'es'))
       .map(({ categoryId, name, amount }) => {
-        const share = total > 0 ? (amount / total) * 100 : 0
+        const share = round2(amount) > 0 ? (amount / total) * 100 : null
         return {
           categoryId,
           name,
           count: plural(counts.get(categoryId ?? '') ?? 0, 'movimiento', 'movimientos'),
           amount: formatMoney(round2(amount), currency),
-          share: formatPercent(share, { digits: 1 }),
-          width: Math.round(share * 10) / 10,
+          share: share === null ? '' : formatPercent(share, { digits: 1 }),
+          width: share === null ? null : Math.round(share * 10) / 10,
         }
       }),
   }

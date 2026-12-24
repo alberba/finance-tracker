@@ -350,6 +350,35 @@ export async function holdVwceInFondos(page: Page): Promise<void> {
   })
 }
 
+/** Adds March purchases, or sales with a negative amount, each in its category and account. */
+export async function addTrades(
+  page: Page,
+  trades: ReadonlyArray<{ id: string; category: string; amount: number }>,
+): Promise<void> {
+  await page.goto('/movimientos')
+  await editScenarioState(page, (state) => {
+    const idOf = (items: ReadonlyArray<{ id: string; name: string; kind: string }>, name: string) =>
+      items.find((item) => item.kind === 'investment' && item.name === name)!.id
+    state.transactions.push(
+      ...trades.map(({ id, category, amount }) => ({
+        id,
+        date: '2026-03-10',
+        month: 3 as const,
+        type: 'investment' as const,
+        accountId: state.accounts[0].id,
+        categoryId: idOf(state.categories, category),
+        destinationAccountId: idOf(state.accounts, category),
+        description: id,
+        amount,
+        side: amount < 0 ? ('sell' as const) : ('buy' as const),
+        units: 1,
+        unitPrice: Math.abs(amount),
+        instrumentId: state.instruments[0].id,
+      })),
+    )
+  })
+}
+
 /**
  * Three investment accounts to close March with, bought in January: «Bróker» holds 10 titles
  * of a share in euros, «Dólares» 10 of one in dollars and «Plan» a plan with no quote.

@@ -180,14 +180,16 @@ export function holdings(
   month: Month,
   quotesNote = 'con su última cotización',
 ): HoldingGroup[] {
+  const index = column(view, month)
   return view.groups.map((group) => {
-    const values = group.rows.map((row) => row.market ?? row.snapshot ?? row.calculated)
-    const total = round2(values.reduce((sum, value) => sum + value, 0))
-    const sign = GROUP_SIGN[group.kind]
+    const values = group.rows.map(({ id }) => {
+      const key = snapshotKey(group.kind, id)
+      return view.history.rows.find((row) => row.key === key)?.values[index] ?? 0
+    })
     return {
       kind: group.kind,
       title: GROUP_TITLE[group.kind],
-      total: formatMoney(sign * total),
+      total: formatMoney(groupValue(view, group.kind, month)),
       note: group.rows.some((row) => row.quoted)
         ? `${quotesNote.charAt(0).toUpperCase()}${quotesNote.slice(1)}`
         : null,
@@ -196,8 +198,8 @@ export function holdings(
         kind: group.kind,
         name: row.name,
         note: row.snapshot !== null && !row.quoted ? originOf(row, month) : null,
-        value: formatMoney(sign * values[i]),
-        amount: sign * values[i],
+        value: formatMoney(values[i]),
+        amount: values[i],
         empty: values[i] === 0,
       })),
     }

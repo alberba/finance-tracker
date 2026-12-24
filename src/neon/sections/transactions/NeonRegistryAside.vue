@@ -37,13 +37,15 @@ function tone(index: number): string {
 // inwards at the ends so it never leaves the card.
 const rows = computed(() => {
   let start = 0
-  const total = props.breakdown.rows.reduce((sum, row) => sum + row.width, 0) || 1
+  const total = props.breakdown.rows.reduce((sum, row) => sum + (row.width ?? 0), 0) || 1
   return props.breakdown.rows.map((row, index) => {
-    const center = ((start + row.width / 2) / total) * 100
-    start += row.width
-    return { ...row, tone: tone(index), center }
+    const width = row.width ?? 0
+    const center = ((start + width / 2) / total) * 100
+    start += width
+    return { ...row, tone: row.width === null ? undefined : tone(index), center }
   })
 })
+const segments = computed(() => rows.value.filter((row) => row.width !== null))
 
 // The category under the pointer or the keyboard focus, on the strip or in
 // the list: its segment names itself in a pill with its share, its row lights
@@ -144,9 +146,14 @@ const arrowClass =
     <div class="border-line gap-group pbs-group grid border-t">
       <h3 class="text-[18px] font-extrabold">{{ breakdown.title }}</h3>
       <template v-if="rows.length">
-        <div class="mbs-card gap-bond flex h-2.5" role="group" aria-label="Reparto por categoría">
+        <div
+          v-if="segments.length"
+          class="mbs-card gap-bond flex h-2.5"
+          role="group"
+          aria-label="Reparto por categoría"
+        >
           <button
-            v-for="row in rows"
+            v-for="row in segments"
             :key="row.name"
             type="button"
             class="outline-accent first:rounded-s-pill last:rounded-e-pill before:-inset-y-sibling relative block h-full min-w-[3px] before:absolute before:inset-x-0 focus-visible:outline-2 focus-visible:outline-offset-3 motion-safe:transition-[opacity,scale] motion-safe:duration-200 motion-safe:ease-out"
@@ -156,7 +163,7 @@ const arrowClass =
                 ? 'opacity-30'
                 : '',
             ]"
-            :style="{ flexGrow: row.width, flexBasis: 0, background: row.tone }"
+            :style="{ flexGrow: row.width ?? 0, flexBasis: 0, background: row.tone }"
             :aria-label="`${row.name}: ${row.share}`"
             :aria-pressed="row.categoryId === categoryId"
             tabindex="-1"
@@ -186,7 +193,7 @@ const arrowClass =
                 hovered === row.name && row.categoryId !== categoryId && 'bg-panel2 opacity-100!',
               ]"
               :aria-pressed="row.categoryId === categoryId"
-              :aria-label="`${row.name}: ${row.amount}, ${row.share}, ${row.count}`"
+              :aria-label="`${row.name}: ${[row.amount, row.share, row.count].filter(Boolean).join(', ')}`"
               data-breakdown-category
               @pointerenter="hovered = row.name"
               @pointerleave="hovered = null"
