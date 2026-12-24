@@ -34,6 +34,18 @@ describe('NeonConfirmDialog', () => {
     expect(wrapper.emitted('update:open')).toEqual([[false]])
   })
 
+  it('con otro paso detrás sigue abierto, y no se cierra mientras trabaja', async () => {
+    const wrapper = mountDialog()
+    await wrapper.setProps({ staysOpen: true })
+
+    await wrapper.findAll('button')[1].trigger('click')
+    await wrapper.setProps({ busy: true })
+    await wrapper.get('dialog').trigger('cancel')
+
+    expect(wrapper.emitted('confirm')).toHaveLength(1)
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+  })
+
   it('cancela sin confirmar', async () => {
     const wrapper = mountDialog()
 

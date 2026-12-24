@@ -1,120 +1,77 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import { useDataStore } from '../../../stores/data'
 import NeonButton from '../../ui/NeonButton.vue'
+import NeonConfirmDialog from '../../ui/NeonConfirmDialog.vue'
 
-// «Zona peligrosa» (artboard «Datos · 2560 px»): a dashed block, the only one
-// that can delete everything. «Empezar de cero» goes in two steps, in place:
-// download a copy, and delete once the user says they have it.
+// «Zona peligrosa» (artboard «Datos · 2560 px»): a dashed line, the only one
+// that can delete everything. «Empezar de cero» asks in two steps, in the same
+// dialog: download a copy, and delete once the user has it.
 const dataStore = useDataStore()
 const confirming = ref(false)
 const working = ref(false)
 /** The revision of the downloaded copy: with it, the second step. */
 const backupRevision = ref<number | null>(null)
 const outdated = ref(false)
-const panel = ref<HTMLElement | null>(null)
 
-const consequence = computed(() => {
+const step = computed(() => {
   if (backupRevision.value !== null) {
-    return 'Comprueba que tienes la copia: se borrarán todos tus datos y las claves de tus conexiones.'
+    return {
+      title: '¿Borrar todos tus datos?',
+      message: 'Comprueba que la copia se ha descargado: sin ella no podrás recuperarlos.',
+      confirmLabel: 'Borrar todo',
+      danger: true,
+    }
   }
-  return outdated.value
-    ? 'Algo ha cambiado desde la copia: consérvala y descarga otra.'
-    : 'Se descargará una copia y se borrarán todos tus datos y las claves de tus conexiones.'
+  return {
+    title: '¿Empezar de cero?',
+    message: outdated.value
+      ? 'Algo ha cambiado desde la copia: consérvala y descarga otra.'
+      : 'Se borrarán todos tus datos y las claves de tus conexiones. Antes, descarga una copia.',
+    confirmLabel: 'Descargar copia',
+    danger: false,
+  }
 })
 
-function open(): Promise<void> {
-  confirming.value = true
-  return showStep()
-}
-
-/**
- * Each step replaces the button that had the focus with a taller block, which
- * on a phone would end under the bottom bar.
- */
-async function showStep(): Promise<void> {
-  await nextTick()
-  panel.value?.scrollIntoView({ block: 'center' })
-  panel.value?.focus({ preventScroll: true })
-}
-
-function close(): void {
-  confirming.value = false
+function open(): void {
   backupRevision.value = null
   outdated.value = false
+  confirming.value = true
 }
 
-async function downloadBackup(): Promise<void> {
+async function advance(): Promise<void> {
   working.value = true
-  backupRevision.value = await dataStore.downloadFreshBackup()
+  const revision = backupRevision.value
+  if (revision === null) {
+    backupRevision.value = await dataStore.downloadFreshBackup()
+  } else if ((await dataStore.startFresh(revision)) === 'stale') {
+    backupRevision.value = null
+    outdated.value = true
+  }
   working.value = false
-  await showStep()
-}
-
-async function deleteAll(revision: number): Promise<void> {
-  working.value = true
-  const result = await dataStore.startFresh(revision)
-  working.value = false
-  if (result !== 'stale') return
-  backupRevision.value = null
-  outdated.value = true
-  await showStep()
 }
 </script>
 
 <template>
   <section
     aria-labelledby="data-danger-title"
-    class="border-line rounded-card motion-safe:animate-rise gap-x-card gap-y-group p-card @max-lg:p-group flex min-w-0 flex-wrap items-center justify-between border border-dashed motion-safe:[animation-delay:210ms]"
+    class="border-line rounded-card motion-safe:animate-rise gap-group px-card py-sibling @max-lg:px-group flex min-w-0 items-center justify-between border border-dashed motion-safe:[animation-delay:210ms]"
     data-data-danger
   >
-    <div class="gap-item grid min-w-0 flex-[1_1_360px]">
-      <h2 id="data-danger-title" class="text-block-title font-sans font-extrabold">
-        Zona peligrosa
-      </h2>
-    </div>
+    <h2 id="data-danger-title" class="text-block-title font-sans font-extrabold">Zona peligrosa</h2>
+    <NeonButton id="start-fresh" danger class="-me-group" @click="open">Empezar de cero</NeonButton>
 
-    <NeonButton v-if="!confirming" id="start-fresh" danger class="@max-lg:w-full" @click="open">
-      Empezar de cero
-    </NeonButton>
-
-    <div
-      v-else
-      ref="panel"
-      tabindex="-1"
-      class="gap-sibling flex min-w-0 flex-[1_1_360px] flex-col outline-none"
-      role="alertdialog"
-      aria-labelledby="data-fresh-title"
+    <NeonConfirmDialog
+      v-model:open="confirming"
+      :title="step.title"
+      :confirm-label="step.confirmLabel"
+      :danger="step.danger"
+      :busy="working"
+      stays-open
+      @confirm="advance"
     >
-      <p id="data-fresh-title" class="text-[16px] font-extrabold">¿Empezar de cero?</p>
-      <p class="text-soft text-[15px]" aria-live="polite">{{ consequence }}</p>
-      <div class="gap-sibling flex flex-wrap">
-        <NeonButton class="flex-[1_1_140px]" :disabled="working" @click="close">
-          Cancelar
-        </NeonButton>
-        <NeonButton
-          v-if="backupRevision === null"
-          key="download"
-          class="flex-[1_1_180px]"
-          :disabled="working"
-          :aria-busy="working"
-          @click="downloadBackup"
-        >
-          Descargar copia
-        </NeonButton>
-        <NeonButton
-          v-else
-          key="delete"
-          danger
-          class="flex-[1_1_180px]"
-          :disabled="working"
-          :aria-busy="working"
-          @click="deleteAll(backupRevision)"
-        >
-          Ya la tengo, borrar
-        </NeonButton>
-      </div>
-    </div>
+      {{ step.message }}
+    </NeonConfirmDialog>
   </section>
 </template>
