@@ -99,6 +99,7 @@ function toggleAccount(kind: AccountKind, id: string): void {
 
     <NeonWealthHoldings
       :groups="groups"
+      :open-account="detailOpen && shownAccount ? `${shownAccount.kind}:${shownAccount.id}` : null"
       class="motion-safe:animate-rise motion-safe:[animation-delay:210ms]"
       @open="toggleAccount"
     />

@@ -29,6 +29,14 @@ watch(
   { immediate: true, flush: 'post' },
 )
 
+/** Puts the focus on the picked month's bar, for keyboards. */
+function focusPicked(): void {
+  barsGroup.value
+    ?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    ?.focus({ preventScroll: true })
+}
+defineExpose({ focusPicked })
+
 const TONE_CLASS: Record<FigureTone, string> = {
   gain: 'text-gain',
   loss: 'text-loss',
