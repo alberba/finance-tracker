@@ -191,22 +191,15 @@ describe('launch of the installed app', () => {
 })
 
 describe('launches around a deploy', () => {
-  /** A build of the app: entry → shared chunk, and a lazy section that `/` opens on. */
+  /** A build of the app: the page names its entry; the rest it imports or loads on demand. */
   function build(id: string) {
     const file = (name: string) => `/_astro/${name}.${id}.js`
-    const files: Record<string, string[]> = {
-      [file('entry')]: [file('shared')],
-      [file('shared')]: [],
-      [file('dashboard')]: [file('chart')],
-      [file('chart')]: [],
-      [file('pdfmake')]: [],
-    }
+    const all = ['entry', 'shared', 'dashboard', 'chart', 'pdfmake'].map(file)
     return {
       file,
-      files,
+      all,
       page: `<script src="${file('entry')}"></script>`,
-      manifest: { build: id, files, sections: { '/': file('dashboard') } },
-      startup: ['entry', 'shared', 'dashboard', 'chart'].map(file),
+      list: { build: id, files: all },
     }
   }
   type Build = ReturnType<typeof build>
@@ -219,9 +212,9 @@ describe('launches around a deploy', () => {
       if (!server.online) throw new TypeError('offline')
       const { pathname } = new URL(target instanceof Request ? target.url : target, ORIGIN)
       if (server.missing.has(pathname)) return new Response('', { status: 404 })
-      if (pathname === '/build-files.json') return Response.json(server.build.manifest)
+      if (pathname === '/build-files.json') return Response.json(server.build.list)
       if (pathname.startsWith('/_astro/')) {
-        return new Response('js', { status: pathname in server.build.files ? 200 : 404 })
+        return new Response('js', { status: server.build.all.includes(pathname) ? 200 : 404 })
       }
       return new Response(server.build.page, { headers: { 'Content-Type': 'text/html' } })
     })
@@ -266,8 +259,8 @@ describe('launches around a deploy', () => {
     server.online = false
 
     expect(await open()).toBe(b.page)
-    expect(await cachedFiles()).toEqual(expect.arrayContaining(b.startup))
-    expect(await cachedFiles()).not.toContain(b.file('pdfmake'))
+    // The other sections and the report's PDF too: they open without network or after another deploy.
+    expect(await cachedFiles()).toEqual(expect.arrayContaining(b.all))
   })
 
   it.each([
@@ -280,12 +273,12 @@ describe('launches around a deploy', () => {
       const { server, open, cachedFiles } = startApp(a)
       await open()
       server.build = b
-      server.missing.add(b.file('chart'))
+      server.missing.add(b.file('pdfmake'))
       await open('/', mode)
       server.online = false
 
       expect(await open()).toBe(a.page)
-      expect(await cachedFiles()).toEqual(expect.arrayContaining(a.startup))
+      expect(await cachedFiles()).toEqual(expect.arrayContaining(a.all))
     },
   )
 
@@ -293,8 +286,6 @@ describe('launches around a deploy', () => {
     const [a, b, c] = [build('a'), build('b'), build('c')]
     const { server, open } = startApp(a)
     await open()
-    // An earlier attempt left what the page names, but not what that imports.
-    await (await caches.open('any')).put(`${ORIGIN}${b.file('entry')}`, new Response('js'))
     server.build = { ...c, page: b.page }
     await open()
 
@@ -357,15 +348,14 @@ describe('launches around a deploy', () => {
 
   it('deletes the files of old builds, but not those of the previous one, which open tabs still use', async () => {
     const [a, b, c] = [build('a'), build('b'), build('c')]
-    const { server, dispatch, open, cachedFiles } = startApp(a)
+    const { server, open, cachedFiles } = startApp(a)
     await open()
     server.build = b
     await open()
-    await dispatch('fetch', { request: new Request(`${ORIGIN}${b.file('pdfmake')}`) })
     server.build = c
     await open()
 
-    expect(await cachedFiles()).toEqual([...b.startup, b.file('pdfmake'), ...c.startup].sort())
+    expect(await cachedFiles()).toEqual([...b.all, ...c.all].sort())
   })
 
   it('keeps the files of an old build while another stored page starts with them', async () => {
@@ -380,24 +370,47 @@ describe('launches around a deploy', () => {
     expect(await cachedFiles()).toEqual(expect.arrayContaining([a.file('entry'), a.file('shared')]))
   })
 
-  it('files cached before the builds were known last until the second deploy', async () => {
-    const [b, c] = [build('b'), build('c')]
-    const { server, open, cachedFiles } = startApp(b)
-    const cache = await caches.open('any')
-    const unlisted = '/_astro/entry.old.js'
-    await cache.put(`${ORIGIN}${unlisted}`, new Response('js'))
-    await cache.put(
-      `${ORIGIN}/presupuesto`,
-      new Response('old', { headers: { 'Content-Type': 'text/html' } }),
-    )
-
+  it('opening the new version again does not delete the files of the previous one', async () => {
+    const [a, b] = [build('a'), build('b')]
+    const { server, open, cachedFiles } = startApp(a)
     await open()
-    expect(await cachedFiles()).toContain(unlisted)
+    server.build = b
+    await open()
+    await open()
 
+    expect(await cachedFiles()).toEqual(expect.arrayContaining(a.all))
+  })
+
+  it('two pages stored during a deploy do not delete each other files', async () => {
+    const [a, b, c] = [build('a'), build('b'), build('c')]
+    const { server, open, cachedFiles } = startApp(a)
+    await open()
+    await open('/movimientos')
+    server.build = b
+    const answer = globalThis.fetch
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    let downloading = false
+    vi.stubGlobal('fetch', async (target: Request | string) => {
+      const response = await answer(target)
+      if (target instanceof Request && target.url.endsWith(b.file('chart'))) {
+        downloading = true
+        await held
+      }
+      return response
+    })
+
+    const first = open('/movimientos')
+    await vi.waitFor(() => expect(downloading).toBe(true))
     server.build = c
-    await open()
-    expect(await cachedFiles()).not.toContain(unlisted)
-    // Without its files that page would open blank; `/` answers for it.
-    expect(await cache.match('/presupuesto')).toBeUndefined()
+    const second = open()
+    // Everything the second page can do while the first one waits for its file.
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    release()
+    await Promise.all([first, second])
+    server.online = false
+
+    expect(await open('/movimientos')).toBe(b.page)
+    expect(await cachedFiles()).toEqual(expect.arrayContaining(b.all))
   })
 })

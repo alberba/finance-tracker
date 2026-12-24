@@ -232,7 +232,7 @@ export class FinanceTrackerPage {
     ).toBeVisible()
   }
 
-  /** The service worker marks a page once every file it starts with is in the cache. */
+  /** The service worker marks a page once every file of its build is in the cache. */
   async expectStoredForOffline(path: string) {
     await expect
       .poll(() =>

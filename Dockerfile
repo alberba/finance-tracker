@@ -24,8 +24,8 @@ RUN --mount=type=cache,id=finance-tracker-bun,target=/root/.bun/install/cache rm
 
 FROM dependencies AS build
 COPY astro.config.ts tsconfig.json sentry.client.config.js sentry.client.deferred.js ./
-# astro.config.ts imports these; without them the config does not load.
-COPY scripts/lib/astro-build-files.ts scripts/lib/vite-hoist-transitive-imports.ts ./scripts/lib/
+# astro.config.ts imports this plugin; without it the config does not load.
+COPY scripts/lib/vite-hoist-transitive-imports.ts ./scripts/lib/
 COPY server ./server
 COPY src ./src
 COPY public ./public

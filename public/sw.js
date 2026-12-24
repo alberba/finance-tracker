@@ -16,11 +16,10 @@ const APP_SHELL = [
 // What the installed app opens: the manifest's `start_url` and its shortcuts.
 const LAUNCH_PAGES = ['/', '/movimientos', '/inversion']
 
-// What each file of the build imports, and the section each route opens on
-// (`scripts/lib/astro-build-files.ts`).
+// The name of every file in `/_astro/` (written by the build, in `astro.config.ts`).
 const BUILD_FILES = '/build-files.json'
 
-// On a stored page: the build it belongs to. Only a page stored with every file it starts with has it.
+// On a stored page: the build it belongs to. Only a page stored with that whole build has it.
 const BUILD_HEADER = 'X-Build'
 
 // Cache reads ignore `Vary`: static assets can answer `Vary: Origin`, and the request that filled an entry need not carry
@@ -149,7 +148,7 @@ function storePage(cache, request, response) {
   const stored = lastPageStored.then(async () => {
     const html = await response.text()
     const build = await (await fetch(BUILD_FILES, { cache: 'no-cache' })).json()
-    await cacheStartupFiles(cache, build, new URL(request.url).pathname, html)
+    await cacheBuild(cache, build, html)
     await keepBuild(cache, build)
     // The login opened meanwhile: this page is the previous user's.
     if (forgotten !== pagesForgotten) return
@@ -161,19 +160,15 @@ function storePage(cache, request, response) {
   return stored
 }
 
-/** Rejects unless every file the page starts with ends up in the cache. */
-async function cacheStartupFiles(cache, build, pathname, html) {
-  const startup = new Set(html.match(/\/_astro\/[^"'\s?&)]+\.(?:js|css)/g))
-  if (build.sections[pathname]) startup.add(build.sections[pathname])
-  // A set also iterates over what is added on the way.
-  for (const file of startup) {
-    if (!build.files[file]) throw new Error(`${file} is not from the build ${build.build}`)
-    for (const imported of build.files[file]) startup.add(imported)
+/** Rejects unless the page is from this build and all its files, lazy sections too, end up in the cache. */
+async function cacheBuild(cache, build, html) {
+  for (const file of html.match(/\/_astro\/[^"'\s?&)]+\.(?:js|css)/g) ?? []) {
+    if (!build.files.includes(file)) throw new Error(`${file} is not from the build ${build.build}`)
   }
 
   const cached = new Set((await cache.keys()).map(({ url }) => new URL(url).pathname))
   await Promise.all(
-    [...startup]
+    build.files
       .filter((file) => !cached.has(file))
       .map(async (file) => {
         const request = new Request(new URL(file, self.location.origin))
@@ -211,7 +206,7 @@ async function keepBuild(cache, build) {
   const used = new Set()
   for (const id of kept) {
     const list = await cache.match(buildKey(id))
-    for (const file of Object.keys((await list.json()).files)) used.add(file)
+    for (const file of (await list.json()).files) used.add(file)
   }
   await Promise.all(
     requests

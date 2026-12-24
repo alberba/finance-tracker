@@ -28,4 +28,5 @@ test('opens without network after one visit, from the page the service worker st
   await context.setOffline(true)
 
   await tracker.goto()
+  await tracker.openTransactions()
 })
