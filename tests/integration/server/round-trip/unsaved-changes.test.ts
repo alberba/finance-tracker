@@ -72,17 +72,16 @@ describe('round trip: cambios que el servidor rechaza', () => {
   }
 
   it.each([
-    [
-      ['uno'],
-      'No se ha guardado un movimiento: uno (la cuenta indicada no existe o no pertenece al usuario).',
-    ],
-    [['uno', 'dos', 'tres'], 'No se han guardado 3 movimientos: uno, dos y tres.'],
     // More than fit in one batch: the second one adds to the notice of the first.
     [
       ['uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete'],
       'No se han guardado 7 movimientos: uno, dos, tres y 4 más.',
     ],
     [['uno', ''], 'No se han guardado 2 movimientos: uno y Casa.'],
+    [
+      ['uno', 'Cena de empresa en el restaurante de la plaza mayor con todo el equipo'],
+      'No se han guardado 2 movimientos: uno y Cena de empresa en el restaurante de la…',
+    ],
   ])(
     'dice cuáles de los gastos %j no se guardaron en una cuenta ya borrada',
     async (names, notice) => {

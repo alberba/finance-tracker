@@ -25,6 +25,13 @@ const CREATED_NAMES: Partial<Record<SyncEntityType, readonly [one: string, many:
 }
 const CHANGE_NAMES = ['un cambio', 'cambios'] as const
 const MAX_NAMED = 3
+const MAX_NAME_LENGTH = 40
+
+function shorten(name: string): string {
+  const letters = [...name]
+  if (letters.length <= MAX_NAME_LENGTH) return name
+  return `${letters.slice(0, MAX_NAME_LENGTH).join('').trimEnd()}…`
+}
 /** Identifies a row among the ones of every type. */
 export const rowKey = (entityType: string, id: unknown): string => `${entityType}:${String(id)}`
 const LIST = new Intl.ListFormat('es')
@@ -94,10 +101,13 @@ export function unsavedNotice(changes: readonly UnsavedChange[]): string {
   const [one, many] = (alike && CREATED_NAMES[created]) || CHANGE_NAMES
   const single = changes.length === 1
   const count = single ? `No se ha guardado ${one}` : `No se han guardado ${changes.length} ${many}`
-  const named = changes.flatMap((change) => change.name ?? []).slice(0, MAX_NAMED)
+  const named = changes
+    .flatMap((change) => (change.name ? shorten(change.name) : []))
+    .slice(0, MAX_NAMED)
   const rest = changes.length - named.length
   const which = LIST.format(rest > 0 ? [...named, `${rest} más`] : named)
   const why =
     single && reason ? ` (${reason[0].toLowerCase()}${reason.slice(1).replace(/\.$/, '')})` : ''
-  return `${count}${named.length > 0 ? `: ${which}` : ''}${why}.`
+  const text = `${count}${named.length > 0 ? `: ${which}` : ''}${why}`
+  return text.endsWith('…') ? text : `${text}.`
 }
