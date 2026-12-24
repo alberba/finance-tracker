@@ -215,19 +215,21 @@ export function buildBudgetViewModel(state: State, now = new Date()): BudgetView
 /**
  * A category's twelve months, repeated for the year after. Its usual level is the last amount held
  * two months running, and a month unlike its neighbours (an insurance, Christmas) keeps its own in
- * the same month. The first month has only one neighbour: below the level it is the amount before a
- * raise. Without a level, each month repeats its own. The months before `first`, when the year's
+ * the same month. So does every month after the level first appears: what came between was temporary.
+ * The first month has only one neighbour: below the level it is the amount before a raise. Without a
+ * level, each month repeats its own. The months before `first`, when the year's
  * plan starts, say nothing: they take the level, or else December's.
  */
 export function repeatYear(plan: readonly number[], first: Month): number[] {
   const start = monthIndex(first)
   const level = plan.findLast((amount, index) => index > start && plan[index - 1] === amount)
+  const held = level === undefined ? -1 : plan.indexOf(level, start)
   return plan.map((amount, index) => {
     if (index < start) return level ?? plan[plan.length - 1]
     if (level === undefined) return amount
     const alone =
       (index === start ? amount > level : plan[index - 1] !== amount) && plan[index + 1] !== amount
-    return alone ? amount : level
+    return alone || index > held ? amount : level
   })
 }
 

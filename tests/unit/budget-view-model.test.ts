@@ -130,6 +130,13 @@ describe('repeatYear', () => {
     expect(repeatYear(months(320, { 1: 300 }), 1)).toEqual(months(320))
   })
 
+  it('keeps a change of several months that went back to the usual amount', () => {
+    const summer = months(100, { 7: 500, 8: 500 })
+    expect(repeatYear(summer, 1)).toEqual(summer)
+    const heating = months(40, { 1: 120, 2: 120, 3: 120, 11: 120, 12: 120 })
+    expect(repeatYear(heating, 1)).toEqual(heating)
+  })
+
   it('repeats month by month when no amount holds two months running', () => {
     const uneven = ALL_MONTHS.map((month) => month * 10)
     expect(repeatYear(uneven, 1)).toEqual(uneven)
