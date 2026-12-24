@@ -357,6 +357,8 @@ Mono 700 a 13px, `letter-spacing: 0.04em`, `padding: 4px 8px`, `border-radius: 8
 
 **Variante de tres líneas** (movimientos de inversión): flecha de compra o venta a la izquierda, grande y centrada en vertical, sustituye al círculo de categoría; en el centro, la operación con la fecha y la comisión debajo, todas pegadas al borde izquierdo; a la derecha, el importe en cifra de fila con «títulos × precio» debajo en 12px muted. Mantiene el `min-height: 64px` y crece con las tres líneas.
 
+**Lista larga** (libro mayor de Movimientos): las filas salen de 100 en 100. Al final, un **Botón secundario** centrado dice cuántas faltan («Ver más · quedan 30 movimientos») y, al pulsarlo, el foco pasa a la primera fila nueva. Los recuentos, los netos y «Seleccionar todo» son siempre de todas las coincidencias. Con meses plegados, su botón sale cuando ya no quedan filas por ver.
+
 ### Campo
 
 **Role:** entrada de texto en formularios

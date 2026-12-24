@@ -10,10 +10,12 @@ import {
   dayLabel,
   extraMatcher,
   filterSummary,
+  firstRows,
   moreFiltersLabel,
   movementDetail,
   narrowMonthGroups,
   NO_EXTRA_FILTERS,
+  moreRowsLabel,
   olderMonthsLabel,
   selectionSummary,
   shownIds,
@@ -149,6 +151,36 @@ describe('ledger', () => {
     ])
     expect(month.days[1].rows[2].meta).toBe('Cuenta nómina → Tarjeta')
     expect(month.days[0].rows[0].label).toBe('Mercadona, hoy, −64,32 €')
+  })
+
+  it('cuts a long ledger by rows and keeps the counts and nets of the whole', () => {
+    const october = group(
+      10,
+      [
+        tx('a', '2026-10-09', 'expense', 1),
+        tx('b', '2026-10-08', 'expense', 2),
+        tx('c', '2026-10-08', 'expense', 3),
+      ],
+      -6,
+    )
+    const september = group(9, [tx('d', '2026-09-01', 'expense', 4)], -4)
+    const months = buildLedgerMonths([october, september], LEDGER)
+
+    const [month, ...rest] = firstRows(months, 2)
+
+    expect(rest).toEqual([])
+    expect(month).toMatchObject({ count: '3 movimientos', net: '−6,00 €' })
+    expect(month.days.map((day) => [day.net, day.rows.map((row) => row.id)])).toEqual([
+      ['−1,00 €', ['a']],
+      ['−5,00 €', ['b']],
+    ])
+    expect(firstRows(months, 4)).toEqual(months)
+  })
+
+  it('says how many movements are left behind «Ver más», and nothing when none', () => {
+    expect(moreRowsLabel(130, 100)).toBe('Ver más · quedan 30 movimientos')
+    expect(moreRowsLabel(101, 100)).toBe('Ver más · queda 1 movimiento')
+    expect(moreRowsLabel(100, 100)).toBe('')
   })
 
   it('names the first folded month and how many movements the button unfolds', () => {
