@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 
+import { isProviderGoverned } from '../../../domain/transactions/provenance'
 import type { TransactionType } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMovementsStore } from '../../../stores/movements'
@@ -29,6 +30,8 @@ const selected = computed(() => movementsStore.selectedTransactions)
 const summary = computed(() =>
   selectionSummary(selected.value, financialStateStore.currency || 'EUR'),
 )
+// Deleting leaves the imported ones alone.
+const deletable = computed(() => selected.value.filter((tx) => !isProviderGoverned(tx)))
 const categoryType = computed(() => bulkCategoryType(selected.value, bulk.type))
 const categories = computed(() =>
   categoryType.value ? movementsStore.orderedCategories(categoryType.value) : [],
@@ -43,14 +46,19 @@ watch(categories, (options) => {
 })
 
 // The confirmation keeps the figures it asked with.
-const confirming = ref<{ count: string; sum: string; total: number } | null>(null)
+const confirming = ref<{ sum: string; total: number; kept: number } | null>(null)
 const deleteLabel = computed(() => {
   const total = confirming.value?.total ?? 0
   return `${total} ${total === 1 ? 'movimiento' : 'movimientos'}`
 })
 
 function askDelete(): void {
-  confirming.value = { ...summary.value, total: selected.value.length }
+  const total = deletable.value.length
+  confirming.value = {
+    sum: selectionSummary(deletable.value, financialStateStore.currency || 'EUR').sum,
+    total,
+    kept: selected.value.length - total,
+  }
 }
 
 function confirmDelete(): void {
@@ -132,6 +140,10 @@ const selectClass =
         <span class="text-soft">
           {{ confirming.total === 1 ? 'Suma' : 'Suman' }} {{ confirming.sum }}. No se puede
           deshacer.
+          <template v-if="confirming.kept">
+            {{ confirming.kept }}
+            {{ confirming.kept === 1 ? 'importado se conserva' : 'importados se conservan' }}.
+          </template>
         </span>
       </p>
       <div class="gap-bond ms-auto flex items-center">
@@ -168,12 +180,15 @@ const selectClass =
         </option>
       </select>
       <div class="gap-bond ms-auto flex items-center">
-        <NeonButton danger :disabled="!selected.length" @click="askDelete"> Eliminar </NeonButton>
+        <NeonButton danger :disabled="!deletable.length" @click="askDelete"> Eliminar </NeonButton>
         <NeonButton variant="primary" :disabled="!selected.length || !hasChange" @click="apply">
           Aplicar
         </NeonButton>
       </div>
       <p v-if="losses" class="text-soft w-full text-[14px]" role="status">{{ losses }}</p>
+      <p v-if="selected.length && !deletable.length" class="text-soft w-full text-[14px]">
+        Los movimientos importados no se pueden eliminar.
+      </p>
     </div>
   </div>
 </template>

@@ -750,6 +750,16 @@ test('shows fulfilled recurring provenance, local editable fields and rule histo
     await bitvavo.tracker.transactionSearch.fill('Compra BTC recurrente')
     const row = bitvavo.tracker.transactionRow('Compra BTC recurrente')
     await expect(row).toBeVisible()
+
+    // Selected in bulk, an imported movement cannot be deleted.
+    await bitvavo.tracker.transactionsSection
+      .getByRole('button', { name: 'Seleccionar Compra BTC recurrente' })
+      .click()
+    const bulkBar = page.getByRole('region', { name: 'Acciones sobre la selección' })
+    await expect(bulkBar).toContainText('Los movimientos importados no se pueden eliminar.')
+    await expect(bulkBar.getByRole('button', { name: 'Eliminar', exact: true })).toBeDisabled()
+    await bulkBar.getByRole('button', { name: 'Terminar la selección' }).click()
+
     await row.click()
     const detail = bitvavo.tracker.transactionDetail('Compra BTC recurrente')
     await expect(detail).toBeVisible()
