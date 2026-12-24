@@ -75,7 +75,8 @@ const SCHEDULE = ['frequency', 'startDate', 'nextChargeDate']
 /**
  * Publishes what changed in the subscription since `known`. The person's edit sends the schedule as
  * a whole. The app's own (`automatic`) only moves the dates on, and gives way to any other change:
- * the next startup works them out again.
+ * once the other's has arrived they are worked out again
+ * (`DroppedAdvance`), and for that the schedule it started from goes along.
  */
 export function publishSubscriptionUpdate(
   known: Subscription,
@@ -89,11 +90,12 @@ export function publishSubscriptionUpdate(
     const data = yield* subscriptionData(subscription)
     if (!liveSubscription(id)) return true
     if (!data) return false
-    const changes = changedFields(data, subscriptionFields(known), automatic ? [] : [SCHEDULE])
+    const before = subscriptionFields(known)
+    const changes = changedFields(data, before, automatic ? [] : [SCHEDULE])
     return yield* syncChanges(
       'subscription',
       id,
-      automatic ? { ...changes, automatic } : changes,
+      automatic ? { ...changes, seen: before, automatic } : changes,
       version,
     )
   })

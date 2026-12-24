@@ -338,16 +338,54 @@ describe('round trip: dos dispositivos cambian lo mismo', () => {
       expect(toast.textContent).not.toContain('una versión más reciente')
     })
 
-    it('se recalcula al arrancar, sin repetir el gasto, si el otro cambió solo el importe', async () => {
-      await advanceOffline()
-      await otherDevice('subscription', 'cuota', { amount: 12 })
+    describe('si el otro cambió solo el importe', () => {
+      const charge = () =>
+        useFinancialStateStore().transactions.find((row) => row.date === '2026-08-01')
 
-      await reconnect()
-      const state = await trip.reload()
-      expect(state.subscriptions).toContainEqual(
-        expect.objectContaining({ id: 'cuota', amount: 12, nextChargeDate: '2026-09-01' }),
-      )
-      expect(state.transactions.filter((row) => row.date === '2026-08-01')).toHaveLength(1)
+      beforeEach(async () => {
+        await advanceOffline()
+        await otherDevice('subscription', 'cuota', { amount: 12 })
+      })
+
+      it('se recalcula sin recargar ni repetir el gasto', async () => {
+        trip.setOffline(false)
+        await trip.syncStore.syncNow()
+        expect(await trip.pending()).toEqual([])
+        expect(useFinancialStateStore().subscriptions).toContainEqual(
+          expect.objectContaining({ id: 'cuota', amount: 12, nextChargeDate: '2026-09-01' }),
+        )
+        // The attempt that conflicts and the one worked out again: no more.
+        const advances = trip
+          .commandBatches()
+          .flat()
+          .filter((command) => (command as { entityType: string }).entityType === 'subscription')
+        expect(advances).toHaveLength(2)
+
+        const state = await trip.reload()
+        expect(state.transactions.filter((row) => row.date === '2026-08-01')).toHaveLength(1)
+      })
+
+      it('no devuelve el gasto que la persona borra después', async () => {
+        trip.setOffline(false)
+        await trip.syncStore.syncNow()
+        useMovementsStore().deleteTransaction(charge()!.id)
+
+        await trip.reload()
+        await trip.reload()
+        expect(charge()).toBeUndefined()
+      })
+
+      it('no devuelve el gasto que la persona borró antes de reconectar', async () => {
+        useMovementsStore().deleteTransaction(charge()!.id)
+        await vi.waitFor(async () => expect(await trip.pending()).toHaveLength(3))
+
+        await reconnect()
+        const state = await trip.reload()
+        expect(charge()).toBeUndefined()
+        expect(state.subscriptions).toContainEqual(
+          expect.objectContaining({ id: 'cuota', amount: 12, nextChargeDate: '2026-09-01' }),
+        )
+      })
     })
   })
 

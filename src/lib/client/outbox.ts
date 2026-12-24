@@ -74,7 +74,7 @@ export interface EditContext {
   seen?: Record<string, unknown>
   /**
    * The app made this edit, not the person: a conflict drops it, and the app works it out again
-   * from what the other device left.
+   * from what the other device left. Its `seen` is the whole row, not only the edited fields.
    */
   automatic?: true
 }

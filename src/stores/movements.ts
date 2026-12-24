@@ -48,7 +48,11 @@ import {
   type Subscription,
   type SubscriptionFrequency,
 } from '../scripts/types'
-import { getFirstUpcomingChargeDate, materializeDueSubscriptions } from '../scripts/subscriptions'
+import {
+  getFirstUpcomingChargeDate,
+  materializeDueSubscriptions,
+  type DroppedAdvance,
+} from '../scripts/subscriptions'
 import {
   buildInvestmentDescription,
   computeInvestmentMovement,
@@ -749,7 +753,10 @@ export const useMovementsStore = defineStore('movements', () => {
     })
   }
 
-  async function refreshSubscriptions(recoveredIds: readonly string[] = []): Promise<void> {
+  async function refreshSubscriptions(
+    recoveredIds: readonly string[] = [],
+    dropped: readonly DroppedAdvance[] = [],
+  ): Promise<void> {
     let generatedIds: string[] = []
     let advancedIds: string[] = []
     const today = todayISO()
@@ -760,7 +767,7 @@ export const useMovementsStore = defineStore('movements', () => {
     )
     if (due) {
       financialStateStore.commitState((draft) => {
-        const materialized = materializeDueSubscriptions(draft, today)
+        const materialized = materializeDueSubscriptions(draft, today, dropped)
         generatedIds = materialized.generatedIds
         advancedIds = materialized.advancedIds
       })

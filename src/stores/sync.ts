@@ -13,6 +13,7 @@ import {
   unsavedNotice as describeUnsaved,
   type UnsavedChange,
 } from '../lib/client/unsaved-changes'
+import type { DroppedAdvance } from '../scripts/subscriptions'
 import { useToast } from '../composables/useToast'
 import {
   clear as clearOutbox,
@@ -384,6 +385,10 @@ export const useSyncStore = defineStore('sync', () => {
   let readModelStale = false
   /** A batch just confirmed a private quote configuration (#491). */
   let configurationConfirmed = false
+  /** Advances a conflict dropped, with the server's version then. */
+  let droppedAdvances: Array<DroppedAdvance & { version: number | undefined }> = []
+  /** Some are still to be worked out again, once the other device's changes are in. */
+  let advancesDue = false
   let stopConnection: (() => void) | null = null
   let recheckingSession = false
 
@@ -902,6 +907,10 @@ export const useSyncStore = defineStore('sync', () => {
       if ((syncStatus.value as SyncStatus) === 'error') return
       if (!bootstrapped || postedBatches !== postedBefore) yield* pullUnlocked()
       yield* resumeIntents()
+      if (advancesDue && readModel) {
+        advancesDue = false
+        yield* refreshLoadedSubscriptions(readModel)
+      }
     })
   }
 
@@ -1091,6 +1100,24 @@ export const useSyncStore = defineStore('sync', () => {
     })
   }
 
+  /**
+   * Leaves a dropped advance to be worked out after the pull. Only once per version of the row: if
+   * it conflicts again over the same one, it waits for the next startup instead of going round.
+   */
+  function dropAdvance({ command, seen }: OutboxEntry, version: number | undefined): void {
+    if (command.action !== 'update' || !seen) return
+    const { entityId: subscriptionId, patch } = command
+    advancesDue ||= !droppedAdvances.some(
+      (dropped) => dropped.subscriptionId === subscriptionId && dropped.version === version,
+    )
+    droppedAdvances.push({
+      subscriptionId,
+      from: seen as unknown as DroppedAdvance['from'],
+      until: String((patch as { nextChargeDate?: unknown }).nextChargeDate ?? ''),
+      version,
+    })
+  }
+
   /** Charges what fell due since the last visit, once the server's rows are in. */
   function refreshLoadedSubscriptions(model: SyncBootstrap): SyncEffect<void> {
     return Effect.gen(function* () {
@@ -1100,7 +1127,7 @@ export const useSyncStore = defineStore('sync', () => {
         .map((subscription) => String(subscription.id))
       const { useMovementsStore } = yield* Effect.promise(() => import('./movements'))
       yield* Effect.promise(() =>
-        useMovementsStore(ownPinia).refreshSubscriptions(recoveredSubscriptionIds),
+        useMovementsStore(ownPinia).refreshSubscriptions(recoveredSubscriptionIds, droppedAdvances),
       )
     })
   }
@@ -2041,7 +2068,7 @@ export const useSyncStore = defineStore('sync', () => {
             })
           } else if (entry.automatic) {
             plainAcked.push(entry.seq)
-            syncAgainRequested = true
+            dropAdvance(entry, result.currentVersion)
           } else if (command.action === 'update' || command.action === 'remove') {
             noticed = true
             replaced ||=
@@ -2537,6 +2564,8 @@ export const useSyncStore = defineStore('sync', () => {
     intents.value = []
     dismissUnsaved()
     removedNames.clear()
+    droppedAdvances = []
+    advancesDue = false
     syncStatus.value = 'idle'
   }
 
