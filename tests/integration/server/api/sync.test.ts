@@ -306,7 +306,14 @@ describe("POST /api/sync", () => {
     ]);
   });
 
-  it("dos fotos del mismo mes dejan una con los saldos de la última", async () => {
+  it("dos fotos del mismo mes dejan una con los saldos de la última, sin tocar la de otro usuario", async () => {
+    const other = await seedUser(testDb.db, "sync-other@example.com");
+    await runWithDb(testDb.db, wealthRepository.create(other.id, {
+      id: "ajena",
+      snapshotDate: "2026-03-01",
+      year: 2026,
+      month: 3,
+    }));
     const account = await runWithDb(testDb.db, accountsRepository.create(principal.userId, {
       name: "Cuenta",
       kind: "cash",
@@ -336,6 +343,7 @@ describe("POST /api/sync", () => {
 
     const snapshots = await runWithDb(testDb.db, wealthRepository.listByUser(principal.userId));
     expect(snapshots.map(({ id }) => id)).toEqual(["movil"]);
+    expect(await runWithDb(testDb.db, wealthRepository.get(other.id, "ajena"))).toMatchObject({ version: 1 });
     expect(
       await runWithDb(testDb.db, wealthRepository.listBalancesBySnapshot(principal.userId, "movil")),
     ).toMatchObject([{ balance: 2000 }]);
