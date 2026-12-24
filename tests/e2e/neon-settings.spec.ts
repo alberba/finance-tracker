@@ -106,6 +106,7 @@ test.describe('Configuración', () => {
       'Mascotas',
     )
 
+    await item.getByRole('button', { name: 'Mascotas', exact: true }).click()
     await item.getByRole('button', { name: 'Subir Mascotas' }).click()
     await expect(expenses.locator('[data-category]').last()).not.toHaveAttribute(
       'data-category',
@@ -113,7 +114,7 @@ test.describe('Configuración', () => {
     )
 
     await item.getByRole('button', { name: 'Eliminar categoría Mascotas' }).click()
-    const confirm = page.getByRole('alertdialog', { name: '¿Eliminar esta categoría?' })
+    const confirm = page.getByRole('alertdialog', { name: '¿Eliminar Mascotas?' })
     await confirm.getByRole('button', { name: 'Eliminar categoría' }).click()
     await expect(item).toHaveCount(0)
   })
@@ -139,6 +140,7 @@ test.describe('Configuración', () => {
       name: 'Eliminar categoría Comida',
       exact: true,
     })
+    await section(page).getByRole('button', { name: 'Comida', exact: true }).click()
     await category.click()
     await expect(explained).toHaveAccessibleName('No se puede eliminar «Comida»')
     await explained.getByRole('button', { name: 'Entendido' }).click()
