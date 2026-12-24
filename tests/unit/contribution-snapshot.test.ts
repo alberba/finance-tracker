@@ -203,6 +203,22 @@ describe('TWR sin aportaciones guardadas: el flujo sale de los movimientos', () 
     expectTwr(state, 3, [0, 0, 0, 10])
   })
 
+  it('una cuenta que aparece en un cierre sin movimientos entra con lo que vale', () => {
+    const state = stateOf({
+      accounts: [
+        { kind: 'investment', id: 'fund', name: 'Fondo', openingBalance: 0 },
+        { kind: 'investment', id: 'old', name: 'Otra', openingBalance: 0 },
+      ],
+      transactions: [trade('2026-01-10', 1000)],
+      wealthSnapshots: [
+        close('2026-01', { fund: 1000 }),
+        close('2026-02', { fund: 1000, old: 5000 }),
+        close('2026-03', { fund: 1000, old: 5600 }),
+      ],
+    })
+    expectTwr(state, 3, [0, 0, 0, 10])
+  })
+
   it('una compra que ya recoge una aportación guardada no se descuenta otra vez', () => {
     const saved: Contribution = {
       id: 'c1',

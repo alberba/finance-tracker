@@ -79,15 +79,6 @@ function stretchReturn(start: Flow, end: Flow, flows: readonly Flow[]): number {
   return gain / base
 }
 
-/**
- * Whether the account shows up in the portfolio with this close: it holds an
- * opening, which costs nothing, and no opening balance said what it was worth.
- */
-const joinsAt = (ledger: AccountLedger, at: number) =>
-  ledger.openingBalance === 0 &&
-  ledger.closes[0]?.at === at &&
-  ledger.moves.some(({ tx }) => tx.side === 'opening')
-
 /** What the saved contributions put in that no movement explains, as `moved` accounts for. */
 function savedFlows(state: State, from: number, to: number, moved: number): Flow[] {
   let left = moved
@@ -137,6 +128,20 @@ function twrIndex(
     (at === todayAt ? today?.accounts.get(id)?.value : undefined) ?? bookValue(ledger, at)
   const valueAt = (at: number) =>
     round2(accounts.reduce((sum, [id, ledger]) => sum + accountValueAt(id, ledger, at), 0))
+
+  /**
+   * Whether the account shows up in the portfolio at this point, the first that says
+   * what it is worth: neither its opening balance nor a purchase tells where that
+   * value comes from, only an opening, which costs nothing, or no movement at all.
+   */
+  function joinsAt({ openingBalance, closes: own, moves }: AccountLedger, at: number): boolean {
+    const known = moves.filter((move) => move.at <= at)
+    return (
+      openingBalance === 0 &&
+      (own[0]?.at === at || (at === todayAt && !own.some((close) => close.at < at))) &&
+      (!known.length || known.some(({ tx }) => tx.side === 'opening'))
+    )
+  }
 
   function flowsOf(from: number, to: ValuePoint): Flow[] {
     // What a movement takes from one account and puts in another of the portfolio is no flow.
