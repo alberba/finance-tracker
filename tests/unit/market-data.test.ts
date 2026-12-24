@@ -495,6 +495,37 @@ describe('adaptador de mercado server-side', () => {
     ])
   })
 
+  it('dos peticiones a la vez del mismo instrumento conservan cada una su último precio', async () => {
+    quoteMock.mockRejectedValue(new YahooFinanceHttpError(503, null))
+    const shared = { ...instrument, id: 'shared-failure', symbol: 'SHARED' }
+    const known = (price: number): Quote => ({
+      instrumentId: shared.id,
+      price,
+      currency: 'EUR',
+      timestamp: '2026-07-09T10:00:00Z',
+      fetchedAt: '2026-07-09T10:00:00Z',
+      dataType: 'unknown',
+      source: 'yahoo',
+      status: 'fresh',
+      isStale: false,
+      previousClose: null,
+      changePercent: null,
+    })
+
+    const quotes = await Promise.all([
+      loadQuote({ instrument: shared }, {}),
+      loadQuote({ instrument: shared, fallback: known(120) }, {}),
+      loadQuote({ instrument: shared, fallback: known(130) }, {}),
+    ])
+
+    expect(quoteMock).toHaveBeenCalledTimes(1)
+    expect(quotes.map(({ price, status }) => ({ price, status }))).toEqual([
+      { price: 0, status: 'unavailable' },
+      { price: 120, status: 'stale' },
+      { price: 130, status: 'stale' },
+    ])
+  })
+
   it('enfría la fuente después de un 429 para no repetir el golpe al proveedor', async () => {
     quoteMock.mockRejectedValue(new YahooFinanceHttpError(429, 60_000))
     const request = {

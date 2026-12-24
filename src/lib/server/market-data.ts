@@ -24,7 +24,8 @@ const DEFAULT_TIMEOUT_MS = 5_000
 const DEFAULT_PROVIDER: QuoteProvider = 'yahoo'
 const DEFAULT_RATE_LIMIT_COOLDOWN_MS = 60_000
 const memoryCache = new Map<string, { expiresAt: number; quote: Quote }>()
-const inFlightQuotes = new Map<string, Deferred.Deferred<Quote>>()
+/** What the provider answered to each request under way; null when it failed. */
+const inFlightQuotes = new Map<string, Deferred.Deferred<Quote | null>>()
 const rateLimitedQuotes = new Map<string, number>()
 
 interface ProviderQuote {
@@ -68,32 +69,43 @@ export function loadMarketQuote(
         },
       }
     }
-    const cacheKey = buildCacheKey(request.instrument)
+    const quote = yield* loadSharedQuote(request.instrument, env)
+    return quote ?? buildFallbackQuote(request.instrument, request.fallback)
+  })
+}
+
+/**
+ * The provider's quote, shared by every request for the instrument; null when
+ * there is none. Each request then applies its own last known price.
+ */
+function loadSharedQuote(
+  instrument: Instrument,
+  env: MarketDataEnv,
+): Effect.Effect<Quote | null, never, Http> {
+  return Effect.gen(function* () {
+    const cacheKey = buildCacheKey(instrument)
     const cached = memoryCache.get(cacheKey)
     if (cached && cached.expiresAt > Date.now()) return cached.quote
 
     const rateLimitUntil = rateLimitedQuotes.get(cacheKey)
-    if (rateLimitUntil && rateLimitUntil > Date.now()) {
-      return buildFallbackQuote(request.instrument, request.fallback)
-    }
+    if (rateLimitUntil && rateLimitUntil > Date.now()) return null
     if (rateLimitUntil) rateLimitedQuotes.delete(cacheKey)
 
     const pending = inFlightQuotes.get(cacheKey)
     if (pending) return yield* Deferred.await(pending)
 
-    const deferred = yield* Deferred.make<Quote>()
+    const deferred = yield* Deferred.make<Quote | null>()
     inFlightQuotes.set(cacheKey, deferred)
 
     return yield* Effect.gen(function* () {
-      const result = yield* loadAndCacheQuote(cacheKey, request.instrument, env).pipe(
-        Effect.map((quote) => ({ quote })),
+      const quote = yield* loadAndCacheQuote(cacheKey, instrument, env).pipe(
         Effect.catchCause((cause) => {
           rememberRateLimit(cacheKey, Cause.squash(cause))
-          return Effect.succeed({ quote: buildFallbackQuote(request.instrument, request.fallback) })
+          return Effect.succeed(null)
         }),
       )
-      yield* Deferred.succeed(deferred, result.quote)
-      return result.quote
+      yield* Deferred.succeed(deferred, quote)
+      return quote
     }).pipe(
       Effect.ensuring(
         Effect.sync(() => {
