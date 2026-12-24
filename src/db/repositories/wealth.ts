@@ -58,6 +58,24 @@ async function getSql(db: Db, userId: string, id: string): Promise<WealthSnapsho
   return row
 }
 
+async function findByMonthSql(
+  db: Db,
+  userId: string,
+  { year, month }: Pick<CreateWealthSnapshotInput, 'year' | 'month'>,
+): Promise<WealthSnapshotRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(wealthSnapshots)
+    .where(
+      and(
+        eq(wealthSnapshots.userId, userId),
+        eq(wealthSnapshots.year, year),
+        eq(wealthSnapshots.month, month),
+      ),
+    )
+  return row
+}
+
 async function createSql(
   db: Db,
   userId: string,
@@ -244,17 +262,6 @@ async function createBalanceSql(
   return toBalanceRow(row)
 }
 
-async function removeBalanceSql(db: Db, userId: string, id: string): Promise<boolean> {
-  const existing = await getBalanceSql(db, userId, id)
-  if (!existing) {
-    return false
-  }
-  await db
-    .delete(snapshotBalances)
-    .where(and(eq(snapshotBalances.id, id), eq(snapshotBalances.userId, userId)))
-  return true
-}
-
 /** Replaces every balance of a snapshot with `inputs`, atomically within the caller's transaction. */
 async function replaceBalancesSql(
   db: Db,
@@ -313,6 +320,7 @@ async function bulkInsertBalancesSql(
 
 export const listByUser = lift(listByUserSql)
 export const get = lift(getSql)
+export const findByMonth = lift(findByMonthSql)
 export const create = lift(createSql)
 export const update = lift(updateSql)
 export const remove = lift(removeSql)
@@ -321,6 +329,5 @@ export const listBalancesBySnapshot = lift(listBalancesBySnapshotSql)
 export const listBalancesBySnapshots = lift(listBalancesBySnapshotsSql)
 export const getBalance = lift(getBalanceSql)
 export const createBalance = lift(createBalanceSql)
-export const removeBalance = lift(removeBalanceSql)
 export const replaceBalances = lift(replaceBalancesSql)
 export const bulkInsertBalances = lift(bulkInsertBalancesSql)

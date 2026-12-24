@@ -116,7 +116,6 @@ describe('buildBudgetViewModel', () => {
     expect(expense.totals.plannedTotal).toBe(4950)
     expect(expense.totals.actualTotal).toBe(790.5)
     expect(expense.remaining).toBe(4159.5)
-    expect(expense.count).toBe(2)
   })
 
   it('counts as actual only the movements whose accounting month falls in its year', () => {

@@ -204,13 +204,8 @@ onMounted(markAuthenticationReady)
         :minlength="mode === 'password' ? 8 : 12"
         required
       />
-      <p v-if="mode === 'register'" class="text-meta text-muted">
-        Usa al menos 12 caracteres. Después te pediremos verificar tu correo.
-      </p>
-      <p v-if="mode === 'recover'" class="text-meta text-muted">
-        Recuperar el acceso cierra las demás sesiones. La contraseña nueva también te sirve si has
-        perdido tus passkeys.
-      </p>
+      <p v-if="mode === 'register'" class="text-meta text-muted">Al menos 12 caracteres.</p>
+      <p v-if="mode === 'recover'" class="text-meta text-muted">Se cerrarán las demás sesiones.</p>
       <NeonButton
         variant="primary"
         type="submit"

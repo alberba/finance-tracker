@@ -72,23 +72,30 @@ export const useInvestmentStore = defineStore('investment', () => {
     )?.id
   }
 
-  /**
-   * The investment account the form proposes for a symbol (#622): the
-   * destination of the latest existing operation on its instrument.
-   */
-  function defaultInvestmentAccountId(symbol: string): string | undefined {
+  /** The latest existing operation on a symbol's instrument that carries `field`. */
+  function latestOperationWith(
+    symbol: string,
+    field: 'destinationAccountId' | 'categoryId',
+  ): Transaction | undefined {
     const instrumentId = findInstrumentId(symbol)
     if (!instrumentId) return undefined
-    const latest = financialStateStore.state.transactions
-      .filter(
-        (tx) => isTrade(tx.type) && tx.instrumentId === instrumentId && tx.destinationAccountId,
-      )
+    return financialStateStore.state.transactions
+      .filter((tx) => isTrade(tx.type) && tx.instrumentId === instrumentId && tx[field])
       .toSorted(
         (a, b) =>
           String(b.date).localeCompare(String(a.date)) ||
           String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')),
       )[0]
-    return latest?.destinationAccountId
+  }
+
+  /** The investment account the form proposes for a symbol (#622): the one of its latest operation. */
+  function defaultInvestmentAccountId(symbol: string): string | undefined {
+    return latestOperationWith(symbol, 'destinationAccountId')?.destinationAccountId
+  }
+
+  /** The category the form proposes for a symbol: the one of its latest operation. */
+  function defaultInvestmentCategoryId(symbol: string): string | undefined {
+    return latestOperationWith(symbol, 'categoryId')?.categoryId ?? undefined
   }
 
   function resolveInvestmentCategory(
@@ -236,7 +243,7 @@ export const useInvestmentStore = defineStore('investment', () => {
       })
     const syncStore = useSyncStore()
     warnIfInvestmentNotSaved(
-      syncStore.queueShownMovements([transaction.id], async () => {
+      syncStore.queueShown('transactions', [transaction.id], async () => {
         if (createdInstrument) await marketStore.queueInstrumentCreate(createdInstrument)
         return syncStore.runIntention(publishMovementCreate(transaction.id, transaction), false)
       }),
@@ -251,6 +258,7 @@ export const useInvestmentStore = defineStore('investment', () => {
     dashboardViewModel,
     resolveInvestmentCategory,
     defaultInvestmentAccountId,
+    defaultInvestmentCategoryId,
     setReturnMode,
     setMonth,
     addMovement,

@@ -18,7 +18,7 @@ export function useBitvavoImport() {
     apiSecret: '',
     accountId: '',
     startDate: '',
-    timeZone: 'Europe/Madrid',
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   })
   const destinations = shallowRef<Array<{ id: string; name: string }>>([])
   const configured = shallowRef(false)
@@ -94,9 +94,7 @@ export function useBitvavoImport() {
       await refresh()
       // A zone change rewrites the local date and time of imported movements.
       await sync.refreshFromServer()
-      notice.value = replacing
-        ? 'Conexión validada. Las credenciales se han cifrado en el servidor.'
-        : 'Configuración guardada.'
+      notice.value = replacing ? 'Conexión validada.' : 'Configuración guardada.'
     })
   }
   /** Runs a sync and always reloads the state, so a failure shows as the last attempt. */
@@ -108,9 +106,11 @@ export function useBitvavoImport() {
         await sync.flush()
         const result = await request<{ counts: IntegrationSyncCounts }>({ action })
         await sync.refreshFromServer()
-        const { created, updated, unchanged, skipped } = result.counts
-        observeReportOutcome('data', skipped > 0 ? 'import-skipped' : 'import-complete')
-        notice.value = `Sincronización completada: ${created} creadas, ${updated} actualizadas, ${unchanged} sin cambios y ${skipped} omitidas.`
+        observeReportOutcome(
+          'data',
+          result.counts.skipped > 0 ? 'import-skipped' : 'import-complete',
+        )
+        notice.value = 'Sincronización completada.'
       } catch (failure) {
         observeReportOutcome('data', 'import-failed')
         throw failure
@@ -164,7 +164,7 @@ export function useBitvavoImport() {
           previewId: preview.value!.id,
           resolutions: resolutionPayload(),
         })
-        notice.value = `${result.imported} movimientos importados. Los campos financieros están gobernados por Bitvavo.`
+        notice.value = `${result.imported} movimientos importados.`
         preview.value = null
       } finally {
         await sync.refreshFromServer().catch(() => undefined)

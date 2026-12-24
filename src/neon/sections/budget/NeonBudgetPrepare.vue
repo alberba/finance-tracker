@@ -8,8 +8,6 @@ import NeonBudgetSubscriptionLink from './NeonBudgetSubscriptionLink.vue'
 import { usePrepareSession } from './prepare-session'
 import {
   barLabel,
-  prepareKicker,
-  prepareLede,
   rowNote,
   shareText,
   showUseAverage,
@@ -33,13 +31,11 @@ const {
   values,
   currentName,
   targetName,
-  closedCount,
   options,
   repeatText,
   spendLegend,
   segments,
   freeWeight,
-  freeShare,
   groupTotal,
   pickStart,
   setValue,
@@ -87,19 +83,13 @@ const iconButton =
 
     <template v-else>
       <header class="gap-x-card gap-y-group flex flex-wrap items-end justify-between">
-        <div class="gap-item grid min-w-0">
-          <p class="text-muted text-label tracking-label font-extrabold uppercase">
-            {{ prepareKicker(view.year, target) }}
-          </p>
-          <h1
-            id="budget-title"
-            tabindex="-1"
-            class="font-display text-[clamp(30px,3.2cqi,44px)] leading-[1.1] font-bold tracking-[-0.03em] outline-none"
-          >
-            Hacer el presupuesto
-          </h1>
-          <p class="text-soft max-w-[60ch] text-[16px]">{{ prepareLede(closedCount) }}</p>
-        </div>
+        <h1
+          id="budget-title"
+          tabindex="-1"
+          class="font-display min-w-0 text-[clamp(30px,3.2cqi,44px)] leading-[1.1] font-bold tracking-[-0.03em] outline-none"
+        >
+          Presupuesto de {{ targetName }}
+        </h1>
         <div class="gap-item grid justify-items-end">
           <span class="text-muted text-label tracking-label font-extrabold uppercase">
             Empezar desde
@@ -126,7 +116,6 @@ const iconButton =
 
       <div class="gap-card grid min-w-0 items-start @[980px]:grid-cols-[minmax(0,1fr)_440px]">
         <div class="gap-group grid min-w-0">
-          <NeonBudgetSubscriptionLink :year="view.year" :month="target" />
           <section
             v-for="group in groups"
             :key="group.type"
@@ -146,20 +135,13 @@ const iconButton =
                   <h2 :id="`prepare-${group.id}`" class="text-[18px] font-extrabold">
                     {{ group.label }}
                   </h2>
-                  <span class="text-muted text-[13px]">
-                    {{ group.rows.length ? group.note : 'Sin categorías' }}
+                  <span v-if="!group.rows.length" class="text-muted text-[13px]">
+                    Sin categorías
                   </span>
                 </span>
               </div>
-              <span class="gap-item flex items-baseline">
-                <span
-                  class="font-display text-[20px] font-semibold tracking-[-0.02em] tabular-nums"
-                >
-                  {{ formatMoney(groupTotal(group.type)?.total ?? 0) }}
-                </span>
-                <span v-if="!group.income" class="text-muted text-[13px] font-bold">
-                  {{ shareText(groupTotal(group.type)?.share ?? null) }}
-                </span>
+              <span class="font-display text-[20px] font-semibold tracking-[-0.02em] tabular-nums">
+                {{ formatMoney(groupTotal(group.type)?.total ?? 0) }}
               </span>
             </div>
             <ul v-if="group.rows.length" class="m-0 list-none p-0">
@@ -170,7 +152,11 @@ const iconButton =
               >
                 <span class="grid min-w-0 flex-[1_1_200px]">
                   <span class="truncate text-[16px] font-bold">{{ row.label }}</span>
-                  <span class="text-muted text-[13px]">{{ rowNote(row, currentName) }}</span>
+                  <span
+                    v-if="rowNote(row, values[row.key] ?? 0, currentName)"
+                    class="text-muted text-[13px]"
+                    >{{ rowNote(row, values[row.key] ?? 0, currentName) }}</span
+                  >
                 </span>
                 <button
                   v-if="showUseAverage(row, values[row.key] ?? 0)"
@@ -179,7 +165,7 @@ const iconButton =
                   class="text-muted outline-accent min-h-11 flex-none text-[13px] font-bold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
                   @click="setValue(row.key, row.average ?? 0)"
                 >
-                  Usar media
+                  Usar media · {{ formatMoney(row.average) }}
                 </button>
                 <span class="gap-item ml-auto flex flex-none items-center">
                   <button
@@ -234,6 +220,11 @@ const iconButton =
                 </span>
               </li>
             </ul>
+            <NeonBudgetSubscriptionLink
+              v-if="group.subscriptions"
+              :year="view.year"
+              :month="target"
+            />
           </section>
         </div>
 
@@ -288,31 +279,18 @@ const iconButton =
                 {{ shareText(entry.g.share) }}
               </span>
             </li>
-            <li
-              class="border-line gap-sibling grid min-h-10 grid-cols-[14px_minmax(0,1fr)_auto_52px] items-center border-t"
-            >
-              <span
-                class="bg-grid border-ctrl-line size-2.5 rounded-[3px] border"
-                aria-hidden="true"
-              ></span>
-              <span class="text-[15px] font-bold">Sin destino</span>
-              <span class="font-display text-[15px] font-semibold tabular-nums">
-                {{ formatMoney(freeWeight) }}
-              </span>
-              <span class="text-muted text-end text-[13px] font-bold">{{
-                shareText(freeShare)
-              }}</span>
-            </li>
           </ul>
           <div class="bg-panel2 gap-bond px-group py-sibling grid rounded-[18px]">
             <span class="text-muted text-[14px] font-bold">{{ free.label }}</span>
             <span
               class="font-display text-[22px] font-semibold tracking-[-0.02em] tabular-nums"
-              :class="free.tone === 'over' ? 'text-loss' : 'text-text'"
+              :class="free.over ? 'text-loss' : 'text-text'"
             >
               {{ formatMoney(figure.free) }}
             </span>
-            <span class="text-muted text-[13px]">{{ free.note }}</span>
+            <span v-if="free.over" class="text-muted text-[13px]">
+              Repartes más de lo que entra.
+            </span>
           </div>
           <label
             v-if="repeatText"

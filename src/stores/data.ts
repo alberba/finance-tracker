@@ -2,15 +2,15 @@ import { carryImportThroughReload } from '../lib/client/report-observations'
 /** JSON backups use the authenticated relational export; demo remains local. */
 import { Effect } from 'effect'
 import { defineStore } from 'pinia'
-import { computed } from 'vue'
 
-import { buildDataSummaryViewModel, buildTransactionsCsv } from '../domain/data/view-model'
+import { buildTransactionsCsv } from '../domain/data/view-model'
 import { useToast } from '../composables/useToast'
 import { fetchBackup, restoreBackup } from '../lib/client/data-backup'
 import { downloadBlob } from '../lib/client/download'
 import { readJson, sendRequest, type ClientHttp } from '../lib/client/http'
 import { runClientHttp } from '../lib/client/runtime'
 import { isDemoMode } from '../scripts/demo-mode'
+import { todayISO } from '../scripts/utils'
 import { createEmptyState, useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
 
@@ -61,8 +61,6 @@ export const useDataStore = defineStore('data', () => {
   const financialStateStore = useFinancialStateStore()
   const { showToast } = useToast()
 
-  const summary = computed(() => buildDataSummaryViewModel(financialStateStore.state))
-
   /** The JSON backup lives on the server and a restore replaces what is there. */
   const backsUpServerData = !isDemoMode()
 
@@ -74,7 +72,7 @@ export const useDataStore = defineStore('data', () => {
         showToast(`No se pudo exportar: ${result.error}`)
         return false
       }
-      const day = new Date().toISOString().slice(0, 10)
+      const day = todayISO()
       downloadBlob(result.value, 'application/json', `finance-tracker-${day}.json`)
       showToast('JSON exportado.')
       return true
@@ -150,7 +148,7 @@ export const useDataStore = defineStore('data', () => {
     const syncStore = useSyncStore()
     await syncStore.flush()
     if (syncStore.pendingCount > 0) {
-      showToast('Hay cambios sin sincronizar. Conéctate y vuelve a intentarlo.')
+      showToast('Envía tus cambios pendientes antes de importar.')
       return false
     }
     const result = await runClientHttp(restoreBackup(await file.text()))
@@ -160,7 +158,7 @@ export const useDataStore = defineStore('data', () => {
     }
     showToast(
       result.value.skipped > 0
-        ? `JSON importado; ${result.value.skipped} elementos sin cuenta o categoría, o con datos no válidos, se omitieron. Recargando…`
+        ? `JSON importado; ${result.value.skipped} elementos no válidos omitidos.`
         : 'JSON importado correctamente. Recargando…',
     )
     carryImportThroughReload(result.value.skipped > 0 ? 'import-skipped' : 'import-complete')
@@ -189,7 +187,6 @@ export const useDataStore = defineStore('data', () => {
   }
 
   return {
-    summary,
     exportJson,
     exportTransactionsCsv,
     importJson,

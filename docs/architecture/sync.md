@@ -69,6 +69,13 @@ suya. Por eso editar o borrar un cargo aún en cola no se pliega en su `create`:
 siguiente, ya con el id definitivo. `subscription_id` no es clave foránea: al borrar la suscripción sus gastos se conservan con su
 clave. Los cargos anteriores a la migración `0014` no la tienen y no se comparan.
 
+**Una celda de presupuesto es su categoría, año y mes; una foto de patrimonio, su año y mes**
+(`NATURAL_KEYS`). Si otro dispositivo ya la creó, el servidor aplica el `create` como una edición de
+esa fila (`findSameEntity`) y responde `applied` con el id guardado: gana el último en llegar, y el
+cliente avisa de que su cambio se reaplicó. Como en los cargos, el cliente adopta ese id y le redirige lo que tuviera en cola para el suyo, ahora sobre la
+versión que dejó su `create`; por eso esos cambios tampoco viajan en el mismo envío que él. Mientras el
+`create` espera, su fila se ve en lugar de la que haya llegado con la misma clave.
+
 **Un objetivo de patrimonio sin fila no existe.** El catálogo de slots (títulos, orden y grupo)
 vive en `SLOTS` (`src/domain/goals/view-model.ts`); un slot sin fila del servidor se lee como no
 definido y no cuenta en los ritmos ni en el Dashboard. No se inventan importes.
@@ -112,10 +119,11 @@ La generación persistida por movimiento hace que una continuación tardía (un 
 cotización, una confirmación recurrente) o la otra pestaña no pise una edición ni resucite un
 borrado.
 
-Entre que un movimiento se ve en pantalla y su comando entra en la cola, un repintado (la respuesta a
+Entre que un cambio se ve en pantalla y su comando entra en la cola, un repintado (la respuesta a
 otro comando, un cambio de otro dispositivo) no lo encuentra ni en el servidor ni en la cola. Por eso
-altas y ediciones se publican con `queueShownMovements`: el repintado las conserva como están en
-pantalla.
+altas, ediciones y borrados se publican con `publishShown` (o `queueShown`, si hay varios pasos): el repintado
+deja esas filas como están en pantalla, y las borradas siguen borradas. Dos escrituras de la misma fila entran en la cola en el orden
+en que se hicieron, aunque la primera espere a una cuenta nueva.
 
 Cerrar sesión borra las bases del usuario. Una pestaña que pierde así las suyas (o porque otra abre
 una versión más nueva) cierra sus conexiones y se recarga: el servidor la lleva a `/login` o abre las

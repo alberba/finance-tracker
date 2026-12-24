@@ -83,6 +83,14 @@ export class AuthenticationPage {
       )
       .click()
   }
+  /** Creates an invitation as the administrator, from Acceso y seguridad, and returns its link. */
+  async createInvitation(): Promise<string> {
+    await this.page.getByText('Crear invitación', { exact: true }).click()
+    await this.page.getByRole('button', { name: 'Crear enlace', exact: true }).click()
+    const link = this.page.getByRole('status').getByRole('link')
+    await expect(link).toHaveAttribute('href', /invitation=/)
+    return (await link.getAttribute('href'))!
+  }
   async ready() {
     await expect(this.page.locator('html[data-finance-ready="true"]')).toBeAttached()
     if (new URL(this.page.url()).pathname !== '/login') {

@@ -313,13 +313,14 @@ export const WHEN_OPTIONS: ReadonlyArray<{ months: number; label: string }> = [
 /**
  * What a goal needs a month to reach `target` in `count` months, and whether
  * the free saving covers it; `free` is null when the budget sets nothing aside.
+ * Null while there is nothing to reach.
  */
 export function newGoalFit(
   target: number,
   count: number,
   free: number | null,
-): { needed: number; text: string; fits: boolean } {
-  if (!(target > 0)) return { needed: 0, text: 'Pon cuánto necesitas.', fits: true }
+): { needed: number; text: string; fits: boolean } | null {
+  if (!(target > 0)) return null
   if (target > MAX_TARGET) {
     return { needed: 0, text: `Como máximo ${wholeEuros(MAX_TARGET)}.`, fits: false }
   }

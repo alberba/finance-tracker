@@ -142,10 +142,7 @@ const arrowClass =
     </div>
 
     <div class="border-line gap-group pbs-group grid border-t">
-      <div class="gap-sibling flex items-baseline justify-between">
-        <h3 class="text-[18px] font-extrabold">{{ breakdown.title }}</h3>
-        <span v-if="rows.length > 1" class="text-muted text-[13px]">Pulsa para filtrar</span>
-      </div>
+      <h3 class="text-[18px] font-extrabold">{{ breakdown.title }}</h3>
       <template v-if="rows.length">
         <div class="mbs-card gap-bond flex h-2.5" role="group" aria-label="Reparto por categoría">
           <button
@@ -181,7 +178,7 @@ const arrowClass =
           <li v-for="row in visible" :key="row.name">
             <button
               type="button"
-              class="neon-cat outline-accent gap-sibling px-sibling relative isolate grid min-h-11 w-full grid-cols-[10px_minmax(0,1fr)_auto_auto] items-center rounded-[14px] text-start text-[15px] font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[background-color,color,opacity,scale] motion-safe:duration-200 motion-safe:ease-out motion-safe:active:scale-[0.985]"
+              class="neon-cat outline-accent gap-sibling px-sibling relative isolate grid min-h-11 w-full grid-cols-[10px_minmax(0,1fr)_auto] items-center rounded-[14px] text-start text-[15px] font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[background-color,color,opacity,scale] motion-safe:duration-200 motion-safe:ease-out motion-safe:active:scale-[0.985]"
               :class="[
                 row.categoryId === categoryId
                   ? 'is-on text-sel-text'
@@ -189,7 +186,7 @@ const arrowClass =
                 hovered === row.name && row.categoryId !== categoryId && 'bg-panel2 opacity-100!',
               ]"
               :aria-pressed="row.categoryId === categoryId"
-              :aria-label="`${row.name}: ${row.amount}, ${row.share}`"
+              :aria-label="`${row.name}: ${row.amount}, ${row.share}, ${row.count}`"
               data-breakdown-category
               @pointerenter="hovered = row.name"
               @pointerleave="hovered = null"
@@ -203,7 +200,6 @@ const arrowClass =
               ></span>
               <span class="size-2.5 rounded-[3px]" :style="{ background: row.tone }"></span>
               <span class="min-w-0 truncate">{{ row.name }}</span>
-              <span class="text-[13px] font-bold tabular-nums opacity-70">{{ row.count }}</span>
               <span
                 class="font-display min-w-[92px] text-end text-[14.5px] font-semibold whitespace-nowrap tabular-nums"
               >

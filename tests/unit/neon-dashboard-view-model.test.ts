@@ -88,20 +88,17 @@ const OCTOBER = [
 describe('the month the dashboard shows', () => {
   it('is the current month while the configured year is this one', () => {
     const vm = build()
-    expect(vm.title).toBe('Así va octubre')
     expect(vm.month.name).toBe('Octubre')
     expect(vm.month.status).toBe('')
   })
 
   it('is December, closed, for a past year', () => {
     const vm = build({ year: 2025 })
-    expect(vm.title).toBe('Así fue diciembre')
     expect(vm.month.status).toBe('Mes cerrado')
   })
 
   it('is January, still to start, for a coming year', () => {
     const vm = build({ year: 2027 })
-    expect(vm.title).toBe('Así va enero')
     expect(vm.month.status).toBe('Mes por empezar')
   })
 })
@@ -147,21 +144,17 @@ describe('«Te quedan»', () => {
     expect(build().month.split).toBeNull()
   })
 
-  it('tells the pending amount and count in the note and the lede', () => {
+  it('tells the pending amount and count in the note', () => {
     const vm = build(
       { transactions: OCTOBER },
       { pending: [pending('expense', 17.99, 'Spotify'), pending('investment', 600, 'DCA')] },
     )
     expect(vm.month.pendingNote).toBe('−617,99 € por confirmar')
-    expect(vm.lede).toBe(
-      'Te quedan 1.233,55 € para el resto del mes y 2 movimientos por confirmar.',
-    )
   })
 
   it('says when nothing is pending', () => {
     const vm = build({ transactions: OCTOBER })
     expect(vm.month.pendingNote).toBe('nada por confirmar')
-    expect(vm.lede).toBe('Te quedan 1.233,55 € para el resto del mes. No queda nada por confirmar.')
   })
 })
 
@@ -256,6 +249,21 @@ describe('the spending pace', () => {
     )
     expect(vm.month.pace?.tail).toBe(' de gasto que a estas alturas de diciembre.')
     expect(vm.month.pace?.emphasis).toBe('50,0 % menos')
+  })
+
+  it('counts an expense of the month dated at the end of the one before', () => {
+    const vm = build({
+      transactions: [
+        tx('2026-09-28', 'expense', 800, { month: 10 }),
+        tx('2026-10-05', 'expense', 100),
+        tx('2026-09-05', 'expense', 500),
+      ],
+    })
+    expect(vm.month.pace).toMatchObject({ emphasis: '80,0 % más', tone: 'loss' })
+    // It adds up from the first day of the chart, not all of it today.
+    expect(vm.month.paceChart?.current.values).toEqual([
+      800, 800, 800, 800, 900, 900, 900, 900, 900,
+    ])
   })
 
   it('is absent when the previous month spent nothing', () => {

@@ -78,6 +78,23 @@ test('abre un activo desde la portada, entra en sus movimientos y vuelve con atr
   ).toBeVisible()
 })
 
+test('el pie de «Nueva inversión» llega al borde de la hoja y no deja ver nada debajo', async ({
+  tracker,
+}) => {
+  await tracker.openEntrySheet()
+  const bottom = async (box: ReturnType<typeof tracker.entrySaveButton.boundingBox>) => {
+    const { y, height } = (await box)!
+    return Math.round(y + height)
+  }
+  await expect
+    .poll(
+      async () =>
+        (await bottom(tracker.entryFooter.boundingBox())) -
+        (await bottom(tracker.entrySheet.boundingBox())),
+    )
+    .toBe(0)
+})
+
 test.describe('cómo medir la rentabilidad en una pantalla estrecha', () => {
   test.use({ fixedTime: '2026-11-27T12:00:00Z', reducedMotion: 'reduce' })
 

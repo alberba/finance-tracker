@@ -279,8 +279,7 @@ export function syncUpdate(
  * Enqueues a `remove` addressed by id with the version the intention
  * captured when the person accepted it, cancels the still-queued `create` of
  * a row that never left this device, or follows one already sent. Like `syncUpdate`, it never
- * re-reads the current `State` version as a fallback. Warns if neither
- * applies.
+ * re-reads the current `State` version as a fallback.
  */
 export function syncRemove(
   entityType: SyncEntityType,
@@ -301,8 +300,8 @@ export function syncRemove(
       const created = { entityId: localId, version: CREATED_VERSION }
       return Boolean(yield* enqueueRemove(syncStore, entityType, created))
     }
-    warn(entityType, localId, 'eliminar')
-    return false
+    // Its create never reached the queue, so the server has nothing to remove.
+    return true
   })
 }
 
@@ -320,8 +319,8 @@ const upsertTurn = Semaphore.makeUnsafe(1)
  * `(categoryId, year, month)`. The caller passes the already-synced row it
  * found in the `State` (`existing`: its id and seen version, #624), or
  * `null` when the cell is new — then a still-queued create is merged into,
- * or a fresh one enqueued. (Snapshots carry their own id since #610 —
- * see `wealth-snapshot.ts`.)
+ * or a fresh one enqueued. (A snapshot is created under its own id since
+ * #610; only its later saves come through here, see `wealth-snapshot.ts`.)
  *
  * `updateData` (defaults to `data`) is what's sent as the `update` patch —
  * distinct from `data` for an entity whose identity is a natural key that

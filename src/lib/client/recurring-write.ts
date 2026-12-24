@@ -86,8 +86,6 @@ interface PendingConfirmationRequest {
   transaction: Transaction
   /** The user edited the pending before confirming it. */
   edited: boolean
-  /** The pending row's own timestamps, preserved across a reload. */
-  pendingCreatedAt: string
   pendingUpdatedAt: string
   /**
    * The pending's version as seen at acceptance (#624): the version the
@@ -160,7 +158,7 @@ function findPendingConfirmationView(
 }
 
 export const PARTIAL_CONFIRMATION_MESSAGE =
-  'El movimiento se guardó, pero el pendiente no se pudo enlazar. Reintenta para completarlo sin duplicar el movimiento.'
+  'El movimiento se guardó sin enlazar con su pendiente; reintenta, no se duplicará.'
 
 interface StoredDecision {
   pendingId: string
@@ -168,7 +166,6 @@ interface StoredDecision {
   resolved: ResolvedPendingEdit
   transaction: Transaction
   edited: boolean
-  pendingCreatedAt: string
   pendingUpdatedAt: string
   pendingVersion?: number
   originalOccurrenceDate: string
@@ -855,11 +852,9 @@ function buildAdoptedLocalEditPlan(
     }
     let notice: string | null = null
     if (commands.length > 0 || excludedDifference) {
-      notice = transaction.providerGoverned
-        ? excludedDifference
-          ? 'El pendiente ya se había confirmado con otro movimiento. Se conservaron tus cambios locales permitidos; los valores del proveedor prevalecen.'
-          : 'El pendiente ya se había confirmado con otro movimiento. Se conservaron tus cambios locales permitidos.'
-        : 'El pendiente ya se había confirmado con otro movimiento. Se conservaron tus cambios locales.'
+      notice = excludedDifference
+        ? 'El pendiente ya estaba confirmado; prevalecen los valores del proveedor.'
+        : 'El pendiente ya estaba confirmado; se conservaron tus cambios.'
     }
     return { commands, notice }
   })
@@ -1169,7 +1164,6 @@ function encodeDecision(request: PendingConfirmationRequest): IntentPayload {
     time: resolved.time ?? null,
     declared: Boolean(transaction.declared),
     movementCreatedAt: transaction.createdAt ?? new Date().toISOString(),
-    pendingCreatedAt: request.pendingCreatedAt,
     pendingUpdatedAt: request.pendingUpdatedAt,
     originalOccurrenceDate: request.originalOccurrenceDate ?? resolved.occurrenceDate,
     ...(request.pendingVersion !== undefined ? { pendingVersion: request.pendingVersion } : {}),
@@ -1189,7 +1183,6 @@ function decodeDecision(payload: IntentPayload): StoredDecision | null {
   const signedAmount = payloadNumber(payload, 'signedAmount')
   const month = payloadNumber(payload, 'month')
   const movementCreatedAt = payloadText(payload, 'movementCreatedAt')
-  const pendingCreatedAt = payloadText(payload, 'pendingCreatedAt')
   const pendingUpdatedAt = payloadText(payload, 'pendingUpdatedAt')
   if (
     !pendingId ||
@@ -1204,7 +1197,6 @@ function decodeDecision(payload: IntentPayload): StoredDecision | null {
     signedAmount === null ||
     month === null ||
     !movementCreatedAt ||
-    !pendingCreatedAt ||
     !pendingUpdatedAt
   )
     return null
@@ -1266,7 +1258,6 @@ function decodeDecision(payload: IntentPayload): StoredDecision | null {
     resolved,
     transaction,
     edited: payload.edited === true,
-    pendingCreatedAt,
     pendingUpdatedAt,
     ...(pendingVersion !== null ? { pendingVersion } : {}),
     originalOccurrenceDate,

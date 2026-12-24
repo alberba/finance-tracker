@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, useTemplateRef, watch } from 'vue'
+import { computed, reactive, ref, useTemplateRef, watch } from 'vue'
 
 import type { InvestmentEntryPreset } from '../../composables/useEntrySheet'
 
@@ -27,6 +27,7 @@ import {
 } from './entry-types'
 import NeonEntryDatePicker from './NeonEntryDatePicker.vue'
 import NeonEntryPicker from './NeonEntryPicker.vue'
+import NeonOperationDetails from './NeonOperationDetails.vue'
 import NeonOperationExchange from './NeonOperationExchange.vue'
 import { useOperationMoney } from './use-operation-money'
 
@@ -151,16 +152,32 @@ const selectedCategoryLabel = computed(
       ?.name ?? 'Sin categoría',
 )
 
-// The chosen category is always one of those offered, also when they change.
+const detailsOpen = ref(false)
+const detailsIncomplete = computed(
+  () => !form.accountId || !form.investmentAccountId || !form.categoryId || !form.time,
+)
+function nameIn(options: Array<{ value: string; label: string }>, id: string): string | undefined {
+  return options.find((option) => option.value === id)?.label
+}
+
+// The category follows the symbol, as the account does, until the user picks one or the sheet
+// opens on one; it is always one of those offered, also when they change.
+let categoryPicked = Boolean(props.preset?.categoryId)
 watch(
-  categoryOptions,
-  (options) => {
-    if (!options.some((option) => option.value === form.categoryId)) {
-      form.categoryId = options[0]?.value ?? ''
-    }
+  [() => form.symbol, categoryOptions],
+  ([symbol, options]) => {
+    const offered = (id: string | undefined) => options.find((option) => option.value === id)?.value
+    if (categoryPicked && offered(form.categoryId)) return
+    categoryPicked = false
+    form.categoryId =
+      offered(investmentStore.defaultInvestmentCategoryId(symbol)) ?? options[0]?.value ?? ''
   },
   { immediate: true },
 )
+function pickCategory(categoryId: string): void {
+  categoryPicked = true
+  form.categoryId = categoryId
+}
 
 watch(
   () => movesCash.value && stockEventsStore.settings.tradesToCash === true,
@@ -221,6 +238,7 @@ function presetInstrumentId(): string | undefined {
 
 /** Saves the operation; the store says what is missing when it cannot. */
 function save(): boolean {
+  if (detailsIncomplete.value) detailsOpen.value = true
   if (!datePicker.value?.validate()) return false
   return investmentStore.addMovement({
     date: form.date,
@@ -346,53 +364,62 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
     >
   </div>
 
-  <NeonEntryPicker
-    v-model="form.accountId"
-    :icon="ACCOUNT_ICON"
-    label="Broker"
-    :options="brokerOptions"
-  />
-  <NeonEntryPicker
-    :model-value="form.investmentAccountId"
-    :icon="ACCOUNT_ICON"
-    label="Cuenta de inversión"
-    :options="investmentAccountOptions"
-    @update:model-value="pickInvestmentAccount"
-  />
-  <NeonEntryPicker
-    v-model="form.categoryId"
-    label="Categoría"
-    :icon="categoryIcon('investment', selectedCategoryLabel)"
-    :options="categoryOptions"
-  />
-
-  <div class="gap-item grid grid-cols-2 items-end">
-    <NeonEntryDatePicker
-      ref="datePicker"
-      v-model:accounting-month="form.month"
-      :months="MONTH_OPTIONS"
-      :model-value="form.date"
-      class="col-span-full"
-      @update:model-value="pickDate"
-    />
-    <label :class="ENTRY_LABEL_CLASS">
-      Hora
-      <input
-        v-model="form.time"
-        name="time"
-        type="time"
-        :class="[ENTRY_FIELD_CLASS, 'tabular-nums']"
+  <NeonOperationDetails
+    v-model:open="detailsOpen"
+    :side="form.side"
+    :broker-name="nameIn(brokerOptions, form.accountId)"
+    :investment-account-name="nameIn(investmentAccountOptions, form.investmentAccountId)"
+    :category-name="nameIn(categoryOptions, form.categoryId)"
+    :incomplete="detailsIncomplete"
+  >
+    <div
+      class="gap-x-item gap-y-group grid grid-cols-[repeat(auto-fit,minmax(min(100%,9.5rem),1fr))]"
+    >
+      <NeonEntryPicker
+        v-model="form.accountId"
+        :icon="ACCOUNT_ICON"
+        label="Broker"
+        field
+        :options="brokerOptions"
       />
-    </label>
-  </div>
-
-  <div class="divide-line grid divide-y">
-    <div v-if="movesCash" class="gap-group py-item flex min-h-11 items-center justify-between">
-      <span class="gap-bond grid text-[14px] font-bold">
-        {{ cashLabel }}
-        <span class="text-muted text-[12px]">Se sincroniza con Stock Events al guardar.</span>
-      </span>
-      <NeonSwitch v-model="form.toCash" :label="cashLabel" />
+      <NeonEntryPicker
+        :model-value="form.investmentAccountId"
+        :icon="ACCOUNT_ICON"
+        label="Cuenta de inversión"
+        field
+        :options="investmentAccountOptions"
+        @update:model-value="pickInvestmentAccount"
+      />
+      <NeonEntryPicker
+        :model-value="form.categoryId"
+        label="Categoría"
+        field
+        :icon="categoryIcon('investment', selectedCategoryLabel)"
+        :options="categoryOptions"
+        @update:model-value="pickCategory"
+      />
+      <label :class="ENTRY_LABEL_CLASS">
+        Hora
+        <input
+          v-model="form.time"
+          name="time"
+          type="time"
+          :class="[ENTRY_FIELD_CLASS, 'tabular-nums']"
+        />
+      </label>
     </div>
+  </NeonOperationDetails>
+
+  <NeonEntryDatePicker
+    ref="datePicker"
+    v-model:accounting-month="form.month"
+    :months="MONTH_OPTIONS"
+    :model-value="form.date"
+    @update:model-value="pickDate"
+  />
+
+  <div v-if="movesCash" class="gap-group flex min-h-11 items-center justify-between">
+    <span class="text-[14px] font-bold">{{ cashLabel }}</span>
+    <NeonSwitch v-model="form.toCash" :label="cashLabel" />
   </div>
 </template>

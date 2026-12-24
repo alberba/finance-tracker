@@ -244,12 +244,6 @@ const progress = (index: number) =>
               :key="setup.step.value"
               class="frame:px-0 frame:pbs-30 motion-safe:animate-rise gap-group px-group pbs-region pbe-page mx-auto grid w-full max-w-[820px] content-start"
             >
-              <p
-                v-if="setup.step.value > 0"
-                class="text-muted text-label tracking-label frame:block hidden font-extrabold uppercase"
-              >
-                Paso {{ setup.step.value }} de {{ total }}
-              </p>
               <h1
                 id="setup-title"
                 tabindex="-1"

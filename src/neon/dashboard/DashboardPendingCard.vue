@@ -11,8 +11,8 @@ import { rowDelay, rowEnter, rowLeave } from '../ui/row-motion'
 import type { NeonDashboardViewModel } from './view-model'
 
 // «Por confirmar»: the due dates of the recurring rules, outside the balances
-// until confirmed. Each one is confirmed as it is, or edited in the entry sheet
-// and confirmed there; «Confirmar todo» takes them all at once.
+// until confirmed. Each one is confirmed as it is, or pressed to edit it in the
+// entry sheet and confirm it there; «Confirmar todo» takes them all at once.
 const props = defineProps<{ pending: NeonDashboardViewModel['pending'] }>()
 const emit = defineEmits<{ confirmAll: [] }>()
 // The card and its «Por confirmar» panel are siblings: the panel's dialogs stay
@@ -104,14 +104,13 @@ const linkButton =
     </template>
 
     <p v-if="pending.count" class="text-muted text-note -mt-item text-pretty">
-      Vencimientos de tus reglas recurrentes. No cuentan en los saldos hasta que los confirmes.
+      No cuentan hasta que los confirmes.
     </p>
     <div v-if="!pending.count" class="grid flex-1">
       <NeonEmptyState
         class="content-center justify-items-center! border-transparent! text-center text-pretty"
       >
-        Nada por confirmar. Los próximos vencimientos de tus reglas recurrentes aparecerán aquí el
-        día que toquen.
+        Nada por confirmar.
       </NeonEmptyState>
     </div>
     <NeonFitList v-else @fitted="fitted = $event">
@@ -119,61 +118,71 @@ const linkButton =
         <li
           v-for="(item, index) in pending.items"
           :key="item.id"
-          class="border-line motion-safe:animate-row gap-bond pbs-sibling flex min-h-16 flex-col border-t"
+          class="border-line motion-safe:animate-row gap-item flex min-h-16 items-center border-t"
           :style="{ animationDelay: `${rowDelay(index)}ms` }"
           :data-dashboard-pending-item="item.id"
         >
-          <div class="gap-sibling flex items-baseline justify-between">
-            <span class="text-row font-bold">{{ item.description }}</span>
-            <span
-              class="font-display text-figure-row font-semibold whitespace-nowrap tabular-nums"
-              :class="TONE_TEXT[item.tone]"
-            >
-              {{ item.amount }}
+          <button
+            type="button"
+            class="outline-accent rounded-field hover:bg-panel2 -ms-sibling gap-sibling px-sibling py-item flex min-h-14 min-w-0 flex-1 cursor-pointer items-center justify-between text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[background-color,transform] motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.985]"
+            :aria-label="`Editar ${item.description} antes de confirmar: ${item.amount}, ${item.due}`"
+            :disabled="confirming.has(item.id)"
+            @click="edit(item.id, $event)"
+          >
+            <span class="flex min-w-0 flex-col">
+              <span class="text-row font-bold">{{ item.description }}</span>
+              <span class="text-muted text-meta">{{ item.due }}</span>
             </span>
-          </div>
-          <div class="gap-bond flex items-center justify-between">
-            <span class="text-muted text-meta min-w-0 flex-1">{{ item.due }}</span>
-            <span
-              v-if="confirming.has(item.id)"
-              class="text-gain motion-safe:animate-swap gap-item inline-flex min-h-11 items-center text-sm font-extrabold"
-              role="status"
-            >
+            <span class="gap-bond flex items-center">
+              <span
+                class="font-display text-figure-row font-semibold whitespace-nowrap tabular-nums"
+                :class="TONE_TEXT[item.tone]"
+              >
+                {{ item.amount }}
+              </span>
               <svg
-                class="size-4"
+                class="text-muted size-4"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
-                stroke-width="2.5"
+                stroke-width="2"
                 stroke-linecap="round"
                 stroke-linejoin="round"
                 aria-hidden="true"
               >
-                <path d="M5 12.5l4.5 4.5L19 7.5" />
+                <path d="M9 6l6 6-6 6" />
               </svg>
-              Confirmado
             </span>
-            <template v-else>
-              <button
-                type="button"
-                class="text-soft px-sibling"
-                :class="linkButton"
-                :aria-label="`Editar ${item.description} antes de confirmar`"
-                @click="edit(item.id, $event)"
-              >
-                Editar
-              </button>
-              <button
-                type="button"
-                class="text-text -me-sibling px-sibling"
-                :class="linkButton"
-                :aria-label="`Confirmar ${item.description}`"
-                @click="confirm(item.id, $event)"
-              >
-                Confirmar
-              </button>
-            </template>
-          </div>
+          </button>
+          <span
+            v-if="confirming.has(item.id)"
+            class="text-gain motion-safe:animate-swap gap-item inline-flex min-h-11 items-center text-sm font-extrabold"
+            role="status"
+          >
+            <svg
+              class="size-4"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M5 12.5l4.5 4.5L19 7.5" />
+            </svg>
+            Confirmado
+          </span>
+          <button
+            v-else
+            type="button"
+            class="text-text -me-sibling px-sibling"
+            :class="linkButton"
+            :aria-label="`Confirmar ${item.description}`"
+            @click="confirm(item.id, $event)"
+          >
+            Confirmar
+          </button>
         </li>
       </TransitionGroup>
     </NeonFitList>

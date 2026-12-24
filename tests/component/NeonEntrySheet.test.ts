@@ -241,6 +241,85 @@ describe('NeonEntrySheet: compra desde Inversión', () => {
     })
   })
 
+  function buyEthAsCripto(): void {
+    useFinancialStateStore().commitState((draft) => {
+      draft.categories.push({ id: 'Cripto', kind: 'investment', name: 'Cripto', sortOrder: 1 })
+      draft.transactions = [
+        {
+          id: 'eth-1',
+          date: '2026-01-10',
+          month: 1,
+          type: 'investment',
+          accountId: 'corriente',
+          destinationAccountId: 'crypto',
+          categoryId: 'Cripto',
+          description: 'Compra ETH',
+          amount: 100,
+          instrumentId: 'i-eth',
+          symbol: 'ETH',
+          side: 'buy',
+          units: 1,
+          unitPrice: 100,
+          createdAt: '2026-01-10T00:00:00.000Z',
+        },
+      ]
+    })
+  }
+
+  it('propone la categoría de la última operación del símbolo y la dice en la fila plegada', async () => {
+    buyEthAsCripto()
+    const wrapper = await openSheet()
+    const details = () => wrapper.get('[data-operation-details]').text()
+    expect(details()).toContain('Corriente → Crypto · Fondos')
+
+    await fillPurchase(wrapper, 'ETH')
+    expect(details()).toContain('Corriente → Crypto · Cripto')
+    await wrapper.get('form').trigger('submit')
+
+    expect(transactions().map((tx) => tx.categoryId)).toEqual(['Cripto', 'Cripto'])
+  })
+
+  it('la categoría elegida a mano no cambia al escribir el símbolo', async () => {
+    buyEthAsCripto()
+    const wrapper = await openSheet()
+    picker(wrapper, 'Categoría')!.vm.$emit('update:modelValue', 'Fondos')
+    await fillPurchase(wrapper, 'ETH')
+    await wrapper.get('form').trigger('submit')
+
+    expect(transactions().find((tx) => tx.id !== 'eth-1')?.categoryId).toBe('Fondos')
+  })
+
+  it('en una apertura, la fila plegada no nombra el broker', async () => {
+    const wrapper = await openSheet()
+    await fillPurchase(wrapper, 'ETH')
+    await wrapper
+      .findAll('[role="radio"], input[type="radio"]')
+      .find(
+        (radio) => (radio.element.closest('label') ?? radio.element).textContent === 'Apertura',
+      )!
+      .trigger('click')
+
+    const details = wrapper.get('[data-operation-details]').text()
+    expect(details).toContain('Crypto')
+    expect(details).not.toContain('Corriente')
+  })
+
+  it('pliega cuentas, categoría y hora, y las despliega al guardar si falta una', async () => {
+    const wrapper = await openSheet()
+    await fillPurchase(wrapper, 'ETH')
+    const details = wrapper.get('[data-operation-details]')
+    expect(details.attributes('aria-expanded')).toBe('false')
+    expect(details.text()).toContain('→ Crypto')
+
+    await wrapper.get('[name="time"]').setValue('')
+    await details.trigger('click')
+    expect(details.attributes('aria-expanded')).toBe('false')
+    await wrapper.get('form').trigger('submit')
+
+    expect(details.attributes('aria-expanded')).toBe('true')
+    expect(transactions()).toHaveLength(0)
+  })
+
   it('guarda la cuenta de inversión que el usuario elige', async () => {
     const wrapper = await openSheet()
     await fillPurchase(wrapper, 'ETH')

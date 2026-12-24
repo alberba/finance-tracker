@@ -10,10 +10,13 @@
  * carries its year explicitly, so it does not depend on the active year.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getActivePinia, setActivePinia } from 'pinia'
+import { createTestPinia } from '../../../helpers/pinia'
 import { startRoundTrip, type RoundTrip } from './harness'
 import { runWithDb } from '../../../../src/db/database'
 import { plannedAmount } from '../../../../src/lib/budget-cells'
+import { wealthSnapshotOf } from '../../../../src/lib/wealth-snapshots'
 
 /** Seeds a category the way older production rows were written: id from its name. */
 async function seedCategory(db: RoundTrip['testDb']['db'], userId: string, name: string) {
@@ -221,6 +224,170 @@ describe('round trip: presupuesto y categorías', () => {
 
       expect(plannedAmount(reloaded.budgetCells, ocioId, year, 1)).toBe(120)
       expect(plannedAmount(reloaded.budgetCells, ocioId, year, 2)).toBe(80)
+    })
+  })
+
+  describe('dos dispositivos sin haberse sincronizado', () => {
+    const YEAR = 2026
+    const MONTH = 3
+    let notice: HTMLElement
+
+    beforeEach(async () => {
+      trip = await startRoundTrip(async (db, userId) => {
+        await seedCategory(db, userId, 'Comida')
+        const accountsRepository = await import('../../../../src/db/repositories/accounts')
+        await runWithDb(
+          db,
+          accountsRepository.create(userId, {
+            id: 'banco',
+            name: 'Banco',
+            kind: 'cash',
+            currency: 'EUR',
+            openingBalance: 0,
+          }),
+        )
+      })
+      notice = document.createElement('div')
+      notice.id = 'toast'
+      document.body.append(notice)
+    })
+
+    afterEach(() => notice.remove())
+
+    const otherDevice = (entityType: string, data: Record<string, unknown>) =>
+      trip.asOtherDevice([
+        {
+          commandId: `otro-${entityType}`,
+          action: 'create',
+          entityType,
+          data: { id: 'otro', year: YEAR, month: MONTH, ...data },
+        },
+      ])
+    const otherCell = () =>
+      otherDevice('budgetEntry', { categoryId: 'Comida', amount: 200, currency: 'EUR' })
+    const otherSnapshot = () =>
+      otherDevice('wealthSnapshot', {
+        snapshotDate: '2026-03-01',
+        balances: [{ accountId: 'banco', balance: 1000, currency: 'EUR' }],
+      })
+
+    /** Hace un alta cuya respuesta se pierde: queda en la cola, quizá ya aplicada. */
+    async function sendAndLoseResponse(change: () => void) {
+      const gate = trip.holdSync()
+      trip.loseNextResponse()
+      change()
+      await gate.entered
+      return gate.release
+    }
+    const queued = (count: number) =>
+      vi.waitFor(async () => expect(await trip.pending()).toHaveLength(count))
+
+    it('el importe puesto sin conexión se aplica a la celda que creó el otro', async () => {
+      const { useBudgetStore } = await import('../../../../src/stores/budget')
+      trip.setOffline(true)
+      useBudgetStore().updateBudgetValue('Comida', YEAR, MONTH, 350)
+      await queued(1)
+      await otherCell()
+      trip.setOffline(false)
+
+      expect((await trip.reload()).budgetCells).toMatchObject([{ id: 'otro', amount: 350 }])
+      expect(notice.textContent).toContain('se ha combinado con una versión más reciente')
+    })
+
+    it('la edición encolada tras el alta llega a la celda del otro', async () => {
+      const { useBudgetStore } = await import('../../../../src/stores/budget')
+      await otherCell()
+      const release = await sendAndLoseResponse(() =>
+        useBudgetStore().updateBudgetValue('Comida', YEAR, MONTH, 350),
+      )
+      useBudgetStore().updateBudgetValue('Comida', YEAR, MONTH, 400)
+      await queued(2)
+      release()
+
+      expect((await trip.reload()).budgetCells).toMatchObject([{ id: 'otro', amount: 400 }])
+      expect(notice.textContent).toContain('se ha combinado con una versión más reciente')
+    })
+
+    it('una edición que aún nombra la celda propia llega a la que ya era del otro', async () => {
+      const { useBudgetStore } = await import('../../../../src/stores/budget')
+      trip.setOffline(true)
+      useBudgetStore().updateBudgetValue('Comida', YEAR, MONTH, 350)
+      await queued(1)
+      const [create] = (await trip.pending()) as Array<{ command: { data: { id: string } } }>
+      await otherCell()
+      trip.setOffline(false)
+      await trip.syncStore.syncNow()
+      await trip.syncStore.enqueueCommand({
+        action: 'update',
+        entityType: 'budgetEntry',
+        entityId: create!.command.data.id,
+        baseVersion: 1,
+        patch: { amount: 400 },
+      })
+
+      expect((await trip.reload()).budgetCells).toMatchObject([{ id: 'otro', amount: 400 }])
+    })
+
+    it('la foto del mismo mes, y su edición encolada, quedan en la que guardó el otro', async () => {
+      const { useWealthStore } = await import('../../../../src/stores/wealth')
+      const save = (value: number) =>
+        useWealthStore().saveSnapshot([{ id: 'banco', value }], {
+          notify: false,
+          year: YEAR,
+          month: MONTH,
+        })
+      await otherSnapshot()
+      const release = await sendAndLoseResponse(() => save(2000))
+      save(3000)
+      await queued(2)
+      release()
+
+      const { wealthSnapshots } = await trip.reload()
+      expect(wealthSnapshots).toHaveLength(1)
+      expect(wealthSnapshotOf(wealthSnapshots, YEAR, MONTH)).toMatchObject({
+        id: 'otro',
+        balances: { banco: 3000 },
+      })
+      expect(notice.textContent).toContain('se ha combinado con una versión más reciente')
+    })
+
+    it('volver a guardar la foto desde otra pestaña, que no sabe que ya es la del otro, no se pierde', async () => {
+      const { useWealthStore } = await import('../../../../src/stores/wealth')
+      const { useSyncStore } = await import('../../../../src/stores/sync')
+      const save = (value: number) =>
+        useWealthStore().saveSnapshot([{ id: 'banco', value }], {
+          notify: false,
+          year: YEAR,
+          month: MONTH,
+        })
+      const firstTab = getActivePinia()!
+      trip.setOffline(true)
+      save(2000)
+      await queued(1)
+      const secondTab = createTestPinia()
+      setActivePinia(secondTab)
+      const secondSync = useSyncStore()
+      await secondSync.init(trip.userId)
+      await otherSnapshot()
+      trip.setOffline(false)
+      setActivePinia(firstTab)
+      await trip.syncStore.syncNow()
+
+      // The second tab has not repainted yet: it still shows its own id.
+      setActivePinia(secondTab)
+      trip.setOffline(true)
+      save(3000)
+      await queued(1)
+      trip.setOffline(false)
+      await secondSync.syncNow()
+      await secondSync.dispose()
+      setActivePinia(firstTab)
+
+      const { wealthSnapshots } = await trip.reload()
+      expect(wealthSnapshotOf(wealthSnapshots, YEAR, MONTH)).toMatchObject({
+        id: 'otro',
+        balances: { banco: 3000 },
+      })
     })
   })
 })

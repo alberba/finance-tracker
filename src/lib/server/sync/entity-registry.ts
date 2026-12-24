@@ -159,6 +159,8 @@ export interface EntityContractExample<Create, Update> {
 export interface BackupCodec<Input> {
   decode(row: BackupRow, refs: BackupRefs): RowEffect<AllFields<Input> | null>
   restore(userId: string, input: Input, refs: BackupRefs): RowEffect<{ id: string }>
+  /** Writes every row of the collection in few statements, for one with thousands of rows. */
+  restoreMany?(userId: string, inputs: readonly Input[]): RowEffect<readonly { id: string }[]>
 }
 
 /** A contribution restores with its allocations; each names its account. */
@@ -214,6 +216,11 @@ interface EntityEntryBase {
    * inserting, emitting a second change or hitting the unique index.
    */
   findCreateDuplicate?(userId: string, data: unknown): RowEffect<VersionedEntityRow | undefined>
+  /**
+   * The row that already is the entity a create describes, by its natural key: the create is
+   * applied to it as an edit, so the last one to arrive wins.
+   */
+  findSameEntity?(userId: string, data: unknown): RowEffect<VersionedEntityRow | undefined>
   /** What the person reads when an edit lands on another row's unique key; absent means a generic one. */
   updateDuplicateMessage?: string
   /** Attaches nested relations (trade detail, balances, allocations) to listed rows, batched. */
@@ -225,6 +232,7 @@ interface EntityEntryBase {
   backup: {
     decode(row: BackupRow, refs: BackupRefs): RowEffect<unknown>
     restore(userId: string, input: never, refs: BackupRefs): RowEffect<{ id: string }>
+    restoreMany?(userId: string, inputs: readonly never[]): RowEffect<readonly { id: string }[]>
   }
 }
 
@@ -255,6 +263,7 @@ interface EntityEntry<
   }
   removalChanges?: EntityEntryBase['removalChanges']
   findCreateDuplicate?: EntityEntryBase['findCreateDuplicate']
+  findSameEntity?: EntityEntryBase['findSameEntity']
   updateDuplicateMessage?: string
   attach?: EntityEntryBase['attach']
   yearFilter?: EntityEntryBase['yearFilter']
@@ -707,6 +716,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           }
         }),
       restore: (userId, input) => transactionsRepository.create(userId, input),
+      restoreMany: (userId, inputs) => transactionsRepository.createMany(userId, inputs),
     },
   } satisfies EntityEntry<
     EntityCreatePayload<'transaction'>,
@@ -1373,6 +1383,11 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       remove: (userId, id, expectedVersion) =>
         budgetEntriesRepository.remove(userId, id, expectedVersion),
     },
+    findSameEntity: (userId, data) =>
+      Effect.map(
+        budgetEntriesRepository.findByCell(userId, data as CreateBudgetEntryInput),
+        asMaybeRow,
+      ),
     yearFilter: (row, year) => row.year === year,
     backup: {
       decode: (row, refs) =>
@@ -1389,6 +1404,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           }
         }),
       restore: (userId, input) => budgetEntriesRepository.create(userId, input),
+      restoreMany: (userId, inputs) => budgetEntriesRepository.createMany(userId, inputs),
     },
   } satisfies EntityEntry<
     EntityCreatePayload<'budgetEntry'>,
@@ -1910,6 +1926,11 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         }),
       remove: (userId, id, expectedVersion) => wealthRepository.remove(userId, id, expectedVersion),
     },
+    findSameEntity: (userId, data) =>
+      Effect.map(
+        wealthRepository.findByMonth(userId, data as CreateWealthSnapshotInput),
+        asMaybeRow,
+      ),
     attach: (userId, rows) =>
       Effect.gen(function* () {
         const balances = yield* wealthRepository.listBalancesBySnapshots(
@@ -2252,6 +2273,14 @@ export function findCreateDuplicate(
   return entry.findCreateDuplicate
     ? entry.findCreateDuplicate(userId, data)
     : Effect.succeed(undefined)
+}
+
+export function findSameEntity(
+  userId: string,
+  entityType: SyncEntityType,
+  data: unknown,
+): RowEffect<VersionedEntityRow | undefined> {
+  return entryFor(entityType).findSameEntity?.(userId, data) ?? Effect.succeed(undefined)
 }
 
 export function createEntity(
