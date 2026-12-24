@@ -114,7 +114,9 @@ const maxWeight = computed(() =>
 )
 
 const menu = computed(() => groupingMenu(props.list.grouping))
-const typeLabel = (row: Row): string | null => ('typeLabel' in row ? row.typeLabel : null)
+// By type, the heading over the row already says it.
+const typeLabel = (row: Row): string | null =>
+  props.list.grouping === 'instrument' && 'typeLabel' in row ? row.typeLabel : null
 
 // Each card at the foot of the sheet reads as one figure: its first row, with
 // the last one under it («Recuperación · 3 meses»). A card of a single row
@@ -364,7 +366,10 @@ const BLEED = '-mx-gutter'
             <h3 class="text-muted text-label tracking-label m-0 font-extrabold uppercase">
               {{ item.section.title }}
             </h3>
-            <span class="text-meta gap-item flex items-baseline font-bold whitespace-nowrap">
+            <span
+              v-if="item.section.rows.length > 1"
+              class="text-meta gap-item flex items-baseline font-bold whitespace-nowrap"
+            >
               <span class="text-soft tabular-nums">{{ item.section.summary.weight }}</span>
               <span class="font-display tabular-nums">{{ item.section.summary.value }}</span>
               <span class="tabular-nums" :class="TONE_TEXT[item.section.summary.tone]">

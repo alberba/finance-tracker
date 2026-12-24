@@ -24,9 +24,15 @@ import { quoteLineChart, quoteRangeChange } from './quote-chart'
 // minutes late) to five years. A fund has one price a day, so it starts at a
 // week. `touch` is the mobile frame: a bigger price and a chart explored by
 // holding a finger on it.
-const props = withDefaults(defineProps<{ instrument: Instrument; touch?: boolean }>(), {
-  touch: false,
-})
+const props = withDefaults(
+  defineProps<{
+    instrument: Instrument
+    touch?: boolean
+    /** «Cripto», «ETF»…, before the time of the price where no heading says it. */
+    typeLabel?: string
+  }>(),
+  { touch: false, typeLabel: undefined },
+)
 
 const marketStore = useMarketStore()
 useLiveQuotes()
@@ -141,6 +147,7 @@ const TONE_PILL = {
           </span>
         </p>
         <p class="text-muted text-note m-0 font-bold tabular-nums">
+          <template v-if="typeLabel">{{ typeLabel }} · </template>
           <template v-if="reading">{{ reading }}</template>
           <template v-else-if="quote?.dataType === 'eod'">
             Valor liquidativo del {{ formatShortDate(quote.timestamp.slice(0, 10)) }}

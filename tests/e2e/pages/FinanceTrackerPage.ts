@@ -95,9 +95,9 @@ export class FinanceTrackerPage {
     return this.investmentAccounts.locator('[data-investment-instrument]')
   }
 
-  /** The total of an instrument's detail, across accounts. */
-  get instrumentTotal(): Locator {
-    return this.investmentSection.locator('[data-instrument-total]')
+  /** What each account holds of the open instrument, one row per account. */
+  get instrumentPositions(): Locator {
+    return this.investmentSection.locator('[data-instrument-position]')
   }
 
   /** A row of an account's or instrument's movements list, by its visible text (day or operation). */

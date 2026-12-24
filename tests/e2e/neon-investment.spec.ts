@@ -253,10 +253,8 @@ test.describe('Inversión', () => {
     await expect(position).toContainText(conversion)
 
     await tracker.investmentSection.getByRole('link', { name: 'VWCE' }).click()
-    await expect(tracker.instrumentTotal).toContainText('2.810,40')
-    await expect(tracker.investmentSection.locator('[data-instrument-position]')).toContainText(
-      conversion,
-    )
+    await expect(tracker.instrumentPositions).toContainText('2.810,40')
+    await expect(tracker.instrumentPositions).toContainText(conversion)
   })
 
   test('la cartera a mercado vale lo mismo en Inversión, Dashboard y Patrimonio, y el cierre de mes no la usa', async ({
@@ -311,10 +309,10 @@ test.describe('Inversión', () => {
     await expect(
       tracker.investmentSection.getByRole('heading', { name: 'Cotización' }),
     ).toBeVisible()
-    const positions = tracker.investmentSection.locator('[data-instrument-position]')
+    const positions = tracker.instrumentPositions
     await expect(positions).toContainText('Fondos Indexados')
     await expect(positions).toContainText('15')
-    await expect(tracker.instrumentTotal).toContainText('1.950,00')
+    await expect(tracker.instrumentPositions).toContainText('1.950,00')
     await expect(tracker.investmentSection.locator('[data-instrument-count]')).toHaveText(
       '2 operaciones',
     )
@@ -322,7 +320,7 @@ test.describe('Inversión', () => {
 
     await tracker.reload()
     await expect(tracker.investmentSection.getByRole('heading', { level: 1 })).toHaveText('VWCE')
-    await expect(tracker.instrumentTotal).toContainText('1.950,00')
+    await expect(tracker.instrumentPositions).toContainText('1.950,00')
 
     // The reload kept the history entry: the arrow still goes back to the account it came from.
     await tracker.investmentSection.getByRole('link', { name: 'Volver a Inversión' }).click()
@@ -407,7 +405,7 @@ test.describe('Inversión', () => {
     await etf.getByRole('button', { name: 'Ver VWCE' }).click()
     await expect(page).toHaveURL(/\/inversion\?instrumento=[^&]+$/)
     await expect(tracker.investmentSection.getByRole('heading', { level: 1 })).toHaveText('VWCE')
-    await expect(tracker.instrumentTotal).toContainText('1.950,00')
+    await expect(tracker.instrumentPositions).toContainText('1.950,00')
   })
 
   test('los movimientos de años anteriores están plegados y se abren desde su cabecera', async ({
