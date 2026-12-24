@@ -202,6 +202,8 @@ function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`
 }
 
+const LIST = new Intl.ListFormat('es')
+
 function shiftDay(iso: string, days: number): string {
   const date = new Date(`${iso}T00:00:00Z`)
   date.setUTCDate(date.getUTCDate() + days)
@@ -807,22 +809,22 @@ export function bulkTypeLosses(
   categories: readonly Category[],
 ): string {
   if (!newType) return ''
-  const changing = selected.filter((tx) => !isProviderGoverned(tx) && tx.type !== newType)
+  const editable = selected.filter((tx) => !isProviderGoverned(tx))
   const uncategorized = newCategoryId
     ? 0
-    : changing.filter((tx) => {
+    : editable.filter((tx) => {
         const category = categoryById(categories, tx.categoryId)
         return category !== null && category.kind !== newType
       }).length
+  const changing = editable.filter((tx) => tx.type !== newType)
   const trades = changing.filter((tx) => isTrade(tx.type)).length
   const transfers = changing.filter((tx) => isTransfer(tx.type)).length
-  return [
-    uncategorized &&
-      `${plural(uncategorized, 'movimiento se quedará', 'movimientos se quedarán')} sin categoría.`,
-    trades &&
-      `${plural(trades, 'inversión perderá', 'inversiones perderán')} sus títulos, su precio y su cuenta de inversión.`,
-    transfers && `${plural(transfers, 'ahorro perderá', 'ahorros perderán')} su cuenta de destino.`,
-  ]
-    .filter(Boolean)
-    .join(' ')
+  const lost = [
+    uncategorized && plural(uncategorized, 'categoría', 'categorías'),
+    trades && plural(trades, 'operación de inversión', 'operaciones de inversión'),
+    transfers && plural(transfers, 'cuenta de destino', 'cuentas de destino'),
+  ].filter((part) => typeof part === 'string')
+  if (!lost.length) return ''
+  const total = uncategorized + trades + transfers
+  return `${total === 1 ? 'Se perderá' : 'Se perderán'} ${LIST.format(lost)}.`
 }

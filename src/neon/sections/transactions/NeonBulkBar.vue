@@ -30,8 +30,8 @@ const selected = computed(() => movementsStore.selectedTransactions)
 const summary = computed(() =>
   selectionSummary(selected.value, financialStateStore.currency || 'EUR'),
 )
-// Deleting leaves the imported ones alone.
-const deletable = computed(() => selected.value.filter((tx) => !isProviderGoverned(tx)))
+// Bulk actions leave the imported ones alone.
+const editable = computed(() => selected.value.filter((tx) => !isProviderGoverned(tx)))
 const categoryType = computed(() => bulkCategoryType(selected.value, bulk.type))
 const categories = computed(() =>
   categoryType.value ? movementsStore.orderedCategories(categoryType.value) : [],
@@ -46,19 +46,15 @@ watch(categories, (options) => {
 })
 
 // The confirmation keeps the figures it asked with.
-const confirming = ref<{ sum: string; total: number; kept: number } | null>(null)
+const confirming = ref<{ total: number; kept: number } | null>(null)
 const deleteLabel = computed(() => {
   const total = confirming.value?.total ?? 0
   return `${total} ${total === 1 ? 'movimiento' : 'movimientos'}`
 })
 
 function askDelete(): void {
-  const total = deletable.value.length
-  confirming.value = {
-    sum: selectionSummary(deletable.value, financialStateStore.currency || 'EUR').sum,
-    total,
-    kept: selected.value.length - total,
-  }
+  const total = editable.value.length
+  confirming.value = { total, kept: selected.value.length - total }
 }
 
 function confirmDelete(): void {
@@ -138,8 +134,7 @@ const selectClass =
       <p id="neon-bulk-confirm" class="text-[15px]">
         <strong class="font-extrabold">¿Eliminar {{ deleteLabel }}?</strong>{{ ' ' }}
         <span class="text-soft">
-          {{ confirming.total === 1 ? 'Suma' : 'Suman' }} {{ confirming.sum }}. No se puede
-          deshacer.
+          No se puede deshacer.
           <template v-if="confirming.kept">
             {{ confirming.kept }}
             {{ confirming.kept === 1 ? 'importado se conserva' : 'importados se conservan' }}.
@@ -180,14 +175,14 @@ const selectClass =
         </option>
       </select>
       <div class="gap-bond ms-auto flex items-center">
-        <NeonButton danger :disabled="!deletable.length" @click="askDelete"> Eliminar </NeonButton>
-        <NeonButton variant="primary" :disabled="!selected.length || !hasChange" @click="apply">
+        <NeonButton danger :disabled="!editable.length" @click="askDelete"> Eliminar </NeonButton>
+        <NeonButton variant="primary" :disabled="!editable.length || !hasChange" @click="apply">
           Aplicar
         </NeonButton>
       </div>
       <p v-if="losses" class="text-soft w-full text-[14px]" role="status">{{ losses }}</p>
-      <p v-if="selected.length && !deletable.length" class="text-soft w-full text-[14px]">
-        Los movimientos importados no se pueden eliminar.
+      <p v-if="selected.length && !editable.length" class="text-soft w-full text-[14px]">
+        Los importados no se editan en lote.
       </p>
     </div>
   </div>

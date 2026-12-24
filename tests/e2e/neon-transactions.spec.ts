@@ -227,7 +227,7 @@ test.describe('Movimientos', () => {
     await expect(bar).toContainText('−23,00 €')
 
     await bar.getByLabel('Cambiar tipo').selectOption('income')
-    await expect(bar).toContainText('2 movimientos se quedarán sin categoría.')
+    await expect(bar).toContainText('Se perderán 2 categorías.')
     await bar.getByRole('button', { name: 'Aplicar' }).click()
     await expect(row(page, 'Sin categoría')).toHaveCount(2)
 

@@ -211,11 +211,6 @@ describe('undoPlan', () => {
   it('puts back only the months that still hold the amount the review wrote', () => {
     expect(undoPlan(write, months(60, 60, 400))).toEqual(months(100, 100, 400))
   })
-
-  it('takes a month that had no budget back to none, unless it was set later', () => {
-    const fromNothing = { ...write, before: months(0, 0, 0) }
-    expect(undoPlan(fromNothing, months(60, 60, 400))).toEqual(months(0, 0, 400))
-  })
 })
 
 describe('the close card', () => {

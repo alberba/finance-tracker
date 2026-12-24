@@ -46,15 +46,17 @@ describe('NeonBulkBar', () => {
     await buttonByText(wrapper, 'Eliminar').trigger('click')
 
     const text = wrapper.get('[role="alertdialog"]').text().replace(/\s+/g, ' ')
-    expect(text).toContain('¿Eliminar 1 movimiento? Suma −30,00 €. No se puede deshacer.')
+    expect(text).toContain('¿Eliminar 1 movimiento? No se puede deshacer.')
     expect(text).toContain('2 importados se conservan.')
     expect(buttonByText(wrapper, 'Eliminar 1 movimiento').exists()).toBe(true)
   })
 
-  it('no deja eliminar una selección en la que todo es importado, y dice por qué', () => {
+  it('no deja cambiar ni eliminar una selección en la que todo es importado, y dice por qué', async () => {
     wrapper = mountBar(['importado-1', 'importado-2'])
+    await wrapper.get('select[aria-label="Cambiar tipo"]').setValue('income')
 
+    expect(buttonByText(wrapper, 'Aplicar').attributes('disabled')).toBeDefined()
     expect(buttonByText(wrapper, 'Eliminar').attributes('disabled')).toBeDefined()
-    expect(wrapper.text()).toContain('Los movimientos importados no se pueden eliminar.')
+    expect(wrapper.text()).toContain('Los importados no se editan en lote.')
   })
 })
