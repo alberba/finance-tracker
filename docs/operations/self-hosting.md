@@ -170,6 +170,7 @@ expone la app a Internet.
   `sqlite3 .backup` sobre el volumen, comprueba la integridad y guarda 14 copias comprimidas en
   `/var/backups/finance`. Para restaurar: parar la app, descomprimir sobre
   `finance.sqlite` del volumen (propietario UID 1000), borrar `-wal` y `-shm` y arrancar.
+  Cada dispositivo adopta los datos restaurados al sincronizar y envía lo que tuviera pendiente.
   Están en el mismo servidor: añade una copia externa si los datos importan.
 
 ### Un 502 en el dominio
