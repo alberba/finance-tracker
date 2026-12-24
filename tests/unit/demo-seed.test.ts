@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { buildDemoSeed } from '../../src/data/demo-seed'
 import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/view-model'
 import { buildAccountPositions } from '../../src/domain/investment/positions'
-import { twrSeries } from '../../src/neon/sections/investment/view-model'
+import { twrSeries } from '../../src/domain/investment/contributions'
 
 describe('demo seed', () => {
   const now = new Date('2026-07-17T10:00:00.000Z')

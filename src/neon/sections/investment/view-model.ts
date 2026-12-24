@@ -1,4 +1,3 @@
-import { getContributionEntriesFromSnapshots } from '../../../domain/investment/contributions'
 import { isTrade } from '../../../domain/transactions/movement-types'
 import { accountingYear } from '../../../domain/transactions/registry'
 import { convertedFee } from '../../../domain/investment/operation-exchange'
@@ -18,10 +17,8 @@ import {
   formatStamp,
   MINUS,
 } from '../../../lib/format'
-import { computeContributionMetrics, type ContributionEntry } from '../../../lib/finance-core'
 import type { InvestmentGrouping } from '../../../lib/investment-grouping'
 import { ALL_MONTHS, type Month } from '../../../lib/month'
-import { toSnapshotDate } from '../../../scripts/contribution-workflow'
 import { niceStep } from '../../ui/line-chart'
 import type { State } from '../../../scripts/types'
 import { round2 } from '../../../scripts/utils'
@@ -845,26 +842,4 @@ export function periodOptions(year: number, now: Date): PeriodOption[] {
     label: formatMonthName(month),
     latest: month === months.at(-1),
   }))
-}
-
-/**
- * The cumulative TWR in % at the opening of the year and at each month close
- * up to `month`. A month without its own close keeps the last one before it,
- * so a close that wasn't recorded doesn't read as a fall to zero.
- */
-export function twrSeries(state: State, month: Month): number[] {
-  const metrics = computeContributionMetrics(
-    getContributionEntriesFromSnapshots(state) as ContributionEntry[],
-  )
-  const dated = metrics.map((metric) => ({
-    date: String(metric.portfolioDate || metric.date),
-    pct: (metric.cumulativeReturn ?? 0) * 100,
-  }))
-  return [
-    0,
-    ...ALL_MONTHS.filter((m) => m <= month).map((m) => {
-      const close = toSnapshotDate(state.year, m)
-      return dated.filter((metric) => metric.date <= close).at(-1)?.pct ?? 0
-    }),
-  ]
 }

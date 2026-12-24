@@ -294,8 +294,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
     })
   }
 
-  // Solo las de este año: el TWR acumula desde la primera, y con las del
-  // anterior la gráfica saltaría en enero de 0 a lo ganado hasta entonces.
+  // Solo las de este año: el flujo del anterior sale de sus movimientos.
   const contributions: Contribution[] = []
   for (let slot = 0; slot <= currentMonth; slot += 1) {
     const month = ALL_MONTHS[slot]

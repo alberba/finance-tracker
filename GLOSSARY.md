@@ -169,7 +169,8 @@ _Avoid_: corte, foto de cartera
 **Aporte**:
 El dinero neto que entra en la cartera entre dos cierres; es negativo cuando se retira. Separa
 la rentabilidad del ahorro. Su flujo puede venir repartido por cuentas o guardado directamente
-en la aportación; esa procedencia es una lectura derivada, no un dato guardado.
+en la aportación y, sin aportación guardada, sale de los movimientos de la cartera; esa
+procedencia es una lectura derivada, no un dato guardado.
 _Avoid_: contribución, flujo
 
 **Valor liquidativo**:

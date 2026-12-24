@@ -180,6 +180,10 @@ export function computeContributionMetrics(entries: ContributionEntry[]): Contri
     if (!Number.isFinite(unitsAfter)) {
       unitsAfter = unitsBefore
     }
+    // Everything was taken out: what is left is the division's rounding, not a holding.
+    if (Math.abs(unitsAfter) < 1e-8) {
+      unitsAfter = 0
+    }
 
     rows.push({
       ...item,

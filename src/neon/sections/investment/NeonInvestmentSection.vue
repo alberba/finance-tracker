@@ -13,6 +13,7 @@ import {
   findBenchmark,
   sameMoneyInIndex,
 } from '../../../domain/investment/benchmarks'
+import { twrSeries } from '../../../domain/investment/contributions'
 import { formatSignedMoney } from '../../../lib/format'
 import { recallCloses, rememberCloses } from '../../../lib/client/market-memory'
 import { runClientHttp } from '../../../lib/client/runtime'
@@ -63,7 +64,6 @@ import {
   signedPct,
   sortKeyFor,
   toneOf,
-  twrSeries,
   type SortDirection,
   type SortKey,
 } from './view-model'
