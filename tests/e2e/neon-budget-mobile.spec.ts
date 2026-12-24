@@ -30,6 +30,7 @@ test('acepta las sugerencias de cierre desde la portada y las deshace', async ({
   await saved
 
   await expect(closingCard(page)).toBeHidden()
+  await expect(section(page).getByRole('heading', { level: 1 })).toBeFocused()
   const done = section(page).getByRole('status').filter({ hasText: 'Febrero revisado' })
   await expect(done).toBeVisible()
   await done.getByRole('button', { name: /Deshacer/ }).click()

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
 
+import { recoverFocus } from '../../../lib/client/focus'
 import { categoryIcon } from '../../ui/category-icons'
 import { RowGroup } from '../../ui/row-group'
 import { rowDelay } from '../../ui/row-motion'
@@ -85,9 +86,12 @@ const rowOrder = computed(() => {
 // farthest rows do not wait. Leaving it, all turn back at once.
 const pickOrigin = ref<string | null>(null)
 
-function pickFrom(id: string): void {
+// The icon's button steps aside: the focus goes to its row, now the checkbox.
+async function pickFrom(id: string): Promise<void> {
   pickOrigin.value = id
   emit('select', id)
+  await nextTick()
+  recoverFocus(root.value?.querySelector<HTMLElement>(`[data-tx-id="${CSS.escape(id)}"]`))
 }
 
 function pickDelay(id: string): number {
