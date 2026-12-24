@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue'
 
+import { sliderStep } from './arrow-keys'
 import NeonChartSeries from './NeonChartSeries.vue'
 import { nearestPoint, readoutCovers, readoutLean, useChartScrub } from './chart-scrub'
 import {
@@ -244,18 +245,6 @@ function leave(): void {
 function step(event: KeyboardEvent): void {
   const last = lastIndex.value
   if (last < 0) return
-  // As any slider: left/down step back, right/up forward, the page keys jump three.
-  const moves: Record<string, number> = {
-    ArrowLeft: current.value - 1,
-    ArrowDown: current.value - 1,
-    ArrowRight: current.value + 1,
-    ArrowUp: current.value + 1,
-    PageDown: current.value - 3,
-    PageUp: current.value + 3,
-    Home: 0,
-    End: last,
-  }
-  const next = event.key in moves ? Math.min(Math.max(moves[event.key], 0), last) : null
   if (event.key === 'Escape') {
     active.value = null
     return
@@ -265,6 +254,7 @@ function step(event: KeyboardEvent): void {
     emit('select', current.value)
     return
   }
+  const next = sliderStep(event, current.value, last)
   if (next === null) return
   event.preventDefault()
   active.value = next

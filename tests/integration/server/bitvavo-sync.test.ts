@@ -36,14 +36,17 @@ let testDb: TestDatabase
 let remote: unknown[]
 let requests: URL[]
 let status: number
+let onRequest: (() => Promise<void>) | undefined
 let onStatement: ((statement: ExecutedStatement) => void) | undefined
 const http: typeof fetch = async (input) => {
   requests.push(new URL(String(input)))
+  await onRequest?.()
   if (status !== 200) return new Response('provider body with test-secret', { status })
   return Response.json({ items: remote, currentPage: 1, totalPages: 1 })
 }
 
 beforeEach(() => {
+  onRequest = undefined
   onStatement = undefined
   testDb = createTestDb({ onStatement: (statement) => onStatement?.(statement) })
   remote = [purchase, sale]
@@ -560,6 +563,15 @@ describe('credentials and attention', () => {
 })
 
 describe('settings after the first import', () => {
+  /** What another tab leaves in the row by saving an earlier start date, at an exact statement. */
+  function saveEarlierStartDate() {
+    testDb.sqlite
+      .prepare(
+        'UPDATE integration_connections SET settings = ?, cursor = NULL, version = version + 1',
+      )
+      .run(JSON.stringify({ startDate: '2019-01-01', timeZone: 'Europe/Madrid' }))
+  }
+
   it('imports more history when the start date moves earlier and deletes nothing when it moves later', async () => {
     const { user, account } = await createUser()
     const older = {
@@ -579,6 +591,71 @@ describe('settings after the first import', () => {
     expect(await movements(user.id)).toHaveLength(3)
 
     await configure(user.id, account.id, { startDate: '2020-01-02' })
+    expect(await movements(user.id)).toHaveLength(3)
+  })
+
+  it('re-reads older history when the start date moves earlier during a running sync', async () => {
+    const { user, account } = await createUser()
+    const older = {
+      ...purchase,
+      transactionId: 'example-0',
+      executedAt: '2019-06-01T10:00:00.000Z',
+    }
+    remote = [older, purchase, sale]
+    await configure(user.id, account.id, { startDate: '2020-01-01' })
+    const preview = await run(previewBitvavo(user.id, env))
+    await run(confirmBitvavo(user.id, preview.id, []))
+
+    onRequest = async () => {
+      onRequest = undefined
+      await configure(user.id, account.id, {
+        apiKey: undefined,
+        apiSecret: undefined,
+        startDate: '2019-01-01',
+      })
+    }
+    await run(syncBitvavo(user.id, env))
+    await run(syncBitvavo(user.id, env))
+
+    expect(await movements(user.id)).toHaveLength(3)
+  })
+
+  it('syncs from the start date saved just before the sync takes its lease', async () => {
+    const { user, account } = await createUser()
+    remote = [purchase, sale]
+    await configure(user.id, account.id, { startDate: '2020-01-01' })
+    const preview = await run(previewBitvavo(user.id, env))
+    await run(confirmBitvavo(user.id, preview.id, []))
+
+    onStatement = ({ sql }) => {
+      if (!/^update "integration_connections" set "lock_token"/i.test(sql)) return
+      onStatement = undefined
+      saveEarlierStartDate()
+    }
+    await run(syncBitvavo(user.id, env))
+
+    expect(Number(requests.at(-1)?.searchParams.get('fromDate'))).toBe(Date.UTC(2018, 11, 31))
+  })
+
+  it('reads older history when the start date moves earlier while the first import is confirmed', async () => {
+    const { user, account } = await createUser()
+    const older = {
+      ...purchase,
+      transactionId: 'example-0',
+      executedAt: '2019-06-01T10:00:00.000Z',
+    }
+    remote = [older, purchase, sale]
+    await configure(user.id, account.id, { startDate: '2020-01-01' })
+    const preview = await run(previewBitvavo(user.id, env))
+
+    onStatement = ({ sql }) => {
+      if (!/^insert into "provider_operations"/i.test(sql)) return
+      onStatement = undefined
+      saveEarlierStartDate()
+    }
+    await run(confirmBitvavo(user.id, preview.id, []))
+    await run(syncBitvavo(user.id, env))
+
     expect(await movements(user.id)).toHaveLength(3)
   })
 

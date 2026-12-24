@@ -1,12 +1,9 @@
 import { computed, reactive, ref, watch } from 'vue'
 
-import { buildBudgetViewModel } from '../../../domain/budget/view-model'
 import { formatMonthName } from '../../../lib/format'
-import { plannedAmount } from '../../../lib/budget-cells'
-import { ALL_MONTHS } from '../../../lib/month'
 import { useBudgetStore } from '../../../stores/budget'
-import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useNeonBudgetScreens } from './budget-screens'
+import { undoPlanWrites } from './plan-undo'
 import {
   applyPlan,
   applyRange,
@@ -16,7 +13,6 @@ import {
   reviewPosition,
   reviewSummary,
   reviewTotals,
-  undoPlan,
   type Decision,
   type DecisionMode,
   type ReviewCategory,
@@ -29,10 +25,9 @@ import {
  */
 export function useReviewSession() {
   const budgetStore = useBudgetStore()
-  const financialStateStore = useFinancialStateStore()
   const screens = useNeonBudgetScreens()
 
-  const view = computed(() => buildBudgetViewModel(financialStateStore.state, screens.day))
+  const view = computed(() => screens.view)
   const position = computed(() => reviewPosition(view.value))
   const rows = computed(() => view.value.types.expense.rows)
   const categories = computed(() =>
@@ -118,26 +113,15 @@ export function useReviewSession() {
     const current = position.value
     if (!start || !current || !canApply.value) return
     const writes = applyPlan(rows.value, changes.value, start)
-    for (const write of writes) {
-      budgetStore.saveBudgetPlan(write.categoryId, current.year, write.after, { notify: false })
-    }
+    budgetStore.saveBudgetPlans(
+      writes.map(({ categoryId, after }) => ({ categoryId, plan: after })),
+      current.year,
+    )
     screens.reviewed = {
       month: current.closed,
       summary: `Cambios aplicados a ${applyRange(start)}`,
       undo() {
-        for (const write of writes) {
-          const now = ALL_MONTHS.map((month) =>
-            plannedAmount(
-              financialStateStore.state.budgetCells,
-              write.categoryId,
-              current.year,
-              month,
-            ),
-          )
-          budgetStore.saveBudgetPlan(write.categoryId, current.year, undoPlan(write, now), {
-            notify: false,
-          })
-        }
+        undoPlanWrites(writes, current.year)
         screens.reviewed = null
       },
     }

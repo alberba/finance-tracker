@@ -1,7 +1,7 @@
 import { asMonth, monthIndex, YEAR_START, type Month } from '../../lib/month'
 import { wealthTotals } from '../../lib/finance-core'
 import {
-  formatCompactMoney,
+  formatAxisMoney,
   formatDayMonth,
   formatMoney as formatMoneyIn,
   formatMonthName,
@@ -104,7 +104,8 @@ export interface NeonDashboardViewModel {
     leftLabel: string
     left: { text: string; tone: FigureTone }
     income: string
-    pendingNote: string
+    /** What waits for a yes in this month alone; null when nothing does. */
+    pendingNote: string | null
     split: {
       segments: Array<{ key: 'expense' | 'investment' | 'unspent'; weight: number }>
       label: string
@@ -116,6 +117,8 @@ export interface NeonDashboardViewModel {
   }
   pending: {
     count: number
+    /** The month's amount when every pending is of the shown month, their number otherwise. */
+    note: string
     items: Array<{ id: string; description: string; amount: string; due: string; tone: FigureTone }>
     moreLabel: string | null
   }
@@ -293,8 +296,18 @@ export function buildNeonDashboardViewModel({
   const monthName = formatMonthName(period.month)
   const totals = monthTotals(state.transactions, period.year, period.month)
   const left = totals.net
-  const pendingTotal = round2(pending.reduce((sum, item) => sum + signedAmount(item), 0))
   const pendingCount = pending.length
+  const monthPending = pending.filter(({ occurrenceDate, accountingMonth }) =>
+    inPeriod(
+      {
+        date: occurrenceDate,
+        month: accountingMonth ?? (Number(occurrenceDate.slice(5, 7)) as Month),
+      },
+      period,
+    ),
+  )
+  const monthPendingTotal = round2(monthPending.reduce((sum, item) => sum + signedAmount(item), 0))
+  const pendingNote = monthPending.length ? `${signed(monthPendingTotal)} por confirmar` : null
 
   const firstRecord = firstRecordedMonth(state, period)
   const rangeBounds = {
@@ -331,7 +344,7 @@ export function buildNeonDashboardViewModel({
       leftLabel: period.phase === 'closed' ? 'Te quedaron' : 'Te quedan',
       left: { text: money(left), tone: left < 0 ? 'loss' : 'neutral' },
       income: money(totals.income),
-      pendingNote: pendingCount ? `${signed(pendingTotal)} por confirmar` : 'nada por confirmar',
+      pendingNote,
       split: incomeSplit(totals),
       rows: monthRows(state.transactions, period, money, signed),
       pace: spendingPace(state.transactions, period, today),
@@ -339,6 +352,10 @@ export function buildNeonDashboardViewModel({
     },
     pending: {
       count: pendingCount,
+      note:
+        pendingNote && monthPending.length === pendingCount
+          ? pendingNote
+          : `${pendingCount} por confirmar`,
       items: pending.slice(0, PENDING_SHOWN).map((item) => {
         const amount = signedAmount(item)
         return {
@@ -584,14 +601,17 @@ function chart(
   labels: string[],
   names: string[],
   money: (value: number) => string,
-  axis: (value: number) => string,
+  currency: string,
   name: string,
 ): DashboardChart {
   const geometry = buildLineChart(values)
   return {
     ...geometry,
     labels,
-    tickLabels: geometry.ticks.map((tick) => axis(tick.value)),
+    tickLabels: formatAxisMoney(
+      geometry.ticks.map((tick) => tick.value),
+      currency,
+    ),
     readings: values.map((value, index) => ({ name: names[index] ?? '', value: money(value) })),
     label: values.length
       ? `Evolución ${name} de ${names[0]?.toLocaleLowerCase('es')} a ${names[values.length - 1]?.toLocaleLowerCase('es')}: de ${money(values[0])} a ${money(values[values.length - 1])}`
@@ -674,7 +694,7 @@ function wealthBlock(
     drawn.map((point) => axisMonth(point, range, includeYear)),
     drawn.map((point) => monthNameAt(point, includeYear)),
     money,
-    (value) => formatCompactMoney(value, state.currency || 'EUR'),
+    state.currency || 'EUR',
     'del patrimonio',
   )
   // What a screen reader hears at each point: its amount, then the same two changes.
@@ -755,7 +775,7 @@ function investmentsBlock(
       drawn.map((point) => (point.opening ? 'inicio' : axisMonth(point, range, includeYear))),
       drawn.map((point) => (point.opening ? 'Inicio' : monthNameAt(point, includeYear))),
       money,
-      (value) => formatCompactMoney(value, state.currency || 'EUR'),
+      state.currency || 'EUR',
       'de la cartera',
     ),
     gains:

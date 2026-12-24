@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 
 import {
-  formatCompactMoney,
+  formatAxisMoney,
   formatMoney,
   formatMonthName,
   formatSignedMoney,
@@ -84,7 +84,10 @@ const lineChart = computed<LabelledLineChart>(() => {
     labels: points.map((point) =>
       crossesYears.value ? `${short(point)} ${String(point.year).slice(2)}` : short(point),
     ),
-    tickLabels: geometry.ticks.map((tick) => formatCompactMoney(tick.value, props.currency)),
+    tickLabels: formatAxisMoney(
+      geometry.ticks.map((tick) => tick.value),
+      props.currency,
+    ),
     readings: points.map((point) => ({
       name: monthName(point),
       value: money(point.value),

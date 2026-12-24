@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { seedReviewInOrder } from './budget-review'
+import { seedHistory, seedReviewInOrder } from './budget-review'
 import { test, expect } from './fixtures'
 import { expectSyncCommand } from './pages/sync'
 import { editScenarioState } from './seed-sync'
@@ -23,13 +23,19 @@ test('acepta las sugerencias de cierre desde la portada y las deshace', async ({
 }) => {
   await tracker.goto()
   await tracker.openBudget()
+  // The seed starts in January: two closed months are too little to suggest anything.
+  await expect(section(page).getByRole('button', { name: /Revisar febrero$/ })).toBeVisible()
+  await expect(closingCard(page)).toBeHidden()
 
+  await seedHistory(page)
+  await tracker.openBudget()
   await expect(closingCard(page).getByText('Febrero cerrado')).toBeVisible()
   const saved = expectSyncCommand(page, budgetEntry)
   await closingCard(page).getByRole('button', { name: 'Aceptar' }).click()
   await saved
 
   await expect(closingCard(page)).toBeHidden()
+  await expect(section(page).getByRole('heading', { level: 1 })).toBeFocused()
   const done = section(page).getByRole('status').filter({ hasText: 'Febrero revisado' })
   await expect(done).toBeVisible()
   await done.getByRole('button', { name: /Deshacer/ }).click()
@@ -38,6 +44,7 @@ test('acepta las sugerencias de cierre desde la portada y las deshace', async ({
 
 test('revisa el mes categoría a categoría y aplica los cambios', async ({ page, tracker }) => {
   await tracker.goto()
+  await seedHistory(page)
   await tracker.openBudget()
   await closingCard(page).getByRole('button', { name: 'Revisar' }).click()
   await expect(
@@ -162,4 +169,39 @@ test('abre el plan del año desde la fila de la categoría', async ({ page, trac
     .getByText('Ocio')
     .click()
   await expect(page.getByRole('dialog', { name: 'Ocio' })).toBeVisible()
+})
+
+test('lo gastado es una sola cifra, la de Inicio, también con lo fechado más adelante y sin límite', async ({
+  page,
+  tracker,
+}) => {
+  await tracker.goto()
+  await editScenarioState(page, (state) => {
+    const spend = (name: string, date: string, amount: number) => ({
+      id: `e2e-${name}`,
+      date,
+      month: 3 as const,
+      type: 'expense' as const,
+      accountId: state.accounts[0].id,
+      categoryId: state.categories.find((c) => c.kind === 'expense' && c.name === name)!.id,
+      description: `e2e ${name}`,
+      amount,
+    })
+    const salud = spend('Salud', '2026-03-30', 100)
+    state.budgetCells = state.budgetCells.filter((cell) => cell.categoryId !== salud.categoryId)
+    state.transactions = [
+      ...state.transactions.filter((tx) => tx.type !== 'expense' || tx.month !== 3),
+      spend('Ocio', '2026-03-05', 40),
+      salud,
+    ]
+  })
+  await expect(page.locator('#dashboard').getByText('140,00 €')).toBeVisible()
+
+  await tracker.openBudget()
+  await expect(section(page).getByRole('region', { name: 'Gastado en marzo' })).toContainText(
+    '140,00 €',
+  )
+  await expect(section(page).getByRole('region', { name: 'Lo que queda este mes' })).toContainText(
+    '140,00 €',
+  )
 })

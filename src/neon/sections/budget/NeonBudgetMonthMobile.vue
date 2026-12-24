@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick } from 'vue'
 
+import { recoverFocus } from '../../../lib/client/focus'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonEmptyState from '../../ui/NeonEmptyState.vue'
 import NeonBudgetCategoryDetail from './NeonBudgetCategoryDetail.vue'
@@ -25,6 +26,8 @@ const {
   chart,
   monthName,
   entries,
+  copyLabel,
+  copyPlan,
   openCategory,
   detailOpen,
   showCategory,
@@ -47,6 +50,11 @@ const closing = computed(() =>
       }
     : null,
 )
+// Accepting and undoing swap the card for the other one, and its button goes with it.
+function settle(act: () => void): void {
+  act()
+  void nextTick(() => recoverFocus())
+}
 const reviewed = computed(() => (review.applied.value ? screens.reviewed : null))
 
 const actions = computed(() => [
@@ -101,7 +109,7 @@ function dash(fill: number): string {
         v-if="review.from.value"
         class="flex-1"
         variant="primary"
-        @click="review.acceptAll"
+        @click="settle(review.acceptAll)"
         >Aceptar</NeonButton
       >
     </div>
@@ -119,7 +127,7 @@ function dash(fill: number): string {
       type="button"
       class="text-muted outline-accent px-item min-h-11 flex-none text-[14px] font-bold underline underline-offset-4 focus-visible:outline-2"
       :aria-label="`Deshacer la revisión de ${review.monthName.value.toLowerCase()}`"
-      @click="review.undo"
+      @click="settle(review.undo)"
     >
       Deshacer
     </button>
@@ -177,7 +185,7 @@ function dash(fill: number): string {
     <div class="border-line gap-item ps-group grid min-w-0 content-center border-s">
       <span class="text-muted text-[14px]">Gastado este mes</span>
       <span class="font-display text-[22px] font-semibold tracking-[-0.02em]">
-        {{ formatMoney(hero.spent) }}
+        {{ formatMoney(chart.total) }}
       </span>
       <span class="text-muted text-[13px]">de {{ formatMoney(hero.planned) }} previstos</span>
     </div>
@@ -187,10 +195,11 @@ function dash(fill: number): string {
     <h2 id="budget-categories-title" class="text-[18px] font-extrabold">Por categoría</h2>
 
     <NeonEmptyState v-if="!categories.length">
-      Aún no hay presupuesto de gastos para {{ monthName }}. Fija el límite de cada categoría en el
-      año.
+      Aún no hay presupuesto de gastos para {{ monthName }}.
+      <template v-if="!copyLabel">Fija el límite de cada categoría en el año.</template>
       <template #action>
-        <NeonButton @click="screens.go('year')">Ver el año</NeonButton>
+        <NeonButton v-if="copyLabel" @click="copyPlan">{{ copyLabel }}</NeonButton>
+        <NeonButton v-else @click="screens.go('year')">Ver el año</NeonButton>
       </template>
     </NeonEmptyState>
 

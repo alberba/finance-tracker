@@ -1,10 +1,8 @@
 import { computed, toRefs, watch } from 'vue'
 
-import { buildBudgetViewModel } from '../../../domain/budget/view-model'
 import { formatMonthName } from '../../../lib/format'
 import { asMonth } from '../../../lib/month'
 import { useBudgetStore } from '../../../stores/budget'
-import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useNeonBudgetScreens } from './budget-screens'
 import {
   allRows,
@@ -12,6 +10,7 @@ import {
   cellsToWrite,
   defaultStart,
   freeFigures,
+  hasAverage,
   hasSavedPlan,
   prepareTarget,
   repeatLabel,
@@ -30,10 +29,9 @@ import { parseDraft } from './year-view-model'
  */
 export function usePrepareSession() {
   const budgetStore = useBudgetStore()
-  const financialStateStore = useFinancialStateStore()
   const screens = useNeonBudgetScreens()
 
-  const view = computed(() => buildBudgetViewModel(financialStateStore.state, screens.day))
+  const view = computed(() => screens.view)
   const target = computed(() => prepareTarget(view.value))
   const groups = computed(() => (target.value ? buildPrepareGroups(view.value, target.value) : []))
   const rows = computed(() => allRows(groups.value))
@@ -60,7 +58,9 @@ export function usePrepareSession() {
   const targetName = computed(() =>
     target.value ? formatMonthName(target.value).toLowerCase() : '',
   )
-  const options = computed(() => startOptions(currentMonth.value, saved.value))
+  const options = computed(() =>
+    startOptions(currentMonth.value, saved.value, hasAverage(groups.value)),
+  )
   const repeatText = computed(() => (target.value ? repeatLabel(target.value) : null))
   const spendLegend = computed(() =>
     figure.value.groups.flatMap((g) => {

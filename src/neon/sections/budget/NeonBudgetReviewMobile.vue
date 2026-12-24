@@ -355,7 +355,9 @@ const segment =
           <span aria-hidden="true" class="text-muted text-base">€</span>
         </span>
       </label>
-      <p class="text-muted text-[13px]">{{ shown.suggestion.text }}</p>
+      <p v-if="shown.suggestion.text" class="text-muted text-[13px]">
+        {{ shown.suggestion.text }}
+      </p>
     </template>
     <template #footer>
       <NeonButton variant="primary" class="flex-1" @click="sheetOpen = false">Listo</NeonButton>

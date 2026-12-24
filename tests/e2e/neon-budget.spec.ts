@@ -1,10 +1,10 @@
 import type { Page } from '@playwright/test'
-import type { Month } from '../../src/lib/month'
-import { seedReviewInOrder } from './budget-review'
+import { ALL_MONTHS, type Month } from '../../src/lib/month'
+import { seedHistory, seedReviewInOrder } from './budget-review'
 import { test, expect } from './fixtures'
 import type { FinanceTrackerPage } from './pages/FinanceTrackerPage'
-import { expectSyncCommand } from './pages/sync'
-import { editScenarioState } from './seed-sync'
+import { blockSyncApi, expectSyncCommand } from './pages/sync'
+import { editScenarioState, readScenarioState } from './seed-sync'
 
 /**
  * Presupuesto (#433), desktop. The clock sits on 20 March 2026, the newest month of the seed.
@@ -140,6 +140,8 @@ test.describe('Presupuesto', () => {
     tracker,
   }) => {
     await resetCategory(page, tracker, 'Regalo', { plan: 100 })
+    await seedHistory(page)
+    await tracker.openBudget()
     await section(page)
       .getByRole('button', { name: /Revisar febrero$/ })
       .click()
@@ -236,6 +238,69 @@ test.describe('Presupuesto', () => {
     await expect(
       section(page).getByRole('button', { name: 'Presupuesto de Ocio en diciembre', exact: true }),
     ).toContainText('250')
+  })
+})
+
+test.describe('Presupuesto al cambiar de año', () => {
+  test.use({ fixedTime: '2027-01-05T12:00:00Z' })
+
+  test('con la app abierta en Nochevieja pasa al año nuevo sin perder el alta a medias', async ({
+    page,
+    tracker,
+  }) => {
+    await page.clock.setFixedTime(new Date('2026-12-31T12:00:00Z'))
+    await tracker.goto()
+    await page.locator('#dashboard').getByRole('button', { name: 'Apuntar', exact: true }).click()
+    const note = sheet(page).getByLabel('Nota')
+    await note.fill('Uvas')
+
+    await page.clock.setFixedTime(new Date('2027-01-01T12:00:00Z'))
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+
+    await expect(page.locator('#dashboard')).toContainText('ene 27')
+    await expect(note).toHaveValue('Uvas')
+    await sheet(page).getByRole('button', { name: 'Cerrar' }).click()
+    await tracker.openBudget()
+    await expect(
+      section(page).getByRole('button', { name: 'Copiar el plan de 2026' }),
+    ).toBeVisible()
+  })
+
+  test('copia sin conexión el plan de diciembre a los doce meses, y se puede deshacer', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.goto()
+    await editScenarioState(page, (state) => {
+      const ocio = state.categories.find((c) => c.kind === 'expense' && c.name === 'Ocio')!.id
+      const december = state.budgetCells.find((c) => c.categoryId === ocio && c.month === 12)!
+      december.amount = 321
+    })
+    const reconnect = await blockSyncApi(page)
+    await tracker.openBudget()
+    const copy = section(page).getByRole('button', { name: 'Copiar el plan de 2026' })
+    await copy.click()
+    await expect(card(page, 'Ocio').locator('[data-budget-left]')).toHaveText('321,00 €')
+
+    await section(page).getByRole('button', { name: 'Deshacer' }).click()
+    await expect(card(page, 'Ocio')).toHaveCount(0)
+    await copy.click()
+    await expect(card(page, 'Ocio')).toBeVisible()
+
+    await reconnect()
+    const state = await readScenarioState(page)
+    const plan = (year: number, month: number) =>
+      Object.fromEntries(
+        state.budgetCells
+          .filter((cell) => cell.year === year && cell.month === month && cell.amount > 0)
+          .map((cell) => [cell.categoryId, cell.amount]),
+      )
+    for (const month of ALL_MONTHS) expect(plan(2027, month)).toEqual(plan(2026, 12))
+
+    await tracker.reload()
+    await tracker.openBudget()
+    await expect(card(page, 'Ocio').locator('[data-budget-left]')).toHaveText('321,00 €')
+    await expect(copy).toHaveCount(0)
   })
 })
 

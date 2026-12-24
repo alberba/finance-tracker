@@ -16,7 +16,7 @@ env:
   GIT_CONFIG_VALUE_0: main
 
 # Un despliegue a la vez y sin cancelar el que está en curso: interrumpir
-# `docker build` o `compose up` a medias dejaría producción a medio actualizar.
+# el workflow no para `scripts/deploy.sh`, que sigue en el servidor.
 concurrency:
   group: deploy-production
   cancel-in-progress: false
@@ -56,22 +56,8 @@ jobs:
         run: |
           git archive "$DEPLOY_REF" | ssh -i ~/.ssh/id_deploy "$DEPLOY_TARGET" \
             'rm -rf ~/finance-tracker.new && mkdir ~/finance-tracker.new && tar -x -C ~/finance-tracker.new && rm -rf ~/finance-tracker && mv ~/finance-tracker.new ~/finance-tracker'
-      - name: Build and recreate the container
+      # Construye, prueba sobre una copia de la base, sustituye y, si no queda sana, vuelve atrás.
+      - name: Build, try and replace the container
         env:
           DEPLOY_TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
-        run: |
-          ssh -i ~/.ssh/id_deploy "$DEPLOY_TARGET" bash -s <<'REMOTE'
-          set -euo pipefail
-          docker build -t finance-tracker:selfhost ~/finance-tracker
-          cd ~/finance-prod
-          docker compose up -d --force-recreate
-          # El healthcheck de la imagen marca el contenedor como sano cuando /login responde.
-          for _ in $(seq 1 30); do
-            status=$(docker inspect --format '{{.State.Health.Status}}' "$(docker compose ps -q)")
-            [ "$status" = healthy ] && exit 0
-            sleep 5
-          done
-          echo "El contenedor no llegó a estar sano" >&2
-          docker compose logs --tail 50 >&2
-          exit 1
-          REMOTE
+        run: ssh -i ~/.ssh/id_deploy "$DEPLOY_TARGET" "bash ~/finance-tracker/scripts/deploy.sh $DEPLOY_REF"

@@ -152,9 +152,9 @@ test.describe('Sincronización offline (sync)', () => {
       await contextDeviceOne.setOffline(true)
       await contextDeviceTwo.setOffline(true)
 
-      await deviceOne.editTransactionByDescription('Movimiento en disputa', {
-        amount: 21,
-      })
+      // Two edits in a row on device one: the second must not clash with the first.
+      await deviceOne.editTransactionByDescription('Movimiento en disputa', { amount: 23 })
+      await deviceOne.editTransactionByDescription('Movimiento en disputa', { amount: 21 })
       await deviceTwo.editTransactionByDescription('Movimiento en disputa', {
         amount: 22,
       })
@@ -163,6 +163,7 @@ test.describe('Sincronización offline (sync)', () => {
       // server's current version.
       await contextDeviceOne.setOffline(false)
       await waitForSynced(pageOne)
+      await expect(pageOne.locator('#toast')).not.toContainText('se ha combinado')
 
       // Device 2 reconnects with a now-stale `baseVersion` for the same
       // row: `apply-command.ts`'s optimistic-concurrency check rejects it

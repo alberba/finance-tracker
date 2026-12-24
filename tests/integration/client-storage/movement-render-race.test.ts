@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { listAll, openStorage } from '../../helpers/client-storage'
 import { createTestPinia } from '../../helpers/pinia'
 import { todayISO } from '../../../src/scripts/utils'
+import { useBudgetStore } from '../../../src/stores/budget'
 import { useFinancialStateStore } from '../../../src/stores/financial-state'
 import { useGoalsStore } from '../../../src/stores/goals'
 import { useInvestmentStore } from '../../../src/stores/investment'
@@ -215,6 +216,52 @@ describe('lo recién guardado sobrevive a un repintado', () => {
     await vi.waitFor(async () => expect(await queuedCreates('userInstrument')).toHaveLength(1))
     await repaint()
     expect(await queuedCreates('transaction')).toEqual([])
+  })
+
+  it('un plan de doce meses no pierde ninguno mientras va a la cola', async () => {
+    const plan = Array<number>(12).fill(100)
+    const repainted = repaint()
+    useBudgetStore().saveBudgetPlans([{ categoryId: 'food', plan }], 2027)
+    await repainted
+
+    expect(useFinancialStateStore().budgetCells.map(({ amount }) => amount)).toEqual(plan)
+    // Together: closing the app halfway would leave part of the plan.
+    const landed = await vi.waitFor(async () => {
+      const creates = await queuedCreates('budgetEntry')
+      expect(creates).not.toHaveLength(0)
+      return creates
+    })
+    expect(landed).toHaveLength(12)
+
+    useBudgetStore().saveBudgetPlans([{ categoryId: 'food', plan: Array(12).fill(0) }], 2027)
+    const undone = await vi.waitFor(async () => {
+      const amounts = (await queuedCreates('budgetEntry')).map(({ amount }) => amount)
+      expect(amounts).toContain(0)
+      return amounts
+    })
+    expect(undone).toEqual(Array(12).fill(0))
+  })
+
+  it('un plan sobre meses que ya existen entra entero en la cola', async () => {
+    await startWith({
+      budgetEntries: Array.from({ length: 12 }, (_, index) => ({
+        id: `food-${index + 1}`,
+        categoryId: 'food',
+        year: 2027,
+        month: index + 1,
+        amount: 100,
+        currency: 'EUR',
+        version: 1,
+      })),
+    })
+    useBudgetStore().saveBudgetPlans([{ categoryId: 'food', plan: Array(12).fill(0) }], 2027)
+
+    const landed = await vi.waitFor(async () => {
+      const updates = await queuedUpdates('budgetEntry')
+      expect(updates).not.toHaveLength(0)
+      return updates
+    })
+    expect(landed).toHaveLength(12)
   })
 
   it('el objetivo creado con su categoría llega a la cola y no deja de verse', async () => {

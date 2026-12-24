@@ -43,7 +43,7 @@ const props = defineProps<{
 }>()
 
 const open = defineModel<boolean>('open', { required: true })
-const emit = defineEmits<{ delete: [movement: Transaction] }>()
+const emit = defineEmits<{ delete: [movement: Transaction]; closed: [] }>()
 
 const movementsStore = useMovementsStore()
 const financialStateStore = useFinancialStateStore()
@@ -284,6 +284,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
     :title="detail?.title ?? ''"
     :kicker="detail?.kicker"
     data-movement-detail
+    @closed="emit('closed')"
   >
     <template v-if="detail && movement">
       <div

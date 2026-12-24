@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="T extends string | number">
 import { nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue'
+import { menuOption } from './arrow-keys'
 import NeonScrollArea from './NeonScrollArea.vue'
 
 // A pill that opens a short list of exclusive options (DESIGN.md, Popover):
@@ -91,27 +92,10 @@ function focusOption(option: HTMLElement): void {
 
 function onMenuKey(event: KeyboardEvent): void {
   const options = [...(menu.value?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])]
-  if (!options.length) return
-  const current = options.indexOf(event.target as HTMLElement)
-  let index: number
-  switch (event.key) {
-    case 'ArrowDown':
-      index = (current + 1) % options.length
-      break
-    case 'ArrowUp':
-      index = (current - 1 + options.length) % options.length
-      break
-    case 'Home':
-      index = 0
-      break
-    case 'End':
-      index = options.length - 1
-      break
-    default:
-      return
-  }
+  const option = menuOption(event, options)
+  if (!option) return
   event.preventDefault()
-  focusOption(options[index])
+  focusOption(option)
 }
 
 function onFocusOut(event: FocusEvent): void {

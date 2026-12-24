@@ -5,9 +5,6 @@ on:
     branches: [main, master]
   pull_request:
     types: [opened, synchronize, reopened]
-    # Only prose is exempt; scripts and configuration under docs still need CI.
-    paths-ignore:
-      - '**.md'
   workflow_dispatch:
 
 permissions:
@@ -43,9 +40,44 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+  # A PR that only changes prose runs the documentation checks and nothing else. It never uploads
+  # `validated-tree`: `reuse` would take it for a complete validation. If this job fails, its output
+  # is empty and everything runs.
+  scope:
+    name: Detect a docs-only PR
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.diff.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The merge commit and its parents: the diff against the base.
+          fetch-depth: 2
+      - name: Compare the changed files with the base
+        id: diff
+        run: |
+          docs_only="$(bash .github/scripts/docs-only.sh)"
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+
+  docs:
+    name: Documentation
+    needs: scope
+    if: ${{ needs.scope.outputs.docs_only == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: Agent docs
+        run: bun run check:docs
+      - name: Links and documented paths
+        run: bunx vitest run tests/unit/docs-links.test.ts tests/unit/documented-paths.test.ts
+
   static:
-    needs: reuse
-    if: ${{ !cancelled() && (github.event_name != 'push' || needs.reuse.outputs.reused != 'true') }}
+    needs: [reuse, scope]
+    if: ${{ !cancelled() && needs.scope.outputs.docs_only != 'true' && (github.event_name != 'push' || needs.reuse.outputs.reused != 'true') }}
     name: Lint and typecheck
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -60,8 +92,8 @@ jobs:
         run: bun run check
 
   unit:
-    needs: reuse
-    if: ${{ !cancelled() && (github.event_name != 'push' || needs.reuse.outputs.reused != 'true') }}
+    needs: [reuse, scope]
+    if: ${{ !cancelled() && needs.scope.outputs.docs_only != 'true' && (github.event_name != 'push' || needs.reuse.outputs.reused != 'true') }}
     name: Vitest tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -72,8 +104,8 @@ jobs:
         run: bun run test
 
   build:
-    needs: reuse
-    if: ${{ !cancelled() && (github.event_name != 'push' || needs.reuse.outputs.reused != 'true') }}
+    needs: [reuse, scope]
+    if: ${{ !cancelled() && needs.scope.outputs.docs_only != 'true' && (github.event_name != 'push' || needs.reuse.outputs.reused != 'true') }}
     name: Migrations and PR build
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -99,7 +131,8 @@ jobs:
 
   smoke:
     name: PR smoke E2E
-    if: ${{ github.event_name == 'pull_request' }}
+    needs: scope
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.scope.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

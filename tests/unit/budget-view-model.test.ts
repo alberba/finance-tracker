@@ -5,6 +5,7 @@ import {
   cellBar,
   defaultWindowStart,
   moveWindow,
+  previousPlan,
 } from '../../src/domain/budget/view-model'
 import { monthIndex, type Month } from '../../src/lib/month'
 import type { State } from '../../src/scripts/types'
@@ -66,6 +67,73 @@ function state(overrides: Partial<State> = {}): State {
     ...overrides,
   } as unknown as State
 }
+
+describe('monthly average', () => {
+  /** What Comida averages at `now` with these movements. */
+  const average = (transactions: unknown[], now = NOW) =>
+    buildBudgetViewModel(state({ transactions: transactions as State['transactions'] }), now).types
+      .expense.rows[0].average
+
+  const inYear = (year: number, ...movement: Parameters<typeof tx>) => {
+    const row = tx(...movement)
+    return { ...row, id: `${row.id}-${year}`, date: row.date.replace('2026', String(year)) }
+  }
+
+  it('starts the month after the first movement of the category; from there, one without counts as 0', () => {
+    const others = [inYear(2021, 'investment', 'Fondos', 5, 900), tx('expense', 'Ocio', 1, 50)]
+    // June may be a partial month: July, August and September.
+    expect(
+      average([...others, tx('expense', 'Comida', 6, 20), tx('expense', 'Comida', 8, 300)]),
+    ).toBe(100)
+  })
+
+  it('needs three complete months', () => {
+    expect(average([tx('expense', 'Comida', 7, 300), tx('expense', 'Comida', 8, 300)])).toBeNull()
+  })
+
+  it('completes them with the last ones of the year before, which count too', () => {
+    const rent = [10, 11, 12].map((month) => inYear(2025, 'expense', 'Comida', month, 600))
+    const february = new Date(2026, 1, 5)
+    expect(average([...rent, tx('expense', 'Comida', 1, 300)], february)).toBe(500)
+    expect(average([...rent.slice(1), tx('expense', 'Comida', 1, 300)], february)).toBeNull()
+  })
+
+  it('is not started by an opening, which declares titles held from before', () => {
+    const fund = [
+      { ...tx('investment', 'Fondos', 1, 0), side: 'opening' },
+      ...[6, 7, 8, 9].map((month) => tx('investment', 'Fondos', month, 200)),
+    ]
+    const view = buildBudgetViewModel(
+      state({ transactions: fund as unknown as State['transactions'] }),
+      NOW,
+    )
+    expect(view.types.investment.rows[0].average).toBe(200)
+  })
+})
+
+describe('previousPlan', () => {
+  const lastYear = state().budgetCells
+
+  it('repeats December of the year before, whatever the other months had', () => {
+    expect(previousPlan(state({ year: 2027, budgetCells: lastYear }))).toEqual([
+      { categoryId: 'Nómina', amount: 2000 },
+      { categoryId: 'Comida', amount: 300 },
+      { categoryId: 'Ocio', amount: 250 },
+      { categoryId: 'Hucha', amount: 150 },
+      { categoryId: 'Fondos', amount: 200 },
+    ])
+  })
+
+  it('has nothing to copy once the year has any amount, but a year left at 0 is still empty', () => {
+    const january = (amount: number) =>
+      state({
+        year: 2027,
+        budgetCells: [...lastYear, { categoryId: 'Ocio', year: 2027, month: 1, amount }],
+      })
+    expect(previousPlan(january(30))).toEqual([])
+    expect(previousPlan(january(0))).toHaveLength(5)
+  })
+})
 
 describe('buildBudgetViewModel', () => {
   it('marks the months before today closed, today current and the rest planned', () => {
