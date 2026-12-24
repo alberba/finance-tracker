@@ -26,7 +26,7 @@ export interface RuntimeEnv {
   MARKET_QUOTE_CACHE_SECONDS?: string
   /**
    * Test-only principal injection. The middleware additionally requires a
-   * loopback request origin, so a deployed flag cannot enable impersonation.
+   * loopback `BETTER_AUTH_URL`, so a deployed flag cannot enable impersonation.
    */
   TEST_AUTH_ENABLED?: string
   /**

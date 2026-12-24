@@ -11,6 +11,12 @@ const { getDb, createAuthentication, authenticatedPrincipal, resolvePrincipal } 
   }),
 )
 
+const captureException = vi.hoisted(() => vi.fn())
+vi.mock('@sentry/node', () => ({
+  captureException,
+  withScope: (run: (scope: unknown) => void) =>
+    run({ setTag: () => {}, addEventProcessor: () => {} }),
+}))
 vi.mock('../../src/db/client', () => ({ getDb }))
 vi.mock('../../src/db/repositories/authentication', () => ({ authenticatedPrincipal }))
 vi.mock('../../src/lib/server/auth/better-auth', () => ({ createAuthentication }))
@@ -133,7 +139,7 @@ describe('authentication middleware', () => {
     const context = makeContext({
       url: 'http://127.0.0.1/api/session',
       headers: { 'X-Test-User-Email': 'Tester@Example.test' },
-      env: { TEST_AUTH_ENABLED: 'true' },
+      env: { TEST_AUTH_ENABLED: 'true', BETTER_AUTH_URL: 'http://127.0.0.1:4321' },
     })
     const next = makeNext()
 
@@ -148,10 +154,16 @@ describe('authentication middleware', () => {
     expect(next).toHaveBeenCalledOnce()
   })
 
-  it('ignores the test identity header outside loopback', async () => {
+  // Behind the proxy Astro hands the app `http://localhost:<port>`, whatever the Host says.
+  it.each([
+    ['a deployed server', 'http://localhost:4321', 'https://finance.example.test'],
+    ['a server without a public origin', 'http://localhost:4321', ''],
+    ['a request from outside loopback', 'https://app.example.test', 'http://localhost:4321'],
+  ])('ignores the test identity header on %s', async (_case, requestOrigin, publicUrl) => {
     const context = makeContext({
+      url: `${requestOrigin}/api/session`,
       headers: { 'X-Test-User-Email': 'tester@example.test' },
-      env: { TEST_AUTH_ENABLED: 'true' },
+      env: { TEST_AUTH_ENABLED: 'true', BETTER_AUTH_URL: publicUrl },
     })
     const next = makeNext()
 
@@ -203,6 +215,23 @@ describe('authentication middleware', () => {
 
     const forged = (await onRequest(request('https://evil.example.test'), makeNext())) as Response
     expect(forged.status).toBe(403)
+  })
+
+  it.each([
+    ['a private page', 'https://app.example.test/'],
+    ['the login page', 'https://app.example.test/login'],
+  ])('reports a render failure on %s and answers with an error page', async (_case, url) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    setSession({ id: 'auth-user', emailVerified: true })
+    const failure = new Error('render failed')
+    const next = vi.fn(() => Promise.reject(failure)) as unknown as Parameters<typeof onRequest>[1]
+
+    const response = (await onRequest(makeContext({ url }), next)) as Response
+
+    expect(response.status).toBe(500)
+    expect(response.headers.get('Content-Type')).toContain('text/html')
+    expect(response.headers.get('Cache-Control')).toBe('no-store')
+    expect(captureException).toHaveBeenCalledExactlyOnceWith(failure)
   })
 
   it('rejects cross-site API mutations before authentication', async () => {

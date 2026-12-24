@@ -1,12 +1,22 @@
 /** Server-side error tracking for unhandled API route failures. */
 
 import * as Sentry from '@sentry/node'
+import { DrizzleQueryError } from 'drizzle-orm/errors'
 import { sentryServerOptions } from './sentry-options'
 
 export interface ApiRouteFailure {
   /** Route pattern of the failing endpoint, for example `/api/issues/report`. */
   route: string
   status: number
+  /** Leaves out everything about the request: its URL can carry an invitation token. */
+  withoutRequest?: boolean
+}
+
+/** A failed query's message lists its parameters (session tokens, emails): its cause does not. */
+export function withoutQueryParameters(error: unknown): unknown {
+  return error instanceof DrizzleQueryError
+    ? (error.cause ?? new Error('Falló una consulta a la base de datos.'))
+    : error
 }
 
 function isolatePrivateReportEvent(scope: Sentry.Scope) {
@@ -39,10 +49,11 @@ function isPrivateReportRoute(route: string) {
 export function reportApiRouteFailure(error: unknown, failure: ApiRouteFailure): void {
   try {
     Sentry.withScope((scope) => {
-      if (isPrivateReportRoute(failure.route)) isolatePrivateReportEvent(scope)
+      if (failure.withoutRequest || isPrivateReportRoute(failure.route))
+        isolatePrivateReportEvent(scope)
       scope.setTag('api.route', failure.route)
       scope.setTag('http.response.status_code', String(failure.status))
-      Sentry.captureException(error)
+      Sentry.captureException(withoutQueryParameters(error))
     })
   } catch {
     // El reporte es best-effort: la respuesta HTTP no puede fallar porque la

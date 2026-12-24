@@ -1,22 +1,29 @@
 /** Better Auth session and CSRF boundary for private pages and APIs. */
 
+import type { APIContext, MiddlewareNext } from 'astro'
 import { defineMiddleware } from 'astro/middleware'
 import { getDb } from './db/client'
 import { authenticatedPrincipal } from './db/repositories/authentication'
 import { createAuthentication } from './lib/server/auth/better-auth'
 import { resolvePrincipal, type AuthPrincipal } from './lib/server/auth/principal'
 import { getRuntimeEnv, type RuntimeEnv } from './lib/server/runtime-env'
-import { initServerErrorTracking } from './lib/server/error-tracking'
+import {
+  initServerErrorTracking,
+  reportApiRouteFailure,
+  withoutQueryParameters,
+} from './lib/server/error-tracking'
 import { isPublicDemoNavigation } from './lib/server/demo-access'
 import { isMaintenanceMode, maintenanceResponse } from './lib/server/maintenance'
+import { publicOrigin } from './lib/server/public-origin'
 import {
   isLocalTestRequest,
   rejectUnsafeApiMutation,
   requiresAuthentication,
 } from './lib/server/request-security'
 import { runServer } from './lib/server/runtime'
+import { statusResponse } from './lib/server/status-page'
 
-/** Test-only principal injection; requires TEST_AUTH_ENABLED and a loopback origin. */
+/** Test-only principal injection; requires TEST_AUTH_ENABLED and a loopback public origin. */
 export const TEST_USER_EMAIL_HEADER = 'X-Test-User-Email'
 export const TEST_AUTH_PROVIDER = 'e2e-test-header'
 
@@ -29,14 +36,6 @@ function jsonUnauthorized(message: string): Response {
 
 function isTestAuthEnabled(env: RuntimeEnv | undefined): boolean {
   return env?.TEST_AUTH_ENABLED === 'true'
-}
-
-function publicOrigin(env: RuntimeEnv | undefined): string | undefined {
-  try {
-    return env?.BETTER_AUTH_URL ? new URL(env.BETTER_AUTH_URL).origin : undefined
-  } catch {
-    return undefined
-  }
 }
 
 function wrongQueueIdentity(request: Request, pathname: string, userId: string): boolean {
@@ -70,6 +69,35 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   if (isMaintenanceMode(env)) return maintenanceResponse(context.request)
 
+  try {
+    return await answer(context, next, env)
+  } catch (error) {
+    return serverFailure(context, error)
+  }
+})
+
+/** A failure of the database or of a render: never a 401, which would read as an expired session. */
+function serverFailure(context: APIContext, error: unknown): Response {
+  const status = 500
+  console.error(
+    `[middleware] Unhandled error in ${context.routePattern}`,
+    withoutQueryParameters(error),
+  )
+  reportApiRouteFailure(error, { route: context.routePattern, status, withoutRequest: true })
+  return statusResponse(context.request, {
+    status,
+    error: 'Error interno del servidor.',
+    title: 'No se ha podido abrir la página',
+    message:
+      'El servidor ha fallado. Tus datos están a salvo; vuelve a intentarlo en unos minutos.',
+  })
+}
+
+async function answer(
+  context: APIContext,
+  next: MiddlewareNext,
+  env: RuntimeEnv,
+): Promise<Response> {
   if (isPublicDemoNavigation(context.request)) return next()
 
   const pathname = new URL(context.request.url).pathname
@@ -82,7 +110,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   // The test identity header is inert unless both conditions hold. Cf-Access
   // headers are intentionally ignored and can never create a principal.
-  if (isTestAuthEnabled(env) && isLocalTestRequest(context.request)) {
+  if (isTestAuthEnabled(env) && isLocalTestRequest(context.request, env)) {
     const testEmail = context.request.headers.get(TEST_USER_EMAIL_HEADER)?.trim().toLowerCase()
     if (testEmail) {
       let testPrincipal: AuthPrincipal | undefined
@@ -114,44 +142,42 @@ export const onRequest = defineMiddleware(async (context, next) => {
     }
   }
 
-  try {
-    const db = getDb()
-    const auth = authenticationFor(db, env)
-    const sessionResponse = await auth.api.getSession({
-      headers: context.request.headers,
-      query: { disableCookieCache: true },
-      asResponse: true,
-    })
-    const session = (await sessionResponse.json()) as {
-      user?: { id: string; emailVerified: boolean }
-    } | null
-    if (session?.user?.emailVerified) {
-      context.locals.principal =
-        (await runServer(db, authenticatedPrincipal(session.user.id))) ?? undefined
-    }
-    if (
-      !context.locals.principal &&
-      requiresAuthentication(context.request) &&
-      !publicAuthentication
-    ) {
-      return pathname.startsWith('/api/')
-        ? jsonUnauthorized('Inicia sesión para continuar.')
-        : context.redirect('/login', 302)
-    }
-    if (
-      context.locals.principal &&
-      wrongQueueIdentity(context.request, pathname, context.locals.principal.userId)
-    ) {
-      return jsonUnauthorized(
-        'La cola pertenece a otra identidad. Vuelve a entrar con el mismo usuario.',
-      )
-    }
-    const response = await next()
-    for (const cookie of sessionResponse.headers.getSetCookie())
-      response.headers.append('Set-Cookie', cookie)
-    response.headers.set('Cache-Control', 'no-store')
-    return response
-  } catch {
-    return jsonUnauthorized('No se pudo comprobar la sesión.')
+  const db = getDb()
+  const auth = authenticationFor(db, env)
+  const sessionResponse = await auth.api.getSession({
+    headers: context.request.headers,
+    query: { disableCookieCache: true },
+    asResponse: true,
+  })
+  // Better Auth answers a database failure with a 500 of its own instead of throwing.
+  if (sessionResponse.status >= 500) throw new Error('Better Auth no pudo leer la sesión.')
+  const session = (await sessionResponse.json()) as {
+    user?: { id: string; emailVerified: boolean }
+  } | null
+  if (session?.user?.emailVerified) {
+    context.locals.principal =
+      (await runServer(db, authenticatedPrincipal(session.user.id))) ?? undefined
   }
-})
+  if (
+    !context.locals.principal &&
+    requiresAuthentication(context.request) &&
+    !publicAuthentication
+  ) {
+    return pathname.startsWith('/api/')
+      ? jsonUnauthorized('Inicia sesión para continuar.')
+      : context.redirect('/login', 302)
+  }
+  if (
+    context.locals.principal &&
+    wrongQueueIdentity(context.request, pathname, context.locals.principal.userId)
+  ) {
+    return jsonUnauthorized(
+      'La cola pertenece a otra identidad. Vuelve a entrar con el mismo usuario.',
+    )
+  }
+  const response = await next()
+  for (const cookie of sessionResponse.headers.getSetCookie())
+    response.headers.append('Set-Cookie', cookie)
+  response.headers.set('Cache-Control', 'no-store')
+  return response
+}
