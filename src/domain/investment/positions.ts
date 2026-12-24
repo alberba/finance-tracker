@@ -180,6 +180,16 @@ interface ReadingContext {
 const byDate = (a: LedgerMove, b: LedgerMove) =>
   a.tx.date < b.tx.date ? -1 : a.tx.date > b.tx.date ? 1 : 0
 
+/**
+ * The order the operations happened in: what was held before the first record,
+ * then by date and time, a sale before a purchase of the same moment.
+ */
+const byTrade = ({ tx: a }: LedgerMove, { tx: b }: LedgerMove) =>
+  Number(b.side === 'opening') - Number(a.side === 'opening') ||
+  a.date.localeCompare(b.date) ||
+  (a.time ?? '').localeCompare(b.time ?? '') ||
+  Number(b.side === 'sell') - Number(a.side === 'sell')
+
 interface AccountRecords {
   /** Its movements, with what the account began with as one move per instrument. */
   moves: AccountMove[]
@@ -200,7 +210,7 @@ function accountRecords(
   { instruments, baseCurrency, fxRates }: ReadingContext,
 ): AccountRecords {
   const { openingBalance } = ledger
-  const counted = ledger.moves.filter((move) => move.at <= at)
+  const counted = ledger.moves.filter((move) => move.at <= at).toSorted(byTrade)
   const moves = counted.map((move) => accountMove(instruments, baseCurrency, move, fxRates))
   const atStart = (move: AccountMove) => move.at === ACCOUNT_START && move.instrumentId !== null
   const startCosts = costOfHeld(moves, ACCOUNT_START)
@@ -216,7 +226,7 @@ function accountRecords(
   )
 
   const holdings = new Map<string, Holding>()
-  for (const { tx, amount } of counted.toSorted(byDate)) {
+  for (const { tx, amount } of counted) {
     const instrument = positionInstrument(instruments, tx)
     if (!instrument) continue
     const units = Number(tx.units)
@@ -231,9 +241,11 @@ function accountRecords(
     }
     holdings.set(instrument.id, holding)
     holding.invested += amount
-    holding.lastMovementDate = tx.date
+    if (tx.date > holding.lastMovementDate) holding.lastMovementDate = tx.date
     if (tx.side === 'sell') {
       holding.units -= units
+      // Sold out: buying again starts another position.
+      if (round8(holding.units) <= 0) holding.boughtUnits = holding.boughtCost = 0
     } else {
       holding.units += units
       holding.boughtUnits += units

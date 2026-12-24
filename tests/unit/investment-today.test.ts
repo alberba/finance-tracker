@@ -115,6 +115,23 @@ describe('la inversión del mes en curso, a mercado', () => {
     expect(vm.accounts[0].evolution.map((point) => point.value)).toEqual([0, 1000, 1000, 1200])
   })
 
+  it('el cierre se reparte por lo que costó lo que se tiene, sin lo que ya se vendió entero', () => {
+    // Held at the February close: 10 fund that cost 3.000 € and 10 VWCE that cost 1.000 €.
+    // The fund is 3/4 of the 4.400 € of the close; the 10 bought at 100 € are gone.
+    const state = portfolio({
+      transactions: [
+        trade('again', '2026-02-10', 'fund', 10, 300),
+        trade('first', '2026-01-10', 'fund', 10, 100),
+        trade('out', '2026-01-20', 'fund', 10, 100, 'sell'),
+        trade('vwce', '2026-01-10', 'vwce', 10, 100),
+      ],
+      wealthSnapshots: [close(2, 4400)],
+    })
+
+    const fund = brokerToday(state).positions.find((position) => position.instrumentId === 'fund')
+    expect(fund?.value).toBe(3300)
+  })
+
   it('Inversión, Dashboard, Patrimonio, Objetivos y el informe dan la misma cifra aunque el mes esté cerrado', () => {
     const state = portfolio({
       wealthSnapshots: [close(3, 1050)],

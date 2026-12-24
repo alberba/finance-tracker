@@ -7,6 +7,8 @@
 // costó cada cosa que la cuenta tenía en ese momento, y después cada parte suma
 // solo sus propios movimientos.
 
+import { round8 } from '../../lib/number'
+
 /** An investment movement as the account's money sees it. */
 export interface AccountMove {
   /** The instrument it moves units of; null when it forms no position. */
@@ -37,7 +39,10 @@ export interface UnquotedValues {
   other: number
 }
 
-/** Average cost of the units still held once every move up to `at` has happened. */
+/**
+ * Average cost of the units still held once every move up to `at` has happened.
+ * `moves` come in the order they happened: selling out forgets what was bought before.
+ */
 export function costOfHeld(moves: readonly AccountMove[], at: number): Map<string, number> {
   const totals = new Map<string, { units: number; bought: number; cost: number }>()
   for (const move of moves) {
@@ -48,6 +53,8 @@ export function costOfHeld(moves: readonly AccountMove[], at: number): Map<strin
     if (move.units > 0) {
       total.bought += move.units
       total.cost += move.cost
+    } else if (round8(total.units) <= 0) {
+      total.bought = total.cost = 0
     }
   }
   return new Map(

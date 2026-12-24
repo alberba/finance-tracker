@@ -218,6 +218,47 @@ describe('buildAccountPositions', () => {
     expect(eth).toMatchObject({ units: 6, averagePrice: 100 })
   })
 
+  // The state's order is not the date's: the trades are given out of order on purpose.
+  it.each([
+    [
+      'tras vender todo, la recompra empieza una posición nueva con su propio precio',
+      [
+        operation('t3', '2026-03-10', 'buy', 10, 150, { instrumentId: 'i-eth' }),
+        operation('t1', '2026-01-10', 'buy', 10, 100, { instrumentId: 'i-eth' }),
+        operation('t2', '2026-02-10', 'sell', 10, 200, { instrumentId: 'i-eth' }),
+      ],
+      150,
+    ],
+    [
+      'vender y recomprar el mismo día, por hora, también',
+      [
+        operation('t3', '2026-02-10', 'buy', 10, 150, { instrumentId: 'i-eth', time: '16:00' }),
+        operation('t1', '2026-01-10', 'buy', 10, 100, { instrumentId: 'i-eth' }),
+        operation('t2', '2026-02-10', 'sell', 10, 200, { instrumentId: 'i-eth', time: '09:30' }),
+      ],
+      150,
+    ],
+    [
+      // 10 at 100 € were there all along and 10 more at 200 € came in: 150 € each.
+      'una apertura apuntada después cuenta desde el principio y la venta no vacía la posición',
+      [
+        operation('t1', '2026-01-10', 'buy', 10, 200, { instrumentId: 'i-eth' }),
+        operation('t2', '2026-02-10', 'sell', 10, 200, { instrumentId: 'i-eth' }),
+        operation('t0', '2026-03-10', 'buy', 10, 100, {
+          instrumentId: 'i-eth',
+          side: 'opening',
+          amount: 0,
+        }),
+      ],
+      150,
+    ],
+  ])('precio medio: %s', (_name, transactions, averagePrice) => {
+    expect(buildAccountPositions(crypto({ transactions }), 3)[0]).toMatchObject({
+      units: 10,
+      averagePrice,
+    })
+  })
+
   it('un movimiento sin instrumento no forma posición aunque su símbolo case con uno (#622)', () => {
     const state = crypto({
       transactions: [operation('t1', '2026-01-10', 'buy', 3, 100, { symbol: 'ETH' })],
