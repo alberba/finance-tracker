@@ -50,6 +50,7 @@ function setup() {
     props: {
       pending: {
         count: 3,
+        note: '−579,90 € por confirmar',
         items: [
           {
             id: 'p1',
