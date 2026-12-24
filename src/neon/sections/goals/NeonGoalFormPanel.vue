@@ -8,6 +8,7 @@ import type { Category, Goal } from '../../../scripts/types'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
 import {
+  MAX_MONTHLY,
   MAX_TARGET,
   monthLabel,
   newGoalFit,
@@ -19,7 +20,7 @@ import {
 
 // «Nuevo objetivo» and its edit: a name, how much it needs, for when, and the
 // saving category whose savings it adds up (a new one named like the goal, by
-// default), folded. Below, once there is an amount, what it needs a month to
+// default), folded; an edited one, also what goes into it a month. Below, once there is an amount, what it needs a month to
 // arrive on time and whether the monthly saving still free covers it. A new goal starts with that amount.
 const props = defineProps<{
   /** The goal being edited; null for a new one. */
@@ -42,8 +43,12 @@ const FORM_ID = 'neon-goal-form'
 const NEW_CATEGORY = ''
 const DEFAULT_MONTHS = 18
 
-const form = reactive({ name: '', amount: '', due: 0, categoryId: NEW_CATEGORY })
+const form = reactive({ name: '', amount: '', monthly: '', due: 0, categoryId: NEW_CATEGORY })
 const categoryOpen = ref(false)
+
+function moneyText(value: number): string {
+  return formatNumber(round2(value), Number.isInteger(value) ? 0 : 2)
+}
 
 watch(
   open,
@@ -56,17 +61,25 @@ watch(
       goal
         ? {
             name: goal.name,
-            amount: formatNumber(round2(goal.target), Number.isInteger(goal.target) ? 0 : 2),
+            amount: moneyText(goal.target),
+            monthly: moneyText(goal.monthly),
             due: goal.due ?? props.now + DEFAULT_MONTHS,
             categoryId: goal.categoryId ?? NEW_CATEGORY,
           }
-        : { name: '', amount: '', due: props.now + DEFAULT_MONTHS, categoryId: NEW_CATEGORY },
+        : {
+            name: '',
+            amount: '',
+            monthly: '',
+            due: props.now + DEFAULT_MONTHS,
+            categoryId: NEW_CATEGORY,
+          },
     )
   },
   { immediate: true },
 )
 
 const target = computed(() => parseMoneyInput(form.amount))
+const monthly = computed(() => parseMoneyInput(form.monthly))
 const name = computed(() => form.name.trim())
 // A new category takes the goal's name; one by that name already is the same category.
 const existingByName = computed(() =>
@@ -104,7 +117,8 @@ const valid = computed(
     Boolean(name.value) &&
     Number.isFinite(target.value) &&
     target.value > 0 &&
-    target.value <= MAX_TARGET,
+    target.value <= MAX_TARGET &&
+    (!props.goal || (monthly.value >= 0 && monthly.value <= MAX_MONTHLY)),
 )
 
 function save(): void {
@@ -117,7 +131,7 @@ function save(): void {
     targetYear: year,
     targetMonth: month,
   }
-  if (props.goal) emit('update', props.goal.id, input)
+  if (props.goal) emit('update', props.goal.id, { ...input, monthlyAmount: monthly.value })
   else
     emit('create', {
       ...input,
@@ -186,6 +200,24 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
           </button>
         </div>
       </div>
+
+      <label v-if="goal" :class="labelClass">
+        Aportas al mes
+        <span class="relative">
+          <input
+            v-model="form.monthly"
+            name="goalMonthly"
+            inputmode="decimal"
+            class="tabular-nums"
+            :class="fieldClass"
+          />
+          <span
+            class="text-muted inset-e-group pointer-events-none absolute inset-bs-1/2 -translate-y-1/2 text-[16px]"
+            aria-hidden="true"
+            >€</span
+          >
+        </span>
+      </label>
 
       <details
         class="group text-[13px]"

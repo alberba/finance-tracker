@@ -101,3 +101,12 @@ describe('Objetivos: previsión del objetivo elegido', () => {
     expect(forecast()).toBe('')
   })
 })
+
+describe('Objetivos: aportación al editar', () => {
+  it('guarda la aportación exacta escrita en el formulario', async () => {
+    await button('Editar').trigger('click')
+    await wrapper.get('input[name="goalMonthly"]').setValue('137,50')
+    await wrapper.get('form#neon-goal-form').trigger('submit')
+    expect(useFinancialStateStore().state.goals[0].monthlyAmount).toBe(137.5)
+  })
+})
