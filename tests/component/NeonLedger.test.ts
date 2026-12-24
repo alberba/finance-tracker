@@ -59,6 +59,8 @@ const shownRows = () =>
 afterEach(() => {
   wrapper.unmount()
   vi.unstubAllGlobals()
+  // happy-dom has no `animate`, and the other files share this document.
+  Reflect.deleteProperty(Element.prototype, 'animate')
 })
 
 it('no mide las filas al cambiar la lista: con cientos, buscar bloqueaba la página', async () => {
