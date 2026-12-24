@@ -19,7 +19,7 @@ export interface AccountMove {
   units: number
   /** What the units bought cost; 0 for a sale. */
   cost: number
-  /** What the account's value moved by. */
+  /** What the account's value moved by; for what it began with, its part of the opening balance. */
   amount: number
 }
 
@@ -70,6 +70,36 @@ export function costOfHeld(moves: readonly AccountMove[], at: number): Map<strin
   return new Map(
     [...held].filter(([, { units }]) => round8(units) > 0).map(([id, { cost }]) => [id, cost]),
   )
+}
+
+/**
+ * What is left of what went in when nothing has been quoted nor closed. Units that were
+ * written down leave at their average cost, so what they earned is not taken out of the
+ * rest; those that never were come out of the money with no instrument, at what they were
+ * sold for, and may leave it below zero.
+ */
+export function valuesAtCost({
+  moves,
+  startingCash,
+  unquoted,
+}: Omit<UnquotedInput, 'close'>): UnquotedValues {
+  const held = new Map<string, HeldCost>()
+  let other = startingCash
+  for (const { instrumentId, units, amount } of moves) {
+    if (instrumentId === null) {
+      other += amount
+      continue
+    }
+    const before = held.get(instrumentId) ?? { units: 0, cost: 0 }
+    const after = afterTrade(before, units, amount)
+    held.set(instrumentId, after)
+    if (units >= 0) other += amount - (after.cost - before.cost)
+    else other += (amount * Math.max(0, -units - Math.max(0, before.units))) / -units
+  }
+  const byInstrument = new Map(unquoted.map((id) => [id, held.get(id)?.cost ?? 0]))
+  // A purchase of what an earlier year had sold too much of leaves no position: its money stays.
+  const left = sum([...held.values()].map(({ cost }) => cost)) - sum(byInstrument.values())
+  return { byInstrument, other: other + left }
 }
 
 export const sum = (values: Iterable<number>) =>
