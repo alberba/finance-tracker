@@ -694,10 +694,12 @@ export class FinanceTrackerPage {
   }
 
   async waitForSync() {
+    // Between two batches it reads «Sincronizado (194 pendientes)».
+    const settled = /Sincronizado(?!.*pendiente)/
     const status = this.syncStatus
-    await expect(status).toContainText('Sincronizado', { timeout: 15000 })
+    await expect(status).toContainText(settled, { timeout: 15000 })
     await this.page.waitForLoadState('networkidle')
-    await expect(status).toContainText('Sincronizado', { timeout: 15000 })
+    await expect(status).toContainText(settled, { timeout: 15000 })
   }
 
   /**
