@@ -118,6 +118,23 @@ describe('lo recién guardado sobrevive a un repintado', () => {
     return useFinancialStateStore().cashAccounts.find(({ name }) => name === 'Ahorro')!.id
   }
 
+  function recordToasts(): string[] {
+    const messages: string[] = []
+    const toast = {
+      dataset: {},
+      hasAttribute: () => false,
+      set textContent(message: string) {
+        messages.push(message)
+      },
+    }
+    vi.stubGlobal('document', {
+      getElementById: () => toast,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })
+    return messages
+  }
+
   function buyVwce(): void {
     const accepted = useInvestmentStore().addMovement({
       date: '2026-03-10',
@@ -323,6 +340,42 @@ describe('lo recién guardado sobrevive a un repintado', () => {
       broker: false,
       funds: false,
     })
+  })
+
+  it('lo editado y borrado sin pausa se borra una sola vez, sin avisar de un fallo', async () => {
+    await startWith({ transactions: [{ ...STORED_MOVEMENT, id: 't1', description: 'Cena' }] })
+    const messages = recordToasts()
+    const accountId = addCashAccount()
+    const movements = useMovementsStore()
+    const edit = (description: string) =>
+      movements.saveEdit('t1', {
+        date: '2026-03-10',
+        accountId,
+        type: 'expense',
+        categoryId: 'food',
+        description,
+        amount: '40',
+      })
+    edit('Primera')
+    edit('Segunda')
+    movements.deleteTransaction('t1')
+
+    const goals = useGoalsStore()
+    goals.addSavingGoal({
+      name: 'Coche',
+      categoryId: null,
+      targetAmount: 9000,
+      newCategoryName: 'Coche nuevo',
+    })
+    goals.removeSavingGoal(useFinancialStateStore().goals[0]!.id)
+
+    await vi.waitFor(async () =>
+      expect((await queued()).filter(({ action }) => action === 'remove')).toHaveLength(1),
+    )
+    await repaint()
+    expect((await queued()).filter(({ action }) => action === 'remove')).toHaveLength(1)
+    expect(await queuedCreates('goal')).toEqual([])
+    expect(messages.filter((message) => message.startsWith('No se pudo'))).toEqual([])
   })
 
   it('confirma un vencimiento que aún no ha llegado al servidor', async () => {
