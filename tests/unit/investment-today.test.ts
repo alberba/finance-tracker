@@ -808,6 +808,21 @@ describe('un cierre que guarda qué tenía la cuenta', () => {
 
     expect(worth(state)).toEqual({ value: 4000, etf: 2000, plan: 1000, other: 1000 })
   })
+
+  it('un saldo menor que lo cotizado no resta de lo que se compra después', () => {
+    const state = mixed({ etf: 200 }, closedAt(1500))
+    state.wealthSnapshots[0].month = 2
+    state.transactions.push(trade('p2', '2026-03-18', 'plan', 1, 100))
+
+    expect(worth(state)).toEqual({ value: 2100, etf: 2000, plan: 100 })
+  })
+
+  it('si todo tenía precio, un saldo mayor escrito a mano no crea dinero sin instrumento', () => {
+    const state = mixed({ etf: 200 }, closedAt(2500, { etf: 2000 }))
+    state.transactions = [trade('e1', '2026-01-10', 'etf', 10, 100)]
+
+    expect(worth(state)).toEqual({ value: 2000, etf: 2000 })
+  })
 })
 
 describe('línea temporal de la cuenta', () => {

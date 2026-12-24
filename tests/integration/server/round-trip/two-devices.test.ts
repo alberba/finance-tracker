@@ -540,6 +540,15 @@ describe('round trip: dos dispositivos cambian lo mismo', () => {
         expect(await parts()).toEqual(expected)
       })
 
+      it('volver a escribir un saldo quitado no recupera lo que tenía la cuenta', async () => {
+        await offline(() => {
+          close([{ id: 'broker', value: null }])
+          close([{ id: 'broker', value: 500 }])
+        }, 2)
+
+        expect(await parts()).toBeUndefined()
+      })
+
       // The lists and changes of a version that knows nothing of `parts`.
       it.each([
         ['la lista entera', 'balances', 500, { broker: { etf: 300, plan: null } }],
