@@ -154,7 +154,7 @@ export const useDataStore = defineStore('data', () => {
     const syncStore = useSyncStore()
     await syncStore.flush()
     if (syncStore.pendingCount > 0) {
-      showToast('Hay cambios sin sincronizar. Conéctate y vuelve a intentarlo.')
+      showToast('Conéctate para enviar tus cambios antes de importar.')
       return false
     }
     const result = await runClientHttp(restoreBackup(await file.text()))
@@ -164,7 +164,7 @@ export const useDataStore = defineStore('data', () => {
     }
     showToast(
       result.value.skipped > 0
-        ? `JSON importado; ${result.value.skipped} elementos sin cuenta o categoría, o con datos no válidos, se omitieron. Recargando…`
+        ? `JSON importado; ${result.value.skipped} elementos no válidos omitidos.`
         : 'JSON importado correctamente. Recargando…',
     )
     carryImportThroughReload(result.value.skipped > 0 ? 'import-skipped' : 'import-complete')

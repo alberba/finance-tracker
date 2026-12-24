@@ -94,9 +94,7 @@ export function useBitvavoImport() {
       await refresh()
       // A zone change rewrites the local date and time of imported movements.
       await sync.refreshFromServer()
-      notice.value = replacing
-        ? 'Conexión validada. Las credenciales se han cifrado en el servidor.'
-        : 'Configuración guardada.'
+      notice.value = replacing ? 'Conexión validada.' : 'Configuración guardada.'
     })
   }
   /** Runs a sync and always reloads the state, so a failure shows as the last attempt. */
@@ -164,7 +162,7 @@ export function useBitvavoImport() {
           previewId: preview.value!.id,
           resolutions: resolutionPayload(),
         })
-        notice.value = `${result.imported} movimientos importados. Los campos financieros están gobernados por Bitvavo.`
+        notice.value = `${result.imported} movimientos importados.`
         preview.value = null
       } finally {
         await sync.refreshFromServer().catch(() => undefined)

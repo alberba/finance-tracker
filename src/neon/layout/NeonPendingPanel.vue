@@ -93,9 +93,7 @@ function skip(): void {
 
 <template>
   <NeonDetailPanel v-model:open="open" title="Por confirmar">
-    <p class="text-muted text-meta">
-      Vencimientos de tus reglas recurrentes. No cuentan en lo que te queda hasta que los confirmes.
-    </p>
+    <p v-if="pending.length" class="text-muted text-meta">No cuentan hasta que los confirmes.</p>
     <ul v-if="pending.length" class="grid">
       <li
         v-for="item in pending"

@@ -288,7 +288,7 @@ test('public registration verifies a password account before granting financial 
   await expect(invited.getByRole('heading', { name: 'Revisa tu correo' })).toBeVisible()
   const verification = invited.getByRole('note', { name: 'Verificación del correo' })
   await expect(verification).toContainText(email)
-  await expect(verification).toContainText('carpeta de spam')
+  await expect(verification).toContainText('mira en spam')
   await expect(invited.getByLabel('Contraseña', { exact: true })).toHaveCount(0)
   await expect(invited.getByRole('status')).toContainText('Verifica tu correo')
   await expect(invited.getByRole('button', { name: 'Recuperar acceso', exact: true })).toHaveCount(

@@ -118,7 +118,7 @@ describe('round trip: sincronización', () => {
     // The unrelated command sent alongside the conflict still went through.
     expect(state.accounts.map((account) => account.name)).toContain('Cuenta ajena')
     // The retry was silent — no modal — but not invisible.
-    expect(toast.textContent).toContain('se reaplicó sobre la versión más reciente')
+    expect(toast.textContent).toContain('se ha combinado con una versión más reciente')
 
     toast.remove()
   })
@@ -142,7 +142,7 @@ describe('round trip: sincronización', () => {
     const state = await trip.reload()
     expect(await trip.pending()).toHaveLength(0)
     expect(state).toMatchObject({ onboardingStep: 2, currency: 'USD' })
-    expect(toast.textContent).not.toContain('se reaplicó')
+    expect(toast.textContent).not.toContain('se ha combinado')
 
     toast.remove()
   })
@@ -186,7 +186,7 @@ describe('round trip: sincronización', () => {
     expect(account?.archived).toBe(true)
     expect(account?.version).toBeGreaterThan(seenVersion!)
     expect(await trip.pending()).toHaveLength(0)
-    expect(toast.textContent).toContain('se reaplicó sobre la versión más reciente')
+    expect(toast.textContent).toContain('se ha combinado con una versión más reciente')
 
     toast.remove()
   })

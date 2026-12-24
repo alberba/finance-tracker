@@ -1806,7 +1806,7 @@ export const useSyncStore = defineStore('sync', () => {
       // screen — `showToast` is a single shared banner (`useToast.ts`), so
       // whichever call lands last wins the visible text.
       if (noticed) {
-        showToast('Un cambio tuyo se reaplicó sobre la versión más reciente del servidor.')
+        showToast('Tu cambio se ha combinado con una versión más reciente.')
       }
       if (linkConflicts.length > 0) {
         // Fire-and-forget on purpose: the recovery must wait for this sync

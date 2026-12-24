@@ -26,10 +26,6 @@ async function startFresh(): Promise<void> {
       <h2 id="data-danger-title" class="text-block-title font-sans font-extrabold">
         Zona peligrosa
       </h2>
-      <p class="text-muted text-note">
-        Empezar de cero crea un espacio nuevo y vacío: año actual, euros, sin cuentas ni
-        movimientos.
-      </p>
     </div>
 
     <NeonButton
@@ -50,8 +46,7 @@ async function startFresh(): Promise<void> {
     >
       <p id="data-fresh-title" class="text-[16px] font-extrabold">¿Empezar de cero?</p>
       <p class="text-soft text-[15px]">
-        Se creará un espacio nuevo y vacío (año actual, EUR, sin cuentas ni movimientos). Si quieres
-        conservar lo de ahora, exporta antes una copia.
+        Se creará un espacio vacío. Exporta antes una copia si quieres conservar lo de ahora.
       </p>
       <div class="gap-sibling flex flex-wrap">
         <NeonButton class="flex-[1_1_140px]" @click="confirming = false">Cancelar</NeonButton>

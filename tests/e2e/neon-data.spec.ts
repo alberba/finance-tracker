@@ -162,7 +162,7 @@ test.describe('Datos', () => {
         buffer: Buffer.from('{}'),
       })
     await expect(section(page).locator('[data-import-blocked]')).toContainText(
-      'Hay cambios sin sincronizar',
+      'enviar tus cambios antes de importar',
     )
     await expect(section(page).getByRole('button', { name: 'Sustituir mis datos' })).toBeDisabled()
 
