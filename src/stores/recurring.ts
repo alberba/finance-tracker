@@ -283,7 +283,6 @@ export const useRecurringStore = defineStore('recurring', () => {
         resolved: fields,
         transaction,
         edited: Boolean(edit),
-        pendingCreatedAt: pending.createdAt,
         pendingUpdatedAt: now,
         pendingVersion: pending.version,
         originalOccurrenceDate: pending.occurrenceDate,

@@ -86,8 +86,6 @@ interface PendingConfirmationRequest {
   transaction: Transaction
   /** The user edited the pending before confirming it. */
   edited: boolean
-  /** The pending row's own timestamps, preserved across a reload. */
-  pendingCreatedAt: string
   pendingUpdatedAt: string
   /**
    * The pending's version as seen at acceptance (#624): the version the
@@ -168,7 +166,6 @@ interface StoredDecision {
   resolved: ResolvedPendingEdit
   transaction: Transaction
   edited: boolean
-  pendingCreatedAt: string
   pendingUpdatedAt: string
   pendingVersion?: number
   originalOccurrenceDate: string
@@ -1169,7 +1166,6 @@ function encodeDecision(request: PendingConfirmationRequest): IntentPayload {
     time: resolved.time ?? null,
     declared: Boolean(transaction.declared),
     movementCreatedAt: transaction.createdAt ?? new Date().toISOString(),
-    pendingCreatedAt: request.pendingCreatedAt,
     pendingUpdatedAt: request.pendingUpdatedAt,
     originalOccurrenceDate: request.originalOccurrenceDate ?? resolved.occurrenceDate,
     ...(request.pendingVersion !== undefined ? { pendingVersion: request.pendingVersion } : {}),
@@ -1189,7 +1185,6 @@ function decodeDecision(payload: IntentPayload): StoredDecision | null {
   const signedAmount = payloadNumber(payload, 'signedAmount')
   const month = payloadNumber(payload, 'month')
   const movementCreatedAt = payloadText(payload, 'movementCreatedAt')
-  const pendingCreatedAt = payloadText(payload, 'pendingCreatedAt')
   const pendingUpdatedAt = payloadText(payload, 'pendingUpdatedAt')
   if (
     !pendingId ||
@@ -1204,7 +1199,6 @@ function decodeDecision(payload: IntentPayload): StoredDecision | null {
     signedAmount === null ||
     month === null ||
     !movementCreatedAt ||
-    !pendingCreatedAt ||
     !pendingUpdatedAt
   )
     return null
@@ -1266,7 +1260,6 @@ function decodeDecision(payload: IntentPayload): StoredDecision | null {
     resolved,
     transaction,
     edited: payload.edited === true,
-    pendingCreatedAt,
     pendingUpdatedAt,
     ...(pendingVersion !== null ? { pendingVersion } : {}),
     originalOccurrenceDate,

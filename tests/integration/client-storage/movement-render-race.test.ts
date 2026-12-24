@@ -9,6 +9,7 @@ import { useFinancialStateStore } from '../../../src/stores/financial-state'
 import { useGoalsStore } from '../../../src/stores/goals'
 import { useInvestmentStore } from '../../../src/stores/investment'
 import { useMovementsStore } from '../../../src/stores/movements'
+import { useRecurringStore } from '../../../src/stores/recurring'
 import { useSettingsStore } from '../../../src/stores/settings'
 import { useSyncStore } from '../../../src/stores/sync'
 import { useUiStore } from '../../../src/stores/ui'
@@ -322,5 +323,25 @@ describe('lo recién guardado sobrevive a un repintado', () => {
       broker: false,
       funds: false,
     })
+  })
+
+  it('confirma un vencimiento que aún no ha llegado al servidor', async () => {
+    const recurring = useRecurringStore()
+    await recurring.addRule({
+      type: 'expense',
+      accountId: 'cash',
+      categoryId: 'food',
+      description: 'Alquiler',
+      amount: 900,
+      frequency: 'yearly',
+      interval: 1,
+      startDate: todayISO(),
+    })
+    // From here the occurrence is read from the queue, not from the screen.
+    await repaint()
+    const [due] = recurring.openPendingMovements
+
+    expect(await recurring.confirmPending(due!.id)).toMatchObject({ accepted: true })
+    expect(await queuedCreates('transaction')).toMatchObject([{ description: 'Alquiler' }])
   })
 })
