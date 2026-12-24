@@ -4,11 +4,7 @@ vi.mock('../../src/scripts/demo-mode', () => ({
   isDemoMode: vi.fn(() => false),
 }))
 
-import {
-  INVALID_RESPONSE_MESSAGE,
-  OFFLINE_MESSAGE,
-  SESSION_EXPIRED_MESSAGE,
-} from '../../src/lib/client/api-error'
+import { SESSION_EXPIRED_MESSAGE } from '../../src/lib/client/api-error'
 import { runClientHttp } from '../../src/lib/client/runtime'
 import {
   ISSUE_REPORT_ENDPOINT,
@@ -41,11 +37,6 @@ function jsonResponse(body: unknown, status = 200): Response {
     status,
     headers: { 'Content-Type': 'application/json' },
   })
-}
-
-function errorMessageOf(result: ReportResponse): string {
-  if (result.ok) throw new Error('Se esperaba un reporte fallido')
-  return result.error
 }
 
 beforeEach(() => {
@@ -89,26 +80,20 @@ describe('submitIssueReport con respuesta de error', () => {
     expect(result).toEqual({ ok: false, error: 'GitHub no disponible' })
   })
 
-  it('sin respuesta HTTP devuelve el mensaje de conexión y nunca el del motor', async () => {
-    const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('Failed to fetch'))
-    vi.stubGlobal('fetch', fetchMock)
+  it.each<[string, () => Promise<Response>]>([
+    ['la conexión se corta', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['el proxy responde 502', async () => new Response('<html>502</html>', { status: 502 })],
+    ['el proxy agota la espera', async () => new Response('<html>504</html>', { status: 504 })],
+    ['el cuerpo no es JSON', async () => new Response('<html></html>', { status: 200 })],
+  ])('avisa de que el reporte pudo crearse si %s', async (_name, response) => {
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(response))
 
     const result = await submitIssueReport(payload)
 
-    expect(result).toEqual({ ok: false, error: OFFLINE_MESSAGE })
-    expect(errorMessageOf(result)).not.toContain('Failed to fetch')
-  })
-
-  it('con un cuerpo que no es JSON devuelve el mensaje de respuesta inválida', async () => {
-    const fetchMock = vi
-      .fn<typeof fetch>()
-      .mockResolvedValue(new Response('<html>502</html>', { status: 200 }))
-    vi.stubGlobal('fetch', fetchMock)
-
-    const result = await submitIssueReport(payload)
-
-    expect(result).toEqual({ ok: false, error: INVALID_RESPONSE_MESSAGE })
-    expect(errorMessageOf(result)).not.toContain('Unexpected token')
+    expect(result).toEqual({
+      ok: false,
+      error: 'El reporte pudo crearse: compruébalo en GitHub antes de reenviarlo.',
+    })
   })
 
   it('trata el 401 como sesión vencida', async () => {

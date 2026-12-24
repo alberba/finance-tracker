@@ -1,3 +1,4 @@
+import { pageTitle } from '../../config/app-sections'
 import { type SectionId } from '../types'
 import {
   getPathFromSection,
@@ -50,6 +51,7 @@ export function setupShellNavigation(deps: DashboardNavigationDeps) {
     window.addEventListener('popstate', () => {
       if (isReportsPath(window.location.pathname)) {
         uiStore.setPage('reports')
+        document.title = pageTitle('reports')
         clearActiveNavigation()
         return
       }
@@ -69,7 +71,7 @@ export function setupShellNavigation(deps: DashboardNavigationDeps) {
   }
 
   /**
-   * Cambia la sección activa, sus marcas y la ruta. El arranque y `popstate`
+   * Cambia la sección activa, sus marcas, la ruta y el título de la pestaña. El arranque y `popstate`
    * lo llaman sin `returnToStart`, así que conservan la posición del documento;
    * solo el clic de navegación del usuario lo activa (#383).
    */
@@ -106,6 +108,8 @@ export function setupShellNavigation(deps: DashboardNavigationDeps) {
         window.history.pushState(null, '', nextPath)
       }
     }
+    // After the push: the title goes to the new entry of the history.
+    document.title = pageTitle(normalizedSectionId)
 
     if (returnToStart && SECTIONS_THAT_RETURN_TO_START_ON_NAV.includes(normalizedSectionId)) {
       window.scrollTo({ top: 0, behavior: 'auto' })

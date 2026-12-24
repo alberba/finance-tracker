@@ -193,6 +193,7 @@
     /* Layout */
     --page-max-width: 1640px;
     --sidebar-width: 236px;
+    --demo-banner-height: calc(3.25rem + 1px);
     --row-height: 64px;
     --control-height: 44px;
     --chip-height: 38px;
@@ -267,6 +268,19 @@
   @media (min-width: 1920px) {
     :root {
       --ui-zoom: 1;
+    }
+  }
+}
+
+/* The bars of the mobile frame float over the page: a control that takes the
+   focus stops clear of them. The margin goes on the controls, not as the
+   root's padding, which would scroll the page on focusing the top bar's own. */
+@layer base {
+  @media not (min-width: 61.3125rem) {
+    :where(#app-main)
+      :where(a, button, input, select, textarea, summary, [tabindex]):not(:where(dialog *)) {
+      scroll-margin-block: calc(80px + env(safe-area-inset-top, 0px))
+        calc(96px + env(safe-area-inset-bottom, 0px));
     }
   }
 }

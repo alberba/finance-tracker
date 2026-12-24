@@ -1,8 +1,4 @@
 import { ALL_MONTHS, atMonth, YEAR_START, type Month, type MonthOrStart } from '../../lib/month'
-import {
-  computeContributionMetrics as computeContributionMetricsCore,
-  type ContributionEntry,
-} from '../../lib/finance-core'
 import { toSnapshotDate } from '../../scripts/contribution-workflow'
 import {
   MONTHS,
@@ -14,7 +10,7 @@ import {
 import { accountsOfKind } from '../../lib/accounts'
 import { round2 } from '../../scripts/utils'
 import { accountValuesAt, twrLiquidityAt } from './calculations'
-import { getContributionEntriesFromSnapshots } from './contributions'
+import { twrSeries } from './contributions'
 import {
   accountLedgers,
   investedCapital,
@@ -132,16 +128,11 @@ export function buildInvestmentDashboardViewModel(
   const investedTotal = investedAt(month)
   const portfolioValue = portfolioValueAt(month)
 
-  const twrEntries = isTWR ? getContributionEntriesFromSnapshots(state) : []
-  const twrMetrics = isTWR ? computeContributionMetricsCore(twrEntries as ContributionEntry[]) : []
-  const twrByDate = new Map<string, number>()
-  twrMetrics.forEach((metric) => twrByDate.set(metric.date, (metric.cumulativeReturn ?? 0) * 100))
+  const twr = isTWR ? twrSeries(state, month, today) : []
 
   const simpleReturn =
     investedTotal <= 0 ? 0 : ((portfolioValue - investedTotal) / investedTotal) * 100
-  const lastTWR =
-    twrMetrics.length > 0 ? (twrMetrics[twrMetrics.length - 1].cumulativeReturn ?? 0) * 100 : 0
-  const displayReturn = isTWR ? lastTWR : simpleReturn
+  const displayReturn = isTWR ? (twr.at(-1) ?? 0) : simpleReturn
 
   const chartMonths = ALL_MONTHS.filter((m) => m <= month)
   const chartPoints: MonthOrStart[] = [YEAR_START, ...chartMonths]
@@ -150,9 +141,7 @@ export function buildInvestmentDashboardViewModel(
   const portfolioTotalValues = chartPoints.map(portfolioValueAt)
   const portfolioInvestedCapital = chartPoints.map(investedAt)
   const portfolioPercentages = isTWR
-    ? chartPoints.map((m) =>
-        m === YEAR_START ? 0 : (twrByDate.get(toSnapshotDate(state.year, m)) ?? 0),
-      )
+    ? twr
     : portfolioTotalValues.map((value, idx) => toGainPercent(value, portfolioInvestedCapital[idx]))
 
   const valued = assets

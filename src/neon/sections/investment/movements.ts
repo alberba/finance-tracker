@@ -1,8 +1,8 @@
 import { formatDayMonth, formatDecimal, formatMoney, formatUnitPrice } from '../../../lib/format'
-import { movementAmounts } from '../../../domain/investment/operation-exchange'
+import { exchangeRateOf, movementAmounts } from '../../../domain/investment/operation-exchange'
 import { round2 } from '../../../lib/number'
 import { providerDisplayName } from '../../providers'
-import type { Transaction } from '../../../scripts/types'
+import type { InvestmentSide, Transaction } from '../../../scripts/types'
 
 // The movements of an asset or an instrument as the detail lists them: by year,
 // newest first, each as a row already formatted. Shared by both details.
@@ -11,8 +11,8 @@ export interface AssetMovementRow {
   id: string
   /** «15 feb». */
   day: string
-  side: 'buy' | 'sell' | null
-  /** «Compra», «Venta» or, for a movement without operation, its description. */
+  side: InvestmentSide | null
+  /** «Compra», «Venta», «Apertura» or, for a movement without operation, its description. */
   operation: string
   fee: string
   /** A fee was charged: «Sin comisión» is not worth a line of its own. */
@@ -40,16 +40,29 @@ export function newestFirst(a: Transaction, b: Transaction): number {
   return b.date.localeCompare(a.date) || String(b.time ?? '').localeCompare(String(a.time ?? ''))
 }
 
+const OPERATION_NAMES: Record<InvestmentSide, string> = {
+  buy: 'Compra',
+  sell: 'Venta',
+  opening: 'Apertura',
+}
+
+/** What the units of an opening cost: it carries no amount, for no money left any account. */
+function openingCost(tx: Transaction, currency: string): number {
+  const cost = Number(tx.units) * (Number(tx.unitPrice) || 0)
+  return round2(currency === tx.exchange?.currency ? cost : cost * exchangeRateOf(tx))
+}
+
 function movementRow(tx: Transaction): AssetMovementRow {
-  const operation = isOperation(tx)
+  const side = isOperation(tx) && tx.side ? tx.side : null
+  const operation = side !== null
   const sell = tx.side === 'sell'
   const { main } = movementAmounts(tx, 'EUR')
-  const amount = Math.abs(main.amount)
+  const amount = side === 'opening' ? openingCost(tx, main.currency) : Math.abs(main.amount)
   // An older operation in another currency has no exchange, and reads as it always has.
   const priceCurrency = tx.exchange?.currency
   const fee = Number(tx.fee) || 0
   const units = Number(tx.units)
-  const title = operation ? (sell ? 'Venta' : 'Compra') : tx.description || 'Movimiento'
+  const title = side ? OPERATION_NAMES[side] : tx.description || 'Movimiento'
   const total = `${sell ? '+' : ''}${formatMoney(amount, main.currency)}`
   const day = formatDayMonth(tx.date)
   const provenance = [
@@ -59,7 +72,7 @@ function movementRow(tx: Transaction): AssetMovementRow {
   return {
     id: tx.id,
     day,
-    side: operation ? (sell ? 'sell' : 'buy') : null,
+    side,
     operation: title,
     fee: operation
       ? fee > 0

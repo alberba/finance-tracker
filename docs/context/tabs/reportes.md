@@ -15,6 +15,8 @@ y autoría de comentarios están documentadas en `src/domain/reports/`.
 - Si una subida de captura falla, la issue lo indica y se crea igual. Las capturas también quedan
   copiadas en la app.
 - El diagnóstico nunca sale de la app, y la casilla de adjuntarlo viene desmarcada.
+- Ante un corte o un 5xx de GitHub, o si el proxy corta antes de que responda la app, el alta no se
+  repite y el formulario avisa de que el reporte pudo crearse. Solo se reintenta un 429.
 - Si GitHub creó la issue pero falló el guardado privado, el alta devuelve `tracked: false` y el
   formulario puede guardar el borrador durante las 24 horas siguientes.
 - La persona puede retirar el diagnóstico desde el detalle. El plazo de 30 días empieza al enviar

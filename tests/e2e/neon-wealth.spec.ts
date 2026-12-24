@@ -79,11 +79,11 @@ test.describe('Patrimonio', () => {
     await tracker.openWealth()
     await expect(section(page).getByRole('heading', { name: 'Patrimonio', level: 1 })).toBeVisible()
 
-    await section(page)
-      .getByRole('button', { name: /^Revolut: / })
-      .click()
+    const account = section(page).getByRole('button', { name: /^Revolut: / })
+    await account.press('Enter')
     const detail = page.getByRole('dialog', { name: 'Revolut' })
-    await expect(detail).toBeVisible()
+    await expect(detail.getByRole('button', { name: /^Marzo: / })).toBeFocused()
+    await expect(account).toHaveAttribute('aria-expanded', 'true')
     await expect(detail.getByText('desde febrero', { exact: true })).toBeVisible()
 
     const months = detail.getByRole('group', { name: 'Saldo de Revolut mes a mes' })

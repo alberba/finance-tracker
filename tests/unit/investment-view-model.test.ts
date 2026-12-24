@@ -219,14 +219,28 @@ describe('buildInvestmentDashboardViewModel · TWR', () => {
   it('en TWR el valor de cartera suma la liquidez de las cuentas elegidas, y solo de esas', () => {
     const state = portfolio({
       accounts: [
-        { id: 'broker', name: 'Broker', openingBalance: 0 },
-        { id: 'cash', name: 'Liquidez', openingBalance: 500 },
-        { id: 'otra', name: 'Otra', openingBalance: 900 },
+        { kind: 'cash', id: 'broker', name: 'Broker', openingBalance: 0 },
+        { kind: 'cash', id: 'cash', name: 'Liquidez', openingBalance: 500 },
+        { kind: 'cash', id: 'otra', name: 'Otra', openingBalance: 900 },
       ],
       twrLiquidityAccountIds: ['cash'],
     })
     const simple = buildInvestmentDashboardViewModel(state, 3, 'simple').portfolioValue
     const twr = buildInvestmentDashboardViewModel(state, 3, 'twr').portfolioValue
     expect(twr - simple).toBeCloseTo(500, 2)
+  })
+  it('una cuenta de inversión con nombre de bróker no cuenta otra vez como liquidez', () => {
+    const state = makeState({
+      year: 2026,
+      accounts: [
+        { kind: 'cash', id: 'banco', name: 'Banco', openingBalance: 0 },
+        { kind: 'investment', id: 'tr', name: 'Trade Republic', openingBalance: 0 },
+      ],
+      twrLiquidityAccountIds: [],
+      transactions: [],
+      wealthSnapshots: [{ id: 's1', year: 2026, month: 3, balances: { tr: 1200 } }],
+    })
+
+    expect(buildInvestmentDashboardViewModel(state, 3, 'twr').portfolioValue).toBe(1200)
   })
 })

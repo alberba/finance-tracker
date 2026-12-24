@@ -100,7 +100,8 @@ watch(
     position()
     await nextTick()
     // Whole in view: a row near the window's bottom brings it up.
-    root.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    root.value?.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' })
     emit('opened')
     requestAnimationFrame(() => (placed.value = true))
     if (resize) return

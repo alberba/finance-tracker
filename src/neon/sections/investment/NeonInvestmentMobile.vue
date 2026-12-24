@@ -219,7 +219,8 @@ const BLEED = '-mx-gutter'
     </NeonEmptyState>
   </div>
 
-  <!-- The screen is as tall as what is left between the bars, so the sheet ends
+  <!-- The screen is as tall as what is left between the bars (and under the demo
+       strip, when it shows), so the sheet ends
        right on the bottom bar: the page's top padding is taken back, and its
        bottom one (which clears the bar) all but, so the frame's grid, which
        stretches its rows when it is shorter than the window, doesn't grow the
@@ -227,7 +228,7 @@ const BLEED = '-mx-gutter'
        for screen readers and focus. -->
   <div
     v-else
-    class="-mt-gutter -mb-card flex h-[calc(100dvh-144px-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] min-h-136 min-w-0 flex-col"
+    class="-mt-gutter -mb-card flex h-[calc(100dvh-144px-var(--demo-inset,0px)-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] min-h-136 min-w-0 flex-col"
   >
     <h1 id="investment-title" tabindex="-1" class="sr-only">Inversión</h1>
     <header
