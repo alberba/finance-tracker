@@ -13,6 +13,7 @@ import {
   monthEnd,
   type AccountLedger,
   type AccountLedgers,
+  type LedgerClose,
   type LedgerMove,
 } from './account-ledger'
 import type { UnitPrices } from './month-end-prices'
@@ -413,17 +414,18 @@ function quotedInstruments(state: State): ReadonlySet<string | null> {
 }
 
 /**
- * Whether anything in the account has been quoted since its latest close:
+ * Whether the account has a close and anything in it has been quoted since:
  * held then or traded later, even if none of it is left.
  */
-function hasBeenQuoted(
+function quotedSinceClose(
   quoted: ReadonlySet<string | null>,
   moves: readonly AccountMove[],
-  since: number,
+  { at }: LedgerClose,
 ): boolean {
+  if (at === ACCOUNT_START) return false
   return (
-    [...costOfHeld(moves, since).keys()].some((id) => quoted.has(id)) ||
-    moves.some((move) => move.at > since && quoted.has(move.instrumentId))
+    [...costOfHeld(moves, at).keys()].some((id) => quoted.has(id)) ||
+    moves.some((move) => move.at > at && quoted.has(move.instrumentId))
   )
 }
 
@@ -431,6 +433,8 @@ interface RecordedValues extends UnquotedValues {
   total: number
   /** What was put into what has no instrument. */
   otherInvested: number
+  /** Without a close, what is held of what is quoted at its cost: its value until its price arrives. */
+  quotedAtCost: Map<string, number>
   /** What closing at 0 leaves out of the book value: the balance of a close no title explains. */
   leftOut: number
 }
@@ -462,9 +466,13 @@ function recordedValues(
   const positive = sum(parts.byInstrument.values()) + Math.max(0, parts.other)
   const scale = positive > 0 ? total / positive : 0
   const byInstrument = new Map([...parts.byInstrument].map(([id, value]) => [id, value * scale]))
+  const quotedHeld = allHoldings.flatMap(({ instrument: { id } }) => (quoted.has(id) ? [id] : []))
   return {
     total,
     byInstrument,
+    quotedAtCost: closed
+      ? new Map()
+      : valuesAtCost({ startingCash, moves: allMoves, unquoted: quotedHeld }).byInstrument,
     other: Math.max(0, total - sum(byInstrument.values())),
     otherInvested: closed
       ? investedCapital(ledger, at) - sum(holdings.map(({ invested }) => invested))
@@ -515,21 +523,23 @@ function accountsAtMarket(
     const { moves, startingCash, holdings } = records
     const own = holdings.map((holding) => ({ holding, price: priceOf(holding) }))
     const close = latestClose(ledger, at, ignoredClose)
-    const unquoted = own
-      .filter(({ price }) => price.unit === null)
-      .map(({ holding }) => holding.instrument.id)
-    const closed = close.at !== ACCOUNT_START
-    const recorded =
-      closed && hasBeenQuoted(quoted, moves, close.at)
-        ? null
-        : recordedValues(ledger, at, records, quoted, ignoredClose)
-    const rest = recorded ?? unquotedValues({ startingCash, close, moves, unquoted })
-    // What has a source and no price yet is worth its cost until the price arrives.
-    const atCost = closed ? null : valuesAtCost({ startingCash, moves, unquoted }).byInstrument
+    const recorded = quotedSinceClose(quoted, moves, close)
+      ? null
+      : recordedValues(ledger, at, records, quoted, ignoredClose)
+    const rest =
+      recorded ??
+      unquotedValues({
+        startingCash,
+        close,
+        moves,
+        unquoted: own
+          .filter(({ price }) => price.unit === null)
+          .map(({ holding }) => holding.instrument.id),
+      })
 
     const values = own.map(({ holding: { instrument, units }, price }) =>
       price.unit === null
-        ? (rest.byInstrument.get(instrument.id) ?? atCost?.get(instrument.id) ?? 0)
+        ? (rest.byInstrument.get(instrument.id) ?? recorded?.quotedAtCost.get(instrument.id) ?? 0)
         : units * price.unit,
     )
     const positions = own.map(({ holding, price }, index) =>
@@ -558,8 +568,9 @@ function accountsAtMarket(
 }
 
 /**
- * What the accounts where nothing has been quoted are worth at the end of a month of the
- * state's year, by id, as if that month were not closed. The others are left out.
+ * What the accounts are worth by their records at the end of a month of the state's year,
+ * by id, as if that month were not closed: what is quoted counts at its cost. The ones where
+ * something has been quoted since an earlier close are left out.
  */
 export function buildRecordedValues(
   state: State,
@@ -576,9 +587,9 @@ export function buildRecordedValues(
   return new Map(
     investmentLedgers(ledgers).flatMap(([accountId, ledger]) => {
       const records = accountRecords(accountId, ledger, at, context)
-      return hasBeenQuoted(quoted, records.moves, latestClose(ledger, at, at).at)
-        ? []
-        : [[accountId, round2(recordedValues(ledger, at, records, quoted, at).total)] as const]
+      if (quotedSinceClose(quoted, records.moves, latestClose(ledger, at, at))) return []
+      const { total, quotedAtCost } = recordedValues(ledger, at, records, quoted, at)
+      return [[accountId, round2(total + sum(quotedAtCost.values()))] as const]
     }),
   )
 }

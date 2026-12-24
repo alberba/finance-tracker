@@ -609,7 +609,49 @@ describe('una cuenta sin cierres que mezcla lo que cotiza y lo que no', () => {
       value: before.value + 100,
       close: before.value + 100,
     })
-    expect({ ...waiting, close: null }).toEqual({ ...after, close: null })
+    expect(waiting).toEqual({ ...after, close: null })
+  })
+
+  it.each([
+    [
+      'lo que cotiza ya vendido',
+      [
+        bought,
+        plan('p2', '2026-03-05', 5, 150, 'sell'),
+        trade('e1', '2026-03-10', 'etf', 1, 100),
+        trade('e2', '2026-03-11', 'etf', 1, 100, 'sell'),
+      ],
+      500,
+    ],
+    [
+      'lo que no cotiza vendido con mucha ganancia y recomprado',
+      [
+        bought,
+        plan('p2', '2026-02-05', 10, 300, 'sell'),
+        plan('p3', '2026-03-05', 5, 120),
+        trade('e1', '2026-03-10', 'etf', 1, 100),
+        trade('e2', '2026-03-11', 'etf', 1, 100, 'sell'),
+      ],
+      600,
+    ],
+    [
+      'lo que cotiza aún sin precio',
+      [bought, plan('p2', '2026-03-05', 5, 150, 'sell'), trade('e1', '2026-03-10', 'etf', 1, 100)],
+      600,
+    ],
+  ])('con %s, cerrar con el campo vacío guarda el valor de hoy', (_, transactions, value) => {
+    const state = portfolio({
+      instruments: [{ ...instrument('plan'), provider: undefined }, instrument('etf')],
+      quotes: {},
+      transactions,
+    })
+    const investmentToday = buildInvestmentToday(state, { date: TODAY })
+    const { groups } = buildWealthViewModel(state, 3, 2026, investmentToday)
+    const saved = closingEdits(groups, () => undefined)!.find(({ id }) => id === 'broker')!.value!
+
+    expect(brokerToday(state).value).toBe(value)
+    expect(saved).toBe(value)
+    expect(brokerToday({ ...state, wealthSnapshots: [close(3, saved)] }).value).toBe(value)
   })
 
   it('con un cierre anterior, lo que no cotiza sigue saliendo del cierre', () => {
