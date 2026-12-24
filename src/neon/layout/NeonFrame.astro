@@ -45,7 +45,8 @@ const { activeSection, detail } = Astro.props
   <NeonEntrySheet client:only="vue" />
   <NeonEntryShortcut client:only="vue" />
 
-  <div class="flex min-w-0 flex-col">
+  {/* A screen that fills the window takes the demo strip's height (button, padding and rule) off its own. */}
+  <div class="flex min-w-0 flex-col has-[#demo-banner:not([hidden])]:[--demo-banner-height:53px]">
     <NeonDemoBanner />
     <main
       id="app-main"

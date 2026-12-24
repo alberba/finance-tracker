@@ -132,3 +132,22 @@ test('sin cambio para una compra en dólares, lo pide y guarda con el que se esc
   await tracker.openTransactions()
   await expect(tracker.transactionRow('Compra 10 ACME')).toContainText(/1\.873,60\s€/)
 })
+
+test('en la demo, la hoja de la portada acaba donde empieza la barra inferior', async ({
+  page,
+  tracker,
+}) => {
+  await page.goto('/demo')
+  await expect(page.getByText('Modo demo · datos ficticios')).toBeVisible()
+  await tracker.openInvestment()
+  await expect(tracker.investmentAccounts).toBeVisible()
+
+  const bar = page.getByRole('navigation', { name: 'Navegación principal' })
+  await expect
+    .poll(async () => {
+      const sheet = (await tracker.investmentAccounts.boundingBox())!
+      const { y } = (await bar.boundingBox())!
+      return Math.round(sheet.y + sheet.height - y)
+    })
+    .toBe(0)
+})
