@@ -200,6 +200,8 @@ interface AccountRecords {
   /** The part of the opening balance no position explains. */
   startingCash: number
   holdings: Holding[]
+  /** Something was sold beyond the units written down, so they were in `startingCash`. */
+  soldUnrecorded: boolean
 }
 
 /**
@@ -265,6 +267,7 @@ function accountRecords(
     ],
     startingCash: started.size ? 0 : openingBalance,
     holdings: [...holdings.values()].filter((holding) => round8(holding.units) > 0),
+    soldUnrecorded: [...holdings.values()].some((holding) => round8(holding.units) < 0),
   }
 }
 
@@ -416,7 +419,7 @@ interface MarketReadingOptions extends Pick<PositionOptions, 'accountId' | 'fxRa
   /**
    * To close the month: the only prices to use, instead of the quotes; an instrument
    * left out has none. It starts from the close before it, as if its own were not
-   * saved, and an account that sold all it had is worth nothing, not its result.
+   * saved.
    */
   closePrices?: UnitPrices
 }
@@ -449,7 +452,12 @@ function accountsAtMarket(
 
   for (const [accountId, ledger] of investmentLedgers(options.ledgers ?? accountLedgers(state))) {
     if (options.accountId !== undefined && accountId !== options.accountId) continue
-    const { moves, startingCash, holdings } = accountRecords(accountId, ledger, at, context)
+    const { moves, startingCash, holdings, soldUnrecorded } = accountRecords(
+      accountId,
+      ledger,
+      at,
+      context,
+    )
     const own = holdings.map((holding) => ({ holding, price: priceOf(holding) }))
     const close = latestClose(ledger, at, ignoredClose)
     const rest = unquotedValues({
@@ -461,10 +469,15 @@ function accountsAtMarket(
         .map(({ holding }) => holding.instrument.id),
     })
     // Where nothing has been quoted the account's value is the known figure and the parts follow it.
-    const soldOut =
-      options.closePrices && !own.length && moves.some((move) => move.instrumentId !== null)
-    const book =
-      soldOut || hasBeenQuoted(state, moves, close.at) ? null : bookValue(ledger, at, ignoredClose)
+    // A sale takes its result out of the book value: what is left is worth its own parts.
+    const sold = moves.some((move) => move.instrumentId !== null && move.units < 0)
+    const quoted = hasBeenQuoted(state, moves, close.at)
+    const soldOpeningBalance = soldUnrecorded && startingCash > 0 && !(own.length && quoted)
+    const book = soldOpeningBalance
+      ? Math.max(0, bookValue(ledger, at, ignoredClose))
+      : sold || quoted
+        ? null
+        : bookValue(ledger, at, ignoredClose)
     const restTotal = sum(rest.byInstrument.values()) + rest.other
     const scale = book === null ? 1 : restTotal > 0 ? Math.max(0, book) / restTotal : 0
 

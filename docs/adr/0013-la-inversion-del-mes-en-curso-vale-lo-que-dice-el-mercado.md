@@ -25,6 +25,11 @@ ya no le quede ningún título: vender a precio de hoy no cambia el patrimonio. 
 instrumento con fuente de precio cuya cotización aún no ha llegado. El valor contable completo queda
 para las cuentas donde nada ha cotizado.
 
+Vale también para la que ha vendido algo, tenga o no fuente de precio, tanto hoy como al cerrar el mes:
+su valor contable resta la ganancia de lo vendido y puede quedar negativo. La que lo ha vendido todo vale
+0 más el dinero sin instrumento. Si vendió títulos que nunca se apuntaron, salen del saldo inicial, que
+no baja de 0.
+
 ## La línea temporal de una cuenta
 
 El saldo de toda cuenta, sea de efectivo, de inversión o un pasivo, sale de una sola línea que no se
@@ -64,7 +69,6 @@ Un mes sin cerrar propone el valor de cada cuenta de inversión con la misma sum
 - El precio está en títulos de hoy, con todos los splits aplicados. Un split no es un movimiento, así que no
   se sabe si la persona ha puesto al día sus títulos: si hubo uno después de comprar lo que aún tiene, la
   cuenta queda por revisar.
-- Una cuenta que lo ha vendido todo se cierra a 0, tenga o no fuente de precio.
 - Un mes cerrado no propone nada.
 
 La cuenta que queda por revisar o pendiente dice por qué (#703). Los motivos salen junto a la propuesta,

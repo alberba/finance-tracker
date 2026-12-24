@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { buildGoalsViewModel } from '../../src/domain/goals/view-model'
 import { buildPositionEvolution } from '../../src/domain/investment/position-evolution'
-import { buildInvestmentToday } from '../../src/domain/investment/positions'
+import { buildCloseProposals, buildInvestmentToday } from '../../src/domain/investment/positions'
 import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/view-model'
 import { buildMonthlyReportViewModel } from '../../src/domain/monthly-report/view-model'
 import { buildWealthViewModel } from '../../src/domain/wealth/view-model'
@@ -401,6 +401,88 @@ describe('cerrar el mes en Patrimonio', () => {
       expect(closingEdits(groups, () => undefined)).toContainEqual({ id: 'broker', value: 1000 })
     }
   })
+})
+
+describe('una cuenta que lo ha vendido todo', () => {
+  /** 10 títulos comprados por 1.005 € y vendidos en dos veces por 1.795 €: 790 € de ganancia. */
+  const soldAll = (provider: string | undefined, extra: Partial<State> = {}, openingBalance = 0) =>
+    portfolio(
+      {
+        instruments: [
+          { ...instrument('vwce'), provider },
+          { ...instrument('fund'), provider: undefined },
+        ],
+        quotes: provider ? { vwce: quote('vwce', 210) } : {},
+        ...extra,
+        transactions: [
+          { ...trade('t1', '2026-01-10', 'vwce', 10, 100), amount: 1005 },
+          { ...trade('t2', '2026-02-10', 'vwce', 4, 150, 'sell'), amount: -598 },
+          { ...trade('t3', '2026-03-10', 'vwce', 6, 200, 'sell'), amount: -1197 },
+          ...(extra.transactions ?? []),
+        ],
+      },
+      openingBalance,
+    )
+
+  it.each([
+    ['sin fuente de precio', undefined],
+    ['con cotización', 'yahoo'],
+  ])('vale 0 y no su ganancia en negativo, en todas las secciones: %s', (_, provider) => {
+    const state = soldAll(provider)
+    const investmentToday = buildInvestmentToday(state, { date: TODAY })
+    const wealth = buildWealthViewModel(state, 3, 2026, investmentToday)
+    const dashboard = buildNeonDashboardViewModel({
+      state,
+      pending: [],
+      range: '1a',
+      today: TODAY,
+      investmentToday,
+    })
+    const [proposal] = buildCloseProposals(state, 3, { unitPrices: {} })
+
+    // The bank keeps its 3.000 € and the 790 € of gain; the debt is 500 €.
+    expect(cover(state, 3).portfolioValue).toBe(0)
+    expect(monthTotals(wealth, 3)).toMatchObject({ investment: 0, net: 3290 })
+    expect(dashboard.investments.value).toBe(formatMoney(0))
+    expect(dashboard.wealth.value).toBe(formatMoney(3290))
+    expect(proposal).toMatchObject({ status: 'empty', value: 0 })
+  })
+
+  it.each([
+    ['sin fuente de precio', undefined],
+    ['con cotización', 'yahoo'],
+  ])('si le queda otro activo, vale lo que vale ese: %s', (_, provider) => {
+    const state = soldAll(provider, {
+      transactions: [trade('t4', '2026-01-10', 'fund', 5, 100)],
+    })
+
+    expect(brokerToday(state).value).toBe(500)
+  })
+
+  it('conserva el dinero que tenía sin instrumento', () => {
+    const state = soldAll(undefined, {}, 400)
+
+    expect(brokerToday(state)).toMatchObject({ value: 400, other: { value: 400, invested: 400 } })
+  })
+
+  it.each([
+    ['sin fuente de precio', undefined, 5000, 3000],
+    ['con cotización', 'yahoo', 5000, 3000],
+    ['por más de lo que valía', undefined, 1500, 0],
+  ])(
+    'una venta sin apertura sale del saldo inicial, sin bajar de 0: %s',
+    (_, provider, openingBalance, value) => {
+      const state = portfolio(
+        {
+          instruments: [{ ...instrument('vwce'), provider }],
+          transactions: [trade('t1', '2026-03-10', 'vwce', 10, 200, 'sell')],
+        },
+        openingBalance,
+      )
+
+      expect(brokerToday({ ...state, quotes: {} }).value).toBe(value)
+    },
+  )
 })
 
 describe('línea temporal de la cuenta', () => {
