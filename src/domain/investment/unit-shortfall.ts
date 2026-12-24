@@ -15,6 +15,7 @@ export type UnitTrade = Pick<
 
 /** The first day on which a change leaves more units sold than held. */
 export interface UnitShortfall {
+  accountId: string
   instrumentId: string
   /** ISO day. */
   date: string
@@ -24,9 +25,6 @@ export interface UnitShortfall {
   /** The year of the position's first operation, for the opening that would explain them. */
   firstYear: number
 }
-
-/** The units an instrument keeps: the eighth decimal is the smallest there is. */
-const UNIT_DECIMALS = 8
 
 const unitsOf = ({ side, units }: UnitTrade): Decimal =>
   new Decimal(units ?? 0).times(side === 'sell' ? -1 : 1)
@@ -41,7 +39,7 @@ function heldByDay(trades: readonly UnitTrade[], days: readonly string[]): Decim
   }
   return days.map((day) => {
     held = held.plus(moved.get(day) ?? 0)
-    return held.toDecimalPlaces(UNIT_DECIMALS)
+    return held
   })
 }
 
@@ -72,6 +70,7 @@ export function unitShortfall(
     const own = saved.filter(({ side, date }) => side === 'sell' && date === days[index])
     return [
       {
+        accountId: String([...before, ...saved][0].destinationAccountId),
         instrumentId: String([...before, ...saved][0].instrumentId),
         date: days[index],
         missing: heldAfter[index].negated().toNumber(),

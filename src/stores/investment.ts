@@ -17,6 +17,7 @@ import {
   marketKeyFor,
 } from '../domain/investment/symbol-matching'
 import { baseCurrencyOf } from '../domain/investment/exchange-rates'
+import { hasUnexplainedBalance } from '../domain/investment/positions'
 import { unitShortfall, type UnitShortfall } from '../domain/investment/unit-shortfall'
 import { readExchangeInput, type ExchangeInput } from '../domain/investment/operation-exchange'
 import { useMarketStore } from './market'
@@ -280,7 +281,19 @@ export const useInvestmentStore = defineStore('investment', () => {
     return true
   }
 
+  /**
+   * Whether an opening would explain the units a sale lacks. With an opening balance or a
+   * close that no opening explains, they were already in it: the opening would take it all.
+   */
+  function canRegisterOpening({ accountId, date }: UnitShortfall): boolean {
+    const month = monthFromISO(date)
+    const year = Number(date.slice(0, 4))
+    return !month || !hasUnexplainedBalance(financialStateStore.state, accountId, { year, month })
+  }
+
   return {
+    findInstrumentId,
+    canRegisterOpening,
     investmentCategories,
     dashboardViewModel,
     resolveInvestmentCategory,

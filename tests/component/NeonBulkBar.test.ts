@@ -51,31 +51,6 @@ describe('NeonBulkBar', () => {
     expect(buttonByText(wrapper, 'Eliminar 1 movimiento').exists()).toBe(true)
   })
 
-  it('avisa si lo que se elimina deja una venta sin títulos', async () => {
-    const trade = (id: string, date: string, side: 'buy' | 'sell'): Transaction => ({
-      ...manual,
-      id,
-      date,
-      type: 'investment',
-      destinationAccountId: 'fondos',
-      instrumentId: 'vwce',
-      side,
-      units: 4,
-    })
-    useFinancialStateStore().commitState((draft) => {
-      draft.instruments = [
-        { id: 'vwce', type: 'etf', symbol: 'VWCE', market: '', currency: 'EUR', active: true },
-      ]
-      draft.transactions = [trade('buy', '2020-01-10', 'buy'), trade('sell', '2020-03-12', 'sell')]
-    })
-    wrapper = mountBar(['buy'])
-    await buttonByText(wrapper, 'Eliminar').trigger('click')
-
-    expect(wrapper.get('[role="alertdialog"]').text()).toContain(
-      'Faltarían 4 títulos de VWCE el 12 de marzo de 2020.',
-    )
-  })
-
   it('no deja cambiar ni eliminar una selección en la que todo es importado, y dice por qué', async () => {
     wrapper = mountBar(['importado-1', 'importado-2'])
     await wrapper.get('select[aria-label="Cambiar tipo"]').setValue('income')

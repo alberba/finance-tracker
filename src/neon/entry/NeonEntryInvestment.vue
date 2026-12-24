@@ -9,6 +9,7 @@ import { currencyCodes } from '../../lib/currencies'
 import type { Month } from '../../lib/month'
 import { toUnitPriceDecimal } from '../../lib/money'
 import { parseDecimal, parseMoneyInput } from '../../lib/number'
+import type { OperationExchange } from '../../lib/operation'
 import type { InvestmentSide } from '../../scripts/types'
 import { monthFromISO, todayISO } from '../../scripts/utils'
 import { providerAccountRuleFor } from '../../config/provider-account-rules'
@@ -234,9 +235,12 @@ const openingHint = computed(() => {
     : 'Los que ya tenías antes de empezar a apuntar'
 })
 
-/** The instrument it was opened on, while its symbol is still the one there. */
-function presetInstrumentId(): string | undefined {
-  const { symbol = '', instrumentId } = props.preset ?? {}
+/** The instrument it was opened on, or that its opening was saved with. */
+let named: { symbol?: string; instrumentId?: string } = props.preset ?? {}
+
+/** That instrument, while its symbol is still the one there. */
+function namedInstrumentId(): string | undefined {
+  const { symbol = '', instrumentId } = named
   const same = form.symbol.trim().toUpperCase() === symbol.trim().toUpperCase()
   return same ? instrumentId : undefined
 }
@@ -251,7 +255,7 @@ watch(() => form.side, fieldError.clear)
 
 const shortfall = ref<UnitShortfall | null>(null)
 /** The sale that waits while the opening it lacks is written down. */
-let waitingSale: Partial<typeof form> | null = null
+let waitingSale: { fields: typeof form; exchange: OperationExchange | undefined } | null = null
 
 function add(askIfShort?: (found: UnitShortfall) => void): boolean {
   return investmentStore.addMovement(
@@ -261,7 +265,7 @@ function add(askIfShort?: (found: UnitShortfall) => void): boolean {
       time: form.time,
       side: form.side,
       symbol: form.symbol,
-      instrumentId: presetInstrumentId(),
+      instrumentId: namedInstrumentId(),
       categoryId: form.categoryId || null,
       unitPrice: asPriceInput(form.unitPrice),
       units: asInput(parseDecimal(form.units)),
@@ -287,7 +291,10 @@ function save(): boolean {
     return refuse('unitPrice', 'Indica el precio.')
   if (!add((found) => (shortfall.value = found))) return false
   if (form.side !== 'opening' || !waitingSale) return true
-  Object.assign(form, waitingSale)
+  const { symbol } = form
+  named = { symbol, instrumentId: namedInstrumentId() ?? investmentStore.findInstrumentId(symbol) }
+  Object.assign(form, waitingSale.fields)
+  money.load(waitingSale.exchange)
   waitingSale = null
   return false
 }
@@ -298,8 +305,14 @@ function saveAnyway(): void {
 
 const priceInput = useTemplateRef<HTMLInputElement>('priceInput')
 function registerOpening({ missing, firstYear }: UnitShortfall): void {
-  const { side, units, unitPrice, fee, date, month } = form
-  waitingSale = { side, units, unitPrice, fee, date, month }
+  const typedRate = parseDecimal(rate.value)
+  waitingSale = {
+    fields: { ...form },
+    exchange:
+      foreign.value && typedRate > 0
+        ? { currency: form.currency, rate: typedRate, shownIn: shownIn.value }
+        : undefined,
+  }
   const start = openingDate({ year: firstYear, month: 1 })
   Object.assign(form, {
     side: 'opening',

@@ -512,7 +512,7 @@ describe('NeonEntrySheet: vender más títulos de los que hay', () => {
 
   const saved = (side: string) => transactions().find((movement) => movement.side === side)
 
-  async function sellTen() {
+  async function sellTen(prepare?: (wrapper: Awaited<ReturnType<typeof openSheet>>) => unknown) {
     const wrapper = await openSheet(() =>
       useEntrySheet().openInvestmentEntry({ side: 'sell', symbol: 'VWCE', categoryId: 'Fondos' }),
     )
@@ -520,9 +520,53 @@ describe('NeonEntrySheet: vender más títulos de los que hay', () => {
     await wrapper.get('[name="unitPrice"]').setValue('200')
     await wrapper.get('input[placeholder="DD/MM/AAAA"]').setValue('12/03/2020')
     await wrapper.get('input[placeholder="DD/MM/AAAA"]').trigger('change')
+    await prepare?.(wrapper)
     await wrapper.get('form').trigger('submit')
     return wrapper
   }
+
+  it('la venta en espera conserva su instrumento, su cambio y su moneda', async () => {
+    const wrapper = await sellTen(async (sheet) => {
+      await sheet.get('[name="currency"]').setValue('USD')
+      await sheet.get('[name="exchangeRate"]').setValue('0,9')
+      await buttonByText(sheet, 'USD').trigger('click')
+    })
+    await buttonByText(wrapper, 'Registrar la apertura que falta').trigger('click')
+    await wrapper.get('[name="unitPrice"]').setValue('80')
+    await wrapper.get('[name="exchangeRate"]').setValue('0,8')
+    await wrapper.get('form').trigger('submit')
+    // The catalog has not come back yet: the instrument is there without its symbol.
+    useFinancialStateStore().commitState((draft) => {
+      draft.instruments[0].symbol = ''
+    })
+    await wrapper.get('form').trigger('submit')
+
+    expect(saved('sell')).toMatchObject({
+      instrumentId: 'vwce',
+      exchange: { currency: 'USD', rate: 0.9, shownIn: 'operation' },
+    })
+    expect(transactions()).toHaveLength(3)
+  })
+
+  it.each([
+    ['saldo inicial', 5000, []],
+    [
+      'un cierre anterior',
+      0,
+      [{ id: 'c', year: 2019, month: 12 as const, balances: { broker: 5000 } }],
+    ],
+  ])('con %s sin apertura no ofrece registrarla', async (_, openingBalance, wealthSnapshots) => {
+    useFinancialStateStore().commitState((draft) => {
+      draft.year = 2020
+      draft.accounts.find(({ id }) => id === 'broker')!.openingBalance = openingBalance
+      draft.wealthSnapshots = wealthSnapshots
+    })
+    const wrapper = await sellTen()
+
+    const dialog = wrapper.get('[role="alertdialog"]')
+    expect(dialog.text()).toContain('Tienes 6 títulos')
+    expect(dialog.text()).not.toContain('apertura')
+  })
 
   it('dice cuántos hay y solo guarda si se confirma', async () => {
     const wrapper = await sellTen()

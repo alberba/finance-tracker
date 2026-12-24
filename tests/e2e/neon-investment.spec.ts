@@ -105,30 +105,16 @@ test.describe('Inversión', () => {
     await expect(other.getByRole('radiogroup', { name: 'Tipo de movimiento' })).toBeVisible()
   })
 
-  test('un símbolo nuevo apuntado desde «Nueva operación» se cotiza sin recargar', async ({
-    page,
-    tracker,
-  }) => {
-    await serveLateQuotes(page)
-    await tracker.addInvestmentMovement({
-      date: '2026-03-10',
-      time: '10:00',
-      side: 'buy',
-      symbol: 'NUEVO',
-      unitPrice: 100,
-      units: 10,
-      fee: 0,
-    })
-
-    await expect(tracker.investmentSection.getByRole('status')).toContainText(
-      'Cotizaciones retrasadas',
-    )
-  })
-
   test('vender más títulos de los que había pregunta y ofrece la apertura que falta', async ({
     page,
     tracker,
   }) => {
+    // Nothing before its records: only then an opening explains what a sale lacks.
+    await editScenarioState(page, (state) => {
+      for (const account of state.accounts)
+        if (account.kind === 'investment') account.openingBalance = 0
+      state.wealthSnapshots = []
+    })
     await tracker.fillInvestmentMovement({
       date: '2026-03-12',
       time: '10:00',

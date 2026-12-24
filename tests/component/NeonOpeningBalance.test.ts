@@ -29,7 +29,8 @@ it.each([
   {
     block: 'Activos',
     label: 'Valor inicial',
-    render: () => mount(NeonAssetsBlock, { props: { table: { rows: [asset], total: 0, alerts: 0 } } }),
+    render: () =>
+      mount(NeonAssetsBlock, { props: { table: { rows: [asset], total: 0, alerts: 0 } } }),
   },
   {
     block: 'Pasivos',
