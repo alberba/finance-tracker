@@ -60,6 +60,14 @@ una ocurrencia (`transaction_id` único con FK) (#656). El calendario puro de
 `src/domain/recurring/` también se materializa en el servidor
 (`src/lib/server/recurring/occurrences.ts`) de forma idempotente y publicando los cambios de sync.
 
+**Un cargo de suscripción es su suscripción y su fecha.** El movimiento que genera guarda
+`subscriptionId` y `subscriptionChargeDate`, con índice único por usuario. Solo viajan en el
+`create`: editar la fecha o el importe del movimiento no cambia qué cargo es. Otro `create` con la
+misma clave (otra pestaña, otro dispositivo, un cierre a medias) responde `noop` con la fila ya
+guardada; el cliente se queda con ella y redirige a su id lo que el usuario hubiera hecho con la
+suya. `subscription_id` no es clave foránea: al borrar la suscripción sus gastos se conservan con su
+clave. Los cargos anteriores a la migración `0014` no la tienen y no se comparan.
+
 **Un objetivo de patrimonio sin fila no existe.** El catálogo de slots (títulos, orden y grupo)
 vive en `SLOTS` (`src/domain/goals/view-model.ts`); un slot sin fila del servidor se lee como no
 definido y no cuenta en los ritmos ni en el Dashboard. No se inventan importes.

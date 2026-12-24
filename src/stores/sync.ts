@@ -1566,6 +1566,8 @@ export const useSyncStore = defineStore('sync', () => {
       const plainResolutions: PlainCommandResolution[] = []
       /** Optimistic Movements replaced by a canonical server resolution (#658). */
       const retireTransactions: RetireTransactionInput[] = []
+      /** Created movements the server already held under another id (a subscription charge). */
+      const replacedMovements = new Map<string, string>()
       // ADR 0003: a same-user conflict is never worth a modal — it is
       // reapplied over the server's current version and the queue keeps
       // moving, instead of parking the command and freezing everything
@@ -1636,6 +1638,14 @@ export const useSyncStore = defineStore('sync', () => {
             // model may never have seen it. Force a fresh bootstrap so the
             // dependent link resolves its catalog reference (#491).
             readModelStale = true
+          }
+          if (
+            command.action === 'create' &&
+            command.entityType === 'transaction' &&
+            result.entityId &&
+            result.entityId !== command.data.id
+          ) {
+            replacedMovements.set(String(command.data.id), result.entityId)
           }
           if (resolution) {
             // A canonical occurrence/Movement replaces the optimistic ids:
@@ -1726,6 +1736,14 @@ export const useSyncStore = defineStore('sync', () => {
               baseVersion: result.currentVersion ?? command.baseVersion,
             })
           }
+        } else if (
+          result.status === 'not_found' &&
+          !entry.intent &&
+          (entry.command.action === 'update' || entry.command.action === 'remove') &&
+          replacedMovements.has(entry.command.entityId)
+        ) {
+          // It travelled with the create the server replaced: send it again, to the canonical row.
+          retries.push({ seq: entry.seq, baseVersion: entry.command.baseVersion })
         } else {
           // `not_found` (entity removed elsewhere) and `rejected` (invalid
           // payload, dangling reference, entity in use) can never succeed on
@@ -1789,6 +1807,7 @@ export const useSyncStore = defineStore('sync', () => {
         outcomes: intentOutcomes,
         ...(plainResolutions.length > 0 ? { plainResolutions } : {}),
         ...(retireTransactions.length > 0 ? { retireTransactions } : {}),
+        ...(replacedMovements.size > 0 ? { replacedMovements } : {}),
       })
       if (readModel) yield* renderReadModel()
       yield* refreshIntentState().pipe(Effect.orElseSucceed(() => undefined))

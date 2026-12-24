@@ -19,6 +19,7 @@ import type { AuthPrincipal } from '../../../../src/lib/server/auth/principal'
 import * as accountsRepository from '../../../../src/db/repositories/accounts'
 import * as marketRepository from '../../../../src/db/repositories/market'
 import * as recurringRulesRepository from '../../../../src/db/repositories/recurring-rules'
+import * as subscriptionsRepository from '../../../../src/db/repositories/subscriptions'
 import { users } from '../../../../src/db/schema'
 import { runWithDb } from '../../../../src/db/database'
 import type { Db } from '../../../../src/db/client'
@@ -47,6 +48,7 @@ const SEED = {
   investmentCategory: 'contract-seed-investment-category',
   savingCategory: 'contract-seed-saving-category',
   rule: 'contract-seed-rule',
+  subscription: 'contract-seed-subscription',
   catalogInstrument: 'contract-catalog-instrument',
 } as const
 
@@ -78,6 +80,7 @@ const REFERENCE_KEYS = new Set([
   'destinationAccountId',
   'categoryId',
   'recurringRuleId',
+  'subscriptionId',
   'snapshotId',
   'contributionId',
 ])
@@ -89,7 +92,7 @@ const REFERENCE_KEYS = new Set([
  */
 function comparableCollection(exported: Row, collection: string): unknown {
   const names = new Map<string, string>()
-  for (const key of ['accounts', 'categories', 'recurringRules']) {
+  for (const key of ['accounts', 'categories', 'recurringRules', 'subscriptions']) {
     for (const row of exported[key] as Row[]) names.set(String(row.id), String(row.name))
   }
   const strip = (value: unknown): unknown => {
@@ -212,6 +215,22 @@ async function seedPrerequisites(testDb: TestDatabase, userId: string, entityTyp
       nextRunDate: '2026-02-01',
     }),
   )
+  if (entityType === 'transaction') {
+    // A charge names its subscription, and the backup must remap that name.
+    await runWithDb(
+      db,
+      subscriptionsRepository.create(userId, {
+        id: SEED.subscription,
+        name: 'Suscripción semilla',
+        accountId: SEED.cashAccount,
+        amount: 10,
+        currency: 'EUR',
+        frequency: 'monthly',
+        startDate: '2026-03-14',
+        nextChargeDate: '2026-04-14',
+      }),
+    )
+  }
   if (['transaction', 'recurringRule', 'pendingMovement'].includes(entityType)) {
     // The operation of a movement or recurring template references a catalog instrument (#613/#654): seed
     // the catalog row and its tracking row so the projection can resolve it.

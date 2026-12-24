@@ -176,7 +176,20 @@ export function buildMovementSavePublication(
     const current = live
     let plan: MovementCommandPlan
     if (mode === 'create') {
-      plan = { action: 'create', data: { ...data, id: current.id } }
+      plan = {
+        action: 'create',
+        data: {
+          ...data,
+          id: current.id,
+          // Only the create says which charge it is; an edit never changes it.
+          ...(current.subscriptionId
+            ? {
+                subscriptionId: current.subscriptionId,
+                subscriptionChargeDate: current.subscriptionChargeDate,
+              }
+            : {}),
+        },
+      }
     } else {
       // Without a confirmed row (no seen version) the patch folds into the
       // still-queued create inside the publication transaction (or reports
