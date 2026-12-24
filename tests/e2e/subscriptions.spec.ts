@@ -97,7 +97,7 @@ test.describe('suscripciones de gastos', () => {
     await expect(panel.getByRole('alert')).toBeHidden()
     await panel.getByRole('button', { name: 'Eliminar', exact: true }).click()
     await panel.getByRole('button', { name: 'Eliminar suscripción' }).click()
-    await expect(page.locator('#toast')).toContainText('gastos ya creados se conservan')
+    await expect(page.locator('#toast')).toContainText('Suscripción eliminada.')
     await expect(panel).toBeHidden()
     await expect(row(page, 'E2E Pausable')).toHaveCount(0)
 
