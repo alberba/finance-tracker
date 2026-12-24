@@ -111,10 +111,15 @@ export function useMonthCover() {
       { onlyIfMissing: true },
     )
     if (!saved) return
-    screens.copied = {
+    const copied = {
       message: `Plan de ${year - 1} copiado`,
-      undo: () => void undoPlanWrites(writes, year, { onlyIfMissing: true }),
+      async undo() {
+        const undone = await undoPlanWrites(writes, year, { onlyIfMissing: true })
+        // The notice closed with the press. A new one offers to try again, over the failure's: it tells it too.
+        if (!undone) screens.copied = { ...copied, message: 'No se pudo deshacer la copia' }
+      },
     }
+    screens.copied = copied
   }
 
   // The panel keeps the last category while it slides out.
