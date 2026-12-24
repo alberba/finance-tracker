@@ -46,6 +46,26 @@ test.describe('Marco móvil nuevo', () => {
       await expect(moreTrigger(page)).toHaveAttribute('data-active', 'true')
     }
   })
+
+  test('al recorrer Movimientos con Tab, las barras no tapan el control con foco', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.openTransactions()
+    const bar = (await bottomBar(page).boundingBox())!
+    const rows = tracker.transactionRows
+    await rows.first().focus()
+    const seen = new Set<string>()
+    while (seen.size < 12) {
+      await page.keyboard.press('Tab')
+      const { id, bottom } = await page.evaluate(() => {
+        const active = document.activeElement as HTMLElement
+        return { id: active.dataset.txId, bottom: active.getBoundingClientRect().bottom }
+      })
+      expect(bottom).toBeLessThanOrEqual(bar.y)
+      if (id) seen.add(id)
+    }
+  })
 })
 
 test.describe('Marco móvil nuevo en un escritorio estrecho', () => {

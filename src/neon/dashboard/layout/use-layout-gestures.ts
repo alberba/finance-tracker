@@ -1,4 +1,4 @@
-import { onBeforeUnmount } from 'vue'
+import { nextTick, onBeforeUnmount } from 'vue'
 
 import { growItem, insertItem, moveItem, resizeItem, stepItem, type LayoutItem } from './engine'
 import {
@@ -180,7 +180,11 @@ export function useLayoutGestures(grid: () => HTMLElement | null) {
     const next = event.shiftKey
       ? growItem(store.layout.items, item.id, dx, dy)
       : stepItem(store.layout.items, item.id, dx, dy)
-    if (next) store.commit(next, `${WIDGETS[item.id].title}: ${describe(next, item.id)}`)
+    if (!next) return
+    store.commit(next, `${WIDGETS[item.id].title}: ${describe(next, item.id)}`)
+    // Vue may move the widget's node to keep the reading order, and it loses the focus.
+    const widget = event.currentTarget as HTMLElement
+    void nextTick(() => widget.focus())
   }
 
   onBeforeUnmount(() => {

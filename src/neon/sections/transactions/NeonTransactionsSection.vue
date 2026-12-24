@@ -91,7 +91,9 @@ function createNew(event: MouseEvent): void {
       class="motion-safe:animate-rise gap-x-card gap-y-group flex flex-wrap items-center justify-between"
       :class="!desktopFrame && 'sr-only'"
     >
-      <h1 id="transactions-title" class="font-display text-h1 font-bold">Movimientos</h1>
+      <h1 id="transactions-title" tabindex="-1" class="font-display text-h1 font-bold outline-none">
+        Movimientos
+      </h1>
       <NeonButton
         v-if="desktopFrame"
         variant="primary"

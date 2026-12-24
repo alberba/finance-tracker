@@ -5,6 +5,7 @@ import NeonInitialTheme from '../layout/NeonInitialTheme.astro'
 import NeonFrame from '../layout/NeonFrame.astro'
 import AppWorkspace from './AppWorkspace.vue'
 import { HIDE_NATIVE_BAR } from '../ui/scroll-bar'
+import { pageTitle } from '../../config/app-sections'
 import { getSectionFromPath } from '../../scripts/app/dashboard-section-routing'
 
 export interface Props {
@@ -98,7 +99,7 @@ const activeSection = page === 'reports' ? null : getSectionFromPath(Astro.url.p
         }
       })()
     </script>
-    <title>Finance Tracker 2026</title>
+    <title>{pageTitle(activeSection ?? 'reports')}</title>
     <link rel="canonical" href={canonicalUrl} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />

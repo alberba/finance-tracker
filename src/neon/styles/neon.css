@@ -272,6 +272,19 @@
   }
 }
 
+/* The bars of the mobile frame float over the page: a control that takes the
+   focus stops clear of them. The margin goes on the controls, not as the
+   root's padding, which would scroll the page on focusing the top bar's own. */
+@layer base {
+  @media not (min-width: 61.3125rem) {
+    :where(#app-main)
+      :where(a, button, input, select, textarea, summary, [tabindex]):not(:where(dialog *)) {
+      scroll-margin-block: calc(80px + env(safe-area-inset-top, 0px))
+        calc(96px + env(safe-area-inset-bottom, 0px));
+    }
+  }
+}
+
 /* Page base: canvas, text and font. Headings keep the weights the frame was
    drawn with; a page title asks for Unbounded with its class. */
 @layer base {
