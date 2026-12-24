@@ -19,6 +19,7 @@ const emit = defineEmits<{ confirm: [] }>()
 
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 const titleId = useId()
+const bodyId = useId()
 const backdrop = createBackdropDismiss(
   () => dialog.value,
   () => (open.value = false),
@@ -58,6 +59,7 @@ function confirm(): void {
     role="alertdialog"
     class="bg-panel text-text border-line rounded-popover shadow-float p-card m-auto w-[min(420px,calc(100vw-32px))] border backdrop:bg-[oklch(0%_none_none/0.55)]"
     :aria-labelledby="titleId"
+    :aria-describedby="bodyId"
     @cancel="onCancel"
     @pointerdown="backdrop.pointerdown"
     @pointercancel="backdrop.pointercancel"
@@ -65,7 +67,7 @@ function confirm(): void {
   >
     <div class="gap-sibling grid">
       <h2 :id="titleId" class="text-block-title font-extrabold">{{ title }}</h2>
-      <p class="text-soft text-note"><slot /></p>
+      <p :id="bodyId" class="text-soft text-note"><slot /></p>
       <div class="gap-sibling pbs-item flex flex-wrap justify-end">
         <NeonButton @click="open = false">{{ confirmLabel ? 'Cancelar' : 'Entendido' }}</NeonButton>
         <NeonButton v-if="confirmLabel" danger @click="confirm">{{ confirmLabel }}</NeonButton>

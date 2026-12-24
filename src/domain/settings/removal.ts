@@ -1,4 +1,5 @@
 import type { State } from '../../scripts/types'
+import { isProviderGoverned } from '../transactions/provenance'
 
 /**
  * Why an account or a category cannot be removed. The references are the ones
@@ -20,29 +21,31 @@ function counted(count: number, one: string, many: string, permanent?: string): 
   return count > 0 ? [{ label: `${count} ${count === 1 ? one : many}`, permanent }] : []
 }
 
-/** The movements, subscriptions, rules and pendings that `uses` picks out. */
+/** The movements, subscriptions, rules and occurrences that `uses` picks out. */
 function movementUses(
-  state: State,
+  state: Pick<State, 'transactions' | 'subscriptions' | 'recurringRules' | 'pendingMovements'>,
   uses: (item: {
     accountId: string
     destinationAccountId?: string
     categoryId: string | null
   }) => boolean,
 ): Use[] {
-  // Removing a rule takes its open pendings with it; those left without a rule stay for good.
+  // Removing a rule takes its occurrences with it, except the confirmed ones.
   const ruleIds = new Set(state.recurringRules.map((rule) => rule.id))
-  const pendings = state.pendingMovements.filter(uses)
-  const ofRule = pendings.filter((item) => ruleIds.has(item.ruleId)).length
+  const occurrences = state.pendingMovements.filter(uses)
+  const removable = occurrences.filter(
+    (item) => ruleIds.has(item.ruleId) && item.status !== 'confirmed',
+  ).length
   return [
     ...counted(state.transactions.filter(uses).length, 'movimiento', 'movimientos'),
     ...counted(state.subscriptions.filter(uses).length, 'suscripción', 'suscripciones'),
     ...counted(state.recurringRules.filter(uses).length, 'regla recurrente', 'reglas recurrentes'),
-    ...counted(ofRule, 'pendiente de una regla', 'pendientes de reglas'),
+    ...counted(removable, 'ocurrencia de una regla', 'ocurrencias de reglas'),
     ...counted(
-      pendings.length - ofRule,
-      'pendiente de una regla eliminada',
-      'pendientes de reglas eliminadas',
-      'El historial de las reglas eliminadas se conserva',
+      occurrences.length - removable,
+      'ocurrencia del historial de reglas',
+      'ocurrencias del historial de reglas',
+      'El historial de las reglas recurrentes se conserva',
     ),
   ]
 }
@@ -61,8 +64,19 @@ function reason(name: string, uses: readonly Use[], advice: string): string | nu
 export function accountRemovalBlock(state: State, id: string): string | null {
   const account = state.accounts.find((item) => item.id === id)
   if (!account) return null
+  const inAccount = (item: { accountId: string; destinationAccountId?: string }) =>
+    item.accountId === id || item.destinationAccountId === id
   const uses = [
-    ...movementUses(state, (item) => item.accountId === id || item.destinationAccountId === id),
+    ...movementUses(
+      { ...state, transactions: state.transactions.filter((item) => !isProviderGoverned(item)) },
+      inAccount,
+    ),
+    ...counted(
+      state.transactions.filter((item) => isProviderGoverned(item) && inAccount(item)).length,
+      'movimiento importado',
+      'movimientos importados',
+      'Los movimientos importados no cambian de cuenta',
+    ),
     ...counted(
       state.wealthSnapshots.filter((snapshot) => id in snapshot.balances).length,
       'cierre de patrimonio',

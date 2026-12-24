@@ -84,7 +84,7 @@ describe('eliminar una cuenta o una categoría', () => {
     [
       'un pendiente ya omitido',
       { recurringRules: [rule], pendingMovements: [{ ...pending, accountId: 'cuenta' }] },
-      '1 pendiente de una regla',
+      '1 ocurrencia de una regla',
     ],
     [
       'el destino de un pendiente',
@@ -92,7 +92,7 @@ describe('eliminar una cuenta o una categoría', () => {
         recurringRules: [rule],
         pendingMovements: [{ ...pending, destinationAccountId: 'cuenta' }],
       },
-      '1 pendiente de una regla',
+      '1 ocurrencia de una regla',
     ],
     [
       'un cierre con saldo cero',
@@ -131,7 +131,7 @@ describe('eliminar una cuenta o una categoría', () => {
     [
       'un pendiente',
       { recurringRules: [rule], pendingMovements: [{ ...pending, categoryId: 'cat' }] },
-      '1 pendiente de una regla',
+      '1 ocurrencia de una regla',
     ],
     [
       'una celda de presupuesto a cero',
@@ -175,6 +175,51 @@ describe('eliminar una cuenta o una categoría', () => {
     expect(financial.state.categories.map(({ id }) => id)).toEqual(['casa'])
     expect(financial.state.twrLiquidityAccountIds).toEqual(['otra'])
     expect(financial.state.transactions).toHaveLength(1)
+  })
+
+  it.each([
+    [
+      'una ocurrencia ya cumplida',
+      {
+        recurringRules: [rule],
+        pendingMovements: [
+          { ...pending, status: 'confirmed', accountId: 'cuenta', categoryId: 'cat' },
+        ],
+      },
+      'El historial de las reglas recurrentes se conserva, así que no se puede eliminar.',
+    ],
+    [
+      'una ocurrencia de una regla eliminada',
+      { pendingMovements: [{ ...pending, accountId: 'cuenta', categoryId: 'cat' }] },
+      'El historial de las reglas recurrentes se conserva, así que no se puede eliminar.',
+    ],
+  ])('no aconseja quitar %s, porque borrar la regla no basta', (_use, patch, words) => {
+    const { settings } = start(state(patch))
+
+    expect(settings.entityBlock('cuenta')).toContain(words)
+    expect(settings.categoryBlock('cat')).toContain(words)
+  })
+
+  it('un movimiento importado puede cambiar de categoría, pero no de cuenta', () => {
+    const { settings } = start(
+      state({
+        transactions: [
+          {
+            ...movement,
+            accountId: 'cuenta',
+            categoryId: 'cat',
+            provenance: { provider: 'bitvavo', externalId: 'ext-1', recurring: false },
+          },
+        ],
+      }),
+    )
+
+    expect(settings.entityBlock('cuenta')).toBe(
+      '«Nómina» está en uso en 1 movimiento importado. Los movimientos importados no cambian de cuenta, así que no se puede eliminar. Sí puedes cambiarle el nombre.',
+    )
+    expect(settings.categoryBlock('cat')).toBe(
+      '«Ocio» está en uso en 1 movimiento. Cámbialo todo de categoría o elimínalo antes.',
+    )
   })
 
   it('no propone quitar lo que se conserva siempre, sino cambiar el nombre', () => {
