@@ -137,6 +137,39 @@ describe('NeonMovementDetail: edición de fecha y mes contable (#573)', () => {
     })
   })
 
+  it('marca un ingreso como declarado', async () => {
+    const wrapper = await openEditor()
+    await wrapper.get('[data-movement-more] [role="switch"]').trigger('click')
+    await wrapper.get('form').trigger('submit')
+
+    expect(useFinancialStateStore().transactions[0].declared).toBe(true)
+  })
+
+  it('dice la categoría de una compra plegada y despliega al guardar si falta una cuenta', async () => {
+    useFinancialStateStore().commitState((draft) => {
+      draft.categories.push({ id: 'Cripto', kind: 'investment', name: 'Cripto', sortOrder: 0 })
+      draft.transactions = [
+        {
+          ...payroll,
+          type: 'investment',
+          categoryId: 'Cripto',
+          symbol: 'ETH',
+          side: 'buy',
+          units: 1,
+          unitPrice: 2000,
+        },
+      ]
+    })
+    const wrapper = await openEditor()
+    const details = wrapper.get('[data-operation-details]')
+    expect(details.text()).toContain('Corriente · Cripto')
+
+    await details.trigger('click')
+    expect(details.attributes('aria-expanded')).toBe('false')
+    await wrapper.get('form').trigger('submit')
+    expect(details.attributes('aria-expanded')).toBe('true')
+  })
+
   it('guarda «1.250» como mil doscientos cincuenta', async () => {
     const wrapper = await openEditor()
 

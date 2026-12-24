@@ -160,16 +160,24 @@ function nameIn(options: Array<{ value: string; label: string }>, id: string): s
   return options.find((option) => option.value === id)?.label
 }
 
-// The chosen category is always one of those offered, also when they change.
+// The category follows the symbol, as the account does, until the user picks one or the sheet
+// opens on one; it is always one of those offered, also when they change.
+let categoryPicked = Boolean(props.preset?.categoryId)
 watch(
-  categoryOptions,
-  (options) => {
-    if (!options.some((option) => option.value === form.categoryId)) {
-      form.categoryId = options[0]?.value ?? ''
-    }
+  [() => form.symbol, categoryOptions],
+  ([symbol, options]) => {
+    const offered = (id: string | undefined) => options.find((option) => option.value === id)?.value
+    if (categoryPicked && offered(form.categoryId)) return
+    categoryPicked = false
+    form.categoryId =
+      offered(investmentStore.defaultInvestmentCategoryId(symbol)) ?? options[0]?.value ?? ''
   },
   { immediate: true },
 )
+function pickCategory(categoryId: string): void {
+  categoryPicked = true
+  form.categoryId = categoryId
+}
 
 watch(
   () => movesCash.value && stockEventsStore.settings.tradesToCash === true,
@@ -358,39 +366,43 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
 
   <NeonOperationDetails
     v-model:open="detailsOpen"
-    :selling="selling"
+    :side="form.side"
     :broker-name="nameIn(brokerOptions, form.accountId)"
     :investment-account-name="nameIn(investmentAccountOptions, form.investmentAccountId)"
+    :category-name="nameIn(categoryOptions, form.categoryId)"
     :incomplete="detailsIncomplete"
   >
-    <NeonEntryPicker
-      v-model="form.accountId"
-      :icon="ACCOUNT_ICON"
-      label="Broker"
-      :options="brokerOptions"
-    />
-    <NeonEntryPicker
-      :model-value="form.investmentAccountId"
-      :icon="ACCOUNT_ICON"
-      label="Cuenta de inversión"
-      :options="investmentAccountOptions"
-      @update:model-value="pickInvestmentAccount"
-    />
-    <NeonEntryPicker
-      v-model="form.categoryId"
-      label="Categoría"
-      :icon="categoryIcon('investment', selectedCategoryLabel)"
-      :options="categoryOptions"
-    />
-    <label :class="ENTRY_LABEL_CLASS">
-      Hora
-      <input
-        v-model="form.time"
-        name="time"
-        type="time"
-        :class="[ENTRY_FIELD_CLASS, 'tabular-nums']"
+    <div class="gap-sibling grid grid-cols-[repeat(auto-fit,minmax(min(100%,9.5rem),1fr))]">
+      <NeonEntryPicker
+        v-model="form.accountId"
+        :icon="ACCOUNT_ICON"
+        label="Broker"
+        :options="brokerOptions"
       />
-    </label>
+      <NeonEntryPicker
+        :model-value="form.investmentAccountId"
+        :icon="ACCOUNT_ICON"
+        label="Cuenta de inversión"
+        :options="investmentAccountOptions"
+        @update:model-value="pickInvestmentAccount"
+      />
+      <NeonEntryPicker
+        :model-value="form.categoryId"
+        label="Categoría"
+        :icon="categoryIcon('investment', selectedCategoryLabel)"
+        :options="categoryOptions"
+        @update:model-value="pickCategory"
+      />
+      <label :class="ENTRY_LABEL_CLASS">
+        Hora
+        <input
+          v-model="form.time"
+          name="time"
+          type="time"
+          :class="[ENTRY_FIELD_CLASS, 'tabular-nums']"
+        />
+      </label>
+    </div>
   </NeonOperationDetails>
 
   <NeonEntryDatePicker

@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { computed, useId, watch } from 'vue'
 
+import type { InvestmentSide } from '../../scripts/types'
 import { ACCOUNT_ICON } from './entry-types'
 
-// What an operation already brings filled in (accounts, category and time) behind one row that
-// still says where the money goes. The fields stay mounted, and the row unfolds by itself when one is missing.
+// What an operation already brings filled in (accounts, category and time)
+// behind one row that still says where the money goes and under which category.
+// The fields stay mounted, and the row unfolds by itself when one is missing.
 const props = defineProps<{
-  selling: boolean
+  side: InvestmentSide
   brokerName?: string
   investmentAccountName?: string
+  categoryName?: string
   /** One of the fields inside is empty. */
   incomplete: boolean
 }>()
@@ -17,9 +20,14 @@ const open = defineModel<boolean>('open', { required: true })
 const panelId = useId()
 
 const route = computed(() => {
-  const accounts = [props.brokerName, props.investmentAccountName].filter(Boolean)
-  return (props.selling ? accounts.toReversed() : accounts).join(' → ')
+  // An opening takes no money out of the broker's account.
+  const accounts = [
+    props.side !== 'opening' && props.brokerName,
+    props.investmentAccountName,
+  ].filter(Boolean)
+  return (props.side === 'sell' ? accounts.toReversed() : accounts).join(' → ')
 })
+const summary = computed(() => [route.value, props.categoryName].filter(Boolean).join(' · '))
 
 watch(
   () => props.incomplete,
@@ -58,7 +66,7 @@ watch(
       </span>
       <span class="gap-bond grid min-w-0 flex-1">
         <span class="text-muted text-[11px] leading-none">Cuentas, categoría y hora</span>
-        <span class="wrap-anywhere">{{ route }}</span>
+        <span class="wrap-anywhere">{{ summary }}</span>
       </span>
       <svg
         class="text-muted size-4 shrink-0 motion-safe:transition-transform motion-safe:duration-160"

@@ -234,6 +234,8 @@ const fieldClass =
   'bg-panel border-ctrl-line text-text outline-accent rounded-field min-h-[46px] w-full min-w-0 border px-group font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
 const comparisonRow =
   'gap-item grid grid-cols-[minmax(64px,0.8fr)_minmax(0,1fr)_minmax(0,1fr)] items-baseline'
+const summaryClass =
+  'outline-accent gap-item flex min-h-11 cursor-pointer list-none items-center justify-between rounded-xs text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden'
 const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
 </script>
 
@@ -370,10 +372,14 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
           </div>
           <NeonOperationDetails
             v-model:open="detailsOpen"
-            :selling="form.side === 'sell'"
+            :side="form.side"
             :broker-name="brokerAccounts.find(({ id }) => id === form.accountId)?.name"
             :investment-account-name="
               investmentAccounts.find(({ id }) => id === form.destinationAccountId)?.name
+            "
+            :category-name="
+              categoryOptions.find(({ value }) => value === form.categoryId)?.label ??
+              'Sin categoría'
             "
             :incomplete="detailsIncomplete"
           >
@@ -458,10 +464,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
           :text="form.categoryId ? undefined : 'Sin categoría'"
           :options="categoryOptions"
         />
-        <div
-          v-if="isTradeMovement || movement.declared"
-          class="gap-sibling flex min-h-11 items-center justify-between"
-        >
+        <div v-if="isTradeMovement" class="gap-sibling flex min-h-11 items-center justify-between">
           <span class="text-[15px] font-bold">Declarado</span>
           <NeonSwitch v-model="form.declared" label="Declarado" />
         </div>
@@ -481,6 +484,32 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
             </option>
           </select>
         </label>
+        <details
+          v-if="!isTradeMovement"
+          :open="Boolean(movement.declared)"
+          class="group border-line pbs-item border-t"
+          data-movement-more
+        >
+          <summary :class="summaryClass">
+            Más opciones
+            <svg
+              class="text-muted size-4 shrink-0 group-open:rotate-180 motion-safe:transition-transform motion-safe:duration-160"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </summary>
+          <div class="gap-sibling flex min-h-11 items-center justify-between">
+            <span class="text-[15px] font-bold">Declarado</span>
+            <NeonSwitch v-model="form.declared" label="Declarado" />
+          </div>
+        </details>
       </form>
 
       <template v-else>
@@ -539,9 +568,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
           class="group border-line pbs-item border-t"
           data-provenance-details
         >
-          <summary
-            class="outline-accent gap-item flex min-h-11 cursor-pointer list-none items-center justify-between rounded-xs text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden"
-          >
+          <summary :class="summaryClass">
             {{
               provenance.providerName ? `Datos de ${provenance.providerName}` : 'Plan y ejecución'
             }}
