@@ -133,7 +133,7 @@ describe('authentication middleware', () => {
     const context = makeContext({
       url: 'http://127.0.0.1/api/session',
       headers: { 'X-Test-User-Email': 'Tester@Example.test' },
-      env: { TEST_AUTH_ENABLED: 'true' },
+      env: { TEST_AUTH_ENABLED: 'true', BETTER_AUTH_URL: 'http://127.0.0.1:4321' },
     })
     const next = makeNext()
 
@@ -148,10 +148,16 @@ describe('authentication middleware', () => {
     expect(next).toHaveBeenCalledOnce()
   })
 
-  it('ignores the test identity header outside loopback', async () => {
+  // Behind the proxy Astro hands the app `http://localhost:<port>`, whatever the Host says.
+  it.each([
+    ['a deployed server', 'http://localhost:4321', 'https://finance.example.test'],
+    ['a server without a public origin', 'http://localhost:4321', ''],
+    ['a request from outside loopback', 'https://app.example.test', 'http://localhost:4321'],
+  ])('ignores the test identity header on %s', async (_case, requestOrigin, publicUrl) => {
     const context = makeContext({
+      url: `${requestOrigin}/api/session`,
       headers: { 'X-Test-User-Email': 'tester@example.test' },
-      env: { TEST_AUTH_ENABLED: 'true' },
+      env: { TEST_AUTH_ENABLED: 'true', BETTER_AUTH_URL: publicUrl },
     })
     const next = makeNext()
 

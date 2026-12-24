@@ -13,7 +13,7 @@ export function bitvavoHttpForRequest(
   if (
     principal.provider !== 'e2e-test-header' ||
     env.TEST_AUTH_ENABLED !== 'true' ||
-    !isLocalTestRequest(request)
+    !isLocalTestRequest(request, env)
   )
     return fetch
   return async () => {

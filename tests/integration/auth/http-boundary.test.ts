@@ -3,12 +3,18 @@ import { createTestDb, type TestDatabase } from '../server/setup'
 import type { Db } from '../../../src/db/client'
 import type { RuntimeEnv } from '../../../src/lib/server/runtime-env'
 import { createAuthentication } from '../../../src/lib/server/auth/better-auth'
-import { updateRegistrationPolicy } from '../../../src/db/repositories/authentication'
+import {
+  grantAdministrator,
+  updateRegistrationPolicy,
+} from '../../../src/db/repositories/authentication'
 import { onRequest } from '../../../src/middleware'
 import { GET as sessionRoute } from '../../../src/pages/api/session'
 import { POST as proofRoute } from '../../../src/pages/api/authentication-proof'
 import { consumeAuthenticationProof } from '../../../src/lib/server/auth/new-authentication'
-import { GET as administrationRoute } from '../../../src/pages/api/admin/registration'
+import {
+  GET as administrationRoute,
+  POST as administrationAction,
+} from '../../../src/pages/api/admin/registration'
 import { runWithDb } from '../../../src/db/database'
 
 let database: TestDatabase
@@ -102,6 +108,23 @@ it('resolves financial API identity from the authenticated session', async () =>
 it('rejects administrator actions for an admitted ordinary user', async () => {
   const { cookie } = await login('ordinary@example.com')
   expect((await api('/api/admin/registration', cookie)).status).toBe(403)
+})
+it('hands out invitation links on the public origin, not on the one Astro sees behind the proxy', async () => {
+  const { user } = await login('admin@example.com')
+  await runWithDb(database.db as unknown as Db, grantAdministrator(user.id))
+  const response = (await administrationAction({
+    request: new Request('http://localhost:4321/api/admin/registration', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'create' }),
+    }),
+    locals: {
+      runtimeEnv: { ...env, BETTER_AUTH_URL: 'https://finance.example.test' },
+      principal: { userId: user.id, isAdmin: true },
+    },
+  } as never)) as Response
+  const { url, token } = await response.json()
+  expect(url).toBe(`https://finance.example.test/login?invitation=${token}`)
 })
 it('rejects a revoked session at the financial API boundary', async () => {
   const { cookie } = await login('revoked@example.com')

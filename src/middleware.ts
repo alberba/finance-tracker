@@ -9,6 +9,7 @@ import { getRuntimeEnv, type RuntimeEnv } from './lib/server/runtime-env'
 import { initServerErrorTracking } from './lib/server/error-tracking'
 import { isPublicDemoNavigation } from './lib/server/demo-access'
 import { isMaintenanceMode, maintenanceResponse } from './lib/server/maintenance'
+import { publicOrigin } from './lib/server/public-origin'
 import {
   isLocalTestRequest,
   rejectUnsafeApiMutation,
@@ -16,7 +17,7 @@ import {
 } from './lib/server/request-security'
 import { runServer } from './lib/server/runtime'
 
-/** Test-only principal injection; requires TEST_AUTH_ENABLED and a loopback origin. */
+/** Test-only principal injection; requires TEST_AUTH_ENABLED and a loopback public origin. */
 export const TEST_USER_EMAIL_HEADER = 'X-Test-User-Email'
 export const TEST_AUTH_PROVIDER = 'e2e-test-header'
 
@@ -29,14 +30,6 @@ function jsonUnauthorized(message: string): Response {
 
 function isTestAuthEnabled(env: RuntimeEnv | undefined): boolean {
   return env?.TEST_AUTH_ENABLED === 'true'
-}
-
-function publicOrigin(env: RuntimeEnv | undefined): string | undefined {
-  try {
-    return env?.BETTER_AUTH_URL ? new URL(env.BETTER_AUTH_URL).origin : undefined
-  } catch {
-    return undefined
-  }
 }
 
 function wrongQueueIdentity(request: Request, pathname: string, userId: string): boolean {
@@ -82,7 +75,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   // The test identity header is inert unless both conditions hold. Cf-Access
   // headers are intentionally ignored and can never create a principal.
-  if (isTestAuthEnabled(env) && isLocalTestRequest(context.request)) {
+  if (isTestAuthEnabled(env) && isLocalTestRequest(context.request, env)) {
     const testEmail = context.request.headers.get(TEST_USER_EMAIL_HEADER)?.trim().toLowerCase()
     if (testEmail) {
       let testPrincipal: AuthPrincipal | undefined

@@ -3,6 +3,7 @@ import { runServer } from '../lib/server/runtime'
 import NeonAccessPage from '../neon/auth/NeonAccessPage.astro'
 import '../styles/global.css'
 import { getRuntimeEnv } from '../lib/server/runtime-env'
+import { publicOrigin } from '../lib/server/public-origin'
 import { getDb } from '../db/client'
 import { createAuthentication } from '../lib/server/auth/better-auth'
 import { registrationInvitation } from '../db/repositories/authentication'
@@ -37,7 +38,7 @@ if (invitation) {
     Astro.cookies.set('finance-invitation', invitation, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: Astro.url.protocol === 'https:',
+      secure: publicOrigin(env)?.startsWith('https:') ?? false,
       path: '/',
       maxAge: 86400,
     })
