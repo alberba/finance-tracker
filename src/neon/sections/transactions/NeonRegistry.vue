@@ -185,6 +185,7 @@ const months = computed(() =>
 // A long ledger comes in batches. It reaches the start of the month picked,
 // which the phone scrolls to; a filter starts again from the top.
 const batches = ref(1)
+const desktopFrame = useMediaQuery(FRAME_QUERY)
 const reachesMonth = ref(true)
 const rowLimit = computed(() => {
   const start = reachesMonth.value
@@ -207,9 +208,15 @@ watch(
   () => [ui.txYear, ui.txFilterMonth],
   () => {
     batches.value = 1
-    reachesMonth.value = true
+    // Only the phone scrolls to the month picked; on desktop the filtered list stays where it is.
+    reachesMonth.value = !filtering.value || !desktopFrame.value
   },
 )
+
+function showMore(): void {
+  batches.value += 1
+  hasFiltered.value = true
+}
 
 function revealOlder(): void {
   showOlder.value = true
@@ -434,7 +441,6 @@ function selectAllShown(): void {
 onBeforeUnmount(() => movementsStore.clearSelection())
 
 const reportOpen = ref(false)
-const desktopFrame = useMediaQuery(FRAME_QUERY)
 </script>
 
 <template>
@@ -483,11 +489,11 @@ const desktopFrame = useMediaQuery(FRAME_QUERY)
             :open-id="openId"
             :selecting="selecting"
             :selected-ids="ui.txSelectedIds"
-            :stagger-rows="staggerRows && !hasFiltered && batches === 1"
+            :stagger-rows="staggerRows && !hasFiltered"
             @open="openDetail"
             @toggle="movementsStore.setSelected($event, !ui.txSelectedIds.includes($event))"
             @select="selectRow"
-            @show-more="batches += 1"
+            @show-more="showMore"
             @show-older="revealOlder"
           />
           <NeonEmptyState v-else role="status">

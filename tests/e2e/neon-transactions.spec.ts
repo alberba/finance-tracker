@@ -214,6 +214,14 @@ test.describe('Movimientos', () => {
     await expect(tracker.transactionRows).toHaveCount(130)
     await expect(tracker.transactionRows.nth(100)).toBeFocused()
     await expect(section(page).getByRole('button', { name: /^Ver más/ })).toHaveCount(0)
+
+    // The rows already on screen do not come in again with the next search.
+    await tracker.transactionSearch.fill('e2e-tanda-')
+    await expect(tracker.transactionRows).toHaveCount(100)
+    const entering = await tracker.transactionRows.evaluateAll(
+      (rows) => rows.filter((row) => row.getAnimations({ subtree: true }).length > 0).length,
+    )
+    expect(entering).toBe(0)
   })
 
   test('exporta el informe de un periodo como PDF y CSV', async ({ page, tracker }) => {
