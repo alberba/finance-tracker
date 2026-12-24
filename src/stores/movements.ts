@@ -210,6 +210,14 @@ export const useMovementsStore = defineStore('movements', () => {
     })
   }
 
+  /** Publishes a movement just added to the State, which keeps it until it is queued. */
+  function queueCreate(movement: Transaction): Promise<boolean> {
+    const syncStore = useSyncStore()
+    return syncStore.queueShownMovements([movement.id], () =>
+      syncStore.runIntention(publishMovementCreate(movement.id, movement), false),
+    )
+  }
+
   /** A saving moves money between two different cash accounts. */
   function isValidSavingAccounts(input: {
     accountId: string
@@ -355,9 +363,7 @@ export const useMovementsStore = defineStore('movements', () => {
     financialStateStore.commitState((draft) => {
       draft.transactions.push(transaction)
     })
-    warnIfMovementNotSaved(
-      useSyncStore().runIntention(publishMovementCreate(transaction.id, transaction), false),
-    )
+    warnIfMovementNotSaved(queueCreate(transaction))
     return true
   }
 
@@ -559,7 +565,7 @@ export const useMovementsStore = defineStore('movements', () => {
     financialStateStore.commitState((draft) => {
       draft.transactions.push(restored)
     })
-    warnIfMovementNotSaved(useSyncStore().runIntention(publishMovementCreate(id, restored), false))
+    warnIfMovementNotSaved(queueCreate(restored))
     return id
   }
 
@@ -664,7 +670,11 @@ export const useMovementsStore = defineStore('movements', () => {
     generatedIds: readonly string[],
     subscriptionIds: Iterable<string>,
   ): Promise<void> {
-    if (!(await useSyncStore().runIntention(publishMovementsCreate(generatedIds), false))) {
+    const syncStore = useSyncStore()
+    const saved = await syncStore.queueShownMovements(generatedIds, () =>
+      syncStore.runIntention(publishMovementsCreate(generatedIds), false),
+    )
+    if (!saved) {
       showToast('No se pudo guardar el movimiento.')
     }
     for (const id of subscriptionIds) {

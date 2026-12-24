@@ -274,6 +274,8 @@ export const useSyncStore = defineStore('sync', () => {
   let rememberedQuotes: Record<string, RememberedQuote> = {}
   /** Settings on screen whose command is still on its way to the outbox, oldest first. */
   const unqueuedSettings = new Set<Partial<State>>()
+  /** Ids of movements just added to the State whose command is still on its way to the outbox. */
+  const unqueuedMovements = new Set<string>()
   let onReadable: (() => void) | null = null
   /** This page shows the device's copy and has not heard from the server yet. */
   const startupPending = shallowRef(false)
@@ -386,6 +388,24 @@ export const useSyncStore = defineStore('sync', () => {
     }
   }
 
+  /**
+   * Publishes movements the State already shows. Their command first waits for the account or
+   * instrument it references, and a render that lands in between (the answer to an earlier
+   * command, another device's change) dropped them from the State: the publication then took them
+   * for deleted by the user and the movement was lost.
+   */
+  async function queueShownMovements<A>(
+    ids: readonly string[],
+    write: () => Promise<A>,
+  ): Promise<A> {
+    for (const id of ids) unqueuedMovements.add(id)
+    try {
+      return await write()
+    } finally {
+      for (const id of ids) unqueuedMovements.delete(id)
+    }
+  }
+
   function identityHeaders(): Record<string, string> {
     return userId.value ? { 'X-Finance-User-Id': userId.value } : {}
   }
@@ -407,6 +427,7 @@ export const useSyncStore = defineStore('sync', () => {
       if (!readModel || detached) return
       // Read before the queue: a patch may reach it while it is being listed.
       const unqueued = [...unqueuedSettings]
+      const unqueuedIds = [...unqueuedMovements]
       const pending = yield* listOutbox()
       const projected = pending.length
         ? applyPendingCommands(
@@ -432,6 +453,16 @@ export const useSyncStore = defineStore('sync', () => {
       }
       for (const patch of new Set([...unqueued, ...unqueuedSettings]))
         Object.assign(nextState, patch)
+      // Taken from the State, not from a copy: one the user has deleted meanwhile stays deleted.
+      const keep = new Set([...unqueuedIds, ...unqueuedMovements])
+      for (const { id } of nextState.transactions) keep.delete(id)
+      const kept = financialStateStore.transactions.filter(({ id }) => keep.has(id))
+      if (kept.length) {
+        nextState.transactions.push(...kept)
+        nextState.transactions.sort(
+          (a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id),
+        )
+      }
       // The projection already normalized this state once; installing it
       // must not normalize it again (#605).
       financialStateStore.replaceState(nextState)
@@ -743,6 +774,7 @@ export const useSyncStore = defineStore('sync', () => {
     // Page-local link targets belong to the leaving session; a different user
     // must never inherit them (#487 review).
     resetLinkTargets()
+    unqueuedMovements.clear()
     readModel = null
     readModelEtag = null
     initialized = false
@@ -2193,6 +2225,7 @@ export const useSyncStore = defineStore('sync', () => {
     runEffect,
     runIntention,
     queueShownSettings,
+    queueShownMovements,
     runInstrumentLinkBackground,
     enqueueCommandEffect,
     publishMovementCommandsEffect,
