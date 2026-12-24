@@ -105,7 +105,7 @@ const month = computed(() => ui.investmentMonth)
 
 // The worst fall is measured on the TWR index and priced on the portfolio's
 // own value, whichever return the strip shows.
-const twr = computed(() => twrSeries(state.value, month.value))
+const twr = computed(() => twrSeries(state.value, month.value, marketStore.investmentToday))
 const simpleVm = computed(() =>
   method.value === 'simple'
     ? vm.value

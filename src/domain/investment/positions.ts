@@ -509,7 +509,7 @@ export function buildInvestmentToday(
 ): InvestmentToday {
   const year = Number(date.slice(0, 4))
   const month = asMonth(Number(date.slice(5, 7))) ?? 12
-  return { year, month, accounts: accountsAtMarket({ ...state, year }, month, { fxRates }) }
+  return { date, year, month, accounts: accountsAtMarket({ ...state, year }, month, { fxRates }) }
 }
 
 /**

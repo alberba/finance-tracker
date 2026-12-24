@@ -11,6 +11,7 @@ import {
   type AccountLedger,
 } from './account-ledger'
 import { twrLiquidityAccounts } from './calculations'
+import type { InvestmentToday } from './investment-today'
 
 // La rentabilidad por tiempo (TWR): la de cada tramo entre dos cierres,
 // encadenada. En cada tramo, Dietz modificado: lo que ganó la cartera entre el
@@ -22,7 +23,7 @@ import { twrLiquidityAccounts } from './calculations'
 // Límite conocido: un interés o un dividendo cobrado en una cuenta de liquidez
 // cuenta como dinero que entra, no como ganancia.
 
-/** A day the whole portfolio has a known value. */
+/** A day the whole portfolio has a known value: a close, or today. */
 interface ValuePoint {
   /** The month end it stands for (`monthEnd`). */
   at: number
@@ -109,30 +110,41 @@ function savedFlows(state: State, from: number, to: number, moved: number): Flow
 }
 
 /** The TWR index, 1 at the start, at every point the portfolio has a value. */
-function twrIndex(state: State): Array<ValuePoint & { index: number }> {
+function twrIndex(
+  state: State,
+  today: InvestmentToday | undefined,
+): Array<ValuePoint & { index: number }> {
   const ledgers = accountLedgers(state)
-  const portfolio = [
-    ...investmentLedgers(ledgers).map(([, ledger]) => ledger),
-    ...twrLiquidityAccounts(state).flatMap(({ id }) => ledgers.get(id) ?? []),
+  const accounts = [
+    ...investmentLedgers(ledgers),
+    ...twrLiquidityAccounts(state).flatMap(({ id }) => {
+      const ledger = ledgers.get(id)
+      return ledger ? [[id, ledger] as const] : []
+    }),
   ]
-  const points = [
-    ...new Map(
-      state.wealthSnapshots.map(({ year, month }) => {
-        const at = monthEnd(year, month)
-        return [at, { at, date: toSnapshotDate(year, month) }]
-      }),
-    ).values(),
-  ].toSorted((a, b) => a.at - b.at)
+  const todayAt = today ? monthEnd(today.year, today.month) : null
+  const closes = state.wealthSnapshots.map(({ year, month }) => {
+    const at = monthEnd(year, month)
+    return { at, date: toSnapshotDate(year, month) }
+  })
+  // Today closes the month in course, even one already closed.
+  const measured =
+    today && todayAt !== null ? [...closes, { at: todayAt, date: today.date }] : closes
+  const points = [...new Map(measured.map((point) => [point.at, point])).values()].toSorted(
+    (a, b) => a.at - b.at,
+  )
+  const accountValueAt = (id: string, ledger: AccountLedger, at: number) =>
+    (at === todayAt ? today?.accounts.get(id)?.value : undefined) ?? bookValue(ledger, at)
   const valueAt = (at: number) =>
-    round2(portfolio.reduce((sum, ledger) => sum + bookValue(ledger, at), 0))
+    round2(accounts.reduce((sum, [id, ledger]) => sum + accountValueAt(id, ledger, at), 0))
 
   function flowsOf(from: number, to: ValuePoint): Flow[] {
     // What a movement takes from one account and puts in another of the portfolio is no flow.
     const byMovement = new Map<string, Flow>()
     let joined = 0
-    for (const ledger of portfolio) {
+    for (const [id, ledger] of accounts) {
       if (joinsAt(ledger, to.at)) {
-        joined += bookValue(ledger, to.at) - bookValue(ledger, from)
+        joined += accountValueAt(id, ledger, to.at) - bookValue(ledger, from)
         continue
       }
       for (const { tx, at, amount } of ledger.moves) {
@@ -150,7 +162,7 @@ function twrIndex(state: State): Array<ValuePoint & { index: number }> {
   // The opening balances are what there was when the first year began.
   const firstAt = Math.min(
     ...points.map(({ at }) => at),
-    ...portfolio.flatMap(({ moves }) => moves.map(({ at }) => at).filter(Number.isFinite)),
+    ...accounts.flatMap(([, { moves }]) => moves.map(({ at }) => at).filter(Number.isFinite)),
   )
   let start = { at: ACCOUNT_START, date: `${Math.ceil(firstAt / 12) - 2}-12-31` }
   let index = 1
@@ -171,10 +183,11 @@ function twrIndex(state: State): Array<ValuePoint & { index: number }> {
  * The cumulative TWR in % at the opening of the year and at each month close
  * up to `month`, from the last close before the year. A month without its own
  * close keeps the last one before it, so a close that wasn't recorded doesn't
- * read as a fall to zero.
+ * read as a fall to zero. With `today`, the month in course is worth what the
+ * market says.
  */
-export function twrSeries(state: State, month: Month): number[] {
-  const points = twrIndex(state)
+export function twrSeries(state: State, month: Month, today?: InvestmentToday): number[] {
+  const points = twrIndex(state, today)
   const indexAt = (at: number) => points.findLast((point) => point.at <= at)?.index ?? 1
   // Everything lost before the year leaves nothing to compare with: it starts again.
   const base = indexAt(monthEnd(state.year, 0)) || 1

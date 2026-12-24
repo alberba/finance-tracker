@@ -115,6 +115,25 @@ describe('la inversión del mes en curso, a mercado', () => {
     expect(vm.accounts[0].evolution.map((point) => point.value)).toEqual([0, 1000, 1000, 1200])
   })
 
+  it('la TWR del mes en curso usa el valor de hoy y coincide con la simple sin más compras', () => {
+    // 1.000 € on 10 January, 1.050 € at the February close and 1.200 € today.
+    const twr = (wealthSnapshots: State['wealthSnapshots'], transactions?: Transaction[]) => {
+      const state = portfolio({ wealthSnapshots, ...(transactions && { transactions }) })
+      const today = buildInvestmentToday(state, { date: TODAY })
+      return buildInvestmentDashboardViewModel(state, 3, 'twr', today)
+    }
+
+    expect(twr([close(2, 1050)]).percentSeries[0].values.map(Math.round)).toEqual([0, 0, 5, 20])
+    // A close of the month in course gives way to the market, as in the rest of the cover.
+    expect(twr([close(2, 1050), close(3, 1050)]).displayReturn).toBeCloseTo(20, 6)
+    // 10 more at 100 € on 10 March are 10 of the 20 days gone: 350 € on 1.050 + 500 €.
+    const bought = twr(
+      [close(2, 1050)],
+      [trade('t1', '2026-01-10', 'vwce', 10, 100), trade('t2', '2026-03-10', 'vwce', 10, 100)],
+    )
+    expect(bought.displayReturn).toBeCloseTo((1.05 * (1 + 350 / 1550) - 1) * 100, 6)
+  })
+
   it('el cierre se reparte por lo que costó lo que se tiene, sin lo que ya se vendió entero', () => {
     // Held at the February close: 10 fund that cost 3.000 € and 10 VWCE that cost 1.000 €.
     // The fund is 3/4 of the 4.400 € of the close; the 10 bought at 100 € are gone.

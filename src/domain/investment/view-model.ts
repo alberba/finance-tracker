@@ -128,7 +128,7 @@ export function buildInvestmentDashboardViewModel(
   const investedTotal = investedAt(month)
   const portfolioValue = portfolioValueAt(month)
 
-  const twr = isTWR ? twrSeries(state, month) : []
+  const twr = isTWR ? twrSeries(state, month, today) : []
 
   const simpleReturn =
     investedTotal <= 0 ? 0 : ((portfolioValue - investedTotal) / investedTotal) * 100
