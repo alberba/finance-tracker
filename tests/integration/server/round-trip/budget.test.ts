@@ -291,7 +291,7 @@ describe('round trip: presupuesto y categorías', () => {
       trip.setOffline(false)
 
       expect((await trip.reload()).budgetCells).toMatchObject([{ id: 'otro', amount: 350 }])
-      expect(notice.textContent).toContain('se reaplicó')
+      expect(notice.textContent).toContain('se ha combinado con una versión más reciente')
     })
 
     it('la edición encolada tras el alta llega a la celda del otro', async () => {
@@ -305,7 +305,7 @@ describe('round trip: presupuesto y categorías', () => {
       release()
 
       expect((await trip.reload()).budgetCells).toMatchObject([{ id: 'otro', amount: 400 }])
-      expect(notice.textContent).toContain('se reaplicó')
+      expect(notice.textContent).toContain('se ha combinado con una versión más reciente')
     })
 
     it('una edición que aún nombra la celda propia llega a la que ya era del otro', async () => {
@@ -348,7 +348,7 @@ describe('round trip: presupuesto y categorías', () => {
         id: 'otro',
         balances: { banco: 3000 },
       })
-      expect(notice.textContent).toContain('se reaplicó')
+      expect(notice.textContent).toContain('se ha combinado con una versión más reciente')
     })
 
     it('volver a guardar la foto desde otra pestaña, que no sabe que ya es la del otro, no se pierde', async () => {
