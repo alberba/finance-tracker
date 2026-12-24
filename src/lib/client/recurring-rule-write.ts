@@ -712,11 +712,11 @@ function publishRuleRemoval(
       (data) => data.id === stored.rule.id,
     )
     if (queued) {
-      if (queued.attempts > 0) return 'blocked'
-      yield* syncStore.cancelPendingCreateEffect(
+      const cancelled = yield* syncStore.cancelPendingCreateEffect(
         'recurringRule',
         (data) => data.id === stored.rule.id,
       )
+      if (!cancelled) return 'blocked'
       yield* syncStore.completeIntentStepEffect(intentId, RULE_STEP)
       return 'completed'
     }

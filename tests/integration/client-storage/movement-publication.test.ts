@@ -3,12 +3,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import {
   acceptDurableIntent,
+  claimDurableIntentCommands,
   count,
   listAll,
   listDurableIntents,
   openStorage,
   publishMovementCommands,
   readMovementPublications,
+  recordFailure,
   wipeOutbox,
   type MovementPublicationInput,
   type TestStorage,
@@ -259,5 +261,86 @@ describe('disciplina de publicación de movimientos (#489)', () => {
     expect(await count(db)).toBe(0)
     const records = await readMovementPublications(db, ['movement-1'])
     expect(records.get('movement-1')).toMatchObject({ generation: 2, status: 'deleted' })
+  })
+
+  describe('con el alta ya enviada', () => {
+    const data = {
+      id: 'movement-1',
+      accountId: 'account-1',
+      categoryId: 'category-1',
+      type: 'expense',
+      date: '2026-01-15',
+      description: 'Cena',
+      amount: 40,
+      currency: 'EUR',
+    }
+    const create = (intent?: MovementPublicationInput['intent']) =>
+      input({ plan: { action: 'create', data }, type: 'expense', intent })
+    const edit = input({ plan: { action: 'update', patch: { amount: 55 } }, type: 'expense' })
+    const remove = input({ plan: { action: 'remove' }, type: 'expense' })
+    const seqs = async () => (await listAll(db)).map((entry) => entry.seq)
+
+    const SENT_FROM: Record<string, (act: (storage: TestStorage) => Promise<unknown>) => unknown> =
+      {
+        'en la misma página': async (act) => {
+          await claimDurableIntentCommands(db, await seqs(), 'tab-a')
+          await act(db)
+        },
+        'tras recargar': async (act) => {
+          await claimDurableIntentCommands(db, await seqs(), 'tab-a')
+          db.close()
+          db = await openStorage(USER_ID)
+          await act(db)
+        },
+        'desde otra pestaña': async (act) => {
+          const otherTab = await openStorage(USER_ID)
+          try {
+            await claimDurableIntentCommands(otherTab, await seqs(), 'tab-b')
+          } finally {
+            otherTab.close()
+          }
+          await act(db)
+        },
+        'con una entrada de la versión anterior que ya falló': async (act) => {
+          await recordFailure(db, (await seqs())[0], 'timeout')
+          await act(db)
+        },
+      }
+
+    it.each(Object.entries(SENT_FROM))('la edición viaja detrás, %s', async (_name, sent) => {
+      await publishMovementCommands(db, [create()])
+      await sent((storage) => publishMovementCommands(storage, [edit]))
+
+      expect((await listAll(db)).map((entry) => entry.command)).toMatchObject([
+        { action: 'create', data },
+        { action: 'update', entityId: 'movement-1', baseVersion: 1, patch: { amount: 55 } },
+      ])
+    })
+
+    it.each(Object.entries(SENT_FROM))('el borrado viaja detrás, %s', async (_name, sent) => {
+      await publishMovementCommands(db, [create()])
+      await sent((storage) => publishMovementCommands(storage, [remove]))
+
+      expect((await listAll(db)).map((entry) => entry.command)).toMatchObject([
+        { action: 'create', data },
+        { action: 'remove', entityId: 'movement-1', baseVersion: 1 },
+      ])
+    })
+
+    it('la edición no adelanta a un alta que otra pestaña tiene reclamada', async () => {
+      const accepted = await acceptDurableIntent(db, {
+        kind: 'pendingConfirmation',
+        ownerUserId: USER_ID,
+        targetIds: ['movement-1'],
+        payload: {},
+      })
+      await publishMovementCommands(db, [
+        create({ intentId: accepted.intent.id, step: 'movement-1' }),
+      ])
+      await claimDurableIntentCommands(db, await seqs(), 'tab-a')
+      await publishMovementCommands(db, [edit])
+
+      expect(await claimDurableIntentCommands(db, await seqs(), 'tab-b')).toEqual([])
+    })
   })
 })

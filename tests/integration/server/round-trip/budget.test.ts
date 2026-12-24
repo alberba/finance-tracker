@@ -71,6 +71,17 @@ describe('round trip: presupuesto y categorías', () => {
 
       expect(plannedAmount(reloaded.budgetCells, comidaId, year, 1)).toBe(300)
     })
+
+    it('dos cambios seguidos en una celda nueva conservan el último', async () => {
+      const { useBudgetStore } = await import('../../../../src/stores/budget')
+      const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
+      const { categories, year } = useFinancialStateStore().state
+      useBudgetStore().updateBudgetValue(categories[0]!.id, year, 1, 100)
+      useBudgetStore().updateBudgetValue(categories[0]!.id, year, 1, 150)
+
+      const { budgetCells } = await trip.reload()
+      expect(plannedAmount(budgetCells, categories[0]!.id, year, 1)).toBe(150)
+    })
   })
 
   describe('sin datos migrados', () => {

@@ -35,6 +35,7 @@ import {
   INTENT_PROGRESS_STORE,
   InvalidCommandError,
   MOVEMENT_PUBLICATIONS_STORE,
+  mayHaveLeft,
   parseOutboxCommand,
   requestToPromise,
   txDone,
@@ -50,8 +51,7 @@ import { ClientStorage, storageError, type ClientStorageError } from './storage'
 export type IntentPayloadValue = string | number | boolean | null
 export type IntentPayload = Record<string, IntentPayloadValue>
 
-export type DurableIntentKind =
-  'instrumentLink' | 'pendingConfirmation' | 'recurringRuleWrite'
+export type DurableIntentKind = 'instrumentLink' | 'pendingConfirmation' | 'recurringRuleWrite'
 export type DurableIntentState =
   'local-saved' | 'waiting' | 'sending' | 'confirmed' | 'failed' | 'partial' | 'discarded'
 export type IntentStepState =
@@ -720,8 +720,9 @@ async function hasQueuedOccurrence(
   store: IDBObjectStore,
   occurrence: { ruleId: string; dueDate: string },
 ): Promise<boolean> {
-  const entries = (await requestToPromise(store.getAll() as IDBRequest<OutboxEntry[]>)) as
-    | OutboxEntry[]
+  const entries = (await requestToPromise(
+    store.getAll() as IDBRequest<OutboxEntry[]>,
+  )) as OutboxEntry[]
   return entries.some((entry) => {
     const command = entry.command
     if (command.action !== 'create' || command.entityType !== 'pendingMovement') return false
@@ -731,23 +732,32 @@ async function hasQueuedOccurrence(
 }
 
 /**
- * Marks the commands a tab is about to send as `sending`. The read/write on a
+ * Claims the commands a tab is about to send and returns them as this
+ * transaction left them: that, and nothing read earlier, is what must be sent.
+ * Every claimed entry gets its `sentAt` here, so an edit either lands before
+ * (and is returned) or sees the entry as sent. The read/write on an intent's
  * step is the compare-and-set that keeps two tabs from publishing the same
  * outcome; the lease lets a restarted tab take over an abandoned claim. Plain
- * commands (no intent) are always claimable, exactly as before.
+ * commands (no intent) are always claimable. The claim stops at a command
+ * another tab holds: what follows may depend on it and must not overtake it.
  */
 export const claimIntentCommands = (
   seqs: readonly number[],
   writerId: string,
   now = Date.now(),
-): Effect.Effect<Set<number>, ClientStorageError, ClientStorage> =>
+): Effect.Effect<OutboxEntry[], ClientStorageError, ClientStorage> =>
   withQueueDb('No se pudo reclamar el envío de la vinculación.', async (db) => {
     const tx = db.transaction([COMMANDS_STORE, INTENT_PROGRESS_STORE], 'readwrite')
     const done = txDone(tx)
     done.catch(() => undefined)
     const commandStore = tx.objectStore(COMMANDS_STORE)
     const progressStore = tx.objectStore(INTENT_PROGRESS_STORE)
-    const claimable = new Set<number>()
+    const claimed: OutboxEntry[] = []
+    const claim = (entry: OutboxEntry): void => {
+      const sent = { ...entry, sentAt: entry.sentAt ?? new Date(now).toISOString() }
+      commandStore.put(sent)
+      claimed.push(sent)
+    }
     try {
       for (const seq of seqs) {
         const entry = (await requestToPromise(
@@ -755,7 +765,7 @@ export const claimIntentCommands = (
         )) as OutboxEntry | undefined
         if (!entry) continue
         if (!entry.intent) {
-          claimable.add(seq)
+          claim(entry)
           continue
         }
         const progress = (await requestToPromise(
@@ -770,7 +780,7 @@ export const claimIntentCommands = (
           progress.claimedAt &&
           now - Date.parse(progress.claimedAt) < INTENT_CLAIM_LEASE_MS
         )
-          continue
+          break
         progressStore.put({
           ...progress,
           state: 'sending',
@@ -778,10 +788,10 @@ export const claimIntentCommands = (
           claimedAt: new Date(now).toISOString(),
           updatedAt: new Date(now).toISOString(),
         } satisfies IntentProgressRecord)
-        claimable.add(seq)
+        claim(entry)
       }
       await done
-      return claimable
+      return claimed
     } catch (error) {
       abortQuietly(tx)
       throw error
@@ -949,14 +959,17 @@ function remapPendingPayload(
 } {
   let next = payload
   let changed = false
-  const pendingId = typeof payload.pendingId === 'string' && payload.pendingId ? payload.pendingId : null
+  const pendingId =
+    typeof payload.pendingId === 'string' && payload.pendingId ? payload.pendingId : null
   const mappedPendingId = pendingId ? (aliases.occurrences.get(pendingId) ?? pendingId) : null
   if (pendingId && mappedPendingId && mappedPendingId !== pendingId) {
     next = { ...next, pendingId: mappedPendingId }
     changed = true
   }
   const transactionId =
-    typeof payload.transactionId === 'string' && payload.transactionId ? payload.transactionId : null
+    typeof payload.transactionId === 'string' && payload.transactionId
+      ? payload.transactionId
+      : null
   const mappedTransactionId = transactionId
     ? (aliases.transactions.get(transactionId) ?? transactionId)
     : null
@@ -1121,11 +1134,7 @@ async function applyQueueAliases(
 }
 
 /** Deletes the commands an intent owns and settles all of its steps. */
-async function settleIntentSteps(
-  tx: IDBTransaction,
-  intentId: string,
-  now: string,
-): Promise<void> {
+async function settleIntentSteps(tx: IDBTransaction, intentId: string, now: string): Promise<void> {
   const commandStore = tx.objectStore(COMMANDS_STORE)
   const progressStore = tx.objectStore(INTENT_PROGRESS_STORE)
   const entries = (await requestToPromise(
@@ -1192,9 +1201,7 @@ async function applyResolutionBatch(
     const payload = intent.payload
     const rawPending =
       typeof payload.pendingId === 'string' && payload.pendingId ? payload.pendingId : null
-    const effectivePending = rawPending
-      ? (aliases.occurrences.get(rawPending) ?? rawPending)
-      : null
+    const effectivePending = rawPending ? (aliases.occurrences.get(rawPending) ?? rawPending) : null
     for (const record of records) {
       if (
         !record.resolution.transactionId ||
@@ -1336,9 +1343,7 @@ async function writeAdoption(
     const payload = candidate.payload
     const rawPending =
       typeof payload.pendingId === 'string' && payload.pendingId ? payload.pendingId : null
-    const effectivePending = rawPending
-      ? (aliases.occurrences.get(rawPending) ?? rawPending)
-      : null
+    const effectivePending = rawPending ? (aliases.occurrences.get(rawPending) ?? rawPending) : null
     const matchesResolvedOccurrence =
       input.resolution.transactionId !== null &&
       effectivePending !== null &&
@@ -1760,7 +1765,7 @@ export const completeIntentStep = (
         const entry = (await requestToPromise(
           tx.objectStore(COMMANDS_STORE).get(progress.seq) as IDBRequest<OutboxEntry | undefined>,
         )) as OutboxEntry | undefined
-        if (entry && entry.attempts === 0) tx.objectStore(COMMANDS_STORE).delete(entry.seq)
+        if (entry && !mayHaveLeft(entry)) tx.objectStore(COMMANDS_STORE).delete(entry.seq)
       }
       const now = new Date().toISOString()
       progressStore.put({
@@ -1959,7 +1964,7 @@ async function writeDiscard(
       cancelled += 1
       continue
     }
-    const sent = entry.attempts > 0 || step.claimedBy !== null || step.state === 'sending'
+    const sent = mayHaveLeft(entry) || step.claimedBy !== null || step.state === 'sending'
     if (sent) {
       progressStore.put({
         ...step,

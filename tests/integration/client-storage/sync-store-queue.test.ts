@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../src/scripts/demo-mode', () => ({ isDemoMode: vi.fn(() => false) }))
 
-import { listAll, openStorage } from '../../helpers/client-storage'
+import { listAll, openStorage, publishMovementCommands } from '../../helpers/client-storage'
 import { useFinancialStateStore } from '../../../src/stores/financial-state'
 import { useSettingsStore } from '../../../src/stores/settings'
 import { useSyncStore } from '../../../src/stores/sync'
@@ -158,6 +158,74 @@ describe('useSyncStore — queue never stays poisoned (audit §2)', () => {
     await vi.runOnlyPendingTimersAsync()
     await vi.waitFor(async () => expect(await queued()).toHaveLength(0))
     expect(calls).toBe(2)
+  })
+
+  it('envía la edición que llega entre leer la cola y reclamarla', async () => {
+    const amounts: unknown[] = []
+    onSync = (commands) => {
+      for (const command of commands as unknown as Array<Record<string, { amount?: number }>>) {
+        amounts.push((command.data ?? command.patch)?.amount)
+      }
+      return json({
+        results: commands.map((c) => ({ commandId: c.commandId, status: 'noop' })),
+        revision: 0,
+        halted: false,
+      })
+    }
+    const movement = {
+      movementId: 'movement-1',
+      origin: 'movement' as const,
+      type: 'expense',
+      instrumentId: null,
+      fingerprint: '',
+    }
+    const store = useSyncStore()
+    await store.init(userId)
+    const otherTab = await openStorage(userId)
+    try {
+      await publishMovementCommands(otherTab, [
+        {
+          ...movement,
+          plan: {
+            action: 'create',
+            data: {
+              id: 'movement-1',
+              accountId: 'account-1',
+              categoryId: 'category-1',
+              type: 'expense',
+              date: '2026-01-15',
+              description: 'Cena',
+              amount: 40,
+              currency: 'EUR',
+            },
+          },
+        },
+      ])
+      // La primera escritura del envío es el reclamo: la edición de la otra
+      // pestaña abre su transacción justo antes, así que IndexedDB la aplica primero.
+      const transaction = IDBDatabase.prototype.transaction
+      let edited: Promise<unknown> | null = null
+      vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
+        this: IDBDatabase,
+        stores,
+        mode,
+      ) {
+        if (!edited && mode === 'readwrite' && this.name.includes('outbox')) {
+          edited = Promise.resolve()
+          edited = publishMovementCommands(otherTab, [
+            { ...movement, plan: { action: 'update', patch: { amount: 55 } } },
+          ])
+        }
+        return transaction.call(this, stores, mode)
+      })
+      await store.flush()
+
+      expect(await edited).toMatchObject([{ outcome: 'published' }])
+      await vi.waitFor(async () => expect(await queued()).toHaveLength(0))
+      expect(amounts.at(-1)).toBe(55)
+    } finally {
+      otherTab.close()
+    }
   })
 
   it('ignores pulled changes for stores the local cache does not have (userSettings)', async () => {

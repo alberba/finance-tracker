@@ -121,6 +121,88 @@ describe('round trip: shared movement commands (#263)', () => {
 
   afterEach(() => trip.cleanup())
 
+  describe('un cambio sobre un movimiento cuya alta ya salió llega al servidor', () => {
+    const hasCreate = (commands: unknown[]) =>
+      commands.some((command) => (command as { action: string }).action === 'create')
+
+    function addDinner(): void {
+      useMovementsStore().addTransaction({
+        date: '2026-09-12',
+        month: 9,
+        type: 'expense',
+        description: 'Cena',
+        accountId,
+        categoryId: categoryIds.Ocio,
+        amount: 40,
+      })
+    }
+
+    const MOMENTS: Record<string, (act: () => void) => Promise<void>> = {
+      'con el alta en camino': async (act) => {
+        const gate = trip.holdSync(hasCreate)
+        addDinner()
+        await gate.entered
+        const queued = JSON.stringify(await trip.pending())
+        act()
+        await vi.waitFor(async () => expect(JSON.stringify(await trip.pending())).not.toBe(queued))
+        gate.release()
+      },
+      'tras recargar con la respuesta del alta perdida': async (act) => {
+        trip.loseNextResponse()
+        addDinner()
+        await vi.waitFor(() => expect(trip.syncStore.syncStatus).toBe('error'))
+        trip.setOffline(true)
+        await trip.reboot()
+        act()
+        await trip.reloadOffline()
+        trip.setOffline(false)
+      },
+      'con el alta aceptada y sin releer': async (act) => {
+        trip.failChangesAfterNextSync()
+        addDinner()
+        // El `State` aún no ha visto la versión que confirma el servidor.
+        const seen = useFinancialStateStore().transactions[0]
+        await vi.waitFor(async () => {
+          expect(trip.commandBatches().some(hasCreate)).toBe(true)
+          expect(await trip.pending()).toHaveLength(0)
+        })
+        useFinancialStateStore().commitState((draft) => {
+          draft.transactions = [{ ...seen }]
+        })
+        act()
+        trip.setChangesFailing(false)
+      },
+    }
+    const moments = Object.entries(MOMENTS)
+
+    it.each(moments)('editarlo, %s', async (_moment, during) => {
+      await during(() => {
+        const { id } = useFinancialStateStore().transactions[0]
+        useMovementsStore().saveEdit(id, {
+          date: '2026-09-12',
+          accountId,
+          type: 'expense',
+          categoryId: categoryIds.Ocio,
+          description: 'Cena corregida',
+          amount: '55',
+        })
+      })
+
+      const { transactions: reloaded } = await trip.reload()
+      expect(reloaded.map(({ description, amount }) => [description, amount])).toEqual([
+        ['Cena corregida', 55],
+      ])
+    })
+
+    it.each(moments)('borrarlo, %s', async (_moment, during) => {
+      await during(() => {
+        useMovementsStore().deleteTransaction(useFinancialStateStore().transactions[0].id)
+      })
+
+      expect((await trip.reload()).transactions).toEqual([])
+    })
+  })
+
   it('keeps the accounting month chosen apart from the date after sync and reload (#337)', async () => {
     expect(
       useMovementsStore().addTransaction({
