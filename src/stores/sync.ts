@@ -29,6 +29,7 @@ import {
   recordFailure,
   amendPendingCreate,
   type OutboxCommandInput,
+  type EditContext,
   type OutboxEntry,
   type PendingCreateMatch,
 } from '../lib/client/outbox'
@@ -1086,14 +1087,14 @@ export const useSyncStore = defineStore('sync', () => {
    */
   function enqueueCommandEffect(
     command: OutboxCommandInput,
-    seen?: Record<string, unknown>,
+    context?: EditContext,
   ): SyncEffect<OutboxEntry | null, InvalidCommandError | ClientStorageError> {
     return Effect.gen(function* () {
       if (!isReady()) return null
       const canonical = 'entityId' in command ? adoptedIds.get(command.entityId) : undefined
       const entry = yield* enqueue(
         canonical ? ({ ...command, entityId: canonical } as OutboxCommandInput) : command,
-        seen,
+        context,
       )
       showsQueued = true
       pendingCount.value = yield* countDurableWork().pipe(
@@ -1988,6 +1989,9 @@ export const useSyncStore = defineStore('sync', () => {
               instrumentId: entry.publication.instrumentId,
               generation: entry.publication.generation,
             })
+          } else if (entry.automatic) {
+            plainAcked.push(entry.seq)
+            syncAgainRequested = true
           } else if (command.action === 'update' || command.action === 'remove') {
             noticed = true
             combined =

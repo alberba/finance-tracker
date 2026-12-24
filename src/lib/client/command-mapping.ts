@@ -87,7 +87,12 @@ import type { InvestmentGrouping } from '../investment-grouping'
 import { useSyncStore } from '../../stores/sync'
 import type { SyncEntityType } from '../server/sync/command-schemas'
 import { newId } from './ids'
-import { CREATED_VERSION, InvalidCommandError, type PendingCreateMatch } from './outbox'
+import {
+  CREATED_VERSION,
+  InvalidCommandError,
+  type EditContext,
+  type PendingCreateMatch,
+} from './outbox'
 import type { ClientRuntimeServices } from './runtime'
 import type { ClientStorageError } from './storage'
 
@@ -173,7 +178,7 @@ function enqueueUpdate(
   entityType: SyncEntityType,
   ref: { entityId: string; version: number },
   patch: JsonRecord,
-  seen?: JsonRecord,
+  context?: EditContext,
 ): Effect.Effect<unknown, IntentionError, ClientRuntimeServices> {
   return syncStore.enqueueCommandEffect(
     {
@@ -183,7 +188,7 @@ function enqueueUpdate(
       baseVersion: ref.version,
       patch,
     },
-    seen,
+    context,
   )
 }
 
@@ -287,13 +292,13 @@ export function syncUpdate(
   localId: string,
   patch: JsonRecord,
   version?: number,
-  seen?: JsonRecord,
+  context?: EditContext,
 ): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   const syncStore = useSyncStore()
   return Effect.gen(function* () {
     if (typeof version === 'number') {
       return Boolean(
-        yield* enqueueUpdate(syncStore, entityType, { entityId: localId, version }, patch, seen),
+        yield* enqueueUpdate(syncStore, entityType, { entityId: localId, version }, patch, context),
       )
     }
     const matches = identityMatch(localId)
@@ -304,7 +309,7 @@ export function syncUpdate(
     // Asked again: the create may have left meanwhile, and then it refuses the patch.
     if ((yield* syncStore.sentCreateIdEffect(entityType, matches)) !== null) {
       const created = { entityId: localId, version: CREATED_VERSION }
-      return Boolean(yield* enqueueUpdate(syncStore, entityType, created, patch, seen))
+      return Boolean(yield* enqueueUpdate(syncStore, entityType, created, patch, context))
     }
     warn(entityType, localId, 'actualizar')
     return false
@@ -315,11 +320,11 @@ export function syncUpdate(
 export function syncChanges(
   entityType: SyncEntityType,
   localId: string,
-  { patch, seen }: FieldChanges,
+  { patch, ...context }: FieldChanges & EditContext,
   version?: number,
 ): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   if (Object.keys(patch).length === 0) return Effect.succeed(true)
-  return syncUpdate(entityType, localId, patch, version, seen)
+  return syncUpdate(entityType, localId, patch, version, context)
 }
 
 /**
@@ -387,7 +392,7 @@ export function syncUpsertByKey(
   matches: EntityMatch,
   data: JsonRecord,
   updateData: JsonRecord = data,
-  seen?: JsonRecord,
+  context?: EditContext,
 ): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
   const syncStore = useSyncStore()
   return Effect.gen(function* () {
@@ -397,7 +402,7 @@ export function syncUpsertByKey(
         entityType,
         { entityId: existing.id, version: existing.version },
         updateData,
-        seen,
+        context,
       )
       return
     }
@@ -408,7 +413,7 @@ export function syncUpsertByKey(
     const sentId = yield* syncStore.sentCreateIdEffect(entityType, matches)
     if (sentId !== null) {
       const created = { entityId: sentId, version: CREATED_VERSION }
-      yield* enqueueUpdate(syncStore, entityType, created, updateData, seen)
+      yield* enqueueUpdate(syncStore, entityType, created, updateData, context)
       return
     }
     yield* syncCreate(entityType, newId(), data)

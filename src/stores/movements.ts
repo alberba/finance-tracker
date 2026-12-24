@@ -737,7 +737,12 @@ export const useMovementsStore = defineStore('movements', () => {
         showToast('No se pudo guardar el movimiento.')
       }
       for (const known of subscriptions) {
-        if (!(await syncStore.runIntention(publishSubscriptionUpdate(known), false))) {
+        if (
+          !(await syncStore.runIntention(
+            publishSubscriptionUpdate(known, { automatic: true }),
+            false,
+          ))
+        ) {
           showToast('No se pudo guardar la suscripción.')
         }
       }

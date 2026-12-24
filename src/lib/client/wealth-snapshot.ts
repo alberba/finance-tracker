@@ -56,9 +56,11 @@ export function publishWealthSnapshotSave(
       { ...key, balances },
       { balanceChanges },
       {
-        balanceChanges: edits
-          .filter((edit) => !edit.filled)
-          .map((edit) => ({ accountId: edit.id, balance: known.balances[edit.id] ?? null })),
+        seen: {
+          balanceChanges: edits
+            .filter((edit) => !edit.filled)
+            .map((edit) => ({ accountId: edit.id, balance: known.balances[edit.id] ?? null })),
+        },
       },
     )
   })

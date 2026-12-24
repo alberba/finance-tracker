@@ -35,6 +35,7 @@ import {
   INTENT_PROGRESS_STORE,
   InvalidCommandError,
   MOVEMENT_PUBLICATIONS_STORE,
+  editContextOf,
   generateCommandId,
   isRebasable,
   mayHaveLeft,
@@ -1559,7 +1560,7 @@ async function readdressToOwnEdits(
       command: { ...command, commandId: generateCommandId(), baseVersion: edit.version },
       enqueuedAt: entry.enqueuedAt,
       attempts: 0,
-      ...(entry.seen ? { seen: entry.seen } : {}),
+      ...editContextOf(entry),
     } satisfies OutboxEntry)
   }
 }

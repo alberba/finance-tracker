@@ -65,7 +65,27 @@ export interface OutboxPublication {
   instrumentId: string
 }
 
-export interface OutboxEntry {
+/** Client-only: what the queue needs to know of an edit if it conflicts. */
+export interface EditContext {
+  /**
+   * What this edit's fields held when the person made it, named as in its patch. Tells
+   * whether a conflict was over the same thing or over another field.
+   */
+  seen?: Record<string, unknown>
+  /**
+   * The app made this edit, not the person: a conflict drops it, and the app works it out again
+   * from what the other device left.
+   */
+  automatic?: true
+}
+
+/** The context an entry keeps when its command is written again. */
+export const editContextOf = ({ seen, automatic }: EditContext): EditContext => ({
+  ...(seen ? { seen } : {}),
+  ...(automatic ? { automatic } : {}),
+})
+
+export interface OutboxEntry extends EditContext {
   seq: number
   command: SyncCommandInput
   enqueuedAt: string
@@ -84,11 +104,6 @@ export interface OutboxEntry {
    * wire contract is untouched.
    */
   intent?: OutboxIntentRef
-  /**
-   * Client-only: what this edit's fields held when the person made it, named as in its patch. Tells
-   * whether a conflict was over the same thing or over another field.
-   */
-  seen?: Record<string, unknown>
   /** Client-only: this edit goes with an `onlyIfMissing` create, and is dropped if that did nothing. */
   onlyIfCreated?: boolean
 }
@@ -377,7 +392,7 @@ function createdKey({ entityType, data }: CreateCommand): string | null {
  */
 export const enqueue = (
   command: OutboxCommandInput,
-  seen?: Record<string, unknown>,
+  context: EditContext = {},
 ): Effect.Effect<OutboxEntry, InvalidCommandError | ClientStorageError, ClientStorage> =>
   Effect.gen(function* () {
     const parsed = yield* Effect.try({
@@ -392,7 +407,7 @@ export const enqueue = (
       command: parsed,
       enqueuedAt: new Date().toISOString(),
       attempts: 0,
-      ...(seen ? { seen } : {}),
+      ...editContextOf(context),
     }
 
     return yield* withOutbox('No se pudo encolar el comando.', async (db) => {
@@ -592,7 +607,7 @@ export const rebase = (
             } as SyncCommandInput,
             enqueuedAt: existing.enqueuedAt,
             attempts: 0,
-            ...(existing.seen ? { seen: existing.seen } : {}),
+            ...editContextOf(existing),
           } satisfies OutboxEntry)
         }
         await txDone(tx)

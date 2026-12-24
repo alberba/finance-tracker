@@ -240,6 +240,64 @@ describe('round trip: dos dispositivos cambian lo mismo', () => {
     )
   })
 
+  it('una suscripción que pasa a anual conserva su próximo cobro aunque el otro lo adelantara un mes', async () => {
+    const [{ name, amount, accountId, categoryId, nextChargeDate }] =
+      useFinancialStateStore().subscriptions
+    await offline(() =>
+      useMovementsStore().updateSubscription('cuota', {
+        name,
+        amount,
+        accountId,
+        categoryId: categoryId!,
+        nextChargeDate,
+        frequency: 'yearly',
+      }),
+    )
+    await otherDevice('subscription', 'cuota', { nextChargeDate: '2026-09-01' })
+
+    expect((await reconnect()).subscriptions).toContainEqual(
+      expect.objectContaining({ id: 'cuota', frequency: 'yearly', nextChargeDate: '2026-08-01' }),
+    )
+  })
+
+  describe('el avance automático de una suscripción', () => {
+    /** The app reaches the charge date without a connection: the charge and the next date wait. */
+    async function advanceOffline(): Promise<void> {
+      vi.setSystemTime(new Date('2026-08-02T10:00:00'))
+      await offline(() => void useMovementsStore().refreshSubscriptions(), 2)
+    }
+
+    it('no pisa la fecha y la frecuencia que eligió el otro, ni avisa', async () => {
+      await advanceOffline()
+      await otherDevice('subscription', 'cuota', {
+        frequency: 'yearly',
+        startDate: '2026-08-20',
+        nextChargeDate: '2026-08-20',
+      })
+
+      expect((await reconnect()).subscriptions).toContainEqual(
+        expect.objectContaining({
+          id: 'cuota',
+          frequency: 'yearly',
+          nextChargeDate: '2026-08-20',
+        }),
+      )
+      expect(toast.textContent).not.toContain('una versión más reciente')
+    })
+
+    it('se recalcula al arrancar, sin repetir el gasto, si el otro cambió solo el importe', async () => {
+      await advanceOffline()
+      await otherDevice('subscription', 'cuota', { amount: 12 })
+
+      await reconnect()
+      const state = await trip.reload()
+      expect(state.subscriptions).toContainEqual(
+        expect.objectContaining({ id: 'cuota', amount: 12, nextChargeDate: '2026-09-01' }),
+      )
+      expect(state.transactions.filter((row) => row.date === '2026-08-01')).toHaveLength(1)
+    })
+  })
+
   describe('el cierre de un mes', () => {
     const close = (edits: Parameters<ReturnType<typeof useWealthStore>['saveSnapshot']>[0]) =>
       useWealthStore().saveSnapshot(edits, { notify: false, year: YEAR, month: 6 })

@@ -69,9 +69,17 @@ export function publishSubscriptionCreate(
   })
 }
 
-/** Publishes what changed in the subscription since `known`. */
+/** The next charge follows from the other two. */
+const SCHEDULE = ['frequency', 'startDate', 'nextChargeDate']
+
+/**
+ * Publishes what changed in the subscription since `known`. The person's edit sends the schedule as
+ * a whole. The app's own (`automatic`) only moves the dates on, and gives way to any other change:
+ * the next startup works them out again.
+ */
 export function publishSubscriptionUpdate(
   known: Subscription,
+  { automatic = false } = {},
 ): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     const { id } = known
@@ -81,10 +89,11 @@ export function publishSubscriptionUpdate(
     const data = yield* subscriptionData(subscription)
     if (!liveSubscription(id)) return true
     if (!data) return false
+    const changes = changedFields(data, subscriptionFields(known), automatic ? [] : [SCHEDULE])
     return yield* syncChanges(
       'subscription',
       id,
-      changedFields(data, subscriptionFields(known)),
+      automatic ? { ...changes, automatic } : changes,
       version,
     )
   })
