@@ -94,6 +94,12 @@ export const mayHaveLeft = (entry: OutboxEntry): boolean =>
   entry.sentAt !== undefined || entry.attempts > 0
 
 /**
+ * Whether the queue may move this command to a newer version as it is. One that belongs to a link
+ * or an intent is rebuilt by its owner from the current row instead.
+ */
+export const isRebasable = (entry: OutboxEntry): boolean => !entry.intent && !entry.publication
+
+/**
  * The version a row has when its `create` is applied: what a person who changes a row they have
  * just added is looking at. If another device got there first, it conflicts and is rebased.
  */

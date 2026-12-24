@@ -80,6 +80,12 @@ versión que dejó su `create`; por eso esos cambios tampoco viajan en el mismo 
 vive en `SLOTS` (`src/domain/goals/view-model.ts`); un slot sin fila del servidor se lee como no
 definido y no cuenta en los ritmos ni en el Dashboard. No se inventan importes.
 
+**Dos ediciones seguidas de la misma fila no chocan entre sí.** Ambas nacen sobre la versión que se
+veía, así que nunca viajan en el mismo envío: al confirmarse la primera, la misma transacción que la
+retira pasa las que esperaban sobre esa versión a la que ha dejado (`appliedEdits`). Si otro
+dispositivo cambia la fila entre medias, el conflicto es real: se reaplica y se avisa. Los comandos
+de una intención o de un vínculo no se mueven así; los reconstruye su dueño.
+
 ## Integraciones externas
 
 El flujo completo —adaptador de proveedor, Registro externo, conciliación, vínculo de procedencia
@@ -134,6 +140,11 @@ incorporan a ella antes de retirar el comando. Si algo se interrumpe entre media
 comando (mismo `commandId` y contenido) queda para un reenvío idempotente; solo un contenido
 nuevo o un reintento explícito tras un rechazo definitivo usan un `commandId` nuevo, conservando
 la identidad de la entidad.
+
+El cursor puede ir por delante del modelo guardado: cuando lo recibido ya estaba, avanza solo él
+(`advanceReadModel`), y únicamente sobre la copia que guardó esta pestaña. Con varios lotes por
+enviar, el `State` se reconstruye al final; hasta entonces las filas confirmadas toman solo su
+versión nueva, que es la base de la siguiente edición.
 
 El arranque enseña primero esa caché y habla con el servidor después: la página trae la identidad
 (`src/lib/client/page-identity.ts`), `init` avisa con `onReadable` en cuanto lo local está en el
