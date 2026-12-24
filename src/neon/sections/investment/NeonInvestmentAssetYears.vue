@@ -151,10 +151,14 @@ watch(
         </span>
       </div>
       <ul class="m-0 list-none p-0">
-        <li v-for="row in year.rows" :key="row.id" class="border-line relative border-bs">
+        <li
+          v-for="row in year.rows"
+          :key="row.id"
+          class="border-line relative grid grid-cols-1 border-bs"
+        >
           <button
             type="button"
-            class="text-text outline-accent -mx-sibling gap-x-sibling gap-y-bond px-sibling py-item grid min-h-14 w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center text-start [grid-template-areas:'i_d_t'_'i_m_f'] focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[background-color,box-shadow] motion-safe:duration-200 motion-safe:ease-out @xl/moves:grid-cols-[auto_4.5rem_minmax(0,1fr)_auto_auto] @xl/moves:[grid-template-areas:'i_d_m_f_t']"
+            class="text-text outline-accent -mx-sibling gap-x-sibling gap-y-bond px-sibling py-item grid min-h-14 grid-cols-[auto_minmax(0,1fr)_auto] items-center text-start [grid-template-areas:'i_d_t'_'i_m_f'] focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-[background-color,box-shadow] motion-safe:duration-200 motion-safe:ease-out @xl/moves:grid-cols-[auto_4.5rem_minmax(0,1fr)_auto_auto] @xl/moves:[grid-template-areas:'i_d_m_f_t']"
             :class="
               openId === row.id || isSelected(row.id)
                 ? 'bg-panel2 shadow-[inset_3px_0_0_var(--color-accent)]'
