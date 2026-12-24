@@ -377,9 +377,6 @@ function amountInType(tx: Transaction): number {
   return isTrade(tx.type) ? amount : Math.abs(amount)
 }
 
-/** A type's total as read; adding 0 leaves no −0 to write. */
-const totalText = (total: number, currency: string) => formatMoney(round2(total) + 0, currency)
-
 /**
  * The aside's figure for the movements of the month that pass the filters:
  * the net when every type shows, the total of the chosen type otherwise.
@@ -397,7 +394,7 @@ export function filterSummary(
     return { label: 'Neto del filtro', total: formatSignedMoney(net, currency), count }
   }
   const total = rows.reduce((sum, tx) => sum + amountInType(tx), 0)
-  return { label: 'Total filtrado', total: totalText(total, currency), count }
+  return { label: 'Total filtrado', total: formatMoney(round2(total), currency), count }
 }
 
 export interface BreakdownRow {
@@ -455,7 +452,7 @@ export function categoryBreakdown(
           categoryId,
           name,
           count: plural(counts.get(categoryId ?? '') ?? 0, 'movimiento', 'movimientos'),
-          amount: totalText(amount, currency),
+          amount: formatMoney(round2(amount), currency),
           share: share === null ? '' : formatPercent(share, { digits: 1 }),
           width: share === null ? null : Math.round(share * 10) / 10,
         }
