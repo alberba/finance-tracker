@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures'
 
 /** Datos in the mobile frame: what the desktop spec (`neon-data.spec.ts`) can't see. */
-test('la barra inferior no tapa los botones de empezar de cero, en ninguno de los dos pasos', async ({
+test('nada tapa los botones de empezar de cero, en ninguno de los dos pasos', async ({
   page,
   tracker,
 }) => {
@@ -30,4 +30,5 @@ test('la barra inferior no tapa los botones de empezar de cero, en ninguno de lo
   await page.getByRole('button', { name: 'Descargar copia' }).click()
   await download
   await expect.poll(() => clearOfBar('Ya la tengo, borrar')).toBe(true)
+  await expect(tracker.toast).toBeHidden({ timeout: 1 })
 })

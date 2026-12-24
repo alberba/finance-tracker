@@ -145,6 +145,8 @@ describe('round trip: empezar de cero', () => {
     await seedMovements(currentDb, other.id)
 
     const revision = await downloadBackup()
+    // On a phone a toast would cover the button of the second step.
+    expect(toast()).toBeFalsy()
     expect(await movements()).toHaveLength(1)
     expect(await deleteAll(revision)).toBe('deleted')
 

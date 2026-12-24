@@ -63,6 +63,10 @@ export const useDataStore = defineStore('data', () => {
   const backsUpServerData = !isDemoMode()
 
   /** Resolves to whether the file was produced; the toast already says why not. */
+  function downloadServerBackup(backup: string): void {
+    downloadBlob(backup, 'application/json', `finance-tracker-${todayISO()}.json`)
+  }
+
   async function exportJson(): Promise<boolean> {
     if (backsUpServerData) {
       const result = await runClientHttp(fetchBackup())
@@ -70,8 +74,7 @@ export const useDataStore = defineStore('data', () => {
         showToast(`No se pudo exportar: ${result.error}`)
         return false
       }
-      const day = todayISO()
-      downloadBlob(result.value, 'application/json', `finance-tracker-${day}.json`)
+      downloadServerBackup(result.value)
       showToast('JSON exportado.')
       return true
     }
@@ -188,9 +191,13 @@ export const useDataStore = defineStore('data', () => {
   async function downloadFreshBackup(): Promise<number | null> {
     if (!canStartFresh || !(await sendEverything())) return null
     const { revision } = useSyncStore()
-    if (await exportJson().catch(() => false)) return revision
-    showToast('No se pudo descargar la copia.')
-    return null
+    const backup = await runClientHttp(fetchBackup())
+    if (!backup.ok) {
+      showToast('No se pudo descargar la copia.')
+      return null
+    }
+    downloadServerBackup(backup.value)
+    return revision
   }
 
   /** Second step: deletes everything, unless something changed since that backup (`stale`). */

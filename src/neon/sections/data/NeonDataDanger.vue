@@ -24,16 +24,18 @@ const consequence = computed(() => {
     : 'Se descargará una copia y se borrarán todos tus datos y las claves de tus conexiones.'
 })
 
-/** The panel is taller than the button it replaces: on a phone it opens under the bottom bar. */
-async function open(): Promise<void> {
+function open(): Promise<void> {
   confirming.value = true
-  await nextTick()
-  panel.value?.scrollIntoView({ block: 'center' })
-  focusPanel()
+  return showStep()
 }
 
-/** Each step replaces the button that had the focus. */
-function focusPanel(): void {
+/**
+ * Each step replaces the button that had the focus with a taller block, which
+ * on a phone would end under the bottom bar.
+ */
+async function showStep(): Promise<void> {
+  await nextTick()
+  panel.value?.scrollIntoView({ block: 'center' })
   panel.value?.focus({ preventScroll: true })
 }
 
@@ -47,7 +49,7 @@ async function downloadBackup(): Promise<void> {
   working.value = true
   backupRevision.value = await dataStore.downloadFreshBackup()
   working.value = false
-  focusPanel()
+  await showStep()
 }
 
 async function deleteAll(revision: number): Promise<void> {
@@ -57,7 +59,7 @@ async function deleteAll(revision: number): Promise<void> {
   if (result !== 'stale') return
   backupRevision.value = null
   outdated.value = true
-  focusPanel()
+  await showStep()
 }
 </script>
 
