@@ -45,6 +45,7 @@ import {
 import {
   createEntity,
   findCreateDuplicate,
+  findSameEntity,
   loadEntity,
   removeEntity,
   removalChangesFor,
@@ -52,6 +53,7 @@ import {
   updateEntity,
   type VersionedEntityRow,
 } from './entity-registry'
+import { safeParse } from '../../schema'
 import { recordSyncChange, recordSyncChanges, type RecordSyncChangeInput } from './record-change'
 import {
   resolveOccurrenceWithinTransaction,
@@ -181,6 +183,17 @@ function rejectInvalidPayload(
   }
 }
 
+/** The part of a create an update accepts: neither its id nor a budget cell's key is editable. */
+function editableFields(
+  entityType: SyncEntityType,
+  data: Record<string, unknown>,
+): Record<string, unknown> {
+  const parsed = safeParse(entityUpdateSchemas[entityType].schema, data, {
+    onExcessProperty: 'ignore',
+  })
+  return parsed.success ? parsed.data : data
+}
+
 /** Runs the actual mutation for one command inside an already-open transaction. */
 function performMutation(
   userId: string,
@@ -307,6 +320,19 @@ function performMutation(
         // surfacing a unique-constraint 500.
         const duplicate = yield* findCreateDuplicate(userId, command.entityType, parsed)
         if (duplicate) return duplicateCreateOutcome(command.entityType, duplicate)
+        // Another device already created this same entity (a budget cell, a month's
+        // snapshot): the create is an edit of that row, and its id is the canonical one.
+        const same = yield* findSameEntity(userId, command.entityType, parsed)
+        if (same) {
+          return yield* performMutation(userId, {
+            commandId: command.commandId,
+            action: 'update',
+            entityType: command.entityType,
+            entityId: same.id,
+            baseVersion: same.version,
+            patch: editableFields(command.entityType, parsed),
+          })
+        }
         const createdExit = yield* Effect.exit(createEntity(userId, command.entityType, parsed))
         if (Exit.isFailure(createdExit)) {
           const failure = Cause.squash(createdExit.cause)
