@@ -5,13 +5,15 @@
  * are kept.
  *
  * `revision` is the one the user's backup was taken at. If the data has changed
- * since, nothing is deleted: the backup would not have that change.
+ * since, nothing is deleted: the backup would not have that change. Nor is it
+ * if that backup could not be imported again.
  */
 
 import type { APIRoute } from 'astro'
 import { getDb } from '../../../db/client'
 import * as integrationCredentialsRepository from '../../../db/repositories/integration-credentials'
 import * as syncRepository from '../../../db/repositories/sync'
+import { assertBackupRestorable, InvalidBackupError } from '../../../lib/server/data-backup'
 import { initializeNewUser } from '../../../lib/server/initialize-new-user'
 import { recordSyncChange } from '../../../lib/server/sync/record-change'
 import { jsonResponse, requirePrincipal, withApiErrorHandling } from '../../../lib/server/api-auth'
@@ -28,6 +30,13 @@ export const POST: APIRoute = async ({ request, locals }) =>
     const backupRevision = body?.revision
     if (typeof backupRevision !== 'number' || !Number.isInteger(backupRevision)) {
       return jsonResponse({ error: 'Falta la revisión de la copia. No se ha borrado nada.' }, 400)
+    }
+
+    try {
+      await assertBackupRestorable(db, userId)
+    } catch (error) {
+      if (!(error instanceof InvalidBackupError)) throw error
+      return jsonResponse({ error: error.message }, 400)
     }
 
     const wiped = await runInTransaction(db, async (tx) => {

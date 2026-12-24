@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 /** «Empezar de cero» from the store to SQLite: the copy, the wipe and what other devices keep. */
 
+import { eq } from 'drizzle-orm'
 import { getActivePinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as accountsRepository from '../../../../src/db/repositories/accounts'
@@ -10,6 +11,7 @@ import * as syncRepository from '../../../../src/db/repositories/sync'
 import * as transactionsRepository from '../../../../src/db/repositories/transactions'
 import * as userSettingsRepository from '../../../../src/db/repositories/user-settings'
 import { runWithDb } from '../../../../src/db/database'
+import { accounts as accountsTable } from '../../../../src/db/schema'
 import type { State } from '../../../../src/scripts/types'
 import { discardWorkBefore, openStorage } from '../../../helpers/client-storage'
 import { createTestPinia } from '../../../helpers/pinia'
@@ -207,6 +209,44 @@ describe('round trip: empezar de cero', () => {
 
     expect(downloads).toEqual([])
     expect(toast()).toBe('No se pudo descargar la copia.')
+  })
+
+  it('si la copia no se podría volver a importar, no borra nada y dice qué fila lo impide', async () => {
+    const [cash] = await accounts()
+    const savings = await runWithDb(
+      currentDb,
+      accountsRepository.create(trip.userId, {
+        name: 'Ahorro',
+        kind: 'cash',
+        currency: 'EUR',
+        openingBalance: 0,
+      }),
+    )
+    await runWithDb(
+      currentDb,
+      transactionsRepository.create(trip.userId, {
+        accountId: cash.id,
+        destinationAccountId: savings.id,
+        type: 'saving',
+        date: '2026-03-02',
+        description: 'Traspaso',
+        amount: -50,
+        currency: 'EUR',
+      }),
+    )
+    await currentDb
+      .update(accountsTable)
+      .set({ kind: 'investment' })
+      .where(eq(accountsTable.id, savings.id))
+    const revision = await downloadBackup()
+
+    expect(await deleteAll(revision)).toBe('failed')
+
+    expect(toast()).toBe(
+      'No se pudo empezar de cero. La copia tiene una fila no válida en movimientos (Traspaso, 2026-03-02): La cuenta destino de un ahorro debe ser de efectivo.',
+    )
+    expect(await movements()).toHaveLength(2)
+    expect(reload).not.toHaveBeenCalled()
   })
 
   it('con cambios sin enviar no descarga la copia, que no los llevaría', async () => {
