@@ -28,7 +28,6 @@ import {
 // and the saving are the desktop screen's.
 const screens = useNeonBudgetScreens()
 const {
-  view,
   target,
   groups,
   figure,
@@ -387,8 +386,8 @@ const iconButton =
     </ul>
     <NeonBudgetSubscriptionLink
       v-if="sheetGroup?.subscriptions && target"
-      :year="view.year"
-      :month="target"
+      :year="target.year"
+      :month="target.month"
     />
     <template #footer>
       <span class="ps-bond me-auto grid">

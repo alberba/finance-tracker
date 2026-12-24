@@ -14,6 +14,7 @@ import {
   detailReading,
   monthCategories,
   monthHero,
+  monthKicker,
   monthPosition,
   spendChart,
   unbudgetedCategories,
@@ -108,6 +109,18 @@ describe('monthPosition', () => {
     expect(monthPosition(past, NOW)).toEqual({ year: 2025, month: 12, day: 31, days: 31 })
     const future = buildBudgetViewModel({ ...state([]), year: 2027 } as State, NOW)
     expect(monthPosition(future, NOW)).toEqual({ year: 2027, month: 1, day: 0, days: 31 })
+  })
+})
+
+describe('monthKicker', () => {
+  it('counts the day of the month in progress, and none in a future year', () => {
+    expect(monthKicker(setup().position)).toBe('Octubre 2026 · día 10 de 31')
+    const future = buildBudgetViewModel({ ...state([]), year: 2027 } as State, NOW)
+    const position = monthPosition(future, NOW)
+    expect(monthKicker(position)).toBe('Enero 2027')
+    expect(chartLabel(spendChart([], position), position.day)).toBe(
+      'Gasto acumulado día a día: enero 0,00\u00a0€',
+    )
   })
 })
 

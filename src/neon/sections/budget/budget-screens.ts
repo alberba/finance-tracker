@@ -2,10 +2,10 @@ import { defineStore } from 'pinia'
 import { computed, reactive, ref } from 'vue'
 
 import { useToday } from '../../../composables/useToday'
-import { buildBudgetViewModel } from '../../../domain/budget/view-model'
+import { buildBudgetViewModel, type BudgetViewModel } from '../../../domain/budget/view-model'
 import type { Month } from '../../../lib/month'
 import { useFinancialStateStore } from '../../../stores/financial-state'
-import type { StartMode } from './prepare-view-model'
+import type { PrepareTarget, StartMode } from './prepare-view-model'
 
 // Presentation state of Presupuesto (#433): which of its four screens
 // is showing, and what the user finished this session from the cover's
@@ -20,7 +20,7 @@ export interface ReviewOutcome {
   /** «Cambios aplicados a octubre–diciembre». */
   summary: string
   /** Puts back the months that still hold what the review applied. */
-  undo: () => void
+  undo: () => Promise<void>
 }
 
 export interface PrepareOutcome {
@@ -34,7 +34,7 @@ export interface CopyOutcome {
   /** «Plan de 2026 copiado». */
   message: string
   /** Empties the months that still hold what was copied. */
-  undo: () => void
+  undo: () => Promise<void>
 }
 
 function emptyPrepareDraft() {
@@ -58,19 +58,21 @@ export const useNeonBudgetScreens = defineStore('neon-budget-screens', () => {
     const { state } = useFinancialStateStore()
     const turned =
       day.value.getFullYear() !== state.year && state.year === today.value.getFullYear()
-    return buildBudgetViewModel(
-      turned ? { ...state, year: day.value.getFullYear() } : state,
-      day.value,
-    )
+    return viewOf(turned ? day.value.getFullYear() : state.year)
   })
+
+  /** The budget of another year, as of the same day. */
+  function viewOf(year: number): BudgetViewModel {
+    return buildBudgetViewModel({ ...useFinancialStateStore().state, year }, day.value)
+  }
   const reviewed = ref<ReviewOutcome | null>(null)
   const prepared = ref<PrepareOutcome | null>(null)
   const copied = ref<CopyOutcome | null>(null)
   const prepareDraft = reactive(emptyPrepareDraft())
   let preparePeriod = ''
 
-  function setPreparePeriod(year: number, month: Month | null): void {
-    const period = `${year}-${month}`
+  function setPreparePeriod(target: PrepareTarget | null): void {
+    const period = target ? `${target.year}-${target.month}` : ''
     if (preparePeriod === period) return
     preparePeriod = period
     Object.assign(prepareDraft, emptyPrepareDraft())
@@ -84,5 +86,16 @@ export const useNeonBudgetScreens = defineStore('neon-budget-screens', () => {
     screen.value = next
   }
 
-  return { screen, day, view, reviewed, prepared, copied, prepareDraft, setPreparePeriod, go }
+  return {
+    screen,
+    day,
+    view,
+    viewOf,
+    reviewed,
+    prepared,
+    copied,
+    prepareDraft,
+    setPreparePeriod,
+    go,
+  }
 })
