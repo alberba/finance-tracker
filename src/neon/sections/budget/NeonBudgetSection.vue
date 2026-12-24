@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useBudgetStore } from '../../../stores/budget'
+import { buildBudgetViewModel } from '../../../domain/budget/view-model'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useScreenDiagnostic } from '../../reports/use-report-diagnostic'
 import { monthPosition } from './month-view-model'
@@ -9,7 +9,6 @@ import { storeToRefs } from 'pinia'
 import { nextTick, watch } from 'vue'
 
 import { useMediaQuery } from '../../../composables/useMediaQuery'
-import { useToday } from '../../../composables/useToday'
 import { FRAME_QUERY } from '../../ui/sheet-drag'
 import { diagnoseBudget } from './budget-diagnostic'
 import { useNeonBudgetScreens } from './budget-screens'
@@ -35,15 +34,13 @@ const props = withDefaults(defineProps<{ isActive?: boolean }>(), { isActive: fa
 const screens = useNeonBudgetScreens()
 const { screen } = storeToRefs(screens)
 const desktopFrame = useMediaQuery(FRAME_QUERY)
-const budget = useBudgetStore()
 const financial = useFinancialStateStore()
-const today = useToday()
 useScreenDiagnostic('budget', () => {
-  const view = budget.viewModel
+  const view = buildBudgetViewModel(financial.state, screens.day)
   const subview = screen.value
   if (subview === 'year') return undefined
   const month = {
-    month: () => monthPosition(view, today.value).month,
+    month: () => monthPosition(view, screens.day).month,
     review: () => reviewPosition(view)?.closed,
     prepare: () => prepareTarget(view) ?? undefined,
   }[subview]()

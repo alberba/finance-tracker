@@ -33,9 +33,7 @@ export function usePrepareSession() {
   const financialStateStore = useFinancialStateStore()
   const screens = useNeonBudgetScreens()
 
-  // The month on screen stays as it was opened, even if the day changes meanwhile.
-  const openedOn = new Date()
-  const view = computed(() => buildBudgetViewModel(financialStateStore.state, openedOn))
+  const view = computed(() => buildBudgetViewModel(financialStateStore.state, screens.day))
   const target = computed(() => prepareTarget(view.value))
   const groups = computed(() => (target.value ? buildPrepareGroups(view.value, target.value) : []))
   const rows = computed(() => allRows(groups.value))
