@@ -68,11 +68,7 @@ const adding = ref(false)
 </script>
 
 <template>
-  <NeonSettingsBlock
-    id="recurrentes"
-    title="Recurrentes"
-    description="Reglas que generan movimientos pendientes. Las compras recurrentes viven en Inversión."
-  >
+  <NeonSettingsBlock id="recurrentes" title="Recurrentes">
     <p v-if="needsAccount" class="text-muted text-note">
       Crea una cuenta para añadir reglas recurrentes.
     </p>

@@ -56,25 +56,16 @@ const ROW =
 </script>
 
 <template>
-  <NeonSettingsBlock
-    id="preferencias"
-    title="Preferencias"
-    description="Tema, año de trabajo y moneda del tracker."
-  >
+  <NeonSettingsBlock id="preferencias" title="Preferencias">
     <div class="grid min-w-0" data-settings-preferences>
       <div class="border-line gap-sibling py-sibling grid min-w-0 border-t">
-        <div class="gap-bond grid">
-          <span class="text-[16px] font-bold">Tema</span>
-          <span class="text-muted text-meta"
-            >Se aplica al momento y se recuerda en todos tus dispositivos</span
-          >
-        </div>
+        <span class="text-[16px] font-bold">Tema</span>
         <NeonThemePicker />
       </div>
       <div :class="ROW">
         <label for="settings-year" class="gap-bond grid">
           <span class="text-[16px] font-bold">Año de trabajo</span>
-          <span class="text-muted text-meta">Con el que se calcula todo el tracker</span>
+          <span class="text-muted text-meta">Todos los cálculos usan este año</span>
         </label>
         <input
           id="settings-year"
@@ -86,10 +77,7 @@ const ROW =
         />
       </div>
       <div :class="ROW">
-        <label for="settings-currency" class="gap-bond grid">
-          <span class="text-[16px] font-bold">Moneda</span>
-          <span class="text-muted text-meta">Todos los importes se muestran en esta moneda</span>
-        </label>
+        <label for="settings-currency" class="text-[16px] font-bold">Moneda</label>
         <input
           id="settings-currency"
           v-model="currency"

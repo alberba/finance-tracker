@@ -416,8 +416,8 @@ export function partCounts(
 }
 
 // ---- Mobile (artboard «Configuración · móvil · Pixel 10», #444) ----
-// The mobile frame shows an index of the apartados, grouped, each with a line
-// of what it holds; tapping one opens it on its own screen.
+// The mobile frame shows an index of the apartados, grouped, each with how much
+// it holds; tapping one opens it on its own screen.
 
 /** «Cuenta» has no place in the desktop index (it closes the page there), but it does in mobile. */
 export const ACCOUNT_PART = {
@@ -428,35 +428,17 @@ export const ACCOUNT_PART = {
 
 export type MobilePartId = SettingsPartId | typeof ACCOUNT_PART.id
 
-/** What each apartado is for: the line under its title. */
-export const PART_DESCRIPTIONS: Record<MobilePartId, string> = {
-  cuentas: 'Saldo de partida de cada cuenta y si cuenta como liquidez de la cartera.',
-  activos: 'Valor de partida, de dónde sale su cotización y cómo llega a Stock Events.',
-  pasivos: 'Préstamos y deudas con el importe del que parten.',
-  categorias: 'Con qué se clasifican los movimientos. El orden es el de los desplegables.',
-  recurrentes:
-    'Reglas que generan movimientos pendientes. Las compras recurrentes viven en Inversión.',
-  preferencias: 'Año de trabajo, moneda del tracker.',
-  seguridad: 'Cómo entras, en qué dispositivos estás y quién puede registrarse.',
-  conexiones: 'Gestiona los servicios conectados a tu tracker.',
-  cuenta: 'Con quién has entrado y cómo salir de este dispositivo.',
-}
-
 export interface MobileIndexItem {
   id: MobilePartId
   label: string
   icon: string
+  /** How much it holds, at the end of its row; empty when there is nothing to count. */
   meta: string
 }
 
 export interface MobileIndexGroup {
   title: string
   items: MobileIndexItem[]
-}
-
-function counted(count: number | null, one: string, many: string, none = `Sin ${many}`): string {
-  if (!count) return none
-  return `${count} ${count === 1 ? one : many}`
 }
 
 /** The index of the mobile frame: «Datos maestros» and «App y cuenta». */
@@ -471,22 +453,18 @@ export function mobileIndex(input: {
   account: boolean
 }): MobileIndexGroup[] {
   const { counts } = input
-  const alerts = input.alerts ? ` · ${counted(input.alerts, 'aviso', 'avisos')}` : ''
-  const meta: Record<MobilePartId, string> = {
-    cuentas: counted(counts.cuentas, 'cuenta', 'cuentas'),
-    activos: counted(counts.activos, 'activo', 'activos') + alerts,
-    pasivos: counted(counts.pasivos, 'pasivo', 'pasivos'),
-    categorias: counted(counts.categorias, 'categoría', 'categorías'),
-    recurrentes: counted(counts.recurrentes, 'regla', 'reglas'),
-    preferencias: `${input.currency} · ${input.year}`,
-    seguridad: 'Métodos de acceso y sesiones',
-    conexiones: counted(counts.conexiones, 'servicio', 'servicios'),
-    cuenta: 'Cerrar sesión en este dispositivo',
+  const alerts = input.alerts
+    ? ` · ${input.alerts === 1 ? '1 aviso' : `${input.alerts} avisos`}`
+    : ''
+  const meta = (id: MobilePartId): string => {
+    if (id === 'preferencias') return `${input.currency} · ${input.year}`
+    if (id === 'cuenta') return ''
+    return `${counts[id] ?? ''}${id === 'activos' ? alerts : ''}`
   }
   const parts = [...SETTINGS_PARTS, ACCOUNT_PART]
   const item = (id: MobilePartId): MobileIndexItem => {
     const part = parts.find((candidate) => candidate.id === id)!
-    return { id, label: part.label, icon: part.icon, meta: meta[id] }
+    return { id, label: part.label, icon: part.icon, meta: meta(id) }
   }
   const app: MobilePartId[] = ['preferencias', 'seguridad', 'conexiones', 'cuenta']
   return [

@@ -248,27 +248,27 @@ describe('índice móvil', () => {
   }
   const base = { counts, alerts: 0, year: 2026, currency: 'EUR', security: true, account: true }
 
-  it('agrupa los datos maestros y la app y cuenta, con una línea por apartado', () => {
+  it('agrupa los datos maestros y la app y cuenta, con lo que hay en cada apartado', () => {
     const groups = mobileIndex(base)
     expect(groups.map((group) => group.title)).toEqual(['Datos maestros', 'App y cuenta'])
     expect(groups[0].items.map((item) => [item.id, item.meta])).toEqual([
-      ['cuentas', '5 cuentas'],
-      ['activos', '1 activo'],
-      ['pasivos', '1 pasivo'],
-      ['categorias', '14 categorías'],
-      ['recurrentes', 'Sin reglas'],
+      ['cuentas', '5'],
+      ['activos', '1'],
+      ['pasivos', '1'],
+      ['categorias', '14'],
+      ['recurrentes', '0'],
     ])
     expect(groups[1].items.map((item) => [item.id, item.meta])).toEqual([
       ['preferencias', 'EUR · 2026'],
-      ['seguridad', 'Métodos de acceso y sesiones'],
-      ['conexiones', '2 servicios'],
-      ['cuenta', 'Cerrar sesión en este dispositivo'],
+      ['seguridad', ''],
+      ['conexiones', '2'],
+      ['cuenta', ''],
     ])
   })
 
-  it('suma el aviso a la línea de Activos', () => {
+  it('suma el aviso a la cifra de Activos', () => {
     const [masters] = mobileIndex({ ...base, alerts: 2, counts: { ...counts, activos: 5 } })
-    expect(masters.items.find((item) => item.id === 'activos')?.meta).toBe('5 activos · 2 avisos')
+    expect(masters.items.find((item) => item.id === 'activos')?.meta).toBe('5 · 2 avisos')
   })
 
   it('deja fuera la seguridad y la cuenta donde no existen', () => {

@@ -40,11 +40,7 @@ const adding = ref(false)
 </script>
 
 <template>
-  <NeonSettingsBlock
-    id="pasivos"
-    title="Pasivos"
-    description="Préstamos y deudas con el importe del que parten."
-  >
+  <NeonSettingsBlock id="pasivos" title="Pasivos">
     <NeonScrollArea v-if="table.rows.length" axis="x">
       <div role="table" aria-label="Pasivos y deudas" class="grid min-w-[560px]">
         <div role="row" :class="[HEAD_ROW, COLUMNS]">

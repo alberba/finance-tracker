@@ -29,7 +29,6 @@ import {
   assetMeta,
   investmentRulesTable,
   mobileIndex,
-  PART_DESCRIPTIONS,
   ruleMeta,
   type AccountsTable,
   type AssetsTable,
@@ -41,7 +40,7 @@ import {
 
 // Configuración in the mobile frame (artboard «Configuración · móvil · Pixel
 // 10», #444): the same data as the desktop page, laid out for one column. An
-// index of the apartados, grouped, each with a line of what it holds; tapping
+// index of the apartados, grouped, each with how much it holds; tapping
 // one opens it on its own screen with «‹ Ajustes» to go back. The tables
 // become lists whose rows open a sheet to edit them; the rest of the blocks
 // are the desktop ones, without their own title.
@@ -227,21 +226,13 @@ function newRule(): void {
 
 <template>
   <div v-if="!current" class="gap-card grid min-w-0" data-settings-mobile="index">
-    <header class="gap-item grid">
-      <p class="text-muted text-label tracking-label font-sans font-extrabold uppercase">
-        Datos maestros
-      </p>
-      <h1
-        id="settings-title"
-        tabindex="-1"
-        class="font-display text-h1 motion-safe:animate-rise font-bold outline-none"
-      >
-        Configuración
-      </h1>
-      <p class="text-soft text-[15px] leading-normal">
-        Cada cuenta, activo y regla con todo lo suyo en un solo sitio.
-      </p>
-    </header>
+    <h1
+      id="settings-title"
+      tabindex="-1"
+      class="font-display text-h1 motion-safe:animate-rise font-bold outline-none"
+    >
+      Configuración
+    </h1>
     <nav aria-label="Ajustes" :class="MOBILE_CARD">
       <template v-for="group in groups" :key="group.title">
         <h2
@@ -274,11 +265,13 @@ function newRule(): void {
                   <path :d="item.icon" />
                 </svg>
               </span>
-              <span class="gap-bond grid min-w-0 flex-1">
-                <span class="text-row truncate font-bold">{{ item.label }}</span>
-                <span class="text-muted text-meta truncate" :data-settings-meta="item.id">
-                  {{ item.meta }}
-                </span>
+              <span class="text-row min-w-0 flex-1 truncate font-bold">{{ item.label }}</span>
+              <span
+                v-if="item.meta"
+                class="text-muted text-meta shrink-0 font-bold"
+                :data-settings-meta="item.id"
+              >
+                {{ item.meta }}
               </span>
               <svg
                 class="text-muted size-[18px] shrink-0"
@@ -330,7 +323,10 @@ function newRule(): void {
       >
         {{ current.label }}
       </h1>
-      <p v-if="current.id === 'recurrentes'" class="text-soft text-[15px] leading-normal">
+      <p
+        v-if="current.id === 'recurrentes' && rules.rows.length > 1"
+        class="text-soft text-[15px] leading-normal"
+      >
         Neto al mes de las activas
         <span
           class="font-display font-semibold whitespace-nowrap"
@@ -338,9 +334,6 @@ function newRule(): void {
           data-settings-rules-net
           >{{ rules.netText }}</span
         >
-      </p>
-      <p v-else class="text-soft text-[15px] leading-normal">
-        {{ PART_DESCRIPTIONS[current.id] }}
       </p>
     </header>
 

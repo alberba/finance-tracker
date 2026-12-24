@@ -40,11 +40,7 @@ const adding = ref(false)
 </script>
 
 <template>
-  <NeonSettingsBlock
-    id="cuentas"
-    title="Cuentas"
-    description="Saldo de partida de cada cuenta y si cuenta como liquidez de la cartera."
-  >
+  <NeonSettingsBlock id="cuentas" title="Cuentas">
     <NeonScrollArea v-if="table.rows.length" axis="x">
       <div role="table" aria-label="Cuentas de liquidez" class="grid min-w-[560px]">
         <div role="row" :class="[HEAD_ROW, COLUMNS]">

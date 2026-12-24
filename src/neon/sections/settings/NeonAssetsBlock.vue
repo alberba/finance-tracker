@@ -45,11 +45,7 @@ const adding = ref(false)
 </script>
 
 <template>
-  <NeonSettingsBlock
-    id="activos"
-    title="Activos"
-    description="Valor de partida, de dónde sale su cotización y cómo llega a Stock Events."
-  >
+  <NeonSettingsBlock id="activos" title="Activos">
     <NeonScrollArea v-if="table.rows.length" axis="x">
       <div role="table" aria-label="Activos de inversión" class="grid min-w-[720px]">
         <div role="row" :class="[HEAD_ROW, COLUMNS]">
