@@ -139,7 +139,7 @@ const activeProvider = computed(() =>
           class="bg-panel border-ctrl-line gap-sibling px-group py-sibling flex flex-col items-start rounded-[18px] border-s-2"
           data-import-blocked
         >
-          <p class="text-[15px] font-bold">Conéctate para enviar tus cambios antes de importar.</p>
+          <p class="text-[15px] font-bold">Envía tus cambios pendientes antes de importar.</p>
           <NeonButton
             variant="primary"
             :disabled="!canSync"

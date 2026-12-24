@@ -6,7 +6,6 @@ import { defineStore } from 'pinia'
 import { buildTransactionsCsv } from '../domain/data/view-model'
 import { useToast } from '../composables/useToast'
 import { fetchBackup, restoreBackup } from '../lib/client/data-backup'
-import { formatNumber } from '../lib/format'
 import { downloadBlob } from '../lib/client/download'
 import { readJson, sendRequest, type ClientHttp } from '../lib/client/http'
 import { runClientHttp } from '../lib/client/runtime'
@@ -64,12 +63,6 @@ export const useDataStore = defineStore('data', () => {
   /** The JSON backup lives on the server and a restore replaces what is there. */
   const backsUpServerData = !isDemoMode()
 
-  /** What the exported copy holds, for the toast. */
-  function exportedJson(): string {
-    const total = financialStateStore.state.transactions.length
-    return `JSON exportado: ${formatNumber(total)} ${total === 1 ? 'movimiento' : 'movimientos'}.`
-  }
-
   /** Resolves to whether the file was produced; the toast already says why not. */
   async function exportJson(): Promise<boolean> {
     if (backsUpServerData) {
@@ -80,7 +73,7 @@ export const useDataStore = defineStore('data', () => {
       }
       const day = new Date().toISOString().slice(0, 10)
       downloadBlob(result.value, 'application/json', `finance-tracker-${day}.json`)
-      showToast(exportedJson())
+      showToast('JSON exportado.')
       return true
     }
     const state = financialStateStore.state
@@ -89,7 +82,7 @@ export const useDataStore = defineStore('data', () => {
       'application/json',
       `finance-tracker-${state.year}.json`,
     )
-    showToast(exportedJson())
+    showToast('JSON exportado.')
     return true
   }
 
@@ -154,7 +147,7 @@ export const useDataStore = defineStore('data', () => {
     const syncStore = useSyncStore()
     await syncStore.flush()
     if (syncStore.pendingCount > 0) {
-      showToast('Conéctate para enviar tus cambios antes de importar.')
+      showToast('Envía tus cambios pendientes antes de importar.')
       return false
     }
     const result = await runClientHttp(restoreBackup(await file.text()))

@@ -47,7 +47,7 @@ test.describe('Datos', () => {
       await expect(section(page).locator('[data-last-export]')).toHaveText(
         'Último: JSON exportado.',
       )
-      await expect(page.getByText(/^JSON exportado: [1-9][\d.]* movimientos?\.$/)).toBeVisible()
+      await expect(page.getByText('JSON exportado.', { exact: true })).toBeVisible()
 
       const csvDownload = page.waitForEvent('download')
       await section(page).getByRole('button', { name: 'Exportar movimientos' }).click()
@@ -161,9 +161,7 @@ test.describe('Datos', () => {
         mimeType: 'application/json',
         buffer: Buffer.from('{}'),
       })
-    await expect(section(page).locator('[data-import-blocked]')).toContainText(
-      'enviar tus cambios antes de importar',
-    )
+    await expect(section(page).locator('[data-import-blocked]')).toContainText('antes de importar')
     await expect(section(page).getByRole('button', { name: 'Sustituir mis datos' })).toBeDisabled()
 
     await context.setOffline(false)
