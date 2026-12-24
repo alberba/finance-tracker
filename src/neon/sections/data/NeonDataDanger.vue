@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 
 import { useDataStore } from '../../../stores/data'
 import NeonButton from '../../ui/NeonButton.vue'
@@ -13,6 +13,7 @@ const working = ref(false)
 /** The revision of the downloaded copy: with it, the second step. */
 const backupRevision = ref<number | null>(null)
 const outdated = ref(false)
+const panel = ref<HTMLElement | null>(null)
 
 const consequence = computed(() => {
   if (backupRevision.value !== null) {
@@ -22,6 +23,19 @@ const consequence = computed(() => {
     ? 'Algo ha cambiado desde la copia y no se ha borrado nada: descarga otra.'
     : 'Se descargará una copia y se borrarán todos tus datos y las claves de tus conexiones.'
 })
+
+/** The panel is taller than the button it replaces: on a phone it opens under the bottom bar. */
+async function open(): Promise<void> {
+  confirming.value = true
+  await nextTick()
+  panel.value?.scrollIntoView({ block: 'center' })
+  focusPanel()
+}
+
+/** Each step replaces the button that had the focus. */
+function focusPanel(): void {
+  panel.value?.focus({ preventScroll: true })
+}
 
 function close(): void {
   confirming.value = false
@@ -33,6 +47,7 @@ async function downloadBackup(): Promise<void> {
   working.value = true
   backupRevision.value = await dataStore.downloadFreshBackup()
   working.value = false
+  focusPanel()
 }
 
 async function deleteAll(revision: number): Promise<void> {
@@ -42,6 +57,7 @@ async function deleteAll(revision: number): Promise<void> {
   if (result !== 'stale') return
   backupRevision.value = null
   outdated.value = true
+  focusPanel()
 }
 </script>
 
@@ -60,19 +76,15 @@ async function deleteAll(revision: number): Promise<void> {
       </p>
     </div>
 
-    <NeonButton
-      v-if="!confirming"
-      id="start-fresh"
-      danger
-      class="@max-lg:w-full"
-      @click="confirming = true"
-    >
+    <NeonButton v-if="!confirming" id="start-fresh" danger class="@max-lg:w-full" @click="open">
       Empezar de cero
     </NeonButton>
 
     <div
       v-else
-      class="gap-sibling flex min-w-0 flex-[1_1_360px] flex-col"
+      ref="panel"
+      tabindex="-1"
+      class="gap-sibling flex min-w-0 flex-[1_1_360px] flex-col outline-none"
       role="alertdialog"
       aria-labelledby="data-fresh-title"
     >
