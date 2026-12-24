@@ -64,6 +64,6 @@ const panelOpen = ref(false)
       Añadir un fijo
     </button>
 
-    <NeonRuleFormPanel v-model:open="panelOpen" description="" />
+    <NeonRuleFormPanel v-model:open="panelOpen" />
   </div>
 </template>

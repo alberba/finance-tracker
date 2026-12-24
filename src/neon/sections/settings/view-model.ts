@@ -95,17 +95,13 @@ export interface AccountRow {
   id: string
   name: string
   openingBalance: number
-  /** «Incluida» when its cash counts as liquidity of the portfolio, else «—». */
+  /** «En liquidez · Efectivo EUR» (its Stock Events list) when its cash counts as liquidity; else empty. */
   liquidity: string
-  /** The Stock Events list of its cash: its name, «Sin lista», or «—» without liquidity. */
-  list: string
 }
 
 export interface AccountsTable {
   rows: AccountRow[]
   total: number
-  /** «3 de 5 en liquidez». */
-  liquidityNote: string
 }
 
 /** The accounts with their starting balance and what the portfolio does with their cash. */
@@ -123,16 +119,13 @@ export function accountsTable(
     id: account.id,
     name: account.name,
     openingBalance: account.openingBalance,
-    liquidity: account.twrLiquidity ? 'Incluida' : '—',
-    list: account.twrLiquidity
-      ? (account.cashWatchlistId && watchlistName(account.cashWatchlistId)) || 'Sin lista'
-      : '—',
+    liquidity: account.twrLiquidity
+      ? `En liquidez · ${(account.cashWatchlistId && watchlistName(account.cashWatchlistId)) || 'Sin lista'}`
+      : '',
   }))
-  const included = accounts.filter((account) => account.twrLiquidity).length
   return {
     rows,
     total: accounts.reduce((sum, account) => sum + account.openingBalance, 0),
-    liquidityNote: `${included} de ${accounts.length} en liquidez`,
   }
 }
 
@@ -140,8 +133,8 @@ export interface AssetRow {
   id: string
   name: string
   openingBalance: number
-  /** «ETF», «Cripto»…; empty without a quote instrument. */
-  kind: string
+  /** «ETF · En la lista»: what it is and that Stock Events has it. */
+  detail: string
   /** The instrument whose quote the row sets; null when the asset holds none yet. */
   instrumentId: string | null
   /** The first symbol the asset trades under; empty without one. */
@@ -152,12 +145,8 @@ export interface AssetRow {
   ticker: string
   /** Where its price comes from; empty without a quote instrument. */
   provider: string
-  linked: number
-  /** Movements waiting to be linked to an instrument. */
-  pending: number
-  sync: string
-  /** The row needs a look: movements to link or a symbol Stock Events cannot sync. */
-  warn: boolean
+  /** What needs a look: movements to link or a symbol Stock Events cannot sync. */
+  warning: string
 }
 
 export interface AssetsTable {
@@ -172,7 +161,7 @@ export function assetsTable(
   assets: ReadonlyArray<
     Pick<
       AssetRowViewModel,
-      'id' | 'name' | 'openingBalance' | 'instruments' | 'linked' | 'pending' | 'symbols'
+      'id' | 'name' | 'openingBalance' | 'instruments' | 'pending' | 'symbols'
     > & {
       sync: StockEventsSyncSummary
     }
@@ -186,30 +175,33 @@ export function assetsTable(
         ? asset.instruments.find(({ id }) => id === target.instrumentId)
         : undefined
     const instrument = wanted ?? asset.instruments[0]
-    const warn = asset.pending > 0 || asset.sync.tone === 'warn'
     return {
       id: asset.id,
       name: asset.name,
       openingBalance: asset.openingBalance,
-      kind: instrument ? INSTRUMENT_TYPE_LABEL[instrument.type] : '',
+      detail: [
+        instrument ? INSTRUMENT_TYPE_LABEL[instrument.type] : '',
+        asset.sync.tone === 'gain' ? asset.sync.label : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
       instrumentId: instrument?.id ?? null,
       symbol: wanted?.symbol ?? asset.symbols[0] ?? '',
       quoted: wanted?.symbol ?? asset.name,
       ticker: instrument?.provider ? instrument.quoteSymbol || instrument.symbol : '',
       provider: instrument ? providerLabel(instrument.provider) : '',
-      linked: asset.linked,
-      pending: asset.pending,
-      sync:
+      warning:
         asset.pending > 0
           ? `Revisar ${asset.pending === 1 ? '1 movimiento' : `${asset.pending} movimientos`}`
-          : asset.sync.label,
-      warn,
+          : asset.sync.tone === 'warn'
+            ? asset.sync.label
+            : '',
     }
   })
   return {
     rows,
     total: assets.reduce((sum, asset) => sum + asset.openingBalance, 0),
-    alerts: rows.filter((row) => row.warn).length,
+    alerts: rows.filter((row) => row.warning).length,
   }
 }
 
@@ -513,19 +505,14 @@ export function mobileIndex(input: {
   ]
 }
 
-/** The line under an account in the mobile list. */
-export function accountMeta(row: AccountRow): string {
-  return row.liquidity === '—' ? 'Fuera de la liquidez' : `En liquidez · ${row.list}`
-}
-
 /** The line under an asset in the mobile list: its symbol and its source, or what to review. */
 export function assetMeta(row: AssetRow): string {
-  const parts = [row.symbol, row.warn ? row.sync : row.provider].filter(Boolean)
+  const parts = [row.symbol, row.warning || row.provider].filter(Boolean)
   return parts.length ? parts.join(' · ') : 'Sin cotización'
 }
 
 /** The line under a rule in the mobile list. */
-export function ruleMeta(row: RuleRow): string {
+export function ruleMeta(row: Pick<RuleRow, 'frequency' | 'next'>): string {
   return `${row.frequency} · ${row.next}`
 }
 

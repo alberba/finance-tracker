@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="Row extends MobileRow">
+import NeonDeleteButton from './NeonDeleteButton.vue'
 import { MOBILE_CARD, PRESS, TOTAL_FIGURE } from './table-styles'
 
 // The list of one apartado in the mobile frame (artboard «Configuración ·
@@ -8,6 +9,7 @@ import { MOBILE_CARD, PRESS, TOTAL_FIGURE } from './table-styles'
 export interface MobileRow {
   id: string
   title: string
+  /** Empty when the name says it all. */
   meta: string
   amount?: string
   /** Paints the amount as income. */
@@ -28,7 +30,8 @@ defineProps<{
 }>()
 const emit = defineEmits<{ edit: [row: Row]; remove: [row: Row]; add: [] }>()
 
-const ROW = 'border-line flex min-h-16 min-w-0 items-center gap-sibling border-t py-item'
+const ROW =
+  'border-line flex min-h-16 min-w-0 items-center gap-sibling border-t py-item first:border-t-0'
 </script>
 
 <template>
@@ -45,7 +48,7 @@ const ROW = 'border-line flex min-h-16 min-w-0 items-center gap-sibling border-t
         >
           <span class="gap-bond grid min-w-0 flex-1" :class="row.muted ? 'opacity-60' : ''">
             <span class="text-row truncate font-bold">{{ row.title }}</span>
-            <span class="text-muted text-meta truncate">{{ row.meta }}</span>
+            <span v-if="row.meta" class="text-muted text-meta truncate">{{ row.meta }}</span>
           </span>
           <span
             v-if="row.amount"
@@ -57,27 +60,11 @@ const ROW = 'border-line flex min-h-16 min-w-0 items-center gap-sibling border-t
           </span>
         </component>
         <slot name="trailing" :row="row" />
-        <button
+        <NeonDeleteButton
           v-if="deleteLabel"
-          type="button"
-          class="bg-panel2 text-muted grid size-11 shrink-0 place-items-center rounded-full"
-          :class="PRESS"
-          :aria-label="deleteLabel(row)"
+          :label="deleteLabel(row)"
           @click="emit('remove', row)"
-        >
-          <svg
-            class="size-5"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />
-          </svg>
-        </button>
+        />
       </li>
       <li v-if="total" :class="ROW">
         <span class="text-soft min-w-0 flex-1 text-[15px] font-bold">{{ total.label }}</span>
@@ -85,7 +72,7 @@ const ROW = 'border-line flex min-h-16 min-w-0 items-center gap-sibling border-t
           {{ total.value }}
         </span>
       </li>
-      <li v-if="addLabel" class="border-line border-t">
+      <li v-if="addLabel" class="border-line border-t first:border-t-0">
         <button
           type="button"
           class="text-accent-text rounded-field text-row gap-sibling px-bond flex min-h-16 w-full items-center text-start font-extrabold"

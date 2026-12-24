@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  accountMeta,
   accountsTable,
   alertsLabel,
   openingBalanceText,
@@ -74,24 +73,23 @@ describe('tabla de cuentas', () => {
     { id: 'c', name: 'Casa', openingBalance: 100.5, twrLiquidity: false, cashWatchlistId: '' },
   ]
 
-  it('suma el saldo inicial y cuenta las cuentas de liquidez', () => {
+  it('suma el saldo inicial', () => {
     const table = accountsTable(accounts, () => 'Efectivo EUR')
     expect(table.total).toBeCloseTo(16950.5)
-    expect(table.liquidityNote).toBe('2 de 3 en liquidez')
   })
 
-  it('dice qué lista de efectivo tiene cada cuenta', () => {
+  it('dice qué lista de efectivo tiene cada cuenta en liquidez, y nada de las demás', () => {
     const rows = accountsTable(accounts, (id) => (id === 'wl' ? 'Efectivo EUR' : '')).rows
-    expect(rows.map((row) => [row.liquidity, row.list])).toEqual([
-      ['Incluida', 'Efectivo EUR'],
-      ['Incluida', 'Sin lista'],
-      ['—', '—'],
+    expect(rows.map((row) => row.liquidity)).toEqual([
+      'En liquidez · Efectivo EUR',
+      'En liquidez · Sin lista',
+      '',
     ])
   })
 })
 
 describe('tabla de activos', () => {
-  const base = { id: 'x', name: 'VWCE', openingBalance: 1000, linked: 4, symbols: ['VWCE'] }
+  const base = { id: 'x', name: 'VWCE', openingBalance: 1000, symbols: ['VWCE'] }
 
   it('describe la cotización del primer instrumento', () => {
     const [row] = assetsTable([
@@ -114,11 +112,10 @@ describe('tabla de activos', () => {
       },
     ]).rows
     expect(row).toMatchObject({
-      kind: 'ETF',
+      detail: 'ETF · En la lista',
       symbol: 'VWCE',
       provider: 'Yahoo Finance',
-      sync: 'En la lista',
-      warn: false,
+      warning: '',
     })
   })
 
@@ -140,8 +137,11 @@ describe('tabla de activos', () => {
       },
       { ...base, id: 'c', pending: 0, sync: { label: 'Sin símbolo', tone: null }, instruments: [] },
     ])
-    expect(table.rows.map((row) => row.warn)).toEqual([true, true, false])
-    expect(table.rows[0].sync).toBe('Revisar 2 movimientos')
+    expect(table.rows.map((row) => row.warning)).toEqual([
+      'Revisar 2 movimientos',
+      'Falta la lista',
+      '',
+    ])
     expect(table.alerts).toBe(2)
     expect(table.total).toBe(3000)
   })
@@ -278,35 +278,21 @@ describe('índice móvil', () => {
 })
 
 describe('filas móviles', () => {
-  it('dice si una cuenta cuenta como liquidez y con qué lista', () => {
-    const { rows } = accountsTable(
-      [
-        { id: 'a', name: 'Nómina', openingBalance: 0, twrLiquidity: true, cashWatchlistId: '' },
-        { id: 'b', name: 'Hucha', openingBalance: 0, twrLiquidity: false, cashWatchlistId: '' },
-      ],
-      () => '',
-    )
-    expect(rows.map(accountMeta)).toEqual(['En liquidez · Sin lista', 'Fuera de la liquidez'])
-  })
-
   it('describe un activo por su símbolo y su origen, o por su aviso', () => {
     const row = {
       id: 'v',
       name: 'VWCE',
       openingBalance: 0,
-      kind: 'ETF',
+      detail: 'ETF',
       instrumentId: 'i-vwce',
       symbol: 'VWCE',
       quoted: 'VWCE',
       ticker: 'VWCE.DE',
       provider: 'Yahoo Finance',
-      linked: 3,
-      pending: 0,
-      sync: 'Sincronizado',
-      warn: false,
+      warning: '',
     }
     expect(assetMeta(row)).toBe('VWCE · Yahoo Finance')
-    expect(assetMeta({ ...row, warn: true, sync: 'Revisar 2 movimientos' })).toBe(
+    expect(assetMeta({ ...row, warning: 'Revisar 2 movimientos' })).toBe(
       'VWCE · Revisar 2 movimientos',
     )
     expect(assetMeta({ ...row, symbol: '', provider: '' })).toBe('Sin cotización')

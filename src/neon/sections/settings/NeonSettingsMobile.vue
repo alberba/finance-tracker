@@ -11,7 +11,6 @@ import type { BudgetType } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useRecurringStore } from '../../../stores/recurring'
 import { useSettingsStore } from '../../../stores/settings'
-import NeonButton from '../../ui/NeonButton.vue'
 import NeonSwitch from '../../ui/NeonSwitch.vue'
 import { ruleDeletion, type PendingDeletion } from './deletion'
 import { useEntityActions, type EntityKind } from './entity-actions'
@@ -27,7 +26,6 @@ import NeonSecurityBlock from './NeonSecurityBlock.vue'
 import { BARE_BLOCK } from './settings-layout'
 import { MOBILE_CARD, PRESS } from './table-styles'
 import {
-  accountMeta,
   assetMeta,
   investmentRulesTable,
   mobileIndex,
@@ -104,7 +102,7 @@ const accountRows = computed(() =>
   props.accounts.rows.map((row) => ({
     ...row,
     title: row.name,
-    meta: accountMeta(row),
+    meta: row.liquidity,
     amount: formatMoney(row.openingBalance),
   })),
 )
@@ -122,7 +120,7 @@ const liabilityRows = computed(() =>
     name: row.name,
     openingBalance: row.openingBalance,
     title: row.name,
-    meta: 'Pasivo',
+    meta: '',
     amount: formatMoney(row.openingBalance),
   })),
 )
@@ -190,7 +188,13 @@ const investmentRuleRows = computed(() =>
     recurringStore.rules,
     financialStateStore.state.accounts,
     financialStateStore.state.categories,
-  ),
+  ).map((row) => ({
+    id: row.id,
+    title: row.name,
+    meta: ruleMeta(row),
+    amount: row.amount,
+    muted: !row.active,
+  })),
 )
 
 function openHistory(id: string): void {
@@ -204,7 +208,7 @@ function askDeleteRule(id: string): void {
   if (!row) return
   emit(
     'ask',
-    ruleDeletion(row, () => {
+    ruleDeletion(row.name, () => {
       recurringStore.removeRule(id)
       historyOpen.value = false
     }),
@@ -347,11 +351,15 @@ function newRule(): void {
       :delete-label="(row) => `Eliminar ${row.name}`"
       :edit-label="(row) => `Editar ${row.name}`"
       :add-label="actions[entityPart.kind].words.fresh"
-      :total="{
-        label: entityPart.totalLabel,
-        value: formatMoney(TOTALS[entityPart.kind]()),
-        hook: entityPart.part,
-      }"
+      :total="
+        entityPart.rows.value.length > 1
+          ? {
+              label: entityPart.totalLabel,
+              value: formatMoney(TOTALS[entityPart.kind]()),
+              hook: entityPart.part,
+            }
+          : undefined
+      "
       @edit="openSheet(entityPart.kind, $event)"
       @remove="emit('ask', actions[entityPart.kind].deletion($event))"
       @add="openSheet(entityPart.kind, null)"
@@ -407,42 +415,16 @@ function newRule(): void {
           />
         </template>
       </NeonMobileRows>
-      <section
-        v-if="investmentRuleRows.length"
-        class="gap-item grid"
-        aria-label="Compras recurrentes"
-      >
-        <h3 class="text-[16px] font-extrabold">Compras recurrentes</h3>
-        <ul class="bg-panel border-line rounded-card px-group grid list-none gap-0 border">
-          <li
-            v-for="rule in investmentRuleRows"
-            :key="rule.id"
-            class="border-line gap-x-sibling gap-y-bond py-item flex min-h-16 flex-wrap items-center justify-between border-t first:border-t-0"
-            :data-settings-investment-rule="rule.id"
-          >
-            <span class="grid min-w-0 flex-1 basis-[180px]">
-              <span class="text-row truncate font-bold">{{ rule.name }}</span>
-              <span class="text-muted text-meta truncate"
-                >{{ rule.detail }} · {{ rule.frequency }}</span
-              >
-              <span class="text-soft text-meta">{{
-                rule.active ? `Próxima: ${rule.next}` : rule.next
-              }}</span>
-            </span>
-            <span class="font-display text-[15px] font-semibold tabular-nums">{{
-              rule.amount
-            }}</span>
-            <NeonButton
-              :aria-label="`Historial de la regla ${rule.name}`"
-              :data-rule-history="rule.id"
-              @click="openHistory(rule.id)"
-            >
-              Historial
-            </NeonButton>
-          </li>
-        </ul>
-      </section>
-      <NeonRuleFormPanel v-model:open="ruleOpen" description="" />
+      <template v-if="investmentRuleRows.length">
+        <h2 class="text-[16px] font-extrabold">Compras recurrentes</h2>
+        <NeonMobileRows
+          label="Compras recurrentes"
+          :rows="investmentRuleRows"
+          :edit-label="(row) => `Historial de la regla ${row.title}`"
+          @edit="openHistory($event.id)"
+        />
+      </template>
+      <NeonRuleFormPanel v-model:open="ruleOpen" />
     </template>
 
     <div v-else-if="current.id === 'preferencias'" :class="MOBILE_CARD">

@@ -6,6 +6,7 @@ import type { BudgetType } from '../../../scripts/types'
 import { useSettingsStore } from '../../../stores/settings'
 import NeonButton from '../../ui/NeonButton.vue'
 import { blockedDeletion, type PendingDeletion } from './deletion'
+import NeonDeleteButton from './NeonDeleteButton.vue'
 import NeonSettingsField from './NeonSettingsField.vue'
 
 // One list of categories (income, expense or investment) in the order the
@@ -161,25 +162,7 @@ function askDelete(tag: CategoryTagViewModel): void {
                 <path d="M12 5v14M6 13l6 6 6-6" />
               </svg>
             </button>
-            <button
-              type="button"
-              :class="[ICON_BUTTON, 'pointer-fine:hover:text-loss']"
-              :aria-label="`Eliminar categoría ${tag.name}`"
-              @click="askDelete(tag)"
-            >
-              <svg
-                class="size-[18px]"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />
-              </svg>
-            </button>
+            <NeonDeleteButton :label="`Eliminar categoría ${tag.name}`" @click="askDelete(tag)" />
             <NeonButton v-if="tag.isCustomEmoji" @click="resetEmoji(tag)">
               Restablecer icono
             </NeonButton>

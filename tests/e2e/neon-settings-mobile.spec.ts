@@ -65,7 +65,7 @@ test('edita una cuenta en su hoja, añade otra y la elimina', async ({ page }) =
   const row = section(page).locator('[data-settings-row]').filter({ hasText: 'Cuenta Vacaciones' })
   await expect(row.locator('[data-settings-row-amount]')).toContainText('500,00')
   await row.getByRole('button', { name: 'Eliminar Cuenta Vacaciones' }).click()
-  const confirm = page.getByRole('alertdialog', { name: '¿Eliminar esta cuenta?' })
+  const confirm = page.getByRole('alertdialog', { name: '¿Eliminar Cuenta Vacaciones?' })
   await confirm.getByRole('button', { name: 'Eliminar cuenta' }).click()
   await expect(row).toHaveCount(0)
 })

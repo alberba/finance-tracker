@@ -75,9 +75,7 @@ test.describe('Configuración', () => {
         command.entityType === 'account' &&
         command.data.name === 'Cuenta Vacaciones',
     )
-    await section(page).getByLabel('Nombre de la nueva cuenta').fill('Cuenta Vacaciones')
-    await section(page).getByLabel('Saldo inicial de la nueva cuenta').fill('500')
-    await section(page).getByRole('button', { name: 'Añadir' }).first().click()
+    await tracker.addAccount({ name: 'Cuenta Vacaciones', openingBalance: 500 })
     await created
 
     const row = section(page)
@@ -87,8 +85,7 @@ test.describe('Configuración', () => {
     await expect(row.getByLabel(/^Saldo inicial de /)).toHaveValue(/^500,00/)
 
     await row.getByRole('button', { name: 'Eliminar Cuenta Vacaciones' }).click()
-    const confirm = page.getByRole('alertdialog', { name: '¿Eliminar esta cuenta?' })
-    await expect(confirm).toContainText('Cuenta Vacaciones')
+    const confirm = page.getByRole('alertdialog', { name: '¿Eliminar Cuenta Vacaciones?' })
     await confirm.getByRole('button', { name: 'Eliminar cuenta' }).click()
     await expect(row).toHaveCount(0)
   })
@@ -147,13 +144,11 @@ test.describe('Configuración', () => {
     await expect(category).toBeVisible()
   })
 
-  test('crea una regla recurrente y la pausa', async ({ page, tracker }) => {
+  test('crea una regla recurrente, la pausa y la elimina desde su historial', async ({
+    page,
+    tracker,
+  }) => {
     await tracker.openSettings()
-    await section(page).getByLabel('Descripción de la nueva regla').fill('Alquiler')
-    await section(page).getByLabel('Descripción de la nueva regla').press('Enter')
-    const panel = page.getByRole('dialog', { name: 'Nueva regla' })
-    await expect(panel.getByLabel('Descripción')).toHaveValue('Alquiler')
-    await panel.getByLabel('Importe').fill('800')
     const created = expectSyncCommand(
       page,
       (command) =>
@@ -161,7 +156,7 @@ test.describe('Configuración', () => {
         command.entityType === 'recurringRule' &&
         command.data.name === 'Alquiler',
     )
-    await panel.getByRole('button', { name: 'Crear regla' }).click()
+    await tracker.addRecurringRule({ description: 'Alquiler', amount: 800 })
     await created
 
     const rule = section(page).locator('[data-settings-rule-id]').filter({ hasText: 'Alquiler' })
@@ -169,11 +164,22 @@ test.describe('Configuración', () => {
     // The pause may race the rule's own calendar step; the durable rule write
     // rebuilds and resends it, so what counts is the state after the sync.
     await rule.getByRole('switch', { name: 'Regla Alquiler activa' }).click()
-    await expect(rule).toContainText('Pausada')
+    await expect(rule).toContainText('En pausa')
     await tracker.waitForSync()
     await tracker.reload()
     await tracker.openSettings()
-    await expect(rule).toContainText('Pausada')
+    await expect(rule).toContainText('En pausa')
+
+    await rule.getByRole('button', { name: 'Ver Alquiler' }).click()
+    const history = page.getByRole('dialog', { name: 'Historial de la regla' })
+    await history.getByRole('button', { name: 'Eliminar regla' }).click()
+    const confirm = page.getByRole('alertdialog', { name: '¿Eliminar la regla Alquiler?' })
+    await confirm.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(history).toBeVisible()
+    await history.getByRole('button', { name: 'Eliminar regla' }).click()
+    await confirm.getByRole('button', { name: 'Eliminar regla' }).click()
+    await expect(history).toBeHidden()
+    await expect(rule).toHaveCount(0)
   })
 
   test('muestra las conexiones desde el registro de proveedores y abre sus paneles', async ({

@@ -476,15 +476,16 @@ export class FinanceTrackerPage {
     await expect(this.entrySheet).toBeHidden()
   }
 
-  /** Adds a cash account from the accounts ledger of Configuración. */
+  /** Adds a cash account from Configuración, with its panel. */
   async addAccount(params: { name: string; openingBalance?: number }) {
     await this.openSettings()
     const settings = this.section('settings')
-    await settings.getByLabel('Nombre de la nueva cuenta').fill(params.name)
-    await settings
-      .getByLabel('Saldo inicial de la nueva cuenta')
-      .fill(String(params.openingBalance ?? 0))
-    await settings.getByRole('button', { name: 'Añadir' }).first().click()
+    await settings.getByRole('button', { name: 'Añadir cuenta' }).click()
+    const panel = this.page.getByRole('dialog', { name: 'Nueva cuenta' })
+    await panel.getByLabel('Nombre').fill(params.name)
+    await panel.getByLabel('Saldo inicial').fill(String(params.openingBalance ?? 0))
+    await panel.getByRole('button', { name: 'Añadir' }).click()
+    await expect(panel).toBeHidden()
     await expect(
       settings.getByRole('button', { name: `Eliminar ${params.name}`, exact: true }),
     ).toBeVisible()
@@ -658,14 +659,12 @@ export class FinanceTrackerPage {
     return this.page.locator('#settings [data-settings-rule-id]')
   }
 
-  /** Creates an expense rule from Configuración with the quick field and its panel. */
+  /** Creates an expense rule from Configuración, with its panel. */
   async addRecurringRule(params: { description: string; amount: number }) {
     await this.openSettings()
-    const field = this.page.locator('#settings').getByLabel('Descripción de la nueva regla')
-    await field.fill(params.description)
-    await field.press('Enter')
+    await this.section('settings').getByRole('button', { name: 'Añadir regla' }).click()
     const panel = this.page.getByRole('dialog', { name: 'Nueva regla' })
-    await expect(panel.getByLabel('Descripción')).toHaveValue(params.description)
+    await panel.getByLabel('Descripción').fill(params.description)
     await panel.getByLabel('Importe').fill(String(params.amount))
     await panel.getByRole('button', { name: 'Crear regla' }).click()
     await expect(panel).toBeHidden()

@@ -4,6 +4,8 @@ import { ref } from 'vue'
 import { formatMoney } from '../../../lib/format'
 import { useSettingsStore } from '../../../stores/settings'
 import NeonButton from '../../ui/NeonButton.vue'
+import NeonDeleteButton from './NeonDeleteButton.vue'
+import NeonEntitySheet from './NeonEntitySheet.vue'
 import NeonSettingsBlock from './NeonSettingsBlock.vue'
 import NeonScrollArea from '../../ui/NeonScrollArea.vue'
 import NeonSettingsField from './NeonSettingsField.vue'
@@ -12,14 +14,14 @@ import { parseAmount, type AccountRow, type AccountsTable } from './view-model'
 import type { PendingDeletion } from './deletion'
 import { useEntityActions } from './entity-actions'
 
-// Cuentas: the starting balance of each account and whether its cash counts as
-// liquidity of the portfolio. Name and balance are edited in place.
+// Cuentas: the starting balance of each account and, under its name, that its
+// cash counts as liquidity of the portfolio. Name and balance are edited in place.
 defineProps<{ table: AccountsTable }>()
 const emit = defineEmits<{ ask: [deletion: PendingDeletion] }>()
 
 const settingsStore = useSettingsStore()
 const actions = useEntityActions('cash')
-const COLUMNS = 'grid-cols-[minmax(0,1.5fr)_minmax(0,0.8fr)_minmax(0,1fr)_190px_112px]'
+const COLUMNS = 'grid-cols-[minmax(0,2fr)_190px_44px]'
 
 function rename(row: AccountRow, name: string): void {
   settingsStore.saveEntity(row.id, name, row.openingBalance)
@@ -34,15 +36,7 @@ function askDelete(row: AccountRow): void {
   emit('ask', actions.deletion(row))
 }
 
-const name = ref('')
-const balance = ref('')
-
-function add(): void {
-  if (actions.add(name.value, balance.value)) {
-    name.value = ''
-    balance.value = ''
-  }
-}
+const adding = ref(false)
 </script>
 
 <template>
@@ -51,12 +45,10 @@ function add(): void {
     title="Cuentas"
     description="Saldo de partida de cada cuenta y si cuenta como liquidez de la cartera."
   >
-    <NeonScrollArea axis="x">
-      <div role="table" aria-label="Cuentas de liquidez" class="grid min-w-[760px]">
+    <NeonScrollArea v-if="table.rows.length" axis="x">
+      <div role="table" aria-label="Cuentas de liquidez" class="grid min-w-[560px]">
         <div role="row" :class="[HEAD_ROW, COLUMNS]">
           <span role="columnheader">Nombre</span>
-          <span role="columnheader">Liquidez</span>
-          <span role="columnheader">Lista de efectivo</span>
           <span role="columnheader" class="text-end">Saldo inicial</span>
           <span />
         </div>
@@ -67,22 +59,15 @@ function add(): void {
           :class="[DATA_ROW, COLUMNS]"
           :data-account-id="row.id"
         >
-          <span role="cell" class="min-w-0">
+          <span role="cell" class="grid min-w-0">
             <NeonSettingsField
               :model-value="row.name"
               label="Nombre de la cuenta"
               @commit="rename(row, $event)"
             />
-          </span>
-          <span role="cell" class="text-[15px]" :class="row.liquidity === '—' ? 'text-muted' : ''">
-            {{ row.liquidity }}
-          </span>
-          <span
-            role="cell"
-            class="min-w-0 truncate text-[15px]"
-            :class="row.list === '—' ? 'text-muted' : ''"
-          >
-            {{ row.list }}
+            <span v-if="row.liquidity" class="text-muted text-note px-sibling truncate">
+              {{ row.liquidity }}
+            </span>
           </span>
           <span role="cell" class="min-w-0">
             <NeonSettingsField
@@ -93,45 +78,21 @@ function add(): void {
             />
           </span>
           <span role="cell" class="flex justify-end">
-            <NeonButton danger :aria-label="`Eliminar ${row.name}`" @click="askDelete(row)">
-              Eliminar
-            </NeonButton>
+            <NeonDeleteButton :label="`Eliminar ${row.name}`" @click="askDelete(row)" />
           </span>
         </div>
-        <div role="row" :class="[PLAIN_ROW, COLUMNS]">
+        <div v-if="table.rows.length > 1" role="row" :class="[PLAIN_ROW, COLUMNS]">
           <span role="cell" class="text-soft text-[15px] font-bold">Saldo inicial total</span>
-          <span role="cell" class="text-muted text-[15px]">{{ table.liquidityNote }}</span>
-          <span role="cell" />
           <span role="cell" :class="TOTAL_FIGURE" data-settings-total="cuentas">
             {{ formatMoney(table.total) }}
           </span>
           <span role="cell" />
         </div>
-        <div role="row" :class="[PLAIN_ROW, COLUMNS]">
-          <span role="cell" class="min-w-0">
-            <NeonSettingsField
-              v-model="name"
-              label="Nombre de la nueva cuenta"
-              placeholder="Nueva cuenta"
-              @keydown.enter="add"
-            />
-          </span>
-          <span role="cell" />
-          <span role="cell" />
-          <span role="cell">
-            <NeonSettingsField
-              v-model="balance"
-              label="Saldo inicial de la nueva cuenta"
-              kind="figure"
-              placeholder="0,00 €"
-              @keydown.enter="add"
-            />
-          </span>
-          <span role="cell" class="flex justify-end">
-            <NeonButton @click="add">Añadir</NeonButton>
-          </span>
-        </div>
       </div>
     </NeonScrollArea>
+    <NeonButton class="-ms-group justify-self-start" @click="adding = true">
+      Añadir {{ actions.words.one }}
+    </NeonButton>
+    <NeonEntitySheet v-model:open="adding" kind="cash" :row="null" />
   </NeonSettingsBlock>
 </template>

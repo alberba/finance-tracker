@@ -7,6 +7,8 @@ import { useSettingsStore } from '../../../stores/settings'
 import NeonButton from '../../ui/NeonButton.vue'
 import type { PendingDeletion } from './deletion'
 import { useEntityActions } from './entity-actions'
+import NeonDeleteButton from './NeonDeleteButton.vue'
+import NeonEntitySheet from './NeonEntitySheet.vue'
 import NeonSettingsBlock from './NeonSettingsBlock.vue'
 import NeonScrollArea from '../../ui/NeonScrollArea.vue'
 import NeonSettingsField from './NeonSettingsField.vue'
@@ -19,7 +21,7 @@ const emit = defineEmits<{ ask: [deletion: PendingDeletion] }>()
 
 const settingsStore = useSettingsStore()
 const actions = useEntityActions('liability')
-const COLUMNS = 'grid-cols-[minmax(0,2fr)_190px_112px]'
+const COLUMNS = 'grid-cols-[minmax(0,2fr)_190px_44px]'
 
 function rename(row: Entity, name: string): void {
   settingsStore.saveEntity(row.id, name, row.openingBalance)
@@ -34,15 +36,7 @@ function askDelete(row: Entity): void {
   emit('ask', actions.deletion(row))
 }
 
-const name = ref('')
-const balance = ref('')
-
-function add(): void {
-  if (actions.add(name.value, balance.value)) {
-    name.value = ''
-    balance.value = ''
-  }
-}
+const adding = ref(false)
 </script>
 
 <template>
@@ -51,7 +45,7 @@ function add(): void {
     title="Pasivos"
     description="Préstamos y deudas con el importe del que parten."
   >
-    <NeonScrollArea axis="x">
+    <NeonScrollArea v-if="table.rows.length" axis="x">
       <div role="table" aria-label="Pasivos y deudas" class="grid min-w-[560px]">
         <div role="row" :class="[HEAD_ROW, COLUMNS]">
           <span role="columnheader">Pasivo</span>
@@ -81,41 +75,21 @@ function add(): void {
             />
           </span>
           <span role="cell" class="flex justify-end">
-            <NeonButton danger :aria-label="`Eliminar ${row.name}`" @click="askDelete(row)">
-              Eliminar
-            </NeonButton>
+            <NeonDeleteButton :label="`Eliminar ${row.name}`" @click="askDelete(row)" />
           </span>
         </div>
-        <div role="row" :class="[PLAIN_ROW, COLUMNS]">
+        <div v-if="table.rows.length > 1" role="row" :class="[PLAIN_ROW, COLUMNS]">
           <span role="cell" class="text-soft text-[15px] font-bold">Deuda inicial total</span>
           <span role="cell" :class="TOTAL_FIGURE" data-settings-total="pasivos">
             {{ formatMoney(table.total) }}
           </span>
           <span role="cell" />
         </div>
-        <div role="row" :class="[PLAIN_ROW, COLUMNS]">
-          <span role="cell" class="min-w-0">
-            <NeonSettingsField
-              v-model="name"
-              label="Nombre del nuevo pasivo"
-              placeholder="Nuevo pasivo"
-              @keydown.enter="add"
-            />
-          </span>
-          <span role="cell">
-            <NeonSettingsField
-              v-model="balance"
-              label="Importe inicial del nuevo pasivo"
-              kind="figure"
-              placeholder="0,00 €"
-              @keydown.enter="add"
-            />
-          </span>
-          <span role="cell" class="flex justify-end">
-            <NeonButton @click="add">Añadir</NeonButton>
-          </span>
-        </div>
       </div>
     </NeonScrollArea>
+    <NeonButton class="-ms-group justify-self-start" @click="adding = true">
+      Añadir {{ actions.words.one }}
+    </NeonButton>
+    <NeonEntitySheet v-model:open="adding" kind="liability" :row="null" />
   </NeonSettingsBlock>
 </template>
