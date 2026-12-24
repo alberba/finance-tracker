@@ -103,6 +103,11 @@ La generación persistida por movimiento hace que una continuación tardía (un 
 cotización, una confirmación recurrente) o la otra pestaña no pise una edición ni resucite un
 borrado.
 
+Entre que un movimiento se ve en pantalla y su comando entra en la cola, un repintado (la respuesta a
+otro comando, un cambio de otro dispositivo) no lo encuentra ni en el servidor ni en la cola. Por eso
+altas y ediciones se publican con `queueShownMovements`: el repintado las conserva como están en
+pantalla.
+
 La caché del modelo de lectura vive en otra base y es reconstruible: las confirmaciones se
 incorporan a ella antes de retirar el comando. Si algo se interrumpe entre medias, el mismo
 comando (mismo `commandId` y contenido) queda para un reenvío idempotente; solo un contenido
