@@ -14,6 +14,8 @@ import { providerAccountRuleFor } from '../../config/provider-account-rules'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useInvestmentStore } from '../../stores/investment'
 import { useStockEventsStore } from '../../stores/stockevents'
+import NeonFieldError from '../ui/NeonFieldError.vue'
+import { useFieldError } from '../ui/field-error'
 import NeonSwitch from '../ui/NeonSwitch.vue'
 import NeonTonalRadios from '../ui/NeonTonalRadios.vue'
 import { categoryIcon } from '../ui/category-icons'
@@ -236,10 +238,21 @@ function presetInstrumentId(): string | undefined {
   return same ? instrumentId : undefined
 }
 
+const fieldError = useFieldError({
+  symbol: () => form.symbol,
+  units: () => form.units,
+  unitPrice: () => form.unitPrice,
+})
+
 /** Saves the operation; the store says what is missing when it cannot. */
 function save(): boolean {
   if (detailsIncomplete.value) detailsOpen.value = true
   if (!datePicker.value?.validate()) return false
+  if (!form.symbol.trim()) return refuse('symbol', 'Indica el símbolo.')
+  if (!(parseDecimal(form.units) > 0)) return refuse('units', 'Indica los títulos.')
+  // An opening may not know what its titles cost.
+  if (form.side !== 'opening' && !(parseDecimal(form.unitPrice) > 0))
+    return refuse('unitPrice', 'Indica el precio.')
   return investmentStore.addMovement({
     date: form.date,
     month: form.month,
@@ -257,6 +270,11 @@ function save(): boolean {
     declared: form.declared,
     toCash: movesCash.value && form.toCash,
   })
+}
+
+function refuse(...refused: Parameters<typeof fieldError.refuse>): false {
+  fieldError.refuse(...refused)
+  return false
 }
 
 defineExpose({ save, side: computed(() => form.side) })
@@ -277,6 +295,7 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
         placeholder="VWCE"
         autocapitalize="characters"
         spellcheck="false"
+        v-bind="fieldError.attrs('symbol')"
         :class="[ENTRY_FIELD_CLASS, 'placeholder:text-faint uppercase']"
       />
     </label>
@@ -286,6 +305,7 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
         <option v-for="code in currencies" :key="code">{{ code }}</option>
       </select>
     </label>
+    <NeonFieldError v-bind="fieldError.shown('symbol')" class="col-span-full" />
   </div>
 
   <div class="gap-item grid grid-cols-3">
@@ -296,7 +316,7 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
         name="units"
         inputmode="decimal"
         placeholder="0"
-        :aria-describedby="openingHint ? 'entry-opening-hint' : undefined"
+        v-bind="fieldError.attrs('units', openingHint ? 'entry-opening-hint' : undefined)"
         :class="[numberClass, 'placeholder:text-faint']"
       />
     </label>
@@ -307,6 +327,7 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
         name="unitPrice"
         inputmode="decimal"
         placeholder="0,00"
+        v-bind="fieldError.attrs('unitPrice')"
         :class="[numberClass, 'placeholder:text-faint']"
       />
     </label>
@@ -320,6 +341,8 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
         :class="[numberClass, 'placeholder:text-faint']"
       />
     </label>
+    <NeonFieldError v-bind="fieldError.shown('units')" class="col-span-full" />
+    <NeonFieldError v-bind="fieldError.shown('unitPrice')" class="col-span-full" />
   </div>
 
   <p v-if="openingHint" id="entry-opening-hint" class="text-soft text-[13px] font-bold">

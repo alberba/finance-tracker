@@ -22,7 +22,9 @@ import NeonEntryPicker from './NeonEntryPicker.vue'
 import NeonChoiceMenu from '../ui/NeonChoiceMenu.vue'
 import { createBackdropDismiss } from '../ui/dialog-backdrop'
 import { FLICK_WINDOW_MS, releaseVelocity, shouldCloseSheet, TAP_SLOP } from '../ui/sheet-drag'
+import NeonFieldError from '../ui/NeonFieldError.vue'
 import NeonScrollArea from '../ui/NeonScrollArea.vue'
+import { useFieldError } from '../ui/field-error'
 
 // New movements open as a modal on the desktop and fill the screen on a phone.
 // Pending movements keep their review sheet, including the investment operation
@@ -128,6 +130,7 @@ const {
   fromShown,
   save,
 } = useEntryForm({
+  refuse: (field, message) => fieldError.refuse(field, message),
   validateDate: () => datePicker.value?.validate() ?? false,
   saveInvestment,
   afterReset: () => {
@@ -135,6 +138,12 @@ const {
     amountInput.value?.focus({ preventScroll: true })
   },
   investmentOnly: () => investmentOnly.value,
+})
+const fieldError = useFieldError({
+  amount: () => form.amount,
+  description: () => form.description,
+  units: () => form.units,
+  unitPrice: () => form.unitPrice,
 })
 
 function decideInvestmentSetup(): void {
@@ -422,6 +431,7 @@ function present(): void {
     !pending.value && (investmentPreset.value !== null || uiStore.ui.activeSection === 'investment')
   narrow.value = !window.matchMedia('(width >= 61.3125rem)').matches
   openings.value++
+  fieldError.clear()
   if (pending.value) fillFromPending(pending.value)
   else resetForNew(undefined, fromInvestment.value)
   decideInvestmentSetup()
@@ -774,6 +784,7 @@ const labelClass = ENTRY_LABEL_CLASS
               aria-label="Importe"
               class="caret-accent placeholder:text-muted field-sizing-content max-w-full min-w-[0.62em] rounded-lg bg-transparent p-0 text-center outline-none"
               :class="calcTerms.length > 0 && 'text-muted'"
+              v-bind="fieldError.attrs('amount')"
               @input="updateAmount"
               @keydown="onAmountKey"
             />
@@ -784,6 +795,7 @@ const labelClass = ENTRY_LABEL_CLASS
               </span>
             </template>
           </label>
+          <NeonFieldError v-bind="fieldError.shown('amount')" class="-mbs-item text-center" />
 
           <div class="-mbe-item gap-item grid grid-cols-2">
             <NeonEntryPicker
@@ -926,6 +938,7 @@ const labelClass = ENTRY_LABEL_CLASS
                   ? 'outline-accent text-[32px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2'
                   : 'caret-accent text-[34px] font-semibold outline-2 outline-transparent'
               "
+              v-bind="fieldError.attrs('amount')"
               @input="updateAmount"
             />
             <span
@@ -936,6 +949,7 @@ const labelClass = ENTRY_LABEL_CLASS
             </span>
           </span>
         </label>
+        <NeonFieldError v-if="!full" v-bind="fieldError.shown('amount')" class="-mbs-item" />
 
         <label v-if="editing" :class="labelClass">
           Descripción
@@ -944,9 +958,11 @@ const labelClass = ENTRY_LABEL_CLASS
             name="description"
             maxlength="140"
             :placeholder="editing ? '' : 'Opcional'"
+            v-bind="fieldError.attrs('description')"
             :class="fieldClass"
           />
         </label>
+        <NeonFieldError v-bind="fieldError.shown('description')" class="-mbs-item" />
 
         <div v-if="editing" class="gap-sibling grid grid-cols-[repeat(2,minmax(0,1fr))]">
           <label :class="labelClass">
@@ -1108,7 +1124,13 @@ const labelClass = ENTRY_LABEL_CLASS
           </label>
           <label :class="labelClass">
             Títulos
-            <input v-model="form.units" name="units" inputmode="decimal" :class="fieldClass" />
+            <input
+              v-model="form.units"
+              name="units"
+              inputmode="decimal"
+              v-bind="fieldError.attrs('units')"
+              :class="fieldClass"
+            />
           </label>
           <label :class="labelClass">
             Precio por título
@@ -1116,9 +1138,12 @@ const labelClass = ENTRY_LABEL_CLASS
               v-model="form.unitPrice"
               name="unitPrice"
               inputmode="decimal"
+              v-bind="fieldError.attrs('unitPrice')"
               :class="fieldClass"
             />
           </label>
+          <NeonFieldError v-bind="fieldError.shown('units')" class="col-span-full" />
+          <NeonFieldError v-bind="fieldError.shown('unitPrice')" class="col-span-full" />
           <label :class="labelClass">
             Comisiones
             <input v-model="form.fee" name="fee" inputmode="decimal" :class="fieldClass" />

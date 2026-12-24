@@ -124,13 +124,27 @@ describe('NeonEntrySheet', () => {
     expect(useEntrySheet().open.value).toBe(false)
   })
 
-  it('rejects a zero amount and keeps the sheet open', async () => {
+  it('dice bajo el importe que falta, lleva allí el foco y lo retira al corregirlo', async () => {
     const wrapper = await openSheet()
+    const amount = wrapper.get<HTMLInputElement>('[name="amount"]')
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    wrapper.get<HTMLInputElement>('[name="description"]').element.focus()
     await wrapper.get('form').trigger('submit')
+    await nextTick()
 
-    expect(showToast).toHaveBeenCalledWith('El importe debe ser mayor que 0.')
+    const error = wrapper.get('[role="alert"]')
+    expect(error.text()).toBe('El importe debe ser mayor que 0.')
+    expect(amount.attributes()).toMatchObject({
+      'aria-invalid': 'true',
+      'aria-describedby': error.attributes('id'),
+    })
+    expect(document.activeElement).toBe(amount.element)
     expect(transactions()).toHaveLength(0)
     expect(useEntrySheet().open.value).toBe(true)
+
+    await amount.setValue('5')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(amount.attributes('aria-invalid')).toBeUndefined()
   })
 
   it('never offers the origin account as destination of a saving', async () => {
@@ -587,9 +601,7 @@ describe('NeonEntrySheet: mes contable visible y en todos los flujos (#573)', ()
     await wrapper.get('form').trigger('submit')
     await nextTick()
 
-    expect(showToast).toHaveBeenCalledWith(
-      'Revisa la descripción, la fecha y que el importe sea mayor que 0.',
-    )
+    expect(wrapper.get('[role="alert"]').text()).toBe('El importe debe ser mayor que 0.')
     expect(transactions()).toHaveLength(0)
     expect(useEntrySheet().open.value).toBe(true)
   })

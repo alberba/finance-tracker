@@ -371,6 +371,8 @@ Mono 700 a 13px, `letter-spacing: 0.04em`, `padding: 4px 8px`, `border-radius: 8
 
 Caja `min-height: 46px; padding: 0 16px; border: 1px solid --color-ctrl-line; border-radius: 14px; background: --color-panel`, Manrope 700 a 16px; etiqueta encima en 13px 700 muted, separada 8px. La búsqueda es una pastilla de 46px (`padding: 0 16px; border-radius: 999px`) con icono a la izquierda. En el alta y la edición de «Apuntar» los campos son tonales (fondo `--color-panel2`, radio 16px, 48px de alto, sin borde; ver **Hoja / panel de alta**), y el importe se escribe en un recuadro con fondo carbón. En la revisión de pendientes se distingue con un subrayado.
 
+**Error de un campo.** Al guardar, el primer campo que falla recibe el foco y su mensaje sale justo debajo, en 13px 700 `--color-loss` (`NeonFieldError`), solo mientras dure el error: se va al cambiar el valor. El borde del campo pasa a `--color-loss`. En las tablas de Configuración, que guardan al salir del campo, lo escrito se queda con su mensaje y el foco no vuelve atrás.
+
 ### Barra de progreso
 
 **Role:** consumo frente a un límite, peso en una cartera
