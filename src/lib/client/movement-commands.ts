@@ -77,14 +77,13 @@ export function publishMovementsCreate(
 
 /** Publishes the live state of the movement with this id as an edit. */
 export function publishMovementUpdate(id: string, known?: Transaction): MovementEffect<boolean> {
-  return Effect.gen(function* () {
-    return yield* publishSavePublications([
-      yield* buildMovementSavePublication(id, 'update', known),
-    ])
-  })
+  return publishMovementsUpdate([id], known && new Map([[id, known]]))
 }
 
-/** Publishes the live state of several movements as edits (a bulk edit). */
+/**
+ * Publishes the live state of several movements as edits (a bulk edit). One deleted meanwhile
+ * has nothing left to edit, and its own removal is already on its way.
+ */
 export function publishMovementsUpdate(
   ids: readonly string[],
   knownById?: ReadonlyMap<string, Transaction>,
@@ -94,7 +93,8 @@ export function publishMovementsUpdate(
     for (const id of ids) {
       // Re-read on every step: another command may have edited or deleted the
       // movement while this one was resolving references.
-      publications.push(yield* buildMovementSavePublication(id, 'update', knownById?.get(id)))
+      const publication = yield* buildMovementSavePublication(id, 'update', knownById?.get(id))
+      if (liveMovement(id)) publications.push(publication)
     }
     return yield* publishSavePublications(publications)
   })

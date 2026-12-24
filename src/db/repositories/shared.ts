@@ -35,6 +35,9 @@ export function nowIso(): string {
  */
 export const MAX_SQL_VARIABLES_PER_STATEMENT = 50
 
+/** Rows per INSERT when many are written at once, far below SQLite's 32,766 bound values. */
+export const ROWS_PER_INSERT = 200
+
 /**
  * Splits `ids` into order-preserving chunks of at most `size` entries, so
  * each chunk can be passed to its own `inArray(...)`.
@@ -129,6 +132,17 @@ export class RejectedCommandError extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'RejectedCommandError'
+  }
+}
+
+/** The row of a batch that cannot be written, by its position in it. */
+export class RejectedRowError extends RejectedCommandError {
+  constructor(
+    message: string,
+    readonly index: number,
+  ) {
+    super(message)
+    this.name = 'RejectedRowError'
   }
 }
 
