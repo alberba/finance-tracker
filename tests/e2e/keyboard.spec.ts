@@ -39,10 +39,19 @@ test('abrir desde Inicio, marcar y borrar movimientos no pierde el foco', async 
     .press('Enter')
   await expect(rowById(page, second)).toBeFocused()
   await expect(rowById(page, second)).toBeChecked()
+
+  // Ending the selection goes back to the row; marking again takes two.
+  const bar = page.getByRole('region', { name: 'Acciones sobre la selección' })
+  await bar.getByRole('button', { name: 'Terminar la selección' }).press('Enter')
+  await expect(bar).toBeHidden()
+  await expect(rowById(page, second)).toBeFocused()
+  await rowById(page, second)
+    .locator('..')
+    .getByRole('button', { name: /^Seleccionar / })
+    .press('Enter')
   await rowById(page, first).press('Enter')
 
   // Deleting them: the question, its answer and the next row.
-  const bar = page.getByRole('region', { name: 'Acciones sobre la selección' })
   await bar.getByRole('button', { name: 'Eliminar', exact: true }).press('Enter')
   await expect(bar.getByRole('button', { name: 'Cancelar' })).toBeFocused()
   await page.keyboard.press('Enter')
@@ -53,10 +62,17 @@ test('abrir desde Inicio, marcar y borrar movimientos no pierde el foco', async 
   await expect(rowById(page, third)).toBeFocused()
 
   // Deleting one from its detail.
+  const deleted = (await rowById(page, third).getAttribute('aria-label'))!
   await page.keyboard.press('Enter')
   await page.getByRole('dialog').getByRole('button', { name: 'Eliminar' }).press('Enter')
   await expect(rowById(page, third)).toHaveCount(0)
   await expect(rowById(page, fourth)).toBeFocused()
+
+  // Undoing it: the row that is back, a new movement with the same data.
+  await page.getByRole('button', { name: 'Deshacer', exact: true }).press('Enter')
+  const focused = page.locator('#transactions [data-tx-id]:focus')
+  await expect(focused).toHaveAccessibleName(deleted)
+  await expect(focused).not.toHaveAttribute('data-tx-id', fourth)
 })
 
 test('los menús se recorren con flechas y se cierran al salir con Tab', async ({

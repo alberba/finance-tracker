@@ -418,8 +418,10 @@ function remove(movement: Transaction): void {
 
 function undo(): void {
   if (!deleted) return
-  movementsStore.restoreTransaction(deleted)
+  const id = movementsStore.restoreTransaction(deleted)
   deleted = null
+  // The notice leaves with its button: the focus goes to the row that is back.
+  void nextTick(() => focusRow(id))
 }
 
 watch(undoOpen, (value) => {
@@ -456,8 +458,10 @@ watch(
 )
 
 function stopSelecting(): void {
+  const [first] = ui.txSelectedIds
   movementsStore.clearSelection()
   selecting.value = false
+  void nextTick(() => focusRow(first))
 }
 
 function removeSelected(): void {
