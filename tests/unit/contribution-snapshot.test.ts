@@ -297,13 +297,62 @@ describe('TWR sin aportaciones guardadas: el flujo sale de los movimientos', () 
     expectTwr(state, 2, [0, 0, (200 / 1500) * 100])
   })
 
-  it('una compra del último día no puede perder más de lo que se puso', () => {
-    // 110 € lost with 100 € there all the month: over the 1.100 € put in, −10 %.
+  it.each([
+    ['gana', 10_201, 1],
+    ['pierde', 9_999, -1],
+  ])('una compra grande del último día no se lleva a lo poco que había: %s', (_, value, pct) => {
+    // 100 € all the month and 10.000 € on its last day, and 1 % on everything.
     const state = stateOf({
       accounts: [{ kind: 'investment', id: 'fund', name: 'Fondo', openingBalance: 100 }],
-      transactions: [trade('2026-01-31', 1000)],
-      wealthSnapshots: [close('2026-01', { fund: 990 })],
+      transactions: [trade('2026-01-31', 10_000)],
+      wealthSnapshots: [close('2026-01', { fund: value })],
     })
-    expectTwr(state, 1, [0, -10])
+    expectTwr(state, 1, [0, pct])
+  })
+
+  it('perderlo todo un año no fija en −100 % los siguientes', () => {
+    const state = stateOf({
+      transactions: [trade('2025-01-10', 500), trade('2026-02-01', 1000)],
+      wealthSnapshots: [
+        close('2025-06', { fund: 500 }),
+        close('2025-12', { fund: 0 }),
+        close('2026-02', { fund: 1100 }),
+      ],
+    })
+    expectTwr(state, 2, [0, 0, 10])
+  })
+
+  it('una apertura posterior a un cierre de su cuenta es dinero que entra', () => {
+    const opening = trade('2026-02-01', 0, { side: 'opening', units: 50, unitPrice: 80 })
+    const state = stateOf({
+      transactions: [opening],
+      wealthSnapshots: [close('2026-01', { fund: 1000 }), close('2026-02', { fund: 5000 })],
+    })
+    expectTwr(state, 2, [0, 0, 0])
+  })
+
+  it('una venta del mismo mes no descubre la compra que ya recoge una aportación', () => {
+    const state = stateOf({
+      transactions: [
+        trade('2026-01-10', 2000),
+        trade('2026-02-10', 300),
+        trade('2026-02-20', -1000),
+      ],
+      contributions: [
+        {
+          id: 'c-02',
+          date: '2026-02-28',
+          amount: 300,
+          portfolioDate: '2026-02-28',
+          portfolioValue: 1300,
+          flow: 300,
+          flowAllocations: [{ accountId: 'fund', amount: 300 }],
+          flowSource: 'allocations' as const,
+          warnings: [],
+        },
+      ],
+      wealthSnapshots: [close('2026-01', { fund: 2000 }), close('2026-02', { fund: 1300 })],
+    })
+    expectTwr(state, 2, [0, 0, 0])
   })
 })

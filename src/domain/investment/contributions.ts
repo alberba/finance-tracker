@@ -11,6 +11,7 @@ import {
   type AccountLedger,
 } from './account-ledger'
 import { twrLiquidityAccounts } from './calculations'
+import { exchangeRateOf } from './operation-exchange'
 import type { InvestmentToday } from './investment-today'
 
 // La rentabilidad por tiempo (TWR): la de cada tramo entre dos cierres,
@@ -72,16 +73,16 @@ function stretchReturn(start: Flow, end: Flow, flows: readonly Flow[]): number {
   // What a sale takes out early never makes the base smaller than what there was.
   const base = Math.max(capital, weighted)
   if (base <= 0) return 0
-  // Money that came in at the last moment weighs little, but no more than what was put in is lost.
-  if (gain < -base) {
-    return gain / (capital + total(dated.filter(({ amount }) => amount > 0)))
-  }
-  return gain / base
+  // Money that came in at the last moment weighs little, and what it won or lost would be put
+  // down to the little there was before.
+  const putIn = capital + total(dated.filter(({ amount }) => amount > 0))
+  return gain / (gain < -base || base < putIn / 4 ? putIn : base)
 }
 
 /** What the saved contributions put in that no movement explains, as `moved` accounts for. */
-function savedFlows(state: State, from: number, to: number, moved: number): Flow[] {
-  let left = moved
+function savedFlows(state: State, from: number, to: number, moved: readonly Flow[]): Flow[] {
+  let into = total(moved.filter(({ amount }) => amount > 0))
+  let out = total(moved.filter(({ amount }) => amount < 0))
   return state.contributions
     .map((item) => ({
       date: String(item.portfolioDate || item.date || '').trim(),
@@ -93,18 +94,18 @@ function savedFlows(state: State, from: number, to: number, moved: number): Flow
     })
     .toSorted((a, b) => a.date.localeCompare(b.date))
     .flatMap(({ date, amount }) => {
-      const covered =
-        amount > 0 ? Math.min(amount, Math.max(0, left)) : Math.max(amount, Math.min(0, left))
-      left -= covered
+      const covered = amount > 0 ? Math.min(amount, into) : Math.max(amount, out)
+      if (amount > 0) into -= covered
+      else out -= covered
       return amount === covered ? [] : [{ date, amount: amount - covered }]
     })
 }
 
-/** The TWR index, 1 at the start, at every point the portfolio has a value. */
-function twrIndex(
+/** How much the portfolio grew, 1 being nothing, from each point it has a value to the next. */
+function growthByPoint(
   state: State,
   today: InvestmentToday | undefined,
-): Array<ValuePoint & { index: number }> {
+): Array<{ at: number; growth: number }> {
   const ledgers = accountLedgers(state)
   const accounts = [
     ...investmentLedgers(ledgers),
@@ -152,7 +153,14 @@ function twrIndex(
         joined += accountValueAt(id, ledger, to.at) - bookValue(ledger, from)
         continue
       }
+      // An opening dated after a close brings what that close could not have yet.
+      const closed = ledger.openingBalance === 0 && ledger.closes.some(({ at }) => at <= from)
       for (const { tx, at, amount } of ledger.moves) {
+        if (closed && tx.side === 'opening' && tx.date > start.date && tx.date <= to.date) {
+          const cost = Number(tx.units) * Number(tx.unitPrice || 0) * exchangeRateOf(tx)
+          byMovement.set(tx.id, { date: tx.date, amount: round2(cost) })
+          continue
+        }
         if (at <= from || at > to.at) continue
         const flow = byMovement.get(tx.id) ?? { date: tx.date, amount: 0 }
         byMovement.set(tx.id, { ...flow, amount: round2(flow.amount + amount) })
@@ -161,7 +169,7 @@ function twrIndex(
     const flows = [...byMovement.values(), { date: to.date, amount: joined }].filter(
       ({ amount }) => amount !== 0,
     )
-    return [...flows, ...savedFlows(state, from, to.at, total(flows))]
+    return [...flows, ...savedFlows(state, from, to.at, flows)]
   }
 
   // The opening balances are what there was when the first year began.
@@ -170,9 +178,8 @@ function twrIndex(
     ...accounts.flatMap(([, { moves }]) => moves.map(({ at }) => at).filter(Number.isFinite)),
   )
   let start = { at: ACCOUNT_START, date: `${Math.ceil(firstAt / 12) - 2}-12-31` }
-  let index = 1
   return points.map((point) => {
-    index *=
+    const growth =
       1 +
       stretchReturn(
         { date: start.date, amount: valueAt(start.at) },
@@ -180,7 +187,7 @@ function twrIndex(
         flowsOf(start.at, point),
       )
     start = point
-    return { ...point, index }
+    return { at: point.at, growth }
   })
 }
 
@@ -192,14 +199,13 @@ function twrIndex(
  * market says.
  */
 export function twrSeries(state: State, month: Month, today?: InvestmentToday): number[] {
-  const points = twrIndex(state, today)
-  const indexAt = (at: number) => points.findLast((point) => point.at <= at)?.index ?? 1
-  // Everything lost before the year leaves nothing to compare with: it starts again.
-  const base = indexAt(monthEnd(state.year, 0)) || 1
+  const ofYear = growthByPoint(state, today).filter(({ at }) => at > monthEnd(state.year, 0))
+  const indexAt = (at: number) =>
+    ofYear.reduce((index, point) => (point.at <= at ? index * point.growth : index), 1)
   return [
     0,
     ...ALL_MONTHS.filter((m) => m <= month).map(
-      (m) => (indexAt(monthEnd(state.year, m)) / base - 1) * 100,
+      (m) => (indexAt(monthEnd(state.year, m)) - 1) * 100,
     ),
   ]
 }
