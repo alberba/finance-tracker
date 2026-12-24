@@ -96,6 +96,7 @@ function createNew(event: MouseEvent): void {
         v-if="desktopFrame"
         variant="primary"
         :disabled="needsAccount"
+        :aria-keyshortcuts="ui.txTab === 'subscriptions' ? undefined : 'Control+Enter Meta+Enter'"
         data-transactions-apuntar
         @click="createNew"
       >

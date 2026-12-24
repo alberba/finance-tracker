@@ -25,8 +25,14 @@ test.describe('Mini modal de alta', () => {
     await tracker.goto()
 
     const hint = page.locator('[data-entry-shortcut]')
+    await expect(tracker.dashboardEntryButton).toHaveAttribute(
+      'aria-keyshortcuts',
+      /Control\+Enter/,
+    )
     await page.keyboard.down('Meta')
     await expect(hint).toBeVisible()
+    // Ctrl silences the screen reader: the hint must not make it speak again.
+    await expect(page.locator('[aria-live]').filter({ has: hint })).toHaveCount(0)
     await page.keyboard.up('Meta')
     await expect(hint).toBeHidden()
     await page.keyboard.press('Meta+Enter')
