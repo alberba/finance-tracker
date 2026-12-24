@@ -1344,15 +1344,9 @@ function reconcileInTransaction(
     const unchanged = existingOperation
       ? !isCorrection(existingOperation, normalized, resolution.fields)
       : false
-    if (existingOperation && unchanged && existingOperation.compatibility === 'incompatible') {
-      return {
-        outcome: 'incompatible',
-        policyVersion: policy.version,
-        proposals: [],
-        reason: existingOperation.compatibilityReason ?? 'Operación incompatible.',
-        operation: existingOperation,
-      }
-    }
+    // A stored `incompatible` is never final by itself: the adapter declares its
+    // own incompatibilities on every read, and a local cause (no investment
+    // account, no Instrument…) may be solved since the last one.
     if (existingOperation && unchanged && existingOperation.compatibility === 'pending_review') {
       if (decision.kind === 'automatic') {
         return {
@@ -1651,20 +1645,6 @@ export function proposeProviderOperation(
     const unchanged = existingOperation
       ? !isCorrection(existingOperation, normalized, resolution.fields)
       : false
-    if (existingOperation && unchanged && existingOperation.compatibility === 'incompatible') {
-      return {
-        outcome: 'proposal',
-        policyVersion: policy.version,
-        proposals: [],
-        reason:
-          existingOperation.compatibilityReason ??
-          resolution.incompatibleReason ??
-          evaluation.reason ??
-          'Operación incompatible.',
-        operation: existingOperation,
-        suggestion: 'incompatible',
-      }
-    }
     if (existingOperation && unchanged && existingOperation.compatibility === 'pending_review') {
       return {
         outcome: 'proposal',

@@ -425,6 +425,43 @@ describe('skipped operations', () => {
     ).toEqual([])
     expect(await movements(user.id)).toHaveLength(3)
   })
+
+  it('recovers on retry the operations skipped before an investment account existed', async () => {
+    const user = await db(users.create({ email: 'owner@example.com' }))
+    const account = await db(
+      accounts.create(user.id, {
+        name: 'Bitvavo',
+        kind: 'cash',
+        currency: 'EUR',
+        openingBalance: 0,
+      }),
+    )
+    await configure(user.id, account.id)
+    const preview = await run(previewBitvavo(user.id, env))
+    expect(preview.operations.map((operation) => operation.suggestion)).toEqual([
+      'incompatible',
+      'incompatible',
+    ])
+    await run(confirmBitvavo(user.id, preview.id, []))
+    expect(await movements(user.id)).toEqual([])
+
+    await db(
+      accounts.create(user.id, {
+        name: 'Crypto',
+        kind: 'investment',
+        currency: 'EUR',
+        openingBalance: 0,
+      }),
+    )
+    expect(await run(syncBitvavo(user.id, env, { retrySkipped: true }))).toEqual({
+      status: 'success',
+      counts: { created: 2, updated: 0, unchanged: 0, skipped: 0 },
+    })
+    expect(await run(syncBitvavo(user.id, env, { retrySkipped: true }))).toMatchObject({
+      counts: { created: 0, unchanged: 2 },
+    })
+    expect(await movements(user.id)).toHaveLength(2)
+  })
 })
 
 describe('credentials and attention', () => {

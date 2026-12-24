@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
+import * as accountsRepository from '../../../src/db/repositories/accounts'
 import * as integrationsRepository from '../../../src/db/repositories/integrations'
 import * as marketRepository from '../../../src/db/repositories/market'
 import * as pendingMovementsRepository from '../../../src/db/repositories/pending-movements'
@@ -797,6 +798,65 @@ describe('reconciliation service (#662)', () => {
     })
     expect(await scenario.movements()).toEqual([])
     expect(await scenario.links()).toEqual([])
+  })
+
+  it('re-evaluates a record left out for lack of an investment account once the account exists', async () => {
+    const scenario = await setup()
+    // A cash connection and no investment account: nowhere to register the purchase.
+    await runWithDb(
+      testDb.db,
+      accountsRepository.update(scenario.user.id, scenario.investment.id, { kind: 'cash' }),
+    )
+    const withoutAccount = await scenario.propose()
+    expect(withoutAccount.suggestion).toBe('incompatible')
+    const skipped = await scenario.reconcile()
+    expect(skipped.outcome).toBe('incompatible')
+    expect(skipped.reason).toBe(withoutAccount.reason)
+
+    // Still no account: the retry says the same and writes nothing.
+    const changesWhileSkipped = (await scenario.changes()).length
+    expect((await scenario.reconcile()).outcome).toBe('incompatible')
+    expect(await scenario.changes()).toHaveLength(changesWhileSkipped)
+
+    const account = await seedAccount(testDb.db, scenario.user.id, {
+      name: 'Cripto',
+      kind: 'investment',
+    })
+    expect((await scenario.propose()).suggestion).toBe('create')
+    const retried = await scenario.reconcile()
+    expect(retried.outcome).toBe('created')
+    expect(retried.operation).toMatchObject({
+      id: skipped.operation?.id,
+      compatibility: 'compatible',
+      compatibilityReason: null,
+    })
+    expect(retried.movement).toMatchObject({ destinationAccountId: account.id, amount: 101 })
+
+    expect((await scenario.propose()).suggestion).toBe('linked')
+    expect((await scenario.reconcile()).outcome).toBe('linked')
+    expect(await scenario.movements()).toHaveLength(1)
+    expect(await scenario.links()).toHaveLength(1)
+  })
+
+  it('keeps a record the provider declares incompatible out even when every local cause is solved', async () => {
+    const scenario = await setup()
+    const declared = {
+      compatibility: 'incompatible' as const,
+      compatibilityReason: 'Operación no soportada por el contrato.',
+    }
+    await scenario.reconcile(declared)
+    const settled = (await scenario.changes()).length
+
+    expect(await scenario.propose(declared)).toMatchObject({
+      suggestion: 'incompatible',
+      reason: declared.compatibilityReason,
+    })
+    expect(await scenario.reconcile(declared)).toMatchObject({
+      outcome: 'incompatible',
+      reason: declared.compatibilityReason,
+    })
+    expect(await scenario.changes()).toHaveLength(settled)
+    expect(await scenario.movements()).toEqual([])
   })
 
   it('rolls back the whole batch on a write failure and completes idempotently on retry', async () => {

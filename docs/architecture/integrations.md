@@ -161,6 +161,10 @@ símbolo normalizado y, en Movimientos manuales, misma fecha y divisa:
 - sin candidatos se **crea** un Movimiento importado;
 - un registro incompatible se guarda como tal, sin Movimiento ni vínculo.
 
+La incompatibilidad guardada no es definitiva: cada lectura del proveedor vuelve a evaluarla. Si el
+adaptador la declara otra vez, sigue incompatible; si la causa era local (faltaba la cuenta de
+inversión, el Instrumento…) y ya está resuelta, el registro se concilia como uno nuevo.
+
 La vista previa, el sync y la bandeja de conciliación usan la misma política y el mismo servicio.
 Las decisiones explícitas son crear, enlazar una ocurrencia o enlazar un Movimiento manual; la
 bandeja `GET/POST /api/integrations/reconciliation` lista los registros en revisión y aplica la
