@@ -487,6 +487,107 @@ describe('POST /api/state/reset', () => {
     }
   })
 
+  describe('el registro de sincronización', () => {
+    const apply = async (commands: unknown[]) => {
+      const { applySyncBatch } = await import('../../../../src/lib/server/sync/apply-command')
+      return runWithDb(testDb.db, applySyncBatch(principal.userId, commands as never))
+    }
+    const reset = async () => {
+      const { POST } = await import('../../../../src/pages/api/state/reset')
+      const response = await POST({
+        request: postJson('https://example.test/api/state/reset'),
+        locals: { principal },
+      } as never)
+      expect(response.status).toBe(200)
+    }
+    const createAccount = (name: string) => ({
+      commandId: `crear-${name.length}`,
+      action: 'create',
+      entityType: 'account',
+      data: { id: `id-${name.length}`, name, kind: 'cash', currency: 'EUR', openingBalance: 5 },
+    })
+
+    it('no guarda nada de lo borrado, y la revisión sigue avanzando', async () => {
+      const { revision } = await apply([createAccount('secreto')])
+
+      await reset()
+
+      const syncRepository = await import('../../../../src/db/repositories/sync')
+      const stored = JSON.stringify([
+        await runWithDb(testDb.db, syncRepository.listChangesByUser(principal.userId)),
+        await runWithDb(testDb.db, syncRepository.listCommandsByUser(principal.userId)),
+      ])
+      expect(stored).not.toContain('secreto')
+      expect(
+        await runWithDb(testDb.db, syncRepository.listChangesSince(principal.userId, revision)),
+      ).toMatchObject([{ revision: revision + 1, entityType: 'reset' }])
+    })
+
+    it('conserva el registro de otro usuario', async () => {
+      const { applySyncBatch } = await import('../../../../src/lib/server/sync/apply-command')
+      const syncRepository = await import('../../../../src/db/repositories/sync')
+      const other = await seedUser(testDb.db, 'other-log@example.com')
+      await runWithDb(testDb.db, applySyncBatch(other.id, [createAccount('ajena')] as never))
+      const log = async () => [
+        await runWithDb(testDb.db, syncRepository.listChangesByUser(other.id)),
+        await runWithDb(testDb.db, syncRepository.listCommandsByUser(other.id)),
+      ]
+      const before = await log()
+
+      await reset()
+
+      expect(await log()).toEqual(before)
+    })
+
+    it('un comando ya aplicado que se reenvía después no vuelve a aplicarse', async () => {
+      await apply([createAccount('vieja')])
+
+      await reset()
+      const { results } = await apply([createAccount('vieja')])
+
+      expect(results).toMatchObject([{ status: 'applied', replayed: true, entityId: 'id-5' }])
+      expect(await runWithDb(testDb.db, accountsRepository.listByUser(principal.userId))).toEqual(
+        [],
+      )
+    })
+
+    it('el id provisional de un instrumento sigue llevando a su ficha', async () => {
+      const marketRepository = await import('../../../../src/db/repositories/market')
+      const { assertInstrumentTracked } = await import('../../../../src/db/repositories/shared')
+      const catalog = await runWithDb(
+        testDb.db,
+        marketRepository.createInstrument({
+          symbol: 'VWCE',
+          market: 'XETRA',
+          type: 'etf',
+          currency: 'EUR',
+        }),
+      )
+      const { results } = await apply([
+        {
+          commandId: 'seguir-vwce',
+          action: 'create',
+          entityType: 'userInstrument',
+          data: {
+            id: 'ficha',
+            instrumentId: 'provisional',
+            symbol: 'VWCE',
+            market: 'XETRA',
+            type: 'etf',
+            currency: 'EUR',
+          },
+        },
+      ])
+      expect(results).toMatchObject([{ status: 'applied' }])
+
+      await reset()
+
+      expect(await assertInstrumentTracked(testDb.db, principal.userId, 'provisional')).toBe(
+        catalog.id,
+      )
+    })
+  })
+
   it('si vaciar falla a medias, la cuenta sigue como estaba', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     await runWithDb(

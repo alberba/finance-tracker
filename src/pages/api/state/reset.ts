@@ -32,6 +32,7 @@ export const POST: APIRoute = async ({ request, locals }) =>
       if (backupRevision !== undefined && backupRevision !== revision) return false
       await runServer(tx, wipeUserData(userId))
       await runServer(tx, integrationCredentialsRepository.removeByUser(userId))
+      await runServer(tx, syncRepository.forgetHistory(userId))
       await runServer(tx, initializeNewUser(userId))
       await runServer(
         tx,
