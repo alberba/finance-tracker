@@ -247,19 +247,30 @@ test.describe('a principios de año', () => {
   })
 })
 
-test('va a una sección desde el enlace de un bloque y vuelve con atrás', async ({
+test('va a una sección desde el enlace de un bloque y vuelve con atrás, con el foco en su título', async ({
   page,
   tracker,
 }) => {
-  await card(page, 'Gasto por categoría').getByRole('link', { name: 'Ir a Presupuesto' }).click()
+  await card(page, 'Gasto por categoría')
+    .getByRole('link', { name: 'Ir a Presupuesto' })
+    .press('Enter')
   await expect(page).toHaveURL(/\/presupuesto$/)
   await expect(page.locator('#budget')).toBeVisible()
+  await expect(page).toHaveTitle('Presupuesto · Finance Tracker')
+  await expect(page.locator('#budget').getByRole('heading', { level: 1 })).toBeFocused()
 
   await page.goBack()
   await expect(page).toHaveURL(/\/$/)
   await expect(
     tracker.dashboardSection.getByRole('heading', { level: 1, name: 'Dashboard' }),
-  ).toBeVisible()
+  ).toBeFocused()
+  await expect(page).toHaveTitle('Dashboard · Finance Tracker')
+
+  // The menu keeps the focus: it is still there.
+  const menuEntry = page.getByRole('button', { name: 'Objetivos', exact: true })
+  await menuEntry.press('Enter')
+  await expect(page.locator('#goals')).toBeVisible()
+  await expect(menuEntry).toBeFocused()
 })
 
 test('guarda el tamaño y los widgets del inicio y permite restablecerlos tras recargar', async ({

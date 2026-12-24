@@ -309,7 +309,8 @@ const PRESS =
         >
           <h1
             id="dashboard-title"
-            class="text-soft font-sans text-[15px] leading-[1.35] font-bold tracking-normal"
+            tabindex="-1"
+            class="text-soft font-sans text-[15px] leading-[1.35] font-bold tracking-normal outline-none"
           >
             {{ month.leftLabel }} en {{ month.name.toLowerCase() }}
           </h1>
