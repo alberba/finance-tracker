@@ -18,7 +18,7 @@ import { reconciliationReviewViews } from './reconciliation-view-model'
 // nothing to decide, no error and nothing just resolved, there is no block.
 const store = useReconciliationStore()
 const financialStateStore = useFinancialStateStore()
-const { connection, lastCheckedAt } = storeToRefs(useSyncStore())
+const { connection, lastCheckedAt, revision } = storeToRefs(useSyncStore())
 const { reviews, busyOperationId, loadError, error, notice } = storeToRefs(store)
 const views = computed(() =>
   reconciliationReviewViews(reviews.value, {
@@ -36,7 +36,11 @@ onMounted(() => {
   void store.load()
 })
 // A provider can leave something to decide while Data is open.
-watch([lastCheckedAt, connection], () => void store.load())
+watch([revision, connection], () => void store.load())
+// A failed read is asked again with the next check.
+watch(lastCheckedAt, () => {
+  if (loadError.value) void store.load()
+})
 
 function resolve(operationId: string, decision: ReconciliationReviewDecision): void {
   void store.resolve(operationId, decision)

@@ -242,10 +242,30 @@ describe('bandeja de conciliación (#664)', () => {
     expect(wrapper.find('[data-reconciliation]').exists()).toBe(false)
 
     reviewPending = true
-    sync.lastCheckedAt = 1
+    sync.revision = 1
     await flushPromises()
 
     expect(wrapper.find('[data-reconciliation-item="op-review"]').exists()).toBe(true)
+  })
+
+  it('asks again after a failed read, and not when there is nothing new', async () => {
+    const online = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async () =>
+      Response.json({ error: 'Servicio no disponible.' }, { status: 503 }),
+    )
+    const { wrapper, sync } = mountInbox()
+    await flushPromises()
+
+    fetchMock.mockImplementation(online)
+    sync.lastCheckedAt = 1
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.find('[data-reconciliation-item="op-review"]').exists()).toBe(true)
+
+    fetchMock.mockClear()
+    sync.lastCheckedAt = 2
+    await flushPromises()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('stays silent without connection and loads when it comes back', async () => {
@@ -274,7 +294,7 @@ describe('bandeja de conciliación (#664)', () => {
     )
     await wrapper.get('[data-reconcile-create="op-review"]').trigger('click')
     await flushPromises()
-    sync.lastCheckedAt = 2
+    sync.revision = 2
     await flushPromises()
 
     expect(wrapper.get('[role="alert"]').text()).toBe('La operación ha cambiado.')
@@ -288,7 +308,7 @@ describe('bandeja de conciliación (#664)', () => {
     fetchMock.mockImplementationOnce(
       () => new Promise<Response>((resolve) => (answerLate = resolve)),
     )
-    sync.lastCheckedAt = 3
+    sync.revision = 3
     await flushPromises()
     fetchMock.mockImplementation(serve)
     await wrapper.get('[data-reconcile-create="op-review"]').trigger('click')
