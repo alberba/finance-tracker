@@ -46,7 +46,7 @@ const props = defineProps<{ preset?: InvestmentEntryPreset | null }>()
 const investmentStore = useInvestmentStore()
 const stockEventsStore = useStockEventsStore()
 const financialStateStore = useFinancialStateStore()
-const { closeEntrySheet } = useEntrySheet()
+const { closeEntrySheet, trackOpening } = useEntrySheet()
 
 const SIDES: ReadonlyArray<{ value: InvestmentSide; label: string }> = [
   { value: 'buy', label: 'Compra' },
@@ -305,7 +305,8 @@ async function save(): Promise<boolean> {
 }
 
 async function saveAnyway(): Promise<void> {
-  if (await add()) closeEntrySheet()
+  const isSameSheet = trackOpening()
+  if ((await add()) && isSameSheet()) closeEntrySheet()
 }
 
 const priceInput = useTemplateRef<HTMLInputElement>('priceInput')

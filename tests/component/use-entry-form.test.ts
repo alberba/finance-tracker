@@ -1,3 +1,4 @@
+import { flushPromises } from '@vue/test-utils'
 import { Effect } from 'effect'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -215,38 +216,98 @@ describe('useEntryForm save dispatch', () => {
     expect(useFinancialStateStore().transactions).toHaveLength(1)
   })
 
-  it.each([false, true])(
-    'si no se guarda, conserva lo escrito (añadir otro: %s)',
-    async (addAnother) => {
-      publishMovementCreate.mockReturnValue(Effect.succeed(false))
+  /** The next save waits for the answer of the queue. */
+  function holdSave(): (saved: boolean) => Promise<void> {
+    let answer: (saved: boolean) => void = () => {}
+    const queued = new Promise<boolean>((resolve) => (answer = resolve))
+    publishMovementCreate.mockReturnValueOnce(Effect.promise(() => queued))
+    return async (saved) => {
+      answer(saved)
+      await flushPromises()
+    }
+  }
+
+  function typeDinner() {
+    useEntrySheet().openEntrySheet()
+    const entry = useEntryForm(hooks)
+    Object.assign(entry.form, { amount: '10', accountId: 'corriente', description: 'Cena' })
+    return entry
+  }
+
+  it('«Guardar y añadir otro» vacía al pulsar y, si no se guarda, devuelve lo escrito', async () => {
+    const { form, save } = typeDinner()
+    form.type = 'saving'
+    form.categoryId = 'Fondo de emergencia'
+    form.destinationAccountId = 'hucha'
+    const answer = holdSave()
+
+    void save(true)
+    expect(form).toMatchObject({ type: 'expense', amount: '', description: '' })
+    await answer(false)
+
+    expect(form).toMatchObject({
+      type: 'saving',
+      amount: '10',
+      description: 'Cena',
+      categoryId: 'Fondo de emergencia',
+      destinationAccountId: 'hucha',
+    })
+    expect(showToast).toHaveBeenCalledExactlyOnceWith(
+      'No se pudo guardar el movimiento. Inténtalo de nuevo.',
+    )
+  })
+
+  it('lo que no se guarda no pisa lo que ya se está escribiendo', async () => {
+    const { form, save } = typeDinner()
+    const answer = holdSave()
+
+    void save(true)
+    form.amount = '25'
+    await answer(false)
+
+    expect(form).toMatchObject({ amount: '25', description: '' })
+  })
+
+  it.each([
+    ['«Guardar y añadir otro»', true, false],
+    ['«Guardar»', false, true],
+  ])(
+    '%s que termina con la hoja abierta otra vez no toca la nueva, que se guarda aparte',
+    async (_button, addAnother, saved) => {
+      const { form, resetForNew, save } = typeDinner()
+      const answer = holdSave()
+      void save(addAnother)
+      useEntrySheet().closeEntrySheet()
       useEntrySheet().openEntrySheet()
-      const { form, save } = useEntryForm(hooks)
-      form.amount = '10'
-      form.accountId = 'corriente'
-      form.description = 'Cena'
+      resetForNew()
+      form.amount = '25'
 
-      await save(addAnother)
-
-      expect(form).toMatchObject({ amount: '10', description: 'Cena' })
+      const answerSecond = holdSave()
+      void save()
+      form.amount = ''
+      await answer(saved)
+      expect(form.amount).toBe('')
       expect(useEntrySheet().open.value).toBe(true)
-      expect(hooks.afterReset).not.toHaveBeenCalled()
-      expect(showToast).toHaveBeenCalledExactlyOnceWith(
-        'No se pudo guardar el movimiento. Inténtalo de nuevo.',
-      )
+
+      await answerSecond(true)
+      expect(useEntrySheet().open.value).toBe(false)
+      const amounts = useFinancialStateStore().transactions.map(({ amount }) => amount)
+      expect(amounts.toSorted((a, b) => a - b)).toEqual([10, 25])
     },
   )
 
-  it('dos pulsaciones seguidas apuntan un solo movimiento', async () => {
-    useEntrySheet().openEntrySheet()
-    const { form, save } = useEntryForm(hooks)
-    form.amount = '10'
-    form.accountId = 'corriente'
+  it.each([true, false])(
+    'dos pulsaciones seguidas apuntan un solo movimiento (añadir otro: %s)',
+    async (addAnother) => {
+      const { save } = typeDinner()
 
-    await Promise.all([save(true), save(true)])
+      await Promise.all([save(addAnother), save(addAnother)])
 
-    expect(useFinancialStateStore().transactions).toHaveLength(1)
-    expect(showToast).toHaveBeenCalledExactlyOnceWith('Movimiento guardado.')
-  })
+      expect(useFinancialStateStore().transactions).toHaveLength(1)
+      expect(hooks.refuse).not.toHaveBeenCalled()
+      expect(showToast).toHaveBeenCalledExactlyOnceWith('Movimiento guardado.')
+    },
+  )
 
   it('the investment branch delegates to the registered saver and closes on success', async () => {
     hooks.investmentOnly.mockReturnValue(true)
