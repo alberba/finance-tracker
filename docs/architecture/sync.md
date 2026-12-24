@@ -71,8 +71,8 @@ clave. Los cargos anteriores a la migración `0014` no la tienen y no se compara
 
 **Una celda de presupuesto es su categoría, año y mes; una foto de patrimonio, su año y mes**
 (`NATURAL_KEYS`). Si otro dispositivo ya la creó, el servidor aplica el `create` como una edición de
-esa fila (`findSameEntity`) y responde `applied` con el id guardado: gana el último en llegar. Como en
-los cargos, el cliente adopta ese id y le redirige lo que tuviera en cola para el suyo, ahora sobre la
+esa fila (`findSameEntity`) y responde `applied` con el id guardado: gana el último en llegar, y el
+cliente avisa de que su cambio se reaplicó. Como en los cargos, el cliente adopta ese id y le redirige lo que tuviera en cola para el suyo, ahora sobre la
 versión que dejó su `create`; por eso esos cambios tampoco viajan en el mismo envío que él. Mientras el
 `create` espera, su fila se ve en lugar de la que haya llegado con la misma clave.
 

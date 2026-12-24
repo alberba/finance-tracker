@@ -289,6 +289,8 @@ export const useSyncStore = defineStore('sync', () => {
   const unqueuedSettings = new Set<Partial<State>>()
   /** Movements the State already shows whose command is still on its way to the outbox. */
   const unqueuedMovements = new Set<readonly string[]>()
+  /** Rows the server already had under another id: what still names them by ours goes there. */
+  const adoptedIds = new Map<string, string>()
   let onReadable: (() => void) | null = null
   /** This page shows the device's copy and has not heard from the server yet. */
   const startupPending = shallowRef(false)
@@ -810,6 +812,7 @@ export const useSyncStore = defineStore('sync', () => {
     // must never inherit them (#487 review).
     resetLinkTargets()
     unqueuedMovements.clear()
+    adoptedIds.clear()
     readModel = null
     readModelEtag = null
     initialized = false
@@ -991,7 +994,10 @@ export const useSyncStore = defineStore('sync', () => {
   ): SyncEffect<OutboxEntry | null, InvalidCommandError | ClientStorageError> {
     return Effect.gen(function* () {
       if (!isReady()) return null
-      const entry = yield* enqueue(command)
+      const canonical = 'entityId' in command ? adoptedIds.get(command.entityId) : undefined
+      const entry = yield* enqueue(
+        canonical ? ({ ...command, entityId: canonical } as OutboxCommandInput) : command,
+      )
       pendingCount.value = yield* countDurableWork().pipe(
         Effect.orElseSucceed(() => pendingCount.value),
       )
@@ -1734,6 +1740,9 @@ export const useSyncStore = defineStore('sync', () => {
             result.entityId &&
             result.entityId !== command.data.id
           ) {
+            // Another device had put its own there first: ours replaced it, and it is said.
+            if (result.status === 'applied') noticed = true
+            adoptedIds.set(String(command.data.id), result.entityId)
             replacedRows.set(String(command.data.id), {
               entityType: command.entityType,
               entityId: result.entityId,

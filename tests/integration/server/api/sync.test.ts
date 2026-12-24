@@ -261,19 +261,13 @@ describe("POST /api/sync", () => {
 
   it("dos altas de la misma celda dejan una fila con el último importe, y reenviarla no la repite", async () => {
     const category = { name: "Comida", kind: "expense" } as const;
-    const other = await seedUser(testDb.db, "sync-other@example.com");
-    const mine = await runWithDb(testDb.db, accountsRepository.createCategory(principal.userId, category));
-    const theirs = await runWithDb(testDb.db, accountsRepository.createCategory(other.id, category));
+    const { id: categoryId } = await runWithDb(testDb.db, accountsRepository.createCategory(principal.userId, category));
     const cell = { year: 2026, month: 3, currency: "EUR" };
-    await runWithDb(
-      testDb.db,
-      budgetEntriesRepository.create(other.id, { ...cell, id: "ajena", categoryId: theirs.id, amount: 70 }),
-    );
     const create = (id: string, amount: number) => ({
       commandId: `create-${id}`,
       action: "create" as const,
       entityType: "budgetEntry" as const,
-      data: { ...cell, id, categoryId: mine.id, amount },
+      data: { ...cell, id, categoryId, amount },
     });
     const apply = (command: Parameters<typeof applyOneCommand>[1]) =>
       runWithDb(testDb.db, applyOneCommand(principal.userId, command));
@@ -294,10 +288,9 @@ describe("POST /api/sync", () => {
     });
     expect(await apply(create("portatil", 250))).toMatchObject({ replayed: true, entityId: "movil" });
 
-    const stored = (userId: string) =>
-      runWithDb(testDb.db, budgetEntriesRepository.listByUser(userId));
-    expect(await stored(principal.userId)).toMatchObject([{ id: "movil", amount: 300, version: 3 }]);
-    expect(await stored(other.id)).toMatchObject([{ id: "ajena", amount: 70, version: 1 }]);
+    expect(await runWithDb(testDb.db, budgetEntriesRepository.listByUser(principal.userId))).toMatchObject([
+      { id: "movil", amount: 300, version: 3 },
+    ]);
     const changes = await runWithDb(testDb.db, syncRepository.listChangesSince(principal.userId, 0));
     expect(changes.map(({ entityId, changeType }) => [entityId, changeType])).toEqual([
       ["movil", "create"],

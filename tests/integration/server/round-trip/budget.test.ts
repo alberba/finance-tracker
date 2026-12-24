@@ -11,6 +11,8 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getActivePinia, setActivePinia } from 'pinia'
+import { createTestPinia } from '../../../helpers/pinia'
 import { startRoundTrip, type RoundTrip } from './harness'
 import { runWithDb } from '../../../../src/db/database'
 import { plannedAmount } from '../../../../src/lib/budget-cells'
@@ -289,10 +291,10 @@ describe('round trip: presupuesto y categorías', () => {
       trip.setOffline(false)
 
       expect((await trip.reload()).budgetCells).toMatchObject([{ id: 'otro', amount: 350 }])
-      expect(notice.textContent).toBe('')
+      expect(notice.textContent).toContain('se reaplicó')
     })
 
-    it('la edición encolada tras el alta llega a la celda del otro, sin avisos', async () => {
+    it('la edición encolada tras el alta llega a la celda del otro', async () => {
       const { useBudgetStore } = await import('../../../../src/stores/budget')
       await otherCell()
       const release = await sendAndLoseResponse(() =>
@@ -303,26 +305,27 @@ describe('round trip: presupuesto y categorías', () => {
       release()
 
       expect((await trip.reload()).budgetCells).toMatchObject([{ id: 'otro', amount: 400 }])
-      expect(notice.textContent).toBe('')
+      expect(notice.textContent).toContain('se reaplicó')
     })
 
-    it('el borrado encolado tras el alta borra la celda del otro, sin avisos', async () => {
+    it('una edición que aún nombra la celda propia llega a la que ya era del otro', async () => {
       const { useBudgetStore } = await import('../../../../src/stores/budget')
-      await otherCell()
-      const release = await sendAndLoseResponse(() =>
-        useBudgetStore().updateBudgetValue('Comida', YEAR, MONTH, 350),
-      )
+      trip.setOffline(true)
+      useBudgetStore().updateBudgetValue('Comida', YEAR, MONTH, 350)
+      await queued(1)
       const [create] = (await trip.pending()) as Array<{ command: { data: { id: string } } }>
+      await otherCell()
+      trip.setOffline(false)
+      await trip.syncStore.syncNow()
       await trip.syncStore.enqueueCommand({
-        action: 'remove',
+        action: 'update',
         entityType: 'budgetEntry',
         entityId: create!.command.data.id,
         baseVersion: 1,
+        patch: { amount: 400 },
       })
-      release()
 
-      expect((await trip.reload()).budgetCells).toEqual([])
-      expect(notice.textContent).toBe('')
+      expect((await trip.reload()).budgetCells).toMatchObject([{ id: 'otro', amount: 400 }])
     })
 
     it('la foto del mismo mes, y su edición encolada, quedan en la que guardó el otro', async () => {
@@ -345,7 +348,46 @@ describe('round trip: presupuesto y categorías', () => {
         id: 'otro',
         balances: { banco: 3000 },
       })
-      expect(notice.textContent).toBe('')
+      expect(notice.textContent).toContain('se reaplicó')
+    })
+
+    it('volver a guardar la foto desde otra pestaña, que no sabe que ya es la del otro, no se pierde', async () => {
+      const { useWealthStore } = await import('../../../../src/stores/wealth')
+      const { useSyncStore } = await import('../../../../src/stores/sync')
+      const save = (value: number) =>
+        useWealthStore().saveSnapshot([{ id: 'banco', value }], {
+          notify: false,
+          year: YEAR,
+          month: MONTH,
+        })
+      const firstTab = getActivePinia()!
+      trip.setOffline(true)
+      save(2000)
+      await queued(1)
+      const secondTab = createTestPinia()
+      setActivePinia(secondTab)
+      const secondSync = useSyncStore()
+      await secondSync.init(trip.userId)
+      await otherSnapshot()
+      trip.setOffline(false)
+      setActivePinia(firstTab)
+      await trip.syncStore.syncNow()
+
+      // The second tab has not repainted yet: it still shows its own id.
+      setActivePinia(secondTab)
+      trip.setOffline(true)
+      save(3000)
+      await queued(1)
+      trip.setOffline(false)
+      await secondSync.syncNow()
+      await secondSync.dispose()
+      setActivePinia(firstTab)
+
+      const { wealthSnapshots } = await trip.reload()
+      expect(wealthSnapshotOf(wealthSnapshots, YEAR, MONTH)).toMatchObject({
+        id: 'otro',
+        balances: { banco: 3000 },
+      })
     })
   })
 })
