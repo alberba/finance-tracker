@@ -69,6 +69,12 @@ export interface OutboxEntry {
   enqueuedAt: string
   attempts: number
   lastError?: string
+  /**
+   * When a tab first claimed this entry to send it, written in the claiming
+   * transaction. It stays after a failed send, even one that never reached the
+   * network: from here nobody can tell the two apart. Ask `mayHaveLeft`.
+   */
+  sentAt?: string
   publication?: OutboxPublication
   /**
    * Client-only link from a queued command to the durable intent step that
@@ -77,6 +83,21 @@ export interface OutboxEntry {
    */
   intent?: OutboxIntentRef
 }
+
+/**
+ * Whether the server may already have applied this entry. If so its content is
+ * frozen: nothing folds into it or withdraws it, and a later change travels
+ * behind as its own command. `attempts` covers entries queued by a build that
+ * did not write `sentAt`. Only conclusive inside the transaction that acts on it.
+ */
+export const mayHaveLeft = (entry: OutboxEntry): boolean =>
+  entry.sentAt !== undefined || entry.attempts > 0
+
+/**
+ * The version a row has when its `create` is applied: what a person who changes a row they have
+ * just added is looking at. If another device got there first, it conflicts and is rebased.
+ */
+export const CREATED_VERSION = 1
 
 /** The intent step a queued command belongs to. */
 export interface OutboxIntentRef {
@@ -361,7 +382,7 @@ export const enqueue = (
               await txDone(tx)
               return existing
             }
-            if (existing.attempts === 0) {
+            if (!mayHaveLeft(existing)) {
               // Never sent: fold the accepted content into the still-queued
               // create, the same rule `amendPendingCreate` applies.
               const folded = {
@@ -547,8 +568,8 @@ export const findPendingCreate = (
 
 /**
  * Merges additional fields into a still-queued `create` command's `data`
- * payload (no-op if the entry no longer exists or isn't a pending create —
- * defensive against a race with `acknowledge`).
+ * payload. Returns `false`, writing nothing, if the entry no longer exists,
+ * isn't a pending create or may have left already (`mayHaveLeft`).
  *
  * Validates the merged `data` against `entityCreatePayloadSchemas` before
  * writing (fails with `InvalidCommandError`, leaving the still-queued create
@@ -561,12 +582,13 @@ export const findPendingCreate = (
 export const amendPendingCreate = (
   seq: number,
   patch: Record<string, unknown>,
-): Effect.Effect<void, InvalidCommandError | ClientStorageError, ClientStorage> =>
+): Effect.Effect<boolean, InvalidCommandError | ClientStorageError, ClientStorage> =>
   withValidatedOutbox('No se pudo ampliar el comando pendiente.', async (db) => {
     const tx = db.transaction(STORE, 'readwrite')
     const store = tx.objectStore(STORE)
     const existing = await requestToPromise(store.get(seq) as IDBRequest<OutboxEntry | undefined>)
-    if (existing && existing.command.action === 'create') {
+    let amended = false
+    if (existing && existing.command.action === 'create' && !mayHaveLeft(existing)) {
       const mergedData = { ...existing.command.data, ...patch }
       const entityCheck =
         entityCreatePayloadSchemas[existing.command.entityType].safeParse(mergedData)
@@ -577,22 +599,27 @@ export const amendPendingCreate = (
         ...existing,
         command: { ...existing.command, data: mergedData },
       })
+      amended = true
     }
     await txDone(tx)
+    return amended
   })
 
 /**
  * Discards a still-queued command locally without contacting the server
  * (e.g. an entity created and deleted again before its `create` command
- * ever synced). Functionally identical to `acknowledge` for a single seq —
- * kept as a distinct export for call-site clarity (client-side cancel vs.
- * server-confirmed).
+ * ever synced). Returns `false`, leaving the entry, if it may have left already
+ * (`mayHaveLeft`): withdrawing it here would not undo it on the server.
  */
-export const discard = (seq: number): Effect.Effect<void, ClientStorageError, ClientStorage> =>
+export const discard = (seq: number): Effect.Effect<boolean, ClientStorageError, ClientStorage> =>
   withOutbox('No se pudo descartar el comando del outbox.', async (db) => {
     const tx = db.transaction(STORE, 'readwrite')
-    tx.objectStore(STORE).delete(seq)
+    const store = tx.objectStore(STORE)
+    const existing = await requestToPromise(store.get(seq) as IDBRequest<OutboxEntry | undefined>)
+    const discardable = existing !== undefined && !mayHaveLeft(existing)
+    if (discardable) store.delete(seq)
     await txDone(tx)
+    return discardable
   })
 
 /** Deletes the entire per-user outbox database (logout). */

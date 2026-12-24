@@ -80,14 +80,14 @@
  *   intentionally not routed through the sync command outbox.
  */
 
-import { Deferred, Effect } from 'effect'
+import { Deferred, Effect, Semaphore } from 'effect'
 
 import type { DashboardLayoutPreference } from '../dashboard-layout'
 import type { InvestmentGrouping } from '../investment-grouping'
 import { useSyncStore } from '../../stores/sync'
 import type { SyncEntityType } from '../server/sync/command-schemas'
 import { newId } from './ids'
-import { InvalidCommandError, type PendingCreateMatch } from './outbox'
+import { CREATED_VERSION, InvalidCommandError, type PendingCreateMatch } from './outbox'
 import type { ClientRuntimeServices } from './runtime'
 import type { ClientStorageError } from './storage'
 
@@ -127,12 +127,6 @@ function entityCreateKey(
 function identityMatch(id: string): EntityMatch {
   return (entity) => entity.id === id
 }
-
-/**
- * The version a row has when its `create` is applied: what a person who changes a row they have
- * just added is looking at. If another device got there first, it conflicts and is rebased.
- */
-const CREATED_VERSION = 1
 
 function warn(entityType: SyncEntityType, localId: string, verb: string): void {
   if (typeof console !== 'undefined') {
@@ -270,12 +264,12 @@ export function syncUpdate(
     const merged =
       (yield* syncStore.sentCreateIdEffect(entityType, matches)) === null &&
       (yield* syncStore.mergeIntoPendingCreateEffect(entityType, matches, patch))
-    // Asked again after merging: the create may have left meanwhile, without the patch.
+    if (merged) return true
+    // Asked again: the create may have left meanwhile, and then it refuses the patch.
     if ((yield* syncStore.sentCreateIdEffect(entityType, matches)) !== null) {
       const created = { entityId: localId, version: CREATED_VERSION }
       return Boolean(yield* enqueueUpdate(syncStore, entityType, created, patch))
     }
-    if (merged) return true
     warn(entityType, localId, 'actualizar')
     return false
   })
@@ -299,16 +293,25 @@ export function syncRemove(
       return Boolean(yield* enqueueRemove(syncStore, entityType, { entityId: localId, version }))
     }
     const matches = identityMatch(localId)
+    const cancelled =
+      (yield* syncStore.sentCreateIdEffect(entityType, matches)) === null &&
+      (yield* syncStore.cancelPendingCreateEffect(entityType, matches))
+    if (cancelled) return true
     if ((yield* syncStore.sentCreateIdEffect(entityType, matches)) !== null) {
       const created = { entityId: localId, version: CREATED_VERSION }
       return Boolean(yield* enqueueRemove(syncStore, entityType, created))
     }
-    const cancelled = yield* syncStore.cancelPendingCreateEffect(entityType, matches)
-    if (cancelled) return true
     warn(entityType, localId, 'eliminar')
     return false
   })
 }
+
+/**
+ * One upsert at a time: the row has no id to share before its `create` is
+ * queued, so two quick writes to a new key would otherwise both find nothing
+ * and queue two creates, of which the server ignores the second.
+ */
+const upsertTurn = Semaphore.makeUnsafe(1)
 
 /**
  * Create-if-absent, update-otherwise — for aggregates whose identity is a
@@ -349,18 +352,18 @@ export function syncUpsertByKey(
       )
       return
     }
+    const merged =
+      (yield* syncStore.sentCreateIdEffect(entityType, matches)) === null &&
+      (yield* syncStore.mergeIntoPendingCreateEffect(entityType, matches, data))
+    if (merged) return
     const sentId = yield* syncStore.sentCreateIdEffect(entityType, matches)
     if (sentId !== null) {
       const created = { entityId: sentId, version: CREATED_VERSION }
       yield* enqueueUpdate(syncStore, entityType, created, updateData)
       return
     }
-    const merged = yield* syncStore.mergeIntoPendingCreateEffect(entityType, matches, data)
-    if (merged !== false) {
-      return
-    }
     yield* syncCreate(entityType, newId(), data)
-  })
+  }).pipe(upsertTurn.withPermit)
 }
 
 /**

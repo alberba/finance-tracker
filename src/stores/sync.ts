@@ -12,6 +12,7 @@ import {
   findPendingCreate,
   InvalidCommandError,
   listAll as listOutbox,
+  mayHaveLeft,
   peekBatch,
   rebase as rebaseOutbox,
   recordFailure,
@@ -220,9 +221,6 @@ const RETRY_BASE_DELAY_MS = 1000
 const RETRY_MAX_DELAY_MS = 30_000
 
 export const useSyncStore = defineStore('sync', () => {
-  // Outbox entries this client has tried to send. The server may already have applied what they
-  // carried, so nothing can be folded into them or withdrawn with them any more.
-  const sentSeqs = new Set<number>()
   // Late async renders must reach this store's own Pinia, not whichever is active by then.
   const ownPinia = getActivePinia()
   const { showToast } = useToast()
@@ -1512,16 +1510,15 @@ export const useSyncStore = defineStore('sync', () => {
       const [head] = yield* peekBatch(1)
       const peeked = head && head.attempts > 0 ? [head] : yield* peekBatch(5)
       if (peeked.length === 0) return
-      for (const entry of peeked) sentSeqs.add(entry.seq)
       if (userId.value !== sendingUserId || runtime !== sendingRuntime) return
 
       // Transactional claim: two tabs (also without Web Locks) cannot both
-      // mark and send one intent step. Plain commands keep the FIFO behaviour.
-      const claimable = yield* claimIntentCommands(
+      // mark and send one intent step. It returns the entries as claimed, with
+      // any edit that landed after the read above; only those are sent.
+      const batch = yield* claimIntentCommands(
         peeked.map((entry) => entry.seq),
         movementPublicationWriterId(),
       )
-      const batch = peeked.filter((entry) => claimable.has(entry.seq))
       if (batch.length === 0) return
       const intentSeqs = batch.filter((entry) => entry.intent).map((entry) => entry.seq)
       const releaseClaims = () =>
@@ -1986,7 +1983,7 @@ export const useSyncStore = defineStore('sync', () => {
       if (!isReady()) return null
       const pending = yield* findPendingCreate(entityType, matches)
       if (pending) {
-        if (!sentSeqs.has(pending.seq) || pending.command.action !== 'create') return null
+        if (!mayHaveLeft(pending) || pending.command.action !== 'create') return null
         const id = (pending.command.data as { id?: unknown }).id
         return typeof id === 'string' ? id : null
       }
@@ -2006,15 +2003,15 @@ export const useSyncStore = defineStore('sync', () => {
       if (!isReady()) return false
       const pending = yield* findPendingCreate(entityType, matches)
       if (!pending) return false
-      yield* amendPendingCreate(pending.seq, patch).pipe(
-        Effect.catchTag('InvalidCommandError', (error) =>
-          Effect.sync(() => surfaceEnqueueError(error)),
-        ),
-        Effect.catchTag('ClientStorageError', (error) =>
-          Effect.sync(() => surfaceEnqueueError(error)),
-        ),
+      const surface = (error: unknown) =>
+        Effect.sync(() => {
+          surfaceEnqueueError(error)
+          return true
+        })
+      return yield* amendPendingCreate(pending.seq, patch).pipe(
+        Effect.catchTag('InvalidCommandError', surface),
+        Effect.catchTag('ClientStorageError', surface),
       )
-      return true
     })
   }
 
@@ -2022,8 +2019,8 @@ export const useSyncStore = defineStore('sync', () => {
    * Folds a patch into a still-queued, not-yet-acknowledged `create`
    * command matching `matches` — used when the user edits an entity before
    * its `create` command has synced (so there is no server id to address
-   * an `update` command to yet). Returns whether a pending create was
-   * found.
+   * an `update` command to yet). Returns whether a pending create that has
+   * not left this client was found.
    *
    * `amendPendingCreate` validates the merged payload per entity (issue
    * #138) and leaves the still-queued create untouched if it doesn't match
@@ -2050,7 +2047,7 @@ export const useSyncStore = defineStore('sync', () => {
       if (!isReady()) return false
       const pending = yield* findPendingCreate(entityType, matches)
       if (!pending) return false
-      yield* discardOutboxEntry(pending.seq)
+      if (!(yield* discardOutboxEntry(pending.seq))) return false
       pendingCount.value = yield* countDurableWork()
       return true
     })
@@ -2059,7 +2056,7 @@ export const useSyncStore = defineStore('sync', () => {
   /**
    * Cancels a still-queued, not-yet-acknowledged `create` command matching
    * `matches` — used when the user deletes an entity before its `create`
-   * command has synced. Returns whether a pending create was found.
+   * command has synced. Returns whether one that has not left was found.
    */
   async function cancelPendingCreate(
     entityType: SyncEntityType,

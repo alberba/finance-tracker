@@ -404,7 +404,7 @@ describe('intenciones durables de la cola local (#490)', () => {
         claimDurableIntentCommands(db, [entry.seq], 'tab-a'),
         claimDurableIntentCommands(otherTab, [entry.seq], 'tab-b'),
       ])
-      expect(first.size + second.size).toBe(1)
+      expect(first.length + second.length).toBe(1)
     } finally {
       otherTab.close()
     }
@@ -616,5 +616,5 @@ async function commitResults(db: TestStorage, outcomes: IntentCommandOutcome[]) 
 
 async function claimCommands(db: TestStorage, seqs: number[], writerId: string) {
   const claimed = await claimDurableIntentCommands(db, seqs, writerId)
-  return [...claimed].sort((a, b) => a - b)
+  return claimed.map((entry) => entry.seq)
 }
