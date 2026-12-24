@@ -597,8 +597,13 @@ export const useSyncStore = defineStore('sync', () => {
    * Puts back on screen what is saved, after a change that could not be: the read model and the
    * queue, without that change but with later ones still on their way. A page that loaded nothing
    * goes back to what it showed then, plus whatever its queue holds.
+   *
+   * A row with a later change on its way stays as shown, and that change carries only its own
+   * fields: once queued, a second pass takes the lost one off the screen.
    */
   async function repaintSaved(): Promise<void> {
+    if (unqueuedRows.size)
+      void Promise.allSettled([...unqueuedRows].map(({ landed }) => landed)).then(repaintSaved)
     try {
       if (readModel) return await runEffect(renderReadModel())
       const unloaded = shownUnloaded

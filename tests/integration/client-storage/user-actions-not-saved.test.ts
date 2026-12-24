@@ -4,6 +4,7 @@ import { setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { createTestPinia } from '../../helpers/pinia'
+import { InvalidCommandError } from '../../../src/lib/client/outbox'
 import { useBudgetStore } from '../../../src/stores/budget'
 import { useFinancialStateStore } from '../../../src/stores/financial-state'
 import { useGoalsStore } from '../../../src/stores/goals'
@@ -364,3 +365,33 @@ it('si no se guarda el avance de una suscripción cobrada, avisa', async () => {
   expect(await pending()).toMatchObject([{ command: { entityType: 'transaction' } }])
   expect(toasts).toEqual([SUBSCRIPTION_NOT_SAVED])
 })
+
+it.each<[string, () => Promise<boolean>, () => Promise<boolean>, () => object[], object]>([
+  [
+    'una suscripción',
+    () => useMovementsStore().setSubscriptionActive('cine', false),
+    () => editedSubscription({ name: 'Circo' }),
+    () => shown().subscriptions,
+    { id: 'cine', name: 'Circo', active: true },
+  ],
+  [
+    'un mes de Patrimonio',
+    () => closedMonth(120),
+    () => useWealthStore().saveSnapshot([{ id: 'ahorro', value: 7 }], { month: 2 }),
+    () => shown().wealthSnapshots,
+    { month: 2, balances: { nomina: 99, ahorro: 7 } },
+  ],
+])(
+  'si falla la primera de dos ediciones seguidas de %s, solo queda en pantalla la segunda',
+  async (_row, first, second, rows, expected) => {
+    await closedMonth()
+    vi.spyOn(useSyncStore(), 'enqueueCommandEffect').mockReturnValueOnce(Effect.succeed(null))
+    vi.spyOn(useSyncStore(), 'mergeIntoPendingCreateEffect').mockReturnValueOnce(
+      Effect.fail(new InvalidCommandError([])),
+    )
+
+    expect(await Promise.all([first(), second()])).toEqual([false, true])
+
+    await vi.waitFor(() => expect(rows()).toMatchObject([expected]))
+  },
+)
