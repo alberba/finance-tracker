@@ -10,7 +10,8 @@ import type { Category, Subscription, SubscriptionFrequency } from '../../../scr
 
 // What the new «Suscripciones» tab shows (artboard «Movimientos», second
 // tab): a table that compares them by what they cost per month and, in the
-// aside, the monthly commitment and the charges of the next 12 months. Pure functions over the shared analysis.
+// aside, the monthly commitment and the charges of the next 12 months. Pure
+// functions over the shared analysis.
 
 export const FREQUENCY_OPTIONS: ReadonlyArray<{ value: SubscriptionFrequency; label: string }> = [
   { value: 'weekly', label: 'Semanal' },
@@ -127,7 +128,7 @@ export interface SubscriptionsSummary {
   paused: string
   /**
    * What the active ones charge in each of the next 12 months, this one first;
-   * empty when every whole month costs the same.
+   * empty when every whole month costs the same and what is left of this one no more.
    */
   months: MonthChargesView[]
 }
@@ -193,7 +194,9 @@ export function subscriptionsSummary(
   // This month only counts its remaining days.
   const partialMonth = day > 1 ? `Resto de ${MONTH_NAMES[month - 1].toLowerCase()}` : ''
   const wholeMonths = totals.slice(partialMonth ? 1 : 0)
-  const flat = wholeMonths.every((item) => item.total === wholeMonths[0].total)
+  const flat =
+    wholeMonths.every((item) => item.total === wholeMonths[0].total) &&
+    totals[0].total <= wholeMonths[0].total
 
   return {
     monthly: formatMoney(analysis.monthlyCommitment, currency),
@@ -236,13 +239,15 @@ export function subscriptionFields(
   currency = 'EUR',
   categories: readonly Category[] = [],
 ): SubscriptionDetailField[] {
-  // The one after the next, when it falls within a year.
-  const following = projectSubscriptionCharges([subscription], today, addDays(today, 365)).find(
-    (charge) => charge.date > subscription.nextChargeDate,
+  const [charge, following] = projectSubscriptionCharges(
+    [subscription],
+    today,
+    addDays(today, NEXT_CHARGE_HORIZON_DAYS),
   )
   const next = [
-    formatDayMonth(subscription.nextChargeDate),
-    following && `después, ${formatDayMonth(following.date)}`,
+    formatDayMonth(charge?.date ?? subscription.nextChargeDate),
+    // Without its year, a date further than one away reads as the wrong one.
+    following && following.daysUntilCharge <= 365 && `después, ${formatDayMonth(following.date)}`,
   ]
   return [
     { label: 'Importe', value: formatMoney(subscription.amount, currency) },

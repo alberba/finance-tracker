@@ -508,7 +508,21 @@ describe('subscriptions', () => {
     expect(subscriptionsSummary([subscription({})], '2026-10-09').months).toEqual([])
   })
 
-  it('names in the detail the charge after the next one, within a year', () => {
+  it('keeps the 12 months when only what is left of this one costs more', () => {
+    const list = [
+      subscription({ nextChargeDate: '2026-10-20' }),
+      subscription({
+        name: 'Dominio',
+        amount: 30,
+        frequency: 'yearly',
+        nextChargeDate: '2026-10-15',
+      }),
+    ]
+    const { months } = subscriptionsSummary(list, '2026-10-09')
+    expect(months.slice(0, 2).map((month) => month.amount)).toEqual(['43,99 €', '13,99 €'])
+  })
+
+  it('names in the detail the next two charges still to come, the second within a year', () => {
     const nextOf = (overrides: Partial<Subscription>) =>
       subscriptionFields(subscription(overrides), accountName, '2026-10-09').at(-1)?.value
 
@@ -516,3 +530,4 @@ describe('subscriptions', () => {
     expect(nextOf({ frequency: 'yearly' })).toBe('1 nov')
   })
 })
+    expect(nextOf({ nextChargeDate: '2026-08-15' })).toBe('15 oct · después, 15 nov')

@@ -51,6 +51,8 @@ const groups = computed(() =>
     { key: 'paused', rows: rows.value.filter((row) => !row.active) },
   ].filter((group) => group.rows.length),
 )
+// When all are monthly, each charge is already what it costs per month.
+const allMonthly = computed(() => rows.value.every((row) => !row.periodicCharge))
 const hasActive = computed(() => rows.value.some((row) => row.active))
 const summary = computed(() =>
   subscriptionsSummary(
@@ -214,6 +216,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
       <section
         v-if="rows.length"
         aria-label="Tus suscripciones"
+        :class="allMonthly && 'all-monthly'"
         class="subscriptions-table bg-panel border-line rounded-card min-w-0 overflow-hidden border"
         data-subscription-list
       >
@@ -223,7 +226,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
         >
           <span>Suscripción</span>
           <span class="text-end">Cada</span>
-          <span class="text-end">Cobro</span>
+          <span v-if="!allMonthly" class="text-end">Cobro</span>
           <span class="text-end">Al mes</span>
           <span class="text-end">Próximo</span>
         </div>
@@ -258,7 +261,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
               <span class="text-muted truncate text-[13px]">
                 <span class="hidden @min-[720px]/subscriptions:inline">{{ row.meta }}</span>
                 <span class="@min-[720px]/subscriptions:hidden">
-                  {{ row.active ? `Próximo ${row.next}` : 'En pausa' }}
+                  {{ row.active ? `Próximo ${row.next}` : row.meta }}
                 </span>
               </span>
             </span>
@@ -268,6 +271,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
               {{ row.frequency }}
             </span>
             <span
+              v-if="!allMonthly"
               class="sub-amount font-display hidden text-end text-[16px] font-semibold whitespace-nowrap tabular-nums @min-[720px]/subscriptions:block"
             >
               {{ row.amount }}
@@ -276,6 +280,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
               <span class="font-display text-[16px] font-semibold whitespace-nowrap tabular-nums">
                 {{ row.monthly }}
                 <span
+                  v-if="!allMonthly"
                   class="text-muted font-sans text-[13px] font-bold @min-[720px]/subscriptions:hidden"
                 >
                   al mes
@@ -487,6 +492,10 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
   .sub-row {
     grid-template-columns: minmax(0, 1fr) 96px 112px 112px 120px;
     column-gap: var(--spacing-group);
+  }
+
+  .all-monthly :is(.sub-grid, .sub-row) {
+    grid-template-columns: minmax(0, 1fr) 96px 112px 120px;
   }
 }
 
