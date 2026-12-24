@@ -97,10 +97,6 @@ function save(): void {
         </div>
       </dl>
 
-      <p class="text-muted text-[14px]">
-        Lo real viene de tus movimientos. Cambia el importe de cada mes y guarda.
-      </p>
-
       <form :id="FORM_ID" autocomplete="off" @submit.prevent="save">
         <ul>
           <li

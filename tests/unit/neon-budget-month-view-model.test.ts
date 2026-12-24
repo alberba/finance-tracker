@@ -202,9 +202,9 @@ describe('spendChart', () => {
     expect(chart.previous?.points).toHaveLength(30)
     expect(chart.delta).toBe(309.8)
     expect(deltaText(chart.delta ?? 0, 'septiembre', 10)).toBe(
-      '+309,80\u00a0€ más que septiembre a día 10',
+      '309,80\u00a0€ más que septiembre a día 10',
     )
-    expect(deltaText(-5, 'septiembre', 10)).toBe('−5,00\u00a0€ menos que septiembre a día 10')
+    expect(deltaText(-5, 'septiembre', 10)).toBe('5,00\u00a0€ menos que septiembre a día 10')
     expect(chartLabel(chart, 10)).toBe(
       'Gasto acumulado día a día: octubre 459,80\u00a0€ a día 10, septiembre 150,00\u00a0€ a la misma fecha y 380,00\u00a0€ en total',
     )

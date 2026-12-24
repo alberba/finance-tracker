@@ -8,7 +8,6 @@ import NeonBudgetYearBar from './NeonBudgetYearBar.vue'
 import {
   gridAria,
   excessTone,
-  gridLegend,
   saveLabel,
   shortMonth,
   signed,
@@ -52,7 +51,6 @@ function figureClass(tone: 'gain' | 'loss' | null, actual: number | null): strin
     class="bg-panel border-line rounded-card gap-group p-card grid min-w-0 border"
     data-budget-grid
   >
-    <p class="text-muted text-[14px]">{{ gridLegend(type, view) }}</p>
     <NeonScrollArea axis="x">
       <table
         class="w-full table-fixed border-collapse text-left"

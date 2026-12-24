@@ -110,6 +110,19 @@ describe('NeonInvestmentInstrumentPositions', () => {
     expect(wrapper.get('[data-instrument-total]').text()).toContain('1.800,00')
   })
 
+  it.each([false, true])(
+    'con una sola cuenta no repite sus cifras en un total (apilada: %s)',
+    (stacked) => {
+      const { positions, total, unpricedNote } = ethDetail()
+      const wrapper = mount(NeonInvestmentInstrumentPositions, {
+        props: { positions: positions.slice(0, 1), total, note: unpricedNote, stacked },
+      })
+
+      expect(wrapper.findAll('[data-instrument-position]')).toHaveLength(1)
+      expect(wrapper.find('[data-instrument-total]').exists()).toBe(false)
+    },
+  )
+
   it('sin cotización marca cada cuenta como estimada', () => {
     const { positions, total, unpricedNote } = ethDetail()
     const wrapper = mount(NeonInvestmentInstrumentPositions, {

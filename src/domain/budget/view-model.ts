@@ -50,7 +50,6 @@ export interface BudgetRow extends BudgetLine {
 
 export interface BudgetTypeViewModel {
   type: BudgetType
-  count: number
   rows: BudgetRow[]
   totals: BudgetLine
   /** What is left to spend, earn or invest until December. */
@@ -159,7 +158,6 @@ function buildType(state: State, type: BudgetType, current: number): BudgetTypeV
   )
   return {
     type,
-    count: rows.length,
     rows,
     totals,
     remaining: round2(Math.max(0, totals.plannedTotal - totals.actualTotal)),

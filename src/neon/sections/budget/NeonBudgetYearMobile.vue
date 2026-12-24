@@ -24,12 +24,13 @@ import {
   PAST_LABEL,
   TYPE_LABEL,
   whole,
+  type MonthLine,
 } from './year-view-model'
 
 // «El año» in the mobile frame (artboard «Presupuesto · móvil · Pixel 10»,
 // #434): the plan against what was recorded, one month at a time. The type
 // tabs, the arrows between months, the month's total and a row per category
-// with its bar; a category's «Plan» opens the twelve months in a sheet, which is
+// with its bar; the row opens the category's twelve months in a sheet, which is
 // where the limits are edited. The year and quarter grids are desktop's.
 const budgetStore = useBudgetStore()
 const { viewModel } = storeToRefs(budgetStore)
@@ -50,6 +51,11 @@ const list = computed(() =>
 const planRow = computed(
   () => current.value.rows.find((row) => row.categoryId === planCategoryId.value) ?? null,
 )
+// The row's name replaces its content for a screen reader, so it carries the figures too.
+function rowLabel(line: MonthLine): string {
+  const figures = `${line.actual === null ? '—' : whole(line.actual)} de ${whole(line.plan)} €`
+  return `Plan de ${line.category} para el año. ${figures}. ${line.remaining}`
+}
 const excess = computed(() => excessTone(type.value))
 
 const financial = useFinancialStateStore()
@@ -108,21 +114,13 @@ const circle =
       Este mes
     </NeonButton>
 
-    <header class="gap-item grid min-w-0">
-      <p class="text-muted text-label tracking-label font-extrabold uppercase">
-        Planificación anual · {{ viewModel.year }}
-      </p>
-      <h1
-        id="budget-title"
-        tabindex="-1"
-        class="font-display text-[30px] leading-[1.1] font-bold tracking-[-0.03em] outline-none"
-      >
-        El año
-      </h1>
-      <p class="text-soft text-[15px]">
-        Lo que prevés por categoría y mes, frente a lo que registras en Movimientos.
-      </p>
-    </header>
+    <h1
+      id="budget-title"
+      tabindex="-1"
+      class="font-display text-[30px] leading-[1.1] font-bold tracking-[-0.03em] outline-none"
+    >
+      El año
+    </h1>
 
     <div
       role="group"
@@ -219,46 +217,54 @@ const circle =
         </p>
 
         <ul>
-          <li
-            v-for="line in list.lines"
-            :key="line.categoryId"
-            class="border-line gap-sibling py-sibling grid min-w-0 border-t"
-          >
-            <div class="gap-sibling flex min-w-0 items-center justify-between">
-              <span class="min-w-0 truncate text-[16px] font-bold">{{ line.category }}</span>
-              <button
-                type="button"
-                class="text-text outline-accent px-bond min-h-11 min-w-11 flex-none text-[14px] font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
-                :aria-label="`Plan de ${line.category} para el año`"
-                @click="openPlan(line.categoryId)"
-              >
-                Plan
-              </button>
-            </div>
-            <div class="gap-sibling flex min-w-0 items-baseline justify-between">
-              <span class="gap-item flex min-w-0 items-baseline">
+          <li v-for="line in list.lines" :key="line.categoryId" class="border-line border-t">
+            <button
+              type="button"
+              class="text-text outline-accent gap-item py-sibling grid w-full min-w-0 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 motion-safe:transition-transform motion-safe:duration-140 motion-safe:active:scale-[0.99]"
+              aria-haspopup="dialog"
+              :aria-label="rowLabel(line)"
+              @click="openPlan(line.categoryId)"
+            >
+              <span class="gap-sibling flex min-w-0 items-baseline justify-between">
+                <span class="min-w-0 truncate text-[16px] font-bold">{{ line.category }}</span>
                 <span
-                  class="font-display text-[16px] font-semibold tabular-nums"
-                  :class="
-                    line.actual === null
-                      ? 'text-muted'
-                      : line.tone
-                        ? TONE_TEXT[line.tone]
-                        : 'text-text'
-                  "
-                  >{{ line.actual === null ? '—' : whole(line.actual) }}</span
-                >
-                <span class="text-muted text-[14px] whitespace-nowrap"
-                  >de {{ whole(line.plan) }} €</span
+                  class="text-[14px] font-bold whitespace-nowrap"
+                  :class="line.remainingTone ? TONE_TEXT[line.remainingTone] : 'text-text'"
+                  >{{ line.remaining }}</span
                 >
               </span>
-              <span
-                class="text-[14px] font-bold whitespace-nowrap"
-                :class="line.remainingTone ? TONE_TEXT[line.remainingTone] : 'text-text'"
-                >{{ line.remaining }}</span
-              >
-            </div>
-            <NeonBudgetYearBar :bar="line.bar" :excess="excess" large />
+              <span class="gap-sibling flex min-w-0 items-center justify-between">
+                <span class="gap-item flex min-w-0 items-baseline">
+                  <span
+                    class="font-display text-[16px] font-semibold tabular-nums"
+                    :class="
+                      line.actual === null
+                        ? 'text-muted'
+                        : line.tone
+                          ? TONE_TEXT[line.tone]
+                          : 'text-text'
+                    "
+                    >{{ line.actual === null ? '—' : whole(line.actual) }}</span
+                  >
+                  <span class="text-muted text-[14px] whitespace-nowrap"
+                    >de {{ whole(line.plan) }} €</span
+                  >
+                </span>
+                <svg
+                  class="text-faint size-[18px] flex-none"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M9 6l6 6-6 6" />
+                </svg>
+              </span>
+              <NeonBudgetYearBar :bar="line.bar" :excess="excess" large />
+            </button>
           </li>
         </ul>
       </template>

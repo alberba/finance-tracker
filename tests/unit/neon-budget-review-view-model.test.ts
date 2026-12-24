@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { buildBudgetViewModel } from '../../src/domain/budget/view-model'
 import {
+  barsLabel,
   applyPlan,
   applyRange,
   applyRangeProse,
@@ -10,7 +11,7 @@ import {
   reviewCategories,
   reviewChanges,
   reviewPosition,
-  reviewStrip,
+  reviewSummary,
   reviewTotals,
   suggest,
   suggestionLine,
@@ -106,7 +107,7 @@ describe('reviewCategories', () => {
     expect(casa).toMatchObject({ plan: 650, actual: 650, diff: 0, overBudget: false })
     expect(casa.deviation).toBe('Justo en el presupuesto')
     expect(casa.bars).toHaveLength(9)
-    expect(casa.insight).toMatch(/^Por encima 1 de 9 meses\. Media: /)
+    expect(barsLabel(casa, 'septiembre')).toMatch(/por encima 1 de 9 meses$/)
   })
 
   it('words an under-spent month as spare money', () => {
@@ -117,7 +118,6 @@ describe('reviewCategories', () => {
     const suggestion = categories[1].suggestion
     expect(suggestion.mode).toBe('up')
     expect(suggestion.amount).toBe(480)
-    expect(suggestion.text).toMatch(/^Sugerencia: subir a 480 €/)
     expect(categories[1].defaultUp).toBe(480)
     expect(categories[1].defaultDown).toBe(380)
   })
@@ -131,19 +131,18 @@ describe('reviewCategories', () => {
 
   it('suggests keeping when the average is within the band', () => {
     expect(categories[0].suggestion.mode).toBe('keep')
-    expect(categories[0].suggestion.text).toMatch(/^Sugerencia: mantener\./)
   })
 })
 
 describe('suggest', () => {
   it('keeps at exactly +5 % and 80 %', () => {
-    expect(suggest(100, 105, 0).mode).toBe('keep')
-    expect(suggest(100, 80, 0).mode).toBe('keep')
-    expect(suggest(100, 105.5, 0).mode).toBe('up')
+    expect(suggest(100, 105).mode).toBe('keep')
+    expect(suggest(100, 80).mode).toBe('keep')
+    expect(suggest(100, 105.5).mode).toBe('up')
   })
 
   it('never goes below zero', () => {
-    expect(suggest(60, 0, 0)).toMatchObject({ mode: 'down', amount: 0 })
+    expect(suggest(60, 0)).toMatchObject({ mode: 'down', amount: 0 })
   })
 })
 
@@ -177,13 +176,18 @@ describe('decisions', () => {
   })
 })
 
-describe('reviewStrip', () => {
-  it('computes the month in figures', () => {
+describe('reviewSummary', () => {
+  it('adds up the closed month and names the categories that went over', () => {
     const view = build()
     const categories = reviewCategories(view.types.expense.rows, reviewPosition(view)!)
-    const strip = reviewStrip(categories, 9)
-    expect(strip[3]).toMatchObject({ value: '1 de 3', note: 'Súper' })
-    expect(strip[2].loss).toBe(true)
+    // Casa 650, Súper 450 of 400, Salud 18,45 of 60.
+    expect(reviewSummary(categories)).toEqual({
+      spent: 1118.45,
+      planned: 1110,
+      gap: `${formatMoney(8.45)} por encima`,
+      overBudget: true,
+      over: ['Súper'],
+    })
   })
 })
 

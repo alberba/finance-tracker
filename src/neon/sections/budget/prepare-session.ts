@@ -57,9 +57,6 @@ export function usePrepareSession() {
   const targetName = computed(() =>
     target.value ? formatMonthName(target.value).toLowerCase() : '',
   )
-  const closedCount = computed(() =>
-    rows.value.reduce((max, row) => Math.max(max, row.closedCount), 0),
-  )
   const options = computed(() => startOptions(currentMonth.value, saved.value))
   const repeatText = computed(() => (target.value ? repeatLabel(target.value) : null))
   const spendLegend = computed(() =>
@@ -74,9 +71,6 @@ export function usePrepareSession() {
       .map(({ def, g }) => ({ key: g.type, weight: g.total, swatch: def.swatch })),
   )
   const freeWeight = computed(() => Math.max(figure.value.free, 0))
-  const freeShare = computed(() =>
-    figure.value.income > 0 ? Math.round((freeWeight.value / figure.value.income) * 100) : null,
-  )
 
   function groupTotal(type: string) {
     return figure.value.groups.find((g) => g.type === type)
@@ -140,13 +134,11 @@ export function usePrepareSession() {
     currentMonth,
     currentName,
     targetName,
-    closedCount,
     options,
     repeatText,
     spendLegend,
     segments,
     freeWeight,
-    freeShare,
     groupTotal,
     pickStart,
     setValue,

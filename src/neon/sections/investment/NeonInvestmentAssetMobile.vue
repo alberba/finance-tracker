@@ -3,11 +3,12 @@ import { computed } from 'vue'
 
 import NeonBarDetail from '../../ui/NeonBarDetail.vue'
 import { OPERATION_ICONS } from './asset-icons'
-import { assetHref } from './asset-route'
+import { assetHref, instrumentHref } from './asset-route'
 import { type AssetDetail } from './asset-view-model'
 import NeonInvestmentAssetPositions from './NeonInvestmentAssetPositions.vue'
 import NeonInvestmentAccountChart from './NeonInvestmentAccountChart.vue'
 import NeonInvestmentAssetYears from './NeonInvestmentAssetYears.vue'
+import NeonInvestmentConversion from './NeonInvestmentConversion.vue'
 import NeonInvestmentQuote from './NeonInvestmentQuote.vue'
 import { TONE_TEXT } from './view-model'
 import { useMarketStore } from '../../../stores/market'
@@ -17,9 +18,9 @@ import { useMarketStore } from '../../../stores/market'
 // desktop one (NeonInvestmentAsset). The top bar keeps only «‹ VWCE». Two
 // screens, each an entry of the history (asset-route):
 //
-// - The summary: the asset's name and its chart (read
-//   with the finger, the mouse or the arrows), a button with the units held
-//   that opens the movements, and «Tu posición» with a ring of its weight.
+// - The summary: the chart (read with the finger, the mouse or the arrows),
+//   «Tu posición», the positions when there are several, and a button that
+//   opens the movements.
 // - The movements: the units in big figures with «Comprar» and «Vender» under
 //   them, and the operations by year in a sheet that runs down to the bottom
 //   bar. There the arrow goes back to the summary.
@@ -34,8 +35,6 @@ const emit = defineEmits<{
   sell: [event: MouseEvent]
 }>()
 
-const RING = 2 * Math.PI * 45
-
 // An account that holds one instrument charts its quote; with several or none,
 // its own evolution.
 const marketStore = useMarketStore()
@@ -44,6 +43,12 @@ const instrument = computed(() => {
   return only && !others.length
     ? marketStore.instruments.find((item) => item.id === only.instrumentId)
     : undefined
+})
+
+// The provider's code, only when it isn't the symbol itself.
+const providerCode = computed(() => {
+  const { symbol, quoteSymbol } = instrument.value ?? {}
+  return quoteSymbol && quoteSymbol !== symbol ? quoteSymbol : null
 })
 
 function onBack(event: MouseEvent): void {
@@ -86,44 +91,48 @@ const PRESS =
       class="gap-sibling grid min-w-0"
       :aria-label="instrument ? 'Cotización' : 'Evolución de la cuenta'"
     >
-      <p
-        class="font-display text-h1-detail tracking-h1 -mbe-item m-0 leading-[1.15] font-bold"
-        data-asset-name
-      >
-        {{ detail.name }}
-      </p>
-
-      <NeonInvestmentQuote v-if="instrument" :instrument="instrument" touch />
+      <template v-if="instrument">
+        <p class="gap-x-item -mbe-sibling m-0 flex flex-wrap items-baseline">
+          <a
+            :href="instrumentHref(instrument.id)"
+            class="text-text text-note outline-accent rounded-pill inline-flex min-h-11 items-center justify-self-start font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+            @click.exact.prevent="emit('openInstrument', instrument.id)"
+            >{{ instrument.symbol }}</a
+          >
+          <span v-if="providerCode" class="text-muted text-note font-bold">{{ providerCode }}</span>
+        </p>
+        <NeonInvestmentQuote :instrument="instrument" touch />
+      </template>
       <NeonInvestmentAccountChart v-else :chart="detail.chart" touch />
     </section>
 
-    <div class="px-item flex">
-      <button
-        type="button"
-        class="bg-accent text-on-accent outline-text font-display rounded-pill text-note gap-sibling px-card flex min-h-11 flex-auto items-center justify-center font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
-        :class="PRESS"
-        :aria-label="`Ver tus movimientos: ${detail.count}`"
-        data-asset-open-movements
-        @click="emit('openMovements')"
-      >
-        {{ detail.units ? `${detail.units.count} ${detail.units.word}` : 'Movimientos' }}
-        <svg
-          class="size-5"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
+    <section class="gap-sibling grid min-w-0" aria-labelledby="asset-position-title">
+      <h2 id="asset-position-title" class="text-block-title m-0 font-extrabold">Tu posición</h2>
+      <ul class="m-0 list-none p-0" data-asset-position>
+        <li
+          v-for="row in detail.position"
+          :key="row.label"
+          class="border-line gap-x-item gap-y-bond py-sibling flex flex-wrap items-baseline justify-between border-t"
         >
-          <path d="M9 6l6 6-6 6" />
-        </svg>
-      </button>
-    </div>
+          <span class="text-soft text-row font-bold">{{ row.label }}</span>
+          <span
+            class="font-display text-figure-row ms-auto font-semibold whitespace-nowrap tabular-nums"
+            :class="TONE_TEXT[row.tone]"
+          >
+            {{ row.value }}
+            <span v-if="row.note" class="text-note font-sans font-extrabold">{{ row.note }}</span>
+          </span>
+        </li>
+      </ul>
+      <p v-if="detail.only?.estimated" class="text-muted text-meta m-0 font-bold">Valor estimado</p>
+      <NeonInvestmentConversion
+        v-if="detail.only?.conversion"
+        :conversion="detail.only.conversion"
+      />
+    </section>
 
     <NeonInvestmentAssetPositions
-      v-if="detail.positions.length || detail.uninstrumented"
+      v-if="!detail.only && (detail.positions.length || detail.uninstrumented)"
       :positions="detail.positions"
       :uninstrumented="detail.uninstrumented"
       :note="detail.unpricedNote"
@@ -131,62 +140,28 @@ const PRESS =
       @open="emit('openInstrument', $event)"
     />
 
-    <section class="gap-sibling grid min-w-0" aria-labelledby="asset-position-title">
-      <h2 id="asset-position-title" class="text-block-title m-0 font-extrabold">Tu posición</h2>
-      <div class="gap-x-group grid grid-cols-[minmax(0,1fr)_auto] items-center">
-        <ul class="m-0 list-none p-0" data-asset-position>
-          <li
-            v-for="row in detail.position.rows"
-            :key="row.label"
-            class="border-line gap-x-item gap-y-bond py-sibling flex flex-wrap items-baseline justify-between border-t"
-          >
-            <span class="text-note font-bold">{{ row.label }}</span>
-            <span
-              class="font-display ms-auto text-xs font-semibold whitespace-nowrap tabular-nums"
-              :class="TONE_TEXT[row.tone]"
-            >
-              {{ row.value }}
-              <span v-if="row.note" class="font-sans font-extrabold">{{ row.note }}</span>
-            </span>
-          </li>
-        </ul>
-        <div
-          role="img"
-          :aria-label="detail.position.ring.label"
-          class="relative size-32 flex-none"
-          data-asset-ring
-        >
-          <svg viewBox="0 0 100 100" class="block size-full -rotate-90" aria-hidden="true">
-            <circle
-              cx="50"
-              cy="50"
-              r="45"
-              fill="none"
-              stroke="var(--color-line)"
-              stroke-width="6"
-            />
-            <circle
-              cx="50"
-              cy="50"
-              r="45"
-              fill="none"
-              stroke="var(--color-neutral-bar)"
-              stroke-width="6"
-              stroke-linecap="round"
-              :stroke-dasharray="`${((detail.position.ring.share / 100) * RING).toFixed(1)} ${RING.toFixed(2)}`"
-            />
-          </svg>
-          <span class="inset-group gap-bond absolute grid place-content-center text-center">
-            <span
-              class="font-display text-meta font-semibold tracking-[-0.03em] whitespace-nowrap tabular-nums"
-            >
-              {{ detail.position.ring.value }}
-            </span>
-            <span class="text-muted text-xs font-bold">{{ detail.position.ring.weight }}</span>
-          </span>
-        </div>
-      </div>
-    </section>
+    <button
+      type="button"
+      class="bg-panel2 text-text outline-accent rounded-pill text-note gap-sibling px-card flex min-h-11 items-center justify-center font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2"
+      :class="PRESS"
+      :aria-label="`Ver tus movimientos: ${detail.count}`"
+      data-asset-open-movements
+      @click="emit('openMovements')"
+    >
+      Movimientos
+      <svg
+        class="size-5"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M9 6l6 6-6 6" />
+      </svg>
+    </button>
   </div>
 
   <div

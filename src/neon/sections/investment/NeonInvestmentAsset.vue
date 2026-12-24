@@ -3,10 +3,12 @@ import { computed } from 'vue'
 
 import NeonDetailHeader from '../../ui/NeonDetailHeader.vue'
 import { OPERATION_ICONS } from './asset-icons'
+import { instrumentHref } from './asset-route'
 import { type AssetDetail } from './asset-view-model'
 import NeonInvestmentAssetPositions from './NeonInvestmentAssetPositions.vue'
 import NeonInvestmentAccountChart from './NeonInvestmentAccountChart.vue'
 import NeonInvestmentAssetYears from './NeonInvestmentAssetYears.vue'
+import NeonInvestmentConversion from './NeonInvestmentConversion.vue'
 import NeonInvestmentQuote from './NeonInvestmentQuote.vue'
 import { TONE_TEXT } from './view-model'
 import { useMarketStore } from '../../../stores/market'
@@ -17,7 +19,8 @@ import { useMarketStore } from '../../../stores/market'
 // account's evolution (the chart reads with the mouse or the arrow keys) and
 // the operations by year, with buying and selling; beside it, held in view
 // while the list scrolls, the position: what it is worth, its result and its
-// figures.
+// figures. The positions are listed only when they say more than that card: an
+// account that is all one instrument links to it from its quote.
 const props = defineProps<{ detail: AssetDetail }>()
 
 const emit = defineEmits<{
@@ -36,6 +39,12 @@ const instrument = computed(() => {
   return only && !others.length
     ? marketStore.instruments.find((item) => item.id === only.instrumentId)
     : undefined
+})
+
+// The provider's code, only when it isn't the symbol itself.
+const providerCode = computed(() => {
+  const { symbol, quoteSymbol } = instrument.value ?? {}
+  return quoteSymbol && quoteSymbol !== symbol ? quoteSymbol : null
 })
 
 const value = computed(() => props.detail.figures.find((figure) => figure.key === 'value'))
@@ -73,7 +82,7 @@ function onBack(event: MouseEvent): void {
     >
       <div class="gap-card grid min-w-0">
         <section
-          v-if="detail.positions.length || detail.uninstrumented"
+          v-if="!detail.only && (detail.positions.length || detail.uninstrumented)"
           :class="CARD"
           class="motion-safe:animate-rise motion-safe:[animation-delay:50ms]"
         >
@@ -94,9 +103,15 @@ function onBack(event: MouseEvent): void {
             <h2 id="asset-chart-title" class="text-block-title m-0 font-extrabold">
               <template v-if="instrument">
                 Cotización
-                <span class="text-muted text-note ms-item font-bold">
-                  {{ instrument.quoteSymbol || instrument.symbol }}
-                </span>
+                <a
+                  :href="instrumentHref(instrument.id)"
+                  class="text-text text-note outline-accent ms-item rounded-pill font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+                  @click.exact.prevent="emit('openInstrument', instrument.id)"
+                  >{{ instrument.symbol }}</a
+                >
+                <span v-if="providerCode" class="text-muted text-note font-bold">{{
+                  providerCode
+                }}</span>
               </template>
               <template v-else>Evolución de la cuenta</template>
             </h2>
@@ -161,9 +176,7 @@ function onBack(event: MouseEvent): void {
         aria-labelledby="asset-position-title"
         data-asset-figures
       >
-        <h2 id="asset-position-title" class="text-block-title m-0 font-extrabold" data-asset-name>
-          {{ detail.name }}
-        </h2>
+        <h2 id="asset-position-title" class="text-block-title m-0 font-extrabold">Tu posición</h2>
 
         <div v-if="value" class="gap-bond grid" data-asset-figure="value">
           <span class="text-muted text-meta font-bold">{{ value.label }}</span>
@@ -181,6 +194,13 @@ function onBack(event: MouseEvent): void {
             {{ result.value }}
             <span v-if="result.note">{{ result.note }}</span>
           </span>
+          <span v-if="detail.only?.estimated" class="text-muted text-meta font-bold">
+            Valor estimado
+          </span>
+          <NeonInvestmentConversion
+            v-if="detail.only?.conversion"
+            :conversion="detail.only.conversion"
+          />
         </div>
 
         <dl class="m-0 grid" data-asset-facts>

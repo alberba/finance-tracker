@@ -55,6 +55,7 @@ export interface Suggestion {
   mode: DecisionMode
   /** The amount suggested for «up» and «down»; the plan for «keep». */
   amount: number
+  /** «Sugerencia: 45 € · media 43 €»; only the average for «keep». */
   text: string
 }
 
@@ -76,7 +77,8 @@ export interface ReviewCategory {
   overBudget: boolean
   bars: ReviewBar[]
   planLine: number
-  insight: string
+  /** How many of the months in `bars` went over their budget. */
+  overCount: number
   average: number
   step: number
   suggestion: Suggestion
@@ -99,14 +101,14 @@ function wholeEuros(value: number): string {
 }
 
 /** Compares the average of the closed months with the budget and says what to do. */
-export function suggest(plan: number, average: number, overCount: number): Suggestion {
+export function suggest(plan: number, average: number): Suggestion {
   const step = amountStep(plan)
   if (average > plan * 1.05) {
     const amount = ceilToStep(average, step)
     return {
       mode: 'up',
       amount,
-      text: `Sugerencia: subir a ${wholeEuros(amount)}. Tu media (${wholeEuros(average)}) supera el presupuesto.`,
+      text: `Sugerencia: ${wholeEuros(amount)} · media ${wholeEuros(average)}`,
     }
   }
   if (average < plan * 0.8) {
@@ -114,17 +116,10 @@ export function suggest(plan: number, average: number, overCount: number): Sugge
     return {
       mode: 'down',
       amount,
-      text: `Sugerencia: bajar a ${wholeEuros(amount)}. Tu media (${wholeEuros(average)}) queda muy por debajo.`,
+      text: `Sugerencia: ${wholeEuros(amount)} · media ${wholeEuros(average)}`,
     }
   }
-  return {
-    mode: 'keep',
-    amount: plan,
-    text:
-      overCount > 0
-        ? 'Sugerencia: mantener. Te pasas a veces, pero la media cae dentro del presupuesto.'
-        : 'Sugerencia: mantener. Tu media cae dentro del presupuesto.',
-  }
+  return { mode: 'keep', amount: plan, text: `Media ${wholeEuros(average)}` }
 }
 
 export function deviationText(diff: number): string {
@@ -133,10 +128,13 @@ export function deviationText(diff: number): string {
   return 'Justo en el presupuesto'
 }
 
-export function insightText(overCount: number, months: number, average: number): string {
-  return overCount === 0
-    ? `Ningún mes por encima del presupuesto. Media: ${wholeEuros(average)}.`
-    : `Por encima ${overCount} de ${months} meses. Media: ${wholeEuros(average)}.`
+/** Accessible description of a category's bars, the closed month last. */
+export function barsLabel(category: ReviewCategory, monthName: string): string {
+  const { overCount, bars } = category
+  const over = overCount
+    ? `por encima ${overCount} de ${bars.length} meses`
+    : 'ningún mes por encima del presupuesto'
+  return `${category.category}: ${formatMoney(category.actual)} de ${formatMoney(category.plan)} en ${monthName}; ${over}`
 }
 
 /** Expense categories with a budget in the closed month, in the order of the categories list. */
@@ -153,7 +151,7 @@ export function reviewCategories(rows: BudgetRow[], position: ReviewPosition): R
     const actual = cell.actual ?? 0
     const diff = round2(actual - plan)
     const step = amountStep(plan)
-    const suggestion = suggest(plan, average, overCount)
+    const suggestion = suggest(plan, average)
     const max = Math.max(plan, ...actuals, ...months.map((c) => c.planned)) * 1.08
     const pct = (value: number) => Math.round((value / max) * 1000) / 10
     return [
@@ -174,7 +172,7 @@ export function reviewCategories(rows: BudgetRow[], position: ReviewPosition): R
           }
         }),
         planLine: pct(plan),
-        insight: insightText(overCount, months.length, average),
+        overCount,
         average,
         step,
         suggestion,
@@ -248,51 +246,31 @@ export function reviewTotals(
   }
 }
 
-export interface ReviewKpi {
-  label: string
-  value: string
-  note: string
-  loss: boolean
+export interface ReviewSummary {
+  spent: number
+  planned: number
+  /** «287,93 € por debajo». */
+  gap: string
+  overBudget: boolean
+  /** The categories that went over. */
+  over: string[]
 }
 
-/** The strip «Septiembre en cifras», computed from the categories under review. */
-export function reviewStrip(categories: ReviewCategory[], closed: Month): ReviewKpi[] {
+/** The closed month in one line, computed from the categories under review. */
+export function reviewSummary(categories: ReviewCategory[]): ReviewSummary {
   const spent = round2(categories.reduce((sum, c) => sum + c.actual, 0))
   const planned = round2(categories.reduce((sum, c) => sum + c.plan, 0))
   const diff = round2(spent - planned)
-  const over = categories.filter((c) => c.overBudget).map((c) => c.category)
-  const month = formatMonthName(closed).toLowerCase()
-  return [
-    {
-      label: `Gastado en ${month}`,
-      value: formatMoney(spent),
-      note: `en ${categories.length === 1 ? 'la categoría' : `las ${categories.length} categorías`}`,
-      loss: false,
-    },
-    {
-      label: 'Presupuesto',
-      value: formatMoney(planned),
-      note: `fijado para ${month}`,
-      loss: false,
-    },
-    {
-      label: 'Diferencia',
-      value: formatMoney(diff),
-      note:
-        Math.abs(diff) < 0.005
-          ? 'justo lo previsto'
-          : diff < 0
-            ? 'por debajo de lo previsto'
-            : 'por encima de lo previsto',
-      loss: diff > 0.005,
-    },
-    {
-      label: 'Se pasaron',
-      value: `${over.length} de ${categories.length}`,
-      note: over.join(', '),
-      loss: false,
-    },
-  ]
+  return {
+    spent,
+    planned,
+    gap:
+      Math.abs(diff) < 0.005
+        ? 'justo lo previsto'
+        : `${formatMoney(Math.abs(diff))} por ${diff < 0 ? 'debajo' : 'encima'}`,
+    overBudget: diff > 0.005,
+    over: categories.filter((c) => c.overBudget).map((c) => c.category),
+  }
 }
 
 export interface PlanWrite {
