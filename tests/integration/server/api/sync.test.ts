@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuthPrincipal } from "../../../../src/lib/server/auth/principal";
 import * as accountsRepository from "../../../../src/db/repositories/accounts";
+import * as budgetEntriesRepository from "../../../../src/db/repositories/budget-entries";
+import * as wealthRepository from "../../../../src/db/repositories/wealth";
 import * as syncRepository from "../../../../src/db/repositories/sync";
 import { syncCommands } from "../../../../src/db/schema";
 import { eq } from "drizzle-orm";
@@ -255,6 +257,88 @@ describe("POST /api/sync", () => {
     const reloaded = await runWithDb(testDb.db, accountsRepository.get(principal.userId, account.id));
     expect(reloaded?.version).toBe(account.version + 1);
     expect(["Cambio A", "Cambio B"]).toContain(reloaded?.name);
+  });
+
+  it("dos altas de la misma celda dejan una fila con el último importe, y reenviarla no la repite", async () => {
+    const category = { name: "Comida", kind: "expense" } as const;
+    const other = await seedUser(testDb.db, "sync-other@example.com");
+    const mine = await runWithDb(testDb.db, accountsRepository.createCategory(principal.userId, category));
+    const theirs = await runWithDb(testDb.db, accountsRepository.createCategory(other.id, category));
+    const cell = { year: 2026, month: 3, currency: "EUR" };
+    await runWithDb(
+      testDb.db,
+      budgetEntriesRepository.create(other.id, { ...cell, id: "ajena", categoryId: theirs.id, amount: 70 }),
+    );
+    const create = (id: string, amount: number) => ({
+      commandId: `create-${id}`,
+      action: "create" as const,
+      entityType: "budgetEntry" as const,
+      data: { ...cell, id, categoryId: mine.id, amount },
+    });
+    const apply = (command: Parameters<typeof applyOneCommand>[1]) =>
+      runWithDb(testDb.db, applyOneCommand(principal.userId, command));
+
+    await apply(create("movil", 100));
+    expect(await apply(create("portatil", 250))).toMatchObject({
+      status: "applied",
+      entityId: "movil",
+      entity: { id: "movil", amount: 250, version: 2 },
+    });
+    await apply({
+      commandId: "edit",
+      action: "update",
+      entityType: "budgetEntry",
+      entityId: "movil",
+      baseVersion: 2,
+      patch: { amount: 300 },
+    });
+    expect(await apply(create("portatil", 250))).toMatchObject({ replayed: true, entityId: "movil" });
+
+    const stored = (userId: string) =>
+      runWithDb(testDb.db, budgetEntriesRepository.listByUser(userId));
+    expect(await stored(principal.userId)).toMatchObject([{ id: "movil", amount: 300, version: 3 }]);
+    expect(await stored(other.id)).toMatchObject([{ id: "ajena", amount: 70, version: 1 }]);
+    const changes = await runWithDb(testDb.db, syncRepository.listChangesSince(principal.userId, 0));
+    expect(changes.map(({ entityId, changeType }) => [entityId, changeType])).toEqual([
+      ["movil", "create"],
+      ["movil", "update"],
+      ["movil", "update"],
+    ]);
+  });
+
+  it("dos fotos del mismo mes dejan una con los saldos de la última", async () => {
+    const account = await runWithDb(testDb.db, accountsRepository.create(principal.userId, {
+      name: "Cuenta",
+      kind: "cash",
+      currency: "EUR",
+      openingBalance: 0,
+    }));
+    const create = (id: string, balance: number) =>
+      runWithDb(testDb.db, applyOneCommand(principal.userId, {
+        commandId: `create-${id}`,
+        action: "create",
+        entityType: "wealthSnapshot",
+        data: {
+          id,
+          snapshotDate: "2026-03-01",
+          year: 2026,
+          month: 3,
+          balances: [{ accountId: account.id, balance, currency: "EUR" }],
+        },
+      }));
+
+    await create("movil", 1000);
+    expect(await create("portatil", 2000)).toMatchObject({
+      status: "applied",
+      entityId: "movil",
+      entity: { version: 2, balances: [{ accountId: account.id, balance: 2000 }] },
+    });
+
+    const snapshots = await runWithDb(testDb.db, wealthRepository.listByUser(principal.userId));
+    expect(snapshots.map(({ id }) => id)).toEqual(["movil"]);
+    expect(
+      await runWithDb(testDb.db, wealthRepository.listBalancesBySnapshot(principal.userId, "movil")),
+    ).toMatchObject([{ balance: 2000 }]);
   });
 
   it("returns a 409 with a conflict body shape on a version mismatch, and halts remaining commands", async () => {

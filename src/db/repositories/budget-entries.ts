@@ -42,6 +42,25 @@ async function getSql(db: Db, userId: string, id: string): Promise<BudgetEntryRo
   return row ? toRow(row) : undefined
 }
 
+async function findByCellSql(
+  db: Db,
+  userId: string,
+  cell: Pick<CreateBudgetEntryInput, 'categoryId' | 'year' | 'month'>,
+): Promise<BudgetEntryRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(budgetEntries)
+    .where(
+      and(
+        eq(budgetEntries.userId, userId),
+        eq(budgetEntries.categoryId, cell.categoryId),
+        eq(budgetEntries.year, cell.year),
+        eq(budgetEntries.month, cell.month),
+      ),
+    )
+  return row ? toRow(row) : undefined
+}
+
 async function createSql(
   db: Db,
   userId: string,
@@ -151,6 +170,7 @@ async function bulkInsertSql(
 
 export const listByUser = lift(listByUserSql)
 export const get = lift(getSql)
+export const findByCell = lift(findByCellSql)
 export const create = lift(createSql)
 export const update = lift(updateSql)
 export const remove = lift(removeSql)

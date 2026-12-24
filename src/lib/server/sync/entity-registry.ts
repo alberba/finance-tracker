@@ -214,6 +214,11 @@ interface EntityEntryBase {
    * inserting, emitting a second change or hitting the unique index.
    */
   findCreateDuplicate?(userId: string, data: unknown): RowEffect<VersionedEntityRow | undefined>
+  /**
+   * The row that already is the entity a create describes, by its natural key: the create is
+   * applied to it as an edit, so the last one to arrive wins.
+   */
+  findSameEntity?(userId: string, data: unknown): RowEffect<VersionedEntityRow | undefined>
   /** What the person reads when an edit lands on another row's unique key; absent means a generic one. */
   updateDuplicateMessage?: string
   /** Attaches nested relations (trade detail, balances, allocations) to listed rows, batched. */
@@ -255,6 +260,7 @@ interface EntityEntry<
   }
   removalChanges?: EntityEntryBase['removalChanges']
   findCreateDuplicate?: EntityEntryBase['findCreateDuplicate']
+  findSameEntity?: EntityEntryBase['findSameEntity']
   updateDuplicateMessage?: string
   attach?: EntityEntryBase['attach']
   yearFilter?: EntityEntryBase['yearFilter']
@@ -1373,6 +1379,11 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       remove: (userId, id, expectedVersion) =>
         budgetEntriesRepository.remove(userId, id, expectedVersion),
     },
+    findSameEntity: (userId, data) =>
+      Effect.map(
+        budgetEntriesRepository.findByCell(userId, data as CreateBudgetEntryInput),
+        asMaybeRow,
+      ),
     yearFilter: (row, year) => row.year === year,
     backup: {
       decode: (row, refs) =>
@@ -1910,6 +1921,11 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         }),
       remove: (userId, id, expectedVersion) => wealthRepository.remove(userId, id, expectedVersion),
     },
+    findSameEntity: (userId, data) =>
+      Effect.map(
+        wealthRepository.findByMonth(userId, data as CreateWealthSnapshotInput),
+        asMaybeRow,
+      ),
     attach: (userId, rows) =>
       Effect.gen(function* () {
         const balances = yield* wealthRepository.listBalancesBySnapshots(
@@ -2252,6 +2268,14 @@ export function findCreateDuplicate(
   return entry.findCreateDuplicate
     ? entry.findCreateDuplicate(userId, data)
     : Effect.succeed(undefined)
+}
+
+export function findSameEntity(
+  userId: string,
+  entityType: SyncEntityType,
+  data: unknown,
+): RowEffect<VersionedEntityRow | undefined> {
+  return entryFor(entityType).findSameEntity?.(userId, data) ?? Effect.succeed(undefined)
 }
 
 export function createEntity(
