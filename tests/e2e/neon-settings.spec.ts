@@ -118,6 +118,33 @@ test.describe('Configuración', () => {
     await expect(item).toHaveCount(0)
   })
 
+  test('explica por qué no se elimina una cuenta o una categoría en uso', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.openSettings()
+    const explained = page.getByRole('alertdialog', { name: /^No se puede eliminar/ })
+    const account = section(page).getByRole('button', { name: 'Eliminar Revolut', exact: true })
+    await account.click()
+    await expect(explained).toHaveAccessibleName('No se puede eliminar «Revolut»')
+    const movements = explained.getByText('Movimientos', { exact: true })
+    await expect(movements).toBeHidden()
+    await explained.getByText('Dónde se usa').click()
+    await expect(movements).toBeVisible()
+    await expect(explained.getByRole('button')).toHaveText(['Entendido'])
+    await explained.getByRole('button', { name: 'Entendido' }).click()
+    await expect(account).toBeVisible()
+
+    const category = section(page).getByRole('button', {
+      name: 'Eliminar categoría Comida',
+      exact: true,
+    })
+    await category.click()
+    await expect(explained).toHaveAccessibleName('No se puede eliminar «Comida»')
+    await explained.getByRole('button', { name: 'Entendido' }).click()
+    await expect(category).toBeVisible()
+  })
+
   test('crea una regla recurrente y la pausa', async ({ page, tracker }) => {
     await tracker.openSettings()
     await section(page).getByLabel('Descripción de la nueva regla').fill('Alquiler')

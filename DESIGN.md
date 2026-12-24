@@ -403,6 +403,7 @@ Línea `stroke-width: 2; stroke-linecap: round; stroke-linejoin: round` con `vec
 - Pinta ganancias y pérdidas con `--color-gain` / `--color-loss` solo en texto; las barras de dato van en `--color-neutral-bar`
 - Da a botones y campos al menos 44px de alto
 - Anima con `anim-rise` escalonado (70ms por bloque) al entrar y respeta `prefers-reduced-motion`
+- Enseña solo lo que hace falta para decidir: una frase corta a la vista, y los recuentos, desgloses y explicaciones a demanda (desplegable, detalle de la fila, menú)
 - Escribe títulos en tipo frase («Gasto por categoría»); las mayúsculas son solo para etiquetas de 12px con tracking de 0.08em
 
 ### Don't
@@ -413,6 +414,7 @@ Línea `stroke-width: 2; stroke-linecap: round; stroke-linejoin: round` con `vec
 - No pongas cifras en Manrope ni títulos de bloque en Unbounded: Unbounded es para H1 y números
 - Fuera de los widgets del inicio, no metas la variación en una pastilla: el delta es texto de color junto a la cifra
 - No uses rayas de días, barras de progreso de colores ni marcadores llamativos: el tono es de informe financiero
+- No escribas párrafos en diálogos, avisos ni notas, ni repitas en texto lo que ya se ve en la pantalla
 - No uses degradados de fondo; el único degradado del sistema es el área bajo la línea del gráfico
 
 ## Surfaces
