@@ -187,13 +187,17 @@ test.describe('Balance por meses en horizontal', () => {
     await expect
       .poll(() => scroll.evaluate((element) => element.scrollWidth - element.clientWidth))
       .toBeGreaterThan(100)
+    // It opens on the month being closed, the last one.
+    await expect(
+      section(page).getByRole('button', { name: 'Diciembre, sin cerrar' }),
+    ).toBeInViewport({ ratio: 0.9 })
 
     const header = section(page).getByRole('columnheader', { name: 'Cuenta o activo' })
     const rowHeader = section(page).getByRole('rowheader', { name: 'Revolut', exact: true })
     const before = (await header.boundingBox())!.x
     const rowBefore = (await rowHeader.boundingBox())!.x
-    await scroll.evaluate((element) => element.scrollTo({ left: 200 }))
-    await expect.poll(() => scroll.evaluate((element) => element.scrollLeft)).toBeGreaterThan(100)
+    await scroll.evaluate((element) => element.scrollTo({ left: 0 }))
+    await expect.poll(() => scroll.evaluate((element) => element.scrollLeft)).toBe(0)
     await expect
       .poll(async () => Math.abs((await header.boundingBox())!.x - before))
       .toBeLessThan(1)
