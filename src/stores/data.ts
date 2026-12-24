@@ -147,7 +147,7 @@ export const useDataStore = defineStore('data', () => {
     // send them first, and refuse while any remain (offline).
     const syncStore = useSyncStore()
     await syncStore.flush()
-    if (syncStore.pendingCount > 0) {
+    if ((await syncStore.recountPending()) > 0) {
       showToast('Envía tus cambios pendientes antes de importar.')
       return false
     }

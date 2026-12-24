@@ -2425,13 +2425,18 @@ export const useSyncStore = defineStore('sync', () => {
     }
   }
 
+  /** What the queue holds now: `pendingCount` follows a write a moment later. */
+  async function recountPending(): Promise<number> {
+    if (isReady()) pendingCount.value = await run(countDurableWork())
+    return pendingCount.value
+  }
+
   async function prepareLogout(): Promise<void> {
     // La cola del demo nunca se envía y nunca se borra al salir (#603/#606):
     // cerrar sesión sin cuenta conserva los cambios del demo.
     if (isLocalDemo()) return
     await syncNow()
-    if (isReady()) pendingCount.value = await run(countDurableWork())
-    if (pendingCount.value > 0) {
+    if ((await recountPending()) > 0) {
       throw new Error(
         'No se pudieron sincronizar todos los cambios. Puedes quedarte o descartarlos y salir.',
       )
@@ -2492,6 +2497,7 @@ export const useSyncStore = defineStore('sync', () => {
     refreshFromServer: () => syncNow({ full: true }),
     dispose,
     prepareLogout,
+    recountPending,
     logout,
     getSettingsVersion,
     peekPendingCreate,

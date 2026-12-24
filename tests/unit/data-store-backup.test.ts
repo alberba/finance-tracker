@@ -7,7 +7,7 @@ vi.mock('../../src/lib/client/data-backup', () => ({
   restoreBackup: vi.fn(),
 }))
 
-const syncStore = { flush: vi.fn(), pendingCount: 0 }
+const syncStore = { flush: vi.fn(), pendingCount: 0, recountPending: vi.fn(async () => 0) }
 vi.mock('../../src/stores/sync', () => ({ useSyncStore: () => syncStore }))
 vi.mock('../../src/scripts/demo-mode', () => ({ isDemoMode: vi.fn(() => false) }))
 
@@ -37,7 +37,7 @@ describe('useDataStore — JSON backup through sync', () => {
     vi.mocked(fetchBackup).mockReset()
     vi.mocked(restoreBackup).mockReset()
     syncStore.flush.mockReset()
-    syncStore.pendingCount = 0
+    syncStore.recountPending.mockResolvedValue(0)
     vi.mocked(isDemoMode).mockReturnValue(false)
   })
 
@@ -88,8 +88,8 @@ describe('useDataStore — JSON backup through sync', () => {
     expect(reload).toHaveBeenCalledTimes(1)
   })
 
-  it('refuses to restore while commands are still queued', async () => {
-    syncStore.pendingCount = 2
+  it('refuses to restore while commands are still queued, though the shown count lags', async () => {
+    syncStore.recountPending.mockResolvedValue(2)
     const { reload } = stubDom()
 
     await useDataStore().importJson(backupFile)
