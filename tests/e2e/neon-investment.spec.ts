@@ -199,6 +199,33 @@ test.describe('Inversión', () => {
     await expect(chart).toHaveAccessibleName(/S&P 500/)
   })
 
+  test('con una rentabilidad de décimas, el eje dice cada valor', async ({ page, tracker }) => {
+    await page.route('**/api/market/benchmark?*', (route) =>
+      route.fulfill({ json: { closes: [] } }),
+    )
+    await tracker.goto()
+    await editScenarioState(page, (state) => {
+      const account = state.accounts.find(({ name }) => name === 'Fondos Indexados')!
+      state.accounts = state.accounts.filter(({ kind, id }) => kind === 'cash' || id === account.id)
+      account.openingBalance = 1000
+      state.contributions = []
+      state.transactions = []
+      state.wealthSnapshots = [1000, 996, 1003].map((value, index) => ({
+        id: `e2e-cierre-${index + 1}`,
+        year: 2026,
+        month: (index + 1) as 1 | 2 | 3,
+        balances: { [account.id]: value },
+      }))
+    })
+    await tracker.openInvestment()
+    await tracker.investmentSection.getByRole('button', { name: 'TWR', exact: true }).click()
+
+    const chart = tracker.investmentSection.locator('[data-investment-chart]')
+    for (const mark of ['−0,2 %', '−0,1 %', '0,0 %']) {
+      await expect(chart.getByText(mark, { exact: true })).toHaveCount(1)
+    }
+  })
+
   test('abre un activo, ve sus operaciones y vuelve con la flecha y con atrás', async ({
     page,
     tracker,

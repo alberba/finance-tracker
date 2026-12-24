@@ -19,6 +19,7 @@ import {
 } from '../../../lib/format'
 import type { InvestmentGrouping } from '../../../lib/investment-grouping'
 import { ALL_MONTHS, type Month } from '../../../lib/month'
+import { round8 } from '../../../lib/number'
 import { niceStep } from '../../ui/line-chart'
 import type { State } from '../../../scripts/types'
 import { round2 } from '../../../scripts/utils'
@@ -238,10 +239,14 @@ export const GRID_END = CHART_WIDTH - PAD.right
 export const AXIS_LABEL_LEFT = share(PAD.left - 8, CHART_WIDTH)
 export const END_LABEL_LEFT = share(CHART_WIDTH - PAD.right + 14, CHART_WIDTH)
 
-function axisText(value: number, method: ReturnMode): string {
-  if (method === 'simple') return `${formatNumber(value, 0)}${NBSP}€`
-  const sign = value > 0 ? '+' : value < 0 ? MINUS : ''
-  return `${sign}${formatNumber(Math.abs(value), 0)}${NBSP}%`
+/** The decimals that write every multiple of a step from `niceStep` (0,25 needs two). */
+const stepDigits = (step: number) =>
+  [0, 1, 2].find((digits) => Number.isInteger(round8(step * 10 ** digits))) ?? 3
+
+function axisText(value: number, digits: number, method: ReturnMode): string {
+  return method === 'simple'
+    ? `${formatNumber(value, digits)}${NBSP}€`
+    : formatPercent(value, { digits, signed: true })
 }
 
 /** What the chart draws: the portfolio and, in euros, what went into it. */
@@ -273,7 +278,9 @@ export function portfolioChart(
   const all = [...value, ...(invested ?? []), ...(index ?? []), ...(isSimple ? [] : [0])]
   let low = Math.min(...all)
   let high = Math.max(...all)
-  const step = niceStep((high - low || Math.abs(high) || 1) / 4)
+  // Below a cent or a hundredth of a point there is nothing to tell apart.
+  const step = Math.max(0.01, niceStep((high - low || Math.abs(high) || 1) / 4))
+  const digits = stepDigits(step)
   low = Math.floor(low / step) * step
   high = Math.ceil(high / step) * step
   if (high === low) high = low + step
@@ -294,7 +301,7 @@ export function portfolioChart(
     grid.push({
       value: rounded,
       top: share(y(rounded), CHART_HEIGHT),
-      text: axisText(rounded, method),
+      text: axisText(rounded, digits, method),
     })
   }
 
