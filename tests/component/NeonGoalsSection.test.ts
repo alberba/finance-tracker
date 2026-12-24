@@ -45,7 +45,10 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function button(name: string, within: Pick<DOMWrapper<Element>, 'findAll'> = wrapper.get('#goals')) {
+function button(
+  name: string,
+  within: Pick<DOMWrapper<Element>, 'findAll'> = wrapper.get('#goals'),
+) {
   const found = within.findAll('button').find((item) => item.text() === name)
   if (!found) throw new Error(`No button «${name}»`)
   return found
@@ -67,5 +70,18 @@ describe('Objetivos: eliminar un objetivo', () => {
     await button('Eliminar objetivo', confirmation).trigger('click')
     await nextTick()
     expect(goalNames()).toEqual([])
+  })
+})
+
+describe('Objetivos: categoría de ahorro plegada', () => {
+  const category = () => wrapper.get('details')
+
+  it('dice sin abrirla que el nombre es el de una categoría que ya existe', async () => {
+    await button('Nuevo objetivo').trigger('click')
+    expect(category().get('summary').text()).not.toContain('Coche')
+
+    await wrapper.get('input[name="goalName"]').setValue('Coche')
+    expect(category().attributes('open')).toBeUndefined()
+    expect(category().get('summary').text()).toContain('Coche')
   })
 })

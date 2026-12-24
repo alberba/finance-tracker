@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 
 import { formatNumber } from '../../../lib/format'
 import { parseMoneyInput, round2 } from '../../../lib/number'
@@ -19,8 +19,8 @@ import {
 
 // «Nuevo objetivo» and its edit: a name, how much it needs, for when, and the
 // saving category whose savings it adds up (a new one named like the goal, by
-// default). Below, what it needs a month to arrive on time and whether the
-// monthly saving still free covers it. A new goal starts with that amount.
+// default), folded. Below, once there is an amount, what it needs a month to
+// arrive on time and whether the monthly saving still free covers it. A new goal starts with that amount.
 const props = defineProps<{
   /** The goal being edited; null for a new one. */
   goal: GoalPlan | null
@@ -43,12 +43,14 @@ const NEW_CATEGORY = ''
 const DEFAULT_MONTHS = 18
 
 const form = reactive({ name: '', amount: '', due: 0, categoryId: NEW_CATEGORY })
+const categoryOpen = ref(false)
 
 watch(
   open,
   (isOpen) => {
     if (!isOpen) return
     const goal = props.goal
+    categoryOpen.value = false
     Object.assign(
       form,
       goal
@@ -74,6 +76,9 @@ const existingByName = computed(() =>
 )
 const categoryId = computed(() =>
   form.categoryId === NEW_CATEGORY ? (existingByName.value?.id ?? null) : form.categoryId,
+)
+const categoryLabel = computed(
+  () => props.categories.find((category) => category.id === categoryId.value)?.name ?? 'una nueva',
 )
 const newCategoryName = computed(() =>
   form.categoryId === NEW_CATEGORY && !existingByName.value ? name.value : undefined,
@@ -116,7 +121,7 @@ function save(): void {
   else
     emit('create', {
       ...input,
-      monthlyAmount: fit.value.needed,
+      monthlyAmount: fit.value?.needed ?? 0,
       ...(newCategoryName.value ? { newCategoryName: newCategoryName.value } : {}),
     })
 }
@@ -182,36 +187,62 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
         </div>
       </div>
 
-      <div :class="labelClass">
-        <label for="neon-goal-category">Categoría de ahorro</label>
-        <select
-          id="neon-goal-category"
-          v-model="form.categoryId"
-          name="goalCategory"
-          aria-describedby="neon-goal-category-note"
-          :class="fieldClass"
+      <details
+        class="group text-[13px]"
+        :open="categoryOpen"
+        @toggle="categoryOpen = ($event.target as HTMLDetailsElement).open"
+      >
+        <summary
+          class="text-muted outline-accent gap-bond flex min-h-11 cursor-pointer list-none items-center rounded-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden"
         >
-          <option v-if="!goal" :value="NEW_CATEGORY">
-            {{ name ? `Una nueva: «${name}»` : 'Una nueva, con el nombre del objetivo' }}
-          </option>
-          <option v-for="option in categories" :key="option.id" :value="option.id">
-            {{ option.name }}
-          </option>
-        </select>
-        <p id="neon-goal-category-note" class="text-muted text-[13px] font-normal">
-          El objetivo suma los ahorros de esta categoría, también los anteriores.
-        </p>
-      </div>
+          <span class="min-w-0 truncate">
+            Categoría de ahorro · <span class="text-text">{{ categoryLabel }}</span>
+          </span>
+          <svg
+            class="size-4 shrink-0 group-open:rotate-180 motion-safe:transition-transform motion-safe:duration-160"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </summary>
+        <div class="gap-item pbs-item grid">
+          <select
+            v-model="form.categoryId"
+            name="goalCategory"
+            aria-label="Categoría de ahorro"
+            :aria-describedby="categoryId ? 'neon-goal-category-note' : undefined"
+            :class="fieldClass"
+          >
+            <option v-if="!goal" :value="NEW_CATEGORY">
+              {{ name ? `Una nueva: «${name}»` : 'Una nueva, con el nombre del objetivo' }}
+            </option>
+            <option v-for="option in categories" :key="option.id" :value="option.id">
+              {{ option.name }}
+            </option>
+          </select>
+          <p v-if="categoryId" id="neon-goal-category-note" class="text-muted">
+            Suma también lo que ya ahorraste en ella.
+          </p>
+        </div>
+      </details>
 
-      <div class="border-line gap-item pbs-group grid border-t" aria-live="polite">
-        <p class="font-display text-[20px] leading-[1.3] font-semibold">
-          Apartar
-          <span class="font-extrabold whitespace-nowrap">{{ wholeEuros(fit.needed) }}</span>
-          al mes
-        </p>
-        <p class="text-[15px] font-bold" :class="fit.fits ? 'text-text' : 'text-loss'">
-          {{ fit.text }}
-        </p>
+      <div aria-live="polite">
+        <div v-if="fit" class="border-line gap-item pbs-group grid border-t">
+          <p class="font-display text-[20px] leading-[1.3] font-semibold">
+            Apartar
+            <span class="font-extrabold whitespace-nowrap">{{ wholeEuros(fit.needed) }}</span>
+            al mes
+          </p>
+          <p class="text-[15px] font-bold" :class="fit.fits ? 'text-text' : 'text-loss'">
+            {{ fit.text }}
+          </p>
+        </div>
       </div>
     </form>
 
