@@ -200,9 +200,10 @@ export type ReadModelCollectionName = (typeof READ_MODEL_COLLECTIONS)[ReadModelE
 const entityTypeSchema = Schema.Literals(SYNC_ENTITY_TYPES)
 
 /** What an account held when it was closed (`CloseParts`). */
+const partValue = Schema.NullOr(finite.check(Schema.isGreaterThanOrEqualTo(0)))
 const closePartsValue = Schema.Struct({
-  holdings: Schema.Record(Schema.String, Schema.NullOr(finite)),
-  other: Schema.optional(Schema.NullOr(finite)),
+  holdings: Schema.Record(Schema.String, partValue).check(Schema.isMaxProperties(1000)),
+  other: Schema.optional(partValue),
 })
 const closeParts = Schema.optional(Schema.NullOr(closePartsValue))
 export const decodeCloseParts = Schema.decodeUnknownOption(closePartsValue)

@@ -6,6 +6,27 @@ import {
   syncCommandSchema,
 } from '../../src/lib/server/sync/command-schemas'
 
+describe('lo que tenía la cuenta al cerrar un mes', () => {
+  const accepts = (parts: unknown) =>
+    entityUpdateSchemas.wealthSnapshot.safeParse({
+      balanceChanges: [{ accountId: 'broker', balance: 3000, currency: 'EUR', parts }],
+    }).success
+  const holding = (count: number) =>
+    Object.fromEntries(Array.from({ length: count }, (_, index) => [`inst-${index}`, null]))
+
+  it.each([
+    ['un instrumento con valor negativo', { holdings: { etf: -1 } }],
+    ['dinero sin instrumento negativo', { holdings: {}, other: -1 }],
+    ['más de 1.000 instrumentos', { holdings: holding(1001) }],
+  ])('rechaza %s', (_, parts) => {
+    expect(accepts(parts)).toBe(false)
+  })
+
+  it('acepta valores en 0 o desconocidos y hasta 1.000 instrumentos', () => {
+    expect(accepts({ holdings: { ...holding(999), etf: 0 }, other: null })).toBe(true)
+  })
+})
+
 describe('syncCommandSchema', () => {
   it('accepts a valid update command with baseVersion', () => {
     const result = syncCommandSchema.safeParse({
