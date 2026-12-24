@@ -584,8 +584,10 @@ describe('NeonEntrySheet: vender más títulos de los que hay', () => {
     expect(transactions()).toHaveLength(1)
     expect(useEntrySheet().open.value).toBe(true)
 
-    await buttonByText(wrapper, 'Guardar igualmente').trigger('click')
+    const confirm = buttonByText(wrapper, 'Guardar igualmente')
+    await Promise.all([confirm.trigger('click'), confirm.trigger('click')])
     await flushPromises()
+    expect(transactions()).toHaveLength(2)
     expect(saved('sell')).toMatchObject({ units: 10, date: '2020-03-12' })
     expect(useEntrySheet().open.value).toBe(false)
   })

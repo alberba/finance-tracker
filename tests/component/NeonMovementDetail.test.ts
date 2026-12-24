@@ -183,12 +183,15 @@ describe('NeonMovementDetail: edición de fecha y mes contable (#573)', () => {
   })
 
   it('si no se puede guardar, sigue editando con lo escrito', async () => {
-    vi.spyOn(useSyncStore(), 'queueShown').mockResolvedValue(false)
+    const queued = vi.spyOn(useSyncStore(), 'queueShown').mockResolvedValue(false)
     const wrapper = await openEditor()
 
     await wrapper.get('input[name="amount"]').setValue('1.250')
-    await wrapper.get('form').trigger('submit')
+    const form = wrapper.get('form')
+    await Promise.all([form.trigger('submit'), form.trigger('submit')])
     await flushPromises()
+
+    expect(queued).toHaveBeenCalledOnce()
 
     expect(wrapper.get<HTMLInputElement>('input[name="amount"]').element.value).toBe('1.250')
   })

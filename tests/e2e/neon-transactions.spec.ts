@@ -211,6 +211,16 @@ test.describe('Movimientos', () => {
     await undoNotice.getByRole('button', { name: 'Deshacer' }).click()
     await expect(undoNotice).toBeHidden()
     await expect(row(page, 'e2e-se-queda')).toBeVisible()
+
+    await ledger(page).getByRole('button', { name: 'Seleccionar e2e-se-queda' }).click()
+    const bar = section(page).getByRole('region', { name: 'Acciones sobre la selección' })
+    await breakLocalWrites(page)
+    await bar.getByRole('button', { name: 'Eliminar', exact: true }).click()
+    await bar.getByRole('button', { name: 'Eliminar 1 movimiento' }).click()
+    await expect(page.locator('#toast')).toHaveText(
+      'No se pudieron eliminar los movimientos. Inténtalo de nuevo.',
+    )
+    await expect(bar).toContainText('1 seleccionado')
   })
 
   test('borra un movimiento y lo recupera desde el aviso', async ({ page, tracker }) => {

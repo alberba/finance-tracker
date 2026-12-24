@@ -173,6 +173,23 @@ const movement = {
 const MOVEMENT = 'No se pudo guardar el movimiento. Inténtalo de nuevo.'
 const select = (ids: string[]) => (useUiStore().ui.txSelectedIds = ids)
 
+const buyNewSymbol = () =>
+  useInvestmentStore().addMovement({
+    date: '2026-03-12',
+    time: '10:00',
+    side: 'buy',
+    symbol: 'VWCE',
+    categoryId: 'indices',
+    unitPrice: '100',
+    units: '2',
+    fee: '0',
+    currency: 'EUR',
+    exchangeRate: '',
+    declared: false,
+    accountId: 'nomina',
+    destinationAccountId: 'fondos',
+  })
+
 const ACTIONS: Array<[string, () => Promise<boolean>, string]> = [
   [
     'guardar un plan de presupuesto',
@@ -276,22 +293,7 @@ const ACTIONS: Array<[string, () => Promise<boolean>, string]> = [
   ],
   [
     'apuntar una compra de un símbolo nuevo',
-    () =>
-      useInvestmentStore().addMovement({
-        date: '2026-03-12',
-        time: '10:00',
-        side: 'buy',
-        symbol: 'VWCE',
-        categoryId: 'indices',
-        unitPrice: '100',
-        units: '2',
-        fee: '0',
-        currency: 'EUR',
-        exchangeRate: '',
-        declared: false,
-        accountId: 'nomina',
-        destinationAccountId: 'fondos',
-      }),
+    buyNewSymbol,
     'No se pudo guardar el movimiento de inversión. Inténtalo de nuevo.',
   ],
 ]
@@ -391,12 +393,24 @@ it('los movimientos que no se pudieron eliminar siguen seleccionados', async () 
   expect(useUiStore().ui.txSelectedIds).toEqual(['cena', 'taxi'])
 })
 
+it('el símbolo nuevo de una compra que aún espera sigue en pantalla si falla otro cambio', async () => {
+  let release = (): void => {}
+  const waiting = new Promise<null>((resolve) => (release = () => resolve(null)))
+  interceptQueue('userInstrument', () => Effect.promise(() => waiting))
+  const bought = buyNewSymbol()
+
+  await useSyncStore().repaintSaved()
+
+  expect(shown().instruments).toMatchObject([{ symbol: 'VWCE' }])
+  release()
+  await bought
+})
+
 it('una compra que no se guarda no llega a Stock Events', async () => {
   const sent = vi.spyOn(useStockEventsStore(), 'syncMovement').mockResolvedValue('synced')
-  const buy = ACTIONS.find(([name]) => name.startsWith('apuntar una compra'))![1]
   breakQueue()
 
-  expect(await buy()).toBe(false)
+  expect(await buyNewSymbol()).toBe(false)
 
   expect(sent).not.toHaveBeenCalled()
 })
