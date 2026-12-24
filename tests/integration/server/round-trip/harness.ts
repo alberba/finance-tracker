@@ -32,7 +32,7 @@ import * as marketRepository from '../../../../src/db/repositories/market'
 import { users } from '../../../../src/db/schema'
 import { applySyncBatch } from '../../../../src/lib/server/sync/apply-command'
 import { buildBootstrapPayload } from '../../../../src/lib/server/bootstrap-payload'
-import { listChangesSince } from '../../../../src/db/repositories/sync'
+import { createCommand, getCommand, listChangesSince } from '../../../../src/db/repositories/sync'
 import type { State } from '../../../../src/scripts/types'
 import { createTestDb, type TestDatabase } from '../setup'
 import { runWithDb } from '../../../../src/db/database'
@@ -67,6 +67,11 @@ export interface RoundTrip {
   commandBatches: () => unknown[][]
   /** Applies the next batch on the server, then loses the response (network error). */
   loseNextResponse: () => void
+  /**
+   * While true, `POST /api/sync` answers 500 and leaves the first command
+   * reserved but unresolved, as a server that crashes applying it.
+   */
+  setSyncCrashing: (crashing: boolean) => void
   /** Rejects one command id on the next matching batch (definitive failure). */
   rejectSyncCommand: (commandId: string, message: string) => void
   /** Makes the next request answer 401, as an expired session. */
@@ -151,6 +156,7 @@ export async function startRoundTrip(
   let enterSyncGate: (() => void) | null = null
   let syncGateMatches: ((commands: unknown[]) => boolean) | null = null
   let loseResponse = false
+  let syncCrashing = false
   let rejectCommand: { commandId: string; message: string } | null = null
   let expireSession = false
   let changesFailing = false
@@ -178,9 +184,24 @@ export async function startRoundTrip(
       }
       if (url === '/api/sync') {
         const { commands } = JSON.parse(String(init?.body)) as {
-          commands: Array<{ commandId: string }>
+          commands: Array<{ commandId: string; action: string }>
         }
         sentBatches.push(commands)
+        if (syncCrashing) {
+          const [head] = commands
+          if (!(await runWithDb(testDb.db, getCommand(user.id, head.commandId)))) {
+            await runWithDb(
+              testDb.db,
+              createCommand(user.id, {
+                id: head.commandId,
+                commandType: head.action,
+                payload: JSON.stringify(head),
+                status: 'processing',
+              }),
+            )
+          }
+          return json({ error: 'Error interno del servidor.' }, 500)
+        }
         if (syncGate && (!syncGateMatches || syncGateMatches(commands))) {
           enterSyncGate?.()
           enterSyncGate = null
@@ -295,6 +316,9 @@ export async function startRoundTrip(
     commandBatches: () => sentBatches,
     loseNextResponse: () => {
       loseResponse = true
+    },
+    setSyncCrashing: (crashing) => {
+      syncCrashing = crashing
     },
     rejectSyncCommand: (commandId, message) => {
       rejectCommand = { commandId, message }

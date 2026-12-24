@@ -47,6 +47,7 @@ import {
   loadEntity,
   removeEntity,
   removalChangesFor,
+  updateDuplicateMessage,
   updateEntity,
   type VersionedEntityRow,
 } from './entity-registry'
@@ -435,6 +436,16 @@ function performMutation(
           command.entityId,
           parsed,
           command.baseVersion,
+        ).pipe(
+          // A failure, not an outcome: part of the edit may be written already
+          // and the transaction has to undo it.
+          Effect.mapError((error) =>
+            isUniqueConstraintError(error.cause)
+              ? new DatabaseError({
+                  cause: new RejectedCommandError(updateDuplicateMessage(command.entityType)),
+                })
+              : error,
+          ),
         )
         if (!row) {
           const current = yield* loadEntity(userId, command.entityType, command.entityId)
@@ -688,7 +699,7 @@ export function applyOneCommand(
     }
     // Finalize with the outer handle (the SQLite transaction was rolled
     // back) so the reservation never stays `processing` and a
-    // replay returns the rejection. Guards throw before any write.
+    // replay returns the rejection.
     const outcome: Omit<CommandOutcome, 'commandId' | 'replayed'> = {
       status: 'rejected',
       ...('entityType' in command ? { entityType: command.entityType } : {}),

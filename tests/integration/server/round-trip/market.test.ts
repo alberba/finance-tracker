@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as accountsRepository from '../../../../src/db/repositories/accounts'
 import * as marketRepository from '../../../../src/db/repositories/market'
 import { seedUser } from '../repositories/fixtures'
@@ -99,5 +99,93 @@ describe('configuración de cotizaciones persistente', () => {
     const reloaded = await trip.reload()
     expect(reloaded.accounts).toHaveLength(0)
     expect(reloaded.instruments).toHaveLength(1)
+  })
+})
+
+describe('una edición que choca con otro instrumento del catálogo', () => {
+  let trip: RoundTrip
+  let toast: HTMLElement
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval'] })
+    toast = document.createElement('div')
+    toast.id = 'toast'
+    document.body.append(toast)
+    trip = await startRoundTrip(async (db, userId) => {
+      await runWithDb(
+        db,
+        marketRepository.createInstrument({ symbol: 'BTC', type: 'crypto', currency: 'EUR' }),
+      )
+      await runWithDb(
+        db,
+        marketRepository.createUserInstrument(userId, {
+          id: 'mine',
+          symbol: 'BTC',
+          type: 'etf',
+          currency: 'EUR',
+        }),
+      )
+    })
+  })
+
+  afterEach(() => {
+    trip.cleanup()
+    toast.remove()
+    vi.useRealTimers()
+  })
+
+  const shownInstrument = () => useFinancialStateStore().state.instruments[0]
+
+  /** The edit as earlier versions queued it: the ticker also turned the instrument into crypto. */
+  async function queueClashingEdit(): Promise<void> {
+    useFinancialStateStore().commitState((draft) => {
+      Object.assign(draft.instruments[0], { type: 'crypto', quoteSymbol: 'BTC-EUR' })
+    })
+    await trip.syncStore.enqueueCommand({
+      action: 'update',
+      entityType: 'userInstrument',
+      entityId: 'mine',
+      baseVersion: 1,
+      patch: { type: 'crypto', provider: 'yahoo', quoteSymbol: 'BTC-EUR' },
+    })
+  }
+
+  async function expectClashResolved(): Promise<void> {
+    await vi.waitFor(async () => expect(await trip.pending()).toHaveLength(0))
+    await vi.waitFor(() => expect(shownInstrument().type).toBe('etf'))
+    expect(shownInstrument().quoteSymbol).toBeUndefined()
+    expect(toast.textContent).toContain('Ese símbolo ya lo usa otro instrumento.')
+    const saved = await runWithDb(trip.testDb.db, accountsRepository.listByUser(trip.userId))
+    expect(saved.map((account) => account.name)).toEqual(['Detrás en la cola'])
+  }
+
+  it('vuelve al valor del servidor, avisa y guarda lo que iba detrás en la cola', async () => {
+    trip.setOffline(true)
+    await queueClashingEdit()
+    useSettingsStore().addEntity('cash', 'Detrás en la cola', '0')
+    await vi.waitFor(async () => expect(await trip.pending()).toHaveLength(2))
+    expect(shownInstrument().type).toBe('crypto')
+
+    trip.setOffline(false)
+    await trip.syncStore.syncNow()
+
+    await expectClashResolved()
+  })
+
+  it('libera sola una cola que el servidor anterior dejó atascada respondiendo 500', async () => {
+    trip.setSyncCrashing(true)
+    await queueClashingEdit()
+    useSettingsStore().addEntity('cash', 'Detrás en la cola', '0')
+    await vi.waitFor(async () => {
+      const pending = (await trip.pending()) as Array<{ attempts: number }>
+      expect(pending).toHaveLength(2)
+      expect(pending[0].attempts).toBeGreaterThan(0)
+    })
+
+    trip.setSyncCrashing(false)
+    // Only the store's own retries from here on.
+    await vi.advanceTimersByTimeAsync(120_000)
+
+    await expectClashResolved()
   })
 })

@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import * as accountsRepository from '../../../../src/db/repositories/accounts'
+import * as marketRepository from '../../../../src/db/repositories/market'
 import * as recurringRulesRepository from '../../../../src/db/repositories/recurring-rules'
 import * as syncRepository from '../../../../src/db/repositories/sync'
 import * as transactionsRepository from '../../../../src/db/repositories/transactions'
 import { applySyncBatch, type SyncBatchResult } from '../../../../src/lib/server/sync/apply-command'
+import * as wealthRepository from '../../../../src/db/repositories/wealth'
 import { createTestDb, type TestDatabase } from '../setup'
 import { seedAccount, seedCategory, seedUser } from '../repositories/fixtures'
 import { runWithDb } from '../../../../src/db/database'
@@ -247,5 +249,85 @@ describe('sync commands that can never succeed are rejected, not retried (audit 
       ]),
     )
     expect(result.results[0].status).toBe('applied')
+  })
+
+  it('rechaza la edición que choca con un instrumento de otro usuario y aplica el siguiente comando', async () => {
+    const other = await seedUser(testDb.db)
+    const theirs = await runWithDb(
+      testDb.db,
+      marketRepository.createUserInstrument(other.id, {
+        symbol: 'BTC',
+        type: 'crypto',
+        currency: 'EUR',
+      }),
+    )
+    const mine = await runWithDb(
+      testDb.db,
+      marketRepository.createUserInstrument(userId, {
+        symbol: 'BTC',
+        type: 'etf',
+        currency: 'EUR',
+      }),
+    )
+    const catalogBefore = await runWithDb(testDb.db, marketRepository.listInstruments())
+
+    const result = await runWithDb(
+      testDb.db,
+      applySyncBatch(userId, [
+        {
+          commandId: 'clashing-ticker',
+          action: 'update',
+          entityType: 'userInstrument',
+          entityId: mine.id,
+          baseVersion: mine.version,
+          patch: { type: 'crypto', provider: 'yahoo', quoteSymbol: 'BTC-EUR' },
+        },
+        {
+          commandId: 'after-clash',
+          action: 'create',
+          entityType: 'account',
+          data: { name: 'Ahorro', kind: 'cash', currency: 'EUR', openingBalance: 0 },
+        },
+      ]),
+    )
+
+    await expectRejectedAndFinalized('clashing-ticker', result)
+    expect(result.results[0].message).toBe('Ese símbolo ya lo usa otro instrumento.')
+    expect(JSON.stringify(result.results[0])).not.toContain(theirs.instrumentId)
+    expect(result.results[1].status).toBe('applied')
+    expect(await runWithDb(testDb.db, marketRepository.listInstruments())).toEqual(catalogBefore)
+  })
+
+  it('rechaza mover un snapshot de patrimonio a un mes que ya tiene el suyo', async () => {
+    const [january, february] = await Promise.all(
+      [1, 2].map((month) =>
+        runWithDb(
+          testDb.db,
+          wealthRepository.create(userId, {
+            snapshotDate: `2026-0${month}-28`,
+            year: 2026,
+            month,
+          }),
+        ),
+      ),
+    )
+
+    const result = await runWithDb(
+      testDb.db,
+      applySyncBatch(userId, [
+        {
+          commandId: 'occupied-month',
+          action: 'update',
+          entityType: 'wealthSnapshot',
+          entityId: february.id,
+          baseVersion: february.version,
+          patch: { month: january.month },
+        },
+      ]),
+    )
+
+    await expectRejectedAndFinalized('occupied-month', result)
+    expect(result.results[0].message).toBe('Ya hay un cierre de patrimonio de ese mes.')
+    expect((await runWithDb(testDb.db, wealthRepository.get(userId, february.id)))?.month).toBe(2)
   })
 })
