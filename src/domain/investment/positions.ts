@@ -24,6 +24,7 @@ import type { AccountToday, InvestmentToday } from './investment-today'
 import {
   afterTrade,
   costOfHeld,
+  soldUnwritten,
   sum,
   unquotedValues,
   valuesAtCost,
@@ -458,6 +459,12 @@ function recordedValues(
   const holdings = allHoldings.filter(({ instrument }) => !quoted.has(instrument.id))
   const input = { startingCash, moves, unquoted: holdings.map(({ instrument }) => instrument.id) }
   const parts = closed ? unquotedValues({ ...input, close }) : valuesAtCost(input)
+  // Never below 0: what was sold does not take away from what the rest cost.
+  if (!closed && parts.other > 0)
+    parts.other = Math.max(
+      0,
+      parts.other + soldUnwritten(allMoves, close.at, (id) => quoted.has(id)),
+    )
   const known = sum(parts.byInstrument.values()) + parts.other
   const book = closed ? bookValue(ledger, at, ignoredClose) : known
   const closing = ignoredClose !== undefined && !holdings.length
@@ -555,7 +562,8 @@ function accountsAtMarket(
     const otherInvested =
       recorded?.otherInvested ??
       startingCash +
-        sum(moves.filter((move) => move.instrumentId === null).map((move) => move.amount))
+        sum(moves.filter((move) => move.instrumentId === null).map((move) => move.amount)) +
+        soldUnwritten(moves, ACCOUNT_START, () => true)
     result.set(accountId, {
       value: round2(value),
       quoted: own.some(({ price }) => price.unit !== null),

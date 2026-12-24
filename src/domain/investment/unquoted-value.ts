@@ -102,6 +102,30 @@ export function valuesAtCost({
   return { byInstrument, other: other + left }
 }
 
+/**
+ * What was paid, after `since`, for units sold that nobody had written down: they were in
+ * the money with no instrument, so it goes out of there. Negative or 0. A purchase that
+ * covers them takes its part back.
+ */
+export function soldUnwritten(
+  moves: readonly AccountMove[],
+  since: number,
+  counts: (instrumentId: string) => boolean,
+): number {
+  const held = new Map<string, number>()
+  const paid = new Map<string, number>()
+  for (const { instrumentId, at, units, amount } of moves) {
+    if (instrumentId === null || !counts(instrumentId)) continue
+    const before = held.get(instrumentId) ?? 0
+    const after = before + units
+    held.set(instrumentId, after)
+    const uncovered = Math.abs(Math.min(0, after) - Math.min(0, before))
+    if (at > since && uncovered > 0)
+      paid.set(instrumentId, (paid.get(instrumentId) ?? 0) + (amount * uncovered) / Math.abs(units))
+  }
+  return sum([...paid.values()].map((net) => Math.min(0, net)))
+}
+
 export const sum = (values: Iterable<number>) =>
   [...values].reduce((total, value) => total + value, 0)
 
@@ -124,11 +148,15 @@ export function unquotedValues({
   const shareOf = (id: string) =>
     totalCost > 0 ? (held.get(id) ?? 0) / totalCost : held.has(id) ? 1 / held.size : 0
 
-  const valueOf = (instrumentId: string | null, share: number) =>
-    Math.max(0, close.value * share + flows(instrumentId, (at) => at > close.at))
+  const valueOf = (instrumentId: string | null, value: number) =>
+    Math.max(0, value + flows(instrumentId, (at) => at > close.at))
 
   return {
-    byInstrument: new Map(unquoted.map((id) => [id, valueOf(id, shareOf(id))])),
-    other: valueOf(null, totalCost > 0 ? otherCost / totalCost : held.size ? 0 : 1),
+    byInstrument: new Map(unquoted.map((id) => [id, valueOf(id, close.value * shareOf(id))])),
+    other: valueOf(
+      null,
+      close.value * (totalCost > 0 ? otherCost / totalCost : held.size ? 0 : 1) +
+        soldUnwritten(moves, close.at, (id) => !unquoted.includes(id)),
+    ),
   }
 }

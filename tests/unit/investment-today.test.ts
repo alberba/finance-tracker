@@ -500,7 +500,7 @@ describe('una cuenta que ha vendido sin que nada haya cotizado', () => {
     })
   })
 
-  it('con fuente de precio la venta no cambia de regla: lo que no cotiza conserva lo suyo', () => {
+  it('con fuente de precio también sale del saldo inicial, y lo que no cotiza conserva lo suyo', () => {
     const state = portfolio(
       {
         instruments: [{ ...instrument('vwce') }, { ...instrument('gold'), provider: undefined }],
@@ -510,7 +510,7 @@ describe('una cuenta que ha vendido sin que nada haya cotizado', () => {
       5000,
     )
 
-    expect(brokerToday(state).value).toBe(5500)
+    expect(brokerToday(state).value).toBe(3500)
   })
 })
 
@@ -700,6 +700,63 @@ describe('la lista «Lo que tienes» de un año pasado sin cerrar', () => {
       total: formatMoney(value),
       rows: [{ amount: value }],
     })
+  })
+})
+
+describe('vender lo que cotiza y nunca se apuntó', () => {
+  const plan = trade('p1', '2026-01-10', 'plan', 10, 100)
+  const sold = (units: number) => trade('s1', '2026-03-10', 'etf', units, 200, 'sell')
+  const untracked = (
+    transactions: Transaction[],
+    openingBalance: number,
+    wealthSnapshots: State['wealthSnapshots'] = [],
+  ) =>
+    brokerToday(
+      portfolio(
+        {
+          instruments: [{ ...instrument('plan'), provider: undefined }, instrument('etf')],
+          quotes: { etf: quote('etf', 200) },
+          transactions,
+          wealthSnapshots,
+        },
+        openingBalance,
+      ),
+    )
+
+  it.each([
+    ['del saldo inicial', [sold(10)], 5000, [], 3000],
+    ['por más del saldo, sin tocar lo demás', [plan, sold(10)], 1500, [], 1000],
+    ['de la parte de un cierre sin instrumento', [plan, sold(10)], 4000, [close(2, 5000)], 3000],
+    [
+      'solo los que no estaban apuntados',
+      [trade('e1', '2026-01-10', 'etf', 10, 100), sold(15)],
+      5000,
+      [],
+      4000,
+    ],
+    [
+      'hasta que una compra los tapa',
+      [sold(10), trade('e2', '2026-03-15', 'etf', 10, 200)],
+      5000,
+      [],
+      5000,
+    ],
+    [
+      'y una compra más cara no devuelve de más',
+      [sold(10), trade('e2', '2026-03-15', 'etf', 10, 300)],
+      5000,
+      [],
+      5000,
+    ],
+    [
+      'nada si una apertura explica el saldo',
+      [{ ...plan, amount: 0, side: 'opening' as const }, sold(10)],
+      5000,
+      [],
+      5000,
+    ],
+  ])('resta lo cobrado %s', (_, transactions, balance, closes, value) => {
+    expect(untracked(transactions, balance, closes).value).toBe(value)
   })
 })
 
