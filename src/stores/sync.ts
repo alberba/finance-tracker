@@ -10,6 +10,7 @@ import {
   clear as clearOutbox,
   discard as discardOutboxEntry,
   enqueue,
+  enqueueAll,
   findPendingCreate,
   InvalidCommandError,
   listAll as listOutbox,
@@ -1067,6 +1068,20 @@ export const useSyncStore = defineStore('sync', () => {
       // el cambio ya se ve porque el store mutó el estado antes de encolar.
       if (entry && !isLocalDemo()) void syncNow()
       return entry
+    })
+  }
+
+  /** Queues creates of new rows together, all or none (`enqueueAll`), then attempts a flush. */
+  function enqueueCreatesEffect(
+    commands: readonly OutboxCommandInput[],
+  ): SyncEffect<void, InvalidCommandError | ClientStorageError> {
+    return Effect.gen(function* () {
+      if (!isReady()) return
+      yield* enqueueAll(commands)
+      pendingCount.value = yield* countDurableWork().pipe(
+        Effect.orElseSucceed(() => pendingCount.value),
+      )
+      if (!isLocalDemo()) void syncNow()
     })
   }
 
@@ -2378,6 +2393,7 @@ export const useSyncStore = defineStore('sync', () => {
     publishShown,
     runInstrumentLinkBackground,
     enqueueCommandEffect,
+    enqueueCreatesEffect,
     publishMovementCommandsEffect,
     readMovementPublicationsEffect,
     acceptIntentEffect,

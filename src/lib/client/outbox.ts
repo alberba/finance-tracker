@@ -432,6 +432,30 @@ export const enqueue = (
     })
   })
 
+/**
+ * Appends several commands in one transaction: either all of them survive closing the app or none
+ * does. For creates of rows nothing queued knows yet, which need no folding.
+ */
+export const enqueueAll = (
+  commands: readonly OutboxCommandInput[],
+): Effect.Effect<void, InvalidCommandError | ClientStorageError, ClientStorage> =>
+  Effect.gen(function* () {
+    const parsed = yield* Effect.try({
+      try: () => commands.map(parseOutboxCommand),
+      catch: (cause) => {
+        if (cause instanceof InvalidCommandError) return cause
+        throw cause
+      },
+    })
+    const enqueuedAt = new Date().toISOString()
+    yield* withOutbox('No se pudieron encolar los comandos.', async (db) => {
+      const tx = db.transaction(STORE, 'readwrite')
+      const store = tx.objectStore(STORE)
+      for (const command of parsed) store.add({ command, enqueuedAt, attempts: 0 })
+      await txDone(tx)
+    })
+  })
+
 /** Returns every queued entry, in FIFO order. */
 export const listAll = (): Effect.Effect<OutboxEntry[], ClientStorageError, ClientStorage> =>
   withOutbox('No se pudo leer el outbox.', async (db) => {

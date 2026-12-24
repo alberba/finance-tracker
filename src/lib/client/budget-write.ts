@@ -1,8 +1,11 @@
 import { Effect } from 'effect'
 
 import type { Month } from '../month'
+import type { BudgetCell } from '../../scripts/types'
+import { useSyncStore } from '../../stores/sync'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { awaitQueuedCreate, syncUpsertByKey, type IntentionError } from './command-mapping'
+import { newId } from './ids'
 import type { ClientRuntimeServices } from './runtime'
 
 /**
@@ -44,6 +47,28 @@ export function publishBudgetCellSet(
       (entry) => entry.categoryId === categoryId && entry.year === year && entry.month === month,
       { categoryId, year, month, amount, currency },
       { amount, currency },
+    )
+  })
+}
+
+/**
+ * Creates several budget cells that did not exist, all in the queue or none: closing the app
+ * halfway never leaves part of a plan.
+ */
+export function publishBudgetCellsCreate(
+  cells: readonly BudgetCell[],
+  currency: string,
+): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+  return Effect.gen(function* () {
+    for (const categoryId of new Set(cells.map((cell) => cell.categoryId))) {
+      yield* awaitQueuedCreate('category', categoryId)
+    }
+    yield* useSyncStore().enqueueCreatesEffect(
+      cells.map(({ categoryId, year, month, amount }) => ({
+        action: 'create' as const,
+        entityType: 'budgetEntry' as const,
+        data: { id: newId(), categoryId, year, month, amount, currency },
+      })),
     )
   })
 }

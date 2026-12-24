@@ -7,12 +7,11 @@ import { undoPlan, type PlanWrite } from './review-view-model'
 /** Puts the plans of a year back as they were before `writes`, except the months changed since. */
 export function undoPlanWrites(writes: readonly PlanWrite[], year: number): void {
   const financialStateStore = useFinancialStateStore()
-  for (const write of writes) {
+  const plans = writes.map((write) => {
     const now = ALL_MONTHS.map((month) =>
       plannedAmount(financialStateStore.state.budgetCells, write.categoryId, year, month),
     )
-    useBudgetStore().saveBudgetPlan(write.categoryId, year, undoPlan(write, now), {
-      notify: false,
-    })
-  }
+    return { categoryId: write.categoryId, plan: undoPlan(write, now) }
+  })
+  useBudgetStore().saveBudgetPlans(plans, year)
 }

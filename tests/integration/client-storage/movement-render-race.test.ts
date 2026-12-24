@@ -221,11 +221,17 @@ describe('lo recién guardado sobrevive a un repintado', () => {
   it('un plan de doce meses no pierde ninguno mientras va a la cola', async () => {
     const plan = Array<number>(12).fill(100)
     const repainted = repaint()
-    useBudgetStore().saveBudgetPlan('food', 2027, plan, { notify: false })
+    useBudgetStore().saveBudgetPlans([{ categoryId: 'food', plan }], 2027)
     await repainted
 
     expect(useFinancialStateStore().budgetCells.map(({ amount }) => amount)).toEqual(plan)
-    await vi.waitFor(async () => expect(await queuedCreates('budgetEntry')).toHaveLength(12))
+    // Together: closing the app halfway would leave part of the plan.
+    const landed = await vi.waitFor(async () => {
+      const creates = await queuedCreates('budgetEntry')
+      expect(creates).not.toHaveLength(0)
+      return creates
+    })
+    expect(landed).toHaveLength(12)
   })
 
   it('el objetivo creado con su categoría llega a la cola y no deja de verse', async () => {
