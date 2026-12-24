@@ -1501,7 +1501,10 @@ async function writeAdoption(
   }
 }
 
-/** What the user did to a row the server kept under another id goes to that one. */
+/**
+ * What the user did to a row the server kept under another id goes to that one, except undoing a
+ * copy that never replaced it.
+ */
 async function readdressReplacedRows(
   commandStore: IDBObjectStore,
   replaced: ReadonlyMap<string, ReplacedRow>,
@@ -1514,6 +1517,10 @@ async function readdressReplacedRows(
     if (command.action !== 'update' && command.action !== 'remove') continue
     const row = replaced.get(command.entityId)
     if (command.entityType !== row?.entityType) continue
+    if (entry.onlyIfCreated && row.version === undefined) {
+      commandStore.delete(entry.seq)
+      continue
+    }
     commandStore.put({
       ...entry,
       command: {

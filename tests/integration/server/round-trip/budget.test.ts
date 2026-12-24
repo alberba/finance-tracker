@@ -355,6 +355,28 @@ describe('round trip: presupuesto y categorías', () => {
         expect(amounts(await trip.reload())).toEqual(withMarch(0, 0))
       })
 
+      it('deshacerla en camino no toca el mes que ya era del otro', async () => {
+        await otherCell()
+        const release = await sendAndLoseResponse(() => void save(plan))
+        await save(plan.map(() => 0))
+        // Seven creates not sent yet become 0; the five on their way are followed by an edit.
+        await queued(17)
+        release()
+
+        expect(amounts(await trip.reload())).toEqual(withMarch(0, 200))
+      })
+
+      it('un mes corregido a mano en camino sí se aplica sobre el del otro', async () => {
+        const { useBudgetStore } = await import('../../../../src/stores/budget')
+        await otherCell()
+        const release = await sendAndLoseResponse(() => void save(plan))
+        useBudgetStore().updateBudgetValue('Comida', YEAR, MONTH, 400)
+        await queued(13)
+        release()
+
+        expect(amounts(await trip.reload())).toEqual(withMarch(350, 400))
+      })
+
       it('deshacerla con los meses recién confirmados, aún sin versión en pantalla, los vacía', async () => {
         const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
         await save(plan)

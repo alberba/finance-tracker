@@ -83,6 +83,8 @@ export interface OutboxEntry {
    * wire contract is untouched.
    */
   intent?: OutboxIntentRef
+  /** Client-only: this edit goes with an `onlyIfMissing` create, and is dropped if that did nothing. */
+  onlyIfCreated?: boolean
 }
 
 /**
@@ -500,7 +502,13 @@ export const enqueueAll = (
           store.put({ ...earlier.entry, command: { ...command, commandId, data } })
         } else {
           const next = id ? editOfCreate(command, id) : command
-          store.add({ command: next, enqueuedAt, attempts: 0 })
+          const onlyIfCreated = Boolean(id && command.onlyIfMissing)
+          store.add({
+            command: next,
+            enqueuedAt,
+            attempts: 0,
+            ...(onlyIfCreated ? { onlyIfCreated } : {}),
+          })
         }
       }
       await txDone(tx)
