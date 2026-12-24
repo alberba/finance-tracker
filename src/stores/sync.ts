@@ -880,7 +880,7 @@ export const useSyncStore = defineStore('sync', () => {
         const message = errorMessage(error, 'No se pudo abrir el almacenamiento local.')
         lastError.value = message
         syncStatus.value = 'error'
-        showToast(`⚠️ ${message}`)
+        showToast(message)
         throw error
       }
       if (isLocalDemo()) {
@@ -1029,7 +1029,7 @@ export const useSyncStore = defineStore('sync', () => {
           : 'No se pudo encolar el cambio.'
     lastError.value = message
     syncStatus.value = 'error'
-    showToast(`⚠️ ${message}`)
+    showToast(message)
   }
 
   /**
@@ -1986,7 +1986,7 @@ export const useSyncStore = defineStore('sync', () => {
         syncAgainRequested = true
       }
       if (lastDropMessage) {
-        showToast(`⚠️ No se pudo guardar este cambio: ${lastDropMessage}`)
+        showToast(`No se pudo guardar este cambio: ${lastDropMessage}`)
       }
 
       if (resendAfterBackoff) {
@@ -2263,7 +2263,7 @@ export const useSyncStore = defineStore('sync', () => {
           await run(recoverLinkedMovement(conflict))
         } catch (error) {
           lastError.value = errorMessage(error, 'No se pudo reintentar la vinculación.')
-          showToast('⚠️ No se pudo reintentar la vinculación de un movimiento.')
+          showToast('No se pudo reintentar la vinculación de un movimiento.')
         }
       }
     } catch (error) {
