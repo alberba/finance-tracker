@@ -1,4 +1,4 @@
-import type { BetterAuthPlugin } from 'better-auth'
+import type { AuthContext, BetterAuthPlugin } from 'better-auth'
 import { createAuthMiddleware } from 'better-auth/api'
 import { parseCookies } from 'better-auth/cookies'
 import { symmetricDecodeJWT, symmetricEncodeJWT } from 'better-auth/crypto'
@@ -9,6 +9,16 @@ import type { RuntimeEnv } from '../runtime-env'
 const COOKIE = 'finance-account-creator'
 /** As long as the verification link. */
 const LIFETIME_SECONDS = 3600
+
+async function isCreator(context: AuthContext, userId: string, headers?: Headers) {
+  const cookie = parseCookies(headers?.get('cookie') ?? '').get(COOKIE)
+  const creator = await symmetricDecodeJWT<{ userId: string }>(
+    cookie ?? '',
+    context.secretConfig,
+    COOKIE,
+  )
+  return creator?.userId === userId
+}
 
 /**
  * Whatever gave access to an account before its email was verified (password, provider, sessions)
@@ -24,19 +34,22 @@ export function accountCreatorPlugin(env: RuntimeEnv) {
         emailVerification: {
           beforeEmailVerification: async (user, request) => {
             // The code endpoint also accepts users who are already verified.
-            if (user.emailVerified) return
-            const cookie = parseCookies(request?.headers.get('cookie') ?? '').get(COOKIE)
-            const creator = await symmetricDecodeJWT<{ userId: string }>(
-              cookie ?? '',
-              context.secretConfig,
-              COOKIE,
-            )
-            if (creator?.userId === user.id) return
+            if (user.emailVerified || (await isCreator(context, user.id, request?.headers))) return
             await revokeUnprovenAccountAccess(
               { context } as Parameters<typeof revokeUnprovenAccountAccess>[0],
               user.id,
             )
             revoked.add(user.id)
+          },
+        },
+        emailAndPassword: {
+          enabled: true,
+          // Recovering the access verifies the email too; the password is already the new one.
+          onPasswordReset: async ({ user }, request) => {
+            if (user.emailVerified || (await isCreator(context, user.id, request?.headers))) return
+            for (const account of await context.internalAdapter.findAccounts(user.id))
+              if (account.providerId !== 'credential')
+                await context.internalAdapter.deleteAccount(account.id)
           },
         },
       },

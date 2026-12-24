@@ -159,6 +159,32 @@ for (const { browser, kept } of [
     expect(response.headers.get('location')).toBe(kept ? '/' : '/login?error=account_not_linked')
   })
 }
+for (const { account, browser, kept } of [
+  { account: 'a verified account', browser: 'another browser', kept: true },
+  { account: 'an unverified account', browser: 'the browser that signed up', kept: true },
+  { account: 'an unverified account', browser: 'another browser', kept: false },
+]) {
+  it(`recovering ${account} from ${browser} ${kept ? 'keeps' : 'drops'} its provider`, async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    verified = account === 'a verified account'
+    await runWithDb(database.db as unknown as Db, updateRegistrationPolicy(true))
+    const { cookie } = await oauth('github')
+    await post('/email-otp/send-verification-otp', { email, type: 'forget-password' })
+
+    const recovered = await post(
+      '/email-otp/reset-password',
+      { email, otp: code, password: 'recovered-password' },
+      browser === 'another browser' ? '' : cookie,
+    )
+
+    expect(recovered.status).toBe(200)
+    expect((await post('/sign-in/email', { email, password: 'recovered-password' })).status).toBe(
+      200,
+    )
+    const { response } = await oauth('github')
+    expect(response.headers.get('location')).toBe(kept ? '/' : '/login?error=account_not_linked')
+  })
+}
 it('rejects implicit matching-email linking and allows deliberate verified linking', async () => {
   const loggedError = vi.spyOn(console, 'error').mockImplementation(() => {})
   await runWithDb(database.db as unknown as Db, updateRegistrationPolicy(true))
