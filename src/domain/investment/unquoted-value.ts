@@ -3,9 +3,9 @@
 // «lo que queda» al restar la cotización de hoy: así, que suba lo cotizado no
 // cambia lo que vale lo demás.
 //
-// El cierre es un solo importe por cuenta, sin reparto. Se atribuye según lo que
-// costó cada cosa que la cuenta tenía en ese momento, y después cada parte suma
-// solo sus propios movimientos.
+// El cierre es un importe por cuenta y, desde que se guarda, lo que valía cada cosa
+// que tenía (`CloseParts`). Lo que no tiene valor propio se reparte el resto según lo que
+// costó, y después cada parte suma solo sus propios movimientos.
 
 import { round8 } from '../../lib/number'
 import type { CloseParts } from '../../lib/wealth-snapshots'
@@ -142,41 +142,52 @@ export function unquotedValues({
   unquoted,
 }: UnquotedInput): UnquotedValues {
   const { parts } = close
-  // What had a price took its own value from the close: the rest shares what is left.
+  const partOf = (id: string) => parts?.holdings[id] ?? null
   // What the close does not name came after it, even in the same month, and is worth its cost.
+  const later = (id: string) => parts !== undefined && !(id in parts.holdings)
   const costs = valuesAtCost({ startingCash, moves, unquoted }).byInstrument
+  // What had a value keeps it: the rest is shared between what had none.
   const held = new Map(
-    [...costOfHeld(moves, close.at)].filter(([id]) => !parts || parts[id] === null),
+    [...costOfHeld(moves, close.at)].filter(([id]) => !later(id) && partOf(id) === null),
   )
-  const left = Math.max(0, close.value - sum(Object.values(parts ?? {}).map((part) => part ?? 0)))
+  const other = parts?.other
+  const difference =
+    close.value - sum(Object.values(parts?.holdings ?? {}).map((part) => part ?? 0)) - (other ?? 0)
+  const left = parts ? Math.max(0, difference) : difference
   const flows = (instrumentId: string | null, counts: (at: number) => boolean) =>
     sum(
       moves
         .filter((move) => move.instrumentId === instrumentId && counts(move.at))
         .map((move) => move.amount),
     )
-  const otherCost = Math.max(0, startingCash + flows(null, (at) => at <= close.at))
+  const otherCost =
+    parts && other !== null ? 0 : Math.max(0, startingCash + flows(null, (at) => at <= close.at))
   const totalCost = sum(held.values()) + otherCost
   // With nothing to go by, the close belongs to whatever was held, in equal parts.
   const shareOf = (id: string) =>
     totalCost > 0 ? (held.get(id) ?? 0) / totalCost : held.has(id) ? 1 / held.size : 0
-  const atClose = (id: string) => parts?.[id] ?? left * shareOf(id)
 
+  const otherAtClose = (): number => {
+    if (totalCost > 0) return other ?? (left * otherCost) / totalCost
+    if (held.size) return other ?? 0
+    // Nothing without a value to take the difference: it is money with no instrument, if there was any.
+    if (!parts) return left
+    const hadOther = other !== undefined || !Object.keys(parts.holdings).length
+    return hadOther ? Math.max(0, (other ?? 0) + difference) : 0
+  }
   const valueOf = (instrumentId: string | null, value: number) =>
     Math.max(0, value + flows(instrumentId, (at) => at > close.at))
-  const nothingHeld = parts ? !Object.keys(parts).length : !held.size
 
   return {
     byInstrument: new Map(
       unquoted.map((id) => [
         id,
-        parts && !(id in parts) ? (costs.get(id) ?? 0) : valueOf(id, atClose(id)),
+        later(id) ? (costs.get(id) ?? 0) : valueOf(id, partOf(id) ?? left * shareOf(id)),
       ]),
     ),
     other: valueOf(
       null,
-      left * (totalCost > 0 ? otherCost / totalCost : nothingHeld ? 1 : 0) +
-        soldUnwritten(moves, close.at, (id) => !unquoted.includes(id)),
+      otherAtClose() + soldUnwritten(moves, close.at, (id) => !unquoted.includes(id)),
     ),
   }
 }

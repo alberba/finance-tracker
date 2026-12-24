@@ -66,7 +66,7 @@ export const useWealthStore = defineStore('wealth', () => {
       }
       snapshotId = snapshot.id
       edits.forEach(({ id, value, parts }) => {
-        if (parts) (snapshot.parts ??= {})[id] = { ...parts }
+        if (parts) (snapshot.parts ??= {})[id] = parts
         if (value === null) {
           delete snapshot.balances[id]
           delete snapshot.parts?.[id]

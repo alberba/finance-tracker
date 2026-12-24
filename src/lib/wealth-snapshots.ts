@@ -59,8 +59,13 @@ export function snapshotsByMonth(
   return byMonth
 }
 
-/** What an account held when it was closed, by instrument id: its value, or null without a price. */
-export type CloseParts = Readonly<Record<string, number | null>>
+/** What an account held when it was closed. */
+export interface CloseParts {
+  /** By instrument id: its value, or null without a price. */
+  readonly holdings: Readonly<Record<string, number | null>>
+  /** The money with no instrument: missing when there was none, null when nobody knows how much. */
+  readonly other?: number | null
+}
 
 /** A change to one account's balance, as the commands carry it (`balanceChanges`). */
 export interface BalanceChange {

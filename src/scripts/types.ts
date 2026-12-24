@@ -2,6 +2,7 @@ import type { DashboardLayoutPreference } from '../lib/dashboard-layout'
 import type { MovementProvenance } from '../lib/integration-types'
 import type { InvestmentGrouping } from '../lib/investment-grouping'
 import type { Month } from '../lib/month'
+import type { CloseParts } from '../lib/wealth-snapshots'
 import type {
   DecodedAccount,
   DecodedBudgetEntry,
@@ -269,8 +270,8 @@ export type PendingMovement = Writable<
 export type WealthSnapshot = Writable<Omit<DecodedWealthSnapshot, 'balances'>> & {
   /** Balance of each account in this snapshot, by the account's own id. */
   balances: Record<string, number>
-  /** What each account held, by instrument id: its value, or null without a price. */
-  parts?: Record<string, Record<string, number | null>>
+  /** What each account held when it was closed, by the account's own id. */
+  parts?: Record<string, CloseParts>
 }
 
 /**

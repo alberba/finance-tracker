@@ -11,6 +11,7 @@ import {
 } from "./_helpers";
 import { users } from "./users";
 import { accounts } from "./accounts";
+import type { CloseParts } from "../../lib/wealth-snapshots";
 
 /** A monthly wealth snapshot header; per-account balances live in `snapshotBalances`. */
 export const wealthSnapshots = sqliteTable(
@@ -52,8 +53,8 @@ export const snapshotBalances = sqliteTable(
     accountId: text("account_id").references(() => accounts.id),
     balanceMinor: moneyMinorColumn("balance_minor"),
     currency: currencyColumn(),
-    /** What the account held, by instrument id: its value, or null without a price. */
-    parts: text("parts", { mode: "json" }).$type<Record<string, number | null>>(),
+    /** What the account held when it was closed. */
+    parts: text("parts", { mode: "json" }).$type<CloseParts>(),
     createdAt: createdAtColumn(),
   },
   (table) => [

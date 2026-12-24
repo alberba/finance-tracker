@@ -199,10 +199,13 @@ export type ReadModelCollectionName = (typeof READ_MODEL_COLLECTIONS)[ReadModelE
 
 const entityTypeSchema = Schema.Literals(SYNC_ENTITY_TYPES)
 
-/** What an account held when it was closed, by instrument id: its value, or null without a price. */
-const closeParts = Schema.optional(
-  Schema.NullOr(Schema.Record(Schema.String, Schema.NullOr(finite))),
-)
+/** What an account held when it was closed (`CloseParts`). */
+const closePartsValue = Schema.Struct({
+  holdings: Schema.Record(Schema.String, Schema.NullOr(finite)),
+  other: Schema.optional(Schema.NullOr(finite)),
+})
+const closeParts = Schema.optional(Schema.NullOr(closePartsValue))
+export const decodeCloseParts = Schema.decodeUnknownOption(closePartsValue)
 
 /** One account's balance nested inside a `wealthSnapshot` command — see the module doc comment. */
 const wealthSnapshotBalance = Schema.Struct({

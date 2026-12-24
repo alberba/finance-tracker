@@ -2,6 +2,7 @@ import { accountsOfKind } from '../../lib/accounts'
 import { round2, round8 } from '../../lib/number'
 import { movementBelongsToInvestmentAsset, type Entity } from '../../lib/finance-core'
 import { asMonth, type Month, type MonthOrStart } from '../../lib/month'
+import type { CloseParts } from '../../lib/wealth-snapshots'
 import type { Instrument, InstrumentType, State, Transaction } from '../../scripts/types'
 import {
   ACCOUNT_START,
@@ -654,8 +655,8 @@ export interface CloseProposal {
   status: 'priced' | 'partial' | 'unpriced' | 'empty'
   /** What to write down; null when nothing it holds has a price. */
   value: number | null
-  /** What it holds, to keep with the close: its value, or null without a price. */
-  parts: Record<string, number | null>
+  /** What it holds, to keep with the close. */
+  parts: CloseParts
   /** The instruments it holds, to know which prices it is waiting for. */
   instrumentIds: string[]
   /**
@@ -823,9 +824,14 @@ export function buildCloseProposals(
       accountId,
       status,
       value: status === 'unpriced' ? null : account.value,
-      parts: Object.fromEntries(
-        positions.map(({ instrumentId, priced, value }) => [instrumentId, priced ? value : null]),
-      ),
+      parts: {
+        holdings: Object.fromEntries(
+          positions.map(({ instrumentId, priced, value }) => [instrumentId, priced ? value : null]),
+        ),
+        ...(account.other.value > 0
+          ? { other: status === 'unpriced' ? null : account.other.value }
+          : {}),
+      },
       instrumentIds: positions.map((position) => position.instrumentId),
       reasons: status === 'partial' || status === 'unpriced' ? reasonsOf(accountId, positions) : [],
     }

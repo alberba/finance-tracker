@@ -9,6 +9,7 @@
 import { and, eq } from 'drizzle-orm'
 import { lift } from '../database'
 import { fromMinorUnits, toMinorUnits } from '../../lib/money'
+import type { CloseParts } from '../../lib/wealth-snapshots'
 import { snapshotBalances, wealthSnapshots } from '../schema'
 import {
   type Db,
@@ -38,7 +39,7 @@ export interface CreateSnapshotBalanceInput {
   accountId?: string | null
   balance: number
   currency: string
-  parts?: Record<string, number | null> | null
+  parts?: CloseParts | null
 }
 
 function toBalanceRow(row: typeof snapshotBalances.$inferSelect): SnapshotBalanceRow {

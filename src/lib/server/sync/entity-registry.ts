@@ -27,7 +27,7 @@
  * example also travels export → import → export.
  */
 
-import { Effect } from 'effect'
+import { Effect, Option } from 'effect'
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core'
 
 import { query, type Database, type DatabaseError } from '../../../db/database'
@@ -70,6 +70,7 @@ import type {
   ReadOnlyEntityType,
   SyncEntityType,
 } from './command-schemas'
+import { decodeCloseParts } from './command-schemas'
 import type {
   IntegrationSyncStatus,
   MovementLinkRole,
@@ -77,7 +78,7 @@ import type {
   ProviderOperationSide,
 } from '../../integration-types'
 import { nestOperation, type FlatOperation } from '../../operation'
-import { applyBalanceChanges, keepParts } from '../../wealth-snapshots'
+import { applyBalanceChanges, keepParts, type CloseParts } from '../../wealth-snapshots'
 import { asMonth } from '../../month'
 import { monthFromISO } from '../../../scripts/utils'
 import { isTrade } from '../../../domain/transactions/movement-types'
@@ -276,12 +277,18 @@ interface EntityEntry<
 }
 
 /** What a close held, with the instruments' ids in this database. */
-function partsFromBackup(value: unknown, refs: BackupRefs): Record<string, number | null> | null {
-  if (typeof value !== 'object' || value === null) return null
-  return Object.fromEntries(
-    Object.entries(value).flatMap(([id, amount]) =>
-      amount === null || Number.isFinite(amount) ? [[refs.instruments.get(id) ?? id, amount]] : [],
-    ),
+function partsFromBackup(value: unknown, refs: BackupRefs): CloseParts | null {
+  const parts = Option.getOrNull(decodeCloseParts(value))
+  return (
+    parts && {
+      ...parts,
+      holdings: Object.fromEntries(
+        Object.entries(parts.holdings).map(([id, amount]) => [
+          refs.instruments.get(id) ?? id,
+          amount,
+        ]),
+      ),
+    }
   )
 }
 
@@ -1859,7 +1866,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
             accountId: 'contract-seed-investment',
             balance: 2500.75,
             currency: 'EUR',
-            parts: { 'contract-catalog-instrument': 1500.5 },
+            parts: { holdings: { 'contract-catalog-instrument': 1500.5 }, other: 1000.25 },
           },
         ],
       },
@@ -1874,7 +1881,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
             accountId: 'contract-seed-investment',
             balance: 2500.75,
             currency: 'EUR',
-            parts: { 'contract-catalog-instrument': 1500.5 },
+            parts: { holdings: { 'contract-catalog-instrument': 1500.5 }, other: 1000.25 },
           },
         ],
       },
@@ -1886,7 +1893,12 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           'contract-seed-cash': 1250.4,
           'contract-seed-investment': 2500.75,
         },
-        parts: { 'contract-seed-investment': { 'contract-catalog-instrument': 1500.5 } },
+        parts: {
+          'contract-seed-investment': {
+            holdings: { 'contract-catalog-instrument': 1500.5 },
+            other: 1000.25,
+          },
+        },
       },
       update: {
         command: {
@@ -1899,7 +1911,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
               accountId: 'contract-seed-investment',
               balance: 4000.2,
               currency: 'USD',
-              parts: { 'contract-catalog-instrument': 3000.1 },
+              parts: { holdings: { 'contract-catalog-instrument': null } },
             },
           ],
         },
@@ -1914,7 +1926,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
               accountId: 'contract-seed-investment',
               balance: 4000.2,
               currency: 'USD',
-              parts: { 'contract-catalog-instrument': 3000.1 },
+              parts: { holdings: { 'contract-catalog-instrument': null } },
             },
           ],
         },
@@ -1926,7 +1938,9 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
             'contract-seed-cash': 3000.1,
             'contract-seed-investment': 4000.2,
           },
-          parts: { 'contract-seed-investment': { 'contract-catalog-instrument': 3000.1 } },
+          parts: {
+            'contract-seed-investment': { holdings: { 'contract-catalog-instrument': null } },
+          },
         },
       },
     },

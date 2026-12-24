@@ -893,7 +893,7 @@ describe('GET /api/data/export + POST /api/data/import', () => {
                 accountId: 'broker',
                 balance: 3000,
                 currency: 'EUR',
-                parts: { 'etf-copia': 2000, 'plan-copia': null },
+                parts: { holdings: { 'etf-copia': 2000, 'plan-copia': null }, other: 40 },
               },
             ],
           },
@@ -905,7 +905,10 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     expect(response.status).toBe(200)
 
     const { wealthSnapshots } = await loadBootstrap(testDb.db, principal.userId)
-    expect(wealthSnapshots[0].balances[0].parts).toEqual({ [etf.id]: 2000, 'plan-copia': null })
+    expect(wealthSnapshots[0].balances[0].parts).toEqual({
+      holdings: { [etf.id]: 2000, 'plan-copia': null },
+      other: 40,
+    })
   })
 
   it('remaps the occurrence↔movement link and preserves fulfilled history past rule deletion on import (#656)', async () => {
