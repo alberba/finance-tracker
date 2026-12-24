@@ -2,7 +2,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, nextTick, shallowRef, type App, type Ref } from 'vue'
 
-import { nearestPoint, SCRUB_HOLD_MS, useChartScrub } from '../../src/neon/ui/chart-scrub'
+import {
+  nearestPoint,
+  SCRUB_HOLD_MS,
+  useChartScrub,
+  readoutCovers,
+  readoutLean,
+} from '../../src/neon/ui/chart-scrub'
 
 describe('nearestPoint', () => {
   const positions = [0, 25, 50, 97]
@@ -252,5 +258,19 @@ describe('useChartScrub', () => {
     app?.unmount()
     app = null
     expect(second.listeners.size).toBe(0)
+  })
+})
+
+describe('la fecha leída junto a las etiquetas del eje', () => {
+  const may = { text: 'may 26', x: 33.3, lean: '-50%' }
+
+  it('una fecha con año tapa la etiqueta vecina a la que una corta no llega', () => {
+    expect(readoutCovers({ text: 'Diciembre 2025', x: 0 }, may, 358)).toBe(true)
+    expect(readoutCovers({ text: 'Dic', x: 0 }, may, 358)).toBe(false)
+  })
+
+  it('se apoya en el borde solo cuando centrada se saldría', () => {
+    const at = (x: number, width: number) => readoutLean('Febrero 2026', x, width)
+    expect([at(16.7, 240), at(16.7, 600), at(95, 600)]).toEqual(['0%', '-50%', '-100%'])
   })
 })

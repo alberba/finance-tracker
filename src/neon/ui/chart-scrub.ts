@@ -117,3 +117,38 @@ export function useChartScrub(
 
   return { index }
 }
+
+/** A text on the month row: where it hangs from (share of the width, 0–100) and its `translate` in x. */
+interface AxisText {
+  text: string
+  x: number
+  lean: string
+}
+
+/** About what a character of the 12px month row takes, and the pill's sides, in px. */
+const CHARACTER = 7
+const READOUT_PADDING = 24
+
+/** The `translate` in x of the readout of a point: centered, or leaning in where it would leave the plot. */
+export function readoutLean(text: string, x: number, width: number): string {
+  const half = (text.length * CHARACTER + READOUT_PADDING) / 2
+  const at = (x / 100) * width
+  return at < half ? '0%' : width - at < half ? '-100%' : '-50%'
+}
+
+/** Whether the readout of a point would sit on a month label, in a plot `width` px wide. */
+export function readoutCovers(
+  readout: Omit<AxisText, 'lean'>,
+  label: AxisText,
+  width: number,
+): boolean {
+  const box = ({ text, x, lean }: AxisText, padding: number) => {
+    const size = text.length * CHARACTER + padding
+    const start = (x / 100) * width + (parseFloat(lean) / 100) * size
+    return { start, end: start + size }
+  }
+  const lean = readoutLean(readout.text, readout.x, width)
+  const pill = box({ ...readout, lean }, READOUT_PADDING)
+  const month = box(label, 0)
+  return pill.start < month.end && month.start < pill.end
+}

@@ -1,4 +1,4 @@
-import { ALL_MONTHS, asMonth, monthIndex, type Month } from '../../lib/month'
+import { asMonth, monthIndex, YEAR_START, type Month } from '../../lib/month'
 import { wealthTotals } from '../../lib/finance-core'
 import {
   formatCompactMoney,
@@ -11,7 +11,6 @@ import {
 } from '../../lib/format'
 import { plannedAmount } from '../../lib/budget-cells'
 import { categoriesOfKind, categoryNameOf } from '../../lib/categories'
-import { wealthSnapshotYears } from '../../lib/wealth-snapshots'
 import type {
   Category,
   PendingMovement,
@@ -27,7 +26,12 @@ import {
 } from '../../domain/transactions/registry'
 import { isSpending, isTransfer } from '../../domain/transactions/movement-types'
 import { buildGoalsViewModel } from '../../domain/goals/view-model'
-import { accountLedgers, type AccountLedgers } from '../../domain/investment/account-ledger'
+import {
+  accountLedgers,
+  monthEnd,
+  totalInvestedCapital,
+  type AccountLedgers,
+} from '../../domain/investment/account-ledger'
 import { accountValuesAt } from '../../domain/investment/calculations'
 import type { InvestmentToday } from '../../domain/investment/investment-today'
 import { buildInvestmentDashboardViewModel } from '../../domain/investment/view-model'
@@ -141,8 +145,8 @@ export interface NeonDashboardViewModel {
     chart: DashboardChart
     /**
      * Per chart point, the value against what had been put in by then (the mobile
-     * chart draws it over a zero line); null when the range reaches past this year,
-     * whose contributions the home does not have.
+     * chart draws it over a zero line); null when a range picked by hand starts in
+     * an earlier year, which draws the value alone.
      */
     gains: { values: number[]; texts: string[]; invested: string[] } | null
     empty: boolean
@@ -197,13 +201,13 @@ const SHORT_MONTHS = [
   'nov',
   'dic',
 ] as const
-// Monthly points, one more than the months of the range so it spans them;
-// the data is the accounting year, so «1a» draws all of it.
+// Monthly points, one more than the months of the range so it spans them,
+// into the year before when they reach that far.
 const PERIOD_LABEL: Record<ChartPreset, string> = {
   '1m': 'este mes',
   '3m': 'en 3 meses',
   '6m': 'en 6 meses',
-  '1a': 'en lo que va de año',
+  '1a': 'en 12 meses',
 }
 const RANGE_POINTS: Record<ChartPreset, number> = { '1m': 2, '3m': 4, '6m': 7, '1a': 13 }
 
@@ -237,11 +241,8 @@ function monthNameAt(period: Period, includeYear: boolean): string {
   return includeYear ? `${month} ${period.year}` : month
 }
 
-function periodLabel(period: Period, range: ChartRange): string {
-  const start = customStart(range)
-  return start
-    ? `desde ${monthNameAt(start, start.year !== period.year).toLocaleLowerCase('es')}`
-    : PERIOD_LABEL[range as ChartPreset]
+function sinceLabel(start: Period, period: Period): string {
+  return `desde ${monthNameAt(start, start.year !== period.year).toLocaleLowerCase('es')}`
 }
 
 const HISTORY_MONTHS = 6
@@ -307,32 +308,36 @@ export function buildNeonDashboardViewModel({
           pendingCount ? ` y ${pendingWords} por confirmar.` : '. No queda nada por confirmar.'
         }`
 
-  let firstYear = period.year
-  for (const tx of state.transactions)
-    firstYear = Math.min(firstYear, accountingYear(tx) ?? firstYear)
-  for (const year of wealthSnapshotYears(state.wealthSnapshots))
-    firstYear = Math.min(firstYear, year)
-  const rangeBounds = { firstYear, endYear: period.year, endMonth: period.month }
+  const firstRecord = firstRecordedMonth(state, period)
+  const rangeBounds = {
+    firstYear: periodAt(firstRecord).year,
+    endYear: period.year,
+    endMonth: period.month,
+  }
   const start = customStart(range)
   if (start && !parseDashboardRange(`${start.month}/${start.year}`, rangeBounds)) range = '1a'
   const ledgers = accountLedgers(state)
-  const history = historicalChartPoints(state, period, range, ledgers)
+  const valuesAt = accountValuesAt(ledgers, investmentToday)
+  const readMonth = (at: number): ChartMonth => {
+    const target = periodAt(at)
+    const { net, investment } = wealthTotals(state.accounts, valuesAt(target.year, target.month))
+    return { ...target, net, investment, invested: totalInvestedCapital(ledgers, at) }
+  }
+  const presetMonths = chartMonths(period, null, firstRecord, readMonth)
+  const months = customStart(range)
+    ? chartMonths(period, customStart(range), firstRecord, readMonth)
+    : presetMonths
 
   return {
     date: formatWeekdayDate(today),
     title: `${period.phase === 'closed' ? 'Así fue' : 'Así va'} ${monthName.toLowerCase()}`,
     lede,
-    rangeSpan: rangeSpan(period, range),
+    rangeSpan: rangeSpan(period, range, months),
     rangeOptions: CHART_RANGES.map((option) => ({
       ...option,
-      span: rangeSpan(period, option.value),
+      span: rangeSpan(period, option.value, presetMonths),
     })),
-    rangeLabel:
-      customStart(range) === null
-        ? (CHART_RANGES.find((option) => option.value === range)?.label ?? '').toLocaleLowerCase(
-            'es',
-          )
-        : periodLabel(period, range),
+    rangeLabel: rangeLabel(period, range),
     selectedRange: range,
     rangeBounds,
     month: {
@@ -361,12 +366,12 @@ export function buildNeonDashboardViewModel({
       }),
       moreLabel: pendingCount > PENDING_SHOWN ? `Ver los ${pendingCount} pendientes` : null,
     },
-    wealth: wealthBlock(state, period, range, history, money, signed, investmentToday, ledgers),
+    wealth: wealthBlock(state, period, range, months, money, signed),
     investments: investmentsBlock(
       state,
       period,
       range,
-      history,
+      months,
       money,
       signed,
       investmentToday,
@@ -378,43 +383,87 @@ export function buildNeonDashboardViewModel({
   }
 }
 
+function rangeLabel(period: Period, range: ChartRange): string {
+  const start = customStart(range)
+  if (start) return sinceLabel(start, period)
+  const option = CHART_RANGES.find(({ value }) => value === range)
+  return (option?.label ?? '').toLocaleLowerCase('es')
+}
+
 /** «sep – nov 2026», or both years when the range crosses January. */
-function rangeSpan(period: Period, range: ChartRange): string {
-  const start = customStart(range) ?? {
-    year: period.year,
-    month: Math.max(1, period.month - (rangePoints(period, range) - 1)) as Month,
-  }
+function rangeSpan(period: Period, range: ChartRange, months: readonly ChartMonth[]): string {
+  const start =
+    customStart(range) ??
+    months[drawnFrom(months, range, period, (month) => month.net !== 0)] ??
+    period
   const from = SHORT_MONTHS[monthIndex(start.month)]
   const to = SHORT_MONTHS[monthIndex(period.month)]
   if (start.year !== period.year) return `${from} ${start.year} – ${to} ${period.year}`
   return from === to ? `${to} ${period.year}` : `${from} – ${to} ${period.year}`
 }
 
-type HistoricalPoint = Period & { net: number; investment: number }
+/** What the charts read of a month: at its close, or today for the one in progress. */
+type ChartMonth = Period & { net: number; investment: number; invested: number }
 
-function historicalChartPoints(
-  state: State,
-  period: Period,
-  range: ChartRange,
-  ledgers: AccountLedgers,
-): HistoricalPoint[] {
-  const start = customStart(range)
-  if (!start || start.year >= period.year) return []
-
-  const valuesAt = accountValuesAt(ledgers)
-  const points: HistoricalPoint[] = []
-  for (let year = start.year; year < period.year; year++) {
-    for (const month of ALL_MONTHS.slice(year === start.year ? monthIndex(start.month) : 0)) {
-      const { net, investment } = wealthTotals(state.accounts, valuesAt(year, month))
-      points.push({ year, month, net, investment })
-    }
-  }
-  return points
+/** The month of a `monthEnd`. */
+function periodAt(at: number): Period {
+  const year = Math.floor((at - 1) / 12)
+  return { year, month: (at - year * 12) as Month }
 }
 
-function axisMonth(period: Period, includeYear: boolean): string {
+/** The month end of the first movement or close; January of the shown year when there is none before. */
+function firstRecordedMonth(state: State, period: Period): number {
+  let first = monthEnd(period.year, 1)
+  for (const tx of state.transactions) {
+    const year = accountingYear(tx)
+    if (year !== null) first = Math.min(first, monthEnd(year, tx.month))
+  }
+  for (const { year, month } of state.wealthSnapshots ?? [])
+    first = Math.min(first, monthEnd(year, month))
+  return first
+}
+
+/**
+ * The months the charts can draw, up to the shown one: its year, and before it
+ * from the month picked by hand or as far as «1a» reaches (and one more, for
+ * the first change). A preset never goes back past the first record: until
+ * then an account only repeats its opening balance.
+ */
+function chartMonths(
+  period: Period,
+  start: Period | null,
+  firstRecord: number,
+  readMonth: (at: number) => ChartMonth,
+): ChartMonth[] {
+  const last = monthEnd(period.year, period.month)
+  const first = start
+    ? monthEnd(start.year, start.month)
+    : Math.max(firstRecord, last - RANGE_POINTS['1a'])
+  const from = Math.min(first, monthEnd(period.year, 1))
+  return Array.from({ length: last - from + 1 }, (_, index) => readMonth(from + index))
+}
+
+/**
+ * Which point a range starts at. A preset skips the empty ones it would open
+ * with: a line, or a change, that comes from zero says nothing.
+ */
+function drawnFrom<T>(
+  points: readonly T[],
+  range: ChartRange,
+  period: Period,
+  hasData: (point: T) => boolean,
+): number {
+  const start = Math.max(0, points.length - rangePoints(period, range))
+  if (customStart(range)) return start
+  const first = points.findIndex(hasData)
+  return first === -1 ? points.length : Math.max(start, first)
+}
+
+/** «ene», or with its year «ene 2027»; «ene 27» in a preset, which writes more of them. */
+function axisMonth(period: Period, range: ChartRange, includeYear: boolean): string {
   const month = SHORT_MONTHS[monthIndex(period.month)]
-  return includeYear ? `${month} ${period.year}` : month
+  if (!includeYear) return month
+  return `${month} ${customStart(range) ? period.year : String(period.year).slice(2)}`
 }
 
 function monthStatus(period: ReturnType<typeof shownPeriod>): string {
@@ -612,45 +661,43 @@ function wealthBlock(
   state: State,
   period: Period,
   range: ChartRange,
-  history: HistoricalPoint[],
+  months: ChartMonth[],
   money: (value: number) => string,
   signed: (value: number) => string,
-  investmentToday: InvestmentToday | undefined,
-  ledgers: AccountLedgers,
 ): NeonDashboardViewModel['wealth'] {
-  const months = ALL_MONTHS.slice(0, period.month).map((month) => ({ year: period.year, month }))
-  const periods = [...history, ...months]
-  const valuesAt = accountValuesAt(ledgers, investmentToday)
-  const nets = [
-    ...history.map((point) => point.net),
-    ...months.map(({ month }) => wealthTotals(state.accounts, valuesAt(period.year, month)).net),
-  ]
+  const nets = months.map(({ net }) => net)
   const current = nets[nets.length - 1] ?? 0
-  const start = Math.max(0, nets.length - rangePoints(period, range))
-  const includeYear = history.length > 0
+  const start = drawnFrom(months, range, period, (month) => month.net !== 0)
+  const drawn = months.slice(start)
+  const includeYear = drawn.some(({ year }) => year !== period.year)
+  // A preset with fewer months than it asks for says where it starts instead.
+  const whole = !customStart(range) && drawn.length === rangePoints(period, range)
+  const periodLabel = whole
+    ? PERIOD_LABEL[range as ChartPreset]
+    : sinceLabel(drawn[0] ?? period, period)
 
-  // Today's point keeps the words the card shows at rest («este mes», «en lo que va de año»).
+  // Today's point keeps the words the card shows at rest («este mes», «en 12 meses»).
   const steps = nets.slice(start).map((net, index) => {
     const at = start + index
     const today = at === nets.length - 1
     const monthLabel = today
       ? 'este mes'
-      : `en ${monthNameAt(periods[at], includeYear).toLocaleLowerCase('es')}`
-    const sinceLabel = today
-      ? periodLabel(period, range)
-      : `desde ${monthNameAt(periods[start], includeYear).toLocaleLowerCase('es')}`
+      : `en ${monthNameAt(months[at], includeYear).toLocaleLowerCase('es')}`
     return {
       month: at > 0 ? { ...change(net, nets[at - 1], signed), label: monthLabel } : null,
       period:
         index > 0 && !(today && nets.length - start <= 2)
-          ? { ...shareChange(net, nets[start], signed), label: sinceLabel }
+          ? {
+              ...shareChange(net, nets[start], signed),
+              label: today ? periodLabel : sinceLabel(drawn[0], period),
+            }
           : null,
     }
   })
   const evolution = chart(
     nets.slice(start),
-    periods.slice(start).map((point) => axisMonth(point, includeYear)),
-    periods.slice(start).map((point) => monthNameAt(point, includeYear)),
+    drawn.map((point) => axisMonth(point, range, includeYear)),
+    drawn.map((point) => monthNameAt(point, includeYear)),
     money,
     (value) => formatCompactMoney(value, state.currency || 'EUR'),
     'del patrimonio',
@@ -670,7 +717,7 @@ function wealthBlock(
     monthChange: nets.length > 1 ? change(current, nets[nets.length - 2], signed) : null,
     periodChange:
       nets.length - start > 2
-        ? { ...shareChange(current, nets[start], signed), label: periodLabel(period, range) }
+        ? { ...shareChange(current, nets[start], signed), label: periodLabel }
         : null,
     steps,
     chart: { ...evolution, readings },
@@ -681,7 +728,7 @@ function investmentsBlock(
   state: State,
   period: Period,
   range: ChartRange,
-  history: HistoricalPoint[],
+  months: ChartMonth[],
   money: (value: number) => string,
   signed: (value: number) => string,
   investmentToday: InvestmentToday | undefined,
@@ -701,27 +748,21 @@ function investmentsBlock(
   }))
   const rest = ranked.slice(POSITION_LIMIT).reduce((sum, position) => sum + position.weight, 0)
   if (rest > 0) shown.push({ name: 'Otros', weight: round2(rest) })
-  const all = portfolio.valueSeries[0]?.values ?? []
-  const includeYear = history.length > 0
-  const start = includeYear ? 1 : Math.max(0, all.length - rangePoints(period, range))
-  const values = [...history.map((point) => point.investment), ...all.slice(start)]
-  const put = portfolio.valueSeries[1]?.values ?? []
-  const gains = history.length
-    ? null
-    : all.slice(start).map((value, index) => round2(value - (put[start + index] ?? 0)))
-  // A range spanning years uses only month-end points. The yearly preset also
-  // shows the accounting year's opening value.
-  const months = ALL_MONTHS.slice(Math.max(0, start - 1), period.month).map((month) => ({
-    year: period.year,
-    month,
-  }))
-  const periods = [...history, ...months]
-  const labels = periods.map((point) => axisMonth(point, includeYear))
-  const names = periods.map((point) => monthNameAt(point, includeYear))
-  if (start === 0) {
-    labels.unshift('inicio')
-    names.unshift('Inicio')
+  const points = months.map((month) => ({ ...month, opening: false }))
+  // With nothing before it, the shown year also has the value it opened with.
+  if (points[0]?.year === period.year) {
+    const valueOf = accountValuesAt(ledgers, investmentToday)(period.year, YEAR_START)
+    points.unshift({
+      ...points[0],
+      investment: wealthTotals(state.accounts, valueOf).investment,
+      invested: totalInvestedCapital(ledgers, monthEnd(period.year, YEAR_START)),
+      opening: true,
+    })
   }
+  const drawn = points.slice(
+    drawnFrom(points, range, period, (point) => point.investment !== 0 || point.invested !== 0),
+  )
+  const includeYear = drawn.some(({ year }) => year !== period.year)
 
   return {
     value: money(portfolio.portfolioValue),
@@ -735,24 +776,25 @@ function investmentsBlock(
       share: formatPercent(position.weight, { digits: 1 }),
     })),
     chart: chart(
-      values,
-      labels,
-      names,
+      drawn.map((point) => point.investment),
+      drawn.map((point) => (point.opening ? 'inicio' : axisMonth(point, range, includeYear))),
+      drawn.map((point) => (point.opening ? 'Inicio' : monthNameAt(point, includeYear))),
       money,
       (value) => formatCompactMoney(value, state.currency || 'EUR'),
       'de la cartera',
     ),
-    gains: gains && {
-      values: gains,
-      texts: gains.map(
-        (_, index) => change(all[start + index] ?? 0, put[start + index] ?? 0, signed).text,
-      ),
-      invested: put.slice(start).map(money),
-    },
+    gains:
+      customStart(range) && includeYear
+        ? null
+        : {
+            values: drawn.map((point) => round2(point.investment - point.invested)),
+            texts: drawn.map((point) => change(point.investment, point.invested, signed).text),
+            invested: drawn.map((point) => money(point.invested)),
+          },
     empty:
       portfolio.portfolioValue <= 0 &&
       !ranked.length &&
-      !history.some((point) => point.investment > 0),
+      !drawn.some((point) => point.year < period.year && point.investment > 0),
   }
 }
 

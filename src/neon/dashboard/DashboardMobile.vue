@@ -186,7 +186,7 @@ const investChart = computed(() => {
       ),
     }
   }
-  // A range reaching past this year has no contributions: the value alone.
+  // A range picked by hand from an earlier year has no gains: the value alone.
   return {
     lines: chart.line ? [{ points: chart.points }] : [],
     baseTop: null,
@@ -232,7 +232,7 @@ const investSize = computed(() =>
 const PERIODS: ReadonlyArray<{ value: ChartPreset; label: string }> = [
   { value: '3m', label: '3 meses' },
   { value: '6m', label: '6 meses' },
-  { value: '1a', label: 'Este año' },
+  { value: '1a', label: '12 meses' },
 ]
 
 // --- What waits for a yes ---
@@ -484,7 +484,7 @@ const PRESS =
               "
             />
             <p
-              v-if="investments.gains && investNow.invested"
+              v-if="investChart.lines.length && investments.gains && investNow.invested"
               class="text-muted gap-x-group gap-y-bond px-group flex flex-wrap justify-center text-[13px]"
             >
               <span class="gap-item inline-flex items-center">
