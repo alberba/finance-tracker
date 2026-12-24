@@ -73,6 +73,11 @@ clave. Los cargos anteriores a la migración `0014` no la tienen y no se compara
 vive en `SLOTS` (`src/domain/goals/view-model.ts`); un slot sin fila del servidor se lee como no
 definido y no cuenta en los ritmos ni en el Dashboard. No se inventan importes.
 
+**«Empezar de cero» se publica como un `reset` de tipo `remove`; una restauración, de tipo
+`update`.** Al recibirlos, el cliente solo atiende al último: tras una restauración conserva la
+cola, y tras un vaciado descarta lo guardado antes de su `createdAt`. Una intención y sus comandos
+se fechan por la intención, y la diferencia entre su reloj y `serverTime` cuenta a favor de conservar.
+
 ## Integraciones externas
 
 El flujo completo —adaptador de proveedor, Registro externo, conciliación, vínculo de procedencia

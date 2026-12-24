@@ -598,6 +598,7 @@ export const amendPendingCreate = (
       store.put({
         ...existing,
         command: { ...existing.command, data: mergedData },
+        enqueuedAt: new Date().toISOString(),
       })
       amended = true
     }

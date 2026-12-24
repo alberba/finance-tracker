@@ -160,6 +160,9 @@ export const amendPendingCreate = (
 export const discard = (storage: ClientStorageHandles, seq: number) =>
   runWithStorage(storage, outbox.discard(seq))
 
+export const discardWorkBefore = (storage: ClientStorageHandles, instant: number) =>
+  runWithStorage(storage, durableIntents.discardWorkBefore(instant))
+
 export const wipeOutbox = (userId: string) => Effect.runPromise(outbox.wipeOutbox(userId))
 
 // -- movement publication --------------------------------------------------------

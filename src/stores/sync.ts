@@ -33,6 +33,7 @@ import {
   countDurableWork,
   deleteDurableIntent,
   discardDurableIntent,
+  discardWorkBefore,
   type AdoptIntentResolutionInput,
   type AdoptIntentResolutionResult,
   type DiscardIntentResult,
@@ -1963,20 +1964,22 @@ export const useSyncStore = defineStore('sync', () => {
   }
 
   /**
-   * «Empezar de cero», here or on another device: the changes waiting to be sent
-   * belong to the deleted data and would bring part of it back.
+   * «Empezar de cero», here or on another device: what was waiting to be sent
+   * before it belongs to the deleted data and would bring part of it back. What
+   * came later stays, and so does whatever this device's clock cannot tell apart:
+   * losing a change is worse than bringing back an old one.
    */
-  function forgetWipedData(): SyncEffect<void, ClientStorageError> {
+  function forgetWipedData(
+    wipedAt: string,
+    serverTime: string | undefined,
+  ): SyncEffect<void, ClientStorageError> {
     return Effect.gen(function* () {
-      yield* clearOutbox()
-      unqueuedSettings.clear()
-      unqueuedMovements.clear()
       rememberedQuotes = {}
-      if (userId.value) {
-        forgetMarket(userId.value)
-        resetLinkTargets(userId.value)
-      }
+      if (userId.value) forgetMarket(userId.value)
+      const clockError = Math.abs(Date.parse(serverTime ?? '') - Date.now())
+      const discarded = yield* discardWorkBefore(Date.parse(wipedAt) - clockError)
       yield* refreshIntentState()
+      if (discarded) showToast('Se han descartado cambios anteriores a empezar de cero.')
     })
   }
 
@@ -1997,13 +2000,12 @@ export const useSyncStore = defineStore('sync', () => {
           changes: RemoteChange[]
           hasMore?: boolean
           requiresBootstrap?: boolean
+          serverTime?: string
         }
-        if (
-          body.changes.some(
-            (change) => change.entityType === 'reset' && change.changeType === 'remove',
-          )
-        ) {
-          yield* forgetWipedData()
+        // After a restore the queue stays, even if the user started from scratch before it.
+        const lastReset = body.changes.findLast((change) => change.entityType === 'reset')
+        if (lastReset?.changeType === 'remove') {
+          yield* forgetWipedData(lastReset.createdAt ?? '', body.serverTime)
         }
         if (
           body.requiresBootstrap ||

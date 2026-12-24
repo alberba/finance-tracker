@@ -100,6 +100,8 @@ export interface RemoteChange {
   entityId: string
   changeType: string
   payload: string | null
+  /** When the server recorded it. */
+  createdAt?: string
 }
 
 const nonEmptyString = Schema.String.check(Schema.isMinLength(1))

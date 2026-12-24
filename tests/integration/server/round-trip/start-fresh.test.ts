@@ -1,14 +1,18 @@
 // @vitest-environment happy-dom
 /** «Empezar de cero» from the store to SQLite: the copy, the wipe and what other devices keep. */
 
+import { getActivePinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as accountsRepository from '../../../../src/db/repositories/accounts'
 import * as integrationCredentialsRepository from '../../../../src/db/repositories/integration-credentials'
 import * as integrationsRepository from '../../../../src/db/repositories/integrations'
+import * as syncRepository from '../../../../src/db/repositories/sync'
 import * as transactionsRepository from '../../../../src/db/repositories/transactions'
 import * as userSettingsRepository from '../../../../src/db/repositories/user-settings'
 import { runWithDb } from '../../../../src/db/database'
 import type { State } from '../../../../src/scripts/types'
+import { discardWorkBefore, openStorage } from '../../../helpers/client-storage'
+import { createTestPinia } from '../../../helpers/pinia'
 import type { TestDatabase } from '../setup'
 import { seedUser } from '../repositories/fixtures'
 import { startRoundTrip, type RoundTrip } from './harness'
@@ -111,6 +115,8 @@ describe('round trip: empezar de cero', () => {
           : harnessFetch(input, init)
       }),
     )
+    // The sync client keeps the `fetch` it started with.
+    await trip.reboot()
     document.body.innerHTML = '<div id="toast"></div>'
     downloads = []
     vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
@@ -240,25 +246,46 @@ describe('round trip: empezar de cero', () => {
     expect(toast()).toContain('Tus datos han cambiado después de hacer la copia.')
   })
 
-  describe('otro dispositivo que estaba sin conexión', () => {
-    /** The wipe happens elsewhere while this client keeps a change it could not send. */
-    async function wipeElsewhereWithQueuedAccount(): Promise<void> {
+  describe('los cambios sin enviar de otro dispositivo o pestaña', () => {
+    const MINUTE = 60_000
+
+    beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: Date.now() }))
+    afterEach(() => vi.useRealTimers())
+
+    const minutesPass = (minutes: number) => vi.setSystemTime(Date.now() + minutes * MINUTE)
+
+    async function note(name: string): Promise<void> {
       const { useSettingsStore } = await import('../../../../src/stores/settings')
-      trip.setOffline(true)
-      useSettingsStore().addEntity('cash', 'De antes', '5')
-      await vi.waitFor(async () => expect(await trip.pending()).toHaveLength(1))
-      expect((await callServer('/api/state/reset', { method: 'POST', body: '{}' })).status).toBe(
-        200,
-      )
-      localStorage.setItem(`finance-market:${trip.userId}:quotes`, '{}')
-      trip.setOffline(false)
+      useSettingsStore().addEntity('cash', name, '5')
+      await vi.waitFor(async () => expect(JSON.stringify(await trip.pending())).toContain(name))
     }
+
+    async function noteOffline(name: string): Promise<void> {
+      trip.setOffline(true)
+      await note(name)
+    }
+
+    async function wipeElsewhere(): Promise<void> {
+      minutesPass(1)
+      const { revision } = (await runWithDb(currentDb, syncRepository.ensureRevision(trip.userId)))!
+      const response = await callServer('/api/state/reset', {
+        method: 'POST',
+        body: JSON.stringify({ revision }),
+      })
+      expect(response.status).toBe(200)
+      minutesPass(1)
+    }
+
+    const accountNames = async () => (await accounts()).map(({ name }) => name).sort()
 
     it.each([
       ['con la página abierta', () => trip.syncStore.syncNow()],
       ['al volver a abrirla', () => trip.reboot()],
-    ])('no resucita datos con sus cambios de antes, %s', async (_, reconnect) => {
-      await wipeElsewhereWithQueuedAccount()
+    ])('lo anterior al vaciado se descarta y se avisa, %s', async (_, reconnect) => {
+      await noteOffline('De antes')
+      await wipeElsewhere()
+      localStorage.setItem(`finance-market:${trip.userId}:quotes`, '{}')
+      trip.setOffline(false)
 
       await reconnect()
 
@@ -268,31 +295,126 @@ describe('round trip: empezar de cero', () => {
       const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
       expect(useFinancialStateStore().accounts).toEqual([])
       expect(localStorage.getItem(`finance-market:${trip.userId}:quotes`)).toBeNull()
+      expect(toast()).toBe('Se han descartado cambios anteriores a empezar de cero.')
     })
 
-    it('envía lo que se apunta después de enterarse del vaciado', async () => {
-      await wipeElsewhereWithQueuedAccount()
+    it('lo apuntado en una pestaña que ya conoce el vaciado sobrevive a otra atrasada', async () => {
+      const { useSyncStore } = await import('../../../../src/stores/sync')
+      const upToDate = getActivePinia()!
+      setActivePinia(createTestPinia())
+      const lateTab = useSyncStore()
+      await lateTab.init(trip.userId)
+      setActivePinia(upToDate)
+      await wipeElsewhere()
       await trip.syncStore.syncNow()
+      await noteOffline('De después')
+      trip.setOffline(false)
+
+      await lateTab.syncNow()
+      await lateTab.dispose()
+
+      expect(await accountNames()).toEqual(['De después'])
+    })
+
+    it('lo apuntado mientras falla la descarga tras el vaciado se envía', async () => {
+      await wipeElsewhere()
+      intercept = (path) =>
+        path === '/api/bootstrap' ? new Response('{}', { status: 503 }) : undefined
+      await trip.syncStore.syncNow()
+      expect(trip.syncStore.syncStatus).toBe('error')
+      await noteOffline('De después')
+      intercept = () => undefined
+      trip.setOffline(false)
+
+      await trip.syncStore.syncNow()
+
+      expect(await accountNames()).toEqual(['De después'])
+    })
+
+    it('lo apuntado sin saber aún del vaciado se envía', async () => {
+      await wipeElsewhere()
 
       const { useSettingsStore } = await import('../../../../src/stores/settings')
       useSettingsStore().addEntity('cash', 'De después', '5')
-      const state = await trip.reload()
+      await trip.reload()
 
-      expect(state.accounts.map(({ name }) => name)).toEqual(['De después'])
+      expect(await accountNames()).toEqual(['De después'])
     })
 
-    it('restaurar una copia no descarta sus cambios', async () => {
+    it('una fila sin enviar que se edita después del vaciado se conserva', async () => {
+      await noteOffline('De antes')
+      await wipeElsewhere()
       const { useSettingsStore } = await import('../../../../src/stores/settings')
+      const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
+      const { id } = useFinancialStateStore().accounts.find(({ name }) => name === 'De antes')!
+      useSettingsStore().updateEntityField(id, 'openingBalance', '77')
+      await vi.waitFor(async () => expect(JSON.stringify(await trip.pending())).toContain('77'))
+      trip.setOffline(false)
+
+      await trip.reload()
+
+      expect(await accounts()).toMatchObject([{ name: 'De antes', openingBalance: 77 }])
+    })
+
+    it('restaurar la copia tras vaciar conserva todo lo que esperaba', async () => {
       const copy = await (await callServer('/api/data/export')).text()
-      trip.setOffline(true)
-      useSettingsStore().addEntity('cash', 'De antes', '5')
-      await vi.waitFor(async () => expect(await trip.pending()).toHaveLength(1))
+      await noteOffline('De antes')
+      await wipeElsewhere()
       await callServer('/api/data/import?mode=replace', { method: 'POST', body: copy })
       trip.setOffline(false)
 
-      const state = await trip.reload()
+      await trip.reload()
 
-      expect(state.accounts.map(({ name }) => name).sort()).toEqual(['De antes', 'Nómina'])
+      expect(await accountNames()).toEqual(['De antes', 'Nómina'])
+    })
+
+    it.each([
+      ['tiene el reloj atrasado', new Date(Date.now() + 60 * MINUTE).toISOString()],
+      ['no sabe la hora del servidor', undefined],
+    ])('si el dispositivo %s, conserva sus cambios', async (_, serverTime) => {
+      await noteOffline('Dudoso')
+      await wipeElsewhere()
+      trip.setOffline(false)
+      intercept = async (path) => {
+        if (!path.startsWith('/api/changes')) return undefined
+        const changes = await runWithDb(
+          currentDb,
+          syncRepository.listChangesSince(trip.userId, Number(path.split('=')[1])),
+        )
+        return Response.json({ revision: changes.at(-1)?.revision ?? 0, changes, serverTime })
+      }
+
+      await trip.syncStore.syncNow()
+
+      expect(await accountNames()).toEqual(['Dudoso'])
+    })
+
+    it('una intención guardada antes se descarta entera, y la de después se conserva', async () => {
+      const accept = (id: string) =>
+        trip.syncStore.acceptIntent({
+          id,
+          kind: 'instrumentLink',
+          ownerUserId: trip.userId,
+          targetIds: [id],
+          waitingFor: 'catalog',
+        })
+      trip.setOffline(true)
+      await accept('vieja')
+      await wipeElsewhere()
+      await accept('nueva')
+      // Recovery may queue an old intent's command again, with today's date.
+      await trip.syncStore.publishIntentCommands('vieja', [
+        { step: 'vieja', command: { action: 'noop' } },
+      ])
+      expect(await trip.pending()).toHaveLength(1)
+      const storage = await openStorage(trip.userId)
+      await discardWorkBefore(storage, Date.now() - MINUTE)
+      storage.close()
+
+      expect((await trip.intents()).map(({ intent, steps }) => [intent.id, steps.length])).toEqual([
+        ['nueva', 1],
+      ])
+      expect(await trip.pending()).toEqual([])
     })
   })
 })
