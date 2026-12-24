@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
-import { expectSyncCommand } from './pages/sync'
+import { breakLocalWrites, expectSyncCommand } from './pages/sync'
 
 /**
  * Configuración (#443), desktop. The seed brings its accounts, so the journeys edit those.
@@ -102,6 +102,44 @@ test.describe('Configuración', () => {
     const confirm = page.getByRole('alertdialog', { name: '¿Eliminar Cuenta Vacaciones?' })
     await confirm.getByRole('button', { name: 'Eliminar cuenta' }).click()
     await expect(row).toHaveCount(0)
+  })
+
+  test('lo que no se pudo guardar no se da por hecho y sigue escrito', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.openSettings()
+    const notice = page.locator('#toast')
+    const restore = await breakLocalWrites(page)
+
+    await section(page).getByRole('button', { name: 'Añadir cuenta' }).click()
+    const panel = page.getByRole('dialog', { name: 'Nueva cuenta' })
+    await panel.getByLabel('Nombre').fill('Cuenta Vacaciones')
+    await panel.getByLabel('Saldo inicial').fill('500')
+    await panel.getByRole('button', { name: 'Añadir' }).click()
+    await expect(notice).toHaveText('No se pudo guardar. Inténtalo de nuevo.')
+    await expect(panel.getByLabel('Nombre')).toHaveValue('Cuenta Vacaciones')
+    await expect(panel.getByLabel('Saldo inicial')).toHaveValue('500')
+
+    await restore()
+    await panel.getByRole('button', { name: 'Añadir' }).click()
+    await expect(panel).toBeHidden()
+    await expect(notice).toHaveText('Elemento agregado.')
+    const remove = section(page).getByRole('button', { name: 'Eliminar Cuenta Vacaciones' })
+    await expect(remove).toHaveCount(1)
+
+    await breakLocalWrites(page)
+    const balance = section(page).getByLabel('Saldo inicial de Cuenta Vacaciones')
+    await balance.fill('750')
+    await balance.press('Enter')
+    await expect(balance).toHaveAccessibleDescription('No se ha guardado.')
+    await expect(balance).toHaveValue('750')
+
+    await remove.click()
+    const confirm = page.getByRole('alertdialog', { name: '¿Eliminar Cuenta Vacaciones?' })
+    await confirm.getByRole('button', { name: 'Eliminar cuenta' }).click()
+    await expect(notice).toHaveText('No se pudo eliminar. Inténtalo de nuevo.')
+    await expect(remove).toHaveCount(1)
   })
 
   test('añade, reordena y elimina una categoría de gasto', async ({ page, tracker }) => {

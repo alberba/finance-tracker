@@ -13,7 +13,7 @@ import NeonSettingsBlock from './NeonSettingsBlock.vue'
 import NeonScrollArea from '../../ui/NeonScrollArea.vue'
 import NeonSettingsField from './NeonSettingsField.vue'
 import { DATA_ROW, HEAD_ROW, PLAIN_ROW, TOTAL_FIGURE } from './table-styles'
-import { parseAmount, type LiabilitiesTable } from './view-model'
+import type { LiabilitiesTable } from './view-model'
 
 // Pasivos: loans and debts with the amount they start from, edited in place.
 defineProps<{ table: LiabilitiesTable }>()
@@ -23,13 +23,12 @@ const settingsStore = useSettingsStore()
 const actions = useEntityActions('liability')
 const COLUMNS = 'grid-cols-[minmax(0,2fr)_190px_44px]'
 
-function rename(row: Entity, name: string): void {
-  settingsStore.saveEntity(row.id, name, row.openingBalance)
+function rename(row: Entity, name: string): Promise<boolean> {
+  return settingsStore.saveEntity(row.id, name, row.openingBalance)
 }
 
-function rebalance(row: Entity, text: string): void {
-  const value = parseAmount(text)
-  if (value !== null) settingsStore.saveEntity(row.id, row.name, value)
+function rebalance(row: Entity, text: string): Promise<boolean> {
+  return actions.save(row, row.name, text)
 }
 
 function askDelete(row: Entity): void {
@@ -60,7 +59,7 @@ const adding = ref(false)
               :model-value="row.name"
               label="Nombre del pasivo"
               :check="(name) => actions.nameProblem(name, row.id)"
-              @commit="rename(row, $event)"
+              :save="(name) => rename(row, name)"
             />
           </span>
           <span role="cell" class="min-w-0">
@@ -69,7 +68,7 @@ const adding = ref(false)
               :label="`Importe inicial de ${row.name}`"
               kind="figure"
               :check="actions.balanceProblem"
-              @commit="rebalance(row, $event)"
+              :save="(text) => rebalance(row, text)"
             />
           </span>
           <span role="cell" class="flex justify-end">

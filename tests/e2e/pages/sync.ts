@@ -34,6 +34,27 @@ export async function expectSyncCommand(
 }
 
 /**
+ * Makes every local write fail, as a full or broken IndexedDB does, until the returned
+ * function is called; reads keep working.
+ */
+export async function breakLocalWrites(page: Page): Promise<() => Promise<void>> {
+  await page.evaluate(() => {
+    const { transaction } = IDBDatabase.prototype
+    IDBDatabase.prototype.transaction = function (stores, mode, options) {
+      if (mode === 'readwrite') throw new DOMException('Sin espacio', 'QuotaExceededError')
+      return transaction.call(this, stores, mode, options)
+    }
+    Object.assign(window, {
+      restoreLocalWrites: () => (IDBDatabase.prototype.transaction = transaction),
+    })
+  })
+  return () =>
+    page.evaluate(() => {
+      ;(window as unknown as { restoreLocalWrites: () => void }).restoreLocalWrites()
+    })
+}
+
+/**
  * Makes the sync endpoints unreachable while the app shell keeps loading, so the
  * durable queue is the only source of truth across a reload (`context.setOffline`
  * cannot reload: there is no service worker). Returns the function that

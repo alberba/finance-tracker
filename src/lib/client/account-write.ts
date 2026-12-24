@@ -22,15 +22,16 @@ import type { ClientRuntimeServices } from './runtime'
  * keeps hanging off it.
  *
  * Intentions return effects (#625); the store action that accepted the
- * change runs them and shows a typed failure.
+ * change runs them and shows a typed failure. They succeed with false when the
+ * change could not be queued.
  */
 
 /** Publishes the creation of an account already in the live state, under its minted id. */
 export function publishAccountCreate(
   account: Account,
-): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
-    yield* syncCreate('account', account.id, {
+    return yield* syncCreate('account', account.id, {
       name: account.name,
       kind: account.kind,
       currency: useFinancialStateStore().currency,
@@ -44,11 +45,11 @@ export function publishAccountCreate(
 /** Publishes the live name and opening balance of the account with this id. */
 export function publishAccountUpdate(
   id: string,
-): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     const account = liveAccount(id)
-    if (!account) return
-    yield* syncUpdate(
+    if (!account) return true
+    return yield* syncUpdate(
       'account',
       id,
       {
@@ -63,33 +64,38 @@ export function publishAccountUpdate(
 /** Publishes the live kind of the account with this id: its type change (#608). */
 export function publishAccountKindChange(
   id: string,
-): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     const account = liveAccount(id)
-    if (!account) return
-    yield* syncUpdate('account', id, { kind: account.kind }, account.version)
+    if (!account) return true
+    return yield* syncUpdate('account', id, { kind: account.kind }, account.version)
   })
 }
 
 /** Publishes the live archived flag of the account with this id. */
 export function publishAccountSetArchived(
   id: string,
-): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     const account = liveAccount(id)
-    if (!account) return
-    yield* syncUpdate('account', id, { isArchived: Boolean(account.archived) }, account.version)
+    if (!account) return true
+    return yield* syncUpdate(
+      'account',
+      id,
+      { isArchived: Boolean(account.archived) },
+      account.version,
+    )
   })
 }
 
 /** Publishes whether the account with this id is kept by hand (#703). */
 export function publishAccountManualClose(
   id: string,
-): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     const account = liveAccount(id)
-    if (!account) return
-    yield* syncUpdate(
+    if (!account) return true
+    return yield* syncUpdate(
       'account',
       id,
       { isManualClose: Boolean(account.manualClose) },
@@ -105,9 +111,9 @@ export function publishAccountManualClose(
 export function publishAccountRemove(
   id: string,
   version?: number,
-): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
-    yield* syncRemove('account', id, version)
+    return yield* syncRemove('account', id, version)
   })
 }
 
@@ -118,10 +124,10 @@ export function publishAccountRemove(
  */
 export function syncTwrLiquidityAccounts(
   accountIds: readonly string[],
-): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     for (const id of accountIds) yield* awaitQueuedCreate('account', id)
-    yield* syncSettingsUpdate({ twrLiquidityAccountIds: [...accountIds] })
+    return yield* syncSettingsUpdate({ twrLiquidityAccountIds: [...accountIds] })
   })
 }
 

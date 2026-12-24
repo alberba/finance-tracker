@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, shallowRef, watch } from 'vue'
 
 import { baseCurrencyOf, ratePair, type ExchangeRates } from '../domain/investment/exchange-rates'
+import { useToast } from '../composables/useToast'
 import type { InvestmentToday } from '../domain/investment/investment-today'
 import { buildInvestmentToday } from '../domain/investment/positions'
 import {
@@ -132,8 +133,9 @@ export const useMarketStore = defineStore('market', () => {
         return true
       })
       .catch((error) => {
-        errorMessage.value =
-          error instanceof Error ? error.message : 'No se pudo guardar la cotización.'
+        const message = error instanceof Error ? error.message : 'No se pudo guardar la cotización.'
+        errorMessage.value = message
+        useToast().showToast(message)
         return false
       })
     configurationWrites = run.then(() => undefined)

@@ -38,16 +38,24 @@ const liquid = ref(true)
 const formOpen = ref(rows.value.length === 0)
 const showForm = computed(() => desktopFrame.value || formOpen.value)
 
-function submit(): void {
+const saving = ref(false)
+
+async function submit(): Promise<void> {
+  if (saving.value) return
   const wrongName = nameProblem(name.value)
   if (wrongName) return fieldError.refuse('name', wrongName)
   // It may be left empty: it starts at zero.
   const wrongBalance = balance.value.trim() ? balanceProblem(balance.value) : null
   if (wrongBalance) return fieldError.refuse('balance', wrongBalance)
-  if (!add(name.value, balance.value, symbol.value)) return
+  const createdName = name.value.trim()
+  saving.value = true
+  const added = await add(name.value, balance.value, symbol.value).finally(
+    () => (saving.value = false),
+  )
+  if (!added) return
   if (isAccounts && liquid.value) {
-    const created = rows.value.at(-1)
-    if (created) settingsStore.setLiquidity(created.id, true)
+    const created = rows.value.find((row) => row.name === createdName)
+    if (created) void settingsStore.setLiquidity(created.id, true)
   }
   name.value = ''
   balance.value = ''
@@ -99,6 +107,7 @@ const LABEL = 'text-muted text-[13px] font-bold'
           <span :class="LABEL">Nombre</span>
           <input
             v-model="name"
+            :readonly="saving"
             v-bind="fieldError.attrs('name')"
             :class="FIELD"
             autocomplete="off"
@@ -114,6 +123,7 @@ const LABEL = 'text-muted text-[13px] font-bold'
           <span :class="LABEL">{{ isAccounts ? 'Saldo actual' : 'Valor actual' }}</span>
           <input
             v-model="balance"
+            :readonly="saving"
             v-bind="fieldError.attrs('balance')"
             :class="FIELD"
             class="text-end"
@@ -137,6 +147,7 @@ const LABEL = 'text-muted text-[13px] font-bold'
           <span :class="LABEL">Símbolo (opcional)</span>
           <input
             v-model="symbol"
+            :readonly="saving"
             :class="FIELD"
             class="frame:w-[130px] uppercase"
             autocomplete="off"

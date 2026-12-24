@@ -16,7 +16,11 @@ import { ENTRY_FIELD_CLASS, ENTRY_LABEL_CLASS } from './entry-types'
 // What is missing to write down an investment, created right in the sheet
 // (#330): one row each, the one being created unfolded. The sheet shows it in
 // place of the operation's fields and, on submit, calls `create()`.
-const { missing } = useInvestmentRequirement()
+const { missing: lacking } = useInvestmentRequirement()
+/** What was missing when a creation started: nothing moves on until it is known to be saved. */
+const held = ref<InvestmentRequirement[] | null>(null)
+const missing = computed(() => held.value ?? lacking.value)
+const creating = computed(() => held.value !== null)
 const financialStateStore = useFinancialStateStore()
 const settingsStore = useSettingsStore()
 const cash = useEntityActions('cash')
@@ -83,24 +87,26 @@ const NAME_PROBLEM: Record<InvestmentRequirement, () => string | null> = {
   category: () => settingsStore.categoryNameProblem('investment', name.value),
 }
 
-const CREATE: Record<InvestmentRequirement, () => boolean> = {
+const CREATE: Record<InvestmentRequirement, () => Promise<boolean>> = {
   cash: () => cash.add(name.value, balance.value),
   // Its purchases are written down afterwards: a starting value would count them twice.
   investment: () => investment.add(name.value, ''),
-  category: () => settingsStore.addCategory('investment', name.value) !== null,
+  category: async () => (await settingsStore.addCategory('investment', name.value)) !== null,
 }
 
 /** Creates the unfolded one and moves on to the next, or says under the field what is wrong. */
-function create(): void {
-  if (!current.value) return
+async function create(): Promise<void> {
+  if (!current.value || creating.value) return
   const nameProblem = NAME_PROBLEM[current.value]()
   if (nameProblem) return fieldError.refuse('name', nameProblem)
   const balanceProblem = balance.value.trim() ? cash.balanceProblem(balance.value) : null
   if (balanceProblem) return fieldError.refuse('balance', balanceProblem)
-  if (CREATE[current.value]()) unfold(missing.value[0])
+  held.value = missing.value
+  const created = await CREATE[current.value]().finally(() => (held.value = null))
+  if (created) unfold(missing.value[0])
 }
 
-defineExpose({ create })
+defineExpose({ create, creating })
 </script>
 
 <template>
@@ -141,6 +147,7 @@ defineExpose({ create })
             ref="nameInput"
             v-model="name"
             name="requirementName"
+            :readonly="creating"
             :placeholder="row.example"
             v-bind="fieldError.attrs('name')"
             :class="[ENTRY_FIELD_CLASS, 'placeholder:text-faint']"
@@ -151,6 +158,7 @@ defineExpose({ create })
           <input
             v-model="balance"
             name="requirementBalance"
+            :readonly="creating"
             inputmode="decimal"
             placeholder="0,00"
             v-bind="fieldError.attrs('balance')"

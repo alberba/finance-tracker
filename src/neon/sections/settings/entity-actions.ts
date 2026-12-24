@@ -74,8 +74,8 @@ export function useEntityActions(kind: EntityKind) {
     )
   }
 
-  /** Saves the name and the typed balance; false when the store or the number says no. */
-  function save(row: EntityRef, name: string, balanceText: string): boolean {
+  /** Saves the name and the typed balance; false when they were not saved. */
+  async function save(row: EntityRef, name: string, balanceText: string): Promise<boolean> {
     const value = parseAmount(balanceText)
     if (value === null) return false
     return settingsStore.saveEntity(row.id, name, value)
@@ -85,10 +85,10 @@ export function useEntityActions(kind: EntityKind) {
    * Creates one; an asset with a symbol also gets the quote that prices it.
    * False when nothing was created.
    */
-  function add(name: string, balanceText: string, symbol = ''): boolean {
+  async function add(name: string, balanceText: string, symbol = ''): Promise<boolean> {
     const opening = openingBalanceText(balanceText)
     if (opening === null) return false
-    if (!settingsStore.addEntity(kind, name, opening)) return false
+    if (!(await settingsStore.addEntity(kind, name, opening))) return false
     if (kind === 'investment' && symbol.trim()) {
       // #622: un instrumento ya no pertenece a una cuenta; se crea suelto y
       // las operaciones lo irán ligando a sus cuentas destino.

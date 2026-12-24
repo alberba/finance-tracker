@@ -26,7 +26,7 @@ const { solve } = useCloseReasonLinks()
 const open = ref(false)
 const manual = computed({
   get: () => accountById(financialStateStore.state.accounts, props.accountId)?.manualClose === true,
-  set: (value) => settingsStore.setManualClose(props.accountId, value),
+  set: (value) => void settingsStore.setManualClose(props.accountId, value),
 })
 const others = computed(() => props.reasons.slice(1))
 

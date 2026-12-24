@@ -431,13 +431,13 @@ export const useSyncStore = defineStore('sync', () => {
    * answer to an earlier command) would put the old value back for a moment:
    * the setup went back a step and lost what was being typed.
    */
-  async function queueShownSettings(
+  async function queueShownSettings<A>(
     patch: Partial<State>,
-    write: Effect.Effect<void, unknown, ClientRuntimeServices>,
-  ): Promise<void> {
+    write: Effect.Effect<A, unknown, ClientRuntimeServices>,
+  ): Promise<A | undefined> {
     unqueuedSettings.add(patch)
     try {
-      await runIntention(write, undefined)
+      return await runIntention<A | undefined, unknown>(write, undefined)
     } finally {
       unqueuedSettings.delete(patch)
     }

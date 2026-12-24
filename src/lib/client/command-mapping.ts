@@ -387,14 +387,15 @@ export function syncSettingsUpdate(patch: {
   stockeventsEnabled?: boolean
   stockeventsTradesToCash?: boolean
   stockeventsCashMappings?: Array<{ accountId: string | null; watchlistId: string }>
-}): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
+}): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   const syncStore = useSyncStore()
   return Effect.gen(function* () {
     const baseVersion = yield* syncStore.getSettingsVersionEffect()
-    yield* syncStore.enqueueCommandEffect({
+    const entry = yield* syncStore.enqueueCommandEffect({
       action: 'settingsUpdate',
       ...(baseVersion === null ? {} : { baseVersion }),
       patch,
     })
+    return entry !== null
   })
 }

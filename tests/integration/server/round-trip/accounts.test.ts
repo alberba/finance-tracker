@@ -27,7 +27,7 @@ describe('round trip: cuentas por id', () => {
     const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
 
     const settings = useSettingsStore()
-    expect(settings.addEntity('cash', 'Revolut', '100')).toBe(true)
+    expect(await settings.addEntity('cash', 'Revolut', '100')).toBe(true)
     const accountId = useFinancialStateStore().state.accounts[0]?.id
     expect(accountId).toBeDefined()
 
@@ -39,8 +39,8 @@ describe('round trip: cuentas por id', () => {
     expect(accountsOfKind(created.accounts, 'cash').map((item) => item.id)).toContain(accountId)
 
     const freshSettings = (await import('../../../../src/stores/settings')).useSettingsStore()
-    expect(freshSettings.saveEntity(accountId!, 'Revolut Pro', 250)).toBe(true)
-    expect(freshSettings.changeEntityKind(accountId!, 'investment')).toBe(true)
+    expect(await freshSettings.saveEntity(accountId!, 'Revolut Pro', 250)).toBe(true)
+    expect(await freshSettings.changeEntityKind(accountId!, 'investment')).toBe(true)
 
     const freshFinancial = (
       await import('../../../../src/stores/financial-state')
@@ -112,7 +112,7 @@ describe('round trip: cuentas por id', () => {
     const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
 
     const settings = useSettingsStore()
-    expect(settings.addEntity('liability', 'Hipoteca', '0')).toBe(true)
+    expect(await settings.addEntity('liability', 'Hipoteca', '0')).toBe(true)
     const accountId = useFinancialStateStore().state.accounts[0]?.id
     expect(accountId).toBeDefined()
     await trip.reload()

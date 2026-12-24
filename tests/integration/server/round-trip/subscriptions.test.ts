@@ -30,7 +30,7 @@ describe('round trip: subscriptions', () => {
     const { useMovementsStore } = await import('../../../../src/stores/movements')
 
     const financialState = useFinancialStateStore()
-    const ocioId = useSettingsStore().addCategory('expense', 'Ocio')!.id
+    const ocioId = (await useSettingsStore().addCategory('expense', 'Ocio'))!.id
     useSettingsStore().addEntity('cash', 'Revolut', '0')
     await trip.reload()
 
@@ -74,7 +74,7 @@ describe('round trip: subscriptions', () => {
     const { useMovementsStore } = await import('../../../../src/stores/movements')
 
     const financialState = useFinancialStateStore()
-    const ocioId = useSettingsStore().addCategory('expense', 'Ocio')!.id
+    const ocioId = (await useSettingsStore().addCategory('expense', 'Ocio'))!.id
     useSettingsStore().addEntity('cash', 'Revolut', '0')
     await trip.reload()
 
@@ -528,7 +528,7 @@ describe('round trip: subscriptions', () => {
     toast.id = 'toast'
     document.body.append(toast)
     try {
-      const ocioId = useSettingsStore().addCategory('expense', 'Ocio')!.id
+      const ocioId = (await useSettingsStore().addCategory('expense', 'Ocio'))!.id
       useSettingsStore().addEntity('cash', 'Revolut', '0')
       await trip.reload()
       expect(useFinancialStateStore().subscriptions).toHaveLength(0)
