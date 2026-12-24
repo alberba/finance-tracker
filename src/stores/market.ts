@@ -19,7 +19,7 @@ import {
 import { fetchExchangeRates, fetchMarketQuotes } from '../services/market-api'
 import { runClientHttp } from '../lib/client/runtime'
 import { recallRates, rememberQuotes, rememberRates } from '../lib/client/market-memory'
-import type { Instrument, InstrumentType, State } from '../scripts/types'
+import type { Instrument, InstrumentType, Quote, State } from '../scripts/types'
 import { todayISO } from '../scripts/utils'
 import { newId } from '../lib/client/ids'
 import { syncCreate, syncUpdate, syncRemove } from '../lib/client/command-mapping'
@@ -111,7 +111,7 @@ export const useMarketStore = defineStore('market', () => {
         }
         if (create) {
           const saved = await syncStore.runIntention(
-            syncCreate('userInstrument', newId(), {
+            syncCreate('userInstrument', snapshot.trackingId ?? newId(), {
               ...catalog,
               instrumentId: snapshot.id,
             }),
@@ -165,6 +165,8 @@ export const useMarketStore = defineStore('market', () => {
         currency: input.currency.trim().toUpperCase().slice(0, 3) || draft.currency,
         ...(provider ? { provider } : {}),
         active: true,
+        // The link's identity from the start: an edit can follow before the server answers.
+        trackingId: newId(),
       })
     })
     return instruments.value.find((instrument) => instrument.id === id) ?? null
@@ -237,6 +239,31 @@ export const useMarketStore = defineStore('market', () => {
     const updated = instruments.value.find((instrument) => instrument.id === id)
     if (updated) persistConfiguration(updated)
     return true
+  }
+
+  /**
+   * Gives an instrument created with an operation the source «Añadir activo» gives, once it
+   * answers. A price in another currency than the operation's is likely another listing of
+   * the symbol: the instrument stays with no source, for its owner to choose the ticker.
+   */
+  async function adoptPriceSource(created: Instrument): Promise<void> {
+    const quoted = await runClientHttp(
+      fetchMarketQuotes([{ ...created, provider: 'yahoo' }], {}),
+    ).catch((): Record<string, Quote> => ({}))
+    const quote = quoted[created.id]
+    if (!quote || quote.status === 'unavailable' || quote.currency !== created.currency) return
+    // Its id is the catalog's once the server answers: another one may have it already.
+    const current = findInstrumentByIdentity(
+      instruments.value,
+      created.symbol,
+      created.market,
+      created.type,
+    )
+    if (!current || !setQuoteTicker(current.id, created.symbol)) return
+    // Until the server has it, a sync that lands takes the source away, and its quote with it.
+    await configurationWrites
+    await syncStore.syncNow()
+    await refreshQuotes(true)
   }
 
   /** Leaves the instrument with no price source (#622): valued at its last operation. */
@@ -469,6 +496,7 @@ export const useMarketStore = defineStore('market', () => {
     flushConfigurationWrites: () => configurationWrites,
     removeInstrument,
     setQuoteTicker,
+    adoptPriceSource,
     clearQuoteTicker,
     linkExistingMovements,
     refreshQuotes,

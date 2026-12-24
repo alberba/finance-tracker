@@ -38,6 +38,8 @@ beforeEach(() => {
     addEventListener() {},
     removeEventListener() {},
   }))
+  // No network: a new symbol looks for its price once it is saved.
+  vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
   showToast.mockClear()
   pinia = createPinia()
   setActivePinia(pinia)

@@ -192,8 +192,9 @@ export const useInvestmentStore = defineStore('investment', () => {
       showToast('Selecciona una cuenta de inversión.')
       return false
     }
-    // Un símbolo nuevo crea su instrumento sin consultar a ningún proveedor
-    // (#622); el enlace se encola antes que el movimiento que lo referencia.
+    // Un símbolo nuevo crea su instrumento sin esperar a ningún proveedor
+    // (#622): su fuente de precio se busca después de guardar. El enlace se encola
+    // antes que el movimiento que lo referencia.
     const type = inferInstrumentType(computed.normalizedSymbol)
     const knownInstrumentId =
       financialStateStore.instruments.find(({ id }) => id === input.instrumentId)?.id ??
@@ -242,12 +243,13 @@ export const useInvestmentStore = defineStore('investment', () => {
         if (!saved) showToast('No se pudo guardar el movimiento de inversión.')
       })
     const syncStore = useSyncStore()
-    warnIfInvestmentNotSaved(
-      syncStore.queueShown('transactions', [transaction.id], async () => {
-        if (createdInstrument) await marketStore.queueInstrumentCreate(createdInstrument)
-        return syncStore.runIntention(publishMovementCreate(transaction.id, transaction), false)
-      }),
-    )
+    const published = syncStore.queueShown('transactions', [transaction.id], async () => {
+      if (createdInstrument) await marketStore.queueInstrumentCreate(createdInstrument)
+      return syncStore.runIntention(publishMovementCreate(transaction.id, transaction), false)
+    })
+    warnIfInvestmentNotSaved(published)
+    if (createdInstrument)
+      void published.then(() => marketStore.adoptPriceSource(createdInstrument))
     showToast('Movimiento de inversión guardado.')
     void stockEventsStore.syncMovement(transaction, { toCash: input.toCash })
     return true

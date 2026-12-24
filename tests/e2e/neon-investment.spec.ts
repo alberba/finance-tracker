@@ -102,6 +102,26 @@ test.describe('Inversión', () => {
     await expect(other.getByRole('radiogroup', { name: 'Tipo de movimiento' })).toBeVisible()
   })
 
+  test('un símbolo nuevo apuntado desde «Nueva operación» se cotiza sin recargar', async ({
+    page,
+    tracker,
+  }) => {
+    await serveLateQuotes(page)
+    await tracker.addInvestmentMovement({
+      date: '2026-03-10',
+      time: '10:00',
+      side: 'buy',
+      symbol: 'NUEVO',
+      unitPrice: 100,
+      units: 10,
+      fee: 0,
+    })
+
+    await expect(tracker.investmentSection.getByRole('status')).toContainText(
+      'Cotizaciones retrasadas',
+    )
+  })
+
   test('avisa cuando el proveedor devuelve una cotización atrasada', async ({ page, tracker }) => {
     await serveLateQuotes(page)
     await tracker.goto()

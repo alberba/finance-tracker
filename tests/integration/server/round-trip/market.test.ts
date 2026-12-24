@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as accountsRepository from '../../../../src/db/repositories/accounts'
 import * as marketRepository from '../../../../src/db/repositories/market'
 import { seedUser } from '../repositories/fixtures'
+import type { Instrument, Quote } from '../../../../src/scripts/types'
+import { useInvestmentStore } from '../../../../src/stores/investment'
 import { useMarketStore } from '../../../../src/stores/market'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
 import { useSettingsStore } from '../../../../src/stores/settings'
@@ -99,6 +101,76 @@ describe('configuración de cotizaciones persistente', () => {
     const reloaded = await trip.reload()
     expect(reloaded.accounts).toHaveLength(0)
     expect(reloaded.instruments).toHaveLength(1)
+  })
+})
+
+describe('un símbolo nuevo apuntado desde «Nueva operación»', () => {
+  let trip: RoundTrip
+  beforeEach(async () => {
+    trip = await startRoundTrip()
+    const settings = useSettingsStore()
+    settings.addEntity('cash', 'Banco', '1000')
+    settings.addEntity('investment', 'Fondos', '0')
+    await trip.reload()
+  })
+  afterEach(() => trip.cleanup())
+
+  const answerQuotes = (quote: Partial<Quote>) => {
+    const server = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+      if (input !== '/api/market/quotes') return server(input, init)
+      const { instruments } = JSON.parse(String(init?.body)) as { instruments: Instrument[] }
+      const quotes = Object.fromEntries(
+        instruments.map(({ id }) => [id, { instrumentId: id, status: 'fresh', ...quote }]),
+      )
+      return new Response(JSON.stringify({ quotes }), {
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+  }
+
+  const buy = () => {
+    const { cashAccounts, investmentAccounts, state } = useFinancialStateStore()
+    return useInvestmentStore().addMovement({
+      date: '2026-06-10',
+      time: '10:00',
+      side: 'buy',
+      symbol: 'IWDA.AS',
+      categoryId: state.categories.find(({ kind }) => kind === 'investment')?.id ?? null,
+      units: '1',
+      unitPrice: '90',
+      fee: '1',
+      currency: 'EUR',
+      accountId: cashAccounts[0].id,
+      destinationAccountId: investmentAccounts[0].id,
+      declared: false,
+    })
+  }
+
+  it('se cotiza sin recargar, y la fuente sigue tras reiniciar', async () => {
+    answerQuotes({ price: 132, currency: 'EUR' })
+    expect(buy()).toBe(true)
+
+    await vi.waitFor(() =>
+      expect([...useMarketStore().investmentToday.accounts.values()][0].value).toBe(132),
+    )
+    await trip.reload()
+    expect((await trip.reboot()).instruments).toEqual([
+      expect.objectContaining({ symbol: 'IWDA.AS', provider: 'yahoo' }),
+    ])
+  })
+
+  it.each([
+    ['está en otra divisa', { price: 40, currency: 'USD' }],
+    ['no existe en la fuente', { price: 0, currency: 'EUR', status: 'unavailable' as const }],
+  ])('se queda sin fuente si el precio %s', async (_, quote) => {
+    answerQuotes(quote)
+    expect(buy()).toBe(true)
+
+    const { instruments, transactions } = await trip.reload()
+    expect(transactions).toHaveLength(1)
+    expect(instruments[0].provider).toBeUndefined()
+    expect(useMarketStore().quotes).toEqual({})
   })
 })
 
