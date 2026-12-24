@@ -54,6 +54,7 @@ import {
   type RetireTransactionInput,
 } from '../lib/client/durable-intents'
 import {
+  isSubscriptionCharge,
   movementPublicationWriterId,
   publishMovementCommands as publishMovementCommandsPrimitive,
   readMovementPublications as readMovementPublicationsPrimitive,
@@ -284,6 +285,8 @@ export const useSyncStore = defineStore('sync', () => {
   let rememberedQuotes: Record<string, RememberedQuote> = {}
   /** Settings on screen whose command is still on its way to the outbox, oldest first. */
   const unqueuedSettings = new Set<Partial<State>>()
+  /** Movements the State already shows whose command is still on its way to the outbox. */
+  const unqueuedMovements = new Set<readonly string[]>()
   let onReadable: (() => void) | null = null
   /** This page shows the device's copy and has not heard from the server yet. */
   const startupPending = shallowRef(false)
@@ -402,6 +405,25 @@ export const useSyncStore = defineStore('sync', () => {
     }
   }
 
+  /**
+   * Publishes movements the State already shows as added or changed. Their command first waits for
+   * the account or instrument it references, and the publication reads them from the State: a
+   * render that lands in between (the answer to an earlier command, another device's change) must
+   * not take them away nor put their old values back.
+   */
+  async function queueShownMovements<A>(
+    ids: readonly string[],
+    write: () => Promise<A>,
+  ): Promise<A> {
+    const shown = [...ids]
+    unqueuedMovements.add(shown)
+    try {
+      return await write()
+    } finally {
+      unqueuedMovements.delete(shown)
+    }
+  }
+
   function identityHeaders(): Record<string, string> {
     return userId.value ? { 'X-Finance-User-Id': userId.value } : {}
   }
@@ -450,6 +472,7 @@ export const useSyncStore = defineStore('sync', () => {
       if (!readModel || !isReady()) return
       // Read before the queue: a patch may reach it while it is being listed.
       const unqueued = [...unqueuedSettings]
+      const unqueuedIds = [...unqueuedMovements]
       const pending = yield* listOutbox()
       const projected = pending.length
         ? applyPendingCommands(
@@ -475,6 +498,16 @@ export const useSyncStore = defineStore('sync', () => {
       }
       for (const patch of new Set([...unqueued, ...unqueuedSettings]))
         Object.assign(nextState, patch)
+      // Taken from the State, not from a copy: one the user has deleted meanwhile stays deleted.
+      const keep = new Set([...unqueuedIds, ...unqueuedMovements].flat())
+      const kept = financialStateStore.transactions.filter(({ id }) => keep.has(id))
+      if (kept.length) {
+        const shown = new Set(kept.map(({ id }) => id))
+        nextState.transactions = [
+          ...nextState.transactions.filter(({ id }) => !shown.has(id)),
+          ...kept,
+        ].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
+      }
       // The projection already normalized this state once; installing it
       // must not normalize it again (#605).
       financialStateStore.replaceState(nextState)
@@ -774,6 +807,7 @@ export const useSyncStore = defineStore('sync', () => {
     // Page-local link targets belong to the leaving session; a different user
     // must never inherit them (#487 review).
     resetLinkTargets()
+    unqueuedMovements.clear()
     readModel = null
     readModelEtag = null
     initialized = false
@@ -1535,6 +1569,20 @@ export const useSyncStore = defineStore('sync', () => {
     })
   }
 
+  /**
+   * Cuts the batch before a change to a charge created in it: the server may answer that create with
+   * the row another device stored, and the change must go to that one.
+   */
+  function beforeChangedCharge(entries: OutboxEntry[]): OutboxEntry[] {
+    const charges = new Set<unknown>()
+    const cut = entries.findIndex((entry) => {
+      const { command } = entry
+      if (isSubscriptionCharge(entry) && command.action === 'create') charges.add(command.data.id)
+      return 'entityId' in command && charges.has(command.entityId)
+    })
+    return cut < 0 ? entries : entries.slice(0, cut)
+  }
+
   /** Sends the outbox head; runs under the sync lock so no other client resends it. */
   function sendBatch(): SyncEffect<void, SyncFailure> {
     return Effect.gen(function* () {
@@ -1543,7 +1591,7 @@ export const useSyncStore = defineStore('sync', () => {
       // Once the head has failed, send it alone so a failure is charged to
       // the entry that caused it, not to whichever command led the batch.
       const [head] = yield* peekBatch(1)
-      const peeked = head && head.attempts > 0 ? [head] : yield* peekBatch(5)
+      const peeked = beforeChangedCharge(head && head.attempts > 0 ? [head] : yield* peekBatch(5))
       if (peeked.length === 0) return
       if (userId.value !== sendingUserId || runtime !== sendingRuntime) return
 
@@ -1600,6 +1648,8 @@ export const useSyncStore = defineStore('sync', () => {
       const plainResolutions: PlainCommandResolution[] = []
       /** Optimistic Movements replaced by a canonical server resolution (#658). */
       const retireTransactions: RetireTransactionInput[] = []
+      /** Created movements the server already held under another id (a subscription charge). */
+      const replacedMovements = new Map<string, string>()
       // ADR 0003: a same-user conflict is never worth a modal — it is
       // reapplied over the server's current version and the queue keeps
       // moving, instead of parking the command and freezing everything
@@ -1670,6 +1720,14 @@ export const useSyncStore = defineStore('sync', () => {
             // model may never have seen it. Force a fresh bootstrap so the
             // dependent link resolves its catalog reference (#491).
             readModelStale = true
+          }
+          if (
+            command.action === 'create' &&
+            command.entityType === 'transaction' &&
+            result.entityId &&
+            result.entityId !== command.data.id
+          ) {
+            replacedMovements.set(String(command.data.id), result.entityId)
           }
           if (resolution) {
             // A canonical occurrence/Movement replaces the optimistic ids:
@@ -1823,6 +1881,7 @@ export const useSyncStore = defineStore('sync', () => {
         outcomes: intentOutcomes,
         ...(plainResolutions.length > 0 ? { plainResolutions } : {}),
         ...(retireTransactions.length > 0 ? { retireTransactions } : {}),
+        ...(replacedMovements.size > 0 ? { replacedMovements } : {}),
       })
       if (readModel) yield* renderReadModel()
       yield* refreshIntentState().pipe(Effect.orElseSucceed(() => undefined))
@@ -2227,6 +2286,7 @@ export const useSyncStore = defineStore('sync', () => {
     runEffect,
     runIntention,
     queueShownSettings,
+    queueShownMovements,
     runInstrumentLinkBackground,
     enqueueCommandEffect,
     publishMovementCommandsEffect,
