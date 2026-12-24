@@ -426,19 +426,7 @@ export function useEntryForm(hooks: EntryFormHooks) {
     void nextTick(() => (filling = false))
   }
 
-  /**
-   * The amount as the store keeps it (no thousands dots) from what the full
-   * screen shows after a key: every dot in it is one of ours, except the one
-   * just typed at `typedDot`, which is the decimal sign.
-   */
-  function fromTyped(shown: string, typedDot: number): string {
-    return [...shown]
-      .map((char, index) => (index === typedDot ? ',' : char))
-      .filter((char) => !/[.\s]/.test(char))
-      .join('')
-  }
-
-  /** The same from a pasted amount, whose dots may be thousands or the decimal sign. */
+  /** The amount as the store keeps it (no thousands dots) from a whole one, typed or pasted. */
   function fromShown(shown: string): string {
     return /^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d*)?$/.test(shown)
       ? shown.replaceAll('.', '')
@@ -563,7 +551,6 @@ export function useEntryForm(hooks: EntryFormHooks) {
     resetForNew,
     fillFromPending,
     fromShown,
-    fromTyped,
     save,
   }
 }

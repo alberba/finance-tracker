@@ -201,6 +201,15 @@ test.describe('Mini modal de alta', () => {
     await expect(amount).toHaveValue('12.346')
     await amount.pressSequentially('0')
     await expect(amount).toHaveValue('123.406')
+    // Erasing goes past the dot, and what is pasted joins the figure that was there.
+    for (let key = 0; key < 3; key += 1) await amount.press('Backspace')
+    await expect(amount).toHaveValue('126')
+    await amount.press('ControlOrMeta+a')
+    await amount.press('ControlOrMeta+c')
+    await amount.press('End')
+    await amount.press('ControlOrMeta+v')
+    await amount.press('ControlOrMeta+v')
+    await expect(amount).toHaveValue('126.126.126')
   })
 
   test('cancelar no guarda nada y la hoja reabre vacía y arriba', async ({ page, tracker }) => {

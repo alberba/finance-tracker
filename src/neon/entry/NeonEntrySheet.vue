@@ -128,7 +128,6 @@ const {
   resetForNew,
   fillFromPending,
   fromShown,
-  fromTyped,
   save,
 } = useEntryForm({
   refuse: (field, message) => fieldError.refuse(field, message),
@@ -224,25 +223,37 @@ function onAmountKey(event: KeyboardEvent): void {
   }
 }
 
-/** One key in the full screen's figure: the thousands are regrouped and the caret stays put. */
-function typeInAmount(input: HTMLInputElement, key: string | null): void {
+/**
+ * An edit in the full screen's figure. The dots around what was typed or pasted
+ * are the thousands we put there; the ones inside it may be its decimal sign.
+ */
+function editAmount(input: HTMLInputElement, event: InputEvent): void {
   const caret = input.selectionStart ?? input.value.length
-  const amount = fromTyped(input.value, key === '.' ? caret - 1 : -1)
-  let after = input.value.slice(caret).replaceAll('.', '').length
-  if (/^\d*(?:,\d*)?$/.test(amount)) form.amount = amount
+  const added = event.data ?? ''
+  const before = input.value.slice(0, caret - added.length).replaceAll('.', '')
+  const after = input.value.slice(caret).replaceAll('.', '')
+  const amount = `${before}${fromShown(added.replace(/\s/g, ''))}${after}`
+  if (/^\d*(?:,\d*)?$/.test(amount)) form.amount = amount.replace(/^0+(?=\d)/, '')
+
   const shown = amountShown.value
   input.value = shown
+  // The caret keeps the same digits after it, and a deletion crosses the dot.
   let position = shown.length
-  while (after > 0 && position > 0) if (shown[--position] !== '.') after -= 1
+  for (let left = after.length; left > 0 && position > 0;) if (shown[--position] !== '.') left -= 1
+  if (event.inputType === 'deleteContentBackward' && shown[position - 1] === '.') position -= 1
   input.setSelectionRange(position, position)
 }
 
 function updateAmount(event: Event): void {
   const input = event.target
   if (!(input instanceof HTMLInputElement)) return
-  if (full.value && event instanceof InputEvent && /^(insertText|delete)/.test(event.inputType)) {
-    typeInAmount(input, event.data)
-    return
+  // A browser that does not say what was pasted gets the whole figure read again, below.
+  if (
+    full.value &&
+    event instanceof InputEvent &&
+    (event.data !== null || event.inputType.startsWith('delete'))
+  ) {
+    return editAmount(input, event)
   }
   const compact = input.value.replace(/\s/g, '')
   if (/^\d*(?:[.,]\d*)?$|^\d{1,3}(?:\.\d{3})+(?:\.\d{0,3}|,\d*)?$/.test(compact)) {
