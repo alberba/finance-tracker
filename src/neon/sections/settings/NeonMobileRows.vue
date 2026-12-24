@@ -3,7 +3,7 @@ import { MOBILE_CARD, PRESS, TOTAL_FIGURE } from './table-styles'
 
 // The list of one apartado in the mobile frame (artboard «Configuración ·
 // móvil · Pixel 10»): one row per element with its name, a line under it and
-// its amount, a bin to remove it and, at the end, the total and the row that
+// its amount, maybe a bin to remove it and, at the end, the total and the row that
 // adds one. A row that can be edited opens it when tapped.
 export interface MobileRow {
   id: string
@@ -19,8 +19,8 @@ export interface MobileRow {
 defineProps<{
   label: string
   rows: Row[]
-  /** «Eliminar Cuenta nómina». */
-  deleteLabel: (row: Row) => string
+  /** «Eliminar Cuenta nómina»; without it the rows carry no bin. */
+  deleteLabel?: (row: Row) => string
   /** «Editar Cuenta nómina»; without it the rows are not tappable. */
   editLabel?: (row: Row) => string
   addLabel?: string
@@ -58,6 +58,7 @@ const ROW = 'border-line flex min-h-16 min-w-0 items-center gap-sibling border-t
         </component>
         <slot name="trailing" :row="row" />
         <button
+          v-if="deleteLabel"
           type="button"
           class="bg-panel2 text-muted grid size-11 shrink-0 place-items-center rounded-full"
           :class="PRESS"

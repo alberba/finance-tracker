@@ -10,8 +10,9 @@ import { ruleHistoryView } from './view-model'
 // History of one recurring rule (#664): every materialized occurrence with
 // its state (pending, fulfilled and linked, skipped/cancelled), the linked
 // Movement when fulfilled and the next occurrence the rule still offers.
-const props = defineProps<{ ruleId: string | null }>()
-const emit = defineEmits<{ openMovement: [transactionId: string] }>()
+// Where the rule is managed, its footer also removes it.
+const props = defineProps<{ ruleId: string | null; removable?: boolean }>()
+const emit = defineEmits<{ openMovement: [transactionId: string]; remove: [ruleId: string] }>()
 const open = defineModel<boolean>('open', { required: true })
 
 const financialStateStore = useFinancialStateStore()
@@ -95,5 +96,8 @@ function openMovement(transactionId: string | null): void {
       <NeonEmptyState v-else>Todavía no hay ocurrencias para esta regla.</NeonEmptyState>
     </template>
     <NeonEmptyState v-else>La regla ya no está disponible.</NeonEmptyState>
+    <template v-if="removable && rule" #footer>
+      <NeonButton danger @click="emit('remove', rule.id)">Eliminar regla</NeonButton>
+    </template>
   </NeonDetailPanel>
 </template>
