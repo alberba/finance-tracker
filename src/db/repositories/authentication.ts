@@ -10,6 +10,14 @@ export async function hashAuthenticationToken(token: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
+const UNAVAILABLE_INVITATION = 'Invitación caducada, revocada o sin plazas disponibles.'
+
+function isInvitationAvailable(invitation: typeof authInvitation.$inferSelect): boolean {
+  return (
+    !invitation.revoked && invitation.expiresAt > new Date() && invitation.uses < invitation.maxUses
+  )
+}
+
 async function registrationInvitationSql(db: Db, token?: string): Promise<string | null> {
   if (token) {
     const [invitation] = await db
@@ -17,19 +25,34 @@ async function registrationInvitationSql(db: Db, token?: string): Promise<string
       .from(authInvitation)
       .where(eq(authInvitation.tokenHash, await hashAuthenticationToken(token)))
       .limit(1)
-    if (
-      !invitation ||
-      invitation.revoked ||
-      invitation.expiresAt <= new Date() ||
-      invitation.uses >= invitation.maxUses
-    ) {
-      throw new Error('Invitación caducada, revocada o sin plazas disponibles.')
-    }
+    if (!invitation || !isInvitationAvailable(invitation)) throw new Error(UNAVAILABLE_INVITATION)
     return invitation.id
   }
   const [policy] = await db.select().from(authPolicy).where(eq(authPolicy.id, 'registration'))
   if (!policy?.publicRegistration) throw new Error('Necesitas una invitación para registrarte.')
   return null
+}
+
+/**
+ * Fails when verifying this user's email would not admit them (same rule as the `auth_admit` trigger). A place that is gone is replaced by
+ * the one in `token`, if any.
+ */
+async function assertAdmissibleSql(db: Db, id: string, token?: string): Promise<void> {
+  const [financialUser] = await db.select({ id: users.id }).from(users).where(eq(users.id, id))
+  if (financialUser) return
+  const [registration] = await db
+    .select({ invitationId: authUser.invitationId, invitation: authInvitation })
+    .from(authUser)
+    .leftJoin(authInvitation, eq(authInvitation.id, authUser.invitationId))
+    .where(eq(authUser.id, id))
+  const [policy] = await db.select().from(authPolicy).where(eq(authPolicy.id, 'registration'))
+  const admissible = registration?.invitationId
+    ? registration.invitation && isInvitationAvailable(registration.invitation)
+    : policy?.publicRegistration
+  if (admissible) return
+  if (!token) throw new Error(UNAVAILABLE_INVITATION)
+  const invitationId = await registrationInvitationSql(db, token)
+  await db.update(authUser).set({ invitationId }).where(eq(authUser.id, id))
 }
 
 /** The migration trigger commits admission, financial identity and place consumption in one statement. */
@@ -141,6 +164,7 @@ async function assertNewFinancialEmailSql(db: Db, email: string): Promise<void> 
 }
 
 export const registrationInvitation = lift(registrationInvitationSql)
+export const assertAdmissible = lift(assertAdmissibleSql)
 export const admitVerifiedUser = lift(admitVerifiedUserSql)
 export const authenticatedPrincipal = lift(authenticatedPrincipalSql)
 export const createInvitation = lift(createInvitationSql)

@@ -204,7 +204,7 @@ export function createAuthentication(
           ],
         },
       },
-      accountCreatorPlugin(env),
+      accountCreatorPlugin(db, env),
       emailOTP({
         otpLength: 6,
         expiresIn: 600,

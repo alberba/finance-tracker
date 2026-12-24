@@ -1,14 +1,18 @@
-import type { AuthContext, BetterAuthPlugin } from 'better-auth'
+import { APIError, type AuthContext, type BetterAuthPlugin } from 'better-auth'
 import { createAuthMiddleware } from 'better-auth/api'
 import { parseCookies } from 'better-auth/cookies'
 import { symmetricDecodeJWT, symmetricEncodeJWT } from 'better-auth/crypto'
 import { revokeUnprovenAccountAccess } from 'better-auth/db'
+import type { Db } from '../../../db/client'
+import { runWithDb } from '../../../db/database'
+import { assertAdmissible } from '../../../db/repositories/authentication'
 import { publicOrigin } from '../public-origin'
 import type { RuntimeEnv } from '../runtime-env'
 
 const COOKIE = 'finance-account-creator'
 /** As long as the verification link. */
 const LIFETIME_SECONDS = 3600
+const VERIFICATION_PATHS = new Set(['/verify-email', '/email-otp/verify-email'])
 
 async function isCreator(context: AuthContext, userId: string, headers?: Headers) {
   const cookie = parseCookies(headers?.get('cookie') ?? '').get(COOKIE)
@@ -25,7 +29,7 @@ async function isCreator(context: AuthContext, userId: string, headers?: Headers
  * survives the verification only in the browser that created the account, which holds a cookie
  * bound to that user. Anyone else starts clean and is asked to choose a password.
  */
-export function accountCreatorPlugin(env: RuntimeEnv) {
+export function accountCreatorPlugin(db: Db, env: RuntimeEnv) {
   const revoked = new Set<string>()
   return {
     id: 'account-creator',
@@ -39,7 +43,27 @@ export function accountCreatorPlugin(env: RuntimeEnv) {
               { context } as Parameters<typeof revokeUnprovenAccountAccess>[0],
               user.id,
             )
-            revoked.add(user.id)
+          },
+        },
+        databaseHooks: {
+          account: {
+            delete: {
+              before: async ({ userId }, ctx) => {
+                if (!ctx || !VERIFICATION_PATHS.has(ctx.path)) return
+                // Nothing is dropped if the verification is going to be refused.
+                const invitation = parseCookies(ctx.headers?.get('cookie') ?? '').get(
+                  'finance-invitation',
+                )
+                try {
+                  await runWithDb(db, assertAdmissible(userId, invitation))
+                } catch {
+                  throw new APIError('FORBIDDEN', {
+                    message: 'La invitación ya no está disponible. Solicita otra.',
+                  })
+                }
+                revoked.add(userId)
+              },
+            },
           },
         },
         emailAndPassword: {
@@ -84,7 +108,7 @@ export function accountCreatorPlugin(env: RuntimeEnv) {
           }),
         },
         {
-          matcher: ({ path }) => path === '/verify-email' || path === '/email-otp/verify-email',
+          matcher: ({ path }) => VERIFICATION_PATHS.has(path ?? ''),
           handler: createAuthMiddleware(async (ctx) => {
             const userId = ctx.context.newSession?.user.id
             if (!userId || !revoked.delete(userId)) return

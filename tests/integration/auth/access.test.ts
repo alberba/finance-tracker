@@ -399,8 +399,8 @@ async function invite() {
   return { id, cookie: `finance-invitation=${token}` }
 }
 /** Signs up and returns the cookies that browser keeps. */
-async function signUp(email: string, password: string) {
-  const response = await post('/sign-up/email', { email, name: 'Name', password })
+async function signUp(email: string, password: string, cookie = '') {
+  const response = await post('/sign-up/email', { email, name: 'Name', password }, cookie)
   expect(response.status).toBe(200)
   return browserCookies(response)
 }
@@ -454,6 +454,22 @@ for (const [via, verify] of Object.entries(verifications)) {
     expect(await sessionEmail(verified)).toBe(email)
     expect(await announcesRevokedPassword(verified)).toBe(false)
     expect((await post('/sign-in/email', { email, password: FIRST_PASSWORD })).status).toBe(200)
+  })
+}
+
+for (const [via, verify] of Object.entries(verifications)) {
+  it(`verifying by ${via} with a revoked invitation changes nothing until there is a new one`, async () => {
+    const { revokeInvitation } = await import('../../../src/db/repositories/authentication')
+    const email = 'owner@example.com'
+    const invitation = await invite()
+    await signUp(email, FIRST_PASSWORD, invitation.cookie)
+    await runWithDb(database.db as unknown as Db, revokeInvitation(invitation.id))
+
+    expect((await verify(email, '')).status).toBe(403)
+
+    // 403: the password is right and the email is still unverified.
+    expect((await post('/sign-in/email', { email, password: FIRST_PASSWORD })).status).toBe(403)
+    expect(await sessionEmail(await verify(email, (await invite()).cookie))).toBe(email)
   })
 }
 
