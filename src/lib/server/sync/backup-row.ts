@@ -19,8 +19,12 @@ import {
 } from '../../../domain/investment/symbol-matching'
 import { isInvestmentSide, type InstrumentType } from '../../../scripts/types'
 import { nestOperation } from '../../operation'
-import { operationExchangeSchema } from './command-schemas'
-import type { ReadModelEntityType } from './command-schemas'
+import {
+  entityRowValidators,
+  operationExchangeSchema,
+  readOnlyEntityRowValidators,
+  type ReadModelEntityType,
+} from './command-schemas'
 
 export type BackupRow = Record<string, unknown>
 
@@ -46,6 +50,19 @@ export interface BackupRefs {
   /** Counts a nested child (an allocation, a balance) under its own key. */
   imported(key: string): void
   skipped(key: string): void
+}
+
+const rowValidators = { ...entityRowValidators, ...readOnlyEntityRowValidators }
+
+/**
+ * Whether the bootstrap could read the row a decoded backup row would become.
+ * One unreadable row leaves the whole account unable to load on any device,
+ * so the import skips it instead of writing it. The new id is not known yet.
+ */
+export function isReadableRow(entityType: ReadModelEntityType, input: object): boolean {
+  const { operation, ...fields } = input as BackupRow
+  return rowValidators[entityType].safeParse({ ...fields, tradeDetail: operation, id: 'new' })
+    .success
 }
 
 type DecodeEffect<A> = Effect.Effect<A, DatabaseError, Database>
@@ -169,7 +186,7 @@ export function decodeBackupOperation(
         type,
         provider: optionalString(value.provider),
         quoteSymbol: optionalString(value.quoteSymbol),
-        currency: optionalString(value.currency) ?? 'EUR',
+        currency: optionalString(value.currency) || 'EUR',
       })
       instrumentId = created.id
       if (exportedId) refs.instruments.set(exportedId, instrumentId)

@@ -78,7 +78,7 @@ describe('command-mapping (WP7b)', () => {
       await initSyncStore()
       await syncCreate('account', 'local-acc-1', {
         name: 'Cuenta',
-        kind: 'checking',
+        kind: 'cash',
         currency: 'EUR',
         openingBalance: 10,
       })
@@ -99,7 +99,7 @@ describe('command-mapping (WP7b)', () => {
       const badCreate = () =>
         syncCreateEffect('account', 'local-acc-bad', {
           name: 'Cuenta',
-          kind: 'checking',
+          kind: 'cash',
           currency: 'EUR',
           openingBalance: 10,
           // `entityCreateSchemas.account` doesn't declare this field.
@@ -174,7 +174,7 @@ describe('command-mapping (WP7b)', () => {
       await initSyncStore()
       await syncCreate('account', 'local-acc-2', {
         name: 'Original',
-        kind: 'checking',
+        kind: 'cash',
         currency: 'EUR',
         openingBalance: 0,
       })
@@ -254,7 +254,7 @@ describe('command-mapping (WP7b)', () => {
       await initSyncStore()
       await syncCreate('account', 'local-acc-4', {
         name: 'x',
-        kind: 'checking',
+        kind: 'cash',
         currency: 'EUR',
         openingBalance: 0,
       })
@@ -283,7 +283,7 @@ describe('command-mapping (WP7b)', () => {
       await initSyncStore()
       await syncCreate('account', 'pending-account', {
         name: 'Offline account',
-        kind: 'checking',
+        kind: 'cash',
         currency: 'EUR',
         openingBalance: 400,
       })
@@ -293,7 +293,7 @@ describe('command-mapping (WP7b)', () => {
 
         await syncCreate('account', 'pending-account', {
           name: 'Offline account',
-          kind: 'checking',
+          kind: 'cash',
           currency: 'EUR',
           openingBalance: 400,
         })

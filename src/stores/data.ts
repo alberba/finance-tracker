@@ -160,7 +160,7 @@ export const useDataStore = defineStore('data', () => {
     }
     showToast(
       result.value.skipped > 0
-        ? `JSON importado; ${result.value.skipped} elementos sin cuenta o categoría se omitieron. Recargando…`
+        ? `JSON importado; ${result.value.skipped} elementos sin cuenta o categoría, o con datos no válidos, se omitieron. Recargando…`
         : 'JSON importado correctamente. Recargando…',
     )
     carryImportThroughReload(result.value.skipped > 0 ? 'import-skipped' : 'import-complete')

@@ -15,7 +15,8 @@
  * `transactionId` is remapped to the imported movement (#656) instead of
  * keeping a dangling link. A row whose referenced parent was not in the
  * backup (or itself failed to import) is skipped and reported under
- * `skipped`, rather than failing the whole import; a fulfilled occurrence
+ * `skipped`, rather than failing the whole import, and so is a row the
+ * bootstrap could not read back (an unknown `kind`, month 13); a fulfilled occurrence
  * survives even when its rule was already deleted (#656).
  *
  * How each collection's row is decoded lives in its registry entry
@@ -63,6 +64,7 @@ import {
   asRows,
   instrumentTypeOf,
   isObject,
+  isReadableRow,
   optionalString,
   stringOr,
   type BackupRefs,
@@ -199,7 +201,7 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
             type,
             provider: optionalString(row.provider),
             quoteSymbol: optionalString(row.quoteSymbol),
-            currency: optionalString(row.currency) ?? 'EUR',
+            currency: optionalString(row.currency) || 'EUR',
           }),
         )
         if (typeof row.id === 'string') refs.instruments.set(row.id, created.id)
@@ -211,7 +213,7 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
         const { collection, backup } = SYNC_ENTITY_REGISTRY[entityType]
         for (const row of asRows(body[collection])) {
           const input = await runServer(tx, backup.decode(row, refs))
-          if (!input) {
+          if (!input || !isReadableRow(entityType, input)) {
             bump(skipped, collection)
             continue
           }
@@ -227,7 +229,7 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
         const { collection, backup } = READ_ONLY_ENTITY_REGISTRY[entityType]
         for (const row of asRows(body[collection])) {
           const input = await runServer(tx, backup.decode(row, refs))
-          if (!input) {
+          if (!input || !isReadableRow(entityType, input)) {
             bump(skipped, collection)
             continue
           }
