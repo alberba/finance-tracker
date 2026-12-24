@@ -83,7 +83,7 @@ function undo(): void {
     <span class="min-w-0">{{ message }}</span>
     <button
       type="button"
-      class="neon-undo-action outline-bg rounded-pill px-group min-h-11 shrink-0 text-[15px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2"
+      class="text-bg outline-bg rounded-pill px-group min-h-11 shrink-0 text-[15px] font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
       @click="undo"
     >
       Deshacer
@@ -94,9 +94,5 @@ function undo(): void {
 <style scoped>
 .neon-undo {
   box-shadow: 0 12px 30px -10px oklch(0% 0 none / 0.6);
-}
-
-.neon-undo-action {
-  color: color-mix(in oklch, var(--color-accent), black 30%);
 }
 </style>

@@ -163,6 +163,10 @@ test('en una pantalla estrecha los importes caben aunque el botón de meses anti
     { id: 'e2e-estrecho', type: 'expense', amount: 1234.56, date: '2026-03-12' },
     { id: 'e2e-antiguo', type: 'expense', amount: 5, date: '2025-09-12' },
   ])
+  const title = page.locator('[data-bar-title]')
+  await expect(title).toHaveText('Movimientos')
+  expect(await title.evaluate((item) => item.scrollWidth - item.clientWidth)).toBe(0)
+
   const older = section(page).getByRole('button', { name: /^Ver .* y anteriores/ })
   await expect(older).toBeVisible()
 
@@ -170,4 +174,22 @@ test('en una pantalla estrecha los importes caben aunque el botón de meses anti
     const box = (await item.boundingBox())!
     expect(box.x + box.width).toBeLessThanOrEqual(320)
   }
+})
+
+test('entrar en selección retira el aviso de «Deshacer», que taparía su barra', async ({
+  page,
+  tracker,
+}) => {
+  await addMovements(page, tracker, [
+    { id: 'e2e-borrado', type: 'expense', amount: 30, date: '2026-03-12' },
+    { id: 'e2e-elegido', type: 'expense', amount: 20, date: '2026-03-12' },
+  ])
+  await row(page, 'e2e-borrado').click()
+  await sheet(page, 'e2e-borrado').getByRole('button', { name: 'Eliminar' }).click()
+  const notice = page.locator('[data-undo-toast]')
+  await expect(notice).toBeVisible()
+
+  await section(page).getByRole('button', { name: 'Seleccionar e2e-elegido' }).click()
+  await expect(section(page).locator('[data-bulk-bar]')).toBeVisible()
+  await expect(notice).toBeHidden({ timeout: 2000 })
 })
