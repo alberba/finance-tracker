@@ -129,15 +129,18 @@ test.describe('Datos', () => {
     await tracker.openData()
     await section(page).getByRole('button', { name: 'Empezar de cero' }).click()
     const confirmation = section(page).getByRole('alertdialog')
-    await expect(confirmation).toContainText(
-      'Se borrarán todos tus datos y las claves de tus conexiones. Antes, descarga una copia.',
-    )
+    await expect(confirmation).toContainText('Se borran tus datos y tus conexiones.')
     const download = page.waitForEvent('download')
     await confirmation.getByRole('button', { name: 'Descargar copia' }).click()
     const backup = testInfo.outputPath('copia.json')
     await (await download).saveAs(backup)
 
-    await expect(confirmation).toContainText('Comprueba que la copia se ha descargado')
+    await expect(confirmation).toContainText('Compruébala antes de borrar')
+
+    // Letting go early deletes nothing.
+    const erase = confirmation.getByRole('button', { name: 'Mantén pulsado para borrar' })
+    await erase.click()
+    await expect(erase).toBeEnabled()
 
     // Another device adds something: that copy is no longer good enough to delete.
     const added = await page.request.post('/api/sync', {
@@ -154,14 +157,14 @@ test.describe('Datos', () => {
       },
     })
     expect(added.ok(), await added.text()).toBe(true)
-    await confirmation.getByRole('button', { name: 'Borrar todo' }).click()
+    await erase.click({ delay: 2_000 })
     await expect(confirmation).toContainText('Algo ha cambiado desde la copia')
 
     const secondDownload = page.waitForEvent('download')
     await confirmation.getByRole('button', { name: 'Descargar copia' }).click()
     await (await secondDownload).saveAs(backup)
     const reloaded = page.waitForEvent('framenavigated', (frame) => frame === page.mainFrame())
-    await confirmation.getByRole('button', { name: 'Borrar todo' }).click()
+    await erase.click({ delay: 2_000 })
     await reloaded
     await expect(page.locator('html[data-finance-ready="true"]')).toBeVisible()
 

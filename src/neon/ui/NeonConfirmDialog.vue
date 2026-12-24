@@ -10,22 +10,16 @@ import NeonButton from './NeonButton.vue'
 // <dialog> with the consequence in the default slot, «Cancelar» and the
 // action in --color-loss. Without `confirmLabel` there is nothing to confirm:
 // it only explains, and «Entendido» closes it. Escape and a press on the scrim
-// cancel; focus goes back to what opened it. With `staysOpen` the action leads
-// to another step: whoever opened it changes the title, or closes it.
-const props = withDefaults(
-  defineProps<{
-    title: string
-    confirmLabel?: string
-    /** What stands in the way, folded: only whoever asks reads the breakdown. */
-    uses?: Array<{ label: string; count: number }>
-    /** False for a step that deletes nothing yet. */
-    danger?: boolean
-    /** The action is under way: neither it nor closing answers. */
-    busy?: boolean
-    staysOpen?: boolean
-  }>(),
-  { danger: true },
-)
+// cancel; focus goes back to what opened it. The `actions` slot replaces both
+// buttons, for an action in several steps: whoever opened it changes the title.
+const props = defineProps<{
+  title: string
+  confirmLabel?: string
+  /** What stands in the way, folded: only whoever asks reads the breakdown. */
+  uses?: Array<{ label: string; count: number }>
+  /** The action is under way: closing does not answer. */
+  busy?: boolean
+}>()
 
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ confirm: [] }>()
@@ -71,7 +65,7 @@ function onCancel(event: Event): void {
 }
 
 function confirm(): void {
-  if (!props.staysOpen) open.value = false
+  open.value = false
   emit('confirm')
 }
 </script>
@@ -117,20 +111,12 @@ function confirm(): void {
           </template>
         </dl>
       </details>
-      <div class="gap-sibling pbs-item flex flex-wrap justify-end">
-        <NeonButton :disabled="busy" @click="cancel">
-          {{ confirmLabel ? 'Cancelar' : 'Entendido' }}
-        </NeonButton>
-        <NeonButton
-          v-if="confirmLabel"
-          :danger="danger"
-          :disabled="busy"
-          :aria-busy="busy"
-          @click="confirm"
-        >
-          {{ confirmLabel }}
-        </NeonButton>
-      </div>
+      <slot name="actions" :cancel="cancel">
+        <div class="gap-sibling pbs-item flex flex-wrap justify-end">
+          <NeonButton @click="cancel">{{ confirmLabel ? 'Cancelar' : 'Entendido' }}</NeonButton>
+          <NeonButton v-if="confirmLabel" danger @click="confirm">{{ confirmLabel }}</NeonButton>
+        </div>
+      </slot>
     </div>
   </dialog>
 </template>

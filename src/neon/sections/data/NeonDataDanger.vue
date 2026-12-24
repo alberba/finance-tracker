@@ -4,10 +4,11 @@ import { computed, ref } from 'vue'
 import { useDataStore } from '../../../stores/data'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonConfirmDialog from '../../ui/NeonConfirmDialog.vue'
+import NeonHoldButton from '../../ui/NeonHoldButton.vue'
 
 // «Zona peligrosa» (artboard «Datos · 2560 px»): a dashed line, the only one
 // that can delete everything. «Empezar de cero» asks in two steps, in the same
-// dialog: download a copy, and delete once the user has it.
+// dialog: download a copy, and hold to delete once the user has it.
 const dataStore = useDataStore()
 const confirming = ref(false)
 const working = ref(false)
@@ -16,21 +17,13 @@ const backupRevision = ref<number | null>(null)
 const outdated = ref(false)
 
 const step = computed(() => {
-  if (backupRevision.value !== null) {
-    return {
-      title: '¿Borrar todos tus datos?',
-      message: 'Comprueba que la copia se ha descargado: sin ella no podrás recuperarlos.',
-      confirmLabel: 'Borrar todo',
-      danger: true,
-    }
-  }
+  if (backupRevision.value !== null)
+    return { title: 'Copia descargada', message: 'Compruébala antes de borrar.' }
   return {
     title: '¿Empezar de cero?',
     message: outdated.value
       ? 'Algo ha cambiado desde la copia: consérvala y descarga otra.'
-      : 'Se borrarán todos tus datos y las claves de tus conexiones. Antes, descarga una copia.',
-    confirmLabel: 'Descargar copia',
-    danger: false,
+      : 'Se borran tus datos y tus conexiones.',
   }
 })
 
@@ -62,16 +55,25 @@ async function advance(): Promise<void> {
     <h2 id="data-danger-title" class="text-block-title font-sans font-extrabold">Zona peligrosa</h2>
     <NeonButton id="start-fresh" danger class="-me-group" @click="open">Empezar de cero</NeonButton>
 
-    <NeonConfirmDialog
-      v-model:open="confirming"
-      :title="step.title"
-      :confirm-label="step.confirmLabel"
-      :danger="step.danger"
-      :busy="working"
-      stays-open
-      @confirm="advance"
-    >
+    <NeonConfirmDialog v-model:open="confirming" :title="step.title" :busy="working">
       {{ step.message }}
+      <template #actions="{ cancel }">
+        <div class="gap-bond pbs-bond grid">
+          <NeonButton
+            v-if="backupRevision === null"
+            variant="primary"
+            :disabled="working"
+            :aria-busy="working"
+            @click="advance"
+          >
+            Descargar copia
+          </NeonButton>
+          <NeonHoldButton v-else :disabled="working" :aria-busy="working" @confirm="advance">
+            Mantén pulsado para borrar
+          </NeonHoldButton>
+          <NeonButton :disabled="working" @click="cancel">Cancelar</NeonButton>
+        </div>
+      </template>
     </NeonConfirmDialog>
   </section>
 </template>
