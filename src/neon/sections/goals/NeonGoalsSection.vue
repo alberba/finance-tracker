@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { getCategoriesForType } from '../../../domain/transactions/categories'
 import { useScreenDiagnostic } from '../../reports/use-report-diagnostic'
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
 import { useMediaQuery } from '../../../composables/useMediaQuery'
 import { savingGoals } from '../../../lib/goals'
@@ -27,6 +27,7 @@ import {
   yearMonth,
   selectedGoal,
   wholeEuros,
+  type GoalPlan,
 } from './view-model'
 
 // Objetivos (artboard «Objetivos · 2560 px», #441): one
@@ -126,21 +127,21 @@ function saveSplit(amounts: Record<string, number>): void {
   splitOpen.value = false
 }
 
-// The form panel keeps the goal it shows while it slides out.
+// The form panel shows the goal as it was on opening, also while it slides out
+// after the goal is deleted.
 const formOpen = ref(false)
-const formGoal = ref<string | null>(null)
-const formPlan = computed(() => plans.value.find((plan) => plan.id === formGoal.value) ?? null)
+const formPlan = shallowRef<GoalPlan | null>(null)
 const formFree = computed(() =>
   saving.value > 0
     ? freeSaving(
         saving.value,
-        plans.value.filter((plan) => plan.id !== formGoal.value),
+        plans.value.filter((plan) => plan.id !== formPlan.value?.id),
       )
     : null,
 )
 
 function openForm(id: string | null): void {
-  formGoal.value = id
+  formPlan.value = plans.value.find((plan) => plan.id === id) ?? null
   formOpen.value = true
 }
 
@@ -157,18 +158,17 @@ function update(id: string, input: Omit<Goal, 'id' | 'key'>): void {
 }
 
 const removeOpen = ref(false)
-let removing: string | null = null
 
 function remove(): void {
-  removing = formGoal.value
+  const id = formPlan.value?.id
+  // Another tab may have deleted it meanwhile.
+  if (id && plans.value.some((plan) => plan.id === id)) goalsStore.removeSavingGoal(id)
   formOpen.value = false
 }
 
-/** Removes the goal once its panel is out, so the panel shows it until then. */
+/** Editing or deleting a goal can take away the button that opened its panel. */
 function onFormClosed(): void {
-  if (!removing) return
-  goalsStore.removeSavingGoal(removing)
-  removing = null
+  if (!formPlan.value) return
   focusAfterUpdate(plans.value.length ? '[data-goal-edit]' : '[data-goal-new]')
 }
 </script>

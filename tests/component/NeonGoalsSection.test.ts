@@ -72,7 +72,8 @@ describe('Objetivos: eliminar un objetivo', () => {
 
     await button('Eliminar').trigger('click')
     await button('Eliminar objetivo', confirmation).trigger('click')
-    await vi.waitFor(() => expect(goalNames()).toEqual([]))
+    // At once: leaving the section while the panel slides out must not keep it.
+    expect(goalNames()).toEqual([])
   })
 
   it('el panel sigue mostrando el objetivo mientras se cierra', async () => {
@@ -123,23 +124,48 @@ describe('Objetivos: aportación al editar', () => {
   })
 })
 
+/** A second goal, due later, on the desktop frame or below it. */
+function mountTwoGoals(desktop: boolean) {
+  wrapper.unmount()
+  vi.stubGlobal('matchMedia', () => ({
+    matches: desktop,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }))
+  useFinancialStateStore().commitState((draft) => {
+    draft.goals.push({
+      ...COCHE,
+      id: 'viaje',
+      key: 'saving:viaje',
+      name: 'Viaje',
+      targetYear: 2029,
+    })
+  })
+  mountSection()
+}
+
 describe('Objetivos: sitio del panel en el orden de lectura', () => {
   it.each([
-    { frame: 'escritorio', matches: true, order: ['Coche', 'Viaje', 'panel'] },
-    { frame: 'móvil', matches: false, order: ['Coche', 'panel', 'Viaje'] },
-  ])('en $frame', ({ matches, order }) => {
-    wrapper.unmount()
-    vi.stubGlobal('matchMedia', () => ({
-      matches,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    }))
-    useFinancialStateStore().commitState((draft) => {
-      draft.goals.push({ ...COCHE, id: 'viaje', key: 'saving:viaje', name: 'Viaje' })
-    })
-    mountSection()
-
+    { frame: 'escritorio', desktop: true, order: ['Coche', 'Viaje', 'panel'] },
+    { frame: 'móvil', desktop: false, order: ['Coche', 'panel', 'Viaje'] },
+  ])('en $frame', ({ desktop, order }) => {
+    mountTwoGoals(desktop)
     const items = wrapper.findAll('[data-goal-column], [data-goal-selected]')
     expect(items.map((item) => item.attributes('data-goal-column') ?? 'panel')).toEqual(order)
+  })
+
+  it('al guardar un cambio que reordena los objetivos, el foco vuelve a «Editar»', async () => {
+    mountTwoGoals(true)
+    await wrapper.get('[data-goal-column="Viaje"]').trigger('click')
+    const edit = button('Editar').element as HTMLElement
+    edit.focus()
+    await button('Editar').trigger('click')
+    await button('6 meses').trigger('click')
+    await wrapper.get('form#neon-goal-form').trigger('submit')
+
+    await vi.waitFor(() => {
+      expect(edit.isConnected).toBe(false)
+      expect(document.activeElement?.hasAttribute('data-goal-edit')).toBe(true)
+    })
   })
 })
