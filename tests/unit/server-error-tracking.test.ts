@@ -6,6 +6,7 @@ const sentry = vi.hoisted(() => ({ captureException: vi.fn(), withScope: vi.fn()
 
 vi.mock('@sentry/node', () => sentry)
 
+import { DrizzleQueryError } from 'drizzle-orm/errors'
 import { reportApiRouteFailure } from '../../src/lib/server/error-tracking'
 
 type ScopeHandler = (scope: { setTag: ReturnType<typeof vi.fn> }) => void
@@ -43,6 +44,27 @@ describe('reportApiRouteFailure', () => {
 
     expect(sentry.captureException).toHaveBeenCalledTimes(1)
     expect(sentry.captureException).toHaveBeenCalledWith(error)
+  })
+
+  it('manda la causa de una consulta fallida, sin los parámetros que lleva su mensaje', () => {
+    const cause = new Error('no such table: auth_session')
+    const error = new DrizzleQueryError('select ?', ['token-de-sesion'], cause)
+
+    reportApiRouteFailure(error, { route: '/', status: 500 })
+
+    expect(sentry.captureException).toHaveBeenCalledExactlyOnceWith(cause)
+  })
+
+  it('sin la petición, el evento no lleva la URL ni su token de invitación', () => {
+    const addEventProcessor = vi.fn()
+    sentry.withScope.mockImplementation((handler: (scope: unknown) => void) =>
+      handler({ setTag, addEventProcessor }),
+    )
+
+    reportApiRouteFailure(routeError(), { route: '/login', status: 500, withoutRequest: true })
+
+    const event = { request: { url: 'https://app.example.test/login?invitation=secreto' } }
+    expect(addEventProcessor.mock.calls[0]?.[0](event)).toEqual({})
   })
 
   it('no relanza si el SDK falla al reportar, y deja el fallo en el log', () => {

@@ -11,6 +11,12 @@ const { getDb, createAuthentication, authenticatedPrincipal, resolvePrincipal } 
   }),
 )
 
+const captureException = vi.hoisted(() => vi.fn())
+vi.mock('@sentry/node', () => ({
+  captureException,
+  withScope: (run: (scope: unknown) => void) =>
+    run({ setTag: () => {}, addEventProcessor: () => {} }),
+}))
 vi.mock('../../src/db/client', () => ({ getDb }))
 vi.mock('../../src/db/repositories/authentication', () => ({ authenticatedPrincipal }))
 vi.mock('../../src/lib/server/auth/better-auth', () => ({ createAuthentication }))
@@ -209,6 +215,23 @@ describe('authentication middleware', () => {
 
     const forged = (await onRequest(request('https://evil.example.test'), makeNext())) as Response
     expect(forged.status).toBe(403)
+  })
+
+  it.each([
+    ['a private page', 'https://app.example.test/'],
+    ['the login page', 'https://app.example.test/login'],
+  ])('reports a render failure on %s and answers with an error page', async (_case, url) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    setSession({ id: 'auth-user', emailVerified: true })
+    const failure = new Error('render failed')
+    const next = vi.fn(() => Promise.reject(failure)) as unknown as Parameters<typeof onRequest>[1]
+
+    const response = (await onRequest(makeContext({ url }), next)) as Response
+
+    expect(response.status).toBe(500)
+    expect(response.headers.get('Content-Type')).toContain('text/html')
+    expect(response.headers.get('Cache-Control')).toBe('no-store')
+    expect(captureException).toHaveBeenCalledExactlyOnceWith(failure)
   })
 
   it('rejects cross-site API mutations before authentication', async () => {

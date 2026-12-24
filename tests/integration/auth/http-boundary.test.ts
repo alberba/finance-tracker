@@ -69,7 +69,7 @@ async function login(email: string) {
   }
 }
 async function api(path: string, cookie: string, headerIdentity?: string, body?: unknown) {
-  const headers = new Headers({ cookie })
+  const headers = new Headers({ cookie, accept: 'text/html' })
   if (headerIdentity) headers.set('X-Finance-User-Id', headerIdentity)
   if (body) {
     headers.set('content-type', 'application/json')
@@ -136,6 +136,19 @@ it('rejects a revoked session at the financial API boundary', async () => {
     }),
   )
   expect((await api('/api/session', cookie)).status).toBe(401)
+})
+it('answers a database failure with a 500, never as an expired session', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const { cookie } = await login('outage@example.com')
+  database.sqlite.exec('ALTER TABLE auth_session RENAME TO broken')
+
+  const request = await api('/api/session', cookie)
+  expect(request.status).toBe(500)
+  expect(request.headers.get('Content-Type')).toBe('application/json')
+
+  const page = await api('/', cookie)
+  expect(page.status).toBe(500)
+  expect(page.headers.get('Content-Type')).toContain('text/html')
 })
 it('renews an active session and expires an inactive one', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
