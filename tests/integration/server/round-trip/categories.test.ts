@@ -31,8 +31,8 @@ describe('round trip: categorías por id', () => {
     const settings = useSettingsStore()
     settings.addEntity('cash', 'Revolut', '100')
     const accountId = useFinancialStateStore().state.accounts[0].id
-    const expense = settings.addCategory('expense', 'Ocio')
-    const saving = settings.addCategory('saving', 'Colchón')
+    const expense = await settings.addCategory('expense', 'Ocio')
+    const saving = await settings.addCategory('saving', 'Colchón')
     expect(expense).not.toBeNull()
     expect(saving).not.toBeNull()
 
@@ -63,8 +63,8 @@ describe('round trip: categorías por id', () => {
 
     // Reboot left a fresh Pinia: re-import the stores against it.
     const freshSettings = (await import('../../../../src/stores/settings')).useSettingsStore()
-    expect(freshSettings.renameCategory(expense!.id, 'Tiempo libre')).toBe(true)
-    expect(freshSettings.renameCategory(saving!.id, 'Colchón de emergencia')).toBe(true)
+    expect(await freshSettings.renameCategory(expense!.id, 'Tiempo libre')).toBe(true)
+    expect(await freshSettings.renameCategory(saving!.id, 'Colchón de emergencia')).toBe(true)
 
     const reloaded = await trip.reload()
     const renamed = categoriesOfKind(reloaded.categories, 'expense').find(
@@ -86,7 +86,7 @@ describe('round trip: categorías por id', () => {
     const { useSettingsStore } = await import('../../../../src/stores/settings')
     const settings = useSettingsStore()
     settings.addCategory('expense', 'Ocio')
-    const transporte = settings.addCategory('expense', 'Transporte')
+    const transporte = await settings.addCategory('expense', 'Transporte')
     await trip.reload()
 
     const freshSettings = (await import('../../../../src/stores/settings')).useSettingsStore()
@@ -140,11 +140,17 @@ describe('round trip: categorías por id', () => {
       return (await import('../../../../src/stores/settings')).useSettingsStore()
     }
 
+    /** Does not wait for it to be saved: what comes next has to work while it is on its way. */
+    function addPets(settings: Awaited<ReturnType<typeof openSettings>>): string {
+      void settings.addCategory('expense', 'Mascotas')
+      return settings.viewModel.expenseCategories.find(({ name }) => name === 'Mascotas')!.id
+    }
+
     it.each(moments)('subirla, %s', async (_moment, during) => {
       const settings = await openSettings()
       let id = ''
       await during(
-        () => (id = settings.addCategory('expense', 'Mascotas')!.id),
+        () => (id = addPets(settings)),
         () => settings.reorderCategory('expense', id, 'up'),
       )
 
@@ -161,7 +167,7 @@ describe('round trip: categorías por id', () => {
       const settings = await openSettings()
       let id = ''
       await during(
-        () => (id = settings.addCategory('expense', 'Mascotas')!.id),
+        () => (id = addPets(settings)),
         () => settings.removeCategory(id),
       )
 

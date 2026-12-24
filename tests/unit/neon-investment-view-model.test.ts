@@ -5,6 +5,8 @@ import { twrSeries } from '../../src/domain/investment/contributions'
 import { diagnosePositions } from '../../src/neon/sections/investment/position-diagnostic'
 import type { Month } from '../../src/lib/month'
 import {
+  CHART_HEIGHT,
+  COMPACT_HEIGHT,
   compactChart,
   coverCards,
   dropRows,
@@ -95,6 +97,16 @@ function portfolio(overrides: Record<string, unknown> = {}): State {
 const simple = (state = portfolio(), month = 3 as Month) =>
   buildInvestmentDashboardViewModel(state, month, 'simple')
 
+/** 2.400 € went in and, in March, a sale took out 5.000 €: 2.600 € more than was put in. */
+const withdrawn = () => {
+  const sale = { ...buy('t4', 'Fondos', '2026-03-10', 10, 500, 'VWCE'), side: 'sell' as const }
+  const { transactions } = portfolio()
+  return simple(portfolio({ transactions: [...transactions, { ...sale, amount: -5000 }] }))
+}
+
+/** The heights a path goes through. */
+const ys = (d: string) => [...d.matchAll(/ (-?[\d.]+)(?= L|$)/g)].map(([, y]) => Number(y))
+
 it('distinguishes broker movements grouped into one row from an asset outside the selected period', () => {
   const state = portfolio({
     accounts: [
@@ -180,6 +192,17 @@ describe('portfolioChart', () => {
     expect(grid.at(-1)?.text).toMatch(/^[\d.]+\u00a0€$/)
   })
 
+  it('con más retirado que aportado, las dos líneas y el cero caben en el marco', () => {
+    const chart = portfolioChart(withdrawn(), 'simple', [], null)
+    const heights = chart.lines.flatMap(({ d }) => ys(d))
+    const tops = chart.grid.map(({ top }) => (top / 100) * CHART_HEIGHT)
+
+    expect(chart.ends.at(-1)).toMatchObject({ name: 'Has puesto', figure: '−2.600,00\u00a0€' })
+    expect(chart.grid.some(({ value }) => value === 0)).toBe(true)
+    expect(Math.max(...heights)).toBeLessThanOrEqual(Math.max(...tops) + 0.1)
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(Math.min(...tops) - 0.1)
+  })
+
   it('en TWR dibuja solo la rentabilidad acumulada, con la línea del cero', () => {
     const vm = buildInvestmentDashboardViewModel(portfolio(), 3, 'twr')
     const chart = portfolioChart(vm, 'twr', [0, 4, 9, 20], null)
@@ -202,6 +225,11 @@ describe('compactChart', () => {
     expect(chart.months.map((month) => month.text)).toEqual(['ene', 'feb', 'mar'])
     expect(chart.points).toHaveLength(4)
     expect(chart.label).toBe(portfolioChart(simple(), 'simple', [], null).label)
+  })
+
+  it('con más retirado que aportado, las dos líneas caben en el marco', () => {
+    const chart = compactChart(withdrawn(), 'simple', [])
+    expect(Math.max(...chart.lines.flatMap(({ d }) => ys(d)))).toBeLessThanOrEqual(COMPACT_HEIGHT)
   })
 
   it('en TWR dibuja una sola línea', () => {

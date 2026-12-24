@@ -39,6 +39,8 @@ it('rejects a verified new registration without an invitation', async () => {
     otp: codes.get('new@example.com'),
   })
   expect(response.status).toBe(403)
+  // The client shows a refusal as it comes only when it is marked as ours.
+  expect(await response.json()).toMatchObject({ message: expect.any(String), own: true })
 })
 
 it('admits verified users with an invitation and preserves the financial principal', async () => {

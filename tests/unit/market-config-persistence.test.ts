@@ -86,7 +86,7 @@ it('al cambiar el ticker lo guarda en el catálogo y conserva el símbolo visibl
     }
   })
 
-  expect(market.setQuoteTicker(instrument.id, 'ie00b03hd191')).toBe(true)
+  expect(await market.setQuoteTicker(instrument.id, 'ie00b03hd191')).toBe(true)
 
   await vi.waitFor(() => {
     expect(persisted.at(-1)).toMatchObject({

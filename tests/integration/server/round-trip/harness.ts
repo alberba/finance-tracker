@@ -448,7 +448,7 @@ export async function addLinkInstrument(): Promise<string> {
   const { useMarketStore } = await import('../../../../src/stores/market')
   const market = useMarketStore()
   expect(
-    market.addInstrument({
+    await market.addInstrument({
       type: 'etf',
       symbol: 'LINK',
       market: '',

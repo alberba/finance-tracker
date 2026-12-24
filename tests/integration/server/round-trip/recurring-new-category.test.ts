@@ -58,8 +58,8 @@ afterEach(() => {
 })
 
 /** The pending becomes a crypto purchase in a category created in this same offline session. */
-function confirmAsNewCategoryInvestment() {
-  const category = useSettingsStore().addCategory('investment', 'Cripto')!
+async function confirmAsNewCategoryInvestment() {
+  const category = (await useSettingsStore().addCategory('investment', 'Cripto'))!
   return useRecurringStore().confirmPending(pendingId, {
     type: 'investment',
     accountId: BROKER_ID,
