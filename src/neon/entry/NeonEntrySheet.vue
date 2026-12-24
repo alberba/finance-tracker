@@ -145,6 +145,8 @@ const fieldError = useFieldError({
   units: () => form.units,
   unitPrice: () => form.unitPrice,
 })
+// Another type asks for other fields: the refused one may no longer be there.
+watch(() => form.type, fieldError.clear, { flush: 'sync' })
 
 function decideInvestmentSetup(): void {
   // Opened on an account, that one will do even when it is archived.
@@ -756,10 +758,11 @@ const labelClass = ENTRY_LABEL_CLASS
           >
             {{ dateLine }}
           </p>
-          <!-- The figure is the screen: centred, and it shrinks as it grows. -->
+          <!-- The figure is the screen: centred, and it shrinks as it grows. The input clips
+               its last digit with a tighter tracking. -->
           <label
             ref="figureLine"
-            class="font-display pbs-sibling gap-x-bond flex h-[calc(44px*1.1+0.75rem)] w-full [scrollbar-width:none] items-center [justify-content:safe_center] overflow-x-auto leading-[1.1] font-semibold tracking-[-0.06em] tabular-nums *:shrink-0"
+            class="font-display pbs-sibling gap-x-bond flex h-[calc(44px*1.1+0.75rem)] w-full [scrollbar-width:none] items-center [justify-content:safe_center] overflow-x-auto leading-[1.1] font-semibold tracking-[-0.025em] tabular-nums *:shrink-0"
             :class="
               figureClipped && '[mask-image:linear-gradient(to_right,transparent,black_3rem)]'
             "

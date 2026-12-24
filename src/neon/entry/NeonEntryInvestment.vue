@@ -243,6 +243,8 @@ const fieldError = useFieldError({
   units: () => form.units,
   unitPrice: () => form.unitPrice,
 })
+// An opening may do without the price a purchase was refused for.
+watch(() => form.side, fieldError.clear)
 
 /** Saves the operation; the store says what is missing when it cannot. */
 function save(): boolean {

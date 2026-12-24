@@ -145,6 +145,25 @@ describe('NeonEntrySheet', () => {
     await amount.setValue('5')
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
     expect(amount.attributes('aria-invalid')).toBeUndefined()
+
+    // Another type has other fields: the error does not stay behind.
+    await amount.setValue('')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    await wrapper.get('[data-entry-type="investment"]').trigger('click')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+
+    // Nor does it wait for the next opening.
+    await wrapper.get('[data-entry-type="expense"]').trigger('click')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    await wrapper.get('[aria-label="Cerrar"]').trigger('click')
+    await nextTick()
+    useEntrySheet().openEntrySheet()
+    await nextTick()
+    await nextTick()
+    await nextTick()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 
   it('never offers the origin account as destination of a saving', async () => {
@@ -238,6 +257,18 @@ describe('NeonEntrySheet: compra desde Inversión', () => {
     await wrapper.get('[name="units"]').setValue('2')
     await wrapper.get('[name="unitPrice"]').setValue('100')
   }
+
+  it('al pasar a «Apertura» se va el error del precio, que ahí no hace falta', async () => {
+    const wrapper = await openSheet()
+    await fillPurchase(wrapper, 'eth')
+    await wrapper.get('[name="unitPrice"]').setValue('')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.get('[role="alert"]').text()).toBe('Indica el precio.')
+
+    const opening = wrapper.findAll('[role="radio"]').find((item) => item.text() === 'Apertura')!
+    await opening.trigger('click')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
 
   it('pide la cuenta de inversión y propone la del instrumento del símbolo', async () => {
     const wrapper = await openSheet()
