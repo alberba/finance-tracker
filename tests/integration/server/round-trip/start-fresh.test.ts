@@ -466,6 +466,40 @@ describe('round trip: empezar de cero', () => {
       expect(await accounts()).toMatchObject([{ name: 'De antes', openingBalance: 77 }])
     })
 
+    it('un movimiento sin enviar que se edita después del vaciado se conserva', async () => {
+      const { useMovementsStore } = await import('../../../../src/stores/movements')
+      const { useSettingsStore } = await import('../../../../src/stores/settings')
+      const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
+      await noteOffline('De antes')
+      const account = useFinancialStateStore().accounts.find(({ name }) => name === 'De antes')!
+      const movement = {
+        date: '2026-03-12',
+        month: 3,
+        type: 'expense',
+        accountId: account.id,
+        categoryId: null,
+        description: 'Cena',
+        amount: 20,
+      } as const
+      useMovementsStore().addTransaction(movement)
+      await vi.waitFor(async () => expect(await trip.pending()).toHaveLength(2))
+      const { id } = useFinancialStateStore().transactions.find(
+        ({ description }) => description === 'Cena',
+      )!
+      await wipeElsewhere()
+      // Its account is edited too: without one, the server would refuse the movement.
+      useSettingsStore().updateEntityField(account.id, 'openingBalance', '77')
+      useMovementsStore().saveEdit(id, { ...movement, amount: '20', description: 'Cena editada' })
+      await vi.waitFor(async () =>
+        expect(JSON.stringify(await trip.pending())).toMatch(/77.*Cena editada/),
+      )
+      trip.setOffline(false)
+
+      await trip.reload()
+
+      expect(await movements()).toMatchObject([{ description: 'Cena editada' }])
+    })
+
     it('restaurar la copia tras vaciar conserva todo lo que esperaba', async () => {
       const copy = await (await callServer('/api/data/export')).text()
       await noteOffline('De antes')
