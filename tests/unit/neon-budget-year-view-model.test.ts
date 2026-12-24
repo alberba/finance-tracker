@@ -12,6 +12,7 @@ import {
   deviationTone,
   isChange,
   moveCursor,
+  monthlyPlan,
   navigation,
   parseDraft,
   planFigures,
@@ -180,7 +181,7 @@ describe('yearSummary', () => {
     const figures = yearSummary('expense', expense, 2026, vm.currentMonth)
 
     expect(figures[0].value).toContain('4.800,00')
-    expect(figures[0].note).toBe('unos 400 € al mes')
+    expect(monthlyPlan(expense)).toBe('unos 400 €')
     expect(figures[1].value).toContain('850,50')
     expect(figures[2].value).toContain('3.949,50')
     // Comida: -20 +20.5; Ocio: 0 on Jan, -100 on the other closed months.

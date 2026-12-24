@@ -175,6 +175,13 @@ test.describe('Presupuesto', () => {
   test('planifica los doce meses de una categoría desde su panel', async ({ page, tracker }) => {
     await tracker.openBudget()
     await section(page).getByRole('button', { name: 'Ver el año' }).click()
+
+    const legend = section(page).getByRole('button', { name: 'Cómo se lee' })
+    await legend.click()
+    await expect(section(page).getByRole('dialog', { name: 'Cómo se lee' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(legend).toBeFocused()
+
     await section(page).getByRole('button', { name: 'Plan de Ocio para el año' }).click()
 
     const panel = page.getByRole('dialog', { name: 'Ocio' })
