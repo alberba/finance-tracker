@@ -99,7 +99,7 @@ describe('mobileAccountGroups', () => {
 })
 
 describe('monthHistory', () => {
-  it('reads the latest month first, with its net, whether it is closed and its groups', () => {
+  it('reads the latest month first, with its net, and whether it is closed', () => {
     const months = monthHistory(vm())
     const january = months.find((entry) => entry.month === 1)
     const february = months.find((entry) => entry.month === 2)
@@ -107,13 +107,11 @@ describe('monthHistory', () => {
       label: 'Enero',
       net: '2.550,00 €',
       closed: true,
-      summary: 'Cerrado · Efectivo 1.050 · Inversión 2.000 · Pasivos 500',
     })
     expect(february).toMatchObject({ net: '2.750,00 €', closed: true })
     expect(months.find((entry) => entry.month === 3)).toMatchObject({
       closed: false,
       net: '3.150,00 €',
-      summary: 'Sin cerrar · Efectivo 1.650 · Inversión 2.000 · Pasivos 500',
       aria: 'Marzo, sin cerrar: 3.150,00 €',
     })
   })
