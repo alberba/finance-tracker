@@ -87,7 +87,7 @@ describe('NeonPendingMenu', () => {
     expect(trigger(wrapper).attributes('aria-label')).toBe('Por confirmar')
     await openMenu(wrapper)
 
-    expect(openSheet(wrapper).text()).toContain('No queda nada por confirmar')
+    expect(openSheet(wrapper).text()).toContain('Nada por confirmar')
     expect(openSheet(wrapper).find('[data-empty-state]').exists()).toBe(true)
     expect(openSheet(wrapper).find('[data-pending-confirm-all]').exists()).toBe(false)
   })
@@ -139,7 +139,7 @@ describe('NeonPendingMenu', () => {
 
     expect(recurringStore.openPendingMovements).toHaveLength(0)
     expect(useFinancialStateStore().transactions).toHaveLength(2)
-    expect(openSheet(wrapper).text()).toContain('No queda nada por confirmar')
+    expect(openSheet(wrapper).text()).toContain('Nada por confirmar')
   })
 
   it('elegir uno cierra la hoja y abre su detalle', async () => {

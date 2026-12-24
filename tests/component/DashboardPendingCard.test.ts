@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 
+import { useEntrySheet } from '../../src/composables/useEntrySheet'
 import DashboardPendingCard from '../../src/neon/dashboard/DashboardPendingCard.vue'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 
@@ -75,6 +76,15 @@ afterEach(() => {
 })
 
 describe('DashboardPendingCard', () => {
+  it('pulsar la fila abre el pendiente en la hoja de alta para editarlo', async () => {
+    const wrapper = setup()
+
+    await wrapper.get('[aria-label^="Editar Alquiler antes de confirmar"]').trigger('click')
+
+    expect(useEntrySheet().pending.value?.id).toBe('p1')
+    useEntrySheet().closeEntrySheet()
+  })
+
   it('«Ver los N pendientes» abre el panel con todos, no lleva a Movimientos', async () => {
     const wrapper = setup()
     const more = wrapper.findAll('a, button').find((node) => node.text() === 'Ver los 3 pendientes')

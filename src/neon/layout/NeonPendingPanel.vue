@@ -93,9 +93,7 @@ function skip(): void {
 
 <template>
   <NeonDetailPanel v-model:open="open" title="Por confirmar">
-    <p class="text-muted text-meta">
-      Vencimientos de tus reglas recurrentes. No cuentan en lo que te queda hasta que los confirmes.
-    </p>
+    <p v-if="pending.length" class="text-muted text-meta">No cuentan hasta que los confirmes.</p>
     <ul v-if="pending.length" class="grid">
       <li
         v-for="item in pending"
@@ -119,7 +117,9 @@ function skip(): void {
           />
           <span class="grid min-w-0">
             <span class="text-text text-row truncate font-bold">{{ item.description }}</span>
-            <span class="text-muted text-meta truncate">{{ dueLabel(item) }}</span>
+            <span class="text-muted text-meta truncate">{{
+              formatDueLabel(item.occurrenceDate, todayISO())
+            }}</span>
           </span>
           <span class="gap-bond flex items-center">
             <span
@@ -151,7 +151,7 @@ function skip(): void {
         </NeonButton>
       </li>
     </ul>
-    <NeonEmptyState v-else>No queda nada por confirmar.</NeonEmptyState>
+    <NeonEmptyState v-else>Nada por confirmar.</NeonEmptyState>
     <template v-if="pending.length" #footer>
       <button
         type="button"
