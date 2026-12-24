@@ -47,7 +47,7 @@ it('preserves the draft but asks for fresh consent when reopened on another scre
   ui.setActiveSection('transactions')
   await wrapper.setProps({ open: true })
   expect(summary.element.value).toBe('Error al cargar la pantalla')
-  expect(wrapper.get('fieldset').text()).toContain('Movimientos')
+  expect(wrapper.get('[aria-labelledby="issue-report-diagnostic"]').text()).toContain('Movimientos')
   expect(wrapper.get<HTMLInputElement>('input[type="checkbox"]').element.checked).toBe(false)
 })
 
