@@ -992,6 +992,7 @@ export function confirmIntegrationPreview(
       const finished = yield* resumable(
         repository.finishConnectionRange(userId, active.id, token, {
           nextCursor,
+          connectionVersion: active.version,
           counts,
           status,
           attemptAt: new Date().toISOString(),
@@ -1041,18 +1042,24 @@ export function syncIntegration(
     const adapter = yield* resolveProviderAdapter(connection.provider)
     const token = yield* acquireLease(userId, connection.id)
     return yield* Effect.gen(function* () {
-      const settings = yield* adapter.parseSettings(connection.settings)
-      const secret = yield* readCredential(userId, connection.provider, env)
+      const active = yield* repository.getConnection(userId, connection.id)
+      if (!active || active.lastSuccessAt == null) {
+        return yield* Effect.fail(
+          new IntegrationStateError({ message: 'La conexión ya no está disponible.' }),
+        )
+      }
+      const settings = yield* adapter.parseSettings(active.settings)
+      const secret = yield* readCredential(userId, active.provider, env)
       const parsedCredentials = yield* adapter.parseCredentials(secret)
       const now = Date.now()
       const start = adapter.initialFrom(settings, now)
-      const cursorInstant = yield* readCursorInstant(connection.cursor)
+      const cursorInstant = yield* readCursorInstant(active.cursor)
       let from =
         cursorInstant == null
           ? start
           : Math.max(start, cursorInstant - adapter.capabilities.overlapMs)
       if (options.retryIncompatible) {
-        const previous = yield* repository.listSkippedProviderOperations(userId, connection.id)
+        const previous = yield* repository.listSkippedProviderOperations(userId, active.id)
         const instants = previous
           .filter((operation) => operation.executedAt != null)
           .map((operation) => Date.parse(operation.executedAt!))
@@ -1065,20 +1072,20 @@ export function syncIntegration(
         settings,
         from,
         to,
-        cursor: connection.cursor,
+        cursor: active.cursor,
       })
       yield* resumable(materializeDueOccurrences(userId), SYNC_RETRY)
       const counts = emptyCounts()
       for (const record of result.records) {
-        yield* resumable(renewLease(userId, connection.id, token), SYNC_RETRY)
+        yield* resumable(renewLease(userId, active.id, token), SYNC_RETRY)
         const resolution: ProviderResolution | null = yield* resumable(
-          resolveRecord(adapter, record, settings, userId, connection.accountId),
+          resolveRecord(adapter, record, settings, userId, active.accountId),
           SYNC_RETRY,
         )
         const applied = yield* resumable(
           reconcileProviderOperation(
             userId,
-            operationInputFromRecord(connection, record, resolution?.instrumentId ?? null),
+            operationInputFromRecord(active, record, resolution?.instrumentId ?? null),
             { policy: options.policy },
           ),
           SYNC_RETRY,
@@ -1086,17 +1093,18 @@ export function syncIntegration(
         countReconciliationResult(counts, applied)
       }
       const skipped = yield* resumable(
-        repository.listSkippedProviderOperations(userId, connection.id),
+        repository.listSkippedProviderOperations(userId, active.id),
         SYNC_RETRY,
       )
       const status: IntegrationSyncStatus = skipped.length ? 'warning' : 'success'
-      const nextCursor = latestCursor(connection.cursor, [
+      const nextCursor = latestCursor(active.cursor, [
         ...result.records.map((record) => record.executedAt),
         ...(result.nextCursor ? [result.nextCursor] : []),
       ])
       const finished = yield* resumable(
-        repository.finishConnectionRange(userId, connection.id, token, {
+        repository.finishConnectionRange(userId, active.id, token, {
           nextCursor,
+          connectionVersion: active.version,
           counts,
           status,
           attemptAt: new Date().toISOString(),
@@ -1111,7 +1119,7 @@ export function syncIntegration(
       }
       yield* resumable(publishConnection(userId, finished, false), SYNC_RETRY)
       yield* repository.recordIntegrationAudit(userId, {
-        provider: connection.provider,
+        provider: active.provider,
         action: 'sync',
         outcome: status,
         detail: { ...counts, retryIncompatible: Boolean(options.retryIncompatible) },

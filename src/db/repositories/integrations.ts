@@ -274,6 +274,8 @@ async function releaseConnectionLeaseSql(
 export interface ConnectionRangeCompletion {
   /** New checkpoint; omitted or null keeps the stored cursor untouched. */
   nextCursor?: string | null
+  /** Connection version the range was read with; the cursor stays put if it changed since. */
+  connectionVersion: number
   counts: IntegrationSyncCounts
   status: IntegrationSyncStatus
   attemptAt: string
@@ -292,7 +294,11 @@ async function finishConnectionRangeSql(
     const [updated] = await tx
       .update(integrationConnections)
       .set({
-        ...(completion.nextCursor ? { cursor: completion.nextCursor } : {}),
+        ...(completion.nextCursor
+          ? {
+              cursor: sql`case when ${integrationConnections.version} = ${completion.connectionVersion} then ${completion.nextCursor} else ${integrationConnections.cursor} end`,
+            }
+          : {}),
         lastAttemptAt: completion.attemptAt,
         lastAttemptStatus: completion.status,
         lastError: null,
