@@ -232,6 +232,36 @@ describe('lo recién guardado sobrevive a un repintado', () => {
       return creates
     })
     expect(landed).toHaveLength(12)
+
+    useBudgetStore().saveBudgetPlans([{ categoryId: 'food', plan: Array(12).fill(0) }], 2027)
+    const undone = await vi.waitFor(async () => {
+      const amounts = (await queuedCreates('budgetEntry')).map(({ amount }) => amount)
+      expect(amounts).toContain(0)
+      return amounts
+    })
+    expect(undone).toEqual(Array(12).fill(0))
+  })
+
+  it('un plan sobre meses que ya existen entra entero en la cola', async () => {
+    await startWith({
+      budgetEntries: Array.from({ length: 12 }, (_, index) => ({
+        id: `food-${index + 1}`,
+        categoryId: 'food',
+        year: 2027,
+        month: index + 1,
+        amount: 100,
+        currency: 'EUR',
+        version: 1,
+      })),
+    })
+    useBudgetStore().saveBudgetPlans([{ categoryId: 'food', plan: Array(12).fill(0) }], 2027)
+
+    const landed = await vi.waitFor(async () => {
+      const updates = await queuedUpdates('budgetEntry')
+      expect(updates).not.toHaveLength(0)
+      return updates
+    })
+    expect(landed).toHaveLength(12)
   })
 
   it('el objetivo creado con su categoría llega a la cola y no deja de verse', async () => {

@@ -19,6 +19,7 @@
 import { Data, Effect } from 'effect'
 
 import {
+  NATURAL_KEYS,
   entityCreatePayloadSchemas,
   entityUpdateSchemas,
   syncCommandSchema,
@@ -332,6 +333,26 @@ function editablePatch(
   return Object.keys(patch).length > 0 ? patch : null
 }
 
+type CreateCommand = Extract<SyncCommandInput, { action: 'create' }>
+
+/** The edit a `create` amounts to when its row already left this device under `entityId`. */
+function editOfCreate({ entityType, data }: CreateCommand, entityId: string): SyncCommandInput {
+  const patch = editablePatch(entityType, data) ?? {}
+  return parseOutboxCommand({
+    action: 'update',
+    entityType,
+    entityId,
+    baseVersion: CREATED_VERSION,
+    patch,
+  })
+}
+
+/** The row a `create` with a natural key is for. */
+function createdKey({ entityType, data }: CreateCommand): string | null {
+  const fields = NATURAL_KEYS[entityType]
+  return fields ? JSON.stringify([entityType, ...fields.map((field) => data[field])]) : null
+}
+
 /**
  * Validates and appends a command to the outbox. Adds `commandId` if the
  * caller didn't supply one. Fails with `InvalidCommandError` if the command
@@ -440,10 +461,13 @@ export const enqueue = (
 
 /**
  * Appends several commands in one transaction: either all of them survive closing the app or none
- * does. For creates of rows nothing queued knows yet, which need no folding.
+ * does. A `create` of a row whose own `create` is still queued, by its natural key, takes its
+ * place, or follows it as an edit once it may have left. `confirmedId` finds the row of one the
+ * server has just confirmed, which is in the queue no more.
  */
 export const enqueueAll = (
   commands: readonly OutboxCommandInput[],
+  confirmedId: (command: CreateCommand) => string | undefined,
 ): Effect.Effect<void, InvalidCommandError | ClientStorageError, ClientStorage> =>
   Effect.gen(function* () {
     const parsed = yield* Effect.try({
@@ -457,7 +481,28 @@ export const enqueueAll = (
     yield* withOutbox('No se pudieron encolar los comandos.', async (db) => {
       const tx = db.transaction(STORE, 'readwrite')
       const store = tx.objectStore(STORE)
-      for (const command of parsed) store.add({ command, enqueuedAt, attempts: 0 })
+      const queued = new Map<string, { entry: OutboxEntry; id: string }>()
+      for (const entry of await requestToPromise(store.getAll() as IDBRequest<OutboxEntry[]>)) {
+        if (entry.command.action !== 'create') continue
+        const key = createdKey(entry.command)
+        if (key) queued.set(key, { entry, id: String(entry.command.data.id) })
+      }
+      for (const command of parsed) {
+        if (command.action !== 'create') {
+          store.add({ command, enqueuedAt, attempts: 0 })
+          continue
+        }
+        const earlier = queued.get(createdKey(command) ?? '')
+        const id = earlier ? earlier.id : confirmedId(command)
+        if (earlier && !mayHaveLeft(earlier.entry)) {
+          const { commandId } = earlier.entry.command
+          const data = { ...command.data, id }
+          store.put({ ...earlier.entry, command: { ...command, commandId, data } })
+        } else {
+          const next = id ? editOfCreate(command, id) : command
+          store.add({ command: next, enqueuedAt, attempts: 0 })
+        }
+      }
       await txDone(tx)
     })
   })
@@ -620,15 +665,15 @@ export const amendPendingCreate = (
     let amended = false
     if (existing && existing.command.action === 'create' && !mayHaveLeft(existing)) {
       const mergedData = { ...existing.command.data, ...patch }
+      // From here on it is an edit made by hand, which goes over what another device wrote.
+      const command = { ...existing.command, data: mergedData }
+      delete command.onlyIfMissing
       const entityCheck =
         entityCreatePayloadSchemas[existing.command.entityType].safeParse(mergedData)
       if (!entityCheck.success) {
         throw new InvalidCommandError(entityCheck.issues)
       }
-      store.put({
-        ...existing,
-        command: { ...existing.command, data: mergedData },
-      })
+      store.put({ ...existing, command })
       amended = true
     }
     await txDone(tx)

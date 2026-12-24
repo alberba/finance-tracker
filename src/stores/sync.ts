@@ -1080,13 +1080,20 @@ export const useSyncStore = defineStore('sync', () => {
     })
   }
 
-  /** Queues creates of new rows together, all or none (`enqueueAll`), then attempts a flush. */
-  function enqueueCreatesEffect(
+  /** Queues creates and edits together, all or none (`enqueueAll`), then attempts a flush. */
+  function enqueueAllEffect(
     commands: readonly OutboxCommandInput[],
   ): SyncEffect<void, InvalidCommandError | ClientStorageError> {
     return Effect.gen(function* () {
       if (!isReady()) return
-      yield* enqueueAll(commands)
+      yield* enqueueAll(commands, ({ entityType, data }) => {
+        const key = NATURAL_KEYS[entityType]
+        const rows = (readModel?.[SYNC_COLLECTIONS[entityType]] ?? []) as unknown as Array<
+          Record<string, unknown> & { id: string }
+        >
+        return key && rows.find((row) => key.every((field) => row[field] === data[field]))?.id
+      })
+      showsQueued = true
       pendingCount.value = yield* countDurableWork().pipe(
         Effect.orElseSucceed(() => pendingCount.value),
       )
@@ -2453,7 +2460,7 @@ export const useSyncStore = defineStore('sync', () => {
     publishShown,
     runInstrumentLinkBackground,
     enqueueCommandEffect,
-    enqueueCreatesEffect,
+    enqueueAllEffect,
     publishMovementCommandsEffect,
     readMovementPublicationsEffect,
     acceptIntentEffect,

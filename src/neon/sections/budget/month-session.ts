@@ -108,10 +108,11 @@ export function useMonthCover() {
     budgetStore.saveBudgetPlans(
       writes.map(({ categoryId, after }) => ({ categoryId, plan: after })),
       year,
+      { onlyIfMissing: true },
     )
     screens.copied = {
       message: `Plan de ${year - 1} copiado`,
-      undo: () => undoPlanWrites(writes, year),
+      undo: () => undoPlanWrites(writes, year, { onlyIfMissing: true }),
     }
   }
 

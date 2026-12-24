@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { watch } from 'vue'
 
 import { createTestPinia } from '../../helpers/pinia'
+import { plannedAmount } from '../../../src/lib/budget-cells'
+import { useBudgetStore } from '../../../src/stores/budget'
 import { useFinancialStateStore } from '../../../src/stores/financial-state'
 import { useMovementsStore } from '../../../src/stores/movements'
 import { useSettingsStore } from '../../../src/stores/settings'
@@ -41,7 +43,8 @@ interface Row {
 }
 interface Command {
   commandId: string
-  action: 'update' | 'remove'
+  action: 'create' | 'update' | 'remove'
+  entityType: string
   entityId: string
   baseVersion: number
   patch: Record<string, unknown>
@@ -52,7 +55,7 @@ describe('una cola larga de movimientos', () => {
   let rows: Map<string, Row>
   let received: Command[][]
   let release: Array<() => void>
-  /** The one movement whose changes the server rejects. */
+  /** The one row, or the entity type of the creates, that the server rejects. */
   let inUse: string | null
   let changes: Array<{ revision: number; [field: string]: unknown }>
   let networkDown: boolean
@@ -101,9 +104,11 @@ describe('una cola larga de movimientos', () => {
         const { commands } = JSON.parse(String(init?.body)) as { commands: Command[] }
         received.push(commands)
         await new Promise<void>((resolve) => release.push(resolve))
-        const results = commands.map(({ commandId, action, entityId, baseVersion, patch }) => {
+        const results = commands.map((command) => {
+          const { commandId, action, entityType, entityId, baseVersion, patch } = command
           const row = rows.get(entityId)!
-          if (entityId === inUse) return { commandId, status: 'rejected', message: 'En uso' }
+          if ((entityId ?? entityType) === inUse)
+            return { commandId, status: 'rejected', message: 'En uso' }
           const revision = 2 + changes.length
           const change = { revision, entityType: 'transaction', entityId }
           if (action === 'remove') {
@@ -282,6 +287,14 @@ describe('una cola larga de movimientos', () => {
       value: () => useFinancialStateStore().state.categories.find(({ id }) => id === 'food')!.name,
       before: 'Comida',
       edited: 'Súper',
+    },
+    {
+      change: 'un plan de presupuesto nuevo',
+      id: 'budgetEntry',
+      edit: () => useBudgetStore().saveBudgetPlans([{ categoryId: 'food', plan: [100] }], 2026),
+      value: () => plannedAmount(useFinancialStateStore().budgetCells, 'food', 2026, 1),
+      before: 0,
+      edited: 100,
     },
   ])(
     'el rechazo que recibe otra pestaña deshace aquí $change',
