@@ -88,6 +88,14 @@ describe('NeonEntrySheet', () => {
     expect(useEntrySheet().open.value).toBe(false)
   })
 
+  it('guarda «1.250» como mil doscientos cincuenta en el escritorio', async () => {
+    const wrapper = await openSheet()
+    await wrapper.get('[name="amount"]').setValue('1.250')
+    await wrapper.get('form').trigger('submit')
+
+    expect(transactions()).toMatchObject([{ amount: 1250 }])
+  })
+
   it('asks for the operation when «Inversión» is chosen outside Inversión, and lets one go back', async () => {
     useFinancialStateStore().commitState((draft) => {
       draft.accounts.push({ id: 'broker', kind: 'investment', name: 'Broker', openingBalance: 0 })
@@ -369,6 +377,17 @@ describe('NeonEntrySheet: teclado del móvil', () => {
 
     expect(transactions()).toHaveLength(1)
     expect(transactions()[0]).toMatchObject({ type: 'expense', amount: 20 })
+  })
+
+  it.each([
+    ['1.250', 1250],
+    ['0.500', 0.5],
+  ])('un importe pegado como «%s» se guarda como en el escritorio', async (text, amount) => {
+    const wrapper = await openSheet()
+    await wrapper.get('[name="amount"]').setValue(text)
+    await wrapper.get('form').trigger('submit')
+
+    expect(transactions()).toMatchObject([{ amount }])
   })
 })
 

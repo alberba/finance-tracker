@@ -19,8 +19,13 @@ import type {
   Transaction,
   TransactionType,
 } from '../../scripts/types'
-import { accountingYear, monthTotals, signedAmount } from '../../domain/transactions/registry'
-import { isSpending, isTransfer, netSign } from '../../domain/transactions/movement-types'
+import {
+  accountingYear,
+  inPeriod,
+  monthTotals,
+  signedAmount,
+} from '../../domain/transactions/registry'
+import { isSpending, isTransfer } from '../../domain/transactions/movement-types'
 import { buildGoalsViewModel } from '../../domain/goals/view-model'
 import { accountLedgers, type AccountLedgers } from '../../domain/investment/account-ledger'
 import { accountValuesAt } from '../../domain/investment/calculations'
@@ -55,6 +60,8 @@ export interface MonthRow {
   kind: 'income' | 'expense' | 'investment'
   label: string
   amount: string
+  /** Under a label that already says the direction: only what went the other way keeps its sign. */
+  underLabel: string
   bars: MonthBar[]
   /** The six months read aloud, for the bars are decoration to a screen reader. */
   history: string
@@ -267,10 +274,6 @@ function shownPeriod(
   return { year, month: Number(today.slice(5, 7)) as Month, phase: 'open' }
 }
 
-function inPeriod(tx: Transaction, { year, month }: Period): boolean {
-  return Number(tx.month) === month && accountingYear(tx) === year
-}
-
 export function buildNeonDashboardViewModel({
   state,
   pending,
@@ -340,7 +343,7 @@ export function buildNeonDashboardViewModel({
       income: money(totals.income),
       pendingNote: pendingCount ? `${signed(pendingTotal)} por confirmar` : 'nada por confirmar',
       split: incomeSplit(totals),
-      rows: monthRows(state.transactions, period, money),
+      rows: monthRows(state.transactions, period, money, signed),
       pace: spendingPace(state.transactions, period, today),
       paceChart: paceChart(state.transactions, period, today, money),
     },
@@ -369,7 +372,7 @@ export function buildNeonDashboardViewModel({
       investmentToday,
       ledgers,
     ),
-    recent: recentBlock(state.transactions, state.categories, period, money, today),
+    recent: recentBlock(state.transactions, state.categories, period, money, signed, today),
     categories: categoriesBlock(state, period, money),
     goals: goalsBlock(state, period, money, today, investmentToday, ledgers),
   }
@@ -442,13 +445,11 @@ function incomeSplit(
   }
 }
 
-/** The mark an amount carries by how it moves the net; a transfer carries none. */
-const SIGN_MARK: Record<1 | -1 | 0, string> = { 1: '+', [-1]: '−', 0: '' }
-
 function monthRows(
   transactions: Transaction[],
   period: Period,
   money: (value: number) => string,
+  signed: (value: number) => string,
 ): MonthRow[] {
   const periods: Period[] = [period]
   while (periods.length < HISTORY_MONTHS) periods.unshift(previous(periods[0]))
@@ -457,16 +458,18 @@ function monthRows(
   return (['income', 'expense', 'investment'] as const).map((kind) => {
     const values = history.map((totals) => totals[kind])
     const highest = Math.max(...values, 0)
-    const format = (value: number) =>
-      value === 0 ? money(0) : `${SIGN_MARK[netSign(kind)]}${money(value)}`
+    const format = (value: number) => signed(signedAmount({ type: kind, amount: value }))
+    const now = values[values.length - 1]
     return {
       kind,
       label: ROW_LABEL[kind],
-      amount: format(values[values.length - 1]),
+      amount: format(now),
+      underLabel: now < 0 ? format(now) : money(now),
       bars: values.map((value, index) => ({
         month: SHORT_MONTHS[monthIndex(periods[index].month)],
         value: format(value),
-        height: highest > 0 ? round2((value / highest) * 100) : 0,
+        // A month that sold more than it bought put nothing in: no bar.
+        height: highest > 0 ? round2((Math.max(value, 0) / highest) * 100) : 0,
         current: index === values.length - 1,
       })),
       history: `Últimos seis meses: ${values
@@ -770,6 +773,7 @@ function recentBlock(
   categories: readonly Category[],
   period: Period,
   money: (value: number) => string,
+  signed: (value: number) => string,
   today: string,
 ): NeonDashboardViewModel['recent'] {
   const items = transactions
@@ -780,9 +784,6 @@ function recentBlock(
     )
     .slice(0, RECENT_LIMIT)
     .map((tx, index, list) => {
-      const amount = Math.abs(Number(tx.amount || 0))
-      // A saving moves money between accounts: no sign.
-      const sign = SIGN_MARK[netSign(tx.type)]
       const date = String(tx.date)
       return {
         id: tx.id,
@@ -793,7 +794,10 @@ function recentBlock(
         day: String(Number(date.slice(8, 10))),
         dayLabel: recentDayLabel(date, period, today),
         newDay: index === 0 || String(list[index - 1]!.date) !== date,
-        amount: `${sign}${money(amount)}`,
+        // A saving moves money between accounts: no sign.
+        amount: isTransfer(tx.type)
+          ? money(Math.abs(Number(tx.amount || 0)))
+          : signed(signedAmount(tx)),
       }
     })
 

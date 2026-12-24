@@ -7,12 +7,31 @@ export function round8(value: number): number {
   return Math.round((Number(value) || 0) * 100_000_000) / 100_000_000
 }
 
-/** An amount as the text a field shows to edit it ("64,32"); the inverse of `parseDecimal`. */
+/** An amount as the text a field shows to edit it ("64,32"); the inverse of `parseMoneyInput`. */
 export function formatDecimalInput(value: number): string {
   return String(round2(value)).replace('.', ',')
 }
 
-/** An amount typed by hand ("64,32", "1.250,5", "123.45") as a number; NaN when it is none. */
+/**
+ * Money typed or pasted in an amount field, a fee included; NaN when it is empty or no number.
+ * A dot before groups of three digits marks thousands ("1.250" is 1250); any other dot is a
+ * decimal ("12.5", "0.500"). It also takes a pasted "8,611.86" and what `formatMoney` writes.
+ * Units, unit prices and exchange rates go through `parseDecimal`.
+ */
+export function parseMoneyInput(text: string): number {
+  let clean = String(text).replace(/[\s€]/g, '').replace('−', '-')
+  if (/^-?[1-9]\d{0,2}(\.\d{3})+(,\d*)?$/.test(clean)) clean = clean.replaceAll('.', '')
+  else if (/^-?[1-9]\d{0,2}(,\d{3})+\.\d+$/.test(clean)) clean = clean.replaceAll(',', '')
+  // Dots and a comma in any other order are no number.
+  if (!clean.includes('.')) clean = clean.replace(',', '.')
+  const value = clean === '' ? NaN : Number(clean)
+  return Number.isFinite(value) ? value : NaN
+}
+
+/**
+ * Units, a unit price or an exchange rate typed by hand, where a lone dot is always the decimal
+ * one ("1.250" is 1.25); NaN when it is no number. Money goes through `parseMoneyInput`.
+ */
 export function parseDecimal(text: string): number {
   const compact = String(text).trim().replace(/\s/g, '')
   const normalized = compact.includes(',') ? compact.replace(/\./g, '').replace(',', '.') : compact

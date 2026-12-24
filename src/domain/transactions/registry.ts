@@ -32,7 +32,11 @@ export interface MonthTotals {
   net: number
 }
 
-function inMonth(tx: Transaction, year: number, month: Month): boolean {
+/** Whether the movement counts in that month of that year, whatever its date says. */
+export function inPeriod(
+  tx: Dated,
+  { year, month }: { readonly year: number; readonly month: Month },
+): boolean {
   return Number(tx.month) === month && accountingYear(tx) === year
 }
 
@@ -40,7 +44,7 @@ function inMonth(tx: Transaction, year: number, month: Month): boolean {
 export function monthTotals(transactions: Transaction[], year: number, month: Month): MonthTotals {
   const totals = { income: 0, expense: 0, saving: 0, investment: 0 }
   transactions.forEach((tx) => {
-    if (inMonth(tx, year, month)) totals[tx.type] += Number(tx.amount || 0)
+    if (inPeriod(tx, { year, month })) totals[tx.type] += Number(tx.amount || 0)
   })
   const income = round2(totals.income)
   const expense = round2(totals.expense)

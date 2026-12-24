@@ -28,7 +28,14 @@ function planCells(
 }
 
 function tx(type: string, category: string, month: number, amount: number) {
-  return { id: `${type}-${category}-${month}-${amount}`, type, categoryId: category, month, amount }
+  return {
+    id: `${type}-${category}-${month}-${amount}`,
+    date: `2026-${String(month).padStart(2, '0')}-01`,
+    type,
+    categoryId: category,
+    month,
+    amount,
+  }
 }
 
 function state(overrides: Partial<State> = {}): State {
@@ -110,6 +117,27 @@ describe('buildBudgetViewModel', () => {
     expect(expense.totals.actualTotal).toBe(790.5)
     expect(expense.remaining).toBe(4159.5)
     expect(expense.count).toBe(2)
+  })
+
+  it('counts as actual only the movements whose accounting month falls in its year', () => {
+    const january = (id: string, date: string, amount: number) => ({
+      ...tx('expense', 'Comida', 1, amount),
+      id,
+      date,
+    })
+    const vm = buildBudgetViewModel(
+      state({
+        transactions: [
+          january('this-year', '2026-01-10', 100),
+          january('last-year', '2025-01-10', 1000),
+          january('december-counted-here', '2025-12-28', 30),
+          january('december-counted-next-year', '2026-12-28', 5000),
+        ] as unknown as State['transactions'],
+      }),
+      NOW,
+    )
+
+    expect(vm.types.expense.rows[0].cells[0].actual).toBe(130)
   })
 
   it('leaves out movements of a category that is not in the list', () => {

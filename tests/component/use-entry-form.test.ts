@@ -152,6 +152,32 @@ describe('useEntryForm adaptation', () => {
   })
 })
 
+describe('useEntryForm amounts of a pending movement', () => {
+  it('shows an amount with three decimals as money, so its dot is not read as thousands', async () => {
+    const item = { ...pendingInvestment(), amount: 1.234, fee: 1.234 }
+    useEntrySheet().openPendingEdit(item)
+    const { form, fillFromPending } = useEntryForm(hooks)
+    fillFromPending(item)
+    await nextTick()
+
+    expect(form.amount).toBe('1,23')
+    expect(form.fee).toBe('1,23')
+  })
+
+  it('reads the fee as money and leaves units and price as decimals', async () => {
+    const item = pendingInvestment()
+    useEntrySheet().openPendingEdit(item)
+    const { form, fillFromPending, investmentTotal } = useEntryForm(hooks)
+    fillFromPending(item)
+    await nextTick()
+    form.units = '1.250'
+    form.unitPrice = '1.200'
+    form.fee = '1.250'
+
+    expect(investmentTotal.value).toBe(1251.5)
+  })
+})
+
 describe('useEntryForm save dispatch', () => {
   it('a new movement settles the calculator, saves and closes', async () => {
     useEntrySheet().openEntrySheet()

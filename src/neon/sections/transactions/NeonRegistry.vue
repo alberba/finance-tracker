@@ -258,16 +258,11 @@ const detailMovement = shallowRef<Transaction | null>(null)
 const detailOpen = ref(false)
 const openId = computed(() => (detailOpen.value ? (detailMovement.value?.id ?? null) : null))
 
-// The comparison is against this year's budget: only this year's movements compare with it.
-function plannedFor(tx: Transaction): number {
-  if (tx.date.slice(0, 4) !== today.slice(0, 4)) return 0
+// The comparison is against this year's budget: only what counts in this year compares with it.
+function plannedFor(tx: Transaction, year: number): number {
+  if (year !== Number(today.slice(0, 4))) return 0
   if (!tx.categoryId) return 0
-  return plannedAmount(
-    financialStateStore.budgetCells,
-    tx.categoryId,
-    Number(tx.date.slice(0, 4)),
-    tx.month,
-  )
+  return plannedAmount(financialStateStore.budgetCells, tx.categoryId, year, tx.month)
 }
 
 const detail = computed(() =>

@@ -1,7 +1,7 @@
 import type { BudgetRow, BudgetViewModel } from '../../../domain/budget/view-model'
 import { formatMoney, formatMonthName, formatNumber } from '../../../lib/format'
 import { asMonth, atMonth, monthIndex, type Month } from '../../../lib/month'
-import { parseDecimal, round2 } from '../../../lib/number'
+import { parseMoneyInput, round2 } from '../../../lib/number'
 
 // «Revisar {mes}», the month close review of Presupuesto (artboard
 // «Presupuesto · 2560 px», #433): how each expense category did in the month
@@ -188,7 +188,7 @@ export function reviewCategories(rows: BudgetRow[], position: ReviewPosition): R
 /** The amount a decision settles on: the typed one when it is valid, else the default. */
 export function decisionAmount(category: ReviewCategory, decision: Decision | undefined): number {
   if (!decision || decision.mode === 'keep') return category.plan
-  const typed = parseDecimal(decision.draft)
+  const typed = parseMoneyInput(decision.draft)
   if (Number.isFinite(typed) && typed >= 0) return round2(typed)
   return decision.mode === 'up' ? category.defaultUp : category.defaultDown
 }

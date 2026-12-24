@@ -13,6 +13,7 @@ import { decorateCategoryLabel } from '../../scripts/category-emoji'
 import { MONTHS, type BudgetType, type State } from '../../scripts/types'
 import { round2 } from '../../scripts/utils'
 import { getCategoriesForType } from '../transactions/categories'
+import { inPeriod } from '../transactions/registry'
 
 /** How many months the table shows at once. */
 export type BudgetRange = 3 | 6 | 12
@@ -93,7 +94,7 @@ function monthlyActuals(state: State, type: BudgetType): Map<string, number[]> {
   for (const transaction of state.transactions) {
     if (transaction.type !== type) continue
     const month = asMonth(Number(transaction.month))
-    if (!month) continue
+    if (!month || !inPeriod(transaction, { year: state.year, month })) continue
     const categoryId = transaction.categoryId ?? ''
     const row = actuals.get(categoryId) ?? Array<number>(MONTHS.length).fill(0)
     row[monthIndex(month)] += Number(transaction.amount || 0)

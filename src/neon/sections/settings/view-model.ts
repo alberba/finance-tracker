@@ -7,7 +7,7 @@ import type { PriceSourceTarget } from '../../../composables/usePriceSourceReque
 import type { NeonTheme } from '../../../lib/client/neon-theme'
 import { activeEntities } from '../../../lib/finance-core'
 import { formatMoney, formatShortDate, formatSignedMoney } from '../../../lib/format'
-import { parseDecimal } from '../../../lib/number'
+import { parseMoneyInput } from '../../../lib/number'
 import { categoriesOfKind, categoryNameOf } from '../../../lib/categories'
 import { accountsOfKind } from '../../../lib/accounts'
 import { rulesThatGeneratePendings } from '../../../lib/recurring'
@@ -65,7 +65,7 @@ export type SettingsPartId = (typeof SETTINGS_PARTS)[number]['id']
 
 /** An amount typed in a field, as euros; null when it is not a number. */
 export function parseAmount(text: string): number | null {
-  const value = parseDecimal(text)
+  const value = parseMoneyInput(text)
   return Number.isFinite(value) ? value : null
 }
 

@@ -67,23 +67,23 @@ test.describe('Presupuesto', () => {
 
       await section(page).getByRole('button', { name: 'Ver el año' }).click()
       await expect(section(page).getByRole('heading', { name: 'El año', level: 1 })).toBeVisible()
-      await setLimit(page, 'Salud', 'marzo', '120')
+      await setLimit(page, 'Salud', 'marzo', '1.250')
 
       await section(page)
         .getByRole('button', { name: /Este mes/ })
         .click()
-      await expect(card(page, 'Salud').locator('[data-budget-left]')).toHaveText('90,00 €')
+      await expect(card(page, 'Salud').locator('[data-budget-left]')).toHaveText('1.220,00 €')
       // A category on track carries no status: only what goes off it does.
       await expect(card(page, 'Salud').locator('[data-budget-status]')).toHaveCount(0)
 
       await tracker.reload()
       await tracker.openBudget()
-      await expect(card(page, 'Salud').locator('[data-budget-left]')).toHaveText('90,00 €')
+      await expect(card(page, 'Salud').locator('[data-budget-left]')).toHaveText('1.220,00 €')
 
       await card(page, 'Salud').click()
       const detail = page.getByRole('dialog', { name: 'Salud' })
       await expect(detail.getByText('Marzo')).toBeVisible()
-      await expect(detail.getByText('quedan 90,00 €')).toBeVisible()
+      await expect(detail.getByText('quedan 1.220,00 €')).toBeVisible()
     },
   )
 

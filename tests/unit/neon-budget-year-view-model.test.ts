@@ -39,7 +39,14 @@ function planCells(
 }
 
 function tx(type: string, category: string, month: number, amount: number) {
-  return { id: `${type}-${category}-${month}-${amount}`, type, categoryId: category, month, amount }
+  return {
+    id: `${type}-${category}-${month}-${amount}`,
+    date: `2026-${String(month).padStart(2, '0')}-01`,
+    type,
+    categoryId: category,
+    month,
+    amount,
+  }
 }
 
 function state(): State {
@@ -102,6 +109,15 @@ it('reports evidence from the chosen category and accounting window in the annua
       categoryId: 'Ocio',
     }).checks,
   ).toContain('insufficient')
+})
+
+it('leaves other years out of the evidence of the budget view', () => {
+  const lastYear = state().transactions.map((item) => ({ ...item, date: '2025-02-10', month: 2 }))
+
+  expect(
+    diagnoseBudget(vm, lastYear as State['transactions'], { subview: 'year-month', months: [2] })
+      .checks,
+  ).toEqual(['budget-empty', 'insufficient'])
 })
 
 describe('deviationTone', () => {
@@ -315,6 +331,7 @@ describe('plan panel', () => {
 describe('drafts', () => {
   it('parses Spanish and plain decimals and takes a blank as zero', () => {
     expect(parseDraft('64,32')).toBe(64.32)
+    expect(parseDraft('1.250')).toBe(1250)
     expect(parseDraft('1.250,5')).toBe(1250.5)
     expect(parseDraft('123.45')).toBe(123.45)
     expect(parseDraft('  ')).toBe(0)

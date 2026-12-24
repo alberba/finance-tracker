@@ -39,6 +39,7 @@ function rule(overrides: Partial<RecurringRule>): RecurringRule {
 
 describe('campos escritos a mano', () => {
   it('lee importes con coma o punto y rechaza lo que no es un número', () => {
+    expect(parseAmount('1.250')).toBe(1250)
     expect(parseAmount('1.250,5')).toBe(1250.5)
     expect(parseAmount('64,32')).toBe(64.32)
     expect(parseAmount('')).toBeNull()
@@ -47,6 +48,7 @@ describe('campos escritos a mano', () => {
 
   it('lee el saldo de una fila nueva: vacío es cero y un texto que no es número se rechaza', () => {
     expect(openingBalanceText('')).toBe('0')
+    expect(openingBalanceText('1.250')).toBe('1250')
     expect(openingBalanceText('1.250,5')).toBe('1250.5')
     expect(openingBalanceText('mucho')).toBeNull()
   })

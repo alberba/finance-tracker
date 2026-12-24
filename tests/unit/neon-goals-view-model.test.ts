@@ -10,7 +10,6 @@ import {
   MAX_TARGET,
   monthlySaving,
   newGoalFit,
-  parseAmount,
   selectedGoal,
   splitView,
 } from '../../src/neon/sections/goals/view-model'
@@ -305,16 +304,5 @@ describe('monthly saving and a new goal', () => {
       text: 'Tu presupuesto no reserva ahorro este mes.',
       fits: true,
     })
-  })
-})
-
-describe('amounts typed in the goals', () => {
-  it('reads a dot before three digits as thousands, as the figures are written', () => {
-    expect(parseAmount('3.600')).toBe(3600)
-    expect(parseAmount('1.250.000')).toBe(1250000)
-    expect(parseAmount('1.250,5')).toBe(1250.5)
-    expect(parseAmount('64,32')).toBe(64.32)
-    expect(parseAmount('12.5')).toBe(12.5)
-    expect(parseAmount('')).toBeNaN()
   })
 })

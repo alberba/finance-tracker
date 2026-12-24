@@ -137,6 +137,15 @@ describe('NeonMovementDetail: edición de fecha y mes contable (#573)', () => {
     })
   })
 
+  it('guarda «1.250» como mil doscientos cincuenta', async () => {
+    const wrapper = await openEditor()
+
+    await wrapper.get('input[name="amount"]').setValue('1.250')
+    await wrapper.get('form').trigger('submit')
+
+    expect(useFinancialStateStore().transactions[0].amount).toBe(1250)
+  })
+
   it('una sincronización que repite el mismo movimiento no cierra la edición', async () => {
     const wrapper = await openEditor()
     await typeDate(wrapper, '15/09/2026')
@@ -377,9 +386,10 @@ describe('NeonMovementDetail: edición de una operación de inversión (#684)', 
     const edit = wrapper.findAll('button').find((button) => button.text() === 'Editar')
     if (!edit) throw new Error('Falta el botón Editar')
     await edit.trigger('click')
-    await wrapper.get('input[name="units"]').setValue('0,002')
+    await wrapper.get('input[name="units"]').setValue('1.002')
     await wrapper.get('input[name="unitPrice"]').setValue('60000')
-    await wrapper.get('input[name="fee"]').setValue('2')
+    // The fee is money («1.002» is a thousand and two); units and price are not.
+    await wrapper.get('input[name="fee"]').setValue('1.002')
     const sell = wrapper.findAll('button').find((button) => button.text() === 'Venta')
     if (!sell) throw new Error('Falta el selector de operación')
     await sell.trigger('click')
@@ -388,11 +398,11 @@ describe('NeonMovementDetail: edición de una operación de inversión (#684)', 
     expect(store.transactions[0]).toMatchObject({
       id: 'tx-btc',
       side: 'sell',
-      units: 0.002,
+      units: 1.002,
       unitPrice: 60000,
-      fee: 2,
-      amount: -118,
-      description: 'Venta 0.002 BTC',
+      fee: 1002,
+      amount: -59118,
+      description: 'Venta 1.002 BTC',
     })
   })
 })

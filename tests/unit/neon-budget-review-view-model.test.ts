@@ -33,7 +33,14 @@ function planCells(categoryId: string, year: number, value: number): State['budg
 }
 
 function tx(category: string, month: number, amount: number) {
-  return { id: `${category}-${month}`, type: 'expense', categoryId: category, month, amount }
+  return {
+    id: `${category}-${month}`,
+    date: `2026-${String(month).padStart(2, '0')}-01`,
+    type: 'expense',
+    categoryId: category,
+    month,
+    amount,
+  }
 }
 
 function build(now = NOW, year = 2026) {
@@ -146,6 +153,7 @@ describe('decisions', () => {
 
   it('takes the typed amount, or the default when it is not a number', () => {
     expect(decisionAmount(supermarket, { mode: 'up', draft: '450,5' })).toBe(450.5)
+    expect(decisionAmount(supermarket, { mode: 'up', draft: '1.250' })).toBe(1250)
     expect(decisionAmount(supermarket, { mode: 'up', draft: 'abc' })).toBe(480)
     expect(decisionAmount(supermarket, { mode: 'keep', draft: '999' })).toBe(400)
     expect(decisionAmount(supermarket, undefined)).toBe(400)

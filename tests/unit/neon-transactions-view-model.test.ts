@@ -66,6 +66,12 @@ const LEDGER = {
 }
 
 describe('extra filters', () => {
+  it('reads «1.000» in the range as a thousand', () => {
+    const matches = extraMatcher({ ...NO_EXTRA_FILTERS, min: '1.000' })
+    expect(matches(tx('a', '2026-10-01', 'expense', 1000))).toBe(true)
+    expect(matches(tx('b', '2026-10-01', 'expense', 999))).toBe(false)
+  })
+
   it('keeps the exact day and the amount range, inclusive, by the absolute amount', () => {
     const matches = extraMatcher({ date: '', min: '10', max: '64,32' })
     expect(matches(tx('a', '2026-10-01', 'expense', 64.32))).toBe(true)
@@ -293,6 +299,22 @@ describe('movement detail', () => {
       expect(month.days[0]).toMatchObject({ net: '−1.873,60 €', rows: [{ amount: main }] })
     },
   )
+
+  it('compares a December expense that counts in January with next year’s January', () => {
+    const movement = tx('dec', '2026-12-28', 'expense', 40, { month: 1 })
+    const all = [
+      movement,
+      tx('next', '2027-01-10', 'expense', 60),
+      tx('wrong-year', '2026-01-10', 'expense', 900),
+    ]
+    const plannedFor = (_: Transaction, year: number) => (year === 2027 ? 200 : 50)
+
+    expect(movementDetail(movement, all, { ...context, plannedFor }).budget).toMatchObject({
+      title: 'Súper · enero',
+      spent: '100,00 €',
+      planned: '200,00 €',
+    })
+  })
 
   it('names both accounts of a saving and the month it counts in when it is not its date’s', () => {
     const saving = tx('s', '2026-09-28', 'saving', 100, {
