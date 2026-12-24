@@ -1,6 +1,6 @@
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { h, nextTick } from 'vue'
 
 import NeonCategoryList from '../../src/neon/sections/settings/NeonCategoryList.vue'
@@ -79,4 +79,21 @@ it('subir una categoría hasta el principio deja el foco en «Bajar»', async ()
   await up.trigger('click')
   await nextTick()
   expect(document.activeElement).toBe(row.get('[aria-label="Bajar Viajes"]').element)
+})
+
+it('sin almacenamiento local avisa de que la categoría nueva no se ha guardado', async () => {
+  // Nobody opened this device's storage: the sync store has nowhere to queue the create.
+  const toast = document.createElement('div')
+  toast.id = 'toast'
+  document.body.append(toast)
+  open('Ocio')
+  const close = unmount
+  unmount = () => {
+    close()
+    toast.remove()
+  }
+
+  useSettingsStore().addCategory('expense', 'Viajes')
+
+  await vi.waitFor(() => expect(toast.textContent).toBe('No se pudo guardar la categoría.'))
 })

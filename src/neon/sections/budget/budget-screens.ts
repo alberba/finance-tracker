@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 
+import { useToday } from '../../../composables/useToday'
 import type { Month } from '../../../lib/month'
 import type { StartMode } from './prepare-view-model'
 
@@ -39,6 +40,10 @@ function emptyPrepareDraft() {
 
 export const useNeonBudgetScreens = defineStore('neon-budget-screens', () => {
   const screen = ref<BudgetScreen>('month')
+  const today = useToday()
+  const openedOn = ref(today.value)
+  /** The cover follows today; the other screens keep the day they were opened on. */
+  const day = computed(() => (screen.value === 'month' ? today.value : openedOn.value))
   const reviewed = ref<ReviewOutcome | null>(null)
   const prepared = ref<PrepareOutcome | null>(null)
   const prepareDraft = reactive(emptyPrepareDraft())
@@ -55,8 +60,9 @@ export const useNeonBudgetScreens = defineStore('neon-budget-screens', () => {
     if (screen.value === 'prepare' && next !== 'prepare') {
       Object.assign(prepareDraft, emptyPrepareDraft())
     }
+    openedOn.value = today.value
     screen.value = next
   }
 
-  return { screen, reviewed, prepared, prepareDraft, setPreparePeriod, go }
+  return { screen, day, reviewed, prepared, prepareDraft, setPreparePeriod, go }
 })

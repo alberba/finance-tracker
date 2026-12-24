@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useBudgetStore } from '../../../stores/budget'
+import { buildBudgetViewModel } from '../../../domain/budget/view-model'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useScreenDiagnostic } from '../../reports/use-report-diagnostic'
 import { monthPosition } from './month-view-model'
@@ -34,14 +34,13 @@ const props = withDefaults(defineProps<{ isActive?: boolean }>(), { isActive: fa
 const screens = useNeonBudgetScreens()
 const { screen } = storeToRefs(screens)
 const desktopFrame = useMediaQuery(FRAME_QUERY)
-const budget = useBudgetStore()
 const financial = useFinancialStateStore()
 useScreenDiagnostic('budget', () => {
-  const view = budget.viewModel
+  const view = buildBudgetViewModel(financial.state, screens.day)
   const subview = screen.value
   if (subview === 'year') return undefined
   const month = {
-    month: () => monthPosition(view, new Date()).month,
+    month: () => monthPosition(view, screens.day).month,
     review: () => reviewPosition(view)?.closed,
     prepare: () => prepareTarget(view) ?? undefined,
   }[subview]()

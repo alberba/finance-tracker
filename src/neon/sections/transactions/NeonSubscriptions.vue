@@ -2,6 +2,7 @@
 import { computed, reactive, ref, shallowRef } from 'vue'
 
 import { useMediaQuery } from '../../../composables/useMediaQuery'
+import { useToday } from '../../../composables/useToday'
 import { parseMoneyInput } from '../../../lib/number'
 import type { Subscription, SubscriptionFrequency } from '../../../scripts/types'
 import { categoryNameOf } from '../../../lib/categories'
@@ -35,12 +36,14 @@ const movementsStore = useMovementsStore()
 const financialStateStore = useFinancialStateStore()
 const currency = computed(() => financialStateStore.currency || 'EUR')
 const desktopFrame = useMediaQuery(FRAME_QUERY)
+const day = useToday()
+const today = computed(() => todayISO(day.value))
 
 const rows = computed(() =>
   subscriptionRows(
     movementsStore.subscriptions,
     movementsStore.getAccountName,
-    todayISO(),
+    today.value,
     currency.value,
     financialStateStore.state.categories,
   ),
@@ -57,7 +60,7 @@ const hasActive = computed(() => rows.value.some((row) => row.active))
 const summary = computed(() =>
   subscriptionsSummary(
     movementsStore.subscriptions,
-    todayISO(),
+    today.value,
     currency.value,
     financialStateStore.state.categories,
   ),
@@ -83,7 +86,7 @@ const fields = computed(() =>
     ? subscriptionFields(
         selected.value,
         movementsStore.getAccountName,
-        todayISO(),
+        today.value,
         currency.value,
         financialStateStore.state.categories,
       )

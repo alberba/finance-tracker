@@ -252,7 +252,7 @@ export const useRecurringStore = defineStore('recurring', () => {
       { accepted: false, ruleId: id, intentId: null, reason: 'storage' },
     )
     if (!outcome.accepted) {
-      showToast(outcome.message ?? '⚠️ El cambio aún no está guardado.')
+      showToast(outcome.message ?? 'El cambio aún no está guardado.')
     }
   }
 
@@ -267,7 +267,7 @@ export const useRecurringStore = defineStore('recurring', () => {
       reason: 'storage',
     })
     if (!outcome.accepted) {
-      showToast(outcome.message ?? '⚠️ La regla aún no se ha podido eliminar.')
+      showToast(outcome.message ?? 'La regla aún no se ha podido eliminar.')
     }
   }
 
@@ -336,7 +336,7 @@ export const useRecurringStore = defineStore('recurring', () => {
     applyPendingEdit(draft, fields, new Date().toISOString())
     const saved = await syncStore.runIntention(savePendingMovementWrite(draft), { accepted: false })
     if (!saved.accepted) {
-      showToast('⚠️ El pendiente aún no está guardado.')
+      showToast('El pendiente aún no está guardado.')
       return false
     }
     showToast('Pendiente actualizado.')
@@ -351,7 +351,7 @@ export const useRecurringStore = defineStore('recurring', () => {
     const draft = { ...pending, status, updatedAt: new Date().toISOString() }
     const saved = await syncStore.runIntention(savePendingMovementWrite(draft), { accepted: false })
     if (!saved.accepted) {
-      showToast('⚠️ El cambio aún no está guardado.')
+      showToast('El cambio aún no está guardado.')
       return
     }
     showToast(status === 'skipped' ? 'Vencimiento saltado.' : 'Pendiente descartado.')

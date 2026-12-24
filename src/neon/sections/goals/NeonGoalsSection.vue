@@ -4,6 +4,7 @@ import { useScreenDiagnostic } from '../../reports/use-report-diagnostic'
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
 import { useMediaQuery } from '../../../composables/useMediaQuery'
+import { useToday } from '../../../composables/useToday'
 import { savingGoals } from '../../../lib/goals'
 import type { Goal } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
@@ -39,13 +40,13 @@ withDefaults(defineProps<{ isActive?: boolean }>(), { isActive: false })
 const financialStateStore = useFinancialStateStore()
 const goalsStore = useGoalsStore()
 
-const today = new Date()
-const now = monthOf(today)
+const today = useToday()
+const now = computed(() => monthOf(today.value))
 
 const plans = computed(() => goalPlans(financialStateStore.state))
-const columns = computed(() => goalColumns(plans.value, today))
+const columns = computed(() => goalColumns(plans.value, today.value))
 const saving = computed(() =>
-  monthlySaving(financialStateStore.state, financialStateStore.year, today),
+  monthlySaving(financialStateStore.state, financialStateStore.year, today.value),
 )
 
 const selectedId = ref<string | null>(null)
@@ -102,7 +103,7 @@ const sliding = ref<number | null>(null)
 watch(selectedId, () => (sliding.value = null))
 const amount = computed(() => sliding.value ?? selectedPlan.value?.monthly ?? 0)
 const selected = computed(() =>
-  selectedPlan.value ? selectedGoal(selectedPlan.value, amount.value, today) : null,
+  selectedPlan.value ? selectedGoal(selectedPlan.value, amount.value, today.value) : null,
 )
 
 function saveAmount(value: number): void {

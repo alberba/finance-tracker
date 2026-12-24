@@ -1,5 +1,5 @@
 /**
- * Better Auth answers in English. The login shows its
+ * Better Auth answers in English. The login and «Acceso y seguridad» show its
  * common refusals in Spanish; anything else (our own server errors are
  * already Spanish) passes through as it came.
  */
@@ -10,6 +10,7 @@ const SPANISH: Record<string, string> = {
   'OTP expired': 'El código ha caducado. Pide otro.',
   'Too many attempts': 'Demasiados intentos. Pide un código nuevo.',
   'Password too short': 'La contraseña es demasiado corta.',
+  Unauthorized: 'Tu sesión venció. Vuelve a entrar o recarga la página.',
   'User not found': 'No hay ninguna cuenta con ese correo.',
   'User already exists.': 'Ya hay una cuenta con ese correo.',
   'User already exists. Use another email.': 'Ya hay una cuenta con ese correo.',

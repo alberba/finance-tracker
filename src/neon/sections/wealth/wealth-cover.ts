@@ -1,6 +1,7 @@
 import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
 
+import { useToday } from '../../../composables/useToday'
 import { buildWealthViewModel } from '../../../domain/wealth/view-model'
 import { formatMonthName } from '../../../lib/format'
 import type { AccountKind } from '../../../scripts/types'
@@ -29,6 +30,7 @@ export function useWealthCover() {
   const wealthStore = useWealthStore()
   const marketStore = useMarketStore()
   const quotes = useQuotesNote()
+  const today = useToday()
   const screens = useNeonWealthScreens()
   const { range } = storeToRefs(screens)
 
@@ -41,6 +43,7 @@ export function useWealthCover() {
       month.value,
       financialStateStore.year,
       marketStore.investmentToday,
+      today.value,
     ),
   )
 

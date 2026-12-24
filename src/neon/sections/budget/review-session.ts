@@ -1,5 +1,6 @@
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 
+import { buildBudgetViewModel } from '../../../domain/budget/view-model'
 import { formatMonthName } from '../../../lib/format'
 import { plannedAmount } from '../../../lib/budget-cells'
 import { ALL_MONTHS } from '../../../lib/month'
@@ -31,8 +32,9 @@ export function useReviewSession() {
   const financialStateStore = useFinancialStateStore()
   const screens = useNeonBudgetScreens()
 
-  const position = computed(() => reviewPosition(budgetStore.viewModel))
-  const rows = computed(() => budgetStore.viewModel.types.expense.rows)
+  const view = computed(() => buildBudgetViewModel(financialStateStore.state, screens.day))
+  const position = computed(() => reviewPosition(view.value))
+  const rows = computed(() => view.value.types.expense.rows)
   const categories = computed(() =>
     position.value ? reviewCategories(rows.value, position.value) : [],
   )
@@ -41,6 +43,14 @@ export function useReviewSession() {
   const from = computed(() => position.value?.applyFrom ?? null)
 
   const decisions = reactive<Record<string, Decision | undefined>>({})
+  // The mobile cover moves on to the next closed month: what was decided was for the other.
+  watch(
+    () => position.value?.closed,
+    () => {
+      for (const categoryId of Object.keys(decisions)) decisions[categoryId] = undefined
+    },
+    { flush: 'sync' },
+  )
   const totals = computed(() => reviewTotals(categories.value, decisions))
   const changes = computed(() => reviewChanges(categories.value, decisions))
   const summary = computed(() => reviewSummary(categories.value))

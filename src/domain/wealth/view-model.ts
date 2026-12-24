@@ -91,8 +91,7 @@ export function formatSnapshotInput(value: number | null): string {
   return value === null ? '' : String(value).replace('.', ',')
 }
 
-function visibleMonthLimit(year: number): Month {
-  const now = new Date()
+function visibleMonthLimit(year: number, now: Date): Month {
   return year === now.getFullYear() ? monthFromDate(now) : 12
 }
 
@@ -109,6 +108,7 @@ export function buildWealthViewModel(
   month: Month,
   year: number = state.year,
   today?: InvestmentToday,
+  now = new Date(),
 ): WealthViewModel {
   const ledgers = accountLedgers(state)
   const valuesAt = accountValuesAt(ledgers, today)
@@ -138,7 +138,7 @@ export function buildWealthViewModel(
     })),
   }))
 
-  const limit = visibleMonthLimit(year)
+  const limit = visibleMonthLimit(year, now)
   const months: WealthMonthViewModel[] = ALL_MONTHS.map((entryMonth) => {
     const name = formatMonthName(entryMonth)
     return {

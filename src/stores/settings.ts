@@ -82,10 +82,18 @@ function publishShownCategories(
   return useSyncStore().publishShown('categories', ids, publication, undefined)
 }
 
+/** Publishes a category the State already shows as added; false when it could not be queued. */
+function publishCreatedCategory(category: Category): Promise<boolean> {
+  return useSyncStore().publishShown(
+    'categories',
+    [category.id],
+    publishCategoryCreate(category),
+    false,
+  )
+}
+
 function publishCreatedCategories(categories: readonly Category[]): void {
-  for (const category of categories) {
-    void publishShownCategories([category.id], publishCategoryCreate(category))
-  }
+  for (const category of categories) void publishCreatedCategory(category)
 }
 
 const ENTITY_SUBVIEW: Record<AccountKind, 'accounts' | 'assets' | 'liabilities'> = {
@@ -389,7 +397,9 @@ export const useSettingsStore = defineStore('settings', () => {
     financialStateStore.commitState((draft) => {
       draft.categories.push(category)
     })
-    void publishShownCategories([category.id], publishCategoryCreate(category))
+    void publishCreatedCategory(category).then((saved) => {
+      if (!saved) showToast('No se pudo guardar la categoría.')
+    })
     observeReportOutcome('settings', 'settings-saved', 'categories')
     showToast('Categoría agregada.')
     return category

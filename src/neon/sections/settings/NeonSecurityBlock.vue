@@ -6,6 +6,7 @@ import { useInvitationSettings } from '../../../composables/useInvitationSetting
 import { useSecuritySettings } from '../../../composables/useSecuritySettings'
 import { useSessionSettings } from '../../../composables/useSessionSettings'
 import { dateInZone, formatShortDate, formatStamp } from '../../../lib/format'
+import { accessErrorText } from '../../auth/access-errors'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonDisclosure from '../../ui/NeonDisclosure.vue'
 import { sessionDevice } from './session-device'
@@ -62,7 +63,9 @@ function overReason(invitation: Invitation): string {
   return invitation.uses >= invitation.maxUses ? 'Sin plazas libres' : ''
 }
 
-const error = computed(() => methods.error.value || sessions.error.value || invitations.error.value)
+const error = computed(() =>
+  accessErrorText(methods.error.value || sessions.error.value || invitations.error.value),
+)
 </script>
 
 <template>

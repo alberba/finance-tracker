@@ -200,6 +200,13 @@ describe('NeonDetailPanel', () => {
     stubFrame(false)
     const { wrapper, dialog } = mountPanel(true)
     await nextTick()
+    // Paused, the exit cannot end by itself on a slow machine: only a cancel takes it away.
+    const animate = dialog.animate.bind(dialog)
+    dialog.animate = (...args) => {
+      const animation = animate(...args)
+      animation.pause()
+      return animation
+    }
 
     await wrapper.setProps({ open: false } as Record<string, unknown>)
     await nextTick()
