@@ -14,6 +14,7 @@ import {
   registrationInvitation,
 } from '../../../db/repositories/authentication'
 import type { RuntimeEnv } from '../runtime-env'
+import { accountCreatorPlugin } from './account-creator'
 import { runWithDb } from '../../../db/database'
 
 export interface AuthenticationEmail {
@@ -198,6 +199,7 @@ export function createAuthentication(
           ],
         },
       },
+      accountCreatorPlugin(env),
       emailOTP({
         otpLength: 6,
         expiresIn: 600,

@@ -11,6 +11,7 @@ const env = getRuntimeEnv(Astro.locals)
 const invitation = Astro.url.searchParams.get('invitation')
 let invitationError = ''
 let verifyEmail: string | undefined
+let choosePasswordEmail: string | undefined
 const cookieHeader = Astro.request.headers.get('cookie') ?? ''
 const hasSessionCookie = /(?:^|;\s*)(?:__Secure-)?better-auth\.session_token(?:\.\d+)?=/.test(
   cookieHeader,
@@ -22,6 +23,8 @@ if (hasSessionCookie) {
       query: { disableCookieCache: true },
     })
     if (session && !session.user.emailVerified) verifyEmail = session.user.email
+    else if (session && Astro.url.searchParams.has('choose-password'))
+      choosePasswordEmail = session.user.email
   } catch {
     /* The form remains usable while configuration is being prepared. */
   }
@@ -51,6 +54,7 @@ Astro.response.headers.set('Cache-Control', 'no-store')
 Astro.response.headers.set('Referrer-Policy', 'no-referrer')
 const access = {
   verifyEmail,
+  choosePasswordEmail,
   initialError,
   initialReference,
   invitationError,

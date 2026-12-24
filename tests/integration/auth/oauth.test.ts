@@ -16,6 +16,7 @@ let auth: ReturnType<typeof createAuthentication>
 let email: string
 let verified: boolean
 let code: string
+let link: string
 const baseURL = 'http://localhost:4321'
 beforeEach(async () => {
   database = createTestDb()
@@ -74,6 +75,7 @@ beforeEach(async () => {
     },
     async ({ text }) => {
       code = text.match(/\b\d{6}\b/)?.[0] ?? ''
+      link = text.match(/https?:\S+/)?.[0] ?? link
     },
   )
 })
@@ -137,6 +139,24 @@ for (const provider of ['google', 'github']) {
     expect(
       await runWithDb(database.db as unknown as Db, authenticatedPrincipal(session!.user.id)),
     ).toBeNull()
+  })
+}
+for (const { browser, kept } of [
+  { browser: 'the browser that signed up', kept: true },
+  { browser: 'another browser', kept: false },
+]) {
+  it(`verifying an unverified provider email from ${browser} ${kept ? 'keeps' : 'drops'} its access`, async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    verified = false
+    await runWithDb(database.db as unknown as Db, updateRegistrationPolicy(true))
+    const { cookie } = await oauth('github')
+
+    await auth.handler(new Request(link, { headers: { cookie: kept ? cookie : '' } }))
+
+    const session = await auth.api.getSession({ headers: new Headers({ cookie }) })
+    expect(session?.user.emailVerified).toBe(kept ? true : undefined)
+    const { response } = await oauth('github')
+    expect(response.headers.get('location')).toBe(kept ? '/' : '/login?error=account_not_linked')
   })
 }
 it('rejects implicit matching-email linking and allows deliberate verified linking', async () => {

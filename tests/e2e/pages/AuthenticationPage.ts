@@ -24,9 +24,34 @@ export class AuthenticationPage {
     await expect(this.page).toHaveURL(/\/$/)
     await this.ready()
   }
+  async signUp(email: string, password: string) {
+    await this.goto()
+    await this.page.getByRole('button', { name: 'Crear cuenta', exact: true }).click()
+    await this.page.getByLabel('Correo electrónico').fill(email)
+    await this.page.getByLabel('Contraseña', { exact: true }).fill(password)
+    await this.page
+      .getByRole('form', { name: 'Acceso a Finanzas' })
+      .getByRole('button', { name: 'Crear cuenta' })
+      .click()
+    await expect(this.page.getByRole('heading', { name: 'Revisa tu correo' })).toBeVisible()
+  }
+  async verifyByLink(email: string) {
+    await this.page.goto((await this.deliveredText(email)).match(/https?:\S+/)![0])
+  }
+  async verifyByCode(email: string) {
+    await this.page.getByText('Prefiero usar un código', { exact: true }).click()
+    await this.page.getByRole('button', { name: 'Enviar código', exact: true }).click()
+    await expect(this.page.getByLabel('Código de seis cifras')).toBeEnabled()
+    await this.page.getByLabel('Código de seis cifras').fill(await this.deliveredCode(email))
+    await this.page.getByRole('button', { name: 'Verificar correo', exact: true }).click()
+  }
   async recover(email: string) {
     await this.goto()
     await this.page.getByRole('button', { name: 'Recuperar acceso', exact: true }).click()
+    await this.chooseNewPassword(email)
+  }
+  /** From the open «Recupera tu acceso» screen. */
+  async chooseNewPassword(email: string) {
     await expect(this.page.getByLabel('Nueva contraseña')).toBeDisabled()
     await expect(this.page.getByLabel('Código de seis cifras')).toBeDisabled()
     await this.page.getByLabel('Correo electrónico').fill(email)
@@ -43,11 +68,14 @@ export class AuthenticationPage {
     await this.ready()
   }
   async deliveredCode(email: string) {
+    return (await this.deliveredText(email)).match(/\b\d{6}\b/)![0]
+  }
+  private async deliveredText(email: string): Promise<string> {
     const port = Number(process.env.AUTH_TEST_PORT ?? 4466) + 1
     const mail = await this.page.request.get(
       `http://127.0.0.1:${port}/mail?email=${encodeURIComponent(email)}`,
     )
-    return (await mail.json()).text.match(/\b\d{6}\b/)[0] as string
+    return (await mail.json()).text
   }
   /** Bytes of the dashboard's code this page took from the network; `null` if it has not asked for it. */
   async dashboardCodeDownloaded(): Promise<number | null> {

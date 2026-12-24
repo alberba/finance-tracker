@@ -14,16 +14,26 @@ function warmAuth(): void {
 }
 warmAuth()
 export type AccessMode = 'code' | 'password' | 'register' | 'verify' | 'recover'
+const CHOOSE_PASSWORD =
+  'Correo verificado. La contraseña del registro ya no vale porque se creó en otro navegador: pide un código y elige una nueva.'
 export function useAuthenticationForm(
-  options: { verifyEmail?: string; initialError?: string; initialReference?: string } = {},
+  options: {
+    verifyEmail?: string
+    choosePasswordEmail?: string
+    initialError?: string
+    initialReference?: string
+  } = {},
 ) {
-  const mode = shallowRef<AccessMode>(options.verifyEmail ? 'verify' : 'password')
-  const email = shallowRef(options.verifyEmail ?? '')
+  const mode = shallowRef<AccessMode>(
+    options.verifyEmail ? 'verify' : options.choosePasswordEmail ? 'recover' : 'password',
+  )
+  const email = shallowRef(options.verifyEmail ?? options.choosePasswordEmail ?? '')
   const password = shallowRef('')
   const otp = shallowRef('')
   const sent = shallowRef(false)
   const { busy, message, error, reference, run } = useAuthenticationAction()
   error.value = options.initialError ?? ''
+  if (options.choosePasswordEmail) message.value = CHOOSE_PASSWORD
   reference.value = options.initialReference ?? ''
   const needsCode = computed(() => ['code', 'verify', 'recover'].includes(mode.value))
   const needsPassword = computed(() => ['password', 'register', 'recover'].includes(mode.value))
@@ -97,9 +107,16 @@ export function useAuthenticationForm(
           }),
         )
       } else if (mode.value === 'verify') {
-        await requireAuthenticationResult(
-          await authentication.emailOtp.verifyEmail({ email: email.value, otp: otp.value }),
-        )
+        const result = await authentication.emailOtp.verifyEmail({
+          email: email.value,
+          otp: otp.value,
+        })
+        await requireAuthenticationResult(result)
+        if ((result.data as { passwordRevoked?: boolean } | null)?.passwordRevoked) {
+          changeMode('recover')
+          message.value = CHOOSE_PASSWORD
+          return
+        }
         const session = await authentication.getSession()
         if (!session.data?.user.emailVerified) {
           changeMode('code')

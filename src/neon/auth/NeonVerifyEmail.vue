@@ -23,8 +23,8 @@ defineEmits<{ sendCode: []; submit: [] }>()
         <p class="text-row text-text font-bold [overflow-wrap:anywhere]">{{ email }}</p>
       </div>
       <p class="text-note text-muted">
-        Abre el mensaje y pulsa el enlace para activar tu cuenta. Si no lo ves, revisa la carpeta de
-        spam.
+        Abre el enlace en el navegador donde te registraste; en otro tendrás que elegir la
+        contraseña de nuevo. Si no ves el mensaje, revisa la carpeta de spam.
       </p>
     </div>
     <details class="group">

@@ -327,6 +327,31 @@ test('public registration verifies a password account before granting financial 
   await context.close()
 })
 
+for (const via of ['link', 'code'] as const) {
+  test(`verifying by ${via} in another browser asks for a new password and opens the account`, async ({
+    page,
+    browser,
+  }, info) => {
+    executeSql('UPDATE auth_policy SET public_registration = 1;')
+    const email = `other-browser-${crypto.randomUUID()}@example.test`
+    const creator = await browser.newContext({ extraHTTPHeaders: authenticationHeaders(info) })
+    await new AuthenticationPage(await creator.newPage()).signUp(email, 'first-password-for-e2e')
+    const access = new AuthenticationPage(page)
+    if (via === 'link') await access.verifyByLink(email)
+    else {
+      await access.signUp(email, 'second-password-for-e2e')
+      await access.verifyByCode(email)
+    }
+    await expect(page.getByRole('heading', { name: 'Recupera tu acceso' })).toBeVisible()
+    await expect(page.getByRole('status')).toContainText('elige una nueva')
+    await expect(page.getByLabel('Correo electrónico')).toHaveValue(email)
+    await access.ready()
+    await access.chooseNewPassword(email)
+    expect((await page.request.get('/api/session')).status()).toBe(200)
+    await creator.close()
+  })
+}
+
 test('two verified registrations cannot consume the same last invitation place', async ({
   page,
   browser,

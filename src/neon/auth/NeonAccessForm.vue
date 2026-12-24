@@ -18,6 +18,7 @@ const props = defineProps<{
   googleEnabled: boolean
   githubEnabled: boolean
   verifyEmail?: string
+  choosePasswordEmail?: string
   initialError?: string
   initialReference?: string
 }>()
@@ -41,6 +42,7 @@ const {
   passkey,
 } = useAuthenticationForm({
   verifyEmail: props.verifyEmail,
+  choosePasswordEmail: props.choosePasswordEmail,
   initialError: props.initialError,
   initialReference: props.initialReference,
 })
