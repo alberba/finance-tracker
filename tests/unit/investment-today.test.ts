@@ -670,6 +670,35 @@ describe('una cuenta sin cierres que mezcla lo que cotiza y lo que no', () => {
   })
 })
 
+describe('la lista «Lo que tienes» de un año pasado sin cerrar', () => {
+  it.each([
+    ['vende una parte de lo que cotiza', 'vwce', 5, 250],
+    ['vende todo lo que cotiza', 'vwce', 10, -500],
+    ['vende una parte de lo que no cotiza', 'plan', 5, 250],
+  ])('%s: cuadra con el total', (_, id, sold, value) => {
+    const state = portfolio({
+      year: 2025,
+      instruments: [instrument('vwce'), { ...instrument('plan'), provider: undefined }],
+      transactions: [
+        trade('t1', '2025-01-10', id, 10, 100),
+        trade('t2', '2025-03-10', id, sold, 150, 'sell'),
+      ],
+    })
+    const wealth = buildWealthViewModel(
+      state,
+      12,
+      2025,
+      buildInvestmentToday(state, { date: TODAY }),
+    )
+
+    expect(monthTotals(wealth, 12).investment).toBe(value)
+    expect(holdings(wealth, 12)[1]).toMatchObject({
+      total: formatMoney(value),
+      rows: [{ amount: value }],
+    })
+  })
+})
+
 describe('línea temporal de la cuenta', () => {
   const nov2025 = trade('t1', '2025-11-10', 'vwce', 10, 100)
   const opening = trade('t1', '2026-02-10', 'vwce', 10, 50, 'opening')
