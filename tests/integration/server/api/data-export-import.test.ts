@@ -1154,6 +1154,68 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     expect(imported).not.toHaveProperty('externalRef')
   })
 
+  it.each([
+    [
+      'un ahorro hacia una cuenta que ahora es de inversión',
+      {
+        transactions: [
+          { id: 'ok', destinationAccountId: 'savings', description: 'Hucha' },
+          { id: 'bad', destinationAccountId: 'broker', description: 'Traspaso' },
+        ].map((row) => ({
+          ...row,
+          accountId: 'cash',
+          type: 'saving',
+          date: '2026-03-02',
+          amount: -10,
+          currency: 'EUR',
+        })),
+      },
+      'La copia tiene una fila no válida en movimientos (Traspaso, 2026-03-02): La cuenta destino de un ahorro debe ser de efectivo. No se ha importado nada.',
+    ],
+    [
+      'dos fotos de patrimonio del mismo mes',
+      {
+        wealthSnapshots: ['2026-03-01', '2026-03-31'].map((snapshotDate) => ({
+          id: snapshotDate,
+          snapshotDate,
+          year: 2026,
+          month: 3,
+          balances: [],
+        })),
+      },
+      'La copia tiene una fila no válida en patrimonio (2026-03-31): Está repetida o le falta un dato obligatorio. No se ha importado nada.',
+    ],
+  ])('con %s dice qué fila falla y conserva los datos de antes', async (_, invalid, error) => {
+    await seedFullDataset(testDb.db, principal.userId)
+    const { GET } = await import('../../../../src/pages/api/data/export')
+    const exportData = async () =>
+      ({
+        ...(await (await GET({ locals: { principal } } as never)).json()),
+        exportedAt: null,
+      }) as Row
+    const before = await exportData()
+
+    const { POST } = await import('../../../../src/pages/api/data/import')
+    const url = new URL('https://example.test/api/data/import?mode=replace')
+    const account = { currency: 'EUR', openingBalance: 0 }
+    const response = await POST({
+      request: postJson(url.href, {
+        accounts: [
+          { ...account, id: 'cash', name: 'Efectivo', kind: 'cash' },
+          { ...account, id: 'savings', name: 'Ahorro', kind: 'cash' },
+          { ...account, id: 'broker', name: 'Hucha', kind: 'investment' },
+        ],
+        ...invalid,
+      }),
+      locals: { principal },
+      url,
+    } as never)
+
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({ error })
+    expect(await exportData()).toEqual(before)
+  })
+
   it('restaura cientos de filas en pocas sentencias, cada operación y cada celda en su sitio', async () => {
     const recorder = createStatementRecorder()
     const recorded = createTestDb({ onStatement: recorder.onStatement })

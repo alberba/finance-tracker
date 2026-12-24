@@ -135,6 +135,17 @@ export class RejectedCommandError extends Error {
   }
 }
 
+/** The row of a batch that cannot be written, by its position in it. */
+export class RejectedRowError extends RejectedCommandError {
+  constructor(
+    message: string,
+    readonly index: number,
+  ) {
+    super(message)
+    this.name = 'RejectedRowError'
+  }
+}
+
 /**
  * A saving needs two cash accounts, and the destination cannot be the origin.
  * Checks ownership as well, so a guessed id from another tenant is rejected.

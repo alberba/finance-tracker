@@ -572,7 +572,7 @@ export function isUniqueConstraintError(error: unknown): boolean {
 }
 
 /** Finds a `RejectedCommandError` behind the DatabaseError wrapping the driver call. */
-function rejectedCommandMessage(error: unknown): string | null {
+export function rejectedCommandMessage(error: unknown): string | null {
   let current: unknown = error
   const seen = new Set<unknown>()
   while (current !== null && current !== undefined && !seen.has(current)) {

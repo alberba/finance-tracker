@@ -19,6 +19,10 @@
  * bootstrap could not read back (an unknown `kind`, month 13); a fulfilled occurrence
  * survives even when its rule was already deleted (#656).
  *
+ * A readable row that breaks a rule of its repository (a saving into an
+ * account that is now an investment one) is not skipped: the whole import is
+ * undone and refused with a 400 that names the row and the rule.
+ *
  * How each collection's row is decoded lives in its registry entry
  * (`backup` in `entity-registry.ts`, #630), typed against the repository's
  * create input; this route only keeps the id maps and delegates.
@@ -36,6 +40,10 @@
 import type { APIRoute } from 'astro'
 import { getDb } from '../../../db/client'
 import * as accountsRepository from '../../../db/repositories/accounts'
+import {
+  isUniqueConstraintError,
+  rejectedCommandMessage,
+} from '../../../lib/server/sync/apply-command'
 import { recordSyncChange } from '../../../lib/server/sync/record-change'
 import { parseDashboardLayout } from '../../../lib/dashboard-layout'
 import { parseInvestmentGrouping } from '../../../lib/investment-grouping'
@@ -44,7 +52,7 @@ import * as marketRepository from '../../../db/repositories/market'
 import * as stockeventsCashMappingsRepository from '../../../db/repositories/stockevents-cash-mappings'
 import * as userSettingsRepository from '../../../db/repositories/user-settings'
 import { jsonResponse, requirePrincipal, withApiErrorHandling } from '../../../lib/server/api-auth'
-import { runInTransaction } from '../../../db/repositories/shared'
+import { RejectedRowError, runInTransaction } from '../../../db/repositories/shared'
 import { DATA_EXPORT_FORMAT } from '../../../lib/data-export-format'
 import { wipeUserData } from '../../../db/repositories/wipe-user-data'
 import { marketKeyFor } from '../../../domain/investment/symbol-matching'
@@ -74,6 +82,54 @@ import {
 interface ImportSummary {
   imported: Record<string, number>
   skipped: Record<string, number>
+}
+
+const COLLECTION_LABEL: Record<ReadModelEntityType, string> = {
+  account: 'cuentas',
+  category: 'categorías',
+  transaction: 'movimientos',
+  subscription: 'suscripciones',
+  recurringRule: 'reglas recurrentes',
+  pendingMovement: 'movimientos por confirmar',
+  budgetEntry: 'presupuesto',
+  goal: 'objetivos',
+  contribution: 'aportaciones',
+  userInstrument: 'activos',
+  wealthSnapshot: 'patrimonio',
+  stockeventsMapping: 'símbolos de Stock Events',
+  stockeventsCashEntry: 'efectivo de Stock Events',
+  integrationConnection: 'integraciones',
+  providerOperation: 'operaciones de una integración',
+  movementLink: 'vínculos de una integración',
+}
+
+/** The backup cannot be restored as it is; thrown inside the transaction so nothing of it stays. */
+class InvalidBackupError extends Error {}
+
+/** Restores rows of one collection, naming the one that breaks a rule. */
+async function restoreRows<A>(
+  entityType: ReadModelEntityType,
+  rows: readonly Row[],
+  restore: () => Promise<A>,
+): Promise<A> {
+  try {
+    return await restore()
+  } catch (error) {
+    const reason =
+      rejectedCommandMessage(error) ??
+      (isUniqueConstraintError(error) ? 'Está repetida o le falta un dato obligatorio.' : null)
+    if (reason === null) throw error
+    const row = error instanceof RejectedRowError ? rows[error.index] : rows[0]
+    const known = error instanceof RejectedRowError || rows.length === 1
+    const name = known
+      ? [row.description ?? row.name, row.date ?? row.dueDate ?? row.snapshotDate]
+          .filter((part) => typeof part === 'string' && part)
+          .join(', ')
+      : ''
+    throw new InvalidBackupError(
+      `La copia tiene una fila no válida en ${COLLECTION_LABEL[entityType]}${name && ` (${name})`}: ${reason} No se ha importado nada.`,
+    )
+  }
 }
 
 export const POST: APIRoute = async ({ request, locals, url }) =>
@@ -147,7 +203,7 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
       record[key] = (record[key] ?? 0) + 1
     }
 
-    const summary: ImportSummary = await runInTransaction(db, async (tx) => {
+    const summary: ImportSummary | InvalidBackupError = await runInTransaction(db, async (tx) => {
       const previousSettings = await runServer(tx, userSettingsRepository.get(userId))
       const onboarding = {
         onboardingPresented: previousSettings
@@ -223,12 +279,19 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
           } else if (backup.restoreMany) {
             pending.push({ row, input: input as never })
           } else {
-            restored(row, await runServer(tx, backup.restore(userId, input as never, refs)))
+            const created = await restoreRows(entityType, [row], () =>
+              runServer(tx, backup.restore(userId, input as never, refs)),
+            )
+            restored(row, created)
           }
         }
-        if (backup.restoreMany && pending.length > 0) {
+        const { restoreMany } = backup
+        if (restoreMany && pending.length > 0) {
+          const rows = pending.map(({ row }) => row)
           const inputs = pending.map(({ input }) => input)
-          const created = await runServer(tx, backup.restoreMany(userId, inputs))
+          const created = await restoreRows(entityType, rows, () =>
+            runServer(tx, restoreMany(userId, inputs)),
+          )
           pending.forEach(({ row }, index) => restored(row, created[index]))
         }
       }
@@ -243,7 +306,9 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
             bump(skipped, collection)
             continue
           }
-          const created = await runServer(tx, backup.restore(userId, input as never, refs))
+          const created = await restoreRows(entityType, [row], () =>
+            runServer(tx, backup.restore(userId, input as never, refs)),
+          )
           if (typeof row.id === 'string') idMaps.get(entityType)?.set(row.id, created.id)
           bump(imported, collection)
         }
@@ -327,7 +392,13 @@ export const POST: APIRoute = async ({ request, locals, url }) =>
       )
 
       return { imported, skipped }
+    }).catch((error: unknown) => {
+      if (error instanceof InvalidBackupError) return error
+      throw error
     })
+    if (summary instanceof InvalidBackupError) {
+      return jsonResponse({ error: summary.message }, 400)
+    }
 
     return jsonResponse({ ok: true, ...summary }, 200)
   })

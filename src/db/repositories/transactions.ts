@@ -33,6 +33,7 @@ import {
   type Db,
   ROWS_PER_INSERT,
   RejectedCommandError,
+  RejectedRowError,
   assertOwnedReferences,
   assertInstrumentTracked,
   assertInvestmentDestination,
@@ -252,31 +253,42 @@ async function createManySql(
   const trackedInstruments = new Map<string, string>()
   const movements: (typeof transactions.$inferInsert & { id: string })[] = []
   const operations: (typeof investmentTradeDetails.$inferInsert)[] = []
-  for (const input of inputs) {
-    const { accountId, categoryId, destinationAccountId, type, currency, operation } = input
-    const checked = JSON.stringify([accountId, categoryId, destinationAccountId, type, !operation])
-    let destination = destinations.get(checked)
-    if (destination === undefined) {
-      destination = await assertNewMovement(db, userId, input)
-      destinations.set(checked, destination)
+  for (const [index, input] of inputs.entries()) {
+    try {
+      const { accountId, categoryId, destinationAccountId, type, currency, operation } = input
+      const checked = JSON.stringify([
+        accountId,
+        categoryId,
+        destinationAccountId,
+        type,
+        !operation,
+      ])
+      let destination = destinations.get(checked)
+      if (destination === undefined) {
+        destination = await assertNewMovement(db, userId, input)
+        destinations.set(checked, destination)
+      }
+      const id = input.id ?? uuidv7()
+      movements.push({ ...newMovementValues(userId, input, destination, now), id })
+      if (!isTrade(type) || !operation) continue
+      const values = operationValues(operation, currency)
+      let instrumentId = trackedInstruments.get(operation.instrumentId)
+      if (!instrumentId) {
+        instrumentId = await assertInstrumentTracked(db, userId, operation.instrumentId)
+        trackedInstruments.set(operation.instrumentId, instrumentId)
+      }
+      operations.push({
+        ...values,
+        instrumentId,
+        userId,
+        transactionId: id,
+        createdAt: now,
+        updatedAt: now,
+      })
+    } catch (error) {
+      if (error instanceof RejectedCommandError) throw new RejectedRowError(error.message, index)
+      throw error
     }
-    const id = input.id ?? uuidv7()
-    movements.push({ ...newMovementValues(userId, input, destination, now), id })
-    if (!isTrade(type) || !operation) continue
-    const values = operationValues(operation, currency)
-    let instrumentId = trackedInstruments.get(operation.instrumentId)
-    if (!instrumentId) {
-      instrumentId = await assertInstrumentTracked(db, userId, operation.instrumentId)
-      trackedInstruments.set(operation.instrumentId, instrumentId)
-    }
-    operations.push({
-      ...values,
-      instrumentId,
-      userId,
-      transactionId: id,
-      createdAt: now,
-      updatedAt: now,
-    })
   }
   for (let start = 0; start < movements.length; start += ROWS_PER_INSERT) {
     await db.insert(transactions).values(movements.slice(start, start + ROWS_PER_INSERT))
