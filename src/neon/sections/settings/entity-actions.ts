@@ -91,8 +91,9 @@ export function useEntityActions(kind: EntityKind) {
     if (!(await settingsStore.addEntity(kind, name, opening))) return false
     if (kind === 'investment' && symbol.trim()) {
       // #622: un instrumento ya no pertenece a una cuenta; se crea suelto y
-      // las operaciones lo irán ligando a sus cuentas destino.
-      marketStore.addInstrument({
+      // las operaciones lo irán ligando a sus cuentas destino. Si solo falla
+      // él, el activo ya está creado: el aviso basta.
+      await marketStore.addInstrument({
         type: inferInstrumentType(symbol),
         symbol,
         market: '',
@@ -106,17 +107,22 @@ export function useEntityActions(kind: EntityKind) {
   /**
    * The ticker an asset's instrument is quoted by (#622): an empty one leaves it
    * with no source (valued at its last operation). An asset that holds none yet
-   * gets a new instrument, visible by the symbol its movements carry.
+   * gets a new instrument, visible by the symbol its movements carry. False when it
+   * was not saved.
    */
-  function setTicker(instrumentId: string | null, ticker: string, movementSymbol: string): void {
+  async function setTicker(
+    instrumentId: string | null,
+    ticker: string,
+    movementSymbol: string,
+  ): Promise<boolean> {
     const quoteSymbol = ticker.trim().toUpperCase()
     if (instrumentId) {
-      if (!quoteSymbol) marketStore.clearQuoteTicker(instrumentId)
-      else marketStore.setQuoteTicker(instrumentId, quoteSymbol)
-      return
+      return quoteSymbol
+        ? marketStore.setQuoteTicker(instrumentId, quoteSymbol)
+        : marketStore.clearQuoteTicker(instrumentId)
     }
-    if (!quoteSymbol) return
-    marketStore.addInstrument({
+    if (!quoteSymbol) return true
+    return marketStore.addInstrument({
       type: inferInstrumentType(quoteSymbol),
       symbol: movementSymbol.trim() || quoteSymbol,
       quoteSymbol,

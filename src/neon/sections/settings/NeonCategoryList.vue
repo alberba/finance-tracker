@@ -62,12 +62,20 @@ async function move(tag: CategoryTagViewModel, direction: 'up' | 'down', event: 
   ;(button.disabled ? (other as HTMLButtonElement) : button).focus()
 }
 
+const saving = ref(false)
+
 async function save(tag: CategoryTagViewModel): Promise<void> {
-  if (!renameField.value?.[0]?.validate()) return
+  if (saving.value || !renameField.value?.[0]?.validate()) return
+  saving.value = true
+  if (await saveNameAndEmoji(tag).finally(() => (saving.value = false))) editing.value = null
+}
+
+async function saveNameAndEmoji(tag: CategoryTagViewModel): Promise<boolean> {
   const icon = emoji.value.trim()
-  if (!(await settingsStore.renameCategory(tag.id, newName.value))) return
-  if (icon !== tag.emoji && !(await settingsStore.setCategoryEmoji(tag.id, icon)) && icon) return
-  editing.value = null
+  if (!(await settingsStore.renameCategory(tag.id, newName.value))) return false
+  if (icon === tag.emoji) return true
+  // An emptied emoji is not saved: the row closes with the one it had.
+  return (await settingsStore.setCategoryEmoji(tag.id, icon)) || !icon
 }
 
 async function resetEmoji(tag: CategoryTagViewModel): Promise<void> {

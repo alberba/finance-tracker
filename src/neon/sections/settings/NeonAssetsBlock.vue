@@ -84,7 +84,7 @@ const adding = ref(false)
               :label="`Símbolo de cotización de ${row.quoted}`"
               :data-asset-quote="row.id"
               placeholder="Sin símbolo"
-              @commit="actions.setTicker(row.instrumentId, $event, row.symbol)"
+              :save="(ticker) => actions.setTicker(row.instrumentId, ticker, row.symbol)"
             />
             <span v-if="row.quoted !== row.name" class="text-muted text-meta px-sibling truncate">{{
               row.quoted

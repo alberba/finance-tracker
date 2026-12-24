@@ -651,7 +651,7 @@ describe('NeonEntrySheet: lo que falta para apuntar una inversión (#330)', () =
     await flushPromises()
   }
 
-  /** This device's storage takes every write; without it nothing can be queued. */
+  /** This device's storage takes every write. */
   const openStorage = () => vi.spyOn(useSyncStore(), 'publishShown').mockResolvedValue(true)
 
   async function buy(wrapper: Awaited<ReturnType<typeof openSheet>>) {
@@ -668,6 +668,12 @@ describe('NeonEntrySheet: lo que falta para apuntar una inversión (#330)', () =
   it('si la última que falta no se guarda, la sigue pidiendo con lo escrito', async () => {
     useFinancialStateStore().commitState((draft) => {
       draft.accounts = draft.accounts.filter((account) => account.kind !== 'investment')
+    })
+    // Nobody opened this device's storage, so nothing can be queued: what is saved is this.
+    const financial = useFinancialStateStore()
+    const saved = financial.state
+    vi.spyOn(useSyncStore(), 'repaintSaved').mockImplementation(async () => {
+      financial.replaceState(saved)
     })
     const wrapper = await openSheet()
     await create(wrapper, 'Trade Republic')

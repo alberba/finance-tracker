@@ -135,11 +135,37 @@ test.describe('Configuración', () => {
     await expect(balance).toHaveAccessibleDescription('No se ha guardado.')
     await expect(balance).toHaveValue('750')
 
+    const ticker = section(page).locator('[data-asset-quote]').first()
+    await ticker.fill('OTRO.DE')
+    await ticker.press('Enter')
+    await expect(ticker).toHaveAccessibleDescription('No se ha guardado.')
+    await expect(ticker).toHaveValue('OTRO.DE')
+
     await remove.click()
     const confirm = page.getByRole('alertdialog', { name: '¿Eliminar Cuenta Vacaciones?' })
     await confirm.getByRole('button', { name: 'Eliminar cuenta' }).click()
     await expect(notice).toHaveText('No se pudo eliminar. Inténtalo de nuevo.')
     await expect(remove).toHaveCount(1)
+  })
+
+  test('sin poder abrir el almacenamiento, la cuenta nueva no se queda en pantalla', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      IDBFactory.prototype.open = () => {
+        throw new DOMException('Sin acceso', 'SecurityError')
+      }
+    })
+    await page.goto('/configuracion')
+    await section(page).getByRole('button', { name: 'Añadir cuenta' }).click()
+    const panel = page.getByRole('dialog', { name: 'Nueva cuenta' })
+    await panel.getByLabel('Nombre').fill('Cuenta Vacaciones')
+    await panel.getByRole('button', { name: 'Añadir' }).click()
+
+    await expect(page.locator('#toast')).toHaveText('No se pudo guardar. Inténtalo de nuevo.')
+    await expect(panel.getByLabel('Nombre')).toHaveValue('Cuenta Vacaciones')
+    await panel.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(section(page).locator('[data-account-id]')).toHaveCount(0)
   })
 
   test('añade, reordena y elimina una categoría de gasto', async ({ page, tracker }) => {

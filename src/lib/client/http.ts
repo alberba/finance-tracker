@@ -41,9 +41,7 @@ export const sendRequest = (
   })
 
 /** Reads the response body as JSON, typed so a caller can classify it by itself. */
-export const readJson = (
-  response: Response,
-): Effect.Effect<unknown, ClientJsonError> =>
+export const readJson = (response: Response): Effect.Effect<unknown, ClientJsonError> =>
   Effect.tryPromise({
     try: () => response.json() as Promise<unknown>,
     catch: (cause) => new ClientJsonError({ cause }),

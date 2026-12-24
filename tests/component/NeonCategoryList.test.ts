@@ -24,8 +24,14 @@ beforeEach(() => {
 
 afterEach(() => unmount())
 
-/** This device's storage takes every write; without it nothing can be queued. */
+/** This device's storage takes every write. */
 const openStorage = () => vi.spyOn(useSyncStore(), 'publishShown').mockResolvedValue(true)
+
+/** The browser denies its storage: the startup fails and nothing can be queued. */
+const denyStorage = () =>
+  useSyncStore()
+    .init('sin-almacenamiento')
+    .catch(() => undefined)
 
 function toastElement(): HTMLElement {
   const toast = document.createElement('div')
@@ -65,6 +71,21 @@ it('un solo «Guardar» aplica el nombre y el emoji', async () => {
   expect(category('ocio')).toMatchObject({ name: 'Planes', emoji: '🎈' })
 })
 
+it('«Guardar» pulsado dos veces guarda una', async () => {
+  const publish = openStorage()
+  const { row, button } = open('Ocio')
+  await row.get('[aria-expanded]').trigger('click')
+  await row.get('[aria-label="Nombre de Ocio"]').setValue('Planes')
+  await row.get('[aria-label="Emoji de Ocio"]').setValue('🎈')
+  const save = button('Guardar')
+  void save.trigger('click')
+  void save.trigger('click')
+  await flushPromises()
+
+  // The name and the emoji, once each.
+  expect(publish).toHaveBeenCalledTimes(2)
+})
+
 it('con un nombre repetido no cambia el emoji y la fila sigue abierta', async () => {
   const { row, button } = open('Ocio')
   await row.get('[aria-expanded]').trigger('click')
@@ -98,6 +119,7 @@ it('subir una categoría hasta el principio deja el foco en «Bajar»', async ()
 
 it('sin almacenamiento local, la categoría nueva no se da por guardada y sigue escrita', async () => {
   const toast = toastElement()
+  await denyStorage()
   const { wrapper } = open('Ocio')
   const field = wrapper.get<HTMLInputElement>('[aria-label="Nueva categoría de gastos"]')
   await field.setValue('Viajes')
@@ -114,6 +136,7 @@ it('sin almacenamiento local, la categoría nueva no se da por guardada y sigue 
 
 it('sin almacenamiento local, un cambio de nombre no guardado deja la fila abierta como estaba', async () => {
   const toast = toastElement()
+  await denyStorage()
   const { row, button } = open('Ocio')
   await row.get('[aria-expanded]').trigger('click')
   await row.get('[aria-label="Nombre de Ocio"]').setValue('Planes')

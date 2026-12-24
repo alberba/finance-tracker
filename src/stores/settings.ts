@@ -102,15 +102,14 @@ export const useSettingsStore = defineStore('settings', () => {
 
   /**
    * Waits for a change the State already shows to be in the local queue, and only then says it is
-   * saved. One that could not be queued is taken back and the user told, so nothing passes as saved.
+   * saved. If it could not be queued, the user is told and sees again what is saved.
    */
   async function confirmSaved(
     published: Promise<boolean>,
-    undo: (draft: State) => void,
     message: { saved?: string; failed: string },
   ): Promise<boolean> {
     const saved = await published
-    if (!saved) financialStateStore.commitState(undo)
+    if (!saved) await useSyncStore().repaintSaved()
     const notice = saved ? message.saved : message.failed
     if (notice) showToast(notice)
     return saved
@@ -118,13 +117,10 @@ export const useSettingsStore = defineStore('settings', () => {
 
   /** Publishes a category the State already shows as added. */
   function confirmCreatedCategory(category: Category, saved?: string): Promise<boolean> {
-    return confirmSaved(
-      publishShownCategories([category.id], publishCategoryCreate(category)),
-      (draft) => {
-        draft.categories = draft.categories.filter((item) => item.id !== category.id)
-      },
-      { saved, failed: CATEGORY_NOT_SAVED },
-    )
+    return confirmSaved(publishShownCategories([category.id], publishCategoryCreate(category)), {
+      saved,
+      failed: CATEGORY_NOT_SAVED,
+    })
   }
 
   function publishCreatedCategories(categories: readonly Category[]): void {
@@ -151,17 +147,10 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   async function saveCurrency(currency: string): Promise<boolean> {
-    const previous = financialStateStore.state.currency
-    const next = String(currency || previous || 'EUR')
+    const next = String(currency || financialStateStore.state.currency || 'EUR')
       .toUpperCase()
       .slice(0, 3)
-    const saved = await confirmSaved(
-      applySettingsPatch({ currency: next }),
-      (draft) => {
-        if (draft.currency === next) draft.currency = previous
-      },
-      { failed: NOT_SAVED },
-    )
+    const saved = await confirmSaved(applySettingsPatch({ currency: next }), { failed: NOT_SAVED })
     if (saved) observeReportOutcome('settings', 'settings-saved', 'preferences')
     return saved
   }
@@ -198,11 +187,10 @@ export const useSettingsStore = defineStore('settings', () => {
 
   /** Whether an account counts as liquidity: money the user could use tomorrow. */
   function setLiquidity(accountId: string, liquid: boolean): Promise<boolean> {
-    const mark = (draft: State, marked: boolean) => {
+    financialStateStore.commitState((draft) => {
       const others = (draft.twrLiquidityAccountIds || []).filter((id) => id !== accountId)
-      draft.twrLiquidityAccountIds = marked ? [...others, accountId] : others
-    }
-    financialStateStore.commitState((draft) => mark(draft, liquid))
+      draft.twrLiquidityAccountIds = liquid ? [...others, accountId] : others
+    })
     const { twrLiquidityAccountIds } = financialStateStore.state
     return confirmSaved(
       useSyncStore()
@@ -211,7 +199,6 @@ export const useSettingsStore = defineStore('settings', () => {
           syncTwrLiquidityAccounts(twrLiquidityAccountIds),
         )
         .then((queued) => queued === true),
-      (draft) => mark(draft, !liquid),
       { failed: NOT_SAVED },
     )
   }
@@ -276,9 +263,6 @@ export const useSettingsStore = defineStore('settings', () => {
     publishCreatedCategories(createdCategories)
     const saved = await confirmSaved(
       publishShownAccount(account.id, publishAccountCreate(account)),
-      (draft) => {
-        draft.accounts = draft.accounts.filter((item) => item.id !== account.id)
-      },
       { saved: 'Elemento agregado.', failed: NOT_SAVED },
     )
     if (saved) observeReportOutcome('settings', 'settings-saved', ENTITY_SUBVIEW[kind])
@@ -318,28 +302,21 @@ export const useSettingsStore = defineStore('settings', () => {
       return false
     }
 
-    const { name: previousName, openingBalance: previousBalance } = account
-    const balance = round2(Number.isFinite(openingBalance) ? openingBalance : 0)
     let createdCategories: Category[] = []
     financialStateStore.commitState((draft) => {
       const item = draft.accounts.find((entry) => entry.id === id)
       if (!item) return
       item.name = trimmedName
-      item.openingBalance = balance
+      item.openingBalance = round2(Number.isFinite(openingBalance) ? openingBalance : 0)
       if (item.kind === 'investment') {
         createdCategories = syncInvestmentCategoriesWithAssets(draft)
       }
     })
     publishCreatedCategories(createdCategories)
-    const saved = await confirmSaved(
-      publishShownAccount(id, publishAccountUpdate(id)),
-      (draft) => {
-        const item = draft.accounts.find((entry) => entry.id === id)
-        if (item?.name === trimmedName) item.name = previousName
-        if (item?.openingBalance === balance) item.openingBalance = previousBalance
-      },
-      { saved: 'Cambios guardados.', failed: NOT_SAVED },
-    )
+    const saved = await confirmSaved(publishShownAccount(id, publishAccountUpdate(id)), {
+      saved: 'Cambios guardados.',
+      failed: NOT_SAVED,
+    })
     if (saved) observeReportOutcome('settings', 'settings-saved', ENTITY_SUBVIEW[account.kind])
     return saved
   }
@@ -353,39 +330,31 @@ export const useSettingsStore = defineStore('settings', () => {
   async function changeEntityKind(id: string, kind: AccountKind): Promise<boolean> {
     const account = liveAccount(id)
     if (!account) return false
-    const previousKind = account.kind
-    if (previousKind === kind) return true
+    if (account.kind === kind) return true
 
     financialStateStore.commitState((draft) => {
       const item = draft.accounts.find((entry) => entry.id === id)
       if (item) item.kind = kind
     })
-    const saved = await confirmSaved(
-      publishShownAccount(id, publishAccountKindChange(id)),
-      (draft) => {
-        const item = draft.accounts.find((entry) => entry.id === id)
-        if (item?.kind === kind) item.kind = previousKind
-      },
-      { saved: 'Tipo actualizado.', failed: NOT_SAVED },
-    )
+    const saved = await confirmSaved(publishShownAccount(id, publishAccountKindChange(id)), {
+      saved: 'Tipo actualizado.',
+      failed: NOT_SAVED,
+    })
     if (saved) observeReportOutcome('settings', 'settings-saved', ENTITY_SUBVIEW[kind])
     return saved
   }
 
   /** Marks an account to be kept by hand, or no longer: the close says nothing of what it lacks (#703). */
   function setManualClose(id: string, manual: boolean): Promise<boolean> {
-    const mark = (draft: State, marked: boolean) => {
+    financialStateStore.commitState((draft) => {
       const item = draft.accounts.find((entry) => entry.id === id)
       if (!item) return
-      if (marked) item.manualClose = true
+      if (manual) item.manualClose = true
       else delete item.manualClose
-    }
-    financialStateStore.commitState((draft) => mark(draft, manual))
-    return confirmSaved(
-      publishShownAccount(id, publishAccountManualClose(id)),
-      (draft) => mark(draft, !manual),
-      { failed: NOT_SAVED },
-    )
+    })
+    return confirmSaved(publishShownAccount(id, publishAccountManualClose(id)), {
+      failed: NOT_SAVED,
+    })
   }
 
   /** What keeps the account from being removed; null when nothing does. */
@@ -405,7 +374,6 @@ export const useSettingsStore = defineStore('settings', () => {
       showToast('No se puede eliminar: está en uso.')
       return Promise.resolve(false)
     }
-    const index = financialStateStore.state.accounts.findIndex((item) => item.id === id)
     const wasTwrLiquidity =
       account.kind === 'cash' &&
       (financialStateStore.state.twrLiquidityAccountIds || []).includes(id)
@@ -426,11 +394,10 @@ export const useSettingsStore = defineStore('settings', () => {
     })
     publishCreatedCategories(createdCategories)
     const syncStore = useSyncStore()
-    let unmarked = false
     const removed = syncStore.queueShown('accounts', [id], async () => {
       if (wasTwrLiquidity) {
         // The liquidity mark references the account, so it goes first.
-        unmarked = await syncStore.runIntention(
+        const unmarked = await syncStore.runIntention(
           syncTwrLiquidityAccounts(financialStateStore.state.twrLiquidityAccountIds),
           false,
         )
@@ -438,17 +405,7 @@ export const useSettingsStore = defineStore('settings', () => {
       }
       return syncStore.runIntention(publishAccountRemove(id, account.version), false)
     })
-    return confirmSaved(
-      removed,
-      (draft) => {
-        if (draft.accounts.some((item) => item.id === id)) return
-        draft.accounts.splice(index, 0, account)
-        if (wasTwrLiquidity && !unmarked) {
-          draft.twrLiquidityAccountIds = [...(draft.twrLiquidityAccountIds || []), id]
-        }
-      },
-      { saved: 'Elemento eliminado.', failed: NOT_REMOVED },
-    )
+    return confirmSaved(removed, { saved: 'Elemento eliminado.', failed: NOT_REMOVED })
   }
 
   /** What is wrong with a name for a category of `kind`, or null. */
@@ -509,21 +466,16 @@ export const useSettingsStore = defineStore('settings', () => {
       showToast(problem)
       return false
     }
-    const previousName = current.name
-    if (previousName === trimmedName) return true
+    if (current.name === trimmedName) return true
 
     financialStateStore.commitState((draft) => {
       const item = draft.categories.find((entry) => entry.id === id)
       if (item) item.name = trimmedName
     })
-    const saved = await confirmSaved(
-      publishShownCategories([id], publishCategoryRename(id)),
-      (draft) => {
-        const item = draft.categories.find((entry) => entry.id === id)
-        if (item?.name === trimmedName) item.name = previousName
-      },
-      { saved: 'Categoría renombrada.', failed: CATEGORY_NOT_SAVED },
-    )
+    const saved = await confirmSaved(publishShownCategories([id], publishCategoryRename(id)), {
+      saved: 'Categoría renombrada.',
+      failed: CATEGORY_NOT_SAVED,
+    })
     if (saved) observeReportOutcome('settings', 'settings-saved', 'categories')
     return saved
   }
@@ -538,13 +490,10 @@ export const useSettingsStore = defineStore('settings', () => {
     financialStateStore.commitState((draft) => {
       draft.categories = draft.categories.filter((item) => item.id !== id)
     })
-    return confirmSaved(
-      publishShownCategories([id], publishCategoryRemove(id, current.version)),
-      (draft) => {
-        if (!draft.categories.some((item) => item.id === id)) draft.categories.push(current)
-      },
-      { saved: 'Categoría eliminada.', failed: NOT_REMOVED },
-    )
+    return confirmSaved(publishShownCategories([id], publishCategoryRemove(id, current.version)), {
+      saved: 'Categoría eliminada.',
+      failed: NOT_REMOVED,
+    })
   }
 
   function reorderCategory(
@@ -574,31 +523,22 @@ export const useSettingsStore = defineStore('settings', () => {
         [...previousSortOrders.keys()],
         publishCategoryOrder(previousSortOrders),
       ),
-      (draft) => {
-        for (const category of draft.categories) {
-          category.sortOrder = previousSortOrders.get(category.id) ?? category.sortOrder
-        }
-      },
       { failed: 'No se pudo guardar el orden.' },
     )
   }
 
   /** Shows and publishes the emoji of a category; `null` goes back to the one of its name. */
   function saveEmoji(id: string, emoji: string | null, saved: string): Promise<boolean> {
-    const previous =
-      financialStateStore.state.categories.find((entry) => entry.id === id)?.emoji ?? null
-    const put = (draft: State, value: string | null) => {
+    financialStateStore.commitState((draft) => {
       const item = draft.categories.find((entry) => entry.id === id)
       if (!item) return
-      if (value) item.emoji = value
+      if (emoji) item.emoji = emoji
       else delete item.emoji
-    }
-    financialStateStore.commitState((draft) => put(draft, emoji))
-    return confirmSaved(
-      publishShownCategories([id], publishCategoryEmoji(id, emoji)),
-      (draft) => put(draft, previous),
-      { saved, failed: CATEGORY_NOT_SAVED },
-    )
+    })
+    return confirmSaved(publishShownCategories([id], publishCategoryEmoji(id, emoji)), {
+      saved,
+      failed: CATEGORY_NOT_SAVED,
+    })
   }
 
   async function setCategoryEmoji(id: string, emoji: string): Promise<boolean> {

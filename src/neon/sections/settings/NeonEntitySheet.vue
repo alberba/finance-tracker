@@ -62,6 +62,15 @@ const withSymbol = computed(() => props.kind === 'investment')
 
 const saving = ref(false)
 
+/** False when something was not saved. */
+async function save(): Promise<boolean> {
+  if (!props.row) return actions.add(name.value, balance.value, symbol.value)
+  const { instrumentId = null, symbol: quoted = '', ticker = '' } = props.row
+  if (!(await actions.save(props.row, name.value, balance.value))) return false
+  if (!withSymbol.value || symbol.value.trim() === ticker) return true
+  return actions.setTicker(instrumentId, symbol.value, quoted)
+}
+
 async function submit(): Promise<void> {
   if (saving.value) return
   const nameProblem = actions.nameProblem(name.value, props.row?.id)
@@ -71,15 +80,7 @@ async function submit(): Promise<void> {
     props.row || balance.value.trim() ? actions.balanceProblem(balance.value) : null
   if (balanceProblem) return fieldError.refuse('balance', balanceProblem)
   saving.value = true
-  const done = await (
-    props.row
-      ? actions.save(props.row, name.value, balance.value)
-      : actions.add(name.value, balance.value, symbol.value)
-  ).finally(() => (saving.value = false))
-  if (done && props.row && withSymbol.value && symbol.value.trim() !== (props.row.ticker ?? '')) {
-    actions.setTicker(props.row.instrumentId ?? null, symbol.value, props.row.symbol ?? '')
-  }
-  if (done) open.value = false
+  if (await save().finally(() => (saving.value = false))) open.value = false
 }
 
 const fieldClass =
