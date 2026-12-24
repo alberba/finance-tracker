@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { ALL_MONTHS, type Month } from '../../src/lib/month'
-import { seedReviewInOrder } from './budget-review'
+import { seedHistory, seedReviewInOrder } from './budget-review'
 import { test, expect } from './fixtures'
 import type { FinanceTrackerPage } from './pages/FinanceTrackerPage'
 import { blockSyncApi, expectSyncCommand } from './pages/sync'
@@ -140,6 +140,8 @@ test.describe('Presupuesto', () => {
     tracker,
   }) => {
     await resetCategory(page, tracker, 'Regalo', { plan: 100 })
+    await seedHistory(page)
+    await tracker.openBudget()
     await section(page)
       .getByRole('button', { name: /Revisar febrero$/ })
       .click()

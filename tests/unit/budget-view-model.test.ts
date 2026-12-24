@@ -68,6 +68,33 @@ function state(overrides: Partial<State> = {}): State {
   } as unknown as State
 }
 
+describe('monthly average', () => {
+  /** What Comida averages at `now` with these movements. */
+  const average = (transactions: unknown[], now = NOW) =>
+    buildBudgetViewModel(state({ transactions: transactions as State['transactions'] }), now).types
+      .expense.rows[0].average
+
+  it('starts in the first month with movements of any kind; from there, a month without counts as 0', () => {
+    // June to September.
+    expect(average([tx('income', 'Nómina', 6, 1900), tx('expense', 'Comida', 8, 300)])).toBe(75)
+  })
+
+  it('needs three closed months of history', () => {
+    expect(average([tx('expense', 'Comida', 8, 300), tx('expense', 'Comida', 9, 300)])).toBeNull()
+    expect(average([tx('expense', 'Comida', 7, 300)])).toBe(100)
+  })
+
+  it('counts the history of the year before', () => {
+    const december = { ...tx('income', 'Nómina', 12, 1900), date: '2025-12-01' }
+    expect(average([december, tx('expense', 'Comida', 2, 300)], new Date(2026, 2, 5))).toBe(150)
+  })
+
+  it('is not started by an opening, which declares titles held from before', () => {
+    const opening = { ...tx('investment', 'Fondos', 1, 0), side: 'opening' }
+    expect(average([opening, tx('expense', 'Comida', 7, 300)])).toBe(100)
+  })
+})
+
 describe('previousPlan', () => {
   const lastYear = state().budgetCells
 

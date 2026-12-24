@@ -275,7 +275,6 @@ export function categoryDetail(row: BudgetRow, position: MonthPosition): Categor
   const plan = atMonth(row.cells, position.month).planned
   const closed = row.cells.filter((cell) => cell.status === 'closed')
   const overCount = closed.filter((cell) => (cell.actual ?? 0) > cell.planned + 0.005).length
-  const closedTotal = closed.reduce((sum, cell) => sum + (cell.actual ?? 0), 0)
   const shown = row.cells.filter((cell) => cell.actual !== null)
   const yearToDate = round2(shown.reduce((sum, cell) => sum + (cell.actual ?? 0), 0))
   // Only the current budget is drawn, so only it and the bars set the scale.
@@ -286,7 +285,7 @@ export function categoryDetail(row: BudgetRow, position: MonthPosition): Categor
     category: row.category,
     plan,
     planLine: pct(plan),
-    average: closed.length ? round2(closedTotal / closed.length) : null,
+    average: row.average,
     closedCount: closed.length,
     overCount,
     yearToDate,

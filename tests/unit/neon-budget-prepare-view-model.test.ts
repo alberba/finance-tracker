@@ -8,6 +8,7 @@ import {
   cellsToWrite,
   defaultStart,
   freeFigures,
+  hasAverage,
   prepareTarget,
   repeatLabel,
   rowNote,
@@ -117,8 +118,12 @@ describe('start modes', () => {
   })
 
   it('offers «Lo guardado» only with a saved plan', () => {
-    expect(startOptions(10, false).map((o) => o.label)).toEqual(['Media', 'Octubre', 'En blanco'])
-    expect(startOptions(10, true)[0]).toEqual({ mode: 'saved', label: 'Lo guardado' })
+    expect(startOptions(10, false, true).map((o) => o.label)).toEqual([
+      'Media',
+      'Octubre',
+      'En blanco',
+    ])
+    expect(startOptions(10, true, true)[0]).toEqual({ mode: 'saved', label: 'Lo guardado' })
   })
 
   it('seeds each mode', () => {
@@ -128,10 +133,14 @@ describe('start modes', () => {
     expect(seedValue(comida, 'saved')).toBe(0)
   })
 
-  it('falls back to the current plan without closed months', () => {
-    const january = buildPrepareGroups(buildBudgetViewModel(state(false), new Date(2026, 0, 5)), 2)
+  it('starts from the current plan without an average, and does not offer it', () => {
+    const january = buildPrepareGroups(buildBudgetViewModel(state(false), new Date(2026, 0, 5)), 11)
     expect(january[1].rows[0].average).toBeNull()
-    expect(seedValue(january[1].rows[0], 'average')).toBe(300)
+    expect(defaultStart(january)).toBe('current')
+    expect(startOptions(1, false, hasAverage(january)).map((o) => o.label)).toEqual([
+      'Enero',
+      'En blanco',
+    ])
   })
 })
 

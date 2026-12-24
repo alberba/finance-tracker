@@ -12,6 +12,7 @@ import {
   cellsToWrite,
   defaultStart,
   freeFigures,
+  hasAverage,
   hasSavedPlan,
   prepareTarget,
   repeatLabel,
@@ -60,7 +61,9 @@ export function usePrepareSession() {
   const targetName = computed(() =>
     target.value ? formatMonthName(target.value).toLowerCase() : '',
   )
-  const options = computed(() => startOptions(currentMonth.value, saved.value))
+  const options = computed(() =>
+    startOptions(currentMonth.value, saved.value, hasAverage(groups.value)),
+  )
   const repeatText = computed(() => (target.value ? repeatLabel(target.value) : null))
   const spendLegend = computed(() =>
     figure.value.groups.flatMap((g) => {

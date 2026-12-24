@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { seedReviewInOrder } from './budget-review'
+import { seedHistory, seedReviewInOrder } from './budget-review'
 import { test, expect } from './fixtures'
 import { expectSyncCommand } from './pages/sync'
 import { editScenarioState } from './seed-sync'
@@ -23,7 +23,12 @@ test('acepta las sugerencias de cierre desde la portada y las deshace', async ({
 }) => {
   await tracker.goto()
   await tracker.openBudget()
+  // The seed starts in January: two closed months are too little to suggest anything.
+  await expect(section(page).getByRole('button', { name: /Revisar febrero$/ })).toBeVisible()
+  await expect(closingCard(page)).toBeHidden()
 
+  await seedHistory(page)
+  await tracker.openBudget()
   await expect(closingCard(page).getByText('Febrero cerrado')).toBeVisible()
   const saved = expectSyncCommand(page, budgetEntry)
   await closingCard(page).getByRole('button', { name: 'Aceptar' }).click()
@@ -38,6 +43,7 @@ test('acepta las sugerencias de cierre desde la portada y las deshace', async ({
 
 test('revisa el mes categoría a categoría y aplica los cambios', async ({ page, tracker }) => {
   await tracker.goto()
+  await seedHistory(page)
   await tracker.openBudget()
   await closingCard(page).getByRole('button', { name: 'Revisar' }).click()
   await expect(
