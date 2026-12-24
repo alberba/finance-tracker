@@ -1,16 +1,18 @@
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, onMounted } from 'vue'
 
-import { snapshotKey } from '../../../domain/wealth/view-model'
+import { buildWealthViewModel, snapshotKey } from '../../../domain/wealth/view-model'
 import { useSnapshotEdit } from '../../../composables/useSnapshotEdit'
 import { useToast } from '../../../composables/useToast'
 import { formatMonthName } from '../../../lib/format'
-import type { Month } from '../../../lib/month'
+import { atMonth, type Month } from '../../../lib/month'
 import type { AccountKind } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
+import { useMarketStore } from '../../../stores/market'
 import { useWealthStore } from '../../../stores/wealth'
 import { useCloseProposals } from './close-proposals'
 import { closeFieldOf } from './close-reason-links'
+import { monthHistory } from './mobile-view-model'
 import { useNeonWealthScreens } from './wealth-screens'
 import {
   closeAction,
@@ -31,6 +33,7 @@ export function useMonthClose() {
   const wealthStore = useWealthStore()
   const { viewModel, snapshotMonth } = storeToRefs(wealthStore)
   const { closeDraft, returnTo } = storeToRefs(useNeonWealthScreens())
+  const { investmentToday } = storeToRefs(useMarketStore())
   const { showToast } = useToast()
 
   const status = computed(() => closeStatus(viewModel.value, snapshotMonth.value))
@@ -56,6 +59,13 @@ export function useMonthClose() {
     closeFieldOf(accountId)?.focus()
   })
 
+  // The year only shows when it is not the one in progress.
+  const title = computed(() => {
+    const { year } = financialStateStore
+    return year === investmentToday.value.year
+      ? 'Balance por meses'
+      : `Balance por meses de ${year}`
+  })
   const monthName = computed(() => formatMonthName(snapshotMonth.value))
   const monthLower = computed(() => monthName.value.toLowerCase())
   // The months that can be closed (the year so far), and the neighbours of the
@@ -96,10 +106,20 @@ export function useMonthClose() {
       loading: loading.value,
     }),
   )
-  const table = computed(() => monthTable(viewModel.value))
+  // The month in progress is at market here too (ADR 0013), like its fields, until it
+  // is closed: from then on this screen shows the balances it was closed with.
+  const byMonth = computed(() => {
+    const today = investmentToday.value
+    const { state, year } = financialStateStore
+    if (today.year === year && atMonth(viewModel.value.months, today.month).saved)
+      return viewModel.value
+    return buildWealthViewModel(state, snapshotMonth.value, year, today)
+  })
+  const table = computed(() => monthTable(byMonth.value))
+  const history = computed(() => monthHistory(byMonth.value))
 
   function close(): void {
-    if (action.value.locked) return
+    if (!action.value.label || action.value.locked) return
     const edits = closingEdits(viewModel.value.groups, edit.field)
     if (!edits) return
     const wasClosed = status.value.closed
@@ -107,6 +127,19 @@ export function useMonthClose() {
     edit.discard()
     showToast(
       wasClosed ? `Cambios de ${monthLower.value} guardados.` : `${monthName.value} cerrado.`,
+    )
+    focusTitle()
+  }
+
+  function discard(): void {
+    edit.discard()
+    focusTitle()
+  }
+
+  /** For an action whose button goes away with it. */
+  function focusTitle(): void {
+    void nextTick(() =>
+      document.getElementById('wealth-close-title')?.focus({ preventScroll: true }),
     )
   }
 
@@ -131,8 +164,7 @@ export function useMonthClose() {
   }
 
   return {
-    year: computed(() => financialStateStore.year),
-    viewModel,
+    title,
     snapshotMonth,
     edit,
     totals,
@@ -149,7 +181,10 @@ export function useMonthClose() {
     describedBy,
     action,
     table,
+    history,
     close,
+    discard,
+    focusTitle,
     pick,
     stepMonth,
   }

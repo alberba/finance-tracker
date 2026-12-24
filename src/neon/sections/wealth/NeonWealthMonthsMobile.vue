@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { computed } from 'vue'
 
-import { formatMoney, formatWholeAmount, splitDecimals } from '../../../lib/format'
+import { formatMoney } from '../../../lib/format'
 import type { Month } from '../../../lib/month'
 import type { AccountKind } from '../../../scripts/types'
 import NeonButton from '../../ui/NeonButton.vue'
@@ -10,9 +9,7 @@ import NeonMonthStepper from '../../ui/NeonMonthStepper.vue'
 import NeonWealthCloseField from './NeonWealthCloseField.vue'
 import NeonWealthCloseNote from './NeonWealthCloseNote.vue'
 import NeonWealthCloseReasons from './NeonWealthCloseReasons.vue'
-import { monthHistory } from './mobile-view-model'
 import { useMonthClose } from './month-close'
-import { GROUP_TITLE } from './view-model'
 import { useNeonWealthScreens, type MonthsView } from './wealth-screens'
 
 // «Balance por meses» in the mobile frame (artboard «Patrimonio · móvil ·
@@ -22,8 +19,7 @@ import { useNeonWealthScreens, type MonthsView } from './wealth-screens'
 const screens = useNeonWealthScreens()
 const { monthsView } = storeToRefs(screens)
 const {
-  year,
-  viewModel,
+  title,
   edit,
   totals,
   changes,
@@ -39,15 +35,13 @@ const {
   noteOf,
   describedBy,
   action,
+  history,
   close,
+  discard,
+  focusTitle,
   pick,
   stepMonth,
 } = useMonthClose()
-
-const net = computed(() => splitDecimals(formatMoney(totals.value.net)))
-const netSize = computed(() => (net.value.whole.length > 7 ? 'text-[34px]' : 'text-[40px]'))
-const history = computed(() => monthHistory(viewModel.value))
-const COLUMNS: AccountKind[] = ['cash', 'investment', 'liability']
 
 const VIEWS: { value: MonthsView; label: string }[] = [
   { value: 'close', label: 'Cerrar mes' },
@@ -63,6 +57,7 @@ const SWATCH: Record<AccountKind, string> = {
 function open(month: Month): void {
   pick(month)
   monthsView.value = 'close'
+  focusTitle()
 }
 </script>
 
@@ -88,66 +83,38 @@ function open(month: Month): void {
       Patrimonio
     </button>
 
-    <header class="motion-safe:animate-rise gap-item grid">
-      <p class="text-muted text-label tracking-label font-extrabold uppercase">
-        Balance patrimonial · {{ year }}
-      </p>
-      <h1
-        id="wealth-title"
-        tabindex="-1"
-        class="font-display text-h1 tracking-h1 leading-[1.1] font-bold outline-none"
-      >
-        Balance por meses
-      </h1>
-      <p class="text-soft text-[15px]">
-        Apunta cada mes el saldo real de tus cuentas, inversiones y deudas.
-      </p>
-    </header>
+    <h1
+      id="wealth-title"
+      tabindex="-1"
+      class="font-display text-h1 tracking-h1 motion-safe:animate-rise leading-[1.1] font-bold outline-none"
+    >
+      {{ title }}
+    </h1>
 
     <section
-      aria-label="Ecuación del balance"
-      class="border-line motion-safe:animate-rise gap-sibling py-group grid border-y motion-safe:[animation-delay:50ms]"
+      aria-label="Balance del mes"
+      class="border-line motion-safe:animate-rise gap-x-sibling gap-y-bond py-sibling flex flex-wrap items-baseline justify-between border-y motion-safe:[animation-delay:50ms]"
       data-wealth-equation
     >
-      <div class="gap-sibling flex items-baseline justify-between">
-        <span class="text-muted text-label tracking-label font-extrabold uppercase"
-          >Patrimonio</span
-        >
+      <p class="gap-item flex items-baseline whitespace-nowrap">
+        <span class="text-muted text-note">Patrimonio</span>
         <span
-          class="text-soft text-label tracking-label gap-item flex items-center font-extrabold whitespace-nowrap uppercase"
-          data-wealth-status
+          class="font-display text-[18px] font-bold tracking-[-0.03em] tabular-nums"
+          data-wealth-net
+          >{{ formatMoney(totals.net) }}</span
         >
-          <span
-            class="size-2 rounded-full border-[1.5px]"
-            :class="status.closed ? 'border-text bg-text' : 'border-muted'"
-            aria-hidden="true"
-          ></span>
-          {{ status.text }}
-        </span>
-      </div>
-      <p
-        class="font-display leading-[1.05] font-bold tracking-[-0.04em] whitespace-nowrap tabular-nums"
-        :class="netSize"
-        data-wealth-net
-      >
-        {{ net.whole
-        }}<span v-if="net.rest" class="text-muted text-[0.42em] tracking-[-0.02em]">{{
-          net.rest
-        }}</span>
       </p>
-      <dl class="grid grid-cols-3">
-        <div
-          v-for="(kind, index) in COLUMNS"
-          :key="kind"
-          class="gap-bond grid min-w-0"
-          :class="index > 0 && 'ps-group shadow-[inset_1px_0_0_var(--color-line)]'"
-        >
-          <dt class="text-soft text-note">{{ GROUP_TITLE[kind] }}</dt>
-          <dd class="font-display text-[16px] font-semibold tabular-nums">
-            {{ formatWholeAmount(totals[kind]) }}&nbsp;€
-          </dd>
-        </div>
-      </dl>
+      <span
+        class="text-soft text-meta gap-item flex items-center font-bold whitespace-nowrap"
+        data-wealth-status
+      >
+        <span
+          class="size-2 rounded-full border-[1.5px]"
+          :class="status.closed ? 'border-text bg-text' : 'border-muted'"
+          aria-hidden="true"
+        ></span>
+        {{ status.text }}
+      </span>
     </section>
 
     <div
@@ -174,7 +141,11 @@ function open(month: Month): void {
         class="bg-panel border-line rounded-card gap-sibling px-sibling py-group grid min-w-0 border"
       >
         <div class="gap-sibling flex items-start justify-between">
-          <h2 id="wealth-close-title" class="text-block-title font-extrabold">
+          <h2
+            id="wealth-close-title"
+            tabindex="-1"
+            class="text-block-title font-extrabold outline-none"
+          >
             Saldos de {{ monthLower }}
           </h2>
           <NeonMonthStepper
@@ -183,9 +154,6 @@ function open(month: Month): void {
             @step="stepMonth"
           />
         </div>
-        <p class="text-soft text-note">
-          Lo que dejes vacío toma el saldo calculado con tus movimientos.
-        </p>
         <div v-for="group in groups" :key="group.kind" :data-ledger-group="group.kind">
           <div
             class="border-line gap-sibling pt-card pb-item flex items-baseline justify-between border-t"
@@ -199,27 +167,19 @@ function open(month: Month): void {
               {{ group.title }}
             </span>
             <span class="text-soft text-meta whitespace-nowrap">
-              {{ group.count }} · {{ formatMoney(totals[group.kind]) }}
+              {{ formatMoney(totals[group.kind]) }}
             </span>
           </div>
           <div v-for="row in group.rows" :key="row.id" class="border-line border-t">
             <label class="gap-item py-item flex min-h-16 items-center">
               <span class="gap-bond grid min-w-0 flex-1">
-                <span class="gap-item flex min-w-0 items-center">
-                  <span
-                    class="size-2 flex-none rounded-[2px]"
-                    :class="SWATCH[group.kind]"
-                    aria-hidden="true"
-                  ></span>
-                  <span class="truncate text-[16px] font-bold">{{ row.name }}</span>
-                </span>
-                <span class="text-muted text-meta ps-group truncate tabular-nums">
+                <span class="truncate text-[16px] font-bold">{{ row.name }}</span>
+                <span class="text-muted text-meta truncate tabular-nums">
                   {{ previousName }} {{ row.prev }}
                 </span>
                 <NeonWealthCloseNote
                   :id="`close-note-${row.id}`"
                   :note="noteOf(row.kind, row.id)"
-                  class="ps-group"
                 />
               </span>
               <span class="gap-item flex flex-none items-baseline">
@@ -242,7 +202,7 @@ function open(month: Month): void {
               :account-id="row.id"
               :name="row.name"
               :reasons="noteOf(row.kind, row.id)?.reasons ?? []"
-              class="-mbs-item ps-group pbe-item"
+              class="-mbs-item pbe-item"
             />
           </div>
         </div>
@@ -255,11 +215,17 @@ function open(month: Month): void {
               data-close-status
               >{{ action.text }}</span
             >
-            <NeonButton v-if="changes > 0" class="flex-none" @click="edit.discard">
+            <NeonButton v-if="changes > 0" class="flex-none" @click="discard">
               Descartar
             </NeonButton>
           </div>
-          <NeonButton variant="primary" class="w-full" :disabled="action.locked" @click="close">
+          <NeonButton
+            v-if="action.label"
+            variant="primary"
+            class="w-full"
+            :disabled="action.locked"
+            @click="close"
+          >
             {{ action.label }}
           </NeonButton>
         </div>
@@ -269,17 +235,16 @@ function open(month: Month): void {
     <section
       v-else
       aria-labelledby="wealth-history-title"
-      class="bg-panel border-line rounded-card gap-sibling px-sibling py-group grid min-w-0 border"
+      class="bg-panel border-line rounded-card px-sibling py-item min-w-0 border"
     >
-      <h2 id="wealth-history-title" class="text-block-title font-extrabold">Cada mes</h2>
-      <p class="text-soft text-note pbe-item">Pulsa un mes para abrir su saldo.</p>
+      <h2 id="wealth-history-title" class="sr-only">Cada mes</h2>
       <ul>
-        <li v-for="entry in history" :key="entry.month">
+        <li v-for="entry in history" :key="entry.month" class="border-line not-first:border-t">
           <button
             type="button"
             :aria-current="entry.month === snapshotMonth ? 'date' : undefined"
             :aria-label="entry.aria"
-            class="border-line text-text outline-accent gap-x-sibling gap-y-bond py-item grid min-h-16 w-full grid-cols-[minmax(0,1fr)_auto] items-center border-t text-start focus-visible:outline-2 focus-visible:-outline-offset-2"
+            class="text-text outline-accent gap-sibling flex min-h-13 w-full items-center justify-between text-start focus-visible:outline-2 focus-visible:-outline-offset-2"
             @click="open(entry.month)"
           >
             <span class="gap-item flex min-w-0 items-center text-[16px] font-extrabold">
@@ -289,12 +254,12 @@ function open(month: Month): void {
                 aria-hidden="true"
               ></span>
               {{ entry.label }}
+              <span v-if="!entry.closed" class="text-muted text-meta font-normal">Sin cerrar</span>
             </span>
             <span
               class="font-display text-end text-[15px] font-semibold whitespace-nowrap tabular-nums"
               >{{ entry.net }}</span
             >
-            <span class="text-muted text-meta ps-group col-span-full">{{ entry.summary }}</span>
           </button>
         </li>
       </ul>

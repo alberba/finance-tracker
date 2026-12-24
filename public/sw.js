@@ -16,12 +16,26 @@ const APP_SHELL = [
 // What the installed app opens: the manifest's `start_url` and its shortcuts.
 const LAUNCH_PAGES = ['/', '/movimientos', '/inversion']
 
+// The name of every file in `/_astro/` (written by the build, in `astro.config.ts`).
+const BUILD_FILES = '/build-files.json'
+
+// On a stored page: the build it belongs to. Only a page stored with that whole build has it.
+const BUILD_HEADER = 'X-Build'
+
+// On a stored page: the server had another one, and its build could not be stored.
+const BEHIND_HEADER = 'X-Behind'
+
 // Cache reads ignore `Vary`: static assets can answer `Vary: Origin`, and the request that filled an entry need not carry
 // the same headers as the CORS font request that reads it. Entries are keyed by
 // URL.
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_VERSION).then((cache) => cache.addAll(APP_SHELL)))
+  event.waitUntil(
+    Promise.all([
+      caches.open(CACHE_VERSION).then((cache) => cache.addAll(APP_SHELL)),
+      completeLaunchPages().catch(() => undefined),
+    ]),
+  )
   self.skipWaiting()
 })
 
@@ -96,24 +110,132 @@ async function cacheResourceUrls(urls) {
   await Promise.allSettled(
     sameOriginUrls.map(async (url) => {
       const request = new Request(url, { credentials: 'same-origin' })
-      if (await cache.match(request, { ignoreVary: true })) {
-        return
-      }
+      const cached = await cache.match(request, { ignoreVary: true })
+      if (cached && (!isPage(cached) || isComplete(cached))) return
       const response = await fetch(request)
       if (response.ok && !response.redirected) {
-        await cache.put(request, response)
+        await store(cache, request, response)
       }
     }),
   )
 }
 
+/**
+ * The previous version of this worker stored pages without checking their files. Done on install,
+ * while that one still answers, so that nobody waits for it.
+ */
+async function completeLaunchPages() {
+  const cache = await caches.open(CACHE_VERSION)
+  const stored = await Promise.all(LAUNCH_PAGES.map((path) => cache.match(path)))
+  await cacheResourceUrls(LAUNCH_PAGES.filter((_path, index) => stored[index]))
+}
+
+function isPage(response) {
+  return Boolean(response.headers.get('Content-Type')?.includes('text/html'))
+}
+
+function isComplete(page) {
+  return page.headers.has(BUILD_HEADER)
+}
+
+function store(cache, request, response) {
+  return isPage(response) ? storePage(cache, request, response) : cache.put(request, response)
+}
+
+let pagesForgotten = 0
+let lastPageStored = Promise.resolve()
+
+/** One page at a time: during a deploy, two launches can bring different builds. */
+function storePage(cache, request, response) {
+  const forgotten = pagesForgotten
+  const stored = lastPageStored.then(async () => {
+    const html = await response.text()
+    const build = await (await fetch(BUILD_FILES, { cache: 'no-cache' })).json()
+    await cacheBuild(cache, build, html)
+    await keepBuild(cache, build)
+    // The login opened meanwhile: this page is the previous user's.
+    if (forgotten !== pagesForgotten) return
+    const headers = new Headers(response.headers)
+    headers.set(BUILD_HEADER, build.build)
+    await cache.put(request, new Response(html, { headers }))
+  })
+  lastPageStored = stored.catch(() => undefined)
+  return stored
+}
+
+/** Rejects unless the page is from this build and all its files, lazy sections too, end up in the cache. */
+async function cacheBuild(cache, build, html) {
+  for (const file of html.match(/\/_astro\/[^"'\s?&)]+\.(?:js|css)/g) ?? []) {
+    if (!build.files.includes(file)) throw new Error(`${file} is not from the build ${build.build}`)
+  }
+
+  const cached = new Set((await cache.keys()).map(({ url }) => new URL(url).pathname))
+  await Promise.all(
+    build.files
+      .filter((file) => !cached.has(file))
+      .map(async (file) => {
+        const request = new Request(new URL(file, self.location.origin))
+        // The page that brought this build is still opening: its own requests go first.
+        const response = await fetch(request, { priority: 'low' })
+        if (!response.ok || response.redirected) throw new Error(`${file}: ${response.status}`)
+        await cache.put(request, response)
+      }),
+  )
+}
+
+/**
+ * Keeps a new build's file list, and drops the files that neither it nor the build of any stored
+ * page uses. A build is kept whole: open tabs still load its chunks.
+ */
+async function keepBuild(cache, build) {
+  const requests = await cache.keys()
+  const known = requests
+    .map(({ url }) => new URL(url))
+    .filter(({ pathname }) => pathname === BUILD_FILES)
+    .map(({ searchParams }) => searchParams.get('build'))
+  if (known.includes(build.build)) return
+  await cache.put(buildKey(build.build), new Response(JSON.stringify(build)))
+  // Files from before the first known build may belong to an open tab: they wait for the next one.
+  if (!known.length) return
+
+  // The page about to be replaced is still stored, so the previous build is one of the kept.
+  const kept = new Set([build.build])
+  for (const request of requests) {
+    const response = await cache.match(request, { ignoreVary: true })
+    if (!response || !isPage(response)) continue
+    if (isComplete(response)) kept.add(response.headers.get(BUILD_HEADER))
+    else await cache.delete(request, { ignoreVary: true })
+  }
+
+  const used = new Set()
+  for (const id of kept) {
+    const list = await cache.match(buildKey(id))
+    for (const file of (await list.json()).files) used.add(file)
+  }
+  await Promise.all(
+    requests
+      .filter(({ url }) => {
+        const { pathname, searchParams } = new URL(url)
+        return pathname === BUILD_FILES
+          ? !kept.has(searchParams.get('build'))
+          : pathname.startsWith('/_astro/') && !used.has(pathname)
+      })
+      .map((request) => cache.delete(request, { ignoreVary: true })),
+  )
+}
+
+function buildKey(id) {
+  return new Request(new URL(`${BUILD_FILES}?build=${id}`, self.location.origin))
+}
+
 async function forgetPages() {
+  pagesForgotten += 1
   const cache = await caches.open(CACHE_VERSION)
   const requests = await cache.keys()
   await Promise.all(
     requests.map(async (request) => {
       const response = await cache.match(request, { ignoreVary: true })
-      if (response?.headers.get('Content-Type')?.includes('text/html')) await cache.delete(request)
+      if (response && isPage(response)) await cache.delete(request)
     }),
   )
 }
@@ -121,7 +243,7 @@ async function forgetPages() {
 /** Stores a copy without holding the response back until it is written. */
 function keepCopy(event, cache, response) {
   if (response.ok && !response.redirected) {
-    event.waitUntil(cache.put(event.request, response.clone()).catch(() => undefined))
+    event.waitUntil(store(cache, event.request, response.clone()).catch(() => undefined))
   }
 }
 
@@ -145,7 +267,9 @@ async function networkFirst(event) {
 async function launchPage(event) {
   const cache = await caches.open(CACHE_VERSION)
   const cached = await cache.match(event.request, { ignoreVary: true })
-  if (!cached) return networkFirst(event)
+  // A copy that may lack files, or that is behind the server, is only for when there is no network.
+  if (!cached || !isComplete(cached) || cached.headers.has(BEHIND_HEADER))
+    return networkFirst(event)
   event.waitUntil(refreshLaunchPage(event, cache).catch(() => undefined))
   return cached
 }
@@ -161,10 +285,16 @@ async function refreshLaunchPage(event, cache) {
     return
   }
   if (!response.ok || response.redirected) return
-  // After a deploy the new page names new files: bring them before the page that needs them.
-  const html = await response.clone().text()
-  await cacheResourceUrls(html.match(/\/_astro\/[^"'\s?&)]+\.(?:js|css)/g) ?? [])
-  await cache.put(request, response)
+  await store(cache, request, response).catch(() => markBehind(cache, request))
+}
+
+/** A file that never arrives must not hold the app on an old version. */
+async function markBehind(cache, request) {
+  const page = await cache.match(request, { ignoreVary: true })
+  if (!page) return
+  const headers = new Headers(page.headers)
+  headers.set(BEHIND_HEADER, '1')
+  await cache.put(request, new Response(page.body, { headers }))
 }
 
 async function cacheFirst(event) {

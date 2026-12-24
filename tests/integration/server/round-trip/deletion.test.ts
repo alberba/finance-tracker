@@ -80,20 +80,32 @@ describe('round trip: borrar avisa en vez de fallar', () => {
     ).toBeUndefined()
   })
 
-  it('deleting an account still in use warns instead of failing, and keeps the data (§2.6)', async () => {
-    const { useMovementsStore } = await import('../../../../src/stores/movements')
-    useMovementsStore().addTransaction({
-      date: '2026-09-01',
-      month: 9,
-      type: 'expense',
-      accountId,
-      categoryId: ocioId,
-      description: 'Cine',
-      amount: 12,
-    })
-    await trip.reload()
+  // What another device just added is not in this one's state, so the app
+  // cannot refuse beforehand: the server does, and everything comes back.
+  function movementFromOtherDevice(categoryId: string) {
+    return trip.asOtherDevice([
+      {
+        commandId: 'other-device-movement',
+        action: 'create',
+        entityType: 'transaction',
+        entityId: 'other-device-movement',
+        data: {
+          date: '2026-09-01',
+          type: 'expense',
+          accountId,
+          categoryId,
+          description: 'Cine',
+          amount: 12,
+          currency: 'EUR',
+        },
+      },
+    ])
+  }
 
+  it('deleting an account another device is using shows why and keeps the data (§2.6)', async () => {
     const { useSettingsStore } = await import('../../../../src/stores/settings')
+    await movementFromOtherDevice(ocioId)
+
     useSettingsStore().removeEntity(accountId)
 
     await vi.waitFor(async () => {
@@ -107,28 +119,11 @@ describe('round trip: borrar avisa en vez de fallar', () => {
     expect(reloaded.transactions).toHaveLength(1)
   })
 
-  it('deleting a category still in use warns instead of failing, and keeps the data (§2.6)', async () => {
-    // A category must already be a *synced* row — not just a locally-known
-    // name — for a transaction created afterwards to carry its real
-    // `categoryId` instead of the `null` a same-batch first reference gets
-    // (audit §4.7), which is what `removeCategory`'s in-use check reads.
+  it('deleting a category another device is using shows why and keeps the data (§2.6)', async () => {
     const { useSettingsStore } = await import('../../../../src/stores/settings')
-    const transporte = useSettingsStore().addCategory('expense', 'Transporte')!
-    await trip.reload()
+    await movementFromOtherDevice(ocioId)
 
-    const { useMovementsStore } = await import('../../../../src/stores/movements')
-    useMovementsStore().addTransaction({
-      date: '2026-09-01',
-      month: 9,
-      type: 'expense',
-      accountId,
-      categoryId: transporte.id,
-      description: 'Metro',
-      amount: 12,
-    })
-    await trip.reload()
-
-    useSettingsStore().removeCategory(transporte.id)
+    useSettingsStore().removeCategory(ocioId)
 
     await vi.waitFor(async () => {
       await trip.syncStore.flush()
@@ -137,9 +132,8 @@ describe('round trip: borrar avisa en vez de fallar', () => {
 
     const reloaded = await trip.reload()
 
-    expect(reloaded.categories.map((c) => c.name)).toContain('Transporte')
-    expect(reloaded.transactions).toHaveLength(1)
-    expect(reloaded.transactions[0].categoryId).toBe(transporte.id)
+    expect(reloaded.categories.map((c) => c.name)).toContain('Ocio')
+    expect(reloaded.transactions[0].categoryId).toBe(ocioId)
   })
 
   it('deleting a recurring rule with a pending occurrence does not fail (§2.6)', async () => {

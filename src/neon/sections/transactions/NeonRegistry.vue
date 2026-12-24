@@ -40,14 +40,18 @@ import {
   chosenType,
   emptyLedgerText,
   filterSummary,
+  firstRows,
   hasExtraFilters,
+  LEDGER_BATCH,
   ledgerMonthKey,
   monthCells,
   monthLineCount,
+  moreRowsLabel,
   movementDetail,
   narrowMonthGroups,
   NO_EXTRA_FILTERS,
   olderMonthsLabel,
+  rowsBeforeMonth,
   shownIds,
   type ExtraFilters,
 } from './registry-view-model'
@@ -177,6 +181,47 @@ const months = computed(() =>
     }),
   ),
 )
+
+// A long ledger comes in batches. It reaches the start of the month picked,
+// which the phone scrolls to; a filter starts again from the top.
+const batches = ref(1)
+const desktopFrame = useMediaQuery(FRAME_QUERY)
+const reachesMonth = ref(true)
+const rowLimit = computed(() => {
+  const start = reachesMonth.value
+    ? rowsBeforeMonth(months.value, ledgerMonthKey(ui.txYear, ui.txFilterMonth))
+    : 0
+  return start + batches.value * LEDGER_BATCH
+})
+const visibleMonths = computed(() => firstRows(months.value, rowLimit.value))
+const moreLabel = computed(() => moreRowsLabel(shown.value.length, rowLimit.value))
+
+watch(
+  [() => ui.txFilters, extra],
+  () => {
+    batches.value = 1
+    reachesMonth.value = !filtering.value
+  },
+  { deep: true },
+)
+watch(
+  () => [ui.txYear, ui.txFilterMonth],
+  () => {
+    batches.value = 1
+    // Only the phone scrolls to the month picked; on desktop the filtered list stays where it is.
+    reachesMonth.value = !filtering.value || !desktopFrame.value
+  },
+)
+
+function showMore(): void {
+  batches.value += 1
+  hasFiltered.value = true
+}
+
+function revealOlder(): void {
+  showOlder.value = true
+  batches.value += 1
+}
 const olderLabel = computed(() => olderMonthsLabel(fold.value.hidden))
 
 const monthRows = computed(
@@ -229,6 +274,7 @@ function stepYear(delta: -1 | 1): void {
 // that month, or to the top when it is the first.
 function pickMonth(month: Month): void {
   movementsStore.setMonth(month)
+  reachesMonth.value = true
   void nextTick(() => {
     const key = ledgerMonthKey(ui.txYear, month)
     if (months.value[0]?.key === key) window.scrollTo({ top: 0 })
@@ -358,7 +404,8 @@ watch(undoOpen, (value) => {
 
 // The store drops the selection when the year or a shared filter changes; the
 // day and amount filters are this design's, so they drop it here. Either way
-// a bulk action never reaches a row out of sight.
+// a bulk action never reaches a row that does not match. It does reach the
+// matches behind «Ver más»: the bar counts them all.
 const selecting = ref(false)
 const shown = computed(() => shownIds(months.value))
 const allShownSelected = computed(
@@ -394,7 +441,6 @@ function selectAllShown(): void {
 onBeforeUnmount(() => movementsStore.clearSelection())
 
 const reportOpen = ref(false)
-const desktopFrame = useMediaQuery(FRAME_QUERY)
 </script>
 
 <template>
@@ -435,9 +481,10 @@ const desktopFrame = useMediaQuery(FRAME_QUERY)
         <div ref="results" class="registry-results min-w-0">
           <NeonLedger
             v-if="months.length"
-            :months="months"
+            :months="visibleMonths"
             :untitled-month="desktopFrame ? undefined : untitledMonth"
             :flat="!desktopFrame"
+            :more-label="moreLabel"
             :older-label="olderLabel"
             :open-id="openId"
             :selecting="selecting"
@@ -446,7 +493,8 @@ const desktopFrame = useMediaQuery(FRAME_QUERY)
             @open="openDetail"
             @toggle="movementsStore.setSelected($event, !ui.txSelectedIds.includes($event))"
             @select="selectRow"
-            @show-older="showOlder = true"
+            @show-more="showMore"
+            @show-older="revealOlder"
           />
           <NeonEmptyState v-else role="status">
             {{ emptyLedgerText(ui.txYear, movementsStore.yearCount) }}

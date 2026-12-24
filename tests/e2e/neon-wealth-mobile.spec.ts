@@ -22,7 +22,7 @@ test('abre un mes desde el historial y lee sus saldos', async ({ page, tracker }
   await section(page)
     .getByRole('button', { name: /^Febrero, cerrado: / })
     .click()
-  await expect(section(page).getByRole('heading', { name: 'Saldos de febrero' })).toBeVisible()
+  await expect(section(page).getByRole('heading', { name: 'Saldos de febrero' })).toBeFocused()
   await expect(section(page).locator('[data-wealth-status]')).toHaveText('Febrero cerrado')
   await expect(
     section(page).getByRole('textbox', { name: 'Saldo de Revolut en febrero' }),

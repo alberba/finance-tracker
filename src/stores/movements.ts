@@ -6,7 +6,7 @@ import { computed, watch } from 'vue'
 import { useToast } from '../composables/useToast'
 import { getOrderedCategoriesForType } from '../domain/transactions/categories'
 import { accountIndex } from '../lib/accounts'
-import { categoryNameOf } from '../lib/categories'
+import { categoryById, categoryNameOf } from '../lib/categories'
 import { newId } from '../lib/client/ids'
 import {
   publishSubscriptionCreate,
@@ -617,6 +617,11 @@ export const useMovementsStore = defineStore('movements', () => {
         if (newType && isTransactionType(newType)) {
           // Staying an investment keeps its investment account; any other change drops it.
           if (newType !== item.type) delete item.destinationAccountId
+          // Only a trade signs its amount (a sale is negative).
+          if (isTrade(item.type) && !isTrade(newType)) item.amount = Math.abs(item.amount)
+          if (categoryById(draft.categories, item.categoryId)?.kind !== newType) {
+            item.categoryId = null
+          }
           item.type = newType
         }
         if (newAccountId) {
