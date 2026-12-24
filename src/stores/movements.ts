@@ -6,7 +6,7 @@ import { computed, watch } from 'vue'
 import { useToast } from '../composables/useToast'
 import { getOrderedCategoriesForType } from '../domain/transactions/categories'
 import { accountIndex } from '../lib/accounts'
-import { categoryNameOf } from '../lib/categories'
+import { categoryById, categoryNameOf } from '../lib/categories'
 import { newId } from '../lib/client/ids'
 import {
   publishSubscriptionCreate,
@@ -210,6 +210,15 @@ export const useMovementsStore = defineStore('movements', () => {
     })
   }
 
+  /** Publishes movements the State already shows; it keeps them as they are until they are queued. */
+  function publishShown(
+    ids: readonly string[],
+    publication: ReturnType<typeof publishMovementCreate>,
+  ): Promise<boolean> {
+    const syncStore = useSyncStore()
+    return syncStore.queueShownMovements(ids, () => syncStore.runIntention(publication, false))
+  }
+
   /** A saving moves money between two different cash accounts. */
   function isValidSavingAccounts(input: {
     accountId: string
@@ -356,7 +365,7 @@ export const useMovementsStore = defineStore('movements', () => {
       draft.transactions.push(transaction)
     })
     warnIfMovementNotSaved(
-      useSyncStore().runIntention(publishMovementCreate(transaction.id, transaction), false),
+      publishShown([transaction.id], publishMovementCreate(transaction.id, transaction)),
     )
     return true
   }
@@ -399,9 +408,7 @@ export const useMovementsStore = defineStore('movements', () => {
         if (fields.declared !== undefined) tx.declared = fields.declared
         tx.month = month
       })
-      warnIfMovementNotSaved(
-        useSyncStore().runIntention(publishMovementUpdate(id, existing), false),
-      )
+      warnIfMovementNotSaved(publishShown([id], publishMovementUpdate(id, existing)))
       showToast('Movimiento actualizado.')
       return true
     }
@@ -525,7 +532,7 @@ export const useMovementsStore = defineStore('movements', () => {
         tx.amount = round2(amount)
       }
     })
-    warnIfMovementNotSaved(useSyncStore().runIntention(publishMovementUpdate(id, known), false))
+    warnIfMovementNotSaved(publishShown([id], publishMovementUpdate(id, known)))
     showToast('Movimiento actualizado.')
     return true
   }
@@ -559,7 +566,7 @@ export const useMovementsStore = defineStore('movements', () => {
     financialStateStore.commitState((draft) => {
       draft.transactions.push(restored)
     })
-    warnIfMovementNotSaved(useSyncStore().runIntention(publishMovementCreate(id, restored), false))
+    warnIfMovementNotSaved(publishShown([id], publishMovementCreate(id, restored)))
     return id
   }
 
@@ -603,6 +610,11 @@ export const useMovementsStore = defineStore('movements', () => {
         if (newType && isTransactionType(newType)) {
           // Staying an investment keeps its investment account; any other change drops it.
           if (newType !== item.type) delete item.destinationAccountId
+          // Only a trade signs its amount (a sale is negative).
+          if (isTrade(item.type) && !isTrade(newType)) item.amount = Math.abs(item.amount)
+          if (categoryById(draft.categories, item.categoryId)?.kind !== newType) {
+            item.categoryId = null
+          }
           item.type = newType
         }
         if (newAccountId) {
@@ -614,7 +626,7 @@ export const useMovementsStore = defineStore('movements', () => {
       })
     })
     warnIfMovementNotSaved(
-      useSyncStore().runIntention(publishMovementsUpdate([...knownById.keys()], knownById), false),
+      publishShown([...knownById.keys()], publishMovementsUpdate([...knownById.keys()], knownById)),
     )
     showToast(`Actualizadas ${updated} filas.`)
   }
@@ -657,14 +669,14 @@ export const useMovementsStore = defineStore('movements', () => {
 
   /**
    * Saves what charging produced: the movements and then the subscriptions
-   * whose dates changed. An advance that is not saved is charged again on the
-   * next startup.
+   * whose dates changed. An advance that is not saved is made again on the next
+   * startup, without a second charge: the movement says which charge it is.
    */
   async function publishCharges(
     generatedIds: readonly string[],
     subscriptionIds: Iterable<string>,
   ): Promise<void> {
-    if (!(await useSyncStore().runIntention(publishMovementsCreate(generatedIds), false))) {
+    if (!(await publishShown(generatedIds, publishMovementsCreate(generatedIds)))) {
       showToast('No se pudo guardar el movimiento.')
     }
     for (const id of subscriptionIds) {

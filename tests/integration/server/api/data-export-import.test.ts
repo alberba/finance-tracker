@@ -938,6 +938,38 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     })
   })
 
+  it('importa sin clave los cargos de una copia anterior y los de una suscripción ya borrada', async () => {
+    const { POST: importPOST } = await import('../../../../src/pages/api/data/import')
+    const url = new URL('https://example.test/api/data/import?mode=replace')
+    const charge = { accountId: 'cuenta', type: 'expense', date: '2026-04-01', amount: 15 }
+    const response = await importPOST({
+      request: postJson(url.href, {
+        accounts: [{ id: 'cuenta', name: 'Corriente', kind: 'cash', currency: 'EUR' }],
+        transactions: [
+          { ...charge, id: 'antiguo', description: 'Antiguo' },
+          {
+            ...charge,
+            id: 'huerfano',
+            description: 'Huérfano',
+            subscriptionId: 'borrada',
+            subscriptionChargeDate: '2026-04-01',
+          },
+        ],
+      }),
+      locals: { principal },
+      url,
+    } as never)
+    expect(await response.json()).toMatchObject({ imported: { transactions: 2 }, skipped: {} })
+
+    const rows = await runWithDb(testDb.db, transactionsRepository.listByUser(principal.userId))
+    expect(
+      rows.map((row) => [row.description, row.subscriptionId, row.subscriptionChargeDate]),
+    ).toEqual([
+      ['Antiguo', null, null],
+      ['Huérfano', null, null],
+    ])
+  })
+
   it('imports old template backups with symbol by unique catalog match and skips ambiguous ones (#654)', async () => {
     const { POST } = await import('../../../../src/pages/api/data/import')
     const url = new URL('https://example.test/api/data/import')

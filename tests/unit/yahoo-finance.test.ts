@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { yahooFinance, YahooFinanceHttpError } from '../../src/lib/server/yahoo-finance'
+import { stalledFetch } from '../helpers/stalled-fetch'
 
 describe('transporte de yahoo-finance2', () => {
   afterEach(() => {
@@ -87,6 +88,17 @@ describe('transporte de yahoo-finance2', () => {
     await vi.advanceTimersByTimeAsync(5_000)
     await assertion
     expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('corta a los cinco segundos una respuesta que se queda a medias', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', stalledFetch)
+    const settled = vi.fn()
+    yahooFinance.search('stalled').catch(settled)
+
+    await vi.advanceTimersByTimeAsync(5_000)
+
+    expect(settled).toHaveBeenCalledWith(expect.objectContaining({ name: 'AbortError' }))
   })
 
   it('distingue errores HTTP de un error de red', async () => {

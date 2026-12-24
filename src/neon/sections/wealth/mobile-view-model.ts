@@ -105,8 +105,6 @@ export interface MonthEntry {
   /** The net worth at its close, to the cent. */
   net: string
   closed: boolean
-  /** «Cerrado · Efectivo 46.540 · Inversión 101.780 · Pasivos 0». */
-  summary: string
   aria: string
 }
 
@@ -114,22 +112,14 @@ export interface MonthEntry {
 export function monthHistory(view: WealthViewModel): MonthEntry[] {
   return monthTable(view)
     .months.map(({ month, closed }) => {
-      const totals = monthTotals(view, month)
       const label = formatMonthName(month)
-      const net = formatMoney(totals.net)
-      const state = closed ? 'Cerrado' : 'Sin cerrar'
+      const net = formatMoney(monthTotals(view, month).net)
       return {
         month,
         label,
         net,
         closed,
-        summary: [
-          state,
-          `${GROUP_TITLE.cash} ${formatWholeAmount(totals.cash)}`,
-          `${GROUP_TITLE.investment} ${formatWholeAmount(totals.investment)}`,
-          `${GROUP_TITLE.liability} ${formatWholeAmount(totals.liability)}`,
-        ].join(' · '),
-        aria: `${label}, ${state.toLowerCase()}: ${net}`,
+        aria: `${label}, ${closed ? 'cerrado' : 'sin cerrar'}: ${net}`,
       }
     })
     .reverse()

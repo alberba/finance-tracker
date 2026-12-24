@@ -16,7 +16,7 @@ export interface ReviewOutcome {
   month: Month
   /** «Cambios aplicados a octubre–diciembre». */
   summary: string
-  /** Puts the plans back as they were before applying. */
+  /** Puts back the months that still hold what the review applied. */
   undo: () => void
 }
 

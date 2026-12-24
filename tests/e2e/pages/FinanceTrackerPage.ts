@@ -237,6 +237,18 @@ export class FinanceTrackerPage {
     ).toBeVisible()
   }
 
+  /** The service worker marks a page once every file of its build is in the cache. */
+  async expectStoredForOffline(path: string) {
+    await expect
+      .poll(() =>
+        this.page.evaluate(
+          async (url) => (await caches.match(url))?.headers.get('X-Build') ?? null,
+          path,
+        ),
+      )
+      .not.toBeNull()
+  }
+
   async reload() {
     await this.page.reload()
     await expect(this.page.locator('html[data-finance-ready="true"]')).toBeVisible()

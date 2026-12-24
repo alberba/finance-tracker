@@ -145,7 +145,7 @@ function ask(request: PendingDeletion): void {
 }
 
 function confirmDeletion(): void {
-  shown.value?.run()
+  shown.value?.run?.()
 }
 </script>
 
@@ -259,7 +259,8 @@ function confirmDeletion(): void {
     <NeonConfirmDialog
       v-model:open="confirmOpen"
       :title="shown?.title ?? ''"
-      :confirm-label="shown?.confirmLabel ?? 'Eliminar'"
+      :confirm-label="shown?.confirmLabel"
+      :uses="shown?.uses"
       @confirm="confirmDeletion"
     >
       {{ shown?.message }}
