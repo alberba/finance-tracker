@@ -1,10 +1,7 @@
-import {
-  deriveContributionFlow,
-  findLiquidityTargets,
-  toSnapshotDate,
-} from '../../scripts/contribution-workflow'
+import { deriveContributionFlow, toSnapshotDate } from '../../scripts/contribution-workflow'
 import { snapshotBalancesOfKind, wealthSnapshotsOfYear } from '../../lib/wealth-snapshots'
 import type { Account, Contribution, State, WealthSnapshot } from '../../scripts/types'
+import { twrLiquidityAccounts } from './calculations'
 import { parseFloatSafe, round2 } from '../../scripts/utils'
 
 /**
@@ -39,9 +36,7 @@ function getPortfolioValueFromSnapshot(
 
 export function getContributionEntriesFromSnapshots(state: State): Contribution[] {
   const liquidityTargetIds = new Set(
-    findLiquidityTargets(state.accounts, state.twrLiquidityAccountIds).matched.map((account) =>
-      String(account.id),
-    ),
+    twrLiquidityAccounts(state).map((account) => String(account.id)),
   )
   const rowsByDate = new Map<string, Contribution>()
 
