@@ -3,11 +3,12 @@ import { computed } from 'vue'
 
 import NeonBarDetail from '../../ui/NeonBarDetail.vue'
 import { OPERATION_ICONS } from './asset-icons'
-import { assetHref } from './asset-route'
+import { assetHref, instrumentHref } from './asset-route'
 import { type AssetDetail } from './asset-view-model'
 import NeonInvestmentAssetPositions from './NeonInvestmentAssetPositions.vue'
 import NeonInvestmentAccountChart from './NeonInvestmentAccountChart.vue'
 import NeonInvestmentAssetYears from './NeonInvestmentAssetYears.vue'
+import NeonInvestmentConversion from './NeonInvestmentConversion.vue'
 import NeonInvestmentQuote from './NeonInvestmentQuote.vue'
 import { TONE_TEXT } from './view-model'
 import { useMarketStore } from '../../../stores/market'
@@ -93,7 +94,15 @@ const PRESS =
         {{ detail.name }}
       </p>
 
-      <NeonInvestmentQuote v-if="instrument" :instrument="instrument" touch />
+      <template v-if="instrument">
+        <a
+          :href="instrumentHref(instrument.id)"
+          class="text-text text-note outline-accent -mbe-sibling rounded-pill inline-flex min-h-11 items-center justify-self-start font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+          @click.exact.prevent="emit('openInstrument', instrument.id)"
+          >{{ instrument.quoteSymbol || instrument.symbol }}</a
+        >
+        <NeonInvestmentQuote :instrument="instrument" touch />
+      </template>
       <NeonInvestmentAccountChart v-else :chart="detail.chart" touch />
     </section>
 
@@ -123,7 +132,7 @@ const PRESS =
     </div>
 
     <NeonInvestmentAssetPositions
-      v-if="detail.positions.length || detail.uninstrumented"
+      v-if="!detail.only && (detail.positions.length || detail.uninstrumented)"
       :positions="detail.positions"
       :uninstrumented="detail.uninstrumented"
       :note="detail.unpricedNote"
@@ -186,6 +195,17 @@ const PRESS =
           </span>
         </div>
       </div>
+      <p
+        v-if="detail.only?.estimated"
+        class="text-muted text-meta m-0 font-bold"
+        :title="detail.unpricedNote ?? undefined"
+      >
+        Sin cotización
+      </p>
+      <NeonInvestmentConversion
+        v-if="detail.only?.conversion"
+        :conversion="detail.only.conversion"
+      />
     </section>
   </div>
 

@@ -175,6 +175,25 @@ describe('assetDetail', () => {
 
     expect(detail?.positions.map((line) => line.symbol).sort()).toEqual(['IWDA', 'VWCE'])
     expect(detail?.units).toBeNull()
+    expect(detail?.only).toBeNull()
+  })
+
+  it('una posición sola resume la cuenta, salvo si comparte cuenta con capital sin instrumento', () => {
+    expect(detailOf('fondos')?.only?.symbol).toBe('VWCE')
+
+    const { accounts } = portfolio()
+    const shared = detailOf(
+      'fondos',
+      portfolio({
+        accounts: accounts.map((account) =>
+          account.id === 'fondos' ? { ...account, openingBalance: 500 } : account,
+        ),
+      }),
+    )
+    expect(shared?.positions).toHaveLength(1)
+    expect(shared?.uninstrumented).not.toBeNull()
+    expect(shared?.only).toBeNull()
+    expect(shared?.facts.map((fact) => fact.label)).not.toContain('Títulos')
   })
 
   it('un activo que ya no está en la cartera no tiene detalle', () => {
@@ -255,6 +274,7 @@ describe('assetDetail', () => {
     // El precio de hoy no se repite: lo lee la gráfica.
     const facts = detailOf('fondos')?.facts
     expect(facts?.map((fact) => [fact.label, fact.value])).toEqual([
+      ['Títulos', '15'],
       ['Precio medio de compra', '110,00 €'],
       ['Primera compra', '10 ene 2026'],
       ['Comisiones pagadas', '2,50 €'],
@@ -278,7 +298,7 @@ describe('assetDetail', () => {
       'Precio medio de compra',
       '123,46\u00a0€',
     ])
-    expect(detail?.position.rows[0].value).toBe('123,46\u00a0€')
+    expect(detail?.position.rows[1].value).toBe('123,46\u00a0€')
     expect(detail?.years[0].rows[0].detail).toBe('10 × 123,456789012345\u00a0€')
   })
 })
@@ -321,11 +341,12 @@ describe('assetDetail · móvil', () => {
   it('resume tu posición con el precio medio, el resultado y lo que has puesto', () => {
     const position = detailOf('fondos')?.position
     expect(position?.rows.map(({ label, value, note }) => [label, value, note])).toEqual([
+      ['Títulos', '15', ''],
       ['Precio medio', '110,00\u00a0€', ''],
       ['Resultado', '−870,50\u00a0€', '−30,5\u00a0%'],
       ['Has puesto', '2.850,50\u00a0€', ''],
     ])
-    expect(position?.rows[1].tone).toBe('loss')
+    expect(position?.rows[2].tone).toBe('loss')
   })
 
   it('el anillo enseña lo que vale el activo y su peso en la cartera', () => {

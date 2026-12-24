@@ -332,6 +332,30 @@ test.describe('Inversión', () => {
     ).toBeVisible()
   })
 
+  test('una cuenta con un solo instrumento no lista posiciones y lo abre desde su cotización', async ({
+    page,
+    tracker,
+  }) => {
+    await serveLateQuotes(page)
+    await tracker.goto()
+    await editScenarioState(page, (state) => {
+      const crypto = state.accounts.find((account) => account.name === 'Crypto')!
+      crypto.openingBalance = 0
+    })
+    await tracker.openInvestment()
+    await tracker.investmentSection.getByRole('button', { name: 'Ver Crypto' }).click()
+
+    await expect(
+      tracker.investmentSection.getByRole('heading', { name: 'Tu posición' }),
+    ).toBeVisible()
+    await expect(
+      tracker.investmentSection.getByRole('heading', { name: 'Posiciones' }),
+    ).toHaveCount(0)
+    await tracker.investmentSection.getByRole('link', { name: /^BTC/ }).click()
+    await expect(page).toHaveURL(/\/inversion\?instrumento=[^&]+$/)
+    await expect(tracker.investmentSection.getByRole('heading', { level: 1 })).toHaveText(/BTC/)
+  })
+
   test('agrupa la portada por instrumento y por tipo, recuerda la elección y abre el instrumento', async ({
     page,
     tracker,

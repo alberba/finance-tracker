@@ -126,6 +126,11 @@ export interface AssetDetail {
   name: string
   /** What the account holds, by value. */
   positions: PositionLine[]
+  /**
+   * The position, when it is all the account holds: its figures are the
+   * account's own, so the detail gives them once and lists no positions.
+   */
+  only: PositionLine | null
   /** The «Sin instrumento» row of the positions; null when it is negligible. */
   uninstrumented: UninstrumentedLine | null
   /** Some position has no quote: its value is its share of the account's. */
@@ -189,7 +194,11 @@ function accountChart({ name, evolution }: InvestmentAccount, year: number): Acc
   }
 }
 
-function assetFacts(average: number | null, movements: readonly Transaction[]): AssetFact[] {
+function assetFacts(
+  average: number | null,
+  movements: readonly Transaction[],
+  only: PositionLine | null,
+): AssetFact[] {
   const operations = movements.filter(isOperation)
   const buys = operations.filter((tx) => tx.side !== 'sell')
   const fees = movements.reduce((sum, tx) => sum + convertedFee(tx), 0)
@@ -197,6 +206,7 @@ function assetFacts(average: number | null, movements: readonly Transaction[]): 
   const fact = (label: string, value: string, note = '', tone: Tone = 'neutral') =>
     facts.push({ label, value, note, tone })
 
+  if (only) fact('Títulos', only.units)
   if (average !== null) fact('Precio medio de compra', formatAveragePrice(average))
   const firstBuy = buys.at(-1)
   if (firstBuy) fact('Primera compra', formatShortDate(firstBuy.date))
@@ -257,10 +267,15 @@ function uninstrumentedLine(holding: UninstrumentedHolding | undefined): Uninstr
   }
 }
 
-function assetPosition(position: InvestmentAccount, average: number | null): AssetPosition {
+function assetPosition(
+  position: InvestmentAccount,
+  average: number | null,
+  only: PositionLine | null,
+): AssetPosition {
   const weight = formatPercent(position.weight, { digits: 1 })
   const figures = resultFigures(position)
   const rows: AssetFact[] = []
+  if (only) rows.push({ label: 'Títulos', value: only.units, note: '', tone: 'neutral' })
   if (average !== null) {
     rows.push({
       label: 'Precio medio',
@@ -308,14 +323,18 @@ export function assetDetail(
   const result = resultFigures(position)
   const operationCount = movements.length
   const last = movements.find(isOperation) ?? movements[0]
+  const lines = positions.map((held) => positionLine(held, evolution))
+  const uninstrumented = uninstrumentedLine(
+    vm.uninstrumented.find((holding) => holding.accountId === position.id),
+  )
+  const only = lines.length === 1 && !uninstrumented ? lines[0] : null
 
   return {
     id: position.id,
     name: position.name,
-    positions: positions.map((held) => positionLine(held, evolution)),
-    uninstrumented: uninstrumentedLine(
-      vm.uninstrumented.find((holding) => holding.accountId === position.id),
-    ),
+    positions: lines,
+    only,
+    uninstrumented,
     unpricedNote: positions.some((held) => !held.priced) ? UNPRICED_NOTE : null,
     figures: [
       { key: 'value', label: 'Vale hoy', value: formatMoney(position.value), tone: 'neutral' },
@@ -340,9 +359,9 @@ export function assetDetail(
       },
     ],
     chart: accountChart(position, state.year),
-    facts: assetFacts(average, movements),
+    facts: assetFacts(average, movements, only),
     units: unitsHeld(single),
-    position: assetPosition(position, average),
+    position: assetPosition(position, average, only),
     count: `${operationCount} ${operationCount === 1 ? 'operación' : 'operaciones'}`,
     entry: {
       ...(last?.symbol
