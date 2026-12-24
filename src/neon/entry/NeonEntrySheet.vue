@@ -128,6 +128,7 @@ const {
   resetForNew,
   fillFromPending,
   fromShown,
+  fromTyped,
   save,
 } = useEntryForm({
   refuse: (field, message) => fieldError.refuse(field, message),
@@ -223,9 +224,26 @@ function onAmountKey(event: KeyboardEvent): void {
   }
 }
 
+/** One key in the full screen's figure: the thousands are regrouped and the caret stays put. */
+function typeInAmount(input: HTMLInputElement, key: string | null): void {
+  const caret = input.selectionStart ?? input.value.length
+  const amount = fromTyped(input.value, key === '.' ? caret - 1 : -1)
+  let after = input.value.slice(caret).replaceAll('.', '').length
+  if (/^\d*(?:,\d*)?$/.test(amount)) form.amount = amount
+  const shown = amountShown.value
+  input.value = shown
+  let position = shown.length
+  while (after > 0 && position > 0) if (shown[--position] !== '.') after -= 1
+  input.setSelectionRange(position, position)
+}
+
 function updateAmount(event: Event): void {
   const input = event.target
   if (!(input instanceof HTMLInputElement)) return
+  if (full.value && event instanceof InputEvent && /^(insertText|delete)/.test(event.inputType)) {
+    typeInAmount(input, event.data)
+    return
+  }
   const compact = input.value.replace(/\s/g, '')
   if (/^\d*(?:[.,]\d*)?$|^\d{1,3}(?:\.\d{3})+(?:\.\d{0,3}|,\d*)?$/.test(compact)) {
     form.amount = full.value ? fromShown(compact) : input.value
@@ -785,7 +803,7 @@ const labelClass = ENTRY_LABEL_CLASS
               inputmode="none"
               :placeholder="calcTerms.length ? '' : '0'"
               aria-label="Importe"
-              class="caret-accent placeholder:text-muted field-sizing-content max-w-full min-w-[0.62em] rounded-lg bg-transparent p-0 text-center outline-none"
+              class="caret-accent placeholder:text-muted field-sizing-content min-w-[0.62em] rounded-lg bg-transparent p-0 text-center outline-none"
               :class="calcTerms.length > 0 && 'text-muted'"
               v-bind="fieldError.attrs('amount')"
               @input="updateAmount"

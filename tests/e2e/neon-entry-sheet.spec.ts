@@ -179,6 +179,30 @@ test.describe('Mini modal de alta', () => {
     await expect(amount).toHaveValue('1.234.567,89')
   })
 
+  test('con un teclado físico en el móvil, los puntos de millar no se toman por decimales', async ({
+    page,
+    tracker,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 })
+    await tracker.goto()
+    await page.locator('[data-fab-apuntar]').click()
+
+    const amount = sheet(page).getByRole('textbox', { name: 'Importe' })
+    await amount.pressSequentially('1234567.89')
+    await expect(amount).toHaveValue('1.234.567,89')
+    // It shrinks to stay whole, with its currency sign.
+    const currency = amount.locator('xpath=preceding-sibling::span')
+    expect((await currency.boundingBox())!.x).toBeGreaterThanOrEqual(0)
+
+    for (let key = 0; key < 4; key += 1) await amount.press('Backspace')
+    await expect(amount).toHaveValue('123.456')
+    await amount.press('ArrowLeft')
+    await amount.press('Backspace')
+    await expect(amount).toHaveValue('12.346')
+    await amount.pressSequentially('0')
+    await expect(amount).toHaveValue('123.406')
+  })
+
   test('cancelar no guarda nada y la hoja reabre vacía y arriba', async ({ page, tracker }) => {
     await page.setViewportSize(MOBILE)
     await page.clock.setFixedTime(new Date('2026-07-10T12:00:00Z'))
