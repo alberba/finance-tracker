@@ -148,13 +148,14 @@ describe('round trip: cargos de suscripción', () => {
   })
 
   /** Arranca una pestaña cuyo cargo sale cuando otro dispositivo ya ha guardado el suyo. */
-  async function chargeAfterOtherDevice() {
+  async function chargeAfterOtherDevice(date = DUE) {
     const gate = trip.holdSync()
     const starting = trip.reboot()
     await gate.entered
-    expect((await send(charge('otro'))).status).toBe('applied')
+    const other = charge('otro', { date, subscriptionChargeDate: date })
+    expect((await send(other)).status).toBe('applied')
     return {
-      id: useFinancialStateStore().transactions[0].id,
+      id: useFinancialStateStore().transactions.find((item) => item.date === date)!.id,
       finish: async () => {
         gate.release()
         await starting
@@ -187,6 +188,38 @@ describe('round trip: cargos de suscripción', () => {
       { id: 'otro', description: 'Netflix Premium', amount: 20 },
     ])
   })
+
+  it.each(['edita', 'borra'])(
+    'lo que el usuario %s antes de que su cargo salga se aplica al que guardó el otro dispositivo',
+    async (action) => {
+      // Siete cargos vencidos: el último no cabe en el primer envío, que está retenido.
+      vi.setSystemTime('2027-03-14T10:00:00Z')
+      const { id, finish } = await chargeAfterOtherDevice('2027-03-14')
+      const movements = useMovementsStore()
+      if (action === 'borra') movements.deleteTransaction(id)
+      else {
+        movements.saveEdit(id, {
+          date: '2027-03-14',
+          accountId: 'revolut',
+          type: 'expense',
+          categoryId: null,
+          description: 'Netflix Premium',
+          amount: '20',
+        })
+      }
+      await vi.waitFor(async () => {
+        const published = await trip.syncStore.readMovementPublications([id])
+        expect(published.get(id)?.generation).toBe(2)
+      })
+      expect(trip.commandBatches().flat()).toHaveLength(5)
+
+      const last = (await finish()).transactions.filter(({ date }) => date === '2027-03-14')
+      expect(last).toMatchObject(
+        action === 'borra' ? [] : [{ id: 'otro', description: 'Netflix Premium', amount: 20 }],
+      )
+      expect(await storedCharges()).toHaveLength(action === 'borra' ? 6 : 7)
+    },
+  )
 
   it('un cargo editado, o cuya suscripción se borró, sigue siendo ese cargo', async () => {
     const [{ id }] = (await trip.reload()).transactions

@@ -80,7 +80,8 @@ export type MovementCommandPlan =
       patch: JsonRecord
       /**
        * Absent while the movement has no confirmed version: the patch is folded
-       * into its create, or follows it if the create may have left already.
+       * into its create, or follows it if the create may have left already or is a
+       * subscription charge.
        */
       ref?: { entityId: string; baseVersion: number }
     }
@@ -321,8 +322,11 @@ async function writePublications(
     const pending = input.plan.ref
       ? undefined
       : await findPendingCreate(commands, input.movementId, queued)
-    const amendable = pending && !mayHaveLeft(pending) ? pending : undefined
-    // Without a seen version, a create that may have left (or that is gone from
+    // A subscription charge may resolve to the one another device stored, whose data
+    // wins over its create: what the user did to it always travels on its own.
+    const amendable =
+      pending && !mayHaveLeft(pending) && !isSubscriptionCharge(pending) ? pending : undefined
+    // Without a seen version, a create that cannot be amended (or that is gone from
     // the queue while its record is still active: the server settled it and the
     // caller has not seen its version yet) is followed by a command of its own.
     const followsCreate = !amendable && (pending !== undefined || existing?.status === 'active')
@@ -459,6 +463,10 @@ async function putRecord(
     updatedAt: new Date().toISOString(),
   }
   store.put(record)
+}
+
+function isSubscriptionCharge({ command }: OutboxEntry): boolean {
+  return command.action === 'create' && Boolean((command.data as JsonRecord).subscriptionId)
 }
 
 async function findPendingCreate(
