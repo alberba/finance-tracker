@@ -356,6 +356,25 @@ for (const via of ['link', 'code', 'sign-in code'] as const) {
   })
 }
 
+test('a verification link opened before by someone else explains how to get in', async ({
+  page,
+  browser,
+}, info) => {
+  executeSql('UPDATE auth_policy SET public_registration = 1;')
+  const email = `opened-before-${crypto.randomUUID()}@example.test`
+  const access = new AuthenticationPage(page)
+  await access.signUp(email, 'first-password-for-e2e')
+  const other = await browser.newContext({ extraHTTPHeaders: authenticationHeaders(info) })
+  await new AuthenticationPage(await other.newPage()).verifyByLink(email)
+  await access.verifyByLink(email)
+  await access.ready()
+  await page.getByLabel('Correo electrónico').fill(email)
+  await expect(page.getByText('Tu correo ya está verificado')).toBeVisible()
+  await page.getByRole('button', { name: 'Recuperar acceso', exact: true }).click()
+  await access.chooseNewPassword(email)
+  await other.close()
+})
+
 test('two verified registrations cannot consume the same last invitation place', async ({
   page,
   browser,

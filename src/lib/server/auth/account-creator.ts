@@ -1,5 +1,5 @@
 import { APIError, type AuthContext, type BetterAuthPlugin } from 'better-auth'
-import { createAuthMiddleware } from 'better-auth/api'
+import { createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
 import { parseCookies } from 'better-auth/cookies'
 import { symmetricDecodeJWT, symmetricEncodeJWT } from 'better-auth/crypto'
 import { revokeUnprovenAccountAccess } from 'better-auth/db'
@@ -117,6 +117,14 @@ export function accountCreatorPlugin(db: Db, env: RuntimeEnv) {
           matcher: ({ path }) => VERIFICATION_PATHS.has(path ?? ''),
           handler: createAuthMiddleware(async (ctx) => {
             const userId = ctx.context.newSession?.user.id
+            if (!userId && ctx.path === '/verify-email') {
+              // A valid link of an email that was already verified, maybe by a mail scanner.
+              const target = (ctx.context.returned as APIError).headers
+              const location = new Headers(target).get('location')
+              if (!location || new URL(location, ctx.context.baseURL).searchParams.has('error'))
+                return
+              if (!(await getSessionFromCtx(ctx))) throw ctx.redirect('/login?verified=1')
+            }
             if (!userId || !revoked.delete(userId)) return
             if (ctx.path === '/verify-email') throw ctx.redirect('/login?choose-password=1')
             return ctx.json({ ...(ctx.context.returned as object), passwordRevoked: true })

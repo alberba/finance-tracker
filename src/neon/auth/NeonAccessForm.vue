@@ -19,6 +19,7 @@ const props = defineProps<{
   githubEnabled: boolean
   verifyEmail?: string
   choosePasswordEmail?: string
+  alreadyVerified?: boolean
   initialError?: string
   initialReference?: string
 }>()
@@ -156,6 +157,9 @@ onMounted(markAuthenticationReady)
       </NeonButton>
       <p v-if="copyStatus" role="status">{{ copyStatus }}</p>
     </div>
+    <p v-if="alreadyVerified && signingIn" class="text-note text-soft">
+      Tu correo ya está verificado. Si tu contraseña no funciona, elige otra con «Recuperar acceso».
+    </p>
     <p v-if="invitationError" class="text-note text-loss font-bold" role="alert">
       {{ invitationError }}
     </p>

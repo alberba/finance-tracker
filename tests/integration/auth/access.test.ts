@@ -534,6 +534,20 @@ it('protects the sign-up cookie and marks it Secure under HTTPS', async () => {
   ])
 })
 
+it('explains an already used link to whoever opens it without a session', async () => {
+  await openRegistration()
+  const email = 'owner@example.com'
+  await signUp(email, FIRST_PASSWORD)
+  const link = links.get(email)!
+  const open = async (url: string, cookie = '') =>
+    (await auth.handler(new Request(url, { headers: { cookie } }))).headers.get('location')
+  const first = await verifications.link(email, '')
+
+  expect(await open(link)).toBe('/login?verified=1')
+  expect(await open(link, browserCookies(first))).toBe('/')
+  expect(await open(link.replace('token=', 'token=x'))).toBe('/?error=INVALID_TOKEN')
+})
+
 it('confirming an already verified email from another browser keeps the password', async () => {
   await openRegistration()
   const email = 'owner@example.com'
