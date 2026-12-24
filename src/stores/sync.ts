@@ -95,6 +95,7 @@ import {
   applyRemoteChanges,
   holdsSameRows,
   parseSyncBootstrap,
+  stillHolds,
   SYNC_COLLECTIONS,
   type RemoteChange,
 } from '../lib/client/sync-read-model'
@@ -253,6 +254,16 @@ function shownRowId(row: State[ShownCollection][number]): string {
   return 'categoryId' in row && 'year' in row
     ? budgetCellKey(row.categoryId, row.year, row.month)
     : row.id
+}
+
+/** Whether the row a `create` was applied to kept a balance another device had put there. */
+function keepsOthersBalances(created: Record<string, unknown>, row: unknown): boolean {
+  type Balances = { balances?: Array<{ accountId: string; balance: number }> }
+  const mine = (created as Balances).balances ?? []
+  return ((row as Balances).balances ?? []).some(
+    ({ accountId, balance }) =>
+      !mine.some((item) => item.accountId === accountId && item.balance === balance),
+  )
 }
 
 /**
@@ -1062,12 +1073,14 @@ export const useSyncStore = defineStore('sync', () => {
    */
   function enqueueCommandEffect(
     command: OutboxCommandInput,
+    seen?: Record<string, unknown>,
   ): SyncEffect<OutboxEntry | null, InvalidCommandError | ClientStorageError> {
     return Effect.gen(function* () {
       if (!isReady()) return null
       const canonical = 'entityId' in command ? adoptedIds.get(command.entityId) : undefined
       const entry = yield* enqueue(
         canonical ? ({ ...command, entityId: canonical } as OutboxCommandInput) : command,
+        seen,
       )
       showsQueued = true
       pendingCount.value = yield* countDurableWork().pipe(
@@ -1803,6 +1816,8 @@ export const useSyncStore = defineStore('sync', () => {
       // Whether a retry deserves the notice: any of them but a settings
       // change that only collided with this device's own.
       let noticed = false
+      // It left in place what another device did, in fields or accounts of its own.
+      let combined = false
       // A link-owned command from a build without intents (#489 queue) is not
       // blindly rebased: the old recovery path re-reads the movement.
       const linkConflicts: Array<{
@@ -1881,7 +1896,10 @@ export const useSyncStore = defineStore('sync', () => {
             result.entityId !== command.data.id
           ) {
             // Another device had put its own there first: ours replaced it, and it is said.
-            if (result.status === 'applied') noticed = true
+            if (result.status === 'applied') {
+              noticed = true
+              combined = keepsOthersBalances(command.data, result.entity)
+            }
             adoptedIds.set(String(command.data.id), result.entityId)
             replacedRows.set(String(command.data.id), {
               entityType: command.entityType,
@@ -1958,6 +1976,8 @@ export const useSyncStore = defineStore('sync', () => {
             })
           } else if (command.action === 'update' || command.action === 'remove') {
             noticed = true
+            combined =
+              entry.seen !== undefined && stillHolds(command.entityType, result.entity, entry.seen)
             retries.push({
               seq: entry.seq,
               baseVersion: result.currentVersion ?? command.baseVersion,
@@ -2065,7 +2085,11 @@ export const useSyncStore = defineStore('sync', () => {
       // screen — `showToast` is a single shared banner (`useToast.ts`), so
       // whichever call lands last wins the visible text.
       if (noticed) {
-        showToast('Tu cambio se ha combinado con una versión más reciente.')
+        showToast(
+          combined
+            ? 'Tu cambio se ha combinado con una versión más reciente.'
+            : 'Tu cambio se ha aplicado sobre una versión más reciente.',
+        )
       }
       if (linkConflicts.length > 0) {
         // Fire-and-forget on purpose: the recovery must wait for this sync

@@ -1559,6 +1559,7 @@ async function readdressToOwnEdits(
       command: { ...command, commandId: generateCommandId(), baseVersion: edit.version },
       enqueuedAt: entry.enqueuedAt,
       attempts: 0,
+      ...(entry.seen ? { seen: entry.seen } : {}),
     } satisfies OutboxEntry)
   }
 }

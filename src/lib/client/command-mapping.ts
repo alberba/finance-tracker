@@ -62,9 +62,9 @@
  *   resolved to server `account` ids.
  * - `wealth.ts`'s `saveSnapshot` publishes the snapshot by its own id
  *   (`publishWealthSnapshotSave` in `wealth-snapshot.ts`), with its balances
- *   nested under `data.balances` (each balance keyed by its account id) —
- *   see `command-schemas.ts`'s doc comment for why
- *   `snapshot_balances` travels nested instead of as its own command.
+ *   nested under `data.balances` (each balance keyed by its account id), and
+ *   its later saves as `balanceChanges`, only the accounts edited — see
+ *   `command-schemas.ts`'s doc comment for why `snapshot_balances` travels nested instead of as its own command.
  * - `market.ts` syncs the tracking link through `userInstrument`: creation
  *   finds-or-creates the shared catalog row by (symbol, market) (#622);
  *   editing its catalog fields corrects the price source for everyone.
@@ -136,20 +136,55 @@ function warn(entityType: SyncEntityType, localId: string, verb: string): void {
   }
 }
 
+/** What an edit changes: its patch and what those fields held before it. */
+export interface FieldChanges {
+  patch: JsonRecord
+  seen: JsonRecord
+}
+
+/**
+ * The fields of `data` that differ from `known`, the same row as the person had it: only those
+ * travel, so whatever another device changed in the others stays. The fields of a group that are
+ * checked against each other all go when one of them changes.
+ */
+export function changedFields(
+  data: JsonRecord,
+  known: JsonRecord,
+  groups: readonly (readonly string[])[] = [],
+): FieldChanges {
+  const changed = new Set(
+    Object.keys(data).filter(
+      (field) => JSON.stringify(data[field] ?? null) !== JSON.stringify(known[field] ?? null),
+    ),
+  )
+  for (const group of groups) {
+    if (group.some((field) => changed.has(field))) group.forEach((field) => changed.add(field))
+  }
+  const pick = (row: JsonRecord) =>
+    Object.fromEntries(
+      [...changed].filter((field) => field in data).map((field) => [field, row[field] ?? null]),
+    )
+  return { patch: pick(data), seen: pick(known) }
+}
+
 /** Enqueues an `update` addressed by id with the version the intention carries. */
 function enqueueUpdate(
   syncStore: ReturnType<typeof useSyncStore>,
   entityType: SyncEntityType,
   ref: { entityId: string; version: number },
   patch: JsonRecord,
+  seen?: JsonRecord,
 ): Effect.Effect<unknown, IntentionError, ClientRuntimeServices> {
-  return syncStore.enqueueCommandEffect({
-    action: 'update',
-    entityType,
-    entityId: ref.entityId,
-    baseVersion: ref.version,
-    patch,
-  })
+  return syncStore.enqueueCommandEffect(
+    {
+      action: 'update',
+      entityType,
+      entityId: ref.entityId,
+      baseVersion: ref.version,
+      patch,
+    },
+    seen,
+  )
 }
 
 /** Enqueues a `remove` addressed by id with the version the intention carries. */
@@ -252,12 +287,13 @@ export function syncUpdate(
   localId: string,
   patch: JsonRecord,
   version?: number,
+  seen?: JsonRecord,
 ): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   const syncStore = useSyncStore()
   return Effect.gen(function* () {
     if (typeof version === 'number') {
       return Boolean(
-        yield* enqueueUpdate(syncStore, entityType, { entityId: localId, version }, patch),
+        yield* enqueueUpdate(syncStore, entityType, { entityId: localId, version }, patch, seen),
       )
     }
     const matches = identityMatch(localId)
@@ -268,11 +304,22 @@ export function syncUpdate(
     // Asked again: the create may have left meanwhile, and then it refuses the patch.
     if ((yield* syncStore.sentCreateIdEffect(entityType, matches)) !== null) {
       const created = { entityId: localId, version: CREATED_VERSION }
-      return Boolean(yield* enqueueUpdate(syncStore, entityType, created, patch))
+      return Boolean(yield* enqueueUpdate(syncStore, entityType, created, patch, seen))
     }
     warn(entityType, localId, 'actualizar')
     return false
   })
+}
+
+/** `syncUpdate` with what an edit changed; one that changed nothing has nothing to send. */
+export function syncChanges(
+  entityType: SyncEntityType,
+  localId: string,
+  { patch, seen }: FieldChanges,
+  version?: number,
+): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
+  if (Object.keys(patch).length === 0) return Effect.succeed(true)
+  return syncUpdate(entityType, localId, patch, version, seen)
 }
 
 /**
@@ -327,7 +374,8 @@ const upsertTurn = Semaphore.makeUnsafe(1)
  * must never travel in an update, like a budget cell's `(categoryId, year,
  * month)` (`entityUpdateSchemas.budgetEntry` only declares `amount`/
  * `currency`): the caller passes the full create-shaped `data` for the first
- * write and a narrower `updateData` for the edits that follow.
+ * write and a narrower `updateData` for the edits that follow, also when they
+ * fold into a `create` that has not left yet.
  *
  * The `create` carries a client-minted UUID as `data.id` when the caller
  * supplied one, and one is minted here otherwise (ADR 0001) — the local id
@@ -339,6 +387,7 @@ export function syncUpsertByKey(
   matches: EntityMatch,
   data: JsonRecord,
   updateData: JsonRecord = data,
+  seen?: JsonRecord,
 ): Effect.Effect<void, IntentionError, ClientRuntimeServices> {
   const syncStore = useSyncStore()
   return Effect.gen(function* () {
@@ -348,17 +397,18 @@ export function syncUpsertByKey(
         entityType,
         { entityId: existing.id, version: existing.version },
         updateData,
+        seen,
       )
       return
     }
     const merged =
       (yield* syncStore.sentCreateIdEffect(entityType, matches)) === null &&
-      (yield* syncStore.mergeIntoPendingCreateEffect(entityType, matches, data))
+      (yield* syncStore.mergeIntoPendingCreateEffect(entityType, matches, updateData))
     if (merged) return
     const sentId = yield* syncStore.sentCreateIdEffect(entityType, matches)
     if (sentId !== null) {
       const created = { entityId: sentId, version: CREATED_VERSION }
-      yield* enqueueUpdate(syncStore, entityType, created, updateData)
+      yield* enqueueUpdate(syncStore, entityType, created, updateData, seen)
       return
     }
     yield* syncCreate(entityType, newId(), data)

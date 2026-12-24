@@ -261,7 +261,7 @@ export const useSettingsStore = defineStore('settings', () => {
       }
     })
     publishCreatedCategories(createdCategories)
-    if (account) void publishShownAccount(id, publishAccountUpdate(id))
+    if (account) void publishShownAccount(id, publishAccountUpdate(account))
   }
 
   /** Saves the name and opening balance of an account's card at once. */
@@ -285,7 +285,7 @@ export const useSettingsStore = defineStore('settings', () => {
       }
     })
     publishCreatedCategories(createdCategories)
-    void publishShownAccount(id, publishAccountUpdate(id))
+    void publishShownAccount(id, publishAccountUpdate(account))
     observeReportOutcome('settings', 'settings-saved', ENTITY_SUBVIEW[account.kind])
     showToast('Cambios guardados.')
     return true
