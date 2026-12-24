@@ -883,6 +883,75 @@ describe('un cierre que guarda qué tenía la cuenta', () => {
     }).toEqual(expected)
   })
 
+  // Febrero cerrado con estas partes; PLAN no cotiza, ETF vale 200 € y OTHER, 100 €.
+  const febClosed = (
+    saved: number,
+    parts: CloseParts,
+    transactions: Transaction[],
+    openingBalance: number,
+  ) => {
+    const state = mixed(
+      { etf: 200, other: 100 },
+      { transactions, wealthSnapshots: [{ ...close(2, saved), parts: { broker: parts } }] },
+    )
+    state.accounts.find(({ id }) => id === 'broker')!.openingBalance = openingBalance
+    return brokerToday(state).value
+  }
+  const planInFebruary = trade('p1', '2026-02-10', 'plan', 10, 100)
+
+  it.each([
+    [
+      'una apertura, con lo demás ya comprado',
+      6500,
+      { holdings: { plan: null, other: 500 }, other: 5000 },
+      [
+        planInFebruary,
+        trade('o1', '2026-02-10', 'other', 5, 100),
+        trade('e0', '2026-01-01', 'etf', 25, 200, 'opening'),
+      ],
+      5000,
+      6500,
+    ],
+    [
+      'una apertura de lo que no cotiza, sin nada antes',
+      5000,
+      { holdings: {}, other: null },
+      [
+        trade('p0', '2026-01-01', 'plan', 25, 200, 'opening'),
+        trade('e1', '2026-03-05', 'etf', 1, 200),
+      ],
+      5000,
+      5200,
+    ],
+    [
+      'una compra de antes del cierre',
+      5000,
+      { holdings: {}, other: 5000 },
+      [trade('p1', '2026-01-10', 'plan', 10, 100), trade('e1', '2026-03-05', 'etf', 1, 200)],
+      4000,
+      5200,
+    ],
+    [
+      'un cambio de instrumento',
+      2000,
+      { holdings: { old: null, plan: null }, other: undefined },
+      [trade('p1', '2026-01-10', 'plan', 10, 100), trade('o1', '2026-01-10', 'other', 10, 100)],
+      0,
+      2000,
+    ],
+  ])(
+    'lo que se apunta después y ya estaba sale del cierre: %s',
+    (_, saved, parts, transactions, openingBalance, value) => {
+      expect(febClosed(saved, parts, transactions, openingBalance)).toBe(value)
+    },
+  )
+
+  it('si nada puede quedarse el resto, va al dinero sin instrumento', () => {
+    const parts = { holdings: { old: null }, other: 1000 }
+
+    expect(febClosed(3000, parts, [trade('e1', '2026-03-05', 'etf', 1, 200)], 0)).toBe(3200)
+  })
+
   it('sin ningún precio, el dinero sin instrumento queda sin valor conocido', () => {
     const state = mixed({})
     state.accounts.find(({ id }) => id === 'broker')!.openingBalance = 1000

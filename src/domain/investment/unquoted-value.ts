@@ -143,14 +143,19 @@ export function unquotedValues({
 }: UnquotedInput): UnquotedValues {
   const { parts } = close
   const partOf = (id: string) => parts?.holdings[id] ?? null
-  // What the close does not name came after it, even in the same month, and is worth its cost.
-  const later = (id: string) => parts !== undefined && !(id in parts.holdings)
+  const before = costOfHeld(moves, close.at - 1)
+  // What the close does not name came after it, even in the same month, and is worth its cost;
+  // unless an earlier month already had it: then it was written down later, or renamed.
+  const later = (id: string) => parts !== undefined && !(id in parts.holdings) && !before.has(id)
   const costs = valuesAtCost({ startingCash, moves, unquoted }).byInstrument
   // What had a value keeps it: the rest is shared between what had none.
   const held = new Map(
     [...costOfHeld(moves, close.at)].filter(([id]) => !later(id) && partOf(id) === null),
   )
-  const other = parts?.other
+  // What was written down later was in the close with no name: nobody knows how much of the
+  // money with no instrument it was.
+  const unnamed = parts !== undefined && [...held.keys()].some((id) => !(id in parts.holdings))
+  const other = unnamed && parts.other !== undefined ? null : parts?.other
   const difference =
     close.value - sum(Object.values(parts?.holdings ?? {}).map((part) => part ?? 0)) - (other ?? 0)
   const left = parts ? Math.max(0, difference) : difference
