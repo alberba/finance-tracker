@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { expect, type APIRequestContext, type Page } from '@playwright/test'
 import { DEFAULT_INVESTMENT_GROUPING } from '../../src/lib/investment-grouping'
@@ -242,6 +243,31 @@ export async function syncTestHeaders(
     'X-Test-User-Email': email,
     'X-Finance-User-Id': user.id,
   }
+}
+
+/** Empties the user's data through the API, with the setup wizard and the tour already behind. */
+export async function resetUser(request: APIRequestContext, email: string): Promise<void> {
+  const headers = await syncTestHeaders(request, email)
+  const reset = await request.post('/api/state/reset', { headers, data: {} })
+  expect(reset.ok(), await reset.text()).toBe(true)
+  const completed = await request.post('/api/sync', {
+    headers,
+    data: {
+      commands: [
+        {
+          commandId: randomUUID(),
+          action: 'settingsUpdate',
+          patch: {
+            onboardingPresented: true,
+            onboardingCompleted: true,
+            tourDesktopSeen: true,
+            tourMobileSeen: true,
+          },
+        },
+      ],
+    },
+  })
+  expect(completed.ok(), await completed.text()).toBe(true)
 }
 
 /** Restores the app's existing finance scenario through the supported backup import API. */

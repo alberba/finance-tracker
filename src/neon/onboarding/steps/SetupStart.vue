@@ -29,6 +29,9 @@ async function restore(event: Event): Promise<void> {
 
 <template>
   <div class="gap-group grid">
+    <p v-if="dataStore.startedFresh" class="text-[15px] font-bold" role="status">
+      La copia se ha descargado y tus datos se han borrado.
+    </p>
     <div class="gap-x-item gap-y-sibling flex flex-wrap items-center">
       <NeonButton variant="primary" data-setup-start @click="setup.go(1)">
         Empezar de cero

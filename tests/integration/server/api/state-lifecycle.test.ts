@@ -178,7 +178,7 @@ describe('POST /api/state/reset', () => {
     expect(response.status).toBe(401)
   })
 
-  it("wipes the user's private data and re-seeds defaults", async () => {
+  it("wipes the user's private data and leaves a new user's settings", async () => {
     const syncRepository = await import('../../../../src/db/repositories/sync')
     await runWithDb(testDb.db, syncRepository.ensureRevision(principal.userId))
     await runWithDb(testDb.db, syncRepository.bumpRevision(principal.userId))
@@ -214,10 +214,11 @@ describe('POST /api/state/reset', () => {
       locals: { principal },
     } as never)
     expect(response.status).toBe(200)
-    const body = await response.json()
-    expect(body.settings.currency).toBe('EUR')
-    expect(body.settings.onboardingCompleted).toBe(1)
-    expect(body.settings.onboardingPresented).toBe(1)
+    expect(await runWithDb(testDb.db, userSettingsRepository.get(principal.userId))).toMatchObject({
+      currency: 'EUR',
+      onboardingCompleted: 0,
+      onboardingPresented: 0,
+    })
     expect(await runWithDb(testDb.db, syncRepository.getRevision(principal.userId))).toMatchObject({
       revision: 2,
     })

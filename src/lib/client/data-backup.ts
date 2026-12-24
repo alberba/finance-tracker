@@ -34,7 +34,12 @@ export const fetchBackup = (): Effect.Effect<BackupResult<string>, never, Client
     if (!response.ok) {
       return { ok: false, error: `El servidor respondió ${response.status}` }
     }
-    const body = yield* readJson(response).pipe(Effect.orElseSucceed(() => null))
+    const body = (yield* readJson(response).pipe(Effect.orElseSucceed(() => null))) as {
+      format?: unknown
+    } | null
+    if (body?.format !== DATA_EXPORT_FORMAT) {
+      return { ok: false, error: 'La copia recibida no es válida.' }
+    }
     return { ok: true, value: JSON.stringify(body, null, 2) }
   })
 

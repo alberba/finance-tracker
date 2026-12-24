@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import type { Month } from '../../src/lib/month'
 import { test, expect } from './fixtures'
-import { editScenarioState, readScenarioState } from './seed-sync'
+import { editScenarioState, readScenarioState, resetUser } from './seed-sync'
 
 /**
  * Datos (#446), desktop. The seed has accounts and movements; each test adds one movement of
@@ -76,15 +76,7 @@ test.describe('Datos', () => {
     await (await download).saveAs(backup)
 
     // Wipe the space, so what comes back can only come from the file.
-    const reset = await page.request.post('/api/state/reset', {
-      data: {},
-      headers: {
-        'X-Test-User-Email': testUserEmail,
-        Origin: new URL(page.url()).origin,
-        Referer: page.url(),
-      },
-    })
-    expect(reset.ok(), await reset.text()).toBe(true)
+    await resetUser(page.request, testUserEmail)
     await tracker.reload()
     expect((await readScenarioState(page)).transactions).toHaveLength(0)
 
@@ -122,6 +114,58 @@ test.describe('Datos', () => {
     await expect(diagnostic).toContainText('Los filtros ocultan movimientos')
     await expect(diagnostic).toContainText('Importación completada → Datos → Movimientos')
     await expect(diagnostic).not.toContainText(query)
+  })
+
+  test('empezar de cero descarga una copia, lo borra todo también en otra pestaña y la copia lo devuelve', async ({
+    page,
+    context,
+    tracker,
+  }, testInfo) => {
+    await seedMovement(page)
+    const otherTab = await context.newPage()
+    await otherTab.goto('/movimientos')
+    await expect(otherTab.locator('#transactions').getByText(MOVEMENT).first()).toBeVisible()
+
+    await tracker.openData()
+    await section(page).getByRole('button', { name: 'Empezar de cero' }).click()
+    const confirmation = section(page).getByRole('alertdialog', { name: '¿Empezar de cero?' })
+    await expect(confirmation).toContainText(
+      'Se descargará una copia y se borrarán todos tus datos.',
+    )
+    const download = page.waitForEvent('download')
+    const reloaded = page.waitForEvent('framenavigated', (frame) => frame === page.mainFrame())
+    await confirmation.getByRole('button', { name: 'Descargar copia y borrar' }).click()
+    const backup = testInfo.outputPath('copia.json')
+    await (await download).saveAs(backup)
+    await reloaded
+    await expect(page.locator('html[data-finance-ready="true"]')).toBeVisible()
+
+    // As for a new user, the setup opens, and it says what happened.
+    await expect(
+      page
+        .getByRole('dialog', { name: 'Te damos la bienvenida' })
+        .getByText('La copia se ha descargado y tus datos se han borrado.'),
+    ).toBeVisible()
+    await tracker.dismissIntroIfNeeded()
+    const emptied = await readScenarioState(page)
+    expect(emptied.accounts).toHaveLength(0)
+    expect(emptied.transactions).toHaveLength(0)
+
+    await otherTab.bringToFront()
+    await expect(otherTab.locator('#transactions').getByText(MOVEMENT)).toHaveCount(0)
+    await page.bringToFront()
+
+    await tracker.openData()
+    await section(page)
+      .getByRole('button', { name: /Importar/ })
+      .click()
+    await section(page).locator('#import-json').setInputFiles(backup)
+    const restored = page.waitForEvent('framenavigated', (frame) => frame === page.mainFrame())
+    await section(page).getByRole('button', { name: 'Sustituir mis datos' }).click()
+    await restored
+    await expect(page.locator('html[data-finance-ready="true"]')).toBeVisible()
+    await tracker.openTransactions()
+    await expect(tracker.transactionsSection.getByText(MOVEMENT).first()).toBeVisible()
   })
 
   test('una copia con una fila no válida dice cuál es y no cambia los datos', async ({

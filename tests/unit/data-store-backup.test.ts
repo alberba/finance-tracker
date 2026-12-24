@@ -15,7 +15,7 @@ import { fetchBackup, restoreBackup } from '../../src/lib/client/data-backup'
 import { isDemoMode } from '../../src/scripts/demo-mode'
 import { useDataStore } from '../../src/stores/data'
 
-/** Same minimal DOM as `data-store-start-fresh.test.ts`, plus the download anchor. */
+/** The minimal DOM a toast, a reload and a download need. */
 function stubDom() {
   const reload = vi.fn()
   const click = vi.fn()
