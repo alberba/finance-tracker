@@ -12,10 +12,10 @@ import { closeVerdict, suggestionLine } from './review-view-model'
 import { useReviewSession } from './review-session'
 
 // «Este mes» in the mobile frame (artboard «Presupuesto · móvil · Pixel 10»,
-// #434): the month's spending first, then what to do about the months around
-// it (the close card, the review, the next month and the year as round
-// actions), what is left and each category as a row with its ring. The same
-// data as the desktop cover; only the composition changes.
+// #434): what is left first, then what to do about the months around it (the
+// close card, the review, the next month and the year as round actions), each
+// category as a row with its ring and the month's spending. The same data as
+// the desktop cover; only the composition changes.
 const {
   viewModel,
   position,
@@ -41,7 +41,6 @@ const ICON_YEAR = 'M4 5h16v14H4zM4 10h16M4 14.5h16M9.3 5v14M14.6 5v14'
 const closing = computed(() =>
   review.position.value && !review.applied.value && review.exceptions.value.length
     ? {
-        kicker: `${review.monthName.value} cerrado`,
         verdict: closeVerdict(review.categories.value, review.monthName.value),
         line: suggestionLine(review.exceptions.value),
       }
@@ -49,23 +48,32 @@ const closing = computed(() =>
 )
 const reviewed = computed(() => (review.applied.value ? screens.reviewed : null))
 
+// The close card already offers the review, and without a budget there is nothing to review.
+const showReview = computed(() => !closing.value && review.categories.value.length > 0)
 const actions = computed(() => [
-  ...entries.value.map((entry) => ({
-    key: entry.key,
-    label: entry.title,
-    icon: entry.key === 'review' ? ICON_REVIEW : ICON_PREPARE,
-    pending: entry.pending,
-    done: entry.done,
-    open: entry.open,
-  })),
-  {
-    key: 'year',
-    label: 'Ver el año',
-    icon: ICON_YEAR,
-    pending: false,
-    done: false,
-    open: () => screens.go('year'),
-  },
+  ...entries.value
+    .filter((entry) => entry.key !== 'review' || showReview.value)
+    .map((entry) => ({
+      key: entry.key,
+      label: entry.title,
+      icon: entry.key === 'review' ? ICON_REVIEW : ICON_PREPARE,
+      pending: entry.pending,
+      done: entry.done,
+      open: entry.open,
+    })),
+  // The empty state brings its own way to the year.
+  ...(categories.value.length
+    ? [
+        {
+          key: 'year',
+          label: 'Ver el año',
+          icon: ICON_YEAR,
+          pending: false,
+          done: false,
+          open: () => screens.go('year'),
+        },
+      ]
+    : []),
 ])
 
 function dash(fill: number): string {
@@ -76,7 +84,20 @@ function dash(fill: number): string {
 <template>
   <h1 id="budget-title" tabindex="-1" class="sr-only">Presupuesto</h1>
 
-  <NeonBudgetSpendChart bare :chart="chart" :day="position.day" />
+  <section
+    v-if="categories.length"
+    aria-label="Lo que queda este mes"
+    class="gap-bond grid min-w-0"
+  >
+    <span class="text-muted text-[14px]">Libre hasta el {{ position.days }}</span>
+    <span
+      class="font-display text-[38px] leading-[1.05] font-bold tracking-[-0.035em]"
+      data-budget-free
+    >
+      <NeonCents :text="formatMoney(hero.free)" />
+    </span>
+    <span class="text-muted text-[14px]">de {{ formatMoney(hero.planned) }} previstos</span>
+  </section>
 
   <section
     v-if="closing"
@@ -84,12 +105,6 @@ function dash(fill: number): string {
     class="bg-panel border-line gap-group p-group grid min-w-0 rounded-[22px] border"
   >
     <div class="gap-item grid">
-      <span
-        class="text-accent-text text-label tracking-label gap-item flex items-center font-extrabold uppercase"
-      >
-        <span class="bg-accent size-[7px] rounded-full" aria-hidden="true"></span>
-        {{ closing.kicker }}
-      </span>
       <span class="font-display text-[20px] leading-[1.25] font-semibold tracking-[-0.02em]">
         {{ closing.verdict }}
       </span>
@@ -119,7 +134,12 @@ function dash(fill: number): string {
     </button>
   </div>
 
-  <div role="group" aria-label="Para hacer este mes" class="gap-item grid grid-cols-3">
+  <div
+    v-if="actions.length"
+    role="group"
+    aria-label="Para hacer este mes"
+    class="gap-item grid auto-cols-fr grid-flow-col"
+  >
     <button
       v-for="action in actions"
       :key="action.key"
@@ -158,27 +178,11 @@ function dash(fill: number): string {
     </button>
   </div>
 
-  <section aria-label="Lo que queda este mes" class="grid min-w-0 grid-cols-2">
-    <div class="gap-bond pe-sibling grid min-w-0">
-      <span class="text-muted text-[14px]">Libre hasta el {{ position.days }}</span>
-      <span
-        class="font-display text-[38px] leading-[1.05] font-bold tracking-[-0.035em]"
-        data-budget-free
-      >
-        <NeonCents :text="formatMoney(hero.free)" />
-      </span>
-    </div>
-    <div class="border-line gap-item ps-group grid min-w-0 content-center border-s">
-      <span class="text-muted text-[14px]">Gastado este mes</span>
-      <span class="font-display text-[22px] font-semibold tracking-[-0.02em]">
-        {{ formatMoney(hero.spent) }}
-      </span>
-      <span class="text-muted text-[13px]">de {{ formatMoney(hero.planned) }} previstos</span>
-    </div>
-  </section>
-
   <section aria-labelledby="budget-categories-title" class="gap-group grid min-w-0">
-    <h2 id="budget-categories-title" class="text-[18px] font-extrabold">Por categoría</h2>
+    <div class="gap-sibling flex items-baseline justify-between">
+      <h2 id="budget-categories-title" class="text-[18px] font-extrabold">Por categoría</h2>
+      <span v-if="categories.length" class="text-muted text-[13px]" aria-hidden="true">Queda</span>
+    </div>
 
     <NeonEmptyState v-if="!categories.length">
       Aún no hay presupuesto de gastos para {{ monthName }}. Fija el límite de cada categoría en el
@@ -225,8 +229,8 @@ function dash(fill: number): string {
           <span class="gap-bond grid min-w-0">
             <span class="truncate text-[16px] font-bold">{{ category.category }}</span>
             <span
-              class="text-[13px] font-bold"
-              :class="isWarning(category.status) ? 'text-loss' : 'text-muted'"
+              v-if="isWarning(category.status)"
+              class="text-loss text-[13px] font-bold"
               data-budget-status
             >
               {{ STATUS_LABEL[category.status] }}
@@ -241,7 +245,7 @@ function dash(fill: number): string {
               {{ formatMoney(Math.abs(category.left)) }}
             </span>
             <span class="text-muted text-[12px]">
-              {{ category.left < 0 ? 'por encima' : 'libres' }} de {{ formatMoney(category.plan) }}
+              {{ category.left < 0 ? 'por encima de' : 'de' }} {{ formatMoney(category.plan) }}
             </span>
           </span>
         </button>
@@ -252,6 +256,13 @@ function dash(fill: number): string {
       Sin presupuesto este mes: {{ unbudgeted.join(', ') }}.
     </p>
   </section>
+
+  <NeonBudgetSpendChart
+    v-if="categories.length || chart.total || chart.previous?.total"
+    bare
+    :chart="chart"
+    :day="position.day"
+  />
 
   <NeonBudgetCategoryDetail v-model:open="detailOpen" :detail="detail" :year="viewModel.year" />
 </template>

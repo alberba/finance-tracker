@@ -121,7 +121,6 @@ export function unbudgetedCategories(rows: BudgetRow[], position: MonthPosition)
 export interface MonthHero {
   /** What is still free across the budgets not yet exhausted. */
   free: number
-  spent: number
   planned: number
   daysLeft: number
   /** Free money per remaining day and per week; null once the month is over. */
@@ -135,7 +134,6 @@ export function monthHero(categories: MonthCategory[], position: MonthPosition):
   const perDay = daysLeft > 0 ? round2(free / daysLeft) : null
   return {
     free,
-    spent: round2(categories.reduce((sum, c) => sum + c.spent, 0)),
     planned: round2(categories.reduce((sum, c) => sum + c.plan, 0)),
     daysLeft,
     perDay,

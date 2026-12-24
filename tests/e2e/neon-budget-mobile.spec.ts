@@ -23,7 +23,9 @@ test('acepta las sugerencias de cierre desde la portada y las deshace', async ({
   await tracker.goto()
   await tracker.openBudget()
 
-  await expect(closingCard(page).getByText('Febrero cerrado')).toBeVisible()
+  await expect(closingCard(page).getByText(/Febrero cerró/)).toBeVisible()
+  const review = section(page).getByRole('button', { name: /(Revisar febrero|Febrero revisado)$/ })
+  await expect(review).toBeHidden()
   const saved = expectSyncCommand(page, budgetEntry)
   await closingCard(page).getByRole('button', { name: 'Aceptar' }).click()
   await saved
@@ -31,6 +33,7 @@ test('acepta las sugerencias de cierre desde la portada y las deshace', async ({
   await expect(closingCard(page)).toBeHidden()
   const done = section(page).getByRole('status').filter({ hasText: 'Febrero revisado' })
   await expect(done).toBeVisible()
+  await expect(review).toBeVisible()
   await done.getByRole('button', { name: /Deshacer/ }).click()
   await expect(closingCard(page)).toBeVisible()
 })
@@ -131,4 +134,20 @@ test('abre el plan del año desde la fila de la categoría', async ({ page, trac
     .getByText('Ocio')
     .click()
   await expect(page.getByRole('dialog', { name: 'Ocio' })).toBeVisible()
+})
+
+test('sin presupuesto ni gasto solo ofrece fijar los límites en el año', async ({
+  page,
+  tracker,
+}) => {
+  await tracker.goto()
+  await editScenarioState(page, (state) => {
+    state.budgetCells = []
+    state.transactions = []
+  })
+  await tracker.openBudget()
+  await expect(section(page).getByRole('button', { name: 'Ver el año' })).toHaveCount(1)
+  await expect(section(page).getByRole('region', { name: 'Lo que queda este mes' })).toBeHidden()
+  await expect(section(page).getByRole('region', { name: /^Gastado en/ })).toBeHidden()
+  await expect(section(page).getByRole('button', { name: /Revisar febrero$/ })).toBeHidden()
 })
