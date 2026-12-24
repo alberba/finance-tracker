@@ -55,7 +55,8 @@ export const diagnosticLabels = {
   'settings-rejected': 'El último guardado de configuración no se aplicó',
   'import-running': 'Importación en curso',
   'import-complete': 'Importación completada',
-  'import-skipped': 'La importación omitió elementos sin cuenta o categoría',
+  'import-skipped':
+    'La importación omitió elementos sin cuenta o categoría, o con datos no válidos',
   'import-failed': 'La importación falló',
   'reports-create-complete': 'Se guardó el último reporte',
   'reports-create-failed': 'Falló el alta del reporte',

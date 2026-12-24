@@ -61,6 +61,7 @@ export const GET: APIRoute = async ({ locals }) =>
       operation: publicOperation(review.operation),
       reason: review.reason,
       proposals: review.proposals,
+      linkedMovement: review.linkedMovement,
     }))
     return jsonResponse({ reviews: publicReviews }, 200)
   })

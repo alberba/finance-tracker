@@ -6,6 +6,7 @@ import {
   formatUnitPrice,
 } from '../../../lib/format'
 import type {
+  ReconciliationLinkedMovement,
   ReconciliationReview,
   ReconciliationReviewDecision,
   ProviderOperation,
@@ -42,6 +43,15 @@ export interface ReconciliationReviewView {
   fields: ReconciliationFieldView[]
   candidates: ReconciliationCandidateView[]
   createDecision: ReconciliationReviewDecision
+  /** Set when the operation already has its Movement: it can only be kept. */
+  linked: ReconciliationLinkedView | null
+}
+
+export interface ReconciliationLinkedView {
+  title: string
+  detail: string
+  actionLabel: string
+  decision: ReconciliationReviewDecision
 }
 
 function ruleNameFor(
@@ -143,6 +153,17 @@ function candidateView(
   }
 }
 
+function linkedView(movement: ReconciliationLinkedMovement): ReconciliationLinkedView {
+  const title = movement.description?.trim() || 'Movimiento'
+  const date = formatShortDate(movement.date)
+  return {
+    title,
+    detail: `${date} · ${formatMoney(movement.amount, movement.currency)}`,
+    actionLabel: `Mantener el movimiento ${title} del ${date}`,
+    decision: { kind: 'linkMovement', transactionId: movement.transactionId },
+  }
+}
+
 /** Pending reviews as the inbox lists them, newest operation first. */
 export function reconciliationReviewViews(
   reviews: readonly ReconciliationReview[],
@@ -166,6 +187,7 @@ export function reconciliationReviewViews(
       fields: operationFields(operation, state),
       candidates: review.proposals.map((proposal) => candidateView(proposal, operation, state)),
       createDecision: { kind: 'create' },
+      linked: review.linkedMovement ? linkedView(review.linkedMovement) : null,
     }
   })
 }

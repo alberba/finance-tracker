@@ -111,8 +111,10 @@ function describeApiError(
   status: number,
   error: { code?: string; message?: string } | undefined,
 ): string {
-  if (status === 401) return 'API key inválida o revocada'
-  if (status === 403) return 'La cuenta de Stock Events no tiene acceso Pro activo'
+  if (status === 401)
+    return 'API key inválida o revocada. Revisa la clave de Stock Events en Configuración.'
+  if (status === 403)
+    return 'La cuenta de Stock Events no tiene acceso Pro activo. Revisa la clave de Stock Events en Configuración.'
   return error?.message || `Stock Events respondió con estado ${status}`
 }
 

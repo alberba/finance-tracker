@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as accountsRepository from "../../../../src/db/repositories/accounts";
+import * as recurringRulesRepository from "../../../../src/db/repositories/recurring-rules";
 import * as syncRepository from "../../../../src/db/repositories/sync";
 import * as transactionsRepository from "../../../../src/db/repositories/transactions";
 import {
@@ -49,6 +50,29 @@ describe("sync commands that can never succeed are rejected, not retried (audit 
     await expectRejectedAndFinalized("unknown-field", result);
     const accounts = await runWithDb(testDb.db, accountsRepository.listByUser(userId));
     expect(accounts).toHaveLength(0);
+  });
+
+  it.each([
+    ["account", { name: "Cuenta", kind: "checking", currency: "EUR", openingBalance: 0 }],
+    ["category", { name: "Traspasos", kind: "transfer" }],
+    ["transaction", { type: "transfer", date: "2026-01-01", amount: 1, currency: "EUR" }],
+    ["recurringRule", { name: "Regla", type: "transfer", amount: 1, currency: "EUR", frequency: "monthly" }],
+    ["recurringRule", { name: "Regla", type: "expense", side: "swap", amount: 1, currency: "EUR", frequency: "monthly" }],
+    ["pendingMovement", { type: "transfer", dueDate: "2026-01-01", amount: 1, currency: "EUR" }],
+  ] as const)("rechaza un alta de %s con un valor que ningún dispositivo podría leer: %o", async (entityType, fields) => {
+    const account = await seedAccount(testDb.db, userId);
+    const rule = await runWithDb(testDb.db, recurringRulesRepository.create(userId, {
+      name: "Semilla", type: "expense", amount: 1, currency: "EUR", frequency: "monthly",
+    }));
+    const data = {
+      ...fields,
+      ...(entityType === "transaction" ? { accountId: account.id } : {}),
+      ...(entityType === "pendingMovement" ? { recurringRuleId: rule.id } : {}),
+    };
+    const result = await runWithDb(testDb.db, applySyncBatch(userId, [
+      { commandId: "unreadable", action: "create", entityType, data },
+    ]));
+    await expectRejectedAndFinalized("unreadable", result);
   });
 
   it("rejects an update whose patch fails the entity schema", async () => {

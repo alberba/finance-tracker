@@ -112,19 +112,19 @@ versión de la conexión y deja inválida cualquier vista previa anterior.
 - **Sync incremental**: requiere la importación inicial completada. Lee desde
   `max(initialFrom, cursor - solapamientoDelAdaptador)` hasta ahora, donde el solapamiento lo
   declara cada adaptador. Con `retryIncompatible` («Reintentar omitidas») amplía el inicio hasta
-  el registro incompatible más antiguo (sin pasar del `initialFrom`) y vuelve a consultar al
+  el registro omitido más antiguo (sin pasar del `initialFrom`) y vuelve a consultar al
   proveedor; nunca reproduce un payload guardado. Clasifica cada registro por
   `(connection_id, external_id)`; al cerrar el rango avanza el cursor al mayor instante entre el
   cursor actual, los registros y el `nextCursor` opcional del adaptador. Un fallo registra el
   intento con un mensaje saneado y no mueve el cursor; el reintento no duplica nada.
 - **Estados y contadores**: `success`, `warning`, `failed` y `attention`; los contadores públicos
   son creadas, actualizadas, sin cambios y omitidas. El estado es `warning` si a la conexión le
-  queda alguna operación incompatible. Un error de credencial deja `needsAttention` y la interfaz
+  queda alguna operación omitida (incompatible y sin vínculo). Un error de credencial deja `needsAttention` y la interfaz
   deshabilita «Sincronizar ahora» hasta reemplazar la clave. Los límites de frecuencia, reintentos
   y tiempos de espera del HTTP son del adaptador; su error tipado se guarda saneado.
 - **Desconexión**: borra configuración, credencial (si no quedan otras conexiones de ese
-  proveedor), vistas previas, registros omitidos o sin vínculo y vínculos asociados; conserva la
-  fila de conexión vacía y los registros compatibles vinculados para que una reconexión reconozca
+  proveedor), vistas previas y registros sin vínculo; conserva la fila de conexión vacía y todos los
+  registros vinculados, también los que están en revisión, para que una reconexión reconozca
   los Movimientos por identidad en lugar de duplicarlos. Los Movimientos se conservan.
 
 La auditoría (`integration_audit_events`) registra configuración, lectura de credencial, sync,
@@ -161,6 +161,10 @@ símbolo normalizado y, en Movimientos manuales, misma fecha y divisa:
 - sin candidatos se **crea** un Movimiento importado;
 - un registro incompatible se guarda como tal, sin Movimiento ni vínculo.
 
+La incompatibilidad guardada no es definitiva: cada lectura del proveedor vuelve a evaluarla. Si el
+adaptador la declara otra vez, sigue incompatible; si la causa era local (faltaba la cuenta de
+inversión, el Instrumento…) y ya está resuelta, el registro se concilia como uno nuevo.
+
 La vista previa, el sync y la bandeja de conciliación usan la misma política y el mismo servicio.
 Las decisiones explícitas son crear, enlazar una ocurrencia o enlazar un Movimiento manual; la
 bandeja `GET/POST /api/integrations/reconciliation` lista los registros en revisión y aplica la
@@ -185,8 +189,14 @@ Una corrección posterior del proveedor actualiza el Registro externo y los camp
 Movimiento vinculado, conserva la Cuenta, la cuenta destino, el Instrumento y los metadatos
 locales, y publica el cambio con la versión final de la fila. Si la corrección deja el registro
 pendiente de revisión o incompatible, el vínculo existente no se pierde: el registro pasa a
-`pending_review` hasta que se resuelva. Un Registro externo sin cambios devuelve el vínculo actual
-sin escribir. Registrar el Movimiento, la ocurrencia, el vínculo y los cambios de sync ocurre en
+`pending_review` hasta que se resuelva. Sale de la bandeja de dos formas: el proveedor vuelve a
+declararlo compatible, aunque sea con los mismos valores, y se aplican al Movimiento; o la persona
+decide mantener el Movimiento vinculado, que no se toca. En ese caso el registro se guarda como
+`incompatible` con su vínculo y su motivo, no cuenta como omitido y no vuelve a revisión mientras el
+proveedor envíe los mismos valores y el motivo sea el mismo. Un registro ya vinculado no puede pasar
+a otro Movimiento desde la bandeja: el servicio lo rechaza y sigue en revisión, porque el Movimiento
+anterior quedaría suelto y duplicaría la operación. Un Registro externo sin cambios devuelve el
+vínculo actual sin escribir. Registrar el Movimiento, la ocurrencia, el vínculo y los cambios de sync ocurre en
 una única transacción.
 
 ### Campos del proveedor y campos locales

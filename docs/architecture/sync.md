@@ -29,7 +29,10 @@ el servidor no tiene comando de orden en bloque.
 
 Un `create` que ya ha salido hacia el servidor no se modifica ni se retira de la cola: quizá esté
 aplicado. Cambiar o eliminar la fila recién creada viaja detrás como comando propio, sobre la versión 1
-(`sentCreateIdEffect`). Solo se pliega en el `create` mientras no se ha intentado enviar.
+(`CREATED_VERSION`). Solo se pliega en el `create` mientras no se ha intentado enviar.
+`mayHaveLeft` (`outbox.ts`) es la única respuesta a «¿pudo salir?»: mira `sentAt`, que se escribe en
+la entrada dentro de la transacción que la reclama. Esa transacción devuelve las entradas tal como
+quedaron, y eso es lo que se envía. La marca no se retira si el envío falla, aunque no llegara a la red.
 
 **La Operación va aplanada en el cliente.** En el `State`, un movimiento de inversión lleva
 `side`, `units`, `unitPrice`, `fee` e `instrumentId` como campos propios (el `symbol` es una

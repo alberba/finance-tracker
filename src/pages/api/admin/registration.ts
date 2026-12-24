@@ -14,6 +14,8 @@ import {
   requirePrincipal,
   withApiErrorHandling,
 } from '../../../lib/server/api-auth'
+import { publicOrigin } from '../../../lib/server/public-origin'
+import { getRuntimeEnv } from '../../../lib/server/runtime-env'
 import { runServer } from '../../../lib/server/runtime'
 
 function administrator(locals: App.Locals) {
@@ -44,6 +46,8 @@ export const POST: APIRoute = ({ request, locals }) =>
     const db = getDb()
     const action = parsed.data
     if (action.action === 'create') {
+      const origin = publicOrigin(getRuntimeEnv(locals))
+      if (!origin) throw new Error('BETTER_AUTH_URL no está configurada.')
       const invitation = await runServer(
         db,
         createInvitation(principal.userId, action.maxUses, action.days),
@@ -51,7 +55,7 @@ export const POST: APIRoute = ({ request, locals }) =>
       return jsonResponse(
         {
           ...invitation,
-          url: `${new URL(request.url).origin}/login?invitation=${invitation.token}`,
+          url: `${origin}/login?invitation=${invitation.token}`,
         },
         201,
       )

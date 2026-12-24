@@ -3,12 +3,18 @@ import { createTestDb, type TestDatabase } from '../server/setup'
 import type { Db } from '../../../src/db/client'
 import type { RuntimeEnv } from '../../../src/lib/server/runtime-env'
 import { createAuthentication } from '../../../src/lib/server/auth/better-auth'
-import { updateRegistrationPolicy } from '../../../src/db/repositories/authentication'
+import {
+  grantAdministrator,
+  updateRegistrationPolicy,
+} from '../../../src/db/repositories/authentication'
 import { onRequest } from '../../../src/middleware'
 import { GET as sessionRoute } from '../../../src/pages/api/session'
 import { POST as proofRoute } from '../../../src/pages/api/authentication-proof'
 import { consumeAuthenticationProof } from '../../../src/lib/server/auth/new-authentication'
-import { GET as administrationRoute } from '../../../src/pages/api/admin/registration'
+import {
+  GET as administrationRoute,
+  POST as administrationAction,
+} from '../../../src/pages/api/admin/registration'
 import { runWithDb } from '../../../src/db/database'
 
 let database: TestDatabase
@@ -63,7 +69,7 @@ async function login(email: string) {
   }
 }
 async function api(path: string, cookie: string, headerIdentity?: string, body?: unknown) {
-  const headers = new Headers({ cookie })
+  const headers = new Headers({ cookie, accept: 'text/html' })
   if (headerIdentity) headers.set('X-Finance-User-Id', headerIdentity)
   if (body) {
     headers.set('content-type', 'application/json')
@@ -103,6 +109,23 @@ it('rejects administrator actions for an admitted ordinary user', async () => {
   const { cookie } = await login('ordinary@example.com')
   expect((await api('/api/admin/registration', cookie)).status).toBe(403)
 })
+it('hands out invitation links on the public origin, not on the one Astro sees behind the proxy', async () => {
+  const { user } = await login('admin@example.com')
+  await runWithDb(database.db as unknown as Db, grantAdministrator(user.id))
+  const response = (await administrationAction({
+    request: new Request('http://localhost:4321/api/admin/registration', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'create' }),
+    }),
+    locals: {
+      runtimeEnv: { ...env, BETTER_AUTH_URL: 'https://finance.example.test' },
+      principal: { userId: user.id, isAdmin: true },
+    },
+  } as never)) as Response
+  const { url, token } = await response.json()
+  expect(url).toBe(`https://finance.example.test/login?invitation=${token}`)
+})
 it('rejects a revoked session at the financial API boundary', async () => {
   const { cookie } = await login('revoked@example.com')
   await auth.handler(
@@ -113,6 +136,19 @@ it('rejects a revoked session at the financial API boundary', async () => {
     }),
   )
   expect((await api('/api/session', cookie)).status).toBe(401)
+})
+it('answers a database failure with a 500, never as an expired session', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const { cookie } = await login('outage@example.com')
+  database.sqlite.exec('ALTER TABLE auth_session RENAME TO broken')
+
+  const request = await api('/api/session', cookie)
+  expect(request.status).toBe(500)
+  expect(request.headers.get('Content-Type')).toBe('application/json')
+
+  const page = await api('/', cookie)
+  expect(page.status).toBe(500)
+  expect(page.headers.get('Content-Type')).toContain('text/html')
 })
 it('renews an active session and expires an inactive one', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })

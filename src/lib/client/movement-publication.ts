@@ -29,10 +29,12 @@ import { Effect } from 'effect'
 import { entityCreatePayloadSchemas } from '../server/sync/command-schemas'
 import {
   COMMANDS_STORE,
+  CREATED_VERSION,
   INTENTS_STORE,
   INTENT_PROGRESS_STORE,
   InvalidCommandError,
   MOVEMENT_PUBLICATIONS_STORE,
+  mayHaveLeft,
   parseOutboxCommand,
   requestToPromise,
   txDone,
@@ -76,12 +78,15 @@ export type MovementCommandPlan =
   | {
       action: 'update'
       patch: JsonRecord
-      /** Absent while the movement's create is still queued: the patch is folded into it. */
+      /**
+       * Absent while the movement has no confirmed version: the patch is folded
+       * into its create, or follows it if the create may have left already.
+       */
       ref?: { entityId: string; baseVersion: number }
     }
   | {
       action: 'remove'
-      /** Absent while the movement's create is still queued: it is cancelled instead. */
+      /** Absent while the movement has no confirmed version: see `update`. */
       ref?: { entityId: string; baseVersion: number }
     }
 
@@ -313,13 +318,25 @@ async function writePublications(
       continue
     }
 
+    const pending = input.plan.ref
+      ? undefined
+      : await findPendingCreate(commands, input.movementId, queued)
+    const amendable = pending && !mayHaveLeft(pending) ? pending : undefined
+    // Without a seen version, a create that may have left (or that is gone from
+    // the queue while its record is still active: the server settled it and the
+    // caller has not seen its version yet) is followed by a command of its own.
+    const followsCreate = !amendable && (pending !== undefined || existing?.status === 'active')
+    const ref =
+      input.plan.ref ??
+      (followsCreate ? { entityId: input.movementId, baseVersion: CREATED_VERSION } : undefined)
+
     if (input.plan.action === 'remove') {
-      if (input.plan.ref) {
+      if (ref) {
         const command = parseOutboxCommand({
           action: 'remove',
           entityType: 'transaction',
-          entityId: input.plan.ref.entityId,
-          baseVersion: input.plan.ref.baseVersion,
+          entityId: ref.entityId,
+          baseVersion: ref.baseVersion,
         })
         const seq = await requestToPromise(
           commands.add({ command, ...entryBase }) as IDBRequest<number>,
@@ -333,9 +350,8 @@ async function writePublications(
           commandId: command.commandId,
         })
       } else {
-        const pending = await findPendingCreate(commands, input.movementId, queued)
-        if (pending) {
-          commands.delete(pending.seq)
+        if (amendable) {
+          commands.delete(amendable.seq)
           queued.entries = null
         }
         results.push({
@@ -353,12 +369,12 @@ async function writePublications(
     }
 
     // Update addressed at a server row.
-    if (input.plan.ref) {
+    if (ref) {
       const command = parseOutboxCommand({
         action: 'update',
         entityType: 'transaction',
-        entityId: input.plan.ref.entityId,
-        baseVersion: input.plan.ref.baseVersion,
+        entityId: ref.entityId,
+        baseVersion: ref.baseVersion,
         patch: input.plan.patch,
       })
       const seq = await requestToPromise(
@@ -381,13 +397,12 @@ async function writePublications(
 
     // Update whose create is still queued: fold the patch into it, as the
     // generic command mapping does, inside this same transaction.
-    const pending = await findPendingCreate(commands, input.movementId, queued)
-    if (!pending || pending.command.action !== 'create') {
+    if (!amendable || amendable.command.action !== 'create') {
       results.push({ movementId: input.movementId, outcome: 'unresolved', generation })
       continue
     }
     const merged = {
-      ...(pending.command.data as JsonRecord),
+      ...(amendable.command.data as JsonRecord),
       ...input.plan.patch,
       id: input.movementId,
     }
@@ -396,22 +411,22 @@ async function writePublications(
       throw new InvalidCommandError(entityCheck.issues)
     }
     commands.put({
-      ...pending,
-      command: { ...pending.command, data: merged },
+      ...amendable,
+      command: { ...amendable.command, data: merged },
       ...(entryBase.publication ? { publication: entryBase.publication } : {}),
       ...(input.intent ? { intent: input.intent } : {}),
     })
     queued.entries = null
     await putRecord(publications, input, existing, writerId, nextGeneration, { status: 'active' })
     if (slot) {
-      await markIntentStepQueued(tx, slot, pending.command.commandId, pending.seq)
+      await markIntentStepQueued(tx, slot, amendable.command.commandId, amendable.seq)
     }
     results.push({
       movementId: input.movementId,
       outcome: 'published',
       generation: nextGeneration,
-      seq: pending.seq,
-      commandId: pending.command.commandId,
+      seq: amendable.seq,
+      commandId: amendable.command.commandId,
     })
   }
 

@@ -56,16 +56,19 @@ const review: ReconciliationReview = {
       description: 'Compra manual',
     },
   ],
+  linkedMovement: null,
 }
 
 describe('bandeja de conciliación (#664)', () => {
   let fetchMock: ReturnType<typeof vi.fn>
   let reviewPending: boolean
+  let listed: ReconciliationReview
   const mounted: Array<{ unmount(): void }> = []
 
   beforeEach(() => {
     setActivePinia(createPinia())
     reviewPending = true
+    listed = review
     useFinancialStateStore().commitState((draft) => {
       draft.instruments = [
         {
@@ -127,7 +130,7 @@ describe('bandeja de conciliación (#664)', () => {
             reason: null,
           })
         }
-        return Response.json({ reviews: reviewPending ? [review] : [] })
+        return Response.json({ reviews: reviewPending ? [listed] : [] })
       }
       return Response.json({})
     })
@@ -186,5 +189,42 @@ describe('bandeja de conciliación (#664)', () => {
       decision: { kind: 'linkOccurrence', occurrenceId: 'occ-1' },
     })
     expect(wrapper.get('[data-reconciliation-notice]').text()).toBe('Operación conciliada.')
+  })
+
+  it('offers only to keep the Movement of an operation that is already linked', async () => {
+    listed = {
+      ...review,
+      proposals: [],
+      linkedMovement: {
+        transactionId: 'tx-linked',
+        description: 'Compra de marzo',
+        date: '2026-03-12',
+        amount: 101,
+        currency: 'EUR',
+      },
+    }
+    const wrapper = mount(NeonReconciliationInbox, {
+      attachTo: document.body,
+      global: { plugins: [createPinia()] },
+    })
+    mounted.push(wrapper)
+    await flushPromises()
+
+    const item = wrapper.get('[data-reconciliation-item="op-review"]')
+    expect(item.text()).toContain('Compra de marzo')
+    const buttons = item.findAll('button')
+    expect(buttons.map((button) => button.attributes('aria-label'))).toEqual([
+      expect.stringMatching(/^Mantener el movimiento Compra de marzo del 12 mar/),
+    ])
+    await buttons[0].trigger('click')
+    await flushPromises()
+
+    const post = fetchMock.mock.calls.find(
+      ([, init]) => (init as RequestInit | undefined)?.method === 'POST',
+    )
+    expect(JSON.parse(String((post![1] as RequestInit).body))).toMatchObject({
+      operationId: 'op-review',
+      decision: { kind: 'linkMovement', transactionId: 'tx-linked' },
+    })
   })
 })

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useFinancialStateStore } from '../../../../src/stores/financial-state'
+import { useMovementsStore } from '../../../../src/stores/movements'
 import { useRecurringStore } from '../../../../src/stores/recurring'
 import { startRoundTrip, type RoundTrip } from './harness'
 import { runWithDb } from '../../../../src/db/database'
@@ -129,6 +130,48 @@ describe('round trip: recurring rules and pending movements', () => {
     expect(confirmed.transactions).toHaveLength(1)
     expect(confirmed.transactions[0]).toMatchObject({ date: '2026-02-01', month: 3 })
   })
+
+  it.each(['este dispositivo', 'otro dispositivo'])(
+    'borrar en %s el movimiento de una ocurrencia la vuelve a dejar pendiente, sin recargar',
+    async (device) => {
+      trip = await startRoundTrip(async (db, userId) => {
+        await seedRentPending(db, userId, 'cash-rent')
+      })
+      expect((await useRecurringStore().confirmPending('pending-rent')).accepted).toBe(true)
+      const confirmed = await trip.reload()
+      expect(confirmed.pendingMovements[0].status).toBe('confirmed')
+      const movement = confirmed.transactions[0]
+
+      if (device === 'este dispositivo') {
+        expect(useMovementsStore().deleteTransaction(movement.id)).toBe(true)
+        await vi.waitFor(async () => {
+          await trip!.syncStore.syncNow()
+          expect(await trip!.pending()).toEqual([])
+        })
+      } else {
+        await trip.asOtherDevice([
+          {
+            commandId: 'other-device-remove',
+            action: 'remove',
+            entityType: 'transaction',
+            entityId: movement.id,
+            baseVersion: movement.version,
+          },
+        ])
+      }
+      await trip.syncStore.syncNow()
+
+      const { state } = useFinancialStateStore()
+      expect(state.transactions).toEqual([])
+      expect(state.pendingMovements).toHaveLength(1)
+      expect(state.pendingMovements[0]).toMatchObject({
+        id: 'pending-rent',
+        status: 'pending',
+        transactionId: null,
+        version: 3,
+      })
+    },
+  )
 
   it('dos dispositivos crean la misma ocurrencia y convergen en la canónica sin duplicar (#656)', async () => {
     Object.assign(window, { __FINANCE_TODAY__: '2026-10-01' })

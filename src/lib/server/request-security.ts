@@ -1,3 +1,6 @@
+import { publicOrigin } from './public-origin'
+import type { RuntimeEnv } from './runtime-env'
+
 const MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 const JSON_BODY_METHODS = new Set(['POST', 'PUT', 'PATCH'])
 
@@ -44,9 +47,19 @@ export function rejectUnsafeApiMutation(request: Request, trustedOrigin?: string
   return null
 }
 
-export function isLocalTestRequest(request: Request): boolean {
-  const hostname = new URL(request.url).hostname
-  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1'
+function isLoopback(url: string): boolean {
+  const { hostname } = new URL(url)
+  return hostname === 'localhost' || hostname === '127.0.0.1'
+}
+
+/**
+ * Whether the test-only shortcuts may apply. The public origin decides: behind a proxy the
+ * request URL is always `localhost` (see `publicOrigin`), so on its own it would let a
+ * deployment with `TEST_AUTH_ENABLED` accept forged identities.
+ */
+export function isLocalTestRequest(request: Request, env: RuntimeEnv | undefined): boolean {
+  const origin = publicOrigin(env)
+  return origin !== undefined && isLoopback(origin) && isLoopback(request.url)
 }
 
 export function requiresAuthentication(request: Request): boolean {

@@ -151,7 +151,7 @@ describe('outbox', () => {
     const first = await enqueue(db, {
       action: 'create',
       entityType: 'account',
-      data: { name: 'Cuenta', kind: 'checking', currency: 'EUR', openingBalance: 0 },
+      data: { name: 'Cuenta', kind: 'cash', currency: 'EUR', openingBalance: 0 },
     })
     const second = await enqueue(db, { action: 'noop' })
     expect(second.seq).toBeGreaterThan(first.seq)
@@ -204,12 +204,12 @@ describe('outbox', () => {
     const first = await enqueue(db, {
       action: 'create',
       entityType: 'account',
-      data: { id: 'acc-fold', name: 'Cuenta', kind: 'checking', currency: 'EUR', openingBalance: 0 },
+      data: { id: 'acc-fold', name: 'Cuenta', kind: 'cash', currency: 'EUR', openingBalance: 0 },
     })
     const folded = await enqueue(db, {
       action: 'create',
       entityType: 'account',
-      data: { id: 'acc-fold', name: 'Cuenta renombrada', kind: 'checking', currency: 'EUR', openingBalance: 0 },
+      data: { id: 'acc-fold', name: 'Cuenta renombrada', kind: 'cash', currency: 'EUR', openingBalance: 0 },
     })
 
     expect(folded.seq).toBe(first.seq)
@@ -226,7 +226,7 @@ describe('outbox', () => {
     const first = await enqueue(db, {
       action: 'create',
       entityType: 'account',
-      data: { id: 'acc-sent', name: 'Cuenta', kind: 'checking', currency: 'EUR', openingBalance: 0 },
+      data: { id: 'acc-sent', name: 'Cuenta', kind: 'cash', currency: 'EUR', openingBalance: 0 },
     })
     // The command may already be on the wire with its uncertain outcome.
     await recordFailure(db, first.seq, 'timeout')
@@ -234,7 +234,7 @@ describe('outbox', () => {
     const changed = await enqueue(db, {
       action: 'create',
       entityType: 'account',
-      data: { id: 'acc-sent', name: 'Cuenta corregida', kind: 'checking', currency: 'EUR', openingBalance: 0 },
+      data: { id: 'acc-sent', name: 'Cuenta corregida', kind: 'cash', currency: 'EUR', openingBalance: 0 },
     })
 
     expect(changed.seq).not.toBe(first.seq)

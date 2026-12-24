@@ -50,7 +50,7 @@ import {
   updateEntity,
   type VersionedEntityRow,
 } from './entity-registry'
-import { recordSyncChange } from './record-change'
+import { recordSyncChange, recordSyncChanges, type RecordSyncChangeInput } from './record-change'
 import {
   resolveOccurrenceWithinTransaction,
   type ResolveOccurrenceResult,
@@ -520,22 +520,24 @@ function performMutation(
                 message: 'Entidad no encontrada.',
               }
         }
-        for (const related of relatedChanges) {
-          yield* recordSyncChange(userId, {
-            entityType: related.entityType,
-            entityId: related.entityId,
-            changeType: related.changeType,
-            payload: related.changeType === 'remove' ? null : related.payload,
+        const changes: RecordSyncChangeInput[] = []
+        for (const { entityType, entityId } of relatedChanges) {
+          const row = yield* loadEntity(userId, entityType, entityId)
+          changes.push({
+            entityType,
+            entityId,
+            changeType: row ? 'update' : 'remove',
+            payload: row,
             audit: true,
           })
         }
-        const revision = yield* recordSyncChange(userId, {
+        changes.push({
           entityType: command.entityType,
           entityId: command.entityId,
           changeType: 'remove',
-          payload: null,
           audit: true,
         })
+        const revision = yield* recordSyncChanges(userId, changes)
         return {
           status: 'applied',
           entityType: command.entityType,
