@@ -2,7 +2,7 @@
 import type { DiagnosticCode } from '../../../domain/reports/diagnostic'
 import { lastReportOutcome } from '../../../lib/client/report-observations'
 import { useScreenDiagnostic } from '../../reports/use-report-diagnostic'
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 
 import { useReportsRoute } from '../../../composables/useReportsRoute'
 import { useReportThread } from '../../../composables/useReportThread'
@@ -42,6 +42,13 @@ useScreenDiagnostic('reports', () => {
     checks: checks.length > 0 ? checks : ['insufficient'],
   }
 })
+/** In a narrow page the open report takes the place of the list and its header. */
+const detailOpen = computed(
+  () =>
+    selectedNumber.value !== null &&
+    reportsStore.status === 'ready' &&
+    reportsStore.reports.length > 0,
+)
 const editingCommentId = ref<number | null>(null)
 const composerResetSignal = ref(0)
 
@@ -78,27 +85,19 @@ async function back(): Promise<void> {
     class="gap-card @container mx-auto grid w-full max-w-[1640px] min-w-0 content-start"
     aria-labelledby="reports-title"
   >
-    <div class="gap-x-card gap-y-sibling flex flex-wrap items-end justify-between">
-      <header class="gap-item flex min-w-0 flex-1 basis-105 flex-col">
-        <p
-          class="text-muted text-label tracking-label motion-safe:animate-rise font-extrabold uppercase"
-        >
-          Tu cuenta
-        </p>
-        <h1
-          id="reports-title"
-          class="font-display motion-safe:animate-rise text-[clamp(30px,3.2cqi,44px)] leading-[1.1] font-bold tracking-[-0.03em]"
-        >
-          Mis reportes
-        </h1>
-        <p
-          class="text-soft motion-safe:animate-rise max-w-155 text-[16px] [animation-delay:70ms] @max-lg:text-[15px]"
-        >
-          Sigue el estado de lo que has enviado y aclara lo que haga falta.
-        </p>
-      </header>
+    <div
+      class="gap-x-card gap-y-sibling flex flex-wrap items-center justify-between"
+      :class="detailOpen ? '@max-3xl:sr-only' : ''"
+    >
+      <h1
+        id="reports-title"
+        class="font-display motion-safe:animate-rise text-[clamp(30px,3.2cqi,44px)] leading-[1.1] font-bold tracking-[-0.03em]"
+      >
+        Mis reportes
+      </h1>
       <NeonButton
         v-if="reportsStore.status !== 'ready' || reportsStore.reports.length > 0"
+        :class="detailOpen ? '@max-3xl:hidden' : '@max-lg:-ms-group'"
         @click="requestReportDialogOpen()"
       >
         <svg
@@ -177,7 +176,6 @@ async function back(): Promise<void> {
       <h2 id="reports-empty-title" class="text-block-title font-extrabold">
         Aún no has enviado ningún reporte.
       </h2>
-      <p class="text-muted text-note">Lo que envíes aparecerá aquí con su estado y su hilo.</p>
       <NeonButton variant="primary" @click="requestReportDialogOpen()">Crear reporte</NeonButton>
     </section>
 

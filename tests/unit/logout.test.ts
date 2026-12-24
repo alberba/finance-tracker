@@ -12,11 +12,14 @@ vi.mock('../../src/lib/client/authentication', () => ({
   requireAuthenticationResult: vi.fn(async () => undefined),
 }))
 
+import { requireAuthenticationResult } from '../../src/lib/client/authentication'
 import { logOut } from '../../src/scripts/app/logout'
 import { DEMO_USER_ID } from '../../src/lib/client/demo-source'
 import { pinia } from '../../src/stores/pinia'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useSyncStore } from '../../src/stores/sync'
+import { getOrCreateEncryptionKey, openStorage } from '../helpers/client-storage'
+import { memoryStorage } from '../helpers/memory-storage'
 
 const DEMO_DATABASES = [
   `finance-tracker-cache:${DEMO_USER_ID}`,
@@ -104,5 +107,46 @@ describe('cierre de sesión desde el demo', () => {
         (transaction) => transaction.description === 'Cambio del demo antes de salir',
       ),
     ).toBe(true)
+  })
+})
+
+describe('cierre de sesión con los datos del dispositivo', () => {
+  beforeEach(() => {
+    vi.stubGlobal('window', { location: { href: '' } })
+    vi.stubGlobal('localStorage', memoryStorage())
+    // The store is the page's own, shared with the demo case above.
+    useSyncStore(pinia).userId = null
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('llega a /login aunque una base local no se pueda borrar', async () => {
+    const userId = 'logout-blocked'
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    ;(await openStorage(userId)).close()
+    const blocker = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open(`finance-tracker-cache:${userId}`)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+
+    try {
+      expect(await logOut({ user: { id: userId } })).toBe(true)
+      expect(window.location.href).toBe('/login')
+    } finally {
+      blocker.close()
+    }
+  })
+
+  it('si la sesión remota no se cierra, no sale ni borra nada', async () => {
+    const userId = 'logout-not-revoked'
+    await getOrCreateEncryptionKey(userId)
+    vi.mocked(requireAuthenticationResult).mockRejectedValueOnce(new Error('Sin conexión'))
+
+    await expect(logOut({ user: { id: userId } })).rejects.toThrow('Sin conexión')
+
+    expect(window.location.href).toBe('')
+    expect((await indexedDB.databases()).map((database) => database.name)).toContain(
+      `finance-tracker-keys:${userId}`,
+    )
   })
 })

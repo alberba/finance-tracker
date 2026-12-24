@@ -14,6 +14,7 @@ import {
   reviewTotals,
   suggest,
   suggestionLine,
+  undoPlan,
   type Decision,
 } from '../../src/neon/sections/budget/review-view-model'
 import { formatMoney } from '../../src/lib/format'
@@ -196,6 +197,19 @@ describe('applyPlan', () => {
     expect(write.categoryId).toBe('Súper')
     expect(write.before).toEqual(Array(12).fill(400))
     expect(write.after).toEqual([...Array(9).fill(400), 450, 450, 450])
+  })
+})
+
+describe('undoPlan', () => {
+  const months = (...lastThree: number[]) => [...Array(9).fill(100), ...lastThree]
+  const write = {
+    categoryId: 'Ocio',
+    before: months(100, 100, 100),
+    after: months(60, 60, 60),
+  }
+
+  it('puts back only the months that still hold the amount the review wrote', () => {
+    expect(undoPlan(write, months(60, 60, 400))).toEqual(months(100, 100, 400))
   })
 })
 

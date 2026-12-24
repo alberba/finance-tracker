@@ -7,9 +7,10 @@ import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
 import { useEntityActions, type EntityKind } from './entity-actions'
 import { useTickerSuggestions } from './ticker-suggestions'
 
-// The mobile sheet of Cuentas, Activos and Pasivos: what the desktop table
-// edits in place (name, starting balance and, for an asset, the ticker it is
-// quoted by) and its add row. With a row it edits that one; without one it creates.
+// The panel of one account, asset or liability: name, starting balance and, for
+// an asset, the ticker it is quoted by. Without a row it creates one, in both
+// frames; with a row it edits it, in the mobile one (the desktop table edits in
+// place).
 const props = defineProps<{
   kind: EntityKind
   row: {

@@ -12,6 +12,7 @@ export class YahooFinanceHttpError extends Error {
 
 // Reuse the SDK's cookie/crumb session and request queue across quotes and searches.
 // Check HTTP failures before the SDK parses them so Retry-After survives its error handling.
+// The SDK reads the body on its own after this returns, so the timeout keeps running behind it.
 export const yahooFinance = new YahooFinance({
   versionCheck: false,
   suppressNotices: ['yahooSurvey'],
@@ -19,6 +20,7 @@ export const yahooFinance = new YahooFinance({
   fetch: async (input, init) => {
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 5_000)
+    timeout.unref()
     const signal = init?.signal
       ? AbortSignal.any([init.signal, controller.signal])
       : controller.signal
@@ -37,8 +39,9 @@ export const yahooFinance = new YahooFinance({
         throw new YahooFinanceHttpError(response.status, retryAfterMs)
       }
       return response
-    } finally {
+    } catch (error) {
       clearTimeout(timeout)
+      throw error
     }
   },
 })

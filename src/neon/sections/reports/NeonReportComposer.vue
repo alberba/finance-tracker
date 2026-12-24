@@ -2,7 +2,6 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 
 import { getAttachmentError } from '../../../domain/reports/issue-attachments'
-import type { ReportEntry } from '../../../domain/reports/report-entry'
 import { REPORTER_COMMENT_MAX_LENGTH } from '../../../domain/reports/reporter-comment'
 import { isDemoMode } from '../../../scripts/demo-mode'
 import type { ReportAttachment } from '../../../services/issue-report-api'
@@ -11,19 +10,20 @@ import { ATTACHMENT_LIMITS, encodeAttachmentFile, TEXTAREA_CLASS } from './attac
 import NeonAttachmentChip from './NeonAttachmentChip.vue'
 import NeonAttachmentPicker from './NeonAttachmentPicker.vue'
 import NeonReportCard from './NeonReportCard.vue'
-import { composerNote } from './view-model'
 
 // «Nueva aclaración» (artboard «Mis reportes · 2560 px»): a reply on the
 // report's thread, with up to three screenshots. The text survives a failed
-// publish; the parent bumps `resetSignal` when it went through. In the demo it
+// send; the parent bumps `resetSignal` when it went through. In the demo it
 // is disabled: nothing is sent.
 const props = withDefaults(
-  defineProps<{ report: ReportEntry; pending: boolean; error: string; resetSignal?: number }>(),
+  defineProps<{ pending: boolean; error: string; resetSignal?: number }>(),
   { resetSignal: 0 },
 )
 const emit = defineEmits<{ submit: [payload: { text: string; attachments: ReportAttachment[] }] }>()
 
 const demo = isDemoMode()
+/** The counter only shows near the limit. */
+const COUNTER_FROM = REPORTER_COMMENT_MAX_LENGTH * 0.9
 
 interface DraftFile {
   id: number
@@ -69,7 +69,7 @@ function removeFile(id: number): void {
 
 async function onSubmit(): Promise<void> {
   // The parent has not marked `pending` yet while the files are encoded: without
-  // this guard two presses in a row would publish the same reply twice.
+  // this guard two presses in a row would send the same reply twice.
   if (busy.value) return
   const value = text.value.trim()
   if (!value) {
@@ -107,13 +107,15 @@ watch(
 
 <template>
   <NeonReportCard
-    class="motion-safe:animate-rise gap-group [animation-delay:210ms]"
+    class="motion-safe:animate-rise gap-group [animation-delay:140ms]"
     aria-labelledby="reports-composer-title"
   >
     <div class="gap-bond flex flex-col">
       <h3 id="reports-composer-title" class="text-block-title font-extrabold">Nueva aclaración</h3>
-      <p class="text-muted text-note">
-        {{ demo ? composerNote(report) : 'La aclaración se guarda de forma privada en la app.' }}
+      <p id="reports-composer-note" class="text-muted text-note">
+        {{
+          demo ? 'En la demo no se envían comentarios.' : 'Solo la ves tú y quien mantiene la app.'
+        }}
       </p>
     </div>
 
@@ -125,12 +127,16 @@ watch(
           class="min-h-30"
           name="text"
           aria-labelledby="reports-composer-title"
-          aria-describedby="reports-composer-notice"
+          aria-describedby="reports-composer-note"
           :maxlength="REPORTER_COMMENT_MAX_LENGTH"
           :disabled="busy"
           placeholder="Amplía, corrige o detalla lo que enviaste."
         ></textarea>
-        <p class="font-display text-muted self-end text-[12px] font-semibold" aria-hidden="true">
+        <p
+          v-if="text.length >= COUNTER_FROM"
+          class="font-display text-muted self-end text-[12px] font-semibold"
+          aria-hidden="true"
+        >
           {{ text.length }}/{{ REPORTER_COMMENT_MAX_LENGTH }}
         </p>
       </div>
@@ -146,23 +152,13 @@ watch(
 
       <div class="gap-x-group gap-y-item flex flex-wrap items-center">
         <NeonAttachmentPicker :disabled="busy" @pick="onFilesPicked" />
-        <p class="text-muted text-meta min-w-55 flex-1">{{ ATTACHMENT_LIMITS }}</p>
+        <p v-if="files.length > 0" class="text-muted text-meta min-w-55 flex-1">
+          {{ ATTACHMENT_LIMITS }}
+        </p>
       </div>
 
-      <p id="reports-composer-notice" class="text-muted text-meta">
-        Se publica en un repositorio público. Las capturas ya subidas no se borran de GitHub al
-        quitarlas de una aclaración.
-      </p>
-
       <p
-        v-if="demo"
-        class="bg-panel2 text-soft px-group py-sibling rounded-[18px] text-[15px] font-bold"
-        role="note"
-      >
-        En la demo no se envían comentarios.
-      </p>
-      <p
-        v-else-if="error || localError"
+        v-if="error || localError"
         class="bg-panel2 text-loss gap-sibling px-group py-sibling flex items-start rounded-[18px] text-[15px] font-bold"
         role="alert"
       >
@@ -181,11 +177,11 @@ watch(
         {{ error || localError }}
       </p>
 
-      <p class="sr-only" role="status">{{ busy && !demo ? 'Publicando…' : announcement }}</p>
+      <p class="sr-only" role="status">{{ busy && !demo ? 'Enviando…' : announcement }}</p>
 
       <div class="flex justify-end @max-lg:*:w-full">
         <NeonButton type="submit" variant="primary" :disabled="busy" :aria-busy="busy && !demo">
-          {{ busy && !demo ? 'Publicando…' : 'Publicar aclaración' }}
+          {{ busy && !demo ? 'Enviando…' : 'Enviar aclaración' }}
         </NeonButton>
       </div>
     </form>

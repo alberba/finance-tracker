@@ -87,7 +87,6 @@ describe('NeonReportsSection', () => {
 
     const empty = wrapper.get('[data-empty-state]')
     expect(empty.text()).toContain('Aún no has enviado ningún reporte.')
-    expect(empty.text()).toContain('Lo que envíes aparecerá aquí con su estado y su hilo.')
     expect(empty.get('button').text()).toBe('Crear reporte')
     // The header button gives way to the one in the empty state.
     expect(wrapper.findAll('button').filter((b) => b.text() === 'Crear reporte')).toHaveLength(1)

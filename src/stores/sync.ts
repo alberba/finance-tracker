@@ -54,6 +54,7 @@ import {
   type RetireTransactionInput,
 } from '../lib/client/durable-intents'
 import {
+  isSubscriptionCharge,
   movementPublicationWriterId,
   publishMovementCommands as publishMovementCommandsPrimitive,
   readMovementPublications as readMovementPublicationsPrimitive,
@@ -90,7 +91,12 @@ import {
   SYNC_COLLECTIONS,
   type RemoteChange,
 } from '../lib/client/sync-read-model'
-import { watchSyncConnection, withSyncLock } from '../lib/client/sync-connection'
+import {
+  reloadPage,
+  watchPageReturn,
+  watchSyncConnection,
+  withSyncLock,
+} from '../lib/client/sync-connection'
 import type { State } from '../scripts/types'
 import { projectSyncState, type SyncBootstrap } from '../lib/client/state-projection'
 import { noteBootstrapEtag, takeEarlyBootstrap } from '../lib/client/early-bootstrap'
@@ -218,6 +224,9 @@ type SyncEffect<A, E = never> = Effect.Effect<A, E, ClientServices>
 /** Errors any sync step can surface; every one of them is already a message for the UI. */
 type SyncFailure = SyncError | ClientStorageError | ClientNetworkError | ClientJsonError
 
+export const SESSION_EXPIRED_MESSAGE =
+  'Sesión caducada. Tus cambios se guardan en este dispositivo.'
+
 const RETRY_BASE_DELAY_MS = 1000
 const RETRY_MAX_DELAY_MS = 30_000
 
@@ -237,6 +246,8 @@ export const useSyncStore = defineStore('sync', () => {
   const revision = shallowRef(0)
   const pendingCount = shallowRef(0)
   const lastError = shallowRef<string | null>(null)
+  /** The server answered 401: edits keep queueing here, but nothing is asked or sent. */
+  const sessionExpired = shallowRef(false)
   /** Durable intents: instrument links, confirmations and rule writes (#490/#492/#493). */
   const intents = shallowRef<DurableIntentView[]>([])
   const unresolvedIntentCount = computed(
@@ -274,6 +285,8 @@ export const useSyncStore = defineStore('sync', () => {
   let rememberedQuotes: Record<string, RememberedQuote> = {}
   /** Settings on screen whose command is still on its way to the outbox, oldest first. */
   const unqueuedSettings = new Set<Partial<State>>()
+  /** Movements the State already shows whose command is still on its way to the outbox. */
+  const unqueuedMovements = new Set<readonly string[]>()
   let onReadable: (() => void) | null = null
   /** This page shows the device's copy and has not heard from the server yet. */
   const startupPending = shallowRef(false)
@@ -282,7 +295,7 @@ export const useSyncStore = defineStore('sync', () => {
   /** A batch just confirmed a private quote configuration (#491). */
   let configurationConfirmed = false
   let stopConnection: (() => void) | null = null
-  let detached = false
+  let recheckingSession = false
 
   function stop(): void {
     stopConnection?.()
@@ -303,8 +316,14 @@ export const useSyncStore = defineStore('sync', () => {
     noteBootstrapEtag(userId.value, etag)
   }
 
+  /** This user's local storage is open: enough to read, write and queue. */
   function isReady(): boolean {
-    return !detached && runtime !== null && userId.value !== null
+    return runtime !== null && userId.value !== null
+  }
+
+  /** Whether a request may go out; `connection` is checked apart. */
+  function canReachServer(): boolean {
+    return isReady() && !sessionExpired.value
   }
 
   /**
@@ -386,6 +405,25 @@ export const useSyncStore = defineStore('sync', () => {
     }
   }
 
+  /**
+   * Publishes movements the State already shows as added or changed. Their command first waits for
+   * the account or instrument it references, and the publication reads them from the State: a
+   * render that lands in between (the answer to an earlier command, another device's change) must
+   * not take them away nor put their old values back.
+   */
+  async function queueShownMovements<A>(
+    ids: readonly string[],
+    write: () => Promise<A>,
+  ): Promise<A> {
+    const shown = [...ids]
+    unqueuedMovements.add(shown)
+    try {
+      return await write()
+    } finally {
+      unqueuedMovements.delete(shown)
+    }
+  }
+
   function identityHeaders(): Record<string, string> {
     return userId.value ? { 'X-Finance-User-Id': userId.value } : {}
   }
@@ -396,17 +434,45 @@ export const useSyncStore = defineStore('sync', () => {
 
   function rejectExpiredSession(response: Response): Effect.Effect<void, SyncError> {
     if (response.status !== 401) return Effect.void
-    detach()
-    return failSync(
-      'Tu sesión ha terminado. Tus cambios pendientes están guardados; vuelve a entrar con el mismo usuario.',
-    )
+    sessionExpired.value = true
+    stop()
+    stopConnection = watchPageReturn(() => void recheckSession())
+    return failSync(SESSION_EXPIRED_MESSAGE)
+  }
+
+  /**
+   * The user may have signed in again from another tab. The request names this
+   * tab's user, so anyone else's session answers 401 and changes nothing.
+   */
+  async function recheckSession(): Promise<void> {
+    if (recheckingSession || !isReady()) return
+    recheckingSession = true
+    const checked = runtime
+    try {
+      const response = await run(sendRequest('/api/session', { headers: identityHeaders() }))
+      if (response.ok && runtime === checked && sessionExpired.value) await resumeSession()
+    } catch {
+      // No network: the next return to the page asks again.
+    } finally {
+      recheckingSession = false
+    }
+  }
+
+  /** Keeps every durable record and picks the work up where the 401 left it. */
+  async function resumeSession(): Promise<void> {
+    sessionExpired.value = false
+    if (!isLocalDemo()) installConnectionWatcher()
+    await run(refreshIntentState().pipe(Effect.orElseSucceed(() => undefined)))
+    await run(resumeIntents())
+    await syncNow({ full: true })
   }
 
   function renderReadModel(): SyncEffect<void, ClientStorageError> {
     return Effect.gen(function* () {
-      if (!readModel || detached) return
+      if (!readModel || !isReady()) return
       // Read before the queue: a patch may reach it while it is being listed.
       const unqueued = [...unqueuedSettings]
+      const unqueuedIds = [...unqueuedMovements]
       const pending = yield* listOutbox()
       const projected = pending.length
         ? applyPendingCommands(
@@ -432,6 +498,16 @@ export const useSyncStore = defineStore('sync', () => {
       }
       for (const patch of new Set([...unqueued, ...unqueuedSettings]))
         Object.assign(nextState, patch)
+      // Taken from the State, not from a copy: one the user has deleted meanwhile stays deleted.
+      const keep = new Set([...unqueuedIds, ...unqueuedMovements].flat())
+      const kept = financialStateStore.transactions.filter(({ id }) => keep.has(id))
+      if (kept.length) {
+        const shown = new Set(kept.map(({ id }) => id))
+        nextState.transactions = [
+          ...nextState.transactions.filter(({ id }) => !shown.has(id)),
+          ...kept,
+        ].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
+      }
       // The projection already normalized this state once; installing it
       // must not normalize it again (#605).
       financialStateStore.replaceState(nextState)
@@ -584,12 +660,6 @@ export const useSyncStore = defineStore('sync', () => {
     await runEffect(executeInstrumentLink({ intentId, ownerId, instrumentId, onError }))
   }
 
-  /** An unloaded page: stops every background read, send and render of this client. */
-  function detach(): void {
-    detached = true
-    stop()
-  }
-
   /** The outbox as it is now; empty before the client runtime exists. */
   async function listPending(): Promise<OutboxEntry[]> {
     return isReady() ? run(listOutbox()) : []
@@ -601,7 +671,7 @@ export const useSyncStore = defineStore('sync', () => {
    * storage without leaking connections that would block a later logout wipe.
    */
   async function dispose(): Promise<void> {
-    detach()
+    stop()
     const leaving = runtime
     runtime = null
     initialized = false
@@ -625,7 +695,7 @@ export const useSyncStore = defineStore('sync', () => {
   async function syncNow(options: { full?: boolean } = {}): Promise<void> {
     // El demo nunca sincroniza con el servidor (#606): su cola es local.
     if (isLocalDemo()) return
-    if (!isReady() || connection.value === 'offline') return
+    if (!canReachServer() || connection.value === 'offline') return
     if (options.full) readModelStale = true
     if (synchronizing) {
       syncAgainRequested = true
@@ -724,17 +794,11 @@ export const useSyncStore = defineStore('sync', () => {
     options: { email?: string | null; onReadable?: () => void } = {},
   ): Promise<void> {
     if (userId.value === nextUserId && initializing) return initializing
-    if (initialized && userId.value === nextUserId && !detached) return
+    if (initialized && userId.value === nextUserId && !sessionExpired.value) return
     if (initialized && userId.value === nextUserId) {
-      // The session expired (401 detached this client) and the user signed
-      // back in without a reload. Keep every durable record and resume: a
-      // plain `return` here used to leave the client detached forever.
-      detached = false
+      // The session expired and the user signed back in without a reload.
       email.value = options.email ?? email.value
-      if (!isLocalDemo()) installConnectionWatcher()
-      await run(refreshIntentState().pipe(Effect.orElseSucceed(() => undefined)))
-      await run(resumeIntents())
-      await syncNow({ full: true })
+      await resumeSession()
       return
     }
     stop()
@@ -743,10 +807,11 @@ export const useSyncStore = defineStore('sync', () => {
     // Page-local link targets belong to the leaving session; a different user
     // must never inherit them (#487 review).
     resetLinkTargets()
+    unqueuedMovements.clear()
     readModel = null
     readModelEtag = null
     initialized = false
-    detached = false
+    sessionExpired.value = false
     userId.value = nextUserId
     email.value = options.email ?? null
     rememberedQuotes = isLocalDemo() ? {} : recallQuotes(nextUserId)
@@ -757,7 +822,10 @@ export const useSyncStore = defineStore('sync', () => {
     initializing = (async () => {
       await previousRuntime?.dispose()
       try {
-        runtime = await createClientRuntime(nextUserId)
+        runtime = await createClientRuntime(nextUserId, () => {
+          stop()
+          reloadPage()
+        })
       } catch (error) {
         runtime = null
         const message = errorMessage(error, 'No se pudo abrir el almacenamiento local.')
@@ -1474,13 +1542,13 @@ export const useSyncStore = defineStore('sync', () => {
    */
   async function flush(): Promise<void> {
     // El demo nunca envía su cola al servidor (#606).
-    if (isLocalDemo() || !isReady()) return
+    if (isLocalDemo() || !canReachServer()) return
     await run(flushEffect())
   }
 
   function flushEffect(): SyncEffect<void, SyncFailure> {
     return Effect.gen(function* () {
-      if (!isReady()) return
+      if (!canReachServer()) return
       if (flushing) {
         flushAgainRequested = true
         return
@@ -1501,6 +1569,20 @@ export const useSyncStore = defineStore('sync', () => {
     })
   }
 
+  /**
+   * Cuts the batch before a change to a charge created in it: the server may answer that create with
+   * the row another device stored, and the change must go to that one.
+   */
+  function beforeChangedCharge(entries: OutboxEntry[]): OutboxEntry[] {
+    const charges = new Set<unknown>()
+    const cut = entries.findIndex((entry) => {
+      const { command } = entry
+      if (isSubscriptionCharge(entry) && command.action === 'create') charges.add(command.data.id)
+      return 'entityId' in command && charges.has(command.entityId)
+    })
+    return cut < 0 ? entries : entries.slice(0, cut)
+  }
+
   /** Sends the outbox head; runs under the sync lock so no other client resends it. */
   function sendBatch(): SyncEffect<void, SyncFailure> {
     return Effect.gen(function* () {
@@ -1509,7 +1591,7 @@ export const useSyncStore = defineStore('sync', () => {
       // Once the head has failed, send it alone so a failure is charged to
       // the entry that caused it, not to whichever command led the batch.
       const [head] = yield* peekBatch(1)
-      const peeked = head && head.attempts > 0 ? [head] : yield* peekBatch(5)
+      const peeked = beforeChangedCharge(head && head.attempts > 0 ? [head] : yield* peekBatch(5))
       if (peeked.length === 0) return
       if (userId.value !== sendingUserId || runtime !== sendingRuntime) return
 
@@ -1566,6 +1648,8 @@ export const useSyncStore = defineStore('sync', () => {
       const plainResolutions: PlainCommandResolution[] = []
       /** Optimistic Movements replaced by a canonical server resolution (#658). */
       const retireTransactions: RetireTransactionInput[] = []
+      /** Created movements the server already held under another id (a subscription charge). */
+      const replacedMovements = new Map<string, string>()
       // ADR 0003: a same-user conflict is never worth a modal — it is
       // reapplied over the server's current version and the queue keeps
       // moving, instead of parking the command and freezing everything
@@ -1636,6 +1720,14 @@ export const useSyncStore = defineStore('sync', () => {
             // model may never have seen it. Force a fresh bootstrap so the
             // dependent link resolves its catalog reference (#491).
             readModelStale = true
+          }
+          if (
+            command.action === 'create' &&
+            command.entityType === 'transaction' &&
+            result.entityId &&
+            result.entityId !== command.data.id
+          ) {
+            replacedMovements.set(String(command.data.id), result.entityId)
           }
           if (resolution) {
             // A canonical occurrence/Movement replaces the optimistic ids:
@@ -1789,6 +1881,7 @@ export const useSyncStore = defineStore('sync', () => {
         outcomes: intentOutcomes,
         ...(plainResolutions.length > 0 ? { plainResolutions } : {}),
         ...(retireTransactions.length > 0 ? { retireTransactions } : {}),
+        ...(replacedMovements.size > 0 ? { replacedMovements } : {}),
       })
       if (readModel) yield* renderReadModel()
       yield* refreshIntentState().pipe(Effect.orElseSucceed(() => undefined))
@@ -1860,7 +1953,7 @@ export const useSyncStore = defineStore('sync', () => {
 
   function pullUnlocked(): SyncEffect<void, SyncFailure> {
     return Effect.gen(function* () {
-      if (!isReady() || !readModel) return
+      if (!canReachServer() || !readModel) return
       let hasMore: boolean
       do {
         const response = yield* sendRequest(`/api/changes?since=${revision.value}`, {
@@ -2078,13 +2171,13 @@ export const useSyncStore = defineStore('sync', () => {
   ): Promise<void> {
     try {
       await syncNow()
-      if (!isReady() || detached || connection.value === 'offline') return
+      if (!canReachServer() || connection.value === 'offline') return
       await pullChanges()
     } catch (error) {
       lastError.value = errorMessage(error, 'No se pudo releer los movimientos vinculados.')
       return
     }
-    if (!isReady() || detached) return
+    if (!canReachServer()) return
     try {
       const { recoverLinkedMovement } = await import('../lib/client/instrument-link')
       for (const conflict of conflicts) {
@@ -2130,7 +2223,7 @@ export const useSyncStore = defineStore('sync', () => {
       resetLinkTargets(leavingUserId)
     }
     initialized = false
-    detached = false
+    sessionExpired.value = false
     userId.value = null
     email.value = null
     revision.value = 0
@@ -2147,6 +2240,7 @@ export const useSyncStore = defineStore('sync', () => {
     revision,
     pendingCount,
     lastError,
+    sessionExpired,
     lastCheckedAt,
     startupPending,
     intents,
@@ -2164,7 +2258,6 @@ export const useSyncStore = defineStore('sync', () => {
     listPending,
     /** Reloads the whole read model after a server-side write (integration import and link). */
     refreshFromServer: () => syncNow({ full: true }),
-    detach,
     dispose,
     prepareLogout,
     logout,
@@ -2193,6 +2286,7 @@ export const useSyncStore = defineStore('sync', () => {
     runEffect,
     runIntention,
     queueShownSettings,
+    queueShownMovements,
     runInstrumentLinkBackground,
     enqueueCommandEffect,
     publishMovementCommandsEffect,

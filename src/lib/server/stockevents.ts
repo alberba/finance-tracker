@@ -69,9 +69,9 @@ function stockEventsFetch(
 ): Effect.Effect<unknown, StockEventsApiError, Http> {
   return Effect.gen(function* () {
     const http = yield* Http
-    const response = yield* Effect.tryPromise({
-      try: (signal) =>
-        http.request(`${STOCK_EVENTS_BASE_URL}${path}`, {
+    const { response, body } = yield* Effect.tryPromise({
+      try: async (signal) => {
+        const response = await http.request(`${STOCK_EVENTS_BASE_URL}${path}`, {
           method: init.method || 'GET',
           headers: {
             Authorization: `Bearer ${apiKey}`,
@@ -80,7 +80,11 @@ function stockEventsFetch(
           },
           ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
           signal,
-        }),
+        })
+        // A 204 has no body, and an error may come without a JSON one.
+        const body = (await response.json().catch(() => null)) as StockEventsResponseBody | null
+        return { response, body }
+      },
       catch: () =>
         new StockEventsApiError({ message: 'No se pudo conectar con Stock Events', status: 502 }),
     }).pipe(
@@ -90,12 +94,6 @@ function stockEventsFetch(
           new StockEventsApiError({ message: 'Stock Events no respondió a tiempo', status: 504 }),
         ),
       ),
-    )
-    if (response.status === 204) {
-      return null
-    }
-    const body = yield* Effect.promise(
-      () => response.json().catch(() => null) as Promise<StockEventsResponseBody | null>,
     )
     if (!response.ok) {
       return yield* new StockEventsApiError({
@@ -182,6 +180,11 @@ function removeSymbolFromWatchlist(
   ).pipe(Effect.asVoid)
 }
 
+/** A 4xx says no to the symbol, except those that only ask to try again later. */
+function isSymbolRejection(status: number): boolean {
+  return status >= 400 && status < 500 && status !== 408 && status !== 429
+}
+
 /**
  * Verifies each symbol against Stock Events without leaving side effects:
  * symbols already present in the target watchlist are reported as such; the
@@ -232,7 +235,7 @@ export function checkStockEventsSymbols(
             Effect.succeed({
               symbol,
               watchlistId,
-              status: error.status >= 400 && error.status < 500 ? 'not-detected' : 'error',
+              status: isSymbolRejection(error.status) ? 'not-detected' : 'error',
               message: error.message,
             } satisfies SymbolCheckResult),
         ),

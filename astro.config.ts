@@ -1,4 +1,5 @@
-import { existsSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, readdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -110,6 +111,19 @@ export default defineConfig({
 
   integrations: [
     devVars,
+    {
+      // `public/sw.js` stores a page only with every file of its build.
+      name: 'build-files',
+      hooks: {
+        'astro:build:done': ({ dir }) => {
+          const files = readdirSync(new URL('_astro/', dir))
+            .sort()
+            .map((name) => `/_astro/${name}`)
+          const build = createHash('sha256').update(files.join()).digest('hex').slice(0, 16)
+          writeFileSync(new URL('build-files.json', dir), JSON.stringify({ build, files }))
+        },
+      },
+    },
     {
       // `server/node.mjs` serves these `.br`/`.gz` siblings instead of compressing per request.
       name: 'precompress-client-files',

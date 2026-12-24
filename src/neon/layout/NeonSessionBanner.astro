@@ -1,0 +1,23 @@
+---
+import NeonNoticeStrip from './NeonNoticeStrip.astro'
+
+/**
+ * Strip while the session is expired, with the way back in. It stays in view
+ * on scroll, under the mobile top bar: what is edited meanwhile is only on
+ * this device. The text goes in when it shows, so it is announced.
+ */
+---
+
+<NeonNoticeStrip
+  id="session-banner"
+  class="frame:inset-bs-0 sticky inset-bs-[calc(64px+env(safe-area-inset-top,0px))] z-20"
+>
+  <span data-session-message></span>
+  <a
+    href="/login"
+    slot="action"
+    class="text-text outline-accent px-group inline-flex min-h-11 shrink-0 items-center text-[14px] font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+  >
+    Volver a entrar
+  </a>
+</NeonNoticeStrip>

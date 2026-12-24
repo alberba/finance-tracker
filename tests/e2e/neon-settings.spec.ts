@@ -20,14 +20,23 @@ test.describe('Configuración', () => {
       await expect(index.getByRole('link', { name: /Cuentas/ })).toBeVisible()
 
       await index.getByRole('link', { name: 'Preferencias' }).click()
-      await section(page).getByLabel('Año de trabajo').fill('2025')
-      await section(page).getByLabel('Moneda').fill('usd')
+      const year = section(page).getByLabel('Año de trabajo')
+      const current = await year.inputValue()
+      await year.fill('1999')
+      await year.press('Enter')
+      await expect(page.getByRole('status')).toContainText('El año de trabajo va de 2000 a 2100.')
+      await expect(year).toHaveValue(current)
+      await year.fill('2025')
+      await year.press('Enter')
+      await expect(page.getByRole('status')).toContainText('Configuración general guardada.')
+      await expect(year).toHaveValue('2025')
+
       const saved = expectSyncCommand(
         page,
         (command) => command.action === 'settingsUpdate' && command.patch.currency === 'USD',
       )
-      await section(page).getByRole('button', { name: 'Guardar ajustes' }).click()
-      await expect(page.getByRole('status')).toContainText('Configuración general guardada.')
+      await section(page).getByLabel('Moneda').fill('usd')
+      await section(page).getByLabel('Moneda').press('Tab')
       await saved
 
       await tracker.reload()
@@ -75,9 +84,7 @@ test.describe('Configuración', () => {
         command.entityType === 'account' &&
         command.data.name === 'Cuenta Vacaciones',
     )
-    await section(page).getByLabel('Nombre de la nueva cuenta').fill('Cuenta Vacaciones')
-    await section(page).getByLabel('Saldo inicial de la nueva cuenta').fill('500')
-    await section(page).getByRole('button', { name: 'Añadir' }).first().click()
+    await tracker.addAccount({ name: 'Cuenta Vacaciones', openingBalance: 500 })
     await created
 
     const row = section(page)
@@ -87,8 +94,7 @@ test.describe('Configuración', () => {
     await expect(row.getByLabel(/^Saldo inicial de /)).toHaveValue(/^500,00/)
 
     await row.getByRole('button', { name: 'Eliminar Cuenta Vacaciones' }).click()
-    const confirm = page.getByRole('alertdialog', { name: '¿Eliminar esta cuenta?' })
-    await expect(confirm).toContainText('Cuenta Vacaciones')
+    const confirm = page.getByRole('alertdialog', { name: '¿Eliminar Cuenta Vacaciones?' })
     await confirm.getByRole('button', { name: 'Eliminar cuenta' }).click()
     await expect(row).toHaveCount(0)
   })
@@ -106,6 +112,7 @@ test.describe('Configuración', () => {
       'Mascotas',
     )
 
+    await item.getByRole('button', { name: 'Mascotas', exact: true }).click()
     await item.getByRole('button', { name: 'Subir Mascotas' }).click()
     await expect(expenses.locator('[data-category]').last()).not.toHaveAttribute(
       'data-category',
@@ -113,18 +120,44 @@ test.describe('Configuración', () => {
     )
 
     await item.getByRole('button', { name: 'Eliminar categoría Mascotas' }).click()
-    const confirm = page.getByRole('alertdialog', { name: '¿Eliminar esta categoría?' })
+    const confirm = page.getByRole('alertdialog', { name: '¿Eliminar Mascotas?' })
     await confirm.getByRole('button', { name: 'Eliminar categoría' }).click()
     await expect(item).toHaveCount(0)
   })
 
-  test('crea una regla recurrente y la pausa', async ({ page, tracker }) => {
+  test('explica por qué no se elimina una cuenta o una categoría en uso', async ({
+    page,
+    tracker,
+  }) => {
     await tracker.openSettings()
-    await section(page).getByLabel('Descripción de la nueva regla').fill('Alquiler')
-    await section(page).getByLabel('Descripción de la nueva regla').press('Enter')
-    const panel = page.getByRole('dialog', { name: 'Nueva regla' })
-    await expect(panel.getByLabel('Descripción')).toHaveValue('Alquiler')
-    await panel.getByLabel('Importe').fill('800')
+    const explained = page.getByRole('alertdialog', { name: /^No se puede eliminar/ })
+    const account = section(page).getByRole('button', { name: 'Eliminar Revolut', exact: true })
+    await account.click()
+    await expect(explained).toHaveAccessibleName('No se puede eliminar «Revolut»')
+    const movements = explained.getByText('Movimientos', { exact: true })
+    await expect(movements).toBeHidden()
+    await explained.getByText('Dónde se usa').click()
+    await expect(movements).toBeVisible()
+    await expect(explained.getByRole('button')).toHaveText(['Entendido'])
+    await explained.getByRole('button', { name: 'Entendido' }).click()
+    await expect(account).toBeVisible()
+
+    const category = section(page).getByRole('button', {
+      name: 'Eliminar categoría Comida',
+      exact: true,
+    })
+    await section(page).getByRole('button', { name: 'Comida', exact: true }).click()
+    await category.click()
+    await expect(explained).toHaveAccessibleName('No se puede eliminar «Comida»')
+    await explained.getByRole('button', { name: 'Entendido' }).click()
+    await expect(category).toBeVisible()
+  })
+
+  test('crea una regla recurrente, la pausa y la elimina desde su historial', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.openSettings()
     const created = expectSyncCommand(
       page,
       (command) =>
@@ -132,7 +165,7 @@ test.describe('Configuración', () => {
         command.entityType === 'recurringRule' &&
         command.data.name === 'Alquiler',
     )
-    await panel.getByRole('button', { name: 'Crear regla' }).click()
+    await tracker.addRecurringRule({ description: 'Alquiler', amount: 800 })
     await created
 
     const rule = section(page).locator('[data-settings-rule-id]').filter({ hasText: 'Alquiler' })
@@ -140,11 +173,22 @@ test.describe('Configuración', () => {
     // The pause may race the rule's own calendar step; the durable rule write
     // rebuilds and resends it, so what counts is the state after the sync.
     await rule.getByRole('switch', { name: 'Regla Alquiler activa' }).click()
-    await expect(rule).toContainText('Pausada')
+    await expect(rule).toContainText('En pausa')
     await tracker.waitForSync()
     await tracker.reload()
     await tracker.openSettings()
-    await expect(rule).toContainText('Pausada')
+    await expect(rule).toContainText('En pausa')
+
+    await rule.getByRole('button', { name: 'Ver Alquiler' }).click()
+    const history = page.getByRole('dialog', { name: 'Historial de la regla' })
+    await history.getByRole('button', { name: 'Eliminar regla' }).click()
+    const confirm = page.getByRole('alertdialog', { name: '¿Eliminar la regla Alquiler?' })
+    await confirm.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(history).toBeVisible()
+    await history.getByRole('button', { name: 'Eliminar regla' }).click()
+    await confirm.getByRole('button', { name: 'Eliminar regla' }).click()
+    await expect(history).toBeHidden()
+    await expect(rule).toHaveCount(0)
   })
 
   test('muestra las conexiones desde el registro de proveedores y abre sus paneles', async ({

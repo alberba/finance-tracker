@@ -214,6 +214,8 @@ interface EntityEntryBase {
    * inserting, emitting a second change or hitting the unique index.
    */
   findCreateDuplicate?(userId: string, data: unknown): RowEffect<VersionedEntityRow | undefined>
+  /** What the person reads when an edit lands on another row's unique key; absent means a generic one. */
+  updateDuplicateMessage?: string
   /** Attaches nested relations (trade detail, balances, allocations) to listed rows, batched. */
   attach?(userId: string, rows: readonly unknown[]): RowEffect<readonly unknown[]>
   /** Whether a listed row belongs to a bootstrap year; absent means always included. */
@@ -253,6 +255,7 @@ interface EntityEntry<
   }
   removalChanges?: EntityEntryBase['removalChanges']
   findCreateDuplicate?: EntityEntryBase['findCreateDuplicate']
+  updateDuplicateMessage?: string
   attach?: EntityEntryBase['attach']
   yearFilter?: EntityEntryBase['yearFilter']
   projectExportRow?: EntityEntryBase['projectExportRow']
@@ -459,6 +462,8 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       time: 'time',
       declared: 'declared',
       accountingMonth: 'accountingMonth',
+      subscriptionId: 'subscriptionId',
+      subscriptionChargeDate: 'subscriptionChargeDate',
       operation: 'operation',
     },
     example: {
@@ -475,6 +480,8 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         time: '10:30',
         declared: true,
         accountingMonth: 5,
+        subscriptionId: 'contract-seed-subscription',
+        subscriptionChargeDate: '2026-03-14',
         operation: {
           instrumentId: 'contract-catalog-instrument',
           side: 'buy',
@@ -497,6 +504,8 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         time: '10:30',
         declared: true,
         accountingMonth: 5,
+        subscriptionId: 'contract-seed-subscription',
+        subscriptionChargeDate: '2026-03-14',
         tradeDetail: {
           instrumentId: 'contract-catalog-instrument',
           side: 'buy',
@@ -520,6 +529,8 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
         time: '10:30',
         declared: true,
         month: 5,
+        subscriptionId: 'contract-seed-subscription',
+        subscriptionChargeDate: '2026-03-14',
         symbol: 'VWCE',
         instrumentId: 'contract-catalog-instrument',
         side: 'buy',
@@ -563,6 +574,8 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           time: '12:45',
           declared: false,
           accountingMonth: 7,
+          subscriptionId: 'contract-seed-subscription',
+          subscriptionChargeDate: '2026-03-14',
           tradeDetail: {
             instrumentId: 'contract-catalog-instrument',
             side: 'sell',
@@ -586,6 +599,8 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           time: '12:45',
           declared: false,
           month: 7,
+          subscriptionId: 'contract-seed-subscription',
+          subscriptionChargeDate: '2026-03-14',
           symbol: 'VWCE',
           instrumentId: 'contract-catalog-instrument',
           side: 'sell',
@@ -616,6 +631,19 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       remove: (userId, id, expectedVersion) =>
         transactionsRepository.remove(userId, id, expectedVersion),
     },
+    // A subscription charge is its subscription and its date: a second create of
+    // the same one resolves to the movement already stored, edited or not.
+    findCreateDuplicate: (userId, data) =>
+      Effect.gen(function* () {
+        const { subscriptionId, subscriptionChargeDate } = data as CreateTransactionInput
+        if (!subscriptionId || !subscriptionChargeDate) return undefined
+        const row = yield* transactionsRepository.findBySubscriptionCharge(
+          userId,
+          subscriptionId,
+          subscriptionChargeDate,
+        )
+        return row ? yield* transactionWithTradeDetail(userId, asRow(row)) : undefined
+      }),
     // Deleting a movement reopens (or cancels) the occurrence it fulfilled (#656).
     removalChanges: (userId, transactionId) =>
       Effect.map(pendingMovementsRepository.findByTransaction(userId, transactionId), (row) =>
@@ -652,6 +680,8 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
           if (!accountId || categoryId === undefined || destinationAccountId === undefined) {
             return null
           }
+          // Without its subscription in the backup nothing can charge it again.
+          const subscriptionId = refs.id('subscription', row.subscriptionId) ?? null
           const type = stringOr(row.type, '')
           const operation = yield* decodeBackupOperation(row.operation, refs)
           // #622: an investment without an operation (or its instrument) cannot be created.
@@ -669,6 +699,10 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
             time: optionalString(row.time),
             declared: Boolean(row.declared),
             accountingMonth: asMonth(row.accountingMonth),
+            subscriptionId,
+            subscriptionChargeDate: subscriptionId
+              ? optionalString(row.subscriptionChargeDate)
+              : null,
             operation,
           }
         }),
@@ -1662,6 +1696,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
   userInstrument: {
     collection: 'userInstruments',
     table: userInstruments,
+    updateDuplicateMessage: 'Ese símbolo ya lo usa otro instrumento.',
     // `instrumentId` is the link's column; the catalog definition fields
     // travel nested — they land on the shared catalog row (#622).
     fields: {
@@ -1773,6 +1808,7 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
   wealthSnapshot: {
     collection: 'wealthSnapshots',
     table: wealthSnapshots,
+    updateDuplicateMessage: 'Ya hay un cierre de patrimonio de ese mes.',
     fields: {
       snapshotDate: 'snapshotDate',
       year: 'year',
@@ -2234,6 +2270,10 @@ export function updateEntity(
   expectedVersion: number,
 ): RowEffect<VersionedEntityRow | undefined> {
   return entryFor(entityType).repository.update(userId, entityId, patch as never, expectedVersion)
+}
+
+export function updateDuplicateMessage(entityType: SyncEntityType): string {
+  return entryFor(entityType).updateDuplicateMessage ?? 'Ya existe otra entidad con esos datos.'
 }
 
 export function removeEntity(

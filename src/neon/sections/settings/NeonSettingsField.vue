@@ -5,7 +5,7 @@ import { nextTick, ref, watch } from 'vue'
 // saved value and sends it up with `commit` when the user leaves it or presses
 // Enter. If the parent does not accept the change, the field goes back to the
 // value it was given. With v-model it also follows each keystroke, which is
-// how the add rows keep what is typed before «Añadir».
+// how a new item keeps what is typed before «Añadir».
 const props = withDefaults(
   defineProps<{
     modelValue: string

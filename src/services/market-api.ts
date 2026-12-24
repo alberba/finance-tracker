@@ -10,6 +10,10 @@ import { requestApiJson } from '../lib/client/api-client'
 import { ApiClientError } from '../lib/client/api-error'
 import type { ClientHttp } from '../lib/client/http'
 
+/** The most instruments `/api/market/quotes` answers in one request. */
+const QUOTES_PER_REQUEST = 50
+
+/** The quotes of the instruments with a source; fails only when no request is answered. */
 export const fetchMarketQuotes = (
   instruments: Instrument[],
   fallbackQuotes: Record<string, Quote>,
@@ -20,9 +24,29 @@ export const fetchMarketQuotes = (
   const sourced = instruments.filter((instrument) => instrument.provider)
   if (!sourced.length) return Effect.succeed({})
 
+  const batches: Instrument[][] = []
+  for (let start = 0; start < sourced.length; start += QUOTES_PER_REQUEST) {
+    batches.push(sourced.slice(start, start + QUOTES_PER_REQUEST))
+  }
+  return Effect.partition(batches, (batch) => requestQuotes(batch, fallbackQuotes), {
+    concurrency: 'unbounded',
+  }).pipe(
+    Effect.flatMap(([answered, failed]) =>
+      answered.length ? Effect.succeed(Object.assign({}, ...answered)) : Effect.fail(failed[0]),
+    ),
+  )
+}
+
+function requestQuotes(
+  instruments: Instrument[],
+  fallbackQuotes: Record<string, Quote>,
+): Effect.Effect<Record<string, Quote>, ApiClientError, ClientHttp> {
+  const own = instruments.flatMap(({ id }) =>
+    fallbackQuotes[id] ? [[id, fallbackQuotes[id]] as const] : [],
+  )
   return requestApiJson<{ quotes?: Record<string, Quote> }>('/api/market/quotes', {
     method: 'POST',
-    body: { instruments: sourced, fallbackQuotes },
+    body: { instruments, fallbackQuotes: Object.fromEntries(own) },
     fallbackMessage: 'No se pudieron cargar las cotizaciones',
   }).pipe(Effect.map((body) => body.quotes || {}))
 }

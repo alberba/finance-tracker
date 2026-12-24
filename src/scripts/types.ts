@@ -155,7 +155,7 @@ export type Transaction = Writable<
    * movement or on a template. Templates carry the instrument's catalog id.
    */
   symbol?: string
-  /** Client-side linkage to the subscription that generated this movement; never stored. */
+  /** What identifies a subscription charge: its subscription and the date it fell due. */
   subscriptionId?: string
   subscriptionChargeDate?: string
   /** Generic provenance (provider link and/or confirmed recurring occurrence), derived by the projection (#659). */

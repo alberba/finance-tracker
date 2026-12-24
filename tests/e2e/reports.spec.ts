@@ -267,8 +267,11 @@ test.describe('Mis reportes E2E', () => {
     )
     await page.locator('[data-report-entry="901"]').click()
     await expect(page.getByText('En la demo no se envían comentarios.')).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Tu descripción' })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Descripción en GitHub' })).toBeVisible()
+    const original = page.getByText('Al elegir octubre, el gráfico sigue sumando')
+    await expect(original).toBeHidden()
+    await page.getByText('Lo que enviaste', { exact: true }).click()
+    await expect(original).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Texto actual en GitHub' })).toBeVisible()
     expect(apiCalls).toEqual([])
   })
 

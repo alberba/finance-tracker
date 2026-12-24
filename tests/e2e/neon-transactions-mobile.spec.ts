@@ -90,6 +90,28 @@ test('busca, filtra por tipo y por importe desde «Filtros»', async ({ page, tr
   await expect(section(page).locator('[data-registry-total]')).toHaveText('300,00 €')
 })
 
+test('elegir un mes llega a él aunque quede tras «Ver más»', async ({ page, tracker }) => {
+  await addMovements(page, tracker, [
+    ...Array.from({ length: 120 }, (_, index) => ({
+      id: `e2e-movil-lejos-${index}`,
+      type: 'expense' as const,
+      amount: 1,
+      date: '2026-03-10',
+    })),
+    { id: 'e2e-movil-lejos-enero', type: 'expense', amount: 1, date: '2026-01-10' },
+  ])
+  await searchFor(page, 'e2e-movil-lejos')
+  await expect(tracker.transactionRows).toHaveCount(100)
+  await expect(section(page).getByRole('button', { name: /^Ver más · quedan 21/ })).toBeVisible()
+
+  await section(page)
+    .getByRole('button', { name: /elegir otro mes/ })
+    .click()
+  await sheet(page, 'Elegir mes').getByRole('button', { name: /^ene/ }).click()
+
+  await expect(row(page, 'e2e-movil-lejos-enero')).toBeInViewport()
+})
+
 test('mantiene la posición al pasar de movimientos a ningún resultado y volver', async ({
   page,
   tracker,
