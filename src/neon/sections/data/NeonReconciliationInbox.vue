@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 
 import type { ReconciliationReviewDecision } from '../../../lib/integration-types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useReconciliationStore } from '../../../stores/reconciliation'
+import { useSyncStore } from '../../../stores/sync'
 import NeonButton from '../../ui/NeonButton.vue'
 import NeonCard from '../../ui/NeonCard.vue'
 import { reconciliationReviewViews } from './reconciliation-view-model'
@@ -16,7 +17,8 @@ import { reconciliationReviewViews } from './reconciliation-view-model'
 // nothing to decide, no error and nothing just resolved, there is no block.
 const store = useReconciliationStore()
 const financialStateStore = useFinancialStateStore()
-const { reviews, busyOperationId, error, notice } = storeToRefs(store)
+const { connection, lastCheckedAt } = storeToRefs(useSyncStore())
+const { reviews, busyOperationId, loadError, error, notice } = storeToRefs(store)
 const views = computed(() =>
   reconciliationReviewViews(reviews.value, {
     instruments: financialStateStore.state.instruments,
@@ -25,9 +27,15 @@ const views = computed(() =>
     pendingMovements: financialStateStore.state.pendingMovements,
   }),
 )
+const message = computed(() => error.value || loadError.value)
 const busy = computed(() => busyOperationId.value !== null)
 
-onMounted(() => void store.load())
+onMounted(() => {
+  error.value = ''
+  void store.load()
+})
+// A provider can leave something to decide while Data is open.
+watch([lastCheckedAt, connection], () => void store.load())
 
 function resolve(operationId: string, decision: ReconciliationReviewDecision): void {
   void store.resolve(operationId, decision)
@@ -36,7 +44,7 @@ function resolve(operationId: string, decision: ReconciliationReviewDecision): v
 
 <template>
   <NeonCard
-    v-if="views.length || error || notice"
+    v-if="views.length || message || notice"
     title="Conciliación"
     title-id="data-reconciliation-title"
     data-reconciliation
@@ -53,8 +61,8 @@ function resolve(operationId: string, decision: ReconciliationReviewDecision): v
     <p v-if="views.length" class="text-muted text-note -mt-item">
       Vincula cada operación o crea un movimiento nuevo.
     </p>
-    <p v-if="error" role="alert" class="text-loss text-note" data-reconciliation-error>
-      {{ error }}
+    <p v-if="message" role="alert" class="text-loss text-note" data-reconciliation-error>
+      {{ message }}
     </p>
     <p v-if="notice" role="status" class="text-gain text-note" data-reconciliation-notice>
       {{ notice }}

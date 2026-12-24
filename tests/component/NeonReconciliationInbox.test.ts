@@ -1,10 +1,11 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
 import type { ReconciliationReview } from '../../src/lib/integration-types'
 import NeonReconciliationInbox from '../../src/neon/sections/data/NeonReconciliationInbox.vue'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
+import { useSyncStore } from '../../src/stores/sync'
 
 const review: ReconciliationReview = {
   operation: {
@@ -60,7 +61,7 @@ const review: ReconciliationReview = {
 }
 
 describe('bandeja de conciliación (#664)', () => {
-  let fetchMock: ReturnType<typeof vi.fn>
+  let fetchMock: Mock<(input: unknown, init?: RequestInit) => Promise<Response>>
   let reviewPending: boolean
   let listed: ReconciliationReview
   const mounted: Array<{ unmount(): void }> = []
@@ -209,6 +210,79 @@ describe('bandeja de conciliación (#664)', () => {
     await flushPromises()
 
     expect(wrapper.get('[role="alert"]').text()).toContain('Servicio no disponible.')
+  })
+
+  function mountInbox() {
+    const pinia = createPinia()
+    const wrapper = mount(NeonReconciliationInbox, { global: { plugins: [pinia] } })
+    mounted.push(wrapper)
+    return { wrapper, sync: useSyncStore(pinia) }
+  }
+
+  it('shows an operation that arrives with a sync while it is open', async () => {
+    reviewPending = false
+    const { wrapper, sync } = mountInbox()
+    await flushPromises()
+    expect(wrapper.find('[data-reconciliation]').exists()).toBe(false)
+
+    reviewPending = true
+    sync.lastCheckedAt = 1
+    await flushPromises()
+
+    expect(wrapper.find('[data-reconciliation-item="op-review"]').exists()).toBe(true)
+  })
+
+  it('stays silent without connection and loads when it comes back', async () => {
+    const online = fetchMock.getMockImplementation()!
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+    const { wrapper, sync } = mountInbox()
+    sync.connection = 'offline'
+    await flushPromises()
+    expect(wrapper.find('[data-reconciliation]').exists()).toBe(false)
+
+    fetchMock.mockImplementation(online)
+    sync.connection = 'online'
+    await flushPromises()
+
+    expect(wrapper.find('[data-reconciliation-item="op-review"]').exists()).toBe(true)
+  })
+
+  it('keeps the reason a decision failed when the next sync reloads the list', async () => {
+    const { wrapper, sync } = mountInbox()
+    await flushPromises()
+    const serve = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (input: unknown, init?: RequestInit) =>
+      init?.method === 'POST'
+        ? Response.json({ error: 'La operación ha cambiado.' }, { status: 409 })
+        : serve(input, init),
+    )
+    await wrapper.get('[data-reconcile-create="op-review"]').trigger('click')
+    await flushPromises()
+    sync.lastCheckedAt = 2
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toBe('La operación ha cambiado.')
+  })
+
+  it('does not bring back a resolved operation when an older list arrives late', async () => {
+    const { wrapper, sync } = mountInbox()
+    await flushPromises()
+    const serve = fetchMock.getMockImplementation()!
+    let answerLate!: (response: Response) => void
+    fetchMock.mockImplementationOnce(
+      () => new Promise<Response>((resolve) => (answerLate = resolve)),
+    )
+    sync.lastCheckedAt = 3
+    await flushPromises()
+    fetchMock.mockImplementation(serve)
+    await wrapper.get('[data-reconcile-create="op-review"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-reconciliation-item="op-review"]').exists()).toBe(false)
+
+    answerLate(Response.json({ reviews: [review] }))
+    await flushPromises()
+
+    expect(wrapper.find('[data-reconciliation-item="op-review"]').exists()).toBe(false)
   })
 
   it('offers only to keep the Movement of an operation that is already linked', async () => {

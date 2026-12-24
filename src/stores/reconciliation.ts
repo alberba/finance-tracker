@@ -17,11 +17,17 @@ import { useSyncStore } from './sync'
  */
 export const useReconciliationStore = defineStore('reconciliation', () => {
   const reviews = shallowRef<ReconciliationReview[]>([])
-  const loading = ref(false)
   const loaded = ref(false)
   const busyOperationId = ref<string | null>(null)
+  /** Why the list could not be read; `error` is why a decision was not applied. */
+  const loadError = ref('')
   const error = ref('')
   const notice = ref('')
+
+  // Reads overlap (every finished sync asks for one): an answer older than the
+  // last one applied, or than the last decision, must not bring a row back.
+  let requested = 0
+  let applied = 0
 
   async function load(): Promise<void> {
     if (isDemoMode()) {
@@ -29,19 +35,27 @@ export const useReconciliationStore = defineStore('reconciliation', () => {
       loaded.value = true
       return
     }
-    if (loading.value) return
-    loading.value = true
-    error.value = ''
+    const sync = useSyncStore()
+    // Offline there is nothing to ask; whoever shows the list asks again later.
+    if (sync.connection === 'offline') {
+      loadError.value = ''
+      return
+    }
+    const request = ++requested
     try {
-      reviews.value = await runClientHttp(listReconciliationReviews())
+      const listed = await runClientHttp(listReconciliationReviews())
+      if (request < applied) return
+      applied = request
+      reviews.value = listed
+      loadError.value = ''
       loaded.value = true
     } catch (failure) {
-      error.value =
+      if (request < applied || (sync.connection as string) === 'offline') return
+      applied = request
+      loadError.value =
         failure instanceof Error
           ? failure.message
           : 'No se pudieron cargar las operaciones pendientes.'
-    } finally {
-      loading.value = false
     }
   }
 
@@ -58,6 +72,7 @@ export const useReconciliationStore = defineStore('reconciliation', () => {
       await sync.flush()
       await runClientHttp(resolveReconciliationReview(operationId, decision))
       await sync.refreshFromServer().catch(() => undefined)
+      applied = requested + 1
       reviews.value = reviews.value.filter((review) => review.operation.id !== operationId)
       notice.value = 'Operación conciliada.'
       await load()
@@ -73,7 +88,7 @@ export const useReconciliationStore = defineStore('reconciliation', () => {
 
   return {
     reviews,
-    loading,
+    loadError,
     loaded,
     busyOperationId,
     error,
