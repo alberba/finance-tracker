@@ -30,10 +30,11 @@ import {
   formatSignedMoney,
   formatUnitPrice,
 } from '../../../lib/format'
+import { isProviderGoverned } from '../../../domain/transactions/provenance'
 import { providerDisplayName } from '../../providers'
 import { ALL_MONTHS, type Month } from '../../../lib/month'
 import { parseMoneyInput, round2 } from '../../../lib/number'
-import { categoryNameOf as resolveCategoryName } from '../../../lib/categories'
+import { categoryById, categoryNameOf as resolveCategoryName } from '../../../lib/categories'
 import {
   TRANSACTION_TYPES,
   type Category,
@@ -200,6 +201,8 @@ function movementAmount(tx: Transaction, currency = 'EUR'): string {
 function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`
 }
+
+const LIST = new Intl.ListFormat('es')
 
 function shiftDay(iso: string, days: number): string {
   const date = new Date(`${iso}T00:00:00Z`)
@@ -792,4 +795,36 @@ export function bulkCategoryType(
   if (newType) return newType
   const types = new Set(selected.map((tx) => tx.type))
   return types.size === 1 ? [...types][0] : null
+}
+
+/**
+ * What the selected movements lose when their type changes to `newType`, for
+ * the bulk bar to say before applying; empty when they lose nothing. Imported
+ * movements never change, so they do not count.
+ */
+export function bulkTypeLosses(
+  selected: readonly Transaction[],
+  newType: TransactionType | '',
+  newCategoryId: string,
+  categories: readonly Category[],
+): string {
+  if (!newType) return ''
+  const editable = selected.filter((tx) => !isProviderGoverned(tx))
+  const uncategorized = newCategoryId
+    ? 0
+    : editable.filter((tx) => {
+        const category = categoryById(categories, tx.categoryId)
+        return category !== null && category.kind !== newType
+      }).length
+  const changing = editable.filter((tx) => tx.type !== newType)
+  const trades = changing.filter((tx) => isTrade(tx.type)).length
+  const transfers = changing.filter((tx) => isTransfer(tx.type)).length
+  const lost = [
+    uncategorized && plural(uncategorized, 'categoría', 'categorías'),
+    trades && plural(trades, 'operación de inversión', 'operaciones de inversión'),
+    transfers && plural(transfers, 'cuenta de destino', 'cuentas de destino'),
+  ].filter((part) => typeof part === 'string')
+  if (!lost.length) return ''
+  const total = uncategorized + trades + transfers
+  return `${total === 1 ? 'Se perderá' : 'Se perderán'} ${LIST.format(lost)}.`
 }

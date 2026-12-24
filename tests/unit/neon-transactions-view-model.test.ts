@@ -5,6 +5,7 @@ import type { Month } from '../../src/lib/month'
 import {
   buildLedgerMonths,
   bulkCategoryType,
+  bulkTypeLosses,
   categoryBreakdown,
   dayLabel,
   extraMatcher,
@@ -22,7 +23,7 @@ import {
   subscriptionRows,
   subscriptionsSummary,
 } from '../../src/neon/sections/transactions/subscriptions-view-model'
-import type { Subscription, Transaction, TransactionType } from '../../src/scripts/types'
+import type { Category, Subscription, Transaction, TransactionType } from '../../src/scripts/types'
 
 function tx(
   id: string,
@@ -362,6 +363,31 @@ describe('selection', () => {
     expect(bulkCategoryType(rows, '')).toBeNull()
     expect(bulkCategoryType(rows, 'investment')).toBe('investment')
     expect(bulkCategoryType(rows.slice(0, 1), '')).toBe('expense')
+  })
+
+  it('says what the movements lose with the new type, leaving out the imported ones', () => {
+    const categories: Category[] = [
+      { id: 'Súper', kind: 'expense', name: 'Súper', sortOrder: 0 },
+      { id: 'Nómina', kind: 'income', name: 'Nómina', sortOrder: 0 },
+    ]
+    const provenance = { provider: 'bitvavo' } as Transaction['provenance']
+    const selected = [
+      ...rows,
+      tx('nómina con categoría de gasto', '2026-10-08', 'income', 900, { categoryId: 'Súper' }),
+      tx('compra', '2026-10-07', 'investment', 100, { categoryId: null }),
+      tx('hucha', '2026-10-06', 'saving', 50, { categoryId: null }),
+      tx('importada', '2026-10-05', 'investment', 10, { provenance }),
+    ]
+    const losses = (type: TransactionType | '', categoryId = '') =>
+      bulkTypeLosses(selected, type, categoryId, categories)
+
+    expect(losses('income')).toBe(
+      'Se perderán 2 categorías, 1 operación de inversión y 1 cuenta de destino.',
+    )
+    expect(losses('income', 'Nómina')).toBe(
+      'Se perderán 1 operación de inversión y 1 cuenta de destino.',
+    )
+    expect(losses('')).toBe('')
   })
 })
 
