@@ -66,6 +66,35 @@ it('si el guardado local falla, el panel sigue abierto con lo escrito y deja rei
   expect(open.value).toBe(false)
 })
 
+it('la categoría que llega con el panel abierto queda elegida y la regla se puede crear', async () => {
+  useFinancialStateStore().commitState((draft) => {
+    draft.categories = []
+  })
+  const { button, field } = openPanel()
+  await field('description').setValue('Alquiler')
+  await field('amount').setValue('800')
+  useFinancialStateStore().commitState((draft) => {
+    draft.categories = [{ id: 'piso', kind: 'expense', name: 'Piso', sortOrder: 0 }]
+  })
+  await flushPromises()
+
+  expect(field('category').element.value).toBe('piso')
+  expect(button('Crear regla').element.disabled).toBe(false)
+})
+
+it('con una sola cuenta, el ahorro dice que falta otra a la que llevarlo', async () => {
+  useFinancialStateStore().commitState((draft) => {
+    draft.accounts = draft.accounts.slice(0, 1)
+  })
+  const { wrapper, button } = openPanel()
+  await button('Ahorro').trigger('click')
+
+  expect(wrapper.get('[name="destinationAccountId"]').text()).toBe(
+    'Necesitas otra cuenta de efectivo',
+  )
+  expect(button('Crear regla').element.disabled).toBe(true)
+})
+
 it('enviar dos veces seguidas crea una sola regla', async () => {
   const { field, submit } = openPanel()
   await field('description').setValue('Alquiler')

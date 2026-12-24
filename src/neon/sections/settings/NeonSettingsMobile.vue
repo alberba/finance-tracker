@@ -369,7 +369,7 @@ function newRule(): void {
           v-for="tab in CATEGORY_TABS"
           :key="tab.kind"
           type="button"
-          class="rounded-pill text-note px-sibling min-h-9 font-extrabold pointer-coarse:min-h-11"
+          class="rounded-pill text-note px-item min-h-9 font-extrabold pointer-coarse:min-h-11"
           :class="[PRESS, tab.kind === categoryTab ? 'bg-sel-bg text-sel-text' : 'text-soft']"
           :aria-pressed="tab.kind === categoryTab"
           @click="categoryTab = tab.kind"

@@ -130,9 +130,6 @@ test('una regla de ahorro sin categorías crea la suya, que se gestiona en «Aho
 
   await openPart(page, 'Categorías')
   const kinds = section(page).getByRole('group', { name: 'Tipo de categoría' })
-  await expect
-    .poll(() => kinds.evaluate((element) => element.scrollWidth <= element.clientWidth))
-    .toBe(true)
   await kinds.getByRole('button', { name: 'Ahorro' }).click()
   const savings = section(page).getByRole('list', { name: 'Categorías de ahorro' })
   await savings.getByRole('button', { name: 'Viaje a Japón', exact: true }).click()

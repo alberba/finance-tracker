@@ -64,7 +64,9 @@ function settle(): void {
     form.destinationAccountId = destinations.value[0]?.id ?? ''
   }
 }
-watch(() => [form.type, form.accountId], settle)
+// The lists also change with the panel open: another tab adds a category, or
+// this one when the rule could not be saved after its new category.
+watch([() => form.type, () => form.accountId, categories, destinations], settle)
 
 watch(
   open,
@@ -116,8 +118,6 @@ async function save(): Promise<void> {
   })
   saving.value = false
   if (created) open.value = false
-  // The new category may exist even though its rule could not be saved.
-  else settle()
 }
 
 const fieldClass =
@@ -205,6 +205,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
       <label v-if="needsDestination" :class="labelClass">
         Cuenta destino
         <select v-model="form.destinationAccountId" name="destinationAccountId" :class="fieldClass">
+          <option v-if="!destinations.length" value="">Necesitas otra cuenta de efectivo</option>
           <option v-for="account in destinations" :key="account.id" :value="account.id">
             {{ account.name }}
           </option>

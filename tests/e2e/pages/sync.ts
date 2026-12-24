@@ -47,19 +47,3 @@ export async function blockSyncApi(page: Page): Promise<() => Promise<void>> {
     for (const endpoint of endpoints) await page.unroute(endpoint, block)
   }
 }
-
-/** Makes every write to the browser's storage fail, as a full disk does; returns how to undo it. */
-export async function breakLocalWrites(page: Page): Promise<() => Promise<void>> {
-  const original = await page.evaluateHandle(() => {
-    const transaction = IDBDatabase.prototype.transaction
-    IDBDatabase.prototype.transaction = function (stores, mode, options) {
-      if (mode === 'readwrite') throw new DOMException('Sin espacio', 'QuotaExceededError')
-      return transaction.call(this, stores, mode, options)
-    }
-    return transaction
-  })
-  return () =>
-    original.evaluate((transaction) => {
-      IDBDatabase.prototype.transaction = transaction
-    })
-}

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
-import { breakLocalWrites, expectSyncCommand } from './pages/sync'
+import { expectSyncCommand } from './pages/sync'
 
 /**
  * Configuración (#443), desktop. The seed brings its accounts, so the journeys edit those.
@@ -211,28 +211,6 @@ test.describe('Configuración', () => {
     await confirm.getByRole('button', { name: 'Eliminar regla' }).click()
     await expect(history).toBeHidden()
     await expect(rule).toHaveCount(0)
-  })
-
-  test('si el navegador no puede guardar la regla, el panel conserva lo escrito', async ({
-    page,
-    tracker,
-  }) => {
-    await tracker.openSettings()
-    await section(page).getByRole('button', { name: 'Añadir regla' }).click()
-    const panel = page.getByRole('dialog', { name: 'Nueva regla' })
-    await panel.getByLabel('Descripción').fill('Alquiler')
-    await panel.getByLabel('Importe').fill('800')
-
-    const restoreStorage = await breakLocalWrites(page)
-    await panel.getByRole('button', { name: 'Crear regla' }).click()
-    await expect(page.getByText(/No se pudo encolar el cambio/)).toBeVisible()
-    await expect(panel.getByLabel('Descripción')).toHaveValue('Alquiler')
-    await expect(panel.getByLabel('Importe')).toHaveValue('800')
-
-    await restoreStorage()
-    await panel.getByRole('button', { name: 'Crear regla' }).click()
-    await expect(panel).toBeHidden()
-    await expect(tracker.recurringRuleRows.filter({ hasText: 'Alquiler' })).toHaveCount(1)
   })
 
   test('muestra las conexiones desde el registro de proveedores y abre sus paneles', async ({
