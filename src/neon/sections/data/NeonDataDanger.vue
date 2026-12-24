@@ -71,9 +71,6 @@ async function deleteAll(revision: number): Promise<void> {
       <h2 id="data-danger-title" class="text-block-title font-sans font-extrabold">
         Zona peligrosa
       </h2>
-      <p v-if="!confirming" class="text-muted text-note">
-        Empezar de cero descarga una copia y borra todos tus datos.
-      </p>
     </div>
 
     <NeonButton v-if="!confirming" id="start-fresh" danger class="@max-lg:w-full" @click="open">
