@@ -204,3 +204,23 @@ test('lo gastado es una sola cifra, la de Inicio, también con lo fechado más a
     '140,00 €',
   )
 })
+
+test.describe('al cambiar de año', () => {
+  test.use({ fixedTime: '2027-01-05T12:00:00Z' })
+
+  test('el alta abierta en Nochevieja conserva su fecha sin llamarla «Hoy»', async ({
+    page,
+    tracker,
+  }) => {
+    await page.clock.setFixedTime(new Date('2026-12-31T12:00:00Z'))
+    await tracker.goto()
+    await tracker.openEntrySheet()
+    const sheet = page.getByRole('dialog', { name: 'Nuevo movimiento' })
+    await expect(sheet.getByText('Hoy, 31 de diciembre')).toBeVisible()
+
+    await page.clock.setFixedTime(new Date('2027-01-01T12:00:00Z'))
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(sheet.getByText('Jueves, 31 de diciembre')).toBeVisible()
+    await expect(sheet.getByText(/Hoy/)).toHaveCount(0)
+  })
+})
