@@ -280,22 +280,36 @@ describe('NeonMovementDetail: procedencia y edición local (#664)', () => {
     return wrapper
   }
 
-  it('shows double provenance, planned vs executed values and the remote operation', () => {
+  it('shows double provenance and, unfolded because they differ, planned vs executed values and the link', () => {
     const movement = seedProviderMovement()
     const wrapper = mountRead(movement)
 
-    expect(wrapper.get('[data-provenance-badge="recurring"]').text()).toBe('Recurrente')
+    expect(wrapper.get('[data-provenance-badge="recurring"]').text()).toBe('Recurrente · Cumplida')
     expect(wrapper.get('[data-provenance-badge="provider"]').text()).toBe('Bitvavo')
-    expect(wrapper.get('[data-occurrence-rule]').text()).toBe('Compra BTC recurrente')
-    expect(wrapper.get('[data-occurrence-status]').text()).toBe('Cumplida')
     const amountRow = wrapper.get('[data-comparison-row="Importe"]').text()
     expect(amountRow).toContain('100,00')
     expect(amountRow).toContain('101,00')
-    const remote = wrapper.get('[data-remote-operation]').text()
-    expect(remote).toContain('Bitvavo')
-    expect(remote).toContain('ext-1')
-    expect(remote).toContain('Compra')
-    expect(remote).toContain('2')
+    const details = wrapper.get('details')
+    expect(details.element.open).toBe(true)
+    expect(details.text()).toContain('Datos de Bitvavo')
+    expect(details.text()).toContain('Compra BTC recurrente')
+    expect(details.text()).toContain('ext-1')
+  })
+
+  it('folds the plan while it matches what was executed', () => {
+    seedProviderMovement()
+    const store = useFinancialStateStore()
+    store.commitState((draft) => {
+      Object.assign(draft.pendingMovements[0], {
+        occurrenceDate: '2026-03-12',
+        amount: 101,
+        units: 2,
+        unitPrice: 50,
+      })
+    })
+    const wrapper = mountRead(store.transactions[0])
+
+    expect(wrapper.get('details').element.open).toBe(false)
   })
 
   it('keeps financial fields locked while description, category, declared and month remain editable', async () => {

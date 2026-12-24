@@ -753,17 +753,15 @@ test('shows fulfilled recurring provenance, local editable fields and rule histo
     await row.click()
     const detail = bitvavo.tracker.transactionDetail('Compra BTC recurrente')
     await expect(detail).toBeVisible()
-    await expect(detail.locator('[data-provenance-badge="recurring"]')).toHaveText('Recurrente')
+    await expect(detail.locator('[data-provenance-badge="recurring"]')).toHaveText(
+      'Recurrente · Cumplida',
+    )
     await expect(detail.locator('[data-provenance-badge="provider"]')).toHaveText('Bitvavo')
-    await expect(detail.locator('[data-occurrence-rule]')).toContainText('Compra BTC recurrente')
-    await expect(detail.locator('[data-occurrence-status]')).toHaveText('Cumplida')
     const comparison = detail.locator('[data-comparison-row="Importe"]')
     await expect(comparison).toContainText('7,50')
     await expect(comparison).toContainText('6,85')
-    await expect(detail.locator('[data-remote-operation]')).toContainText('Bitvavo')
-    await expect(detail.locator('[data-remote-operation]')).toContainText(
-      recurringPurchase.transactionId,
-    )
+    const provider = detail.getByRole('group').filter({ hasText: 'Datos de Bitvavo' })
+    await expect(provider).toContainText(recurringPurchase.transactionId)
     await detail.locator('[data-provenance-badge="recurring"]').click()
     const historyFromMovement = page.getByRole('dialog', { name: 'Historial de la regla' })
     await expect(historyFromMovement).toBeVisible()

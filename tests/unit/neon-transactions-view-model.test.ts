@@ -294,12 +294,7 @@ describe('movement detail', () => {
         { label: '28 de septiembre de 2026', value: '−97,40 €' },
       ],
     })
-    expect(detail.fields.map((field) => field.label)).toEqual([
-      'Fecha',
-      'Cuenta',
-      'Categoría',
-      'Tipo',
-    ])
+    expect(detail.fields.map((field) => field.label)).toEqual(['Fecha', 'Cuenta', 'Categoría'])
   })
 
   it.each([
@@ -366,7 +361,6 @@ describe('movement detail', () => {
       { label: 'Cuenta origen', value: 'Cuenta nómina' },
       { label: 'Cuenta destino', value: 'Tarjeta' },
       { label: 'Categoría', value: 'Súper' },
-      { label: 'Tipo', value: 'Ahorro' },
       { label: 'Cuenta en el mes', value: 'Octubre' },
     ])
   })

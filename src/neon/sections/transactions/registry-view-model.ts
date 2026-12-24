@@ -28,6 +28,7 @@ import {
   formatPercent,
   formatShortDate,
   formatSignedMoney,
+  formatStamp,
   formatUnitPrice,
 } from '../../../lib/format'
 import { providerDisplayName } from '../../providers'
@@ -505,10 +506,7 @@ export function movementDetail(
   if (isTransfer(tx.type) && tx.destinationAccountId) {
     fields.push({ label: 'Cuenta destino', value: context.accountName(tx.destinationAccountId) })
   }
-  fields.push(
-    { label: 'Categoría', value: categoryName(tx, context.categories) },
-    { label: 'Tipo', value: TYPE_LABEL[tx.type] },
-  )
+  fields.push({ label: 'Categoría', value: categoryName(tx, context.categories) })
   if (isTrade(tx.type)) {
     if (tx.destinationAccountId) {
       fields.push({
@@ -546,6 +544,9 @@ export function movementDetail(
   const dateMonth = Number(tx.date.slice(5, 7))
   if (dateMonth && dateMonth !== Number(tx.month)) {
     fields.push({ label: 'Cuenta en el mes', value: formatMonthName(tx.month) })
+  }
+  if (isTrade(tx.type) || tx.declared) {
+    fields.push({ label: 'Declarado', value: tx.declared ? 'Sí' : 'No' })
   }
 
   let budget: BudgetUse | null = null
@@ -607,20 +608,12 @@ export interface MovementProvenanceView {
   recurring: boolean
   occurrenceId: string | null
   ruleId: string | null
-  ruleName: string | null
-  occurrenceDate: string | null
   occurrenceStatus: string | null
   comparison: ProvenanceComparisonRow[]
-  remote: {
-    externalId: string | null
-    side: string | null
-    units: string
-    unitPrice: string
-    fee: string
-    total: string
-    reason: string | null
-    linkedAt: string | null
-  } | null
+  /** What was planned is not what was executed. */
+  deviates: boolean
+  /** The rule it comes from and how it is linked to the provider. */
+  links: DetailField[]
 }
 
 export interface ProvenanceContext {
@@ -652,7 +645,7 @@ function ruleSnapshotOf(occurrence: PendingMovement | null): { id?: string; name
 /**
  * Generic provenance of one movement (#664): provider name from the registry,
  * linked recurring occurrence and rule, planned vs executed values and the
- * remote operation. Pure; the detail composes it without provider branches.
+ * link to the provider. Pure; the detail composes it without provider branches.
  */
 export function movementProvenanceView(
   tx: Transaction,
@@ -679,8 +672,8 @@ export function movementProvenanceView(
   if (occurrence) {
     comparison.push({
       label: 'Fecha',
-      planned: formatLongDate(occurrence.occurrenceDate),
-      executed: formatLongDate(tx.date),
+      planned: formatShortDate(occurrence.occurrenceDate),
+      executed: formatShortDate(tx.date),
     })
     comparison.push({
       label: 'Importe',
@@ -706,31 +699,24 @@ export function movementProvenanceView(
       })
     }
   }
-  const remote = provenance.provider
-    ? {
-        externalId: provenance.externalId ?? null,
-        side: tx.side === 'sell' ? 'Venta' : tx.side === 'buy' ? 'Compra' : null,
-        units: tx.units != null ? formatDecimal(tx.units) : '—',
-        unitPrice: tx.unitPrice != null ? formatUnitPrice(tx.unitPrice, currency) : '—',
-        fee: tx.fee != null ? formatMoney(tx.fee, currency) : '—',
-        total: executedTotal,
-        reason: provenance.reason ?? null,
-        linkedAt: provenance.linkedAt ?? null,
-      }
-    : null
+  const links = [
+    { label: 'Regla', value: ruleName },
+    { label: 'Identificador', value: provenance.externalId },
+    { label: 'Vínculo', value: provenance.reason },
+    { label: 'Vinculado', value: provenance.linkedAt && formatStamp(provenance.linkedAt) },
+  ].flatMap(({ label, value }) => (value ? [{ label, value }] : []))
   return {
     providerId,
     providerName,
     recurring: Boolean(provenance.recurring),
     occurrenceId: occurrence?.id ?? tx.occurrenceId ?? null,
     ruleId,
-    ruleName,
-    occurrenceDate: occurrence?.occurrenceDate ?? null,
     occurrenceStatus: occurrence
       ? (OCCURRENCE_STATUS_LABEL[occurrence.status] ?? occurrence.status)
       : null,
     comparison,
-    remote,
+    deviates: comparison.some((row) => row.planned !== '—' && row.planned !== row.executed),
+    links,
   }
 }
 
