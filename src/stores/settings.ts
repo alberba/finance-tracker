@@ -32,6 +32,7 @@ import { accountsOfKind } from '../lib/accounts'
 import { categoriesOfKind } from '../lib/categories'
 import type { Account, AccountKind, BudgetType, Category, State } from '../scripts/types'
 import { parseFloatSafe, round2, slug } from '../scripts/utils'
+import { confirmSaved } from './confirm-saved'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
 
@@ -99,21 +100,6 @@ export const useSettingsStore = defineStore('settings', () => {
   const { showToast } = useToast()
 
   const viewModel = computed(() => buildSettingsViewModel(financialStateStore.state))
-
-  /**
-   * Waits for a change the State already shows to be in the local queue, and only then says it is
-   * saved. If it could not be queued, the user is told and sees again what is saved.
-   */
-  async function confirmSaved(
-    published: Promise<boolean>,
-    message: { saved?: string; failed: string },
-  ): Promise<boolean> {
-    const saved = await published
-    if (!saved) await useSyncStore().repaintSaved()
-    const notice = saved ? message.saved : message.failed
-    if (notice) showToast(notice)
-    return saved
-  }
 
   /** Publishes a category the State already shows as added. */
   function confirmCreatedCategory(category: Category, saved?: string): Promise<boolean> {

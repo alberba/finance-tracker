@@ -52,7 +52,10 @@ export function useReviewSession() {
   const applied = computed(
     () => !!position.value && screens.reviewed?.month === position.value.closed,
   )
-  const canApply = computed(() => from.value !== null && changes.value.length > 0 && !applied.value)
+  const saving = ref(false)
+  const canApply = computed(
+    () => from.value !== null && changes.value.length > 0 && !applied.value && !saving.value,
+  )
   /** Categories whose suggestion is a change. */
   const exceptions = computed(() =>
     categories.value.filter((category) => category.suggestion.mode !== 'keep'),
@@ -108,29 +111,33 @@ export function useReviewSession() {
     return mode === 'up' || mode === 'down'
   }
 
-  function apply(): void {
+  /** False when the changes were not saved. */
+  async function apply(): Promise<boolean> {
     const start = from.value
     const current = position.value
-    if (!start || !current || !canApply.value) return
+    if (!start || !current || !canApply.value) return false
     const writes = applyPlan(rows.value, changes.value, start)
-    budgetStore.saveBudgetPlans(
+    saving.value = true
+    const saved = await budgetStore.saveBudgetPlans(
       writes.map(({ categoryId, after }) => ({ categoryId, plan: after })),
       current.year,
     )
+    saving.value = false
+    if (!saved) return false
     screens.reviewed = {
       month: current.closed,
       summary: `Cambios aplicados a ${applyRange(start)}`,
-      undo() {
-        undoPlanWrites(writes, current.year)
-        screens.reviewed = null
+      async undo() {
+        if (await undoPlanWrites(writes, current.year)) screens.reviewed = null
       },
     }
+    return true
   }
 
   /** Takes every suggestion as it is, and applies the result. */
   function acceptAll(): void {
     for (const category of exceptions.value) pick(category, category.suggestion.mode)
-    apply()
+    void apply()
   }
 
   function undo(): void {

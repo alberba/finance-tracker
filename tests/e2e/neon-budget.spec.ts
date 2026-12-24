@@ -3,7 +3,7 @@ import { ALL_MONTHS, type Month } from '../../src/lib/month'
 import { seedHistory, seedReviewInOrder } from './budget-review'
 import { test, expect } from './fixtures'
 import type { FinanceTrackerPage } from './pages/FinanceTrackerPage'
-import { blockSyncApi, expectSyncCommand } from './pages/sync'
+import { blockSyncApi, breakLocalWrites, expectSyncCommand } from './pages/sync'
 import { editScenarioState, readScenarioState } from './seed-sync'
 
 /**
@@ -203,6 +203,64 @@ test.describe('Presupuesto', () => {
     await fold.click()
     await expect(fold).toHaveAttribute('aria-expanded', 'false')
     await expect(heading('Regalo')).toBeVisible()
+  })
+
+  test('un presupuesto que no se pudo guardar no se da por guardado y se puede reintentar', async ({
+    page,
+    tracker,
+  }) => {
+    await resetCategory(page, tracker, 'Regalo', { plan: 100 })
+    await section(page)
+      .getByRole('button', { name: /Preparar abril$/ })
+      .click()
+    const amount = section(page).getByRole('textbox', { name: 'Regalo en abril, en euros' })
+    await amount.fill('175')
+    const save = section(page).getByRole('button', { name: 'Guardar presupuesto' })
+    const confirmation = section(page).getByText('Guardado para abril.')
+
+    const notSaved = page
+      .locator('#toast')
+      .filter({ hasText: 'No se pudo guardar el presupuesto. Inténtalo de nuevo.' })
+    const restore = await breakLocalWrites(page)
+    await save.click()
+    await expect(notSaved).toBeVisible()
+    await expect(confirmation).toHaveCount(0)
+    await expect(amount).toHaveValue(/^175/)
+
+    await restore()
+    const saved = expectSyncCommand(
+      page,
+      (command) => 'entityType' in command && command.entityType === 'budgetEntry',
+    )
+    await save.click()
+    await saved
+    await expect(confirmation).toBeVisible()
+
+    await tracker.reload()
+    await tracker.openBudget()
+    await section(page).getByRole('button', { name: 'Ver el año' }).click()
+    const cell = 'Presupuesto de Regalo en abril'
+    const limit = section(page).getByRole('button', { name: cell, exact: true })
+    await expect(limit).toContainText('175')
+
+    await breakLocalWrites(page)
+    await limit.click()
+    const field = section(page).getByRole('textbox', { name: cell, exact: true })
+    await field.fill('190')
+    await field.press('Enter')
+    await expect(notSaved).toBeVisible()
+    await expect(field).toHaveValue('190')
+    await field.press('Escape')
+    await expect(limit).toContainText('175')
+
+    await expect(notSaved).toBeHidden()
+    await section(page).getByRole('button', { name: 'Plan de Regalo para el año' }).click()
+    const panel = page.getByRole('dialog', { name: 'Regalo' })
+    const december = panel.getByRole('textbox', { name: 'Presupuesto de Regalo en diciembre' })
+    await december.fill('250')
+    await panel.getByRole('button', { name: 'Guardar plan' }).click()
+    await expect(notSaved).toBeVisible()
+    await expect(december).toHaveValue('250')
   })
 
   test('planifica los doce meses de una categoría desde su panel', async ({ page, tracker }) => {

@@ -1,8 +1,8 @@
 import { ALL_MONTHS, atMonth, type Month } from '../lib/month'
+import { Effect } from 'effect'
 import { defineStore } from 'pinia'
 import { computed } from 'vue'
 
-import { useToast } from '../composables/useToast'
 import { useToday } from '../composables/useToday'
 import { buildBudgetViewModel } from '../domain/budget/view-model'
 import { budgetCellKey, plannedAmount, upsertBudgetCell } from '../lib/budget-cells'
@@ -10,12 +10,14 @@ import { categoriesOfKind, categoryNameOf } from '../lib/categories'
 import { publishBudgetCells, publishBudgetCellSet } from '../lib/client/budget-write'
 import type { BudgetCell, Category } from '../scripts/types'
 import { round2 } from '../scripts/utils'
+import { confirmSaved } from './confirm-saved'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
 
+const NOT_SAVED = 'No se pudo guardar el presupuesto. Inténtalo de nuevo.'
+
 export const useBudgetStore = defineStore('budget', () => {
   const financialStateStore = useFinancialStateStore()
-  const { showToast } = useToast()
 
   const today = useToday()
 
@@ -25,8 +27,30 @@ export const useBudgetStore = defineStore('budget', () => {
     return categoriesOfKind(financialStateStore.state.categories, type)
   }
 
-  /** Fixes one cell's amount: the year travels in the intention (#609). */
-  function updateBudgetValue(categoryId: string, year: number, month: Month, value: number): void {
+  /** Publishes cells the State already shows; false, after telling the user, when they could not be queued. */
+  function confirmCells(
+    cells: readonly BudgetCell[],
+    publication: ReturnType<typeof publishBudgetCells>,
+    saved?: string,
+  ): Promise<boolean> {
+    return confirmSaved(
+      useSyncStore().publishShown(
+        'budgetCells',
+        cells.map((cell) => budgetCellKey(cell.categoryId, cell.year, cell.month)),
+        publication.pipe(Effect.as(true)),
+        false,
+      ),
+      { saved, failed: NOT_SAVED },
+    )
+  }
+
+  /** Fixes one cell's amount: the year travels in the intention (#609). False when it was not saved. */
+  function updateBudgetValue(
+    categoryId: string,
+    year: number,
+    month: Month,
+    value: number,
+  ): Promise<boolean> {
     const cell = { categoryId, year, month, amount: round2(value) }
     financialStateStore.commitState((draft) => {
       draft.budgetCells = upsertBudgetCell(draft.budgetCells, cell)
@@ -37,24 +61,23 @@ export const useBudgetStore = defineStore('budget', () => {
     // category id is the one the cell already carries (#624); its create,
     // if still landing in the queue, is awaited inside the intention so
     // the cell does not overtake it.
-    void useSyncStore().publishShown(
-      'budgetCells',
-      [budgetCellKey(categoryId, year, month)],
+    return confirmCells(
+      [cell],
       publishBudgetCellSet(categoryId, year, month, cell.amount, financialStateStore.currency),
-      undefined,
     )
   }
 
   /**
    * Whole-year plans of several categories at once: one commit, and the months that changed queued
    * together. `plan` is indexed from January (month 1 at index 0). With `onlyIfMissing`, a month
-   * another device already wrote keeps its amount.
+   * another device already wrote keeps its amount. `saved` is the notice once queued. False when
+   * they were not saved.
    */
   function saveBudgetPlans(
     plans: readonly { categoryId: string; plan: readonly number[] }[],
     year: number,
-    options: { onlyIfMissing?: boolean } = {},
-  ): void {
+    { saved, ...options }: { onlyIfMissing?: boolean; saved?: string } = {},
+  ): Promise<boolean> {
     const cells: BudgetCell[] = []
     financialStateStore.commitState((draft) => {
       for (const { categoryId, plan } of plans) {
@@ -67,20 +90,21 @@ export const useBudgetStore = defineStore('budget', () => {
         }
       }
     })
-    if (!cells.length) return
-    void useSyncStore().publishShown(
-      'budgetCells',
-      cells.map((cell) => budgetCellKey(cell.categoryId, cell.year, cell.month)),
-      publishBudgetCells(cells, financialStateStore.currency, options),
-      undefined,
+    return confirmCells(
+      cells,
+      cells.length ? publishBudgetCells(cells, financialStateStore.currency, options) : Effect.void,
+      saved,
     )
   }
 
   /** One category's twelve months of a year (`saveBudgetPlans`), confirmed with a toast. */
-  function saveBudgetPlan(categoryId: string, year: number, plan: readonly number[]): void {
-    saveBudgetPlans([{ categoryId, plan }], year)
+  function saveBudgetPlan(
+    categoryId: string,
+    year: number,
+    plan: readonly number[],
+  ): Promise<boolean> {
     const name = categoryNameOf(financialStateStore.state.categories, categoryId)
-    showToast(`Plan de ${name} guardado.`)
+    return saveBudgetPlans([{ categoryId, plan }], year, { saved: `Plan de ${name} guardado.` })
   }
 
   return {

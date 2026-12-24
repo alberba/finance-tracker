@@ -14,8 +14,10 @@ const props = defineProps<{
   label: string
   saveLabel: string
   wide?: boolean
+  /** Closes the editor once saved; false when it was not, and then it stays open to try again. */
+  save: (value: number) => Promise<boolean>
 }>()
-const emit = defineEmits<{ save: [value: number]; cancel: [] }>()
+const emit = defineEmits<{ cancel: [] }>()
 
 const text = ref(formatDecimalInput(props.plan))
 const invalid = ref(false)
@@ -35,7 +37,7 @@ function commit(): boolean {
   invalid.value = value === null
   if (value === null) return false
   finished = true
-  emit('save', value)
+  void props.save(value).then((saved) => (finished = saved))
   return true
 }
 

@@ -169,7 +169,9 @@ describe('Presupuesto con la app abierta al cambiar de mes', () => {
     })
     await press('Aceptar')
     expect(limits('cat-cenas')[2]).toBe(130)
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Febrero revisado'))
     await press('Deshacer')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Febrero cerrado'))
 
     await returnNextMonth()
     await press('Aceptar')

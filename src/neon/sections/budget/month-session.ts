@@ -98,21 +98,22 @@ export function useMonthCover() {
   )
 
   /** Repeats last December's plan in the twelve months of a year that has none. */
-  function copyPlan(): void {
+  async function copyPlan(): Promise<void> {
     const { year } = viewModel.value
     const writes = previousPlan(financialStateStore.state).map(({ categoryId, amount }) => ({
       categoryId,
       before: ALL_MONTHS.map(() => 0),
       after: ALL_MONTHS.map(() => amount),
     }))
-    budgetStore.saveBudgetPlans(
+    const saved = await budgetStore.saveBudgetPlans(
       writes.map(({ categoryId, after }) => ({ categoryId, plan: after })),
       year,
       { onlyIfMissing: true },
     )
+    if (!saved) return
     screens.copied = {
       message: `Plan de ${year - 1} copiado`,
-      undo: () => undoPlanWrites(writes, year, { onlyIfMissing: true }),
+      undo: () => void undoPlanWrites(writes, year, { onlyIfMissing: true }),
     }
   }
 
