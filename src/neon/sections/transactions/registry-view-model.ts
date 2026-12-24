@@ -796,7 +796,7 @@ export interface MonthCell {
   total: string
   /** The net went below zero; only while every type shows. */
   negative: boolean
-  /** A month still to come: it cannot be picked. */
+  /** A month still to come without movements: it cannot be picked. */
   future: boolean
 }
 
@@ -818,7 +818,7 @@ export function monthCells(
       name: formatMonthName(month).slice(0, 3).toLowerCase(),
       total: rows.length ? filterSummary(rows, types, currency).total : '—',
       negative: !chosenType(types) && net < 0,
-      future: year > todayYear || (year === todayYear && month > todayMonth),
+      future: !rows.length && (year > todayYear || (year === todayYear && month > todayMonth)),
     }
   })
 }

@@ -21,6 +21,7 @@ import {
   selectionSummary,
   shownIds,
   toggleTypeChip,
+  monthCells,
 } from '../../src/neon/sections/transactions/registry-view-model'
 import {
   subscriptionFields,
@@ -629,5 +630,28 @@ describe('subscriptions', () => {
       '15 oct · después, 15 nov',
     )
     expect(nextOf({ frequency: 'yearly' })).toBe('1 nov')
+  })
+})
+
+describe('monthCells', () => {
+  it('lets a month still to come be picked only when it has movements', () => {
+    const trip = {
+      id: 'viaje',
+      date: '2027-02-10',
+      month: 2,
+      type: 'expense',
+      accountId: 'banco',
+      categoryId: null,
+      description: 'Viaje',
+      amount: 50,
+    } satisfies Transaction
+    const cells = monthCells(
+      [{ month: 2, count: 1, net: -50, rows: [trip] }],
+      2027,
+      '2026-12-24',
+      [],
+    )
+
+    expect(cells.filter((cell) => !cell.future).map((cell) => cell.month)).toEqual([2])
   })
 })

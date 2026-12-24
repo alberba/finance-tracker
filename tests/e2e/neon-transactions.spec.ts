@@ -138,7 +138,7 @@ test.describe('Movimientos', () => {
     await tracker.transactionSearch.fill('')
 
     const next = section(page).getByRole('button', { name: 'Mes siguiente' })
-    for (let step = 0; step < 11; step += 1) await next.click()
+    await next.click()
     await expect(section(page).locator('[data-registry-month]')).toHaveText('Febrero 2027')
     await expect(row(page, 'e2e-otro-ano')).toBeVisible()
     await expect(next).toBeDisabled()
