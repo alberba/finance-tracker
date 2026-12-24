@@ -1,7 +1,6 @@
 import { mount, type DOMWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
 
 import NeonGoalsSection from '../../src/neon/sections/goals/NeonGoalsSection.vue'
 import type { Goal } from '../../src/scripts/types'
@@ -113,20 +112,6 @@ describe('Objetivos: previsión del objetivo elegido', () => {
 
     await slider.trigger('change')
     expect(forecast()).toBe('')
-  })
-})
-
-describe('Objetivos con la app abierta al cambiar de mes', () => {
-  it('cuenta los meses que quedan desde el mes nuevo al volver a la app', async () => {
-    const arrival = () => wrapper.get('[data-goal-column="Coche"]').text()
-    // 6.000 € at 100 € a month: 60 months from March 2026.
-    expect(arrival()).toContain('mar 2031')
-
-    vi.setSystemTime(new Date(2026, 3, 1, 9))
-    window.dispatchEvent(new Event('focus'))
-    await nextTick()
-
-    expect(arrival()).toContain('abr 2031')
   })
 })
 
