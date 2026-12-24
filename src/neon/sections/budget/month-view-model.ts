@@ -120,7 +120,6 @@ export function unbudgetedCategories(rows: BudgetRow[], position: MonthPosition)
 export interface MonthHero {
   /** What is still free across the budgets not yet exhausted. */
   free: number
-  spent: number
   planned: number
   daysLeft: number
   /** Free money per remaining day and per week; null once the month is over. */
@@ -134,7 +133,6 @@ export function monthHero(categories: MonthCategory[], position: MonthPosition):
   const perDay = daysLeft > 0 ? round2(free / daysLeft) : null
   return {
     free,
-    spent: round2(categories.reduce((sum, c) => sum + c.spent, 0)),
     planned: round2(categories.reduce((sum, c) => sum + c.plan, 0)),
     daysLeft,
     perDay,
@@ -155,7 +153,10 @@ export interface ChartPoint {
 
 export interface SpendChart {
   monthName: string
+  /** Everything that counts in the month, also what is dated after today, as in Inicio. */
   total: number
+  /** What is spent up to today: where the line ends and what is compared. */
+  atDay: number
   /** The month before, when there is one in the year. */
   previous: { name: string; atDay: number; total: number; points: ChartPoint[] } | null
   points: ChartPoint[]
@@ -177,11 +178,12 @@ export function spendChart(
   const before = month > 1 ? asMonth(month - 1) : null
   const beforeDays = before ? daysIn(year, before) : 0
   const previous = before ? dailyCumulative(transactions, year, before, beforeDays) : []
-  const total = current.at(-1) ?? 0
+  const total = dailyCumulative(transactions, year, month, days).at(-1) ?? 0
+  const atDay = current.at(-1) ?? 0
   const previousAtDay = previous.length ? (previous[Math.min(day, beforeDays) - 1] ?? 0) : 0
   // One scale for both months, so the longer one still fits.
   const span = Math.max(days, beforeDays) - 1 || 1
-  const yMax = Math.max(previous.at(-1) ?? 0, total, 1) * 1.08
+  const yMax = Math.max(previous.at(-1) ?? 0, atDay, 1) * 1.08
   const point = (value: number, index: number): ChartPoint => ({
     x: round2((index / span) * 300),
     y: round2(100 - (value / yMax) * 100),
@@ -191,6 +193,7 @@ export function spendChart(
   return {
     monthName: formatMonthName(month).toLowerCase(),
     total,
+    atDay,
     previous: before
       ? {
           name: formatMonthName(before).toLowerCase(),
@@ -200,9 +203,9 @@ export function spendChart(
         }
       : null,
     points: current.map(point),
-    delta: before && day > 0 ? round2(total - previousAtDay) : null,
+    delta: before && day > 0 ? round2(atDay - previousAtDay) : null,
     todayLeft,
-    todayBottom: pct(total),
+    todayBottom: pct(atDay),
     previousBottom: before && day > 0 ? pct(previousAtDay) : null,
     ticks: [1, 10, 20, 30]
       .filter((tick) => tick <= days)
@@ -217,7 +220,7 @@ export function deltaText(delta: number, previousName: string, day: number): str
 }
 
 export function chartLabel(chart: SpendChart, day: number): string {
-  const now = `${chart.monthName} ${formatMoney(chart.total)} a día ${day}`
+  const now = `${chart.monthName} ${formatMoney(chart.atDay)} a día ${day}`
   if (!chart.previous) return `Gasto acumulado día a día: ${now}`
   return (
     `Gasto acumulado día a día: ${now}, ${chart.previous.name} ` +
@@ -275,7 +278,6 @@ export function categoryDetail(row: BudgetRow, position: MonthPosition): Categor
   const plan = atMonth(row.cells, position.month).planned
   const closed = row.cells.filter((cell) => cell.status === 'closed')
   const overCount = closed.filter((cell) => (cell.actual ?? 0) > cell.planned + 0.005).length
-  const closedTotal = closed.reduce((sum, cell) => sum + (cell.actual ?? 0), 0)
   const shown = row.cells.filter((cell) => cell.actual !== null)
   const yearToDate = round2(shown.reduce((sum, cell) => sum + (cell.actual ?? 0), 0))
   // Only the current budget is drawn, so only it and the bars set the scale.
@@ -286,7 +288,7 @@ export function categoryDetail(row: BudgetRow, position: MonthPosition): Categor
     category: row.category,
     plan,
     planLine: pct(plan),
-    average: closed.length ? round2(closedTotal / closed.length) : null,
+    average: row.average,
     closedCount: closed.length,
     overCount,
     yearToDate,

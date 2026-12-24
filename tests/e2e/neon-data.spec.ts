@@ -55,7 +55,7 @@ test.describe('Datos', () => {
       expect(csv.suggestedFilename()).toMatch(/^movimientos-\d{4}\.csv$/)
       const csvPath = testInfo.outputPath('movimientos.csv')
       await csv.saveAs(csvPath)
-      expect(await readFile(csvPath, 'utf8')).toContain(MOVEMENT)
+      expect(await readFile(csvPath, 'utf8')).toContain(`"${MOVEMENT}";"7,5"`)
       await expect(section(page).locator('[data-last-export]')).toHaveText('Último: CSV exportado.')
     },
   )

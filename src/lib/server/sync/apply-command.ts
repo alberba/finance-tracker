@@ -323,6 +323,7 @@ function performMutation(
         // Another device already created this same entity (a budget cell, a month's
         // snapshot): the create is an edit of that row, and its id is the canonical one.
         const same = yield* findSameEntity(userId, command.entityType, parsed)
+        if (same && command.onlyIfMissing) return duplicateCreateOutcome(command.entityType, same)
         if (same) {
           return yield* performMutation(userId, {
             commandId: command.commandId,

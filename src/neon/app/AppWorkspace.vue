@@ -7,6 +7,7 @@ import { useUserTheme } from '../../composables/useNeonTheme'
 import { recoverFocus } from '../../lib/client/focus'
 import type { SectionId } from '../../scripts/types'
 import { reportsLoader, sectionLoaders } from './section-loaders'
+import { useYearTurn } from './use-year-turn'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useStockEventsStore } from '../../stores/stockevents'
 import { useUiStore } from '../../stores/ui'
@@ -102,6 +103,7 @@ onMounted(() => {
 
 const uiStore = useUiStore()
 useUserTheme()
+useYearTurn()
 const stockEventsStore = useStockEventsStore()
 uiStore.setActiveSection(props.activeSection)
 uiStore.setPage(props.page)

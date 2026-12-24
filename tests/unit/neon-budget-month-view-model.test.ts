@@ -161,7 +161,6 @@ describe('monthHero', () => {
     const hero = monthHero(monthCategories(rows, position), position)
     expect(hero).toEqual({
       free: 245.2,
-      spent: 424.8,
       planned: 660,
       daysLeft: 21,
       perDay: 11.68,
@@ -210,6 +209,13 @@ describe('spendChart', () => {
     )
   })
 
+  it('counts what is dated after today in the total, not in the line nor the comparison', () => {
+    const { position } = setup()
+    const without = spendChart([...OCTOBER, ...SEPTEMBER], position)
+    const chart = spendChart([...OCTOBER, ...SEPTEMBER, tx('2026-10-30', 'Ocio', 100)], position)
+    expect(chart).toEqual({ ...without, total: 559.8 })
+  })
+
   it('has no comparison in January', () => {
     const chart = spendChart([], { year: 2026, month: 1, day: 5, days: 31 })
     expect(chart.previous).toBeNull()
@@ -220,7 +226,8 @@ describe('spendChart', () => {
 
 describe('categoryDetail', () => {
   it('sums up the closed months and lists the year newest first', () => {
-    const { rows, position } = setup()
+    const lastDecember = tx('2025-12-15', 'Súper', 80)
+    const { rows, position } = setup([...OCTOBER, ...SEPTEMBER, lastDecember])
     const detail = categoryDetail(
       rows.find((r) => r.category === 'Súper')!,
       position,

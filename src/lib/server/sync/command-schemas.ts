@@ -1817,6 +1817,8 @@ export const createCommandSchema = validator(
     action: Schema.Literal('create'),
     entityType: entityTypeSchema,
     data: Schema.Record(Schema.String, Schema.Unknown),
+    /** Leaves the row alone when another device already created it, by its `NATURAL_KEYS`. */
+    onlyIfMissing: Schema.optional(Schema.Boolean),
   }),
 )
 

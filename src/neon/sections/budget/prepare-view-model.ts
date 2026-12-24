@@ -20,7 +20,7 @@ export interface PrepareRow {
   categoryId: string
   category: string
   label: string
-  /** Mean of the actuals of this year's closed months; null when none has closed. */
+  /** The row's monthly average; null with too little history. */
   average: number | null
   /** The plan of the month in progress. */
   current: number
@@ -60,15 +60,13 @@ function monthLower(month: Month): string {
 }
 
 function buildRow(type: BudgetType, row: BudgetRow, current: Month, target: Month): PrepareRow {
-  const closed = row.cells.filter((cell) => cell.status === 'closed')
-  const total = closed.reduce((sum, cell) => sum + (cell.actual ?? 0), 0)
   return {
     key: `${type}:${row.categoryId}`,
     type,
     categoryId: row.categoryId,
     category: row.category,
     label: row.label,
-    average: closed.length ? round2(total / closed.length) : null,
+    average: row.average,
     current: atMonth(row.cells, current).planned,
     stored: atMonth(row.cells, target).planned,
   }
@@ -96,20 +94,30 @@ export function hasSavedPlan(groups: readonly PrepareGroup[]): boolean {
 }
 
 export function defaultStart(groups: readonly PrepareGroup[]): StartMode {
-  return hasSavedPlan(groups) ? 'saved' : 'average'
+  if (hasSavedPlan(groups)) return 'saved'
+  return hasAverage(groups) ? 'average' : 'current'
+}
+
+/** Whether there is enough history to start from the average. */
+export function hasAverage(groups: readonly PrepareGroup[]): boolean {
+  return allRows(groups).some((row) => row.average !== null)
 }
 
 /** Options of «Empezar desde», labelled with the month in progress. */
-export function startOptions(current: Month, saved: boolean): { mode: StartMode; label: string }[] {
+export function startOptions(
+  current: Month,
+  saved: boolean,
+  average: boolean,
+): { mode: StartMode; label: string }[] {
   const options: { mode: StartMode; label: string }[] = [
-    { mode: 'average', label: 'Media' },
+    ...(average ? [{ mode: 'average' as const, label: 'Media' }] : []),
     { mode: 'current', label: formatMonthName(current) },
     { mode: 'blank', label: 'En blanco' },
   ]
   return saved ? [{ mode: 'saved', label: 'Lo guardado' }, ...options] : options
 }
 
-/** The value a row starts at. Without closed months the average falls back to the current plan. */
+/** The value a row starts at. Without an average it falls back to the current plan. */
 export function seedValue(row: PrepareRow, mode: StartMode): number {
   if (mode === 'blank') return 0
   if (mode === 'saved') return row.stored
