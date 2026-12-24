@@ -33,7 +33,14 @@ function planCells(categoryId: string, year: number, value: number): State['budg
 }
 
 function tx(category: string, month: number, amount: number) {
-  return { id: `${category}-${month}`, type: 'expense', categoryId: category, month, amount }
+  return {
+    id: `${category}-${month}`,
+    date: `2026-${String(month).padStart(2, '0')}-01`,
+    type: 'expense',
+    categoryId: category,
+    month,
+    amount,
+  }
 }
 
 function build(now = NOW, year = 2026) {

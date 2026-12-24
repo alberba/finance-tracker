@@ -11,7 +11,12 @@ import {
   priceCurrencyOf,
   type CurrencyAmount,
 } from '../../../domain/investment/operation-exchange'
-import { signedAmount, type MonthGroup } from '../../../domain/transactions/registry'
+import {
+  accountingYear,
+  inPeriod,
+  signedAmount,
+  type MonthGroup,
+} from '../../../domain/transactions/registry'
 import {
   formatDayMonth,
   formatDecimal,
@@ -446,8 +451,8 @@ export interface DetailContext {
   currency: string
   categories: readonly Category[]
   accountName: (id: string) => string
-  /** The planned amount of the movement's category for its month, or 0. */
-  plannedFor: (tx: Transaction) => number
+  /** The planned amount of the movement's category for its month of `year`, its accounting year, or 0. */
+  plannedFor: (tx: Transaction, year: number) => number
 }
 
 /**
@@ -514,17 +519,16 @@ export function movementDetail(
   }
 
   let budget: BudgetUse | null = null
-  const planned = isSpending(tx.type) ? context.plannedFor(tx) : 0
-  if (planned > 0) {
-    const year = tx.date.slice(0, 4)
+  const year = accountingYear(tx)
+  const planned = year !== null && isSpending(tx.type) ? context.plannedFor(tx, year) : 0
+  if (year !== null && planned > 0) {
     const spent = round2(
       all
         .filter(
           (other) =>
             isSpending(other.type) &&
             other.categoryId === tx.categoryId &&
-            Number(other.month) === Number(tx.month) &&
-            other.date.slice(0, 4) === year,
+            inPeriod(other, { year, month: tx.month }),
         )
         .reduce((sum, other) => sum + Math.abs(Number(other.amount) || 0), 0),
     )

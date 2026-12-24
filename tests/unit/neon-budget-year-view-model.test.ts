@@ -39,7 +39,14 @@ function planCells(
 }
 
 function tx(type: string, category: string, month: number, amount: number) {
-  return { id: `${type}-${category}-${month}-${amount}`, type, categoryId: category, month, amount }
+  return {
+    id: `${type}-${category}-${month}-${amount}`,
+    date: `2026-${String(month).padStart(2, '0')}-01`,
+    type,
+    categoryId: category,
+    month,
+    amount,
+  }
 }
 
 function state(): State {
@@ -102,6 +109,15 @@ it('reports evidence from the chosen category and accounting window in the annua
       categoryId: 'Ocio',
     }).checks,
   ).toContain('insufficient')
+})
+
+it('leaves other years out of the evidence of the budget view', () => {
+  const lastYear = state().transactions.map((item) => ({ ...item, date: '2025-02-10', month: 2 }))
+
+  expect(
+    diagnoseBudget(vm, lastYear as State['transactions'], { subview: 'year-month', months: [2] })
+      .checks,
+  ).toEqual(['budget-empty', 'insufficient'])
 })
 
 describe('deviationTone', () => {

@@ -182,6 +182,17 @@ describe('spendChart', () => {
     expect(dailyCumulative(OCTOBER, 2026, 10, 6)).toEqual([0, 120, 330, 365, 459.8, 459.8])
   })
 
+  it('adds up what counts in the month, on its nearest day when it is dated outside it', () => {
+    const january = [
+      { ...tx('2025-12-28', 'Súper', 30), month: 1 as Month },
+      tx('2026-01-02', 'Súper', 10),
+      { ...tx('2026-01-31', 'Súper', 500), month: 2 as Month },
+      tx('2025-01-02', 'Súper', 1000),
+    ]
+    expect(dailyCumulative(january, 2026, 1, 31).slice(0, 3)).toEqual([30, 40, 40])
+    expect(dailyCumulative(january, 2026, 1, 31).at(-1)).toBe(40)
+  })
+
   it('compares the month with the one before at the same day', () => {
     const { position } = setup()
     const chart = spendChart([...OCTOBER, ...SEPTEMBER], position)

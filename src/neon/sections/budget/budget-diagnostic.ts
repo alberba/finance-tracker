@@ -1,4 +1,5 @@
 import type { BudgetViewModel } from '../../../domain/budget/view-model'
+import { inPeriod } from '../../../domain/transactions/registry'
 import type { DiagnosticCode, ScreenDiagnostic } from '../../../domain/reports/diagnostic'
 import type { Month } from '../../../lib/month'
 import type { BudgetType, Transaction } from '../../../scripts/types'
@@ -19,6 +20,7 @@ export function diagnoseBudget(
   const checks = new Set<DiagnosticCode>()
 
   for (const movement of movements) {
+    if (!inPeriod(movement, { year: view.year, month: movement.month })) continue
     if (scope.months && !scope.months.includes(movement.month)) continue
     if (scope.type && scope.type !== movement.type) continue
     if (scope.categoryId && scope.categoryId !== movement.categoryId) continue

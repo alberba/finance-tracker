@@ -300,6 +300,22 @@ describe('movement detail', () => {
     },
   )
 
+  it('compares a December expense that counts in January with next year’s January', () => {
+    const movement = tx('dec', '2026-12-28', 'expense', 40, { month: 1 })
+    const all = [
+      movement,
+      tx('next', '2027-01-10', 'expense', 60),
+      tx('wrong-year', '2026-01-10', 'expense', 900),
+    ]
+    const plannedFor = (_: Transaction, year: number) => (year === 2027 ? 200 : 50)
+
+    expect(movementDetail(movement, all, { ...context, plannedFor }).budget).toMatchObject({
+      title: 'Súper · enero',
+      spent: '100,00 €',
+      planned: '200,00 €',
+    })
+  })
+
   it('names both accounts of a saving and the month it counts in when it is not its date’s', () => {
     const saving = tx('s', '2026-09-28', 'saving', 100, {
       month: 10,

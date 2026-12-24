@@ -37,7 +37,14 @@ function planCells(
 }
 
 function tx(type: string, category: string, month: number, amount: number) {
-  return { id: `${type}-${category}-${month}-${amount}`, type, categoryId: category, month, amount }
+  return {
+    id: `${type}-${category}-${month}-${amount}`,
+    date: `2026-${String(month).padStart(2, '0')}-01`,
+    type,
+    categoryId: category,
+    month,
+    amount,
+  }
 }
 
 function state(novemberPlanned: boolean, categories: Partial<State> = {}): State {

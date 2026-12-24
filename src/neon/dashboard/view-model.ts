@@ -19,7 +19,12 @@ import type {
   Transaction,
   TransactionType,
 } from '../../scripts/types'
-import { accountingYear, monthTotals, signedAmount } from '../../domain/transactions/registry'
+import {
+  accountingYear,
+  inPeriod,
+  monthTotals,
+  signedAmount,
+} from '../../domain/transactions/registry'
 import { isSpending, isTransfer, netSign } from '../../domain/transactions/movement-types'
 import { buildGoalsViewModel } from '../../domain/goals/view-model'
 import { accountLedgers, type AccountLedgers } from '../../domain/investment/account-ledger'
@@ -265,10 +270,6 @@ function shownPeriod(
   if (year < todayYear) return { year, month: 12, phase: 'closed' }
   if (year > todayYear) return { year, month: 1, phase: 'coming' }
   return { year, month: Number(today.slice(5, 7)) as Month, phase: 'open' }
-}
-
-function inPeriod(tx: Transaction, { year, month }: Period): boolean {
-  return Number(tx.month) === month && accountingYear(tx) === year
 }
 
 export function buildNeonDashboardViewModel({
