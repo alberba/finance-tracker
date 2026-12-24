@@ -90,7 +90,8 @@ const amount = computed(() => parseAmount(form.amount))
 const interval = computed(() => Math.max(1, Math.floor(Number(form.interval)) || 1))
 const valid = computed(
   () =>
-    Boolean(form.description.trim() && form.accountId && form.categoryId && form.startDate) &&
+    Boolean(form.description.trim() && form.accountId && form.startDate) &&
+    Boolean(form.categoryId || !categories.value.length) &&
     amount.value !== null &&
     amount.value > 0 &&
     (!needsDestination.value || Boolean(form.destinationAccountId)),
@@ -106,6 +107,7 @@ async function save(): Promise<void> {
     accountId: form.accountId,
     destinationAccountId: needsDestination.value ? form.destinationAccountId : undefined,
     categoryId: form.categoryId || null,
+    newCategoryName: form.categoryId ? undefined : form.description,
     description: form.description.trim(),
     amount: amount.value ?? 0,
     frequency: form.frequency,
@@ -114,6 +116,8 @@ async function save(): Promise<void> {
   })
   saving.value = false
   if (created) open.value = false
+  // The new category may exist even though its rule could not be saved.
+  else settle()
 }
 
 const fieldClass =
@@ -176,6 +180,13 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
       <label :class="labelClass">
         Categoría
         <select v-model="form.categoryId" name="category" :class="fieldClass">
+          <option v-if="!categories.length" value="">
+            {{
+              form.description.trim()
+                ? `Una nueva: «${form.description.trim()}»`
+                : 'Una nueva, con el nombre de la regla'
+            }}
+          </option>
           <option v-for="category in categories" :key="category.id" :value="category.id">
             {{ category.name }}
           </option>

@@ -111,3 +111,33 @@ test('muestra las conexiones del registro de proveedores en móvil', async ({ pa
   await bitvavo.getByRole('button', { name: 'Cerrar', exact: true }).last().click()
   await expect(bitvavo).toBeHidden()
 })
+
+test('una regla de ahorro sin categorías crea la suya, que se gestiona en «Ahorro»', async ({
+  page,
+  tracker,
+}) => {
+  await openPart(page, 'Recurrentes')
+  await section(page).getByRole('button', { name: 'Nueva regla' }).click()
+  const form = page.getByRole('dialog', { name: 'Nueva regla' })
+  await form.getByRole('button', { name: 'Ahorro' }).click()
+  await form.getByLabel('Descripción').fill('Viaje a Japón')
+  await form.getByLabel('Importe').fill('150')
+  await form.getByRole('button', { name: 'Crear regla' }).click()
+  await expect(form).toBeHidden()
+  await tracker.waitForSync()
+  await tracker.reload()
+  await tracker.openSettings()
+
+  await openPart(page, 'Categorías')
+  const kinds = section(page).getByRole('group', { name: 'Tipo de categoría' })
+  await expect
+    .poll(() => kinds.evaluate((element) => element.scrollWidth <= element.clientWidth))
+    .toBe(true)
+  await kinds.getByRole('button', { name: 'Ahorro' }).click()
+  const savings = section(page).getByRole('list', { name: 'Categorías de ahorro' })
+  await savings.getByRole('button', { name: 'Viaje a Japón', exact: true }).click()
+  await savings.getByRole('button', { name: 'Eliminar categoría Viaje a Japón' }).click()
+  await expect(
+    page.getByRole('alertdialog', { name: 'No se puede eliminar «Viaje a Japón»' }),
+  ).toBeVisible()
+})

@@ -1,3 +1,4 @@
+import { Effect } from 'effect'
 import { defineStore } from 'pinia'
 
 import { computed } from 'vue'
@@ -14,6 +15,9 @@ import {
 } from '../domain/recurring/pending'
 import { todayISO } from '../domain/recurring/occurrences'
 import { carriesDestination, isTrade } from '../domain/transactions/movement-types'
+import { categoriesOfKind } from '../lib/categories'
+import { publishCategoryCreate } from '../lib/client/category-write'
+import { newId } from '../lib/client/ids'
 import {
   openPendingMovements as openPendingMovementsOf,
   pendingMovementsOfRule,
@@ -38,6 +42,7 @@ import {
   type RecurringRuleWriteStatus,
 } from '../lib/client/recurring-rule-write'
 import type {
+  Category,
   PendingMovement,
   RecurringFrequency,
   RecurringRule,
@@ -53,6 +58,8 @@ export interface NewRecurringRuleInput {
   accountId: string
   destinationAccountId?: string
   categoryId: string | null
+  /** Without `categoryId`: the category of `type` to create along with the rule. */
+  newCategoryName?: string
   description: string
   amount: number
   instrumentId?: string
@@ -155,10 +162,34 @@ export const useRecurringStore = defineStore('recurring', () => {
     return result.createdCount
   }
 
+  /**
+   * Creates the category a new rule goes to and returns its id. It is queued
+   * before it is shown: a rule cannot hang off a category that the server will
+   * never receive.
+   */
+  async function createCategory(kind: TransactionType, name: string): Promise<string | null> {
+    const category: Category = {
+      id: newId(),
+      kind,
+      name: name.trim(),
+      sortOrder: categoriesOfKind(financialStateStore.state.categories, kind).length,
+    }
+    const queued = await syncStore.runIntention(
+      publishCategoryCreate(category).pipe(Effect.as(true)),
+      false,
+    )
+    if (!queued) return null
+    financialStateStore.commitState((draft) => {
+      // A render since the queueing may have shown it already.
+      if (!draft.categories.some((item) => item.id === category.id)) draft.categories.push(category)
+    })
+    return category.id
+  }
+
   async function addRule(input: NewRecurringRuleInput): Promise<boolean> {
     if (
       !input.accountId ||
-      !input.categoryId ||
+      !(input.categoryId || input.newCategoryName?.trim()) ||
       !input.description.trim() ||
       input.amount <= 0 ||
       !input.startDate ||
@@ -172,6 +203,9 @@ export const useRecurringStore = defineStore('recurring', () => {
         return false
       }
     }
+    const categoryId =
+      input.categoryId || (await createCategory(input.type, input.newCategoryName ?? ''))
+    if (!categoryId) return false
     const rule: RecurringRule = {
       id: uid('rule'),
       type: input.type,
@@ -179,7 +213,7 @@ export const useRecurringStore = defineStore('recurring', () => {
       ...(carriesDestination(input.type) && input.destinationAccountId
         ? { destinationAccountId: input.destinationAccountId }
         : {}),
-      categoryId: input.categoryId,
+      categoryId,
       description: input.description.trim(),
       amount: round2(input.amount),
       ...(investment && input.instrumentId ? { instrumentId: input.instrumentId.trim() } : {}),

@@ -8,7 +8,7 @@ import type { NeonTheme } from '../../../lib/client/neon-theme'
 import { activeEntities } from '../../../lib/finance-core'
 import { formatMoney, formatShortDate, formatSignedMoney } from '../../../lib/format'
 import { parseMoneyInput } from '../../../lib/number'
-import { categoriesOfKind, categoryNameOf } from '../../../lib/categories'
+import { categoryNameOf } from '../../../lib/categories'
 import { accountsOfKind } from '../../../lib/accounts'
 import { rulesThatGeneratePendings } from '../../../lib/recurring'
 import { PROVIDERS } from '../../providers'
@@ -406,10 +406,7 @@ export function partCounts(
     cuentas: accountsOfKind(state.accounts, 'cash').length,
     activos: activeEntities(accountsOfKind(state.accounts, 'investment')).length,
     pasivos: accountsOfKind(state.accounts, 'liability').length,
-    categorias:
-      categoriesOfKind(state.categories, 'income').length +
-      categoriesOfKind(state.categories, 'expense').length +
-      categoriesOfKind(state.categories, 'investment').length,
+    categorias: state.categories.length,
     recurrentes: rulesThatGeneratePendings(state.recurringRules).length,
     preferencias: null,
     seguridad: null,

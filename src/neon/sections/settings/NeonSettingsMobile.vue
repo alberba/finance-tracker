@@ -159,10 +159,11 @@ onMounted(() => {
 const CATEGORY_TABS = [
   { kind: 'income', tagsKey: 'incomeCategories', label: 'Ingresos', noun: 'de ingresos' },
   { kind: 'expense', tagsKey: 'expenseCategories', label: 'Gastos', noun: 'de gastos' },
+  { kind: 'saving', tagsKey: 'savingCategories', label: 'Ahorro', noun: 'de ahorro' },
   { kind: 'investment', tagsKey: 'investmentCategories', label: 'Inversión', noun: 'de inversión' },
 ] as const satisfies ReadonlyArray<{
   kind: BudgetType
-  tagsKey: 'incomeCategories' | 'expenseCategories' | 'investmentCategories'
+  tagsKey: 'incomeCategories' | 'expenseCategories' | 'savingCategories' | 'investmentCategories'
   label: string
   noun: string
 }>

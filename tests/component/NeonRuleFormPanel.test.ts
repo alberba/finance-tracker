@@ -75,3 +75,18 @@ it('enviar dos veces seguidas crea una sola regla', async () => {
 
   expect(rules()).toHaveLength(1)
 })
+
+it('una regla de ahorro sin categorías crea la suya, con el nombre de la regla', async () => {
+  const { open, button, field, submit } = openPanel()
+  await button('Ahorro').trigger('click')
+  await field('description').setValue('Viaje a Japón')
+  await field('amount').setValue('150')
+  expect(button('Crear regla').element.disabled).toBe(false)
+  await submit()
+  await flushPromises()
+
+  const category = useFinancialStateStore().state.categories.find((item) => item.kind === 'saving')
+  expect(category?.name).toBe('Viaje a Japón')
+  expect(rules()).toMatchObject([{ type: 'saving', categoryId: category!.id }])
+  expect(open.value).toBe(false)
+})

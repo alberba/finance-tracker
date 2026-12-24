@@ -671,6 +671,16 @@ export class FinanceTrackerPage {
     return this.page.locator('#settings [data-settings-rule-id]')
   }
 
+  /** Creates a goal from «Nuevo objetivo», with a saving category of its own. */
+  async addGoal(params: { name: string; amount: string }) {
+    await this.section('goals').getByRole('button', { name: 'Nuevo objetivo' }).click()
+    const panel = this.page.getByRole('dialog', { name: 'Nuevo objetivo' })
+    await panel.getByLabel('Nombre').fill(params.name)
+    await panel.getByLabel('Cuánto necesitas').fill(params.amount)
+    await panel.getByRole('button', { name: 'Crear objetivo' }).click()
+    await expect(panel).toBeHidden()
+  }
+
   /** Creates an expense rule from Configuración, with its panel. */
   async addRecurringRule(params: { description: string; amount: number }) {
     await this.openSettings()
