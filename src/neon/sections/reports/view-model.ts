@@ -36,12 +36,12 @@ export interface ReportRow {
   status: string
   /** Null draws a ring instead: there is no status to show. */
   dot: DotTone | null
-  meta: string
+  date: string
   isNew: boolean
 }
 
 export function reportRow(entry: ReportEntry): ReportRow {
-  const sent = formatShortDate(entry.submittedAt)
+  const date = formatShortDate(entry.submittedAt)
   if (entry.unavailable) {
     const { warning } = describeReportStatus(entry)
     return {
@@ -49,22 +49,17 @@ export function reportRow(entry: ReportEntry): ReportRow {
       title: null,
       status: warning ?? '',
       dot: null,
-      meta: `Enviado el ${sent}`,
+      date,
       isNew: entry.hasUpdates,
     }
   }
   const { headline, dot } = headlineOf(entry)
-  const meta = entry.followed
-    ? `Cerrado como duplicado · enviado el ${sent}`
-    : entry.duplicateLinkUnavailable
-      ? `Sin enlace a la principal · enviado el ${sent}`
-      : `Enviado el ${sent}`
   return {
     number: entry.number,
     title: entry.title,
     status: headline,
     dot,
-    meta,
+    date,
     isNew: entry.hasUpdates,
   }
 }
@@ -122,9 +117,4 @@ export function threadPerson(item: ThreadItem): ThreadPerson {
     when: formatStamp(item.createdAt),
     edited: item.editedAt !== null,
   }
-}
-
-/** «6 enviados · 2 con novedades»: `news` is null when there is none to say. */
-export function countsLine(sent: number, news: number): { sent: number; news: number | null } {
-  return { sent, news: news > 0 ? news : null }
 }

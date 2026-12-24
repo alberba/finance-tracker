@@ -41,7 +41,7 @@ describe('reportRow', () => {
     expect(reportRow(entry())).toMatchObject({
       status: 'Abierto',
       dot: 'accent',
-      meta: 'Enviado el 18 oct 2026',
+      date: '18 oct 2026',
       isNew: false,
       title: 'El gráfico de gastos no respeta el filtro de mes',
     })
@@ -64,15 +64,6 @@ describe('reportRow', () => {
     )
     expect(row.status).toBe('Se sigue en #887 · Abierto')
     expect(row.dot).toBe('accent')
-    expect(row.meta).toBe('Cerrado como duplicado · enviado el 18 oct 2026')
-  })
-
-  it('un duplicado sin enlace a la principal lo avisa en la fila', () => {
-    const row = reportRow(
-      entry({ state: 'CLOSED', stateReason: 'DUPLICATE', duplicateLinkUnavailable: true }),
-    )
-    expect(row.status).toBe('Cerrado como duplicado')
-    expect(row.meta).toBe('Sin enlace a la principal · enviado el 18 oct 2026')
   })
 
   it('un reporte que ya no existe en GitHub no tiene punto ni título', () => {
@@ -80,7 +71,7 @@ describe('reportRow', () => {
       title: null,
       status: 'Este reporte ya no está disponible en GitHub',
       dot: null,
-      meta: 'Enviado el 18 oct 2026',
+      date: '18 oct 2026',
     })
   })
 })

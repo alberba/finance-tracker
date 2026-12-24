@@ -104,7 +104,9 @@ watch(
 <template>
   <div class="gap-card flex min-w-0 flex-col" data-report-detail>
     <div class="@3xl:hidden">
-      <NeonButton data-report-back @click="$emit('back')">← Mis reportes</NeonButton>
+      <NeonButton class="-ms-group" data-report-back @click="$emit('back')"
+        >← Mis reportes</NeonButton
+      >
     </div>
 
     <NeonReportCard
@@ -161,7 +163,7 @@ watch(
           {{ title }}
         </h2>
         <div class="text-muted text-note gap-x-sibling flex flex-wrap items-center">
-          <p class="gap-x-item flex flex-wrap items-center">
+          <p class="gap-x-sibling flex flex-wrap items-center">
             <template v-if="view.dot">
               <span
                 class="text-text gap-item inline-flex items-center font-extrabold"
@@ -170,7 +172,6 @@ watch(
                 <NeonReportDot :tone="view.dot" size="md" />
                 {{ view.headline }}
               </span>
-              <span aria-hidden="true">·</span>
             </template>
             {{ sentLine(shown.report) }}
           </p>
