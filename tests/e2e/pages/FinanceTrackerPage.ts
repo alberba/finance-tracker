@@ -468,12 +468,18 @@ export class FinanceTrackerPage {
     await sheet.getByLabel('Títulos').fill(String(params.units))
     await sheet.getByLabel('Precio', { exact: true }).fill(String(params.unitPrice))
     await sheet.getByLabel('Comisión').fill(String(params.fee))
+    await this.operationDetails(sheet).click()
     if (params.brokerName) await this.pickEntryOption('Broker', params.brokerName)
     if (params.category) await this.pickEntryOption('Categoría', params.category)
     await this.pickEntryDate(params.date)
     await sheet.getByLabel('Hora').fill(params.time)
     if (params.currency) await sheet.getByLabel('Moneda').selectOption(params.currency)
     if (params.exchangeRate) await this.exchangeRateField(sheet).fill(params.exchangeRate)
+  }
+
+  /** The row of an operation that unfolds its accounts, category and time. */
+  operationDetails(form: Locator): Locator {
+    return form.getByRole('button', { name: /^Cuentas, categoría y hora/ })
   }
 
   async saveInvestmentMovement() {

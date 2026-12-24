@@ -65,7 +65,7 @@ test.describe('con inversiones que cotizan', () => {
     await section(page).getByRole('button', { name: 'Faltan títulos anteriores a 2026' }).click()
 
     const sheet = page.getByRole('dialog', { name: 'Apertura de AAA' })
-    await expect(sheet.getByRole('button', { name: 'Cuenta de inversión' })).toContainText('Bróker')
+    await expect(tracker.operationDetails(sheet)).toContainText('Bróker')
     await expect(sheet.getByLabel('Títulos')).toHaveAccessibleDescription(
       'Los que tenías antes de 2026',
     )

@@ -241,6 +241,22 @@ describe('NeonEntrySheet: compra desde Inversión', () => {
     })
   })
 
+  it('pliega cuentas, categoría y hora, y las despliega al guardar si falta una', async () => {
+    const wrapper = await openSheet()
+    await fillPurchase(wrapper, 'ETH')
+    const details = wrapper.get('[data-operation-details]')
+    expect(details.attributes('aria-expanded')).toBe('false')
+    expect(details.text()).toContain('→ Crypto')
+
+    await wrapper.get('[name="time"]').setValue('')
+    await details.trigger('click')
+    expect(details.attributes('aria-expanded')).toBe('false')
+    await wrapper.get('form').trigger('submit')
+
+    expect(details.attributes('aria-expanded')).toBe('true')
+    expect(transactions()).toHaveLength(0)
+  })
+
   it('guarda la cuenta de inversión que el usuario elige', async () => {
     const wrapper = await openSheet()
     await fillPurchase(wrapper, 'ETH')
