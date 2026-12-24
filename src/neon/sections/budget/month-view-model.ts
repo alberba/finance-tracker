@@ -141,6 +141,20 @@ export function monthHero(categories: MonthCategory[], position: MonthPosition):
   }
 }
 
+/** Widths in em of the display font at its boldest; any other digit takes at most what a 0 does. */
+const LETTER_EMS: Partial<Record<string, number>> = { '1': 0.487, '.': 0.205, ',': 0.205 }
+const SPACE_EMS = 0.215
+
+/** The widest a money figure may come out, in em, with its cents at `centsScale` of the size. */
+export function figureEms(text: string, centsScale = 1): number {
+  const comma = text.lastIndexOf(',')
+  return [...text].reduce((total, letter, index) => {
+    const ems = letter.trim() ? (LETTER_EMS[letter] ?? 0.885) : SPACE_EMS
+    const cents = comma >= 0 && index > comma && index <= comma + 2
+    return total + ems * (cents ? centsScale : 1)
+  }, 0)
+}
+
 /** «21 días», «1 día». */
 export function daysText(days: number): string {
   return `${days} ${days === 1 ? 'día' : 'días'}`

@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { plannedAmount } from '../../src/lib/budget-cells'
 import { ALL_MONTHS } from '../../src/lib/month'
 import { seedHistory, seedReviewInOrder } from './budget-review'
@@ -256,4 +256,33 @@ test.describe('al cambiar de año', () => {
     expect(plan('Salud')).toEqual([75, ...Array(11).fill(60)])
     expect(plan('Ocio')).toEqual(Array(12).fill(150))
   })
+})
+
+test('un importe largo no se monta sobre la columna de al lado', async ({ page, tracker }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await tracker.goto()
+  await editScenarioState(page, (state) => {
+    const [plan, spent] = state.categories.filter((c) => c.kind === 'expense')
+    const expense = state.transactions.find((tx) => tx.type === 'expense')!
+    state.budgetCells = [{ categoryId: plan.id, year: 2026, month: 3, amount: 99999.99 }]
+    state.transactions = [
+      { ...expense, date: '2026-03-05', month: 3, categoryId: spent.id, amount: 88880.08 },
+    ]
+  })
+  await tracker.openBudget()
+
+  const block = section(page).getByRole('region', { name: 'Lo que queda este mes' })
+  const right = (figure: Locator) =>
+    figure.evaluate((element) => {
+      const range = document.createRange()
+      range.selectNodeContents(element)
+      return range.getBoundingClientRect().right
+    })
+  const next = (await block.getByText('Gastado este mes').boundingBox())!
+  const area = (await block.boundingBox())!
+  const free = block.locator('[data-budget-free]')
+  await expect(free).toHaveText('99.999,99 €')
+  await page.evaluate(() => document.fonts.ready)
+  expect(await right(free)).toBeLessThan(next.x)
+  expect(await right(block.getByText('88.880,08 €'))).toBeLessThanOrEqual(area.x + area.width)
 })

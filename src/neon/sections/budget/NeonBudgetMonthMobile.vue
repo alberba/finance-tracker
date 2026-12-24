@@ -7,7 +7,7 @@ import NeonBudgetCategoryDetail from './NeonBudgetCategoryDetail.vue'
 import NeonBudgetSpendChart from './NeonBudgetSpendChart.vue'
 import NeonCents from './NeonCents.vue'
 import { ICON_PREPARE, ICON_REVIEW, useMonthCover } from './month-session'
-import { categoryAria, isWarning, STATUS_LABEL } from './month-view-model'
+import { categoryAria, figureEms, isWarning, STATUS_LABEL } from './month-view-model'
 import { closeVerdict, SKIPS_MONTHS_NOTE, suggestionLine } from './review-view-model'
 import { useReviewSession } from './review-session'
 
@@ -170,18 +170,23 @@ function dash(fill: number): string {
   </div>
 
   <section aria-label="Lo que queda este mes" class="grid min-w-0 grid-cols-2">
-    <div class="gap-bond pe-sibling grid min-w-0">
+    <!-- An amount too long for its column is set smaller, not over the one beside it. -->
+    <div class="gap-bond pe-sibling @container grid min-w-0">
       <span class="text-muted text-[14px]">Libre hasta el {{ position.days }}</span>
       <span
-        class="font-display text-[38px] leading-[1.05] font-bold tracking-[-0.035em]"
+        class="font-display text-[length:min(38px,(100cqi+var(--spacing-sibling))/var(--figure-ems))] leading-[1.05] font-bold tracking-[-0.035em]"
+        :style="{ '--figure-ems': figureEms(formatMoney(hero.free), 0.42) }"
         data-budget-free
       >
         <NeonCents :text="formatMoney(hero.free)" />
       </span>
     </div>
-    <div class="border-line gap-item ps-group grid min-w-0 content-center border-s">
+    <div class="border-line gap-item ps-group @container grid min-w-0 content-center border-s">
       <span class="text-muted text-[14px]">Gastado este mes</span>
-      <span class="font-display text-[22px] font-semibold tracking-[-0.02em]">
+      <span
+        class="font-display text-[length:min(22px,100cqi/var(--figure-ems))] font-semibold tracking-[-0.02em]"
+        :style="{ '--figure-ems': figureEms(formatMoney(chart.total)) }"
+      >
         {{ formatMoney(chart.total) }}
       </span>
       <span class="text-muted text-[13px]">de {{ formatMoney(hero.planned) }} previstos</span>
