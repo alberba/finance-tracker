@@ -20,14 +20,23 @@ test.describe('Configuración', () => {
       await expect(index.getByRole('link', { name: /Cuentas/ })).toBeVisible()
 
       await index.getByRole('link', { name: 'Preferencias' }).click()
-      await section(page).getByLabel('Año de trabajo').fill('2025')
-      await section(page).getByLabel('Moneda').fill('usd')
+      const year = section(page).getByLabel('Año de trabajo')
+      const current = await year.inputValue()
+      await year.fill('1999')
+      await year.press('Enter')
+      await expect(page.getByRole('status')).toContainText('El año de trabajo va de 2000 a 2100.')
+      await expect(year).toHaveValue(current)
+      await year.fill('2025')
+      await year.press('Enter')
+      await expect(page.getByRole('status')).toContainText('Configuración general guardada.')
+      await expect(year).toHaveValue('2025')
+
       const saved = expectSyncCommand(
         page,
         (command) => command.action === 'settingsUpdate' && command.patch.currency === 'USD',
       )
-      await section(page).getByRole('button', { name: 'Guardar ajustes' }).click()
-      await expect(page.getByRole('status')).toContainText('Configuración general guardada.')
+      await section(page).getByLabel('Moneda').fill('usd')
+      await section(page).getByLabel('Moneda').press('Tab')
       await saved
 
       await tracker.reload()
