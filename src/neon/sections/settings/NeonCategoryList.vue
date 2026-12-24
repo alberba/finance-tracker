@@ -108,7 +108,7 @@ function askDelete(tag: CategoryTagViewModel): void {
             <path d="m6 9 6 6 6-6" />
           </svg>
         </button>
-        <div v-if="editing === tag.id" class="gap-item pbe-sibling grid">
+        <div v-if="editing === tag.id" class="gap-item pbs-bond pbe-sibling grid">
           <div class="gap-item grid grid-cols-[minmax(0,1fr)_64px]">
             <NeonSettingsField
               v-model="newName"
