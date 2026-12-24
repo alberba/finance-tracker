@@ -298,6 +298,69 @@ describe('Presupuesto entre dos años', () => {
     expect(limits('nomina', 2027)).toEqual(Array(12).fill(0))
   })
 
+  it('con enero ya preparado, revisar diciembre rellena el resto del año y respeta enero', async () => {
+    vi.setSystemTime(new Date(2027, 0, 5, 12))
+    mountSection('review', {
+      year: 2027,
+      accounts,
+      categories: ['cat-ocio', 'cat-casa'].map((id, sortOrder) => ({
+        id,
+        kind: 'expense',
+        name: id,
+        sortOrder,
+      })),
+      transactions: ocio2026,
+      budgetCells: [
+        ...plan('cat-ocio', 2026, 100),
+        ...plan('cat-casa', 2026, 650),
+        ...plan('cat-ocio', 2027, 135, [1]),
+        ...plan('cat-casa', 2027, 650, [1]),
+      ],
+    })
+
+    await pressEntry('en orden')
+    await press('Bajar')
+    await wrapper.get('input[inputmode="decimal"]').setValue('60')
+    expect(wrapper.text()).toContain('Los meses con otro importe no cambian.')
+    await press('Aplicar cambios')
+
+    expect(limits('cat-ocio', 2027)).toEqual([135, ...Array(11).fill(60)])
+    expect(limits('cat-casa', 2027)).toEqual(Array(12).fill(650))
+    await press('Deshacer')
+    expect(limits('cat-casa', 2027)).toEqual([650, ...Array(11).fill(0)])
+    expect(limits('cat-ocio', 2027)).toEqual([135, ...Array(11).fill(0)])
+  })
+
+  it('en febrero y con solo enero preparado, copiar el plan rellena desde febrero', async () => {
+    vi.setSystemTime(new Date(2027, 1, 1, 12))
+    mountSection('month', {
+      year: 2027,
+      budgetCells: [
+        ...plan('cat-ocio', 2026, 100, ALL_MONTHS.slice(0, 11)),
+        ...plan('cat-ocio', 2026, 300, [12]),
+        ...plan('cat-ocio', 2027, 135, [1]),
+      ],
+    })
+
+    await press('Copiar el plan de 2026')
+    expect(limits('cat-ocio', 2027)).toEqual([135, ...Array(10).fill(100), 300])
+    await press('Deshacer')
+    expect(limits('cat-ocio', 2027)).toEqual([135, ...Array(11).fill(0)])
+  })
+
+  it('en enero, preparar febrero no arrastra un gasto anual: mira el diciembre anterior', async () => {
+    vi.setSystemTime(new Date(2027, 0, 5, 12))
+    mountSection('prepare', {
+      year: 2027,
+      accounts,
+      transactions: ocio2026,
+      budgetCells: [...plan('cat-ocio', 2026, 60), ...plan('cat-ocio', 2027, 600, [1])],
+    })
+
+    const input = wrapper.get<HTMLInputElement>('input[inputmode="decimal"]')
+    expect(input.element.value).toBe('60')
+  })
+
   it('un gasto anual no se reparte entre los meses, y el mensual sigue con su sugerencia', async () => {
     stubMobile()
     vi.setSystemTime(new Date(2026, 1, 5, 12))

@@ -206,19 +206,68 @@ export function buildBudgetViewModel(state: State, now = new Date()): BudgetView
 }
 
 /**
- * What «Copiar el plan» repeats over the year in view: each category's December of the year
- * before. Empty when the year already has a plan.
+ * A category's twelve months, repeated for the year after. Its usual level is the last amount held
+ * two months running, and a month unlike its neighbours (an insurance, Christmas) keeps its own in
+ * the same month. Without a level, each month repeats its own. The months before its first plan say
+ * nothing: they take the level, or else December's.
+ */
+export function repeatYear(plan: readonly number[]): number[] {
+  const first = plan.findIndex((amount) => amount > 0)
+  if (first < 0) return [...plan]
+  const level = plan.findLast((amount, index) => index > first && plan[index - 1] === amount)
+  return plan.map((amount, index) => {
+    if (index < first) return level ?? plan[plan.length - 1]
+    const alone = (index === first || plan[index - 1] !== amount) && plan[index + 1] !== amount
+    return level === undefined || alone ? amount : level
+  })
+}
+
+/** A category's twelve months before and after a write. */
+export interface PlanWrite {
+  categoryId: string
+  before: number[]
+  after: number[]
+}
+
+export interface PlanCopy {
+  /** The months it fills: those of the year without any plan. */
+  months: Month[]
+  writes: PlanWrite[]
+}
+
+/**
+ * What «Copiar el plan» writes on a year: the plan of the year before (`repeatYear`) in the months
+ * without any, from the one in progress on, or in the twelve while the year is empty.
  */
 export function previousPlan(
   state: Pick<State, 'year' | 'categories' | 'budgetCells'>,
-): { categoryId: string; amount: number }[] {
-  const planned = state.budgetCells.filter(
-    (cell) => cell.amount > 0 && categoryById(state.categories, cell.categoryId),
+  currentMonth: number,
+): PlanCopy {
+  const planned = new Set(
+    state.budgetCells
+      .filter(
+        (cell) =>
+          cell.year === state.year &&
+          cell.amount > 0 &&
+          categoryById(state.categories, cell.categoryId),
+      )
+      .map((cell) => cell.month),
   )
-  if (planned.some((cell) => cell.year === state.year)) return []
-  return planned
-    .filter((cell) => cell.year === state.year - 1 && cell.month === 12)
-    .map(({ categoryId, amount }) => ({ categoryId, amount }))
+  const months = ALL_MONTHS.filter(
+    (month) => !planned.size || (month >= currentMonth && !planned.has(month)),
+  )
+  const planOf = (categoryId: string, year: number) =>
+    ALL_MONTHS.map((month) => plannedAmount(state.budgetCells, categoryId, year, month))
+  const writes = state.categories.flatMap(({ id: categoryId }) => {
+    const repeated = repeatYear(planOf(categoryId, state.year - 1))
+    if (!months.some((month) => atMonth(repeated, month) > 0)) return []
+    const before = planOf(categoryId, state.year)
+    const after = before.map((amount, index) =>
+      months.includes((index + 1) as Month) ? repeated[index] : amount,
+    )
+    return [{ categoryId, before, after }]
+  })
+  return { months, writes }
 }
 
 /** First month of a window: the month before the current one, the current one and what follows. */

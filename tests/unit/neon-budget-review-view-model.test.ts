@@ -8,6 +8,8 @@ import {
   applyRangeProse,
   closeVerdict,
   decisionAmount,
+  decisionOptions,
+  plansOf,
   reviewCategories,
   reviewChanges,
   reviewPosition,
@@ -149,6 +151,17 @@ describe('reviewCategories', () => {
     expect(categories[2].defaultUp).toBe(70)
   })
 
+  it('offers a change only while a month to come has the budget, and says if one has not', () => {
+    const casa = (coming: number[]) => {
+      const plans = new Map([['Casa', [...Array(9).fill(650), ...coming]]])
+      const [category] = reviewCategories(view.types.expense.rows, position, plans)
+      return { options: decisionOptions(category).map((o) => o.mode), skips: category.skipsMonths }
+    }
+    expect(casa([650, 650, 650])).toEqual({ options: ['keep', 'up', 'down'], skips: false })
+    expect(casa([650, 650, 900])).toEqual({ options: ['keep', 'up', 'down'], skips: true })
+    expect(casa([0, 0, 0])).toEqual({ options: ['keep'], skips: true })
+  })
+
   it('suggests keeping when the average is within the band', () => {
     expect(categories[0].suggestion.mode).toBe('keep')
   })
@@ -222,10 +235,17 @@ describe('applyPlan', () => {
     const rows = view.types.expense.rows
     const categories = reviewCategories(rows, reviewPosition(view)!)
     const changes = reviewChanges(categories, { Súper: { mode: 'up', draft: '450' } })
-    const [write] = applyPlan(rows, changes, 10)
+    const [write] = applyPlan(plansOf(rows), changes, 10)
     expect(write.categoryId).toBe('Súper')
     expect(write.before).toEqual(Array(12).fill(400))
     expect(write.after).toEqual([...Array(9).fill(400), 450, 450, 450])
+  })
+
+  it('leaves the months planned with another amount', () => {
+    const plan = [...Array(11).fill(20), 300]
+    const change = { categoryId: 'Regalos', category: 'Regalos', before: 20, after: 30, text: '' }
+    const [write] = applyPlan(new Map([['Regalos', plan]]), [change], 10)
+    expect(write.after).toEqual([...Array(9).fill(20), 30, 30, 300])
   })
 })
 

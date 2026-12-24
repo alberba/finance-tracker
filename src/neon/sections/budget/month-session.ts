@@ -5,7 +5,6 @@ import { useMoneyFormatter } from '../../../composables/useMoneyFormatter'
 import { useToday } from '../../../composables/useToday'
 import { previousPlan } from '../../../domain/budget/view-model'
 import { formatMonthName } from '../../../lib/format'
-import { ALL_MONTHS } from '../../../lib/month'
 import { useBudgetStore } from '../../../stores/budget'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useNeonBudgetScreens } from './budget-screens'
@@ -93,20 +92,18 @@ export function useMonthCover() {
     return list
   })
 
+  const copy = computed(() => previousPlan(financialStateStore.state, viewModel.value.currentMonth))
+  /** Offered while it fills the month on the cover. */
   const copyLabel = computed(() =>
-    previousPlan(financialStateStore.state).length
+    copy.value.writes.length && copy.value.months.includes(position.value.month)
       ? `Copiar el plan de ${viewModel.value.year - 1}`
       : null,
   )
 
-  /** Repeats last December's plan in the twelve months of a year that has none. */
+  /** Repeats last year's plan in the months of this one that have none. */
   function copyPlan(): void {
     const { year } = viewModel.value
-    const writes = previousPlan(financialStateStore.state).map(({ categoryId, amount }) => ({
-      categoryId,
-      before: ALL_MONTHS.map(() => 0),
-      after: ALL_MONTHS.map(() => amount),
-    }))
+    const { writes } = copy.value
     budgetStore.saveBudgetPlans(
       writes.map(({ categoryId, after }) => ({ categoryId, plan: after })),
       year,

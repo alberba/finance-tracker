@@ -12,7 +12,8 @@ import { useReviewSession } from './review-session'
 import {
   applyRangeProse,
   barsLabel,
-  DECISION_OPTIONS,
+  decisionOptions,
+  SKIPS_MONTHS_NOTE,
   decisionAmount,
   suggestionChange,
   type ReviewCategory,
@@ -149,7 +150,7 @@ const segment =
         </p>
         <p v-else class="text-muted mbs-bond text-[14px]">
           <template v-if="copied.length">
-            Al aplicar, se copia también el plan de {{ position.year }}.
+            {{ position.applyYear }} empezará con el plan de {{ position.year }} y estos cambios.
           </template>
           <template v-else>Los cambios se aplican {{ applyRangeProse(position) }}.</template>
         </p>
@@ -228,6 +229,12 @@ const segment =
               Cambiar
             </button>
           </div>
+          <p
+            v-if="category.skipsMonths && review.showAmount(category)"
+            class="text-muted text-[13px]"
+          >
+            {{ SKIPS_MONTHS_NOTE }}
+          </p>
         </li>
       </ul>
 
@@ -333,7 +340,7 @@ const segment =
         class="bg-panel2 rounded-pill gap-bond p-bond flex"
       >
         <button
-          v-for="option in DECISION_OPTIONS"
+          v-for="option in decisionOptions(shown)"
           :key="option.mode"
           type="button"
           :aria-pressed="review.isPressed(shown, option.mode)"
@@ -359,6 +366,9 @@ const segment =
           <span aria-hidden="true" class="text-muted text-base">€</span>
         </span>
       </label>
+      <p v-if="shown.skipsMonths && review.showAmount(shown)" class="text-muted text-[13px]">
+        {{ SKIPS_MONTHS_NOTE }}
+      </p>
       <p v-if="shown.suggestion.text" class="text-muted text-[13px]">
         {{ shown.suggestion.text }}
       </p>

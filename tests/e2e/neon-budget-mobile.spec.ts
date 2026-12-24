@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { plannedAmount } from '../../src/lib/budget-cells'
 import { ALL_MONTHS } from '../../src/lib/month'
 import { seedHistory, seedReviewInOrder } from './budget-review'
 import { test, expect } from './fixtures'
@@ -209,14 +210,23 @@ test('lo gastado es una sola cifra, la de Inicio, también con lo fechado más a
 test.describe('al cambiar de año', () => {
   test.use({ fixedTime: '2027-01-05T12:00:00Z' })
 
-  test('en enero revisa diciembre y aplica los cambios al año nuevo', async ({ page, tracker }) => {
+  test('con solo enero preparado, revisar diciembre completa el año nuevo sin tocar enero', async ({
+    page,
+    tracker,
+  }) => {
     await tracker.goto()
     await editScenarioState(page, (state) => {
       const ocio = state.categories.find((c) => c.kind === 'expense' && c.name === 'Ocio')!.id
       const expense = state.transactions.find((tx) => tx.type === 'expense')!
-      state.budgetCells = [2026, 2027].flatMap((year) =>
-        ALL_MONTHS.map((month) => ({ categoryId: ocio, year, month, amount: 100 })),
-      )
+      const salud = state.categories.find((c) => c.kind === 'expense' && c.name === 'Salud')!.id
+      state.budgetCells = [
+        ...ALL_MONTHS.flatMap((month) => [
+          { categoryId: ocio, year: 2026, month, amount: 100 },
+          { categoryId: salud, year: 2026, month, amount: 60 },
+        ]),
+        { categoryId: ocio, year: 2027, month: 1, amount: 100 },
+        { categoryId: salud, year: 2027, month: 1, amount: 75 },
+      ]
       state.transactions = ([8, 9, 10, 11, 12] as const).map((month) => ({
         ...expense,
         id: `e2e-ocio-${month}`,
@@ -230,7 +240,7 @@ test.describe('al cambiar de año', () => {
     await expect(closingCard(page).getByText('Diciembre cerrado')).toBeVisible()
     await closingCard(page).getByRole('button', { name: 'Revisar' }).click()
     await expect(
-      section(page).getByText('Los cambios se aplican de enero a diciembre de 2027.'),
+      section(page).getByText('2027 empezará con el plan de 2026 y estos cambios.'),
     ).toBeVisible()
     await section(page).getByRole('button', { name: 'Aceptar la sugerencia para Ocio' }).click()
     await section(page).getByRole('button', { name: 'Aplicar', exact: true }).click()
@@ -238,11 +248,12 @@ test.describe('al cambiar de año', () => {
       section(page).getByRole('status').filter({ hasText: 'Diciembre revisado' }),
     ).toBeVisible()
 
-    const { budgetCells } = await readScenarioState(page)
-    const amounts = (year: number) =>
-      budgetCells.filter((cell) => cell.year === year).map((cell) => cell.amount)
-    expect(amounts(2027)).toEqual(Array(12).fill(amounts(2027)[0]))
-    expect(amounts(2027)[0]).toBeGreaterThan(100)
-    expect(amounts(2026)).toEqual(Array(12).fill(100))
+    const { budgetCells, categories } = await readScenarioState(page)
+    const plan = (name: string) => {
+      const id = categories.find((c) => c.kind === 'expense' && c.name === name)!.id
+      return ALL_MONTHS.map((month) => plannedAmount(budgetCells, id, 2027, month))
+    }
+    expect(plan('Salud')).toEqual([75, ...Array(11).fill(60)])
+    expect(plan('Ocio')).toEqual(Array(12).fill(150))
   })
 })

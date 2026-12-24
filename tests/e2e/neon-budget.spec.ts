@@ -266,7 +266,7 @@ test.describe('Presupuesto al cambiar de año', () => {
     ).toBeVisible()
   })
 
-  test('copia sin conexión el plan de diciembre a los doce meses, y se puede deshacer', async ({
+  test('copia sin conexión el plan del año anterior, con su pico en su mes, y se puede deshacer', async ({
     page,
     tracker,
   }) => {
@@ -280,7 +280,7 @@ test.describe('Presupuesto al cambiar de año', () => {
     await tracker.openBudget()
     const copy = section(page).getByRole('button', { name: 'Copiar el plan de 2026' })
     await copy.click()
-    await expect(card(page, 'Ocio').locator('[data-budget-left]')).toHaveText('321,00 €')
+    await expect(card(page, 'Ocio').locator('[data-budget-left]')).toHaveText('50,00 €')
 
     await section(page).getByRole('button', { name: 'Deshacer' }).click()
     await expect(card(page, 'Ocio')).toHaveCount(0)
@@ -295,11 +295,12 @@ test.describe('Presupuesto al cambiar de año', () => {
           .filter((cell) => cell.year === year && cell.month === month && cell.amount > 0)
           .map((cell) => [cell.categoryId, cell.amount]),
       )
-    for (const month of ALL_MONTHS) expect(plan(2027, month)).toEqual(plan(2026, 12))
+    expect(Object.values(plan(2027, 12))).toContain(321)
+    for (const month of ALL_MONTHS) expect(plan(2027, month)).toEqual(plan(2026, month))
 
     await tracker.reload()
     await tracker.openBudget()
-    await expect(card(page, 'Ocio').locator('[data-budget-left]')).toHaveText('321,00 €')
+    await expect(card(page, 'Ocio').locator('[data-budget-left]')).toHaveText('50,00 €')
     await expect(copy).toHaveCount(0)
   })
 })

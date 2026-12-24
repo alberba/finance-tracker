@@ -1,8 +1,9 @@
+import type { PlanWrite } from '../../../domain/budget/view-model'
 import { plannedAmount } from '../../../lib/budget-cells'
 import { ALL_MONTHS } from '../../../lib/month'
 import { useBudgetStore } from '../../../stores/budget'
 import { useFinancialStateStore } from '../../../stores/financial-state'
-import { undoPlan, type PlanWrite } from './review-view-model'
+import { undoPlan } from './review-view-model'
 
 /** Puts the plans of a year back as they were before `writes`, except the months changed since. */
 export function undoPlanWrites(

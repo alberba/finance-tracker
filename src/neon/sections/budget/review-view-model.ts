@@ -1,6 +1,6 @@
-import type { BudgetRow, BudgetViewModel } from '../../../domain/budget/view-model'
+import type { BudgetRow, BudgetViewModel, PlanWrite } from '../../../domain/budget/view-model'
 import { formatMoney, formatMonthName, formatNumber } from '../../../lib/format'
-import { ALL_MONTHS, asMonth, atMonth, monthIndex, type Month } from '../../../lib/month'
+import { asMonth, atMonth, monthIndex, type Month } from '../../../lib/month'
 import { parseMoneyInput, round2 } from '../../../lib/number'
 
 // «Revisar {mes}», the month close review of Presupuesto (artboard
@@ -47,11 +47,18 @@ export function applyRangeProse({ year, applyYear, applyFrom }: ReviewPosition):
 
 export type DecisionMode = 'keep' | 'up' | 'down'
 
-export const DECISION_OPTIONS: { mode: DecisionMode; label: string }[] = [
+const DECISION_OPTIONS: { mode: DecisionMode; label: string }[] = [
   { mode: 'keep', label: 'Mantener' },
   { mode: 'up', label: 'Subir' },
   { mode: 'down', label: 'Bajar' },
 ]
+
+/** What can be decided on a category: raising or lowering needs a month to come to change. */
+export function decisionOptions({ adjustable }: ReviewCategory) {
+  return adjustable ? DECISION_OPTIONS : DECISION_OPTIONS.filter(({ mode }) => mode === 'keep')
+}
+
+export const SKIPS_MONTHS_NOTE = 'Los meses con otro importe no cambian.'
 
 /** One user decision: the mode and the amount text being typed. */
 export interface Decision {
@@ -90,6 +97,10 @@ export interface ReviewCategory {
   average: number | null
   step: number
   suggestion: Suggestion
+  /** Whether a month to come has this budget; otherwise there is nothing to raise or lower. */
+  adjustable: boolean
+  /** Whether a month to come has another amount, which a change leaves as it is. */
+  skipsMonths: boolean
   /** The amounts «Subir» and «Bajar» start at. */
   defaultUp: number
   defaultDown: number
@@ -155,12 +166,12 @@ export function barsLabel(category: ReviewCategory, monthName: string): string {
 
 /**
  * Expense categories with a budget in the closed month, in the order of the categories list. `rows`
- * are the closed month's year, and `applyRows` the year the changes apply to.
+ * are the closed month's year, and `plans` what the months to come have (`plansOf`).
  */
 export function reviewCategories(
   rows: BudgetRow[],
   position: ReviewPosition,
-  applyRows: BudgetRow[] = rows,
+  plans: ReadonlyMap<string, readonly number[]> = plansOf(rows),
 ): ReviewCategory[] {
   const { closed, applyFrom } = position
   return rows.flatMap((row) => {
@@ -174,9 +185,10 @@ export function reviewCategories(
     const actual = cell.actual ?? 0
     const diff = round2(actual - plan)
     const step = amountStep(plan)
-    const applyRow = applyRows.find((r) => r.categoryId === row.categoryId)
-    const next = applyFrom && applyRow ? atMonth(applyRow.cells, applyFrom).planned : plan
-    const suggestion = suggest(plan, average, next)
+    const coming = applyFrom
+      ? (plans.get(row.categoryId)?.slice(monthIndex(applyFrom)) ?? [])
+      : [plan]
+    const suggestion = suggest(plan, average, coming[0])
     const max = Math.max(plan, ...actuals, ...months.map((c) => c.planned)) * 1.08
     const pct = (value: number) => Math.round((value / max) * 1000) / 10
     return [
@@ -201,6 +213,8 @@ export function reviewCategories(
         average,
         step,
         suggestion,
+        adjustable: coming.includes(plan),
+        skipsMonths: coming.some((amount) => amount !== plan),
         defaultUp: suggestion.mode === 'up' ? suggestion.amount : plan + step * 2,
         defaultDown: suggestion.mode === 'down' ? suggestion.amount : Math.max(plan - step * 2, 0),
       },
@@ -298,36 +312,28 @@ export function reviewSummary(categories: ReviewCategory[]): ReviewSummary {
   }
 }
 
-export interface PlanWrite {
-  categoryId: string
-  /** The twelve months as they were. */
-  before: number[]
-  /** The twelve months with the new amount from `from` through December. */
-  after: number[]
-}
-
-/** The plans to save: each changed category keeps its earlier months and takes the new amount after. */
-export function applyPlan(rows: BudgetRow[], changes: ReviewChange[], from: Month): PlanWrite[] {
-  return changes.flatMap((change) => {
-    const row = rows.find((r) => r.categoryId === change.categoryId)
-    if (!row) return []
-    const before = row.cells.map((cell) => cell.planned)
-    const after = before.map((value, index) => (index + 1 >= from ? change.after : value))
-    return [{ categoryId: change.categoryId, before, after }]
-  })
-}
-
 /**
- * The plans of a year that had none: it starts from `copied`, the December before, with the changes.
+ * The plans to save, from the ones the months to come have now: a change reaches the months from
+ * `from` on that had the closed month's amount. The rest were planned apart (Christmas, a payment).
  */
-export function applyOverCopy(
-  copied: readonly { categoryId: string; amount: number }[],
+export function applyPlan(
+  plans: ReadonlyMap<string, readonly number[]>,
   changes: ReviewChange[],
+  from: Month,
 ): PlanWrite[] {
-  return copied.map(({ categoryId, amount }) => {
-    const after = changes.find((change) => change.categoryId === categoryId)?.after ?? amount
-    return { categoryId, before: ALL_MONTHS.map(() => 0), after: ALL_MONTHS.map(() => after) }
+  return changes.flatMap(({ categoryId, before: closed, after: amount }) => {
+    const before = plans.get(categoryId)
+    if (!before) return []
+    const after = before.map((value, index) =>
+      index + 1 >= from && value === closed ? amount : value,
+    )
+    return [{ categoryId, before: [...before], after }]
   })
+}
+
+/** The twelve months each category has planned. */
+export function plansOf(rows: BudgetRow[]): Map<string, number[]> {
+  return new Map(rows.map((row) => [row.categoryId, row.cells.map((cell) => cell.planned)]))
 }
 
 /** The plan that undoes a write: a month changed since then keeps its current amount. */

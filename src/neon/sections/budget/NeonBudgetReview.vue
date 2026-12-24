@@ -7,7 +7,13 @@ import NeonButton from '../../ui/NeonButton.vue'
 import NeonEmptyState from '../../ui/NeonEmptyState.vue'
 import { useNeonBudgetScreens } from './budget-screens'
 import { MONTH_INITIALS } from './month-view-model'
-import { applyRange, applyRangeProse, barsLabel, DECISION_OPTIONS } from './review-view-model'
+import {
+  applyRange,
+  applyRangeProse,
+  barsLabel,
+  decisionOptions,
+  SKIPS_MONTHS_NOTE,
+} from './review-view-model'
 import { useReviewSession } from './review-session'
 
 // «Revisar {mes}» in Presupuesto (artboard «Presupuesto · 2560 px»,
@@ -27,6 +33,7 @@ const {
   totals,
   changes,
   summary,
+  skipsMonths,
   applied,
   canApply,
   pick,
@@ -177,7 +184,7 @@ function barClass(kind: 'over' | 'closed' | 'normal'): string {
                     class="bg-panel2 rounded-pill gap-bond p-bond flex"
                   >
                     <button
-                      v-for="option in DECISION_OPTIONS"
+                      v-for="option in decisionOptions(category)"
                       :key="option.mode"
                       type="button"
                       :aria-pressed="isPressed(category, option.mode)"
@@ -250,6 +257,7 @@ function barClass(kind: 'over' | 'closed' | 'normal'): string {
               formatMoney(totals.planAfter)
             }}</span>
           </div>
+          <p v-if="skipsMonths" class="text-muted text-sm">{{ SKIPS_MONTHS_NOTE }}</p>
           <p v-if="copied.length" class="text-muted text-sm">
             Al aplicar, se copia también el plan de {{ position.year }}.
           </p>

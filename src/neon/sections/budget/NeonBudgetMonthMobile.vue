@@ -8,7 +8,7 @@ import NeonBudgetSpendChart from './NeonBudgetSpendChart.vue'
 import NeonCents from './NeonCents.vue'
 import { ICON_PREPARE, ICON_REVIEW, useMonthCover } from './month-session'
 import { categoryAria, isWarning, STATUS_LABEL } from './month-view-model'
-import { closeVerdict, suggestionLine } from './review-view-model'
+import { closeVerdict, SKIPS_MONTHS_NOTE, suggestionLine } from './review-view-model'
 import { useReviewSession } from './review-session'
 
 // «Este mes» in the mobile frame (artboard «Presupuesto · móvil · Pixel 10»,
@@ -40,13 +40,14 @@ const RING = 2 * Math.PI * 21
 const ICON_YEAR = 'M4 5h16v14H4zM4 10h16M4 14.5h16M9.3 5v14M14.6 5v14'
 
 // The close card offers the suggestions of the closed month until it is reviewed. Without a plan in
-// the new year, accepting them would also copy last year's: «Revisar» says so before.
+// some month of the new year, accepting them would also copy last year's: «Revisar» says so before.
 const closing = computed(() =>
   review.position.value && !review.applied.value && review.exceptions.value.length
     ? {
         kicker: `${review.monthName.value} cerrado`,
         verdict: closeVerdict(review.categories.value, review.monthName.value),
         line: suggestionLine(review.exceptions.value),
+        skipsMonths: review.exceptions.value.some((category) => category.skipsMonths),
       }
     : null,
 )
@@ -97,6 +98,7 @@ function dash(fill: number): string {
         {{ closing.verdict }}
       </span>
       <span class="text-soft text-[15px]">{{ closing.line }}</span>
+      <span v-if="closing.skipsMonths" class="text-muted text-[13px]">{{ SKIPS_MONTHS_NOTE }}</span>
     </div>
     <div class="gap-sibling flex">
       <NeonButton class="flex-1" @click="screens.go('review')">Revisar</NeonButton>
