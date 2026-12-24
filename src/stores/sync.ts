@@ -35,6 +35,7 @@ import {
   countDurableWork,
   deleteDurableIntent,
   discardDurableIntent,
+  discardWorkBefore,
   type AdoptIntentResolutionInput,
   type AdoptIntentResolutionResult,
   type AppliedEdit,
@@ -107,7 +108,7 @@ import {
 import type { State } from '../scripts/types'
 import { projectSyncState, type SyncBootstrap } from '../lib/client/state-projection'
 import { noteBootstrapEtag, takeEarlyBootstrap } from '../lib/client/early-bootstrap'
-import { recallQuotes, type RememberedQuote } from '../lib/client/market-memory'
+import { forgetMarket, recallQuotes, type RememberedQuote } from '../lib/client/market-memory'
 import { wipeAllClientData } from '../lib/client/wipe'
 import { budgetCellKey } from '../lib/budget-cells'
 import { quoteSourceKey } from '../domain/investment/symbol-matching'
@@ -806,8 +807,10 @@ export const useSyncStore = defineStore('sync', () => {
       // catches whatever came since, as it does after any pull.
       const bootstrapped = !readModel || readModelStale
       const postedBefore = postedBatches
-      if (bootstrapped) yield* bootstrapUnlocked()
-      else yield* pullUnlocked()
+      // Before sending what was waiting here, the changes tell whether the
+      // user has started from scratch since; a bootstrap does not say.
+      if (readModel && (!readModelStale || pendingCount.value > 0)) yield* pullUnlocked()
+      if (!readModel || readModelStale) yield* bootstrapUnlocked()
       // Publish whatever is ready before the flush, so a link accepted
       // offline reaches the queue in this same cycle.
       yield* resumeIntents()
@@ -2117,6 +2120,26 @@ export const useSyncStore = defineStore('sync', () => {
     return userId.value ? run(withSyncLock(userId.value, pullUnlocked())) : Promise.resolve()
   }
 
+  /**
+   * «Empezar de cero», here or on another device: what was waiting to be sent
+   * before it belongs to the deleted data and would bring part of it back. What
+   * came later stays, and so does whatever this device's clock cannot tell apart:
+   * losing a change is worse than bringing back an old one.
+   */
+  function forgetWipedData(
+    wipedAt: string,
+    serverTime: string | undefined,
+  ): SyncEffect<void, ClientStorageError> {
+    return Effect.gen(function* () {
+      rememberedQuotes = {}
+      if (userId.value) forgetMarket(userId.value)
+      const clockError = Math.abs(Date.parse(serverTime ?? '') - Date.now())
+      const discarded = yield* discardWorkBefore(Date.parse(wipedAt) - clockError)
+      yield* refreshIntentState()
+      if (discarded) showToast('Se han descartado cambios anteriores a empezar de cero.')
+    })
+  }
+
   function pullUnlocked(): SyncEffect<void, SyncFailure> {
     return Effect.gen(function* () {
       if (!canReachServer() || !readModel) return
@@ -2134,6 +2157,12 @@ export const useSyncStore = defineStore('sync', () => {
           changes: RemoteChange[]
           hasMore?: boolean
           requiresBootstrap?: boolean
+          serverTime?: string
+        }
+        // After a restore the queue stays, even if the user started from scratch before it.
+        const lastReset = body.changes.findLast((change) => change.entityType === 'reset')
+        if (lastReset?.changeType === 'remove') {
+          yield* forgetWipedData(lastReset.createdAt ?? '', body.serverTime)
         }
         if (
           body.requiresBootstrap ||

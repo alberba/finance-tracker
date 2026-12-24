@@ -554,6 +554,28 @@ describe('GET /api/data/export + POST /api/data/import', () => {
     },
   )
 
+  it('ensayar la restauración no deja rastro, ni si sale bien ni si falla', async () => {
+    const { assertBackupRestorable } = await import('../../../../src/lib/server/data-backup')
+    await seedFullDataset(testDb.db, principal.userId)
+    const everything = () =>
+      testDb.sqlite
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .pluck()
+        .all()
+        .map((table) => [table, testDb.sqlite.prepare(`SELECT * FROM "${String(table)}"`).all()])
+    const before = everything()
+
+    await assertBackupRestorable(testDb.db, principal.userId)
+    expect(everything()).toEqual(before)
+
+    testDb.sqlite.exec("UPDATE accounts SET kind = 'cash'")
+    const broken = everything()
+    await expect(assertBackupRestorable(testDb.db, principal.userId)).rejects.toThrow(
+      'debe ser una cuenta de inversión',
+    )
+    expect(everything()).toEqual(broken)
+  })
+
   it('never includes integration_credentials, even when the user has one configured', async () => {
     const testEnv = { DATA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64') }
     await runWithDb(

@@ -324,6 +324,13 @@ export function removeByProvider(
   ).pipe(Effect.map((rows) => rows.length > 0))
 }
 
+/** Removes every stored credential of a user without decrypting them. */
+export function removeByUser(userId: string): Effect.Effect<void, DatabaseError, Database> {
+  return query((db) =>
+    db.delete(integrationCredentials).where(eq(integrationCredentials.userId, userId)),
+  ).pipe(Effect.asVoid)
+}
+
 export function bulkInsert(
   userId: string,
   inputs: CreateIntegrationCredentialInput[],

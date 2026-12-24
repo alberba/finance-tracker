@@ -76,7 +76,7 @@
  *   `account-write.ts`, which publishes their intentions; the kind travels
  *   on the account itself, not on the list the UI showed it in.
  * - `data.ts`'s JSON restore and "empezar de cero" call their own
- *   endpoints (`/api/data/import`, `/api/state/initialize`) and reload —
+ *   endpoints (`/api/data/import`, `/api/state/reset`) and reload —
  *   intentionally not routed through the sync command outbox.
  */
 
