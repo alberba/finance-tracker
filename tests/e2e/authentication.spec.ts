@@ -125,7 +125,7 @@ test('what is edited after the session expires reaches the server on signing in 
   executeSql(
     `DELETE FROM auth_session WHERE user_id = (SELECT id FROM auth_user WHERE email = '${email}')`,
   )
-  await expect(access.sessionNotice).toContainText('Tu sesión ha terminado', { timeout: 15_000 })
+  await expect(access.sessionNotice).toContainText('Sesión caducada', { timeout: 15_000 })
   await expect(other.sessionNotice).toBeVisible({ timeout: 15_000 })
   await new FinanceTrackerPage(page).addAccount({ name: 'Hucha sin sesión' })
 

@@ -224,7 +224,7 @@ type SyncEffect<A, E = never> = Effect.Effect<A, E, ClientServices>
 type SyncFailure = SyncError | ClientStorageError | ClientNetworkError | ClientJsonError
 
 export const SESSION_EXPIRED_MESSAGE =
-  'Tu sesión ha terminado. Tus cambios pendientes están guardados; vuelve a entrar con el mismo usuario.'
+  'Sesión caducada. Tus cambios se guardan en este dispositivo.'
 
 const RETRY_BASE_DELAY_MS = 1000
 const RETRY_MAX_DELAY_MS = 30_000
