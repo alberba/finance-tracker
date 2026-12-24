@@ -995,29 +995,6 @@ async function updateMovementLinkSql(
   return row
 }
 
-async function removeMovementLinkSql(
-  db: Db,
-  userId: string,
-  id: string,
-  expectedVersion?: number,
-): Promise<boolean> {
-  const existing = await getMovementLinkSql(db, userId, id)
-  if (!existing) {
-    return false
-  }
-  const deleted = await db
-    .delete(movementLinks)
-    .where(
-      and(
-        eq(movementLinks.id, id),
-        eq(movementLinks.userId, userId),
-        versionGuard(movementLinks.version, expectedVersion),
-      ),
-    )
-    .returning({ id: movementLinks.id })
-  return deleted.length > 0
-}
-
 export const listConnectionsByUser = lift(listConnectionsByUserSql)
 export const getConnection = lift(getConnectionSql)
 export const createConnection = lift(createConnectionSql)
@@ -1050,4 +1027,3 @@ export const getMovementLinkByTransactionId = lift(getMovementLinkByTransactionI
 export const getMovementLinkByProviderOperationId = lift(getMovementLinkByProviderOperationIdSql)
 export const createMovementLink = lift(createMovementLinkSql)
 export const updateMovementLink = lift(updateMovementLinkSql)
-export const removeMovementLink = lift(removeMovementLinkSql)

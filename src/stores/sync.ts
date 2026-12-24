@@ -66,6 +66,7 @@ import {
   getCachedSettings,
   getRevision as getCachedRevision,
   loadCachedReadModel,
+  discardReadModelCache,
   saveReadModel,
   setCachedSettings,
 } from '../lib/client/idb-cache'
@@ -928,11 +929,16 @@ export const useSyncStore = defineStore('sync', () => {
     }
   }
 
-  function bootstrapUnlocked(): SyncEffect<void, SyncFailure> {
+  /**
+   * `serverWentBack`: the server answers from an older revision than this device's,
+   * as after restoring a backup of its database. Its copy replaces the cached one,
+   * which would otherwise win for being newer; the queue of changes is not touched.
+   */
+  function bootstrapUnlocked({ serverWentBack = false } = {}): SyncEffect<void, SyncFailure> {
     return Effect.gen(function* () {
       const loadingUserId = userId.value
       const loadingRuntime = runtime
-      const knownEtag = readModel ? readModelEtag : null
+      const knownEtag = readModel && !serverWentBack ? readModelEtag : null
       // Nothing sent from here yet: whatever the page asked for early still holds.
       const early =
         postedBatches === 0
@@ -973,12 +979,15 @@ export const useSyncStore = defineStore('sync', () => {
         yield* renderReadModel()
         announceReadable()
       }
+      if (serverWentBack) yield* discardReadModelCache()
       const stored = yield* saveReadModel(bootstrap, etag)
       readModel = stored
       setReadModelEtag(stored === bootstrap ? etag : null)
       readModelStale = false
       revision.value = readModel.revision
       if (!firstVisit || stored !== bootstrap) yield* renderReadModel()
+      // The cache was ahead: another tab moved on, or the server went back. The pull tells which.
+      if (stored !== bootstrap) yield* pullUnlocked()
       yield* refreshLoadedSubscriptions(bootstrap)
     })
   }
@@ -2021,8 +2030,12 @@ export const useSyncStore = defineStore('sync', () => {
           yield* bootstrapUnlocked()
           return
         }
-        if (!Number.isSafeInteger(body.revision) || body.revision < revision.value) {
+        if (!Number.isSafeInteger(body.revision)) {
           return yield* failSync('La revisión remota no es válida.')
+        }
+        if (body.revision < revision.value) {
+          yield* bootstrapUnlocked({ serverWentBack: true })
+          return
         }
         if (body.changes.length || body.revision !== revision.value) {
           const next = applyRemoteChanges(readModel, body.changes, body.revision)
