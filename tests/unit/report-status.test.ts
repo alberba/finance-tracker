@@ -134,7 +134,6 @@ describe('describeReportStatus', () => {
       }),
     )
     expect(description.headline).toBe('Se sigue en #20')
-    expect(description.secondary).toBe('#10 · Cerrado como duplicado')
     expect(description.tone).toBe('warn')
     expect(description.warning).toBeNull()
   })

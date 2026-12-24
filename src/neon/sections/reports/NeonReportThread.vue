@@ -2,23 +2,24 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
 import { getAttachmentError } from '../../../domain/reports/issue-attachments'
-import type { ReportEntry, ThreadItem } from '../../../domain/reports/report-entry'
+import type { ThreadItem } from '../../../domain/reports/report-entry'
 import { REPORTER_COMMENT_MAX_LENGTH } from '../../../domain/reports/reporter-comment'
 import type { ReportAttachment } from '../../../services/issue-report-api'
 import type { ReportCommentUpdateInput } from '../../../services/reports-api'
 import NeonButton from '../../ui/NeonButton.vue'
+import NeonPopover from '../../ui/NeonPopover.vue'
 import { encodeAttachmentFile, TEXTAREA_CLASS } from './attachment-files'
 import NeonAttachmentChip from './NeonAttachmentChip.vue'
 import NeonAttachmentPicker from './NeonAttachmentPicker.vue'
 import NeonReportCard from './NeonReportCard.vue'
 import NeonReportMarkdown from './NeonReportMarkdown.vue'
-import { threadNote, threadPerson } from './view-model'
+import { threadPerson } from './view-model'
 
 // «Hilo» of a report (artboard «Mis reportes · 2560 px»): what the maintainer
 // answered and what the person added, oldest first. Only the person's own
-// replies can be edited (in place) or deleted (after an inline confirmation).
+// replies can be edited (in place) or deleted (after an inline confirmation),
+// from the «⋯» menu; its card rises over the next one while the menu is open.
 const props = defineProps<{
-  report: ReportEntry
   items: readonly ThreadItem[]
   canComment: boolean
   /** The thread is closed to new replies (and the demo, which shows a disabled form instead). */
@@ -151,9 +152,7 @@ async function askDelete(item: ThreadItem): Promise<void> {
 async function cancelDelete(item: ThreadItem): Promise<void> {
   confirmingId.value = null
   await nextTick()
-  document
-    .querySelector<HTMLElement>(`[data-thread-item="${item.id}"] [data-thread-delete]`)
-    ?.focus()
+  document.querySelector<HTMLElement>(`[data-thread-item="${item.id}"] [data-thread-menu]`)?.focus()
 }
 
 function confirmDelete(item: ThreadItem): void {
@@ -164,13 +163,10 @@ function confirmDelete(item: ThreadItem): void {
 
 <template>
   <NeonReportCard
-    class="motion-safe:animate-rise gap-sibling [animation-delay:140ms]"
+    class="motion-safe:animate-rise gap-sibling relative [animation-delay:70ms] has-[[data-thread-menu][aria-expanded=true]]:z-10"
     aria-labelledby="reports-thread-title"
   >
-    <div class="gap-bond flex flex-col">
-      <h3 id="reports-thread-title" class="text-block-title font-extrabold">Hilo</h3>
-      <p class="text-muted text-note">{{ threadNote(report) }}</p>
-    </div>
+    <h3 id="reports-thread-title" class="text-block-title font-extrabold">Hilo</h3>
 
     <p
       v-if="error && editingId === null"
@@ -181,7 +177,7 @@ function confirmDelete(item: ThreadItem): void {
     </p>
 
     <p v-if="items.length === 0" class="border-line text-muted text-note py-sibling border-t">
-      Todavía no hay respuestas ni aclaraciones en este hilo.
+      Aún no hay respuestas.
     </p>
 
     <ol class="flex flex-col">
@@ -209,22 +205,40 @@ function confirmDelete(item: ThreadItem): void {
               >
             </span>
           </p>
-          <div
+          <NeonPopover
             v-if="
               (item.editable || item.deletable) &&
               canComment &&
               editingId !== item.id &&
               confirmingId !== item.id
             "
-            class="flex shrink-0 items-center"
+            class="[&>[role=dialog]]:p-item shrink-0 [&>[role=dialog]]:w-max"
+            label="Acciones de la aclaración"
           >
-            <NeonButton v-if="item.editable" :disabled="pending" @click="startEdit(item)"
-              >Editar</NeonButton
-            >
-            <NeonButton danger data-thread-delete :disabled="pending" @click="askDelete(item)"
-              >Borrar</NeonButton
-            >
-          </div>
+            <template #trigger="{ toggle, expanded, panelId }">
+              <button
+                type="button"
+                class="text-soft outline-accent grid size-11 place-items-center rounded-full focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-50"
+                aria-label="Acciones de la aclaración"
+                aria-haspopup="dialog"
+                :aria-expanded="expanded"
+                :aria-controls="expanded ? panelId : undefined"
+                :disabled="pending"
+                data-thread-menu
+                @click="toggle"
+              >
+                <svg class="size-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <circle cx="5" cy="12" r="1.8" />
+                  <circle cx="12" cy="12" r="1.8" />
+                  <circle cx="19" cy="12" r="1.8" />
+                </svg>
+              </button>
+            </template>
+            <div class="flex justify-end">
+              <NeonButton v-if="item.editable" @click="startEdit(item)">Editar</NeonButton>
+              <NeonButton danger @click="askDelete(item)">Borrar</NeonButton>
+            </div>
+          </NeonPopover>
         </div>
 
         <div
@@ -267,8 +281,9 @@ function confirmDelete(item: ThreadItem): void {
             ¿Borrar esta aclaración?
           </p>
           <p class="text-soft text-note">
-            {{ item.deletable ? 'Se eliminará de GitHub.' : 'Se eliminará de la app.' }} Esta acción
-            es definitiva.
+            {{
+              item.deletable ? 'Se eliminará de GitHub para siempre.' : 'Se eliminará para siempre.'
+            }}
           </p>
           <div class="gap-item flex flex-wrap justify-end">
             <NeonButton ref="cancelDelete" @click="cancelDelete(item)">Cancelar</NeonButton>
@@ -361,9 +376,6 @@ function confirmDelete(item: ThreadItem): void {
         <path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3" />
       </svg>
       Este reporte está cerrado: el hilo es de solo lectura.
-    </p>
-    <p class="text-muted text-meta pt-item">
-      No se muestran los comentarios de la automatización ni las aclaraciones de otras personas.
     </p>
   </NeonReportCard>
 </template>

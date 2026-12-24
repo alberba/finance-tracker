@@ -107,7 +107,7 @@ watch(
 
 <template>
   <NeonReportCard
-    class="motion-safe:animate-rise gap-group [animation-delay:210ms]"
+    class="motion-safe:animate-rise gap-group [animation-delay:140ms]"
     aria-labelledby="reports-composer-title"
   >
     <div class="gap-bond flex flex-col">

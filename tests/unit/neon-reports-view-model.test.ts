@@ -2,16 +2,10 @@ import { describe, expect, it } from 'vitest'
 
 import type {
   AvailableReportEntry,
-  ReportEntry,
   ThreadItem,
   UnavailableReportEntry,
 } from '../../src/domain/reports/report-entry'
-import {
-  detailStatus,
-  reportRow,
-  threadNote,
-  threadPerson,
-} from '../../src/neon/sections/reports/view-model'
+import { detailStatus, reportRow, threadPerson } from '../../src/neon/sections/reports/view-model'
 
 const BASE = {
   submittedAt: '2026-10-18T08:32:00.000Z',
@@ -96,22 +90,17 @@ describe('detailStatus', () => {
     const status = detailStatus(entry(), null)
     expect(status.link).toEqual({
       href: 'https://github.com/example/finance-tracker/issues/901',
-      label: 'Ver #901 en GitHub',
+      number: 901,
     })
-    expect(status.follow).toBeNull()
+    expect(status.duplicateOf).toBeNull()
   })
 
-  it('un duplicado muestra el salto y enlaza a la principal', () => {
+  it('un duplicado nombra la principal y enlaza a ella', () => {
     const report = entry({ number: 902, state: 'CLOSED', stateReason: 'DUPLICATE', followed: MAIN })
     const status = detailStatus(report, MAIN)
     expect(status.headline).toBe('Se sigue en #887 · Abierto')
-    expect(status.follow).toEqual({
-      from: '#902',
-      to: '#887',
-      title: 'Exportar movimientos a PDF y CSV',
-      secondary: '#902 · Cerrado como duplicado',
-    })
-    expect(status.link?.label).toBe('Ver #887 en GitHub')
+    expect(status.duplicateOf).toBe('Exportar movimientos a PDF y CSV')
+    expect(status.link?.number).toBe(887)
   })
 
   it('un reporte que ya no existe solo avisa', () => {
@@ -129,7 +118,7 @@ describe('detailStatus', () => {
       null,
     )
     expect(status.warning).toBe('El enlace a la principal no está disponible.')
-    expect(status.follow).toBeNull()
+    expect(status.duplicateOf).toBeNull()
   })
 })
 
@@ -159,23 +148,5 @@ describe('threadPerson', () => {
     expect(
       threadPerson(item({ kind: 'reporter', author: 'Tú', editedAt: '2026-10-20T10:00:00.000Z' })),
     ).toMatchObject({ initial: 'Tú', role: 'Aclaración del reportero', own: true, edited: true })
-  })
-})
-
-describe('textos del hilo', () => {
-  it('el hilo de un duplicado es el de la principal', () => {
-    const report: ReportEntry = entry({
-      number: 902,
-      state: 'CLOSED',
-      stateReason: 'DUPLICATE',
-      followed: MAIN,
-    })
-    expect(threadNote(report)).toBe(
-      'Hilo de #887, la principal: respuestas del mantenedor y tus aclaraciones.',
-    )
-  })
-
-  it('sin principal, el hilo es el del propio reporte', () => {
-    expect(threadNote(entry())).toBe('Respuestas del mantenedor y tus aclaraciones.')
   })
 })

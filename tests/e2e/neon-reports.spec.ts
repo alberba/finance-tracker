@@ -82,14 +82,22 @@ test.describe('Mis reportes', () => {
     await tracker.openReports(901)
     const own = section(page).locator('[data-thread-item="555"]')
 
+    const menu = own.getByRole('button', { name: 'Acciones de la aclaración' })
+    await menu.click()
     await own.getByRole('button', { name: 'Editar' }).click()
     await own.getByRole('textbox', { name: 'Editar aclaración' }).fill('Texto corregido.')
     await own.getByRole('button', { name: 'Guardar' }).click()
     await expect(own).toContainText('Texto corregido.')
 
+    await menu.click()
     await own.getByRole('button', { name: 'Borrar' }).click()
     const confirm = own.getByRole('alertdialog', { name: '¿Borrar esta aclaración?' })
     await expect(confirm.getByRole('button', { name: 'Cancelar' })).toBeFocused()
+    await confirm.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(menu).toBeFocused()
+
+    await menu.click()
+    await own.getByRole('button', { name: 'Borrar' }).click()
     await confirm.getByRole('button', { name: 'Borrar aclaración' }).click()
     await expect(section(page).locator('[data-thread-item="555"]')).toHaveCount(0)
   })

@@ -72,11 +72,11 @@ export function reportRow(entry: ReportEntry): ReportRow {
 export interface DetailStatus {
   headline: string
   dot: DotTone | null
-  /** The jump from the original report to the main issue it follows. */
-  follow: { from: string; to: string; title: string; secondary: string } | null
+  /** Title of the main issue the report follows, when it was closed as a duplicate. */
+  duplicateOf: string | null
   warning: string | null
   /** The issue whose thread is shown, on GitHub. */
-  link: { href: string; label: string } | null
+  link: { href: string; number: number } | null
 }
 
 /** `threadIssue` is the issue whose thread the detail shows (the main one when followed). */
@@ -84,23 +84,16 @@ export function detailStatus(entry: ReportEntry, threadIssue: ReportIssueRef | n
   const description = describeReportStatus(entry)
   const { headline, dot } = headlineOf(entry)
   if (entry.unavailable) {
-    return { headline, dot, follow: null, warning: description.warning, link: null }
+    return { headline, dot, duplicateOf: null, warning: description.warning, link: null }
   }
   const followed = entry.followed
   const target = threadIssue ?? followed ?? entry
   return {
     headline,
     dot,
-    follow: followed
-      ? {
-          from: `#${entry.number}`,
-          to: `#${followed.number}`,
-          title: followed.title,
-          secondary: description.secondary ?? '',
-        }
-      : null,
+    duplicateOf: followed?.title ?? null,
     warning: description.warning,
-    link: { href: target.url, label: `Ver #${target.number} en GitHub` },
+    link: { href: target.url, number: target.number },
   }
 }
 
@@ -129,18 +122,6 @@ export function threadPerson(item: ThreadItem): ThreadPerson {
     when: formatStamp(item.createdAt),
     edited: item.editedAt !== null,
   }
-}
-
-function mainIssue(entry: ReportEntry): ReportIssueRef | null {
-  return entry.unavailable ? null : (entry.followed ?? null)
-}
-
-/** The line under «Hilo». */
-export function threadNote(entry: ReportEntry): string {
-  const main = mainIssue(entry)
-  return main
-    ? `Hilo de #${main.number}, la principal: respuestas del mantenedor y tus aclaraciones.`
-    : 'Respuestas del mantenedor y tus aclaraciones.'
 }
 
 /** «6 enviados · 2 con novedades»: `news` is null when there is none to say. */
