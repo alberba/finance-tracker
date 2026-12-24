@@ -107,9 +107,7 @@ export const useRecurringStore = defineStore('recurring', () => {
       },
     )
     if (!outcome.accepted) {
-      showToast(
-        outcome.message ?? '⚠️ El cambio aún no está guardado. Se reintentará al reconectar.',
-      )
+      showToast(outcome.message ?? 'No se pudo guardar el cambio; vuelve a intentarlo.')
       return false
     }
     showToast(message)
