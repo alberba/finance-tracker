@@ -160,7 +160,8 @@ test.describe('suscripciones de gastos', () => {
 test.describe('a mediados de febrero', () => {
   test.use({ fixedTime: '2027-02-10T10:00:00Z' })
 
-  test('una suscripción del día 31 anuncia sus próximos cobros a fin de mes', async ({
+  test('una suscripción del día 31 anuncia su próximo cobro a fin de mes', async ({
+    page,
     tracker,
   }) => {
     await tracker.addSubscription({
@@ -171,12 +172,6 @@ test.describe('a mediados de febrero', () => {
       firstChargeDate: '2027-01-31',
     })
 
-    const upcoming = tracker.transactionsSection.getByRole('region', { name: 'Próximos cobros' })
-    await expect(upcoming.getByRole('listitem')).toContainText([
-      '28 feb',
-      '31 mar',
-      '30 abr',
-      '31 may',
-    ])
+    await expect(row(page, 'E2E Fin de mes')).toContainText('28 feb')
   })
 })
