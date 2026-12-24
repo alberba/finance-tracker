@@ -10,40 +10,59 @@ afterEach(() => {
   folder = undefined
 })
 
-/** Runs the script with a `gh` whose `--watch` always breaks off and whose checks end as given. */
-function ciWait(...buckets: string[]) {
-  folder = mkdtempSync(join(tmpdir(), 'ci-wait-'))
-  const checks = buckets.map((bucket, index) => ({ name: `Check ${index}`, bucket, link: '' }))
-  writeFileSync(join(folder, 'checks.json'), JSON.stringify(checks))
+type Checks = Record<string, 'pass' | 'pending' | 'skipping'>
+
+/**
+ * Runs the script with a `gh` whose `--watch` always breaks off. Each query answers the next of
+ * `queries` (undefined: the query fails too) and the last one repeats.
+ */
+function ciWait(...queries: (Checks | undefined)[]) {
+  const root = (folder = mkdtempSync(join(tmpdir(), 'ci-wait-')))
+  queries.forEach((checks, index) => {
+    const list = Object.entries(checks ?? {}).map(([name, bucket]) => ({ name, bucket, link: '' }))
+    writeFileSync(join(root, `${index + 1}.json`), checks ? JSON.stringify(list) : '')
+  })
   writeFileSync(
-    join(folder, 'gh'),
+    join(root, 'gh'),
     `#!/usr/bin/env bash
 case "$*" in
   *--watch*) echo 'HTTP 502' >&2; exit 1 ;;
-  *--json*) cat '${folder}/checks.json' ;;
+  *--json*)
+    echo >>'${root}/queries'
+    n=$(($(wc -l <'${root}/queries')))
+    ((n <= ${queries.length})) || n=${queries.length}
+    [[ -s "${root}/$n.json" ]] || exit 1
+    cat "${root}/$n.json" ;;
 esac
 `,
   )
-  chmodSync(join(folder, 'gh'), 0o755)
+  chmodSync(join(root, 'gh'), 0o755)
   return spawnSync('bash', ['scripts/ci-wait.sh', '1'], {
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${folder}:${process.env.PATH}`, CI_WAIT_RETRY_SECONDS: '0' },
+    env: { ...process.env, PATH: `${root}:${process.env.PATH}`, CI_WAIT_RETRY_SECONDS: '0' },
   })
 }
 
 describe('ci:wait', () => {
   it('no da por verde un CI con checks pendientes si la espera se corta', () => {
-    const result = ciWait('pass', 'pending')
+    const result = ciWait({ 'Vitest tests': 'pass', 'PR smoke E2E': 'pending' })
 
     expect(result.stdout).not.toContain('CI en verde')
     expect(result.stderr).toContain('sin terminar')
     expect(result.status).toBe(1)
   })
 
-  it('da por verde un CI terminado aunque la espera se haya cortado', () => {
-    const result = ciWait('pass', 'skipping')
+  it('reanuda la espera aunque también falle la consulta de los checks', () => {
+    const result = ciWait(undefined, { 'Vitest tests': 'pending' }, { 'Vitest tests': 'pass' })
 
     expect(result.stdout).toContain('CI en verde')
     expect(result.status).toBe(0)
+  })
+
+  it('no da por verde un CI en el que aún no han aparecido los checks finales', () => {
+    const result = ciWait({ 'Detect a docs-only PR': 'pass', 'Reuse validated PR': 'skipping' })
+
+    expect(result.stdout).not.toContain('CI en verde')
+    expect(result.status).toBe(1)
   })
 })
