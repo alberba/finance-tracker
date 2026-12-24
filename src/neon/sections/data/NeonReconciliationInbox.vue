@@ -85,7 +85,37 @@ function resolve(operationId: string, decision: ReconciliationReviewDecision): v
             <dd class="text-end font-bold break-words">{{ field.value }}</dd>
           </template>
         </dl>
-        <section class="gap-item grid" aria-label="Candidatos para conciliar">
+        <section
+          v-if="review.linked"
+          class="gap-item grid"
+          aria-label="Movimiento vinculado"
+          data-reconciliation-linked
+        >
+          <h4 class="text-muted text-label tracking-label font-extrabold uppercase">
+            Movimiento vinculado
+          </h4>
+          <div
+            class="border-line gap-x-sibling gap-y-item pbs-sibling flex flex-wrap items-center justify-between border-t"
+          >
+            <span class="gap-bond grid min-w-0 flex-1 basis-[220px]">
+              <span class="text-[15px] font-bold">{{ review.linked.title }}</span>
+              <span class="text-muted text-meta">{{ review.linked.detail }}</span>
+            </span>
+            <NeonButton
+              :disabled="busy"
+              :aria-busy="busyOperationId === review.id"
+              :aria-label="review.linked.actionLabel"
+              @click="resolve(review.id, review.linked.decision)"
+            >
+              Mantener
+            </NeonButton>
+          </div>
+          <p class="text-muted text-note">
+            Esta operación ya tiene su movimiento. Al mantenerlo se queda como está y la operación
+            sale de esta lista.
+          </p>
+        </section>
+        <section v-else class="gap-item grid" aria-label="Candidatos para conciliar">
           <h4 class="text-muted text-label tracking-label font-extrabold uppercase">Candidatos</h4>
           <ul
             v-if="review.candidates.length"

@@ -13,10 +13,15 @@ import {
   configureBitvavo,
   confirmBitvavo,
   disconnectBitvavo,
+  getBitvavoConnectionState,
   previewBitvavo,
   syncBitvavo,
   SYNC_OVERLAP_MS,
 } from '../../../src/lib/server/bitvavo/import'
+import {
+  listPendingReconciliationReviews,
+  resolveReconciliationReview,
+} from '../../../src/lib/server/reconciliation/service'
 import { buildBootstrapPayload } from '../../../src/lib/server/bootstrap-payload'
 import { applySyncBatch } from '../../../src/lib/server/sync/apply-command'
 import { applyRemoteChanges, parseSyncBootstrap } from '../../../src/lib/client/sync-read-model'
@@ -461,6 +466,48 @@ describe('skipped operations', () => {
       counts: { created: 0, unchanged: 2 },
     })
     expect(await movements(user.id)).toHaveLength(2)
+  })
+})
+
+describe('imported operations Bitvavo no longer accepts', () => {
+  const withdrawn = { ...purchase, priceCurrency: 'USD' }
+
+  async function userWithReview() {
+    const { user, account } = await importedUser()
+    remote = [withdrawn, sale]
+    await run(syncBitvavo(user.id, env))
+    const [review] = await db(listPendingReconciliationReviews(user.id))
+    return { user, account, review }
+  }
+
+  it('does not count as skipped an operation whose Movement the person kept', async () => {
+    const { user, review } = await userWithReview()
+    await db(
+      resolveReconciliationReview(user.id, review.operation.id, {
+        kind: 'linkMovement',
+        transactionId: review.linkedMovement!.transactionId,
+      }),
+    )
+
+    expect(await run(syncBitvavo(user.id, env, { retrySkipped: true }))).toEqual({
+      status: 'success',
+      counts: { created: 0, updated: 0, unchanged: 2, skipped: 0 },
+    })
+    expect((await db(getBitvavoConnectionState(user.id))).skipped).toEqual([])
+    expect(await db(listPendingReconciliationReviews(user.id))).toEqual([])
+    expect(await movements(user.id)).toHaveLength(2)
+  })
+
+  it('recognizes after reconnecting an operation that was in review, without duplicating it', async () => {
+    const { user, account } = await userWithReview()
+    await db(disconnectBitvavo(user.id))
+    remote = [purchase, sale]
+    await configure(user.id, account.id)
+    const preview = await run(previewBitvavo(user.id, env))
+    await run(confirmBitvavo(user.id, preview.id, []))
+
+    expect(await movements(user.id)).toHaveLength(2)
+    expect(await db(listPendingReconciliationReviews(user.id))).toEqual([])
   })
 })
 

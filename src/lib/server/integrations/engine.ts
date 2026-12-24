@@ -484,7 +484,9 @@ function previewOperationOf(
         : 'create')
   const candidates = suggestion === 'review' ? proposals.map(candidateOf) : []
   const alreadyImported =
-    suggestion === 'linked' || (compatibility === 'incompatible' && Boolean(proposal.operation))
+    suggestion === 'linked' ||
+    Boolean(proposal.link) ||
+    (compatibility === 'incompatible' && Boolean(proposal.operation))
   return {
     externalId: record.externalId,
     executedAt: record.executedAt,
@@ -978,15 +980,11 @@ export function confirmIntegrationPreview(
         )
         countReconciliationResult(counts, applied)
       }
-      const remaining = yield* resumable(
-        repository.listProviderOperationsByConnection(userId, active.id),
+      const skipped = yield* resumable(
+        repository.listSkippedProviderOperations(userId, active.id),
         PREVIEW_RETRY,
       )
-      const status: IntegrationSyncStatus = remaining.some(
-        (operation) => operation.compatibility === 'incompatible',
-      )
-        ? 'warning'
-        : 'success'
+      const status: IntegrationSyncStatus = skipped.length ? 'warning' : 'success'
       const nextCursor = latestCursor(
         active.cursor,
         preview.operations.map((operation) => operation.executedAt),
@@ -1054,12 +1052,9 @@ export function syncIntegration(
           ? start
           : Math.max(start, cursorInstant - adapter.capabilities.overlapMs)
       if (options.retryIncompatible) {
-        const previous = yield* repository.listProviderOperationsByConnection(userId, connection.id)
+        const previous = yield* repository.listSkippedProviderOperations(userId, connection.id)
         const instants = previous
-          .filter(
-            (operation) =>
-              operation.compatibility === 'incompatible' && operation.executedAt != null,
-          )
+          .filter((operation) => operation.executedAt != null)
           .map((operation) => Date.parse(operation.executedAt!))
           .filter(Number.isFinite)
         if (instants.length) from = Math.max(start, Math.min(from, Math.min(...instants) - 1000))
@@ -1090,15 +1085,11 @@ export function syncIntegration(
         )
         countReconciliationResult(counts, applied)
       }
-      const remaining = yield* resumable(
-        repository.listProviderOperationsByConnection(userId, connection.id),
+      const skipped = yield* resumable(
+        repository.listSkippedProviderOperations(userId, connection.id),
         SYNC_RETRY,
       )
-      const status: IntegrationSyncStatus = remaining.some(
-        (operation) => operation.compatibility === 'incompatible',
-      )
-        ? 'warning'
-        : 'success'
+      const status: IntegrationSyncStatus = skipped.length ? 'warning' : 'success'
       const nextCursor = latestCursor(connection.cursor, [
         ...result.records.map((record) => record.executedAt),
         ...(result.nextCursor ? [result.nextCursor] : []),
@@ -1148,15 +1139,10 @@ export function disconnectIntegration(
       )
       const linkedOperationIds = new Set(links.map((link) => link.providerOperationId))
       // Disconnect removes configuration, credential, previews and skipped
-      // records, but keeps the connection shell and the linked compatible
-      // records so a reconnect recognizes existing movements by
+      // records, but keeps the connection shell and every linked record,
+      // compatible or not, so a reconnect recognizes existing movements by
       // (connection, externalId) instead of duplicating them.
-      const removable = operations.filter(
-        (operation) =>
-          operation.compatibility !== 'compatible' || !linkedOperationIds.has(operation.id),
-      )
-      const removableIds = new Set(removable.map((operation) => operation.id))
-      const removedLinks = links.filter((link) => removableIds.has(link.providerOperationId))
+      const removable = operations.filter((operation) => !linkedOperationIds.has(operation.id))
       yield* repository.removePreviewsByConnection(userId, connection.id)
       for (const operation of removable) {
         yield* repository.removeProviderOperation(userId, operation.id)
@@ -1198,13 +1184,6 @@ export function disconnectIntegration(
         yield* recordReadOnlyChange(userId, {
           entityType: 'providerOperation',
           entityId: operation.id,
-          changeType: 'remove',
-        })
-      }
-      for (const link of removedLinks) {
-        yield* recordReadOnlyChange(userId, {
-          entityType: 'movementLink',
-          entityId: link.id,
           changeType: 'remove',
         })
       }

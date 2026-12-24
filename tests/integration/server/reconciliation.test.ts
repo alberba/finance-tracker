@@ -547,6 +547,132 @@ describe('reconciliation service (#662)', () => {
     expect((await scenario.movements())[0].version).toBe(movementBefore.version)
   })
 
+  describe('a linked record in review', () => {
+    // What Bitvavo sends once it no longer accepts an operation: identity, instant and reason.
+    const withdrawn = {
+      timeZone: null,
+      side: null,
+      instrumentId: null,
+      symbol: null,
+      quantity: null,
+      unitPrice: null,
+      fee: null,
+      amount: null,
+      currency: null,
+      compatibility: 'incompatible' as const,
+      compatibilityReason: 'Precio y comisión deben estar en EUR.',
+    }
+
+    async function linkedInReview(correction: Partial<ReconcileProviderOperationInput>) {
+      const scenario = await setup()
+      const created = await scenario.reconcile()
+      expect(await scenario.propose(correction)).toMatchObject({ suggestion: 'review' })
+      const review = await scenario.reconcile(correction)
+      expect(review.outcome).toBe('review')
+      return {
+        ...scenario,
+        operationId: created.operation!.id,
+        movement: (await scenario.movements())[0],
+      }
+    }
+
+    it('leaves the inbox when the person keeps its Movement, and later syncs respect it', async () => {
+      const scenario = await linkedInReview(withdrawn)
+      expect(await scenario.reviews()).toMatchObject([
+        { linkedMovement: { transactionId: scenario.movement.id, amount: 101 }, proposals: [] },
+      ])
+
+      const keep = { kind: 'linkMovement' as const, transactionId: scenario.movement.id }
+      const kept = await scenario.resolveReview(scenario.operationId, keep)
+      expect(kept).toMatchObject({ outcome: 'linked', movementUpdated: false })
+      expect(await scenario.reviews()).toEqual([])
+      expect((await scenario.changes()).at(-1)).toMatchObject({
+        entityType: 'providerOperation',
+        changeType: 'update',
+      })
+
+      // The same decision again and the same provider answer write nothing.
+      const settled = (await scenario.changes()).length
+      expect((await scenario.resolveReview(scenario.operationId, keep)).outcome).toBe('linked')
+      expect((await scenario.propose(withdrawn)).suggestion).toBe('linked')
+      expect((await scenario.reconcile(withdrawn)).outcome).toBe('linked')
+      expect(await scenario.reviews()).toEqual([])
+      expect(await scenario.changes()).toHaveLength(settled)
+      expect(await scenario.movements()).toEqual([scenario.movement])
+      expect(await scenario.links()).toHaveLength(1)
+    })
+
+    it('rejects another link and stays in review with its Movement untouched', async () => {
+      const scenario = await linkedInReview(withdrawn)
+      const other = await runWithDb(
+        testDb.db,
+        transactionsRepository.create(scenario.user.id, {
+          accountId: scenario.investment.id,
+          categoryId: scenario.category.id,
+          destinationAccountId: scenario.investment.id,
+          type: 'investment',
+          date: '2026-03-12',
+          description: 'Compra manual',
+          amount: 101,
+          currency: 'EUR',
+          operation: {
+            instrumentId: scenario.instrument.id,
+            side: 'buy',
+            units: 2,
+            unitPrice: 50,
+            fee: 1,
+          },
+        }),
+      )
+
+      await expect(
+        scenario.resolveReview(scenario.operationId, {
+          kind: 'linkMovement',
+          transactionId: other.id,
+        }),
+      ).rejects.toThrow('El registro externo ya está vinculado a otro movimiento.')
+      expect(await scenario.reviews()).toHaveLength(1)
+      expect(await scenario.links()).toMatchObject([{ transactionId: scenario.movement.id }])
+      expect(await scenario.movements()).toHaveLength(2)
+    })
+
+    it('leaves the inbox when the provider accepts the same values again, and applies them', async () => {
+      const corrected = { quantity: '4', unitPrice: '60', fee: '2', amount: '242' }
+      const scenario = await linkedInReview({
+        ...corrected,
+        compatibility: 'incompatible',
+        compatibilityReason: 'Tipo de operación no soportado por el contrato.',
+      })
+
+      expect((await scenario.propose(corrected)).suggestion).toBe('linked')
+      const accepted = await scenario.reconcile(corrected)
+      expect(accepted).toMatchObject({
+        outcome: 'linked',
+        movementUpdated: true,
+        operation: { compatibility: 'compatible', compatibilityReason: null },
+        movement: { id: scenario.movement.id, amount: 242 },
+      })
+      expect(await scenario.reviews()).toEqual([])
+      const settled = (await scenario.changes()).length
+      expect((await scenario.reconcile(corrected)).movementUpdated).toBe(false)
+      expect(await scenario.changes()).toHaveLength(settled)
+      expect(await scenario.movements()).toHaveLength(1)
+    })
+
+    it('returns to the inbox when the provider changes the operation after keeping its Movement', async () => {
+      const scenario = await linkedInReview(withdrawn)
+      await scenario.resolveReview(scenario.operationId, {
+        kind: 'linkMovement',
+        transactionId: scenario.movement.id,
+      })
+
+      const changed = { ...withdrawn, compatibilityReason: 'Tipo de operación no soportado.' }
+      expect((await scenario.propose(changed)).suggestion).toBe('review')
+      expect((await scenario.reconcile(changed)).outcome).toBe('review')
+      expect(await scenario.reviews()).toMatchObject([{ reason: changed.compatibilityReason }])
+    })
+  })
+
   it('proposes a manual Movement for review, never auto-links it, and links explicitly preserving local metadata', async () => {
     const scenario = await setup()
     const manual = await runWithDb(

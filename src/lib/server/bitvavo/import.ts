@@ -325,10 +325,10 @@ export function getBitvavoConnectionState(
     const rows = yield* listBitvavoConnections(userId)
     const connection = rows.find((row) => row.settings != null) ?? null
     if (!connection) return { connection: null, skipped: [] }
-    const operations = yield* integrations.listProviderOperationsByConnection(userId, connection.id)
-    const skipped = operations
-      .filter((operation) => operation.compatibility === 'incompatible')
-      .toSorted((left, right) => (right.executedAt ?? '').localeCompare(left.executedAt ?? ''))
+    const operations = yield* integrations.listSkippedProviderOperations(userId, connection.id)
+    const skipped = operations.toSorted((left, right) =>
+      (right.executedAt ?? '').localeCompare(left.executedAt ?? ''),
+    )
     return { connection, skipped }
   })
 }
