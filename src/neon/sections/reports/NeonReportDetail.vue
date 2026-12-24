@@ -310,7 +310,6 @@ watch(
 
         <NeonReportComposer
           v-if="shown.canComment || demo"
-          :report="shown.report"
           :pending="pending"
           :error="error"
           :reset-signal="composerResetSignal"

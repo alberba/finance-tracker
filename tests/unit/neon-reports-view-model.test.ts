@@ -7,7 +7,6 @@ import type {
   UnavailableReportEntry,
 } from '../../src/domain/reports/report-entry'
 import {
-  composerNote,
   detailStatus,
   reportRow,
   threadNote,
@@ -174,11 +173,9 @@ describe('textos del hilo', () => {
     expect(threadNote(report)).toBe(
       'Hilo de #887, la principal: respuestas del mantenedor y tus aclaraciones.',
     )
-    expect(composerNote(report)).toBe('Se publica en #887, donde sigue tu reporte.')
   })
 
   it('sin principal, el hilo es el del propio reporte', () => {
     expect(threadNote(entry())).toBe('Respuestas del mantenedor y tus aclaraciones.')
-    expect(composerNote(entry())).toBe('Se añade al hilo de #901 en GitHub.')
   })
 })

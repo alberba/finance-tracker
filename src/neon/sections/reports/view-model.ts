@@ -143,14 +143,6 @@ export function threadNote(entry: ReportEntry): string {
     : 'Respuestas del mantenedor y tus aclaraciones.'
 }
 
-/** The line under «Nueva aclaración»: where it will be published. */
-export function composerNote(entry: ReportEntry): string {
-  const main = mainIssue(entry)
-  return main
-    ? `Se publica en #${main.number}, donde sigue tu reporte.`
-    : `Se añade al hilo de #${entry.number} en GitHub.`
-}
-
 /** «6 enviados · 2 con novedades»: `news` is null when there is none to say. */
 export function countsLine(sent: number, news: number): { sent: number; news: number | null } {
   return { sent, news: news > 0 ? news : null }

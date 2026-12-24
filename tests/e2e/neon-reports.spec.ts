@@ -59,7 +59,7 @@ test.describe('Mis reportes', () => {
       await expect(detail.locator('[data-thread-item="700"]')).toContainText('Lo reproducimos')
 
       await detail.getByRole('textbox', { name: 'Nueva aclaración' }).fill('Ocurre solo en móvil.')
-      await detail.getByRole('button', { name: 'Publicar aclaración' }).click()
+      await detail.getByRole('button', { name: 'Enviar aclaración' }).click()
       const own = detail.locator('[data-thread-item="555"]')
       await expect(own).toContainText('Ocurre solo en móvil.')
       await expect(own).toContainText('Tú')
@@ -140,7 +140,7 @@ test.describe('Mis reportes', () => {
     await tracker.openReports(901)
     const composer = section(page).getByRole('textbox', { name: 'Nueva aclaración' })
     await composer.fill('Texto que no debe perderse')
-    await section(page).getByRole('button', { name: 'Publicar aclaración' }).click()
+    await section(page).getByRole('button', { name: 'Enviar aclaración' }).click()
 
     await expect(section(page).getByRole('alert').first()).toContainText('GitHub no disponible')
     await expect(composer).toHaveValue('Texto que no debe perderse')
