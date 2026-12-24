@@ -54,6 +54,10 @@ describe('round trip: dos dispositivos cambian lo mismo', () => {
       )
       await runWithDb(
         db,
+        accounts.createCategory(userId, { id: 'ocio', name: 'Ocio', kind: 'expense' }),
+      )
+      await runWithDb(
+        db,
         transactions.create(userId, {
           id: 'gasto',
           accountId: 'banco',
@@ -204,6 +208,25 @@ describe('round trip: dos dispositivos cambian lo mismo', () => {
           destinationAccountId: 'banco',
         }),
       )
+    })
+  })
+
+  describe('la categoría de un movimiento y su tipo', () => {
+    const movement = async () =>
+      (await reconnect()).transactions.find((item) => item.id === 'gasto')
+
+    it('no deja en un ingreso del otro la categoría de gasto elegida aquí', async () => {
+      await offline(() => editMovement('gasto', { categoryId: 'ocio' }))
+      await otherDevice('transaction', 'gasto', { type: 'income', categoryId: null })
+
+      expect(await movement()).toMatchObject({ type: 'income', categoryId: null })
+    })
+
+    it('deja sin categoría el ingreso de aquí si el otro eligió una de gasto', async () => {
+      await offline(() => editMovement('gasto', { type: 'income' }))
+      await otherDevice('transaction', 'gasto', { categoryId: 'ocio' })
+
+      expect(await movement()).toMatchObject({ type: 'income', categoryId: null })
     })
   })
 
