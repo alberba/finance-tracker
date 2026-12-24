@@ -38,7 +38,7 @@ const renderPage: RequestListener = (_req, res) => {
   res.end(page.slice(100))
 }
 
-async function startServer(app = renderPage) {
+async function startServer(app = renderPage, publicUrl?: string) {
   clientDir = mkdtempSync(join(tmpdir(), 'node-server-'))
   mkdirSync(join(clientDir, '_astro'))
   writeFileSync(join(clientDir, '_astro/rows.Ab12.js'), chunk)
@@ -46,6 +46,7 @@ async function startServer(app = renderPage) {
   const listener = createRequestListener({
     clientDir,
     app,
+    publicUrl,
   })
   server = createServer(listener)
   await new Promise<void>((resolve) => server?.listen(0, '127.0.0.1', resolve))
@@ -178,6 +179,45 @@ describe('servidor Node de producción', () => {
       expect(await post('/api/issues/report', 9 * MB)).toMatchObject({ status: 200 })
       server?.close()
       expect(await post('/api/reports/12/comments', 9 * MB)).toMatchObject({ status: 200 })
+    })
+  })
+
+  describe('cabeceras de protección', () => {
+    const PROTECTION = {
+      'content-security-policy': "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+      'x-content-type-options': 'nosniff',
+      'referrer-policy': 'same-origin',
+    }
+
+    it('las llevan las páginas y los ficheros, comprimidos o no', async () => {
+      const port = await startServer()
+
+      for (const encoding of ['br', 'identity'])
+        for (const path of ['/movimientos', '/_astro/rows.Ab12.js'])
+          expect((await get(port, path, { 'accept-encoding': encoding })).headers).toMatchObject(
+            PROTECTION,
+          )
+    })
+
+    it('manda la cabecera que ya fija la página', async () => {
+      const port = await startServer((_req, res) => {
+        res.writeHead(200, { 'content-type': 'text/html', 'referrer-policy': 'no-referrer' })
+        res.end(page)
+      })
+
+      for (const encoding of ['br', 'identity'])
+        expect(
+          (await get(port, '/login', { 'accept-encoding': encoding })).headers['referrer-policy'],
+        ).toBe('no-referrer')
+    })
+
+    it('solo obliga a usar HTTPS si la app se publica con HTTPS', async () => {
+      const port = await startServer(renderPage, 'https://finanzas.example')
+      expect((await get(port, '/')).headers['strict-transport-security']).toBe('max-age=2592000')
+
+      server?.close()
+      const local = await startServer(renderPage, 'http://localhost:4321')
+      expect((await get(local, '/')).headers['strict-transport-security']).toBeUndefined()
     })
   })
 })

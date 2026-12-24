@@ -149,7 +149,12 @@ expone la app a Internet.
   gzip con su `Content-Length`. `/_astro/*` es inmutable un año; fuentes, iconos y manifest, un
   día más una semana de `stale-while-revalidate`; `sw.js`, `no-cache`. NPM no necesita activar
   gzip: deja pasar las respuestas que ya traen `Content-Encoding` y no recomprime.
-  `node dist/server/entry.mjs` sigue arrancando, pero sin compresión.
+  `node dist/server/entry.mjs` sigue arrancando, pero sin compresión, topes ni cabeceras.
+- **Tope de los envíos**: `server/body-limit.mjs` responde 413 por encima de 1 MB; 16 MB en los
+  reportes con imágenes y 64 MB en la importación de una copia.
+- **Cabeceras de protección**: `server/security-headers.mjs` las pone en toda respuesta, así que NPM
+  no necesita añadirlas. Con `BETTER_AUTH_URL` en HTTPS incluyen HSTS de 30 días sin subdominios: el
+  navegador se niega a abrir el dominio por HTTP hasta 30 días después de la última visita.
 - **IP del cliente**: `CLIENT_IP_HEADER=x-real-ip`, que NPM sobrescribe con la IP real. Una
   cabecera `proxy_set_header` a nivel de servidor no sirve: nginx no la hereda en el
   `location /` de NPM.
