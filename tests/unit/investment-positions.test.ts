@@ -262,11 +262,51 @@ describe('buildAccountPositions', () => {
       ],
       150,
     ],
+    [
+      // 5 left at 100 € and 5 at 200 €.
+      'una venta parcial se lleva su parte del coste antes de recomprar',
+      [
+        operation('t1', '2026-01-10', 'buy', 10, 100, { instrumentId: 'i-eth' }),
+        operation('t2', '2026-02-10', 'sell', 5, 100, { instrumentId: 'i-eth' }),
+        operation('t3', '2026-03-10', 'buy', 5, 200, { instrumentId: 'i-eth' }),
+      ],
+      150,
+    ],
+    [
+      // 100 € of the one left and 1.350 € of the nine new.
+      'vender casi todo y recomprar da casi el precio de la recompra',
+      [
+        operation('t1', '2026-01-10', 'buy', 10, 100, { instrumentId: 'i-eth' }),
+        operation('t2', '2026-02-10', 'sell', 9, 100, { instrumentId: 'i-eth' }),
+        operation('t3', '2026-03-10', 'buy', 9, 150, { instrumentId: 'i-eth' }),
+      ],
+      145,
+    ],
+    [
+      // Sold out with the 5 of that day: only the 10 at 200 € are left.
+      'una venta ordenada antes que la compra del mismo día vacía igual la posición',
+      [
+        operation('t1', '2026-01-10', 'buy', 10, 100, { instrumentId: 'i-eth' }),
+        operation('t2', '2026-02-10', 'buy', 5, 100, { instrumentId: 'i-eth' }),
+        operation('t3', '2026-02-10', 'sell', 15, 100, { instrumentId: 'i-eth' }),
+        operation('t4', '2026-03-10', 'buy', 10, 200, { instrumentId: 'i-eth' }),
+      ],
+      200,
+    ],
+    [
+      // 2 of the 12 bought that day at 200 € covered the sale: 10 are left.
+      'lo que compra ese día para cubrir la venta no carga su coste a lo que queda',
+      [
+        operation('t1', '2026-01-10', 'buy', 10, 100, { instrumentId: 'i-eth' }),
+        operation('t2', '2026-02-10', 'buy', 12, 200, { instrumentId: 'i-eth' }),
+        operation('t3', '2026-02-10', 'sell', 12, 100, { instrumentId: 'i-eth' }),
+      ],
+      200,
+    ],
   ])('precio medio: %s', (_name, transactions, averagePrice) => {
-    expect(buildAccountPositions(crypto({ transactions }), 3)[0]).toMatchObject({
-      units: 10,
-      averagePrice,
-    })
+    const [position] = buildAccountPositions(crypto({ transactions }), 3)
+    expect(position.units).toBe(10)
+    expect(position.averagePrice).toBeCloseTo(averagePrice, 6)
   })
 
   it('un movimiento sin instrumento no forma posición aunque su símbolo case con uno (#622)', () => {

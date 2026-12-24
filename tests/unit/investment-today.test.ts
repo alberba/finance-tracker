@@ -132,6 +132,22 @@ describe('la inversión del mes en curso, a mercado', () => {
     expect(fund?.value).toBe(3300)
   })
 
+  it('una venta parcial también se lleva su parte del coste con el que se reparte el cierre', () => {
+    // The fund left: 5 at 100 € and 5 at 300 €, 2.000 €; VWCE, 1.000 €. 2/3 of 3.300 €.
+    const state = portfolio({
+      transactions: [
+        trade('first', '2026-01-10', 'fund', 10, 100),
+        trade('part', '2026-01-20', 'fund', 5, 100, 'sell'),
+        trade('again', '2026-02-10', 'fund', 5, 300),
+        trade('vwce', '2026-01-10', 'vwce', 10, 100),
+      ],
+      wealthSnapshots: [close(2, 3300)],
+    })
+
+    const fund = brokerToday(state).positions.find((position) => position.instrumentId === 'fund')
+    expect(fund?.value).toBe(2200)
+  })
+
   it('Inversión, Dashboard, Patrimonio, Objetivos y el informe dan la misma cifra aunque el mes esté cerrado', () => {
     const state = portfolio({
       wealthSnapshots: [close(3, 1050)],
