@@ -104,6 +104,7 @@ import { projectSyncState, type SyncBootstrap } from '../lib/client/state-projec
 import { noteBootstrapEtag, takeEarlyBootstrap } from '../lib/client/early-bootstrap'
 import { recallQuotes, type RememberedQuote } from '../lib/client/market-memory'
 import { wipeAllClientData } from '../lib/client/wipe'
+import { budgetCellKey } from '../lib/budget-cells'
 import { quoteSourceKey } from '../domain/investment/symbol-matching'
 import { byDateThenId, useFinancialStateStore } from './financial-state'
 import {
@@ -233,12 +234,20 @@ export const SESSION_EXPIRED_MESSAGE =
 const RETRY_BASE_DELAY_MS = 1000
 const RETRY_MAX_DELAY_MS = 30_000
 
-type ShownCollection = 'accounts' | 'categories' | 'goals' | 'subscriptions' | 'transactions'
+type ShownCollection =
+  'accounts' | 'budgetCells' | 'categories' | 'goals' | 'subscriptions' | 'transactions'
 type ShownRows = {
   collection: ShownCollection
+  /** Row ids; for a budget cell, its natural key. */
   ids: ReadonlySet<string>
   /** Settles once the write is in the outbox, or could not be. */
   landed: Promise<unknown>
+}
+
+function shownRowId(row: State[ShownCollection][number]): string {
+  return 'categoryId' in row && 'year' in row
+    ? budgetCellKey(row.categoryId, row.year, row.month)
+    : row.id
 }
 
 /**
@@ -253,13 +262,14 @@ function keepShown<K extends ShownCollection>(
 ): void {
   const kept = new Map(
     (shown[collection] as Array<State[K][number]>)
-      .filter(({ id }) => ids.has(id))
-      .map((row) => [row.id, row]),
+      .filter((row) => ids.has(shownRowId(row)))
+      .map((row) => [shownRowId(row), row]),
   )
   const rows = (next[collection] as Array<State[K][number]>).flatMap((row) => {
-    if (!ids.has(row.id)) return [row]
-    const live = kept.get(row.id)
-    kept.delete(row.id)
+    const id = shownRowId(row)
+    if (!ids.has(id)) return [row]
+    const live = kept.get(id)
+    kept.delete(id)
     return live ? [live] : []
   })
   next[collection] = [...rows, ...kept.values()] as State[K]

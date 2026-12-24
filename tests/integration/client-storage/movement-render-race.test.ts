@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { listAll, openStorage } from '../../helpers/client-storage'
 import { createTestPinia } from '../../helpers/pinia'
 import { todayISO } from '../../../src/scripts/utils'
+import { useBudgetStore } from '../../../src/stores/budget'
 import { useFinancialStateStore } from '../../../src/stores/financial-state'
 import { useGoalsStore } from '../../../src/stores/goals'
 import { useInvestmentStore } from '../../../src/stores/investment'
@@ -215,6 +216,16 @@ describe('lo recién guardado sobrevive a un repintado', () => {
     await vi.waitFor(async () => expect(await queuedCreates('userInstrument')).toHaveLength(1))
     await repaint()
     expect(await queuedCreates('transaction')).toEqual([])
+  })
+
+  it('un plan de doce meses no pierde ninguno mientras va a la cola', async () => {
+    const plan = Array<number>(12).fill(100)
+    const repainted = repaint()
+    useBudgetStore().saveBudgetPlan('food', 2027, plan, { notify: false })
+    await repainted
+
+    expect(useFinancialStateStore().budgetCells.map(({ amount }) => amount)).toEqual(plan)
+    await vi.waitFor(async () => expect(await queuedCreates('budgetEntry')).toHaveLength(12))
   })
 
   it('el objetivo creado con su categoría llega a la cola y no deja de verse', async () => {

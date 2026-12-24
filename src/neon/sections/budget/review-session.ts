@@ -2,11 +2,10 @@ import { computed, reactive, ref, watch } from 'vue'
 
 import { buildBudgetViewModel } from '../../../domain/budget/view-model'
 import { formatMonthName } from '../../../lib/format'
-import { plannedAmount } from '../../../lib/budget-cells'
-import { ALL_MONTHS } from '../../../lib/month'
 import { useBudgetStore } from '../../../stores/budget'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useNeonBudgetScreens } from './budget-screens'
+import { undoPlanWrites } from './plan-undo'
 import {
   applyPlan,
   applyRange,
@@ -16,7 +15,6 @@ import {
   reviewPosition,
   reviewSummary,
   reviewTotals,
-  undoPlan,
   type Decision,
   type DecisionMode,
   type ReviewCategory,
@@ -125,19 +123,7 @@ export function useReviewSession() {
       month: current.closed,
       summary: `Cambios aplicados a ${applyRange(start)}`,
       undo() {
-        for (const write of writes) {
-          const now = ALL_MONTHS.map((month) =>
-            plannedAmount(
-              financialStateStore.state.budgetCells,
-              write.categoryId,
-              current.year,
-              month,
-            ),
-          )
-          budgetStore.saveBudgetPlan(write.categoryId, current.year, undoPlan(write, now), {
-            notify: false,
-          })
-        }
+        undoPlanWrites(writes, current.year)
         screens.reviewed = null
       },
     }

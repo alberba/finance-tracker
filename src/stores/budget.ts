@@ -5,7 +5,7 @@ import { computed } from 'vue'
 import { useToast } from '../composables/useToast'
 import { useToday } from '../composables/useToday'
 import { buildBudgetViewModel } from '../domain/budget/view-model'
-import { plannedAmount, upsertBudgetCell } from '../lib/budget-cells'
+import { budgetCellKey, plannedAmount, upsertBudgetCell } from '../lib/budget-cells'
 import { categoriesOfKind, categoryNameOf } from '../lib/categories'
 import { publishBudgetCellSet } from '../lib/client/budget-write'
 import type { Category } from '../scripts/types'
@@ -28,20 +28,20 @@ export const useBudgetStore = defineStore('budget', () => {
   function syncMonths(categoryId: string, year: number, amounts: Map<Month, number>): void {
     if (!amounts.size || !categoryId) return
     const currency = financialStateStore.currency
-    void (async () => {
-      // Addressed by the cell's own natural key — category, explicit year,
-      // month (ADR 0001; audit §4.4): the intention carries its year, so
-      // editing another year's cell never depends on the active year. The
-      // category id is the one the cell already carries (#624); its create,
-      // if still landing in the queue, is awaited inside the intention so
-      // the cell does not overtake it.
-      for (const [month, amount] of amounts) {
-        await useSyncStore().runIntention(
-          publishBudgetCellSet(categoryId, year, month, amount, currency),
-          undefined,
-        )
-      }
-    })()
+    // Addressed by the cell's own natural key — category, explicit year,
+    // month (ADR 0001; audit §4.4): the intention carries its year, so
+    // editing another year's cell never depends on the active year. The
+    // category id is the one the cell already carries (#624); its create,
+    // if still landing in the queue, is awaited inside the intention so
+    // the cell does not overtake it.
+    for (const [month, amount] of amounts) {
+      void useSyncStore().publishShown(
+        'budgetCells',
+        [budgetCellKey(categoryId, year, month)],
+        publishBudgetCellSet(categoryId, year, month, amount, currency),
+        undefined,
+      )
+    }
   }
 
   /** Fixes one cell's amount: the year travels in the intention (#609). */

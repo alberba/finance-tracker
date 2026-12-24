@@ -5,6 +5,7 @@ import {
   cellBar,
   defaultWindowStart,
   moveWindow,
+  previousPlan,
 } from '../../src/domain/budget/view-model'
 import { monthIndex, type Month } from '../../src/lib/month'
 import type { State } from '../../src/scripts/types'
@@ -66,6 +67,42 @@ function state(overrides: Partial<State> = {}): State {
     ...overrides,
   } as unknown as State
 }
+
+describe('previousPlan', () => {
+  const lastYear = state().budgetCells
+
+  it('repeats December of the year before, whatever the other months had', () => {
+    expect(previousPlan(state({ year: 2027, budgetCells: lastYear }))).toEqual([
+      { categoryId: 'Nómina', amount: 2000 },
+      { categoryId: 'Comida', amount: 300 },
+      { categoryId: 'Ocio', amount: 250 },
+      { categoryId: 'Hucha', amount: 150 },
+      { categoryId: 'Fondos', amount: 200 },
+    ])
+  })
+
+  it('has nothing to copy once the year has any amount, but a year left at 0 is still empty', () => {
+    const january = (amount: number) =>
+      state({
+        year: 2027,
+        budgetCells: [...lastYear, { categoryId: 'Ocio', year: 2027, month: 1, amount }],
+      })
+    expect(previousPlan(january(30))).toEqual([])
+    expect(previousPlan(january(0))).toHaveLength(5)
+  })
+
+  it('leaves out a category that is gone', () => {
+    const { categories } = state()
+    const copied = previousPlan(
+      state({
+        year: 2027,
+        budgetCells: lastYear,
+        categories: categories.filter(({ id }) => id !== 'Ocio'),
+      }),
+    )
+    expect(copied.map(({ categoryId }) => categoryId)).not.toContain('Ocio')
+  })
+})
 
 describe('buildBudgetViewModel', () => {
   it('marks the months before today closed, today current and the rest planned', () => {

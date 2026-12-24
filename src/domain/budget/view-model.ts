@@ -7,6 +7,7 @@ import {
   type Month,
 } from '../../lib/month'
 import { plannedAmount } from '../../lib/budget-cells'
+import { categoryById } from '../../lib/categories'
 import { everyMovementType, MOVEMENT_TYPES } from '../transactions/movement-types'
 import type { Tone } from '../../lib/tone'
 import { decorateCategoryLabel } from '../../scripts/category-emoji'
@@ -176,6 +177,22 @@ export function buildBudgetViewModel(state: State, now = new Date()): BudgetView
       investment: buildType(state, 'investment', currentMonth),
     },
   }
+}
+
+/**
+ * What «Copiar el plan» repeats over the year in view: each category's December of the year
+ * before. Empty when the year already has a plan.
+ */
+export function previousPlan(
+  state: Pick<State, 'year' | 'categories' | 'budgetCells'>,
+): { categoryId: string; amount: number }[] {
+  const planned = state.budgetCells.filter(
+    (cell) => cell.amount > 0 && categoryById(state.categories, cell.categoryId),
+  )
+  if (planned.some((cell) => cell.year === state.year)) return []
+  return planned
+    .filter((cell) => cell.year === state.year - 1 && cell.month === 12)
+    .map(({ categoryId, amount }) => ({ categoryId, amount }))
 }
 
 /** First month of a window: the month before the current one, the current one and what follows. */

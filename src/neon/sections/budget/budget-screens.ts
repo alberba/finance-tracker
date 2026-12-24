@@ -28,6 +28,13 @@ export interface PrepareOutcome {
   summary: string
 }
 
+export interface CopyOutcome {
+  /** «Plan de 2026 copiado». */
+  message: string
+  /** Empties the months that still hold what was copied. */
+  undo: () => void
+}
+
 function emptyPrepareDraft() {
   return {
     chosenStart: null as StartMode | null,
@@ -46,6 +53,7 @@ export const useNeonBudgetScreens = defineStore('neon-budget-screens', () => {
   const day = computed(() => (screen.value === 'month' ? today.value : openedOn.value))
   const reviewed = ref<ReviewOutcome | null>(null)
   const prepared = ref<PrepareOutcome | null>(null)
+  const copied = ref<CopyOutcome | null>(null)
   const prepareDraft = reactive(emptyPrepareDraft())
   let preparePeriod = ''
 
@@ -64,5 +72,5 @@ export const useNeonBudgetScreens = defineStore('neon-budget-screens', () => {
     screen.value = next
   }
 
-  return { screen, day, reviewed, prepared, prepareDraft, setPreparePeriod, go }
+  return { screen, day, reviewed, prepared, copied, prepareDraft, setPreparePeriod, go }
 })
