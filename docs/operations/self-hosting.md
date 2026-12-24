@@ -199,8 +199,9 @@ logs de la app: quedan en `~/finance-backups/ultimo-despliegue.log`, solo para t
 ### Un despliegue que falla
 
 Si el mensaje dice que producción sigue como estaba o que se ha vuelto a la imagen anterior, la app
-atiende: corrige la causa y vuelve a desplegar. Si dice **PRODUCCIÓN QUEDA PARADA**, la
-migración ya se aplicó y la imagen anterior rechaza la base, o la app ya estaba parada. Hay dos salidas:
+atiende: corrige la causa y vuelve a desplegar. Si añade que aún no está sana, mira antes su log y si se
+recupera sola. Si dice **PRODUCCIÓN QUEDA PARADA**, la migración ya se aplicó y la imagen anterior
+rechaza la base, ninguna de las dos arranca o la app ya estaba parada. Hay dos salidas:
 
 - **Desplegar un arreglo** que conserve la migración. No se pierde nada; el despliegue funciona con la
   app parada.

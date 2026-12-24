@@ -206,6 +206,8 @@ replace_production() {
     grep 'local_migrations contiene migraciones que ya no existen' >/dev/null; then
     leave_stopped "La migración ya se aplicó y la imagen anterior rechaza la base migrada."
   fi
+  [[ "$(docker inspect --format '{{.State.Running}}' "$container")" == true ]] ||
+    leave_stopped "La imagen anterior no ha llegado a arrancar."
   # Puede ser lenta o recuperarse en un reinicio: sigue en marcha con su política de reinicio.
   say "Copia de la base justo antes de este despliegue: $backup"
   die "Se ha vuelto a la imagen anterior y sigue en marcha, pero aún no está sana (logs en $LOG)."
@@ -271,7 +273,14 @@ if [[ -n "$current" ]]; then
 fi
 
 prune_images || say "Aviso: no se pudieron borrar imágenes de despliegues anteriores."
-[[ -z "$current" ]] || tag_previous "$(docker inspect --format '{{.Image}}' "$current")"
+# Si lo que atiende no está sano, por un despliegue cortado a medias, la imagen a la que volver sigue
+# siendo la que ya es `anterior`.
+if [[ -n "$current" ]]; then
+  health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$current")"
+  if [[ "$health" == healthy ]] || ! docker image inspect "$IMAGE:anterior" >/dev/null 2>&1; then
+    tag_previous "$(docker inspect --format '{{.Image}}' "$current")"
+  fi
+fi
 require_space
 docker build -t "$new_image" "$SOURCE"
 

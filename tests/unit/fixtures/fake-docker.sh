@@ -14,6 +14,7 @@ case "$args" in
   compose*' ps '*) echo produccion ;;
   compose*' up '*)
     cp "$FAKE/tags/selfhost" "$FAKE/created"
+    ! fails puerto || exit 1 # el contenedor se crea, pero no arranca
     cp "$FAKE/tags/selfhost" "$FAKE/serving" ;;
   compose*' stop '*) echo parada >"$FAKE/serving" ;;
   compose*' start '*) cp "$FAKE/created" "$FAKE/serving" ;;
@@ -21,6 +22,7 @@ case "$args" in
     else echo "$2" >"$FAKE/tags/${3#*:}"; fi ;;
   'volume rm'* | 'image rm'*) echo "${@: -1}" >>"$FAKE/removed" ;;
   'image inspect'*.Id*) cat "$FAKE/tags/anterior" 2>/dev/null || exit 1 ;;
+  'image inspect finance-tracker:anterior') ;;
   'image inspect'*RepoTags*) grep -lx "${@: -1}" "$FAKE"/tags/* | wc -l | tr -d ' ' ;;
   build*) echo nueva >"$FAKE/tags/${3#*:}" ;;
   info*) echo "$FAKE" ;;
@@ -29,6 +31,7 @@ case "$args" in
   inspect*State.Status*)
     [[ "$(cat "$FAKE/created")" != anterior ]] || ! fails rechazo || BREAKS=anterior
     fails "$(cat "$FAKE/created")" && echo 'restarting 3 starting' || echo 'running 0 healthy' ;;
+  inspect*State.Health.Status*) fails enferma && echo unhealthy || echo healthy ;;
   inspect*'{{.Image}}'*) cat "$FAKE/created" ;;
   inspect*Destination*) echo finance-data ;;
   inspect*Mounts*) echo 'finance-deploy-check ' ;;

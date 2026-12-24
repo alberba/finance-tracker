@@ -20,7 +20,16 @@ afterEach(() => {
   folder = undefined
 })
 
-type Failure = 'migracion' | 'prueba' | 'copia' | 'nueva' | 'anterior' | 'rechazo' | 'bloqueo'
+type Failure =
+  | 'migracion'
+  | 'prueba'
+  | 'copia'
+  | 'nueva'
+  | 'anterior'
+  | 'rechazo'
+  | 'bloqueo'
+  | 'puerto'
+  | 'enferma'
 
 /** Deploys the image «nueva» over the running «anterior»; `breaks` says what goes wrong. */
 function deploy(
@@ -113,6 +122,13 @@ describe('despliegue en producción', () => {
     expect(result.output).toContain(`~/finance-backups/${result.backups[0]}`)
   })
 
+  it('dice que producción queda parada si ninguna de las dos imágenes llega a arrancar', () => {
+    const result = deploy(['puerto'])
+
+    expect(result).toMatchObject({ status: 1, serving: 'parada' })
+    expect(result.output).toContain('PRODUCCIÓN QUEDA PARADA')
+  })
+
   it.each([
     ['compose.override.yaml', 'services: {}\n'],
     ['.env', 'COMPOSE_FILE=compose.yaml:extra.yaml\n'],
@@ -132,5 +148,9 @@ describe('despliegue en producción', () => {
 
   it('borra la imagen que pierde la etiqueta «anterior»', () => {
     expect(deploy([]).removed.split('\n')).toContain('vieja')
+  })
+
+  it('conserva la imagen a la que volver si la que atiende no está sana', () => {
+    expect(deploy(['enferma']).removed.split('\n')).not.toContain('vieja')
   })
 })
