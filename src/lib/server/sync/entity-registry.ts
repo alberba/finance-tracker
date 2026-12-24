@@ -171,12 +171,10 @@ type WealthSnapshotBackupInput = CreateWealthSnapshotInput & {
   balances: AllFields<Omit<CreateSnapshotBalanceInput, 'snapshotId'>>[]
 }
 
-/** Additional sync change emitted when a removal touches dependent rows (#656). */
+/** A dependent row a removal also changes or deletes (#656). */
 export interface RemovalChange {
   entityType: SyncEntityType
   entityId: string
-  changeType: 'update' | 'remove'
-  payload?: unknown
 }
 
 interface EntityEntryBase {
@@ -205,7 +203,10 @@ interface EntityEntryBase {
     ): RowEffect<VersionedEntityRow | undefined>
     remove(userId: string, entityId: string, expectedVersion: number): RowEffect<boolean>
   }
-  /** Dependent rows whose changes are recorded when this entity is removed. */
+  /**
+   * Dependent rows the removal touches, named before it: the applier reads each
+   * one again afterwards and publishes it as it was left.
+   */
   removalChanges?(userId: string, entityId: string): RowEffect<readonly RemovalChange[]>
   /**
    * The canonical row a create collides with by a natural key before the
@@ -615,6 +616,11 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
       remove: (userId, id, expectedVersion) =>
         transactionsRepository.remove(userId, id, expectedVersion),
     },
+    // Deleting a movement reopens (or cancels) the occurrence it fulfilled (#656).
+    removalChanges: (userId, transactionId) =>
+      Effect.map(pendingMovementsRepository.findByTransaction(userId, transactionId), (row) =>
+        row ? [{ entityType: 'pendingMovement', entityId: row.id }] : [],
+      ),
     attach: (userId, rows) =>
       Effect.gen(function* () {
         const tradeDetails = yield* transactionsRepository.listTradeDetailsByTransactions(
@@ -977,19 +983,9 @@ export const SYNC_ENTITY_REGISTRY: { [T in SyncEntityType]: EntityEntryBase } = 
     // Deleting a rule deletes its open unfulfilled occurrences and keeps the
     // fulfilled ones as history with their rule reference cleared (#656).
     removalChanges: (userId, ruleId) =>
-      Effect.gen(function* () {
-        const occurrences = yield* pendingMovementsRepository.listByRule(userId, ruleId)
-        return occurrences.map((occurrence): RemovalChange =>
-          occurrence.status === 'confirmed'
-            ? {
-                entityType: 'pendingMovement',
-                entityId: occurrence.id,
-                changeType: 'update',
-                payload: { ...occurrence, recurringRuleId: null },
-              }
-            : { entityType: 'pendingMovement', entityId: occurrence.id, changeType: 'remove' },
-        )
-      }),
+      Effect.map(pendingMovementsRepository.listByRule(userId, ruleId), (occurrences) =>
+        occurrences.map(({ id }) => ({ entityType: 'pendingMovement', entityId: id })),
+      ),
     backup: {
       decode: (row, refs) =>
         Effect.gen(function* () {

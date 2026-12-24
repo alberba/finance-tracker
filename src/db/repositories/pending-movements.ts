@@ -205,6 +205,21 @@ async function findByNaturalKeySql(
   return row ? toRow(row) : undefined
 }
 
+/** The occurrence a movement fulfils, if any: at most one (#656). */
+async function findByTransactionSql(
+  db: Db,
+  userId: string,
+  transactionId: string,
+): Promise<PendingMovementRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(pendingMovements)
+    .where(
+      and(eq(pendingMovements.userId, userId), eq(pendingMovements.transactionId, transactionId)),
+    )
+  return row ? toRow(row) : undefined
+}
+
 /**
  * Confirms the transaction link is valid before writing:
  * - the movement exists and belongs to the same user (no dangling links), and
@@ -587,6 +602,7 @@ export const listByUser = lift(listByUserSql)
 export const listByRule = lift(listByRuleSql)
 export const get = lift(getSql)
 export const findByNaturalKey = lift(findByNaturalKeySql)
+export const findByTransaction = lift(findByTransactionSql)
 export const create = lift(createSql)
 export const ensure = lift(ensureSql)
 export const update = lift(updateSql)
