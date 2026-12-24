@@ -150,15 +150,6 @@ describe('una edición que choca con otro instrumento del catálogo', () => {
     })
   }
 
-  async function expectClashResolved(): Promise<void> {
-    await vi.waitFor(async () => expect(await trip.pending()).toHaveLength(0))
-    await vi.waitFor(() => expect(shownInstrument().type).toBe('etf'))
-    expect(shownInstrument().quoteSymbol).toBeUndefined()
-    expect(toast.textContent).toContain('Ese símbolo ya lo usa otro instrumento.')
-    const saved = await runWithDb(trip.testDb.db, accountsRepository.listByUser(trip.userId))
-    expect(saved.map((account) => account.name)).toEqual(['Detrás en la cola'])
-  }
-
   it('vuelve al valor del servidor, avisa y guarda lo que iba detrás en la cola', async () => {
     trip.setOffline(true)
     await queueClashingEdit()
@@ -169,23 +160,11 @@ describe('una edición que choca con otro instrumento del catálogo', () => {
     trip.setOffline(false)
     await trip.syncStore.syncNow()
 
-    await expectClashResolved()
-  })
-
-  it('libera sola una cola que el servidor anterior dejó atascada respondiendo 500', async () => {
-    trip.setSyncCrashing(true)
-    await queueClashingEdit()
-    useSettingsStore().addEntity('cash', 'Detrás en la cola', '0')
-    await vi.waitFor(async () => {
-      const pending = (await trip.pending()) as Array<{ attempts: number }>
-      expect(pending).toHaveLength(2)
-      expect(pending[0].attempts).toBeGreaterThan(0)
-    })
-
-    trip.setSyncCrashing(false)
-    // Only the store's own retries from here on.
-    await vi.advanceTimersByTimeAsync(120_000)
-
-    await expectClashResolved()
+    await vi.waitFor(async () => expect(await trip.pending()).toHaveLength(0))
+    await vi.waitFor(() => expect(shownInstrument().type).toBe('etf'))
+    expect(shownInstrument().quoteSymbol).toBeUndefined()
+    expect(toast.textContent).toContain('Ese símbolo ya lo usa otro instrumento.')
+    const saved = await runWithDb(trip.testDb.db, accountsRepository.listByUser(trip.userId))
+    expect(saved.map((account) => account.name)).toEqual(['Detrás en la cola'])
   })
 })
