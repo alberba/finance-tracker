@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { computed } from 'vue'
 
-import { formatMoney, formatWholeAmount, splitDecimals } from '../../../lib/format'
+import { formatMoney } from '../../../lib/format'
 import type { Month } from '../../../lib/month'
 import type { AccountKind } from '../../../scripts/types'
 import NeonButton from '../../ui/NeonButton.vue'
@@ -11,7 +10,6 @@ import NeonWealthCloseField from './NeonWealthCloseField.vue'
 import NeonWealthCloseNote from './NeonWealthCloseNote.vue'
 import NeonWealthCloseReasons from './NeonWealthCloseReasons.vue'
 import { useMonthClose } from './month-close'
-import { GROUP_TITLE } from './view-model'
 import { useNeonWealthScreens, type MonthsView } from './wealth-screens'
 
 // «Balance por meses» in the mobile frame (artboard «Patrimonio · móvil ·
@@ -21,7 +19,7 @@ import { useNeonWealthScreens, type MonthsView } from './wealth-screens'
 const screens = useNeonWealthScreens()
 const { monthsView } = storeToRefs(screens)
 const {
-  year,
+  title,
   edit,
   totals,
   changes,
@@ -42,10 +40,6 @@ const {
   pick,
   stepMonth,
 } = useMonthClose()
-
-const net = computed(() => splitDecimals(formatMoney(totals.value.net)))
-const netSize = computed(() => (net.value.whole.length > 7 ? 'text-[34px]' : 'text-[40px]'))
-const COLUMNS: AccountKind[] = ['cash', 'investment', 'liability']
 
 const VIEWS: { value: MonthsView; label: string }[] = [
   { value: 'close', label: 'Cerrar mes' },
@@ -86,66 +80,38 @@ function open(month: Month): void {
       Patrimonio
     </button>
 
-    <header class="motion-safe:animate-rise gap-item grid">
-      <p class="text-muted text-label tracking-label font-extrabold uppercase">
-        Balance patrimonial · {{ year }}
-      </p>
-      <h1
-        id="wealth-title"
-        tabindex="-1"
-        class="font-display text-h1 tracking-h1 leading-[1.1] font-bold outline-none"
-      >
-        Balance por meses
-      </h1>
-      <p class="text-soft text-[15px]">
-        Apunta cada mes el saldo real de tus cuentas, inversiones y deudas.
-      </p>
-    </header>
+    <h1
+      id="wealth-title"
+      tabindex="-1"
+      class="font-display text-h1 tracking-h1 motion-safe:animate-rise leading-[1.1] font-bold outline-none"
+    >
+      {{ title }}
+    </h1>
 
     <section
-      aria-label="Ecuación del balance"
-      class="border-line motion-safe:animate-rise gap-sibling py-group grid border-y motion-safe:[animation-delay:50ms]"
+      aria-label="Balance del mes"
+      class="border-line motion-safe:animate-rise gap-x-sibling gap-y-bond py-sibling flex flex-wrap items-baseline justify-between border-y motion-safe:[animation-delay:50ms]"
       data-wealth-equation
     >
-      <div class="gap-sibling flex items-baseline justify-between">
-        <span class="text-muted text-label tracking-label font-extrabold uppercase"
-          >Patrimonio</span
-        >
+      <p class="gap-item flex items-baseline whitespace-nowrap">
+        <span class="text-muted text-note">Patrimonio</span>
         <span
-          class="text-soft text-label tracking-label gap-item flex items-center font-extrabold whitespace-nowrap uppercase"
-          data-wealth-status
+          class="font-display text-[18px] font-bold tracking-[-0.03em] tabular-nums"
+          data-wealth-net
+          >{{ formatMoney(totals.net) }}</span
         >
-          <span
-            class="size-2 rounded-full border-[1.5px]"
-            :class="status.closed ? 'border-text bg-text' : 'border-muted'"
-            aria-hidden="true"
-          ></span>
-          {{ status.text }}
-        </span>
-      </div>
-      <p
-        class="font-display leading-[1.05] font-bold tracking-[-0.04em] whitespace-nowrap tabular-nums"
-        :class="netSize"
-        data-wealth-net
-      >
-        {{ net.whole
-        }}<span v-if="net.rest" class="text-muted text-[0.42em] tracking-[-0.02em]">{{
-          net.rest
-        }}</span>
       </p>
-      <dl class="grid grid-cols-3">
-        <div
-          v-for="(kind, index) in COLUMNS"
-          :key="kind"
-          class="gap-bond grid min-w-0"
-          :class="index > 0 && 'ps-group shadow-[inset_1px_0_0_var(--color-line)]'"
-        >
-          <dt class="text-soft text-note">{{ GROUP_TITLE[kind] }}</dt>
-          <dd class="font-display text-[16px] font-semibold tabular-nums">
-            {{ formatWholeAmount(totals[kind]) }}&nbsp;€
-          </dd>
-        </div>
-      </dl>
+      <span
+        class="text-soft text-meta gap-item flex items-center font-bold whitespace-nowrap"
+        data-wealth-status
+      >
+        <span
+          class="size-2 rounded-full border-[1.5px]"
+          :class="status.closed ? 'border-text bg-text' : 'border-muted'"
+          aria-hidden="true"
+        ></span>
+        {{ status.text }}
+      </span>
     </section>
 
     <div

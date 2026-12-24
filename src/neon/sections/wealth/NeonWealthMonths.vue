@@ -16,7 +16,7 @@ import { useNeonWealthScreens } from './wealth-screens'
 // account at the close of each month. A month in the table opens it here.
 const screens = useNeonWealthScreens()
 const {
-  year,
+  title,
   edit,
   totals,
   changes,
@@ -68,25 +68,13 @@ const SWATCH: Record<AccountKind, string> = {
       Patrimonio
     </button>
 
-    <header
-      class="motion-safe:animate-rise gap-x-card gap-y-sibling flex flex-wrap items-end justify-between"
+    <h1
+      id="wealth-title"
+      tabindex="-1"
+      class="font-display motion-safe:animate-rise text-[clamp(30px,3.2cqi,44px)] leading-[1.1] font-bold tracking-[-0.03em] outline-none"
     >
-      <div class="gap-bond grid min-w-0">
-        <p class="text-muted text-label tracking-label font-extrabold uppercase">
-          Balance patrimonial · {{ year }}
-        </p>
-        <h1
-          id="wealth-title"
-          tabindex="-1"
-          class="font-display text-[clamp(30px,3.2cqi,44px)] leading-[1.1] font-bold tracking-[-0.03em] outline-none"
-        >
-          Balance por meses
-        </h1>
-      </div>
-      <p class="text-soft max-w-[44ch] text-[16px]">
-        Apunta cada mes el saldo real de tus cuentas, inversiones y deudas.
-      </p>
-    </header>
+      {{ title }}
+    </h1>
 
     <NeonWealthEquation
       :totals="totals"

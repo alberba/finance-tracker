@@ -59,6 +59,13 @@ export function useMonthClose() {
     closeFieldOf(accountId)?.focus()
   })
 
+  // The year only shows when it is not the one in progress.
+  const title = computed(() => {
+    const { year } = financialStateStore
+    return year === investmentToday.value.year
+      ? 'Balance por meses'
+      : `Balance por meses de ${year}`
+  })
   const monthName = computed(() => formatMonthName(snapshotMonth.value))
   const monthLower = computed(() => monthName.value.toLowerCase())
   // The months that can be closed (the year so far), and the neighbours of the
@@ -144,7 +151,7 @@ export function useMonthClose() {
   }
 
   return {
-    year: computed(() => financialStateStore.year),
+    title,
     snapshotMonth,
     edit,
     totals,
