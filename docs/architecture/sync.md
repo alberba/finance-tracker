@@ -90,6 +90,8 @@ cuentas editadas, con `balance: null` para quitar una. El `create` que cae en la
 dispositivo se aplica igual. Un saldo que rellenó la aplicación al cerrar el mes lleva `onlyIfMissing`
 y no sustituye a uno guardado. `balances` en un `update` es la lista entera y sustituye a la que haya:
 solo la mandan las colas de versiones anteriores.
+Con cada saldo viaja `parts`, lo que tenía la cuenta al cerrar (ADR 0013): gana, se quita o se queda con él. Un
+comando sin `parts`, de una versión anterior, conserva las guardadas si el saldo es el mismo (`keepParts`).
 
 **Un objetivo de patrimonio sin fila no existe.** El catálogo de slots (títulos, orden y grupo)
 vive en `SLOTS` (`src/domain/goals/view-model.ts`); un slot sin fila del servidor se lee como no

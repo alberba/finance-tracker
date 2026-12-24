@@ -17,15 +17,23 @@ Una cuenta vale hoy la suma de tres partes:
 
 Las dos últimas tienen un valor propio, que no depende de lo que cotiza:
 
-- **Con un cierre**, su parte del último, en proporción a lo que costó lo que la cuenta tenía entonces,
-  más sus propios movimientos desde ese cierre.
+- **Con un cierre**, su parte del último más sus propios movimientos desde entonces. Un cierre guarda qué
+  tenía la cuenta y lo que valía cada cosa con precio. Lo que tenía precio se queda con ese valor; el resto
+  se reparte entre lo demás según su coste. Si se escribe otro saldo, la diferencia va a lo que no tenía
+  precio. Lo que el cierre no nombra se compró después y vale lo que costó hasta tener precio. Los cierres
+  anteriores a guardar ese desglose se siguen repartiendo por coste.
 - **Sin ningún cierre**, lo que queda de lo que se puso. Los títulos vendidos que estaban apuntados salen
-  por lo que costaron: restar lo cobrado se llevaría la ganancia de lo demás. Los que no cotizan y nunca se
-  apuntaron salen por lo cobrado, del saldo inicial, que ya los incluía. Así, comprar algo que cotiza no cambia lo
-  que vale lo demás.
+  por lo que costaron: restar lo cobrado se llevaría la ganancia de lo demás. Así, comprar algo que cotiza no
+  cambia lo que vale lo demás.
 
 La alternativa, el reparto de antes, les daba lo que la cotización de hoy dejaba del valor
 contable: si lo cotizado subía, lo demás bajaba lo mismo y el total no se movía.
+
+**Vender títulos que nunca se apuntaron** resta lo cobrado del dinero sin instrumento de la cuenta, coticen o
+no, sin bajar de 0: del saldo inicial o, tras un cierre, de la parte del cierre sin instrumento, que ya los
+incluían. Lo que se cobre de más no resta valor a lo demás. Con aperturas no se resta nada: explican el saldo
+entero. Una compra posterior que tape esos títulos devuelve lo que restaron, nunca más. Sin cierres, lo que no
+cotiza conserva su regla: lo cobrado sale del saldo inicial y, si no alcanza, de lo demás.
 
 Con un cierre, esa regla vale para toda cuenta que tenga o haya tenido algo cotizado desde entonces,
 aunque ya no le quede ningún título: vender a precio de hoy no cambia el patrimonio. «Cotizado» incluye un
@@ -91,12 +99,14 @@ llevan una marca propia, «a mano», que calla los motivos y nada más.
 
 ## Consecuencias
 
-- Un cierre es un importe por cuenta, sin desglose. Repartirlo por coste supone que todo rindió igual
-  hasta ese día; si lo cotizado había subido más, a lo demás le toca de más.
+- Un cierre es un importe por cuenta y lo que valía cada cosa con precio, así que cerrar el mes con el saldo
+  propuesto no mueve el patrimonio, salvo si se vendió más de lo que había apuntado de algo que no cotiza. Los
+  cierres sin ese desglose se reparten por coste, que supone que todo rindió igual hasta ese día: si lo cotizado
+  había subido más, a lo demás le toca de más.
 - **Límite conocido: operar en el mismo mes del cierre.** Un cierre dice el mes, no el día, así que una
-  compra o una venta de ese mes cuenta como anterior a él. Con marzo ya cerrado, operar después con lo
-  que cotiza altera el reparto y cambia lo que vale lo demás hasta el cierre siguiente. No hay una marca
-  de tiempo fiable para ordenarlos: la del cierre es una para todas las cuentas, cambia al editar
+  compra o una venta de ese mes cuenta como anterior a él. El desglose lo resuelve para lo que cotiza y para
+  lo que se compra nuevo; queda para las ventas de lo que no cotiza y para las cuentas donde nada cotiza. No
+  hay una marca de tiempo fiable para ordenarlos: la del cierre es una para todas las cuentas, cambia al editar
   cualquiera, no llega al `State`, y al importar una copia todo recibe la hora de la importación. La del
   movimiento dice cuándo se apuntó, no cuándo ocurrió.
 - Un saldo inicial que mezclaba posiciones y efectivo se trata entero como posiciones: el efectivo deja
