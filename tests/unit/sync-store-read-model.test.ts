@@ -340,6 +340,53 @@ describe('una visita de vuelta', () => {
     expect(sent).toEqual([undefined, undefined])
   })
 
+  it('el cambio propio que devuelve el servidor solo avanza el cursor, también en disco', async () => {
+    const edited = { ...REMOTE_ACCOUNT, name: 'Nómina', version: 2 }
+    let sent = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === '/api/bootstrap') return json({ ...EMPTY, accounts: [REMOTE_ACCOUNT] })
+        if (url === '/api/sync') {
+          sent = true
+          const [{ commandId }] = JSON.parse(String(init?.body)).commands
+          return json({
+            results: [{ commandId, status: 'applied', entityId: edited.id, entity: edited }],
+            revision: 1,
+            halted: false,
+          })
+        }
+        const own = { ...ACCOUNT_CHANGE, changeType: 'update', payload: JSON.stringify(edited) }
+        return json(sent ? { revision: 1, changes: [own] } : { revision: 0, changes: [] })
+      }),
+    )
+    const sync = useSyncStore()
+    const financial = useFinancialStateStore()
+    await sync.init('returning-own-change')
+    await sync.enqueueCommand({
+      action: 'update',
+      entityType: 'account',
+      entityId: edited.id,
+      baseVersion: 1,
+      patch: { name: 'Nómina' },
+    })
+    await vi.waitFor(() => expect(sync.pendingCount).toBe(0))
+    await vi.waitFor(() => expect(financial.accounts[0]).toMatchObject({ version: 2 }))
+    const confirmed = financial.state
+
+    await sync.syncNow()
+
+    expect(sync.revision).toBe(1)
+    expect(financial.state).toBe(confirmed)
+
+    // Sin red: lo que se ve y el cursor salen del disco.
+    vi.stubGlobal('navigator', { onLine: false })
+    const reopened = await nextPage()
+    await reopened.init('returning-own-change')
+    expect(useFinancialStateStore().accounts).toMatchObject([{ name: 'Nómina', version: 2 }])
+    expect(reopened.revision).toBe(1)
+  })
+
   it('valora con el último precio visto solo mientras la fuente sea la misma', async () => {
     const instrument = {
       id: 'instrument-1',

@@ -16,6 +16,7 @@
 
 import { Effect } from 'effect'
 
+import { newId } from './ids'
 import { parseCachedReadModel, READ_MODEL_SHAPE_VERSION } from './sync-read-model'
 import type { SyncBootstrap } from './state-projection'
 import { attemptStorage, ClientStorage, type ClientStorageError } from './storage'
@@ -301,10 +302,21 @@ export interface CachedReadModel {
 
 interface BootstrapRow {
   key: string
-  value: unknown
+  value: SyncBootstrap
   etag?: string | null
   decodedBy?: string
 }
+
+/** The cursor of the stored model. It may be ahead of the revision written inside the model. */
+interface RevisionRow {
+  key: string
+  value: number
+  /** Which save wrote the model this cursor belongs to. */
+  savedAs?: string
+}
+
+/** Models this tab stored without an `ETag`, by the save that wrote them. */
+const savedAs = new WeakMap<SyncBootstrap, string>()
 
 /**
  * The build that decoded the rows, by this chunk's hashed name (a change in the
@@ -329,11 +341,12 @@ export const loadCachedReadModel = (): Effect.Effect<
     // One transaction: another tab must not swap the model between its rows and its ETag.
     const cached = yield* withCache('No se pudo leer el bootstrap de la caché.', async (db) => {
       const meta = db.transaction(META_STORE, 'readonly').objectStore(META_STORE)
-      const [bootstrap, shape] = await Promise.all([
+      const [bootstrap, revision, shape] = await Promise.all([
         requestToPromise(meta.get(BOOTSTRAP_KEY) as IDBRequest<BootstrapRow | undefined>),
+        requestToPromise(meta.get(REVISION_KEY) as IDBRequest<RevisionRow | undefined>),
         requestToPromise(meta.get(SHAPE_VERSION_KEY) as IDBRequest<{ value: number } | undefined>),
       ])
-      return { bootstrap, shapeVersion: shape?.value }
+      return { bootstrap, revision: revision?.value, shapeVersion: shape?.value }
     })
     if (!cached.bootstrap?.value) return null
     if (cached.shapeVersion !== READ_MODEL_SHAPE_VERSION) {
@@ -343,14 +356,12 @@ export const loadCachedReadModel = (): Effect.Effect<
     try {
       const { value, etag, decodedBy } = cached.bootstrap
       const sameBuild = decodedBy === DECODER_BUILD
+      // This very code already validated it before storing it, and doing it again
+      // is the longest task of a returning visit. In development the chunk's name
+      // does not follow its content, so there it proves nothing.
+      const model = sameBuild && import.meta.env.PROD ? value : parseCachedReadModel(value)
       return {
-        // This very code already validated it before storing it, and doing it again
-        // is the longest task of a returning visit. In development the chunk's name
-        // does not follow its content, so there it proves nothing.
-        model:
-          sameBuild && import.meta.env.PROD
-            ? (value as SyncBootstrap)
-            : parseCachedReadModel(value),
+        model: { ...model, revision: cached.revision ?? model.revision },
         etag: sameBuild ? (etag ?? null) : null,
       }
     } catch {
@@ -389,14 +400,15 @@ export const saveReadModel = (
     const tx = db.transaction([...READ_MODEL_ENTITY_TYPES, META_STORE], 'readwrite')
     const done = txDone(tx)
     const meta = tx.objectStore(META_STORE)
+    const save = newId()
     let stored = model
-    const current = meta.get(BOOTSTRAP_KEY) as IDBRequest<
-      { key: string; value: SyncBootstrap } | undefined
-    >
-    current.onsuccess = () => {
+    const current = meta.get(BOOTSTRAP_KEY) as IDBRequest<BootstrapRow | undefined>
+    const cursor = meta.get(REVISION_KEY) as IDBRequest<RevisionRow | undefined>
+    cursor.onsuccess = () => {
       const cached = current.result?.value
-      if (cached && cached.revision > model.revision) {
-        stored = cached
+      const revision = cursor.result?.value ?? 0
+      if (cached && revision > model.revision) {
+        stored = { ...cached, revision }
         return
       }
       for (const type of READ_MODEL_ENTITY_TYPES) {
@@ -404,11 +416,42 @@ export const saveReadModel = (
       }
       meta.put({ key: BOOTSTRAP_KEY, value: model, etag, decodedBy: DECODER_BUILD })
       meta.put({ key: SETTINGS_KEY, value: model.settings })
-      meta.put({ key: REVISION_KEY, value: model.revision })
+      meta.put({ key: REVISION_KEY, value: model.revision, savedAs: save })
       meta.put({ key: SHAPE_VERSION_KEY, value: READ_MODEL_SHAPE_VERSION })
     }
     await done
+    if (stored === model && etag === null) savedAs.set(model, save)
     return stored
+  })
+
+/**
+ * Moves the cursor of a model that already has every row up to `revision`, without writing the
+ * model again. Only over this tab's own copy: another tab's may lack rows below that revision,
+ * and nobody would ask for them again, so then the whole model is saved.
+ */
+export const advanceReadModel = (
+  model: SyncBootstrap,
+  revision: number,
+): Effect.Effect<SyncBootstrap, ClientStorageError, ClientStorage> =>
+  Effect.gen(function* () {
+    const next = { ...model, revision }
+    const save = savedAs.get(model)
+    const advanced = yield* withCache('No se pudo guardar la revisión de la caché.', async (db) => {
+      const tx = db.transaction(META_STORE, 'readwrite')
+      const done = txDone(tx)
+      const meta = tx.objectStore(META_STORE)
+      let own = false
+      const cursor = meta.get(REVISION_KEY) as IDBRequest<RevisionRow | undefined>
+      cursor.onsuccess = () => {
+        own = save !== undefined && cursor.result?.savedAs === save
+        if (own) meta.put({ ...cursor.result, value: revision })
+      }
+      await done
+      return own
+    })
+    if (!advanced) return yield* saveReadModel(next)
+    savedAs.set(next, save!)
+    return next
   })
 
 export { SYNC_ENTITY_TYPES }

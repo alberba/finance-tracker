@@ -127,6 +127,11 @@ comando (mismo `commandId` y contenido) queda para un reenvío idempotente; solo
 nuevo o un reintento explícito tras un rechazo definitivo usan un `commandId` nuevo, conservando
 la identidad de la entidad.
 
+El cursor puede ir por delante del modelo guardado: cuando lo recibido ya estaba, avanza solo él
+(`advanceReadModel`), y únicamente sobre la copia que guardó esta pestaña. Con varios lotes por
+enviar, el `State` se reconstruye al final; hasta entonces las filas confirmadas toman solo su
+versión nueva, que es la base de la siguiente edición.
+
 El arranque enseña primero esa caché y habla con el servidor después: la página trae la identidad
 (`src/lib/client/page-identity.ts`), `init` avisa con `onReadable` en cuanto lo local está en el
 `State`, y `startupPending` dice que el servidor aún no ha respondido. Lo que decide con datos que

@@ -63,6 +63,7 @@ import {
   type MovementPublicationResult,
 } from '../lib/client/movement-publication'
 import {
+  advanceReadModel,
   getCachedSettings,
   getRevision as getCachedRevision,
   loadCachedReadModel,
@@ -87,6 +88,7 @@ import { ClientStorage, type ClientStorageError } from '../lib/client/storage'
 import {
   applyPendingCommands,
   applyRemoteChanges,
+  holdsSameRows,
   parseSyncBootstrap,
   SYNC_COLLECTIONS,
   type RemoteChange,
@@ -2010,11 +2012,15 @@ export const useSyncStore = defineStore('sync', () => {
           return yield* failSync('La revisión remota no es válida.')
         }
         if (body.changes.length || body.revision !== revision.value) {
-          const next = applyRemoteChanges(readModel, body.changes, body.revision)
-          readModel = yield* saveReadModel(next)
+          const previous: SyncBootstrap = readModel
+          const next = applyRemoteChanges(previous, body.changes, body.revision)
+          // This device's own changes come back too: with nothing new, only the cursor moves.
+          readModel = yield* holdsSameRows(previous, next)
+            ? advanceReadModel(previous, body.revision)
+            : saveReadModel(next)
           setReadModelEtag(null)
           revision.value = readModel.revision
-          yield* renderReadModel()
+          if (!holdsSameRows(previous, readModel)) yield* renderReadModel()
         }
         hasMore = body.hasMore === true
       } while (hasMore)
