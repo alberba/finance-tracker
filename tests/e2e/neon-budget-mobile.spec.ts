@@ -169,3 +169,38 @@ test('abre el plan del año desde la fila de la categoría', async ({ page, trac
     .click()
   await expect(page.getByRole('dialog', { name: 'Ocio' })).toBeVisible()
 })
+
+test('lo gastado es una sola cifra, la de Inicio, también con lo fechado más adelante y sin límite', async ({
+  page,
+  tracker,
+}) => {
+  await tracker.goto()
+  await editScenarioState(page, (state) => {
+    const spend = (name: string, date: string, amount: number) => ({
+      id: `e2e-${name}`,
+      date,
+      month: 3 as const,
+      type: 'expense' as const,
+      accountId: state.accounts[0].id,
+      categoryId: state.categories.find((c) => c.kind === 'expense' && c.name === name)!.id,
+      description: `e2e ${name}`,
+      amount,
+    })
+    const salud = spend('Salud', '2026-03-30', 100)
+    state.budgetCells = state.budgetCells.filter((cell) => cell.categoryId !== salud.categoryId)
+    state.transactions = [
+      ...state.transactions.filter((tx) => tx.type !== 'expense' || tx.month !== 3),
+      spend('Ocio', '2026-03-05', 40),
+      salud,
+    ]
+  })
+  await expect(page.locator('#dashboard').getByText('140,00 €')).toBeVisible()
+
+  await tracker.openBudget()
+  await expect(section(page).getByRole('region', { name: 'Gastado en marzo' })).toContainText(
+    '140,00 €',
+  )
+  await expect(section(page).getByRole('region', { name: 'Lo que queda este mes' })).toContainText(
+    '140,00 €',
+  )
+})

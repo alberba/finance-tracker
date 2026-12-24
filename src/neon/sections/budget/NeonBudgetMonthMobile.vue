@@ -179,7 +179,7 @@ function dash(fill: number): string {
     <div class="border-line gap-item ps-group grid min-w-0 content-center border-s">
       <span class="text-muted text-[14px]">Gastado este mes</span>
       <span class="font-display text-[22px] font-semibold tracking-[-0.02em]">
-        {{ formatMoney(hero.spent) }}
+        {{ formatMoney(chart.total) }}
       </span>
       <span class="text-muted text-[13px]">de {{ formatMoney(hero.planned) }} previstos</span>
     </div>

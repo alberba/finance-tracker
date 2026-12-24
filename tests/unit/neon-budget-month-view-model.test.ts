@@ -161,7 +161,6 @@ describe('monthHero', () => {
     const hero = monthHero(monthCategories(rows, position), position)
     expect(hero).toEqual({
       free: 245.2,
-      spent: 424.8,
       planned: 660,
       daysLeft: 21,
       perDay: 11.68,
@@ -208,6 +207,13 @@ describe('spendChart', () => {
     expect(chartLabel(chart, 10)).toBe(
       'Gasto acumulado día a día: octubre 459,80\u00a0€ a día 10, septiembre 150,00\u00a0€ a la misma fecha y 380,00\u00a0€ en total',
     )
+  })
+
+  it('counts what is dated after today in the total, not in the line nor the comparison', () => {
+    const { position } = setup()
+    const without = spendChart([...OCTOBER, ...SEPTEMBER], position)
+    const chart = spendChart([...OCTOBER, ...SEPTEMBER, tx('2026-10-30', 'Ocio', 100)], position)
+    expect(chart).toEqual({ ...without, total: 559.8 })
   })
 
   it('has no comparison in January', () => {
