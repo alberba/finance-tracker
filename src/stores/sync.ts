@@ -1186,12 +1186,14 @@ export const useSyncStore = defineStore('sync', () => {
       if (!isReady() || inputs.length === 0) return unresolvedPublications(inputs)
       const results = yield* publishMovementCommandsPrimitive(inputs)
       showsQueued = true
-      yield* refreshIntentState().pipe(Effect.orElseSucceed(() => undefined))
-      pendingCount.value = yield* countDurableWork().pipe(
-        Effect.orElseSucceed(() => pendingCount.value),
-      )
-      // En el demo la publicación queda en la cola local, sin envío (#606).
-      if (!isLocalDemo() && results.some((result) => result.outcome === 'published')) void syncNow()
+      // It is already queued: whoever saves it does not wait for the recount, only the sending does.
+      void run(refreshIntentState())
+        .catch(() => undefined)
+        .then(() => {
+          // En el demo la publicación queda en la cola local, sin envío (#606).
+          if (!isLocalDemo() && results.some((result) => result.outcome === 'published'))
+            void syncNow()
+        })
       return results
     }).pipe(
       Effect.catchTag('InvalidCommandError', (error) =>
