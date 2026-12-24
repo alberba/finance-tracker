@@ -271,3 +271,96 @@ it('un mes que aún espera su turno sigue en pantalla si falla otro cambio', asy
   release()
   expect(await closed).toBe(true)
 })
+
+const pending = () => useSyncStore().listPending()
+
+const editedGoal = (changes: object = {}) =>
+  useGoalsStore().updateSavingGoal('g1', { ...goal, ...changes })
+const editedSubscription = (changes: object = {}) =>
+  useMovementsStore().updateSubscription('cine', {
+    ...subscription,
+    nextChargeDate: '2026-04-20',
+    ...changes,
+  })
+const closedMonth = (value = 99, filled?: true) =>
+  useWealthStore().saveSnapshot([{ id: 'nomina', value, filled }], { month: 2 })
+
+it.each<[string, () => Promise<boolean>, string]>([
+  ['un objetivo', editedGoal, 'Objetivo de ahorro guardado.'],
+  [
+    'el reparto del ahorro',
+    () => useGoalsStore().setSavingGoalMonthlyAmounts({ g1: 50 }),
+    'Aportación guardada.',
+  ],
+  ['una suscripción', editedSubscription, 'Suscripción actualizada.'],
+  [
+    'una suscripción pausada',
+    () => useMovementsStore().setSubscriptionActive('cine', false),
+    'Suscripción pausada.',
+  ],
+  ['un mes de Patrimonio', closedMonth, 'Snapshot de febrero guardado.'],
+])(
+  'volver a guardar %s sin cambiar nada dice guardado y no envía nada',
+  async (_row, act, saved) => {
+    expect(await act()).toBe(true)
+    const [before, sent] = [shown(), await pending()]
+    expect(sent).not.toEqual([])
+    toasts.length = 0
+    breakQueue()
+
+    expect(await act()).toBe(true)
+
+    expect(toasts).toEqual([saved])
+    expect(shown()).toEqual(before)
+    expect(await pending()).toEqual(sent)
+  },
+)
+
+it.each<[string, () => Promise<boolean>, () => Promise<boolean>, string]>([
+  ['un objetivo', editedGoal, () => editedGoal({ targetAmount: 5000 }), GOAL],
+  [
+    'una suscripción',
+    editedSubscription,
+    () => editedSubscription({ amount: 35 }),
+    SUBSCRIPTION_NOT_SAVED,
+  ],
+  [
+    'un mes de Patrimonio',
+    closedMonth,
+    () => closedMonth(120),
+    'No se pudo guardar el mes. Inténtalo de nuevo.',
+  ],
+])(
+  'cambiar un solo campo de %s sin poder guardarlo vuelve a la edición anterior',
+  async (_row, first, second, notice) => {
+    await first()
+    const [before, sent] = [shown(), await pending()]
+    breakQueue()
+
+    expect(await second()).toBe(false)
+
+    expect(shown()).toEqual(before)
+    expect(await pending()).toEqual(sent)
+    expect(toasts.at(-1)).toBe(notice)
+  },
+)
+
+it('un mes cerrado con el saldo que rellenó la app tampoco se da por guardado si no se guarda', async () => {
+  const before = shown()
+  breakQueue()
+
+  expect(await closedMonth(10, true)).toBe(false)
+
+  expect(shown()).toEqual(before)
+  expect(toasts.at(-1)).toBe('No se pudo guardar el mes. Inténtalo de nuevo.')
+})
+
+it('si no se guarda el avance de una suscripción cobrada, avisa', async () => {
+  vi.setSystemTime(new Date(2026, 3, 16))
+  interceptQueue('subscription', () => Effect.succeed(null))
+
+  await useMovementsStore().refreshSubscriptions()
+
+  expect(await pending()).toMatchObject([{ command: { entityType: 'transaction' } }])
+  expect(toasts).toEqual([SUBSCRIPTION_NOT_SAVED])
+})

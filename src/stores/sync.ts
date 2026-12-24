@@ -2432,20 +2432,12 @@ export const useSyncStore = defineStore('sync', () => {
     entityType: SyncEntityType,
     matches: PendingCreateMatch,
     patch: Record<string, unknown>,
-  ): SyncEffect<boolean, ClientStorageError> {
+  ): SyncEffect<boolean, ClientStorageError | InvalidCommandError> {
     return Effect.gen(function* () {
       if (!isReady()) return false
       const pending = yield* findPendingCreate(entityType, matches)
       if (!pending) return false
-      const surface = (error: unknown) =>
-        Effect.sync(() => {
-          surfaceEnqueueError(error)
-          return true
-        })
-      return yield* amendPendingCreate(pending.seq, patch).pipe(
-        Effect.catchTag('InvalidCommandError', surface),
-        Effect.catchTag('ClientStorageError', surface),
-      )
+      return yield* amendPendingCreate(pending.seq, patch)
     })
   }
 
@@ -2458,11 +2450,10 @@ export const useSyncStore = defineStore('sync', () => {
    *
    * `amendPendingCreate` validates the merged payload per entity (issue
    * #138) and leaves the still-queued create untouched if it doesn't match
-   * — surfaced the same visible way `enqueueCommand` surfaces a bad command,
-   * never thrown. A pending create counts as "found" either way: returning
-   * `false` here would make `syncUpsert`'s caller fall through to
-   * `syncCreate` and enqueue a *second*, duplicate create for the same
-   * entity.
+   * or cannot be written. That fails, and `runIntention` shows it and counts
+   * the edit as not saved: returning `false` here would make
+   * `syncUpsertByKey` fall through to `syncCreate` and enqueue a *second*,
+   * duplicate create for the same entity.
    */
   async function mergeIntoPendingCreate(
     entityType: SyncEntityType,
