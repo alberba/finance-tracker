@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue'
 
 import NeonChartSeries from './NeonChartSeries.vue'
-import { nearestPoint, useChartScrub } from './chart-scrub'
+import { nearestPoint, readoutCovers, readoutLean, useChartScrub } from './chart-scrub'
 import {
   CHART_HEIGHT,
   CHART_WIDTH,
@@ -160,7 +160,8 @@ const valueText = computed(() => {
   return read ? `${read.name}: ${read.value}${read.note ? `, ${read.note}` : ''}` : ''
 })
 
-/** Leans the date in near the edges so it never leaves the card. */
+const plotWidth = () => svg.value?.getBoundingClientRect().width ?? 0
+/** Leans a month in near the edges so it never leaves the card. */
 function lean(x: number): string {
   return x < 10 ? '0%' : x > 90 ? '-100%' : '-50%'
 }
@@ -173,6 +174,14 @@ function labelX(index: number): number {
   const labels = props.chart.labels
   if (points.length === labels.length) return points[index].x
   return labels.length > 1 ? (index / (labels.length - 1)) * 100 : 0
+}
+
+/** Whether the readout sits on this month label, which then hides under it. */
+function covered(label: string, index: number): boolean {
+  if (!reading.value || !marker.value) return false
+  const x = labelX(index)
+  const readout = { text: reading.value.name, x: marker.value.x }
+  return readoutCovers(readout, { text: label, x, lean: lean(x) }, plotWidth())
 }
 
 /** Whether a narrow plot drops this label: every other one counting back from today,
@@ -377,13 +386,18 @@ function step(event: KeyboardEvent): void {
           :data-back="chart.labels.length - 1 - index"
           class="chart-label absolute top-0 leading-4 whitespace-nowrap"
           :class="[
-            reading && marker && Math.abs(labelX(index) - marker.x) < 12 && 'opacity-0',
+            covered(label, index) && 'opacity-0',
             // Narrow plot: every other month, counting back from today, so they keep air.
             chart.labels.length <= 13 &&
               thinned(index) &&
               (chart.labels.length > 11
                 ? '@max-[40rem]/chart:hidden'
                 : '@max-[26rem]/chart:hidden'),
+            // With the year in them, a plot this narrow only fits one in four.
+            chart.labels.length > 11 &&
+              label.length > 4 &&
+              (chart.labels.length - 1 - index) % 4 !== 0 &&
+              '@max-[26rem]/chart:hidden',
           ]"
           :style="{ insetInlineStart: `${labelX(index)}%`, translate: `${lean(labelX(index))} 0` }"
           >{{ label }}</span
@@ -392,7 +406,10 @@ function step(event: KeyboardEvent): void {
       <span
         v-if="marker && reading"
         class="text-text bg-panel2 border-line rounded-pill -top-bond px-sibling py-bond pointer-events-none absolute z-10 inline-flex border font-extrabold whitespace-nowrap"
-        :style="{ insetInlineStart: `${marker.x}%`, translate: `${lean(marker.x)} 0` }"
+        :style="{
+          insetInlineStart: `${marker.x}%`,
+          translate: `${readoutLean(reading.name, marker.x, plotWidth())} 0`,
+        }"
         data-chart-readout
         >{{ reading.name }}</span
       >

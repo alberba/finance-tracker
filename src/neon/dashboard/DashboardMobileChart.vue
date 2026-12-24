@@ -3,7 +3,7 @@ import { computed, useTemplateRef, watch } from 'vue'
 
 import NeonChartSeries from '../ui/NeonChartSeries.vue'
 import { CHART_HEIGHT, CHART_WIDTH } from '../ui/line-chart'
-import { nearestPoint, useChartScrub } from '../ui/chart-scrub'
+import { nearestPoint, readoutCovers, readoutLean, useChartScrub } from '../ui/chart-scrub'
 import { spreadLabels, type MobileLine } from './mobile-chart'
 
 // A chart of the mobile home (DESIGN.md, «Inicio en móvil»): edge to edge, no
@@ -65,18 +65,21 @@ const axis = computed(() => {
   return spreadLabels(count).map((index) => ({
     text: props.labels[index]!,
     x: (index / Math.max(count - 1, 1)) * 100,
-    edge: index === 0 ? 'start' : index === count - 1 ? 'end' : 'middle',
+    lean: index === 0 ? '0%' : index === count - 1 ? '-100%' : '-50%',
   }))
 })
-/** The readout leans in near the edges so it never leaves the slide. */
-function lean(x: number): string {
-  return x < 12 ? '0%' : x > 88 ? '-100%' : '-50%'
-}
 const reading = computed(() => {
   if (active.value === null) return null
   const point = main.value[active.value]
   return point ? { x: point.x, name: props.names[active.value] ?? '' } : null
 })
+const plotWidth = () => svg.value?.getBoundingClientRect().width ?? 0
+/** Whether the readout sits on this axis label, which then hides under it. */
+function covered(tick: { text: string; x: number; lean: string }): boolean {
+  if (!reading.value) return false
+  const { name, x } = reading.value
+  return readoutCovers({ text: name, x }, tick, plotWidth())
+}
 const endNotes = computed(() =>
   props.lines.flatMap((line, index) => {
     const text = props.ends[index]
@@ -207,17 +210,20 @@ function step(event: KeyboardEvent): void {
         v-for="tick in axis"
         :key="tick.x"
         class="top-bond absolute leading-4 whitespace-nowrap"
-        :class="reading && Math.abs(tick.x - reading.x) < 16 && 'opacity-0'"
+        :class="covered(tick) && 'opacity-0'"
         :style="{
           insetInlineStart: `${tick.x}%`,
-          translate: tick.edge === 'start' ? '0' : tick.edge === 'end' ? '-100%' : '-50%',
+          translate: tick.lean,
         }"
         >{{ tick.text }}</span
       >
       <span
         v-if="reading"
         class="text-text bg-panel2 border-line rounded-pill px-sibling absolute top-0 border leading-[18px] font-extrabold whitespace-nowrap"
-        :style="{ insetInlineStart: `${reading.x}%`, translate: `${lean(reading.x)} 0` }"
+        :style="{
+          insetInlineStart: `${reading.x}%`,
+          translate: `${readoutLean(reading.name, reading.x, plotWidth())} 0`,
+        }"
         data-chart-readout
         >{{ reading.name }}</span
       >

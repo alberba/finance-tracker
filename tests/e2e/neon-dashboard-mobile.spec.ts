@@ -104,3 +104,26 @@ test('busca un movimiento desde la barra superior y llega a Movimientos filtrado
       .getByRole('button', { name: 'Quitar filtro: «Compra semanal»' }),
   ).toBeVisible()
 })
+
+test.describe('a principios de año', () => {
+  test.use({ fixedTime: '2027-01-02T10:00:00' })
+
+  test('la ganancia de la cartera se recorre desde los meses del año anterior', async ({
+    page,
+    tracker,
+  }) => {
+    await expect(tracker.dashboardSection).toBeVisible()
+    await dashboard(page).getByRole('button', { name: 'Inversión', exact: true }).click()
+    const slide = dashboard(page).getByRole('group', { name: 'Periodo de Patrimonio e Inversión' })
+    await expect(slide.last().getByRole('button', { name: '12 meses' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+
+    const chart = dashboard(page).getByRole('slider', {
+      name: /^Ganancia de la cartera sobre lo aportado/,
+    })
+    await chart.press('Home')
+    await expect(chart).toHaveAttribute('aria-valuetext', /^Enero 2026: .+ sobre lo aportado$/)
+  })
+})

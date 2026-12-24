@@ -221,6 +221,32 @@ test('aplica una fecha de inicio de otro año y la conserva al volver al Dashboa
   await expect(trigger).toHaveAccessibleName('Periodo de los gráficos: desde enero 2025')
 })
 
+test.describe('a principios de año', () => {
+  test.use({ fixedTime: '2027-01-02T10:00:00' })
+
+  test('los atajos de periodo dibujan también los meses del año anterior', async ({
+    page,
+    tracker,
+  }) => {
+    await expect(tracker.dashboardSection).toBeVisible()
+    const charts = ['Patrimonio', 'Inversiones'].map((name) => card(page, name).getByRole('slider'))
+    for (const chart of charts)
+      await expect(chart).toHaveAccessibleName(/de enero 2026 a enero 2027/)
+    await expect(card(page, 'Patrimonio').getByText('este mes')).toBeVisible()
+    await expect(card(page, 'Patrimonio').getByText('en 12 meses')).toBeVisible()
+
+    await dashboard(page)
+      .getByRole('button', { name: /^Periodo de los gráficos:/ })
+      .click()
+    await dashboard(page)
+      .getByRole('dialog', { name: 'Periodo de los gráficos' })
+      .getByRole('button', { name: /^Últimos 3 meses/ })
+      .click()
+    for (const chart of charts)
+      await expect(chart).toHaveAccessibleName(/de octubre 2026 a enero 2027/)
+  })
+})
+
 test('va a una sección desde el enlace de un bloque y vuelve con atrás', async ({
   page,
   tracker,
