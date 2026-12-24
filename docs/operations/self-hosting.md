@@ -177,9 +177,10 @@ expone la app a Internet.
 
 `scripts/deploy.sh <sha>`, en este orden:
 
-1. Comprueba que `compose.yaml` usa `finance-tracker:selfhost` y el volumen `finance-data`, etiqueta
+1. Se niega a seguir si hay un `compose.override.yaml` o un `COMPOSE_FILE` en `.env`, que la prueba no
+   incluiría. Comprueba que `compose.yaml` usa `finance-tracker:selfhost` y el volumen `finance-data`, etiqueta
    la imagen que atiende como `finance-tracker:anterior` y exige 2 GB libres.
-2. Construye `finance-tracker:<sha>` y exige espacio para tres veces la base.
+2. Construye `finance-tracker:<sha>`.
 3. Copia la base en caliente a un volumen temporal, aplica ahí las migraciones y arranca el servicio
    con el entorno de producción, sin red ni puertos, hasta que su healthcheck lo da por sano. Si algo
    falla, termina aquí: producción sigue atendiendo sin cambios.
@@ -187,17 +188,19 @@ expone la app a Internet.
    copia falla, vuelve a arrancar lo que había.
 5. Etiqueta la imagen nueva como `finance-tracker:selfhost`, recrea el contenedor y espera a que esté
    sano. Después conserva las cinco copias previas más recientes.
-6. Si no queda sano, vuelve a la imagen anterior con los datos actuales. Si la app ya estaba parada
-   antes de desplegar, la deja parada.
+6. Si no queda sano, vuelve a la imagen anterior con los datos actuales y la deja en marcha aunque
+   tarde en estar sana. Solo queda parada si rechaza la base migrada o si la app ya estaba parada antes
+   de desplegar.
 
-Desde el paso 4 termina aunque se corte la conexión. La salida del workflow es pública y no lleva los
+Desde el paso 4 termina aunque se corte la conexión. Si el servidor se reinicia entre parar y arrancar,
+la app queda parada: levántala con `cd ~/finance-prod && docker compose up -d`. La salida del workflow es pública y no lleva los
 logs de la app: quedan en `~/finance-backups/ultimo-despliegue.log`, solo para tu usuario.
 
 ### Un despliegue que falla
 
 Si el mensaje dice que producción sigue como estaba o que se ha vuelto a la imagen anterior, la app
-atiende: corrige la causa y vuelve a desplegar. Si dice **PRODUCCIÓN QUEDA PARADA**, lo habitual es que
-la migración ya se aplicara y la imagen anterior rechace la base. Hay dos salidas:
+atiende: corrige la causa y vuelve a desplegar. Si dice **PRODUCCIÓN QUEDA PARADA**, la
+migración ya se aplicó y la imagen anterior rechaza la base, o la app ya estaba parada. Hay dos salidas:
 
 - **Desplegar un arreglo** que conserve la migración. No se pierde nada; el despliegue funciona con la
   app parada.

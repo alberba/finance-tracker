@@ -29,11 +29,10 @@ die() {
 sha="${1:-}"
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || die "Uso: scripts/deploy.sh <sha completo del commit>"
 new_image="$IMAGE:$sha"
-work="$(mktemp -d)"
 
 # Los avisos de Compose citan trozos de los valores de .env que llevan `$`: van al log privado.
 production() {
-  docker compose --project-directory "$PRODUCTION" -f "$PRODUCTION/compose.yaml" "$@" 2>>"$LOG"
+  (cd "$PRODUCTION" && docker compose "$@" 2>>"$LOG")
 }
 
 check() {
@@ -53,15 +52,15 @@ cleanup() {
   remove_check >/dev/null 2>&1 || true
   rm -rf "$work"
 }
-trap cleanup EXIT
 
 free_kb() { df -Pk "$1" | awk 'NR == 2 { print $4 }'; }
 
-require_space() { # <KB necesarios>
+require_space() {
   local path free
   for path in "$BACKUPS" "$(docker info --format '{{.DockerRootDir}}')"; do
     free="$(free_kb "$path")"
-    ((free >= $1)) || die "Espacio insuficiente en $path: quedan $free KB y hacen falta $1 KB."
+    ((free >= MIN_FREE_KB)) ||
+      die "Espacio insuficiente en $path: quedan $free KB y hacen falta $MIN_FREE_KB KB."
   done
 }
 
@@ -85,11 +84,6 @@ source.backup(target).then(() => {
   console.error(error.message)
   process.exit(1)
 })'
-
-DATABASE_KB='
-const { existsSync, statSync } = require("node:fs")
-const files = ["/origen/finance.sqlite", "/origen/finance.sqlite-wal"].filter((file) => existsSync(file))
-console.log(Math.ceil(files.reduce((total, file) => total + statSync(file).size, 0) / 1024))'
 
 wait_healthy() { # <contenedor>
   local state deadline=$((SECONDS + HEALTH_TIMEOUT))
@@ -207,10 +201,25 @@ replace_production() {
   local container
   container="$(production ps -aq app)"
   save_logs "Vuelta a la imagen anterior" "$container"
-  if docker logs "$container" 2>&1 | grep -q 'local_migrations contiene migraciones que ya no existen'; then
+  # Sin `grep -q`: corta la tubería, `docker logs` falla y `pipefail` ocultaría el rechazo.
+  if docker logs "$container" 2>&1 |
+    grep 'local_migrations contiene migraciones que ya no existen' >/dev/null; then
     leave_stopped "La migración ya se aplicó y la imagen anterior rechaza la base migrada."
   fi
-  leave_stopped "La imagen anterior tampoco queda sana."
+  # Puede ser lenta o recuperarse en un reinicio: sigue en marcha con su política de reinicio.
+  say "Copia de la base justo antes de este despliegue: $backup"
+  die "Se ha vuelto a la imagen anterior y sigue en marcha, pero aún no está sana (logs en $LOG)."
+}
+
+# `anterior` pasa a la imagen que atiende; la que la pierde se borra si no le queda otra etiqueta.
+tag_previous() { # <imagen que atiende>
+  local replaced
+  replaced="$(docker image inspect --format '{{.Id}}' "$IMAGE:anterior" 2>/dev/null)" || replaced=''
+  docker tag "$1" "$IMAGE:anterior"
+  [[ -z "$replaced" ]] ||
+    [[ "$(docker image inspect --format '{{len .RepoTags}}' "$replaced" 2>/dev/null)" != 0 ]] ||
+    docker image rm "$replaced" >/dev/null 2>&1 ||
+    say "Aviso: no se pudo borrar la imagen anterior a la anterior."
 }
 
 # Las etiquetas de despliegues anteriores sobran: lo que atiende conserva `selfhost` y `anterior`.
@@ -234,8 +243,20 @@ mkdir -p "$BACKUPS"
 chmod 700 "$BACKUPS"
 exec 9>"$BACKUPS/.bloqueo"
 flock -w 300 9 || die "Hay otro despliegue en curso."
+# Con el bloqueo ya cogido: antes, borraría la prueba del despliegue en curso.
+work="$(mktemp -d)"
+trap cleanup EXIT
 : >"$LOG"
 remove_check >/dev/null 2>&1 || true
+
+# La prueba solo lee compose.yaml: con más ficheros probaría algo distinto de lo que se despliega.
+for override in "$PRODUCTION"/{docker-,}compose.override.{yaml,yml}; do
+  [[ ! -e "$override" ]] || die "$override cambia producción y la prueba no lo incluye. No se ha tocado nada."
+done
+if [[ -n "${COMPOSE_FILE:-}" ]] ||
+  grep -Eqs '^[[:space:]]*(export[[:space:]]+)?COMPOSE_FILE[[:space:]]*[=:]' "$PRODUCTION/.env"; then
+  die "COMPOSE_FILE cambia producción y la prueba no lo incluye. No se ha tocado nada."
+fi
 
 [[ "$(production config --images app)" == "$IMAGE:selfhost" ]] ||
   die "$PRODUCTION/compose.yaml no usa la imagen $IMAGE:selfhost en el servicio app (detalle en $LOG)."
@@ -247,14 +268,12 @@ if [[ -n "$current" ]]; then
   mounted="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/app/data"}}{{.Name}}{{end}}{{end}}' "$current")"
   [[ "$mounted" == "$VOLUME" ]] || die "La app no guarda sus datos en el volumen $VOLUME."
   was_running="$(docker inspect --format '{{.State.Running}}' "$current")"
-  docker tag "$(docker inspect --format '{{.Image}}' "$current")" "$IMAGE:anterior"
 fi
 
 prune_images || say "Aviso: no se pudieron borrar imágenes de despliegues anteriores."
-require_space "$MIN_FREE_KB"
+[[ -z "$current" ]] || tag_previous "$(docker inspect --format '{{.Image}}' "$current")"
+require_space
 docker build -t "$new_image" "$SOURCE"
-database_kb="$(on_production_data "$new_image" node --input-type=commonjs -e "$DATABASE_KB")"
-require_space $((database_kb * 3))
 
 try_new_image
 replace_production
