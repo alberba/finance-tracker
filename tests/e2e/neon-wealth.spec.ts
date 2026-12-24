@@ -38,12 +38,16 @@ test.describe('Patrimonio', () => {
     const evolution = section(page).getByRole('region', { name: 'Evolución del patrimonio' })
     const line = evolution.getByRole('slider', { name: /^Patrimonio por mes/ })
     await expect(line).toHaveAttribute('aria-valuetext', /Marzo: .*saldo sin cerrar/)
+    // Today's figure is the one of the balance; the card gives it for another month.
+    const figure = evolution.locator('[data-wealth-evolution-value]')
+    await expect(figure).toBeHidden()
 
     await line.press('Home')
     await expect(line).toHaveAttribute('aria-valuetext', /^Enero:/)
     await line.press('Enter')
     await line.press('Escape')
     await expect(line).toHaveAttribute('aria-valuetext', /^Enero:/)
+    await expect(figure).toBeVisible()
     await expect(evolution.getByText('En enero', { exact: true })).toBeVisible()
     await expect(evolution.getByText('Desde enero', { exact: true })).toBeVisible()
 
@@ -163,9 +167,15 @@ test.describe('Cerrar un mes anterior', () => {
     await expect(section(page).getByRole('heading', { name: 'Cerrar noviembre' })).toBeVisible()
     await expect(next).not.toHaveAttribute('aria-disabled', 'true')
 
+    await section(page).getByRole('textbox', { name: 'Saldo de Revolut en noviembre' }).fill('1')
+    await section(page).getByRole('button', { name: 'Descartar' }).click()
+    await expect(section(page).getByRole('heading', { name: 'Cerrar noviembre' })).toBeFocused()
+
     await section(page).getByRole('button', { name: 'Cerrar noviembre' }).click()
     await expect(page.getByRole('status').filter({ hasText: 'Noviembre cerrado.' })).toBeVisible()
     await expect(status(page)).toHaveText('Noviembre cerrado')
+    // The button is gone once closed: the focus stays in the card.
+    await expect(section(page).getByRole('heading', { name: 'Saldos de noviembre' })).toBeFocused()
 
     await next.click()
     await expect(section(page).getByRole('heading', { name: 'Cerrar diciembre' })).toBeVisible()
@@ -187,13 +197,17 @@ test.describe('Balance por meses en horizontal', () => {
     await expect
       .poll(() => scroll.evaluate((element) => element.scrollWidth - element.clientWidth))
       .toBeGreaterThan(100)
+    // It opens on the month being closed, the last one.
+    await expect(
+      section(page).getByRole('button', { name: 'Diciembre, sin cerrar' }),
+    ).toBeInViewport({ ratio: 0.9 })
 
     const header = section(page).getByRole('columnheader', { name: 'Cuenta o activo' })
     const rowHeader = section(page).getByRole('rowheader', { name: 'Revolut', exact: true })
     const before = (await header.boundingBox())!.x
     const rowBefore = (await rowHeader.boundingBox())!.x
-    await scroll.evaluate((element) => element.scrollTo({ left: 200 }))
-    await expect.poll(() => scroll.evaluate((element) => element.scrollLeft)).toBeGreaterThan(100)
+    await scroll.evaluate((element) => element.scrollTo({ left: 0 }))
+    await expect.poll(() => scroll.evaluate((element) => element.scrollLeft)).toBe(0)
     await expect
       .poll(async () => Math.abs((await header.boundingBox())!.x - before))
       .toBeLessThan(1)
@@ -249,7 +263,9 @@ test.describe('Cerrar un mes con inversiones que cotizan', () => {
     const february = section(page).getByRole('textbox', { name: 'Saldo de Bróker en febrero' })
     await expect(february).toHaveValue('')
     await expect(february).toHaveAccessibleDescription('')
-    await expect(section(page).getByRole('button', { name: 'Cerrado', exact: true })).toBeDisabled()
+    await expect(section(page).getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0)
+    await february.fill('10')
+    await expect(section(page).getByRole('button', { name: 'Guardar cambios' })).toBeVisible()
   })
 
   test('completa las compras sin títulos desde su aviso sin perder lo ya escrito', async ({

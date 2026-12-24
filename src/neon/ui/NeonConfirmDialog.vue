@@ -1,16 +1,20 @@
 <script setup lang="ts">
 import { nextTick, onMounted, useId, useTemplateRef, watch } from 'vue'
 
+import { formatNumber } from '../../lib/format'
 import { createBackdropDismiss } from './dialog-backdrop'
 import NeonButton from './NeonButton.vue'
 
 // Confirmation of a destructive action: a small modal
 // <dialog> with the consequence in the default slot, «Cancelar» and the
-// action in --color-loss. Escape and a press on the scrim cancel; focus goes
-// back to what opened it.
+// action in --color-loss. Without `confirmLabel` there is nothing to confirm:
+// it only explains, and «Entendido» closes it. Escape and a press on the scrim
+// cancel; focus goes back to what opened it.
 defineProps<{
   title: string
-  confirmLabel: string
+  confirmLabel?: string
+  /** What stands in the way, folded: only whoever asks reads the breakdown. */
+  uses?: Array<{ label: string; count: number }>
 }>()
 
 const open = defineModel<boolean>('open', { required: true })
@@ -18,6 +22,7 @@ const emit = defineEmits<{ confirm: [] }>()
 
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 const titleId = useId()
+const bodyId = useId()
 const backdrop = createBackdropDismiss(
   () => dialog.value,
   () => (open.value = false),
@@ -57,6 +62,7 @@ function confirm(): void {
     role="alertdialog"
     class="bg-panel text-text border-line rounded-popover shadow-float p-card m-auto w-[min(420px,calc(100vw-32px))] border backdrop:bg-[oklch(0%_none_none/0.55)]"
     :aria-labelledby="titleId"
+    :aria-describedby="bodyId"
     @cancel="onCancel"
     @pointerdown="backdrop.pointerdown"
     @pointercancel="backdrop.pointercancel"
@@ -64,10 +70,35 @@ function confirm(): void {
   >
     <div class="gap-sibling grid">
       <h2 :id="titleId" class="text-block-title font-extrabold">{{ title }}</h2>
-      <p class="text-soft text-note"><slot /></p>
+      <p :id="bodyId" class="text-soft text-note"><slot /></p>
+      <details v-if="uses" :key="title" class="group text-note">
+        <summary
+          class="text-text outline-accent gap-bond inline-flex min-h-11 cursor-pointer list-none items-center rounded-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden"
+        >
+          Dónde se usa
+          <svg
+            class="size-4 group-open:rotate-180 motion-safe:transition-transform motion-safe:duration-160"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </summary>
+        <dl class="gap-y-item text-soft grid grid-cols-[1fr_auto]">
+          <template v-for="{ label, count } in uses" :key="label">
+            <dt>{{ label }}</dt>
+            <dd class="font-display text-end tabular-nums">{{ formatNumber(count) }}</dd>
+          </template>
+        </dl>
+      </details>
       <div class="gap-sibling pbs-item flex flex-wrap justify-end">
-        <NeonButton @click="open = false">Cancelar</NeonButton>
-        <NeonButton danger @click="confirm">{{ confirmLabel }}</NeonButton>
+        <NeonButton @click="open = false">{{ confirmLabel ? 'Cancelar' : 'Entendido' }}</NeonButton>
+        <NeonButton v-if="confirmLabel" danger @click="confirm">{{ confirmLabel }}</NeonButton>
       </div>
     </div>
   </dialog>

@@ -100,7 +100,6 @@ export interface AssetRowViewModel {
   name: string
   openingBalance: number
   instruments: InstrumentRowViewModel[]
-  linked: number
   pending: number
   /** Stock Events symbols of the asset: its instruments' and its movements', sorted. */
   symbols: string[]
@@ -179,7 +178,6 @@ export function buildAssetsViewModel(state: State): AssetsViewModel {
       name: asset.name,
       openingBalance: asset.openingBalance,
       instruments,
-      linked: instruments.reduce((sum, instrument) => sum + instrument.linked, 0),
       pending: instruments.reduce((sum, instrument) => sum + instrument.pending, 0),
       symbols: [...(symbolsByAsset.get(asset.id) ?? [])].sort((a, b) => a.localeCompare(b)),
     }

@@ -117,6 +117,10 @@ otro comando, un cambio de otro dispositivo) no lo encuentra ni en el servidor n
 altas y ediciones se publican con `queueShownMovements`: el repintado las conserva como están en
 pantalla.
 
+Cerrar sesión borra las bases del usuario. Una pestaña que pierde así las suyas (o porque otra abre
+una versión más nueva) cierra sus conexiones y se recarga: el servidor la lleva a `/login` o abre las
+bases nuevas. La que cierra la sesión suelta sus conexiones antes de borrar, así que no se recarga.
+
 La caché del modelo de lectura vive en otra base y es reconstruible: las confirmaciones se
 incorporan a ella antes de retirar el comando. Si algo se interrumpe entre medias, el mismo
 comando (mismo `commandId` y contenido) queda para un reenvío idempotente; solo un contenido
@@ -130,6 +134,14 @@ otro dispositivo pudo cambiar (abrir el asistente, generar vencimientos) espera 
 La petición sale ya desde el `<head>` (`src/lib/client/early-bootstrap.ts`), sin esperar al código.
 `/api/bootstrap` contesta `304` si el `ETag` guardado sigue valiendo; ese `ETag` se olvida en cuanto
 se incorpora cualquier cambio a la copia, porque deja de ser la que el servidor describió.
+
+Si el servidor responde 401, la sesión ha caducado (`sessionExpired`). Se puede seguir editando: los
+cambios entran en la cola de ese usuario (`isReady`), pero no sale ninguna petición de sincronización
+(`canReachServer`) hasta que vuelve a entrar. Al recuperar el foco o la visibilidad, la pestaña
+pregunta a `/api/session` como ese usuario: si ya entró desde otra, se recupera y sincroniza; si entró
+otro o no hay red, sigue caducada. Una franja lo avisa y lleva a `/login`. La cola nunca
+cambia de dueño: cada usuario tiene su base y cada envío lleva su `X-Finance-User-Id`, que el
+middleware compara con la sesión.
 
 ADR 0003 rebasa contra la versión, no contra una edición posterior. Por eso las escrituras de una
 misma regla recurrente se publican en orden de aceptación y ninguna sale mientras otra anterior

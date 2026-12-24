@@ -31,26 +31,32 @@ export interface ClientRuntime {
 
 export const createClientRuntime = async (
   userId: string,
+  /** Another tab deleted or upgraded a database: this runtime cannot store anything any more. */
+  onStorageLost: () => void = () => {},
   request: typeof fetch = fetch,
 ): Promise<ClientRuntime> => {
+  const open: IDBDatabase[] = []
+  const close = () => open.forEach((database) => database.close())
+  // Each one is watched as soon as it opens: it can be lost while the other is still opening.
+  const watched = (database: IDBDatabase) => {
+    open.push(database)
+    database.addEventListener('versionchange', () => {
+      close()
+      onStorageLost()
+    })
+    return database
+  }
   // Both databases open at once: on a first visit each one is created and
   // upgraded, and the startup waits for the slower one, not for the sum.
-  const [opened, openedOutbox] = await Promise.allSettled([
-    Effect.runPromise(openIdbCache(userId)),
-    Effect.runPromise(openOutbox(userId)),
+  const [cache, outbox] = await Promise.allSettled([
+    Effect.runPromise(openIdbCache(userId)).then(watched),
+    Effect.runPromise(openOutbox(userId)).then(watched),
   ])
-  if (opened.status === 'rejected') {
-    if (openedOutbox.status === 'fulfilled') openedOutbox.value.close()
-    throw opened.reason
+  if (cache.status === 'rejected' || outbox.status === 'rejected') {
+    close()
+    throw cache.status === 'rejected' ? cache.reason : (outbox as PromiseRejectedResult).reason
   }
-  if (openedOutbox.status === 'rejected') {
-    opened.value.close()
-    throw openedOutbox.reason
-  }
-  const cache = opened.value
-  const outbox = openedOutbox.value
-  const storage = { cache, outbox }
-  let disposed = false
+  const storage = { cache: cache.value, outbox: outbox.value }
 
   return {
     run: (effect) =>
@@ -60,12 +66,7 @@ export const createClientRuntime = async (
           Effect.provideService(ClientHttp, { request }),
         ),
       ),
-    dispose: async () => {
-      if (disposed) return
-      disposed = true
-      cache.close()
-      outbox.close()
-    },
+    dispose: async () => close(),
   }
 }
 

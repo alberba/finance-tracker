@@ -1,3 +1,5 @@
+import { watch } from 'vue'
+
 import { isDemoMode, setDemoModeEnabled } from './demo-mode'
 import { requestReportDialogOpen } from './report-dialog'
 import { useSectionNavigation } from '../composables/useSectionNavigation'
@@ -5,7 +7,7 @@ import { initReportsBadge } from './app/reports-badge'
 import { getNeonThemeController } from '../lib/client/neon-theme'
 import { logOut } from './app/logout'
 import { pinia } from '../stores/pinia'
-import { useSyncStore } from '../stores/sync'
+import { SESSION_EXPIRED_MESSAGE, useSyncStore } from '../stores/sync'
 import { describeCheckAge } from '../lib/client/sync-connection'
 import { isRecurringIntentKind, runRecurringIntentAction } from '../lib/client/recurring-write'
 import { loadSession } from '../lib/client/session'
@@ -179,6 +181,23 @@ function initDemoBanner(): void {
   exit.addEventListener('click', () => setDemoModeEnabled(false))
 }
 
+/** Says the session is over and how to come back; editing goes on meanwhile. */
+function initSessionBanner(): void {
+  const banner = document.getElementById('session-banner')
+  const message = banner?.querySelector<HTMLElement>('[data-session-message]')
+  if (!banner || !message) return
+  const syncStore = useSyncStore(pinia)
+
+  watch(
+    () => syncStore.sessionExpired,
+    (expired) => {
+      banner.hidden = !expired
+      message.textContent = expired ? SESSION_EXPIRED_MESSAGE : ''
+    },
+    { immediate: true },
+  )
+}
+
 const SYNC_STATUS_LABELS: Record<string, string> = {
   idle: 'Sincronizado',
   syncing: 'Sincronizando…',
@@ -324,6 +343,7 @@ function initShellInteractions(): void {
   initDemoModeActions()
   initUserMenu()
   initDemoBanner()
+  initSessionBanner()
   initSyncMenu()
 }
 

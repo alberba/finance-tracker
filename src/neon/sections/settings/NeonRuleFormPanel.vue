@@ -12,12 +12,9 @@ import NeonDetailPanel from '../../ui/NeonDetailPanel.vue'
 import { parseAmount } from './view-model'
 
 // «Nueva regla»: the income, expense or saving that repeats, and every date it
-// falls due becomes a pending movement in Movimientos. The description typed
-// in the add row of the table arrives already filled in.
+// falls due becomes a pending movement in Movimientos.
 type RuleType = 'income' | 'expense' | 'saving'
 
-const props = defineProps<{ description: string }>()
-const emit = defineEmits<{ created: [] }>()
 const open = defineModel<boolean>('open', { required: true })
 
 const financialStateStore = useFinancialStateStore()
@@ -75,7 +72,7 @@ watch(
     if (!isOpen) return
     Object.assign(form, {
       type: 'expense',
-      description: props.description.trim(),
+      description: '',
       categoryId: '',
       accountId: accounts.value[0]?.id ?? '',
       destinationAccountId: '',
@@ -114,7 +111,6 @@ function save(): void {
   })
   if (!created) return
   open.value = false
-  emit('created')
 }
 
 const fieldClass =
