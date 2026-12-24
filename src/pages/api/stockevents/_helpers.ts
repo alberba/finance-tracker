@@ -21,9 +21,18 @@ export async function readApiKey(locals: App.Locals): Promise<string> {
   return credential?.secret ?? ''
 }
 
+/**
+ * Our status for a Stock Events failure. The provider's own never goes out: the client reads a
+ * 401 as our session having expired. Same mapping as Bitvavo's.
+ */
+function statusForProviderFailure(status: number): number {
+  if (status === 429 || status === 504) return status
+  return status >= 400 && status < 500 ? 422 : 502
+}
+
 export function errorResponse(error: unknown): Response {
   if (error instanceof StockEventsApiError) {
-    return json({ error: error.message }, error.status >= 400 ? error.status : 502)
+    return json({ error: error.message }, statusForProviderFailure(error.status))
   }
   console.error('[stockevents] Provider request failed', error)
   return json({ error: 'Error al contactar con Stock Events' }, 502)
