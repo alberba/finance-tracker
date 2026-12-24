@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 
 import NeonBarDetail from '../../ui/NeonBarDetail.vue'
+import { OPERATION_ICONS } from './asset-icons'
 import { assetHref, instrumentHref } from './asset-route'
 import { type AssetDetail } from './asset-view-model'
 import NeonInvestmentAssetPositions from './NeonInvestmentAssetPositions.vue'
@@ -9,7 +10,6 @@ import NeonInvestmentAccountChart from './NeonInvestmentAccountChart.vue'
 import NeonInvestmentAssetYears from './NeonInvestmentAssetYears.vue'
 import NeonInvestmentConversion from './NeonInvestmentConversion.vue'
 import NeonInvestmentQuote from './NeonInvestmentQuote.vue'
-import NeonInvestmentTradeButtons from './NeonInvestmentTradeButtons.vue'
 import { TONE_TEXT } from './view-model'
 import { useMarketStore } from '../../../stores/market'
 
@@ -21,7 +21,8 @@ import { useMarketStore } from '../../../stores/market'
 // - The summary: the chart (read with the finger, the mouse or the arrows),
 //   «Tu posición», the positions when there are several, and a button that
 //   opens the movements.
-// - The movements: the units with «Comprar» and «Vender» beside them, and the operations by year in a sheet that runs down to the bottom
+// - The movements: the units in big figures with «Comprar» and «Vender» under
+//   them, and the operations by year in a sheet that runs down to the bottom
 //   bar. There the arrow goes back to the summary.
 const props = defineProps<{ detail: AssetDetail; movements: boolean }>()
 
@@ -58,6 +59,11 @@ function onBack(event: MouseEvent): void {
 
 // The page's own side padding: the chart and the sheet go over it, edge to edge.
 const BLEED = '-mx-gutter'
+const ACTIONS = [
+  { side: 'buy', label: 'Comprar' },
+  { side: 'sell', label: 'Vender' },
+] as const
+
 const PRESS =
   'motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]'
 </script>
@@ -164,16 +170,45 @@ const PRESS =
     data-investment-asset
     data-asset-movements-screen
   >
-    <div class="gap-x-group gap-y-sibling py-card flex flex-wrap items-center justify-between">
-      <p class="gap-bond m-0 grid" data-asset-units>
-        <span class="font-display text-figure-block font-bold tabular-nums">
-          {{ detail.units?.count ?? detail.figures[0].value }}
-        </span>
-        <span class="text-muted text-meta font-bold">
-          {{ detail.units?.word ?? detail.figures[0].label }}
-        </span>
-      </p>
-      <NeonInvestmentTradeButtons @buy="emit('buy', $event)" @sell="emit('sell', $event)" />
+    <div class="gap-item px-group flex flex-col items-center py-12 text-center">
+      <span
+        class="font-display text-[38px] leading-[1.05] font-bold tracking-[-0.035em] tabular-nums"
+        data-asset-units
+      >
+        {{ detail.units?.count ?? detail.figures[0].value }}
+      </span>
+      <span class="text-muted text-label tracking-label font-extrabold uppercase">
+        {{ detail.units?.word ?? detail.figures[0].label }}
+      </span>
+      <div class="mbs-card gap-card flex justify-center">
+        <button
+          v-for="action in ACTIONS"
+          :key="action.side"
+          type="button"
+          class="group outline-accent rounded-tile gap-item grid justify-items-center focus-visible:outline-2 focus-visible:outline-offset-4"
+          :class="PRESS"
+          @click="action.side === 'buy' ? emit('buy', $event) : emit('sell', $event)"
+        >
+          <span
+            class="grid size-16 place-items-center rounded-full"
+            :class="action.side === 'buy' ? 'bg-accent text-on-accent' : 'bg-panel2 text-text'"
+          >
+            <svg
+              class="size-6"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path :d="OPERATION_ICONS[action.side]" />
+            </svg>
+          </span>
+          <span class="text-soft text-[13px] font-extrabold">{{ action.label }}</span>
+        </button>
+      </div>
     </div>
 
     <section

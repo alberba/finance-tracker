@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 
 import NeonDetailHeader from '../../ui/NeonDetailHeader.vue'
+import { OPERATION_ICONS } from './asset-icons'
 import { instrumentHref } from './asset-route'
 import { type AssetDetail } from './asset-view-model'
 import NeonInvestmentAssetPositions from './NeonInvestmentAssetPositions.vue'
@@ -9,7 +10,6 @@ import NeonInvestmentAccountChart from './NeonInvestmentAccountChart.vue'
 import NeonInvestmentAssetYears from './NeonInvestmentAssetYears.vue'
 import NeonInvestmentConversion from './NeonInvestmentConversion.vue'
 import NeonInvestmentQuote from './NeonInvestmentQuote.vue'
-import NeonInvestmentTradeButtons from './NeonInvestmentTradeButtons.vue'
 import { TONE_TEXT } from './view-model'
 import { useMarketStore } from '../../../stores/market'
 
@@ -52,6 +52,11 @@ const result = computed(() => props.detail.figures.find((figure) => figure.key =
 const rest = computed(() =>
   props.detail.figures.filter((figure) => figure.key !== 'value' && figure.key !== 'result'),
 )
+
+const SIDES = [
+  { value: 'buy', label: 'Comprar' },
+  { value: 'sell', label: 'Vender' },
+] as const
 
 const CARD = 'bg-panel border-line rounded-card grid min-w-0 content-start gap-group border p-card'
 
@@ -131,7 +136,34 @@ function onBack(event: MouseEvent): void {
                 {{ detail.count }}
               </span>
             </h2>
-            <NeonInvestmentTradeButtons @buy="emit('buy', $event)" @sell="emit('sell', $event)" />
+            <div class="gap-item flex items-center">
+              <button
+                v-for="side in SIDES"
+                :key="side.value"
+                type="button"
+                class="rounded-pill gap-item ps-group pe-group inline-flex min-h-11 items-center text-[14px] font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:active:scale-[0.97]"
+                :class="
+                  side.value === 'buy'
+                    ? 'bg-accent text-on-accent outline-text'
+                    : 'bg-panel2 text-text outline-accent'
+                "
+                @click="side.value === 'buy' ? emit('buy', $event) : emit('sell', $event)"
+              >
+                <svg
+                  class="size-[18px]"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path :d="OPERATION_ICONS[side.value]" />
+                </svg>
+                {{ side.label }}
+              </button>
+            </div>
           </header>
 
           <NeonInvestmentAssetYears :years="detail.years" />
