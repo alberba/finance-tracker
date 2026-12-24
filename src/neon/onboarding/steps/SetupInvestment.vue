@@ -59,16 +59,11 @@ const CHOICES: ReadonlyArray<{ value: Choice; label: string }> = [
       </button>
     </div>
 
-    <p v-if="choice === 'no'" class="text-muted text-note">
-      Sin problema. Si empiezas más adelante, lo añades en Configuración.
-    </p>
+    <p v-if="choice === 'no'" class="text-muted text-note">Podrás añadirlas en Configuración.</p>
 
     <template v-else-if="choice === 'manual'">
       <SetupEntityList kind="investment" />
-      <p class="text-muted text-note max-w-[640px]">
-        Las compras y las ventas se apuntan con «Apuntar», eligiendo Inversión. Con el símbolo, la
-        app busca la cotización del día.
-      </p>
+      <p class="text-muted text-note max-w-[640px]">Con el símbolo, la app busca la cotización.</p>
     </template>
 
     <ul

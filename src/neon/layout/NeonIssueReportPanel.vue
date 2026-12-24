@@ -20,15 +20,12 @@ import {
   type ReportPayload,
   type ReportType,
 } from '../../services/issue-report-api'
-import {
-  ATTACHMENT_LIMITS,
-  encodeAttachmentFile,
-  TEXTAREA_CLASS,
-} from '../sections/reports/attachment-files'
+import { encodeAttachmentFile, TEXTAREA_CLASS } from '../sections/reports/attachment-files'
 import NeonAttachmentChip from '../sections/reports/NeonAttachmentChip.vue'
 import NeonAttachmentPicker from '../sections/reports/NeonAttachmentPicker.vue'
 import NeonButton from '../ui/NeonButton.vue'
 import NeonDetailPanel from '../ui/NeonDetailPanel.vue'
+import NeonDisclosure from '../ui/NeonDisclosure.vue'
 
 // «Crear reporte»: an error or an improvement, sent as a GitHub issue with the
 // app context. It opens from the frame's «Reportar» button or the mobile «Más»
@@ -222,15 +219,9 @@ async function onSubmit(): Promise<void> {
 </script>
 
 <template>
-  <NeonDetailPanel
-    v-model:open="open"
-    kicker="Ayuda a mejorar la app"
-    title="Crear reporte"
-    @closed="onClosed"
-  >
+  <NeonDetailPanel v-model:open="open" title="Crear reporte" @closed="onClosed">
     <p class="text-soft text-[15px] leading-relaxed">
-      El resumen, la descripción y las capturas se publicarán en GitHub. Evita incluir datos
-      personales o financieros. El diagnóstico se guarda de forma privada.
+      Se publica en GitHub: no incluyas datos personales ni financieros.
     </p>
 
     <p class="text-muted text-note">
@@ -241,7 +232,6 @@ async function onSubmit(): Promise<void> {
         @click.prevent="openReports()"
         >Mis reportes</a
       >
-      · estado y aclaraciones de lo que ya has enviado.
     </p>
 
     <form
@@ -272,16 +262,6 @@ async function onSubmit(): Promise<void> {
         </div>
       </div>
 
-      <label v-if="form.type === 'bug'" :class="labelClass">
-        Tipo de incidencia (opcional)
-        <select v-model="form.topic" :class="fieldClass">
-          <option value="">Otra incidencia</option>
-          <option v-for="(label, topic) in reportTopics" :key="topic" :value="topic">
-            {{ label }}
-          </option>
-        </select>
-      </label>
-
       <label :class="labelClass">
         Resumen
         <!-- `autofocus`: showModal() focuses it when the panel opens. -->
@@ -308,7 +288,6 @@ async function onSubmit(): Promise<void> {
           maxlength="8000"
           :class="TEXTAREA_CLASS"
           class="min-h-30 font-normal"
-          placeholder="Añade detalle si hace falta. El resumen puede bastar."
         ></textarea>
       </label>
 
@@ -327,36 +306,51 @@ async function onSubmit(): Promise<void> {
             @remove="removeFile(item.id)"
           />
         </ul>
-        <div class="gap-x-group gap-y-item flex flex-wrap items-center">
-          <NeonAttachmentPicker id="issue-report-attachments" @pick="onFilesPicked" />
-          <p class="text-muted text-meta min-w-55 flex-1">{{ ATTACHMENT_LIMITS }}</p>
-        </div>
+        <NeonAttachmentPicker
+          id="issue-report-attachments"
+          class="justify-self-start"
+          @pick="onFilesPicked"
+        />
       </div>
 
-      <fieldset
+      <label
         v-if="diagnostic"
-        class="border-line bg-panel2 rounded-field gap-item p-sibling grid min-w-0 border"
+        class="text-soft text-note gap-item flex min-h-11 items-center font-bold"
       >
-        <legend class="text-soft text-note px-bond font-extrabold">Diagnóstico privado</legend>
-        <details class="min-w-0">
-          <summary
-            class="text-accent-text outline-accent text-note flex min-h-11 cursor-pointer items-center font-bold focus-visible:outline-2"
+        <input
+          v-model="attachDiagnostic"
+          type="checkbox"
+          class="accent-accent outline-accent size-4 focus-visible:outline-2"
+        />
+        Adjuntar diagnóstico privado (30 días)
+      </label>
+
+      <NeonDisclosure label="Más opciones">
+        <div class="gap-group pbs-item grid">
+          <label v-if="form.type === 'bug'" :class="labelClass">
+            Tipo de incidencia
+            <select v-model="form.topic" :class="fieldClass">
+              <option value="">Otra incidencia</option>
+              <option v-for="(label, topic) in reportTopics" :key="topic" :value="topic">
+                {{ label }}
+              </option>
+            </select>
+          </label>
+          <div
+            v-if="diagnostic"
+            class="gap-item grid"
+            role="group"
+            aria-labelledby="issue-report-diagnostic"
           >
-            Revisar diagnóstico
-          </summary>
-          <pre class="text-muted text-meta font-sans break-words whitespace-pre-wrap">{{
-            diagnosticText
-          }}</pre>
-        </details>
-        <label class="text-soft text-note gap-item flex min-h-11 items-center font-bold">
-          <input
-            v-model="attachDiagnostic"
-            type="checkbox"
-            class="accent-accent outline-accent size-4 focus-visible:outline-2"
-          />
-          Adjuntar diagnóstico durante 30 días
-        </label>
-      </fieldset>
+            <span id="issue-report-diagnostic" class="text-muted text-[13px] font-bold">
+              Diagnóstico privado
+            </span>
+            <pre class="text-muted text-meta font-sans break-words whitespace-pre-wrap">{{
+              diagnosticText
+            }}</pre>
+          </div>
+        </div>
+      </NeonDisclosure>
 
       <div v-if="submissionFailed" class="text-muted text-meta gap-item grid leading-relaxed">
         <NeonButton class="justify-self-start" @click="copyText(reviewedSummary)">

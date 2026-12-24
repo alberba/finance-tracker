@@ -1,10 +1,11 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
 import type { ReconciliationReview } from '../../src/lib/integration-types'
 import NeonReconciliationInbox from '../../src/neon/sections/data/NeonReconciliationInbox.vue'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
+import { useSyncStore } from '../../src/stores/sync'
 
 const review: ReconciliationReview = {
   operation: {
@@ -60,7 +61,7 @@ const review: ReconciliationReview = {
 }
 
 describe('bandeja de conciliación (#664)', () => {
-  let fetchMock: ReturnType<typeof vi.fn>
+  let fetchMock: Mock<(input: unknown, init?: RequestInit) => Promise<Response>>
   let reviewPending: boolean
   let listed: ReconciliationReview
   const mounted: Array<{ unmount(): void }> = []
@@ -142,6 +143,13 @@ describe('bandeja de conciliación (#664)', () => {
     vi.unstubAllGlobals()
   })
 
+  function mountInbox() {
+    const pinia = createPinia()
+    const wrapper = mount(NeonReconciliationInbox, { global: { plugins: [pinia] } })
+    mounted.push(wrapper)
+    return { wrapper, sync: useSyncStore(pinia) }
+  }
+
   it('lists provider, operation and candidates and resolves one through the service without leaving the row', async () => {
     const wrapper = mount(NeonReconciliationInbox, {
       attachTo: document.body,
@@ -189,6 +197,128 @@ describe('bandeja de conciliación (#664)', () => {
       decision: { kind: 'linkOccurrence', occurrenceId: 'occ-1' },
     })
     expect(wrapper.get('[data-reconciliation-notice]').text()).toBe('Operación conciliada.')
+  })
+
+  it('says once what the candidates share with the operation and folds its identifier', async () => {
+    const { wrapper } = mountInbox()
+    await flushPromises()
+
+    const recurring = wrapper.get('[data-reconciliation-candidate="occ-1"]').text()
+    expect(recurring.match(/Compra BTC recurrente/g)).toHaveLength(1)
+    expect(recurring).toContain('100,00')
+    const manual = wrapper.get('[data-reconciliation-candidate="tx-manual"]').text()
+    expect(manual).toContain('12 mar')
+    expect(manual).not.toContain('101,00')
+    const identifier = wrapper.findAll('details').find((d) => d.text().includes('ext-review'))
+    expect(identifier?.attributes('open')).toBeUndefined()
+    expect(wrapper.text().match(/ext-review/g)).toHaveLength(1)
+    expect(identifier).toBeDefined()
+  })
+
+  it('takes no room when there is nothing to reconcile', async () => {
+    reviewPending = false
+    const wrapper = mount(NeonReconciliationInbox, { global: { plugins: [createPinia()] } })
+    mounted.push(wrapper)
+    await flushPromises()
+
+    expect(wrapper.find('[data-reconciliation]').exists()).toBe(false)
+  })
+
+  it('says it could not load the operations even with none to show', async () => {
+    fetchMock.mockImplementation(async () =>
+      Response.json({ error: 'Servicio no disponible.' }, { status: 503 }),
+    )
+    const wrapper = mount(NeonReconciliationInbox, { global: { plugins: [createPinia()] } })
+    mounted.push(wrapper)
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toContain('Servicio no disponible.')
+  })
+
+  it('shows an operation that arrives with a sync while it is open', async () => {
+    reviewPending = false
+    const { wrapper, sync } = mountInbox()
+    await flushPromises()
+    expect(wrapper.find('[data-reconciliation]').exists()).toBe(false)
+
+    reviewPending = true
+    sync.revision = 1
+    await flushPromises()
+
+    expect(wrapper.find('[data-reconciliation-item="op-review"]').exists()).toBe(true)
+  })
+
+  it('asks again after a failed read, and not when there is nothing new', async () => {
+    const online = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async () =>
+      Response.json({ error: 'Servicio no disponible.' }, { status: 503 }),
+    )
+    const { wrapper, sync } = mountInbox()
+    await flushPromises()
+
+    fetchMock.mockImplementation(online)
+    sync.lastCheckedAt = 1
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.find('[data-reconciliation-item="op-review"]').exists()).toBe(true)
+
+    fetchMock.mockClear()
+    sync.lastCheckedAt = 2
+    await flushPromises()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('stays silent without connection and loads when it comes back', async () => {
+    const online = fetchMock.getMockImplementation()!
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+    const { wrapper, sync } = mountInbox()
+    sync.connection = 'offline'
+    await flushPromises()
+    expect(wrapper.find('[data-reconciliation]').exists()).toBe(false)
+
+    fetchMock.mockImplementation(online)
+    sync.connection = 'online'
+    await flushPromises()
+
+    expect(wrapper.find('[data-reconciliation-item="op-review"]').exists()).toBe(true)
+  })
+
+  it('keeps the reason a decision failed when the next sync reloads the list', async () => {
+    const { wrapper, sync } = mountInbox()
+    await flushPromises()
+    const serve = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (input: unknown, init?: RequestInit) =>
+      init?.method === 'POST'
+        ? Response.json({ error: 'La operación ha cambiado.' }, { status: 409 })
+        : serve(input, init),
+    )
+    await wrapper.get('[data-reconcile-create="op-review"]').trigger('click')
+    await flushPromises()
+    sync.revision = 2
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toBe('La operación ha cambiado.')
+  })
+
+  it('does not bring back a resolved operation when an older list arrives late', async () => {
+    const { wrapper, sync } = mountInbox()
+    await flushPromises()
+    const serve = fetchMock.getMockImplementation()!
+    let answerLate!: (response: Response) => void
+    fetchMock.mockImplementationOnce(
+      () => new Promise<Response>((resolve) => (answerLate = resolve)),
+    )
+    sync.revision = 3
+    await flushPromises()
+    fetchMock.mockImplementation(serve)
+    await wrapper.get('[data-reconcile-create="op-review"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-reconciliation-item="op-review"]').exists()).toBe(false)
+
+    answerLate(Response.json({ reviews: [review] }))
+    await flushPromises()
+
+    expect(wrapper.find('[data-reconciliation-item="op-review"]').exists()).toBe(false)
   })
 
   it('offers only to keep the Movement of an operation that is already linked', async () => {

@@ -355,7 +355,7 @@ export class FinanceTrackerPage {
   }
 
   async reviewDiagnostic() {
-    await this.issueReportDialog.getByText('Revisar diagnóstico', { exact: true }).click()
+    await this.issueReportDialog.getByText('Más opciones', { exact: true }).click()
     return this.issueReportDialog.getByRole('group', { name: 'Diagnóstico privado' })
   }
 

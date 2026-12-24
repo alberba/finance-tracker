@@ -8,7 +8,8 @@ import NeonSwitch from '../../ui/NeonSwitch.vue'
 
 // Stock Events: the API key, whether new movements are sent and whether trades
 // move the cash of the list. Which list and ticker each symbol uses has no
-// editor here: the mappings already saved keep applying.
+// editor here: the mappings already saved keep applying. Without a key only
+// its field shows: nothing else has any effect yet.
 const open = defineModel<boolean>('open', { required: true })
 const store = useStockEventsStore()
 const apiKey = shallowRef('')
@@ -28,7 +29,7 @@ const syncedCount = computed(
 
 const status = computed(() => {
   if (store.connectionError) return store.connectionError
-  if (!hasApiKey.value) return 'Sin API key'
+  if (!hasApiKey.value) return ''
   const lists = store.watchlists.length
   if (!lists) return 'API key guardada'
   return `Conectado · ${lists === 1 ? '1 lista' : `${lists} listas`}`
@@ -56,10 +57,7 @@ const FIELD =
     kicker="Conexión · Sincronización"
     @closed="onClosed"
   >
-    <p class="text-muted text-note">
-      Envía los movimientos de inversión nuevos a tu cartera de Stock Events.
-    </p>
-    <p class="text-[15px] font-bold" data-stockevents-connection>{{ status }}</p>
+    <p v-if="status" class="text-[15px] font-bold" data-stockevents-connection>{{ status }}</p>
     <form class="gap-sibling grid" autocomplete="off" @submit.prevent="saveApiKey">
       <label class="text-muted text-meta gap-item grid font-bold">
         API key
@@ -76,25 +74,23 @@ const FIELD =
           {{ store.isSavingCredential ? 'Guardando…' : 'Guardar API key' }}
         </NeonButton>
         <NeonButton
-          :disabled="!hasApiKey || store.isLoadingWatchlists"
+          v-if="hasApiKey"
+          :disabled="store.isLoadingWatchlists"
           @click="store.loadWatchlists()"
         >
           {{ store.isLoadingWatchlists ? 'Cargando…' : 'Cargar listas' }}
         </NeonButton>
       </div>
-      <p class="text-muted text-meta">
-        Se crea en la web de Stock Events, en Settings › Data › API Keys (requiere suscripción Pro).
+      <p v-if="!hasApiKey" class="text-muted text-meta">
+        Se crea en Stock Events › Settings › Data › API Keys (plan Pro).
       </p>
     </form>
 
-    <div class="grid">
+    <div v-if="hasApiKey" class="grid">
       <div
         class="border-line gap-group py-item flex min-h-16 items-center justify-between border-t"
       >
-        <span class="grid">
-          <span class="text-[16px] font-bold">Sincronizar los movimientos nuevos</span>
-          <span class="text-muted text-meta">Cada compra o venta se envía al guardarla.</span>
-        </span>
+        <span class="text-[16px] font-bold">Sincronizar los movimientos nuevos</span>
         <NeonSwitch v-model="enabled" label="Sincronizar nuevos movimientos con Stock Events" />
       </div>
       <div
@@ -113,11 +109,8 @@ const FIELD =
       </div>
     </div>
 
-    <div class="gap-sibling flex flex-wrap items-center">
-      <NeonButton
-        :disabled="!hasApiKey || !syncedCount || store.isChecking"
-        @click="store.checkSymbols()"
-      >
+    <div v-if="hasApiKey" class="gap-sibling flex flex-wrap items-center">
+      <NeonButton :disabled="!syncedCount || store.isChecking" @click="store.checkSymbols()">
         {{ store.isChecking ? 'Comprobando…' : 'Comprobar símbolos' }}
       </NeonButton>
       <p class="text-muted text-note flex-1">

@@ -2,7 +2,11 @@
 import { computed, onMounted } from 'vue'
 
 import { useBitvavoImport } from '../../../composables/useBitvavoImport'
-import { automaticPreviewProposals, previewCandidateText } from '../../providers/preview'
+import {
+  automaticPreviewProposals,
+  needsResolution,
+  previewCandidateText,
+} from '../../providers/preview'
 import type { IntegrationPreviewOperation } from '../../../lib/integration-types'
 import { dateInZone, formatLongDate, formatShortDate } from '../../../lib/format'
 import { getPathFromSection } from '../../../scripts/app/dashboard-section-routing'
@@ -12,7 +16,6 @@ import {
   integrationPreviewDetail,
   integrationPreviewHeadline,
   integrationPreviewSummary,
-  needsResolution,
 } from './view-model'
 
 // The Bitvavo origin of the import flow: the account must be connected in
@@ -65,10 +68,7 @@ async function importAll(): Promise<void> {
     </p>
 
     <template v-else-if="!configured">
-      <p class="text-soft text-[15px]">
-        Aún no has conectado tu cuenta de Bitvavo. Conéctala con una clave de solo lectura en
-        Configuración y vuelve aquí a traer tus operaciones.
-      </p>
+      <p class="text-soft text-[15px]">Conecta antes tu cuenta de Bitvavo en Configuración.</p>
       <a
         :href="getPathFromSection('settings')"
         class="text-text outline-accent rounded-pill text-note px-group inline-flex min-h-11 items-center self-start font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2"
@@ -84,9 +84,6 @@ async function importAll(): Promise<void> {
       </p>
 
       <template v-if="!preview || !summary">
-        <p class="text-soft text-[15px]">
-          Compras y ventas de tu cuenta. Antes de importar verás cuántas son nuevas.
-        </p>
         <div class="gap-sibling flex flex-wrap items-center">
           <slot name="back" />
           <NeonButton variant="primary" :disabled="busy" :aria-busy="busy" @click="generatePreview">

@@ -158,7 +158,7 @@ function findPendingConfirmationView(
 }
 
 export const PARTIAL_CONFIRMATION_MESSAGE =
-  'El movimiento se guardó, pero el pendiente no se pudo enlazar. Reintenta para completarlo sin duplicar el movimiento.'
+  'El movimiento se guardó sin enlazar con su pendiente; reintenta, no se duplicará.'
 
 interface StoredDecision {
   pendingId: string
@@ -852,11 +852,9 @@ function buildAdoptedLocalEditPlan(
     }
     let notice: string | null = null
     if (commands.length > 0 || excludedDifference) {
-      notice = transaction.providerGoverned
-        ? excludedDifference
-          ? 'El pendiente ya se había confirmado con otro movimiento. Se conservaron tus cambios locales permitidos; los valores del proveedor prevalecen.'
-          : 'El pendiente ya se había confirmado con otro movimiento. Se conservaron tus cambios locales permitidos.'
-        : 'El pendiente ya se había confirmado con otro movimiento. Se conservaron tus cambios locales.'
+      notice = excludedDifference
+        ? 'El pendiente ya estaba confirmado; prevalecen los valores del proveedor.'
+        : 'El pendiente ya estaba confirmado; se conservaron tus cambios.'
     }
     return { commands, notice }
   })

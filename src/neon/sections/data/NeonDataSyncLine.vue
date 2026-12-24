@@ -1,22 +1,25 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
+import { useMediaQuery } from '../../../composables/useMediaQuery'
+import NeonButton from '../../ui/NeonButton.vue'
+import { FRAME_QUERY } from '../../ui/sheet-drag'
 import { SYNC_DOT_CLASS, useDataSync } from './use-data-sync'
 import { queueToggleLabel } from './view-model'
 
-// «Sincronización» in the mobile frame (artboard «Datos · móvil · Pixel 10»):
-// one line above everything else with the state, its meta and a round button
-// that syncs now; the queue folds under a text toggle. Same state as the
-// desktop card (NeonDataSync).
+// «Sincronización»: one line above everything else with the state, its meta and
+// a round button that syncs now. What waits to be sent is listed under it,
+// already unfolded where there is room.
 const { demo, view, queue, syncing, syncNow, resetDemo } = useDataSync()
-const queueOpen = ref(false)
+const queueOpen = ref(useMediaQuery(FRAME_QUERY).value)
 </script>
 
 <template>
   <div class="gap-bond flex min-w-0 flex-col" data-data-sync>
     <section
       aria-labelledby="data-sync-title"
-      class="bg-panel border-line motion-safe:animate-rise rounded-card gap-sibling py-item ps-group pe-item flex min-h-[62px] min-w-0 items-center border"
+      class="bg-panel border-line motion-safe:animate-rise rounded-card gap-x-sibling py-item ps-group pe-item flex min-h-[62px] min-w-0 items-center border"
+      :class="{ 'flex-wrap': demo }"
     >
       <h2 id="data-sync-title" class="sr-only">Sincronización</h2>
       <span
@@ -24,14 +27,20 @@ const queueOpen = ref(false)
         :class="SYNC_DOT_CLASS[view.dot]"
         aria-hidden="true"
       ></span>
-      <p class="min-w-0 flex-1 truncate text-[16px] font-bold" role="status" data-sync-state>
+      <p
+        class="min-w-0 flex-1 truncate text-[16px] font-bold"
+        :class="{ 'basis-60': demo }"
+        role="status"
+        data-sync-state
+      >
         <span data-sync-label>{{ view.label }}</span>
         <span v-if="view.meta" class="text-muted text-meta ms-item font-normal">{{
           view.meta
         }}</span>
       </p>
+      <NeonButton v-if="demo" data-demo-reset @click="resetDemo">Restablecer demo</NeonButton>
       <button
-        v-if="!demo"
+        v-else
         type="button"
         class="bg-panel2 border-ctrl-line text-text outline-accent grid size-11 shrink-0 place-items-center rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:enabled:active:scale-[0.97]"
         :aria-label="view.button"
@@ -85,15 +94,5 @@ const queueOpen = ref(false)
         </li>
       </ul>
     </template>
-
-    <button
-      v-if="demo"
-      type="button"
-      class="text-text outline-accent rounded-pill text-note px-group inline-flex min-h-11 items-center self-start font-extrabold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-transform motion-safe:duration-160 motion-safe:ease-out motion-safe:active:scale-[0.97]"
-      data-demo-reset
-      @click="resetDemo"
-    >
-      Restablecer demo
-    </button>
   </div>
 </template>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ISSUE_ATTACHMENT_TYPES } from '../../../domain/reports/issue-attachments'
+import { ATTACHMENT_LIMITS } from './attachment-files'
 
 // «Añadir capturas»: a pill that is a label around a visually hidden file
 // input, so a click, the keyboard and a screen reader all reach the input.
@@ -32,6 +33,7 @@ defineEmits<{ pick: [event: Event] }>()
       :accept="ISSUE_ATTACHMENT_TYPES.join(',')"
       :disabled="disabled"
       class="sr-only"
+      :aria-description="ATTACHMENT_LIMITS"
       @change="$emit('pick', $event)"
     />
   </label>
