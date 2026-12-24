@@ -230,13 +230,23 @@ describe('buildAccountPositions', () => {
       150,
     ],
     [
-      'vender y recomprar el mismo día, por hora, también',
+      'vender y recomprar el mismo día, sin hora, también',
       [
-        operation('t3', '2026-02-10', 'buy', 10, 150, { instrumentId: 'i-eth', time: '16:00' }),
+        operation('t3', '2026-02-10', 'buy', 10, 150, { instrumentId: 'i-eth' }),
         operation('t1', '2026-01-10', 'buy', 10, 100, { instrumentId: 'i-eth' }),
-        operation('t2', '2026-02-10', 'sell', 10, 200, { instrumentId: 'i-eth', time: '09:30' }),
+        operation('t2', '2026-02-10', 'sell', 10, 200, { instrumentId: 'i-eth' }),
       ],
       150,
+    ],
+    [
+      // 10 at 100 € and 10 at 150 € were held together: 125 €.
+      'comprar por la mañana y vender por la tarde no vacía la posición',
+      [
+        operation('t3', '2026-02-10', 'sell', 10, 200, { instrumentId: 'i-eth', time: '16:00' }),
+        operation('t1', '2026-01-10', 'buy', 10, 100, { instrumentId: 'i-eth' }),
+        operation('t2', '2026-02-10', 'buy', 10, 150, { instrumentId: 'i-eth', time: '09:30' }),
+      ],
+      125,
     ],
     [
       // 10 at 100 € were there all along and 10 more at 200 € came in: 150 € each.
