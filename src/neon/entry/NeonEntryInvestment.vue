@@ -372,23 +372,28 @@ const numberClass = `${ENTRY_FIELD_CLASS} font-display text-end tabular-nums`
     :category-name="nameIn(categoryOptions, form.categoryId)"
     :incomplete="detailsIncomplete"
   >
-    <div class="gap-sibling grid grid-cols-[repeat(auto-fit,minmax(min(100%,9.5rem),1fr))]">
+    <div
+      class="gap-x-item gap-y-group grid grid-cols-[repeat(auto-fit,minmax(min(100%,9.5rem),1fr))]"
+    >
       <NeonEntryPicker
         v-model="form.accountId"
         :icon="ACCOUNT_ICON"
         label="Broker"
+        field
         :options="brokerOptions"
       />
       <NeonEntryPicker
         :model-value="form.investmentAccountId"
         :icon="ACCOUNT_ICON"
         label="Cuenta de inversión"
+        field
         :options="investmentAccountOptions"
         @update:model-value="pickInvestmentAccount"
       />
       <NeonEntryPicker
         :model-value="form.categoryId"
         label="Categoría"
+        field
         :icon="categoryIcon('investment', selectedCategoryLabel)"
         :options="categoryOptions"
         @update:model-value="pickCategory"
