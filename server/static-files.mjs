@@ -41,13 +41,14 @@ const CONTENT_TYPES = /** @type {Record<string, string>} */ ({
 const IMMUTABLE = 'public, max-age=31536000, immutable'
 // Unhashed public files (fonts, icons, manifest): a day fresh, then served while revalidating.
 const PUBLIC_FILE = 'public, max-age=86400, stale-while-revalidate=604800'
-// The service worker must be revalidated on every check or an update never reaches the clients.
+// The service worker and the build's file list must be revalidated on every check or an update
+// never reaches the clients.
 const REVALIDATE = 'no-cache'
 
 /** @param {string} pathname */
 export function cacheControlFor(pathname) {
   if (pathname.startsWith('/_astro/')) return IMMUTABLE
-  if (pathname === '/sw.js') return REVALIDATE
+  if (pathname === '/sw.js' || pathname === '/build-files.json') return REVALIDATE
   return PUBLIC_FILE
 }
 

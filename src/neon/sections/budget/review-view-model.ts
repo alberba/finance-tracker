@@ -314,6 +314,11 @@ export function applyPlan(rows: BudgetRow[], changes: ReviewChange[], from: Mont
   })
 }
 
+/** The plan that undoes a write: a month changed since then keeps its current amount. */
+export function undoPlan({ before, after }: PlanWrite, current: readonly number[]): number[] {
+  return current.map((amount, index) => (amount === after[index] ? before[index] : amount))
+}
+
 /** «Septiembre cerró 45,68 € por debajo del presupuesto»: the closed month against its budget. */
 export function closeVerdict(categories: ReviewCategory[], monthName: string): string {
   const diff = round2(categories.reduce((sum, category) => sum + category.diff, 0))

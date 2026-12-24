@@ -191,6 +191,7 @@ describe('schema integrity contract', () => {
       ['movement_links', ['provider_operation_id']],
       ['pending_movements', ['user_id', 'recurring_rule_id', 'due_date']],
       ['pending_movements', ['transaction_id']],
+      ['transactions', ['user_id', 'subscription_id', 'subscription_charge_date']],
     ]
 
     for (const [table, columns] of expectedUniqueKeys) {

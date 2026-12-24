@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   buildStockEventsTransactionPayload,
@@ -8,10 +8,12 @@ import { Effect } from 'effect'
 import {
   checkStockEventsSymbols,
   createStockEventsTransaction,
+  listStockEventsWatchlists,
 } from '../../src/lib/server/stockevents'
 import { Http } from '../../src/lib/server/http'
 import type { StockEventsSettings, Transaction } from '../../src/scripts/types'
 import { createEmptyState } from '../../src/stores/financial-state'
+import { stalledFetch } from '../helpers/stalled-fetch'
 
 const buyMovement: Transaction = {
   id: 'tx-1',
@@ -151,6 +153,24 @@ describe('estado de Stock Events por defecto', () => {
   })
 })
 
+describe('tiempo máximo de Stock Events', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('corta a los ocho segundos una respuesta que se queda a medias', async () => {
+    vi.useFakeTimers()
+    const settled = vi.fn()
+    runWithHttp(listStockEventsWatchlists('se_live_x'), stalledFetch).then(settled, settled)
+
+    await vi.advanceTimersByTimeAsync(8_000)
+
+    expect(settled).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 504, message: 'Stock Events no respondió a tiempo' }),
+    )
+  })
+})
+
 describe('comprobación de símbolos contra Stock Events', () => {
   it('marca como en lista los presentes y valida el resto con alta y borrado', async () => {
     const calls: Array<{ url: string; method: string }> = []
@@ -198,6 +218,21 @@ describe('comprobación de símbolos contra Stock Events', () => {
     )
     expect(results[0]).toMatchObject({ symbol: 'NOPE', status: 'not-detected' })
   })
+
+  it.each([408, 429])(
+    'un %i al comprobar es un error temporal, no un símbolo desconocido',
+    async (status) => {
+      const fetchMock = vi.fn<typeof fetch>(async (_input, init) => {
+        if (!init?.method || init.method === 'GET') return jsonResponse({ data: [] })
+        return jsonResponse({ error: { message: 'Too many requests' } }, status)
+      })
+      const results = await runWithHttp(
+        checkStockEventsSymbols('se_live_x', [{ symbol: 'AAPL', watchlistId: 'wl-1' }]),
+        fetchMock,
+      )
+      expect(results[0]).toMatchObject({ status: 'error', message: 'Too many requests' })
+    },
+  )
 
   it('propaga errores de autenticación en lugar de marcarlos por símbolo', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () =>

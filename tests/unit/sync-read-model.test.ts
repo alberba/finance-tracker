@@ -101,6 +101,23 @@ describe('pending commands over the read model (#605)', () => {
     fee: 1.2,
   }
 
+  it('un cargo de suscripción en cola no se enseña junto al mismo cargo ya guardado', () => {
+    const charge = (id: string, subscriptionChargeDate: string): SyncCommandInput => ({
+      commandId: `create-${id}`,
+      action: 'create',
+      entityType: 'transaction',
+      data: { id, type: 'expense', subscriptionId: 'netflix', subscriptionChargeDate },
+    })
+    const stored = applyPendingCommands(emptyReadModel(), [charge('guardado', '2026-09-14')])
+
+    const next = applyPendingCommands(stored, [
+      charge('en-cola', '2026-09-14'),
+      charge('siguiente', '2026-10-14'),
+    ])
+
+    expect(next.transactions.map(({ id }) => id)).toEqual(['guardado', 'siguiente'])
+  })
+
   it('a queued recurring template carries instrumentId and null clears it (#654)', () => {
     const model = applyPendingCommands(emptyReadModel(), [
       {

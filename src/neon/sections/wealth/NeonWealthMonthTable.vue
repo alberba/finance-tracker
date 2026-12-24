@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed, nextTick, useTemplateRef, watch } from 'vue'
+
 import type { Month } from '../../../lib/month'
 import type { AccountKind } from '../../../scripts/types'
 import NeonScrollArea from '../../ui/NeonScrollArea.vue'
@@ -6,8 +8,8 @@ import type { MonthTableRow, FigureTone } from './view-model'
 
 // «Balance por meses»: every account at the close of each month, in whole
 // euros. A month's header opens it in «Cerrar {mes}»; a filled dot marks a
-// closed month.
-defineProps<{
+// closed month. The month being closed is kept in sight.
+const props = defineProps<{
   table: {
     months: { month: Month; short: string; closed: boolean; aria: string }[]
     rows: MonthTableRow[]
@@ -15,6 +17,33 @@ defineProps<{
   month: Month
 }>()
 const emit = defineEmits<{ pick: [month: Month] }>()
+
+const colored = computed(() =>
+  props.table.rows.some((row) =>
+    row.cells.some((cell) => cell.tone === 'gain' || cell.tone === 'loss'),
+  ),
+)
+
+const area = useTemplateRef('area')
+watch(
+  () => props.month,
+  async () => {
+    await nextTick()
+    const scroller = area.value?.scroller
+    const month = scroller?.querySelector('[aria-pressed="true"]')?.getBoundingClientRect()
+    const names = scroller?.querySelector('[role="columnheader"]')?.getBoundingClientRect()
+    if (!scroller || !month || !names) return
+    // Only the table scrolls, past the fixed column of names: the page stays where it is.
+    const box = scroller.getBoundingClientRect()
+    // The desktop density zooms the page: the boxes are zoomed, `scrollLeft` is not.
+    const zoom = box.width / scroller.offsetWidth
+    const hiddenAfter = month.right - box.right
+    const hiddenBefore = names.right - month.left
+    if (hiddenAfter > 0) scroller.scrollLeft += hiddenAfter / zoom
+    else if (hiddenBefore > 0) scroller.scrollLeft -= hiddenBefore / zoom
+  },
+  { immediate: true },
+)
 
 const SWATCH: Record<AccountKind, string> = {
   cash: 'bg-faint',
@@ -34,11 +63,9 @@ const TONE_CLASS: Record<FigureTone, string> = {
     aria-labelledby="wealth-history-title"
     class="bg-panel border-line rounded-card p-card flex min-w-0 flex-col border"
   >
-    <h2 id="wealth-history-title" class="text-block-title font-extrabold">Balance por meses</h2>
-    <p class="text-soft mt-sibling text-[16px]">
-      Saldo de cada cuenta al cierre de cada mes, en euros redondeados. Pulsa un mes para abrirlo.
-    </p>
+    <h2 id="wealth-history-title" class="text-block-title font-extrabold">Cada mes</h2>
     <NeonScrollArea
+      ref="area"
       axis="x"
       role="region"
       aria-label="Tabla de saldos por mes"
@@ -123,9 +150,8 @@ const TONE_CLASS: Record<FigureTone, string> = {
         </div>
       </div>
     </NeonScrollArea>
-    <p class="text-muted text-meta pt-group mt-auto">
-      Verde o rojo: el saldo sube o baja más de un 10 % y más de 300 € frente al mes anterior. En
-      gris, los meses que aún no están cerrados.
+    <p v-if="colored" class="text-muted text-meta pt-group mt-auto">
+      En color, los cambios de más del 10 % y 300 €.
     </p>
   </section>
 </template>

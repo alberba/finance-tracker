@@ -357,6 +357,8 @@ Mono 700 a 13px, `letter-spacing: 0.04em`, `padding: 4px 8px`, `border-radius: 8
 
 **Variante de tres líneas** (movimientos de inversión): flecha de compra o venta a la izquierda, grande y centrada en vertical, sustituye al círculo de categoría; en el centro, la operación con la fecha y la comisión debajo, todas pegadas al borde izquierdo; a la derecha, el importe en cifra de fila con «títulos × precio» debajo en 12px muted. Mantiene el `min-height: 64px` y crece con las tres líneas.
 
+**Lista larga** (libro mayor de Movimientos): las filas salen de 100 en 100. Al final, un **Botón secundario** centrado dice cuántas faltan («Ver más · quedan 30 movimientos») y, al pulsarlo, el foco pasa a la primera fila nueva. Los recuentos, los netos y «Seleccionar todo» son siempre de todas las coincidencias. Con meses plegados, su botón sale cuando ya no quedan filas por ver.
+
 ### Campo
 
 **Role:** entrada de texto en formularios
@@ -401,6 +403,7 @@ Línea `stroke-width: 2; stroke-linecap: round; stroke-linejoin: round` con `vec
 - Pinta ganancias y pérdidas con `--color-gain` / `--color-loss` solo en texto; las barras de dato van en `--color-neutral-bar`
 - Da a botones y campos al menos 44px de alto
 - Anima con `anim-rise` escalonado (70ms por bloque) al entrar y respeta `prefers-reduced-motion`
+- Enseña solo lo que hace falta para decidir: una frase corta a la vista, y los recuentos, desgloses y explicaciones a demanda (desplegable, detalle de la fila, menú)
 - Escribe títulos en tipo frase («Gasto por categoría»); las mayúsculas son solo para etiquetas de 12px con tracking de 0.08em
 
 ### Don't
@@ -411,6 +414,7 @@ Línea `stroke-width: 2; stroke-linecap: round; stroke-linejoin: round` con `vec
 - No pongas cifras en Manrope ni títulos de bloque en Unbounded: Unbounded es para H1 y números
 - Fuera de los widgets del inicio, no metas la variación en una pastilla: el delta es texto de color junto a la cifra
 - No uses rayas de días, barras de progreso de colores ni marcadores llamativos: el tono es de informe financiero
+- No escribas párrafos en diálogos, avisos ni notas, ni repitas en texto lo que ya se ve en la pantalla
 - No uses degradados de fondo; el único degradado del sistema es el área bajo la línea del gráfico
 
 ## Surfaces
@@ -446,6 +450,10 @@ Escritorio (desde 981px, `--breakpoint-frame`): fila con la barra lateral fija d
 **Cabecera del inicio en escritorio.** Una sola línea: a la izquierda, el título con el **Selector de periodo** dentro y el lápiz de edición (el título es «Dashboard», sin mes ni año, en Manrope 800 26px con `tracking-tight`: Unbounded, de letra muy ancha, se lee estirado a ese tamaño); a la derecha, la búsqueda y «Apuntar». Sin etiqueta de fecha ni lede (el móvil los conserva). El periodo manda sobre las gráficas de Patrimonio e Inversiones, que ya no llevan segmentado propio. En Patrimonio, bajo la cifra, van dos pastillas: el cambio del mes en importe y porcentaje («este mes») y el cambio desde el inicio del periodo solo en porcentaje, con su etiqueta («en 3 meses», «en 6 meses», «en 12 meses»; «desde mayo» con una fecha a medida o si los datos no llegan tan atrás); con «Último mes» la segunda no aparece, porque repetiría la primera.
 
 **Patrimonio en móvil.** Arriba, «Tienes» y el patrimonio neto (Unbounded 700 a 28px, con los céntimos a la mitad en `--color-muted`), y a su derecha el botón de acento «Cerrar {mes}» («Revisar {mes}» si ya está cerrado). Debajo, un segmentado en `--color-panel2` filtra por grupo (Todo, Efectivo, Inversión, Pasivos). Cada grupo con cuentas lleva su título y su total en una línea, y debajo sus cuentas en una rejilla de dos columnas con huecos de 8px. Cada celda es un botón `--color-panel` de radio 16px y al menos 86px de alto, con el nombre (13px 700 `--color-soft`), la cifra en euros enteros (Unbounded 600 a 18px) y lo que se movió desde el mes anterior; ese cambio solo toma `--color-gain` o `--color-loss` cuando es grande (50 € o más y al menos el 5 % de lo que había) y si no va en `--color-muted`. Al pie, «Balance por meses». La gráfica de evolución y el reparto quedan para el escritorio.
+
+**Portada de Patrimonio en escritorio.** El patrimonio de hoy sale en grande una sola vez, en la barra de balance. «Evolución del patrimonio» lleva en la línea del título, a la derecha, las dos variaciones; a su izquierda aparece la cifra solo al recorrer la gráfica o fijar un mes anterior, con el hueco reservado para que nada salte. «Dónde está» es una línea por activo: nombre, barra y porcentaje. «Lo que tienes» da el nombre y el importe de cada cuenta, y bajo el nombre solo «Apuntado en {mes}»; la hora de las cotizaciones va una vez, bajo el título de Inversión. El peso en el grupo y la procedencia del saldo están en el detalle de la cuenta.
+
+**Balance por meses.** El H1 va solo, sin etiqueta ni lede, y lleva el año («Balance por meses de 2025») únicamente si no es el actual. En móvil, el patrimonio y el estado del mes caben en una línea, y el historial es una línea por mes: punto, nombre y neto, con «Sin cerrar» solo en los abiertos. El cuadrado de color va en el grupo, no en cada cuenta. Un mes cerrado se titula «Saldos de {mes}» y no tiene botón hasta que cambia un saldo. La tabla de escritorio abre desplazada hasta el mes elegido y explica los colores solo si hay alguno.
 
 **Motivo en el cierre del mes.** La inversión «Por revisar» o «Pendiente» lleva debajo, a todo el ancho de la fila y nunca junto al importe, una línea de `--text-meta` con el primer motivo por resolver («2 compras sin títulos») como enlace subrayado al sitio donde se resuelve, y «y 1 más» en `--color-muted` si hay otros. Un motivo que nadie puede resolver en un sitio concreto (un precio sin confirmar, parte del saldo sin títulos) va sin subrayar. Al final de la línea, un chevron («Opciones de {cuenta}») despliega los demás motivos y el interruptor «Llevar {cuenta} a mano»; con él puesto, la línea dice solo «La llevas a mano». Sin color de alerta. El campo lee el motivo como descripción y recibe el foco al volver de resolverlo. La apertura abierta desde el motivo dice bajo los títulos cuáles pide («Los que tenías antes de 2026»). Con el dedo, el enlace y el chevron miden 44px de alto. Una cuenta a precio de mercado, con el saldo escrito o de un mes cerrado no lleva esta línea.
 

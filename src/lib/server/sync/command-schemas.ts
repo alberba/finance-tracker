@@ -115,8 +115,9 @@ export function haltsBatch(status: CommandStatus): boolean {
 export const SYNC_ENTITY_TYPES = [
   'account',
   'category',
-  'transaction',
+  // Before `transaction`: a backup is restored in this order and a charge names its subscription.
   'subscription',
+  'transaction',
   'recurringRule',
   'pendingMovement',
   'budgetEntry',
@@ -280,6 +281,10 @@ const entityCreateFields = {
     declared: optionalBoolean,
     // 1-12; `null` counts the movement in the month of its date.
     accountingMonth: Schema.optional(Schema.NullOr(intInRange(1, 12))),
+    // The natural key of a subscription charge. Absent in any other movement, and in
+    // the charges of a client from before the key existed.
+    subscriptionId: optionalText,
+    subscriptionChargeDate: Schema.optional(Schema.NullOr(isoDate)),
     // Nested, so amount and operation are written in the same command and
     // cannot drift apart. `null` says this movement has no operation.
     operation: Schema.optional(Schema.NullOr(transactionOperationSchema.schema)),
@@ -647,6 +652,8 @@ const transactionRow = Schema.Struct({
   time: Schema.optional(nullableString),
   declared: optionalFlag,
   accountingMonth: Schema.optional(Schema.NullOr(monthInRange)),
+  subscriptionId: Schema.optional(nullableString),
+  subscriptionChargeDate: Schema.optional(nullableString),
   tradeDetail: Schema.optional(Schema.NullOr(tradeDetailRow)),
   createdAt: Schema.optional(Schema.String),
   version: optionalVersion,
@@ -664,6 +671,8 @@ const transactionDecoded = Schema.Struct({
   currency: Schema.String,
   time: Schema.NullOr(Schema.String),
   declared: Schema.Boolean,
+  subscriptionId: Schema.optional(Schema.String),
+  subscriptionChargeDate: Schema.optional(Schema.String),
   // The operation flattened (#623): the decoded movement carries the same
   // fields the `State` holds, so no downstream reader special-cases it.
   instrumentId: Schema.optional(Schema.String),
@@ -692,6 +701,9 @@ const transactionRowCodec = rowCodec(
     currency: row.currency ?? '',
     time: row.time ?? null,
     declared: flagToBool(row.declared),
+    ...(row.subscriptionId && row.subscriptionChargeDate
+      ? { subscriptionId: row.subscriptionId, subscriptionChargeDate: row.subscriptionChargeDate }
+      : {}),
     ...(row.tradeDetail ? flattenOperation(row.tradeDetail) : {}),
     ...(row.createdAt !== undefined ? { createdAt: row.createdAt } : {}),
     ...(row.version !== undefined ? { version: row.version } : {}),

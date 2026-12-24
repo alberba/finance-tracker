@@ -499,7 +499,17 @@ export function applyPendingCommands(
         const hasCanonicalOccurrence =
           typeof optimisticKey === 'string' &&
           rows.some((row) => (row as { occurrenceKey?: unknown }).occurrenceKey === optimisticKey)
-        if (!hasCanonicalOccurrence) {
+        // Same for a subscription charge that another tab or device already made.
+        const charge = overlaid as { subscriptionId?: unknown; subscriptionChargeDate?: unknown }
+        const hasCanonicalCharge =
+          command.entityType === 'transaction' &&
+          Boolean(charge.subscriptionId) &&
+          (rows as (typeof charge)[]).some(
+            (row) =>
+              row.subscriptionId === charge.subscriptionId &&
+              row.subscriptionChargeDate === charge.subscriptionChargeDate,
+          )
+        if (!hasCanonicalOccurrence && !hasCanonicalCharge) {
           rows.push(overlaid as (typeof rows)[number])
         }
       }

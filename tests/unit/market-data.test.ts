@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { quoteMock } = vi.hoisted(() => ({ quoteMock: vi.fn() }))
 vi.mock('../../src/lib/server/yahoo-finance', async (importOriginal) => ({
@@ -15,6 +15,7 @@ import {
 import { Http } from '../../src/lib/server/http'
 import { YahooFinanceHttpError } from '../../src/lib/server/yahoo-finance'
 import type { Instrument, Quote } from '../../src/scripts/types'
+import { stalledFetch } from '../helpers/stalled-fetch'
 
 const loadQuote = (
   request: MarketQuoteRequest,
@@ -38,6 +39,10 @@ const instrument: Instrument = {
 describe('adaptador de mercado server-side', () => {
   beforeEach(() => {
     quoteMock.mockReset()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('un fondo que Yahoo no cotiza toma su último valor liquidativo de Morningstar', async () => {
@@ -477,6 +482,88 @@ describe('adaptador de mercado server-side', () => {
       expect.objectContaining({ price: 10 }),
     ])
   })
+
+  it('un instrumento que nunca tuvo precio sigue sin cotización cuando la fuente vuelve a fallar', async () => {
+    quoteMock.mockRejectedValue(new YahooFinanceHttpError(404, null))
+    const missing = { ...instrument, id: 'never-quoted', symbol: 'MALTICKER' }
+
+    const first = await loadQuote({ instrument: missing }, {})
+    const second = await loadQuote({ instrument: missing, fallback: first }, {})
+    // Así quedaron guardadas las que un fallo anterior ya dio por retrasadas.
+    const relabelled: Quote = { ...first, status: 'stale', isFallback: true }
+    const third = await loadQuote({ instrument: missing, fallback: relabelled }, {})
+
+    expect([first.status, second.status, third.status]).toEqual([
+      'unavailable',
+      'unavailable',
+      'unavailable',
+    ])
+  })
+
+  it('dos peticiones a la vez del mismo instrumento conservan cada una su último precio', async () => {
+    quoteMock.mockRejectedValue(new YahooFinanceHttpError(503, null))
+    const shared = { ...instrument, id: 'shared-failure', symbol: 'SHARED' }
+    const known = (price: number): Quote => ({
+      instrumentId: shared.id,
+      price,
+      currency: 'EUR',
+      timestamp: '2026-07-09T10:00:00Z',
+      fetchedAt: '2026-07-09T10:00:00Z',
+      dataType: 'unknown',
+      source: 'yahoo',
+      status: 'fresh',
+      isStale: false,
+      previousClose: null,
+      changePercent: null,
+    })
+
+    const quotes = await Promise.all([
+      loadQuote({ instrument: shared }, {}),
+      loadQuote({ instrument: shared, fallback: known(120) }, {}),
+      loadQuote({ instrument: shared, fallback: known(130) }, {}),
+    ])
+
+    expect(quoteMock).toHaveBeenCalledTimes(1)
+    expect(quotes.map(({ price, status }) => ({ price, status }))).toEqual([
+      { price: 0, status: 'unavailable' },
+      { price: 120, status: 'stale' },
+      { price: 130, status: 'stale' },
+    ])
+  })
+
+  it.each([
+    {
+      provider: 'coingecko',
+      symbol: 'BTC',
+      healthy: { bitcoin: { eur: 10 } },
+    },
+    {
+      provider: 'morningstar',
+      symbol: 'IE00B03HD191',
+      healthy: {
+        TimeSeries: {
+          Security: [{ HistoryDetail: [{ EndDate: '2026-11-27', Value: '10' }] }],
+        },
+      },
+    },
+  ])(
+    'una respuesta de $provider que se queda a medias no bloquea las peticiones siguientes',
+    async ({ provider, symbol, healthy }) => {
+      vi.useFakeTimers()
+      const request = {
+        instrument: { ...instrument, id: `stalled-${provider}`, market: '', provider, symbol },
+      }
+      const env = { COINGECKO_API_KEY: 'clave' }
+      const settled = vi.fn()
+
+      void loadQuote(request, env, stalledFetch).then(({ status }) => settled(status))
+      await vi.advanceTimersByTimeAsync(5_000)
+
+      expect(settled).toHaveBeenCalledWith('unavailable')
+      const next = await loadQuote(request, env, async () => Response.json(healthy))
+      expect(next.price).toBe(10)
+    },
+  )
 
   it('enfría la fuente después de un 429 para no repetir el golpe al proveedor', async () => {
     quoteMock.mockRejectedValue(new YahooFinanceHttpError(429, 60_000))

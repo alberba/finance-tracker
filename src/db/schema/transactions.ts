@@ -1,6 +1,6 @@
 /** Transactions and their optional investment-trade extension. */
 
-import { check, sqliteTable, text, integer, index } from 'drizzle-orm/sqlite-core'
+import { check, sqliteTable, text, integer, index, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import { sql } from 'drizzle-orm'
 import {
   idColumn,
@@ -45,6 +45,10 @@ export const transactions = sqliteTable(
     // 1-12. The month the movement counts in when the user chose one other than
     // its date's; `null` derives it from `date`.
     accountingMonth: integer('accounting_month'),
+    // The natural key of a subscription charge: what it charges and when it fell due.
+    // Not a foreign key: a charge outlives its subscription and stays the same charge.
+    subscriptionId: text('subscription_id'),
+    subscriptionChargeDate: text('subscription_charge_date'),
     createdAt: createdAtColumn(),
     updatedAt: updatedAtColumn(),
     version: versionColumn(),
@@ -55,6 +59,11 @@ export const transactions = sqliteTable(
     index('transactions_user_id_date_idx').on(table.userId, table.date),
     // Per-account statement view.
     index('transactions_user_id_account_id_date_idx').on(table.userId, table.accountId, table.date),
+    uniqueIndex('transactions_subscription_charge_idx').on(
+      table.userId,
+      table.subscriptionId,
+      table.subscriptionChargeDate,
+    ),
     // #622: an investment operation always carries its account (the destination).
     check(
       'transactions_investment_destination_check',
