@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/view-model'
+import { twrSeries } from '../../src/domain/investment/contributions'
 import { diagnosePositions } from '../../src/neon/sections/investment/position-diagnostic'
 import type { Month } from '../../src/lib/month'
 import {
@@ -17,7 +18,6 @@ import {
   accountRows,
   sortLabel,
   sortByKey,
-  twrSeries,
 } from '../../src/neon/sections/investment/view-model'
 import { makeState } from '../helpers/state'
 import type { State, Transaction } from '../../src/scripts/types'
@@ -394,6 +394,17 @@ describe('feeRows', () => {
     expect(feeRows(state, 3, 0)[0].value).toBe('1,00\u00a0€')
     expect(feeRows(state, 3, 0)[1].value).toBe('—')
   })
+
+  it('una compra de fin de año que cuenta en enero paga su comisión en el año siguiente', () => {
+    const transactions = [
+      { ...buy('a', 'Fondos', '2026-12-30', 1, 100, 'VWCE', 5), month: 1 as Month },
+    ]
+    expect(feeRows(portfolio({ year: 2026, transactions }), 3, 100)).toEqual([])
+    expect(feeRows(portfolio({ year: 2027, transactions }), 3, 100)[0]).toMatchObject({
+      label: 'Pagadas en 2027',
+      value: '5,00\u00a0€',
+    })
+  })
 })
 
 describe('quoteNotice', () => {
@@ -446,6 +457,7 @@ describe('twrSeries', () => {
   // one, with nothing put in: +20 % by March. February has no close.
   const closes = () =>
     portfolio({
+      transactions: [buy('t1', 'Fondos', '2026-01-10', 10, 100, 'VWCE')],
       wealthSnapshots: [
         { id: 'snap-2026-01', year: 2026, month: 1, balances: { fondos: 1000, oro: 0 } },
         { id: 'snap-2026-03', year: 2026, month: 3, balances: { fondos: 1200, oro: 0 } },

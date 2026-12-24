@@ -733,6 +733,7 @@ Todo dentro de `@media (prefers-reduced-motion: no-preference)`. Foco: `outline:
   /* Layout */
   --page-max-width: 1640px;
   --sidebar-width: 236px;
+  --demo-banner-height: calc(3.25rem + 1px);
   --row-height: 64px;
   --control-height: 44px;
   --chip-height: 38px;

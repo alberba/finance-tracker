@@ -13,6 +13,7 @@ import {
   findBenchmark,
   sameMoneyInIndex,
 } from '../../../domain/investment/benchmarks'
+import { twrSeries } from '../../../domain/investment/contributions'
 import { formatSignedMoney } from '../../../lib/format'
 import { recallCloses, rememberCloses } from '../../../lib/client/market-memory'
 import { runClientHttp } from '../../../lib/client/runtime'
@@ -63,7 +64,6 @@ import {
   signedPct,
   sortKeyFor,
   toneOf,
-  twrSeries,
   type SortDirection,
   type SortKey,
 } from './view-model'
@@ -105,7 +105,7 @@ const month = computed(() => ui.investmentMonth)
 
 // The worst fall is measured on the TWR index and priced on the portfolio's
 // own value, whichever return the strip shows.
-const twr = computed(() => twrSeries(state.value, month.value))
+const twr = computed(() => twrSeries(state.value, month.value, marketStore.investmentToday))
 const simpleVm = computed(() =>
   method.value === 'simple'
     ? vm.value

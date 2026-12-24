@@ -5,7 +5,7 @@ import NeonNoticeStrip from './NeonNoticeStrip.astro'
 /** Strip while the demo mode is on: «Modo demo» as a label and «Salir» as a secondary button. */
 ---
 
-<NeonNoticeStrip id="demo-banner">
+<NeonNoticeStrip id="demo-banner" class="h-(--demo-banner-height)">
   <span class="text-muted text-label tracking-label font-extrabold uppercase">Modo demo</span>
   {' · '}datos ficticios
   <NeonButton id="demo-banner-exit" class="shrink-0" slot="action">
