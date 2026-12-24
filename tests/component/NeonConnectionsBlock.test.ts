@@ -16,7 +16,7 @@ describe('Conexiones renderizadas desde el registro de proveedores (#664)', () =
   })
   afterEach(() => {
     for (const wrapper of mounted.splice(0)) wrapper.unmount()
-    // happy-dom has no `animate`, and the other files share this document.
+    // The other files share this document.
     Element.prototype.animate = animate
   })
 
