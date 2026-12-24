@@ -233,17 +233,16 @@ function open(month: Month): void {
     <section
       v-else
       aria-labelledby="wealth-history-title"
-      class="bg-panel border-line rounded-card gap-sibling px-sibling py-group grid min-w-0 border"
+      class="bg-panel border-line rounded-card px-sibling py-item min-w-0 border"
     >
-      <h2 id="wealth-history-title" class="text-block-title font-extrabold">Cada mes</h2>
-      <p class="text-soft text-note pbe-item">Pulsa un mes para abrir su saldo.</p>
+      <h2 id="wealth-history-title" class="sr-only">Cada mes</h2>
       <ul>
-        <li v-for="entry in history" :key="entry.month">
+        <li v-for="entry in history" :key="entry.month" class="border-line not-first:border-t">
           <button
             type="button"
             :aria-current="entry.month === snapshotMonth ? 'date' : undefined"
             :aria-label="entry.aria"
-            class="border-line text-text outline-accent gap-x-sibling gap-y-bond py-item grid min-h-16 w-full grid-cols-[minmax(0,1fr)_auto] items-center border-t text-start focus-visible:outline-2 focus-visible:-outline-offset-2"
+            class="text-text outline-accent gap-sibling flex min-h-13 w-full items-center justify-between text-start focus-visible:outline-2 focus-visible:-outline-offset-2"
             @click="open(entry.month)"
           >
             <span class="gap-item flex min-w-0 items-center text-[16px] font-extrabold">
@@ -253,12 +252,12 @@ function open(month: Month): void {
                 aria-hidden="true"
               ></span>
               {{ entry.label }}
+              <span v-if="!entry.closed" class="text-muted text-meta font-normal">Sin cerrar</span>
             </span>
             <span
               class="font-display text-end text-[15px] font-semibold whitespace-nowrap tabular-nums"
               >{{ entry.net }}</span
             >
-            <span class="text-muted text-meta ps-group col-span-full">{{ entry.summary }}</span>
           </button>
         </li>
       </ul>
