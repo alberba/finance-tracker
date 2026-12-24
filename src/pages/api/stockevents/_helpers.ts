@@ -23,7 +23,7 @@ export async function readApiKey(locals: App.Locals): Promise<string> {
 
 /**
  * Our status for a Stock Events failure. The provider's own never goes out: the client reads a
- * 401 as our session having expired. Same mapping as Bitvavo's.
+ * 401 as our session having expired.
  */
 function statusForProviderFailure(status: number): number {
   if (status === 429 || status === 504) return status
