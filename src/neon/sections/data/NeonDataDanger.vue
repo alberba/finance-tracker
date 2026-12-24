@@ -1,21 +1,47 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import { useDataStore } from '../../../stores/data'
 import NeonButton from '../../ui/NeonButton.vue'
 
 // «Zona peligrosa» (artboard «Datos · 2560 px»): a dashed block, the only one
-// that can delete everything. «Empezar de cero» asks once more, in place, before
-// it downloads a copy and deletes the data.
+// that can delete everything. «Empezar de cero» goes in two steps, in place:
+// download a copy, and delete once the user says they have it.
 const dataStore = useDataStore()
 const confirming = ref(false)
 const working = ref(false)
+/** The revision of the downloaded copy: with it, the second step. */
+const backupRevision = ref<number | null>(null)
+const outdated = ref(false)
 
-async function startFresh(): Promise<void> {
-  working.value = true
-  await dataStore.startFresh()
-  working.value = false
+const consequence = computed(() => {
+  if (backupRevision.value !== null) {
+    return 'Comprueba que la copia está guardada: se borrarán todos tus datos.'
+  }
+  return outdated.value
+    ? 'Algo ha cambiado desde la copia y no se ha borrado nada: descarga otra.'
+    : 'Se descargará una copia y se borrarán todos tus datos.'
+})
+
+function close(): void {
   confirming.value = false
+  backupRevision.value = null
+  outdated.value = false
+}
+
+async function downloadBackup(): Promise<void> {
+  working.value = true
+  backupRevision.value = await dataStore.downloadFreshBackup()
+  working.value = false
+}
+
+async function deleteAll(revision: number): Promise<void> {
+  working.value = true
+  const result = await dataStore.startFresh(revision)
+  working.value = false
+  if (result !== 'stale') return
+  backupRevision.value = null
+  outdated.value = true
 }
 </script>
 
@@ -51,19 +77,31 @@ async function startFresh(): Promise<void> {
       aria-labelledby="data-fresh-title"
     >
       <p id="data-fresh-title" class="text-[16px] font-extrabold">¿Empezar de cero?</p>
-      <p class="text-soft text-[15px]">Se descargará una copia y se borrarán todos tus datos.</p>
+      <p class="text-soft text-[15px]" aria-live="polite">{{ consequence }}</p>
       <div class="gap-sibling flex flex-wrap">
-        <NeonButton class="flex-[1_1_140px]" :disabled="working" @click="confirming = false">
+        <NeonButton class="flex-[1_1_140px]" :disabled="working" @click="close">
           Cancelar
         </NeonButton>
         <NeonButton
+          v-if="backupRevision === null"
+          key="download"
+          class="flex-[1_1_180px]"
+          :disabled="working"
+          :aria-busy="working"
+          @click="downloadBackup"
+        >
+          Descargar copia
+        </NeonButton>
+        <NeonButton
+          v-else
+          key="delete"
           danger
           class="flex-[1_1_180px]"
           :disabled="working"
           :aria-busy="working"
-          @click="startFresh"
+          @click="deleteAll(backupRevision)"
         >
-          Descargar copia y borrar
+          Ya la tengo, borrar
         </NeonButton>
       </div>
     </div>

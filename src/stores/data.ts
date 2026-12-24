@@ -22,19 +22,23 @@ const STARTED_FRESH_KEY = 'finance-started-fresh'
  */
 const wipeServerData = (
   revision: number,
-): Effect.Effect<{ ok: true } | { ok: false; error: string }, never, ClientHttp> =>
+): Effect.Effect<{ ok: true } | { ok: false; stale: boolean; error: string }, never, ClientHttp> =>
   Effect.gen(function* () {
     const response = yield* sendRequest('/api/state/reset', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ revision }),
     }).pipe(Effect.orElseSucceed(() => null))
-    if (!response) return { ok: false, error: 'Se perdió la conexión.' }
+    if (!response) return { ok: false, stale: false, error: 'Se perdió la conexión.' }
     if (response.ok) return { ok: true }
     const body = (yield* readJson(response).pipe(Effect.orElseSucceed(() => null))) as {
       error?: string
     } | null
-    return { ok: false, error: body?.error ?? `El servidor respondió ${response.status}` }
+    return {
+      ok: false,
+      stale: response.status === 409,
+      error: body?.error ?? `El servidor respondió ${response.status}`,
+    }
   })
 
 /** Whether this page is the one that loads after «Empezar de cero»; it answers once. */
@@ -163,40 +167,50 @@ export const useDataStore = defineStore('data', () => {
   const canStartFresh = !isDemoMode()
   const startedFresh = canStartFresh && takeStartedFresh()
 
-  /** «Empezar de cero»: downloads a full backup and only then deletes everything. */
-  async function startFresh(): Promise<void> {
-    if (!canStartFresh) return
-    // The backup comes from the server: what is still waiting here would be lost.
+  /** Sends what is waiting here; the server's backup would not have it. */
+  async function sendEverything(): Promise<boolean> {
     const syncStore = useSyncStore()
     await syncStore.syncNow()
-    if (
-      syncStore.connection === 'offline' ||
-      syncStore.syncStatus === 'error' ||
-      syncStore.pendingCount > 0
-    ) {
-      showToast('No se ha borrado nada: conéctate y espera a que se envíen tus cambios.')
-      return
-    }
-    const { revision } = syncStore
-    const downloaded = await exportJson().catch(() => false)
-    if (!downloaded) {
-      showToast('No se pudo descargar la copia. No se ha borrado nada.')
-      return
-    }
-    const result = await runClientHttp(wipeServerData(revision))
+    const sent =
+      syncStore.connection === 'online' &&
+      syncStore.syncStatus !== 'error' &&
+      syncStore.pendingCount === 0
+    if (!sent) showToast('Conéctate y espera a que se envíen tus cambios.')
+    return sent
+  }
+
+  /**
+   * First step of «Empezar de cero»: hands the browser a full backup and returns
+   * the revision it was taken at. Only the user can tell whether the file was
+   * saved, so deleting is a step of its own.
+   */
+  async function downloadFreshBackup(): Promise<number | null> {
+    if (!canStartFresh || !(await sendEverything())) return null
+    const { revision } = useSyncStore()
+    if (await exportJson().catch(() => false)) return revision
+    showToast('No se pudo descargar la copia.')
+    return null
+  }
+
+  /** Second step: deletes everything, unless something changed since that backup (`stale`). */
+  async function startFresh(backupRevision: number): Promise<'deleted' | 'stale' | 'failed'> {
+    if (!canStartFresh || !(await sendEverything())) return 'failed'
+    const result = await runClientHttp(wipeServerData(backupRevision))
     if (!result.ok) {
+      if (result.stale) return 'stale'
       showToast(`No se pudo empezar de cero. ${result.error}`)
-      return
+      return 'failed'
     }
     // Leaves this device's copy as the server's before the page reads it again.
-    await syncStore.syncNow()
+    await useSyncStore().syncNow()
     try {
       sessionStorage.setItem(STARTED_FRESH_KEY, '1')
     } catch {
       // Storage blocked: the page still starts empty, without the notice.
     }
-    showToast('Copia descargada y datos borrados. Recargando…')
+    showToast('Datos borrados. Recargando…')
     window.location.reload()
+    return 'deleted'
   }
 
   return {
@@ -207,6 +221,7 @@ export const useDataStore = defineStore('data', () => {
     backsUpServerData,
     canStartFresh,
     startedFresh,
+    downloadFreshBackup,
     startFresh,
   }
 })

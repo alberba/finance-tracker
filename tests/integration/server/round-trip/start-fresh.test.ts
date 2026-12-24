@@ -91,9 +91,16 @@ describe('round trip: empezar de cero', () => {
     throw new Error(`unexpected fetch ${path}`)
   }
 
-  async function startFresh(): Promise<void> {
+  async function downloadBackup(): Promise<number | null> {
     const { useDataStore } = await import('../../../../src/stores/data')
-    await useDataStore().startFresh()
+    return useDataStore().downloadFreshBackup()
+  }
+
+  /** The second step, once the user says they have the file. */
+  async function deleteAll(revision: number | null) {
+    expect(revision).not.toBeNull()
+    const { useDataStore } = await import('../../../../src/stores/data')
+    return useDataStore().startFresh(revision!)
   }
 
   const toast = () => document.getElementById('toast')!.textContent
@@ -137,7 +144,9 @@ describe('round trip: empezar de cero', () => {
     const other = await seedUser(currentDb, 'otra-persona@example.com')
     await seedMovements(currentDb, other.id)
 
-    await startFresh()
+    const revision = await downloadBackup()
+    expect(await movements()).toHaveLength(1)
+    expect(await deleteAll(revision)).toBe('deleted')
 
     expect(reload).toHaveBeenCalledTimes(1)
     expect(await accounts()).toEqual([])
@@ -165,13 +174,13 @@ describe('round trip: empezar de cero', () => {
     expect(await movements()).toMatchObject([{ description: 'Alquiler', amount: -900 }])
   })
 
-  it('deja la cuenta como la de un usuario nuevo y la página recargada dice que hay copia', async () => {
+  it('deja la cuenta como la de un usuario nuevo y la página recargada sabe que se ha vaciado', async () => {
     await runWithDb(
       currentDb,
       userSettingsRepository.create(trip.userId, { currency: 'USD', onboardingCompleted: true }),
     )
 
-    await startFresh()
+    await deleteAll(await downloadBackup())
     const state = await trip.reboot()
 
     expect(state.categories.map(({ name }) => name)).toContain('Alimentación')
@@ -189,61 +198,68 @@ describe('round trip: empezar de cero', () => {
   it.each([
     ['falla', () => new Response('{}', { status: 500 })],
     ['llega cortada', () => new Response('{"format":"finance-tr', { status: 200 })],
-  ])('si la copia %s, no borra nada', async (_, answer) => {
+  ])('si la copia %s, no deja pasar a borrar', async (_, answer) => {
     intercept = (path) => (path === '/api/data/export' ? answer() : undefined)
 
-    await startFresh()
+    expect(await downloadBackup()).toBeNull()
 
     expect(downloads).toEqual([])
-    expect(await movements()).toHaveLength(1)
-    expect(reload).not.toHaveBeenCalled()
-    expect(toast()).toBe('No se pudo descargar la copia. No se ha borrado nada.')
+    expect(toast()).toBe('No se pudo descargar la copia.')
   })
 
-  it('si el navegador no puede guardar la copia, no borra nada', async () => {
-    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => {
-      throw new Error('sin espacio')
-    })
-
-    await startFresh()
-
-    expect(await movements()).toHaveLength(1)
-    expect(toast()).toBe('No se pudo descargar la copia. No se ha borrado nada.')
-  })
-
-  it('con cambios sin enviar no descarga ni borra nada', async () => {
+  it('con cambios sin enviar no descarga la copia, que no los llevaría', async () => {
     const { useSettingsStore } = await import('../../../../src/stores/settings')
     trip.setOffline(true)
     useSettingsStore().addEntity('cash', 'Sin enviar', '5')
     await vi.waitFor(async () => expect(await trip.pending()).toHaveLength(1))
 
-    await startFresh()
+    expect(await downloadBackup()).toBeNull()
 
     expect(downloads).toEqual([])
-    expect(await movements()).toHaveLength(1)
-    expect(toast()).toBe('No se ha borrado nada: conéctate y espera a que se envíen tus cambios.')
+    expect(toast()).toBe('Conéctate y espera a que se envíen tus cambios.')
   })
 
-  it('un cambio de otro dispositivo posterior a la copia impide el borrado', async () => {
-    intercept = async (path) => {
-      if (path === '/api/state/reset') {
-        await trip.asOtherDevice([
-          {
-            commandId: 'desde-el-movil',
-            action: 'create',
-            entityType: 'account',
-            data: { id: 'movil', name: 'Móvil', kind: 'cash', currency: 'EUR', openingBalance: 1 },
-          },
-        ])
-      }
-      return undefined
-    }
+  describe('si algo cambia entre la copia y el borrado, no borra nada', () => {
+    it('y pide otra copia si el cambio llega de otro dispositivo', async () => {
+      const revision = await downloadBackup()
+      await trip.asOtherDevice([
+        {
+          commandId: 'desde-el-movil',
+          action: 'create',
+          entityType: 'account',
+          data: { id: 'movil', name: 'Móvil', kind: 'cash', currency: 'EUR', openingBalance: 1 },
+        },
+      ])
 
-    await startFresh()
+      expect(await deleteAll(revision)).toBe('stale')
 
-    expect((await accounts()).map(({ name }) => name)).toEqual(['Nómina', 'Móvil'])
-    expect(reload).not.toHaveBeenCalled()
-    expect(toast()).toContain('Tus datos han cambiado después de hacer la copia.')
+      expect((await accounts()).map(({ name }) => name)).toEqual(['Nómina', 'Móvil'])
+      expect(reload).not.toHaveBeenCalled()
+    })
+
+    it('y pide otra copia si el cambio se hace aquí', async () => {
+      const revision = await downloadBackup()
+      const { useSettingsStore } = await import('../../../../src/stores/settings')
+      useSettingsStore().addEntity('cash', 'De última hora', '5')
+      await vi.waitFor(async () => expect(await accounts()).toHaveLength(2))
+
+      expect(await deleteAll(revision)).toBe('stale')
+
+      expect(await accounts()).toHaveLength(2)
+    })
+
+    it('ni descarta el cambio si no se ha podido enviar', async () => {
+      const revision = await downloadBackup()
+      const { useSettingsStore } = await import('../../../../src/stores/settings')
+      intercept = (path) => (path === '/api/sync' ? new Response('{}', { status: 503 }) : undefined)
+      useSettingsStore().addEntity('cash', 'De última hora', '5')
+      await vi.waitFor(async () => expect(await trip.pending()).toHaveLength(1))
+
+      expect(await deleteAll(revision)).toBe('failed')
+
+      expect(await movements()).toHaveLength(1)
+      expect(await trip.pending()).toHaveLength(1)
+    })
   })
 
   describe('los cambios sin enviar de otro dispositivo o pestaña', () => {

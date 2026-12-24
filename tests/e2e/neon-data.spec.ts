@@ -1,8 +1,9 @@
+import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import type { Month } from '../../src/lib/month'
 import { test, expect } from './fixtures'
-import { editScenarioState, readScenarioState, resetUser } from './seed-sync'
+import { editScenarioState, readScenarioState, resetUser, syncTestHeaders } from './seed-sync'
 
 /**
  * Datos (#446), desktop. The seed has accounts and movements; each test adds one movement of
@@ -120,6 +121,7 @@ test.describe('Datos', () => {
     page,
     context,
     tracker,
+    testUserEmail,
   }, testInfo) => {
     await seedMovement(page)
     const otherTab = await context.newPage()
@@ -133,10 +135,33 @@ test.describe('Datos', () => {
       'Se descargará una copia y se borrarán todos tus datos.',
     )
     const download = page.waitForEvent('download')
-    const reloaded = page.waitForEvent('framenavigated', (frame) => frame === page.mainFrame())
-    await confirmation.getByRole('button', { name: 'Descargar copia y borrar' }).click()
+    await confirmation.getByRole('button', { name: 'Descargar copia' }).click()
     const backup = testInfo.outputPath('copia.json')
     await (await download).saveAs(backup)
+
+    // Another device adds something: that copy is no longer good enough to delete.
+    const added = await page.request.post('/api/sync', {
+      headers: await syncTestHeaders(page.request, testUserEmail),
+      data: {
+        commands: [
+          {
+            commandId: randomUUID(),
+            action: 'create',
+            entityType: 'account',
+            data: { name: 'De última hora', kind: 'cash', currency: 'EUR', openingBalance: 0 },
+          },
+        ],
+      },
+    })
+    expect(added.ok(), await added.text()).toBe(true)
+    await confirmation.getByRole('button', { name: 'Ya la tengo, borrar' }).click()
+    await expect(confirmation).toContainText('Algo ha cambiado desde la copia')
+
+    const secondDownload = page.waitForEvent('download')
+    await confirmation.getByRole('button', { name: 'Descargar copia' }).click()
+    await (await secondDownload).saveAs(backup)
+    const reloaded = page.waitForEvent('framenavigated', (frame) => frame === page.mainFrame())
+    await confirmation.getByRole('button', { name: 'Ya la tengo, borrar' }).click()
     await reloaded
     await expect(page.locator('html[data-finance-ready="true"]')).toBeVisible()
 
@@ -144,7 +169,7 @@ test.describe('Datos', () => {
     await expect(
       page
         .getByRole('dialog', { name: 'Te damos la bienvenida' })
-        .getByText('La copia se ha descargado y tus datos se han borrado.'),
+        .getByText('Tus datos se han borrado.'),
     ).toBeVisible()
     await tracker.dismissIntroIfNeeded()
     const emptied = await readScenarioState(page)
