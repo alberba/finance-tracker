@@ -5,13 +5,13 @@ defineProps<{ label: string }>()
 </script>
 
 <template>
-  <details class="group/disclosure min-w-0">
+  <details class="min-w-0">
     <summary
       class="text-text outline-accent gap-bond text-note inline-flex min-h-11 max-w-full cursor-pointer list-none items-center rounded-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden"
     >
       {{ label }}
       <svg
-        class="size-4 shrink-0 group-open/disclosure:rotate-180 motion-safe:transition-transform motion-safe:duration-160"
+        class="size-4 shrink-0 motion-safe:transition-transform motion-safe:duration-160 [details[open]>summary>&]:rotate-180"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
