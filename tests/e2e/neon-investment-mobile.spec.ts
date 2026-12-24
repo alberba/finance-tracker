@@ -137,6 +137,8 @@ test('en la demo, la hoja de la portada acaba donde empieza la barra inferior', 
   page,
   tracker,
 }) => {
+  // Tall enough for the cover's own minimum height not to decide.
+  await page.setViewportSize({ width: 412, height: 860 })
   await page.goto('/demo')
   await expect(page.getByText('Modo demo · datos ficticios')).toBeVisible()
   await tracker.openInvestment()
