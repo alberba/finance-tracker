@@ -9,10 +9,8 @@ import {
   integrationImported,
   integrationPreviewSummary,
   canSyncNow,
-  exportContents,
   lastImportNote,
   needsResolution,
-  pendingWord,
   queueRows,
   queueToggleLabel,
   sinceLabel,
@@ -22,31 +20,6 @@ import {
 
 const sentence = (parts: Array<{ text: string }>) => parts.map((part) => part.text).join('')
 
-describe('exportContents', () => {
-  it('names what a copy holds, with the figures apart', () => {
-    const parts = exportContents({
-      totalTransactions: 1214,
-      totalSnapshots: 38,
-      totalContributions: 24,
-    })
-    expect(sentence(parts)).toBe('Contiene 1.214 movimientos, 38 snapshots y 24 aportes.')
-    expect(parts.filter((part) => part.figure).map((part) => part.text)).toEqual([
-      '1.214',
-      '38',
-      '24',
-    ])
-  })
-
-  it('uses the singular for one and keeps zero as a figure', () => {
-    const parts = exportContents({
-      totalTransactions: 1,
-      totalSnapshots: 0,
-      totalContributions: 1,
-    })
-    expect(sentence(parts)).toBe('Contiene 1 movimiento, 0 snapshots y 1 aporte.')
-  })
-})
-
 describe('sinceLabel', () => {
   it('counts seconds, minutes and hours since the last check', () => {
     const now = 10_000_000
@@ -55,14 +28,6 @@ describe('sinceLabel', () => {
     expect(sinceLabel(now - 180_000, now)).toBe('hace 3 min')
     expect(sinceLabel(now - 2 * 3_600_000, now)).toBe('hace 2 h')
     expect(sinceLabel(now + 5_000, now)).toBe('hace 0 s')
-  })
-})
-
-describe('pendingWord', () => {
-  it('agrees with the count', () => {
-    expect(pendingWord(0)).toBe('nada pendiente')
-    expect(pendingWord(1)).toBe('cambio pendiente')
-    expect(pendingWord(2)).toBe('cambios pendientes')
   })
 })
 
@@ -84,7 +49,6 @@ describe('syncView', () => {
       dot: 'ok',
       button: 'Sincronizar ahora',
       canSync: true,
-      pending: { figure: '0', word: 'nada pendiente' },
     })
   })
 
@@ -93,7 +57,6 @@ describe('syncView', () => {
     expect(view.label).toBe('Pendiente de enviar')
     expect(view.meta).toBe('(2 pendientes) · hace 12 s')
     expect(view.dot).toBe('pending')
-    expect(view.pending).toEqual({ figure: '2', word: 'cambios pendientes' })
     expect(syncView({ ...base, pendingCount: 1 }).meta).toBe('(1 pendiente) · hace 12 s')
   })
 

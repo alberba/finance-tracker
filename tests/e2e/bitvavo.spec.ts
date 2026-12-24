@@ -669,9 +669,11 @@ test('keeps the Movement of an operation Bitvavo no longer accepts and clears it
     await expect(bitvavo.notice).toContainText('2 sin cambios y 0 omitidas')
     await expect(bitvavo.status).toHaveText('Sincronizada')
     await bitvavo.close()
+    const reviewsLoaded = page.waitForResponse('**/api/integrations/reconciliation')
     await bitvavo.tracker.reload()
     await bitvavo.tracker.openData()
-    await expect(page.locator('[data-reconciliation-empty]')).toBeVisible()
+    await reviewsLoaded
+    await expect(page.locator('[data-reconciliation]')).toHaveCount(0)
   } finally {
     await context.close()
   }

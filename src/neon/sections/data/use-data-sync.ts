@@ -24,10 +24,7 @@ export interface DataSync {
   resetDemo: () => Promise<void>
 }
 
-/**
- * The state of «Sincronización» for both compositions of Datos: the card on
- * desktop and the one-line status on mobile. «hace 12 s» ticks every 5 s.
- */
+/** The state of «Sincronización». «hace 12 s» ticks every 5 s. */
 export function useDataSync(): DataSync {
   const syncStore = useSyncStore()
   const { connection, syncStatus, pendingCount, lastCheckedAt } = storeToRefs(syncStore)

@@ -2,11 +2,11 @@ import { carryImportThroughReload } from '../lib/client/report-observations'
 /** JSON backups use the authenticated relational export; demo remains local. */
 import { Effect } from 'effect'
 import { defineStore } from 'pinia'
-import { computed } from 'vue'
 
-import { buildDataSummaryViewModel, buildTransactionsCsv } from '../domain/data/view-model'
+import { buildTransactionsCsv } from '../domain/data/view-model'
 import { useToast } from '../composables/useToast'
 import { fetchBackup, restoreBackup } from '../lib/client/data-backup'
+import { formatNumber } from '../lib/format'
 import { downloadBlob } from '../lib/client/download'
 import { readJson, sendRequest, type ClientHttp } from '../lib/client/http'
 import { runClientHttp } from '../lib/client/runtime'
@@ -61,10 +61,14 @@ export const useDataStore = defineStore('data', () => {
   const financialStateStore = useFinancialStateStore()
   const { showToast } = useToast()
 
-  const summary = computed(() => buildDataSummaryViewModel(financialStateStore.state))
-
   /** The JSON backup lives on the server and a restore replaces what is there. */
   const backsUpServerData = !isDemoMode()
+
+  /** What the exported copy holds, for the toast. */
+  function exportedJson(): string {
+    const total = financialStateStore.state.transactions.length
+    return `JSON exportado: ${formatNumber(total)} ${total === 1 ? 'movimiento' : 'movimientos'}.`
+  }
 
   /** Resolves to whether the file was produced; the toast already says why not. */
   async function exportJson(): Promise<boolean> {
@@ -76,7 +80,7 @@ export const useDataStore = defineStore('data', () => {
       }
       const day = new Date().toISOString().slice(0, 10)
       downloadBlob(result.value, 'application/json', `finance-tracker-${day}.json`)
-      showToast('JSON exportado.')
+      showToast(exportedJson())
       return true
     }
     const state = financialStateStore.state
@@ -85,7 +89,7 @@ export const useDataStore = defineStore('data', () => {
       'application/json',
       `finance-tracker-${state.year}.json`,
     )
-    showToast('JSON exportado.')
+    showToast(exportedJson())
     return true
   }
 
@@ -189,7 +193,6 @@ export const useDataStore = defineStore('data', () => {
   }
 
   return {
-    summary,
     exportJson,
     exportTransactionsCsv,
     importJson,

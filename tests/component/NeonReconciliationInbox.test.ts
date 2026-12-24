@@ -191,6 +191,26 @@ describe('bandeja de conciliación (#664)', () => {
     expect(wrapper.get('[data-reconciliation-notice]').text()).toBe('Operación conciliada.')
   })
 
+  it('takes no room when there is nothing to reconcile', async () => {
+    reviewPending = false
+    const wrapper = mount(NeonReconciliationInbox, { global: { plugins: [createPinia()] } })
+    mounted.push(wrapper)
+    await flushPromises()
+
+    expect(wrapper.find('[data-reconciliation]').exists()).toBe(false)
+  })
+
+  it('says it could not load the operations even with none to show', async () => {
+    fetchMock.mockImplementation(async () =>
+      Response.json({ error: 'Servicio no disponible.' }, { status: 503 }),
+    )
+    const wrapper = mount(NeonReconciliationInbox, { global: { plugins: [createPinia()] } })
+    mounted.push(wrapper)
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toContain('Servicio no disponible.')
+  })
+
   it('offers only to keep the Movement of an operation that is already linked', async () => {
     listed = {
       ...review,

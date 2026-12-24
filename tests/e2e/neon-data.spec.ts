@@ -37,11 +37,8 @@ test.describe('Datos', () => {
       await tracker.openData()
       await expect(section(page).getByRole('heading', { name: 'Datos', level: 1 })).toBeVisible()
 
-      const contents = section(page).locator('[data-export-contents]')
-      await expect(contents).toContainText(/Contiene\s+[1-9][\d.]*\s+movimientos?/)
-
       const jsonDownload = page.waitForEvent('download')
-      await section(page).getByRole('button', { name: 'Exportar JSON' }).click()
+      await section(page).getByRole('button', { name: 'Exportar copia completa' }).click()
       const json = await jsonDownload
       expect(json.suggestedFilename()).toMatch(/^finance-tracker-.*\.json$/)
       const jsonPath = testInfo.outputPath('copia.json')
@@ -50,9 +47,10 @@ test.describe('Datos', () => {
       await expect(section(page).locator('[data-last-export]')).toHaveText(
         'Último: JSON exportado.',
       )
+      await expect(page.getByText(/^JSON exportado: [1-9][\d.]* movimientos?\.$/)).toBeVisible()
 
       const csvDownload = page.waitForEvent('download')
-      await section(page).getByRole('button', { name: 'Exportar CSV' }).click()
+      await section(page).getByRole('button', { name: 'Exportar movimientos' }).click()
       const csv = await csvDownload
       expect(csv.suggestedFilename()).toMatch(/^movimientos-\d{4}\.csv$/)
       const csvPath = testInfo.outputPath('movimientos.csv')
@@ -71,7 +69,7 @@ test.describe('Datos', () => {
     await tracker.openData()
 
     const download = page.waitForEvent('download')
-    await section(page).getByRole('button', { name: 'Exportar JSON' }).click()
+    await section(page).getByRole('button', { name: 'Exportar copia completa' }).click()
     const backup = testInfo.outputPath('copia.json')
     await (await download).saveAs(backup)
 
@@ -132,7 +130,7 @@ test.describe('Datos', () => {
     await tracker.goto()
     await tracker.openData()
     await expect(section(page).locator('[data-sync-label]')).toHaveText('Sincronizado')
-    await expect(section(page).locator('[data-sync-pending]')).toHaveText('0')
+    await expect(section(page).locator('[data-sync-queue]')).toHaveCount(0)
 
     await context.setOffline(true)
     await expect(section(page).locator('[data-sync-label]')).toHaveText('Sin conexión')
@@ -146,7 +144,8 @@ test.describe('Datos', () => {
 
     // The sheet opens from Movimientos; the queue is back in Datos.
     await tracker.openData()
-    await expect(section(page).locator('[data-sync-pending]')).toHaveText('1')
+    await expect(section(page).locator('[data-sync-state]')).toContainText('1 pendiente')
+    await expect(section(page).locator('[data-sync-queue]')).toBeVisible()
     await expect(section(page).locator('[data-sync-queue]')).toContainText('e2e-cola')
     await expect(section(page).locator('[data-sync-queue]')).toContainText('Crear')
 
@@ -169,7 +168,7 @@ test.describe('Datos', () => {
 
     await context.setOffline(false)
     await section(page).getByRole('button', { name: 'Sincronizar ahora' }).first().click()
-    await expect(section(page).locator('[data-sync-pending]')).toHaveText('0')
+    await expect(section(page).locator('[data-sync-queue]')).toHaveCount(0)
     await expect(section(page).locator('[data-import-blocked]')).toBeHidden()
     await expect(section(page).getByRole('button', { name: 'Sustituir mis datos' })).toBeEnabled()
   })
