@@ -6,7 +6,7 @@
  * import do, through this module.
  */
 
-import { and, eq, isNull, lte, or, sql } from 'drizzle-orm'
+import { and, eq, getTableColumns, isNull, lte, or, sql } from 'drizzle-orm'
 import { lift } from '../database'
 import {
   integrationAuditEvents,
@@ -436,11 +436,7 @@ async function removePreviewsByConnectionSql(
 // -- integration_audit_events ------------------------------------------------
 
 export type IntegrationAuditAction =
-  | 'configure'
-  | 'credential_read'
-  | 'sync'
-  | 'disconnect'
-  | 'migrate'
+  'configure' | 'credential_read' | 'sync' | 'disconnect' | 'migrate'
 export type IntegrationAuditOutcome = 'success' | 'warning' | 'failed' | 'attention'
 export type IntegrationAuditDetail = Record<string, string | number | boolean>
 
@@ -612,6 +608,29 @@ async function listProviderOperationsByConnectionSql(
     .from(providerOperations)
     .where(
       and(eq(providerOperations.userId, userId), eq(providerOperations.connectionId, connectionId)),
+    )
+}
+
+/**
+ * Incompatible records without a Movement. A linked one is not skipped: the
+ * person kept its Movement from the reconciliation inbox.
+ */
+async function listSkippedProviderOperationsSql(
+  db: Db,
+  userId: string,
+  connectionId: string,
+): Promise<ProviderOperationRow[]> {
+  return db
+    .select(getTableColumns(providerOperations))
+    .from(providerOperations)
+    .leftJoin(movementLinks, eq(movementLinks.providerOperationId, providerOperations.id))
+    .where(
+      and(
+        eq(providerOperations.userId, userId),
+        eq(providerOperations.connectionId, connectionId),
+        eq(providerOperations.compatibility, 'incompatible'),
+        isNull(movementLinks.id),
+      ),
     )
 }
 
@@ -1017,6 +1036,7 @@ export const recordIntegrationAudit = lift(recordIntegrationAuditSql)
 export const listIntegrationAudit = lift(listIntegrationAuditSql)
 export const listProviderOperationsByUser = lift(listProviderOperationsByUserSql)
 export const listProviderOperationsByConnection = lift(listProviderOperationsByConnectionSql)
+export const listSkippedProviderOperations = lift(listSkippedProviderOperationsSql)
 export const getProviderOperation = lift(getProviderOperationSql)
 export const findProviderOperationByExternalId = lift(findProviderOperationByExternalIdSql)
 export const createProviderOperation = lift(createProviderOperationSql)

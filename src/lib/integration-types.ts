@@ -180,11 +180,22 @@ export interface IntegrationDuplicateResolution {
   occurrenceId?: string | null
 }
 
+/** The Movement an external record in review is already linked to. */
+export interface ReconciliationLinkedMovement {
+  transactionId: string
+  description: string | null
+  date: string
+  amount: number
+  currency: string
+}
+
 /** One external record waiting for an explicit reconciliation decision (#664). */
 export interface ReconciliationReview {
   operation: ProviderOperation
   reason: string | null
   proposals: ReconciliationProposal[]
+  /** Set when the record is already linked: the only decision left is keeping it. */
+  linkedMovement: ReconciliationLinkedMovement | null
 }
 
 /** Explicit resolution of an external record in review (#664). */

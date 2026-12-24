@@ -618,6 +618,65 @@ test('resolves an ambiguous operation from the reconciliation inbox without dupl
   }
 })
 
+test('keeps the Movement of an operation Bitvavo no longer accepts and clears it from the inbox', async ({
+  browser,
+}) => {
+  const email = `bitvavo-keep-${randomUUID()}@e2e.test`
+  const baseHeaders = { 'X-Test-User-Email': email }
+  const context = await browser.newContext({
+    extraHTTPHeaders: {
+      ...baseHeaders,
+      'X-Test-Bitvavo-History': JSON.stringify([purchase, sale]),
+    },
+  })
+  try {
+    const syncHeaders = await syncTestHeaders(context.request, email)
+    const ids = await seedBitvavoScenario(context.request, syncHeaders)
+    const page = await context.newPage()
+    const bitvavo = new BitvavoPage(page)
+    await bitvavo.tracker.goto()
+    await bitvavo.open()
+    await bitvavo.connect(ids.cashId)
+    await bitvavo.preview()
+    await bitvavo.confirm()
+
+    await context.setExtraHTTPHeaders({
+      ...baseHeaders,
+      'X-Test-Bitvavo-History': JSON.stringify([{ ...purchase, priceCurrency: 'USD' }, sale]),
+    })
+    await bitvavo.syncNow()
+    await expect(bitvavo.notice).toContainText('1 actualizadas, 1 sin cambios y 0 omitidas')
+    await bitvavo.close()
+
+    const transactions = async () =>
+      ((await (await context.request.get('/api/bootstrap')).json()) as { transactions: unknown[] })
+        .transactions
+    const before = await transactions()
+    expect(before).toHaveLength(2)
+
+    await bitvavo.tracker.openData()
+    const inbox = page.locator('[data-reconciliation-item]')
+    await expect(inbox).toContainText('Precio y comisión deben estar en EUR.')
+    await expect(inbox.getByRole('button')).toHaveCount(1)
+    await inbox.getByRole('button', { name: /^Mantener el movimiento/ }).click()
+    await expect(page.locator('[data-reconciliation-notice]')).toContainText('conciliada')
+    await expect(inbox).toHaveCount(0)
+    expect(await transactions()).toEqual(before)
+
+    // The next sync gets the same answer from Bitvavo: it does not come back.
+    await bitvavo.open()
+    await bitvavo.syncNow()
+    await expect(bitvavo.notice).toContainText('2 sin cambios y 0 omitidas')
+    await expect(bitvavo.status).toHaveText('Sincronizada')
+    await bitvavo.close()
+    await bitvavo.tracker.reload()
+    await bitvavo.tracker.openData()
+    await expect(page.locator('[data-reconciliation-empty]')).toBeVisible()
+  } finally {
+    await context.close()
+  }
+})
+
 test('shows fulfilled recurring provenance, local editable fields and rule history', async ({
   browser,
 }) => {
