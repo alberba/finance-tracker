@@ -179,7 +179,7 @@ describe('una cola larga de movimientos', () => {
     for (const number of [2, 3, 4]) await answerBatch(number)
     await settled()
 
-    // Un choque la mandaría otra vez, con el aviso de «se reaplicó».
+    // Un choque la mandaría otra vez, con el aviso de que se ha combinado.
     expect(received.flat().filter(({ entityId }) => entityId === 't01')).toMatchObject([
       { baseVersion: 1, patch: { categoryId: 'home' } },
       { baseVersion: 2, patch: { categoryId: 'fun' } },
