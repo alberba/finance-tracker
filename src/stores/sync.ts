@@ -64,6 +64,7 @@ import {
   type MovementPublicationResult,
 } from '../lib/client/movement-publication'
 import {
+  advanceReadModel,
   getCachedSettings,
   getRevision as getCachedRevision,
   loadCachedReadModel,
@@ -89,6 +90,7 @@ import { ClientStorage, type ClientStorageError } from '../lib/client/storage'
 import {
   applyPendingCommands,
   applyRemoteChanges,
+  holdsSameRows,
   parseSyncBootstrap,
   SYNC_COLLECTIONS,
   type RemoteChange,
@@ -325,6 +327,8 @@ export const useSyncStore = defineStore('sync', () => {
   const unqueuedRows = new Set<ShownRows>()
   /** Rows the server already had under another id: what still names them by ours goes there. */
   const adoptedIds = new Map<string, string>()
+  /** The State was last left over a queue with work: another tab may send it and have it rejected. */
+  let showsQueued = false
   let onReadable: (() => void) | null = null
   /** This page shows the device's copy and has not heard from the server yet. */
   const startupPending = shallowRef(false)
@@ -559,6 +563,7 @@ export const useSyncStore = defineStore('sync', () => {
       // The projection already normalized this state once; installing it
       // must not normalize it again (#605).
       financialStateStore.replaceState(nextState)
+      showsQueued = pending.length > 0
     })
   }
 
@@ -857,6 +862,7 @@ export const useSyncStore = defineStore('sync', () => {
     resetLinkTargets()
     unqueuedRows.clear()
     adoptedIds.clear()
+    showsQueued = false
     readModel = null
     readModelEtag = null
     initialized = false
@@ -1050,6 +1056,7 @@ export const useSyncStore = defineStore('sync', () => {
       const entry = yield* enqueue(
         canonical ? ({ ...command, entityId: canonical } as OutboxCommandInput) : command,
       )
+      showsQueued = true
       pendingCount.value = yield* countDurableWork().pipe(
         Effect.orElseSucceed(() => pendingCount.value),
       )
@@ -1090,6 +1097,7 @@ export const useSyncStore = defineStore('sync', () => {
     return Effect.gen(function* () {
       if (!isReady() || inputs.length === 0) return unresolvedPublications(inputs)
       const results = yield* publishMovementCommandsPrimitive(inputs)
+      showsQueued = true
       yield* refreshIntentState().pipe(Effect.orElseSucceed(() => undefined))
       pendingCount.value = yield* countDurableWork().pipe(
         Effect.orElseSucceed(() => pendingCount.value),
@@ -1648,6 +1656,30 @@ export const useSyncStore = defineStore('sync', () => {
     return cut < 0 ? entries : entries.slice(0, cut)
   }
 
+  /**
+   * Whether the screen already shows what the server just confirmed for a whole batch: movements
+   * applied right on top of the version shown. Its rows then only need their new version, the one
+   * the next edit is based on; any other outcome may carry something this device has not shown.
+   */
+  function confirmShownMovements(batch: OutboxEntry[], results: SyncCommandResult[]): boolean {
+    const shown = new Map(
+      useFinancialStateStore(ownPinia).transactions.map((row) => [row.id, row] as const),
+    )
+    const confirmed: Array<[row: { version?: number }, version: number]> = []
+    for (const [index, { command }] of batch.entries()) {
+      const result = results[index]
+      if (result?.status !== 'applied') return false
+      if (!('entityType' in command) || command.entityType !== 'transaction') return false
+      if (command.action === 'remove') continue
+      const entity = result.entity as { id: string; version: number } | undefined
+      const row = entity && shown.get(entity.id)
+      if (!row || entity.version !== (row.version ?? 0) + 1) return false
+      confirmed.push([row, entity.version])
+    }
+    for (const [row, version] of confirmed) row.version = version
+    return true
+  }
+
   /** Sends the outbox head; runs under the sync lock so no other client resends it. */
   function sendBatch(): SyncEffect<void, SyncFailure> {
     return Effect.gen(function* () {
@@ -1957,7 +1989,10 @@ export const useSyncStore = defineStore('sync', () => {
         ...(retireTransactions.length > 0 ? { retireTransactions } : {}),
         ...(replacedRows.size > 0 ? { replacedRows } : {}),
       })
-      if (readModel) yield* renderReadModel()
+      // A long queue rebuilds the State once, with its last batch.
+      const moreToSend = (yield* peekBatch(1)).length > 0
+      if (moreToSend && confirmShownMovements(batch, body.results)) showsQueued = true
+      else if (readModel) yield* renderReadModel()
       yield* refreshIntentState().pipe(Effect.orElseSucceed(() => undefined))
       // The cursor deliberately does NOT move here (audit §5.3). `body.revision`
       // is the user's *global* revision after this batch, which includes changes
@@ -2060,14 +2095,20 @@ export const useSyncStore = defineStore('sync', () => {
           return
         }
         if (body.changes.length || body.revision !== revision.value) {
-          const next = applyRemoteChanges(readModel, body.changes, body.revision)
-          readModel = yield* saveReadModel(next)
+          const previous: SyncBootstrap = readModel
+          const next = applyRemoteChanges(previous, body.changes, body.revision)
+          // This device's own changes come back too: with nothing new, only the cursor moves.
+          readModel = yield* holdsSameRows(previous, next)
+            ? advanceReadModel(previous, body.revision)
+            : saveReadModel(next)
           setReadModelEtag(null)
           revision.value = readModel.revision
-          yield* renderReadModel()
+          if (!holdsSameRows(previous, readModel)) yield* renderReadModel()
         }
         hasMore = body.hasMore === true
       } while (hasMore)
+      // Another tab emptied the queue; what the server rejected there comes in no change.
+      if (showsQueued && (yield* peekBatch(1)).length === 0) yield* renderReadModel()
     })
   }
 

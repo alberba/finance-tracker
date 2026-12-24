@@ -6,6 +6,8 @@ import { nextTick } from 'vue'
 import { PROVIDERS } from '../../src/neon/providers'
 import NeonConnectionsBlock from '../../src/neon/sections/settings/NeonConnectionsBlock.vue'
 
+const animate = Element.prototype.animate
+
 describe('Conexiones renderizadas desde el registro de proveedores (#664)', () => {
   const mounted: Array<{ unmount(): void }> = []
 
@@ -14,8 +16,8 @@ describe('Conexiones renderizadas desde el registro de proveedores (#664)', () =
   })
   afterEach(() => {
     for (const wrapper of mounted.splice(0)) wrapper.unmount()
-    // happy-dom has no `animate`, and the other files share this document.
-    Reflect.deleteProperty(Element.prototype, 'animate')
+    // The other files share this document.
+    Element.prototype.animate = animate
   })
 
   it('paints one card per registered provider with its registry metadata', () => {
@@ -37,6 +39,8 @@ describe('Conexiones renderizadas desde el registro de proveedores (#664)', () =
   })
 
   it('mantiene el panel montado hasta que termina su salida y devuelve el foco', async () => {
+    // The first import of a panel can outlast `waitFor` on a busy machine.
+    await PROVIDERS.find((entry) => entry.info.id === 'stockevents')!.loadPanel()
     let finish = () => {}
     const finished = new Promise<void>((resolve) => (finish = resolve))
     Element.prototype.animate = () => ({ finished, cancel: () => {} }) as unknown as Animation

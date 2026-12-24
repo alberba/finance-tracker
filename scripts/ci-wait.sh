@@ -6,14 +6,31 @@
 # Lánzalo en segundo plano (run_in_background) para no bloquear el turno.
 set -uo pipefail
 pr="${1:-}"
-gh pr checks $pr --watch --fail-fast --interval 20 >/dev/null 2>&1
-checks="$(gh pr checks $pr --json name,bucket,link 2>/dev/null)" || {
+# El --watch también termina si se corta la red o el límite de la API, o entre `scope` y los jobs que
+# dependen de él, cuando aún no hay checks pendientes. Verde exige uno de los dos checks finales de
+# playwright.yml; mientras no lo haya, se reanuda.
+green=false
+for attempt in 1 2 3 4 5; do
+  [[ $attempt -gt 1 ]] && sleep "${CI_WAIT_RETRY_SECONDS:-20}"
+  gh pr checks $pr --watch --fail-fast --interval 20 >/dev/null 2>&1
+  checks="$(gh pr checks $pr --json name,bucket,link 2>/dev/null)" || checks=''
+  [[ -n "$checks" ]] || continue
+  failed="$(jq -r '.[] | select(.bucket == "fail" or .bucket == "cancel") | "\(.name)\t\(.link)"' <<<"$checks")"
+  [[ -n "$failed" ]] && break
+  green="$(jq 'all(.[]; .bucket != "pending") and
+    any(.[]; .bucket == "pass" and (.name == "Vitest tests" or .name == "Documentation"))' <<<"$checks")"
+  [[ "$green" == true ]] && break
+done
+[[ -n "$checks" ]] || {
   echo "No hay PR para esta rama (o gh no responde)." >&2
   exit 1
 }
-failed="$(jq -r '.[] | select(.bucket == "fail" or .bucket == "cancel") | "\(.name)\t\(.link)"' <<<"$checks")"
 jq -r '.[] | "\(.bucket)\t\(.name)"' <<<"$checks" | column -t -s $'\t'
-[[ -z "$failed" ]] && { echo "CI en verde."; exit 0; }
+[[ "$green" == true ]] && { echo "CI en verde."; exit 0; }
+[[ -z "$failed" ]] && {
+  echo "La espera se cortó con checks sin terminar: vuelve a lanzar ci:wait." >&2
+  exit 1
+}
 while IFS=$'\t' read -r name link; do
   job="${link##*/job/}"
   echo

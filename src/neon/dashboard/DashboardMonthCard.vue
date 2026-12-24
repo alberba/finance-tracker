@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
+import { sliderStep } from '../ui/arrow-keys'
 import NeonCard from '../ui/NeonCard.vue'
 import NeonFigure from '../ui/NeonFigure.vue'
 import NeonFitList from '../ui/NeonFitList.vue'
@@ -8,14 +9,27 @@ import type { NeonDashboardViewModel } from './view-model'
 
 // «Te quedan»: the hero figure of the month, how the income split, the three
 // month rows with their last six months, and the spending pace. Each month
-// bar can be read: hovering or focusing it swaps the row's amount for that
-// month's, and leaving it brings the current month back. The three rows are
+// bar can be read: the pointer over it, or the arrow keys on the row's bars (one
+// slider), swap the row's amount for that month's, and leaving brings the
+// current month back. The three rows are
 // the month itself, so they always show; the pace is what gives way when the
 // box is short (DESIGN.md, «Inicio en escritorio»).
+type MonthRow = NeonDashboardViewModel['month']['rows'][number]
 defineProps<{ month: NeonDashboardViewModel['month'] }>()
 
 /** The bar being read: its row and its place among the six months. */
 const reading = ref<{ kind: string; index: number } | null>(null)
+
+function readIndex(row: MonthRow): number {
+  return reading.value?.kind === row.kind ? reading.value.index : row.bars.length - 1
+}
+
+function step(row: MonthRow, event: KeyboardEvent): void {
+  const index = sliderStep(event, readIndex(row), row.bars.length - 1)
+  if (index === null) return
+  event.preventDefault()
+  reading.value = { kind: row.kind, index }
+}
 
 // The month columns rise one by one, row after row, as the split bar draws.
 const COLUMNS_START = 300
@@ -80,20 +94,25 @@ const TONE_TEXT = { gain: 'text-gain', loss: 'text-loss', neutral: 'text-text' }
           {{ row.label }}
         </span>
         <span
-          class="flex h-8 shrink-0 items-end @max-xs/month:col-span-2 @max-xs/month:row-start-2 @max-xs/month:h-5"
-          role="group"
+          class="outline-accent flex h-8 shrink-0 items-end rounded-xs focus-visible:outline-2 @max-xs/month:col-span-2 @max-xs/month:row-start-2 @max-xs/month:h-5"
+          tabindex="0"
+          role="slider"
           :aria-label="`${row.label}, últimos seis meses`"
+          aria-valuemin="0"
+          :aria-valuemax="row.bars.length - 1"
+          :aria-valuenow="readIndex(row)"
+          :aria-valuetext="`${row.bars[readIndex(row)].month}: ${row.bars[readIndex(row)].value}`"
+          @keydown="step(row, $event)"
+          @blur="reading = null"
           @pointerleave="reading = null"
         >
-          <button
+          <!-- The click keeps the month read after a tap: the finger has already left. -->
+          <span
             v-for="(bar, index) in row.bars"
             :key="bar.month"
-            type="button"
-            class="outline-accent flex h-full w-2.25 cursor-default items-end justify-center rounded-xs focus-visible:outline-2"
-            :aria-label="`${bar.month}: ${bar.value}`"
+            class="flex h-full w-2.25 items-end justify-center"
             @pointerenter="reading = { kind: row.kind, index }"
-            @focus="reading = { kind: row.kind, index }"
-            @blur="reading = null"
+            @click="reading = { kind: row.kind, index }"
           >
             <span
               class="motion-safe:animate-grow block min-h-0.75 w-1.5 origin-bottom rounded-xs motion-safe:transition-opacity motion-safe:duration-160"
@@ -112,7 +131,7 @@ const TONE_TEXT = { gain: 'text-gain', loss: 'text-loss', neutral: 'text-text' }
                 animationDelay: `${COLUMNS_START + rowIndex * 90 + index * 45}ms`,
               }"
             />
-          </button>
+          </span>
         </span>
         <span
           class="font-display text-figure-row min-w-31 shrink-0 text-end font-semibold whitespace-nowrap tabular-nums @max-xs/month:col-start-2 @max-xs/month:row-start-1 @max-xs/month:min-w-0"

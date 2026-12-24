@@ -207,6 +207,7 @@ describe('contadores del índice', () => {
         { id: 'Nómina', kind: 'income', name: 'Nómina', sortOrder: 0 },
         { id: 'Súper', kind: 'expense', name: 'Súper', sortOrder: 0 },
         { id: 'Casa', kind: 'expense', name: 'Casa', sortOrder: 1 },
+        { id: 'Viaje', kind: 'saving', name: 'Viaje', sortOrder: 0 },
         { id: 'VWCE', kind: 'investment', name: 'VWCE', sortOrder: 0 },
       ],
       recurringRules: [rule({}), rule({ id: 'i', type: 'investment' })],
@@ -214,7 +215,7 @@ describe('contadores del índice', () => {
     expect(counts).toMatchObject({
       cuentas: 1,
       activos: 0,
-      categorias: 4,
+      categorias: 5,
       recurrentes: 1,
       preferencias: null,
       seguridad: null,

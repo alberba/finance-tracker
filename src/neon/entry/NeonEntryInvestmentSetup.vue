@@ -5,11 +5,12 @@ import {
   useInvestmentRequirement,
   type InvestmentRequirement,
 } from '../../composables/useInvestmentRequirement'
-import { useToast } from '../../composables/useToast'
 import { useFinancialStateStore } from '../../stores/financial-state'
 import { useSettingsStore } from '../../stores/settings'
 import { useEntityActions } from '../sections/settings/entity-actions'
 import NeonButton from '../ui/NeonButton.vue'
+import NeonFieldError from '../ui/NeonFieldError.vue'
+import { useFieldError } from '../ui/field-error'
 import { ENTRY_FIELD_CLASS, ENTRY_LABEL_CLASS } from './entry-types'
 
 // What is missing to write down an investment, created right in the sheet
@@ -20,7 +21,6 @@ const financialStateStore = useFinancialStateStore()
 const settingsStore = useSettingsStore()
 const cash = useEntityActions('cash')
 const investment = useEntityActions('investment')
-const { showToast } = useToast()
 
 const WORDS: Record<InvestmentRequirement, { title: string; why: string; example: string }> = {
   cash: {
@@ -60,6 +60,7 @@ const initialName = (key: InvestmentRequirement | undefined) =>
   key === 'category' ? DEFAULT_CATEGORY : ''
 const name = ref(initialName(current.value))
 const balance = ref('')
+const fieldError = useFieldError({ name, balance })
 const nameInput = useTemplateRef<HTMLInputElement[]>('nameInput')
 
 function createdName(key: InvestmentRequirement): string | undefined {
@@ -72,27 +73,31 @@ function unfold(key: InvestmentRequirement | undefined): void {
   chosen.value = key ?? null
   name.value = initialName(key)
   balance.value = ''
+  fieldError.clear()
   void nextTick(() => nameInput.value?.[0]?.focus())
 }
 
-function createCategory(): boolean {
-  if (name.value.trim()) return settingsStore.addCategory('investment', name.value) !== null
-  showToast('Indica un nombre.')
-  return false
+const NAME_PROBLEM: Record<InvestmentRequirement, () => string | null> = {
+  cash: () => cash.nameProblem(name.value),
+  investment: () => investment.nameProblem(name.value),
+  category: () => settingsStore.categoryNameProblem('investment', name.value),
 }
 
 const CREATE: Record<InvestmentRequirement, () => boolean> = {
   cash: () => cash.add(name.value, balance.value),
   // Its purchases are written down afterwards: a starting value would count them twice.
   investment: () => investment.add(name.value, ''),
-  category: createCategory,
+  category: () => settingsStore.addCategory('investment', name.value) !== null,
 }
 
-/** Creates the unfolded one and moves on to the next; the actions say what is wrong. */
+/** Creates the unfolded one and moves on to the next, or says under the field what is wrong. */
 function create(): void {
   if (!current.value) return
+  const nameProblem = NAME_PROBLEM[current.value]()
+  if (nameProblem) return fieldError.refuse('name', nameProblem)
+  const balanceProblem = balance.value.trim() ? cash.balanceProblem(balance.value) : null
+  if (balanceProblem) return fieldError.refuse('balance', balanceProblem)
   if (CREATE[current.value]()) unfold(missing.value[0])
-  else nameInput.value?.[0]?.focus()
 }
 
 defineExpose({ create })
@@ -137,6 +142,7 @@ defineExpose({ create })
             v-model="name"
             name="requirementName"
             :placeholder="row.example"
+            v-bind="fieldError.attrs('name')"
             :class="[ENTRY_FIELD_CLASS, 'placeholder:text-faint']"
           />
         </label>
@@ -147,6 +153,7 @@ defineExpose({ create })
             name="requirementBalance"
             inputmode="decimal"
             placeholder="0,00"
+            v-bind="fieldError.attrs('balance')"
             :class="[
               ENTRY_FIELD_CLASS,
               'font-display placeholder:text-faint text-end tabular-nums',
@@ -160,6 +167,8 @@ defineExpose({ create })
         >
           Crear
         </NeonButton>
+        <NeonFieldError v-bind="fieldError.shown('name')" class="basis-full" />
+        <NeonFieldError v-bind="fieldError.shown('balance')" class="basis-full" />
       </div>
       <NeonButton v-else :aria-label="`Crear ${row.title.toLowerCase()}`" @click="unfold(row.key)">
         Crear

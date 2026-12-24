@@ -65,6 +65,7 @@ const adding = ref(false)
             <NeonSettingsField
               :model-value="row.name"
               label="Nombre del activo"
+              :check="(name) => actions.nameProblem(name, row.id)"
               @commit="rename(row, $event)"
             />
             <span v-if="row.detail" class="text-muted text-note px-sibling truncate">
@@ -108,6 +109,7 @@ const adding = ref(false)
               :model-value="formatMoney(row.openingBalance)"
               :label="`Valor inicial de ${row.name}`"
               kind="figure"
+              :check="actions.balanceProblem"
               @commit="rebalance(row, $event)"
             />
           </span>

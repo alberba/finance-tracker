@@ -164,6 +164,11 @@ function initUserMenu(): void {
   document.addEventListener('click', (event) => {
     if (!root.contains(event.target as Node)) setUserMenuOpen(menu, trigger, false)
   })
+  root.addEventListener('focusout', (event) => {
+    if (event.relatedTarget instanceof Node && !root.contains(event.relatedTarget)) {
+      setUserMenuOpen(menu, trigger, false)
+    }
+  })
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || menu.hidden) return
     setUserMenuOpen(menu, trigger, false)

@@ -100,10 +100,10 @@ test.describe('Modo demo', () => {
     const userMenuButton = page.getByRole('button', { name: 'Abrir menú de usuario' })
     await userMenuButton.click()
 
-    const userMenu = page.getByRole('menu', { name: 'Menú de usuario' })
+    const userMenu = page.getByRole('group', { name: 'Menú de usuario' })
     await expect(userMenu).toBeVisible()
 
-    await userMenu.getByRole('menuitem', { name: /Activar modo demo/ }).click()
+    await userMenu.getByRole('button', { name: /Activar modo demo/ }).click()
 
     await expect(page.locator('html')).toHaveAttribute('data-demo', '1')
     await expect(page.getByText('Modo demo · datos ficticios')).toBeVisible()
@@ -118,7 +118,7 @@ test.describe('Modo demo', () => {
     })
 
     await userMenuButton.click()
-    await userMenu.getByRole('menuitem', { name: /Salir del modo demo/ }).click()
+    await userMenu.getByRole('button', { name: /Salir del modo demo/ }).click()
 
     await expect(page.locator('html')).not.toHaveAttribute('data-demo', '1')
     await expect(page.getByText('Modo demo · datos ficticios')).toBeHidden()

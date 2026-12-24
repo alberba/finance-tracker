@@ -124,7 +124,8 @@ function search(): void {
         <div class="gap-sibling flex items-center">
           <h1
             id="dashboard-title"
-            class="text-text motion-safe:animate-rise font-sans text-[26px] leading-[1.15] font-extrabold tracking-tight text-balance"
+            tabindex="-1"
+            class="text-text motion-safe:animate-rise font-sans text-[26px] leading-[1.15] font-extrabold tracking-tight text-balance outline-none"
           >
             Dashboard
           </h1>
@@ -193,6 +194,7 @@ function search(): void {
           type="button"
           class="bg-accent text-on-accent font-display outline-text rounded-pill gap-item ps-group pe-card inline-flex min-h-11 items-center text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 motion-safe:transition-transform motion-safe:enabled:active:scale-[0.96]"
           :disabled="needsAccount"
+          aria-keyshortcuts="Control+Enter Meta+Enter"
           data-dashboard-apuntar
           @click="openEntrySheet"
         >

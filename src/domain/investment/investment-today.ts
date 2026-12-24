@@ -16,6 +16,8 @@ export interface AccountToday {
 }
 
 export interface InvestmentToday {
+  /** Today's ISO day. */
+  date: string
   year: number
   month: Month
   /** Every investment account, by id. */

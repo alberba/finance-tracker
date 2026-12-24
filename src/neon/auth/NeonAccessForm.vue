@@ -186,7 +186,8 @@ onMounted(markAuthenticationReady)
         id="access-code"
         v-model="otp"
         label="Código de seis cifras"
-        :disabled="!sent || busy"
+        :disabled="!sent"
+        :readonly="busy"
         inputmode="numeric"
         autocomplete="one-time-code"
         pattern="[0-9]{6}"
@@ -198,13 +199,17 @@ onMounted(markAuthenticationReady)
         id="access-password"
         v-model="password"
         :label="mode === 'recover' ? 'Nueva contraseña' : 'Contraseña'"
-        :disabled="busy || (needsCode && !sent)"
+        :disabled="needsCode && !sent"
+        :readonly="busy"
         type="password"
         :autocomplete="mode === 'password' ? 'current-password' : 'new-password'"
         :minlength="mode === 'password' ? 8 : 12"
+        :aria-describedby="mode === 'register' ? 'access-password-rule' : undefined"
         required
       />
-      <p v-if="mode === 'register'" class="text-meta text-muted">Al menos 12 caracteres.</p>
+      <p v-if="mode === 'register'" id="access-password-rule" class="text-meta text-muted">
+        Al menos 12 caracteres.
+      </p>
       <p v-if="mode === 'recover'" class="text-meta text-muted">Se cerrarán las demás sesiones.</p>
       <NeonButton
         variant="primary"

@@ -258,7 +258,7 @@ export class FinanceTrackerPage {
 
   async logout() {
     await this.page.getByRole('button', { name: 'Abrir menú de usuario' }).click()
-    await this.page.getByRole('menuitem', { name: /Cerrar sesión/ }).click()
+    await this.page.getByRole('button', { name: /Cerrar sesión/ }).click()
   }
 
   async open(sectionId: FinanceSectionId) {
@@ -680,6 +680,16 @@ export class FinanceTrackerPage {
   /** The rules listed in Configuración → Recurrentes. */
   get recurringRuleRows(): Locator {
     return this.page.locator('#settings [data-settings-rule-id]')
+  }
+
+  /** Creates a goal from «Nuevo objetivo», with a saving category of its own. */
+  async addGoal(params: { name: string; amount: string }) {
+    await this.section('goals').getByRole('button', { name: 'Nuevo objetivo' }).click()
+    const panel = this.page.getByRole('dialog', { name: 'Nuevo objetivo' })
+    await panel.getByLabel('Nombre').fill(params.name)
+    await panel.getByLabel('Cuánto necesitas').fill(params.amount)
+    await panel.getByRole('button', { name: 'Crear objetivo' }).click()
+    await expect(panel).toBeHidden()
   }
 
   /** Creates an expense rule from Configuración, with its panel. */

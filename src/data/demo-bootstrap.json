@@ -48,7 +48,7 @@
       "name": "Fondos Indexados",
       "kind": "investment",
       "currency": "EUR",
-      "openingBalance": 9160,
+      "openingBalance": 9146.4,
       "isArchived": false,
       "version": 1
     },
@@ -57,7 +57,7 @@
       "name": "Criptomonedas",
       "kind": "investment",
       "currency": "EUR",
-      "openingBalance": 1110,
+      "openingBalance": 1027.18,
       "isArchived": false,
       "version": 1
     },
@@ -400,7 +400,7 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "units": 3.64,
+        "units": 3.5945363,
         "unitPrice": 83.46,
         "fee": 0,
         "currency": "EUR"
@@ -622,7 +622,7 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "units": 3.61,
+        "units": 3.5984167,
         "unitPrice": 83.37,
         "fee": 0,
         "currency": "EUR"
@@ -805,7 +805,7 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "units": 3.57,
+        "units": 3.49243306,
         "unitPrice": 85.9,
         "fee": 0,
         "currency": "EUR"
@@ -1011,7 +1011,7 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "units": 3.54,
+        "units": 3.52236703,
         "unitPrice": 85.17,
         "fee": 0,
         "currency": "EUR"
@@ -1210,7 +1210,7 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "units": 3.5,
+        "units": 3.42465753,
         "unitPrice": 87.6,
         "fee": 0,
         "currency": "EUR"
@@ -1416,7 +1416,7 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "units": 3.47,
+        "units": 3.39558574,
         "unitPrice": 88.35,
         "fee": 0,
         "currency": "EUR"
@@ -1599,7 +1599,7 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "units": 3.44,
+        "units": 3.39213026,
         "unitPrice": 88.44,
         "fee": 0,
         "currency": "EUR"
@@ -1821,7 +1821,7 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "units": 3.41,
+        "units": 3.39481725,
         "unitPrice": 88.37,
         "fee": 0,
         "currency": "EUR"
@@ -2004,7 +2004,7 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "units": 3.38,
+        "units": 3.33333333,
         "unitPrice": 90,
         "fee": 0,
         "currency": "EUR"
@@ -2210,7 +2210,7 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "units": 3.35,
+        "units": 3.27618216,
         "unitPrice": 91.57,
         "fee": 0,
         "currency": "EUR"
@@ -2409,7 +2409,7 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "units": 3.32,
+        "units": 3.3028735,
         "unitPrice": 90.83,
         "fee": 0,
         "currency": "EUR"
@@ -2615,7 +2615,7 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "units": 3.29,
+        "units": 3.24009072,
         "unitPrice": 92.59,
         "fee": 0,
         "currency": "EUR"
@@ -2798,7 +2798,7 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "units": 3.26,
+        "units": 3.26016083,
         "unitPrice": 92.02,
         "fee": 0,
         "currency": "EUR"
@@ -3020,7 +3020,7 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "units": 3.23,
+        "units": 3.17863954,
         "unitPrice": 94.38,
         "fee": 0,
         "currency": "EUR"
@@ -3226,7 +3226,7 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "units": 3.21,
+        "units": 3.20478581,
         "unitPrice": 93.61,
         "fee": 0,
         "currency": "EUR"
@@ -3432,7 +3432,7 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "units": 3.18,
+        "units": 3.16422318,
         "unitPrice": 94.81,
         "fee": 0,
         "currency": "EUR"
@@ -3654,7 +3654,7 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "units": 3.15,
+        "units": 3.10045473,
         "unitPrice": 96.76,
         "fee": 0,
         "currency": "EUR"
@@ -3860,7 +3860,7 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "units": 3.13,
+        "units": 3.11461794,
         "unitPrice": 96.32,
         "fee": 0,
         "currency": "EUR"
@@ -4066,7 +4066,7 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "units": 3.1,
+        "units": 3.04909035,
         "unitPrice": 98.39,
         "fee": 0,
         "currency": "EUR"
@@ -4288,7 +4288,7 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "units": 3.07,
+        "units": 3.03490137,
         "unitPrice": 98.85,
         "fee": 0,
         "currency": "EUR"
@@ -4494,7 +4494,7 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "units": 3.05,
+        "units": 3.01386377,
         "unitPrice": 99.54,
         "fee": 0,
         "currency": "EUR"
@@ -4700,7 +4700,7 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "units": 3.02,
+        "units": 2.99940012,
         "unitPrice": 100.02,
         "fee": 0,
         "currency": "EUR"
@@ -4922,7 +4922,7 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "units": 3,
+        "units": 2.94406281,
         "unitPrice": 101.9,
         "fee": 0,
         "currency": "EUR"
@@ -5128,7 +5128,7 @@
       "tradeDetail": {
         "instrumentId": "fondo-msci-world",
         "side": "buy",
-        "units": 2.98,
+        "units": 2.96296296,
         "unitPrice": 101.25,
         "fee": 0,
         "currency": "EUR"

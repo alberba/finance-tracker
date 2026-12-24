@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onMounted, useId, useTemplateRef, watch } from 'vue'
 
+import { recoverFocus } from '../../lib/client/focus'
 import { formatNumber } from '../../lib/format'
 import { createBackdropDismiss } from './dialog-backdrop'
 import NeonButton from './NeonButton.vue'
@@ -38,6 +39,7 @@ function sync(shouldOpen: boolean): void {
   } else if (!shouldOpen && element.open) {
     element.close()
     opener?.focus()
+    recoverFocus()
     opener = null
   }
 }

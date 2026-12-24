@@ -1,7 +1,9 @@
 import { Effect } from 'effect'
 import type { ReportDiagnostic, ReportTopic } from '../domain/reports/diagnostic'
+import { REPORT_MAYBE_CREATED_MESSAGE } from '../domain/reports/submission'
 
 import { requestApiJson } from '../lib/client/api-client'
+import type { ApiClientError } from '../lib/client/api-error'
 import type { ClientHttp } from '../lib/client/http'
 import { isDemoMode } from '../scripts/demo-mode'
 
@@ -53,6 +55,13 @@ export const ISSUE_REPORT_ENDPOINT = '/api/issues/report'
 
 const FALLBACK_MESSAGE = 'No se pudo crear la issue.'
 
+/** Sin respuesta propia (corte o espera agotada en el proxy), el servidor pudo seguir y crearla. */
+const isUnconfirmed = (error: ApiClientError) =>
+  error.category === 'offline' ||
+  error.category === 'invalid-response' ||
+  error.status === 502 ||
+  error.status === 504
+
 export const submitIssueReport = (
   payload: ReportPayload,
 ): Effect.Effect<ReportResponse, never, ClientHttp> => {
@@ -69,7 +78,11 @@ export const submitIssueReport = (
     fallbackMessage: FALLBACK_MESSAGE,
   }).pipe(
     Effect.match({
-      onFailure: (error) => ({ ok: false, error: error.message }) as const,
+      onFailure: (error) =>
+        ({
+          ok: false,
+          error: isUnconfirmed(error) ? REPORT_MAYBE_CREATED_MESSAGE : error.message,
+        }) as const,
       onSuccess: (body) => body,
     }),
   )

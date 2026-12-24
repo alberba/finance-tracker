@@ -28,8 +28,8 @@ const queueOpen = ref(useMediaQuery(FRAME_QUERY).value)
         aria-hidden="true"
       ></span>
       <p
-        class="min-w-0 flex-1 truncate text-[16px] font-bold"
-        :class="{ 'basis-60': demo }"
+        class="min-w-0 flex-1 text-[16px] font-bold"
+        :class="demo ? 'basis-60' : 'truncate'"
         role="status"
         data-sync-state
       >

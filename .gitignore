@@ -13,11 +13,14 @@ captures
 !.dev.vars.example
 package-lock.json
 
+# Local state of Cloudflare's tooling, no longer used
+/.wrangler/
+
 # Playwright
 /playwright-report/
 /blob-report/
 /blob-report-sync/
-/playwright-report-sync/
+/playwright-report-sync*/
 /playwright/.cache/
 /playwright/.auth/
 backup.sql

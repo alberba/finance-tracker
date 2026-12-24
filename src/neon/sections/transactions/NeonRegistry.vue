@@ -13,6 +13,7 @@ import {
   foldMonthGroups,
   hasTypeRestriction,
 } from '../../../domain/transactions/registry'
+import { moveFocus } from '../../../lib/client/focus'
 import { plannedAmount } from '../../../lib/budget-cells'
 import { categoryNameOf } from '../../../lib/categories'
 import { formatMonthYear } from '../../../lib/format'
@@ -380,8 +381,31 @@ const undoOpen = ref(false)
 const undoMessage = ref('')
 let deleted: Transaction | null = null
 
+/** The row that takes the place of the ones about to go: the next one or, at the end, the one before. */
+function rowAfter(ids: readonly string[]): string | undefined {
+  const last = shown.value.findLastIndex((id) => ids.includes(id))
+  if (last < 0) return undefined
+  const stays = (id: string) => !ids.includes(id)
+  return shown.value.slice(last).find(stays) ?? shown.value.slice(0, last).findLast(stays)
+}
+
+function focusRow(id: string | undefined): void {
+  moveFocus(
+    id ? results.value?.querySelector<HTMLElement>(`[data-tx-id="${CSS.escape(id)}"]`) : null,
+  )
+}
+
+// The panel gives the focus back to the row that opened it, which is folding away.
+let focusNext: (() => void) | null = null
+function onDetailClosed(): void {
+  focusNext?.()
+  focusNext = null
+}
+
 function remove(movement: Transaction): void {
+  const next = rowAfter([movement.id])
   if (!movementsStore.deleteTransaction(movement.id, { notify: false })) return
+  focusNext = () => focusRow(next)
   detailOpen.value = false
   deleted = { ...movement }
   undoMessage.value = `Movimiento eliminado: ${
@@ -393,8 +417,10 @@ function remove(movement: Transaction): void {
 
 function undo(): void {
   if (!deleted) return
-  movementsStore.restoreTransaction(deleted)
+  const id = movementsStore.restoreTransaction(deleted)
   deleted = null
+  // The notice leaves with its button: the focus goes to the row that is back.
+  void nextTick(() => focusRow(id))
 }
 
 watch(undoOpen, (value) => {
@@ -418,6 +444,8 @@ watch(extra, () => movementsStore.clearSelection())
 // Pressing a row's icon selects it and enters the selection; it ends with the
 // bulk bar's close button or when the last row is unselected.
 function selectRow(id: string): void {
+  // The undo notice would cover the bulk bar.
+  undoOpen.value = false
   detailOpen.value = false
   movementsStore.setSelected(id, true)
   selecting.value = true
@@ -431,8 +459,16 @@ watch(
 )
 
 function stopSelecting(): void {
+  const [first] = ui.txSelectedIds
   movementsStore.clearSelection()
   selecting.value = false
+  void nextTick(() => focusRow(first))
+}
+
+function removeSelected(): void {
+  const next = rowAfter(ui.txSelectedIds)
+  movementsStore.deleteSelected()
+  void nextTick(() => focusRow(next))
 }
 
 function selectAllShown(): void {
@@ -509,6 +545,7 @@ const reportOpen = ref(false)
           v-if="selecting"
           :all-shown-selected="allShownSelected"
           @select-all="selectAllShown"
+          @remove="removeSelected"
           @done="stopSelecting"
         />
       </div>
@@ -529,6 +566,7 @@ const reportOpen = ref(false)
       :movement="detailMovement"
       :detail="detail"
       @delete="remove"
+      @closed="onDetailClosed"
     />
     <NeonReportPanel v-model:open="reportOpen" />
     <NeonUndoToast v-model:open="undoOpen" :message="undoMessage" @undo="undo" />

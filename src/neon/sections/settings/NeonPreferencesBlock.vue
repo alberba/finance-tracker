@@ -23,23 +23,26 @@ const tour = useTour()
 
 const SAVED = 'Configuración general guardada.'
 
-function reject(message: string): void {
+function refused(message: string): string {
   observeReportOutcome('settings', 'settings-rejected', 'preferences')
-  showToast(message)
+  return message
 }
+
+const yearProblem = (text: string): string | null =>
+  parseYear(text) === null ? refused('Entre 2000 y 2100.') : null
+const currencyProblem = (text: string): string | null =>
+  parseCurrency(text) === null ? refused('Tres letras, como EUR.') : null
 
 function saveYear(text: string): void {
   const year = parseYear(text)
-  if (year === null) return reject('El año de trabajo va de 2000 a 2100.')
-  if (year === viewModel.value.year) return
+  if (year === null || year === viewModel.value.year) return
   settingsStore.saveYear(year)
   showToast(SAVED)
 }
 
 function saveCurrency(text: string): void {
   const currency = parseCurrency(text)
-  if (currency === null) return reject('La moneda son tres letras, como EUR.')
-  if (currency === viewModel.value.currency) return
+  if (currency === null || currency === viewModel.value.currency) return
   settingsStore.saveCurrency(currency)
   showToast(SAVED)
 }
@@ -66,6 +69,7 @@ const ROW =
           label="Año de trabajo"
           kind="value"
           inputmode="numeric"
+          :check="yearProblem"
           @commit="saveYear"
         />
       </div>
@@ -77,6 +81,7 @@ const ROW =
           label="Moneda"
           kind="value"
           maxlength="3"
+          :check="currencyProblem"
           @commit="saveCurrency"
         />
       </div>

@@ -1,5 +1,4 @@
 import { observeReportOutcome } from '../../../lib/client/report-observations'
-import { useToast } from '../../../composables/useToast'
 import { inferInstrumentType } from '../../../domain/investment/symbol-matching'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMarketStore } from '../../../stores/market'
@@ -55,17 +54,30 @@ export function useEntityActions(kind: EntityKind) {
   const settingsStore = useSettingsStore()
   const financialStateStore = useFinancialStateStore()
   const marketStore = useMarketStore()
-  const { showToast } = useToast()
   const words = ENTITY_WORDS[kind]
+
+  /** Notes that a value was refused, for the reports, and passes on why. */
+  function refused(problem: string | null): string | null {
+    if (problem) observeReportOutcome('settings', 'settings-rejected', SUBVIEW[kind])
+    return problem
+  }
+
+  /** What is wrong with a name, or null; `id` is the item that already carries it. */
+  function nameProblem(name: string, id?: string): string | null {
+    return refused(settingsStore.entityNameProblem(kind, name, id))
+  }
+
+  /** What is wrong with a typed balance, or null. */
+  function balanceProblem(text: string): string | null {
+    return refused(
+      parseAmount(text) === null ? `El ${words.balance.toLowerCase()} no es un número.` : null,
+    )
+  }
 
   /** Saves the name and the typed balance; false when the store or the number says no. */
   function save(row: EntityRef, name: string, balanceText: string): boolean {
     const value = parseAmount(balanceText)
-    if (value === null) {
-      observeReportOutcome('settings', 'settings-rejected', SUBVIEW[kind])
-      showToast(`El ${words.balance.toLowerCase()} no es un número.`)
-      return false
-    }
+    if (value === null) return false
     return settingsStore.saveEntity(row.id, name, value)
   }
 
@@ -75,11 +87,7 @@ export function useEntityActions(kind: EntityKind) {
    */
   function add(name: string, balanceText: string, symbol = ''): boolean {
     const opening = openingBalanceText(balanceText)
-    if (opening === null) {
-      observeReportOutcome('settings', 'settings-rejected', SUBVIEW[kind])
-      showToast(`El ${words.balance.toLowerCase()} no es un número.`)
-      return false
-    }
+    if (opening === null) return false
     if (!settingsStore.addEntity(kind, name, opening)) return false
     if (kind === 'investment' && symbol.trim()) {
       // #622: un instrumento ya no pertenece a una cuenta; se crea suelto y
@@ -130,5 +138,5 @@ export function useEntityActions(kind: EntityKind) {
     }
   }
 
-  return { words, save, add, setTicker, deletion }
+  return { words, nameProblem, balanceProblem, save, add, setTicker, deletion }
 }
