@@ -2,7 +2,9 @@ import { defineStore } from 'pinia'
 import { computed, reactive, ref } from 'vue'
 
 import { useToday } from '../../../composables/useToday'
+import { buildBudgetViewModel } from '../../../domain/budget/view-model'
 import type { Month } from '../../../lib/month'
+import { useFinancialStateStore } from '../../../stores/financial-state'
 import type { StartMode } from './prepare-view-model'
 
 // Presentation state of Presupuesto (#433): which of its four screens
@@ -51,6 +53,16 @@ export const useNeonBudgetScreens = defineStore('neon-budget-screens', () => {
   const openedOn = ref(today.value)
   /** The cover follows today; the other screens keep the day they were opened on. */
   const day = computed(() => (screen.value === 'month' ? today.value : openedOn.value))
+  /** The budget as of `day`: a screen opened before New Year keeps its year too. */
+  const view = computed(() => {
+    const { state } = useFinancialStateStore()
+    const turned =
+      day.value.getFullYear() !== state.year && state.year === today.value.getFullYear()
+    return buildBudgetViewModel(
+      turned ? { ...state, year: day.value.getFullYear() } : state,
+      day.value,
+    )
+  })
   const reviewed = ref<ReviewOutcome | null>(null)
   const prepared = ref<PrepareOutcome | null>(null)
   const copied = ref<CopyOutcome | null>(null)
@@ -72,5 +84,5 @@ export const useNeonBudgetScreens = defineStore('neon-budget-screens', () => {
     screen.value = next
   }
 
-  return { screen, day, reviewed, prepared, copied, prepareDraft, setPreparePeriod, go }
+  return { screen, day, view, reviewed, prepared, copied, prepareDraft, setPreparePeriod, go }
 })

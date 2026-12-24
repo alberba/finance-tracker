@@ -1,9 +1,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 
-import { buildBudgetViewModel } from '../../../domain/budget/view-model'
 import { formatMonthName } from '../../../lib/format'
 import { useBudgetStore } from '../../../stores/budget'
-import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useNeonBudgetScreens } from './budget-screens'
 import { undoPlanWrites } from './plan-undo'
 import {
@@ -27,10 +25,9 @@ import {
  */
 export function useReviewSession() {
   const budgetStore = useBudgetStore()
-  const financialStateStore = useFinancialStateStore()
   const screens = useNeonBudgetScreens()
 
-  const view = computed(() => buildBudgetViewModel(financialStateStore.state, screens.day))
+  const view = computed(() => screens.view)
   const position = computed(() => reviewPosition(view.value))
   const rows = computed(() => view.value.types.expense.rows)
   const categories = computed(() =>

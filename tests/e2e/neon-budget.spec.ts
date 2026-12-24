@@ -244,6 +244,28 @@ test.describe('Presupuesto', () => {
 test.describe('Presupuesto al cambiar de año', () => {
   test.use({ fixedTime: '2027-01-05T12:00:00Z' })
 
+  test('con la app abierta en Nochevieja pasa al año nuevo sin perder el alta a medias', async ({
+    page,
+    tracker,
+  }) => {
+    await page.clock.setFixedTime(new Date('2026-12-31T12:00:00Z'))
+    await tracker.goto()
+    await page.locator('#dashboard').getByRole('button', { name: 'Apuntar', exact: true }).click()
+    const note = sheet(page).getByLabel('Nota')
+    await note.fill('Uvas')
+
+    await page.clock.setFixedTime(new Date('2027-01-01T12:00:00Z'))
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+
+    await expect(page.locator('#dashboard')).toContainText('ene 27')
+    await expect(note).toHaveValue('Uvas')
+    await sheet(page).getByRole('button', { name: 'Cerrar' }).click()
+    await tracker.openBudget()
+    await expect(
+      section(page).getByRole('button', { name: 'Copiar el plan de 2026' }),
+    ).toBeVisible()
+  })
+
   test('copia sin conexión el plan de diciembre a los doce meses, y se puede deshacer', async ({
     page,
     tracker,

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { buildBudgetViewModel } from '../../../domain/budget/view-model'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useScreenDiagnostic } from '../../reports/use-report-diagnostic'
 import { monthPosition } from './month-view-model'
@@ -37,7 +36,7 @@ const { screen, copied } = storeToRefs(screens)
 const desktopFrame = useMediaQuery(FRAME_QUERY)
 const financial = useFinancialStateStore()
 useScreenDiagnostic('budget', () => {
-  const view = buildBudgetViewModel(financial.state, screens.day)
+  const { view } = screens
   const subview = screen.value
   if (subview === 'year') return undefined
   const month = {
