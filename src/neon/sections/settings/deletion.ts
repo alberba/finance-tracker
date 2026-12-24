@@ -24,14 +24,11 @@ export function blockedDeletion(name: string, block: RemovalBlock): PendingDelet
 }
 
 /** The confirmation that removes a recurring rule. */
-export function ruleDeletion(
-  row: { name: string; amount: string },
-  run: () => void,
-): PendingDeletion {
+export function ruleDeletion(name: string, run: () => void): PendingDeletion {
   return {
-    title: '¿Eliminar esta regla?',
+    title: `¿Eliminar la regla ${name}?`,
     confirmLabel: 'Eliminar regla',
-    message: `${row.name}, ${row.amount}. Deja de generar pendientes; los movimientos ya registrados se mantienen. Si solo quieres detenerla, páusala.`,
+    message: 'Los movimientos ya registrados se conservan.',
     run,
   }
 }

@@ -65,9 +65,36 @@ test('edita una cuenta en su hoja, añade otra y la elimina', async ({ page }) =
   const row = section(page).locator('[data-settings-row]').filter({ hasText: 'Cuenta Vacaciones' })
   await expect(row.locator('[data-settings-row-amount]')).toContainText('500,00')
   await row.getByRole('button', { name: 'Eliminar Cuenta Vacaciones' }).click()
-  const confirm = page.getByRole('alertdialog', { name: '¿Eliminar esta cuenta?' })
+  const confirm = page.getByRole('alertdialog', { name: '¿Eliminar Cuenta Vacaciones?' })
   await confirm.getByRole('button', { name: 'Eliminar cuenta' }).click()
   await expect(row).toHaveCount(0)
+})
+
+test('la regla se lee entera en su fila y se elimina desde su detalle', async ({
+  page,
+  tracker,
+}) => {
+  await openPart(page, 'Recurrentes')
+  await section(page).getByRole('button', { name: 'Nueva regla' }).click()
+  const form = page.getByRole('dialog', { name: 'Nueva regla' })
+  await form.getByLabel('Descripción').fill('Nómina mensual')
+  await form.getByLabel('Importe').fill('2350')
+  await form.getByRole('button', { name: 'Crear regla' }).click()
+  await expect(form).toBeHidden()
+
+  const row = section(page).locator('[data-settings-row]').filter({ hasText: 'Nómina mensual' })
+  const name = row.getByText('Nómina mensual', { exact: true })
+  await expect
+    .poll(() => name.evaluate((element) => element.scrollWidth <= element.clientWidth))
+    .toBe(true)
+
+  await row.getByRole('button', { name: 'Ver Nómina mensual' }).click()
+  const detail = page.getByRole('dialog', { name: 'Historial de la regla' })
+  await detail.getByRole('button', { name: 'Eliminar regla' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Eliminar regla' }).click()
+  await expect(detail).toBeHidden()
+  await expect(row).toHaveCount(0)
+  await tracker.waitForSync()
 })
 
 test('muestra las conexiones del registro de proveedores en móvil', async ({ page, tracker }) => {
