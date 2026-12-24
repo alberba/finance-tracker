@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { buildGoalsViewModel } from '../../src/domain/goals/view-model'
 import { buildPositionEvolution } from '../../src/domain/investment/position-evolution'
-import { buildInvestmentToday } from '../../src/domain/investment/positions'
+import { buildCloseProposals, buildInvestmentToday } from '../../src/domain/investment/positions'
 import { buildInvestmentDashboardViewModel } from '../../src/domain/investment/view-model'
 import { buildMonthlyReportViewModel } from '../../src/domain/monthly-report/view-model'
 import { buildWealthViewModel } from '../../src/domain/wealth/view-model'
@@ -400,6 +400,113 @@ describe('cerrar el mes en Patrimonio', () => {
     for (const { groups } of [useWealthStore().viewModel, atMarket]) {
       expect(closingEdits(groups, () => undefined)).toContainEqual({ id: 'broker', value: 1000 })
     }
+  })
+})
+
+describe('una cuenta que ha vendido sin que nada haya cotizado', () => {
+  const buy = (units: number) => trade('buy', '2026-01-10', 'vwce', units, 100)
+  const sell = (units: number, price: number) =>
+    trade('sell', '2026-03-10', 'vwce', units, price, 'sell')
+  const other = trade('open', '2026-01-01', 'gold', 10, 80, 'opening')
+  /** 10 títulos comprados por 1.005 € y vendidos en dos veces por 1.795 €. */
+  const soldAll = [
+    { ...buy(10), amount: 1005 },
+    { ...trade('s1', '2026-02-10', 'vwce', 4, 150, 'sell'), amount: -598 },
+    { ...trade('s2', '2026-03-10', 'vwce', 6, 200, 'sell'), amount: -1197 },
+  ]
+  const unsourced = (
+    transactions: Transaction[],
+    openingBalance: number,
+    wealthSnapshots: State['wealthSnapshots'] = [],
+  ) =>
+    portfolio(
+      {
+        instruments: [instrument('vwce'), instrument('gold')].map((item) => ({
+          ...item,
+          provider: undefined,
+        })),
+        quotes: {},
+        transactions,
+        wealthSnapshots,
+      },
+      openingBalance,
+    )
+
+  /** What every section says today and what the close would keep. */
+  function sections(state: State) {
+    const investmentToday = buildInvestmentToday(state, { date: TODAY })
+    const wealth = buildWealthViewModel(state, 3, 2026, investmentToday)
+    const { investments } = buildNeonDashboardViewModel({
+      state,
+      pending: [],
+      range: '1a',
+      today: TODAY,
+      investmentToday,
+    })
+    const [proposal] = buildCloseProposals(state, 3, { unitPrices: {} })
+    const { positions, other } = investmentToday.accounts.get('broker')!
+    return {
+      investment: cover(state, 3).portfolioValue,
+      parts: positions.reduce((total, { value }) => total + value, other.value),
+      wealth: monthTotals(wealth, 3).investment,
+      dashboard: investments.value,
+      close: proposal.value ?? wealth.groups[1].rows[0].calculated,
+    }
+  }
+  const all = (value: number) => ({
+    investment: value,
+    parts: value,
+    wealth: value,
+    dashboard: formatMoney(value),
+    close: value,
+  })
+
+  it.each([
+    ['todo lo apuntado, con ganancia', soldAll, 0, [], 0],
+    ['una parte, por más de lo que costó todo', [buy(10), sell(6, 200)], 0, [], 400],
+    ['lo comprado aparte del saldo inicial', [buy(10), sell(9, 300)], 5000, [], 5100],
+    ['títulos sin apuntar, tras un cierre', [sell(10, 200)], 0, [close(2, 5000)], 3000],
+    ['títulos sin apuntar, con apertura de otro', [other, sell(10, 200)], 5000, [], 3000],
+    ['títulos sin apuntar, del saldo inicial', [sell(44, 10)], 5000, [], 4560],
+    ['títulos sin apuntar, por más del saldo', [sell(10, 200)], 1500, [], 0],
+    ['más de lo apuntado', [buy(10), sell(20, 200)], 5000, [], 3000],
+    ['antes de comprar más', [sell(5, 200), { ...buy(10), date: '2026-03-15' }], 5000, [], 5000],
+    [
+      'el año anterior más de lo apuntado',
+      [{ ...sell(10, 200), date: '2025-03-10' }, buy(10)],
+      5000,
+      [],
+      6000,
+    ],
+    ['por más del cierre', [sell(10, 200)], 0, [close(2, 500)], 0],
+  ])('vende %s: todas las secciones dan lo mismo', (_, transactions, balance, closes, value) => {
+    expect(sections(unsourced(transactions, balance, closes))).toEqual(all(value))
+  })
+
+  it('tras un cierre vale lo que queda de él, pero sin títulos se cierra a 0', () => {
+    const state = unsourced([buy(10), sell(10, 120)], 0, [close(2, 5000)])
+
+    expect(sections(state)).toEqual({ ...all(3800), close: 0 })
+  })
+
+  it('lo que queda vale lo que costó, y el dinero sin instrumento sigue aparte', () => {
+    expect(brokerToday(unsourced([buy(10), sell(9, 300)], 5000))).toMatchObject({
+      positions: [{ value: 100 }],
+      other: { value: 5000, invested: 5000 },
+    })
+  })
+
+  it('con fuente de precio la venta no cambia de regla: lo que no cotiza conserva lo suyo', () => {
+    const state = portfolio(
+      {
+        instruments: [{ ...instrument('vwce') }, { ...instrument('gold'), provider: undefined }],
+        transactions: [{ ...buy(5), instrumentId: 'gold' }, sell(10, 200)],
+        quotes: {},
+      },
+      5000,
+    )
+
+    expect(brokerToday(state).value).toBe(5500)
   })
 })
 

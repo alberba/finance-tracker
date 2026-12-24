@@ -45,10 +45,10 @@ function submit(): void {
   const wrongBalance = balance.value.trim() ? balanceProblem(balance.value) : null
   if (wrongBalance) return fieldError.refuse('balance', wrongBalance)
   if (!add(name.value, balance.value, symbol.value)) return
-  if (isAccounts && liquid.value) {
-    const created = rows.value.at(-1)
-    if (created) settingsStore.setLiquidity(created.id, true)
-  }
+  const created = rows.value.at(-1)
+  if (created && isAccounts && liquid.value) settingsStore.setLiquidity(created.id, true)
+  // With no symbol there is no price to close it at: its balance is written by hand.
+  if (created && !isAccounts && !symbol.value.trim()) settingsStore.setManualClose(created.id, true)
   name.value = ''
   balance.value = ''
   symbol.value = ''

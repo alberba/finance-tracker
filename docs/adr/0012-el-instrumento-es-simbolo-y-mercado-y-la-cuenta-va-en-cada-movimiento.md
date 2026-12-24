@@ -17,7 +17,10 @@ Decidimos (#622):
   mes en curso, por el cierre de su cuenta:
   [ADR 0013](0013-la-inversion-del-mes-en-curso-vale-lo-que-dice-el-mercado.md)).
 - **Toda Operación apunta a un Instrumento.** Teclear un símbolo nuevo crea el Instrumento sin
-  comprobar nada fuera, así que no hace falta que ningún proveedor lo conozca.
+  comprobar nada fuera, así que no hace falta que ningún proveedor lo conozca. Ya guardada
+  la Operación, si el Instrumento no tiene fuente se busca su cotización y, si llega en su divisa, se
+  queda con ella. Solo rellena un hueco del catálogo: nunca cambia la fuente que otra persona eligió. Una
+  moneda sin su par («BTC») no la busca, porque Yahoo devuelve un valor de bolsa.
 - **La Cuenta va en cada Operación, obligatoria.** Desaparece la Cuenta fija del Instrumento; un
   Instrumento puede tener Posiciones en varias Cuentas. El formulario propone la última Cuenta
   usada con ese Instrumento. Esto sustituye el orden de atribución del ADR 0011 (cuenta destino →

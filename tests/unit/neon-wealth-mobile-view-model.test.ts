@@ -17,6 +17,7 @@ import { mobileAccountGroups, monthHistory } from '../../src/neon/sections/wealt
 function state(): State {
   return {
     year: 2020,
+    instruments: [],
     accounts: [
       { kind: 'cash', id: 'bank', name: 'Banco', openingBalance: 1000 },
       { kind: 'cash', id: 'cash', name: 'Efectivo en mano', openingBalance: 50 },

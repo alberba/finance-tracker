@@ -8,6 +8,7 @@ import NeonEntrySheet from '../../src/neon/entry/NeonEntrySheet.vue'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useStockEventsStore } from '../../src/stores/stockevents'
 import { useUiStore } from '../../src/stores/ui'
+import { buttonByText } from '../helpers/buttons'
 
 const showToast = vi.hoisted(() => vi.fn())
 vi.mock('../../src/scripts/toast', () => ({ showToast }))
@@ -38,6 +39,8 @@ beforeEach(() => {
     addEventListener() {},
     removeEventListener() {},
   }))
+  // No network: a new symbol looks for its price once it is saved.
+  vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
   showToast.mockClear()
   pinia = createPinia()
   setActivePinia(pinia)
@@ -477,6 +480,124 @@ describe('NeonEntrySheet: cuentas de inversión archivadas', () => {
     await wrapper.get('form').trigger('submit')
 
     expect(transactions()[0]).toMatchObject({ symbol: 'XYZ', destinationAccountId: 'tr' })
+  })
+})
+
+describe('NeonEntrySheet: vender más títulos de los que hay', () => {
+  beforeEach(() => {
+    useFinancialStateStore().commitState((draft) => {
+      draft.accounts.push({ id: 'broker', kind: 'investment', name: 'Broker', openingBalance: 0 })
+      draft.instruments = [
+        { id: 'vwce', type: 'etf', symbol: 'VWCE', market: '', currency: 'EUR', active: true },
+      ]
+      draft.transactions = [
+        {
+          id: 'held',
+          date: '2020-01-10',
+          month: 1,
+          type: 'investment',
+          accountId: 'corriente',
+          destinationAccountId: 'broker',
+          categoryId: 'Fondos',
+          description: 'Compra 6 VWCE',
+          amount: 600,
+          side: 'buy',
+          units: 6,
+          unitPrice: 100,
+          instrumentId: 'vwce',
+        },
+      ]
+    })
+  })
+
+  const saved = (side: string) => transactions().find((movement) => movement.side === side)
+
+  async function sellTen(prepare?: (wrapper: Awaited<ReturnType<typeof openSheet>>) => unknown) {
+    const wrapper = await openSheet(() =>
+      useEntrySheet().openInvestmentEntry({ side: 'sell', symbol: 'VWCE', categoryId: 'Fondos' }),
+    )
+    await wrapper.get('[name="units"]').setValue('10')
+    await wrapper.get('[name="unitPrice"]').setValue('200')
+    await wrapper.get('input[placeholder="DD/MM/AAAA"]').setValue('12/03/2020')
+    await wrapper.get('input[placeholder="DD/MM/AAAA"]').trigger('change')
+    await prepare?.(wrapper)
+    await wrapper.get('form').trigger('submit')
+    return wrapper
+  }
+
+  it('la venta en espera conserva su instrumento, su cambio y su moneda', async () => {
+    const wrapper = await sellTen(async (sheet) => {
+      await sheet.get('[name="currency"]').setValue('USD')
+      await sheet.get('[name="exchangeRate"]').setValue('0,9')
+      await buttonByText(sheet, 'USD').trigger('click')
+    })
+    await buttonByText(wrapper, 'Registrar la apertura que falta').trigger('click')
+    await wrapper.get('[name="unitPrice"]').setValue('80')
+    await wrapper.get('[name="exchangeRate"]').setValue('0,8')
+    await wrapper.get('form').trigger('submit')
+    // The catalog has not come back yet: the instrument is there without its symbol.
+    useFinancialStateStore().commitState((draft) => {
+      draft.instruments[0].symbol = ''
+    })
+    await wrapper.get('form').trigger('submit')
+
+    expect(saved('sell')).toMatchObject({
+      instrumentId: 'vwce',
+      exchange: { currency: 'USD', rate: 0.9, shownIn: 'operation' },
+    })
+    expect(transactions()).toHaveLength(3)
+  })
+
+  it.each([
+    ['saldo inicial', 5000, []],
+    [
+      'un cierre anterior',
+      0,
+      [{ id: 'c', year: 2019, month: 12 as const, balances: { broker: 5000 } }],
+    ],
+  ])('con %s sin apertura no ofrece registrarla', async (_, openingBalance, wealthSnapshots) => {
+    useFinancialStateStore().commitState((draft) => {
+      draft.year = 2020
+      draft.accounts.find(({ id }) => id === 'broker')!.openingBalance = openingBalance
+      draft.wealthSnapshots = wealthSnapshots
+    })
+    const wrapper = await sellTen()
+
+    const dialog = wrapper.get('[role="alertdialog"]')
+    expect(dialog.text()).toContain('Tienes 6 títulos')
+    expect(dialog.text()).not.toContain('apertura')
+  })
+
+  it('dice cuántos hay y solo guarda si se confirma', async () => {
+    const wrapper = await sellTen()
+
+    expect(wrapper.get('[role="alertdialog"]').text()).toContain(
+      'Tienes 6 títulos de VWCE el 12 de marzo de 2020.',
+    )
+    expect(transactions()).toHaveLength(1)
+    expect(useEntrySheet().open.value).toBe(true)
+
+    await buttonByText(wrapper, 'Guardar igualmente').trigger('click')
+    expect(saved('sell')).toMatchObject({ units: 10, date: '2020-03-12' })
+    expect(useEntrySheet().open.value).toBe(false)
+  })
+
+  it('registra la apertura con los que faltan y vuelve a la venta escrita', async () => {
+    const wrapper = await sellTen()
+    await buttonByText(wrapper, 'Registrar la apertura que falta').trigger('click')
+    await wrapper.get('[name="unitPrice"]').setValue('80')
+    await wrapper.get('form').trigger('submit')
+
+    expect(saved('opening')).toMatchObject({ units: 4, date: '2020-01-01' })
+    expect(useEntrySheet().open.value).toBe(true)
+
+    await wrapper.get('form').trigger('submit')
+    expect(saved('sell')).toMatchObject({
+      units: 10,
+      unitPrice: 200,
+      date: '2020-03-12',
+    })
+    expect(useEntrySheet().open.value).toBe(false)
   })
 })
 
