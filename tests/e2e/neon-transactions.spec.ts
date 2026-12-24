@@ -117,6 +117,11 @@ test.describe('Movimientos', () => {
     await panel.getByRole('button', { name: 'Editar' }).click()
     await panel.getByLabel('Importe').fill('45,50')
     await panel.getByLabel('Descripción').fill('e2e-editado')
+    await panel.getByRole('button', { name: 'Categoría', exact: true }).click()
+    await panel
+      .getByRole('dialog', { name: 'Categoría' })
+      .getByRole('button', { name: 'Ocio', exact: true })
+      .click()
     const saved = expectSyncCommand(
       page,
       (command) =>
@@ -130,6 +135,7 @@ test.describe('Movimientos', () => {
     await expect(detail(page, 'e2e-editado').locator('[data-detail-amount]')).toHaveText('−45,50 €')
     await tracker.reload()
     await expect(row(page, 'e2e-editado').locator('[data-tx-amount]')).toHaveText('−45,50 €')
+    await expect(row(page, 'e2e-editado')).toContainText('Ocio')
     await expect(row(page, 'e2e-editar')).toHaveCount(0)
   })
 
@@ -196,7 +202,8 @@ test.describe('Movimientos', () => {
     )
     await tracker.transactionSearch.fill('e2e-tanda')
     await expect(tracker.transactionRows).toHaveCount(100)
-    await expect(month(page, 'Marzo 2026')).toContainText('130 movimientos')
+    const filterSummary = section(page).getByRole('complementary', { name: 'Resumen del filtro' })
+    await expect(filterSummary).toContainText('130 movimientos')
 
     await ledger(page)
       .getByRole('button', { name: /^Seleccionar / })
