@@ -221,6 +221,58 @@ describe('round trip: empezar de cero', () => {
     expect(toast()).toBe('Conéctate y espera a que se envíen tus cambios.')
   })
 
+  describe('si se pierde la respuesta del borrado', () => {
+    const loseAnswer = async (revision: number | null) => {
+      intercept = async (path) => {
+        if (path !== '/api/state/reset') return undefined
+        await callServer(path, { method: 'POST', body: JSON.stringify({ revision }) })
+        throw new TypeError('Failed to fetch')
+      }
+      expect(await deleteAll(revision)).toBe('failed')
+      expect(await movements()).toEqual([])
+      intercept = () => undefined
+    }
+
+    it('reintentar lo da por hecho, sin pedir otra copia', async () => {
+      const revision = await downloadBackup()
+      await loseAnswer(revision)
+
+      expect(await deleteAll(revision)).toBe('deleted')
+
+      expect(reload).toHaveBeenCalledTimes(1)
+      expect(downloads).toHaveLength(1)
+    })
+
+    it('reintentar no borra lo que se haya apuntado después', async () => {
+      const revision = await downloadBackup()
+      await loseAnswer(revision)
+      await trip.asOtherDevice([
+        {
+          commandId: 'desde-el-movil',
+          action: 'create',
+          entityType: 'account',
+          data: { id: 'movil', name: 'Móvil', kind: 'cash', currency: 'EUR', openingBalance: 1 },
+        },
+      ])
+
+      expect(await deleteAll(revision)).toBe('stale')
+
+      expect(await accounts()).toMatchObject([{ name: 'Móvil' }])
+    })
+
+    it('una restauración hecha justo después de la copia no pasa por un borrado', async () => {
+      const revision = await downloadBackup()
+      await callServer('/api/data/import?mode=replace', {
+        method: 'POST',
+        body: await downloads[0].text(),
+      })
+
+      expect(await deleteAll(revision)).toBe('stale')
+
+      expect(await movements()).toHaveLength(1)
+    })
+  })
+
   describe('si algo cambia entre la copia y el borrado, no borra nada', () => {
     it('y pide otra copia si el cambio llega de otro dispositivo', async () => {
       const revision = await downloadBackup()

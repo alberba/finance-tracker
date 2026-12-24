@@ -20,7 +20,7 @@ const consequence = computed(() => {
     return 'Comprueba que tienes la copia: se borrarán todos tus datos y las claves de tus conexiones.'
   }
   return outdated.value
-    ? 'Algo ha cambiado desde la copia y no se ha borrado nada: descarga otra.'
+    ? 'Algo ha cambiado desde la copia: consérvala y descarga otra.'
     : 'Se descargará una copia y se borrarán todos tus datos y las claves de tus conexiones.'
 })
 

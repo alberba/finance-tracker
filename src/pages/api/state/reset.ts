@@ -26,13 +26,24 @@ export const POST: APIRoute = async ({ request, locals }) =>
     const userId = principal.userId
     const body = (await request.json().catch(() => null)) as { revision?: unknown } | null
     const backupRevision = body?.revision
-    if (!Number.isInteger(backupRevision)) {
+    if (typeof backupRevision !== 'number' || !Number.isInteger(backupRevision)) {
       return jsonResponse({ error: 'Falta la revisión de la copia. No se ha borrado nada.' }, 400)
     }
 
     const wiped = await runInTransaction(db, async (tx) => {
       const { revision } = await runServer(tx, syncRepository.ensureRevision(userId))
-      if (backupRevision !== revision) return false
+      if (backupRevision !== revision) {
+        // Asked again because the answer was lost: that wipe is still the only change since.
+        const [change] = await runServer(
+          tx,
+          syncRepository.listChangesSince(userId, backupRevision),
+        )
+        return (
+          revision === backupRevision + 1 &&
+          change?.entityType === 'reset' &&
+          change.changeType === 'remove'
+        )
+      }
       await runServer(tx, wipeUserData(userId))
       await runServer(tx, integrationCredentialsRepository.removeByUser(userId))
       await runServer(tx, syncRepository.forgetHistory(userId))
