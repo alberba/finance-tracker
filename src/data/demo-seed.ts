@@ -7,7 +7,7 @@ import type {
   Transaction,
   WealthSnapshot,
 } from '../scripts/types'
-import { round2 } from '../lib/number'
+import { round2, round8 } from '../lib/number'
 
 /**
  * Datos sintéticos para el modo demo: el año de `now` hasta ese día y el
@@ -48,7 +48,8 @@ export function buildDemoSeed(now: Date = new Date()): State {
     round2(min + draw() * (max - min))
   const between = (min: number, max: number): number => betweenWith(random, min, max)
 
-  // Lo que valía cada cuenta al empezar el año anterior, el primero con cierres.
+  // Lo que valía cada cuenta al empezar el año anterior, el primero con cierres. En las de
+  // inversión, lo que costó su apertura.
   const accounts: Account[] = [
     { id: 'cuenta-corriente', kind: 'cash', name: 'Cuenta Corriente', openingBalance: 290.75 },
     { id: 'cuenta-ahorro', kind: 'cash', name: 'Cuenta Ahorro', openingBalance: 7700 },
@@ -57,9 +58,9 @@ export function buildDemoSeed(now: Date = new Date()): State {
       id: 'fondos-indexados',
       kind: 'investment',
       name: 'Fondos Indexados',
-      openingBalance: 9160,
+      openingBalance: 9146.4,
     },
-    { id: 'criptomonedas', kind: 'investment', name: 'Criptomonedas', openingBalance: 1110 },
+    { id: 'criptomonedas', kind: 'investment', name: 'Criptomonedas', openingBalance: 1027.18 },
     { id: 'prestamo-coche', kind: 'liability', name: 'Préstamo Coche', openingBalance: 7620 },
   ]
 
@@ -187,6 +188,7 @@ export function buildDemoSeed(now: Date = new Date()): State {
       })
     }
 
+    const fundPrice = round2(92 + priceSlot * 0.8 + draw() * 2)
     pushTx({
       date: iso(txYear, month, 3),
       month,
@@ -199,8 +201,8 @@ export function buildDemoSeed(now: Date = new Date()): State {
       symbol: 'SWDA',
       instrumentId: 'fondo-msci-world',
       side: 'buy',
-      unitPrice: round2(92 + priceSlot * 0.8 + draw() * 2),
-      units: round2(300 / (92 + priceSlot * 0.8)),
+      unitPrice: fundPrice,
+      units: round8(300 / fundPrice),
       declared: true,
     })
 

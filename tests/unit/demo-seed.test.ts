@@ -64,6 +64,15 @@ describe('demo seed', () => {
     }
   })
 
+  // The opening is 111 × 82,40 € = 9.146,40 € and 19 purchases of 300 € follow it: 14.846,40 €.
+  it('what went into each position is its units at their average price', () => {
+    const positions = buildAccountPositions(seed, 7, { quotes: true })
+    expect(positions.find(({ symbol }) => symbol === 'SWDA')?.invested).toBe(14846.4)
+    for (const { units, averagePrice, invested } of positions) {
+      expect(units * averagePrice!).toBeCloseTo(invested, 1)
+    }
+  })
+
   it('has an account with several instruments, so the demo shows the account → positions model', () => {
     const crypto = buildAccountPositions(seed, 7, { quotes: true }).filter(
       (position) => position.accountId === 'criptomonedas',
