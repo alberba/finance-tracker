@@ -172,6 +172,49 @@ test.describe('Presupuesto', () => {
     await expect(limit('diciembre')).toContainText('400')
   })
 
+  test('la revisión pliega las categorías en orden, salvo la que se pasó este mes', async ({
+    page,
+    tracker,
+  }) => {
+    await tracker.goto()
+    // Both average within their budget of 100; only Salud went over in February.
+    const spent = { Regalo: [90, 90], Salud: [80, 120] }
+    await editScenarioState(page, (state) => {
+      for (const [name, amounts] of Object.entries(spent)) {
+        const categoryId = state.categories.find((c) => c.kind === 'expense' && c.name === name)!.id
+        state.budgetCells = state.budgetCells.filter((cell) => cell.categoryId !== categoryId)
+        state.transactions = state.transactions.filter((tx) => tx.categoryId !== categoryId)
+        amounts.forEach((amount, index) => {
+          const month = (index + 1) as Month
+          state.budgetCells.push({ categoryId, year: state.year, month, amount: 100 })
+          state.transactions.push({
+            id: `e2e-${name}-${month}`,
+            date: `2026-0${month}-05`,
+            month,
+            type: 'expense',
+            accountId: state.accounts[0].id,
+            categoryId,
+            description: `e2e ${name}`,
+            amount,
+          })
+        })
+      }
+    })
+    await tracker.openBudget()
+    await section(page)
+      .getByRole('button', { name: /Revisar febrero$/ })
+      .click()
+
+    const heading = (name: string) => section(page).getByRole('heading', { name, level: 2 })
+    await expect(heading('Salud')).toBeVisible()
+    await expect(heading('Regalo')).toBeHidden()
+
+    const fold = section(page).getByRole('button', { name: /en orden/ })
+    await expect(fold).toHaveAttribute('aria-expanded', 'false')
+    await fold.click()
+    await expect(heading('Regalo')).toBeVisible()
+  })
+
   test('planifica los doce meses de una categoría desde su panel', async ({ page, tracker }) => {
     await tracker.openBudget()
     await section(page).getByRole('button', { name: 'Ver el año' }).click()

@@ -11,6 +11,7 @@ import { MONTH_INITIALS } from './month-view-model'
 import { useReviewSession } from './review-session'
 import {
   applyRangeProse,
+  barsLabel,
   DECISION_OPTIONS,
   decisionAmount,
   suggestionChange,
@@ -75,10 +76,6 @@ function decided(category: ReviewCategory): string | null {
 
 function barClass(kind: 'over' | 'closed' | 'normal'): string {
   return kind === 'over' ? 'bg-loss' : kind === 'closed' ? 'bg-soft' : 'bg-neutral-bar'
-}
-
-function barsLabel(category: ReviewCategory): string {
-  return `${category.category}: ${formatMoney(category.actual)} de ${formatMoney(category.plan)} en ${monthLower.value}. ${category.insight}`
 }
 
 function apply(): void {
@@ -189,7 +186,7 @@ const segment =
           </button>
 
           <div v-if="!decided(category)" class="gap-group pbs-group grid">
-            <span role="img" :aria-label="barsLabel(category)" class="gap-item grid">
+            <span role="img" :aria-label="barsLabel(category, monthLower)" class="gap-item grid">
               <span class="gap-bond relative flex h-[84px] items-end" aria-hidden="true">
                 <span
                   v-for="bar in category.bars"
@@ -324,7 +321,7 @@ const segment =
           shown.deviation
         }}</b>
       </p>
-      <div role="img" :aria-label="barsLabel(shown)" class="gap-item grid">
+      <div role="img" :aria-label="barsLabel(shown, monthLower)" class="gap-item grid">
         <div class="gap-bond relative flex h-[104px] items-end" aria-hidden="true">
           <span
             v-for="bar in shown.bars"
@@ -344,7 +341,6 @@ const segment =
           }}</span>
         </div>
       </div>
-      <p class="text-soft text-[14px]">{{ shown.insight }}</p>
       <div
         role="group"
         :aria-label="`Qué hacer con el presupuesto de ${shown.category}`"

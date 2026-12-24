@@ -13,7 +13,7 @@ import {
   reviewCategories,
   reviewChanges,
   reviewPosition,
-  reviewStrip,
+  reviewSummary,
   reviewTotals,
   undoPlan,
   type Decision,
@@ -43,9 +43,7 @@ export function useReviewSession() {
   const decisions = reactive<Record<string, Decision | undefined>>({})
   const totals = computed(() => reviewTotals(categories.value, decisions))
   const changes = computed(() => reviewChanges(categories.value, decisions))
-  const strip = computed(() =>
-    position.value ? reviewStrip(categories.value, position.value.closed) : [],
-  )
+  const summary = computed(() => reviewSummary(categories.value))
   const applied = computed(
     () => !!position.value && screens.reviewed?.month === position.value.closed,
   )
@@ -141,7 +139,7 @@ export function useReviewSession() {
     decisions,
     totals,
     changes,
-    strip,
+    summary,
     applied,
     canApply,
     pick,
