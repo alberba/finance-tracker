@@ -283,6 +283,20 @@ describe('TWR sin aportaciones guardadas: el flujo sale de los movimientos', () 
     expectTwr(state, 3, [0, 0, 0, -0.5])
   })
 
+  it('un mes en que se vende todo acaba en la última venta', () => {
+    // 1.000 € more on the 5th and all sold on the 10th for 2.200 €: 200 € on 1.000 € and
+    // 1.000 € for 5 of those 10 days.
+    const state = stateOf({
+      transactions: [
+        trade('2026-01-10', 1000),
+        trade('2026-02-05', 1000),
+        trade('2026-02-10', -2200),
+      ],
+      wealthSnapshots: [close('2026-01', { fund: 1000 }), close('2026-02', { fund: 0 })],
+    })
+    expectTwr(state, 2, [0, 0, (200 / 1500) * 100])
+  })
+
   it('una compra del último día no puede perder más de lo que se puso', () => {
     // 110 € lost with 100 € there all the month: over the 1.100 € put in, −10 %.
     const state = stateOf({
