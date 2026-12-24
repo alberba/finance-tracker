@@ -22,6 +22,9 @@ const BUILD_FILES = '/build-files.json'
 // On a stored page: the build it belongs to. Only a page stored with that whole build has it.
 const BUILD_HEADER = 'X-Build'
 
+// On a stored page: the server had another one, and its build could not be stored.
+const BEHIND_HEADER = 'X-Behind'
+
 // Cache reads ignore `Vary`: static assets can answer `Vary: Origin`, and the request that filled an entry need not carry
 // the same headers as the CORS font request that reads it. Entries are keyed by
 // URL.
@@ -172,7 +175,8 @@ async function cacheBuild(cache, build, html) {
       .filter((file) => !cached.has(file))
       .map(async (file) => {
         const request = new Request(new URL(file, self.location.origin))
-        const response = await fetch(request)
+        // The page that brought this build is still opening: its own requests go first.
+        const response = await fetch(request, { priority: 'low' })
         if (!response.ok || response.redirected) throw new Error(`${file}: ${response.status}`)
         await cache.put(request, response)
       }),
@@ -263,8 +267,9 @@ async function networkFirst(event) {
 async function launchPage(event) {
   const cache = await caches.open(CACHE_VERSION)
   const cached = await cache.match(event.request, { ignoreVary: true })
-  // A copy that may lack files is only for when there is no network.
-  if (!cached || !isComplete(cached)) return networkFirst(event)
+  // A copy that may lack files, or that is behind the server, is only for when there is no network.
+  if (!cached || !isComplete(cached) || cached.headers.has(BEHIND_HEADER))
+    return networkFirst(event)
   event.waitUntil(refreshLaunchPage(event, cache).catch(() => undefined))
   return cached
 }
@@ -280,7 +285,16 @@ async function refreshLaunchPage(event, cache) {
     return
   }
   if (!response.ok || response.redirected) return
-  await store(cache, request, response)
+  await store(cache, request, response).catch(() => markBehind(cache, request))
+}
+
+/** A file that never arrives must not hold the app on an old version. */
+async function markBehind(cache, request) {
+  const page = await cache.match(request, { ignoreVary: true })
+  if (!page) return
+  const headers = new Headers(page.headers)
+  headers.set(BEHIND_HEADER, '1')
+  await cache.put(request, new Response(page.body, { headers }))
 }
 
 async function cacheFirst(event) {
