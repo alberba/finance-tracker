@@ -5,7 +5,12 @@ import type { TransactionType } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMovementsStore } from '../../../stores/movements'
 import NeonButton from '../../ui/NeonButton.vue'
-import { BULK_TYPES, bulkCategoryType, selectionSummary } from './registry-view-model'
+import {
+  BULK_TYPES,
+  bulkCategoryType,
+  bulkTypeLosses,
+  selectionSummary,
+} from './registry-view-model'
 
 // Bulk actions of the registry while selecting rows: the count and signed sum
 // of the selection, change its type, account or category, select every row
@@ -27,6 +32,9 @@ const summary = computed(() =>
 const categoryType = computed(() => bulkCategoryType(selected.value, bulk.type))
 const categories = computed(() =>
   categoryType.value ? movementsStore.orderedCategories(categoryType.value) : [],
+)
+const losses = computed(() =>
+  bulkTypeLosses(selected.value, bulk.type, bulk.categoryId, financialStateStore.state.categories),
 )
 const hasChange = computed(() => Boolean(bulk.type || bulk.accountId || bulk.categoryId))
 
@@ -165,6 +173,7 @@ const selectClass =
           Aplicar
         </NeonButton>
       </div>
+      <p v-if="losses" class="text-soft w-full text-[14px]" role="status">{{ losses }}</p>
     </div>
   </div>
 </template>
