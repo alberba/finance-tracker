@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 
 import { hasCashDestination } from '../../../domain/transactions/movement-types'
 import type { RecurringFrequency } from '../../../scripts/types'
@@ -96,9 +96,12 @@ const valid = computed(
     (!needsDestination.value || Boolean(form.destinationAccountId)),
 )
 
-function save(): void {
-  if (!valid.value) return
-  const created = recurringStore.addRule({
+const saving = ref(false)
+
+async function save(): Promise<void> {
+  if (!valid.value || saving.value) return
+  saving.value = true
+  const created = await recurringStore.addRule({
     type: form.type,
     accountId: form.accountId,
     destinationAccountId: needsDestination.value ? form.destinationAccountId : undefined,
@@ -109,8 +112,8 @@ function save(): void {
     interval: interval.value,
     startDate: form.startDate,
   })
-  if (!created) return
-  open.value = false
+  saving.value = false
+  if (created) open.value = false
 }
 
 const fieldClass =
@@ -231,7 +234,7 @@ const labelClass = 'text-muted grid min-w-0 gap-item text-[13px] font-bold'
 
     <template #footer>
       <NeonButton @click="open = false">Cancelar</NeonButton>
-      <NeonButton variant="primary" type="submit" :form="FORM_ID" :disabled="!valid">
+      <NeonButton variant="primary" type="submit" :form="FORM_ID" :disabled="!valid || saving">
         Crear regla
       </NeonButton>
     </template>
