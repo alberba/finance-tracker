@@ -6,7 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../src/scripts/demo-mode', () => ({ isDemoMode: vi.fn(() => false) }))
 
-import { listAll, openStorage, publishMovementCommands } from '../../helpers/client-storage'
+import {
+  listAll,
+  openStorage,
+  publishMovementCommands,
+  wipeIdbCache,
+  wipeOutbox,
+} from '../../helpers/client-storage'
 import { useBudgetStore } from '../../../src/stores/budget'
 import { useFinancialStateStore } from '../../../src/stores/financial-state'
 import { useGoalsStore } from '../../../src/stores/goals'
@@ -519,6 +525,23 @@ describe('las bases se borran desde otra pestaña', () => {
 
     expect(reload).toHaveBeenCalledTimes(1)
     await other.dispose()
+  })
+
+  it('se recarga también si la caché se borra mientras la cola se está abriendo', async () => {
+    const slowQueue = await openStorage('opening-tab')
+    slowQueue.cache.close()
+    slowQueue.outbox.onversionchange = null
+    // The deletion waits for that connection, and the tab's own opening waits for the deletion.
+    const queueWiped = wipeOutbox('opening-tab').catch(() => undefined)
+
+    const opening = openTab('opening-tab')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await wipeIdbCache('opening-tab')
+    slowQueue.outbox.close()
+    await queueWiped
+    await opening.then((store) => store.dispose()).catch(() => undefined)
+
+    expect(reload).toHaveBeenCalled()
   })
 
   it('la pestaña que cierra la sesión no se recarga con su propio borrado', async () => {
