@@ -157,20 +157,59 @@ expone la app a Internet.
 - **Passkeys y OAuth**: el RP ID es el dominio de `BETTER_AUTH_URL`, así que cambiar de dominio
   exige registrar passkeys nuevas. Las callbacks son `/api/auth/callback/{google,github}`.
 - **Despliegue automático**: `.github/workflows/deploy.yml`, cuando el CI de un push a `main`
-  termina en verde (o a mano con `workflow_dispatch`). Necesita un entorno `production` con
-  los secretos que lee el workflow. El cliente OAuth de Tailscale lleva el tag `tag:ci`, y la
-  ACL debe dejarle llegar por SSH al servidor.
-- **Actualizar a mano**: enviar el árbol a `~/finance-tracker` (por ejemplo `git ls-files -co
---exclude-standard | tar -cf - -T - | ssh servidor 'tar -x -C ~/finance-tracker'`),
-  `docker build -t finance-tracker:selfhost .` y `docker compose up -d --force-recreate`.
+  termina en verde (o a mano con `workflow_dispatch`). Envía el árbol a `~/finance-tracker` y
+  ejecuta `scripts/deploy.sh` en el servidor (pasos en [Cómo despliega](#cómo-despliega)).
+  Necesita un entorno `production` con los secretos que lee el workflow. El cliente OAuth de
+  Tailscale lleva el tag `tag:ci`, y la ACL debe dejarle llegar por SSH al servidor.
+- **Actualizar a mano**: enviar el árbol del commit (`git archive HEAD | ssh servidor 'tar -x -C
+~/finance-tracker'`) y ejecutar allí `bash ~/finance-tracker/scripts/deploy.sh <sha completo>`.
   Las migraciones pendientes se aplican al arrancar.
 - **Mantenimiento**: `MAINTENANCE_MODE=true` en el `.env` y recrear el contenedor responde 503
   a todo (el healthcheck de `/login` marcará el contenedor como no saludable, sin reiniciarlo).
+  Quítalo antes de desplegar: con él, la imagen nueva no pasa la prueba y no se sustituye nada.
 - **Copias**: un timer de systemd (`finance-backup.timer`) ejecuta cada día
   `sqlite3 .backup` sobre el volumen, comprueba la integridad y guarda 14 copias comprimidas en
   `/var/backups/finance`. Para restaurar: parar la app, descomprimir sobre
   `finance.sqlite` del volumen (propietario UID 1000), borrar `-wal` y `-shm` y arrancar.
   Están en el mismo servidor: añade una copia externa si los datos importan.
+
+### Cómo despliega
+
+`scripts/deploy.sh <sha>`, en este orden:
+
+1. Comprueba que `compose.yaml` usa `finance-tracker:selfhost` y el volumen `finance-data`, etiqueta
+   la imagen que atiende como `finance-tracker:anterior` y exige 2 GB libres.
+2. Construye `finance-tracker:<sha>` y exige espacio para tres veces la base.
+3. Copia la base en caliente a un volumen temporal, aplica ahí las migraciones y arranca el servicio
+   con el entorno de producción, sin red ni puertos, hasta que su healthcheck lo da por sano. Si algo
+   falla, termina aquí: producción sigue atendiendo sin cambios.
+4. Para la app y guarda la copia previa en `~/finance-backups/<fecha>-antes-de-<sha>.sqlite.gz`. Si la
+   copia falla, vuelve a arrancar lo que había.
+5. Etiqueta la imagen nueva como `finance-tracker:selfhost`, recrea el contenedor y espera a que esté
+   sano. Después conserva las cinco copias previas más recientes.
+6. Si no queda sano, vuelve a la imagen anterior con los datos actuales. Si la app ya estaba parada
+   antes de desplegar, la deja parada.
+
+Desde el paso 4 termina aunque se corte la conexión. La salida del workflow es pública y no lleva los
+logs de la app: quedan en `~/finance-backups/ultimo-despliegue.log`, solo para tu usuario.
+
+### Un despliegue que falla
+
+Si el mensaje dice que producción sigue como estaba o que se ha vuelto a la imagen anterior, la app
+atiende: corrige la causa y vuelve a desplegar. Si dice **PRODUCCIÓN QUEDA PARADA**, lo habitual es que
+la migración ya se aplicara y la imagen anterior rechace la base. Hay dos salidas:
+
+- **Desplegar un arreglo** que conserve la migración. No se pierde nada; el despliegue funciona con la
+  app parada.
+- **Volver a la copia previa** y a la imagen anterior, que ya tiene la etiqueta `selfhost`. Se pierde lo
+  que la versión nueva llegara a escribir, así que lo decides tú; el despliegue nunca lo hace:
+
+```sh
+cd ~/finance-prod && docker compose stop
+gunzip -c ~/finance-backups/<copia>.sqlite.gz | docker run --rm -i -v finance-data:/data alpine sh -c \
+  'rm -f /data/finance.sqlite-wal /data/finance.sqlite-shm && cat > /data/finance.sqlite && chown 1000:1000 /data/finance.sqlite'
+docker compose up -d
+```
 
 ### Un 502 en el dominio
 
@@ -296,7 +335,7 @@ La lectura final debe mostrar una única fila: `0000_base.sql`. Comprueba tambi�
 `PRAGMA integrity_check;` (`ok`). Devuelve la base al volumen (propietario UID 1000,
 sin `-wal` ni `-shm`) y **mergea a `main` a continuación**: el despliegue automático
 construye la imagen, recrea el contenedor y el arranque ve la base ya marcada, así
-que no aplica ninguna migración. Si el despliegue falla, la app queda parada: restaura
+que no aplica ninguna migración. Si el despliegue falla, la app sigue parada: restaura
 la copia del paso 2 en el volumen y vuelve a desplegar la versión anterior.
 
 ### 5. Verificación posterior y reexportación
