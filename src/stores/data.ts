@@ -62,11 +62,11 @@ export const useDataStore = defineStore('data', () => {
   /** The JSON backup lives on the server and a restore replaces what is there. */
   const backsUpServerData = !isDemoMode()
 
-  /** Resolves to whether the file was produced; the toast already says why not. */
   function downloadServerBackup(backup: string): void {
     downloadBlob(backup, 'application/json', `finance-tracker-${todayISO()}.json`)
   }
 
+  /** Resolves to whether the file was produced; the toast already says why not. */
   async function exportJson(): Promise<boolean> {
     if (backsUpServerData) {
       const result = await runClientHttp(fetchBackup())

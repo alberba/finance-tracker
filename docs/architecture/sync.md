@@ -77,6 +77,8 @@ definido y no cuenta en los ritmos ni en el Dashboard. No se inventan importes.
 `update`.** Al recibirlos, el cliente solo atiende al último: tras una restauración conserva la
 cola, y tras un vaciado descarta lo guardado antes de su `createdAt`. Una intención y sus comandos
 se fechan por la intención, y la diferencia entre su reloj y `serverTime` cuenta a favor de conservar.
+Si el reloj se corrige entre apuntar un cambio y recibir el vaciado, esa diferencia ya no se ve y el
+cambio puede quedar en el lado equivocado.
 
 ## Integraciones externas
 

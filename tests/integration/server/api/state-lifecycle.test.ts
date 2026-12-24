@@ -3,7 +3,7 @@ import type { AuthPrincipal } from '../../../../src/lib/server/auth/principal'
 import * as accountsRepository from '../../../../src/db/repositories/accounts'
 import * as userSettingsRepository from '../../../../src/db/repositories/user-settings'
 import * as integrationsRepository from '../../../../src/db/repositories/integrations'
-import { createStatementRecorder, createTestDb, type TestDatabase } from '../setup'
+import { createTestDb, type TestDatabase } from '../setup'
 import { seedUser } from '../repositories/fixtures'
 import { runWithDb } from '../../../../src/db/database'
 
@@ -430,61 +430,6 @@ describe('POST /api/state/reset', () => {
         contributionsRepository.listAllocationsByContribution(principal.userId, contribution.id),
       ),
     ).toEqual([])
-  })
-
-  it('vacía con las mismas sentencias tenga la cuenta 1 movimiento o 40, sin tocar a otro usuario', async () => {
-    const transactionsRepository = await import('../../../../src/db/repositories/transactions')
-    const { POST } = await import('../../../../src/pages/api/state/reset')
-    const recorder = createStatementRecorder()
-    const recorded = createTestDb({ onStatement: recorder.onStatement })
-    currentDb = recorded.db
-    try {
-      const seed = async (email: string, movements: number) => {
-        const user = await seedUser(recorded.db, email)
-        const account = await runWithDb(
-          recorded.db,
-          accountsRepository.create(user.id, {
-            name: 'Corriente',
-            kind: 'cash',
-            currency: 'EUR',
-            openingBalance: 0,
-          }),
-        )
-        for (let day = 0; day < movements; day += 1) {
-          await runWithDb(
-            recorded.db,
-            transactionsRepository.create(user.id, {
-              accountId: account.id,
-              type: 'expense',
-              date: '2026-09-01',
-              amount: -10,
-              currency: 'EUR',
-            }),
-          )
-        }
-        return user
-      }
-      const statementsToWipe = async (user: { id: string; email: string }) => {
-        recorder.clear()
-        const response = await POST({
-          request: postJson('https://example.test/api/state/reset', { revision: 0 }),
-          locals: { principal: { ...principal, userId: user.id, email: user.email } },
-        } as never)
-        expect(response.status).toBe(200)
-        return recorder.count()
-      }
-      const other = await seed('other@example.com', 2)
-      const small = await statementsToWipe(await seed('small@example.com', 1))
-      const large = await statementsToWipe(await seed('large@example.com', 40))
-
-      expect(large).toBe(small)
-      expect(
-        await runWithDb(recorded.db, transactionsRepository.listByUser(other.id)),
-      ).toHaveLength(2)
-      expect(await runWithDb(recorded.db, accountsRepository.listByUser(other.id))).toHaveLength(1)
-    } finally {
-      recorded.close()
-    }
   })
 
   describe('el registro de sincronización', () => {

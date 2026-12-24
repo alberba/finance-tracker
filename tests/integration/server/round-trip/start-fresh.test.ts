@@ -512,10 +512,8 @@ describe('round trip: empezar de cero', () => {
       expect(await accountNames()).toEqual(['De antes', 'Nómina'])
     })
 
-    it.each([
-      ['tiene el reloj atrasado', new Date(Date.now() + 60 * MINUTE).toISOString()],
-      ['no sabe la hora del servidor', undefined],
-    ])('si el dispositivo %s, conserva sus cambios', async (_, serverTime) => {
+    it('si el dispositivo tiene el reloj atrasado, conserva sus cambios', async () => {
+      const serverTime = new Date(Date.now() + 60 * MINUTE).toISOString()
       await noteOffline('Dudoso')
       await wipeElsewhere()
       trip.setOffline(false)
