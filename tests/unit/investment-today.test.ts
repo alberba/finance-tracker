@@ -514,6 +514,195 @@ describe('una cuenta que ha vendido sin que nada haya cotizado', () => {
   })
 })
 
+describe('una cuenta sin cierres que mezcla lo que cotiza y lo que no', () => {
+  const plan = (
+    id: string,
+    date: string,
+    units: number,
+    price: number,
+    side?: 'sell' | 'opening',
+  ) => trade(id, date, 'plan', units, price, side)
+  const bought = plan('p1', '2026-01-10', 10, 100)
+  const untitled = (amount: number) => ({
+    ...trade('u1', '2026-01-11', '', 0, 0),
+    amount,
+    instrumentId: undefined,
+  })
+
+  /** Lo que valen hoy el plan, lo que no tiene instrumento y la cuenta, en todas las secciones. */
+  function read(transactions: Transaction[], openingBalance: number, quotes: State['quotes']) {
+    const state = portfolio(
+      {
+        instruments: [{ ...instrument('plan'), provider: undefined }, instrument('etf')],
+        transactions,
+        quotes,
+      },
+      openingBalance,
+    )
+    const investmentToday = buildInvestmentToday(state, { date: TODAY })
+    const { positions, other, value } = investmentToday.accounts.get('broker')!
+    const wealth = buildWealthViewModel(state, 3, 2026, investmentToday)
+    const vm = cover(state, 3)
+    const { investments } = buildNeonDashboardViewModel({
+      state,
+      pending: [],
+      range: '1a',
+      today: TODAY,
+      investmentToday,
+    })
+    const totals = monthTotals(wealth, 3)
+    expect(vm.portfolioValue).toBe(value)
+    expect(totals.investment).toBe(value)
+    expect(investments.value).toBe(formatMoney(value))
+    expect(vm.gain).toBe(value - vm.investedCapital)
+    const [proposal] = buildCloseProposals(state, 3, {
+      unitPrices: quotes.etf ? { etf: { amount: 100, doubtful: false } } : {},
+    })
+    return {
+      plan: positions.find(({ instrumentId }) => instrumentId === 'plan')?.value ?? 0,
+      planGain: positions.find(({ instrumentId }) => instrumentId === 'plan')?.gain ?? 0,
+      other: other.value,
+      value,
+      net: totals.net,
+      gain: vm.gain,
+      close: proposal.value,
+    }
+  }
+
+  it.each([
+    ['tras vender una parte', [bought, plan('p2', '2026-03-05', 5, 150, 'sell')], 0, 500, 0],
+    [
+      'tras venderlo todo y recomprar',
+      [bought, plan('p2', '2026-02-05', 10, 150, 'sell'), plan('p3', '2026-03-05', 5, 120)],
+      0,
+      600,
+      0,
+    ],
+    [
+      'con saldo inicial en dinero',
+      [bought, plan('p2', '2026-03-05', 5, 150, 'sell')],
+      400,
+      500,
+      400,
+    ],
+    [
+      'con saldo inicial explicado por una apertura',
+      [plan('p0', '2026-01-01', 10, 80, 'opening'), plan('p2', '2026-03-05', 5, 150, 'sell')],
+      900,
+      450,
+      0,
+    ],
+    [
+      'con títulos sin apuntar, del saldo inicial',
+      [plan('p2', '2026-03-05', 5, 150, 'sell')],
+      1000,
+      0,
+      250,
+    ],
+    ['con dinero retirado sin instrumento', [bought, untitled(-200)], 0, 800, 0],
+  ])('%s, comprar lo que cotiza solo suma lo comprado', (_, transactions, balance, own, other) => {
+    const buyEtf = trade('e1', '2026-03-10', 'etf', 1, 100)
+    const before = read(transactions, balance, {})
+    const after = read([...transactions, buyEtf], balance, { etf: quote('etf', 100) })
+    // La cotización aún no ha llegado: vale lo que costó.
+    const waiting = read([...transactions, buyEtf], balance, {})
+
+    expect(before).toMatchObject({ plan: own, other, value: own + other })
+    expect(after).toEqual({
+      ...before,
+      value: before.value + 100,
+      close: before.value + 100,
+    })
+    expect(waiting).toEqual({ ...after, close: null })
+  })
+
+  it.each([
+    [
+      'lo que cotiza ya vendido',
+      [
+        bought,
+        plan('p2', '2026-03-05', 5, 150, 'sell'),
+        trade('e1', '2026-03-10', 'etf', 1, 100),
+        trade('e2', '2026-03-11', 'etf', 1, 100, 'sell'),
+      ],
+      500,
+    ],
+    [
+      'lo que no cotiza vendido con mucha ganancia y recomprado',
+      [
+        bought,
+        plan('p2', '2026-02-05', 10, 300, 'sell'),
+        plan('p3', '2026-03-05', 5, 120),
+        trade('e1', '2026-03-10', 'etf', 1, 100),
+        trade('e2', '2026-03-11', 'etf', 1, 100, 'sell'),
+      ],
+      600,
+    ],
+    [
+      'lo que cotiza aún sin precio',
+      [bought, plan('p2', '2026-03-05', 5, 150, 'sell'), trade('e1', '2026-03-10', 'etf', 1, 100)],
+      600,
+    ],
+  ])('con %s, cerrar con el campo vacío guarda el valor de hoy', (_, transactions, value) => {
+    const state = portfolio({
+      instruments: [{ ...instrument('plan'), provider: undefined }, instrument('etf')],
+      quotes: {},
+      transactions,
+    })
+    const investmentToday = buildInvestmentToday(state, { date: TODAY })
+    const { groups } = buildWealthViewModel(state, 3, 2026, investmentToday)
+    const saved = closingEdits(groups, () => undefined)!.find(({ id }) => id === 'broker')!.value!
+
+    expect(brokerToday(state).value).toBe(value)
+    expect(saved).toBe(value)
+    expect(brokerToday({ ...state, wealthSnapshots: [close(3, saved)] }).value).toBe(value)
+  })
+
+  it('con un cierre anterior, lo que no cotiza sigue saliendo del cierre', () => {
+    const state = portfolio({
+      instruments: [{ ...instrument('plan'), provider: undefined }, instrument('etf')],
+      quotes: { etf: quote('etf', 100) },
+      transactions: [
+        bought,
+        plan('p2', '2026-03-05', 5, 150, 'sell'),
+        trade('e1', '2026-03-10', 'etf', 1, 100),
+      ],
+      wealthSnapshots: [close(2, 1000)],
+    })
+
+    expect(brokerToday(state).value).toBe(1000 - 750 + 100)
+  })
+})
+
+describe('la lista «Lo que tienes» de un año pasado sin cerrar', () => {
+  it.each([
+    ['vende una parte de lo que cotiza', 'vwce', 5, 250],
+    ['vende todo lo que cotiza', 'vwce', 10, -500],
+    ['vende una parte de lo que no cotiza', 'plan', 5, 250],
+  ])('%s: cuadra con el total', (_, id, sold, value) => {
+    const state = portfolio({
+      year: 2025,
+      instruments: [instrument('vwce'), { ...instrument('plan'), provider: undefined }],
+      transactions: [
+        trade('t1', '2025-01-10', id, 10, 100),
+        trade('t2', '2025-03-10', id, sold, 150, 'sell'),
+      ],
+    })
+    const wealth = buildWealthViewModel(
+      state,
+      12,
+      2025,
+      buildInvestmentToday(state, { date: TODAY }),
+    )
+
+    expect(monthTotals(wealth, 12).investment).toBe(value)
+    expect(holdings(wealth, 12)[1]).toMatchObject({
+      total: formatMoney(value),
+      rows: [{ amount: value }],
+    })
+  })
+})
+
 describe('línea temporal de la cuenta', () => {
   const nov2025 = trade('t1', '2025-11-10', 'vwce', 10, 100)
   const opening = trade('t1', '2026-02-10', 'vwce', 10, 50, 'opening')
