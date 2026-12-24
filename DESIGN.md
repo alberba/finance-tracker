@@ -247,7 +247,7 @@ La barra de estado, la de gestos y el marco del dispositivo que dibujan los artb
 
 **Role:** confirmar lo hecho y ofrecer revertirlo
 
-Caja de 52px de alto como mínimo, radio 14px, fondo `--color-text` y texto `--color-bg` (invertido), a 16px de los bordes laterales y a 96px del inferior (16px por encima de la barra), con `box-shadow: 0 12px 30px -10px oklch(0% 0 none / 0.6)`. Texto de 15px, peso 700; a la derecha, «Deshacer» como botón de texto de 44px de alto mínimo, peso 800, en `color-mix(in oklch, var(--color-accent), black 30%)`. Dura 4s. Entra desde 16px por debajo con `opacity` y `transform` en 260ms y sale por el mismo sitio 8px más abajo.
+Caja de 52px de alto como mínimo, radio 14px, fondo `--color-text` y texto `--color-bg` (invertido), a 16px de los bordes laterales y a 96px del inferior (16px por encima de la barra), con `box-shadow: 0 12px 30px -10px oklch(0% 0 none / 0.6)`. Texto de 15px, peso 700; a la derecha, «Deshacer» como botón de texto de 44px de alto mínimo, peso 800, en `color-mix(in oklch, var(--color-accent), black 30%)`. Dura 10s, que no corren mientras tenga el foco o el puntero encima y vuelven a empezar al soltarlo. Entra desde 16px por debajo con `opacity` y `transform` en 260ms y sale por el mismo sitio 8px más abajo.
 
 ### Franja de aviso
 

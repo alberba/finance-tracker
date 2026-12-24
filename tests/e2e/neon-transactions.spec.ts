@@ -168,9 +168,16 @@ test.describe('Movimientos', () => {
       page,
       (command) => command.action === 'remove' && command.entityType === 'transaction',
     )
+    await page.clock.install()
     await detail(page, 'e2e-borrar').getByRole('button', { name: 'Eliminar' }).click()
     const notice = page.locator('[data-undo-toast]')
     await expect(notice).toContainText('Movimiento eliminado: e2e-borrar')
+    await expect(detail(page, 'e2e-borrar')).toBeHidden()
+    const undo = notice.getByRole('button', { name: 'Deshacer' })
+    await undo.focus()
+    await expect(undo).toBeFocused()
+    await page.clock.fastForward(30_000)
+    await expect(undo).toBeFocused()
     await expect(row(page, 'e2e-borrar')).toHaveCount(0)
     await removed
 
@@ -181,7 +188,7 @@ test.describe('Movimientos', () => {
         command.entityType === 'transaction' &&
         command.data.description === 'e2e-borrar',
     )
-    await notice.getByRole('button', { name: 'Deshacer' }).click()
+    await undo.click()
     await expect(notice).toBeHidden()
     await expect(row(page, 'e2e-borrar')).toBeVisible()
     await restored
