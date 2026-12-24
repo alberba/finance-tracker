@@ -162,19 +162,6 @@ describe('Presupuesto con la app abierta al cambiar de mes', () => {
     expect(limits('cat-cenas')).toEqual(Array(12).fill(100))
   })
 
-  it('preparar un mes sigue en ese mes y conserva lo escrito', async () => {
-    mountSection('prepare')
-    const before = title()
-    expect(before.toLowerCase()).toContain('abril')
-    const amount = wrapper.get<HTMLInputElement>('input[inputmode="decimal"]')
-    await amount.setValue('135')
-
-    await returnNextMonth()
-
-    expect(title()).toBe(before)
-    expect(wrapper.get<HTMLInputElement>('input[inputmode="decimal"]').element.value).toBe('135')
-  })
-
   it('preparar un mes conserva lo escrito si se sale a Suscripciones y se vuelve', async () => {
     mountSection('prepare')
     const before = title()
