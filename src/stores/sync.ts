@@ -327,6 +327,8 @@ export const useSyncStore = defineStore('sync', () => {
   const unqueuedRows = new Set<ShownRows>()
   /** Rows the server already had under another id: what still names them by ours goes there. */
   const adoptedIds = new Map<string, string>()
+  /** The State was last left over a queue with work: another tab may send it and have it rejected. */
+  let showsQueued = false
   let onReadable: (() => void) | null = null
   /** This page shows the device's copy and has not heard from the server yet. */
   const startupPending = shallowRef(false)
@@ -561,6 +563,7 @@ export const useSyncStore = defineStore('sync', () => {
       // The projection already normalized this state once; installing it
       // must not normalize it again (#605).
       financialStateStore.replaceState(nextState)
+      showsQueued = pending.length > 0
     })
   }
 
@@ -859,6 +862,7 @@ export const useSyncStore = defineStore('sync', () => {
     resetLinkTargets()
     unqueuedRows.clear()
     adoptedIds.clear()
+    showsQueued = false
     readModel = null
     readModelEtag = null
     initialized = false
@@ -1985,9 +1989,8 @@ export const useSyncStore = defineStore('sync', () => {
       })
       // A long queue rebuilds the State once, with its last batch.
       const moreToSend = (yield* peekBatch(1)).length > 0
-      if (readModel && !(moreToSend && confirmShownMovements(batch, body.results))) {
-        yield* renderReadModel()
-      }
+      if (moreToSend && confirmShownMovements(batch, body.results)) showsQueued = true
+      else if (readModel) yield* renderReadModel()
       yield* refreshIntentState().pipe(Effect.orElseSucceed(() => undefined))
       // The cursor deliberately does NOT move here (audit §5.3). `body.revision`
       // is the user's *global* revision after this batch, which includes changes
@@ -2102,6 +2105,8 @@ export const useSyncStore = defineStore('sync', () => {
         }
         hasMore = body.hasMore === true
       } while (hasMore)
+      // Another tab emptied the queue; what the server rejected there comes in no change.
+      if (showsQueued && (yield* peekBatch(1)).length === 0) yield* renderReadModel()
     })
   }
 

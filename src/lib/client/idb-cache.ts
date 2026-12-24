@@ -315,7 +315,7 @@ interface RevisionRow {
   savedAs?: string
 }
 
-/** Models this tab stored without an `ETag`, by the save that wrote them. */
+/** Models this tab stored, by the save that wrote them. */
 const savedAs = new WeakMap<SyncBootstrap, string>()
 
 /**
@@ -420,7 +420,7 @@ export const saveReadModel = (
       meta.put({ key: SHAPE_VERSION_KEY, value: READ_MODEL_SHAPE_VERSION })
     }
     await done
-    if (stored === model && etag === null) savedAs.set(model, save)
+    if (stored === model) savedAs.set(model, save)
     return stored
   })
 

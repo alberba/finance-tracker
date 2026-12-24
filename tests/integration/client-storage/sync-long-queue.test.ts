@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { setActivePinia } from 'pinia'
+import { getActivePinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { watch } from 'vue'
 
@@ -51,8 +51,11 @@ describe('una cola larga de movimientos', () => {
   let rows: Map<string, Row>
   let received: Command[][]
   let release: Array<() => void>
-  /** The one movement whose removal the server rejects. */
+  /** The one movement whose changes the server rejects. */
   let inUse: string | null
+  let changes: Array<{ revision: number; [field: string]: unknown }>
+  let networkDown: boolean
+  let userId = ''
   let users = 0
 
   beforeEach(async () => {
@@ -77,6 +80,8 @@ describe('una cola larga de movimientos', () => {
     received = []
     release = []
     inUse = null
+    changes = []
+    networkDown = false
     vi.stubGlobal('navigator', { onLine: true })
     vi.stubGlobal(
       'fetch',
@@ -84,15 +89,25 @@ describe('una cola larga de movimientos', () => {
         if (url === '/api/bootstrap') {
           return Response.json({ ...BOOTSTRAP, transactions: [...rows.values()] })
         }
-        if (url !== '/api/sync') return Response.json({ revision: 1, changes: [] })
+        if (url !== '/api/sync') {
+          const since = Number(new URL(url, 'http://test').searchParams.get('since'))
+          return Response.json({
+            revision: 1 + changes.length,
+            changes: changes.filter(({ revision }) => revision > since),
+          })
+        }
+        if (networkDown) throw new TypeError('sin red')
         const { commands } = JSON.parse(String(init?.body)) as { commands: Command[] }
         received.push(commands)
         await new Promise<void>((resolve) => release.push(resolve))
         const results = commands.map(({ commandId, action, entityId, baseVersion, patch }) => {
           const row = rows.get(entityId)!
+          if (entityId === inUse) return { commandId, status: 'rejected', message: 'En uso' }
+          const revision = 2 + changes.length
+          const change = { revision, entityType: 'transaction', entityId }
           if (action === 'remove') {
-            if (entityId === inUse) return { commandId, status: 'rejected', message: 'En uso' }
             rows.delete(entityId)
+            changes.push({ ...change, changeType: 'remove', payload: null })
             return { commandId, status: 'applied', entityId }
           }
           if (row.version !== baseVersion) {
@@ -100,12 +115,14 @@ describe('una cola larga de movimientos', () => {
           }
           const entity = { ...row, ...patch, version: row.version + 1 }
           rows.set(entityId, entity)
+          changes.push({ ...change, changeType: 'update', payload: JSON.stringify(entity) })
           return { commandId, status: 'applied', entityId, entity }
         })
-        return Response.json({ results, revision: 1, halted: false })
+        return Response.json({ results, revision: 1 + changes.length, halted: false })
       }),
     )
-    await useSyncStore().init(`long-queue-${(users += 1)}`)
+    userId = `long-queue-${(users += 1)}`
+    await useSyncStore().init(userId)
   })
 
   afterEach(async () => {
@@ -125,6 +142,15 @@ describe('una cola larga de movimientos', () => {
     release[number - 1]!()
   }
   const shown = (id: string) => useFinancialStateStore().transactions.find((row) => row.id === id)
+
+  async function otherTab(): Promise<ReturnType<typeof useSyncStore>> {
+    const mine = getActivePinia()!
+    setActivePinia(createTestPinia())
+    const other = useSyncStore()
+    await other.init(userId)
+    setActivePinia(mine)
+    return other
+  }
 
   it('reconstruye el estado una sola vez y acaba con todas las versiones nuevas', async () => {
     moveTo('home', [...rows.keys()])
@@ -183,5 +209,67 @@ describe('una cola larga de movimientos', () => {
     await batchSent(2)
 
     expect(useFinancialStateStore().transactions.map(({ id }) => id)).toEqual(['t01'])
+  })
+
+  it('los reintentos sin red no reconstruyen el estado mientras quede cola', async () => {
+    moveTo('home', [...rows.keys()].slice(0, 6))
+    await batchSent(1)
+    networkDown = true
+    release[0]!()
+    await vi.waitFor(() => expect(useSyncStore().syncStatus).toBe('error'))
+    const before = useFinancialStateStore().state
+
+    await useSyncStore().syncNow()
+
+    expect(useSyncStore().revision).toBe(6)
+    expect(useFinancialStateStore().state).toBe(before)
+  })
+
+  it.each([
+    ['la edición', (ids: string[]) => moveTo('home', ids)],
+    ['el borrado', (ids: string[]) => void useMovementsStore().deleteTransactions(ids)],
+  ])('el rechazo que recibe otra pestaña deshace aquí %s', async (_name, change) => {
+    const mine = useSyncStore()
+    const financial = useFinancialStateStore()
+    const other = await otherTab()
+    inUse = 't06'
+    change([...rows.keys()].slice(0, 6))
+    await batchSent(1)
+    networkDown = true
+    release[0]!()
+    await vi.waitFor(() => expect(mine.syncStatus).toBe('error'))
+    // Las novedades propias llegan antes de que la otra pestaña envíe lo que falta.
+    await mine.syncNow()
+    networkDown = false
+    const sent = other.syncNow()
+    await answerBatch(2)
+    await sent
+    await mine.syncNow()
+
+    expect(financial.transactions.find(({ id }) => id === 't06')).toMatchObject({
+      categoryId: 'food',
+      version: 1,
+    })
+    await other.dispose()
+  })
+
+  it('el rechazo que recibe otra pestaña deshace lo que esta página abrió ya en cola', async () => {
+    inUse = 't06'
+    networkDown = true
+    moveTo('home', ['t06'])
+    await vi.waitFor(() => expect(useSyncStore().syncStatus).toBe('error'))
+    await useSyncStore().dispose()
+    setActivePinia(createTestPinia())
+    await useSyncStore().init(userId)
+    expect(shown('t06')).toMatchObject({ categoryId: 'home' })
+
+    networkDown = false
+    const opened = otherTab()
+    await answerBatch(1)
+    const other = await opened
+    await useSyncStore().syncNow()
+
+    expect(shown('t06')).toMatchObject({ categoryId: 'food' })
+    await other.dispose()
   })
 })
