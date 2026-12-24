@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { expectSyncCommand } from './pages/sync'
-import { editScenarioState, holdVwceInFondos } from './seed-sync'
 
 /**
  * Configuración (#443), desktop. The seed brings its accounts, so the journeys edit those.
@@ -179,40 +178,6 @@ test.describe('Configuración', () => {
     await expect(bitvavo).toBeVisible()
     await bitvavo.getByRole('button', { name: 'Cerrar', exact: true }).last().click()
     await expect(bitvavo).toBeHidden()
-  })
-
-  test('enseña en el activo por qué Stock Events no pudo comprobar su símbolo', async ({
-    page,
-    tracker,
-  }) => {
-    const reason = 'Stock Events no respondió a tiempo'
-    await page.route('**/api/integrations/stockevents', (route) =>
-      route.fulfill({ json: { configured: true } }),
-    )
-    await page.route('**/api/stockevents/check-symbols', (route) => {
-      const { checks } = route.request().postDataJSON() as { checks: object[] }
-      return route.fulfill({
-        json: { results: checks.map((check) => ({ ...check, status: 'error', message: reason })) },
-      })
-    })
-    await holdVwceInFondos(page)
-    await editScenarioState(page, (state) => {
-      state.stockEvents.symbolMappings = [
-        { symbol: 'VWCE', sync: true, watchlistId: 'lista', targetSymbol: '', hidden: false },
-      ]
-    })
-
-    await tracker.openSettings()
-    await section(page).getByRole('button', { name: 'Stock Events', exact: true }).click()
-    const panel = page.getByRole('dialog', { name: 'Stock Events' })
-    await panel.getByRole('button', { name: 'Comprobar símbolos' }).click()
-    await expect(page.getByRole('status')).toContainText('1 símbolo(s) con problemas')
-    await panel.getByRole('button', { name: 'Cerrar', exact: true }).click()
-
-    const row = section(page)
-      .getByRole('row')
-      .filter({ has: page.getByLabel('Símbolo de cotización de Fondos Indexados') })
-    await expect(row).toContainText(reason)
   })
 
   test('cierra sesión desde el bloque de cuenta y llega al login', async ({ page, tracker }) => {

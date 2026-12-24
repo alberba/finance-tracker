@@ -121,7 +121,7 @@ function add(): void {
               class="bg-accent size-2 shrink-0 rounded-full"
               aria-hidden="true"
             />
-            <span class="min-w-0">{{ row.sync }}</span>
+            <span class="min-w-0 wrap-anywhere">{{ row.sync }}</span>
           </span>
           <span role="cell" class="min-w-0">
             <NeonSettingsField
