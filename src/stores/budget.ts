@@ -5,10 +5,10 @@ import { computed } from 'vue'
 import { useToast } from '../composables/useToast'
 import { useToday } from '../composables/useToday'
 import { buildBudgetViewModel } from '../domain/budget/view-model'
-import { plannedAmount, upsertBudgetCell } from '../lib/budget-cells'
+import { budgetCellKey, plannedAmount, upsertBudgetCell } from '../lib/budget-cells'
 import { categoriesOfKind, categoryNameOf } from '../lib/categories'
-import { publishBudgetCellSet } from '../lib/client/budget-write'
-import type { Category } from '../scripts/types'
+import { publishBudgetCells, publishBudgetCellSet } from '../lib/client/budget-write'
+import type { BudgetCell, Category } from '../scripts/types'
 import { round2 } from '../scripts/utils'
 import { useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
@@ -25,63 +25,62 @@ export const useBudgetStore = defineStore('budget', () => {
     return categoriesOfKind(financialStateStore.state.categories, type)
   }
 
-  function syncMonths(categoryId: string, year: number, amounts: Map<Month, number>): void {
-    if (!amounts.size || !categoryId) return
-    const currency = financialStateStore.currency
-    void (async () => {
-      // Addressed by the cell's own natural key — category, explicit year,
-      // month (ADR 0001; audit §4.4): the intention carries its year, so
-      // editing another year's cell never depends on the active year. The
-      // category id is the one the cell already carries (#624); its create,
-      // if still landing in the queue, is awaited inside the intention so
-      // the cell does not overtake it.
-      for (const [month, amount] of amounts) {
-        await useSyncStore().runIntention(
-          publishBudgetCellSet(categoryId, year, month, amount, currency),
-          undefined,
-        )
-      }
-    })()
-  }
-
   /** Fixes one cell's amount: the year travels in the intention (#609). */
   function updateBudgetValue(categoryId: string, year: number, month: Month, value: number): void {
-    const amount = round2(value)
+    const cell = { categoryId, year, month, amount: round2(value) }
     financialStateStore.commitState((draft) => {
-      draft.budgetCells = upsertBudgetCell(draft.budgetCells, { categoryId, year, month, amount })
+      draft.budgetCells = upsertBudgetCell(draft.budgetCells, cell)
     })
-    syncMonths(categoryId, year, new Map([[month, amount]]))
+    // Addressed by the cell's own natural key — category, explicit year,
+    // month (ADR 0001; audit §4.4): the intention carries its year, so
+    // editing another year's cell never depends on the active year. The
+    // category id is the one the cell already carries (#624); its create,
+    // if still landing in the queue, is awaited inside the intention so
+    // the cell does not overtake it.
+    void useSyncStore().publishShown(
+      'budgetCells',
+      [budgetCellKey(categoryId, year, month)],
+      publishBudgetCellSet(categoryId, year, month, cell.amount, financialStateStore.currency),
+      undefined,
+    )
   }
 
   /**
-   * One category's twelve months of a year at once: one commit, a sync per
-   * month that changed. `plan` is indexed from January (month 1 at index 0).
+   * Whole-year plans of several categories at once: one commit, and the months that changed queued
+   * together. `plan` is indexed from January (month 1 at index 0). With `onlyIfMissing`, a month
+   * another device already wrote keeps its amount.
    */
-  function saveBudgetPlan(
-    categoryId: string,
+  function saveBudgetPlans(
+    plans: readonly { categoryId: string; plan: readonly number[] }[],
     year: number,
-    plan: readonly number[],
-    { notify = true }: { notify?: boolean } = {},
+    options: { onlyIfMissing?: boolean } = {},
   ): void {
-    const changed = new Map<Month, number>()
+    const cells: BudgetCell[] = []
     financialStateStore.commitState((draft) => {
-      for (const month of ALL_MONTHS) {
-        const amount = round2(atMonth(plan, month) ?? 0)
-        if (plannedAmount(draft.budgetCells, categoryId, year, month) === amount) continue
-        draft.budgetCells = upsertBudgetCell(draft.budgetCells, {
-          categoryId,
-          year,
-          month,
-          amount,
-        })
-        changed.set(month, amount)
+      for (const { categoryId, plan } of plans) {
+        for (const month of ALL_MONTHS) {
+          const amount = round2(atMonth(plan, month) ?? 0)
+          if (plannedAmount(draft.budgetCells, categoryId, year, month) === amount) continue
+          const cell = { categoryId, year, month, amount }
+          draft.budgetCells = upsertBudgetCell(draft.budgetCells, cell)
+          cells.push(cell)
+        }
       }
     })
-    syncMonths(categoryId, year, changed)
-    if (notify) {
-      const name = categoryNameOf(financialStateStore.state.categories, categoryId)
-      showToast(`Plan de ${name} guardado.`)
-    }
+    if (!cells.length) return
+    void useSyncStore().publishShown(
+      'budgetCells',
+      cells.map((cell) => budgetCellKey(cell.categoryId, cell.year, cell.month)),
+      publishBudgetCells(cells, financialStateStore.currency, options),
+      undefined,
+    )
+  }
+
+  /** One category's twelve months of a year (`saveBudgetPlans`), confirmed with a toast. */
+  function saveBudgetPlan(categoryId: string, year: number, plan: readonly number[]): void {
+    saveBudgetPlans([{ categoryId, plan }], year)
+    const name = categoryNameOf(financialStateStore.state.categories, categoryId)
+    showToast(`Plan de ${name} guardado.`)
   }
 
   return {
@@ -89,5 +88,6 @@ export const useBudgetStore = defineStore('budget', () => {
     getCategoriesForType,
     updateBudgetValue,
     saveBudgetPlan,
+    saveBudgetPlans,
   }
 })
