@@ -128,7 +128,16 @@ export function useMonthClose() {
     showToast(
       wasClosed ? `Cambios de ${monthLower.value} guardados.` : `${monthName.value} cerrado.`,
     )
-    // The button that had the focus is gone.
+    focusTitle()
+  }
+
+  function discard(): void {
+    edit.discard()
+    focusTitle()
+  }
+
+  /** For an action whose button goes away with it. */
+  function focusTitle(): void {
     void nextTick(() =>
       document.getElementById('wealth-close-title')?.focus({ preventScroll: true }),
     )
@@ -174,6 +183,8 @@ export function useMonthClose() {
     table,
     history,
     close,
+    discard,
+    focusTitle,
     pick,
     stepMonth,
   }

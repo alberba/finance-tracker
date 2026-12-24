@@ -37,6 +37,8 @@ const {
   action,
   history,
   close,
+  discard,
+  focusTitle,
   pick,
   stepMonth,
 } = useMonthClose()
@@ -55,6 +57,7 @@ const SWATCH: Record<AccountKind, string> = {
 function open(month: Month): void {
   pick(month)
   monthsView.value = 'close'
+  focusTitle()
 }
 </script>
 
@@ -212,7 +215,7 @@ function open(month: Month): void {
               data-close-status
               >{{ action.text }}</span
             >
-            <NeonButton v-if="changes > 0" class="flex-none" @click="edit.discard">
+            <NeonButton v-if="changes > 0" class="flex-none" @click="discard">
               Descartar
             </NeonButton>
           </div>

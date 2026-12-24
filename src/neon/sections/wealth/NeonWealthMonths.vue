@@ -34,6 +34,7 @@ const {
   action,
   table,
   close,
+  discard,
   pick,
   stepMonth,
 } = useMonthClose()
@@ -175,7 +176,7 @@ const SWATCH: Record<AccountKind, string> = {
             >{{ action.text }}</span
           >
           <div class="gap-sibling flex items-center">
-            <NeonButton v-if="changes > 0" @click="edit.discard">Descartar</NeonButton>
+            <NeonButton v-if="changes > 0" @click="discard">Descartar</NeonButton>
             <NeonButton
               v-if="action.label"
               variant="primary"

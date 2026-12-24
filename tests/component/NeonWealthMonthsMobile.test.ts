@@ -3,6 +3,7 @@ import { Effect } from 'effect'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
+import NeonWealthMonths from '../../src/neon/sections/wealth/NeonWealthMonths.vue'
 import NeonWealthMonthsMobile from '../../src/neon/sections/wealth/NeonWealthMonthsMobile.vue'
 import { useNeonWealthScreens } from '../../src/neon/sections/wealth/wealth-screens'
 import type { WealthSnapshot } from '../../src/scripts/types'
@@ -89,7 +90,10 @@ async function openHistory(wealthSnapshots: WealthSnapshot[]) {
   const wrapper = mount(NeonWealthMonthsMobile, { global: { plugins: [pinia] } })
   await vi.advanceTimersByTimeAsync(0)
   const text = (selector: string) => wrapper.get(selector).text().replace(/\s/g, ' ')
+  const table = mount(NeonWealthMonths, { global: { plugins: [pinia] } }).get('[role="table"]')
   return {
+    // The net worth from January to April, on the desktop table.
+    desktop: table.findAll('[role="row"]:last-child [role="cell"]').map((cell) => cell.text()),
     net: text('[data-wealth-net]'),
     april: wrapper.get('button[aria-label^="Abril"]').attributes('aria-label'),
     march: wrapper.get('button[aria-label^="Marzo"]').attributes('aria-label'),
@@ -97,10 +101,11 @@ async function openHistory(wealthSnapshots: WealthSnapshot[]) {
 }
 
 it('el mes en curso sin cerrar vale en el historial lo mismo que arriba, a mercado', async () => {
-  const { net, april, march } = await openHistory([])
+  const { net, april, march, desktop } = await openHistory([])
   expect(net).toBe('1.300,00 €')
   expect(april).toBe('Abril, sin cerrar: 1.300,00\u00a0€')
   expect(march).toBe('Marzo, sin cerrar: 1.000,00\u00a0€')
+  expect(desktop).toEqual(['1.000', '1.000', '1.000', '1.300'])
 })
 
 it('el mes en curso ya cerrado enseña en el historial el saldo con el que se cerró', async () => {

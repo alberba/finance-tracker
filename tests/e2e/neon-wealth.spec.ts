@@ -167,6 +167,10 @@ test.describe('Cerrar un mes anterior', () => {
     await expect(section(page).getByRole('heading', { name: 'Cerrar noviembre' })).toBeVisible()
     await expect(next).not.toHaveAttribute('aria-disabled', 'true')
 
+    await section(page).getByRole('textbox', { name: 'Saldo de Revolut en noviembre' }).fill('1')
+    await section(page).getByRole('button', { name: 'Descartar' }).click()
+    await expect(section(page).getByRole('heading', { name: 'Cerrar noviembre' })).toBeFocused()
+
     await section(page).getByRole('button', { name: 'Cerrar noviembre' }).click()
     await expect(page.getByRole('status').filter({ hasText: 'Noviembre cerrado.' })).toBeVisible()
     await expect(status(page)).toHaveText('Noviembre cerrado')
