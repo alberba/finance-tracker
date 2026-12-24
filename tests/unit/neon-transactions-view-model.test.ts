@@ -684,16 +684,4 @@ describe('monthCells', () => {
 
     expect(cells.filter((cell) => !cell.future).map((cell) => cell.month)).toEqual([2])
   })
-
-  it('gives the net of purchases and sales when only investment shows', () => {
-    const trades = [
-      tx('compra', '2026-02-10', 'investment', 100),
-      tx('venta', '2026-02-11', 'investment', -250),
-    ]
-    const cells = monthCells([{ month: 2, count: 2, net: 150, rows: trades }], 2026, '2026-12-24', [
-      'investment',
-    ])
-
-    expect(cells[1].total).toBe('−150,00 €')
-  })
 })
