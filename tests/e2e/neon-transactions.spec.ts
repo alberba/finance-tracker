@@ -196,7 +196,8 @@ test.describe('Movimientos', () => {
     )
     await tracker.transactionSearch.fill('e2e-tanda')
     await expect(tracker.transactionRows).toHaveCount(100)
-    await expect(month(page, 'Marzo 2026')).toContainText('130 movimientos')
+    const filterSummary = section(page).getByRole('complementary', { name: 'Resumen del filtro' })
+    await expect(filterSummary).toContainText('130 movimientos')
 
     await ledger(page)
       .getByRole('button', { name: /^Seleccionar / })

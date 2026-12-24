@@ -8,7 +8,7 @@ import type { AmountTone, LedgerMonthView } from './registry-view-model'
 import NeonButton from '../../ui/NeonButton.vue'
 
 // The registry's ledger (DESIGN.md, «Fila de libro mayor»): one card per month
-// shown, its rows grouped by day with the day's net. `flat` is the phone
+// shown, its rows grouped by day, with the net of the days with several. `flat` is the phone
 // (DESIGN.md, «Movimientos en móvil»): no card, edge to edge, and each day's
 // label stays under the top bar while its rows scroll, without the net. Each row is a button that
 // opens the movement's detail; the open one carries the selected inset line.
@@ -121,7 +121,7 @@ const CHIP_TONE: Record<string, string> = {
           {{ month.title }}
         </h2>
         <p class="text-muted text-[14px] font-bold">
-          {{ month.count }} · neto
+          <span class="sr-only">Neto </span>
           <span class="font-display font-semibold whitespace-nowrap tabular-nums">{{
             month.net
           }}</span>
@@ -140,7 +140,7 @@ const CHIP_TONE: Record<string, string> = {
           <span class="text-muted text-label tracking-label font-extrabold uppercase">
             {{ day.label }}
           </span>
-          <span v-if="!flat" class="text-muted text-[14px] font-bold whitespace-nowrap">
+          <span v-if="!flat && day.net" class="text-muted text-[14px] font-bold whitespace-nowrap">
             Neto
             <span class="font-display font-semibold tabular-nums">{{ day.net }}</span>
           </span>

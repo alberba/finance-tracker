@@ -128,7 +128,7 @@ describe('ledger', () => {
     expect(dayLabel('2026-10-05', '2026-10-09')).toBe('5 oct')
   })
 
-  it('splits a month by day in its order, with each day net and the month summary', () => {
+  it('splits a month by day in its order, with the net of the days with several movements and the month net', () => {
     const rows = [
       tx('Mercadona', '2026-10-09', 'expense', 64.32),
       tx('MSCI', '2026-10-08', 'investment', 300, { categoryId: 'Inversión' }),
@@ -138,9 +138,9 @@ describe('ledger', () => {
     const [month] = buildLedgerMonths([group(10, rows, 3055.68)], LEDGER)
 
     expect(month.title).toBe('Octubre 2026')
-    expect(month).toMatchObject({ count: '4 movimientos', net: '+3.055,68 €' })
+    expect(month.net).toBe('+3.055,68 €')
     expect(month.days.map((day) => [day.label, day.net, day.rows.length])).toEqual([
-      ['Hoy', '−64,32 €', 1],
+      ['Hoy', '', 1],
       ['Ayer', '+3.120,00 €', 3],
     ])
     expect(month.days[1].rows.map((row) => [row.amount, row.tone])).toEqual([
@@ -152,7 +152,7 @@ describe('ledger', () => {
     expect(month.days[0].rows[0].label).toBe('Mercadona, hoy, −64,32 €')
   })
 
-  it('cuts a long ledger by rows and keeps the counts and nets of the whole', () => {
+  it('cuts a long ledger by rows and keeps the nets of the whole', () => {
     const october = group(
       10,
       [
@@ -168,9 +168,9 @@ describe('ledger', () => {
     const [month, ...rest] = firstRows(months, 2)
 
     expect(rest).toEqual([])
-    expect(month).toMatchObject({ count: '3 movimientos', net: '−6,00 €' })
+    expect(month.net).toBe('−6,00 €')
     expect(month.days.map((day) => [day.net, day.rows.map((row) => row.id)])).toEqual([
-      ['−1,00 €', ['a']],
+      ['', ['a']],
       ['−5,00 €', ['b']],
     ])
     expect(firstRows(months, 4)).toEqual(months)
@@ -204,7 +204,7 @@ describe('filter summary', () => {
     expect(filterSummary(rows, [])).toEqual({
       label: 'Neto del filtro',
       total: '+2.470,00 €',
-      count: '3 movimientos · todos los tipos',
+      count: '3 movimientos',
     })
   })
 
@@ -232,7 +232,7 @@ describe('category breakdown', () => {
         {
           categoryId: 'Casa',
           name: 'Casa',
-          count: 1,
+          count: '1 movimiento',
           amount: '650,00 €',
           share: '65,0 %',
           width: 65,
@@ -240,7 +240,7 @@ describe('category breakdown', () => {
         {
           categoryId: 'Súper',
           name: 'Súper',
-          count: 2,
+          count: '2 movimientos',
           amount: '350,00 €',
           share: '35,0 %',
           width: 35,
@@ -328,7 +328,8 @@ describe('movement detail', () => {
         ]),
       )
       const [month] = buildLedgerMonths([group(10, [purchase], -1873.6)], LEDGER)
-      expect(month.days[0]).toMatchObject({ net: '−1.873,60 €', rows: [{ amount: main }] })
+      expect(month.net).toBe('−1.873,60 €')
+      expect(month.days[0].rows[0].amount).toBe(main)
     },
   )
 

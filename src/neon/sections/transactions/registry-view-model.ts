@@ -238,7 +238,7 @@ export interface LedgerRowView {
 export interface LedgerDayView {
   date: string
   label: string
-  /** The day's net, the figure alone («−112,77 €»); the template adds «Neto». */
+  /** The day's net, the figure alone («−112,77 €»); empty with a single movement, which already says it. */
   net: string
   rows: LedgerRowView[]
 }
@@ -248,8 +248,6 @@ export interface LedgerMonthView {
   key: string
   month: Month
   title: string
-  /** «12 movimientos»; the net goes apart so it can take the figure font. */
-  count: string
   net: string
   days: LedgerDayView[]
 }
@@ -306,13 +304,13 @@ export function buildLedgerMonths(groups: MonthGroup[], context: LedgerContext):
       day.rows.push(ledgerRow(tx, context))
     })
     days.forEach((day) => {
-      day.net = formatSignedMoney(nets.get(day.date) ?? 0, context.currency)
+      if (day.rows.length > 1)
+        day.net = formatSignedMoney(nets.get(day.date) ?? 0, context.currency)
     })
     return {
       key: ledgerMonthKey(context.year, group.month),
       month: group.month,
       title: formatMonthYear(group.month, context.year),
-      count: plural(group.count, 'movimiento', 'movimientos'),
       net: formatSignedMoney(group.net, context.currency),
       days,
     }
@@ -374,8 +372,8 @@ export function filterSummary(
   currency = 'EUR',
 ): FilterSummary {
   const type = chosenType(types)
-  const noun = type ? TYPE_NOUN[type] : 'todos los tipos'
-  const count = `${plural(rows.length, 'movimiento', 'movimientos')} · ${noun}`
+  const all = plural(rows.length, 'movimiento', 'movimientos')
+  const count = type ? `${all} · ${TYPE_NOUN[type]}` : all
   if (!type) {
     const net = round2(rows.reduce((sum, tx) => sum + signedAmount(tx), 0))
     return { label: 'Neto del filtro', total: formatSignedMoney(net, currency), count }
@@ -387,8 +385,8 @@ export function filterSummary(
 export interface BreakdownRow {
   categoryId: string | null
   name: string
-  /** How many movements it sums. */
-  count: number
+  /** «2 movimientos», for the row's accessible name. */
+  count: string
   amount: string
   share: string
   /** Bar width, 0–100. */
@@ -437,7 +435,7 @@ export function categoryBreakdown(
         return {
           categoryId,
           name,
-          count: counts.get(categoryId ?? '') ?? 0,
+          count: plural(counts.get(categoryId ?? '') ?? 0, 'movimiento', 'movimientos'),
           amount: formatMoney(round2(amount), currency),
           share: formatPercent(share, { digits: 1 }),
           width: Math.round(share * 10) / 10,
