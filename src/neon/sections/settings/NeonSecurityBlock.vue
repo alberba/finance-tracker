@@ -66,19 +66,12 @@ const error = computed(() => methods.error.value || sessions.error.value || invi
 </script>
 
 <template>
-  <NeonSettingsBlock
-    v-if="available"
-    id="seguridad"
-    title="Acceso y seguridad"
-    description="Cómo entras, en qué dispositivos estás y quién puede registrarse."
-  >
+  <NeonSettingsBlock v-if="available" id="seguridad" title="Acceso y seguridad">
     <p v-if="error" role="alert" class="text-loss text-note">{{ error }}</p>
     <div class="gap-card grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] items-start">
       <div class="grid min-w-0 content-start" data-settings-methods>
         <h3 :class="SUBTITLE">Métodos de acceso</h3>
-        <p class="text-muted text-note mbe-item">
-          Entras con un código a tu correo verificado o con cualquiera de estos métodos.
-        </p>
+        <p class="text-muted text-note mbe-item">También puedes entrar con un código por correo.</p>
         <div :class="ROW">
           <span class="grid min-w-0">
             <span :class="TITLE">Contraseña</span>
@@ -130,10 +123,7 @@ const error = computed(() => methods.error.value || sessions.error.value || invi
       </div>
 
       <div class="grid min-w-0 content-start" data-settings-sessions>
-        <h3 :class="SUBTITLE">Dispositivos y sesiones</h3>
-        <p class="text-muted text-note mbe-item">
-          Las sesiones caducan tras 30 días de inactividad y se renuevan mientras usas Finanzas.
-        </p>
+        <h3 :class="[SUBTITLE, 'mbe-item']">Dispositivos y sesiones</h3>
         <div v-for="session in sessions.sessions.value" :key="session.id" :class="ROW">
           <span class="grid min-w-0">
             <span :class="TITLE">

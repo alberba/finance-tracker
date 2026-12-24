@@ -24,7 +24,11 @@ export const wipeAllClientData = (userId: string): Effect.Effect<void, ClientSto
       forgetMarket(userId)
       noteBootstrapEtag(userId, null)
     })
-    yield* wipeIdbCache(userId)
-    yield* wipeOutbox(userId)
-    yield* wipeEncryptionKey(userId)
+    // One database that cannot be deleted must not keep the others.
+    const outcomes = yield* Effect.all([
+      Effect.exit(wipeIdbCache(userId)),
+      Effect.exit(wipeOutbox(userId)),
+      Effect.exit(wipeEncryptionKey(userId)),
+    ])
+    for (const outcome of outcomes) yield* outcome
   })

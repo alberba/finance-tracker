@@ -1,7 +1,6 @@
 import { observeReportOutcome } from '../../../lib/client/report-observations'
 import { useToast } from '../../../composables/useToast'
 import { inferInstrumentType } from '../../../domain/investment/symbol-matching'
-import { formatMoney } from '../../../lib/format'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useMarketStore } from '../../../stores/market'
 import type { AccountKind } from '../../../scripts/types'
@@ -30,25 +29,22 @@ interface EntityRef {
 /** The words of each kind, for titles, labels and messages. */
 export const ENTITY_WORDS: Record<
   EntityKind,
-  { one: string; the: string; fresh: string; edit: string; balance: string }
+  { one: string; fresh: string; edit: string; balance: string }
 > = {
   cash: {
     one: 'cuenta',
-    the: 'esta cuenta',
     fresh: 'Nueva cuenta',
     edit: 'Editar cuenta',
     balance: 'Saldo inicial',
   },
   investment: {
     one: 'activo',
-    the: 'este activo',
     fresh: 'Nuevo activo',
     edit: 'Editar activo',
     balance: 'Valor inicial',
   },
   liability: {
     one: 'pasivo',
-    the: 'este pasivo',
     fresh: 'Nuevo pasivo',
     edit: 'Editar pasivo',
     balance: 'Importe inicial',
@@ -127,9 +123,9 @@ export function useEntityActions(kind: EntityKind) {
     const block = settingsStore.entityBlock(row.id)
     if (block) return blockedDeletion(row.name, block)
     return {
-      title: `¿Eliminar ${words.the}?`,
+      title: `¿Eliminar ${row.name}?`,
       confirmLabel: `Eliminar ${words.one}`,
-      message: `${row.name}, con su ${words.balance.toLowerCase()} de ${formatMoney(row.openingBalance)}. No se puede deshacer.`,
+      message: 'No se puede deshacer.',
       run: () => settingsStore.removeEntity(row.id),
     }
   }

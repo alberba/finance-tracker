@@ -10,6 +10,7 @@ import { fetchExchangeRates, fetchMarketQuotes } from '../../src/services/market
 import { ApiClientError } from '../../src/lib/client/api-error'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
 import { useMarketStore } from '../../src/stores/market'
+import { useSyncStore } from '../../src/stores/sync'
 import type { Quote } from '../../src/scripts/types'
 
 vi.mock('../../src/services/market-api', () => ({
@@ -103,6 +104,13 @@ describe('actualización automática de cotizaciones', () => {
 
   it('no consulta el proveedor cuando no hay conexión', async () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    views.push(mount(QuoteView, { global: { plugins: [pinia] } }))
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    expect(fetchMarketQuotes).not.toHaveBeenCalled()
+  })
+
+  it('no consulta el proveedor con la sesión caducada', async () => {
+    useSyncStore().sessionExpired = true
     views.push(mount(QuoteView, { global: { plugins: [pinia] } }))
     await vi.advanceTimersByTimeAsync(5 * 60_000)
     expect(fetchMarketQuotes).not.toHaveBeenCalled()

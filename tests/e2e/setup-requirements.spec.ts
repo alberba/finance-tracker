@@ -65,7 +65,7 @@ test('sin cuentas no se apuntan movimientos, y crear una lo desbloquea', async (
     .getByRole('button', { name: 'Eliminar Cuenta inicial', exact: true })
     .click()
   await page
-    .getByRole('alertdialog', { name: '¿Eliminar esta cuenta?' })
+    .getByRole('alertdialog', { name: '¿Eliminar Cuenta inicial?' })
     .getByRole('button', { name: 'Eliminar cuenta', exact: true })
     .click()
   await tracker.openTransactions()

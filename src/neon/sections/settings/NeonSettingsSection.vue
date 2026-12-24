@@ -68,7 +68,9 @@ const assetRows = computed(() => assetsTable(assets.value, priceSource))
 const liabilities = computed(() =>
   liabilitiesTable(accountsOfKind(state.value.accounts, 'liability')),
 )
-const rules = computed(() => rulesTable(recurringStore.rules, state.value.accounts))
+const rules = computed(() =>
+  rulesTable(recurringStore.rules, state.value.accounts, state.value.categories),
+)
 const counts = computed(() => partCounts({ ...state.value, recurringRules: recurringStore.rules }))
 const alerts = computed(() => alertsLabel(assetRows.value.alerts))
 
@@ -173,21 +175,13 @@ function confirmDeletion(): void {
       v-if="desktopFrame"
       class="gap-x-card gap-y-group flex flex-wrap items-end justify-between"
     >
-      <div class="gap-item grid min-w-0">
-        <p class="text-muted text-label tracking-label font-sans font-extrabold uppercase">
-          Datos maestros
-        </p>
-        <h1
-          id="settings-title"
-          tabindex="-1"
-          class="font-display text-[clamp(30px,3.2cqi,44px)] leading-[1.1] font-bold tracking-[-0.03em] outline-none"
-        >
-          Configuración
-        </h1>
-        <p class="text-soft text-lede">
-          Cada cuenta, activo y regla con todo lo suyo en un solo sitio.
-        </p>
-      </div>
+      <h1
+        id="settings-title"
+        tabindex="-1"
+        class="font-display text-[clamp(30px,3.2cqi,44px)] leading-[1.1] font-bold tracking-[-0.03em] outline-none"
+      >
+        Configuración
+      </h1>
       <button
         v-if="alerts"
         type="button"

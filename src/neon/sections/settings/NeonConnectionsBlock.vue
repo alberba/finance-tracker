@@ -39,11 +39,7 @@ function onClosed(): void {
 </script>
 
 <template>
-  <NeonSettingsBlock
-    id="conexiones"
-    title="Conexiones"
-    description="Gestiona los servicios conectados a tu tracker."
-  >
+  <NeonSettingsBlock id="conexiones" title="Conexiones">
     <ul
       class="gap-group grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))]"
       aria-label="Servicios conectados"
