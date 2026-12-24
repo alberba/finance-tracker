@@ -67,6 +67,8 @@ export function createStatementRecorder() {
     clear: () => {
       statements = []
     },
+    /** How many statements ran since the last `clear()`. */
+    count: () => statements.length,
     /** The SELECT statements that read `table` since the last `clear()`. */
     selectsFrom: (table: string): ExecutedStatement[] =>
       statements.filter(

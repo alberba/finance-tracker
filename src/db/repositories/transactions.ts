@@ -21,6 +21,7 @@ import {
   toUnitPriceDecimal,
 } from '../../lib/money'
 import type { OperationExchange } from '../../lib/operation'
+import { uuidv7 } from '../../lib/server/uuidv7'
 import {
   investmentTradeDetails,
   movementLinks,
@@ -30,7 +31,9 @@ import {
 } from '../schema'
 import {
   type Db,
+  ROWS_PER_INSERT,
   RejectedCommandError,
+  RejectedRowError,
   assertOwnedReferences,
   assertInstrumentTracked,
   assertInvestmentDestination,
@@ -162,11 +165,12 @@ async function findBySubscriptionChargeSql(
   return row ? toTransactionRow(row) : undefined
 }
 
-async function createSql(
+/** Checks what a new movement points at and returns the destination it is stored with. */
+async function assertNewMovement(
   db: Db,
   userId: string,
   input: CreateTransactionInput,
-): Promise<TransactionRow> {
+): Promise<string | null> {
   await assertOwnedReferences(db, userId, {
     accountId: input.accountId,
     categoryId: input.categoryId,
@@ -189,31 +193,112 @@ async function createSql(
       throw new RejectedCommandError('La inversión necesita su operación e instrumento.')
     }
   }
-  const now = nowIso()
+  return destinationAccountId
+}
+
+function newMovementValues(
+  userId: string,
+  input: CreateTransactionInput,
+  destinationAccountId: string | null,
+  now: string,
+) {
+  return {
+    ...clientIdentity(input.id),
+    userId,
+    accountId: input.accountId,
+    categoryId: input.categoryId ?? null,
+    destinationAccountId,
+    type: input.type,
+    date: input.date,
+    description: input.description ?? null,
+    amountMinor: toMinorUnits(input.amount, input.currency),
+    currency: input.currency,
+    time: input.time ?? null,
+    declared: input.declared ?? false,
+    accountingMonth: input.accountingMonth ?? null,
+    subscriptionId: input.subscriptionId ?? null,
+    subscriptionChargeDate: input.subscriptionChargeDate ?? null,
+    createdAt: now,
+    updatedAt: now,
+  }
+}
+
+async function createSql(
+  db: Db,
+  userId: string,
+  input: CreateTransactionInput,
+): Promise<TransactionRow> {
+  const destinationAccountId = await assertNewMovement(db, userId, input)
   const [row] = await db
     .insert(transactions)
-    .values({
-      ...clientIdentity(input.id),
-      userId,
-      accountId: input.accountId,
-      categoryId: input.categoryId ?? null,
-      destinationAccountId,
-      type: input.type,
-      date: input.date,
-      description: input.description ?? null,
-      amountMinor: toMinorUnits(input.amount, input.currency),
-      currency: input.currency,
-      time: input.time ?? null,
-      declared: input.declared ?? false,
-      accountingMonth: input.accountingMonth ?? null,
-      subscriptionId: input.subscriptionId ?? null,
-      subscriptionChargeDate: input.subscriptionChargeDate ?? null,
-      createdAt: now,
-      updatedAt: now,
-    })
+    .values(newMovementValues(userId, input, destinationAccountId, nowIso()))
     .returning()
   await writeOperation(db, userId, row.id, input.type, input.currency, input.operation)
   return toTransactionRow(row)
+}
+
+/**
+ * Creates many movements with the same rules as {@link create}, and returns
+ * their ids in the order given. Movements that point at the same rows are
+ * checked once, so a backup of thousands does not hold the connection while
+ * it asks the same questions for each.
+ */
+async function createManySql(
+  db: Db,
+  userId: string,
+  inputs: readonly CreateTransactionInput[],
+): Promise<{ id: string }[]> {
+  const first = Date.now() - inputs.length
+  const destinations = new Map<string, string | null>()
+  const trackedInstruments = new Map<string, string>()
+  const movements: (typeof transactions.$inferInsert & { id: string })[] = []
+  const operations: (typeof investmentTradeDetails.$inferInsert)[] = []
+  for (const [index, input] of inputs.entries()) {
+    // The creation time breaks ties between operations of the same day: each keeps its place.
+    const now = new Date(first + index).toISOString()
+    try {
+      const { accountId, categoryId, destinationAccountId, type, currency, operation } = input
+      const checked = JSON.stringify([
+        accountId,
+        categoryId,
+        destinationAccountId,
+        type,
+        !operation,
+      ])
+      let destination = destinations.get(checked)
+      if (destination === undefined) {
+        destination = await assertNewMovement(db, userId, input)
+        destinations.set(checked, destination)
+      }
+      const id = input.id ?? uuidv7()
+      movements.push({ ...newMovementValues(userId, input, destination, now), id })
+      if (!isTrade(type) || !operation) continue
+      const values = operationValues(operation, currency)
+      let instrumentId = trackedInstruments.get(operation.instrumentId)
+      if (!instrumentId) {
+        instrumentId = await assertInstrumentTracked(db, userId, operation.instrumentId)
+        trackedInstruments.set(operation.instrumentId, instrumentId)
+      }
+      operations.push({
+        ...values,
+        instrumentId,
+        userId,
+        transactionId: id,
+        createdAt: now,
+        updatedAt: now,
+      })
+    } catch (error) {
+      if (error instanceof RejectedCommandError) throw new RejectedRowError(error.message, index)
+      throw error
+    }
+  }
+  for (let start = 0; start < movements.length; start += ROWS_PER_INSERT) {
+    await db.insert(transactions).values(movements.slice(start, start + ROWS_PER_INSERT))
+  }
+  for (let start = 0; start < operations.length; start += ROWS_PER_INSERT) {
+    await db.insert(investmentTradeDetails).values(operations.slice(start, start + ROWS_PER_INSERT))
+  }
+  return movements.map(({ id }) => ({ id }))
 }
 
 /** Whether the movement is linked to a server-owned external record (#659). */
@@ -564,6 +649,35 @@ async function createTradeDetailSql(
   return toInvestmentTradeDetailRow(row)
 }
 
+/** The columns of a valid operation of a movement in `currency`, all but its instrument. */
+function operationValues(operation: MovementOperationInput, currency: string) {
+  if (!['buy', 'sell', 'opening'].includes(operation.side)) {
+    throw new RejectedCommandError('Lado de la operación no válido.')
+  }
+  if (!operation.instrumentId) {
+    throw new RejectedCommandError('La operación necesita su instrumento.')
+  }
+  const { exchange } = operation
+  if (exchange && exchange.currency === currency) {
+    throw new RejectedCommandError('La operación ya está en la moneda del movimiento.')
+  }
+  const exchangeRate = exchange ? toUnitPriceDecimal(exchange.rate) : null
+  // Below the twelve decimals it is stored with there is no rate left.
+  if (exchangeRate === '0') {
+    throw new RejectedCommandError('El cambio de la operación no es válido.')
+  }
+  const operationCurrency = exchange?.currency ?? currency
+  return {
+    side: operation.side,
+    quantity: String(operation.units),
+    unitPrice: toUnitPriceDecimal(operation.unitPrice),
+    feeMinor: toMinorUnits(operation.fee, operationCurrency),
+    currency: operationCurrency,
+    exchangeRate,
+    shownIn: exchange?.shownIn ?? null,
+  }
+}
+
 /**
  * Writes the operation that travels with a movement (ADR 0002): inserts it,
  * updates it in place, or — when the movement stops being an investment —
@@ -598,38 +712,15 @@ async function writeOperation(
     }
     return
   }
-  if (!['buy', 'sell', 'opening'].includes(operation.side)) {
-    throw new RejectedCommandError('Lado de la operación no válido.')
-  }
-  if (!operation.instrumentId) {
-    throw new RejectedCommandError('La operación necesita su instrumento.')
-  }
-  const { exchange } = operation
   // Sent by a tab from before #694: the price would be read in the wrong currency.
-  if (exchange === undefined && existing?.exchange) {
+  if (operation.exchange === undefined && existing?.exchange) {
     throw new RejectedCommandError(
       'Esta operación está en otra divisa y esta versión de la aplicación no la conoce. Recarga la página y repite el cambio.',
     )
   }
-  if (exchange && exchange.currency === currency) {
-    throw new RejectedCommandError('La operación ya está en la moneda del movimiento.')
-  }
-  const exchangeRate = exchange ? toUnitPriceDecimal(exchange.rate) : null
-  // Below the twelve decimals it is stored with there is no rate left.
-  if (exchangeRate === '0') {
-    throw new RejectedCommandError('El cambio de la operación no es válido.')
-  }
-  const operationCurrency = exchange?.currency ?? currency
-  const instrumentId = await assertInstrumentTracked(db, userId, operation.instrumentId)
   const values = {
-    instrumentId,
-    side: operation.side,
-    quantity: String(operation.units),
-    unitPrice: toUnitPriceDecimal(operation.unitPrice),
-    feeMinor: toMinorUnits(operation.fee, operationCurrency),
-    currency: operationCurrency,
-    exchangeRate,
-    shownIn: exchange?.shownIn ?? null,
+    ...operationValues(operation, currency),
+    instrumentId: await assertInstrumentTracked(db, userId, operation.instrumentId),
     updatedAt: nowIso(),
   }
   if (existing) {
@@ -928,6 +1019,7 @@ export const listByUser = lift(listByUserSql)
 export const get = lift(getSql)
 export const findBySubscriptionCharge = lift(findBySubscriptionChargeSql)
 export const create = lift(createSql)
+export const createMany = lift(createManySql)
 export const update = lift(updateSql)
 export const updateProviderFinancials = lift(updateProviderFinancialsSql)
 export const remove = lift(removeSql)

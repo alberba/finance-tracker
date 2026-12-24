@@ -243,7 +243,7 @@ export const useInvestmentStore = defineStore('investment', () => {
       })
     const syncStore = useSyncStore()
     warnIfInvestmentNotSaved(
-      syncStore.queueShownMovements([transaction.id], async () => {
+      syncStore.queueShown('transactions', [transaction.id], async () => {
         if (createdInstrument) await marketStore.queueInstrumentCreate(createdInstrument)
         return syncStore.runIntention(publishMovementCreate(transaction.id, transaction), false)
       }),

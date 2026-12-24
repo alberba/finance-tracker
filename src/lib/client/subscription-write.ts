@@ -22,7 +22,8 @@ import type { ClientRuntimeServices } from './runtime'
  *
  * Returns `false` when a required reference cannot be resolved or the queue
  * leaves the command unapplied, so the caller can show the failure instead
- * of reporting a save that never happened. A typed queueing failure fails
+ * of reporting a save that never happened. A row deleted before its turn
+ * leaves nothing to save: its own removal follows. A typed queueing failure fails
  * the effect instead (#625); the store action running it shows it and
  * reads the failure back as `false`.
  */
@@ -55,9 +56,10 @@ export function publishSubscriptionCreate(
 ): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     const subscription = liveSubscription(id)
-    if (!subscription) return false
+    if (!subscription) return true
     const data = yield* subscriptionData(subscription)
-    if (!data || !liveSubscription(id)) return false
+    if (!liveSubscription(id)) return true
+    if (!data) return false
     return (yield* syncCreate('subscription', id, data)) !== false
   })
 }
@@ -68,10 +70,11 @@ export function publishSubscriptionUpdate(
 ): Effect.Effect<boolean, IntentionError, ClientRuntimeServices> {
   return Effect.gen(function* () {
     const subscription = liveSubscription(id)
-    if (!subscription) return false
+    if (!subscription) return true
     const version = subscription.version
     const data = yield* subscriptionData(subscription)
-    if (!data || !liveSubscription(id)) return false
+    if (!liveSubscription(id)) return true
+    if (!data) return false
     return (yield* syncUpdate('subscription', id, data, version)) !== false
   })
 }

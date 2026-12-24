@@ -51,6 +51,7 @@ import {
   CHART_HEIGHT,
   CHART_WIDTH,
   compactChart,
+  coverCards,
   dropRows,
   feeRows,
   leadFigure,
@@ -63,7 +64,6 @@ import {
   sortKeyFor,
   toneOf,
   twrSeries,
-  type Card,
   type SortDirection,
   type SortKey,
 } from './view-model'
@@ -71,7 +71,7 @@ import {
 // Inversión (artboard «Inversión · 2560 px», #437): the
 // cover. How the portfolio did in the period, simple or TWR; its evolution
 // against what went in; each position, which opens its detail; the worst fall
-// and the fees. The header says how fresh the quotes are, and warns when some
+// and the fees, when there are any. The header says how fresh the quotes are, and warns when some
 // are late. Return mode and month are the investment store's.
 //
 // A position opens its detail, a history entry of its own at
@@ -283,18 +283,13 @@ function openRow(id: string): void {
   else route.openInstrument(id)
 }
 
-const cards = computed<Card[]>(() => [
-  {
-    id: 'investment-drops',
-    title: 'Caídas máximas',
-    rows: dropRows(drawdown.value, simpleVm.value.valueSeries[0].values),
-  },
-  {
-    id: 'investment-fees',
-    title: 'Comisiones',
-    rows: feeRows(state.value, month.value, vm.value.investedCapital),
-  },
-])
+const cards = computed(() =>
+  coverCards(
+    dropRows(drawdown.value, simpleVm.value.valueSeries[0].values),
+    feeRows(state.value, month.value, vm.value.investedCapital),
+    state.value.year,
+  ),
+)
 
 const route = useAssetRoute()
 
@@ -397,7 +392,8 @@ function sortBy(key: SortKey, direction: SortDirection): void {
       :method="method"
       :returns="returns"
       :list="list"
-      :cards="cards"
+      :cards="cards.cards"
+      :quiet="cards.quiet"
       :entering="entering"
       @open="openRow"
       @group="groupingStore.setGrouping"
@@ -502,7 +498,8 @@ function sortBy(key: SortKey, direction: SortDirection): void {
 
         <NeonInvestmentCards
           class="motion-safe:animate-rise motion-safe:[animation-delay:250ms]"
-          :cards="cards"
+          :cards="cards.cards"
+          :quiet="cards.quiet"
         />
       </template>
     </template>

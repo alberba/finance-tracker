@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { getCategoriesForType } from '../../../domain/transactions/categories'
 import { useScreenDiagnostic } from '../../reports/use-report-diagnostic'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
+import { useMediaQuery } from '../../../composables/useMediaQuery'
 import { savingGoals } from '../../../lib/goals'
 import type { Goal } from '../../../scripts/types'
 import { useFinancialStateStore } from '../../../stores/financial-state'
 import { useGoalsStore } from '../../../stores/goals'
 import NeonButton from '../../ui/NeonButton.vue'
+import NeonConfirmDialog from '../../ui/NeonConfirmDialog.vue'
 import NeonEmptyState from '../../ui/NeonEmptyState.vue'
+import { FRAME_QUERY } from '../../ui/sheet-drag'
 import NeonGoalColumn from './NeonGoalColumn.vue'
 import NeonGoalFormPanel from './NeonGoalFormPanel.vue'
 import NeonGoalSelected from './NeonGoalSelected.vue'
@@ -24,11 +27,12 @@ import {
   yearMonth,
   selectedGoal,
   wholeEuros,
+  type GoalPlan,
 } from './view-model'
 
 // Objetivos (artboard «Objetivos · 2560 px», #441): one
-// column per savings goal, the most urgent first, and under them the selected
-// goal with the monthly amount it gets. «Repartir el ahorro» shares the
+// column per savings goal, the most urgent first, and under them (below the desktop frame,
+// under its own card) the selected goal with the monthly amount it gets. «Repartir el ahorro» shares the
 // monthly saving among the goals; «Nuevo objetivo» adds one.
 withDefaults(defineProps<{ isActive?: boolean }>(), { isActive: false })
 
@@ -58,6 +62,19 @@ watch(
   },
   { immediate: true },
 )
+
+const desktopFrame = useMediaQuery(FRAME_QUERY)
+/** The card the panel of the selected goal goes after. */
+const panelAfter = computed(() =>
+  desktopFrame.value ? columns.value.at(-1)?.id : selectedId.value,
+)
+
+const root = useTemplateRef<HTMLElement>('root')
+
+/** Once the change is on screen: what had the focus may have moved or gone. */
+function focusAfterUpdate(selector: string): void {
+  void nextTick(() => root.value?.querySelector<HTMLElement>(selector)?.focus())
+}
 
 /** The amount on the slider while it moves; null once let go. */
 useScreenDiagnostic('goals', () => {
@@ -96,6 +113,8 @@ function saveAmount(value: number): void {
     { [plan.id]: value },
     `${plan.name}: ${wholeEuros(value)} al mes.`,
   )
+  // The new amount can reorder the goals and take the panel along with its card.
+  focusAfterUpdate('[data-goal-selected] input')
 }
 
 const splitOpen = ref(false)
@@ -108,21 +127,21 @@ function saveSplit(amounts: Record<string, number>): void {
   splitOpen.value = false
 }
 
-// The form panel keeps the goal it shows while it slides out.
+// The form panel shows the goal as it was on opening, also while it slides out
+// after the goal is deleted.
 const formOpen = ref(false)
-const formGoal = ref<string | null>(null)
-const formPlan = computed(() => plans.value.find((plan) => plan.id === formGoal.value) ?? null)
+const formPlan = shallowRef<GoalPlan | null>(null)
 const formFree = computed(() =>
   saving.value > 0
     ? freeSaving(
         saving.value,
-        plans.value.filter((plan) => plan.id !== formGoal.value),
+        plans.value.filter((plan) => plan.id !== formPlan.value?.id),
       )
     : null,
 )
 
 function openForm(id: string | null): void {
-  formGoal.value = id
+  formPlan.value = plans.value.find((plan) => plan.id === id) ?? null
   formOpen.value = true
 }
 
@@ -138,9 +157,19 @@ function update(id: string, input: Omit<Goal, 'id' | 'key'>): void {
   if (goalsStore.updateSavingGoal(id, input)) formOpen.value = false
 }
 
-function remove(id: string): void {
-  goalsStore.removeSavingGoal(id)
+const removeOpen = ref(false)
+
+function remove(): void {
+  const id = formPlan.value?.id
+  // Another tab may have deleted it meanwhile.
+  if (id && plans.value.some((plan) => plan.id === id)) goalsStore.removeSavingGoal(id)
   formOpen.value = false
+}
+
+/** Editing or deleting a goal can take away the button that opened its panel. */
+function onFormClosed(): void {
+  if (!formPlan.value) return
+  focusAfterUpdate(plans.value.length ? '[data-goal-edit]' : '[data-goal-new]')
 }
 </script>
 
@@ -148,6 +177,7 @@ function remove(id: string): void {
   <section
     v-show="isActive"
     id="goals"
+    ref="root"
     class="gap-card @container mx-auto grid w-full max-w-[1480px] min-w-0 content-start"
     aria-labelledby="goals-title"
   >
@@ -160,8 +190,10 @@ function remove(id: string): void {
         Objetivos
       </h1>
       <div class="gap-sibling flex flex-wrap">
-        <NeonButton v-if="plans.length" @click="splitOpen = true">Repartir el ahorro</NeonButton>
-        <NeonButton variant="primary" @click="openForm(null)">
+        <NeonButton v-if="plans.length > 1" class="max-frame:hidden" @click="splitOpen = true">
+          Repartir el ahorro
+        </NeonButton>
+        <NeonButton variant="primary" data-goal-new @click="openForm(null)">
           <svg
             class="size-5"
             viewBox="0 0 24 24"
@@ -183,28 +215,37 @@ function remove(id: string): void {
     </NeonEmptyState>
 
     <template v-else>
+      <!-- Never more tracks than goals, so the columns fill the row and the
+           selected goal can span it. -->
       <ul
-        class="gap-card grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))]"
+        class="gap-card max-frame:grid-cols-[minmax(0,1fr)] grid grid-cols-[repeat(auto-fill,minmax(max(220px,calc((100%+var(--spacing-card))/var(--goals)-var(--spacing-card)-1px)),1fr))]"
+        :style="{ '--goals': columns.length }"
         aria-label="Objetivos"
       >
-        <li v-for="column in columns" :key="column.id">
-          <NeonGoalColumn
-            :column="column"
-            :selected="column.id === selectedId"
-            @select="selectedId = column.id"
-          />
-        </li>
+        <template v-for="column in columns" :key="column.id">
+          <li>
+            <NeonGoalColumn
+              :column="column"
+              :selected="column.id === selectedId"
+              @select="selectedId = column.id"
+            />
+          </li>
+          <li v-if="selected && selectedPlan && column.id === panelAfter" class="col-span-full">
+            <NeonGoalSelected
+              :name="selectedPlan.name"
+              :goal="selected"
+              :amount="amount"
+              :changed="amount !== selectedPlan.monthly"
+              @slide="sliding = $event"
+              @save="saveAmount"
+              @edit="openForm(selectedPlan.id)"
+            />
+          </li>
+        </template>
       </ul>
-
-      <NeonGoalSelected
-        v-if="selected && selectedPlan"
-        :name="selectedPlan.name"
-        :goal="selected"
-        :amount="amount"
-        @slide="sliding = $event"
-        @save="saveAmount"
-        @edit="openForm(selectedPlan.id)"
-      />
+      <div v-if="plans.length > 1" class="frame:hidden flex justify-center">
+        <NeonButton @click="splitOpen = true">Repartir el ahorro</NeonButton>
+      </div>
     </template>
 
     <NeonGoalSplitPanel
@@ -222,7 +263,17 @@ function remove(id: string): void {
       :now="now"
       @create="create"
       @update="update"
-      @remove="remove"
+      @remove="removeOpen = true"
+      @closed="onFormClosed"
     />
+    <NeonConfirmDialog
+      v-model:open="removeOpen"
+      title="¿Eliminar este objetivo?"
+      confirm-label="Eliminar objetivo"
+      @confirm="remove"
+    >
+      {{ formPlan?.name }}. Se pierden su meta, su fecha y su aportación prevista. Los movimientos,
+      la categoría y su presupuesto se conservan.
+    </NeonConfirmDialog>
   </section>
 </template>

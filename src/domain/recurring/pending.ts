@@ -14,7 +14,6 @@ import {
   getDueOccurrences,
   getNextRuleDate,
   nextOccurrenceDate,
-  todayISO,
 } from './occurrences'
 import { carriesDestination, isTrade, isTransfer } from '../transactions/movement-types'
 
@@ -119,7 +118,7 @@ export function advanceRecurringRule(
 
 export function generatePendingMovements(
   state: Pick<State, 'recurringRules' | 'pendingMovements'>,
-  today = todayISO(),
+  today: string,
 ): PendingGenerationResult {
   const pendingMovements = [...state.pendingMovements]
   const existingKeys = new Set(pendingMovements.map((item) => item.occurrenceKey))

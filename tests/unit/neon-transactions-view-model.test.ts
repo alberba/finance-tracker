@@ -625,7 +625,9 @@ describe('subscriptions', () => {
       subscriptionFields(subscription(overrides), accountName, '2026-10-09').at(-1)?.value
 
     expect(nextOf({})).toBe('1 nov · después, 1 dic')
-    expect(nextOf({ nextChargeDate: '2026-08-15' })).toBe('15 oct · después, 15 nov')
+    expect(nextOf({ startDate: '2026-08-15', nextChargeDate: '2026-08-15' })).toBe(
+      '15 oct · después, 15 nov',
+    )
     expect(nextOf({ frequency: 'yearly' })).toBe('1 nov')
   })
 })
