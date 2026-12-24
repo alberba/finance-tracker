@@ -132,12 +132,16 @@ test.describe('Datos', () => {
     await section(page).getByRole('button', { name: 'Empezar de cero' }).click()
     const confirmation = section(page).getByRole('alertdialog', { name: '¿Empezar de cero?' })
     await expect(confirmation).toContainText(
-      'Se descargará una copia y se borrarán todos tus datos.',
+      'Se descargará una copia y se borrarán todos tus datos y las claves de tus conexiones.',
     )
     const download = page.waitForEvent('download')
     await confirmation.getByRole('button', { name: 'Descargar copia' }).click()
     const backup = testInfo.outputPath('copia.json')
     await (await download).saveAs(backup)
+
+    await expect(confirmation).toContainText(
+      'Comprueba que tienes la copia: se borrarán todos tus datos y las claves de tus conexiones.',
+    )
 
     // Another device adds something: that copy is no longer good enough to delete.
     const added = await page.request.post('/api/sync', {

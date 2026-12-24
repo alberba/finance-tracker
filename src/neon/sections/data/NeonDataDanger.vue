@@ -16,11 +16,11 @@ const outdated = ref(false)
 
 const consequence = computed(() => {
   if (backupRevision.value !== null) {
-    return 'Comprueba que la copia está guardada: se borrarán todos tus datos.'
+    return 'Comprueba que tienes la copia: se borrarán todos tus datos y las claves de tus conexiones.'
   }
   return outdated.value
     ? 'Algo ha cambiado desde la copia y no se ha borrado nada: descarga otra.'
-    : 'Se descargará una copia y se borrarán todos tus datos.'
+    : 'Se descargará una copia y se borrarán todos tus datos y las claves de tus conexiones.'
 })
 
 function close(): void {
