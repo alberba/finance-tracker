@@ -60,6 +60,14 @@ export const useGoalsStore = defineStore('goals', () => {
     })
   }
 
+  /** Publishes a goal the State already shows; it keeps it as it is until it is queued. */
+  function publishShownGoal(
+    id: string,
+    publication: ReturnType<typeof publishSavingGoalCreate>,
+  ): Promise<boolean> {
+    return useSyncStore().publishShown('goals', [id], publication, false)
+  }
+
   /** Deadline and monthly amount as given, rounded; what the input leaves out stays out. */
   function savingGoalPlan(
     input: SavingGoalInput,
@@ -107,7 +115,12 @@ export const useGoalsStore = defineStore('goals', () => {
     financialStateStore.commitState((draft) => {
       draft.categories.push(category)
     })
-    void useSyncStore().runIntention(publishCategoryCreate(category), undefined)
+    void useSyncStore().publishShown(
+      'categories',
+      [category.id],
+      publishCategoryCreate(category),
+      undefined,
+    )
     return category
   }
 
@@ -134,7 +147,7 @@ export const useGoalsStore = defineStore('goals', () => {
         ...savingGoalPlan(input),
       })
     })
-    warnIfGoalNotSaved(useSyncStore().runIntention(publishSavingGoalCreate(id), false))
+    warnIfGoalNotSaved(publishShownGoal(id, publishSavingGoalCreate(id)))
     showToast(message)
     return true
   }
@@ -149,7 +162,7 @@ export const useGoalsStore = defineStore('goals', () => {
       goal.targetAmount = round2(input.targetAmount)
       Object.assign(goal, savingGoalPlan(input))
     })
-    warnIfGoalNotSaved(useSyncStore().runIntention(publishSavingGoalUpdate(id), false))
+    warnIfGoalNotSaved(publishShownGoal(id, publishSavingGoalUpdate(id)))
     showToast('Objetivo de ahorro guardado.')
     return true
   }
@@ -170,7 +183,7 @@ export const useGoalsStore = defineStore('goals', () => {
       }
     })
     for (const id of affectedIds) {
-      warnIfGoalNotSaved(useSyncStore().runIntention(publishSavingGoalUpdate(id), false))
+      warnIfGoalNotSaved(publishShownGoal(id, publishSavingGoalUpdate(id)))
     }
     showToast(message)
   }
@@ -181,7 +194,7 @@ export const useGoalsStore = defineStore('goals', () => {
       const index = draft.goals.findIndex((item) => item.id === id)
       if (index >= 0) draft.goals.splice(index, 1)
     })
-    warnIfGoalNotSaved(useSyncStore().runIntention(publishSavingGoalRemove(id, version), false))
+    warnIfGoalNotSaved(publishShownGoal(id, publishSavingGoalRemove(id, version)))
     showToast('Objetivo de ahorro eliminado.')
   }
 

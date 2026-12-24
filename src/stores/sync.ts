@@ -103,7 +103,7 @@ import { noteBootstrapEtag, takeEarlyBootstrap } from '../lib/client/early-boots
 import { recallQuotes, type RememberedQuote } from '../lib/client/market-memory'
 import { wipeAllClientData } from '../lib/client/wipe'
 import { quoteSourceKey } from '../domain/investment/symbol-matching'
-import { useFinancialStateStore } from './financial-state'
+import { byDateThenId, useFinancialStateStore } from './financial-state'
 import {
   type CommandResolution,
   type CommandStatus,
@@ -230,6 +230,39 @@ export const SESSION_EXPIRED_MESSAGE =
 const RETRY_BASE_DELAY_MS = 1000
 const RETRY_MAX_DELAY_MS = 30_000
 
+type ShownCollection = 'accounts' | 'categories' | 'goals' | 'subscriptions' | 'transactions'
+type ShownRows = {
+  collection: ShownCollection
+  ids: ReadonlySet<string>
+  /** Settles once the write is in the outbox, or could not be. */
+  landed: Promise<unknown>
+}
+
+/**
+ * Leaves these rows of `next` as `shown`, the live State, has them: those it no longer has were
+ * deleted by the user and stay deleted.
+ */
+function keepShown<K extends ShownCollection>(
+  next: State,
+  shown: State,
+  collection: K,
+  ids: ReadonlySet<string>,
+): void {
+  const kept = new Map(
+    (shown[collection] as Array<State[K][number]>)
+      .filter(({ id }) => ids.has(id))
+      .map((row) => [row.id, row]),
+  )
+  const rows = (next[collection] as Array<State[K][number]>).flatMap((row) => {
+    if (!ids.has(row.id)) return [row]
+    const live = kept.get(row.id)
+    kept.delete(row.id)
+    return live ? [live] : []
+  })
+  next[collection] = [...rows, ...kept.values()] as State[K]
+  if (collection === 'transactions') next.transactions.sort(byDateThenId)
+}
+
 export const useSyncStore = defineStore('sync', () => {
   // Late async renders must reach this store's own Pinia, not whichever is active by then.
   const ownPinia = getActivePinia()
@@ -285,8 +318,8 @@ export const useSyncStore = defineStore('sync', () => {
   let rememberedQuotes: Record<string, RememberedQuote> = {}
   /** Settings on screen whose command is still on its way to the outbox, oldest first. */
   const unqueuedSettings = new Set<Partial<State>>()
-  /** Movements the State already shows whose command is still on its way to the outbox. */
-  const unqueuedMovements = new Set<readonly string[]>()
+  /** Rows the State already shows whose command is still on its way to the outbox. */
+  const unqueuedRows = new Set<ShownRows>()
   let onReadable: (() => void) | null = null
   /** This page shows the device's copy and has not heard from the server yet. */
   const startupPending = shallowRef(false)
@@ -406,22 +439,40 @@ export const useSyncStore = defineStore('sync', () => {
   }
 
   /**
-   * Publishes movements the State already shows as added or changed. Their command first waits for
-   * the account or instrument it references, and the publication reads them from the State: a
-   * render that lands in between (the answer to an earlier command, another device's change) must
-   * not take them away nor put their old values back.
+   * Queues a write of rows the State already shows as added, changed or deleted. Their command
+   * first waits for what it references (an account, a category, an instrument) and is built from
+   * the State, so a render that lands in between (the answer to an earlier command, another
+   * device's change) must leave those rows as they are. Writes of the same row reach the outbox
+   * in the order they were made: each waits for the earlier ones still on their way.
    */
-  async function queueShownMovements<A>(
+  async function queueShown<A>(
+    collection: ShownCollection,
     ids: readonly string[],
     write: () => Promise<A>,
   ): Promise<A> {
-    const shown = [...ids]
-    unqueuedMovements.add(shown)
+    const earlier = [...unqueuedRows].filter(
+      (rows) => rows.collection === collection && ids.some((id) => rows.ids.has(id)),
+    )
+    const landed = earlier.length
+      ? Promise.allSettled(earlier.map((rows) => rows.landed)).then(write)
+      : write()
+    const shown = { collection, ids: new Set(ids), landed }
+    unqueuedRows.add(shown)
     try {
-      return await write()
+      return await landed
     } finally {
-      unqueuedMovements.delete(shown)
+      unqueuedRows.delete(shown)
     }
+  }
+
+  /** `runIntention` for an intention over rows the State already shows (`queueShown`). */
+  function publishShown<A, E>(
+    collection: ShownCollection,
+    ids: readonly string[],
+    effect: Effect.Effect<A, E, ClientRuntimeServices>,
+    fallback: A,
+  ): Promise<A> {
+    return queueShown(collection, ids, () => runIntention(effect, fallback))
   }
 
   function identityHeaders(): Record<string, string> {
@@ -472,7 +523,7 @@ export const useSyncStore = defineStore('sync', () => {
       if (!readModel || !isReady()) return
       // Read before the queue: a patch may reach it while it is being listed.
       const unqueued = [...unqueuedSettings]
-      const unqueuedIds = [...unqueuedMovements]
+      const unqueuedAtStart = [...unqueuedRows]
       const pending = yield* listOutbox()
       const projected = pending.length
         ? applyPendingCommands(
@@ -498,16 +549,8 @@ export const useSyncStore = defineStore('sync', () => {
       }
       for (const patch of new Set([...unqueued, ...unqueuedSettings]))
         Object.assign(nextState, patch)
-      // Taken from the State, not from a copy: one the user has deleted meanwhile stays deleted.
-      const keep = new Set([...unqueuedIds, ...unqueuedMovements].flat())
-      const kept = financialStateStore.transactions.filter(({ id }) => keep.has(id))
-      if (kept.length) {
-        const shown = new Set(kept.map(({ id }) => id))
-        nextState.transactions = [
-          ...nextState.transactions.filter(({ id }) => !shown.has(id)),
-          ...kept,
-        ].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
-      }
+      for (const { collection, ids } of new Set([...unqueuedAtStart, ...unqueuedRows]))
+        keepShown(nextState, financialStateStore.state, collection, ids)
       // The projection already normalized this state once; installing it
       // must not normalize it again (#605).
       financialStateStore.replaceState(nextState)
@@ -807,7 +850,7 @@ export const useSyncStore = defineStore('sync', () => {
     // Page-local link targets belong to the leaving session; a different user
     // must never inherit them (#487 review).
     resetLinkTargets()
-    unqueuedMovements.clear()
+    unqueuedRows.clear()
     readModel = null
     readModelEtag = null
     initialized = false
@@ -2286,7 +2329,8 @@ export const useSyncStore = defineStore('sync', () => {
     runEffect,
     runIntention,
     queueShownSettings,
-    queueShownMovements,
+    queueShown,
+    publishShown,
     runInstrumentLinkBackground,
     enqueueCommandEffect,
     publishMovementCommandsEffect,
