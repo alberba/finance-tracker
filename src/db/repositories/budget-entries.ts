@@ -4,7 +4,15 @@ import { and, eq } from 'drizzle-orm'
 import { lift } from '../database'
 import { fromMinorUnits, toMinorUnits } from '../../lib/money'
 import { budgetEntries } from '../schema'
-import { type Db, assertOwnedReferences, clientIdentity, nowIso, versionGuard } from './shared'
+import { uuidv7 } from '../../lib/server/uuidv7'
+import {
+  type Db,
+  ROWS_PER_INSERT,
+  assertOwnedReferences,
+  clientIdentity,
+  nowIso,
+  versionGuard,
+} from './shared'
 
 export type BudgetEntryRow = Omit<typeof budgetEntries.$inferSelect, 'amountMinor'> & {
   amount: number
@@ -168,10 +176,27 @@ async function bulkInsertSql(
   return rows.map(toRow)
 }
 
+/** Creates many cells with the same rules as {@link create}, and returns their ids in order. */
+async function createManySql(
+  db: Db,
+  userId: string,
+  inputs: readonly CreateBudgetEntryInput[],
+): Promise<{ id: string }[]> {
+  for (const categoryId of new Set(inputs.map((input) => input.categoryId))) {
+    await assertOwnedReferences(db, userId, { categoryId })
+  }
+  const entries = inputs.map((input) => ({ ...input, id: input.id ?? uuidv7() }))
+  for (let start = 0; start < entries.length; start += ROWS_PER_INSERT) {
+    await bulkInsertSql(db, userId, entries.slice(start, start + ROWS_PER_INSERT))
+  }
+  return entries.map(({ id }) => ({ id }))
+}
+
 export const listByUser = lift(listByUserSql)
 export const get = lift(getSql)
 export const findByCell = lift(findByCellSql)
 export const create = lift(createSql)
+export const createMany = lift(createManySql)
 export const update = lift(updateSql)
 export const remove = lift(removeSql)
 export const bulkInsert = lift(bulkInsertSql)

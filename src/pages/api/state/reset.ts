@@ -14,7 +14,7 @@ import * as userSettingsRepository from '../../../db/repositories/user-settings'
 import { recordSyncChange } from '../../../lib/server/sync/record-change'
 import { jsonResponse, requirePrincipal, withApiErrorHandling } from '../../../lib/server/api-auth'
 import { runInTransaction } from '../../../db/repositories/shared'
-import { wipeUserData } from '../../../lib/server/wipe-user-data'
+import { wipeUserData } from '../../../db/repositories/wipe-user-data'
 import { runServer } from '../../../lib/server/runtime'
 
 const DEFAULT_CATEGORIES: Array<{ name: string; kind: string; sortOrder: number }> = [

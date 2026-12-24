@@ -124,6 +124,53 @@ test.describe('Datos', () => {
     await expect(diagnostic).not.toContainText(query)
   })
 
+  test('una copia con una fila no válida dice cuál es y no cambia los datos', async ({
+    page,
+    tracker,
+  }) => {
+    await seedMovement(page)
+    await tracker.openData()
+    await section(page)
+      .getByRole('button', { name: /Importar/ })
+      .click()
+    const account = { currency: 'EUR', openingBalance: 0 }
+    await section(page)
+      .locator('#import-json')
+      .setInputFiles({
+        name: 'copia.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(
+          JSON.stringify({
+            format: 'finance-tracker/export',
+            accounts: [
+              { ...account, id: 'cash', name: 'Efectivo', kind: 'cash' },
+              { ...account, id: 'broker', name: 'Hucha', kind: 'investment' },
+            ],
+            transactions: [
+              {
+                id: 'saving',
+                type: 'saving',
+                accountId: 'cash',
+                destinationAccountId: 'broker',
+                date: '2026-03-02',
+                description: 'Traspaso',
+                amount: -10,
+                currency: 'EUR',
+              },
+            ],
+          }),
+        ),
+      })
+    await section(page).getByRole('button', { name: 'Sustituir mis datos' }).click()
+
+    await expect(
+      page.getByText('La copia tiene una fila no válida en movimientos (Traspaso, 2026-03-02)'),
+    ).toBeVisible()
+    await tracker.reload()
+    await tracker.openTransactions()
+    await expect(tracker.transactionsSection.getByText(MOVEMENT).first()).toBeVisible()
+  })
+
   test('muestra lo que espera en la cola sin conexión y lo envía al sincronizar', async ({
     page,
     context,

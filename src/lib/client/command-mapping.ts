@@ -279,8 +279,7 @@ export function syncUpdate(
  * Enqueues a `remove` addressed by id with the version the intention
  * captured when the person accepted it, cancels the still-queued `create` of
  * a row that never left this device, or follows one already sent. Like `syncUpdate`, it never
- * re-reads the current `State` version as a fallback. Warns if neither
- * applies.
+ * re-reads the current `State` version as a fallback.
  */
 export function syncRemove(
   entityType: SyncEntityType,
@@ -301,8 +300,8 @@ export function syncRemove(
       const created = { entityId: localId, version: CREATED_VERSION }
       return Boolean(yield* enqueueRemove(syncStore, entityType, created))
     }
-    warn(entityType, localId, 'eliminar')
-    return false
+    // Its create never reached the queue, so the server has nothing to remove.
+    return true
   })
 }
 
