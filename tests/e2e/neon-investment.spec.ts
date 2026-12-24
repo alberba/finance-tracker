@@ -351,6 +351,7 @@ test.describe('Inversión', () => {
     await expect(
       tracker.investmentSection.getByRole('heading', { name: 'Posiciones' }),
     ).toHaveCount(0)
+    await expect(tracker.investmentSection.getByText('Retrasado', { exact: true })).toBeVisible()
     await tracker.investmentSection.getByRole('link', { name: /^BTC/ }).click()
     await expect(page).toHaveURL(/\/inversion\?instrumento=[^&]+$/)
     await expect(tracker.investmentSection.getByRole('heading', { level: 1 })).toHaveText(/BTC/)
