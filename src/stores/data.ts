@@ -11,6 +11,7 @@ import { downloadBlob } from '../lib/client/download'
 import { readJson, sendRequest, type ClientHttp } from '../lib/client/http'
 import { runClientHttp } from '../lib/client/runtime'
 import { isDemoMode } from '../scripts/demo-mode'
+import { todayISO } from '../scripts/utils'
 import { createEmptyState, useFinancialStateStore } from './financial-state'
 import { useSyncStore } from './sync'
 
@@ -74,7 +75,7 @@ export const useDataStore = defineStore('data', () => {
         showToast(`No se pudo exportar: ${result.error}`)
         return false
       }
-      const day = new Date().toISOString().slice(0, 10)
+      const day = todayISO()
       downloadBlob(result.value, 'application/json', `finance-tracker-${day}.json`)
       showToast('JSON exportado.')
       return true

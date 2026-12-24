@@ -258,6 +258,21 @@ describe('the spending pace', () => {
     expect(vm.month.pace?.emphasis).toBe('50,0 % menos')
   })
 
+  it('counts an expense of the month dated at the end of the one before', () => {
+    const vm = build({
+      transactions: [
+        tx('2026-09-28', 'expense', 800, { month: 10 }),
+        tx('2026-10-05', 'expense', 100),
+        tx('2026-09-05', 'expense', 500),
+      ],
+    })
+    expect(vm.month.pace).toMatchObject({ emphasis: '80,0 % más', tone: 'loss' })
+    // It adds up from the first day of the chart, not all of it today.
+    expect(vm.month.paceChart?.current.values).toEqual([
+      800, 800, 800, 800, 900, 900, 900, 900, 900,
+    ])
+  })
+
   it('is absent when the previous month spent nothing', () => {
     expect(build({ transactions: OCTOBER }).month.pace).toBeNull()
   })
