@@ -128,158 +128,167 @@ defineExpose({ validate })
 </script>
 
 <template>
-  <div
-    class="gap-x-item gap-y-item grid grid-cols-[minmax(0,1fr)_auto] items-end"
-    :class="chip && 'block'"
-  >
-    <label v-if="!chip" :class="ENTRY_LABEL_CLASS">
-      Fecha
-      <input
-        ref="input"
-        v-model="typed"
-        type="text"
-        maxlength="10"
-        placeholder="DD/MM/AAAA"
-        :aria-invalid="invalid || undefined"
-        :aria-describedby="invalid ? errorId : undefined"
-        :class="ENTRY_FIELD_CLASS"
-        @input="invalid = false"
-        @change="applyTyped"
-        @keydown.enter.prevent="applyTyped"
-      />
-    </label>
-    <NeonEntryPicker
-      v-model="value"
-      label="Calendario"
-      :compact="!chip || iconOnly"
-      :chip="chip"
-      :icon="CALENDAR_ICON"
-      :text="props.text ?? 'Elegir día'"
-      @open="reset"
+  <!-- The pill takes its width from its text, so it is no container. -->
+  <div :class="!chip && '@container min-w-0'">
+    <div
+      :class="
+        !chip && [
+          'gap-x-item gap-y-item grid grid-cols-[minmax(0,1fr)_auto] items-end',
+          props.months && '@min-[24rem]:grid-cols-[minmax(0,1fr)_auto_auto]',
+        ]
+      "
     >
-      <template #default="{ pick }">
-        <label v-if="chip" :class="[ENTRY_LABEL_CLASS, 'mbe-item']">
-          Fecha
-          <input
-            ref="input"
-            v-model="typed"
-            type="text"
-            maxlength="10"
-            placeholder="DD/MM/AAAA"
-            :aria-invalid="invalid || undefined"
-            :class="ENTRY_FIELD_CLASS"
-            @input="invalid = false"
-            @change="applyTyped"
-            @keydown.enter.prevent="applyTyped"
-          />
-        </label>
-        <div class="gap-bond flex items-center justify-between">
-          <button
-            type="button"
-            aria-label="Mes anterior"
-            class="active:bg-panel2 focus-visible:bg-panel2 focus-visible:text-accent-text grid size-10 shrink-0 place-items-center rounded-lg focus-visible:outline-2 focus-visible:outline-transparent"
-            @click="moveMonth(-1)"
-          >
-            <svg
-              class="size-4"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="m15 6-6 6 6 6" />
-            </svg>
-          </button>
-          <p class="text-[14px] font-extrabold first-letter:uppercase" aria-live="polite">
-            {{ monthFormat.format(view) }}
-          </p>
-          <button
-            type="button"
-            aria-label="Mes siguiente"
-            class="active:bg-panel2 focus-visible:bg-panel2 focus-visible:text-accent-text grid size-10 shrink-0 place-items-center rounded-lg focus-visible:outline-2 focus-visible:outline-transparent"
-            @click="moveMonth(1)"
-          >
-            <svg
-              class="size-4"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="m9 6 6 6-6 6" />
-            </svg>
-          </button>
-        </div>
-        <div
-          class="text-muted grid grid-cols-7 text-center text-[12px] font-bold"
-          aria-hidden="true"
-        >
-          <span v-for="day in weekdays" :key="day">{{ day }}</span>
-        </div>
-        <div
-          ref="grid"
-          role="group"
-          :aria-label="monthFormat.format(view)"
-          class="gap-bond pbs-bond grid grid-cols-7"
-          @keydown="moveDay"
-        >
-          <button
-            v-for="(iso, index) in days"
-            :key="iso"
-            type="button"
-            data-day
-            :data-picker-focus="iso === active ? '' : undefined"
-            :tabindex="iso === active ? 0 : -1"
-            :aria-label="formatLongDate(iso)"
-            :aria-pressed="iso === value"
-            class="active:bg-panel2 min-h-9 rounded-lg text-[13px] font-bold tabular-nums underline-offset-4 focus-visible:underline focus-visible:outline-2 focus-visible:outline-transparent"
-            :class="
-              iso === value ? 'bg-sel-bg text-sel-text' : iso === todayISO() && 'text-accent-text'
-            "
-            :style="index === 0 ? { gridColumnStart: firstColumn } : undefined"
-            @click="pickDay(iso, pick)"
-          >
-            {{ index + 1 }}
-          </button>
-        </div>
-        <label
-          v-if="props.months && chip"
-          class="border-line text-muted mbs-item gap-sibling pbs-item flex items-center justify-between border-bs text-[13px] font-bold"
-        >
-          Cuenta en el mes
-          <select
-            v-model="accountingMonth"
-            class="text-text bg-panel border-ctrl-line rounded-field px-sibling min-h-11 border text-[16px] font-bold"
-          >
-            <option v-for="option in props.months" :key="option.value" :value="option.value">
-              {{ option.label }}
-            </option>
-          </select>
-        </label>
-      </template>
-    </NeonEntryPicker>
-    <label
-      v-if="props.months && !chip"
-      class="text-muted gap-sibling col-span-full flex items-center justify-between text-[13px] font-bold"
-    >
-      Cuenta en el mes
-      <select
-        v-model="accountingMonth"
-        class="text-text bg-panel border-ctrl-line rounded-field px-sibling min-h-11 border text-[16px] font-bold"
+      <label v-if="!chip" :class="ENTRY_LABEL_CLASS">
+        Fecha
+        <input
+          ref="input"
+          v-model="typed"
+          type="text"
+          maxlength="10"
+          placeholder="DD/MM/AAAA"
+          :aria-invalid="invalid || undefined"
+          :aria-describedby="invalid ? errorId : undefined"
+          :class="ENTRY_FIELD_CLASS"
+          @input="invalid = false"
+          @change="applyTyped"
+          @keydown.enter.prevent="applyTyped"
+        />
+      </label>
+      <NeonEntryPicker
+        v-model="value"
+        label="Calendario"
+        :compact="!chip || iconOnly"
+        :chip="chip"
+        :icon="CALENDAR_ICON"
+        :text="props.text ?? 'Elegir día'"
+        @open="reset"
       >
-        <option v-for="option in props.months" :key="option.value" :value="option.value">
-          {{ option.label }}
-        </option>
-      </select>
-    </label>
-    <p v-if="invalid" :id="errorId" class="text-loss col-span-full text-[12px]" role="alert">
-      Escribe una fecha válida en formato DD/MM/AAAA.
-    </p>
+        <template #default="{ pick }">
+          <label v-if="chip" :class="[ENTRY_LABEL_CLASS, 'mbe-item']">
+            Fecha
+            <input
+              ref="input"
+              v-model="typed"
+              type="text"
+              maxlength="10"
+              placeholder="DD/MM/AAAA"
+              :aria-invalid="invalid || undefined"
+              :class="ENTRY_FIELD_CLASS"
+              @input="invalid = false"
+              @change="applyTyped"
+              @keydown.enter.prevent="applyTyped"
+            />
+          </label>
+          <div class="gap-bond flex items-center justify-between">
+            <button
+              type="button"
+              aria-label="Mes anterior"
+              class="active:bg-panel2 focus-visible:bg-panel2 focus-visible:text-accent-text grid size-10 shrink-0 place-items-center rounded-lg focus-visible:outline-2 focus-visible:outline-transparent"
+              @click="moveMonth(-1)"
+            >
+              <svg
+                class="size-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m15 6-6 6 6 6" />
+              </svg>
+            </button>
+            <p class="text-[14px] font-extrabold first-letter:uppercase" aria-live="polite">
+              {{ monthFormat.format(view) }}
+            </p>
+            <button
+              type="button"
+              aria-label="Mes siguiente"
+              class="active:bg-panel2 focus-visible:bg-panel2 focus-visible:text-accent-text grid size-10 shrink-0 place-items-center rounded-lg focus-visible:outline-2 focus-visible:outline-transparent"
+              @click="moveMonth(1)"
+            >
+              <svg
+                class="size-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m9 6 6 6-6 6" />
+              </svg>
+            </button>
+          </div>
+          <div
+            class="text-muted grid grid-cols-7 text-center text-[12px] font-bold"
+            aria-hidden="true"
+          >
+            <span v-for="day in weekdays" :key="day">{{ day }}</span>
+          </div>
+          <div
+            ref="grid"
+            role="group"
+            :aria-label="monthFormat.format(view)"
+            class="gap-bond pbs-bond grid grid-cols-7"
+            @keydown="moveDay"
+          >
+            <button
+              v-for="(iso, index) in days"
+              :key="iso"
+              type="button"
+              data-day
+              :data-picker-focus="iso === active ? '' : undefined"
+              :tabindex="iso === active ? 0 : -1"
+              :aria-label="formatLongDate(iso)"
+              :aria-pressed="iso === value"
+              class="active:bg-panel2 min-h-9 rounded-lg text-[13px] font-bold tabular-nums underline-offset-4 focus-visible:underline focus-visible:outline-2 focus-visible:outline-transparent"
+              :class="
+                iso === value ? 'bg-sel-bg text-sel-text' : iso === todayISO() && 'text-accent-text'
+              "
+              :style="index === 0 ? { gridColumnStart: firstColumn } : undefined"
+              @click="pickDay(iso, pick)"
+            >
+              {{ index + 1 }}
+            </button>
+          </div>
+          <label
+            v-if="props.months && chip"
+            class="border-line text-muted mbs-item gap-sibling pbs-item flex items-center justify-between border-bs text-[13px] font-bold"
+          >
+            Cuenta en el mes
+            <select
+              v-model="accountingMonth"
+              class="text-text bg-panel border-ctrl-line rounded-field px-sibling min-h-11 border text-[16px] font-bold"
+            >
+              <option v-for="option in props.months" :key="option.value" :value="option.value">
+                {{ option.label }}
+              </option>
+            </select>
+          </label>
+        </template>
+      </NeonEntryPicker>
+      <!-- Beside the date where both fit; below it, on its own row, where not. -->
+      <label
+        v-if="props.months && !chip"
+        class="text-muted gap-sibling @min-[24rem]:gap-item relative col-span-full flex items-center justify-between text-[13px] font-bold @min-[24rem]:col-span-1 @min-[24rem]:grid"
+      >
+        <span class="@min-[24rem]:sr-only">Cuenta en el mes</span>
+        <span class="hidden @min-[24rem]:inline" aria-hidden="true">Mes</span>
+        <select
+          v-model="accountingMonth"
+          class="text-text bg-panel border-ctrl-line rounded-field px-sibling @min-[24rem]:bg-panel2 min-h-11 border text-[16px] font-bold @min-[24rem]:min-h-12 @min-[24rem]:rounded-[16px] @min-[24rem]:border-transparent"
+        >
+          <option v-for="option in props.months" :key="option.value" :value="option.value">
+            {{ option.label }}
+          </option>
+        </select>
+      </label>
+      <p v-if="invalid" :id="errorId" class="text-loss col-span-full text-[12px]" role="alert">
+        Escribe una fecha válida en formato DD/MM/AAAA.
+      </p>
+    </div>
   </div>
 </template>
