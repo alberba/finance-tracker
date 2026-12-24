@@ -25,3 +25,34 @@ export async function requireAuthenticationResult(result: {
     })
   }
 }
+
+/** Closing the browser's dialog or letting it time out: the browser does not tell them apart. */
+const PASSKEY_DISMISSED = ['ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY', 'ERROR_CEREMONY_ABORTED']
+
+const UNSUPPORTED_DEVICE = 'Este dispositivo no admite passkeys.'
+const PASSKEY_REFUSALS: Record<string, string> = {
+  ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED: 'Este dispositivo ya tiene una passkey tuya.',
+  ERROR_AUTHENTICATOR_MISSING_DISCOVERABLE_CREDENTIAL_SUPPORT: UNSUPPORTED_DEVICE,
+  ERROR_AUTHENTICATOR_MISSING_USER_VERIFICATION_SUPPORT: UNSUPPORTED_DEVICE,
+  ERROR_AUTHENTICATOR_NO_SUPPORTED_PUBKEYCREDPARAMS_ALG: UNSUPPORTED_DEVICE,
+}
+
+/**
+ * The result of asking the browser for a passkey: false when the user left its dialog, which is no
+ * failure. What the browser refuses is told by its code, because its text is in English and varies.
+ */
+export async function requirePasskeyResult(result: {
+  error?: { code?: string; message?: string; reference?: string } | null
+}): Promise<boolean> {
+  const code = result.error?.code ?? ''
+  if (PASSKEY_DISMISSED.includes(code)) return false
+  if (/^(ERROR_|UNKNOWN_ERROR$|AUTH_CANCELLED$)/.test(code)) {
+    throw new Error(
+      window.PublicKeyCredential
+        ? (PASSKEY_REFUSALS[code] ?? 'No se pudo comprobar la passkey. Inténtalo de nuevo.')
+        : 'Este navegador no admite passkeys.',
+    )
+  }
+  await requireAuthenticationResult(result)
+  return true
+}

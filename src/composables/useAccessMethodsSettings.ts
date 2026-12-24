@@ -1,10 +1,14 @@
 import { onMounted, shallowRef } from 'vue'
-import { authentication, requireAuthenticationResult } from '../lib/client/authentication'
+import {
+  authentication,
+  requireAuthenticationResult,
+  requirePasskeyResult,
+} from '../lib/client/authentication'
 import { useAuthenticationAction } from './useAuthenticationAction'
 export function useAccessMethodsSettings() {
   const accounts = shallowRef<{ id: string; providerId: string }[]>([])
   const passkeys = shallowRef<{ id: string; name?: string }[]>([])
-  const { busy, error, run } = useAuthenticationAction()
+  const { busy, error, message, run } = useAuthenticationAction()
   async function load() {
     const result = await authentication.listAccounts()
     await requireAuthenticationResult(result)
@@ -22,10 +26,9 @@ export function useAccessMethodsSettings() {
   }
   function addPasskey() {
     return run(async () => {
-      await requireAuthenticationResult(
-        await authentication.passkey.addPasskey({ name: 'Mi passkey' }),
-      )
-      await load()
+      const added = await authentication.passkey.addPasskey({ name: 'Mi passkey' })
+      if (await requirePasskeyResult(added)) await load()
+      else message.value = 'No se ha añadido ninguna passkey.'
     })
   }
   function removePasskey(id: string) {
@@ -37,5 +40,5 @@ export function useAccessMethodsSettings() {
   onMounted(() => {
     void run(load)
   })
-  return { accounts, passkeys, busy, error, link, addPasskey, removePasskey }
+  return { accounts, passkeys, busy, error, message, link, addPasskey, removePasskey }
 }

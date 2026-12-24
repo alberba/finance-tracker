@@ -1,0 +1,124 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { setActivePinia } from 'pinia'
+import { afterEach, expect, it, vi } from 'vitest'
+
+import { createTestPinia } from '../helpers/pinia'
+
+let unmount = () => {}
+
+afterEach(() => {
+  unmount()
+  vi.unstubAllGlobals()
+})
+
+const REGISTER_OPTIONS = {
+  challenge: 'AAAA',
+  rp: { id: 'localhost', name: 'Finanzas' },
+  user: { id: 'AAAA', name: 'ana@example.test', displayName: 'ana@example.test' },
+  pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+  authenticatorSelection: { userVerification: 'required' },
+}
+
+/**
+ * «Acceso y seguridad» with one passkey, over the real auth client: `create` is what the browser
+ * does when asked for a new one (absent, it has no passkeys) and `refusal`, Better Auth's answer to
+ * verifying it or to deleting the one there is.
+ */
+async function openWithPasskeys(create?: () => Promise<unknown>, refusal?: string) {
+  // The auth client keeps the `fetch` it finds when it loads, so it loads after the stub.
+  vi.resetModules()
+  vi.stubGlobal('PublicKeyCredential', create && class {})
+  vi.stubGlobal('navigator', { onLine: true, userAgent: '', credentials: { create } })
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string | URL | Request) => {
+      const url = String(input instanceof Request ? input.url : input)
+      if (url.endsWith('/api/session'))
+        return Response.json({ user: { isAdmin: false }, authentication: 'better-auth' })
+      if (url.includes('/list-user-passkeys'))
+        return Response.json([{ id: 'llave', name: 'Portátil' }])
+      if (url.includes('/get-session')) return Response.json(null)
+      if (url.includes('/generate-register-options')) return Response.json(REGISTER_OPTIONS)
+      if (/verify-registration|delete-passkey/.test(url))
+        return Response.json({ message: refusal }, { status: 400 })
+      return Response.json([])
+    }),
+  )
+  const { default: NeonSecurityBlock } =
+    await import('../../src/neon/sections/settings/NeonSecurityBlock.vue')
+  const pinia = createTestPinia()
+  setActivePinia(pinia)
+  const wrapper = mount(NeonSecurityBlock, { global: { plugins: [pinia] } })
+  unmount = () => wrapper.unmount()
+
+  async function press(name: string): Promise<void> {
+    const button = () =>
+      wrapper
+        .findAll('button')
+        .find((item) => name === (item.attributes('aria-label') ?? item.text()))
+    await vi.waitFor(async () => {
+      await flushPromises()
+      expect(button()).toBeDefined()
+      expect(button()?.attributes('disabled')).toBeUndefined()
+    })
+    await button()!.trigger('click')
+  }
+  async function says(role: 'alert' | 'status'): Promise<string> {
+    await vi.waitFor(async () => {
+      await flushPromises()
+      expect(wrapper.find(`[role="${role}"]`).exists()).toBe(true)
+    })
+    return wrapper.get(`[role="${role}"]`).text()
+  }
+  return { wrapper, press, says }
+}
+
+const failing = (name: string) => () => Promise.reject(new DOMException('In English', name))
+const credential = async () => ({
+  id: 'nueva',
+  rawId: new ArrayBuffer(1),
+  type: 'public-key',
+  response: { attestationObject: new ArrayBuffer(1), clientDataJSON: new ArrayBuffer(1) },
+  getClientExtensionResults: () => ({}),
+})
+
+it('cancelar la passkey nueva se dice sin alarma', async () => {
+  const { wrapper, press, says } = await openWithPasskeys(failing('NotAllowedError'))
+  await press('Añadir passkey')
+
+  expect(await says('status')).toBe('No se ha añadido ninguna passkey.')
+  expect(wrapper.findAll('[role="alert"]').map((item) => item.text())).toEqual([])
+})
+
+const RETRY = 'No se pudo comprobar la passkey. Inténtalo de nuevo.'
+it.each([
+  ['repetida', failing('InvalidStateError'), '', 'Este dispositivo ya tiene una passkey tuya.'],
+  ['sin soporte del navegador', undefined, '', 'Este navegador no admite passkeys.'],
+  [
+    'sin soporte del dispositivo',
+    failing('ConstraintError'),
+    '',
+    'Este dispositivo no admite passkeys.',
+  ],
+  ['con otro fallo del navegador', failing('DataError'), '', RETRY],
+  ['caducada', credential, 'Challenge not found', 'La petición ha caducado. Inténtalo de nuevo.'],
+  ['sin verificar', credential, 'Failed to verify registration', RETRY],
+  [
+    'con una sesión antigua',
+    credential,
+    'Session is not fresh',
+    'Por seguridad, cierra sesión y vuelve a entrar.',
+  ],
+])('una passkey %s se explica en español', async (_case, create, refusal, text) => {
+  const { press, says } = await openWithPasskeys(create, refusal)
+  await press('Añadir passkey')
+
+  expect(await says('alert')).toBe(text)
+})
+
+it('borrar una passkey que ya no existe se explica en español', async () => {
+  const { press, says } = await openWithPasskeys(credential, 'Passkey not found')
+  await press('Eliminar la passkey Portátil')
+
+  expect(await says('alert')).toBe('Esa passkey ya no está registrada.')
+})

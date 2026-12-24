@@ -219,7 +219,7 @@ test('passkey registration and login use a verified virtual authenticator', asyn
   const { access } = await admittedAdministrator(page)
   const cdp = await context.newCDPSession(page)
   await cdp.send('WebAuthn.enable')
-  await cdp.send('WebAuthn.addVirtualAuthenticator', {
+  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
     options: {
       protocol: 'ctap2',
       transport: 'internal',
@@ -231,7 +231,16 @@ test('passkey registration and login use a verified virtual authenticator', asyn
   })
   await page.getByRole('button', { name: 'Añadir passkey' }).click()
   await expect(page.getByRole('button', { name: /^Eliminar la passkey/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Añadir passkey' }).click()
+  await expect(page.getByText('Este dispositivo ya tiene una passkey tuya.')).toBeVisible()
+
+  // The browser answers a cancelled dialog and a user it could not verify the same way.
   await access.goto()
+  await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: false })
+  await page.getByRole('button', { name: 'Entrar con passkey' }).click()
+  await expect(page.getByRole('status')).toHaveText('No se ha usado ninguna passkey.')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: true })
   await page.getByRole('button', { name: 'Entrar con passkey' }).click()
   await expect(page).toHaveURL(/\/$/)
   await access.ready()

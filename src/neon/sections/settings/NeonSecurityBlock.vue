@@ -122,6 +122,9 @@ const error = computed(() =>
           <NeonButton :disabled="methods.busy.value" @click="methods.addPasskey">
             Añadir passkey
           </NeonButton>
+          <p v-if="methods.message.value" role="status" class="text-soft text-note">
+            {{ methods.message.value }}
+          </p>
         </div>
       </div>
 

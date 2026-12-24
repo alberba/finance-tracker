@@ -139,9 +139,9 @@ export function useAuthenticationForm(
   }
   function passkey() {
     return run(async () => {
-      const { authentication, requireAuthenticationResult, openFinanzas } = await loadAuth()
-      await requireAuthenticationResult(await authentication.signIn.passkey())
-      openFinanzas()
+      const { authentication, requirePasskeyResult, openFinanzas } = await loadAuth()
+      if (await requirePasskeyResult(await authentication.signIn.passkey())) openFinanzas()
+      else message.value = 'No se ha usado ninguna passkey.'
     })
   }
   return {
