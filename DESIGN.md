@@ -265,7 +265,7 @@ Fondo `--color-panel`, `1px solid --color-line`, `border-radius: 22px`, `padding
 
 **Role:** lista corta flotante («Por confirmar», selector de rango)
 
-Fondo `--color-panel`, `1px solid --color-line`, `border-radius: 20px`, `padding: 16px`, `box-shadow: var(--shadow-float)`, `width: min(340px, calc(100cqi - 24px))`. Entra con `anim-pop`.
+Fondo `--color-panel`, `1px solid --color-line`, `border-radius: 20px`, `padding: 16px`, `box-shadow: var(--shadow-float)`, `width: min(340px, calc(100cqi - 24px))`; un menú de acciones (el «⋯» de una aclaración) se ciñe a sus botones, con `padding: 8px`. Entra con `anim-pop`.
 
 ### Popover junto a una fila
 
