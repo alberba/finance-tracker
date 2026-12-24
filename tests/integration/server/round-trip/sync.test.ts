@@ -118,7 +118,7 @@ describe('round trip: sincronización', () => {
       expect(await trip.pending()).toHaveLength(0)
       const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
       expect(useFinancialStateStore().accounts.map(({ name }) => name)).toContain('Cuenta ajena')
-      expect(toast.textContent).not.toContain('se ha combinado')
+      expect(toast.textContent).not.toContain('una versión más reciente')
     })
 
     it('borrarla después, también sin enviar, la borra sin aviso', async () => {
@@ -129,7 +129,7 @@ describe('round trip: sincronización', () => {
 
       expect(await accountAfterReload()).toBeUndefined()
       expect(await trip.pending()).toHaveLength(0)
-      expect(toast.textContent).not.toContain('se ha combinado')
+      expect(toast.textContent).not.toContain('una versión más reciente')
     })
 
     it('las que una versión anterior envió juntas sin recibir respuesta acaban igual', async () => {
@@ -139,7 +139,7 @@ describe('round trip: sincronización', () => {
       trip.setOffline(false)
 
       expect((await accountAfterReload())?.openingBalance).toBe(20)
-      expect(toast.textContent).not.toContain('se ha combinado')
+      expect(toast.textContent).not.toContain('una versión más reciente')
     })
 
     it('si otro dispositivo cambia la cuenta entre las dos, avisa y conserva su cambio', async () => {
@@ -189,7 +189,7 @@ describe('round trip: sincronización', () => {
     const state = await trip.reload()
     expect(await trip.pending()).toHaveLength(0)
     expect(state).toMatchObject({ onboardingStep: 2, currency: 'USD' })
-    expect(toast.textContent).not.toContain('se ha combinado')
+    expect(toast.textContent).not.toContain('una versión más reciente')
 
     toast.remove()
   })

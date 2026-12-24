@@ -462,7 +462,12 @@ export function closingEdits(
     for (const row of group.rows) {
       const current = field(group.kind, row.id)
       if (current?.invalid) return null
-      edits.push({ id: row.id, value: current?.effective ?? row.calculated })
+      const filled = row.snapshot === null && !current?.edited && !current?.typed
+      edits.push({
+        id: row.id,
+        value: current?.effective ?? row.calculated,
+        ...(filled ? { filled } : {}),
+      })
     }
   }
   return edits

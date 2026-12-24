@@ -5,6 +5,15 @@ import { computed, onScopeDispose, shallowRef } from 'vue'
 import { DEMO_USER_ID, isReadOnlyDemoActive } from '../lib/client/demo-source'
 import { demoBootstrapAt } from '../lib/client/demo-bootstrap'
 import demoBootstrap from '../data/demo-bootstrap.json'
+import {
+  addUnsaved,
+  rowKey,
+  rowName,
+  unsavedChange,
+  unsavedNotice as describeUnsaved,
+  type UnsavedChange,
+} from '../lib/client/unsaved-changes'
+import type { DroppedAdvance } from '../scripts/subscriptions'
 import { useToast } from '../composables/useToast'
 import {
   clear as clearOutbox,
@@ -21,6 +30,7 @@ import {
   recordFailure,
   amendPendingCreate,
   type OutboxCommandInput,
+  type EditContext,
   type OutboxEntry,
   type PendingCreateMatch,
 } from '../lib/client/outbox'
@@ -97,6 +107,7 @@ import {
   emptyReadModel,
   holdsSameRows,
   parseSyncBootstrap,
+  stillHolds,
   SYNC_COLLECTIONS,
   type RemoteChange,
 } from '../lib/client/sync-read-model'
@@ -266,6 +277,16 @@ function shownRowId(row: State[ShownCollection][number]): string {
     : row.id
 }
 
+/** Whether the row a `create` was applied to kept a balance another device had put there. */
+function keepsOthersBalances(created: Record<string, unknown>, row: unknown): boolean {
+  type Balances = { balances?: Array<{ accountId: string; balance: number }> }
+  const mine = (created as Balances).balances ?? []
+  return ((row as Balances).balances ?? []).some(
+    ({ accountId, balance }) =>
+      !mine.some((item) => item.accountId === accountId && item.balance === balance),
+  )
+}
+
 /**
  * Leaves these rows of `next` as `shown`, the live State, has them: those it no longer has were
  * deleted by the user and stay deleted.
@@ -308,6 +329,11 @@ export const useSyncStore = defineStore('sync', () => {
   const revision = shallowRef(0)
   const pendingCount = shallowRef(0)
   const lastError = shallowRef<string | null>(null)
+  /** What the server refused for good, until the person closes the notice that says so. */
+  const unsavedChanges = shallowRef<UnsavedChange[]>([])
+  /** What the rows other devices removed were called, for a change to one still queued here. */
+  const removedNames = new Map<string, string>()
+  const unsavedNotice = computed(() => describeUnsaved(unsavedChanges.value))
   /** The server answered 401: edits keep queueing here, but nothing is asked or sent. */
   const sessionExpired = shallowRef(false)
   /** Durable intents: instrument links, confirmations and rule writes (#490/#492/#493). */
@@ -362,6 +388,10 @@ export const useSyncStore = defineStore('sync', () => {
   let readModelStale = false
   /** A batch just confirmed a private quote configuration (#491). */
   let configurationConfirmed = false
+  /** Advances a conflict dropped, with the server's version then. */
+  let droppedAdvances: Array<DroppedAdvance & { version: number | undefined }> = []
+  /** Some are still to be worked out again, once the other device's changes are in. */
+  let advancesDue = false
   let stopConnection: (() => void) | null = null
   let recheckingSession = false
 
@@ -880,6 +910,10 @@ export const useSyncStore = defineStore('sync', () => {
       if ((syncStatus.value as SyncStatus) === 'error') return
       if (!bootstrapped || postedBatches !== postedBefore) yield* pullUnlocked()
       yield* resumeIntents()
+      if (advancesDue && readModel) {
+        advancesDue = false
+        yield* refreshLoadedSubscriptions(readModel)
+      }
     })
   }
 
@@ -1069,6 +1103,24 @@ export const useSyncStore = defineStore('sync', () => {
     })
   }
 
+  /**
+   * Leaves a dropped advance to be worked out after the pull. Only once per version of the row: if
+   * it conflicts again over the same one, it waits for the next startup instead of going round.
+   */
+  function dropAdvance({ command, seen }: OutboxEntry, version: number | undefined): void {
+    if (command.action !== 'update' || !seen) return
+    const { entityId: subscriptionId, patch } = command
+    advancesDue ||= !droppedAdvances.some(
+      (dropped) => dropped.subscriptionId === subscriptionId && dropped.version === version,
+    )
+    droppedAdvances.push({
+      subscriptionId,
+      from: seen as unknown as DroppedAdvance['from'],
+      until: String((patch as { nextChargeDate?: unknown }).nextChargeDate ?? ''),
+      version,
+    })
+  }
+
   /** Charges what fell due since the last visit, once the server's rows are in. */
   function refreshLoadedSubscriptions(model: SyncBootstrap): SyncEffect<void> {
     return Effect.gen(function* () {
@@ -1078,7 +1130,7 @@ export const useSyncStore = defineStore('sync', () => {
         .map((subscription) => String(subscription.id))
       const { useMovementsStore } = yield* Effect.promise(() => import('./movements'))
       yield* Effect.promise(() =>
-        useMovementsStore(ownPinia).refreshSubscriptions(recoveredSubscriptionIds),
+        useMovementsStore(ownPinia).refreshSubscriptions(recoveredSubscriptionIds, droppedAdvances),
       )
     })
   }
@@ -1115,12 +1167,14 @@ export const useSyncStore = defineStore('sync', () => {
    */
   function enqueueCommandEffect(
     command: OutboxCommandInput,
+    context?: EditContext,
   ): SyncEffect<OutboxEntry | null, InvalidCommandError | ClientStorageError> {
     return Effect.gen(function* () {
       if (!isReady()) return null
       const canonical = 'entityId' in command ? adoptedIds.get(command.entityId) : undefined
       const entry = yield* enqueue(
         canonical ? ({ ...command, entityId: canonical } as OutboxCommandInput) : command,
+        context,
       )
       showsQueued = true
       pendingCount.value = yield* countDurableWork().pipe(
@@ -1860,6 +1914,8 @@ export const useSyncStore = defineStore('sync', () => {
       // Whether a retry deserves the notice: any of them but a settings
       // change that only collided with this device's own.
       let noticed = false
+      // Some of them took the place of what another device did, instead of leaving it as it was.
+      let replaced = false
       // A link-owned command from a build without intents (#489 queue) is not
       // blindly rebased: the old recovery path re-reads the movement.
       const linkConflicts: Array<{
@@ -1868,6 +1924,7 @@ export const useSyncStore = defineStore('sync', () => {
         generation: number
       }> = []
       let lastDropMessage: string | null = null
+      const refused: UnsavedChange[] = []
       // Another request still holds this command's reservation; the server
       // halted the batch there, so the entry stays queued and is resent
       // after a backoff instead of immediately.
@@ -1938,7 +1995,10 @@ export const useSyncStore = defineStore('sync', () => {
             result.entityId !== command.data.id
           ) {
             // Another device had put its own there first: ours replaced it, and it is said.
-            if (result.status === 'applied') noticed = true
+            if (result.status === 'applied') {
+              noticed = true
+              replaced ||= !keepsOthersBalances(command.data, result.entity)
+            }
             adoptedIds.set(String(command.data.id), result.entityId)
             replacedRows.set(String(command.data.id), {
               entityType: command.entityType,
@@ -2013,8 +2073,13 @@ export const useSyncStore = defineStore('sync', () => {
               instrumentId: entry.publication.instrumentId,
               generation: entry.publication.generation,
             })
+          } else if (entry.automatic) {
+            plainAcked.push(entry.seq)
+            dropAdvance(entry, result.currentVersion)
           } else if (command.action === 'update' || command.action === 'remove') {
             noticed = true
+            replaced ||=
+              entry.seen === undefined || !stillHolds(command.entityType, result.entity, entry.seen)
             retries.push({
               seq: entry.seq,
               baseVersion: result.currentVersion ?? command.baseVersion,
@@ -2031,6 +2096,7 @@ export const useSyncStore = defineStore('sync', () => {
             const cached = yield* getCachedSettings<{ version?: unknown } | null>()
             if (result.currentVersion === undefined || cached?.version !== result.currentVersion) {
               noticed = true
+              replaced = true
             }
             retries.push({
               seq: entry.seq,
@@ -2055,20 +2121,27 @@ export const useSyncStore = defineStore('sync', () => {
             result.status === 'not_found' &&
             'entityType' in entry.command &&
             entry.command.entityType === 'pendingMovement'
+          // Removing what another device already removed loses nothing either.
+          const alreadyRemoved = result.status === 'not_found' && entry.command.action === 'remove'
           if (entry.intent) {
             intentOutcomes.push({
               entry,
               status: 'failed',
               message: result.message,
             })
-            if (!removedDependency) {
-              lastDropMessage = result.message ?? `No se pudo aplicar un cambio (${result.status}).`
-            }
           } else {
             plainAcked.push(entry.seq)
-            if (!removedDependency) {
-              lastDropMessage = result.message ?? `No se pudo aplicar un cambio (${result.status}).`
-            }
+          }
+          if (!removedDependency && !alreadyRemoved) {
+            lastDropMessage = result.message ?? `No se pudo aplicar un cambio (${result.status}).`
+            refused.push(
+              unsavedChange(
+                entry.command,
+                useFinancialStateStore(ownPinia).state,
+                removedNames,
+                result.message,
+              ),
+            )
           }
         }
       }
@@ -2117,12 +2190,12 @@ export const useSyncStore = defineStore('sync', () => {
       lastError.value = lastDropMessage
       syncStatus.value = lastDropMessage ? 'error' : 'idle'
 
-      // The discreet conflict notice goes first: if the same batch also had
-      // a hard failure, that more actionable message is the one left on
-      // screen — `showToast` is a single shared banner (`useToast.ts`), so
-      // whichever call lands last wins the visible text.
       if (noticed) {
-        showToast('Tu cambio se ha combinado con una versión más reciente.')
+        showToast(
+          replaced
+            ? 'Tu cambio se ha aplicado sobre una versión más reciente.'
+            : 'Tu cambio se ha combinado con una versión más reciente.',
+        )
       }
       if (linkConflicts.length > 0) {
         // Fire-and-forget on purpose: the recovery must wait for this sync
@@ -2134,9 +2207,7 @@ export const useSyncStore = defineStore('sync', () => {
         // republishes from them with a fresh command identity.
         syncAgainRequested = true
       }
-      if (lastDropMessage) {
-        showToast(`No se pudo guardar este cambio: ${lastDropMessage}`)
-      }
+      if (refused.length > 0) unsavedChanges.value = addUnsaved(unsavedChanges.value, refused)
 
       if (resendAfterBackoff) {
         scheduleRetry()
@@ -2167,6 +2238,15 @@ export const useSyncStore = defineStore('sync', () => {
       }
       scheduleRetry()
     })
+  }
+
+  /** Runs before the rows leave the screen. */
+  function rememberRemoved(changes: readonly RemoteChange[]): void {
+    const { state } = useFinancialStateStore(ownPinia)
+    for (const { entityType, entityId, changeType } of changes) {
+      const name = changeType === 'remove' && rowName(entityType, entityId, state)
+      if (name) removedNames.set(rowKey(entityType, entityId), name)
+    }
   }
 
   /** Persists rows, projection and cursor in one IndexedDB transaction. */
@@ -2237,6 +2317,7 @@ export const useSyncStore = defineStore('sync', () => {
         if (body.changes.length || body.revision !== revision.value) {
           const previous: SyncBootstrap = readModel
           const next = applyRemoteChanges(previous, body.changes, body.revision)
+          rememberRemoved(body.changes)
           // This device's own changes come back too: with nothing new, only the cursor moves.
           readModel = yield* holdsSameRows(previous, next)
             ? advanceReadModel(previous, body.revision)
@@ -2488,7 +2569,15 @@ export const useSyncStore = defineStore('sync', () => {
     revision.value = 0
     pendingCount.value = 0
     intents.value = []
+    dismissUnsaved()
+    removedNames.clear()
+    droppedAdvances = []
+    advancesDue = false
     syncStatus.value = 'idle'
+  }
+
+  function dismissUnsaved(): void {
+    unsavedChanges.value = []
   }
 
   return {
@@ -2499,6 +2588,8 @@ export const useSyncStore = defineStore('sync', () => {
     revision,
     pendingCount,
     lastError,
+    unsavedNotice,
+    dismissUnsaved,
     sessionExpired,
     lastCheckedAt,
     startupPending,

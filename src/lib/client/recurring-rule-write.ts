@@ -248,9 +248,10 @@ export function removeRecurringRule(
     for (const view of pendingWrites) yield* syncStore.discardIntentEffect(view.intent.id)
 
     // Nothing was ever queued for this rule: the deletion has no durable work.
-    // The seen version travels on the rule itself (#624); without one, only a
-    // still-queued create can still be cancelled by the removal step.
-    const seenVersion = typeof rule.version === 'number' ? rule.version : undefined
+    // The seen version travels on the rule itself (#624), except when it still
+    // comes from its own intent: the server may have confirmed it since. Without
+    // one, only a still-queued create can still be cancelled by the removal step.
+    const seenVersion = latestRuleVersion(rule.id, rule.version)
     const queued =
       seenVersion !== undefined
         ? null
@@ -1052,7 +1053,12 @@ function projectFromIntent(
           version: latestRuleVersion(stored.rule.id, stored.rule.version),
         })
       }
-      for (const pending of stored.pendings) addPending(draft, pending)
+      // A confirmed occurrence is the read model's from then on, which also knows if it was
+      // removed with its rule; a cancelled one no longer exists.
+      for (const pending of stored.pendings) {
+        const state = stepOf(view, pendingStep(pending.id))?.state
+        if (state !== 'confirmed' && state !== 'cancelled') addPending(draft, pending)
+      }
       if (stored.calendar && calendarStep && isDurableStep(calendarStep)) {
         const rule = draft.recurringRules.find((item) => item.id === stored.rule.id)
         if (rule) {

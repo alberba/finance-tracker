@@ -275,7 +275,7 @@ describe('closingEdits', () => {
     effective,
   })
 
-  it('stores what was typed and the calculated balance of every field left empty', () => {
+  it('stores what was typed and, marked as filled in, the calculated balance of every field left empty', () => {
     const fields: Record<string, SnapshotField> = {
       'cash:bank': field('1500', 1500, 1500),
       'cash:cash': field('', null, 50),
@@ -286,9 +286,9 @@ describe('closingEdits', () => {
 
     expect(edits).toEqual([
       { id: 'bank', value: 1500 },
-      { id: 'cash', value: 50 },
-      { id: 'fund', value: 2000 },
-      { id: 'car', value: 500 },
+      { id: 'cash', value: 50, filled: true },
+      { id: 'fund', value: 2000, filled: true },
+      { id: 'car', value: 500, filled: true },
     ])
   })
 
