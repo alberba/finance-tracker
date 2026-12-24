@@ -38,7 +38,8 @@ export const POST: APIRoute = async ({ request, locals }) =>
         recordSyncChange(userId, {
           entityType: 'reset',
           entityId: userId,
-          changeType: 'update',
+          // A restore publishes an `update`: devices keep their unsent changes after it, not here.
+          changeType: 'remove',
         }),
       )
       return true

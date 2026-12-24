@@ -101,7 +101,7 @@ import {
 import type { State } from '../scripts/types'
 import { projectSyncState, type SyncBootstrap } from '../lib/client/state-projection'
 import { noteBootstrapEtag, takeEarlyBootstrap } from '../lib/client/early-bootstrap'
-import { recallQuotes, type RememberedQuote } from '../lib/client/market-memory'
+import { forgetMarket, recallQuotes, type RememberedQuote } from '../lib/client/market-memory'
 import { wipeAllClientData } from '../lib/client/wipe'
 import { quoteSourceKey } from '../domain/investment/symbol-matching'
 import { useFinancialStateStore } from './financial-state'
@@ -741,8 +741,10 @@ export const useSyncStore = defineStore('sync', () => {
       // catches whatever came since, as it does after any pull.
       const bootstrapped = !readModel || readModelStale
       const postedBefore = postedBatches
-      if (bootstrapped) yield* bootstrapUnlocked()
-      else yield* pullUnlocked()
+      // Before sending what was waiting here, the changes tell whether the
+      // user has started from scratch since; a bootstrap does not say.
+      if (readModel && (!readModelStale || pendingCount.value > 0)) yield* pullUnlocked()
+      if (!readModel || readModelStale) yield* bootstrapUnlocked()
       // Publish whatever is ready before the flush, so a link accepted
       // offline reaches the queue in this same cycle.
       yield* resumeIntents()
@@ -1960,6 +1962,24 @@ export const useSyncStore = defineStore('sync', () => {
     return userId.value ? run(withSyncLock(userId.value, pullUnlocked())) : Promise.resolve()
   }
 
+  /**
+   * «Empezar de cero», here or on another device: the changes waiting to be sent
+   * belong to the deleted data and would bring part of it back.
+   */
+  function forgetWipedData(): SyncEffect<void, ClientStorageError> {
+    return Effect.gen(function* () {
+      yield* clearOutbox()
+      unqueuedSettings.clear()
+      unqueuedMovements.clear()
+      rememberedQuotes = {}
+      if (userId.value) {
+        forgetMarket(userId.value)
+        resetLinkTargets(userId.value)
+      }
+      yield* refreshIntentState()
+    })
+  }
+
   function pullUnlocked(): SyncEffect<void, SyncFailure> {
     return Effect.gen(function* () {
       if (!canReachServer() || !readModel) return
@@ -1977,6 +1997,13 @@ export const useSyncStore = defineStore('sync', () => {
           changes: RemoteChange[]
           hasMore?: boolean
           requiresBootstrap?: boolean
+        }
+        if (
+          body.changes.some(
+            (change) => change.entityType === 'reset' && change.changeType === 'remove',
+          )
+        ) {
+          yield* forgetWipedData()
         }
         if (
           body.requiresBootstrap ||

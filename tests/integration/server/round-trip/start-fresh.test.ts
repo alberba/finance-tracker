@@ -239,4 +239,60 @@ describe('round trip: empezar de cero', () => {
     expect(reload).not.toHaveBeenCalled()
     expect(toast()).toContain('Tus datos han cambiado después de hacer la copia.')
   })
+
+  describe('otro dispositivo que estaba sin conexión', () => {
+    /** The wipe happens elsewhere while this client keeps a change it could not send. */
+    async function wipeElsewhereWithQueuedAccount(): Promise<void> {
+      const { useSettingsStore } = await import('../../../../src/stores/settings')
+      trip.setOffline(true)
+      useSettingsStore().addEntity('cash', 'De antes', '5')
+      await vi.waitFor(async () => expect(await trip.pending()).toHaveLength(1))
+      expect((await callServer('/api/state/reset', { method: 'POST', body: '{}' })).status).toBe(
+        200,
+      )
+      localStorage.setItem(`finance-market:${trip.userId}:quotes`, '{}')
+      trip.setOffline(false)
+    }
+
+    it.each([
+      ['con la página abierta', () => trip.syncStore.syncNow()],
+      ['al volver a abrirla', () => trip.reboot()],
+    ])('no resucita datos con sus cambios de antes, %s', async (_, reconnect) => {
+      await wipeElsewhereWithQueuedAccount()
+
+      await reconnect()
+
+      expect(await accounts()).toEqual([])
+      expect(await trip.pending()).toEqual([])
+      expect(trip.syncStore.pendingCount).toBe(0)
+      const { useFinancialStateStore } = await import('../../../../src/stores/financial-state')
+      expect(useFinancialStateStore().accounts).toEqual([])
+      expect(localStorage.getItem(`finance-market:${trip.userId}:quotes`)).toBeNull()
+    })
+
+    it('envía lo que se apunta después de enterarse del vaciado', async () => {
+      await wipeElsewhereWithQueuedAccount()
+      await trip.syncStore.syncNow()
+
+      const { useSettingsStore } = await import('../../../../src/stores/settings')
+      useSettingsStore().addEntity('cash', 'De después', '5')
+      const state = await trip.reload()
+
+      expect(state.accounts.map(({ name }) => name)).toEqual(['De después'])
+    })
+
+    it('restaurar una copia no descarta sus cambios', async () => {
+      const { useSettingsStore } = await import('../../../../src/stores/settings')
+      const copy = await (await callServer('/api/data/export')).text()
+      trip.setOffline(true)
+      useSettingsStore().addEntity('cash', 'De antes', '5')
+      await vi.waitFor(async () => expect(await trip.pending()).toHaveLength(1))
+      await callServer('/api/data/import?mode=replace', { method: 'POST', body: copy })
+      trip.setOffline(false)
+
+      const state = await trip.reload()
+
+      expect(state.accounts.map(({ name }) => name).sort()).toEqual(['De antes', 'Nómina'])
+    })
+  })
 })
