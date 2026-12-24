@@ -82,7 +82,7 @@ describe('tabla de cuentas', () => {
     const rows = accountsTable(accounts, (id) => (id === 'wl' ? 'Efectivo EUR' : '')).rows
     expect(rows.map((row) => row.liquidity)).toEqual([
       'En liquidez · Efectivo EUR',
-      'En liquidez · Sin lista',
+      'En liquidez',
       '',
     ])
   })
@@ -159,7 +159,7 @@ describe('tabla de reglas recurrentes', () => {
   ]
 
   it('deja fuera las compras recurrentes de inversión', () => {
-    const table = rulesTable([rule({}), rule({ id: 'inv', type: 'investment' })], accounts)
+    const table = rulesTable([rule({}), rule({ id: 'inv', type: 'investment' })], accounts, [])
     expect(table.rows.map((row) => row.id)).toEqual(['r1'])
   })
 
@@ -173,6 +173,7 @@ describe('tabla de reglas recurrentes', () => {
         rule({ id: 'e', amount: 120, frequency: 'yearly' }),
       ],
       accounts,
+      [],
     )
     // 3.000 − 100 − 120 / 12.
     expect(table.net).toBeCloseTo(2890)

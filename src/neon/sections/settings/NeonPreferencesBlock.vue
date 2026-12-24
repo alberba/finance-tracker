@@ -31,6 +31,7 @@ function reject(message: string): void {
 function saveYear(text: string): void {
   const year = parseYear(text)
   if (year === null) return reject('El año de trabajo va de 2000 a 2100.')
+  if (year === viewModel.value.year) return
   settingsStore.saveYear(year)
   showToast(SAVED)
 }
@@ -38,6 +39,7 @@ function saveYear(text: string): void {
 function saveCurrency(text: string): void {
   const currency = parseCurrency(text)
   if (currency === null) return reject('La moneda son tres letras, como EUR.')
+  if (currency === viewModel.value.currency) return
   settingsStore.saveCurrency(currency)
   showToast(SAVED)
 }
@@ -82,7 +84,7 @@ const ROW =
         class="border-line gap-x-sibling py-item flex min-h-16 min-w-0 flex-wrap items-center justify-between border-t"
       >
         <span class="text-[16px] font-bold">Ayuda</span>
-        <span class="-me-group flex flex-wrap">
+        <span class="-mx-group flex flex-wrap">
           <NeonButton v-if="setup.available.value" @click="setup.reopen">
             Puesta en marcha
           </NeonButton>

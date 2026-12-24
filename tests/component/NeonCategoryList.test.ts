@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { h, nextTick } from 'vue'
 
 import NeonCategoryList from '../../src/neon/sections/settings/NeonCategoryList.vue'
 import { useFinancialStateStore } from '../../src/stores/financial-state'
@@ -23,15 +24,14 @@ beforeEach(() => {
 afterEach(() => unmount())
 
 function open(name: string) {
-  const wrapper = mount(NeonCategoryList, {
-    global: { plugins: [pinia] },
-    props: {
+  const list = () =>
+    h(NeonCategoryList, {
       title: 'Gastos',
       noun: 'de gastos',
       kind: 'expense',
       tags: useSettingsStore().viewModel.expenseCategories,
-    },
-  })
+    })
+  const wrapper = mount(list, { attachTo: document.body, global: { plugins: [pinia] } })
   unmount = () => wrapper.unmount()
   const row = wrapper.get(`[data-category="${name}"]`)
   const button = (label: string) => row.findAll('button').find((item) => item.text() === label)!
@@ -61,4 +61,22 @@ it('con un nombre repetido no cambia el emoji y la fila sigue abierta', async ()
   expect(category('ocio')).toMatchObject({ name: 'Ocio' })
   expect(category('ocio')?.emoji).toBeUndefined()
   expect(row.find('[aria-label="Nombre de Ocio"]').exists()).toBe(true)
+})
+
+it('subir una categoría hasta el principio deja el foco en «Bajar»', async () => {
+  useFinancialStateStore().commitState((draft) => {
+    draft.categories.push({ id: 'viajes', kind: 'expense', name: 'Viajes', sortOrder: 2 })
+  })
+  const { row } = open('Viajes')
+  await row.get('[aria-expanded]').trigger('click')
+  const up = row.get<HTMLButtonElement>('[aria-label="Subir Viajes"]')
+  up.element.focus()
+
+  await up.trigger('click')
+  await nextTick()
+  expect(document.activeElement).toBe(up.element)
+
+  await up.trigger('click')
+  await nextTick()
+  expect(document.activeElement).toBe(row.get('[aria-label="Bajar Viajes"]').element)
 })

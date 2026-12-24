@@ -68,7 +68,9 @@ const assetRows = computed(() => assetsTable(assets.value, priceSource))
 const liabilities = computed(() =>
   liabilitiesTable(accountsOfKind(state.value.accounts, 'liability')),
 )
-const rules = computed(() => rulesTable(recurringStore.rules, state.value.accounts))
+const rules = computed(() =>
+  rulesTable(recurringStore.rules, state.value.accounts, state.value.categories),
+)
 const counts = computed(() => partCounts({ ...state.value, recurringRules: recurringStore.rules }))
 const alerts = computed(() => alertsLabel(assetRows.value.alerts))
 

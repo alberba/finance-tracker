@@ -11,7 +11,9 @@ import NeonFigure from '../../ui/NeonFigure.vue'
 // as in Configuración, which opens over the wizard.
 const financial = useFinancialStateStore()
 const recurringStore = useRecurringStore()
-const table = computed(() => rulesTable(recurringStore.rules, financial.state.accounts))
+const table = computed(() =>
+  rulesTable(recurringStore.rules, financial.state.accounts, financial.state.categories),
+)
 const panelOpen = ref(false)
 </script>
 

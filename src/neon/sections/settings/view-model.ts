@@ -82,7 +82,7 @@ export function parseCurrency(text: string): string | null {
 }
 
 /**
- * The starting balance typed in an add row, as the text the store takes:
+ * The starting balance typed for a new item, as the text the store takes:
  * empty is zero, a number is itself, anything else is null (not accepted).
  */
 export function openingBalanceText(text: string): string | null {
@@ -95,7 +95,7 @@ export interface AccountRow {
   id: string
   name: string
   openingBalance: number
-  /** «En liquidez · Efectivo EUR» (its Stock Events list) when its cash counts as liquidity; else empty. */
+  /** «En liquidez · Efectivo EUR» (its Stock Events list, if any) when its cash counts as liquidity; else empty. */
   liquidity: string
 }
 
@@ -120,7 +120,9 @@ export function accountsTable(
     name: account.name,
     openingBalance: account.openingBalance,
     liquidity: account.twrLiquidity
-      ? `En liquidez · ${(account.cashWatchlistId && watchlistName(account.cashWatchlistId)) || 'Sin lista'}`
+      ? ['En liquidez', account.cashWatchlistId && watchlistName(account.cashWatchlistId)]
+          .filter(Boolean)
+          .join(' · ')
       : '',
   }))
   return {
@@ -248,7 +250,7 @@ export interface RulesTable {
 export function rulesTable(
   rules: readonly RecurringRule[],
   accounts: readonly Account[],
-  categories: readonly Category[] = [],
+  categories: readonly Category[],
 ): RulesTable {
   const own = rulesThatGeneratePendings(rules)
   const rows = own.map((rule) => ({
@@ -288,7 +290,7 @@ export interface InvestmentRuleRow {
 export function investmentRulesTable(
   rules: readonly RecurringRule[],
   accounts: readonly Account[],
-  categories: readonly Category[] = [],
+  categories: readonly Category[],
 ): InvestmentRuleRow[] {
   return rules
     .filter((rule) => isTrade(rule.type))

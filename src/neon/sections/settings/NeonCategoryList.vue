@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 
 import type { CategoryTagViewModel } from '../../../domain/settings/view-model'
 import type { BudgetType } from '../../../scripts/types'
@@ -38,6 +38,16 @@ function edit(tag: CategoryTagViewModel): void {
   editing.value = editing.value === tag.id ? null : tag.id
   emoji.value = tag.emoji
   newName.value = tag.name
+}
+
+async function move(tag: CategoryTagViewModel, direction: 'up' | 'down', event: MouseEvent) {
+  const button = event.currentTarget as HTMLButtonElement
+  settingsStore.reorderCategory(props.kind, tag.id, direction)
+  await nextTick()
+  // The row that goes up is put back in the page, which drops the focus. At the end of the
+  // list this button is off: the focus goes to the other one.
+  const other = direction === 'up' ? button.nextElementSibling : button.previousElementSibling
+  ;(button.disabled ? (other as HTMLButtonElement) : button).focus()
 }
 
 function save(tag: CategoryTagViewModel): void {
@@ -127,7 +137,7 @@ function askDelete(tag: CategoryTagViewModel): void {
               :class="ICON_BUTTON"
               :aria-label="`Subir ${tag.name}`"
               :disabled="index === 0"
-              @click="settingsStore.reorderCategory(kind, tag.id, 'up')"
+              @click="move(tag, 'up', $event)"
             >
               <svg
                 class="size-[18px]"
@@ -147,7 +157,7 @@ function askDelete(tag: CategoryTagViewModel): void {
               :class="ICON_BUTTON"
               :aria-label="`Bajar ${tag.name}`"
               :disabled="index === tags.length - 1"
-              @click="settingsStore.reorderCategory(kind, tag.id, 'down')"
+              @click="move(tag, 'down', $event)"
             >
               <svg
                 class="size-[18px]"
