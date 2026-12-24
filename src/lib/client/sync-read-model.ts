@@ -87,13 +87,12 @@ export const STATE_COLLECTIONS: Record<SyncEntityType, (state: State) => unknown
  * recurring templates replaced their loose `symbol` with the catalog
  * `instrumentId`, by #656 when occurrences gained nullable historical rule
  * ids and their rule snapshot, by #661 when the transaction's provider
- * fields were removed in favour of generic provenance links, by #694 when
- * an operation gained the exchange its price and fee are read with, and when a
- * movement gained the key of its subscription charge). A cache written
+ * fields were removed in favour of generic provenance links, and by #694 when
+ * an operation gained the exchange its price and fee are read with). A cache written
  * by another shape version is discarded whole (bootstrap and
  * per-entity stores, never the outbox) and the next sync is a full one.
  */
-export const READ_MODEL_SHAPE_VERSION = 8
+export const READ_MODEL_SHAPE_VERSION = 7
 
 export interface RemoteChange {
   revision?: number
