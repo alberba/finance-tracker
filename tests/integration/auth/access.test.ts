@@ -417,6 +417,10 @@ const verifications = {
     await post('/email-otp/send-verification-otp', { email, type: 'email-verification' })
     return post('/email-otp/verify-email', { email, otp: codes.get(email) }, cookie)
   },
+  'sign-in code': async (email: string, cookie: string) => {
+    await post('/email-otp/send-verification-otp', { email, type: 'sign-in' })
+    return post('/sign-in/email-otp', { email, otp: codes.get(email) }, cookie)
+  },
 }
 async function sessionEmail(response: Response) {
   const session = await auth.api.getSession({

@@ -328,7 +328,7 @@ test('public registration verifies a password account before granting financial 
   await context.close()
 })
 
-for (const via of ['link', 'code'] as const) {
+for (const via of ['link', 'code', 'sign-in code'] as const) {
   test(`verifying by ${via} in another browser asks for a new password and opens the account`, async ({
     page,
     browser,
@@ -339,7 +339,10 @@ for (const via of ['link', 'code'] as const) {
     await new AuthenticationPage(await creator.newPage()).signUp(email, 'first-password-for-e2e')
     const access = new AuthenticationPage(page)
     if (via === 'link') await access.verifyByLink(email)
-    else {
+    else if (via === 'sign-in code') {
+      await access.goto()
+      await access.submitSignInCode(email)
+    } else {
       await access.signUp(email, 'second-password-for-e2e')
       await access.verifyByCode(email)
     }

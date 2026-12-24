@@ -12,7 +12,11 @@ import type { RuntimeEnv } from '../runtime-env'
 const COOKIE = 'finance-account-creator'
 /** As long as the verification link. */
 const LIFETIME_SECONDS = 3600
-const VERIFICATION_PATHS = new Set(['/verify-email', '/email-otp/verify-email'])
+const VERIFICATION_PATHS = new Set([
+  '/verify-email',
+  '/email-otp/verify-email',
+  '/sign-in/email-otp',
+])
 
 async function isCreator(context: AuthContext, userId: string, headers?: Headers) {
   const cookie = parseCookies(headers?.get('cookie') ?? '').get(COOKIE)
@@ -50,6 +54,8 @@ export function accountCreatorPlugin(db: Db, env: RuntimeEnv) {
             delete: {
               before: async ({ userId }, ctx) => {
                 if (!ctx || !VERIFICATION_PATHS.has(ctx.path)) return
+                // The sign-in code drops the accounts on its own, without asking first.
+                if (await isCreator(context, userId, ctx.headers)) return false
                 // Nothing is dropped if the verification is going to be refused.
                 const invitation = parseCookies(ctx.headers?.get('cookie') ?? '').get(
                   'finance-invitation',

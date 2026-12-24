@@ -16,6 +16,10 @@ warmAuth()
 export type AccessMode = 'code' | 'password' | 'register' | 'verify' | 'recover'
 const CHOOSE_PASSWORD =
   'Correo verificado. La contraseña del registro ya no vale porque se creó en otro navegador: pide un código y elige una nueva.'
+/** `account-creator.ts` adds it to the verification answers; Better Auth's types do not know it. */
+function passwordRevoked(data: object | null): boolean {
+  return data !== null && 'passwordRevoked' in data
+}
 export function useAuthenticationForm(
   options: {
     verifyEmail?: string
@@ -53,6 +57,10 @@ export function useAuthenticationForm(
     otp.value = ''
     message.value = ''
     error.value = ''
+  }
+  function choosePassword() {
+    changeMode('recover')
+    message.value = CHOOSE_PASSWORD
   }
   function sendCode() {
     const recipient = email.value
@@ -112,11 +120,7 @@ export function useAuthenticationForm(
           otp: otp.value,
         })
         await requireAuthenticationResult(result)
-        if ((result.data as { passwordRevoked?: boolean } | null)?.passwordRevoked) {
-          changeMode('recover')
-          message.value = CHOOSE_PASSWORD
-          return
-        }
+        if (passwordRevoked(result.data)) return choosePassword()
         const session = await authentication.getSession()
         if (!session.data?.user.emailVerified) {
           changeMode('code')
@@ -135,9 +139,9 @@ export function useAuthenticationForm(
         }
         await requireAuthenticationResult(result)
       } else {
-        await requireAuthenticationResult(
-          await authentication.signIn.emailOtp({ email: email.value, otp: otp.value }),
-        )
+        const result = await authentication.signIn.emailOtp({ email: email.value, otp: otp.value })
+        await requireAuthenticationResult(result)
+        if (passwordRevoked(result.data)) return choosePassword()
       }
       openFinanzas()
     })

@@ -13,6 +13,11 @@ export class AuthenticationPage {
     await this.page.getByRole('button', { name: 'Entrar en Finanzas', exact: true }).click()
   }
   async signIn(email: string) {
+    await this.submitSignInCode(email)
+    await expect(this.page).toHaveURL(/\/$/)
+    await this.ready()
+  }
+  async submitSignInCode(email: string) {
     await this.page.getByRole('button', { name: 'Código por correo', exact: true }).click()
     await expect(this.page.getByLabel('Código de seis cifras')).toBeDisabled()
     await this.page.getByLabel('Correo electrónico').fill(email)
@@ -21,8 +26,6 @@ export class AuthenticationPage {
     const code = await this.deliveredCode(email)
     await this.page.getByLabel('Código de seis cifras').fill(code)
     await this.page.getByRole('button', { name: 'Entrar en Finanzas', exact: true }).click()
-    await expect(this.page).toHaveURL(/\/$/)
-    await this.ready()
   }
   async signUp(email: string, password: string) {
     await this.goto()
